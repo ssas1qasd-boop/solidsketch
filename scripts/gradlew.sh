@@ -13,4 +13,9 @@ ver=$("$JAVA" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)
 if [ -z "$ver" ] || [ "$ver" -lt 17 ] || [ "$ver" -gt 23 ]; then
   echo "gradlew.sh: need JDK 17..23 for Gradle 8.10.2, found '$ver' ($JAVA). Set JAVA_HOME." >&2; exit 1
 fi
+# CMake's Ninja generator runs link steps through %COMSPEC% /C. The default C:\Windows\system32\cmd.exe is
+# missing on this machine, so point COMSPEC at the 32-bit cmd.exe for this build only (Windows is not changed).
+if [ ! -e /c/Windows/System32/cmd.exe ] && [ -e /c/Windows/SysWOW64/cmd.exe ]; then
+  export COMSPEC='C:\Windows\SysWOW64\cmd.exe'
+fi
 exec "$JAVA" -Dorg.gradle.appname=gradlew -jar gradle/wrapper/gradle-wrapper.jar "$@"
