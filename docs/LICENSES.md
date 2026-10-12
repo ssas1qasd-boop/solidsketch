@@ -41,8 +41,8 @@ Rule: every dependency is listed here with its license *before* it is added.
 |---|---|---|---|
 | CGAL | GPL-3 / LGPL-3 per package; commercial available | 2-3 | see warning above |
 | Boost (headers) | BSL-1.0 | 2 | permissive |
-| GMP | LGPL-3 / GPL-2 dual | 2 | link dynamically (.so) to satisfy LGPL |
-| MPFR | LGPL-3 | 2 | link dynamically (.so) |
+| GMP | LGPL-3 / GPL-2 dual | deferred (M4 benchmark) | link dynamically (.so) to satisfy LGPL |
+| MPFR | LGPL-3 | deferred (M4 benchmark) | link dynamically (.so) |
 | Manifold | Apache-2.0 | 4 | |
 | OpenCASCADE | LGPL-2.1 with exception | 8 | dynamic linking required, see below |
 | Jetpack Compose, Kotlin stdlib | Apache-2.0 | 1+ | |
