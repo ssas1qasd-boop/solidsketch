@@ -16,9 +16,14 @@ Rebuild SolidSketch (touch-first 3D CAD) as a fully native Android app: Kotlin +
 - Keep the core as a separate C++ library (`sscore`) with a small C API, so engines can be swapped. Build for arm64-v8a and x86_64.
 
 ## My machine (Windows)
-- Android SDK is at `%ANDROID_HOME%` (`C:\Users\Step2\AppData\Local\Android\Sdk`). Installed: platform 34 and 37.0, build-tools 36.0.0, platform-tools, NDK 30.0.16248370, CMake 4.1.2, command-line tools. **Platform 35 is not installed yet** and the project needs it: run `%ANDROID_HOME%\cmdline-tools\latest\bin\sdkmanager.bat "platforms;android-35"` (accept licenses with `--licenses`), or tell me.
-- Gradle is not on PATH. Always use the project's own `gradlew.bat` (wrapper 8.10.2; it downloads Gradle on first run, so the first build is slow and needs internet).
-- If `JAVA_HOME` is not set, use Android Studio's JDK: `C:\Program Files\Android\Android Studio\jbr`.
+- Android SDK is at `%ANDROID_HOME%` (`C:\Users\Step2\AppData\Local\Android\Sdk`). Installed: platform 34 and 37.0, build-tools 36.0.0, platform-tools, NDK 30.0.16248370, CMake 4.1.2, command-line tools, and platform 35 (confirmed installed at milestone 0).
+- Gradle is not on PATH. The project uses its own Gradle wrapper (8.10.2; it downloads Gradle on first run, so the first build is slow and needs internet).
+- **Build with `bash scripts/gradlew.sh <task>` (from Git Bash), e.g. `bash scripts/gradlew.sh assembleDebug`. Do NOT use `gradlew.bat`, which cannot run on this machine:**
+  - `C:\Windows\System32\cmd.exe` is missing (only `C:\Windows\SysWOW64\cmd.exe` exists), so `.bat` files fail with "The system cannot find the file specified".
+  - The wrapper script passes an empty `-classpath ""`, which JDK 17.0.2 rejects ("-classpath requires class path specification").
+  - `scripts/gradlew.sh` does what `gradlew.bat` does (`java -jar gradle/wrapper/gradle-wrapper.jar ...`) and checks that the JDK is 17..23.
+- **JDK: use JDK 17** (Oracle 17.0.2, the `java` on PATH; `JAVA_HOME` is not set). Do NOT use Android Studio's `jbr`: it is Java 25, which Gradle 8.10.2 cannot run on (it supports Java up to 23). If you set `JAVA_HOME`, point it at a JDK 17..23.
+- Write long build output to `logs/<name>.log`, e.g. `bash scripts/gradlew.sh assembleDebug > logs/m1-assembleDebug.log 2>&1`.
 - Shell is Git Bash for hooks and PowerShell for me. Write commands that work on Windows. If a download fails with a host or DNS error, retry, and tell me if it keeps failing.
 
 ## Product license gate (Lemon Squeezy), from the web build
@@ -48,7 +53,7 @@ Read the real code in `reference/solidsketch_v25.html` (`<script id="ss-license-
 - Write a native test for each geometry feature. Keep a golden corpus in `tests/models/` and tell me the results as a table.
 
 ## Milestones
-0. First copy `reference/solidsketch_v25.html` over `app/src/main/assets/index.html` (the shell then shows the license lock screen on first start; the gate is plain JS and needs the INTERNET permission, which the manifest already has). Make the existing project build and run, without changing its behavior: `gradlew.bat assembleDebug` must succeed (APK: `app/build/outputs/apk/debug/solidsketch_v25-debug.apk`; copy it to `dist/`). Install platform 35 if it is missing (see My machine). Then search for the license gate as described above and report. Commit.
+0. First copy `reference/solidsketch_v25.html` over `app/src/main/assets/index.html` (the shell then shows the license lock screen on first start; the gate is plain JS and needs the INTERNET permission, which the manifest already has). Make the existing project build and run, without changing its behavior: `assembleDebug` must succeed (run it with `bash scripts/gradlew.sh assembleDebug`, see My machine) (APK: `app/build/outputs/apk/debug/solidsketch_v25-debug.apk`; copy it to `dist/`). Install platform 35 if it is missing (see My machine). Then search for the license gate as described above and report. Commit.
 1. NDK + CMake + JNI hello world. Use the installed NDK 30.0.16248370 and CMake 4.1.2 (set `ndkVersion` and the CMake version in Gradle). If the build needs a different version, tell me before downloading anything.
 2. Dependencies for CGAL (Boost headers, GMP, MPFR) built for Android. Report what worked and the APK size. Fallback to a non-exact kernel only if needed, and tell me.
 3. `sscore`: primitives (box, cylinder, sphere), union/subtract/intersect via CGAL, mesh back to Kotlin, rendered with normals.
