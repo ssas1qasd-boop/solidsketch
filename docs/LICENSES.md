@@ -30,6 +30,12 @@ Rule: every dependency is listed here with its license *before* it is added.
 | OpenCascade.js (WASM) | LGPL-2.1 with OCCT exception | "Exact engine (beta)" |
 | LibreDWG (WASM) | **GPL-3** | DWG import; see warning above |
 
+## Native dependencies (added at milestone 2, fetched by `scripts/fetch_deps.sh`, not committed)
+| Dependency | Version | License | Source (sha256) | How it is used |
+|---|---|---|---|---|
+| CGAL (headers) | 6.2.1 | **GPL-3+** (Polygon Mesh Processing, Nef, most packages); LGPL-3+ (kernel, support) ; commercial from GeometryFactory | github.com/CGAL/cgal/releases v6.2.1, `CGAL-6.2.1-library.tar.xz` (8e7ce1e30e8ffcb3e69d153c3a561bb1f38bbb4becd8e6544cbaa0fb2889af62) | header-only, compiled into `libsscore_jni.so`. **See the warning at the top.** |
+| Boost (headers only) | 1.92.0 | BSL-1.0 | github.com/boostorg/boost/releases boost-1.92.0, `boost-1.92.0-b2-nodocs.tar.xz` (ea7b982002cc9dfbe59b0b217b206f470dc75f3de0bb2973d844118934d82411) | Boost.Multiprecision as CGAL's exact number type (no GMP), plus headers CGAL needs |
+
 ## Planned (not added yet)
 | Dependency | License | Milestone | Notes |
 |---|---|---|---|
