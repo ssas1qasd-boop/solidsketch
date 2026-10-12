@@ -30,12 +30,23 @@ Java_com_solidsketchapp_app_SsCore_selfTest(JNIEnv *, jclass) {
     return rc;
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_com_solidsketchapp_app_SsCore_testCount(JNIEnv *, jclass) {
+    return sscore_test_count();
+}
+
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_solidsketchapp_app_SsCore_runTests(JNIEnv *env, jclass) {
-    std::vector<char> buf(16384);
-    int failed = sscore_run_tests(buf.data(), static_cast<int>(buf.size()));
-    __android_log_print(failed == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "sscore", "%s", buf.data());
-    return env->NewStringUTF(buf.data());
+Java_com_solidsketchapp_app_SsCore_testName(JNIEnv *env, jclass, jint index) {
+    return env->NewStringUTF(sscore_test_name(index));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_solidsketchapp_app_SsCore_runTest(JNIEnv *env, jclass, jint index) {
+    char buf[512];
+    __android_log_print(ANDROID_LOG_INFO, "sscore", "test %d start: %s", index, sscore_test_name(index));
+    int ok = sscore_run_test(index, buf, sizeof buf);
+    __android_log_print(ok ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "sscore", "test %d: %s", index, buf);
+    return env->NewStringUTF(buf);
 }
 
 // ---- SsNative (solids; handles are ss_mesh pointers, 0 = failure) ----
