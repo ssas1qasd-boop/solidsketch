@@ -1,11 +1,20 @@
 # Progress
 
 ## Current milestone
-**Milestone 1 done (2026-10-12): NDK + CMake + JNI hello world.** Waiting for the owner's phone check and
-go-ahead before milestone 2 (Boost headers, GMP, MPFR for Android).
+**Milestone 2 in progress (2026-10-12).** Part A done: CGAL exact booleans on Android with Boost.Multiprecision
+(no GMP). Part B (GMP/MPFR) is blocked on tools: waiting for the owner to choose an option (see Next step).
 
 ## What works (and how it was verified)
-- M0 (owner verified on phone): the gated web build runs in the WebView shell.
+- M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
+- M2a: `scripts/fetch_deps.sh` fetches CGAL 6.2.1 headers (5.4 MB) and Boost 1.92.0 headers (52.6 MB archive, 187 MB
+  unpacked) into `third_party/` (git-ignored), sha256-checked, `.done` markers. `sscore` compiles CGAL with
+  `CGAL_DISABLE_GMP=1` (Epeck exact numbers = Boost `cpp_rational`), `-O2` even in debug.
+  `sscore_boolean_selftest()`: Epeck + `PMP::corefine_and_compute_union` on (a) two overlapping 2-cubes, exact volume 15,
+  (b) two 2-cubes with coplanar faces, exact volume 12; also checks closed + bounds a volume.
+  Debug toast: second line "CGAL exact union OK (2 cases), N ms".
+  Build OK (`logs/m2a-assembleDebug.log`). APK `dist/solidsketch-m2a-2026-10-12.apk` 23,241,623 bytes (+3.8 MB);
+  `libsscore_jni.so` 1.85 MB arm64 / 1.98 MB x86_64; 705 Boost `cpp_int` symbols, 0 GMP symbols; 16 KB aligned.
+  **Not yet run on a phone** (no host compiler or emulator here).
 - M1: `sscore/` is a separate C++17 static library with a C API (`sscore/include/sscore.h`: `sscore_version`,
   `sscore_build_info`, `sscore_selftest`). `app/src/main/cpp/` builds `libsscore_jni.so` (JNI glue + sscore),
   loaded by `SsCore.java`. Debug builds show a toast at start: "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17".
@@ -15,17 +24,17 @@ go-ahead before milestone 2 (Boost headers, GMP, MPFR for Android).
   APK `dist/solidsketch-m1-2026-10-12.apk`, 19,401,189 bytes (+2.9 MB vs M0, mostly `libc++_shared.so` x2).
 - Checked on the host: APK holds `lib/{arm64-v8a,x86_64}/{libsscore_jni.so,libc++_shared.so}`; JNI symbols exported
   (llvm-nm); ELF LOAD segments 16 KB aligned (llvm-readelf, 0x4000); `zipalign -c -P 16` passes.
-- Not yet verified on the phone (owner).
+- M1 verified on the phone by the owner.
 
 ## Half done
-- Nothing.
+- M2 part B (GMP/MPFR): not started, waiting for the owner's choice of build tools.
 
 ## Next step
-1. Owner: install `dist/solidsketch-m1-2026-10-12.apk`, confirm the "Native core OK" toast, say go for milestone 2.
-2. Milestone 2: write `scripts/build_deps.sh` (idempotent, `.part` downloads, `.done` markers, logs in `logs/`)
-   for Boost headers (BSL-1.0), GMP (LGPL-3), MPFR (LGPL-3) as shared libraries for arm64-v8a and x86_64.
-   GMP/MPFR use autotools (`./configure`): needs a POSIX shell + make. Git Bash has no `make`; check options
-   (e.g. MSYS2, or prebuilt Android GMP) and **ask the owner before downloading**.
+1. Owner: install `dist/solidsketch-m2a-2026-10-12.apk`, report the second toast line (OK + ms, or the FAILED code).
+   Codes: 1x = overlapping case, 2x = coplanar case; x1 input not closed, x2 union failed, x3 result not closed,
+   x4 wrong volume.
+2. Owner: choose how to build GMP/MPFR (needs make + m4, which Git Bash lacks): WSL2, MSYS2, prebuilt, or postpone
+   until the milestone 4 benchmark. Nothing downloaded or installed for this yet.
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -34,6 +43,8 @@ go-ahead before milestone 2 (Boost headers, GMP, MPFR for Android).
 - JDK 17 (`java` on PATH). Android Studio's `jbr` is Java 25, too new for Gradle 8.10.2.
 
 ## Known problems
+- No host C++ compiler (no MSVC, no mingw gcc): native tests only run on the phone for now.
+- CI (.github/workflows/build.yml) now runs fetch_deps.sh, but has not been checked with NDK 30 / CMake 4.1.2 on GitHub.
 - System `cmd.exe` missing in System32. Worked around per build; repairing Windows (`sfc /scannow`) is the owner's call.
 - Gradle warns "SDK XML versions up to 3 but version 4 encountered" (newer SDK tools than AGP 8.7.3). Harmless so far.
 - AGP auto-installed build-tools 34.0.0 at milestone 0 (not reported then). Could pin `buildToolsVersion '36.0.0'` if wanted.
@@ -47,3 +58,4 @@ go-ahead before milestone 2 (Boost headers, GMP, MPFR for Android).
 - App code stays Java for now; Kotlin + Compose get added when the first Compose UI is needed (license screen / M3 viewer).
 - Native-core status toast only in debuggable builds (`FLAG_DEBUGGABLE`), so release behaviour is unchanged.
 - Repo: `main` on `origin` https://github.com/ssas1qasd-boop/solidsketch.git (private); autosave branch pushed by hooks.
+- Fresh clone: run `bash scripts/fetch_deps.sh` before building (CMake stops with a clear message otherwise).

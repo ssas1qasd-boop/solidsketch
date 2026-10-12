@@ -12,7 +12,7 @@ parts=$(find . -name '*.part' -not -path './.git/*' 2>/dev/null)
 [ -n "$parts" ] && problem "leftover .part downloads: $parts"
 
 if [ -d third_party ]; then
-  for d in third_party/*/; do [ -d "$d" ] || continue; [ -f "$d.done" ] || problem "dependency $d has no .done marker (delete it and rerun its script)"; done
+  for d in third_party/*/; do [ -d "$d" ] || continue; case "$d" in *_downloads/) continue;; esac; [ -f "$d.done" ] || problem "dependency $d has no .done marker (delete it and rerun its script)"; done
 fi
 
 small=$(find app sscore scripts docs CLAUDE.md build.gradle settings.gradle \

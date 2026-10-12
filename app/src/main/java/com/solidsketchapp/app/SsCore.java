@@ -19,4 +19,7 @@ final class SsCore {
 
     /** 0 if the C++ runtime self-test passed, else the number of the failed check. */
     static native int selfTest();
+
+    /** Exact CGAL boolean self-test; one-line report. Slow-ish: call it off the UI thread. */
+    static native String booleanSelfTest();
 }
