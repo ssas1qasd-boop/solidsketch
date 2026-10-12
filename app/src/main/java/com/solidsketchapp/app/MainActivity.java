@@ -1,7 +1,7 @@
 package com.solidsketchapp.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+
 import android.content.ContentValues;
 import android.graphics.Color;
 import android.content.Intent;
@@ -21,6 +21,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -69,7 +70,24 @@ public class MainActivity extends Activity {
             bypassBanner.setPadding((int) (8 * dp), (int) (2 * dp), (int) (8 * dp), (int) (2 * dp));
             root.addView(bypassBanner, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.START));
         }
-        if (BuildConfig.DEBUG) showNativeCoreStatus();
+        if (BuildConfig.DEBUG) {
+            // debug: the 3D test viewer is always one tap away, with or without the self-test dialog
+            float dp = getResources().getDisplayMetrics().density;
+            Button viewer = new Button(this);
+            viewer.setText("3D viewer");
+            viewer.setAllCaps(false);
+            viewer.setMinHeight((int) (48 * dp));
+            viewer.setMinimumHeight((int) (48 * dp));
+            viewer.setOnClickListener(v -> startActivity(new Intent(this, ViewerActivity.class)));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+            lp.setMargins(0, 0, (int) (8 * dp), (int) (24 * dp));
+            root.addView(viewer, lp);
+            NativeSelfTestDialog.show(this, bypassBanner == null ? null : () -> {
+                // run the real gate (real key, real server) until the app is restarted
+                bypassBanner.setVisibility(View.GONE);
+                LicenseBypass.disableAndReload(web);
+            });
+        }
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -167,47 +185,6 @@ public class MainActivity extends Activity {
 
     private void toast(final String msg) {
         runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
-    }
-
-    // debug builds only: proves the native core (C++ via JNI) loads and runs on this phone.
-    // The tests run off the UI thread; the results appear in a dialog, one per line (text can be selected and copied).
-    private void showNativeCoreStatus() {
-        new Thread(() -> {
-            StringBuilder r = new StringBuilder();
-            Throwable err = SsCore.loadError();
-            if (err != null) {
-                r.append("Native library: FAILED to load\n").append(err);
-            } else {
-                r.append("Native library: loaded\n");
-                try {
-                    r.append("Build: ").append(SsCore.buildInfo()).append('\n');
-                    int rc = SsCore.selfTest();
-                    r.append("C++ runtime self-test: ").append(rc == 0 ? "OK" : "FAILED (code " + rc + ")").append('\n');
-                    r.append("\nGeometry tests (CGAL exact):\n").append(SsCore.runTests());
-                } catch (Throwable t) {
-                    r.append("Native self-test crashed: ").append(t);
-                }
-            }
-            final String text = r.toString();
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                AlertDialog.Builder b = new AlertDialog.Builder(this)
-                        .setTitle("Native core self-test (debug build)")
-                        .setMessage(text)
-                        .setPositiveButton("OK", null)
-                        .setNeutralButton("3D viewer", (dlg, which) -> startActivity(new Intent(this, ViewerActivity.class)));
-                if (bypassBanner != null && bypassBanner.getVisibility() == View.VISIBLE) {
-                    // run the real gate (real key, real server) until the app is restarted
-                    b.setNegativeButton("Test license gate", (dlg, which) -> {
-                        bypassBanner.setVisibility(View.GONE);
-                        LicenseBypass.disableAndReload(web);
-                    });
-                }
-                AlertDialog d = b.show();
-                TextView msg = d.findViewById(android.R.id.message);
-                if (msg != null) msg.setTextIsSelectable(true);
-            });
-        }, "sscore-selftest").start();
     }
 
     @Override

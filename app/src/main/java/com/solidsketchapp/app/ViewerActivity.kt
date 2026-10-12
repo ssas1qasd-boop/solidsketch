@@ -4,6 +4,8 @@ import android.app.Activity
 import android.graphics.Color
 import android.opengl.GLSurfaceView
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
@@ -32,6 +34,8 @@ class ViewerActivity : Activity() {
     private var useSphere = false
     private val opButtons = mutableListOf<Button>()
     private lateinit var shapeButton: Button
+    private val ui = Handler(Looper.getMainLooper())
+    private var computeId = 0  // only the latest request updates the screen
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -91,7 +95,16 @@ class ViewerActivity : Activity() {
         shapeButton.text = if (sphere) "B: sphere" else "B: cylinder"
         val opName = when (o) { SsNative.UNION -> "∪"; SsNative.SUBTRACT -> "−"; else -> "∩" }
         val title = "Box $opName ${if (sphere) "Sphere" else "Cylinder"}"
-        status.text = "$title: computing…"
+        val id = ++computeId
+        val start = SystemClock.elapsedRealtime()
+        val ticker = object : Runnable {
+            override fun run() {
+                if (id != computeId || isDestroyed) return
+                status.text = "$title: computing… ${(SystemClock.elapsedRealtime() - start) / 1000} s"
+                ui.postDelayed(this, 1000)
+            }
+        }
+        ticker.run()
         worker.execute {
             val t0 = SystemClock.elapsedRealtime()
             val a = SsNative.box(-1.0, -1.0, -1.0, 2.0, 2.0, 2.0)
@@ -110,7 +123,8 @@ class ViewerActivity : Activity() {
             }
             for (h in longArrayOf(a, b, r)) if (h != 0L) SsNative.free(h)
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
+                if (isDestroyed || id != computeId) return@runOnUiThread
+                computeId++  // stops the ticker
                 status.text = text
                 data?.let { d -> glView.queueEvent { renderer.setMesh(d) } }
                 glView.requestRender()

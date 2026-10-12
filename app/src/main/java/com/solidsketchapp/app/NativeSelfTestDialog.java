@@ -47,6 +47,7 @@ final class NativeSelfTestDialog {
     private volatile String progress = "";
     private volatile String current = null;
     private volatile long currentStart;
+    private volatile boolean finished;
     private AlertDialog dialog;
 
     private NativeSelfTestDialog(Activity activity, Runnable testLicenseGate) {
@@ -165,6 +166,7 @@ final class NativeSelfTestDialog {
 
     private void done(String summary) {
         progress = summary;
+        finished = true;
         ui.post(this::refresh);
     }
 
@@ -183,7 +185,7 @@ final class NativeSelfTestDialog {
         ui.postDelayed(() -> {
             if (dialog == null || !dialog.isShowing() || activity.isDestroyed()) return;
             refresh();
-            if (current != null || progress.isEmpty() || progress.startsWith("running")) tick();
+            if (!finished) tick();
         }, 1000);
     }
 

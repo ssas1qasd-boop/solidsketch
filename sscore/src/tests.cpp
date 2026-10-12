@@ -44,6 +44,24 @@ Outcome measure(const P &m, double expected, double rel_tol = 0) {
     return o;
 }
 
+// A = box(-1,-1,-1, 2,2,2), B given. Runs union, subtract and intersect; checks
+// V(A-B) + V(A&B) = V(A) = 8 and V(A|B) + V(A&B) = V(A) + V(B). Reports V(A-B) + V(A&B) against 8.
+Outcome viewer_case(const P &b) {
+    const P a = box(-1, -1, -1, 2, 2, 2);
+    const Outcome u = measure(op(a, b, SS_UNION), 0), d = measure(op(a, b, SS_SUBTRACT), 0),
+                  i = measure(op(a, b, SS_INTERSECT), 0);
+    Outcome o;
+    o.expected = 8;
+    o.rel_tol = 1e-9;
+    for (const Outcome *x : {&u, &d, &i})
+        if (o.error.empty() && !x->error.empty()) o.error = x->error;
+    if (!o.error.empty()) return o;
+    o.v = d.v + i.v;
+    const double vb = b ? ss_mesh_volume(b.get()) : 0;
+    if (std::fabs(u.v + i.v - (8 + vb)) > 1e-9 * (8 + vb)) o.error = "V(A|B) + V(A&B) != V(A) + V(B)";
+    return o;
+}
+
 struct Case {
     const char *name;
     std::function<Outcome()> run;
@@ -99,6 +117,9 @@ const std::vector<Case> &cases() {
              o.v += oi.v;
              return o;
          }},
+        // the 3D viewer's scenes (ViewerActivity), all three operations, checked by the same two identities
+        {"viewer box/cylinder 3 ops", [] { return viewer_case(cyl(0.3, 0.3, -1.6, 0.7, 3.2, 64)); }},
+        {"viewer box/sphere 3 ops", [] { return viewer_case(sph(0.7, 0.7, 0.7, 0.95, 64, 32)); }},
         // a plate with 9 holes, one subtract at a time (chained booleans)
         {"plate minus 9 holes", [] {
              P plate = box(0, 0, 0, 10, 10, 2);
