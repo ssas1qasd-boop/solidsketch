@@ -19,10 +19,12 @@ int sscore_build_info(char *buf, int size);
    Returns 0 on success, or a nonzero code naming the check that failed. */
 int sscore_selftest(void);
 
-/* Geometry test suite (primitives and exact booleans). Writes one line per case into buf
-   ("OK|FAIL name  V=... exp ...  N ms"), then a summary line. Returns the number of failed cases.
-   Takes a while: do not call it on the UI thread. */
-int sscore_run_tests(char *buf, int size);
+/* Geometry test suite (primitives and exact booleans), one case at a time so a caller can time out a slow case.
+   sscore_run_test writes one line ("OK|FAIL name  V=... exp ...  N ms") into buf and returns 1 if the case passed,
+   0 if not. Can take a while: do not call it on the UI thread. */
+int sscore_test_count(void);
+const char *sscore_test_name(int index);   /* static string */
+int sscore_run_test(int index, char *buf, int size);
 
 /* ---- solids ----
    An ss_mesh is a closed triangle mesh with exact coordinates. Functions that return an ss_mesh return NULL on

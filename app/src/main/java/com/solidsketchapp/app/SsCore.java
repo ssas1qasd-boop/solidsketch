@@ -20,6 +20,9 @@ final class SsCore {
     /** 0 if the C++ runtime self-test passed, else the number of the failed check. */
     static native int selfTest();
 
-    /** Geometry test suite (primitives + exact CGAL booleans): one line per case, then a summary. Call it off the UI thread. */
-    static native String runTests();
+    /** Geometry tests (primitives + exact CGAL booleans), one case at a time. */
+    static native int testCount();
+    static native String testName(int index);
+    /** Runs case index; returns one line starting with "OK" or "FAIL". Can be slow: never on the UI thread. */
+    static native String runTest(int index);
 }
