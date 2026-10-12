@@ -20,6 +20,8 @@ Rule: every dependency is listed here with its license *before* it is added.
 | sscore (our own code) | 0.1.0 | proprietary (owner) | native core, `sscore/` |
 | Android Gradle Plugin | 8.7.3 | Apache-2.0 | build only, not shipped |
 | CMake 4.1.2 / Ninja (Android SDK) | 4.1.2 | BSD-3-Clause / Apache-2.0 | build only, not shipped |
+| Kotlin stdlib (org.jetbrains.kotlin:kotlin-stdlib, + org.jetbrains:annotations 13.0) | 2.0.21 | Apache-2.0 | shipped in the APK (milestone 3, Kotlin viewer) |
+| Kotlin Gradle plugin + compiler (Maven Central) | 2.0.21 | Apache-2.0 | build only, not shipped |
 | Gradle wrapper | 8.10.2 | Apache-2.0 | build only, not shipped |
 
 ## Libraries inside the web build (`app/src/main/assets/index.html`)
@@ -39,13 +41,11 @@ Rule: every dependency is listed here with its license *before* it is added.
 ## Planned (not added yet)
 | Dependency | License | Milestone | Notes |
 |---|---|---|---|
-| CGAL | GPL-3 / LGPL-3 per package; commercial available | 2-3 | see warning above |
-| Boost (headers) | BSL-1.0 | 2 | permissive |
-| GMP | LGPL-3 / GPL-2 dual | 2 | link dynamically (.so) to satisfy LGPL |
-| MPFR | LGPL-3 | 2 | link dynamically (.so) |
+| GMP | LGPL-3 / GPL-2 dual | deferred (M4 benchmark) | link dynamically (.so) to satisfy LGPL |
+| MPFR | LGPL-3 | deferred (M4 benchmark) | link dynamically (.so) |
 | Manifold | Apache-2.0 | 4 | |
 | OpenCASCADE | LGPL-2.1 with exception | 8 | dynamic linking required, see below |
-| Jetpack Compose, Kotlin stdlib | Apache-2.0 | 1+ | |
+| Jetpack Compose | Apache-2.0 | when the first Compose screen is built | |
 | androidx.security:security-crypto (EncryptedSharedPreferences) | Apache-2.0 | license gate | |
 
 ## What LGPL dynamic linking requires (OpenCASCADE, GMP, MPFR)

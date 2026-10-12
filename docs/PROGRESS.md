@@ -1,8 +1,9 @@
 # Progress
 
 ## Current milestone
-**Milestone 2 in progress (2026-10-12).** Part A done: CGAL exact booleans on Android with Boost.Multiprecision
-(no GMP). Part B (GMP/MPFR) is blocked on tools: waiting for the owner to choose an option (see Next step).
+**Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
+verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
+**Milestone 3 in progress:** sscore primitives + CGAL booleans + mesh to Kotlin + OpenGL ES viewer.
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -17,6 +18,8 @@
   "CGAL exact union OK (2 cases), N ms". Build OK (`logs/m2b-assembleDebug.log`),
   `dist/solidsketch-m2b-2026-10-12.apk` (23,241,623 bytes; same size as m2a by alignment padding, sha256 differs,
   dialog strings checked in classes3.dex).
+  **Owner verified on phone (Android 12+):** "Native library: loaded", "C++ runtime self-test: OK",
+  "CGAL exact union OK (2 cases), 5 ms" (arm64-v8a, debug APK, sscore at -O2).
   Build OK (`logs/m2a-assembleDebug.log`). APK `dist/solidsketch-m2a-2026-10-12.apk` 23,241,623 bytes (+3.8 MB);
   `libsscore_jni.so` 1.85 MB arm64 / 1.98 MB x86_64; 705 Boost `cpp_int` symbols, 0 GMP symbols; 16 KB aligned.
   **Not yet run on a phone** (no host compiler or emulator here).
@@ -32,14 +35,11 @@
 - M1 verified on the phone by the owner.
 
 ## Half done
-- M2 part B (GMP/MPFR): not started, waiting for the owner's choice of build tools.
+- Nothing from M2. GMP/MPFR deliberately deferred (see Decisions).
 
 ## Next step
-1. Owner: install `dist/solidsketch-m2b-2026-10-12.apk`, report the CGAL line of the dialog (OK + ms, or the FAILED code).
-   Codes: 1x = overlapping case, 2x = coplanar case; x1 input not closed, x2 union failed, x3 result not closed,
-   x4 wrong volume.
-2. Owner: choose how to build GMP/MPFR (needs make + m4, which Git Bash lacks): WSL2, MSYS2, prebuilt, or postpone
-   until the milestone 4 benchmark. Nothing downloaded or installed for this yet.
+1. Milestone 3: sscore primitives (box, cylinder, sphere), union/subtract/intersect via CGAL, mesh to Kotlin,
+   OpenGL ES viewer with normals; on-device test table in the debug dialog.
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -58,6 +58,10 @@
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-12, owner: option D. Keep Boost.Multiprecision (`CGAL_DISABLE_GMP=1`) as the exact number type; no
+  GMP/MPFR for now.** Reason: the exact union test takes 5 ms on the phone. Revisit with the milestone 4 benchmark
+  (CGAL vs Manifold on real cases); if exact arithmetic is the bottleneck there, build GMP/MPFR (options then: MSYS2,
+  WSL2, prebuilt). Nothing was installed for GMP/MPFR.
 - Engines: CGAL Epeck booleans; OpenCASCADE for fillet/chamfer/shell/STEP at milestone 8.
 - `c++_shared` STL (one C++ runtime shared by sscore and the future GMP/MPFR/OCCT .so files).
 - App code stays Java for now; Kotlin + Compose get added when the first Compose UI is needed (license screen / M3 viewer).
