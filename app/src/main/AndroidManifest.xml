@@ -21,5 +21,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- milestone 3 test viewer: debug builds open it from the native self-test dialog -->
+        <activity
+            android:name=".ViewerActivity"
+            android:exported="false"
+            android:label="3D test viewer"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density" />
     </application>
 </manifest>

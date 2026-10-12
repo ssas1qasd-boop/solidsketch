@@ -1,8 +1,20 @@
-// JNI glue for com.solidsketchapp.app.SsCore. Keep logic out of here: it belongs in sscore.
+// JNI glue for com.solidsketchapp.app.SsCore (Java, debug self-tests) and SsNative (Kotlin, solids).
+// Keep logic out of here: it belongs in sscore, behind the C API in sscore.h.
 #include <jni.h>
 #include <android/log.h>
 
+#include <vector>
+
 #include "sscore.h"
+
+namespace {
+
+ss_mesh *mesh(jlong h) { return reinterpret_cast<ss_mesh *>(h); }
+jlong handle(ss_mesh *m) { return reinterpret_cast<jlong>(m); }
+
+} // namespace
+
+// ---- SsCore (debug self-tests) ----
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_solidsketchapp_app_SsCore_buildInfo(JNIEnv *env, jclass) {
@@ -19,9 +31,65 @@ Java_com_solidsketchapp_app_SsCore_selfTest(JNIEnv *, jclass) {
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_solidsketchapp_app_SsCore_booleanSelfTest(JNIEnv *env, jclass) {
-    char buf[256];
-    int rc = sscore_boolean_selftest(buf, sizeof buf);
-    __android_log_print(rc == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "sscore", "%s", buf);
-    return env->NewStringUTF(buf);
+Java_com_solidsketchapp_app_SsCore_runTests(JNIEnv *env, jclass) {
+    std::vector<char> buf(16384);
+    int failed = sscore_run_tests(buf.data(), static_cast<int>(buf.size()));
+    __android_log_print(failed == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "sscore", "%s", buf.data());
+    return env->NewStringUTF(buf.data());
+}
+
+// ---- SsNative (solids; handles are ss_mesh pointers, 0 = failure) ----
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_solidsketchapp_app_SsNative_box(JNIEnv *, jclass, jdouble x, jdouble y, jdouble z, jdouble dx, jdouble dy,
+                                         jdouble dz) {
+    return handle(ss_box(x, y, z, dx, dy, dz));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_solidsketchapp_app_SsNative_cylinder(JNIEnv *, jclass, jdouble cx, jdouble cy, jdouble cz, jdouble r, jdouble h,
+                                              jint segments) {
+    return handle(ss_cylinder(cx, cy, cz, r, h, segments));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_solidsketchapp_app_SsNative_sphere(JNIEnv *, jclass, jdouble cx, jdouble cy, jdouble cz, jdouble r,
+                                            jint segments, jint rings) {
+    return handle(ss_sphere(cx, cy, cz, r, segments, rings));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_solidsketchapp_app_SsNative_booleanOp(JNIEnv *, jclass, jlong a, jlong b, jint op) {
+    return handle(ss_boolean(mesh(a), mesh(b), op));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_solidsketchapp_app_SsNative_free(JNIEnv *, jclass, jlong h) {
+    ss_mesh_free(mesh(h));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_solidsketchapp_app_SsNative_triangleCount(JNIEnv *, jclass, jlong h) {
+    return ss_mesh_triangle_count(mesh(h));
+}
+
+extern "C" JNIEXPORT jdouble JNICALL
+Java_com_solidsketchapp_app_SsNative_volume(JNIEnv *, jclass, jlong h) {
+    return ss_mesh_volume(mesh(h));
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_solidsketchapp_app_SsNative_renderData(JNIEnv *env, jclass, jlong h, jdouble creaseDeg) {
+    int count = 0;
+    float *data = ss_mesh_render_data(mesh(h), creaseDeg, &count);
+    if (!data) return nullptr;
+    jfloatArray out = env->NewFloatArray(count);
+    if (out) env->SetFloatArrayRegion(out, 0, count, data);
+    ss_free(data);
+    return out;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_solidsketchapp_app_SsNative_lastError(JNIEnv *env, jclass) {
+    return env->NewStringUTF(ss_last_error());
 }

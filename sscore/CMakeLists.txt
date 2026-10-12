@@ -11,7 +11,8 @@ foreach(dep cgal boost)
   endif()
 endforeach()
 
-add_library(sscore STATIC src/sscore.cpp src/boolean_selftest.cpp)
+add_library(sscore STATIC
+  src/sscore.cpp src/api.cpp src/primitives.cpp src/boolean.cpp src/render.cpp src/tests.cpp)
 target_include_directories(sscore PUBLIC include)
 target_include_directories(sscore SYSTEM PRIVATE ${SS_THIRD_PARTY}/cgal/include ${SS_THIRD_PARTY}/boost)
 # Exact kernel without GMP/MPFR: CGAL uses Boost.Multiprecision (cpp_rational) as its exact number type.

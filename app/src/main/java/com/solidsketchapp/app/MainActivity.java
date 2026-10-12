@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
                     r.append("Build: ").append(SsCore.buildInfo()).append('\n');
                     int rc = SsCore.selfTest();
                     r.append("C++ runtime self-test: ").append(rc == 0 ? "OK" : "FAILED (code " + rc + ")").append('\n');
-                    r.append(SsCore.booleanSelfTest());
+                    r.append("\nGeometry tests (CGAL exact):\n").append(SsCore.runTests());
                 } catch (Throwable t) {
                     r.append("Native self-test crashed: ").append(t);
                 }
@@ -175,6 +175,7 @@ public class MainActivity extends Activity {
                         .setTitle("Native core self-test (debug build)")
                         .setMessage(text)
                         .setPositiveButton("OK", null)
+                        .setNeutralButton("3D viewer", (dlg, which) -> startActivity(new Intent(this, ViewerActivity.class)))
                         .show();
                 TextView msg = d.findViewById(android.R.id.message);
                 if (msg != null) msg.setTextIsSelectable(true);
