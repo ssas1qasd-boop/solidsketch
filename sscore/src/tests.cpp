@@ -118,34 +118,34 @@ bool passed(const Outcome &o) {
 
 } // namespace
 
-extern "C" int sscore_run_tests(char *buf, int size) {
-    std::string report;
-    int failed = 0;
-    double total_ms = 0;
-    for (const Case &c : cases()) {
-        const auto t0 = std::chrono::steady_clock::now();
-        Outcome o;
-        try {
-            o = c.run();
-        } catch (const std::exception &e) {
-            o.error = e.what();
-        }
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-        total_ms += ms;
-        const bool ok = passed(o);
-        failed += !ok;
-        char line[256];
-        if (o.error.empty())
-            std::snprintf(line, sizeof line, "%s %s  V=%.10g exp %.10g  %.0f ms\n", ok ? "OK  " : "FAIL", c.name, o.v,
-                          o.expected, ms);
-        else
-            std::snprintf(line, sizeof line, "FAIL %s  %s  %.0f ms\n", c.name, o.error.c_str(), ms);
-        report += line;
+extern "C" int sscore_test_count(void) { return static_cast<int>(cases().size()); }
+
+extern "C" const char *sscore_test_name(int index) {
+    return index >= 0 && index < sscore_test_count() ? cases()[index].name : "";
+}
+
+extern "C" int sscore_run_test(int index, char *buf, int size) {
+    if (index < 0 || index >= sscore_test_count()) {
+        if (buf && size > 0) std::snprintf(buf, static_cast<size_t>(size), "FAIL no test %d", index);
+        return 0;
     }
-    char sum[128];
-    std::snprintf(sum, sizeof sum, "%d/%d passed, %.0f ms total", static_cast<int>(cases().size()) - failed,
-                  static_cast<int>(cases().size()), total_ms);
-    report += sum;
-    if (buf && size > 0) std::snprintf(buf, static_cast<size_t>(size), "%s", report.c_str());
-    return failed;
+    const Case &c = cases()[index];
+    const auto t0 = std::chrono::steady_clock::now();
+    Outcome o;
+    try {
+        o = c.run();
+    } catch (const std::exception &e) {
+        o.error = e.what();
+    } catch (...) {
+        o.error = "unknown exception";
+    }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    const bool ok = passed(o);
+    char line[320];
+    if (o.error.empty())
+        std::snprintf(line, sizeof line, "%s %s  V=%.10g exp %.10g  %.0f ms", ok ? "OK  " : "FAIL", c.name, o.v, o.expected, ms);
+    else
+        std::snprintf(line, sizeof line, "FAIL %s  %s  %.0f ms", c.name, o.error.c_str(), ms);
+    if (buf && size > 0) std::snprintf(buf, static_cast<size_t>(size), "%s", line);
+    return ok ? 1 : 0;
 }
