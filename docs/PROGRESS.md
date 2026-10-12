@@ -3,7 +3,8 @@
 ## Current milestone
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
-**Milestone 3 in progress:** sscore primitives + CGAL booleans + mesh to Kotlin + OpenGL ES viewer.
+**Milestone 3 built (2026-10-12), waiting for the owner's phone check:** sscore primitives + CGAL booleans + mesh to
+Kotlin + OpenGL ES 3 viewer + 18-case on-device test table.
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -34,12 +35,22 @@ verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR d
   (llvm-nm); ELF LOAD segments 16 KB aligned (llvm-readelf, 0x4000); `zipalign -c -P 16` passes.
 - M1 verified on the phone by the owner.
 
+- M3: C API `ss_box/ss_cylinder/ss_sphere/ss_boolean/ss_mesh_*/ss_mesh_render_data/ss_last_error` (sscore/include/sscore.h),
+  CGAL code in sscore/src/{primitives,boolean,render,api}.cpp; primitives are checked closed + outward. Render data:
+  triangle soup, smooth normals across edges flatter than 30 deg. Kotlin: `SsNative` (JNI), `ViewerActivity` +
+  `MeshRenderer` (GLES 3.0, back faces red, one-finger orbit, pinch zoom; box op cylinder/sphere, 3 op buttons).
+  Debug dialog now lists 18 geometry tests (sscore/src/tests.cpp, table in tests/models/README.md) and has a
+  "3D viewer" button. Kotlin 2.0.21 added (stdlib Apache-2.0). Build OK first try (`logs/m3-assembleDebug.log`),
+  `dist/solidsketch-m3-2026-10-12.apk` 23,444,929 bytes; 12 JNI symbols checked; 16 KB alignment OK.
+  **Tests not run yet** (phone only).
+
 ## Half done
 - Nothing from M2. GMP/MPFR deliberately deferred (see Decisions).
 
 ## Next step
-1. Milestone 3: sscore primitives (box, cylinder, sphere), union/subtract/intersect via CGAL, mesh to Kotlin,
-   OpenGL ES viewer with normals; on-device test table in the debug dialog.
+1. Owner: install `dist/solidsketch-m3-2026-10-12.apk`, copy the test lines from the dialog (long-press to select), open
+   "3D viewer", try Union/Subtract/Intersect and B: cylinder/sphere, report the status lines and any red faces.
+2. Fix any failing case, then mark M3 done and report the test table. Then milestone 4 (Manifold + benchmark screen).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -58,6 +69,9 @@ verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR d
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- M3: viewer is plain Kotlin + GLSurfaceView (no Compose yet: not needed for one GL view). Debug-only entry point.
+  Exact (Epeck) meshes are kept between booleans; if chained booleans get slow or big, round to doubles between
+  operations (decide with the M4 benchmark).
 - **2026-10-12, owner: option D. Keep Boost.Multiprecision (`CGAL_DISABLE_GMP=1`) as the exact number type; no
   GMP/MPFR for now.** Reason: the exact union test takes 5 ms on the phone. Revisit with the milestone 4 benchmark
   (CGAL vs Manifold on real cases); if exact arithmetic is the bottleneck there, build GMP/MPFR (options then: MSYS2,
