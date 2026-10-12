@@ -11,7 +11,12 @@
   `CGAL_DISABLE_GMP=1` (Epeck exact numbers = Boost `cpp_rational`), `-O2` even in debug.
   `sscore_boolean_selftest()`: Epeck + `PMP::corefine_and_compute_union` on (a) two overlapping 2-cubes, exact volume 15,
   (b) two 2-cubes with coplanar faces, exact volume 12; also checks closed + bounds a volume.
-  Debug toast: second line "CGAL exact union OK (2 cases), N ms".
+  On the phone (m2a) the toast was cut to 2 lines, so the CGAL result was not visible.
+- M2b: debug builds now show the results in a dialog (AlertDialog, OK button, selectable text), one per line:
+  "Native library: loaded", "Build: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17", "C++ runtime self-test: OK",
+  "CGAL exact union OK (2 cases), N ms". Build OK (`logs/m2b-assembleDebug.log`),
+  `dist/solidsketch-m2b-2026-10-12.apk` (23,241,623 bytes; same size as m2a by alignment padding, sha256 differs,
+  dialog strings checked in classes3.dex).
   Build OK (`logs/m2a-assembleDebug.log`). APK `dist/solidsketch-m2a-2026-10-12.apk` 23,241,623 bytes (+3.8 MB);
   `libsscore_jni.so` 1.85 MB arm64 / 1.98 MB x86_64; 705 Boost `cpp_int` symbols, 0 GMP symbols; 16 KB aligned.
   **Not yet run on a phone** (no host compiler or emulator here).
@@ -30,7 +35,7 @@
 - M2 part B (GMP/MPFR): not started, waiting for the owner's choice of build tools.
 
 ## Next step
-1. Owner: install `dist/solidsketch-m2a-2026-10-12.apk`, report the second toast line (OK + ms, or the FAILED code).
+1. Owner: install `dist/solidsketch-m2b-2026-10-12.apk`, report the CGAL line of the dialog (OK + ms, or the FAILED code).
    Codes: 1x = overlapping case, 2x = coplanar case; x1 input not closed, x2 union failed, x3 result not closed,
    x4 wrong volume.
 2. Owner: choose how to build GMP/MPFR (needs make + m4, which Git Bash lacks): WSL2, MSYS2, prebuilt, or postpone

@@ -1,6 +1,7 @@
 package com.solidsketchapp.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.pm.ApplicationInfo;
 import android.content.Intent;
@@ -19,6 +20,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
@@ -147,21 +149,37 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
     }
 
-    // debug builds only: proves the native core (C++ via JNI) loads and runs on this phone
+    // debug builds only: proves the native core (C++ via JNI) loads and runs on this phone.
+    // The tests run off the UI thread; the results appear in a dialog, one per line (text can be selected and copied).
     private void showNativeCoreStatus() {
-        Throwable err = SsCore.loadError();
-        if (err != null) { toast("Native core FAILED to load: " + err); return; }
-        try {
-            int rc = SsCore.selfTest();
-            final String head = (rc == 0 ? "Native core OK: " : "Native core self-test FAILED (" + rc + "): ") + SsCore.buildInfo();
-            new Thread(() -> {
-                String report;
-                try { report = SsCore.booleanSelfTest(); } catch (Throwable t) { report = "CGAL self-test crashed: " + t; }
-                toast(head + "\n" + report);
-            }, "sscore-selftest").start();
-        } catch (Throwable t) {
-            toast("Native core FAILED: " + t);
-        }
+        new Thread(() -> {
+            StringBuilder r = new StringBuilder();
+            Throwable err = SsCore.loadError();
+            if (err != null) {
+                r.append("Native library: FAILED to load\n").append(err);
+            } else {
+                r.append("Native library: loaded\n");
+                try {
+                    r.append("Build: ").append(SsCore.buildInfo()).append('\n');
+                    int rc = SsCore.selfTest();
+                    r.append("C++ runtime self-test: ").append(rc == 0 ? "OK" : "FAILED (code " + rc + ")").append('\n');
+                    r.append(SsCore.booleanSelfTest());
+                } catch (Throwable t) {
+                    r.append("Native self-test crashed: ").append(t);
+                }
+            }
+            final String text = r.toString();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                AlertDialog d = new AlertDialog.Builder(this)
+                        .setTitle("Native core self-test (debug build)")
+                        .setMessage(text)
+                        .setPositiveButton("OK", null)
+                        .show();
+                TextView msg = d.findViewById(android.R.id.message);
+                if (msg != null) msg.setTextIsSelectable(true);
+            });
+        }, "sscore-selftest").start();
     }
 
     @Override
