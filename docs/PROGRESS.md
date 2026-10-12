@@ -3,8 +3,8 @@
 ## Current milestone
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
-**Milestone 3 built (2026-10-12), waiting for the owner's phone check:** sscore primitives + CGAL booleans + mesh to
-Kotlin + OpenGL ES 3 viewer + 18-case on-device test table.
+**Milestone 3: m3b built (2026-10-12), waiting for the owner's phone check.** m3 had a regression on the phone (self-test
+dialog never appeared); fixed in m3b, see "M3 regression" below.
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -55,12 +55,34 @@ Kotlin + OpenGL ES 3 viewer + 18-case on-device test table.
   `dist/solidsketch-m3b-release-testsigned-2026-10-12.apk` (release build signed with the local Android debug key
   for phone testing only; not a store build).
 
+- **M3 regression (owner report on m3: no self-test dialog after 60 s, only the license screen):**
+  - Confirmed cause of the missing dialog: m3 built the dialog only after `runTests()` returned all 18 results, on
+    the background thread. Anything that delays or kills that thread means no dialog at all. m2b had one 5 ms test,
+    so the flaw did not show.
+  - Ruled out on the PC with host-side tests (new `scripts/host_tests.sh`, llvm-mingw clang): no test hangs
+    (18/18 OK, ~2 s); not a stack overflow (passes with 256 KB thread stacks, flag proven with a deliberate
+    overflow); same `-O2` flags as Android (compile_commands.json); CGAL rounding on aarch64 is supported (MSR FPCR);
+    all JNI strings are ASCII (no CheckJNI abort).
+  - Not yet known: why the tests did not finish on the phone (much slower phone vs. a phone-only native crash).
+    m3b records it: the test in progress is saved before each test, and the next start shows it with Android's
+    exit reason (ApplicationExitInfo, API 30+).
+  - Found while testing on the PC: the viewer's default scene (box − cylinder) FAILED: the cylinder side touches the
+    box faces x=1 and y=1, so the result is non-manifold and corefinement refuses it. Fixed: `boolean_op` falls back
+    to Nef_polyhedron_3 (regularized, soup oriented with vertex splitting). New tests: edge-touching, corner-touching,
+    viewer scenes. Host: **22/22 OK, ~1.9 s**. Cost: `libsscore_jni.so` 1.9 → 3.9 MB per ABI.
+  - m3b changes: dialog opens at once, each test on its own thread, 20 s timeout -> TIMEOUT line, results appear as
+    they finish, live "running: X (N s)"; per-test C API (`sscore_test_count/name/run_test`); debug-only "3D viewer"
+    button on the main screen; viewer shows "computing… N s". Debug license bypass (from the previous step) included.
+  - Build OK; `scripts/verify_release_no_bypass.sh` OK. APKs: `dist/solidsketch-m3b-debug-2026-10-12.apk`,
+    `dist/solidsketch-m3b-release-testsigned-2026-10-12.apk` (26.1 MB; debug APK 31.5 MB incl. ~4 MB of
+    incremental-packaging slack).
+
 ## Half done
 - Nothing from M2. GMP/MPFR deliberately deferred (see Decisions).
 
 ## Next step
-1. Owner: check both license modes (m3b debug + m3b release-testsigned), then install `dist/solidsketch-m3b-debug-2026-10-12.apk`, copy the test lines from the dialog (long-press to select), open
-   "3D viewer", try Union/Subtract/Intersect and B: cylinder/sphere, report the status lines and any red faces.
+1. Owner: install `dist/solidsketch-m3b-debug-2026-10-12.apk`; send the dialog text (all lines, incl. any
+   "PREVIOUS RUN STOPPED" / "Previous exit" lines) and the 3D viewer status lines; check both license modes.
 2. Fix any failing case, then mark M3 done and report the test table. Then milestone 4 (Manifold + benchmark screen).
 
 ## How to build on this machine (important)

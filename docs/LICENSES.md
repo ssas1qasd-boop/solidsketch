@@ -23,6 +23,7 @@ Rule: every dependency is listed here with its license *before* it is added.
 | Kotlin stdlib (org.jetbrains.kotlin:kotlin-stdlib, + org.jetbrains:annotations 13.0) | 2.0.21 | Apache-2.0 | shipped in the APK (milestone 3, Kotlin viewer) |
 | Kotlin Gradle plugin + compiler (Maven Central) | 2.0.21 | Apache-2.0 | build only, not shipped |
 | Gradle wrapper | 8.10.2 | Apache-2.0 | build only, not shipped |
+| llvm-mingw (host clang for PC-side native tests) | 20261006 (clang 23.1.3) | Apache-2.0 WITH LLVM-exception; mingw-w64 runtime ZPL/public domain | build/test only, not shipped; `scripts/fetch_host_toolchain.sh`, sha256 317492c456aa27ee607a5919f1d2d38dcdc1112516a24d0bf4b00d078f52d17a |
 
 ## Libraries inside the web build (`app/src/main/assets/index.html`)
 | Library | License | Notes |
