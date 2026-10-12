@@ -29,7 +29,7 @@ Kotlin + OpenGL ES 3 viewer + 18-case on-device test table.
   loaded by `SsCore.java`. Debug builds show a toast at start: "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17".
 - Gradle: `ndkVersion '30.0.16248370'`, CMake `version '4.1.2'`, abiFilters arm64-v8a + x86_64, `ANDROID_STL=c++_shared`.
   AGP 8.7.3 accepted both versions with no error. Clang 21.0.0.
-- `bash scripts/gradlew.sh assembleDebug` → BUILD SUCCESSFUL (log `logs/m1-assembleDebug.log`).
+- `bash scripts/gradlew.sh assembleDebug` â BUILD SUCCESSFUL (log `logs/m1-assembleDebug.log`).
   APK `dist/solidsketch-m1-2026-10-12.apk`, 19,401,189 bytes (+2.9 MB vs M0, mostly `libc++_shared.so` x2).
 - Checked on the host: APK holds `lib/{arm64-v8a,x86_64}/{libsscore_jni.so,libc++_shared.so}`; JNI symbols exported
   (llvm-nm); ELF LOAD segments 16 KB aligned (llvm-readelf, 0x4000); `zipalign -c -P 16` passes.
@@ -44,11 +44,22 @@ Kotlin + OpenGL ES 3 viewer + 18-case on-device test table.
   `dist/solidsketch-m3-2026-10-12.apk` 23,444,929 bytes; 12 JNI symbols checked; 16 KB alignment OK.
   **Tests not run yet** (phone only).
 
+- M3b (2026-10-12, owner request): **debug-only license bypass.** `app/src/debug/.../LicenseBypass.java` injects a
+  document-start script (androidx.webkit) so the web gate sees a placeholder record and its `validate` call is
+  answered locally (no key, no secret, no network call, nothing written to storage; index.html unchanged). Red
+  banner "DEBUG – license skipped" bottom-left. Debug dialog button "Test license gate" turns the bypass off and
+  reloads, so the real gate runs until the app restarts. Gated by `BuildConfig.DEBUG` (buildConfig enabled) **and**
+  by source set: release compiles `app/src/release/.../LicenseBypass.java`, a stub whose install() returns false.
+  `scripts/verify_release_no_bypass.sh` builds both and checks the 3 bypass markers are in debug dex and absent from
+  release dex: **OK** (`logs/verify_release_no_bypass.log`). APKs: `dist/solidsketch-m3b-debug-2026-10-12.apk`,
+  `dist/solidsketch-m3b-release-testsigned-2026-10-12.apk` (release build signed with the local Android debug key
+  for phone testing only; not a store build).
+
 ## Half done
 - Nothing from M2. GMP/MPFR deliberately deferred (see Decisions).
 
 ## Next step
-1. Owner: install `dist/solidsketch-m3-2026-10-12.apk`, copy the test lines from the dialog (long-press to select), open
+1. Owner: check both license modes (m3b debug + m3b release-testsigned), then install `dist/solidsketch-m3b-debug-2026-10-12.apk`, copy the test lines from the dialog (long-press to select), open
    "3D viewer", try Union/Subtract/Intersect and B: cylinder/sphere, report the status lines and any red faces.
 2. Fix any failing case, then mark M3 done and report the test table. Then milestone 4 (Manifold + benchmark screen).
 
@@ -78,7 +89,18 @@ Kotlin + OpenGL ES 3 viewer + 18-case on-device test table.
   WSL2, prebuilt). Nothing was installed for GMP/MPFR.
 - Engines: CGAL Epeck booleans; OpenCASCADE for fillet/chamfer/shell/STEP at milestone 8.
 - `c++_shared` STL (one C++ runtime shared by sscore and the future GMP/MPFR/OCCT .so files).
-- App code stays Java for now; Kotlin + Compose get added when the first Compose UI is needed (license screen / M3 viewer).
-- Native-core status toast only in debuggable builds (`FLAG_DEBUGGABLE`), so release behaviour is unchanged.
+- Kotlin added at M3 (viewer); Compose gets added when the first Compose screen is needed (native license screen).
+- Debug-only features (native self-test dialog, 3D viewer button, license bypass) are gated by `BuildConfig.DEBUG`;
+  the bypass is also only in the debug source set. Release behaviour is unchanged (checked by verify_release_no_bypass.sh).
 - Repo: `main` on `origin` https://github.com/ssas1qasd-boop/solidsketch.git (private); autosave branch pushed by hooks.
 - Fresh clone: run `bash scripts/fetch_deps.sh` before building (CMake stops with a clear message otherwise).
+
+## Milestone 10 release checklist (collect items here as they come up)
+- [ ] **Verify release has no license bypass:** run `bash scripts/verify_release_no_bypass.sh` on the exact commit
+      being released; it must print "OK: release APK has no license bypass". Also install the signed release APK
+      on a phone with no stored licence and confirm the lock screen appears.
+- [ ] The native `LicenseManager` (when built) follows the same rule: any bypass only in the debug source set and
+      only when `BuildConfig.DEBUG`; extend the check script to it.
+- [ ] GPL decisions settled (CGAL commercial licence or other; LibreDWG in the web build), see docs/LICENSES.md.
+- [ ] Google Play payment rules vs. the external Lemon Squeezy buy links: report the finding to the owner.
+- [ ] Signing (owner), R8/ProGuard, crash handling, licenses screen.
