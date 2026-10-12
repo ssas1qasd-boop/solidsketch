@@ -1,0 +1,7 @@
+# Keep files byte-exact on every checkout (this machine has core.autocrlf=true)
+* text=auto eol=lf
+*.html -text
+*.bat text eol=crlf
+*.png binary
+*.jar binary
+*.apk binary
