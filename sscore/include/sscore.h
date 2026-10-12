@@ -17,6 +17,11 @@ int sscore_build_info(char *buf, int size);
    Returns 0 on success, or a nonzero code naming the check that failed. */
 int sscore_selftest(void);
 
+/* Exact boolean self-test (CGAL Epeck corefinement): unions of two cubes, checked for a closed result and the exact
+   expected volume. Writes a one-line report into buf. Returns 0 on success, else an error code. Can take a while:
+   do not call it on the UI thread. */
+int sscore_boolean_selftest(char *buf, int size);
+
 #ifdef __cplusplus
 }
 #endif

@@ -17,3 +17,11 @@ Java_com_solidsketchapp_app_SsCore_selfTest(JNIEnv *, jclass) {
     __android_log_print(rc == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "sscore", "selftest rc=%d", rc);
     return rc;
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_solidsketchapp_app_SsCore_booleanSelfTest(JNIEnv *env, jclass) {
+    char buf[256];
+    int rc = sscore_boolean_selftest(buf, sizeof buf);
+    __android_log_print(rc == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "sscore", "%s", buf);
+    return env->NewStringUTF(buf);
+}

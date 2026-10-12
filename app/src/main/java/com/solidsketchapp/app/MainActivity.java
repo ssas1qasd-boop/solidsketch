@@ -153,7 +153,12 @@ public class MainActivity extends Activity {
         if (err != null) { toast("Native core FAILED to load: " + err); return; }
         try {
             int rc = SsCore.selfTest();
-            toast((rc == 0 ? "Native core OK: " : "Native core self-test FAILED (" + rc + "): ") + SsCore.buildInfo());
+            final String head = (rc == 0 ? "Native core OK: " : "Native core self-test FAILED (" + rc + "): ") + SsCore.buildInfo();
+            new Thread(() -> {
+                String report;
+                try { report = SsCore.booleanSelfTest(); } catch (Throwable t) { report = "CGAL self-test crashed: " + t; }
+                toast(head + "\n" + report);
+            }, "sscore-selftest").start();
         } catch (Throwable t) {
             toast("Native core FAILED: " + t);
         }
