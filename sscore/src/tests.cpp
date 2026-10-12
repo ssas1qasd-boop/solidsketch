@@ -87,6 +87,9 @@ const std::vector<Case> &cases() {
         {"union identical", [] { return measure(op(box(0, 0, 0, 2, 2, 2), box(0, 0, 0, 2, 2, 2), SS_UNION), 8); }},
         {"subtract identical", [] { return measure(op(box(0, 0, 0, 2, 2, 2), box(0, 0, 0, 2, 2, 2), SS_SUBTRACT), 0); }},
         {"union touching faces", [] { return measure(op(box(0, 0, 0, 1, 1, 1), box(1, 0, 0, 1, 1, 1), SS_UNION), 2); }},
+        // non-manifold results (corefinement refuses them; the Nef fallback must handle them)
+        {"union edge-touching (Nef)", [] { return measure(op(box(0, 0, 0, 1, 1, 1), box(1, 1, 0, 1, 1, 1), SS_UNION), 2); }},
+        {"union corner-touching (Nef)", [] { return measure(op(box(0, 0, 0, 1, 1, 1), box(1, 1, 1, 1, 1, 1), SS_UNION), 2); }},
         // round shapes
         {"box - cylinder", [] {
              return measure(op(box(-1, -1, -1, 2, 2, 2), cyl(0, 0, -2, 0.5, 4, 64), SS_SUBTRACT), 8 - 2 * prism(0.5, 1, 64), 1e-9);

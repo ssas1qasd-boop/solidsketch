@@ -16,3 +16,4 @@ logs/
 *.part
 .claude/settings.local.json
 third_party/
+build/host/
