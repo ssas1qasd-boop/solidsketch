@@ -1,8 +1,8 @@
 # Geometry test corpus
 
-The cases run on the phone (debug build: the native self-test dialog at app start, "Geometry tests"), from
-`sscore/src/tests.cpp`, through the public C API. There is no host C++ compiler on the dev machine yet, so they do
-not run on the PC.
+The cases are in `sscore/src/tests.cpp` and run through the public C API, on the phone (debug build: the self-test
+dialog at app start, each case on its own thread with a 20 s timeout) and on the PC (`bash scripts/host_tests.sh`,
+portable clang from `scripts/fetch_host_toolchain.sh`, same flags as Android, 30 s timeout per case).
 
 Every result must be a closed solid (or empty) and match the expected volume: **exactly** for boxes (exact kernel),
 within a relative tolerance for round shapes (their vertices come from cos/sin in double precision).
@@ -21,14 +21,41 @@ within a relative tolerance for round shapes (their vertices come from cos/sin i
 | 10 | union identical | box ∪ the same box | 8 | exact |
 | 11 | subtract identical | box − the same box | 0 (empty) | exact |
 | 12 | union touching faces | box(0,0,0,1,1,1) ∪ box(1,0,0,1,1,1) | 2 | exact |
+| 12a | union edge-touching (Nef) | box(0,0,0,1,1,1) ∪ box(1,1,0,1,1,1) (non-manifold edge) | 2 | exact |
+| 12b | union corner-touching (Nef) | box(0,0,0,1,1,1) ∪ box(1,1,1,1,1,1) (non-manifold vertex) | 2 | exact |
 | 13 | box − cylinder | box(-1,-1,-1,2,2,2) − cyl(0,0,-2, 0.5, 4, 64) | 8 − 2·prism(0.5, 64) | 1e-9 rel |
 | 14 | box & sphere (inside) | box(-1,-1,-1,2,2,2) ∩ sphere(0,0,0, 2, 48x24) | 8 | exact |
 | 15 | sphere − box | sphere(0,0,0, 2, 48x24) − box(-1,-1,-1,2,2,2) | V(sphere) − 8 | 1e-9 rel |
 | 16 | identity A−C + A∩C | A = case 4, C = cyl(1.5,1,-1, 0.8, 5, 48) | V(A) = 15 | 1e-9 rel |
 | 17 | identity A∪C + A∩C | same A, C | V(A) + V(C) | 1e-9 rel |
+| 17a | viewer box/cylinder 3 ops | box(-1,-1,-1,2,2,2) with cyl(0.3,0.3,-1.6, 0.7, 3.2, 64): side touches x=1 and y=1 (subtract needs the Nef fallback) | V(A−B)+V(A∩B)=8 and V(A∪B)+V(A∩B)=8+V(B) | 1e-9 rel |
+| 17b | viewer box/sphere 3 ops | same box with sphere(0.7,0.7,0.7, 0.95, 64x32) | same identities | 1e-9 rel |
 | 18 | plate minus 9 holes | box(0,0,0,10,10,2) − 9 × cyl(r 1, 32), one at a time | 200 − 9·2·prism(1, 32) | 1e-9 rel |
 
 prism(r, n) = n/2 · r² · sin(2π/n) (area of the n-gon that `ss_cylinder` builds).
 
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
+
+## Results
+
+### PC (host), 2026-10-12: 22/22 passed, about 1.9 s total
+clang 23.1 (llvm-mingw), x86_64, -O2, Boost.Multiprecision. Also passes with the thread stack limited to 256 KB.
+
+| Case | Result | Time |
+|---|---|---|
+| box 2x2x2 | OK, V = 8 | 0 ms |
+| cylinder r1 h2 n64 | OK, V = 6.273096981 | 3 ms |
+| sphere r1 48x24 | OK, V = 4.158971436 (true sphere 4.188790205) | 46 ms |
+| union overlap / coplanar | OK, 15 / 12 | 2 / 2 ms |
+| subtract corner / intersect corner / subtract through | OK, 7 / 1 / 6 | 1 / 1 / 1 ms |
+| subtract coplanar half / union identical / subtract identical | OK, 4 / 8 / 0 | 2 / 1 / 2 ms |
+| union touching faces / edge-touching (Nef) / corner-touching (Nef) | OK, 2 / 2 / 2 | 1 / 6 / 1 ms |
+| box − cylinder | OK, 6.431725755 | 32 ms |
+| box & sphere (inside) / sphere − box | OK, 8 / 25.27177149 | 13 / 96 ms |
+| identity A−C + A∩C / A∪C + A∩C | OK, 15 / 25.02441156 | 37 / 46 ms |
+| viewer box/cylinder 3 ops / box/sphere 3 ops | OK, 8 / 8 | 227 / 669 ms |
+| plate minus 9 holes | OK, 143.8139873 | 686 ms |
+
+### Phone
+Pending: owner runs `dist/solidsketch-m3b-debug-2026-10-12.apk`.
