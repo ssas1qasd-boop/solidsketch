@@ -1,0 +1,17 @@
+build/
+.gradle/
+.idea/
+local.properties
+keystore.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+.cxx/
+third_party/**/build/
+app/build/
+dist/
+logs/
+*.part
+.claude/settings.local.json
