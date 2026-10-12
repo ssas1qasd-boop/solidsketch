@@ -22,6 +22,8 @@ Rebuild SolidSketch (touch-first 3D CAD) as a fully native Android app: Kotlin +
   - `C:\Windows\System32\cmd.exe` is missing (only `C:\Windows\SysWOW64\cmd.exe` exists), so `.bat` files fail with "The system cannot find the file specified".
   - The wrapper script passes an empty `-classpath ""`, which JDK 17.0.2 rejects ("-classpath requires class path specification").
   - `scripts/gradlew.sh` does what `gradlew.bat` does (`java -jar gradle/wrapper/gradle-wrapper.jar ...`) and checks that the JDK is 17..23.
+  - It also sets `COMSPEC=C:\Windows\SysWOW64\cmd.exe` for the build, because CMake/Ninja run link steps through `%COMSPEC% /C` (without it the native build fails with "CreateProcess failed: The system cannot find the file specified"). If a native build is run some other way, set `COMSPEC` the same way.
+- AGP 8.7.3 accepts NDK 30.0.16248370 and CMake 4.1.2 (verified at milestone 1). AGP auto-installed build-tools 34.0.0 (its default) at milestone 0.
 - **JDK: use JDK 17** (Oracle 17.0.2, the `java` on PATH; `JAVA_HOME` is not set). Do NOT use Android Studio's `jbr`: it is Java 25, which Gradle 8.10.2 cannot run on (it supports Java up to 23). If you set `JAVA_HOME`, point it at a JDK 17..23.
 - Write long build output to `logs/<name>.log`, e.g. `bash scripts/gradlew.sh assembleDebug > logs/m1-assembleDebug.log 2>&1`.
 - Shell is Git Bash for hooks and PowerShell for me. Write commands that work on Windows. If a download fails with a host or DNS error, retry, and tell me if it keeps failing.

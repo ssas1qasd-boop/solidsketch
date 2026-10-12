@@ -10,6 +10,19 @@ android {
         targetSdk 35
         versionCode 25
         versionName '25'
+
+        // native core (sscore): 64-bit phones and the x86_64 emulator
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        // c++_shared: later libraries (GMP, MPFR, OpenCASCADE) are separate .so files and must share one C++ runtime
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared' } }
+    }
+
+    ndkVersion '30.0.16248370'
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '4.1.2'
+        }
     }
 
     // Release signing: put your keystore details in keystore.properties (see README) — never commit it

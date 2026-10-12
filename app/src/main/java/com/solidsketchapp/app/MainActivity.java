@@ -2,6 +2,7 @@ package com.solidsketchapp.app;
 
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.pm.ApplicationInfo;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -46,6 +47,7 @@ public class MainActivity extends Activity {
 
         web = new WebView(this);
         setContentView(web);
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) showNativeCoreStatus();
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -143,6 +145,18 @@ public class MainActivity extends Activity {
 
     private void toast(final String msg) {
         runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
+    }
+
+    // debug builds only: proves the native core (C++ via JNI) loads and runs on this phone
+    private void showNativeCoreStatus() {
+        Throwable err = SsCore.loadError();
+        if (err != null) { toast("Native core FAILED to load: " + err); return; }
+        try {
+            int rc = SsCore.selfTest();
+            toast((rc == 0 ? "Native core OK: " : "Native core self-test FAILED (" + rc + "): ") + SsCore.buildInfo());
+        } catch (Throwable t) {
+            toast("Native core FAILED: " + t);
+        }
     }
 
     @Override

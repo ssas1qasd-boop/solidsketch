@@ -16,7 +16,10 @@ Rule: every dependency is listed here with its license *before* it is added.
 | Dependency | Version | License | How it is used |
 |---|---|---|---|
 | androidx.webkit:webkit | 1.12.1 | Apache-2.0 | WebViewAssetLoader in the WebView shell |
+| Android NDK r30 LLVM libc++ (`libc++_shared.so`) | 30.0.16248370 | Apache-2.0 WITH LLVM-exception | C++ runtime, shipped in the APK (milestone 1) |
+| sscore (our own code) | 0.1.0 | proprietary (owner) | native core, `sscore/` |
 | Android Gradle Plugin | 8.7.3 | Apache-2.0 | build only, not shipped |
+| CMake 4.1.2 / Ninja (Android SDK) | 4.1.2 | BSD-3-Clause / Apache-2.0 | build only, not shipped |
 | Gradle wrapper | 8.10.2 | Apache-2.0 | build only, not shipped |
 
 ## Libraries inside the web build (`app/src/main/assets/index.html`)
