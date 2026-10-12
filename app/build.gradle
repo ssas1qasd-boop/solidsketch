@@ -49,6 +49,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
+    buildFeatures { buildConfig true }  // BuildConfig.DEBUG gates the debug-only license bypass
     // the app is one big HTML file: keep it uncompressed in the APK so it loads fast
     androidResources { noCompress += ['html'] }
     // name the APK after the HTML it was built from

@@ -3,7 +3,7 @@ package com.solidsketchapp.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentValues;
-import android.content.pm.ApplicationInfo;
+import android.graphics.Color;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -20,6 +21,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -29,6 +31,9 @@ import androidx.webkit.WebViewClientCompat;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 /**
  * SolidSketch for Android: the whole app is assets/index.html (the same file as the web version),
@@ -40,6 +45,7 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
 
     private WebView web;
+    private TextView bypassBanner;  // debug builds only, while the license gate is skipped
     private ValueCallback<Uri[]> pendingChooser;
 
     @Override
@@ -48,8 +54,22 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         web = new WebView(this);
-        setContentView(web);
-        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) showNativeCoreStatus();
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
+        setContentView(root);
+        // Debug builds only: skip the license gate (see app/src/debug/.../LicenseBypass.java). Release: LicenseBypass is a
+        // stub that always returns false, so the gate runs exactly as in the web build.
+        if (BuildConfig.DEBUG && LicenseBypass.install(web)) {
+            float dp = getResources().getDisplayMetrics().density;
+            bypassBanner = new TextView(this);
+            bypassBanner.setText("DEBUG – license skipped");
+            bypassBanner.setTextColor(Color.WHITE);
+            bypassBanner.setTextSize(11);
+            bypassBanner.setBackgroundColor(Color.rgb(200, 30, 30));
+            bypassBanner.setPadding((int) (8 * dp), (int) (2 * dp), (int) (8 * dp), (int) (2 * dp));
+            root.addView(bypassBanner, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.START));
+        }
+        if (BuildConfig.DEBUG) showNativeCoreStatus();
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -171,12 +191,19 @@ public class MainActivity extends Activity {
             final String text = r.toString();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                AlertDialog d = new AlertDialog.Builder(this)
+                AlertDialog.Builder b = new AlertDialog.Builder(this)
                         .setTitle("Native core self-test (debug build)")
                         .setMessage(text)
                         .setPositiveButton("OK", null)
-                        .setNeutralButton("3D viewer", (dlg, which) -> startActivity(new Intent(this, ViewerActivity.class)))
-                        .show();
+                        .setNeutralButton("3D viewer", (dlg, which) -> startActivity(new Intent(this, ViewerActivity.class)));
+                if (bypassBanner != null && bypassBanner.getVisibility() == View.VISIBLE) {
+                    // run the real gate (real key, real server) until the app is restarted
+                    b.setNegativeButton("Test license gate", (dlg, which) -> {
+                        bypassBanner.setVisibility(View.GONE);
+                        LicenseBypass.disableAndReload(web);
+                    });
+                }
+                AlertDialog d = b.show();
                 TextView msg = d.findViewById(android.R.id.message);
                 if (msg != null) msg.setTextIsSelectable(true);
             });
