@@ -1,11 +1,12 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-10-18 21:55:20_  ·  branch: `main`
+_Updated: 2026-10-19 02:22:26_  ·  branch: `main`
 
 ## Uncommitted changes
 ```
 ?? .anchor/
 ?? "Claude outputs/"
+?? docs/m4-phone-decision.md
 ```
 
 Diff stat:
