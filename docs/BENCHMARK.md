@@ -31,6 +31,7 @@ choice is the owner's; this file only reports.**
 | cases passed (of 32) | **27** | **32** |
 | failed | 2 (cases 30, 31: "result is not a closed solid (Nef fallback)") | 0 |
 | timed out (>120 s) | 3 (23 sphere − sphere 256x128, 24 plate − 60 holes one at a time, 26 ten chained booleans) | 0 |
+| same three with 600 s | 23 still times out; 24 OK in 170 s (boolean 9.9 s + check 160 s); 26 OK in 138 s (2.1 s + 135 s) | 24: 1.3 s, 26: 0.14 s, 23: 5.0 s |
 | volume agreement where both passed | | identical to the last digit in all 27 (checked to 17 digits on cases 14 and 21) |
 | engine ms, 22 self-tests total | 639 | 64 |
 | sphere − sphere 128x64: engine / check / total ms | 323 / 72,369 / 72,723 | 35 / 445 / 574 |
@@ -124,7 +125,18 @@ Observations (facts, not a recommendation):
 | 31 | subtract leaves corner-touching | Manifold | OK | yes | 6 | 2.2 | 0.3 | 3.6 | 0.06 | 24 | 2 | - |
 
 ## CGAL timeouts rerun with 600 s
-(pending: being run; added below when it finishes)
+`build/host/sscore_bench.exe 600 23 24 26` (same machine, idle, one process per case and engine). Raw log:
+`logs/m4-host_bench-600s.log`. Given time, CGAL finishes 24 and 26 (correct volumes, identical to Manifold), almost
+all of it in checking the lazily-exact results; it does not finish 23 in 10 minutes.
+
+| # | case | engine | result | closed | booleans | engine ms | check ms | total ms | peak heap MB | triangles | volume | volume diff vs CGAL |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 23 | sphere - sphere 256x128 | CGAL | TIMEOUT >600 s | - | - | - | - | - | - | - | - |  |
+| 23 | sphere - sphere 256x128 | Manifold | OK | yes | 1 | 168.7 | 4263.8 | 4996.3 | 83.27 | 91436 | 2.556928701 | - |
+| 24 | plate - 60 holes, one at a time | CGAL | OK | yes | 60 | 9929.3 | 159872.9 | 169851.9 | 23.06 | 36536 | 34754.26582 |  |
+| 24 | plate - 60 holes, one at a time | Manifold | OK | yes | 60 | 624.9 | 88.0 | 1279.6 | 4.44 | 7932 | 34754.26582 | +0 (+0.00e+00) |
+| 26 | 10 chained booleans | CGAL | OK | yes | 10 | 2124.2 | 135478.1 | 137613.3 | 6.82 | 8806 | 43.46260786 |  |
+| 26 | 10 chained booleans | Manifold | OK | yes | 10 | 50.4 | 34.8 | 144.0 | 1.18 | 1786 | 43.46260786 | +0 (+0.00e+00) |
 
 ## Phone results
 (pending: paste from the Benchmark screen's Copy button)
