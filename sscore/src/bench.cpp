@@ -165,7 +165,7 @@ extern "C" void sscore_bench_set_heap_probe(long long (*probe)(void)) { g_heap_p
 
 extern "C" int sscore_bench_run(int index, int engine, double *out, char *err, int err_size) {
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    double f[SS_BENCH_FIELDS] = {0, 0, -1, nan, nan, 0, 0, -1, 0};
+    double f[SS_BENCH_FIELDS] = {0, 0, -1, nan, nan, 0, 0, -1, 0, 0};
     Outcome o;
     if (index < 0 || index >= sscore_bench_count()) o.error = "no such case";
     else if (engine != SS_ENGINE_CGAL && engine != SS_ENGINE_MANIFOLD) o.error = "no such engine";
@@ -173,6 +173,7 @@ extern "C" int sscore_bench_run(int index, int engine, double *out, char *err, i
         ss::suite::engine = engine;
         ss::g_kernel_ms = 0;
         ss::g_boolean_count = 0;
+        check_ms = 0;
         HeapMeter heap;
         const auto t0 = std::chrono::steady_clock::now();
         try {
@@ -186,6 +187,7 @@ extern "C" int sscore_bench_run(int index, int engine, double *out, char *err, i
         f[7] = static_cast<double>(heap.finish());
         f[6] = ss::g_kernel_ms;
         f[8] = ss::g_boolean_count;
+        f[9] = check_ms;
         ss::suite::engine = SS_ENGINE_CGAL;
     }
     f[0] = passed(o) ? 1 : 0;

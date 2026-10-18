@@ -67,9 +67,9 @@ const char *ss_last_error(void);
      [0] passed (1/0)   [1] result closed and bounds a volume (1/0)   [2] triangles   [3] volume
      [4] expected volume (NaN if none)   [5] total ms (whole case: primitives, conversions, checks)
      [6] engine ms (time inside the boolean kernels only)   [7] peak native heap above the start, bytes (-1 unknown)
-     [8] number of booleans
+     [8] number of booleans   [9] check ms (verifying results: closed solid + exact volume, included in [5])
    and writes the error text (empty if none) into err. Returns out[0]. Slow: never on the UI thread. */
-#define SS_BENCH_FIELDS 9
+#define SS_BENCH_FIELDS 10
 int sscore_bench_count(void);
 const char *sscore_bench_name(int index);   /* static string */
 int sscore_bench_run(int index, int engine, double *out, char *err, int err_size);

@@ -11,6 +11,7 @@ namespace ss {
 namespace suite {
 
 thread_local int engine = SS_ENGINE_CGAL;
+thread_local double check_ms = 0;
 
 namespace {
 

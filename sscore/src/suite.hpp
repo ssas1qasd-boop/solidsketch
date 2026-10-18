@@ -5,6 +5,7 @@
 #include "sscore.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -18,6 +19,8 @@ constexpr double kPi = 3.14159265358979323846;
 
 // engine used by op() on this thread: SS_ENGINE_CGAL for the self-tests, either engine in the benchmark
 extern thread_local int engine;
+// milliseconds this thread spent checking results (closed solid + exact volume), for the benchmark
+extern thread_local double check_ms;
 
 using P = std::unique_ptr<ss_mesh, decltype(&ss_mesh_free)>;
 inline P own(ss_mesh *m) { return P(m, ss_mesh_free); }
@@ -48,9 +51,11 @@ inline Outcome measure(const P &m, double expected, double rel_tol = 0) {
         return o;
     }
     o.tris = ss_mesh_triangle_count(m.get());
+    const auto t0 = std::chrono::steady_clock::now();
     o.solid = ss_mesh_is_solid(m.get()) != 0;
     if (!o.solid) o.error = "result is not a closed solid";
     else o.v = ss_mesh_volume(m.get());
+    check_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     return o;
 }
 

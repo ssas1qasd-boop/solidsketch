@@ -11,13 +11,15 @@ for d in cgal boost manifold; do [ -f third_party/$d/.done ] || { echo "run: bas
 mkdir -p build/host/manifold logs
 
 # Manifold: compiled once per source into cached objects (third_party does not change between runs)
-MF_FLAGS=(-std=c++17 -O2 -DMANIFOLD_PAR=-1 -Ithird_party/manifold/include)
+MF_DEFS=(-DMANIFOLD_PAR=-1 -DMANIFOLD_NO_IOSTREAM -DMANIFOLD_NO_FILESYSTEM)   # no TBB, no OBJ file I/O
+MF_FLAGS=(-std=c++17 -O2 "${MF_DEFS[@]}" -Ithird_party/manifold/include)
 MF_OBJS=()
 for src in third_party/manifold/src/*.cpp; do
   obj=build/host/manifold/$(basename "${src%.cpp}").o
   if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ]; then
     echo "compiling $src"
-    "$CXX" "${MF_FLAGS[@]}" -c "$src" -o "$obj.tmp" && mv "$obj.tmp" "$obj"
+    "$CXX" "${MF_FLAGS[@]}" -c "$src" -o "$obj.tmp" || { echo "PROBLEM: $src does not compile"; exit 1; }
+    mv "$obj.tmp" "$obj"
   fi
   MF_OBJS+=("$obj")
 done
@@ -31,7 +33,7 @@ SRC=(sscore/src/*.cpp "$MAIN")
 newest=$(ls -t "${SRC[@]}" sscore/include/sscore.h sscore/src/*.hpp | head -1)
 if [ ! -f "$OUT" ] || [ "$newest" -nt "$OUT" ]; then
   echo "compiling (CGAL takes a minute)..."
-  "$CXX" -std=c++17 -O2 -DCGAL_DISABLE_GMP=1 -DMANIFOLD_PAR=-1 -Isscore/include -isystem third_party/cgal/include \
+  "$CXX" -std=c++17 -O2 -DCGAL_DISABLE_GMP=1 "${MF_DEFS[@]}" -Isscore/include -isystem third_party/cgal/include \
     -isystem third_party/boost -isystem third_party/manifold/include \
     "${SRC[@]}" "${MF_OBJS[@]}" -o "$OUT.tmp.exe" -static > logs/host_tests_build.log 2>&1 \
     || { tail -30 logs/host_tests_build.log; exit 1; }
