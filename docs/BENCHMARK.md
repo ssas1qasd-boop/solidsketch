@@ -1,7 +1,7 @@
 # Engine benchmark: CGAL vs Manifold (milestone 4)
 
-**Status: host (PC) numbers only. Phone numbers pending: the owner runs the in-app Benchmark screen. The engine
-choice is the owner's; this file only reports.**
+**Status: done. Phone and PC numbers below. Owner's decision (2026-10-19): Manifold is the primary engine, CGAL stays
+as a fallback (see "Decision" at the end).**
 
 ## How it was run
 - Same cases, same C API, same sources as the phone: `sscore/src/bench.cpp` (the 22 self-tests from
@@ -138,5 +138,106 @@ all of it in checking the lazily-exact results; it does not finish 23 in 10 minu
 | 26 | 10 chained booleans | CGAL | OK | yes | 10 | 2124.2 | 135478.1 | 137613.3 | 6.82 | 8806 | 43.46260786 |  |
 | 26 | 10 chained booleans | Manifold | OK | yes | 10 | 50.4 | 34.8 | 144.0 | 1.18 | 1786 | 43.46260786 | +0 (+0.00e+00) |
 
-## Phone results
-(pending: paste from the Benchmark screen's Copy button)
+## Phone results (owner, Samsung SM-S938B)
+Run by the owner on 2026-10-18 with the debug build's Benchmark screen (`dist/solidsketch-m4-2026-10-18.apk`), pasted
+from its Copy button. Same cases and sources as the PC run.
+
+| | CGAL | Manifold |
+|---|---|---|
+| cases passed (of 32) | **26** | **32** |
+| failed | 2 (30, 31: "result is not a closed solid (Nef fallback)") | 0 |
+| timed out (>120 s) | 4 (22, 23, 24, 26) | 0 |
+| volume agreement where both passed | | identical in all 26 |
+| engine ms, 22 self-tests total | 843 | 67 |
+| slowest Manifold case (total) | | 24 plate − 60 holes one at a time: 2.4 s; 23 sphere − sphere 256x128: 2.4 s |
+| highest peak heap | 18.5 MB (25) | 86.8 MB (23, sphere − sphere 256x128, 91,436 triangles) |
+
+Compared with the PC: this phone is about as fast as the i5-6600T (often slightly slower for CGAL's exact arithmetic,
+e.g. case 21 engine 337 vs 237 ms). Case 22 (CGAL) finished on the PC in 72.7 s and timed out on the phone, so CGAL
+passes one case fewer there. A mid-range phone will be slower than this flagship.
+
+### Conclusion
+- Manifold passed every case, CGAL failed 2 and timed out on 4. Where both finished, the volumes are identical.
+- Manifold is about 3x to 30x faster in the booleans, and its results are cheap to use afterwards (no lazy exact
+  arithmetic), so whole cases are faster still (case 21: 69 ms vs 998 ms).
+- Manifold's memory use is the one cost: up to 87 MB for a 91k-triangle sphere − sphere (case 23).
+- Cases 30/31 (6 booleans for Manifold, 1 for CGAL): see "Cases 30 and 31" below.
+
+```
+SolidSketch engine benchmark, 2026-10-18 22:03
+Device: samsung SM-S938B, Android 17 (API 37), arm64-v8a
+Core: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17 | one process per case and engine, timeout 120 s
+
+| # | case | engine | result | closed | booleans | engine ms | check ms | total ms | peak heap MB | triangles | volume | volume diff vs CGAL |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | box 2x2x2 | CGAL | OK | yes | 0 | 0.0 | 0.2 | 0.5 | 0.00 | 12 | 8.000000000 |  |
+| 0 | box 2x2x2 | Manifold | OK | yes | 0 | 0.0 | 0.2 | 0.2 | 0.01 | 12 | 8.000000000 | +0.00 (+0.00e+00) |
+| 1 | cylinder r1 h2 n64 | CGAL | OK | yes | 0 | 0.0 | 4.5 | 5.1 | 0.13 | 256 | 6.273096981 |  |
+| 1 | cylinder r1 h2 n64 | Manifold | OK | yes | 0 | 0.0 | 4.6 | 5.1 | 0.09 | 256 | 6.273096981 | +0.00 (+0.00e+00) |
+| 2 | sphere r1 48x24 | CGAL | OK | yes | 0 | 0.0 | 55.3 | 59.2 | 0.63 | 2208 | 4.158971436 |  |
+| 2 | sphere r1 48x24 | Manifold | OK | yes | 0 | 0.0 | 55.0 | 58.4 | 0.63 | 2208 | 4.158971436 | +0.00 (+0.00e+00) |
+| 3 | union overlap | CGAL | OK | yes | 1 | 1.1 | 0.7 | 1.9 | 0.07 | 36 | 15.00000000 |  |
+| 3 | union overlap | Manifold | OK | yes | 1 | 0.4 | 0.5 | 1.3 | 0.02 | 36 | 15.00000000 | +0.00 (+0.00e+00) |
+| 4 | union coplanar | CGAL | OK | yes | 1 | 1.8 | 1.0 | 2.8 | 0.08 | 44 | 12.00000000 |  |
+| 4 | union coplanar | Manifold | OK | yes | 1 | 0.3 | 0.3 | 0.8 | 0.00 | 28 | 12.00000000 | +0.00 (+0.00e+00) |
+| 5 | subtract corner | CGAL | OK | yes | 1 | 0.5 | 0.4 | 0.9 | 0.00 | 24 | 7.000000000 |  |
+| 5 | subtract corner | Manifold | OK | yes | 1 | 0.2 | 0.3 | 0.6 | 0.01 | 24 | 7.000000000 | +0.00 (+0.00e+00) |
+| 6 | intersect corner | CGAL | OK | yes | 1 | 0.4 | 0.3 | 0.8 | 0.01 | 12 | 1.000000000 |  |
+| 6 | intersect corner | Manifold | OK | yes | 1 | 0.1 | 0.2 | 0.5 | 0.01 | 12 | 1.000000000 | +0.00 (+0.00e+00) |
+| 7 | subtract through | CGAL | OK | yes | 1 | 0.9 | 0.8 | 1.7 | 0.04 | 48 | 6.000000000 |  |
+| 7 | subtract through | Manifold | OK | yes | 1 | 0.2 | 0.4 | 0.8 | 0.01 | 32 | 6.000000000 | +0.00 (+0.00e+00) |
+| 8 | subtract coplanar half | CGAL | OK | yes | 1 | 1.3 | 0.7 | 2.1 | 0.06 | 20 | 4.000000000 |  |
+| 8 | subtract coplanar half | Manifold | OK | yes | 1 | 0.2 | 0.2 | 0.5 | 0.00 | 12 | 4.000000000 | +0.00 (+0.00e+00) |
+| 9 | union identical | CGAL | OK | yes | 1 | 1.1 | 0.2 | 1.3 | 0.04 | 12 | 8.000000000 |  |
+| 9 | union identical | Manifold | OK | yes | 1 | 0.3 | 0.1 | 0.6 | 0.00 | 12 | 8.000000000 | +0.00 (+0.00e+00) |
+| 10 | subtract identical | CGAL | OK | yes | 1 | 1.0 | 0.0 | 1.0 | 0.00 | 0 | 0.000000000 |  |
+| 10 | subtract identical | Manifold | OK | yes | 1 | 0.5 | 0.0 | 0.6 | 0.05 | 0 | 0.000000000 | +0.00 (+0.00e+00) |
+| 11 | union touching faces | CGAL | OK | yes | 1 | 0.8 | 0.2 | 1.1 | 0.00 | 20 | 2.000000000 |  |
+| 11 | union touching faces | Manifold | OK | yes | 1 | 0.2 | 0.2 | 0.7 | 0.00 | 20 | 2.000000000 | +0.00 (+0.00e+00) |
+| 12 | union edge-touching (Nef) | CGAL | OK | yes | 1 | 6.9 | 0.2 | 7.2 | 0.34 | 24 | 2.000000000 |  |
+| 12 | union edge-touching (Nef) | Manifold | OK | yes | 1 | 0.2 | 0.4 | 0.8 | 0.02 | 24 | 2.000000000 | +0.00 (+0.00e+00) |
+| 13 | union corner-touching (Nef) | CGAL | OK | yes | 1 | 0.9 | 0.4 | 1.3 | 0.07 | 24 | 2.000000000 |  |
+| 13 | union corner-touching (Nef) | Manifold | OK | yes | 1 | 0.2 | 0.3 | 0.7 | 0.05 | 24 | 2.000000000 | +0.00 (+0.00e+00) |
+| 14 | box - cylinder | CGAL | OK | yes | 1 | 36.2 | 9.2 | 45.9 | 0.57 | 536 | 6.431725755 |  |
+| 14 | box - cylinder | Manifold | OK | yes | 1 | 2.2 | 5.2 | 8.6 | 0.22 | 272 | 6.431725755 | +0.00 (+0.00e+00) |
+| 15 | box & sphere (inside) | CGAL | OK | yes | 1 | 14.5 | 0.2 | 18.0 | 0.69 | 12 | 8.000000000 |  |
+| 15 | box & sphere (inside) | Manifold | OK | yes | 1 | 0.5 | 0.2 | 8.6 | 1.15 | 12 | 8.000000000 | +0.00 (+0.00e+00) |
+| 16 | sphere - box | CGAL | OK | yes | 1 | 15.6 | 56.5 | 128.5 | 1.00 | 2220 | 25.27177149 |  |
+| 16 | sphere - box | Manifold | OK | yes | 1 | 2.5 | 65.2 | 132.1 | 1.81 | 2220 | 25.27177149 | +0.00 (+0.00e+00) |
+| 17 | identity A-C + A&C | CGAL | OK | yes | 3 | 34.2 | 15.2 | 49.8 | 0.59 | 396 | 15.00000000 |  |
+| 17 | identity A-C + A&C | Manifold | OK | yes | 3 | 3.4 | 6.4 | 11.7 | 0.19 | 208 | 15.00000000 | +0.00 (+0.00e+00) |
+| 18 | identity A\|C + A&C | CGAL | OK | yes | 3 | 34.8 | 18.5 | 56.6 | 0.53 | 592 | 25.02441156 |  |
+| 18 | identity A\|C + A&C | Manifold | OK | yes | 3 | 4.1 | 10.0 | 19.5 | 0.25 | 404 | 25.02441156 | +0.00 (+0.00e+00) |
+| 19 | viewer box/cylinder 3 ops | CGAL | OK | yes | 3 | 258.8 | 38.0 | 302.1 | 2.99 | 272 | 8.000000000 |  |
+| 19 | viewer box/cylinder 3 ops | Manifold | OK | yes | 3 | 7.6 | 21.9 | 38.8 | 0.27 | 272 | 8.000000000 | +0.00 (+0.00e+00) |
+| 20 | viewer box/sphere 3 ops | CGAL | OK | yes | 3 | 95.1 | 628.9 | 809.6 | 2.08 | 1578 | 8.000000000 |  |
+| 20 | viewer box/sphere 3 ops | Manifold | OK | yes | 3 | 15.4 | 139.7 | 286.1 | 2.84 | 1406 | 8.000000000 | +0.00 (+0.00e+00) |
+| 21 | plate minus 9 holes | CGAL | OK | yes | 9 | 337.1 | 656.9 | 997.5 | 3.22 | 3708 | 143.8139873 |  |
+| 21 | plate minus 9 holes | Manifold | OK | yes | 9 | 28.8 | 19.7 | 69.1 | 0.92 | 1200 | 143.8139873 | +0.00 (+0.00e+00) |
+| 22 | sphere - sphere 128x64 | CGAL | TIMEOUT >120 s | - | - | - | - | - | - | - | - |  |
+| 22 | sphere - sphere 128x64 | Manifold | OK | yes | 1 | 41.3 | 469.0 | 639.0 | 20.88 | 23046 | 2.555305549 | - |
+| 23 | sphere - sphere 256x128 | CGAL | TIMEOUT >120 s | - | - | - | - | - | - | - | - |  |
+| 23 | sphere - sphere 256x128 | Manifold | OK | yes | 1 | 135.5 | 1741.0 | 2369.5 | 86.80 | 91436 | 2.556928701 | - |
+| 24 | plate - 60 holes, one at a time | CGAL | TIMEOUT >120 s | - | - | - | - | - | - | - | - |  |
+| 24 | plate - 60 holes, one at a time | Manifold | OK | yes | 60 | 1038.2 | 198.2 | 2397.4 | 5.97 | 7932 | 34754.26582 | - |
+| 25 | plate - 60 holes as one tool | CGAL | OK | yes | 60 | 5362.3 | 394.7 | 5782.8 | 18.54 | 15644 | 34754.26582 |  |
+| 25 | plate - 60 holes as one tool | Manifold | OK | yes | 60 | 468.7 | 197.1 | 1765.4 | 6.96 | 7932 | 34754.26582 | +0.00 (+0.00e+00) |
+| 26 | 10 chained booleans | CGAL | TIMEOUT >120 s | - | - | - | - | - | - | - | - |  |
+| 26 | 10 chained booleans | Manifold | OK | yes | 10 | 71.3 | 60.0 | 230.7 | 2.07 | 1786 | 43.46260786 | - |
+| 27 | coplanar: hole as tall as plate | CGAL | OK | yes | 1 | 22.5 | 9.0 | 32.3 | 0.46 | 276 | 174.9076121 |  |
+| 27 | coplanar: hole as tall as plate | Manifold | OK | yes | 1 | 2.7 | 6.7 | 11.4 | 0.20 | 272 | 174.9076121 | +0.00 (+0.00e+00) |
+| 28 | coplanar: 10 boxes in a row | CGAL | OK | yes | 9 | 10.6 | 1.4 | 12.5 | 0.05 | 84 | 10.00000000 |  |
+| 28 | coplanar: 10 boxes in a row | Manifold | OK | yes | 9 | 3.0 | 1.4 | 7.2 | 0.05 | 84 | 10.00000000 | +0.00 (+0.00e+00) |
+| 29 | coplanar: overlapping slabs | CGAL | OK | yes | 1 | 1.4 | 1.2 | 2.7 | 0.05 | 40 | 28.00000000 |  |
+| 29 | coplanar: overlapping slabs | Manifold | OK | yes | 1 | 0.4 | 0.6 | 1.4 | 0.02 | 36 | 28.00000000 | +0.00 (+0.00e+00) |
+| 30 | subtract leaves edge-touching | CGAL | FAIL: boolean: result is not a closed solid (Nef fallback) | no | 1 | 1.1 | 0.0 | 30.9 | 0.45 | - | - |  |
+| 30 | subtract leaves edge-touching | Manifold | OK | yes | 6 | 3.6 | 0.6 | 6.8 | 0.04 | 24 | 2.000000000 | - |
+| 31 | subtract leaves corner-touching | CGAL | FAIL: boolean: result is not a closed solid (Nef fallback) | no | 1 | 1.2 | 0.0 | 26.8 | 0.54 | - | - |  |
+| 31 | subtract leaves corner-touching | Manifold | OK | yes | 6 | 2.8 | 0.5 | 4.8 | 0.04 | 24 | 2.000000000 | - |
+```
+
+## Decision
+Owner, 2026-10-19 (`docs/m4-phone-decision.md`): **Manifold is the primary engine; CGAL stays as a fallback.** Every
+boolean runs on Manifold first; CGAL runs only if Manifold throws or its result fails the check, off the UI thread,
+with a time limit and a Cancel button. Open item for the owner: the CGAL GPL-3 licensing question (commercial license
+from GeometryFactory, or drop CGAL) must be settled before any paid release; see `docs/LICENSES.md`.

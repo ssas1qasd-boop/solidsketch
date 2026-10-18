@@ -11,7 +11,9 @@ Rebuild SolidSketch (touch-first 3D CAD) as a fully native Android app: Kotlin +
 - **License gate:** the Lemon Squeezy gate exists in the final web build `reference/solidsketch_v25.html` (the version with the gate, 15,268,239 bytes), in `<script id="ss-license-gate">`. Earlier copies of the HTML and the old `app/src/main/assets/index.html` in the Android zip do NOT have it: replace that asset with the reference file. Its behavior is specified in the section "Product license gate" below; it must be kept. Never embed an API key or secret in the app (the gate needs none).
 
 ## Engine decision
-- Boolean operations use **CGAL** with an exact kernel (Epeck) through the Polygon Mesh Processing corefinement functions, or Nef polyhedra if corefinement is not enough. The owner chose CGAL because exact arithmetic succeeds on cases where OpenCASCADE booleans failed.
+- **Updated by the owner, 2026-10-19 (after the M4 phone benchmark, `docs/BENCHMARK.md`, `docs/m4-phone-decision.md`): Manifold is the primary boolean engine and CGAL stays as a fallback.** Every boolean runs on Manifold first. CGAL runs only if Manifold throws or its result fails the check (not a closed solid, or empty when it should not be); it runs off the UI thread with a time limit and can be cancelled; if it times out or fails too, show a clear message and leave the model unchanged. Log the engine of each result in debug builds only.
+- Open item (owner decides): the CGAL GPL-3 licensing question must be settled before any paid release, even though CGAL is now only the fallback.
+- Original choice (before M4): boolean operations use **CGAL** with an exact kernel (Epeck) through the Polygon Mesh Processing corefinement functions, or Nef polyhedra if corefinement is not enough. The owner chose CGAL because exact arithmetic succeeds on cases where OpenCASCADE booleans failed.
 - Fillet, chamfer, shell and STEP need a B-rep kernel, which CGAL does not have. Use OpenCASCADE for those, added late (milestone 8), only after reporting the APK size cost.
 - Keep the core as a separate C++ library (`sscore`) with a small C API, so engines can be swapped. Build for arm64-v8a and x86_64.
 
