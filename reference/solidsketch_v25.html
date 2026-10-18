@@ -12754,7 +12754,9 @@ return ret;
     { const pts = [xP(rec.base.frame, [0, 0], rec.base.z0), xP(rec.base.frame, [0, 0], rec.base.z0 + rec.base.h)]; if (rec.base.prof.type === 'ell') { const L = rec.base.prof.L; const R = Math.hypot(L[0], L[1]) + Math.hypot(L[2], L[3]); for (const sx of [-R, R]) for (const sy of [-R, R]) pts.push(xP(rec.base.frame, [rec.base.prof.c[0] + sx, rec.base.prof.c[1] + sy], rec.base.z0)); } else for (const q of rec.base.prof.pts) pts.push(xP(rec.base.frame, q, rec.base.z0));
       for (const o of xOps(rec)) if (o.kind === 'loft') pts.push(xP(o.f1, o.p1.type === 'ell' ? o.p1.c : o.p1.pts[0], o.z1)); pts.forEach(grow); }
     const size = Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) || 1;
-    new oc.BRepMesh_IncrementalMesh(sh, 2e-4 * size, false, 0.03, false);
+    // sagitta ≤ 0.02% of the size keeps lengths, areas and volumes true; the angle limit stays loose (0.2 rad): a tight one
+    // (0.03) only multiplied the triangles of curved lofts and lifted holes ~8× and froze phones for seconds per build
+    new oc.BRepMesh_IncrementalMesh(sh, 2e-4 * size, false, 0.2, false);
     const vp = [], tv = [], fidL = []; let fno = 0; const ex = new oc.TopExp_Explorer(sh, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
     for (; ex.More(); ex.Next(), fno++) { const face = oc.TopoDS.Face(ex.Current()); const loc = new oc.TopLoc_Location(); const h = oc.BRep_Tool.Triangulation(face, loc, 0); if (!h || (h.IsNull && h.IsNull())) continue; const T = typeof h.get === 'function' ? h.get() : h; const tr = loc.Transformation();
       const base = vp.length / 3; for (let i = 1; i <= T.NbNodes(); i++) { const q = T.Node(i).Transformed(tr); vp.push(q.X(), q.Y(), q.Z()); }
@@ -12786,7 +12788,8 @@ return ret;
   /** Display geometry from the exact solid at deflection defl: faces meshed separately (smooth inside a face, crisp at
    *  its edges) and edges sampled from the exact curves to the same tolerance. */
   function xFine(sh, defl, size) {
-    const oc = X.oc; const ang = Math.min(0.03, Math.max(0.002, 2 * Math.sqrt(2 * defl / (0.05 * size))));   // the angle limit shrinks with the zoom too
+    const oc = X.oc; const ang = Math.min(0.2, Math.max(0.002, 2 * Math.sqrt(2 * defl / (0.05 * size))));   // the angle limit shrinks with the zoom too
+    const angE = Math.min(0.03, ang);   // the edge lines keep their own (unchanged) sampling
     try { oc.BRepTools.Clean(sh, true); } catch (e) { try { oc.BRepTools.Clean(sh); } catch (e2) { /* keep */ } }
     new oc.BRepMesh_IncrementalMesh(sh, defl, false, ang, false);
     const pos = [], idx = []; const ex = new oc.TopExp_Explorer(sh, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
@@ -12795,7 +12798,7 @@ return ret;
       for (let i = 1; i <= T.NbTriangles(); i++) { const t = T.Triangle(i); const a = t.Value(1) - 1, b = t.Value(2) - 1, c = t.Value(3) - 1; if (rev) idx.push(base + a, base + c, base + b); else idx.push(base + a, base + b, base + c); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx.length > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1)); g.computeVertexNormals();
     const E = []; const ee = new oc.TopExp_Explorer(sh, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
-    for (const edgeD of xDrawEdges(oc, sh)) { let gd; try { gd = new oc.GCPnts_TangentialDeflection(new oc.BRepAdaptor_Curve(edgeD), ang, defl, 2, 1e-9, 1e-7); } catch (e) { continue; } const n = gd.NbPoints(); let prev = null; for (let i = 1; i <= n; i++) { const q = gd.Value(i); const cur = [q.X(), q.Y(), q.Z()]; if (prev) E.push(...prev, ...cur); prev = cur; } }
+    for (const edgeD of xDrawEdges(oc, sh)) { let gd; try { gd = new oc.GCPnts_TangentialDeflection(new oc.BRepAdaptor_Curve(edgeD), angE, defl, 2, 1e-9, 1e-7); } catch (e) { continue; } const n = gd.NbPoints(); let prev = null; for (let i = 1; i <= n; i++) { const q = gd.Value(i); const cur = [q.X(), q.Y(), q.Z()]; if (prev) E.push(...prev, ...cur); prev = cur; } }
     return { g, edges: new Float32Array(E), tris: idx.length / 3 };
   }
   /** After the camera settles: each exact body on screen is re-meshed so its error stays under about half a pixel. */
@@ -12808,10 +12811,10 @@ return ret;
         const dist = Math.max(1e-3 * ent.size, Math.hypot(cp.x - c[0], cp.y - c[1], cp.z - c[2]) - ent.size / 2); const wpp = 2 * dist * Math.tan((camera.fov || 45) * Math.PI / 360) / Math.max(1, innerHeight);
         const defl = Math.min(2e-4 * ent.size, Math.max(2e-6 * ent.size, 0.5 * wpp)); if (o.xDefl && defl > 0.7 * o.xDefl && defl < 2.5 * o.xDefl) continue;
         // one meshing, not trial and error: triangles grow about as 1/detail, so the last mesh says how fine the budget allows
-        const n0 = o.xTris || (b.md.surfID ? b.md.surfID.length : 0), d0 = o.xDefl || 2e-4 * ent.size; let dd = defl; if (n0 > 0) dd = Math.max(defl, d0 * n0 / 120000);
+        const n0 = o.xTris || (b.md.surfID ? b.md.surfID.length : 0), d0 = o.xDefl || 2e-4 * ent.size; let dd = defl; if (n0 > 0) dd = Math.max(defl, d0 * n0 / 50000);
         if (o.xDefl && dd > 0.8 * o.xDefl && dd < 1.25 * o.xDefl) continue;
-        let f = xFine(ent.sh, dd, ent.size); if (f.tris > 150000) { f.g.dispose(); dd *= 1.8 * f.tris / 150000; f = xFine(ent.sh, dd, ent.size); }   // a phone budget
-        if (f.tris > 150000) { f.g.dispose(); continue; } if (o.xDefl && Math.abs(dd - o.xDefl) < 0.05 * o.xDefl) { f.g.dispose(); continue; }
+        let f = xFine(ent.sh, dd, ent.size); if (f.tris > 60000) { f.g.dispose(); dd *= 1.8 * f.tris / 60000; f = xFine(ent.sh, dd, ent.size); }   // a phone budget: the display stays smooth to turn on a mid-range phone
+        if (f.tris > 60000) { f.g.dispose(); continue; } if (o.xDefl && Math.abs(dd - o.xDefl) < 0.05 * o.xDefl) { f.g.dispose(); continue; }
         o.mesh.geometry.dispose(); o.mesh.geometry = f.g; o.lines.geometry.dispose(); const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(f.edges, 3)); o.lines.geometry = lg; o.xDefl = dd; o.xTris = f.tris; } }
     catch (e) { console.warn('exact refine', e); /* the coarser display stays */ }
     xRefining = false; requestRender();
