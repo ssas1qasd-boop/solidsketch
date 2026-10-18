@@ -48,6 +48,7 @@ unpack boost "boost-$BOOST_V-b2-nodocs.tar.xz" '*/boost/*' '*/LICENSE_1_0.txt'
 MANIFOLD_V=3.5.4
 download "https://github.com/elalish/manifold/releases/download/v$MANIFOLD_V/manifold-$MANIFOLD_V.tar.gz" \
   "manifold-$MANIFOLD_V.tar.gz" db2a8e7aac6abac12fe54fa7b055d24741362b5706fee6f5c5b8f0bccd2de4ec
-unpack manifold "manifold-$MANIFOLD_V.tar.gz" '*/src/*' '*/include/*' '*/LICENSE' '*/AUTHORS'
+M=manifold-$MANIFOLD_V
+unpack manifold "$M.tar.gz" "$M/src/*" "$M/include/*" "$M/LICENSE" "$M/AUTHORS"
 
 echo "OK: $(du -sh $TP/cgal | cut -f1) cgal, $(du -sh $TP/boost | cut -f1) boost, $(du -sh $TP/manifold | cut -f1) manifold"
