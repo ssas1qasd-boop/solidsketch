@@ -5,8 +5,9 @@
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
 **Milestone 3 done (2026-10-18, marked done by the owner).** m3 had a regression on the phone (self-test dialog never
 appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refreshes the web build (scale fixes).
-**Milestone 4 (engine benchmark) built 2026-10-18, waiting for the owner's phone numbers.** The engine choice is the
-owner's; nothing is decided.
+**Milestone 4 (engine benchmark) done 2026-10-18; owner ran it on the phone (Samsung SM-S938B) and decided on
+2026-10-19: Manifold is the primary engine, CGAL stays as a fallback** (`docs/m4-phone-decision.md`,
+`docs/BENCHMARK.md`). **M4b (in progress): Manifold-first booleans with a time-limited, cancellable CGAL fallback.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -123,8 +124,10 @@ owner's; nothing is decided.
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. Owner: run the benchmark on the phone (debug APK `dist/solidsketch-m4-2026-10-18.apk`, "Benchmark" button,
-   "Run all", then "Copy") and paste the table. Then report the comparison. **Do not choose the engine: the owner does.**
+1. M4b, the tasks in `docs/m4-phone-decision.md`: (2) Manifold first, CGAL fallback when Manifold throws or its
+   result fails the check; (3) fallback off the UI thread, time limit, cancellable, model unchanged on failure;
+   (4) debug log of the engine; (5) host tests for the fallback; (6) explain cases 30/31; (7) propose a low-memory
+   guard, do not add it before the owner agrees; (8) all checks, release APK size, debug APK to `dist/`. Then stop.
 2. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 3. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
@@ -158,7 +161,10 @@ owner's; nothing is decided.
   GMP/MPFR for now.** Reason: the exact union test takes 5 ms on the phone. Revisit with the milestone 4 benchmark
   (CGAL vs Manifold on real cases); if exact arithmetic is the bottleneck there, build GMP/MPFR (options then: MSYS2,
   WSL2, prebuilt). Nothing was installed for GMP/MPFR.
-- Engines: CGAL Epeck booleans; OpenCASCADE for fillet/chamfer/shell/STEP at milestone 8.
+- **2026-10-19, owner: Manifold is the primary boolean engine, CGAL (Epeck) stays as a fallback.** Based on the
+  phone benchmark: Manifold 32/32, CGAL 26/32 (4 timeouts, 2 fails), identical volumes, Manifold 3-30x faster.
+  **Open item for the owner: the CGAL GPL-3 licensing question must be settled before any paid release.**
+- Engines (before 2026-10-19): CGAL Epeck booleans; OpenCASCADE for fillet/chamfer/shell/STEP at milestone 8.
 - `c++_shared` STL (one C++ runtime shared by sscore and the future GMP/MPFR/OCCT .so files).
 - Kotlin added at M3 (viewer); Compose gets added when the first Compose screen is needed (native license screen).
 - Debug-only features (native self-test dialog, 3D viewer button, license bypass) are gated by `BuildConfig.DEBUG`;
