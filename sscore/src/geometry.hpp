@@ -4,6 +4,9 @@
 #include <CGAL/Exact_predicates_exact_constructions_kernel.h>
 #include <CGAL/Surface_mesh.h>
 
+#include <atomic>
+#include <chrono>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -20,17 +23,49 @@ Mesh make_sphere(double cx, double cy, double cz, double r, int segments, int ri
 
 enum class Op { Union = 0, Subtract = 1, Intersect = 2 };
 
-// Exact boolean by corefinement. a and b are not modified. Throws std::runtime_error on failure.
-Mesh boolean_op(const Mesh &a, const Mesh &b, Op op);
+// Stops a long CGAL boolean: a cancel flag (set from any thread) and a deadline. check() throws Interrupted.
+struct Interrupt {
+    const std::atomic<bool> *cancel = nullptr;
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
+    void check() const;
+};
+struct Interrupted : std::runtime_error {
+    bool timeout;  // false: cancelled
+    explicit Interrupted(bool timeout_)
+        : std::runtime_error(timeout_ ? "boolean: time limit reached" : "boolean: cancelled"), timeout(timeout_) {}
+};
 
-// The same operation by Manifold (double precision; milestone 4 benchmark). Inputs are converted to Manifold, the
-// result back to an exact mesh of its double coordinates. Throws std::runtime_error on failure.
+// Exact boolean by corefinement. a and b are not modified. Throws std::runtime_error on failure.
+// With stop, it also throws Interrupted when stop->check() does: checked often inside corefinement and between the
+// steps of the Nef fallback (a single Nef step cannot be interrupted).
+Mesh boolean_op(const Mesh &a, const Mesh &b, Op op, const Interrupt *stop = nullptr);
+
+// The same operation by Manifold (double precision; the primary engine since 2026-10-19). Inputs are converted to
+// Manifold, the result back to an exact mesh of its double coordinates. Throws std::runtime_error on failure.
 Mesh manifold_boolean(const Mesh &a, const Mesh &b, Op op);
 
 // Benchmark counters of this thread: milliseconds spent inside the boolean kernels (CGAL: boolean_op; Manifold: the
 // boolean itself, without converting meshes in and out), and the number of booleans run.
 extern thread_local double g_kernel_ms;
 extern thread_local int g_boolean_count;
+
+// The production boolean (ss_boolean): Manifold first; CGAL only if Manifold throws or its result fails the check
+// (not closed, no positive volume, or empty where it should not be). The CGAL fallback gets fallback_ms (<= 0: no
+// limit) and the cancel flag; its result is rounded to double coordinates like Manifold's, so using it later is cheap.
+// Throws std::runtime_error (both engines failed) or Interrupted; info is filled in either case.
+struct AutoInfo {
+    int engine = -1;              // engine of the result: SS_ENGINE_MANIFOLD or SS_ENGINE_CGAL; -1 if none
+    std::string fallback_reason;  // why Manifold's result was not used; empty if it was
+};
+Mesh auto_boolean(const Mesh &a, const Mesh &b, Op op, int fallback_ms, const std::atomic<bool> *cancel,
+                  AutoInfo &info);
+
+// Test hook (host and self-tests only): makes the next booleans on this thread fail on purpose.
+struct ForceFail {
+    enum Manifold { None, Throw, Empty, Open } manifold = None;
+    bool cgal = false;  // CGAL throws as well
+};
+extern thread_local ForceFail g_force_fail;
 
 // Triangle soup for rendering: per corner x,y,z,nx,ny,nz (18 floats per triangle). Normals are smoothed across
 // edges whose dihedral angle is below crease_deg (round surfaces look round, box edges stay sharp).

@@ -6,10 +6,12 @@
 #include <CGAL/Polygon_mesh_processing/orientation.h>
 #include <CGAL/boost/graph/helpers.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <new>
 #include <string>
 #include <utility>
 
@@ -17,6 +19,10 @@ namespace PMP = CGAL::Polygon_mesh_processing;
 
 struct ss_mesh {
     ss::Mesh mesh;
+};
+
+struct ss_cancel {
+    std::atomic<bool> flag{false};
 };
 
 namespace ss {
@@ -27,16 +33,27 @@ thread_local int g_boolean_count = 0;
 namespace {
 
 thread_local std::string g_error;
+thread_local int g_error_code = SS_OK;
+thread_local int g_engine = -1;
+thread_local std::string g_fallback_reason;
+
+void fail(int code, const char *text) {
+    g_error_code = code;
+    g_error = text;
+}
 
 template <class F>
 ss_mesh *make(F &&build) {
     try {
         g_error.clear();
+        g_error_code = SS_OK;
         return new ss_mesh{build()};
+    } catch (const ss::Interrupted &e) {
+        fail(e.timeout ? SS_ERR_TIMEOUT : SS_ERR_CANCELLED, e.what());
     } catch (const std::exception &e) {
-        g_error = e.what();
+        fail(SS_ERR_FAILED, e.what());
     } catch (...) {
-        g_error = "unknown error";
+        fail(SS_ERR_FAILED, "unknown error");
     }
     return nullptr;
 }
@@ -57,29 +74,59 @@ ss_mesh *ss_sphere(double cx, double cy, double cz, double r, int segments, int 
     return make([&] { return ss::make_sphere(cx, cy, cz, r, segments, rings); });
 }
 
-ss_mesh *ss_boolean(const ss_mesh *a, const ss_mesh *b, int op) {
+ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_ms, ss_cancel *cancel) {
+    g_engine = -1;
+    g_fallback_reason.clear();
     if (!a || !b || op < SS_UNION || op > SS_INTERSECT) {
-        g_error = "ss_boolean: bad arguments";
+        fail(SS_ERR_ARGS, "ss_boolean: bad arguments");
         return nullptr;
     }
-    return make([&] { return ss::boolean_op(a->mesh, b->mesh, static_cast<ss::Op>(op)); });
+    ss::AutoInfo info;
+    ss_mesh *r = make([&] {
+        return ss::auto_boolean(a->mesh, b->mesh, static_cast<ss::Op>(op), fallback_ms, cancel ? &cancel->flag : nullptr,
+                                info);
+    });
+    g_engine = r ? info.engine : -1;
+    g_fallback_reason = info.fallback_reason;
+    return r;
+}
+
+ss_mesh *ss_boolean(const ss_mesh *a, const ss_mesh *b, int op) {
+    return ss_boolean_ex(a, b, op, SS_FALLBACK_MS_DEFAULT, nullptr);
 }
 
 ss_mesh *ss_boolean_engine(int engine, const ss_mesh *a, const ss_mesh *b, int op) {
+    if (engine == SS_ENGINE_AUTO) return ss_boolean(a, b, op);
+    g_engine = -1;
+    g_fallback_reason.clear();
     if (!a || !b || op < SS_UNION || op > SS_INTERSECT || (engine != SS_ENGINE_CGAL && engine != SS_ENGINE_MANIFOLD)) {
-        g_error = "ss_boolean_engine: bad arguments";
+        fail(SS_ERR_ARGS, "ss_boolean_engine: bad arguments");
         return nullptr;
     }
     const ss::Op o = static_cast<ss::Op>(op);
-    if (engine == SS_ENGINE_MANIFOLD) return make([&] { return ss::manifold_boolean(a->mesh, b->mesh, o); });
-    return make([&] {  // the same call as ss_boolean, timed for the benchmark
+    if (engine == SS_ENGINE_MANIFOLD) {
+        ss_mesh *r = make([&] { return ss::manifold_boolean(a->mesh, b->mesh, o); });
+        if (r) g_engine = SS_ENGINE_MANIFOLD;
+        return r;
+    }
+    if (ss_mesh *r = make([&] {  // the old CGAL path (M3), unchanged, timed for the benchmark
         const auto t0 = std::chrono::steady_clock::now();
         ss::Mesh r = ss::boolean_op(a->mesh, b->mesh, o);
         ss::g_kernel_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         ++ss::g_boolean_count;
         return r;
-    });
+    })) {
+        g_engine = SS_ENGINE_CGAL;
+        return r;
+    }
+    return nullptr;
 }
+
+ss_cancel *ss_cancel_new(void) { return new (std::nothrow) ss_cancel; }
+void ss_cancel_request(ss_cancel *c) {
+    if (c) c->flag.store(true);
+}
+void ss_cancel_free(ss_cancel *c) { delete c; }
 
 void ss_mesh_free(ss_mesh *m) { delete m; }
 
@@ -108,7 +155,7 @@ int ss_mesh_is_solid(const ss_mesh *m) {
 float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
     if (count) *count = 0;
     if (!m || !count) {
-        g_error = "ss_mesh_render_data: bad arguments";
+        fail(SS_ERR_ARGS, "ss_mesh_render_data: bad arguments");
         return nullptr;
     }
     try {
@@ -127,5 +174,8 @@ float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
 void ss_free(void *p) { std::free(p); }
 
 const char *ss_last_error(void) { return g_error.c_str(); }
+int ss_last_error_code(void) { return g_error_code; }
+int ss_last_engine(void) { return g_engine; }
+const char *ss_last_fallback_reason(void) { return g_fallback_reason.c_str(); }
 
 } // extern "C"
