@@ -118,7 +118,9 @@ void row(int i, const char *engine, const Run &r, double timeout_s, const std::s
     else result = (f[0] ? "OK" : "FAIL") + std::string(r.err.empty() ? "" : ": " + r.err);
     const bool done = r.state == Run::Done;
     auto cell = [&](double v, const char *fmt) { return done ? num(v, fmt) : std::string("-"); };
-    std::printf("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", i, sscore_bench_name(i), engine,
+    std::string name;  // a '|' in a case name would split the Markdown cell
+    for (const char *c = sscore_bench_name(i); *c; ++c) name += *c == '|' ? std::string("\\|") : std::string(1, *c);
+    std::printf("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", i, name.c_str(), engine,
                 result.c_str(), done ? (f[1] ? "yes" : "no") : "-", cell(f[8], "%.0f").c_str(), cell(f[6], "%.1f").c_str(),
                 cell(f[9], "%.1f").c_str(), cell(f[5], "%.1f").c_str(),
                 done && f[7] >= 0 ? num(f[7] / 1048576.0, "%.2f").c_str() : "-",

@@ -276,7 +276,7 @@ class BenchmarkActivity : Activity() {
             for ((label, r) in listOf("CGAL" to row.cgal, "Manifold" to row.manifold)) {
                 val f = r?.f
                 fun cell(i: Int, p: String) = if (f == null) "-" else fmt(f[i], p)
-                sb.append("| ${row.index} | ${row.name} | $label | ").append(if (r == null) "not run" else outcome(r)).append(" | ")
+                sb.append("| ${row.index} | ${row.name.replace("|", "\\|")} | $label | ").append(if (r == null) "not run" else outcome(r)).append(" | ")
                     .append(if (f == null) "-" else if (f[SsBench.SOLID] != 0.0) "yes" else "no").append(" | ")
                     .append(cell(SsBench.BOOLEANS, "%.0f")).append(" | ").append(cell(SsBench.ENGINE_MS, "%.1f")).append(" | ")
                     .append(cell(SsBench.CHECK_MS, "%.1f")).append(" | ").append(cell(SsBench.TOTAL_MS, "%.1f")).append(" | ")
