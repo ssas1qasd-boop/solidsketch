@@ -90,6 +90,8 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
   `dist/solidsketch-m3d-2026-10-18.apk` 31,511,239 bytes, its `assets/index.html` identical to the reference.
   `scripts/verify_state.sh` OK (now checks gate present + no dev marker instead of a fixed size);
   `scripts/verify_release_no_bypass.sh` OK.
+  **Owner verified on phone (2026-10-18):** exact-engine scale (hole lifted up, Scale face, Non-uniform about x1.3,
+  then orbit and zoom) is smooth, no freezes.
 
 ## Half done
 - Nothing. GMP/MPFR deliberately deferred to the M4 benchmark (see Decisions).
