@@ -4685,6 +4685,15 @@ window.__ManifoldModule = Module;
       if (patchOf && patchOf[good[0]] !== patchOf[good[1]] && triDot(N, good[0], good[1]) < bendCos && Math.min(widthAcross(patchOf[good[0]], a, b), widthAcross(patchOf[good[1]], a, b)) < 1e-3 * topo.diag) continue;
       union(good[0], good[1]);
     }
+    // Flat faces split by a run of slivers (a slit of no width, left where a scaled outline touches a step's rim): the real
+    // triangles round one run of slivers that lie in one plane are one flat face
+    if (P && I) { const tol = 1e-6 * topo.diag; const dp = new Map(); const df = t => { let r = dp.get(t); if (r === undefined) { dp.set(t, t); return t; } while (r !== t) { t = r; r = dp.get(t); } return t; };
+      const realNb = new Map();
+      for (const { tris } of topo.edges.values()) { const ds = tris.filter(t => D[t]); if (!ds.length) continue; for (let i = 1; i < ds.length; i++) { const a = df(ds[0]), b = df(ds[i]); if (a !== b) dp.set(a, b); }
+        for (const t of ds) for (const u of tris) if (!D[u]) { let L = realNb.get(t); if (!L) { L = new Set(); realNb.set(t, L); } L.add(u); } }
+      const byRun = new Map(); for (const [t, L] of realNb) { const r = df(t); let S = byRun.get(r); if (!S) { S = new Set(); byRun.set(r, S); } for (const u of L) S.add(u); }
+      const onPlane = (x, y) => { const o = topo.canon[I[x * 3]] * 3; for (let e = 0; e < 3; e++) { const c = topo.canon[I[y * 3 + e]] * 3; if (Math.abs(N[x * 3] * (P[c] - P[o]) + N[x * 3 + 1] * (P[c + 1] - P[o + 1]) + N[x * 3 + 2] * (P[c + 2] - P[o + 2])) > tol) return false; } return true; };
+      for (const S of byRun.values()) { if (S.size < 2 || S.size > 24) continue; const L = [...S]; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const x = L[i], y = L[j]; if (triDot(N, x, y) >= 0.999 && onPlane(x, y) && onPlane(y, x)) union(x, y); } } }
     // Slivers: the real triangles around a sliver are joined to each other when their normals agree (a thin scrap at a
     // seam must not cut a cylinder wall in two), and the sliver itself joins one of them.
     const around = new Map();
@@ -4765,10 +4774,18 @@ window.__ManifoldModule = Module;
     md.positions = new Float32Array(pos); md.normals = normals; md.indices = indices;
   }
   /** Adds feature edges, smooth-surface data and clean shading to display mesh data. topoP/topoI: the welded mesh to analyse (defaults to the display arrays). */
+  /** Runs (Manifold original ids) that are each one face by construction (a swept ring run on to a scaled hole, the hole
+   *  itself): their triangles form one face per connected piece, whatever the angles between them, and never join another run. */
+  const WHOLE_RUNS = new Set();
   function finishMesh(md, topoP, topoI) {
     const P = topoP || md.positions, I = topoI || md.indices;
     const topo = meshTopology(P, I);
-    const { surfID, count } = smoothSurfaces(topo, EDGE_ANGLE, P, I, md.origin || null);
+    let { surfID, count } = smoothSurfaces(topo, EDGE_ANGLE, P, I, md.origin || null);
+    if (md.origin && WHOLE_RUNS.size) { const O = md.origin, nt = surfID.length; let any = false; for (let t = 0; t < nt; t++) if (WHOLE_RUNS.has(O[t])) { any = true; break; }
+      if (any) { const par = new Int32Array(nt); for (let t = 0; t < nt; t++) par[t] = t; const fd = t => { while (par[t] !== t) { par[t] = par[par[t]]; t = par[t]; } return t; };
+        for (const { tris } of topo.edges.values()) for (let i = 1; i < tris.length; i++) { const x = tris[0], y = tris[i]; if (O[x] === O[y] && WHOLE_RUNS.has(O[x])) { const a = fd(x), b = fd(y); if (a !== b) par[a] = b; } }
+        const ids = new Map(), out = new Uint32Array(nt); for (let t = 0; t < nt; t++) { const k = WHOLE_RUNS.has(O[t]) ? 'w' + fd(t) : 's' + surfID[t]; let id = ids.get(k); if (id === undefined) { id = ids.size; ids.set(k, id); } out[t] = id; }
+        surfID = out; count = ids.size; } }
     md.edges = featureEdges(topo, P, EDGE_ANGLE, surfID);
     // tangent boundaries between surfaces (a fillet's edges) are drawn too, like the feature edges; edges beside a sliver are
     // left out (drawing them makes a boundary jog sideways at every sliver along it)
@@ -4780,6 +4797,11 @@ window.__ManifoldModule = Module;
         extra.push(P[a * 3], P[a * 3 + 1], P[a * 3 + 2], P[b * 3], P[b * 3 + 1], P[b * 3 + 2]);
       }
       if (extra.length) { const e = new Float32Array(md.edges.length + extra.length); e.set(md.edges); e.set(extra, md.edges.length); md.edges = e; } }
+    // a face belongs to one surface: a face id that a boolean left on several surfaces (the wall above a step and the ring beside
+    // it, where two outlines cross) is split by surface, so a tap on either finds its own surface. Unchanged when no id is shared.
+    { const F = md.faceID; if (F && F.length === surfID.length) { const first = new Map(); let shared = false;
+        for (let t = 0; t < F.length; t++) { const s0 = first.get(F[t]); if (s0 === undefined) first.set(F[t], surfID[t]); else if (s0 !== surfID[t]) { shared = true; break; } }
+        if (shared) { const ids = new Map(), out = new Uint32Array(F.length); for (let t = 0; t < F.length; t++) { const k = F[t] + ':' + surfID[t]; let id = ids.get(k); if (id === undefined) { id = ids.size; ids.set(k, id); } out[t] = id; } md.faceID = out; } } }
     md.surfID = surfID; md.surfs = surfaceInfo(P, I, topo, surfID, count, md.faceID);
     rebuildShading(md, P, I, topo);
     return md;
@@ -6128,9 +6150,17 @@ window.__ManifoldModule = Module;
     }
     /** Rigid transform of a whole solid by a column-major 4x4 matrix. */
     function transformSolid(manifold, M) {
-      if (typeof manifold.transform === 'function') { try { return manifold.transform(Array.from(M)); } catch (e) { /* fall through */ } }
-      return manifold.warp(p => { const q = applyMat(M, p[0], p[1], p[2]); p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; });
+      if (typeof manifold.transform === 'function') { try { return carryRigid(manifold, manifold.transform(Array.from(M)), M); } catch (e) { /* fall through */ } }
+      return carryRigid(manifold, manifold.warp(p => { const q = applyMat(M, p[0], p[1], p[2]); p[0] = q[0]; p[1] = q[1]; p[2] = q[2]; }), M);
     }
+    /** A whole body moved or turned keeps what its lifted hole remembers (the swept rings, the hole's own moves), carried along. */
+    function carryRigid(oldMan, newMan, M) { try { const st = shoulderOrigin.get(oldMan); if (!st || !newMan) return newMan; const T = Array.from(M), Ti = invAffine(T); if (!Ti) return newMan; const cl = k => Math.hypot(T[k * 4], T[k * 4 + 1], T[k * 4 + 2]); if ([0, 1, 2].some(k => Math.abs(cl(k) - 1) > 1e-6)) return newMan;   // a move or a turn only
+        const P = p => p ? applyMat(T, p[0], p[1], p[2]) : p, Ps = L => L ? L.map(P) : L, conj = A => mul4(mul4(T, A), Ti);
+        const lin = d => norm([T[0] * d[0] + T[4] * d[1] + T[8] * d[2], T[1] * d[0] + T[5] * d[1] + T[9] * d[2], T[2] * d[0] + T[6] * d[1] + T[10] * d[2]]);
+        const pos = st.pos.slice(); for (let i = 0; i < pos.length; i += 3) { const q = applyMat(T, pos[i], pos[i + 1], pos[i + 2]); pos[i] = q[0]; pos[i + 1] = q[1]; pos[i + 2] = q[2]; }
+        const cyl = { ...st.cyl, c: P(st.cyl.c), a: lin(st.cyl.a), u: lin(st.cyl.u), v: lin(st.cyl.v) };
+        const rings = st.rings.map(rg => ({ ...rg, inner0: Ps(rg.inner0), row0: Ps(rg.row0), rows: rg.rows ? rg.rows.map(Ps) : rg.rows, rimNow: Ps(rg.rimNow), rimM: rg.rimM ? conj(rg.rimM) : rg.rimM }));
+        shoulderOrigin.set(newMan, { ...st, pos, cyl, rings, M: conj(st.M) }); } catch (e) { /* the hole is then taken as it is */ } return newMan; }
     /**
      * Moves only the vertices that pass `test` (a Move/Rotate of one face): neighbouring faces stretch to follow.
      * Returns {solid, ok}; ok is false when the result would be an invalid body (folded or collapsed triangles).
@@ -6583,7 +6613,7 @@ window.__ManifoldModule = Module;
             const t = (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]) / det; if (t > eps && t < 1 - eps) return true; } } }
       return false;
     }
-    function shoulderBuild(st, Mt, check) {
+    function shoulderBuild(st, Mt, check, R3given) {
       const pos = st.pos.slice(); const tris = st.keepTri.map(T => T.slice()); const add = p => { pos.push(p[0], p[1], p[2]); return pos.length / 3 - 1; };
       const n = st.TH.length; const S = 18; const testEdges = []; let outside = false;
       const { a: AX, u: UX, v: VX, c: CX } = st.cyl;
@@ -6596,16 +6626,23 @@ window.__ManifoldModule = Module;
       const capAt = [];
       st.rings.forEach((rg, ri) => { ringStart.push(tris.length);
         if (rg.cap) { const R3 = rg.inner0.map(p => applyMat(Mt, p[0], p[1], p[2])); const idx = R3.map(p => add(p)); innerIdx.push(idx); newRows.push(null); capAt.push(ri); return; }   // a blind hole's floor travels with the hole (Plasticity, SCALE-MOVE video 2-10 s): lifted, the hole keeps its own length and only the open rim's ring becomes a cone
-        const R0 = rg.row0, R3 = rg.inner0.map(p => applyMat(Mt, p[0], p[1], p[2]));
+        const R0 = rg.row0; let R3;
+        if (R3given && R3given[ri]) R3 = R3given[ri];
+        else if (rg.rimNow && rg.rimM) { const iv = invAffine(rg.rimM); const Md = iv ? mul4(Mt, iv) : Mt; R3 = rg.rimNow.map(p => applyMat(Md, p[0], p[1], p[2])); }   // a rim that ran on after a scale moves on from where it is
+        else R3 = rg.inner0.map(p => applyMat(Mt, p[0], p[1], p[2]));
         // the hole's rim must stay inside the outer rim it is swept from (Plasticity: a hole scaled or slid out past the body's
         // wall is refused, the ring never flares outward past the body)
         if (check) { // how far (if at all) the rim pokes out past the outer rim, measured at each rim point's own angle;
           // refused only when that gets worse than it already was when this drag began (so a body that is already at the edge can still be edited)
           const over = R => { let worst = 0; for (const p of R) { const { th, r } = polar(p); const ro = outerRadiusAt(rg, th); worst = Math.max(worst, r - ro * 0.999); } return worst; };
-          const startR3 = rg.inner0.map(p => applyMat(st.M, p[0], p[1], p[2]));
+          const startR3 = rg.rimNow || rg.inner0.map(p => applyMat(st.M, p[0], p[1], p[2]));
           if (over(R3) > Math.max(0, over(startR3)) + 1e-9 * st.diag) outside = true; }
-        const R1 = rg.rows ? rg.rows[0] : R0.map((p, k) => [p[0] + (R3[k][0] - p[0]) / 3, p[1] + (R3[k][1] - p[1]) / 3, p[2] + (R3[k][2] - p[2]) / 3]);
-        const R2 = rg.rows ? rg.rows[1] : R0.map((p, k) => [p[0] + 2 * (R3[k][0] - p[0]) / 3, p[1] + 2 * (R3[k][1] - p[1]) / 3, p[2] + 2 * (R3[k][2] - p[2]) / 3]);
+        let R1 = rg.rows ? rg.rows[0] : R0.map((p, k) => [p[0] + (R3[k][0] - p[0]) / 3, p[1] + (R3[k][1] - p[1]) / 3, p[2] + (R3[k][2] - p[2]) / 3]);
+        let R2 = rg.rows ? rg.rows[1] : R0.map((p, k) => [p[0] + 2 * (R3[k][0] - p[0]) / 3, p[1] + 2 * (R3[k][1] - p[1]) / 3, p[2] + 2 * (R3[k][2] - p[2]) / 3]);
+        // a free-form ring (after a scale) bends when the hole moves on (Shapr3D, FANTASTICS 3:20-3:36, SCALE-MOVE 2:25-2:40): its
+        // row next to the body stays, its row next to the rim travels with the rim, so the ring rounds into a shoulder and still
+        // meets the rim the way it did
+        if (rg.rows && rg.rimNow && rg.rimM && !(R3given && R3given[ri])) { const iv = invAffine(rg.rimM); if (iv) { const Md = mul4(Mt, iv); R2 = rg.rows[1].map(p => applyMat(Md, p[0], p[1], p[2])); } }
         newRows.push([R1, R2]);
         const Sr = rg.rows || !rg.round ? S : 1;   // one row only from a round body edge (a square one needs the rows to loft into the circle)
         const rowIdx = []; for (let sI = 1; sI <= Sr; sI++) { const b = B(sI / Sr); rowIdx.push(R0.map((p, k) => add([0, 1, 2].map(j => b[0] * p[j] + b[1] * R1[k][j] + b[2] * R2[k][j] + b[3] * R3[k][j])))); }
@@ -6635,7 +6672,12 @@ window.__ManifoldModule = Module;
       // the two rings were built with the same handedness; one of them may still disagree with its own outer loop
       let m; try {
         const mesh = new Mesh({ numProp: 3, vertProperties: new Float32Array(pos), triVerts: new Uint32Array(tris.flat()) });
-        try { if (typeof Manifold.reserveIDs === 'function') { const id0 = Manifold.reserveIDs(2); mesh.runIndex = new Uint32Array([0, tubeStart * 3, tris.length * 3]); mesh.runOriginalID = new Uint32Array([id0, id0 + 1]); } } catch (e) { /* one run then */ }
+        try { if (typeof Manifold.reserveIDs === 'function') {
+            if (R3given || st.rings.some(rg => rg.rimNow)) { // after a scale the rings run on into points beside the hole, nearly tangent to it: each ring its own run, so neither blends into the hole or the body
+              const cuts = [0, nk0, ...ringStart.slice(1), tubeStart, tris.length].filter((x, i, A) => i === 0 || x > A[i - 1]); const id0 = Manifold.reserveIDs(cuts.length - 1);
+              mesh.runIndex = new Uint32Array(cuts.map(x => x * 3)); mesh.runOriginalID = new Uint32Array(cuts.slice(1).map((x, i) => id0 + i));
+              for (let i = 1; i < cuts.length - 1; i++) WHOLE_RUNS.add(id0 + i); }   // the rings and the hole: one face each (the body's kept part, run 0, is grouped as usual)
+            else { const id0 = Manifold.reserveIDs(2); mesh.runIndex = new Uint32Array([0, tubeStart * 3, tris.length * 3]); mesh.runOriginalID = new Uint32Array([id0, id0 + 1]); } } } catch (e) { /* one run then */ }
         m = Manifold.ofMesh(mesh); } catch (e) { m = null; }
       if (!m || (typeof m.status === 'function' && m.status() !== 'NoError')) {
         // fix the second ring alone (flip the triangles that hold its outer loop's edges the wrong way)
@@ -6694,17 +6736,59 @@ window.__ManifoldModule = Module;
     /** Is surf the lifted hole's wall (not one of the swept rings round it)? */
     function isLiftedWall(st, md, surf) { const sf = md.surfs && md.surfs[surf]; if (!sf || sf.planar) return false; const f = liftedFrame(st);
       if (!facesAxis(md, surf, f.c, f.a)) return false; const q = surfCylinder(md, surf) || surfPrism(md, surf); if (!q) return false; return Math.abs(q.a[0] * f.a[0] + q.a[1] * f.a[1] + q.a[2] * f.a[2]) > 0.98; }
+    /** Inverse of an affine 4×4 (column-major), or null. */
+    function invAffine(M) { const a = M[0], b = M[4], c = M[8], d = M[1], e = M[5], f = M[9], g = M[2], h = M[6], k = M[10];
+      const A = e * k - f * h, B = -(d * k - f * g), C = d * h - e * g; const det = a * A + b * B + c * C; if (Math.abs(det) < 1e-14) return null;
+      const i00 = A / det, i01 = -(b * k - c * h) / det, i02 = (b * f - c * e) / det, i10 = B / det, i11 = (a * k - c * g) / det, i12 = -(a * f - c * d) / det, i20 = C / det, i21 = -(a * h - b * g) / det, i22 = (a * e - b * d) / det;
+      const tx = M[12], ty = M[13], tz = M[14];
+      return [i00, i10, i20, 0, i01, i11, i21, 0, i02, i12, i22, 0, -(i00 * tx + i01 * ty + i02 * tz), -(i10 * tx + i11 * ty + i12 * tz), -(i20 * tx + i21 * ty + i22 * tz), 1]; }
+    /**
+     * Scaling a lifted hole (Shapr3D, SCALE-MOVE video 1:24-2:58): the hole becomes the scaled (oval) hole and each swept ring
+     * round it keeps its own surface, carried on along its lines until it meets the new hole. Where the hole gets narrower the
+     * ring runs on past its old rim (it rises into points); where wider it ends sooner (the rim dips into an arch). The hole
+     * stays one face and each ring one face.
+     */
+    function scaleLiftedBore(manifold, md, surf, M, st) {
+      const Mt = mul4(M, st.M), inv = invAffine(Mt); if (!inv) return null; const cyl = st.cyl;
+      // in the hole's own frame (before any move or scale) the new hole is the round bore of radius r round the axis
+      const local = p => { const q = applyMat(inv, p[0], p[1], p[2]); const w = [q[0] - cyl.c[0], q[1] - cyl.c[1], q[2] - cyl.c[2]]; return [w[0] * cyl.u[0] + w[1] * cyl.u[1] + w[2] * cyl.u[2], w[0] * cyl.v[0] + w[1] * cyl.v[1] + w[2] * cyl.v[2]]; };
+      const r2 = cyl.r * cyl.r; const R3s = [], R2now = []; let bad = false;
+      st.rings.forEach(rg => { if (rg.cap) { R3s.push(null); return; }
+        const rim = rg.rimNow ? rg.rimNow : rg.inner0.map(p => applyMat(st.M, p[0], p[1], p[2]));
+        const meet = (p0, p1) => { const a0 = local(p0), a1 = local(p1); const dx = a1[0] - a0[0], dy = a1[1] - a0[1];
+          const A = dx * dx + dy * dy, B = 2 * (a0[0] * dx + a0[1] * dy), C = a0[0] * a0[0] + a0[1] * a0[1] - r2; const D = B * B - 4 * A * C;
+          if (!(A > 1e-18) || D < 0) return null; const t = (-B - Math.sqrt(D)) / (2 * A); if (!(t > 1e-6)) return null;   // the first crossing from the outer side inward
+          return [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t]; };
+        let r2now = null; if (rg.rows) { const iv = rg.rimM ? invAffine(rg.rimM) : null; const Md = iv ? mul4(st.M, iv) : null; r2now = Md ? rg.rows[1].map(p => applyMat(Md, p[0], p[1], p[2])) : rg.rows[1]; } R2now.push(r2now);
+        R3s.push(rg.row0.map((q0, k) => { const p1 = rim[k];
+          const q = (r2now && meet(r2now[k], p1)) || meet(q0, p1);   // a free-form ring runs on along its last row's direction
+          if (!q) { bad = true; return p1; } return q; })); });
+      if (bad) return { ok: false };   // the new hole runs out past the body's outer rim: refused
+      const stB = { ...st, rings: st.rings.map((rg, k) => rg.cap || !rg.rows ? rg : { ...rg, rows: [rg.rows[0], R2now[k]] }) };
+      const r = shoulderBuild(stB, Mt, true, R3s); if (!r) return { ok: false };
+      if (r.crosses) return { ok: false, solid: r.solid };
+      const diag = st.diag; if (!(r.solid.volume() > 1e-9 * diag * diag * diag)) return { ok: false };
+      // after a scale the rings are free-form (Shapr3D, FANTASTICS video 3:22): their inner rows stay where they are now, so moving
+      // the hole on afterwards bends the ring into a rounded shoulder instead of keeping it a straight cone
+      const thirds = (A, B) => [A.map((p, k) => [p[0] + (B[k][0] - p[0]) / 3, p[1] + (B[k][1] - p[1]) / 3, p[2] + (B[k][2] - p[2]) / 3]), A.map((p, k) => [p[0] + 2 * (B[k][0] - p[0]) / 3, p[1] + 2 * (B[k][1] - p[1]) / 3, p[2] + 2 * (B[k][2] - p[2]) / 3])];
+      const next = { ...st, M: Mt, rings: st.rings.map((rg, k) => rg.cap ? rg : ({ ...rg, rows: rg.rows ? [rg.rows[0], R2now[k]] : thirds(rg.row0, R3s[k]), rimNow: R3s[k], rimM: Mt })) }; shoulderOrigin.set(r.solid, next);
+      const c2 = applyMat(Mt, cyl.c[0], cyl.c[1], cyl.c[2]); const q = applyMat(Mt, cyl.c[0] + cyl.a[0], cyl.c[1] + cyl.a[1], cyl.c[2] + cyl.a[2]);
+      return { ok: true, solid: r.solid, cyl: { a: norm([q[0] - c2[0], q[1] - c2[1], q[2] - c2[2]]), c: c2, r: cyl.r, hole: true }, lifted: true };
+    }
     function moveCylinderFace(manifold, md, surf, M, opts = {}) {
       { const ls = shoulderOrigin.get(manifold); if (ls) { if (!isLiftedWall(ls, md, surf)) return null;
           // a lifted hole (Plasticity): along its axis the swept rings follow it; slid sideways, turned or scaled, the cone
           // stays and the hole is cut again through it (it may break out through the cone's sides)
           const lin = [M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10]]; const cl = k => Math.hypot(lin[k * 3], lin[k * 3 + 1], lin[k * 3 + 2]); const dt = (i, j) => lin[i * 3] * lin[j * 3] + lin[i * 3 + 1] * lin[j * 3 + 1] + lin[i * 3 + 2] * lin[j * 3 + 2];
           const rigid = [0, 1, 2].every(k => Math.abs(cl(k) - 1) < 1e-6) && Math.abs(dt(0, 1)) < 1e-6 && Math.abs(dt(0, 2)) < 1e-6 && Math.abs(dt(1, 2)) < 1e-6;
+          const f0a = liftedFrame(ls).a;
           if (rigid) { const f = liftedFrame(ls); const c1 = applyMat(M, f.c[0], f.c[1], f.c[2]); const d = [c1[0] - f.c[0], c1[1] - f.c[1], c1[2] - f.c[2]]; const dz = d[0] * f.a[0] + d[1] * f.a[1] + d[2] * f.a[2];
             const lateral = Math.hypot(d[0] - f.a[0] * dz, d[1] - f.a[1] * dz, d[2] - f.a[2] * dz); const a1 = norm([M[0] * f.a[0] + M[4] * f.a[1] + M[8] * f.a[2], M[1] * f.a[0] + M[5] * f.a[1] + M[9] * f.a[2], M[2] * f.a[0] + M[6] * f.a[1] + M[10] * f.a[2]]);
             const turned = Math.abs(a1[0] * f.a[0] + a1[1] * f.a[1] + a1[2] * f.a[2]) < 1 - 1e-9 || Math.abs(M[0] - 1) + Math.abs(M[5] - 1) + Math.abs(M[10] - 1) > 1e-9;
             if (lateral > 1e-6 * f.r || turned) { /* fall through to the recut below: the cone keeps its shape */ }
             else return liftBore(manifold, md, surf, M, opts); }
+          if (!rigid) { const ax = norm([M[0] * f0a[0] + M[4] * f0a[1] + M[8] * f0a[2], M[1] * f0a[0] + M[5] * f0a[1] + M[9] * f0a[2], M[2] * f0a[0] + M[6] * f0a[1] + M[10] * f0a[2]]);
+            if (Math.abs(ax[0] * f0a[0] + ax[1] * f0a[1] + ax[2] * f0a[2]) > 1 - 1e-9) { const sr = scaleLiftedBore(manifold, md, surf, M, ls); if (sr) return sr; } }   // a scale across the hole: the rings run on to meet it
           /* a scale (4-10-2026 video, 17-55 s): the cone keeps its shape too — the scaled hole is cut through it, growing out
              through the cone's sides where it is wider than the cone, leaving a flat ring where it is narrower */ } }
       { const q0 = surfCylinder(md, surf) || surfPrism(md, surf); if (q0 && q0.hole && !boreOrigin.get(manifold)) { const c1 = applyMat(M, q0.c[0], q0.c[1], q0.c[2]); const dz = (c1[0] - q0.c[0]) * q0.a[0] + (c1[1] - q0.c[1]) * q0.a[1] + (c1[2] - q0.c[2]) * q0.a[2];
@@ -7030,17 +7114,40 @@ window.__ManifoldModule = Module;
     function facesByID(man, md) { const gm = man.getMesh(); const np = gm.numProp; const P0 = new Float32Array(gm.numVert * 3); for (let i = 0; i < gm.numVert; i++) { P0[i * 3] = gm.vertProperties[i * np]; P0[i * 3 + 1] = gm.vertProperties[i * np + 1]; P0[i * 3 + 2] = gm.vertProperties[i * np + 2]; } const I0 = new Uint32Array(gm.triVerts);
       const map = new Map(); const sid = new Uint32Array(md.faceID.length); for (let t = 0; t < sid.length; t++) { const f = md.faceID[t]; let k = map.get(f); if (k === undefined) { k = map.size; map.set(f, k); } sid[t] = k; }
       const topo = meshTopology(P0, I0); md.surfID = sid; md.surfs = surfaceInfo(P0, I0, topo, sid, map.size, md.faceID); rebuildShading(md, P0, I0, topo); return md; }
-    function scaleWall(manifold, md, surf, M, frame) {
+    /** The body's real hollows round a wall about to be scaled (holes, pockets, notches; not the slack between the wall and the
+     * body's hull), and the body with them filled. Both ways of scaling a wall scale the filled body and cut the hollows back
+     * unscaled, so a bore through a scaled wall stays the bore it was. */
+    function wallHollow(manifold, md, surf, frame) {
+      const a = norm(frame.a), c = frame.c; const bb = manifold.boundingBox(); const size = Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]) || 1;
+      const pr = boreOrigin.get(manifold); let hollow = null, fromHistory = false;
+        if (pr && pr.base && pr.base.solid) { try { const Lb = 3 * pr.diag + (pr.cyl.h1 - pr.cyl.h0);
+            const tool = boreTool(pr.cyl, pr.cyl.r, pr.N, pr.phase, pr.cyl.h0 - (pr.base.open0 ? Lb : 0), pr.cyl.h1 + (pr.base.open1 ? Lb : 0), angleKeeping(pr.cyl, pr.M));
+            hollow = tool.warp(q => { const m = applyMat(pr.M, q[0], q[1], q[2]); q[0] = m[0]; q[1] = m[1]; q[2] = m[2]; }); fromHistory = true; } catch (e) { hollow = null; } }
+        // the gap between the hull and this wall (the slack round a narrower wall standing on a wider step, or round a narrower
+        // section next to it) is no hollow of the body: filled and cut back unscaled, it would slice the scaled wall in two. Such a
+        // gap lies outside the wall's own outline, or wholly beyond the wall's ends; a real hollow (a hole, a pocket, a notch cut
+        // into the wall) lies inside it.
+        const slackOfWall = (() => { const P = md.positions, I = md.indices; const t0 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]; const u = norm(cross(a, t0)), v = cross(a, u);
+          const NB = 180, rb = new Float64Array(NB).fill(-1); let h0 = Infinity, h1 = -Infinity; const eps = 1e-5 * size;
+          const polar = p => { const w = [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; const h = w[0] * a[0] + w[1] * a[1] + w[2] * a[2]; const x = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], y = w[0] * v[0] + w[1] * v[1] + w[2] * v[2];
+            let k = Math.floor((Math.atan2(y, x) + Math.PI) / (2 * Math.PI) * NB); if (k >= NB) k = NB - 1; if (k < 0) k = 0; return { h, r: Math.hypot(x, y), k }; };
+          for (let t = 0; t < md.surfID.length; t++) if (md.surfID[t] === surf) for (let e = 0; e < 3; e++) { const i = I[t * 3 + e] * 3; const q = polar([P[i], P[i + 1], P[i + 2]]); if (q.r > rb[q.k]) rb[q.k] = q.r; if (q.h < h0) h0 = q.h; if (q.h > h1) h1 = q.h; }
+          if (!(h1 > h0)) return () => false;
+          const env = k => { let m = -1; for (let d = -2; d <= 2; d++) m = Math.max(m, rb[(k + d + NB) % NB]); return m; };
+          return part => { let g; try { g = part.getMesh(); } catch (e) { return false; } const np = g.numProp, VP = g.vertProperties, n = g.numVert; let ph0 = Infinity, ph1 = -Infinity;
+            for (let i = 0; i < n; i++) { const q = polar([VP[i * np], VP[i * np + 1], VP[i * np + 2]]); if (q.h < ph0) ph0 = q.h; if (q.h > ph1) ph1 = q.h;
+              if (q.h > h0 - eps && q.h < h1 + eps) { const R = env(q.k); if (R > 0 && q.r > R * (1 + 1e-4) + eps) return true; } }   // outside the wall's outline, alongside it
+            return ph1 <= h0 + eps || ph0 >= h1 - eps; }; })();   // wholly beyond the wall's ends
+        if (!fromHistory) try { const hull = Manifold.hull([manifold]); const D = hull.subtract(manifold); if (D.volume() > 1e-9 * Math.max(1, hull.volume())) for (const part of D.decompose()) { const v = part.volume(), ar = part.surfaceArea(); if (2 * v / (ar || 1) > 1e-4 * size && !slackOfWall(part)) hollow = hollow ? hollow.add(part) : part; } } catch (e) { hollow = null; }
+        const filled = fromHistory ? pr.base.solid : hollow ? manifold.add(hollow) : manifold;
+      return { pr, hollow, fromHistory, filled };
+    }
+    function scaleWallWarp(manifold, md, surf, M, frame) {
       const a = norm(frame.a), c = frame.c; const bb = manifold.boundingBox(); const size = Math.max(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]) || 1;
       // the body's real hollows (not the hair-thin wedges between a wall and its hull)
       // a hole with history: its plugged body and its exact cutter are known — no hull (whose wedges along a thin wall would
       // be cut back in as stray old faces). Else: the body's real hollows from its hull.
-      const pr = boreOrigin.get(manifold); let hollow = null, fromHistory = false;
-      if (pr && pr.base && pr.base.solid) { try { const Lb = 3 * pr.diag + (pr.cyl.h1 - pr.cyl.h0);
-          const tool = boreTool(pr.cyl, pr.cyl.r, pr.N, pr.phase, pr.cyl.h0 - (pr.base.open0 ? Lb : 0), pr.cyl.h1 + (pr.base.open1 ? Lb : 0), angleKeeping(pr.cyl, pr.M));
-          hollow = tool.warp(q => { const m = applyMat(pr.M, q[0], q[1], q[2]); q[0] = m[0]; q[1] = m[1]; q[2] = m[2]; }); fromHistory = true; } catch (e) { hollow = null; } }
-      if (!fromHistory) try { const hull = Manifold.hull([manifold]); const D = hull.subtract(manifold); if (D.volume() > 1e-9 * Math.max(1, hull.volume())) for (const part of D.decompose()) { const v = part.volume(), ar = part.surfaceArea(); if (2 * v / (ar || 1) > 1e-4 * size) hollow = hollow ? hollow.add(part) : part; } } catch (e) { hollow = null; }
-      const filled = fromHistory ? pr.base.solid : hollow ? manifold.add(hollow) : manifold;
+      const { pr, hollow, fromHistory, filled } = wallHollow(manifold, md, surf, frame);
       const g0 = filled.getMesh(); const np = g0.numProp, P0 = g0.vertProperties, TV = g0.triVerts, nv = g0.numVert, ntr = TV.length / 3;
       const key = (x, y, z) => fkey(x, y, z);
       const wallKeys = new Set(); { const P = md.positions, I = md.indices; for (let t = 0; t < md.surfID.length; t++) if (md.surfID[t] === surf) for (let e = 0; e < 3; e++) { const v = I[t * 3 + e] * 3; wallKeys.add(key(P[v], P[v + 1], P[v + 2])); } }
@@ -7126,6 +7233,53 @@ window.__ManifoldModule = Module;
       if (pr && hollow) boreOrigin.set(res, { ...pr, base: { ...pr.base, man: filledMoved, solid: filledMoved } });
       return { ok: true, solid: res };
     }
+    /**
+     * Scales an outer wall across its axis (Scale face › Non-uniform on a cylinder, a cone, an oval). The wall's points move first
+     * (fast; the faces round it are kept). When that would leave the body invalid — the wall grows past a step it stands on, so the
+     * flat ring between them would fold — the section the wall encloses is cut out, scaled and fused back instead: the wall stays one
+     * smooth surface and the step becomes whatever ring is left between the two outlines.
+     */
+    function scaleWall(manifold, md, surf, M, frame) {
+      const r = scaleWallWarp(manifold, md, surf, M, frame); if (r && r.ok) return r;
+      let s = null; try { s = scaleWallSection(manifold, md, surf, M, frame); } catch (e) { s = null; }
+      return s ? { ok: true, solid: s } : r;
+    }
+    /** The solid a closed wall encloses between its ends (the hull of its points), scaled by M and fused back onto the rest. null when the wall does not run all the way round its axis. */
+    function scaleWallSection(manifold, md, surf, M, frame) {
+      const a = norm(frame.a), c = frame.c; const P = md.positions, I = md.indices; const t0 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]; const u = norm(cross(a, t0)), v = cross(a, u);
+      const seen = new Set(), pts = [], angs = []; let h0 = Infinity, h1 = -Infinity;
+      for (let t = 0; t < md.surfID.length; t++) if (md.surfID[t] === surf) for (let e = 0; e < 3; e++) { const i = I[t * 3 + e] * 3; const k = fkey(P[i], P[i + 1], P[i + 2]); if (seen.has(k)) continue; seen.add(k);
+        const w = [P[i] - c[0], P[i + 1] - c[1], P[i + 2] - c[2]]; const h = w[0] * a[0] + w[1] * a[1] + w[2] * a[2]; const rr = [w[0] - a[0] * h, w[1] - a[1] * h, w[2] - a[2] * h];
+        if (Math.hypot(rr[0], rr[1], rr[2]) < 1e-9) return null; if (h < h0) h0 = h; if (h > h1) h1 = h; angs.push(Math.atan2(rr[0] * v[0] + rr[1] * v[1] + rr[2] * v[2], rr[0] * u[0] + rr[1] * u[1] + rr[2] * u[2]));
+        const g = 1 + 1e-5; pts.push([c[0] + a[0] * h + rr[0] * g, c[1] + a[1] * h + rr[1] * g, c[2] + a[2] * h + rr[2] * g]); }   // grown a hair across the axis: its side clears the wall
+      if (pts.length < 12) return null; angs.sort((x, y) => x - y); let gap = angs[0] + 2 * Math.PI - angs[angs.length - 1]; for (let i = 1; i < angs.length; i++) gap = Math.max(gap, angs[i] - angs[i - 1]);
+      if (gap > 0.6) return null;   // a part-round wall (a rounded edge): no section to cut
+      if (!(h1 > h0)) return null;
+      const { hollow, filled } = wallHollow(manifold, md, surf, frame);   // a bore inside the wall is not scaled with it: filled first, cut back after
+      // the section: the slab between the wall's two ends (cut by exact planes, so its ends are the clean outlines of the wall),
+      // within the wall's outline grown a hair (a tool reaching well past both ends: no face of it lies on the step's plane)
+      const bb = filled.boundingBox(); const L = 2 * Math.hypot(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]) + 1;
+      const ext = []; for (const q of pts) ext.push([q[0] - a[0] * L, q[1] - a[1] * L, q[2] - a[2] * L], [q[0] + a[0] * L, q[1] + a[1] * L, q[2] + a[2] * L]);
+      const Cw = Manifold.hull(ext); const ca = c[0] * a[0] + c[1] * a[1] + c[2] * a[2]; const na = [-a[0], -a[1], -a[2]];
+      const below = filled.trimByPlane(na, -(ca + h0)), above = filled.trimByPlane(a, ca + h1), slab = filled.trimByPlane(a, ca + h0).trimByPlane(na, -(ca + h1));
+      const piece = slab.intersect(Cw); if (!(piece.volume() > 1e-12)) return null;
+      let rest = slab.subtract(Cw); for (const q of [below, above]) if (q.volume() > 1e-12) rest = rest.volume() > 1e-12 ? rest.add(q) : q;
+      const moved = piece.transform(Array.from(M));
+      // finished: the hollows cut back, and flat scraps of no thickness (shells of their own, left where the two outlines cross on
+      // the step) dropped. No asOneRun and no simplify: each part keeps its face ids and the scaled wall's facets stay whole strips
+      const V0 = filled.volume(); const solidParts = m => m.decompose().filter(q => q.volume() > 1e-9 * Math.max(1, V0));
+      const finish = r => { if (hollow) r = r.subtract(hollow); try { const parts = r.decompose(); const keep = parts.filter(q => q.volume() > 1e-9 * Math.max(1, V0)); if (keep.length && keep.length < parts.length) r = keep.length === 1 ? keep[0] : Manifold.compose(keep); } catch (e) { /* keep as is */ } return r; };
+      let res = rest.volume() > 1e-12 ? rest.add(moved) : moved;
+      // a solid that came out of plane cuts carries a widened tolerance, and with it two parts that only touch on the step's plane
+      // can stay two shells instead of one body: then they are rebuilt from their meshes (float vertices, a hair less exact) and
+      // fused again — of the ways that make one body, the one with the fewest faces (no scraps) is kept
+      try { const want = solidParts(filled).length; if (rest.volume() > 1e-12 && solidParts(res).length > want) { const fresh = m => Manifold.ofMesh(m.getMesh()); const fm = fresh(moved);
+          let best = null, bestN = Infinity; for (const mk of [() => rest.add(fm), () => fresh(rest).add(fm)]) { let r; try { r = finish(mk()); } catch (e) { continue; } if (solidParts(r).length > want) continue;
+            let n = Infinity; try { n = meshData(r).surfs.length; } catch (e) { /* uncounted */ } if (n < bestN) { bestN = n; best = r; } }
+          if (best) return best.volume() > 1e-12 ? best : null; } } catch (e) { /* keep the first fuse */ }
+      res = finish(res);
+      return res.volume() > 1e-12 ? res : null;
+    }
     /** A hole's wall pushed along its normal by d (positive = into the material = a smaller hole); the hole keeps its axis. */
     function offsetHole(manifold, cyl, d) { const r2 = cyl.r - d; if (!(r2 > 1e-6)) throw new Error('That closes the hole'); const ext = (cyl.t1 - cyl.t0) * 2 + cyl.r * 4;
       const fill = cylSolid(cyl, cyl.r * (1 + 1e-6), cyl.t0 - 1e-5 * cyl.r, cyl.t1 + 1e-5 * cyl.r); return clean(manifold.add(fill).subtract(cylSolid(cyl, r2, cyl.t0 - ext, cyl.t1 + ext))); }
@@ -7172,7 +7326,7 @@ window.__ManifoldModule = Module;
     const deserialize = s => clean(Manifold.ofMesh(new Mesh({ numProp: 3, vertProperties: new Float32Array(s.vp), triVerts: new Uint32Array(s.tv) })));   // saved bodies get their seam scraps removed on load
     /** Top-view outline of a solid as 2D polygons (exact projection). */
     function outline(manifold) { const cs = manifold.project(); const polys = cs.toPolygons(); cs.delete && cs.delete(); return polys; }
-    return Object.assign({ name: 'Manifold engine', booleans: true, exactBooleans: true, batchUnion: list => (Manifold.union ? Manifold.union(list) : null), scaleWall, fromTriangles, facesByID, sweep, loft, loftGuides, loftPlan, movePlanarFace, moveCylinderFace, boreFrame, filletEdges, shell, shellAny, offsetLoops, offsetConvexFaces, moveOuterCylinder, transformSurface, fitCylinder, moveHole, offsetHole, scaleFaceConvex, box, cylinder, sphere, extrude, revolve, extrudeRegions, outline, meshData, pushPull, clean, fuse, transformSolid, warpChecked, deformWarp, deformMesh, snapToBody, serialize, deserialize }, common);
+    return Object.assign({ name: 'Manifold engine', booleans: true, exactBooleans: true, batchUnion: list => (Manifold.union ? Manifold.union(list) : null), scaleWall, fromTriangles, facesByID, sweep, loft, loftGuides, loftPlan, movePlanarFace, moveCylinderFace, carryRigid, boreFrame, filletEdges, shell, shellAny, offsetLoops, offsetConvexFaces, moveOuterCylinder, transformSurface, fitCylinder, moveHole, offsetHole, scaleFaceConvex, box, cylinder, sphere, extrude, revolve, extrudeRegions, outline, meshData, pushPull, clean, fuse, transformSolid, warpChecked, deformWarp, deformMesh, snapToBody, serialize, deserialize }, common);
   }
 
   // ======================================================= JavaScript engine (+ optional CSG)
@@ -10171,7 +10325,7 @@ return ret;
   }
   function trDone() {
     if (!TR || !TR.start || !TR.end) return; const b = S.bodies.find(q => q.id === TR.bodyId); if (!b) { trCancel(); return; }
-    const dv = [TR.end[0] - TR.start[0], TR.end[1] - TR.start[1], TR.end[2] - TR.start[2]]; const man = b.man.translate(dv); const copy = TR.copy;
+    const dv = [TR.end[0] - TR.start[0], TR.end[1] - TR.start[1], TR.end[2] - TR.start[2]]; const man = b.man.translate(dv); if (C.carryRigid) C.carryRigid(b.man, man, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, dv[0], dv[1], dv[2], 1]); const copy = TR.copy;
     step(() => { if (copy) { const nb = makeBodyRecord(b.name + ' copy', man); S.bodies = [...S.bodies, nb]; S.selectedId = nb.id; } else { const md = C.meshData(man); S.bodies = S.bodies.map(q => q.id === b.id ? { ...q, man, md } : q); } }, `Translate ${b.name}${copy ? ' (copy)' : ''}`);
     TR = null; trDraw(); commit(); toast(`Moved by ${Math.round(Math.hypot(...dv) * 1000) / 1000} mm`);
   }
@@ -10454,17 +10608,30 @@ return ret;
   let hsgQueued = false;
   function hsgMove(x, y) {
     if (!HSD) return; const F = hsgFrame(); if (!F) return; const { q, wpp, ax } = F; const P0 = project(q.c); const h = HSD.h; const s0 = HSD.s0;
-    const along = dirW => { const P1 = project([q.c[0] + dirW[0] * HSG.L * wpp, q.c[1] + dirW[1] * HSG.L * wpp, q.c[2] + dirW[2] * HSG.L * wpp]); let dx = P1.x - P0.x, dy = P1.y - P0.y; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len; return Math.max(0.05, 1 + ((x - HSD.x0) * dx + (y - HSD.y0) * dy) / len); };
+    // 1:1 with the finger: the outline's edge in that direction stays under it (the radius there on screen is the reference); a
+    // tiny or edge-on outline falls back to the handle's own length
+    const along = (dirW, rW) => { const P1 = project([q.c[0] + dirW[0] * HSG.L * wpp, q.c[1] + dirW[1] * HSG.L * wpp, q.c[2] + dirW[2] * HSG.L * wpp]); let dx = P1.x - P0.x, dy = P1.y - P0.y; const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+      let ref = len; if (rW > 0) { const PR = project([q.c[0] + dirW[0] * rW, q.c[1] + dirW[1] * rW, q.c[2] + dirW[2] * rW]); const rs = Math.hypot(PR.x - P0.x, PR.y - P0.y); if (PR.ok && rs > 24) ref = rs; }
+      return Math.max(0.05, 1 + ((x - HSD.x0) * dx + (y - HSD.y0) * dy) / ref); };
     const snap = f => { const r = Math.round(f * 100) / 100; return Math.abs(r - 1) < 0.03 ? 1 : r; };
     let s3 = s0.slice();
-    const f = h.kind === 'axis' ? along(ax[h.k]) : h.kind === 'plane' ? along(v3norm([ax[h.pair[0]][0] + ax[h.pair[1]][0], ax[h.pair[0]][1] + ax[h.pair[1]][1], ax[h.pair[0]][2] + ax[h.pair[1]][2]])) : Math.max(0.05, 1 + ((x - HSD.x0) - (y - HSD.y0)) / 90);
+    const r0 = q.r || 0;   // the outline's radius at the start of this drag, along the dragged direction
+    const f = h.kind === 'axis' ? along(ax[h.k], r0 * (s0[h.k] || 1)) : h.kind === 'plane' ? along(v3norm([ax[h.pair[0]][0] + ax[h.pair[1]][0], ax[h.pair[0]][1] + ax[h.pair[1]][1], ax[h.pair[0]][2] + ax[h.pair[1]][2]]), r0 * Math.sqrt((s0[h.pair[0]] || 1) * (s0[h.pair[1]] || 1))) : Math.max(0.05, 1 + ((x - HSD.x0) - (y - HSD.y0)) / 90);
     if (SCF.uniform || h.kind === 'centre') s3 = s0.map(v => +(v * f).toFixed(4));   // Uniform: every handle scales all directions together, on top of the shape so far
     else if (h.kind === 'axis') s3[h.k] = snap(s0[h.k] * f);
     else { const [i, j] = h.pair; s3[i] = snap(s0[i] * f); s3[j] = snap(s0[j] * f); }
     SCF.sx = s3[0]; SCF.sy = s3[1]; SCF.sz = s3[2];
-    if (!hsgQueued) { hsgQueued = true; requestAnimationFrame(() => { hsgQueued = false; if (SCF) scPreview(); }); }
+    hsgSchedule();
   }
-  function hsgEnd() { HSD = null; if (SCF) { xAfterDrag = true; scPreview(); renderUI(); } requestRender(); }   // scale sliders stay visible when the panel is folded
+  // The shape under a drag is rebuilt every frame while that is quick. When it is slow (a phone, a stepped body) the handle and its
+  // ×label follow the finger at once and the shape is rebuilt when the finger pauses, and at least every few rebuild-times while it
+  // keeps moving: frames never queue up behind rebuilds (the screen froze, then jumped ahead of the finger, and memory piled up).
+  let hsgCost = 0, hsgLast = 0, hsgTimer = null;
+  function hsgRunPreview() { hsgQueued = false; if (hsgTimer) { clearTimeout(hsgTimer); hsgTimer = null; } if (!SCF) return; const t0 = performance.now(); scPreview(); hsgCost = performance.now() - t0; hsgLast = performance.now(); }
+  function hsgSchedule() { requestRender();
+    if (hsgCost < 40) { if (!hsgQueued) { hsgQueued = true; requestAnimationFrame(hsgRunPreview); } return; }
+    if (hsgTimer) clearTimeout(hsgTimer); const since = performance.now() - hsgLast; hsgTimer = setTimeout(hsgRunPreview, since > Math.max(250, 3 * hsgCost) ? 0 : 140); }
+  function hsgEnd() { HSD = null; if (hsgTimer) { clearTimeout(hsgTimer); hsgTimer = null; } if (SCF) { xAfterDrag = true; scPreview(); renderUI(); } requestRender(); }   // scale sliders stay visible when the panel is folded
   function scSolid() { const b = SCF && S.bodies.find(x => x.id === SCF.id); if (!b) return null;
     if (SCF.hole && C.moveCylinderFace) {   // a hole scales as a feature (Plasticity): filled, then cut again wider, narrower or oval — still running through the body
       const surf = C.surfOfFace(b.md, SCF.face); const q = SCF.hole; const sx = SCF.sx, sy = SCF.sy, sz = SCF.sz || 1;   // Uniform / Non-uniform only change how the gizmo drags: the shape so far is kept
@@ -11326,7 +11493,7 @@ return ret;
   function endBodyDrag() {
     const b = dragBody, { dx, dy } = dragStart; dragBody = null;
     const o = objects.get(b.id); if (o) { o.mesh.position.set(0, 0, 0); o.lines.position.set(0, 0, 0); if (o.faceMesh) o.faceMesh.position.set(0, 0, 0); }
-    if (dx || dy) replaceBody(b, b.man.translate([dx, dy, 0]), true); else requestRender();
+    if (dx || dy) { const nm = b.man.translate([dx, dy, 0]); if (C.carryRigid) C.carryRigid(b.man, nm, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, dx, dy, 0, 1]); replaceBody(b, nm, true); } else requestRender();
   }
 
   // ---------- UI ----------

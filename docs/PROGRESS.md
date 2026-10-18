@@ -3,8 +3,9 @@
 ## Current milestone
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
-**Milestone 3: m3b built (2026-10-12), waiting for the owner's phone check.** m3 had a regression on the phone (self-test
-dialog never appeared); fixed in m3b, see "M3 regression" below.
+**Milestone 3 done (2026-10-18, marked done by the owner).** m3 had a regression on the phone (self-test dialog never
+appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refreshes the web build (scale fixes).
+**Next: milestone 4** (Manifold + engine benchmark screen).
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -77,13 +78,21 @@ dialog never appeared); fixed in m3b, see "M3 regression" below.
     `dist/solidsketch-m3b-release-testsigned-2026-10-12.apk` (26.1 MB; debug APK 31.5 MB incl. ~4 MB of
     incremental-packaging slack).
 
+- M3c (2026-10-18): owner updated `reference/solidsketch_v25.html` (scale fixes, non-dev build, 15,290,128 bytes,
+  `grep -c "DEV · license skipped"` = 0, `ss-license-gate` present) and it was copied over
+  `app/src/main/assets/index.html`. Note: before this, both files had briefly held the dev copy
+  (`Claude outputs/solidsketch_v25_dev.html`); never ship that. Build OK (`logs/m3c-assembleDebug.log`);
+  `dist/solidsketch-m3c-2026-10-18.apk` 31,511,239 bytes; its `assets/index.html` was compared byte-for-byte with the clean
+  reference (identical). No native or Kotlin changes.
+
 ## Half done
-- Nothing from M2. GMP/MPFR deliberately deferred (see Decisions).
+- Nothing. GMP/MPFR deliberately deferred to the M4 benchmark (see Decisions).
 
 ## Next step
-1. Owner: install `dist/solidsketch-m3b-debug-2026-10-12.apk`; send the dialog text (all lines, incl. any
-   "PREVIOUS RUN STOPPED" / "Previous exit" lines) and the 3D viewer status lines; check both license modes.
-2. Fix any failing case, then mark M3 done and report the test table. Then milestone 4 (Manifold + benchmark screen).
+1. Wait for the owner's go-ahead, then milestone 4: add Manifold (Apache-2.0; state it in `docs/LICENSES.md` first),
+   run the same boolean cases on CGAL and Manifold, in-app benchmark screen (success, time, memory), host-side runs
+   via `scripts/host_tests.sh` meanwhile.
+2. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
