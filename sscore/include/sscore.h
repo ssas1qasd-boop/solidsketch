@@ -38,8 +38,15 @@ ss_mesh *ss_box(double x, double y, double z, double dx, double dy, double dz); 
 ss_mesh *ss_cylinder(double cx, double cy, double cz, double r, double h, int segments);   /* axis +Z from base centre */
 ss_mesh *ss_sphere(double cx, double cy, double cz, double r, int segments, int rings);   /* UV sphere */
 
-/* a op b (SS_UNION, SS_SUBTRACT = a minus b, SS_INTERSECT). a and b are not changed. The result can be empty. */
+/* a op b (SS_UNION, SS_SUBTRACT = a minus b, SS_INTERSECT). a and b are not changed. The result can be empty.
+   Uses CGAL (exact corefinement, Nef polyhedra as fallback). */
 ss_mesh *ss_boolean(const ss_mesh *a, const ss_mesh *b, int op);
+
+/* Same as ss_boolean, with the engine chosen by the caller (milestone 4 benchmark):
+   SS_ENGINE_CGAL is exactly ss_boolean. SS_ENGINE_MANIFOLD converts a and b to double precision, runs Manifold's
+   boolean and converts the result back (exact copies of its double coordinates). */
+enum { SS_ENGINE_CGAL = 0, SS_ENGINE_MANIFOLD = 1 };
+ss_mesh *ss_boolean_engine(int engine, const ss_mesh *a, const ss_mesh *b, int op);
 
 void ss_mesh_free(ss_mesh *m);
 int ss_mesh_triangle_count(const ss_mesh *m);
@@ -54,6 +61,21 @@ void ss_free(void *p);
 
 /* Why the last call on this thread failed. Valid until the next sscore call on the same thread. */
 const char *ss_last_error(void);
+
+/* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
+   Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
+     [0] passed (1/0)   [1] result closed and bounds a volume (1/0)   [2] triangles   [3] volume
+     [4] expected volume (NaN if none)   [5] total ms (whole case: primitives, conversions, checks)
+     [6] engine ms (time inside the boolean kernels only)   [7] peak native heap above the start, bytes (-1 unknown)
+     [8] number of booleans
+   and writes the error text (empty if none) into err. Returns out[0]. Slow: never on the UI thread. */
+#define SS_BENCH_FIELDS 9
+int sscore_bench_count(void);
+const char *sscore_bench_name(int index);   /* static string */
+int sscore_bench_run(int index, int engine, double *out, char *err, int err_size);
+/* Heap meter: probe() returns the native heap bytes in use now; it is sampled every millisecond during a case.
+   Android uses mallinfo() if no probe is set; the host runner sets its own. Without either, field [7] is -1. */
+void sscore_bench_set_heap_probe(long long (*probe)(void));
 
 #ifdef __cplusplus
 }

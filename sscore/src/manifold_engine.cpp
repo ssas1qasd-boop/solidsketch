@@ -1,0 +1,103 @@
+// Manifold as a second boolean engine (milestone 4 benchmark), behind the same ss_mesh type as CGAL.
+// Manifold works in double precision; our meshes hold exact points, so they are rounded to double on the way in
+// (primitives are built from doubles, so nothing is lost for them) and the result's doubles are copied exactly.
+#include "geometry.hpp"
+
+#include <manifold/manifold.h>
+
+#include <CGAL/Polygon_mesh_processing/orient_polygon_soup.h>
+#include <CGAL/Polygon_mesh_processing/orientation.h>
+#include <CGAL/Polygon_mesh_processing/polygon_soup_to_polygon_mesh.h>
+#include <CGAL/Polygon_mesh_processing/triangulate_faces.h>
+#include <CGAL/boost/graph/helpers.h>
+
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace PMP = CGAL::Polygon_mesh_processing;
+
+namespace ss {
+namespace {
+
+manifold::Manifold to_manifold(const Mesh &m0) {
+    const Mesh *m = &m0;
+    Mesh tri;
+    if (!CGAL::is_triangle_mesh(m0)) {  // Nef fallback results can have polygons
+        tri = m0;
+        PMP::triangulate_faces(tri);
+        m = &tri;
+    }
+    manifold::MeshGL64 g;
+    g.numProp = 3;
+    g.vertProperties.reserve(3 * m->number_of_vertices());
+    g.triVerts.reserve(3 * m->number_of_faces());
+    std::vector<std::uint64_t> id(m->num_vertices());  // Surface_mesh index -> compact index
+    std::uint64_t n = 0;
+    for (auto v : m->vertices()) {
+        id[v] = n++;
+        const Point &p = m->point(v);
+        g.vertProperties.insert(g.vertProperties.end(),
+                                {CGAL::to_double(p.x()), CGAL::to_double(p.y()), CGAL::to_double(p.z())});
+    }
+    for (auto f : m->faces())
+        for (auto v : CGAL::vertices_around_face(m->halfedge(f), *m)) g.triVerts.push_back(id[v]);
+    manifold::Manifold r(g);
+    if (r.Status() != manifold::Manifold::Error::NoError)
+        throw std::runtime_error("Manifold: input rejected (error " + std::to_string(static_cast<int>(r.Status())) + ")");
+    return r;
+}
+
+Mesh from_manifold(const manifold::Manifold &r) {
+    const manifold::MeshGL64 g = r.GetMeshGL64();
+    const std::size_t nv = g.NumVert(), nt = g.NumTri();
+    Mesh out;
+    std::vector<Mesh::Vertex_index> v(nv);
+    for (std::size_t i = 0; i < nv; ++i) {
+        const double *p = &g.vertProperties[i * g.numProp];
+        v[i] = out.add_vertex(Point(p[0], p[1], p[2]));
+    }
+    bool ok = true;
+    for (std::size_t t = 0; t < nt && ok; ++t)
+        ok = out.add_face(v[g.triVerts[3 * t]], v[g.triVerts[3 * t + 1]], v[g.triVerts[3 * t + 2]]) != Mesh::null_face();
+    if (ok) return out;
+    // Manifold's result can touch itself at a vertex (e.g. two cubes meeting at a corner); a halfedge mesh needs
+    // that vertex split, which the polygon-soup path does.
+    std::vector<Point> points;
+    std::vector<std::array<std::size_t, 3>> tris(nt);
+    points.reserve(nv);
+    for (std::size_t i = 0; i < nv; ++i) {
+        const double *p = &g.vertProperties[i * g.numProp];
+        points.emplace_back(p[0], p[1], p[2]);
+    }
+    for (std::size_t t = 0; t < nt; ++t)
+        tris[t] = {static_cast<std::size_t>(g.triVerts[3 * t]), static_cast<std::size_t>(g.triVerts[3 * t + 1]),
+                   static_cast<std::size_t>(g.triVerts[3 * t + 2])};
+    PMP::orient_polygon_soup(points, tris);
+    Mesh soup;
+    PMP::polygon_soup_to_polygon_mesh(points, tris, soup);
+    if (CGAL::is_closed(soup) && !PMP::is_outward_oriented(soup)) PMP::reverse_face_orientations(soup);
+    return soup;
+}
+
+} // namespace
+
+Mesh manifold_boolean(const Mesh &a, const Mesh &b, Op op) {
+    const manifold::Manifold ma = to_manifold(a), mb = to_manifold(b);
+    const manifold::OpType t = op == Op::Union      ? manifold::OpType::Add
+                               : op == Op::Subtract ? manifold::OpType::Subtract
+                                                    : manifold::OpType::Intersect;
+    const auto t0 = std::chrono::steady_clock::now();
+    const manifold::Manifold r = ma.Boolean(mb, t);
+    const manifold::Manifold::Error status = r.Status();  // Manifold is lazy: this runs the boolean
+    g_kernel_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    ++g_boolean_count;
+    if (status != manifold::Manifold::Error::NoError)
+        throw std::runtime_error("Manifold: boolean failed (error " + std::to_string(static_cast<int>(status)) + ")");
+    return from_manifold(r);
+}
+
+} // namespace ss
