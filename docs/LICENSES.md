@@ -39,12 +39,29 @@ Rule: every dependency is listed here with its license *before* it is added.
 | CGAL (headers) | 6.2.1 | **GPL-3+** (Polygon Mesh Processing, Nef, most packages); LGPL-3+ (kernel, support) ; commercial from GeometryFactory | github.com/CGAL/cgal/releases v6.2.1, `CGAL-6.2.1-library.tar.xz` (8e7ce1e30e8ffcb3e69d153c3a561bb1f38bbb4becd8e6544cbaa0fb2889af62) | header-only, compiled into `libsscore_jni.so`. **See the warning at the top.** |
 | Boost (headers only) | 1.92.0 | BSL-1.0 | github.com/boostorg/boost/releases boost-1.92.0, `boost-1.92.0-b2-nodocs.tar.xz` (ea7b982002cc9dfbe59b0b217b206f470dc75f3de0bb2973d844118934d82411) | Boost.Multiprecision as CGAL's exact number type (no GMP), plus headers CGAL needs |
 
+## Native dependencies added at milestone 4 (fetched by `scripts/fetch_deps.sh`, not committed)
+| Dependency | Version | License | Source (sha256) | How it is used |
+|---|---|---|---|---|
+| Manifold | 3.5.4 (released 2026-09-25) | Apache-2.0 | github.com/elalish/manifold/releases v3.5.4, `manifold-3.5.4.tar.gz` (db2a8e7aac6abac12fe54fa7b055d24741362b5706fee6f5c5b8f0bccd2de4ec, same as GitHub's published asset digest) | second boolean engine for the M4 benchmark; its `src/` + `include/` compiled statically into `libsscore_jni.so`. Built **without** its optional dependencies: no TBB (`MANIFOLD_PAR=-1`), no CrossSection (so no Clipper2), no Tracy, no Python/WASM bindings. |
+
+Third-party code that ships inside Manifold's own sources (all permissive, all compiled in with it):
+| File in Manifold | Origin | License |
+|---|---|---|
+| `include/manifold/linalg.h` | linalg.h 2.2 by Sterling Orsten | public domain (Unlicense), modifications Apache-2.0 |
+| `include/manifold/math.h` | FreeBSD msun via musl libc (sin/cos/tan/acos/atan) | Sun Microsystems 1993 notice: free use, notice must be preserved; musl MIT |
+| `src/svd.h` | wi-re (2019) | MIT |
+| `src/tri_dist.h` | NVIDIA-Omniverse PhysX | BSD-3-Clause |
+| `src/quickhull.cpp/.h` | Antti Kuukka's QuickHull | public domain, modifications Apache-2.0 |
+
+What Apache-2.0 / MIT / BSD-3 / the Sun notice require of us (for the licenses screen, milestone 10): include the
+Apache-2.0 license text and Manifold's copyright/NOTICE lines, the MIT notice of `svd.h`, the BSD-3 notice of
+PhysX, and the Sun msun notice. No source disclosure, no linking restrictions.
+
 ## Planned (not added yet)
 | Dependency | License | Milestone | Notes |
 |---|---|---|---|
 | GMP | LGPL-3 / GPL-2 dual | deferred (M4 benchmark) | link dynamically (.so) to satisfy LGPL |
 | MPFR | LGPL-3 | deferred (M4 benchmark) | link dynamically (.so) |
-| Manifold | Apache-2.0 | 4 | |
 | OpenCASCADE | LGPL-2.1 with exception | 8 | dynamic linking required, see below |
 | Jetpack Compose | Apache-2.0 | when the first Compose screen is built | |
 | androidx.security:security-crypto (EncryptedSharedPreferences) | Apache-2.0 | license gate | |
