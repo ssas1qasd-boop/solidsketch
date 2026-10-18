@@ -112,7 +112,12 @@ owner's; nothing is decided.
   - APK size cost of Manifold (release, m3d → m4): 26,062,628 → 28,501,564 bytes (**+2.33 MB**, both ABIs);
     `libsscore_jni.so` arm64 3,372,424 → 4,511,656 (+1.09 MB; gzip 873,665 → 1,304,966, ≈ +0.42 MB download for an
     arm64 phone), x86_64 3,531,056 → 4,823,112.
-  - Debug APK `dist/solidsketch-m4-2026-10-18.apk` (34,260,239 bytes), build log `logs/m4-assembleDebug.log`.
+  - Host result (PC, 120 s timeout, `docs/BENCHMARK.md`): Manifold 32/32 OK; CGAL 27/32 (2 FAIL: cases 30, 31,
+    Nef fallback; 3 TIMEOUT: 23, 24, 26). With 600 s CGAL finishes 24 (170 s) and 26 (138 s), not 23. Where both
+    finish, the volumes are identical.
+  - Debug APK `dist/solidsketch-m4-2026-10-18.apk` (34,260,239 bytes). Final checks (2026-10-18): host tests 22/22,
+    `scripts/verify_release_no_bypass.sh` OK (`logs/m4-verify_release_no_bypass.log`, rebuilt debug + release),
+    `scripts/verify_state.sh` OK.
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
