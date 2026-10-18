@@ -242,9 +242,7 @@
       else showLock('Could not reach the license server. Connect to the internet and try again.', true);
     });
   }
-  // DEV COPY for the owner's own testing: no license check, the app starts at once. Not for sale or sharing.
-  startApp();
-  try { var tag = document.createElement('div'); tag.textContent = 'DEV · license skipped'; tag.style.cssText = 'position:fixed;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:2147483646;font:600 11px system-ui,sans-serif;color:#fff;background:rgba(192,57,43,.75);padding:2px 8px;border-radius:8px;pointer-events:none'; (document.body || document.documentElement).appendChild(tag); } catch (e) {}
+  boot();
 })();
 </script>
 <canvas id="c"></canvas>
