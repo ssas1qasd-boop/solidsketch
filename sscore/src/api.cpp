@@ -6,6 +6,7 @@
 #include <CGAL/Polygon_mesh_processing/orientation.h>
 #include <CGAL/boost/graph/helpers.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -17,6 +18,11 @@ namespace PMP = CGAL::Polygon_mesh_processing;
 struct ss_mesh {
     ss::Mesh mesh;
 };
+
+namespace ss {
+thread_local double g_kernel_ms = 0;
+thread_local int g_boolean_count = 0;
+} // namespace ss
 
 namespace {
 
@@ -57,6 +63,22 @@ ss_mesh *ss_boolean(const ss_mesh *a, const ss_mesh *b, int op) {
         return nullptr;
     }
     return make([&] { return ss::boolean_op(a->mesh, b->mesh, static_cast<ss::Op>(op)); });
+}
+
+ss_mesh *ss_boolean_engine(int engine, const ss_mesh *a, const ss_mesh *b, int op) {
+    if (!a || !b || op < SS_UNION || op > SS_INTERSECT || (engine != SS_ENGINE_CGAL && engine != SS_ENGINE_MANIFOLD)) {
+        g_error = "ss_boolean_engine: bad arguments";
+        return nullptr;
+    }
+    const ss::Op o = static_cast<ss::Op>(op);
+    if (engine == SS_ENGINE_MANIFOLD) return make([&] { return ss::manifold_boolean(a->mesh, b->mesh, o); });
+    return make([&] {  // the same call as ss_boolean, timed for the benchmark
+        const auto t0 = std::chrono::steady_clock::now();
+        ss::Mesh r = ss::boolean_op(a->mesh, b->mesh, o);
+        ss::g_kernel_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        ++ss::g_boolean_count;
+        return r;
+    });
 }
 
 void ss_mesh_free(ss_mesh *m) { delete m; }

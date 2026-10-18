@@ -2,47 +2,17 @@
 // Expected volumes are exact where the geometry is exact (boxes); round shapes are compared with a relative
 // tolerance, because their vertices come from cos/sin in double precision.
 // The same cases are listed in tests/models/README.md.
-#include "sscore.h"
+#include "suite.hpp"
 
-#include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstdio>
-#include <functional>
-#include <memory>
-#include <string>
-#include <vector>
+
+namespace ss {
+namespace suite {
+
+thread_local int engine = SS_ENGINE_CGAL;
 
 namespace {
-
-constexpr double kPi = 3.14159265358979323846;
-
-using P = std::unique_ptr<ss_mesh, decltype(&ss_mesh_free)>;
-P own(ss_mesh *m) { return P(m, ss_mesh_free); }
-P box(double x, double y, double z, double dx, double dy, double dz) { return own(ss_box(x, y, z, dx, dy, dz)); }
-P cyl(double x, double y, double z, double r, double h, int n) { return own(ss_cylinder(x, y, z, r, h, n)); }
-P sph(double x, double y, double z, double r, int n, int k) { return own(ss_sphere(x, y, z, r, n, k)); }
-P op(const P &a, const P &b, int o) { return own(a && b ? ss_boolean(a.get(), b.get(), o) : nullptr); }
-
-// Volume of an n-sided prism inscribed in a circle of radius r, height h (what ss_cylinder builds).
-double prism(double r, double h, int n) { return 0.5 * n * r * r * std::sin(2 * kPi / n) * h; }
-
-struct Outcome {
-    double v = 0, expected = 0;
-    double rel_tol = 0;  // 0 = must be exactly equal
-    std::string error;   // set if a step failed
-};
-
-// Volume of a result mesh, with the checks every result must pass.
-Outcome measure(const P &m, double expected, double rel_tol = 0) {
-    Outcome o;
-    o.expected = expected;
-    o.rel_tol = rel_tol;
-    if (!m) o.error = ss_last_error();
-    else if (!ss_mesh_is_solid(m.get())) o.error = "result is not a closed solid";
-    else o.v = ss_mesh_volume(m.get());
-    return o;
-}
 
 // A = box(-1,-1,-1, 2,2,2), B given. Runs union, subtract and intersect; checks
 // V(A-B) + V(A&B) = V(A) = 8 and V(A|B) + V(A&B) = V(A) + V(B). Reports V(A-B) + V(A&B) against 8.
@@ -57,17 +27,16 @@ Outcome viewer_case(const P &b) {
         if (o.error.empty() && !x->error.empty()) o.error = x->error;
     if (!o.error.empty()) return o;
     o.v = d.v + i.v;
+    o.tris = d.tris;
+    o.solid = true;
     const double vb = b ? ss_mesh_volume(b.get()) : 0;
     if (std::fabs(u.v + i.v - (8 + vb)) > 1e-9 * (8 + vb)) o.error = "V(A|B) + V(A&B) != V(A) + V(B)";
     return o;
 }
 
-struct Case {
-    const char *name;
-    std::function<Outcome()> run;
-};
+} // namespace
 
-const std::vector<Case> &cases() {
+const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
         // primitives
         {"box 2x2x2", [] { return measure(box(0, 0, 0, 2, 2, 2), 8); }},
@@ -134,12 +103,12 @@ const std::vector<Case> &cases() {
     return all;
 }
 
-bool passed(const Outcome &o) {
-    if (!o.error.empty()) return false;
-    if (o.rel_tol == 0) return o.v == o.expected;
-    return std::fabs(o.v - o.expected) <= o.rel_tol * std::max(1.0, std::fabs(o.expected));
-}
+} // namespace suite
+} // namespace ss
 
+using namespace ss::suite;
+namespace {
+const std::vector<Case> &cases() { return test_cases(); }
 } // namespace
 
 extern "C" int sscore_test_count(void) { return static_cast<int>(cases().size()); }
