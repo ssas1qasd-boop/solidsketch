@@ -60,8 +60,7 @@ void row(int i, const char *engine, const Run &r, double timeout_s, const std::s
     else result = (f[0] ? "OK" : "FAIL") + std::string(r.err.empty() ? "" : ": " + r.err);
     if (busy) result += " (*)";
     const bool done = !r.timed_out;
-    std::printf("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", i, done ? sscore_bench_name(i) : sscore_bench_name(i),
-                engine, result.c_str(), done ? (f[1] ? "yes" : "no") : "-", done ? num(f[8], "%.0f").c_str() : "-",
+    std::printf("| %d | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", i, sscore_bench_name(i), engine, result.c_str(), done ? (f[1] ? "yes" : "no") : "-", done ? num(f[8], "%.0f").c_str() : "-",
                 done ? num(f[6], "%.1f").c_str() : "-", done ? num(f[5], "%.1f").c_str() : "-",
                 done && f[7] >= 0 ? num(f[7] / 1048576.0, "%.2f").c_str() : "-",
                 done && f[2] >= 0 ? num(f[2], "%.0f").c_str() : "-", done ? num(f[3], "%.10g").c_str() : "-", dv.c_str());
