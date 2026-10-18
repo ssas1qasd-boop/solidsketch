@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves the release APK has no license bypass (milestone 10 checklist item; run before every release).
+# Proves the release APK has no license bypass and no engine benchmark (milestone 10 checklist; run before every release).
 # The bypass lives only in app/src/debug/.../LicenseBypass.java; release compiles the stub in app/src/release/.
 # Check: the bypass markers are in the debug APK's code (so the check works) and absent from the release APK's code,
 # and the release stub's install() is the one compiled in.
@@ -38,8 +38,43 @@ cat "$tmp"/release/*.dex | grep -a -q -F 'Lcom/solidsketchapp/app/LicenseBypass;
   || { echo "PROBLEM: release LicenseBypass stub not found"; fail=1; }
 grep -q 'static boolean install(WebView web) { return false; }' app/src/release/java/com/solidsketchapp/app/LicenseBypass.java \
   || { echo "PROBLEM: release stub install() no longer returns false"; fail=1; }
+
+# Milestone 4 engine benchmark: debug only. Its classes, its native functions and its manifest entries must be in the
+# debug APK (so the check works) and absent from the release APK.
+echo "== benchmark (debug only)"
+BENCH_DEX=("Lcom/solidsketchapp/app/BenchmarkActivity;" "Lcom/solidsketchapp/app/BenchService;" "Lcom/solidsketchapp/app/SsBench;")
+for m in "${BENCH_DEX[@]}"; do
+  d=$(cat "$tmp"/debug/*.dex | grep -a -c -F "$m")
+  r=$(cat "$tmp"/release/*.dex | grep -a -c -F "$m")
+  printf '%-40s debug=%s release=%s\n' "$m" "$d" "$r"
+  [ "$d" -gt 0 ] || { echo "PROBLEM: $m missing from debug APK, the check itself is broken"; fail=1; }
+  [ "$r" -eq 0 ] || { echo "PROBLEM: benchmark code found in the RELEASE APK"; fail=1; }
+done
+for abi in arm64-v8a x86_64; do
+  unzip -q -o "$DEBUG_APK" "lib/$abi/libsscore_jni.so" -d "$tmp/debug"
+  unzip -q -o "$RELEASE_APK" "lib/$abi/libsscore_jni.so" -d "$tmp/release"
+  for m in sscore_bench_run Java_com_solidsketchapp_app_SsBench_run; do
+    d=$(grep -a -c -F "$m" "$tmp/debug/lib/$abi/libsscore_jni.so")
+    r=$(grep -a -c -F "$m" "$tmp/release/lib/$abi/libsscore_jni.so")
+    printf '%-40s debug=%s release=%s (%s)\n' "$m" "$d" "$r" "$abi"
+    [ "$d" -gt 0 ] || { echo "PROBLEM: $m missing from debug $abi library, the check itself is broken"; fail=1; }
+    [ "$r" -eq 0 ] || { echo "PROBLEM: native benchmark code found in the RELEASE $abi library"; fail=1; }
+  done
+done
+AAPT2=$(ls "${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}"/build-tools/*/aapt2.exe 2>/dev/null | tail -1)
+if [ -n "$AAPT2" ]; then
+  d=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$DEBUG_APK" | grep -c -E 'BenchmarkActivity|BenchService')
+  r=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$RELEASE_APK" | grep -c -E 'BenchmarkActivity|BenchService')
+  printf '%-40s debug=%s release=%s\n' "manifest BenchmarkActivity/BenchService" "$d" "$r"
+  [ "$d" -gt 0 ] || { echo "PROBLEM: benchmark missing from debug manifest, the check itself is broken"; fail=1; }
+  [ "$r" -eq 0 ] || { echo "PROBLEM: benchmark declared in the RELEASE manifest"; fail=1; }
+else
+  echo "PROBLEM: aapt2 not found, manifest not checked"; fail=1
+fi
+grep -q 'static void addButton(Activity activity, LinearLayout row) {}' app/src/release/java/com/solidsketchapp/app/BenchmarkLauncher.java \
+  || { echo "PROBLEM: release BenchmarkLauncher stub no longer empty"; fail=1; }
 rm -rf "$tmp"
 
 echo "release APK: $RELEASE_APK"
-[ $fail = 0 ] && echo "OK: release APK has no license bypass" || echo "PROBLEM: see above"
+[ $fail = 0 ] && echo "OK: release APK has no license bypass and no benchmark" || echo "PROBLEM: see above"
 exit $fail
