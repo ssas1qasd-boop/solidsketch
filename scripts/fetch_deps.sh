@@ -28,7 +28,7 @@ unpack() { # name file [tar member patterns...]  (strips the archive's top direc
   if [ -f "$TP/$name/.done" ]; then echo "done already: $name"; return; fi
   rm -rf "$TP/$name" "$TP/$name.tmp"; mkdir -p "$TP/$name.tmp"
   echo "unpacking $name"
-  tar -xJf "$file" -C "$TP/$name.tmp" --strip-components=1 --wildcards "$@"
+  tar -xf "$file" -C "$TP/$name.tmp" --strip-components=1 --wildcards "$@"   # GNU tar detects xz/gz itself
   mv "$TP/$name.tmp" "$TP/$name"
   printf 'archive=%s\nsha256=%s\ndate=%s\nrepo_commit=%s\n' "$(basename "$file")" "$(sha256sum "$file" | cut -d' ' -f1)" \
     "$(date -u +%FT%TZ)" "$(git rev-parse --short HEAD 2>/dev/null)" > "$TP/$name/.done"
@@ -44,4 +44,10 @@ download "https://github.com/boostorg/boost/releases/download/boost-$BOOST_V/boo
   "boost-$BOOST_V-b2-nodocs.tar.xz" ea7b982002cc9dfbe59b0b217b206f470dc75f3de0bb2973d844118934d82411
 unpack boost "boost-$BOOST_V-b2-nodocs.tar.xz" '*/boost/*' '*/LICENSE_1_0.txt'
 
-echo "OK: $(du -sh $TP/cgal | cut -f1) cgal, $(du -sh $TP/boost | cut -f1) boost"
+# Manifold (milestone 4 benchmark engine): only its own sources, headers and license are unpacked
+MANIFOLD_V=3.5.4
+download "https://github.com/elalish/manifold/releases/download/v$MANIFOLD_V/manifold-$MANIFOLD_V.tar.gz" \
+  "manifold-$MANIFOLD_V.tar.gz" db2a8e7aac6abac12fe54fa7b055d24741362b5706fee6f5c5b8f0bccd2de4ec
+unpack manifold "manifold-$MANIFOLD_V.tar.gz" '*/src/*' '*/include/*' '*/LICENSE' '*/AUTHORS'
+
+echo "OK: $(du -sh $TP/cgal | cut -f1) cgal, $(du -sh $TP/boost | cut -f1) boost, $(du -sh $TP/manifold | cut -f1) manifold"
