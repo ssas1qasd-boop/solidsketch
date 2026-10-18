@@ -5,7 +5,8 @@
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
 **Milestone 3 done (2026-10-18, marked done by the owner).** m3 had a regression on the phone (self-test dialog never
 appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refreshes the web build (scale fixes).
-**Next: milestone 4** (Manifold + engine benchmark screen).
+**Milestone 4 (engine benchmark) built 2026-10-18, waiting for the owner's phone numbers.** The engine choice is the
+owner's; nothing is decided.
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -93,14 +94,34 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
   **Owner verified on phone (2026-10-18):** exact-engine scale (hole lifted up, Scale face, Non-uniform about x1.3,
   then orbit and zoom) is smooth, no freezes.
 
+- M4 (2026-10-18): **Manifold 3.5.4** (Apache-2.0, licenses of its bundled code in `docs/LICENSES.md`) fetched by
+  `scripts/fetch_deps.sh` (sha256 = GitHub's published digest, `.done` marker, rerun-safe) and compiled into sscore
+  as `manifold_core` (no TBB, no CrossSection/Clipper2, no OBJ I/O). New C API `ss_boolean_engine(engine, a, b, op)`
+  (`SS_ENGINE_CGAL` = exactly the old `ss_boolean` path, unchanged; `SS_ENGINE_MANIFOLD` converts to doubles and back,
+  `sscore/src/manifold_engine.cpp`). Benchmark (`sscore/src/bench.cpp`, only with `SSCORE_BENCH`, i.e. debug builds
+  and host): the 22 self-tests + 10 heavier cases (list in `tests/models/README.md`), per case and engine: pass,
+  closed, booleans, engine ms (inside the boolean kernels), check ms (closed-solid check + exact volume), total ms,
+  peak native heap (mallinfo on Android, HeapSummary on the PC, sampled every 1 ms), triangles, volume, volume diff.
+  - Debug-only "Benchmark" button next to "3D viewer" → `BenchmarkActivity` (app/src/debug): runs every case on CGAL
+    then Manifold in a separate `:bench` process (`BenchService`), timeout 60/120/300 s (button), kills the process on
+    timeout so later cases stay clean, results appear live, "Copy" puts a Markdown table on the clipboard.
+    Release compiles an empty `BenchmarkLauncher` stub; `scripts/verify_release_no_bypass.sh` now also checks the
+    benchmark classes, native functions and manifest entries are in debug and absent from release: **OK**.
+  - Host: `bash scripts/host_tests.sh` (22/22 OK, unchanged) and `bash scripts/host_tests.sh --bench [timeout]`
+    (one child process per case and engine, killed on timeout). Results: `docs/BENCHMARK.md`.
+  - APK size cost of Manifold (release, m3d → m4): 26,062,628 → 28,501,564 bytes (**+2.33 MB**, both ABIs);
+    `libsscore_jni.so` arm64 3,372,424 → 4,511,656 (+1.09 MB; gzip 873,665 → 1,304,966, ≈ +0.42 MB download for an
+    arm64 phone), x86_64 3,531,056 → 4,823,112.
+  - Debug APK `dist/solidsketch-m4-2026-10-18.apk` (34,260,239 bytes), build log `logs/m4-assembleDebug.log`.
+
 ## Half done
-- Nothing. GMP/MPFR deliberately deferred to the M4 benchmark (see Decisions).
+- Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. Wait for the owner's go-ahead, then milestone 4: add Manifold (Apache-2.0; state it in `docs/LICENSES.md` first),
-   run the same boolean cases on CGAL and Manifold, in-app benchmark screen (success, time, memory), host-side runs
-   via `scripts/host_tests.sh` meanwhile.
-2. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
+1. Owner: run the benchmark on the phone (debug APK `dist/solidsketch-m4-2026-10-18.apk`, "Benchmark" button,
+   "Run all", then "Copy") and paste the table. Then report the comparison. **Do not choose the engine: the owner does.**
+2. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
+3. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -109,6 +130,12 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 - JDK 17 (`java` on PATH). Android Studio's `jbr` is Java 25, too new for Gradle 8.10.2.
 
 ## Known problems
+- **CGAL Nef fallback fails** when a subtraction leaves a body that touches itself along an edge or at a corner while
+  staying connected (benchmark cases 30, 31: "boolean: result is not a closed solid (Nef fallback)"). Manifold passes
+  both. The M3 fallback only handled two separate bodies touching. Not fixed in M4 (CGAL path unchanged on purpose).
+- **CGAL's exact results are slow to use afterwards:** its boolean returns lazily-exact points, and the next use
+  (closed-solid check, exact volume, next boolean) pays for the exact arithmetic. E.g. sphere − sphere 128x64 on the
+  PC: boolean 0.27 s, checking the result 75 s. Chained booleans and high-resolution curved cases time out.
 - No host C++ compiler (no MSVC, no mingw gcc): native tests only run on the phone for now.
 - CI (.github/workflows/build.yml) now runs fetch_deps.sh, but has not been checked with NDK 30 / CMake 4.1.2 on GitHub.
 - System `cmd.exe` missing in System32. Worked around per build; repairing Windows (`sfc /scannow`) is the owner's call.

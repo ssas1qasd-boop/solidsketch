@@ -59,3 +59,21 @@ clang 23.1 (llvm-mingw), x86_64, -O2, Boost.Multiprecision. Also passes with the
 
 ### Phone
 Pending: owner runs `dist/solidsketch-m3b-debug-2026-10-12.apk`.
+
+## Engine benchmark cases (milestone 4, `sscore/src/bench.cpp`)
+The benchmark runs all cases above (benchmark index = number above minus 1, so 0-21) plus these (numbered by their benchmark index), each on CGAL and on Manifold
+(`ss_boolean_engine`). Results: `docs/BENCHMARK.md`. "closed" = closed solid only, no expected volume (the two
+engines are compared on their volume instead).
+
+| # | Case | Bodies | Expected volume | Check |
+|---|---|---|---|---|
+| 22 | sphere - sphere 128x64 | sphere(0,0,0, 1, 128x64) − sphere(0.4,0.3,0.2, 0.8, 128x64) | - | closed |
+| 23 | sphere - sphere 256x128 | same at 256x128 (~65k triangles per input) | - | closed |
+| 24 | plate - 60 holes, one at a time | box(0,0,0, 110,70,5) − 60 × cyl(10+10i, 10+10j, -1, 2, 7, 32), i<10, j<6, 60 subtractions | 38500 − 60·prism(2,5,32) | 1e-9 rel |
+| 25 | plate - 60 holes as one tool | same holes united first (59 unions), then 1 subtraction | same | 1e-9 rel |
+| 26 | 10 chained booleans | box 4³ ∪ sphere − cyl ∪ bar − cyl − sphere ∩ box − cyl − slot ∪ sphere ∩ cyl (see bench.cpp) | - | closed |
+| 27 | coplanar: hole as tall as plate | box(0,0,0, 10,10,2) − cyl(5,5,0, 2, 2, 64) (cap faces coplanar with the plate) | 200 − prism(2,2,64) | 1e-9 rel |
+| 28 | coplanar: 10 boxes in a row | 9 unions of unit cubes sharing faces | 10 | exact |
+| 29 | coplanar: overlapping slabs | box(0,0,0, 4,4,1) ∪ box(2,2,0, 4,4,1) | 28 | exact |
+| 30 | subtract leaves edge-touching | 2-cube minus 6 unit octants, keeping (0,0,0) and (1,1,0) | 2 | exact |
+| 31 | subtract leaves corner-touching | 2-cube minus 6 unit octants, keeping (0,0,0) and (1,1,1) | 2 | exact |
