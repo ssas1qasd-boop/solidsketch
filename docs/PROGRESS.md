@@ -84,6 +84,12 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
   (`Claude outputs/solidsketch_v25_dev.html`); never ship that. Build OK (`logs/m3c-assembleDebug.log`);
   `dist/solidsketch-m3c-2026-10-18.apk` 31,511,239 bytes; its `assets/index.html` was compared byte-for-byte with the clean
   reference (identical). No native or Kotlin changes.
+- M3d (2026-10-18): owner updated the web build again (exact-engine speed fix, non-dev, 15,290,520 bytes, dev marker 0,
+  gate present): OpenCASCADE mesh angle limit 0.03 -> 0.2, refine triangle budget 150k -> 60k (curved lofts/holes froze
+  phones). Copied over `app/src/main/assets/index.html`. Build OK (`logs/m3d-assembleDebug.log`);
+  `dist/solidsketch-m3d-2026-10-18.apk` 31,511,239 bytes, its `assets/index.html` identical to the reference.
+  `scripts/verify_state.sh` OK (now checks gate present + no dev marker instead of a fixed size);
+  `scripts/verify_release_no_bypass.sh` OK.
 
 ## Half done
 - Nothing. GMP/MPFR deliberately deferred to the M4 benchmark (see Decisions).
