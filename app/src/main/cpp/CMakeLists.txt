@@ -4,5 +4,9 @@ project(sscore_jni LANGUAGES CXX)
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore ${CMAKE_CURRENT_BINARY_DIR}/sscore)
 
-add_library(sscore_jni SHARED sscore_jni.cpp)
+set(JNI_SRC sscore_jni.cpp)
+if(SSCORE_BENCH)  # debug builds: glue for the debug-only Benchmark screen (SsBench)
+  list(APPEND JNI_SRC sscore_bench_jni.cpp)
+endif()
+add_library(sscore_jni SHARED ${JNI_SRC})
 target_link_libraries(sscore_jni PRIVATE sscore log)

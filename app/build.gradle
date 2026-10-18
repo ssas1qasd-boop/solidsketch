@@ -43,6 +43,8 @@ android {
 
     buildTypes {
         release { minifyEnabled false }
+        // debug only: the milestone 4 engine benchmark (native sscore_bench_* + app/src/debug Benchmark screen)
+        debug { externalNativeBuild { cmake { arguments '-DSSCORE_BENCH=ON' } } }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

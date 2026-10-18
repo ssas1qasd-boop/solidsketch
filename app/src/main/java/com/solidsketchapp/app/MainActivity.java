@@ -23,6 +23,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -79,9 +80,13 @@ public class MainActivity extends Activity {
             viewer.setMinHeight((int) (48 * dp));
             viewer.setMinimumHeight((int) (48 * dp));
             viewer.setOnClickListener(v -> startActivity(new Intent(this, ViewerActivity.class)));
+            LinearLayout tools = new LinearLayout(this);
+            tools.setOrientation(LinearLayout.HORIZONTAL);
+            BenchmarkLauncher.addButton(this, tools);  // debug: "Benchmark"; release: nothing
+            tools.addView(viewer);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
             lp.setMargins(0, 0, (int) (8 * dp), (int) (24 * dp));
-            root.addView(viewer, lp);
+            root.addView(tools, lp);
             NativeSelfTestDialog.show(this, bypassBanner == null ? null : () -> {
                 // run the real gate (real key, real server) until the app is restarted
                 bypassBanner.setVisibility(View.GONE);
