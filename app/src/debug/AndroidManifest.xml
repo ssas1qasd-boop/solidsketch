@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only (merged into the main manifest): the milestone 4 engine benchmark. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".BenchmarkActivity"
+            android:exported="false"
+            android:label="Engine benchmark"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density" />
+        <!-- each case runs in this separate process, which is killed when a case times out -->
+        <service
+            android:name=".BenchService"
+            android:exported="false"
+            android:process=":bench" />
+    </application>
+</manifest>

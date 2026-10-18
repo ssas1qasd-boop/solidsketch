@@ -3,18 +3,36 @@
 cmake_minimum_required(VERSION 3.22)
 project(sscore LANGUAGES CXX)
 
-# header-only dependencies, fetched by scripts/fetch_deps.sh (not in git)
+# SSCORE_BENCH: the milestone 4 engine benchmark (debug builds only; release must not contain it)
+option(SSCORE_BENCH "build the engine benchmark (sscore_bench_*)" OFF)
+
+# dependencies fetched by scripts/fetch_deps.sh (not in git)
 set(SS_THIRD_PARTY ${CMAKE_CURRENT_LIST_DIR}/../third_party)
-foreach(dep cgal boost)
+foreach(dep cgal boost manifold)
   if(NOT EXISTS ${SS_THIRD_PARTY}/${dep}/.done)
     message(FATAL_ERROR "third_party/${dep} is missing or incomplete: run  bash scripts/fetch_deps.sh")
   endif()
 endforeach()
 
-add_library(sscore STATIC
-  src/sscore.cpp src/api.cpp src/primitives.cpp src/boolean.cpp src/render.cpp src/tests.cpp)
+# Manifold (Apache-2.0), milestone 4 second boolean engine: its core sources only, no TBB (MANIFOLD_PAR=-1),
+# no CrossSection/Clipper2, no OBJ file I/O.
+file(GLOB SS_MANIFOLD_SRC ${SS_THIRD_PARTY}/manifold/src/*.cpp)
+add_library(manifold_core STATIC ${SS_MANIFOLD_SRC})
+target_include_directories(manifold_core SYSTEM PUBLIC ${SS_THIRD_PARTY}/manifold/include)
+target_compile_definitions(manifold_core PUBLIC MANIFOLD_PAR=-1 MANIFOLD_NO_IOSTREAM MANIFOLD_NO_FILESYSTEM)
+target_compile_features(manifold_core PUBLIC cxx_std_17)
+target_compile_options(manifold_core PRIVATE -O2 -w)
+set_target_properties(manifold_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+set(SS_SRC src/sscore.cpp src/api.cpp src/primitives.cpp src/boolean.cpp src/manifold_engine.cpp src/render.cpp
+    src/tests.cpp)
+if(SSCORE_BENCH)
+  list(APPEND SS_SRC src/bench.cpp)
+endif()
+add_library(sscore STATIC ${SS_SRC})
 target_include_directories(sscore PUBLIC include)
 target_include_directories(sscore SYSTEM PRIVATE ${SS_THIRD_PARTY}/cgal/include ${SS_THIRD_PARTY}/boost)
+target_link_libraries(sscore PRIVATE manifold_core)
 # Exact kernel without GMP/MPFR: CGAL uses Boost.Multiprecision (cpp_rational) as its exact number type.
 target_compile_definitions(sscore PRIVATE CGAL_DISABLE_GMP=1)
 target_compile_features(sscore PUBLIC cxx_std_17)
