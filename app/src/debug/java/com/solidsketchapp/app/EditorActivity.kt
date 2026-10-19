@@ -360,7 +360,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.3)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.3b)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -385,35 +385,39 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** The length label by the line (web: #dim) and the snap label over the snapped point (web: #snaptip). */
+    /** One size label (web: #dim), turned along its dimension line; tappable (48 dp) when it can be typed. */
+    @Composable
+    private fun DimLabel(p: Int, wpp: Double, dim: SketchTools.Dim) {
+        val (c, pa, pb) = tools.dimLabelAt(dim, wpp) ?: return
+        val sc = SsView.project(cam, worldOf(p, c[0], c[1])) ?: return
+        val sa = SsView.project(cam, worldOf(p, pa[0], pa[1]))
+        val sb = SsView.project(cam, worldOf(p, pb[0], pb[1]))
+        var ang = if (sa != null && sb != null) Math.toDegrees(atan2(sb[1] - sa[1], sb[0] - sa[0])) else 0.0
+        if (ang > 90) ang -= 180
+        if (ang < -90) ang += 180
+        val text = tools.dimText(dim)
+        val blue = Color(0xFF2F6FED)
+        val edit = dim.edit
+        val marked = dim.live || edit != null
+        At(sc[0], sc[1], ang.toFloat(), 0.5f) {
+            Box(Modifier.then(if (edit != null) Modifier.clickable { lengthEdit = dim } else Modifier)
+                .heightIn(min = if (edit != null) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
+                Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                    color = Color(0xFF1A1D24), textDecoration = if (edit != null) TextDecoration.Underline else null,
+                    modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
+                        .border(if (marked) 1.5.dp else 1.dp, if (marked) blue else Color(0x14000000), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+        }
+    }
+
+    /** The size labels by the lines (web: #dim) and the snap label over the snapped point (web: #snaptip). */
     @Composable
     private fun Labels() {
         version  // the sketch is not Compose state: read the change counter so this part follows every change
         val p = plane ?: return
         val wpp = SsView.worldPerPx(cam, null)
-        tools.dimension()?.let { dim ->
-            val (c, pa, pb) = tools.dimLabelAt(dim, wpp) ?: return@let
-            val sc = SsView.project(cam, worldOf(p, c[0], c[1])) ?: return@let
-            val sa = SsView.project(cam, worldOf(p, pa[0], pa[1]))
-            val sb = SsView.project(cam, worldOf(p, pb[0], pb[1]))
-            var ang = if (sa != null && sb != null) Math.toDegrees(atan2(sb[1] - sa[1], sb[0] - sa[0])) else 0.0
-            if (ang > 90) ang -= 180
-            if (ang < -90) ang += 180
-            val text = tools.dimText(dim)
-            val blue = Color(0xFF2F6FED)
-            val edit = dim.edit
-            val marked = dim.live || edit != null
-            At(sc[0], sc[1], ang.toFloat(), 0.5f) {
-                Box(Modifier.then(if (edit != null) Modifier.clickable { lengthEdit = dim } else Modifier)
-                    .heightIn(min = if (edit != null) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
-                    Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
-                        color = Color(0xFF1A1D24), textDecoration = if (edit != null) TextDecoration.Underline else null,
-                        modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
-                            .border(if (marked) 1.5.dp else 1.dp, if (marked) blue else Color(0x14000000), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp))
-                }
-            }
-        }
+        for (dim in tools.dimensions()) DimLabel(p, wpp, dim)
         tools.snapTip?.let { tip ->
             tip.untilMs?.let { until ->
                 LaunchedEffect(tip) {
@@ -443,31 +447,43 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * Type the exact length of the last line, or the diameter of the circle just drawn (web: tap the dimension label,
-     * keypad "LENGTH" or "DIAMETER"; "R 10" types a radius).
+     * Type the exact length of the last line, the diameter of the circle just drawn, or the width or height of the
+     * rectangle just drawn (web: tap the dimension label, keypad "LENGTH" or "DIAMETER"; "R 10" types a radius,
+     * "40 x 25" both sides of a rectangle).
      */
     @Composable
     private fun LengthDialog(dim: SketchTools.Dim) {
         val l0 = hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]) * if (dim.radius) 2 else 1
-        val start = SketchTools.fmtDim(l0).removeSuffix(" mm")
+        val start = SketchTools.fmtNum(l0)
         var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
         val focus = remember { FocusRequester() }
         val apply = {
-            val v = if (dim.radius) SsSketch.parseDiameter(field.text) else SsSketch.parseLength(field.text)
-            if (v.isNaN()) toast(if (dim.radius) "Type a diameter in mm, for example 20, or R 10 for a radius"
-                                 else "Type a length in mm, for example 25")
+            val pair = dim.pair
+            val two = if (pair != null) SsSketch.parseSizePair(field.text) else null
+            val v = when {
+                pair != null -> two?.get(0) ?: Double.NaN
+                dim.radius -> SsSketch.parseDiameter(field.text)
+                else -> SsSketch.parseLength(field.text)
+            }
+            if (v.isNaN()) toast(when {
+                dim.radius -> "Type a diameter in mm, for example 20, or R 10 for a radius"
+                pair != null -> "Type a length in mm, for example 40, or 40 x 25 for width and height"
+                else -> "Type a length in mm, for example 25"
+            })
             else {
                 lengthEdit = null
-                if (abs(v - l0) > 1e-9) dim.edit?.invoke(v)
+                if (pair != null && two != null && two.size == 2) pair(two[0], two[1])
+                else if (abs(v - l0) > 1e-9) dim.edit?.invoke(v)
                 redraw()
             }
         }
         AlertDialog(onDismissRequest = { lengthEdit = null },
-            title = { Text(if (dim.radius) "Diameter" else "Length") },
+            title = { Text(dim.title) },
             text = {
                 OutlinedTextField(field, { field = it }, singleLine = true, suffix = { Text("mm") },
-                    // "R 10" needs letters, so the circle's field opens the full keyboard
-                keyboardOptions = KeyboardOptions(keyboardType = if (dim.radius) KeyboardType.Text else KeyboardType.Decimal),
+                    // "R 10" and "40 x 25" need letters, so those fields open the full keyboard
+                    keyboardOptions = KeyboardOptions(keyboardType =
+                        if (dim.radius || dim.pair != null) KeyboardType.Text else KeyboardType.Decimal),
                     keyboardActions = KeyboardActions(onDone = { apply() }),
                     modifier = Modifier.focusRequester(focus))
                 LaunchedEffect(Unit) { focus.requestFocus() }

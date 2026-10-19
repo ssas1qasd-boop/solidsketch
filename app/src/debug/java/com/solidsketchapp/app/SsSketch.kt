@@ -57,4 +57,6 @@ object SsSketch {
     @JvmStatic external fun parseLength(text: String): Double
     /** A typed circle size as a diameter ("20", "⌀ 20", "R 10" = radius), or NaN. */
     @JvmStatic external fun parseDiameter(text: String): Double
+    /** A typed rectangle size: [w] for one value, [w, h] for "40 x 25", or null. */
+    @JvmStatic external fun parseSizePair(text: String): DoubleArray?
 }
