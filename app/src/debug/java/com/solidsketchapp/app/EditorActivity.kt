@@ -160,8 +160,9 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * The web build's gestures, in dp: one finger turns the view once it has moved 9 dp; a short touch (under 220 ms,
-     * under 16 dp) is a tap; two fingers zoom about the point under them and move the view with them.
+     * The web build's gestures, in dp: one finger turns the view once it has moved 9 dp; a touch that did not turn the
+     * view, or a quick one (under 220 ms, under 16 dp), is a tap; two fingers zoom about the point under them and move
+     * the view with them.
      */
     private inner class Gestures : android.view.View.OnTouchListener {
         private var mode = 0  // 0 none, 1 one finger, 2 two fingers, 3 done (until every finger is up)
@@ -213,10 +214,11 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_POINTER_UP -> mode = 3  // lifting one of two fingers ends the gesture
                 MotionEvent.ACTION_UP -> {
-                    if (mode == 1 && !orbiting) {
+                    if (mode == 1) {
                         val x = e.x / d
                         val y = e.y / d
-                        if (hypot(x - downX, y - downY) < TAP_SLOP && SystemClock.uptimeMillis() - downTime < TAP_MS) tap(x, y)
+                        val quick = hypot(x - downX, y - downY) < TAP_SLOP && SystemClock.uptimeMillis() - downTime < TAP_MS
+                        if (!orbiting || quick) tap(x, y)
                     }
                     mode = 0
                 }
