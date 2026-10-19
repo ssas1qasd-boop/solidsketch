@@ -199,6 +199,9 @@ int ss_parse_length(const char *text, double *out);
    diameter sign (U+2300) or O-slash (U+00D8, U+00F8) are diameters; "R 10" or "r10" is a radius. UTF-8. Returns 1 and
    the diameter; otherwise as ss_parse_length. */
 int ss_parse_diameter(const char *text, double *diameter);
+/* A typed rectangle size: one length ("40"), or width and height ("40 x 25", "40x25 mm", "40*25", U+00D7 also
+   accepted). Each part as ss_parse_length. Returns how many values it wrote (1 into w, or 2 into w and h), else 0. */
+int ss_parse_size_pair(const char *text, double *w, double *h);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
