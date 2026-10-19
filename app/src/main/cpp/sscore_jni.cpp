@@ -74,6 +74,27 @@ Java_com_solidsketchapp_app_SsNative_booleanOp(JNIEnv *, jclass, jlong a, jlong 
     return handle(ss_boolean(mesh(a), mesh(b), op));
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_solidsketchapp_app_SsNative_booleanEx(JNIEnv *, jclass, jlong a, jlong b, jint op, jint fallbackMs,
+                                               jlong cancel) {
+    return handle(ss_boolean_ex(mesh(a), mesh(b), op, fallbackMs, reinterpret_cast<ss_cancel *>(cancel)));
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_solidsketchapp_app_SsNative_cancelNew(JNIEnv *, jclass) {
+    return reinterpret_cast<jlong>(ss_cancel_new());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_solidsketchapp_app_SsNative_cancelRequest(JNIEnv *, jclass, jlong c) {
+    ss_cancel_request(reinterpret_cast<ss_cancel *>(c));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_solidsketchapp_app_SsNative_cancelFree(JNIEnv *, jclass, jlong c) {
+    ss_cancel_free(reinterpret_cast<ss_cancel *>(c));
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_solidsketchapp_app_SsNative_free(JNIEnv *, jclass, jlong h) {
     ss_mesh_free(mesh(h));
@@ -103,4 +124,19 @@ Java_com_solidsketchapp_app_SsNative_renderData(JNIEnv *env, jclass, jlong h, jd
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_solidsketchapp_app_SsNative_lastError(JNIEnv *env, jclass) {
     return env->NewStringUTF(ss_last_error());
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_solidsketchapp_app_SsNative_lastErrorCode(JNIEnv *, jclass) {
+    return ss_last_error_code();
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_solidsketchapp_app_SsNative_lastEngine(JNIEnv *, jclass) {
+    return ss_last_engine();
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_solidsketchapp_app_SsNative_lastFallbackReason(JNIEnv *env, jclass) {
+    return env->NewStringUTF(ss_last_fallback_reason());
 }

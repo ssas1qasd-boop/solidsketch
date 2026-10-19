@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
@@ -22,8 +23,9 @@ import java.util.concurrent.Executors
 
 /**
  * Milestone 3 test viewer (debug builds open it from the self-test dialog): a box combined with a cylinder or a
- * sphere by an exact CGAL boolean in sscore, the result mesh sent back to Kotlin and drawn with OpenGL ES 3.
- * One finger orbits, pinch zooms.
+ * sphere by a boolean in sscore (Manifold first, CGAL fallback), the result mesh sent back to Kotlin and drawn with
+ * OpenGL ES 3. One finger orbits, pinch zooms. While a boolean runs, Cancel stops it; if it fails, times out or is
+ * cancelled, the model on screen and the selected buttons stay as they were.
  */
 class ViewerActivity : Activity() {
     private lateinit var glView: GLSurfaceView
@@ -34,8 +36,13 @@ class ViewerActivity : Activity() {
     private var useSphere = false
     private val opButtons = mutableListOf<Button>()
     private lateinit var shapeButton: Button
+    private lateinit var cancelButton: Button
     private val ui = Handler(Looper.getMainLooper())
     private var computeId = 0  // only the latest request updates the screen
+    private var job: BooleanJob? = null  // the boolean running now
+    private var stopping = false  // Cancel was tapped
+    private var shownOp = -1  // what the model on screen shows (-1: nothing yet)
+    private var shownSphere = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -68,6 +75,7 @@ class ViewerActivity : Activity() {
         listOf("Union" to SsNative.UNION, "Subtract" to SsNative.SUBTRACT, "Intersect" to SsNative.INTERSECT)
             .forEach { (label, o) -> opButtons += button(label) { op = o; compute() }.also { it.tag = o } }
         shapeButton = button("") { useSphere = !useSphere; compute() }
+        cancelButton = button("Cancel") { job?.cancel(); stopping = true }
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -87,12 +95,23 @@ class ViewerActivity : Activity() {
         compute()
     }
 
+    /** Selected buttons for the op and shape; while busy only Cancel works (one boolean at a time). */
+    private fun showButtons(busy: Boolean) {
+        opButtons.forEach { it.isEnabled = !busy && it.tag != op }
+        shapeButton.isEnabled = !busy
+        shapeButton.text = if (useSphere) "B: sphere" else "B: cylinder"
+        cancelButton.visibility = if (busy) View.VISIBLE else View.GONE
+    }
+
     /** Builds box (op) cylinder/sphere in sscore on a worker thread, then shows the result. */
     private fun compute() {
+        if (job != null) return
         val o = op
         val sphere = useSphere
-        opButtons.forEach { it.isEnabled = it.tag != o }
-        shapeButton.text = if (sphere) "B: sphere" else "B: cylinder"
+        val j = BooleanJob()
+        job = j
+        stopping = false
+        showButtons(true)
         val opName = when (o) { SsNative.UNION -> "∪"; SsNative.SUBTRACT -> "−"; else -> "∩" }
         val title = "Box $opName ${if (sphere) "Sphere" else "Cylinder"}"
         val id = ++computeId
@@ -100,7 +119,8 @@ class ViewerActivity : Activity() {
         val ticker = object : Runnable {
             override fun run() {
                 if (id != computeId || isDestroyed) return
-                status.text = "$title: computing… ${(SystemClock.elapsedRealtime() - start) / 1000} s"
+                status.text = "$title: computing… ${(SystemClock.elapsedRealtime() - start) / 1000} s" +
+                    if (stopping) " Stopping…" else ""
                 ui.postDelayed(this, 1000)
             }
         }
@@ -110,24 +130,43 @@ class ViewerActivity : Activity() {
             val a = SsNative.box(-1.0, -1.0, -1.0, 2.0, 2.0, 2.0)
             val b = if (sphere) SsNative.sphere(0.7, 0.7, 0.7, 0.95, 64, 32)
                     else SsNative.cylinder(0.3, 0.3, -1.6, 0.7, 3.2, 64)
-            val r = if (a != 0L && b != 0L) SsNative.booleanOp(a, b, o) else 0L
+            val res = j.run(a, b, o)  // also with a or b = 0 (fails with ERR_ARGS), so the job is released
+            val r = res.handle
             val ms = SystemClock.elapsedRealtime() - t0
             val text: String
             var data: FloatArray? = null
             if (r == 0L) {
-                text = "$title FAILED: ${SsNative.lastError()}"
+                val keep = "The model was not changed."
+                text = if (a == 0L || b == 0L) "$title FAILED: could not build the shapes. $keep" else when (res.code) {
+                    SsNative.ERR_CANCELLED -> "$title: cancelled. $keep"
+                    SsNative.ERR_TIMEOUT -> "$title: Manifold could not do it and the exact engine (CGAL) did not " +
+                        "finish within ${SsNative.FALLBACK_MS_DEFAULT / 1000} s. $keep"
+                    SsNative.ERR_FAILED -> "$title failed on both engines (${res.error}). $keep"
+                    else -> "$title FAILED: ${res.error}. $keep"
+                }
             } else {
                 data = SsNative.renderData(r, 30.0)
-                text = String.format(Locale.US, "%s: %d triangles, volume %.6f, boolean %d ms",
-                    title, SsNative.triangleCount(r), SsNative.volume(r), ms)
+                val engine = if (res.engine == SsNative.ENGINE_CGAL) "CGAL fallback (${res.fallbackReason})"
+                             else "Manifold"
+                text = String.format(Locale.US, "%s: %d triangles, volume %.6f, %s, %d ms",
+                    title, SsNative.triangleCount(r), SsNative.volume(r), engine, ms)
             }
             for (h in longArrayOf(a, b, r)) if (h != 0L) SsNative.free(h)
             runOnUiThread {
-                if (isDestroyed || id != computeId) return@runOnUiThread
+                if (isDestroyed) return@runOnUiThread
+                job = null
                 computeId++  // stops the ticker
                 status.text = text
-                data?.let { d -> glView.queueEvent { renderer.setMesh(d) } }
-                glView.requestRender()
+                if (data != null) {
+                    shownOp = o
+                    shownSphere = sphere
+                    glView.queueEvent { renderer.setMesh(data) }
+                    glView.requestRender()
+                } else if (shownOp >= 0) {  // keep the model and the buttons that match it
+                    op = shownOp
+                    useSphere = shownSphere
+                }
+                showButtons(false)
             }
         }
     }
@@ -161,5 +200,5 @@ class ViewerActivity : Activity() {
 
     override fun onResume() { super.onResume(); glView.onResume() }
     override fun onPause() { glView.onPause(); super.onPause() }
-    override fun onDestroy() { worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { job?.cancel(); worker.shutdown(); super.onDestroy() }
 }

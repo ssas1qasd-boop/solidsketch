@@ -77,6 +77,7 @@ inline bool passed(const Outcome &o) {
 struct Case {
     const char *name;
     std::function<Outcome()> run;
+    bool in_bench = true;  // false: self-test only (keeps the benchmark's case numbers as in M4)
 };
 
 const std::vector<Case> &test_cases();  // the self-test suite (tests.cpp)

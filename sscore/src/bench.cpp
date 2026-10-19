@@ -96,7 +96,8 @@ struct BenchCase {
 const std::vector<BenchCase> &bench_cases() {
     static const std::vector<BenchCase> all = [] {
         std::vector<BenchCase> v;
-        for (const Case &c : test_cases()) v.push_back({&c, true});
+        for (const Case &c : test_cases())
+            if (c.in_bench) v.push_back({&c, true});
         for (const Case &c : heavy_cases()) v.push_back({&c, false});
         return v;
     }();
