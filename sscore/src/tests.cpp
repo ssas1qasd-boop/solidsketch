@@ -202,6 +202,51 @@ ss_camera start_view() {
     return c;
 }
 bool near(double a, double b, double tol) { return std::fabs(a - b) <= tol; }
+
+// The sketch's region areas, smallest first. Also checks every region: its triangles are counter-clockwise and add
+// up to its area, and its inside point hits it.
+std::vector<double> region_areas(const ss_sketch *s, Outcome &o) {
+    ss_regions *r = ss_sketch_regions(s);
+    std::vector<double> areas;
+    for (int i = 0; i < ss_regions_count(r); ++i) {
+        const double area = ss_region_area(r, i);
+        areas.push_back(area);
+        const int n = ss_region_triangles(r, i, nullptr, 0);
+        std::vector<double> t(6 * static_cast<size_t>(n));
+        ss_region_triangles(r, i, t.data(), n);
+        double sum = 0;
+        bool ccw = true;
+        for (int k = 0; k < n; ++k) {
+            const double *q = &t[6 * static_cast<size_t>(k)];
+            const double a = ((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1])) / 2;
+            sum += a;
+            ccw = ccw && a > -1e-12;
+        }
+        expect(o, n > 0 && ccw && near(sum, area, 1e-6 * std::max(1.0, area)),
+               "region " + std::to_string(i) + ": triangles add up to " + std::to_string(sum) + ", area " +
+                   std::to_string(area));
+        double p[2];
+        expect(o, ss_region_point(r, i, p) == 1 && ss_regions_at(r, p[0], p[1]) == i,
+               "region " + std::to_string(i) + ": its inside point hits it");
+    }
+    ss_regions_free(r);
+    std::sort(areas.begin(), areas.end());
+    return areas;
+}
+void expect_areas(Outcome &o, const ss_sketch *s, std::vector<double> want, double rel, const std::string &what) {
+    const std::vector<double> got = region_areas(s, o);
+    std::sort(want.begin(), want.end());
+    bool ok = got.size() == want.size();
+    for (size_t i = 0; ok && i < got.size(); ++i) ok = near(got[i], want[i], rel * std::max(1.0, want[i]));
+    std::string g;
+    for (const double v : got) g += " " + std::to_string(v);
+    expect(o, ok, what + ": " + std::to_string(got.size()) + " regions, areas" + g);
+}
+// The area of a circle as ss_sketch_regions draws it (a polygon with ss_circle_segments sides)
+double circle_area(double r) {
+    const int n = ss_circle_segments(r);
+    return n / 2.0 * r * r * std::sin(2 * kPi / n);
+}
 // Where the world point w appears on screen must be (x, y) within tol screen units.
 void expect_on_screen(Outcome &o, const ss_camera &c, const double w[3], double x, double y, double tol,
                       const std::string &what) {
@@ -758,6 +803,137 @@ const std::vector<Case> &test_cases() {
              expect(o, ss_parse_size_pair("40 x", &w, &h) == 0 && ss_parse_size_pair("x 25", &w, &h) == 0 &&
                            ss_parse_size_pair("40 x 0", &w, &h) == 0 && ss_parse_size_pair("40 x -2", &w, &h) == 0 &&
                            ss_parse_size_pair("", &w, &h) == 0, "refuse \"40 x\", \"x 25\", \"40 x 0\", \"40 x -2\", \"\"");
+             return o;
+         }, false},
+        {"regions: circle sides (facet error under 0.01 mm, 32..256)", [] {
+             Outcome o = checks();
+             for (const double r : {0.5, 2.0, 10.0, 50.0, 200.0}) {
+                 const int n = ss_circle_segments(r);
+                 expect(o, n >= 32 && n <= 256 && (n == 256 || r * (1 - std::cos(kPi / n)) < 0.01),
+                        "r " + std::to_string(r) + ": " + std::to_string(n) + " sides");
+             }
+             expect(o, ss_circle_segments(0.5) == 32 && ss_circle_segments(1e4) == 256, "clamped to 32..256");
+             return o;
+         }, false},
+        {"regions: rectangle, open polyline", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 25, nullptr);
+             expect_areas(o, s, {1000}, 1e-12, "rectangle 40 x 25");
+             ss_regions *r = ss_sketch_regions(s);
+             double xy[16];
+             expect(o, ss_region_loop_count(r, 0) == 1 && ss_region_loop(r, 0, 0, xy, 8) == 4, "one outline of 4 points");
+             expect(o, ss_regions_at(r, 20, 12) == 0 && ss_regions_at(r, 50, 12) == -1, "hit test inside / outside");
+             ss_regions_free(r);
+             ss_sketch_clear(s);
+             const int sh = ss_sketch_new_shape(s);
+             ss_sketch_add_line(s, 0, 0, 10, 0, sh);
+             ss_sketch_add_line(s, 10, 0, 10, 10, sh);
+             ss_sketch_add_line(s, 10, 10, 0, 10, sh);
+             expect_areas(o, s, {}, 0, "open polyline");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"regions: circle in a rectangle is a hole", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 30, nullptr);
+             ss_sketch_add_circle(s, 20, 15, 10, ss_sketch_new_shape(s));
+             expect_areas(o, s, {1200 - circle_area(10)}, 1e-9, "circle r10 in 40 x 30");
+             ss_regions *r = ss_sketch_regions(s);
+             expect(o, ss_region_loop_count(r, 0) == 2, "outline + 1 hole");
+             expect(o, ss_regions_at(r, 20, 15) == -1 && ss_regions_at(r, 2, 2) == 0, "hit test: hole / ring");
+             ss_regions_free(r);
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"regions: overlapping and touching rectangles", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 4, 4, nullptr);
+             ss_sketch_add_rect(s, 2, 2, 6, 6, nullptr);
+             expect_areas(o, s, {12, 4, 12}, 1e-9, "two overlapping");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 10, 10, nullptr);
+             ss_sketch_add_rect(s, 10, 0, 20, 10, nullptr);
+             expect_areas(o, s, {100, 100}, 1e-9, "side to side");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 10, 10, nullptr);
+             ss_sketch_add_rect(s, 10, 10, 20, 20, nullptr);
+             expect_areas(o, s, {100, 100}, 1e-9, "corner to corner");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 10, 10, nullptr);
+             ss_sketch_add_rect(s, 10, 2, 16, 12, nullptr);
+             expect_areas(o, s, {100, 60}, 1e-9, "T-junction (part of a side shared)");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"regions: nesting, dangling lines", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 40, nullptr);
+             ss_sketch_add_rect(s, 10, 10, 30, 30, nullptr);
+             ss_sketch_add_circle(s, 20, 20, 5, ss_sketch_new_shape(s));
+             expect_areas(o, s, {1200, circle_area(5)}, 1e-9, "rectangle / rectangle / circle");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 40, 25, nullptr);
+             ss_sketch_add_line(s, 40, 10, 60, 10, 0);  // outside spur
+             ss_sketch_add_line(s, 0, 10, 15, 10, 0);   // inside spur
+             ss_sketch_add_line(s, 15, 10, 15, 20, 0);  // ... with a bend
+             ss_sketch_add_line(s, 50, 50, 60, 60, 0);  // loose
+             expect_areas(o, s, {1000}, 1e-12, "dangling lines change nothing");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 20, 20, nullptr);
+             ss_sketch_add_rect(s, 2, 2, 7, 7, nullptr);
+             ss_sketch_add_rect(s, 5, 5, 10, 10, nullptr);
+             expect_areas(o, s, {354}, 1e-12, "overlapping rectangles inside a rectangle (web: their faces are holes)");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 20, 20, nullptr);
+             ss_sketch_add_rect(s, 5, 5, 15, 15, nullptr);
+             ss_sketch_add_line(s, 0, 10, 5, 10, 0);  // bridge between them
+             expect_areas(o, s, {300, 100}, 1e-12, "rectangle joined to an inner one by a line");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"regions: circles with lines and circles", [] {
+             Outcome o = checks();
+             const double pi = std::acos(-1.0);
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_circle(s, 0, 0, 10, ss_sketch_new_shape(s));
+             ss_sketch_add_line(s, -20, 0, 20, 0, 0);
+             expect_areas(o, s, {50 * pi, 50 * pi}, 3e-3, "chord across a circle");
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 0, 0, 10, ss_sketch_new_shape(s));
+             ss_sketch_add_line(s, 0, 0, 10, 0, 0);
+             ss_sketch_add_line(s, 0, 0, 0, 10, 0);
+             expect_areas(o, s, {25 * pi, 75 * pi}, 3e-3, "lines from the centre ending on the circle");
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 0, 0, 10, ss_sketch_new_shape(s));
+             ss_sketch_add_circle(s, 10, 0, 10, ss_sketch_new_shape(s));
+             const double lens = 200 * std::acos(0.5) - 5 * std::sqrt(300.0);
+             expect_areas(o, s, {100 * pi - lens, lens, 100 * pi - lens}, 3e-3, "two overlapping circles");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, -10, -10, 10, 10, nullptr);
+             ss_sketch_add_circle(s, 0, 0, 10, ss_sketch_new_shape(s));
+             const double corner = (400 - 100 * pi) / 4;
+             expect_areas(o, s, {100 * pi, corner, corner, corner, corner}, 1e-2, "circle touching all 4 sides");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"regions: stay fast (400 lines, 60 circles)", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             for (int i = 0; i < 100; ++i) ss_sketch_add_rect(s, i * 3, 0, i * 3 + 2, 2 + i % 7, nullptr);
+             for (int i = 0; i < 60; ++i) ss_sketch_add_circle(s, i * 5, 20, 1 + (i % 4) * 0.5, ss_sketch_new_shape(s));
+             ss_sketch_add_line(s, -5, 21, 400, 21, 0);  // crosses many circles
+             const auto t0 = std::chrono::steady_clock::now();
+             ss_regions *r = ss_sketch_regions(s);
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             const int n = ss_regions_count(r);
+             ss_regions_free(r);
+             expect(o, n == 100 + 120, std::to_string(n) + " regions (want 100 rectangles + 2 per circle)");
+             expect(o, ms < 300, std::to_string(ms) + " ms (limit 300)");
+             ss_sketch_free(s);
              return o;
          }, false},
         {"fallback: cancelled before start", [] {

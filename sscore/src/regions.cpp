@@ -388,19 +388,16 @@ extern "C" ss_regions *ss_sketch_regions(const ss_sketch *s) {
         }
         return n;
     };
+    // Pieces do not cross, so one vertex of a piece tells which faces of other pieces hold all of it.
+    std::vector<int> comp_depth(ncomp, 0), parent(ncomp, -1);
+    for (int c = 0; c < ncomp; c++)
+        if (outer_vertex[c] >= 0) comp_depth[c] = containing(pts.p[outer_vertex[c]], c, parent[c]);
     std::vector<int> depth(faces.size());
-    for (size_t i = 0; i < faces.size(); i++) {
-        int sm;
-        depth[i] = containing(faces[i].point, faces[i].comp, sm);
-    }
+    for (size_t i = 0; i < faces.size(); i++) depth[i] = comp_depth[faces[i].comp];
     std::vector<std::vector<Loop>> extra(faces.size());
-    for (int c = 0; c < ncomp; c++) {
-        if (outer_vertex[c] < 0) continue;
-        int parent;
-        containing(pts.p[outer_vertex[c]], c, parent);
-        if (parent >= 0 && depth[parent] % 2 == 0)
-            for (const Loop &l : outer[c]) extra[parent].push_back(l);
-    }
+    for (int c = 0; c < ncomp; c++)
+        if (parent[c] >= 0 && depth[parent[c]] % 2 == 0)
+            for (const Loop &l : outer[c]) extra[parent[c]].push_back(l);
 
     for (size_t i = 0; i < faces.size(); i++) {
         if (depth[i] % 2) continue;
