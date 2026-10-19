@@ -17,3 +17,7 @@ logs/
 .claude/settings.local.json
 third_party/
 build/host/
+
+# Local tool output, never commit (owner 2026-10-19). The DEV html in Claude outputs/ has the license gate skipped.
+.anchor/
+Claude outputs/
