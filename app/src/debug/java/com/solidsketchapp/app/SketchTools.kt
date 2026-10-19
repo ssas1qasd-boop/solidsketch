@@ -7,10 +7,14 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * The Line and Polyline tools of the native Editor (milestone 5, step 5.2), as in the web build
- * (reference/solidsketch_v25.html: lineTap, sketchTap, beginDraw/moveDraw/endDraw, undoLine, undoPoint, dimSegment,
- * setLastLineLength, setLastPolyLength, syncLines/syncDrawing). The lines live in sscore ([SsSketch]); this class keeps
- * only line ids and the state of the stroke being drawn. Points are plane coordinates (u, v) in mm.
+ * The Line, Polyline, Rectangle and Circle tools of the native Editor (milestone 5, steps 5.2 and 5.3), as in the web
+ * build (reference/solidsketch_v25.html: lineTap, sketchTap, beginDraw/moveDraw/endDraw, undoLine, undoPoint,
+ * clearSketch, dimSegment, setLastLineLength, setLastPolyLength, setCircleRadius, syncLines/syncDrawing). The lines and
+ * circles live in sscore ([SsSketch]); this class keeps only ids and the state of the stroke being drawn. Points are
+ * plane coordinates (u, v) in mm.
+ *
+ * Difference from the web build (owner, 2026-10-19): every shape is kept. The web build has one current shape, so a
+ * second rectangle or circle replaced the first; here a new one is added and the earlier ones stay.
  */
 class SketchTools(private val toast: (String) -> Unit) {
     val sketch = SsSketch.create()
@@ -19,6 +23,8 @@ class SketchTools(private val toast: (String) -> Unit) {
             if (field != value) {
                 drawing = null
                 lineStart = null
+                pending = null
+                current = null
             }
             field = value
         }
@@ -39,6 +45,13 @@ class SketchTools(private val toast: (String) -> Unit) {
     private var polyFirst: DoubleArray? = null
     private var polyClosing = 0  // the line back to the first point, once closed
 
+    // Rectangle and Circle: the first corner or the centre tapped so far (web: S.sketch = [p]), and the shape just
+    // placed, which Undo point, Cancel and the diameter label work on
+    private var pending: DoubleArray? = null
+    /** The rectangle (its corner a and 4 line ids) or circle (its id) placed last with the current tool. */
+    private class Placed(val first: DoubleArray, val lines: IntArray, val circle: Int)
+    private var current: Placed? = null
+
     /** The stroke being dragged (web: S.drawing). */
     class Drawing(val start: DoubleArray, var end: DoubleArray)
     var drawing: Drawing? = null
@@ -49,7 +62,7 @@ class SketchTools(private val toast: (String) -> Unit) {
     var snapTip: SnapTip? = null
     private var lastSnap = SsSketch.NONE
 
-    val sketchTool get() = tool == LINE || tool == POLYLINE
+    val sketchTool get() = tool == LINE || tool == POLYLINE || tool == RECT || tool == CIRCLE
     val polyClosed get() = polyClosing != 0
 
     /** The polyline's points (without the closing line). */
@@ -61,6 +74,9 @@ class SketchTools(private val toast: (String) -> Unit) {
     }
 
     fun lineCount() = loose().size
+
+    /** Undo point and Cancel apply (web: the Rectangle and Circle panel shows them while S.sketch has points). */
+    val shapeStarted get() = pending != null || current != null
 
     /** The Line tool's lines (shape 0), in order: id, ax, ay, bx, by. */
     private fun loose(): List<DoubleArray> {
@@ -89,7 +105,11 @@ class SketchTools(private val toast: (String) -> Unit) {
     fun tap(p: DoubleArray) {
         val sp = snap(p)
         showTip(sp, TIP_MS)
-        if (tool == LINE) lineTap(sp) else if (tool == POLYLINE) polylineTap(sp)
+        when (tool) {
+            LINE -> lineTap(sp)
+            POLYLINE -> polylineTap(sp)
+            RECT, CIRCLE -> shapeTap(sp)
+        }
     }
 
     private fun lineTap(p: DoubleArray) {
@@ -106,10 +126,18 @@ class SketchTools(private val toast: (String) -> Unit) {
     }
 
     private fun polylineTap(p: DoubleArray) {
-        if (polyClosed) return
+        newPolylineIfClosed()
         val pts = polyPoints()
         if (pts.size >= 3 && hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < CLOSE_MM) close()
         else if (pts.isEmpty() || !same(pts.last(), p)) addPolyPoint(p)
+    }
+
+    /** A closed polyline stays in the sketch; the next point starts a new one (every shape is kept). */
+    private fun newPolylineIfClosed() {
+        if (!polyClosed) return
+        polyLines.clear()
+        polyClosing = 0
+        polyFirst = null
     }
 
     private fun addPolyPoint(p: DoubleArray) {
@@ -132,6 +160,31 @@ class SketchTools(private val toast: (String) -> Unit) {
 
     /** Close profile (web: chip, with 3 points or more). */
     fun closeProfile() = close()
+
+    /** Rectangle: first corner, then the opposite corner. Circle: centre, then a point on the circle (web: sketchTap). */
+    private fun shapeTap(p: DoubleArray) {
+        val a = pending
+        if (a == null) {
+            pending = p
+            return
+        }
+        if (place(a, p, CIRCLE_TAP_MIN)) pending = null
+    }
+
+    /** Adds the rectangle a-b or the circle centred on a through b; false if it would have no size (web: nothing). */
+    private fun place(a: DoubleArray, b: DoubleArray, minRadius: Double): Boolean {
+        if (tool == RECT) {
+            val ids = SsSketch.addRect(sketch, a[0], a[1], b[0], b[1]) ?: return false
+            current = Placed(a, ids.copyOfRange(1, 5), 0)
+            return true
+        }
+        val r = hypot(b[0] - a[0], b[1] - a[1])
+        if (!(r > minRadius)) return false
+        val id = SsSketch.addCircle(sketch, a[0], a[1], r, SsSketch.newShape(sketch))
+        if (id == 0) return false
+        current = Placed(a, IntArray(0), id)
+        return true
+    }
 
     fun beginDraw(p: DoubleArray) {
         val start = snap(p)
@@ -157,16 +210,23 @@ class SketchTools(private val toast: (String) -> Unit) {
         val b = d.end
         if (hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) { snapTip = null; return }
         showTip(b, TIP_MS)
-        if (tool == LINE) {
-            val id = SsSketch.addLine(sketch, a[0], a[1], b[0], b[1], 0)
-            if (id != 0) lastLine = id
-            lineStart = null
-        } else if (tool == POLYLINE) {
-            if (polyClosed) return
-            val last = polyPoints().lastOrNull()
-            if (last == null || !same(last, a)) addPolyPoint(a)
-            val pts = polyPoints()
-            if (pts.size >= 3 && same(b, pts[0])) close() else addPolyPoint(b)
+        when (tool) {
+            LINE -> {
+                val id = SsSketch.addLine(sketch, a[0], a[1], b[0], b[1], 0)
+                if (id != 0) lastLine = id
+                lineStart = null
+            }
+            POLYLINE -> {
+                newPolylineIfClosed()
+                val last = polyPoints().lastOrNull()
+                if (last == null || !same(last, a)) addPolyPoint(a)
+                val pts = polyPoints()
+                if (pts.size >= 3 && same(b, pts[0])) close() else addPolyPoint(b)
+            }
+            RECT, CIRCLE -> {
+                pending = null  // a drag makes a whole shape; a corner or centre tapped before is dropped (web)
+                place(a, b, 0.0)
+            }
         }
     }
 
@@ -194,6 +254,7 @@ class SketchTools(private val toast: (String) -> Unit) {
 
     // ---- Polyline panel (web: Close profile, Undo point, Cancel) ----
     fun undoPoint() {
+        if (tool == RECT || tool == CIRCLE) return undoShapePoint()
         if (polyClosed) {
             SsSketch.removeLine(sketch, polyClosing)
             polyClosing = 0
@@ -209,6 +270,28 @@ class SketchTools(private val toast: (String) -> Unit) {
         polyFirst = null
     }
 
+    // ---- Rectangle and Circle panel (web: Undo point, Cancel) ----
+    /** A placed shape goes back to its first corner or centre; a tapped corner or centre is removed (web: undoPoint). */
+    private fun undoShapePoint() {
+        val c = current
+        if (c != null) {
+            removeCurrent(c)
+            pending = c.first
+        } else pending = null
+    }
+
+    /** Removes the shape just placed, or the corner or centre tapped so far (web: clearSketch). */
+    fun cancelShape() {
+        current?.let { removeCurrent(it) }
+        pending = null
+    }
+
+    private fun removeCurrent(c: Placed) {
+        for (id in c.lines) SsSketch.removeLine(sketch, id)
+        if (c.circle != 0) SsSketch.removeCircle(sketch, c.circle)
+        current = null
+    }
+
     /** Everything, when the plane changes. */
     fun clearAll() {
         SsSketch.clear(sketch)
@@ -217,15 +300,38 @@ class SketchTools(private val toast: (String) -> Unit) {
         polyFirst = null
         lineStart = null
         lastLine = 0
+        pending = null
+        current = null
         drawing = null
         snapTip = null
     }
 
-    /** The segment whose length is shown (web: dimSegment); [edit] is set when tapping it can type a new length. */
-    class Dim(val a: DoubleArray, val b: DoubleArray, val live: Boolean, val edit: ((Double) -> Unit)?)
+    /** Every line and circle as straight segments (ax, ay, bx, by), circles as [CIRCLE_SEG]-gons, for a kept sketch. */
+    fun segments(): List<DoubleArray> {
+        val out = mutableListOf<DoubleArray>()
+        val all = SsSketch.lines(sketch)
+        for (i in 0 until all.size / 6) out.add(all.copyOfRange(i * 6 + 2, i * 6 + 6))
+        val cs = SsSketch.circles(sketch)
+        for (i in 0 until cs.size / 5) {
+            val ring = ring(cs[i * 5 + 2], cs[i * 5 + 3], cs[i * 5 + 4], CIRCLE_SEG)
+            for (k in 0 until CIRCLE_SEG) out.add(doubleArrayOf(ring[k][0], ring[k][1], ring[k + 1][0], ring[k + 1][1]))
+        }
+        return out
+    }
+
+    /**
+     * The segment whose size is shown (web: dimSegment); [edit] is set when tapping it can type a new size. [radius]:
+     * a is a circle's centre and b a point on it; the label shows R while dragging and the diameter afterwards (web).
+     */
+    class Dim(val a: DoubleArray, val b: DoubleArray, val live: Boolean, val edit: ((Double) -> Unit)?,
+              val radius: Boolean = false)
 
     fun dimension(): Dim? {
-        drawing?.let { return Dim(it.start, it.end, true, null) }
+        drawing?.let {
+            if (tool == CIRCLE) return Dim(it.start, it.end, true, null, radius = true)
+            if (tool == RECT) return Dim(it.start, doubleArrayOf(it.end[0], it.start[1]), true, null)
+            return Dim(it.start, it.end, true, null)
+        }
         if (tool == LINE && lastLine != 0) {
             val l = SsSketch.line(sketch, lastLine) ?: return null
             return Dim(doubleArrayOf(l[0], l[1]), doubleArrayOf(l[2], l[3]), false, ::setLastLineLength)
@@ -235,6 +341,13 @@ class SketchTools(private val toast: (String) -> Unit) {
             if (pts.size < 2) return null
             if (polyClosed) return Dim(pts.last(), pts[0], false, null)
             return Dim(pts[pts.size - 2], pts.last(), false, ::setLastPolyLength)
+        }
+        if (tool == CIRCLE) {
+            val id = current?.circle ?: return null
+            val c = SsSketch.circle(sketch, id) ?: return null
+            val k = c[2] * Math.sqrt(0.5)  // web: the radius drawn at 45 degrees
+            return Dim(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[0] + k, c[1] + k), false,
+                { d -> setCircleRadius(d / 2) }, radius = true)
         }
         return null
     }
@@ -256,24 +369,45 @@ class SketchTools(private val toast: (String) -> Unit) {
         toast("Length set to ${fmtDim(length)}")
     }
 
+    private fun setCircleRadius(r: Double) {
+        val id = current?.circle ?: return
+        val c = SsSketch.circle(sketch, id) ?: return
+        if (SsSketch.setCircle(sketch, id, c[0], c[1], r)) toast("Radius set to ${fmtDim(r)}")
+    }
+
     /** The web build's status line for these tools (hint); the region count arrives with regions in step 5.4. */
     fun hint(fingerDraws: Boolean): String {
         val snapNote = if (lastSnap != SsSketch.NONE && lastSnap != SsSketch.GRID) " · snapped to ${KIND_NAME[lastSnap]}" else ""
-        drawing?.let { return "${fmtDim(hypot(it.end[0] - it.start[0], it.end[1] - it.start[1]))}$snapNote · release to place" }
-        if (tool == LINE) {
-            val how = if (fingerDraws) "Drag" else "Tap-tap"
-            val n = lineCount()
-            if (lineStart == null) return if (n > 0) "$n line${if (n == 1) "" else "s"} · $how to draw the next line · tap the length to type it"
-                                          else "$how on the plane to draw a line · snaps to endpoints"
-            return "Tap the next point$snapNote · tap the start point to finish"
+        drawing?.let {
+            val r = if (tool == CIRCLE) "R " else ""
+            return "$r${fmtDim(hypot(it.end[0] - it.start[0], it.end[1] - it.start[1]))}$snapNote · release to place"
         }
-        if (tool == POLYLINE) {
-            val n = polyPoints().size
-            return when {
-                polyClosed -> "Profile closed · extrude comes in step 5.5"
-                n == 0 -> "${if (fingerDraws) "Drag or tap" else "Tap"} on the plane to start a polyline"
-                n < 3 -> "$n point(s)$snapNote · keep going · tap the length to type it"
-                else -> "$n points$snapNote · tap the first point to close · tap the length to type it"
+        when (tool) {
+            LINE -> {
+                val how = if (fingerDraws) "Drag" else "Tap-tap"
+                val n = lineCount()
+                if (lineStart == null) return if (n > 0) "$n line${if (n == 1) "" else "s"} · $how to draw the next line · tap the length to type it"
+                                              else "$how on the plane to draw a line · snaps to endpoints, midpoints, intersections"
+                return "Tap the next point$snapNote · tap the start point to finish"
+            }
+            POLYLINE -> {
+                val n = polyPoints().size
+                return when {
+                    polyClosed -> "Profile closed · tap or drag to start another · extrude comes in step 5.5"
+                    n == 0 -> "${if (fingerDraws) "Drag or tap" else "Tap"} on the plane to start a polyline"
+                    n < 3 -> "$n point(s)$snapNote · keep going · tap the length to type it"
+                    else -> "$n points$snapNote · tap the first point to close · tap the length to type it"
+                }
+            }
+            RECT -> return when {
+                pending != null -> "Tap the opposite corner"
+                current != null -> "Rectangle ready · draw another, or Undo point · extrude comes in step 5.5"
+                else -> "${if (fingerDraws) "Drag from corner to corner, or tap the first corner" else "Tap the first corner"} on the plane"
+            }
+            CIRCLE -> return when {
+                pending != null -> "Tap a point on the circle"
+                current != null -> "Circle ready · tap ⌀ to type the diameter · draw another · extrude comes in step 5.5"
+                else -> "${if (fingerDraws) "Drag from the centre" else "Tap the centre"} on the plane"
             }
         }
         return ""
@@ -297,6 +431,17 @@ class SketchTools(private val toast: (String) -> Unit) {
             loosePts.addAll(toWorld(ax, ay).toList()); loosePts.addAll(toWorld(bx, by).toList())
             mids.addAll(toWorld((ax + bx) / 2, (ay + by) / 2).toList())
         }
+        // circles: smooth rims (the web build draws its 96-gon) and a small point at each centre
+        val cs = SsSketch.circles(sketch)
+        val centres = ArrayList<Float>()
+        for (i in 0 until cs.size / 5) {
+            val ring = ring(cs[i * 5 + 2], cs[i * 5 + 3], cs[i * 5 + 4], CIRCLE_SEG)
+            for (k in 0 until CIRCLE_SEG) {
+                looseLines.addAll(toWorld(ring[k][0], ring[k][1]).toList())
+                looseLines.addAll(toWorld(ring[k + 1][0], ring[k + 1][1]).toList())
+            }
+            centres.addAll(toWorld(cs[i * 5 + 2], cs[i * 5 + 3]).toList())
+        }
         val pts = polyPoints()
         val polyLine = ArrayList<Float>()
         val polyPts = ArrayList<Float>()
@@ -306,17 +451,29 @@ class SketchTools(private val toast: (String) -> Unit) {
             if (pts.size < 20) mids.addAll(toWorld((ring[k][0] + ring[k + 1][0]) / 2, (ring[k][1] + ring[k + 1][1]) / 2).toList())
         }
         for (p in pts) polyPts.addAll(toWorld(p[0], p[1]).toList())
+        pending?.let { polyPts.addAll(toWorld(it[0], it[1]).toList()) }  // web: the first corner / centre as a sketch point
         val out = mutableListOf(
             EditorRenderer.Batch(GLES30.GL_LINES, SK_LINE, looseLines.toFloatArray()),
             EditorRenderer.Batch(GLES30.GL_LINES, SK_LINE, polyLine.toFloatArray()),
             EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, loosePts.toFloatArray(), size = 8f),
             EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, polyPts.toFloatArray(), size = 9f),
+            EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, centres.toFloatArray(), size = 7f),
             EditorRenderer.Batch(GLES30.GL_POINTS, SK_MID, mids.toFloatArray(), size = 5f),
         )
         val d = drawing
         lineStart?.let { if (d == null) out.add(EditorRenderer.Batch(GLES30.GL_POINTS, SK_LIVE, toWorld(it[0], it[1]), size = 14f)) }
         if (d != null) {
-            out.add(EditorRenderer.Batch(GLES30.GL_LINES, SK_LIVE, toWorld(d.start[0], d.start[1]) + toWorld(d.end[0], d.end[1])))
+            val live = ArrayList<Float>()
+            val loop: List<DoubleArray> = when (tool) {
+                RECT -> listOf(d.start, doubleArrayOf(d.end[0], d.start[1]), d.end, doubleArrayOf(d.start[0], d.end[1]), d.start)
+                CIRCLE -> ring(d.start[0], d.start[1], hypot(d.end[0] - d.start[0], d.end[1] - d.start[1]), 64)
+                else -> listOf(d.start, d.end)
+            }
+            for (k in 0 until loop.size - 1) {
+                live.addAll(toWorld(loop[k][0], loop[k][1]).toList())
+                live.addAll(toWorld(loop[k + 1][0], loop[k + 1][1]).toList())
+            }
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, SK_LIVE, live.toFloatArray()))
             // a ring at the stroke's start, 7 dp across the outside (web: RingGeometry(0.72, 1) scaled by 7 wpp)
             val strip = ArrayList<Float>()
             val r1 = 7 * wpp
@@ -331,7 +488,10 @@ class SketchTools(private val toast: (String) -> Unit) {
         return out
     }
 
-    /** Extension lines, dimension line and arrows, 26 dp off the segment (web: syncDrawing). */
+    /**
+     * Extension lines, dimension line and arrows, 26 dp off the segment; for a radius: the radius line with an arrow at
+     * the rim and a small cross at the centre (web: syncDrawing).
+     */
     private fun dimLines(dim: Dim, toWorld: (Double, Double) -> FloatArray, wpp: Double): FloatArray {
         val a = dim.a
         val b = dim.b
@@ -339,23 +499,36 @@ class SketchTools(private val toast: (String) -> Unit) {
         if (len < 1e-9) return FloatArray(0)
         val dir = doubleArrayOf((b[0] - a[0]) / len, (b[1] - a[1]) / len)
         val nrm = doubleArrayOf(-dir[1], dir[0])
-        val off = 26 * wpp
-        val ext = 6 * wpp
         val ah = 7 * wpp
-        val pa = doubleArrayOf(a[0] + nrm[0] * off, a[1] + nrm[1] * off)
-        val pb = doubleArrayOf(b[0] + nrm[0] * off, b[1] + nrm[1] * off)
-        val segs = listOf(
-            a, doubleArrayOf(a[0] + nrm[0] * (off + ext), a[1] + nrm[1] * (off + ext)),
-            b, doubleArrayOf(b[0] + nrm[0] * (off + ext), b[1] + nrm[1] * (off + ext)),
-            pa, pb,
-            pa, doubleArrayOf(pa[0] + dir[0] * ah + nrm[0] * ah * 0.4, pa[1] + dir[1] * ah + nrm[1] * ah * 0.4),
-            pa, doubleArrayOf(pa[0] + dir[0] * ah - nrm[0] * ah * 0.4, pa[1] + dir[1] * ah - nrm[1] * ah * 0.4),
-            pb, doubleArrayOf(pb[0] - dir[0] * ah + nrm[0] * ah * 0.4, pb[1] - dir[1] * ah + nrm[1] * ah * 0.4),
-            pb, doubleArrayOf(pb[0] - dir[0] * ah - nrm[0] * ah * 0.4, pb[1] - dir[1] * ah - nrm[1] * ah * 0.4))
+        val segs = if (dim.radius) {
+            val m = 5 * wpp
+            listOf(
+                a, b,
+                doubleArrayOf(a[0] - m, a[1]), doubleArrayOf(a[0] + m, a[1]),
+                doubleArrayOf(a[0], a[1] - m), doubleArrayOf(a[0], a[1] + m),
+                b, doubleArrayOf(b[0] - dir[0] * ah + nrm[0] * ah * 0.4, b[1] - dir[1] * ah + nrm[1] * ah * 0.4),
+                b, doubleArrayOf(b[0] - dir[0] * ah - nrm[0] * ah * 0.4, b[1] - dir[1] * ah - nrm[1] * ah * 0.4))
+        } else {
+            val off = 26 * wpp
+            val ext = 6 * wpp
+            val pa = doubleArrayOf(a[0] + nrm[0] * off, a[1] + nrm[1] * off)
+            val pb = doubleArrayOf(b[0] + nrm[0] * off, b[1] + nrm[1] * off)
+            listOf(
+                a, doubleArrayOf(a[0] + nrm[0] * (off + ext), a[1] + nrm[1] * (off + ext)),
+                b, doubleArrayOf(b[0] + nrm[0] * (off + ext), b[1] + nrm[1] * (off + ext)),
+                pa, pb,
+                pa, doubleArrayOf(pa[0] + dir[0] * ah + nrm[0] * ah * 0.4, pa[1] + dir[1] * ah + nrm[1] * ah * 0.4),
+                pa, doubleArrayOf(pa[0] + dir[0] * ah - nrm[0] * ah * 0.4, pa[1] + dir[1] * ah - nrm[1] * ah * 0.4),
+                pb, doubleArrayOf(pb[0] - dir[0] * ah + nrm[0] * ah * 0.4, pb[1] - dir[1] * ah + nrm[1] * ah * 0.4),
+                pb, doubleArrayOf(pb[0] - dir[0] * ah - nrm[0] * ah * 0.4, pb[1] - dir[1] * ah - nrm[1] * ah * 0.4))
+        }
         return segs.flatMap { toWorld(it[0], it[1]).toList() }.toFloatArray()
     }
 
-    /** Where the length label goes (web: dimAnchor): 11 dp beyond the dimension line's middle, in plane coordinates. */
+    /**
+     * Where the size label goes (web: dimAnchor), in plane coordinates: 11 dp beyond the dimension line's middle, or
+     * for a radius 12 dp beside the radius line's middle. Also returns the two ends that give the label its angle.
+     */
     fun dimLabelAt(dim: Dim, wpp: Double): Triple<DoubleArray, DoubleArray, DoubleArray>? {
         val a = dim.a
         val b = dim.b
@@ -363,11 +536,21 @@ class SketchTools(private val toast: (String) -> Unit) {
         if (len < 1e-9) return null
         val nx = -(b[1] - a[1]) / len
         val ny = (b[0] - a[0]) / len
+        if (dim.radius) {
+            val c = doubleArrayOf((a[0] + b[0]) / 2 + nx * 12 * wpp, (a[1] + b[1]) / 2 + ny * 12 * wpp)
+            return Triple(c, a, b)
+        }
         val off = 26 * wpp
         val pa = doubleArrayOf(a[0] + nx * off, a[1] + ny * off)
         val pb = doubleArrayOf(b[0] + nx * off, b[1] + ny * off)
         val c = doubleArrayOf((pa[0] + pb[0]) / 2 + nx * 11 * wpp, (pa[1] + pb[1]) / 2 + ny * 11 * wpp)
         return Triple(c, pa, pb)
+    }
+
+    /** The label's text (web: dimAnchor.text): a length, "R r" while a circle is dragged, else "⌀ d". */
+    fun dimText(dim: Dim): String {
+        val len = hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1])
+        return if (!dim.radius) fmtDim(len) else if (dim.live) "R ${fmtDim(len)}" else "⌀ ${fmtDim(2 * len)}"
     }
 
     fun free() = SsSketch.free(sketch)
@@ -376,9 +559,13 @@ class SketchTools(private val toast: (String) -> Unit) {
         const val SELECT = 0
         const val LINE = 1
         const val POLYLINE = 2
+        const val RECT = 3
+        const val CIRCLE = 4
 
-        const val TIP_MS = 1400L    // the snap label stays this long after a point is placed (web: showSnapTip)
-        const val CLOSE_MM = 0.6    // a polyline tap this close to the first point closes it (web: sketchTap)
+        const val TIP_MS = 1400L       // the snap label stays this long after a point is placed (web: showSnapTip)
+        const val CLOSE_MM = 0.6       // a polyline tap this close to the first point closes it (web: sketchTap)
+        const val CIRCLE_TAP_MIN = 1e-3  // a tapped circle needs a radius over this, mm (web: sketchTap)
+        const val CIRCLE_SEG = 96      // segments drawn per circle (web: CIRCLE_SEG); the circle itself stays exact
 
         // web: SK = { line: 0x3d7bff, pt: 0x2f6fed, mid: 0x9ec1ff, live: 0xff9a2e, dim: 0x3a3f4a }
         const val SK_LINE = 0x3d7bff
@@ -387,14 +574,22 @@ class SketchTools(private val toast: (String) -> Unit) {
         const val SK_LIVE = 0xff9a2e
         const val SK_DIM = 0x3a3f4a
 
-        /** web: SNAP_LABEL */
+        /** web: SNAP_LABEL ("Quadrant" is new: the web build has no exact circles) */
         val KIND_LABEL = mapOf(SsSketch.ORIGIN to "Origin", SsSketch.ENDPOINT to "Endpoint",
-            SsSketch.START to "Start point", SsSketch.HORIZONTAL to "Horizontal", SsSketch.VERTICAL to "Vertical")
+            SsSketch.START to "Start point", SsSketch.HORIZONTAL to "Horizontal", SsSketch.VERTICAL to "Vertical",
+            SsSketch.MIDPOINT to "Midpoint", SsSketch.INTERSECTION to "Intersection", SsSketch.CENTRE to "Centre",
+            SsSketch.QUADRANT to "Quadrant", SsSketch.EDGE to "On edge", SsSketch.EDGE_X to "Edge")
         /** web: the snap kind names in the status line */
         val KIND_NAME = mapOf(SsSketch.ORIGIN to "origin", SsSketch.ENDPOINT to "endpoint",
-            SsSketch.START to "start point", SsSketch.HORIZONTAL to "horizontal", SsSketch.VERTICAL to "vertical")
+            SsSketch.START to "start point", SsSketch.HORIZONTAL to "horizontal", SsSketch.VERTICAL to "vertical",
+            SsSketch.MIDPOINT to "midpoint", SsSketch.INTERSECTION to "intersection", SsSketch.CENTRE to "centre",
+            SsSketch.QUADRANT to "quadrant", SsSketch.EDGE to "edge", SsSketch.EDGE_X to "edge intersection")
 
         fun same(p: DoubleArray, q: DoubleArray) = hypot(p[0] - q[0], p[1] - q[1]) < 1e-9
+
+        /** n + 1 points round a circle, the last equal to the first. */
+        fun ring(cx: Double, cy: Double, r: Double, n: Int): List<DoubleArray> =
+            (0..n).map { val t = 2 * Math.PI * (it % n) / n; doubleArrayOf(cx + r * cos(t), cy + r * sin(t)) }
 
         /** web: fmtDim, rounded to 0.01 mm */
         fun fmtDim(v: Double): String {

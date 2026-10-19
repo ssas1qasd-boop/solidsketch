@@ -1,7 +1,7 @@
 package com.solidsketchapp.app
 
 /**
- * Debug-only Kotlin binding of sscore's sketch (sscore.h, milestone 5; native glue in
+ * Debug-only Kotlin binding of sscore's sketch: lines, circles, snapping (sscore.h, milestone 5; native glue in
  * app/src/main/cpp/sscore_sketch_jni.cpp, compiled into debug builds only). Plane coordinates are mm. A sketch is a
  * handle from [create]; release it with [free].
  */
@@ -18,6 +18,12 @@ object SsSketch {
     const val START = 4
     const val HORIZONTAL = 5
     const val VERTICAL = 6
+    const val MIDPOINT = 7
+    const val INTERSECTION = 8
+    const val CENTRE = 9
+    const val QUADRANT = 10
+    const val EDGE = 11
+    const val EDGE_X = 12
 
     @JvmStatic external fun create(): Long
     @JvmStatic external fun free(h: Long)
@@ -31,6 +37,16 @@ object SsSketch {
     @JvmStatic external fun line(h: Long, id: Int): DoubleArray?
     /** All lines, 6 doubles each: id, shape, ax, ay, bx, by. */
     @JvmStatic external fun lines(h: Long): DoubleArray
+    /** A rectangle with opposite corners a and b: shape id and its 4 line ids, or null if it has no width or height. */
+    @JvmStatic external fun addRect(h: Long, ax: Double, ay: Double, bx: Double, by: Double): IntArray?
+    /** The new circle's id, or 0 if r is not > 0. */
+    @JvmStatic external fun addCircle(h: Long, cx: Double, cy: Double, r: Double, shape: Int): Int
+    @JvmStatic external fun setCircle(h: Long, id: Int, cx: Double, cy: Double, r: Double): Boolean
+    @JvmStatic external fun removeCircle(h: Long, id: Int): Boolean
+    /** cx, cy, r, or null if there is no such circle. */
+    @JvmStatic external fun circle(h: Long, id: Int): DoubleArray?
+    /** All circles, 5 doubles each: id, shape, cx, cy, r. */
+    @JvmStatic external fun circles(h: Long): DoubleArray
     /** Snapped x, y and the snap kind (see sscore.h ss_sketch_snap). */
     @JvmStatic external fun snap(h: Long, x: Double, y: Double, tol: Double, grid: Double, anchor: DoubleArray?,
                                  start: DoubleArray?): DoubleArray
@@ -39,4 +55,6 @@ object SsSketch {
     @JvmStatic external fun withLength(ax: Double, ay: Double, bx: Double, by: Double, length: Double): DoubleArray?
     /** A typed length in mm, or NaN if the text is not a length > 0. */
     @JvmStatic external fun parseLength(text: String): Double
+    /** A typed circle size as a diameter ("20", "⌀ 20", "R 10" = radius), or NaN. */
+    @JvmStatic external fun parseDiameter(text: String): Double
 }
