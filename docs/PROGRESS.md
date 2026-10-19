@@ -10,8 +10,8 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 `docs/BENCHMARK.md`). **M4b done 2026-10-19, owner verified on the phone:** Manifold-first booleans with a time-limited (10 s),
 cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c).** **Milestone 5 (sketch plane) started
 2026-10-19 after the owner's go-ahead (`docs/M5-GO.md`, decisions D1-D8; plan `docs/M5-PLAN.md`). Step 5.1 (editor
-screen, grid, plane picker, camera) phone-tested by the owner (`docs/M5.1-FEEDBACK.md`); fixes built as m5.1b:
-waiting for the owner's phone test.**
+screen, grid, plane picker, camera) done and approved by the owner after the m5.1b phone test (2026-10-19). Step 5.2
+(Line + Polyline) built as m5.2: waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -207,14 +207,42 @@ waiting for the owner's phone test.**
   turns the short way, and a second "View plane" gives the same view). Release check OK, verify_state OK.
   Debug APK `dist/solidsketch-m5.1b-2026-10-19.apk` 44,309,583 bytes (same contents as m5.1 plus the small code
   changes; the extra ~5.9 MB is unused space left by AGP's incremental debug packaging). Release APK 29,007,452 bytes
-  (+4 KB). Not checked on the phone yet.
+  (+4 KB). **Owner phone test passed (2026-10-19):** colours match the web build, picking Top/Front/Side turns the
+  camera to the plane, no text overlap. Step 5.1 approved.
+- **M5 step 5.2 (2026-10-19): Line and Polyline tools, debug Editor.** Behaviour read from the web build (lineTap,
+  sketchTap, beginDraw/moveDraw/endDraw, snapPointWith, gridStep, dimSegment, setLastLineLength/setLastPolyLength,
+  undoLine/undoPoint, renderUI, hint, SK colours):
+  - sscore (D7): `ss_sketch_*` lines with stable ids and a shape id (0 = loose line, else a polyline), in
+    `src/sketch.cpp`; `ss_sketch_snap` in the web order: origin and line endpoints within the snap distance, the line
+    chain's start point, exactly horizontal/vertical from the stroke's anchor (under 6 % off), then the grid
+    (`ss_snap_grid_step`: 0.5 mm, finer when zoomed in: first 1/2/5 x 10^k >= 12 dp; `ss_snap_grid_round` with the
+    web's 6-decimal rounding); `ss_line_with_length` (keeps start and direction); `ss_parse_length` ("25", "25,5",
+    ".5", optional "mm"; refuses 0, negatives, exponents). Midpoints, intersections and edges: step 5.3.
+  - Editor: tools Select / Line / Polyline, chips "Grid snap" (on) and "Finger: draw" / "Finger: orbit". One finger
+    drags a stroke (start at the touch-down point, snapped), or taps point by point; two fingers still zoom/pan and
+    cancel a stroke. Line: drag = one line; tap-tap chains lines, tap the start again (or "Finish line") ends the
+    chain; "Undo line", "Clear lines". Polyline: drag or tap adds points; closes when a stroke ends on the first
+    point, or a tap within 0.6 mm of it, or "Close profile"; "Undo point", "Cancel". Live length label while
+    dragging; the last line's label is tappable (48 dp) and opens a "Length" dialog (decimal keyboard, mm).
+    Snap label ("Endpoint", "Origin", "Start point", "Horizontal", "Vertical") over the point, 1.4 s after placing.
+    Dimension lines, start ring, orange live line, blue lines/points, light-blue midpoints as in the web build.
+    Status line text (web hint) in the panel. "Change plane" keeps the drawn lines on screen in dark blue (web:
+    kept sketches) and starts an empty sketch on the next plane.
+  - Differences from the web build: snap distance 24 dp (owner decision D4; web 16 px); the typed length uses an
+    Android dialog with the decimal keyboard instead of the web's own keypad; the status line has no region count
+    yet (regions are step 5.4); no Arc/Trim chips (M9); no undo history (M6), only Undo line / Undo point.
+  Host tests 47/47 (`logs/m5.2-host_tests.log`; 4 new: line ids, grid snap step and rounding, snap order like the
+  web build, typed lengths). Release check extended (SsSketch, SketchTools, `SsSketch` JNI symbols) and OK;
+  verify_state OK. Debug APK `dist/solidsketch-m5.2-2026-10-19.apk` 44,340,839 bytes. Release APK 29,061,964 bytes
+  (+54 KB: the sketch code is linked through the native self-test cases, as with the camera code; nothing in
+  release calls it). Not checked on the phone yet.
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of step 5.1b** (`dist/solidsketch-m5.1b-2026-10-19.apk`, debug build, "Editor"
-   button) (owner will send it). Do not start step 5.2 (sketch tools) before the owner says so (`docs/M5-GO.md`).
+1. **Wait for the owner's phone test of step 5.2** (`dist/solidsketch-m5.2-2026-10-19.apk`, debug build, "Editor"
+   button). Do not start step 5.3 (Rectangle + Circle, full snapping) before the owner says so.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 

@@ -387,6 +387,7 @@ class EditorActivity : ComponentActivity() {
     /** The length label by the line (web: #dim) and the snap label over the snapped point (web: #snaptip). */
     @Composable
     private fun Labels() {
+        version  // the sketch is not Compose state: read the change counter so this part follows every change
         val p = plane ?: return
         val wpp = SsView.worldPerPx(cam, null)
         tools.dimension()?.let { dim ->
@@ -434,7 +435,7 @@ class EditorActivity : ComponentActivity() {
     private fun At(x: Double, y: Double, deg: Float, fy: Float, content: @Composable () -> Unit) {
         Box(Modifier.layout { measurable, constraints ->
             val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-            layout(pl.width, pl.height) {
+            layout(constraints.maxWidth, constraints.maxHeight) {  // spans the overlay, so taps reach the label
                 pl.place((x.dp.toPx() - pl.width / 2f).roundToInt(), (y.dp.toPx() - pl.height * fy).roundToInt())
             }
         }) { Box(Modifier.graphicsLayer(rotationZ = deg)) { content() } }
@@ -483,6 +484,7 @@ class EditorActivity : ComponentActivity() {
 
     @Composable
     private fun Panel() {
+        version
         Surface(Modifier.fillMaxWidth().padding(8.dp), shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp,
             shadowElevation = 3.dp) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -509,6 +511,7 @@ class EditorActivity : ComponentActivity() {
     /** The tool's own buttons (web: renderUI for line and polyline). */
     @Composable
     private fun ToolRow() {
+        version
         fun act(f: () -> Unit): () -> Unit = { f(); redraw() }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tools.tool == SketchTools.LINE) {

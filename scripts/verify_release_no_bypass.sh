@@ -79,6 +79,7 @@ grep -q 'static void addButton(Activity activity, LinearLayout row) {}' app/src/
 # build with its license gate.
 echo "== native editor and Compose (debug only)"
 EDITOR_DEX=("Lcom/solidsketchapp/app/EditorActivity;" "Lcom/solidsketchapp/app/EditorRenderer;" "Lcom/solidsketchapp/app/SsView;" \
+            "Lcom/solidsketchapp/app/SsSketch;" "Lcom/solidsketchapp/app/SketchTools;" \
             "Landroidx/compose/ui/platform/ComposeView;" "Landroidx/compose/material3/")
 for m in "${EDITOR_DEX[@]}"; do
   d=$(cat "$tmp"/debug/*.dex | grep -a -c -F "$m")
@@ -88,12 +89,13 @@ for m in "${EDITOR_DEX[@]}"; do
   [ "$r" -eq 0 ] || { echo "PROBLEM: editor or Compose code found in the RELEASE APK"; fail=1; }
 done
 for abi in arm64-v8a x86_64; do
-  m=Java_com_solidsketchapp_app_SsView_
-  d=$(grep -a -c -F "$m" "$tmp/debug/lib/$abi/libsscore_jni.so")
-  r=$(grep -a -c -F "$m" "$tmp/release/lib/$abi/libsscore_jni.so")
-  printf '%-45s debug=%s release=%s (%s)\n' "$m" "$d" "$r" "$abi"
-  [ "$d" -gt 0 ] || { echo "PROBLEM: $m missing from debug $abi library, the check itself is broken"; fail=1; }
-  [ "$r" -eq 0 ] || { echo "PROBLEM: editor native glue found in the RELEASE $abi library"; fail=1; }
+  for m in Java_com_solidsketchapp_app_SsView_ Java_com_solidsketchapp_app_SsSketch_; do
+    d=$(grep -a -c -F "$m" "$tmp/debug/lib/$abi/libsscore_jni.so")
+    r=$(grep -a -c -F "$m" "$tmp/release/lib/$abi/libsscore_jni.so")
+    printf '%-45s debug=%s release=%s (%s)\n' "$m" "$d" "$r" "$abi"
+    [ "$d" -gt 0 ] || { echo "PROBLEM: $m missing from debug $abi library, the check itself is broken"; fail=1; }
+    [ "$r" -eq 0 ] || { echo "PROBLEM: editor native glue found in the RELEASE $abi library"; fail=1; }
+  done
 done
 if [ -n "$AAPT2" ]; then
   d=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$DEBUG_APK" | grep -c 'EditorActivity')
