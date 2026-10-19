@@ -742,6 +742,24 @@ const std::vector<Case> &test_cases() {
                     "refuse \"R\", \"R -2\", \"0\", \"X 5\"");
              return o;
          }, false},
+        {"sketch: typed rectangle sizes", [] {
+             Outcome o = checks();
+             const auto two = [&](const char *t, double ew, double eh) {
+                 double w = -1, h = -1;
+                 expect(o, ss_parse_size_pair(t, &w, &h) == 2 && w == ew && h == eh, std::string("parse \"") + t + "\"");
+             };
+             two("40 x 25", 40, 25);
+             two("40x25 mm", 40, 25);
+             two("40mm X 25mm", 40, 25);
+             two("12,5*7.5", 12.5, 7.5);
+             two("40 \xC3\x97 25", 40, 25);  // U+00D7
+             double w = -1, h = -1;
+             expect(o, ss_parse_size_pair("40", &w, &h) == 1 && w == 40 && h == -1, "one value: the side tapped");
+             expect(o, ss_parse_size_pair("40 x", &w, &h) == 0 && ss_parse_size_pair("x 25", &w, &h) == 0 &&
+                           ss_parse_size_pair("40 x 0", &w, &h) == 0 && ss_parse_size_pair("40 x -2", &w, &h) == 0 &&
+                           ss_parse_size_pair("", &w, &h) == 0, "refuse \"40 x\", \"x 25\", \"40 x 0\", \"40 x -2\", \"\"");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

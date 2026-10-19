@@ -166,3 +166,16 @@ extern "C" JNIEXPORT jdouble JNICALL Java_com_solidsketchapp_app_SsSketch_parseD
     }
     return v;
 }
+
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_parseSizePair(JNIEnv *env, jclass,
+                                                                                            jstring text) {
+    if (!text) return nullptr;
+    const char *t = env->GetStringUTFChars(text, nullptr);
+    double v[2];
+    int n = 0;
+    if (t) {
+        n = ss_parse_size_pair(t, &v[0], &v[1]);
+        env->ReleaseStringUTFChars(text, t);
+    }
+    return n ? make(env, v, n) : nullptr;
+}

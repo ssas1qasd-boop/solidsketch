@@ -406,4 +406,19 @@ int ss_parse_diameter(const char *text, double *diameter) {
     return 1;
 }
 
+int ss_parse_size_pair(const char *text, double *w, double *h) {
+    if (!text) return 0;
+    std::string t(text);
+    for (const char *times : {"\xC3\x97", "x", "X", "*"}) {  // U+00D7 multiplication sign first (two bytes)
+        const size_t k = t.find(times);
+        if (k == std::string::npos) continue;
+        double a, b;
+        if (!ss_parse_length(t.substr(0, k).c_str(), &a) || !ss_parse_length(t.substr(k + std::strlen(times)).c_str(), &b))
+            return 0;
+        *w = a, *h = b;
+        return 2;
+    }
+    return ss_parse_length(text, w) ? 1 : 0;
+}
+
 } // extern "C"
