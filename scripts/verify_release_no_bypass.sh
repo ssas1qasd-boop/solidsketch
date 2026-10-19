@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Proves the release APK has no license bypass and no engine benchmark (milestone 10 checklist; run before every release).
+# Proves the release APK has no license bypass, no engine benchmark and no native editor (milestone 10 checklist; run
+# before every release).
 # The bypass lives only in app/src/debug/.../LicenseBypass.java; release compiles the stub in app/src/release/.
 # Check: the bypass markers are in the debug APK's code (so the check works) and absent from the release APK's code,
 # and the release stub's install() is the one compiled in.
@@ -73,8 +74,38 @@ else
 fi
 grep -q 'static void addButton(Activity activity, LinearLayout row) {}' app/src/release/java/com/solidsketchapp/app/BenchmarkLauncher.java \
   || { echo "PROBLEM: release BenchmarkLauncher stub no longer empty"; fail=1; }
+
+# Milestone 5 native editor (owner decision D2): debug only, and so is Jetpack Compose. The release APK stays the web
+# build with its license gate.
+echo "== native editor and Compose (debug only)"
+EDITOR_DEX=("Lcom/solidsketchapp/app/EditorActivity;" "Lcom/solidsketchapp/app/EditorRenderer;" "Lcom/solidsketchapp/app/SsView;" \
+            "Landroidx/compose/ui/platform/ComposeView;" "Landroidx/compose/material3/")
+for m in "${EDITOR_DEX[@]}"; do
+  d=$(cat "$tmp"/debug/*.dex | grep -a -c -F "$m")
+  r=$(cat "$tmp"/release/*.dex | grep -a -c -F "$m")
+  printf '%-45s debug=%s release=%s\n' "$m" "$d" "$r"
+  [ "$d" -gt 0 ] || { echo "PROBLEM: $m missing from debug APK, the check itself is broken"; fail=1; }
+  [ "$r" -eq 0 ] || { echo "PROBLEM: editor or Compose code found in the RELEASE APK"; fail=1; }
+done
+for abi in arm64-v8a x86_64; do
+  m=Java_com_solidsketchapp_app_SsView_
+  d=$(grep -a -c -F "$m" "$tmp/debug/lib/$abi/libsscore_jni.so")
+  r=$(grep -a -c -F "$m" "$tmp/release/lib/$abi/libsscore_jni.so")
+  printf '%-45s debug=%s release=%s (%s)\n' "$m" "$d" "$r" "$abi"
+  [ "$d" -gt 0 ] || { echo "PROBLEM: $m missing from debug $abi library, the check itself is broken"; fail=1; }
+  [ "$r" -eq 0 ] || { echo "PROBLEM: editor native glue found in the RELEASE $abi library"; fail=1; }
+done
+if [ -n "$AAPT2" ]; then
+  d=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$DEBUG_APK" | grep -c 'EditorActivity')
+  r=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$RELEASE_APK" | grep -c 'EditorActivity')
+  printf '%-45s debug=%s release=%s\n' "manifest EditorActivity" "$d" "$r"
+  [ "$d" -gt 0 ] || { echo "PROBLEM: editor missing from debug manifest, the check itself is broken"; fail=1; }
+  [ "$r" -eq 0 ] || { echo "PROBLEM: editor declared in the RELEASE manifest"; fail=1; }
+fi
+grep -q 'static void addButton(Activity activity, LinearLayout row) {}' app/src/release/java/com/solidsketchapp/app/EditorLauncher.java \
+  || { echo "PROBLEM: release EditorLauncher stub no longer empty"; fail=1; }
 rm -rf "$tmp"
 
 echo "release APK: $RELEASE_APK"
-[ $fail = 0 ] && echo "OK: release APK has no license bypass and no benchmark" || echo "PROBLEM: see above"
+[ $fail = 0 ] && echo "OK: release APK has no license bypass, no benchmark and no native editor" || echo "PROBLEM: see above"
 exit $fail
