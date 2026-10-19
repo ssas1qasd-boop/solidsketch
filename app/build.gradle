@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 android {
@@ -43,15 +44,19 @@ android {
 
     buildTypes {
         release { minifyEnabled false }
-        // debug only: the milestone 4 engine benchmark (native sscore_bench_* + app/src/debug Benchmark screen)
-        debug { externalNativeBuild { cmake { arguments '-DSSCORE_BENCH=ON' } } }
+        // debug only: the milestone 4 engine benchmark (native sscore_bench_* + app/src/debug Benchmark screen) and
+        // the milestone 5 native Editor (native SsView glue + app/src/debug Editor screen)
+        debug { externalNativeBuild { cmake { arguments '-DSSCORE_BENCH=ON', '-DSSCORE_EDITOR=ON' } } }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
-    buildFeatures { buildConfig true }  // BuildConfig.DEBUG gates the debug-only license bypass
+    buildFeatures {
+        buildConfig true  // BuildConfig.DEBUG gates the debug-only license bypass
+        compose true      // the debug-only native Editor (milestone 5)
+    }
     // the app is one big HTML file: keep it uncompressed in the APK so it loads fast
     androidResources { noCompress += ['html'] }
     // name the APK after the HTML it was built from
@@ -60,4 +65,15 @@ android {
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
+
+    // Jetpack Compose (docs/LICENSES.md): only the debug-only Editor uses it, so release packages none of it. The
+    // Compose compiler plugin needs the runtime on every variant's compile classpath, hence releaseCompileOnly.
+    def composeBom = platform('androidx.compose:compose-bom:2024.12.01')
+    debugImplementation composeBom
+    debugImplementation 'androidx.compose.ui:ui'
+    debugImplementation 'androidx.compose.foundation:foundation'
+    debugImplementation 'androidx.compose.material3:material3'
+    debugImplementation 'androidx.activity:activity-compose:1.9.3'
+    releaseCompileOnly composeBom
+    releaseCompileOnly 'androidx.compose.runtime:runtime'
 }

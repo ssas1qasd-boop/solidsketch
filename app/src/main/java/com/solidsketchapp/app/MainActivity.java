@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
             LinearLayout tools = new LinearLayout(this);
             tools.setOrientation(LinearLayout.HORIZONTAL);
             BenchmarkLauncher.addButton(this, tools);  // debug: "Benchmark"; release: nothing
+            EditorLauncher.addButton(this, tools);     // debug: "Editor" (milestone 5); release: nothing
             tools.addView(viewer);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
             lp.setMargins(0, 0, (int) (8 * dp), (int) (24 * dp));
