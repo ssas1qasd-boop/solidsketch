@@ -8,8 +8,9 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 **Milestone 4 (engine benchmark) done 2026-10-18; owner ran it on the phone (Samsung SM-S938B) and decided on
 2026-10-19: Manifold is the primary engine, CGAL stays as a fallback** (`docs/m4-phone-decision.md`,
 `docs/BENCHMARK.md`). **M4b done 2026-10-19, owner verified on the phone:** Manifold-first booleans with a time-limited (10 s),
-cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c).** **Next: milestone 5 (sketch
-plane), plan in `docs/M5-PLAN.md`, waiting for the owner's decisions and go-ahead.**
+cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c).** **Milestone 5 (sketch plane) started
+2026-10-19 after the owner's go-ahead (`docs/M5-GO.md`, decisions D1-D8; plan `docs/M5-PLAN.md`). Step 5.1 (editor
+screen, grid, plane picker, camera) built: waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -167,13 +168,30 @@ plane), plan in `docs/M5-PLAN.md`, waiting for the owner's decisions and go-ahea
   Release check OK, verify_state OK. Release APK 28,958,420 bytes (+30 KB). Debug APK
   `dist/solidsketch-m4c-2026-10-19.apk` (34,825,175 bytes). Not checked on the phone yet. Limit: on Android a real
   out-of-memory often kills the process before `bad_alloc` is thrown; the estimate is what protects.
+- **M5 step 5.1 (2026-10-19): native Editor screen, debug only (D2).** "Editor" button next to "3D viewer"
+  (`EditorLauncher`, empty release stub). `EditorActivity` (Jetpack Compose UI, debug-only dependency per D1, over a
+  `GLSurfaceView`) and `EditorRenderer` (GLES 3): the web build's infinite grid shader (lines every 0.5/1/10/100 steps,
+  fade with distance, step = power of 10 from the zoom), axes X red / Y green / Z blue, light/dark colours; plane picker
+  (three translucent 6x6 cards Top/Front/Side at the origin, chips, tap a card, the web build's texts and toasts),
+  "View plane" (looks straight at the plane, 420 ms ease-out like the web build), "Change plane". Picking a plane does
+  not move the view (as in the web build). The grid lies on the sketch plane only while sketching. Gestures in dp
+  (= web CSS px): one finger orbits after 9 dp; tap = did not orbit, or under 220 ms and 16 dp; two fingers pinch-zoom
+  about the point under them (finger distance at least 60 dp) and pan with it. "Sketch" button is a stand-in until
+  step 5.2 adds Line/Rectangle/... All camera and plane math is in sscore (`src/view.cpp`, `ss_camera_*`,
+  `ss_plane_*`; D7), JNI glue `sscore_view_jni.cpp` compiled into debug only (`SSCORE_EDITOR`), Kotlin binding `SsView`.
+  Host tests 42/42 (`logs/m5.1-host_tests.log`; 5 new view tests: principal planes, ray/projection, orbit pivot,
+  zoom/pan hold the point, look-at-plane + grid step). `verify_release_no_bypass.sh` extended (editor classes, Compose
+  classes, `SsView` JNI symbols, manifest entry, release stub) and OK. verify_state OK.
+  Sizes: debug APK `dist/solidsketch-m5.1-2026-10-19.apk` 38,397,151 bytes (+3,571,976 vs m4c, mostly Compose);
+  release APK 29,003,356 bytes (+44,936 vs m4c: the camera code is linked because the native self-test cases, already
+  in the release library, now include the view tests; nothing in release calls it). Not checked on the phone yet.
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner**: decisions D1-D8 in `docs/M5-PLAN.md` and the go-ahead for milestone 5 (start with step
-   5.1). Optional phone check of the memory guard: `dist/solidsketch-m4c-2026-10-19.apk`, self-test dialog (37 OK).
+1. **Wait for the owner's phone test of step 5.1** (`dist/solidsketch-m5.1-2026-10-19.apk`, debug build, "Editor"
+   button). Do not start step 5.2 (sketch tools) before the owner says so (`docs/M5-GO.md`).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
@@ -199,6 +217,12 @@ plane), plan in `docs/M5-PLAN.md`, waiting for the owner's decisions and go-ahea
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-19, owner (`docs/M5-GO.md`), milestone 5:** D1 Jetpack Compose now (debug-only for now, in LICENSES.md);
+  D2 debug-only "Editor" button, release stays the web build with its gate, `verify_release_no_bypass.sh` every step;
+  D3 face-of-a-body sketch plane is the first M9 item; D4 mm only, 0.1 mm extrude snap, web grid, snap radius ~24 dp;
+  D5 direct modelling (not parametric); D6 facet error < 0.01 mm, 32-256 segments (web build: fixed 96 for sketch
+  circles); D7 sketch lives in sscore, Kotlin keeps ids and selection; D8 own test cases. One step at a time, phone
+  test after each step.
 - M3: viewer is plain Kotlin + GLSurfaceView (no Compose yet: not needed for one GL view). Debug-only entry point.
   Exact (Epeck) meshes are kept between booleans; if chained booleans get slow or big, round to doubles between
   operations (decide with the M4 benchmark).
