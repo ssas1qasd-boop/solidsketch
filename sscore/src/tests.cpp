@@ -5,6 +5,7 @@
 #include "suite.hpp"
 #include "geometry.hpp"  // ForceFail test hook
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -194,6 +195,22 @@ Outcome memory_case(const P &a, const P &b, long long mem_available, const Force
     return o;
 }
 
+// View tests (milestone 5): screen 400 x 800 (a phone in dp), the web build's start view.
+ss_camera start_view() {
+    ss_camera c;
+    ss_camera_default(&c, 400, 800);
+    return c;
+}
+bool near(double a, double b, double tol) { return std::fabs(a - b) <= tol; }
+// Where the world point w appears on screen must be (x, y) within tol screen units.
+void expect_on_screen(Outcome &o, const ss_camera &c, const double w[3], double x, double y, double tol,
+                      const std::string &what) {
+    double xy[2] = {0, 0};
+    const bool ok = ss_camera_project(&c, w, xy) && near(xy[0], x, tol) && near(xy[1], y, tol);
+    expect(o, ok, what + ": at (" + std::to_string(xy[0]) + ", " + std::to_string(xy[1]) + "), expected (" +
+                      std::to_string(x) + ", " + std::to_string(y) + ")");
+}
+
 } // namespace
 
 const std::vector<Case> &test_cases() {
@@ -353,6 +370,126 @@ const std::vector<Case> &test_cases() {
              ForceFail f;
              f.oom = true;
              return memory_case(box(0, 0, 0, 2, 2, 2), box(1, 1, 1, 2, 2, 2), 0, f, "Not enough memory for this operation.");
+         }, false},
+        // sketch planes and the 3D view (milestone 5, step 5.1)
+        {"view: principal planes", [] {
+             Outcome o = checks();
+             for (int k = SS_PLANE_TOP; k <= SS_PLANE_SIDE; ++k) {
+                 ss_plane p;
+                 expect(o, ss_plane_principal(k, &p) == 1, "plane missing");
+                 const double *u = p.u, *v = p.v, *n = p.n;
+                 const double c[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+                 expect(o, c[0] == n[0] && c[1] == n[1] && c[2] == n[2], "n must be u x v");
+                 double w[3];
+                 ss_plane_to_world(&p, 2, 3, 0, w);
+                 const double o3[3] = {w[0] + 5 * n[0], w[1] + 5 * n[1], w[2] + 5 * n[2]}, d[3] = {-n[0], -n[1], -n[2]};
+                 double uv[2], t;
+                 expect(o, ss_plane_ray_hit(&p, o3, d, uv, &t) && uv[0] == 2 && uv[1] == 3 && t == 5,
+                        "a ray straight at (2, 3) must hit it at distance 5");
+                 const double along[3] = {u[0], u[1], u[2]};
+                 expect(o, !ss_plane_ray_hit(&p, o3, along, uv, &t), "a ray along the plane must miss");
+                 const double away[3] = {n[0], n[1], n[2]};
+                 expect(o, !ss_plane_ray_hit(&p, o3, away, uv, &t), "a ray away from the plane must miss");
+             }
+             ss_plane top, front;
+             ss_plane_principal(SS_PLANE_TOP, &top);
+             ss_plane_principal(SS_PLANE_FRONT, &front);
+             expect(o, top.n[2] == 1 && front.n[1] == -1, "Top faces +Z, Front faces -Y (as in the web build)");
+             return o;
+         }, false},
+        {"view: screen ray and projection agree", [] {
+             Outcome o = checks();
+             const ss_camera c = start_view();
+             expect_on_screen(o, c, c.target, 200, 400, 1e-9, "the target is in the middle");
+             for (const double *xy : {std::array<double, 2>{0, 0}.data(), std::array<double, 2>{37, 650}.data(),
+                                      std::array<double, 2>{399, 12}.data()}) {
+                 double ro[3], rd[3];
+                 ss_camera_ray(&c, xy[0], xy[1], ro, rd);
+                 const double w[3] = {ro[0] + 30 * rd[0], ro[1] + 30 * rd[1], ro[2] + 30 * rd[2]};
+                 expect_on_screen(o, c, w, xy[0], xy[1], 1e-6, "a point on the ray through a pixel");
+             }
+             float view[16], proj[16];  // the GL matrices put the target in the middle too
+             ss_camera_matrices(&c, view, proj);
+             double e[4] = {0, 0, 0, 0}, clip[4] = {0, 0, 0, 0};
+             const double t4[4] = {c.target[0], c.target[1], c.target[2], 1};
+             for (int r = 0; r < 4; ++r)
+                 for (int k = 0; k < 4; ++k) e[r] += view[k * 4 + r] * t4[k];
+             for (int r = 0; r < 4; ++r)
+                 for (int k = 0; k < 4; ++k) clip[r] += proj[k * 4 + r] * e[k];
+             expect(o, near(clip[0] / clip[3], 0, 1e-5) && near(clip[1] / clip[3], 0, 1e-5) && clip[3] > 0,
+                    "GL matrices: the target must land in the middle");
+             expect(o, near(ss_camera_world_per_px(&c, nullptr), 2 * 28 * std::tan(22.5 * kPi / 180) / 800, 1e-12),
+                    "world per screen unit at the target");
+             return o;
+         }, false},
+        {"view: orbit keeps the pivot in place", [] {
+             Outcome o = checks();
+             ss_camera c = start_view();
+             double ro[3], rd[3], pivot[3], uv[2], t;
+             ss_camera_ray(&c, 120, 520, ro, rd);
+             ss_plane top;
+             ss_plane_principal(SS_PLANE_TOP, &top);
+             expect(o, ss_plane_ray_hit(&top, ro, rd, uv, &t) == 1, "the finger must be over the ground");
+             ss_plane_to_world(&top, uv[0], uv[1], 0, pivot);
+             const double yaw0 = c.yaw;
+             ss_camera_orbit(&c, 40, -25, pivot);
+             expect_on_screen(o, c, pivot, 120, 520, 1e-6, "the pivot after the orbit");
+             expect(o, near(c.yaw, yaw0 - 40 * 0.006, 1e-12), "yaw turns 0.006 per screen unit");
+             for (int i = 0; i < 400; ++i) ss_camera_orbit(&c, 0, 10, nullptr);
+             expect(o, c.pitch == 1.5, "pitch stops at 1.5 rad");
+             return o;
+         }, false},
+        {"view: zoom and pan hold the point under the fingers", [] {
+             Outcome o = checks();
+             ss_camera c = start_view();
+             double q[3];
+             expect(o, ss_camera_zoom_at(&c, 300, 250, 0.5, nullptr, q) == 1, "zoom must find a point");
+             expect_on_screen(o, c, q, 300, 250, 1e-6, "the zoom point after zooming in");
+             expect(o, near(c.dist, 14, 1e-12), "zoom 0.5 halves the distance");
+             ss_camera_zoom_at(&c, 300, 250, 3, q, nullptr);
+             expect_on_screen(o, c, q, 300, 250, 1e-6, "the same point after zooming out");
+             double p[3];
+             ss_camera_point_under(&c, 80, 600, p);
+             ss_camera_pan(&c, 35, -60, p);
+             expect_on_screen(o, c, p, 115, 540, 1e-6, "a panned point follows the fingers");
+             ss_camera tiny = start_view();
+             for (int i = 0; i < 200; ++i) ss_camera_zoom_at(&tiny, 200, 400, 0.5, nullptr, nullptr);
+             expect(o, tiny.dist >= 1e-6 * 0.999, "zoom in stops at a millionth");
+             return o;
+         }, false},
+        {"view: look at plane and grid step", [] {
+             Outcome o = checks();
+             const ss_camera c = start_view();
+             for (int k = SS_PLANE_TOP; k <= SS_PLANE_SIDE; ++k) {
+                 ss_plane p;
+                 ss_plane_principal(k, &p);
+                 ss_camera v;
+                 ss_camera_look_at_plane(&c, &p, nullptr, &v);
+                 double pos[3];
+                 ss_camera_position(&v, pos);
+                 const double dir[3] = {(pos[0] - v.target[0]) / v.dist, (pos[1] - v.target[1]) / v.dist,
+                                        (pos[2] - v.target[2]) / v.dist};
+                 const double cosang = dir[0] * p.n[0] + dir[1] * p.n[1] + dir[2] * p.n[2];
+                 // Top: the pitch limit (1.5 rad) leaves the view 0.07 rad off straight down, as in the web build
+                 expect(o, cosang > std::cos(0.0709), "the camera must look straight at the plane from its front");
+                 expect(o, v.target[0] == 0 && v.target[1] == 0 && v.target[2] == 0 && v.dist == 20,
+                        "an empty plane is viewed at its origin from 20");
+                 expect(o, std::fabs(v.yaw - c.yaw) <= kPi, "the turn must be the short way round");
+             }
+             ss_plane top;
+             ss_plane_principal(SS_PLANE_TOP, &top);
+             const double ext[4] = {10, 20, 50, 30};
+             ss_camera v;
+             ss_camera_look_at_plane(&c, &top, ext, &v);
+             expect(o, v.target[0] == 30 && v.target[1] == 25 && near(v.dist, 40 * 1.9 / 0.5, 1e-9),
+                    "a drawing is viewed at its middle from a distance that fits it");
+             ss_camera g = start_view();
+             expect(o, ss_grid_step(&g) == 1, "grid step 1 at the start view");
+             g.dist = 2;
+             expect(o, near(ss_grid_step(&g), 0.1, 1e-15), "grid step 0.1 close in");
+             g.dist = 300;
+             expect(o, ss_grid_step(&g) == 10, "grid step 10 far out");
+             return o;
          }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
