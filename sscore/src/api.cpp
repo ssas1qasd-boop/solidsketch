@@ -50,6 +50,10 @@ ss_mesh *make(F &&build) {
         return new ss_mesh{build()};
     } catch (const ss::Interrupted &e) {
         fail(e.timeout ? SS_ERR_TIMEOUT : SS_ERR_CANCELLED, e.what());
+    } catch (const ss::MemoryError &e) {
+        fail(SS_ERR_MEMORY, e.what());
+    } catch (const std::bad_alloc &) {
+        fail(SS_ERR_MEMORY, "Not enough memory for this operation. Use fewer segments or close other apps.");
     } catch (const std::exception &e) {
         fail(SS_ERR_FAILED, e.what());
     } catch (...) {
@@ -74,7 +78,8 @@ ss_mesh *ss_sphere(double cx, double cy, double cz, double r, int segments, int 
     return make([&] { return ss::make_sphere(cx, cy, cz, r, segments, rings); });
 }
 
-ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_ms, ss_cancel *cancel) {
+ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_ms, ss_cancel *cancel,
+                       long long mem_available) {
     g_engine = -1;
     g_fallback_reason.clear();
     if (!a || !b || op < SS_UNION || op > SS_INTERSECT) {
@@ -84,7 +89,7 @@ ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_
     ss::AutoInfo info;
     ss_mesh *r = make([&] {
         return ss::auto_boolean(a->mesh, b->mesh, static_cast<ss::Op>(op), fallback_ms, cancel ? &cancel->flag : nullptr,
-                                info);
+                                mem_available, info);
     });
     g_engine = r ? info.engine : -1;
     g_fallback_reason = info.fallback_reason;
@@ -92,7 +97,7 @@ ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_
 }
 
 ss_mesh *ss_boolean(const ss_mesh *a, const ss_mesh *b, int op) {
-    return ss_boolean_ex(a, b, op, SS_FALLBACK_MS_DEFAULT, nullptr);
+    return ss_boolean_ex(a, b, op, SS_FALLBACK_MS_DEFAULT, nullptr, 0);
 }
 
 ss_mesh *ss_boolean_engine(int engine, const ss_mesh *a, const ss_mesh *b, int op) {

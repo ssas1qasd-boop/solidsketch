@@ -1,13 +1,20 @@
 package com.solidsketchapp.app
 
+import android.app.ActivityManager
+import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 
 /**
  * One boolean that a worker thread runs and the UI thread can cancel. Manifold runs first; if it fails, the CGAL
- * fallback gets [fallbackMs] (owner's decision 2026-10-19). Use a new job per boolean.
+ * fallback gets [fallbackMs] (owner's decision 2026-10-19). The memory guard in sscore compares each engine's
+ * estimated need with the free memory read here when the job is created. Use a new job per boolean.
  */
-class BooleanJob(private val fallbackMs: Int = SsNative.FALLBACK_MS_DEFAULT) {
+class BooleanJob(context: Context, private val fallbackMs: Int = SsNative.FALLBACK_MS_DEFAULT) {
+    private val memAvailable = ActivityManager.MemoryInfo().also {
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
+    }.availMem
+
     /** Result handle (0 on failure; then [code] and [error] say why) and which engine made it. */
     class Result(val handle: Long, val code: Int, val error: String, val engine: Int, val fallbackReason: String,
                  val ms: Long)
@@ -23,7 +30,7 @@ class BooleanJob(private val fallbackMs: Int = SsNative.FALLBACK_MS_DEFAULT) {
     /** On the worker thread, once. a and b stay valid and unchanged, also on failure. */
     fun run(a: Long, b: Long, op: Int): Result {
         val t0 = SystemClock.elapsedRealtime()
-        val h = SsNative.booleanEx(a, b, op, fallbackMs, token)
+        val h = SsNative.booleanEx(a, b, op, fallbackMs, token, memAvailable)
         val r = Result(h, SsNative.lastErrorCode(), SsNative.lastError(), SsNative.lastEngine(),
             SsNative.lastFallbackReason(), SystemClock.elapsedRealtime() - t0)
         synchronized(this) {
