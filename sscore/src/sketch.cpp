@@ -3,6 +3,7 @@
 // setLastLineLength, setCircleRadius. Difference (owner, 2026-10-19): circles stay exact; the web build snaps to the
 // corners of a 96-sided polygon and has no centre snap for sketch circles.
 #include "sscore.h"
+#include "sketch.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -12,103 +13,15 @@
 #include <string>
 #include <vector>
 
-struct ss_sketch {
-    struct Line {
-        int id, shape;
-        double a[2], b[2];
-    };
-    struct Circle {
-        int id, shape;
-        double c[2], r;
-    };
-    std::vector<Line> lines;
-    std::vector<Circle> circles;
-    int next_id = 1;  // lines and circles share one id space
-    int next_shape = 1;
-
-    Line *find(int id) {
-        for (Line &l : lines)
-            if (l.id == id) return &l;
-        return nullptr;
-    }
-    Circle *find_circle(int id) {
-        for (Circle &c : circles)
-            if (c.id == id) return &c;
-        return nullptr;
-    }
-};
-
 namespace {
+
+using namespace ss::sk;
 
 constexpr double kStraight = 0.06;  // a stroke this close to horizontal or vertical becomes exactly so (web: 0.06)
 constexpr double kGridPx = 12;      // the snap grid is at least this many screen units (web: gridStep)
 constexpr double kGridMax = 0.5;    // mm (web: gridStep)
 
 bool finite2(double x, double y) { return std::isfinite(x) && std::isfinite(y); }
-
-struct P2 {
-    double x, y;
-};
-
-// web: segIntersect (a-b against c-d, ends included with 1e-9 slack); t along a-b, u along c-d
-bool seg_intersect(P2 a, P2 b, P2 c, P2 d, double &t, double &u, P2 &p) {
-    const double rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
-    const double den = rx * sy - ry * sx;
-    if (std::fabs(den) < 1e-12) return false;
-    t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
-    u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
-    if (t < -1e-9 || t > 1 + 1e-9 || u < -1e-9 || u > 1 + 1e-9) return false;
-    p = {a.x + rx * t, a.y + ry * t};
-    return true;
-}
-
-// web: closestOnSeg
-P2 closest_on_seg(P2 p, P2 a, P2 b) {
-    const double dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
-    const double t = l > 0 ? std::max(0.0, std::min(1.0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
-    return {a.x + dx * t, a.y + dy * t};
-}
-
-// the point of a circle's rim nearest to p (some rim point if p is the centre)
-P2 closest_on_circle(P2 p, P2 c, double r) {
-    const double dx = p.x - c.x, dy = p.y - c.y, d = std::hypot(dx, dy);
-    if (!(d > 0)) return {c.x + r, c.y};
-    return {c.x + dx / d * r, c.y + dy / d * r};
-}
-
-// where the segment a-b meets the circle: 0, 1 (touching) or 2 points, ends included with 1e-9 slack
-int seg_circle(P2 a, P2 b, P2 c, double r, P2 out[2]) {
-    const double dx = b.x - a.x, dy = b.y - a.y, fx = a.x - c.x, fy = a.y - c.y;
-    const double qa = dx * dx + dy * dy, qb = 2 * (fx * dx + fy * dy), qc = fx * fx + fy * fy - r * r;
-    if (!(qa > 0)) return 0;
-    double disc = qb * qb - 4 * qa * qc;
-    if (disc < 0) {
-        if (disc < -1e-12 * qb * qb) return 0;  // misses
-        disc = 0;                               // touches, within rounding
-    }
-    const double sq = std::sqrt(disc);
-    int n = 0;
-    for (const double t : {(-qb - sq) / (2 * qa), (-qb + sq) / (2 * qa)}) {
-        if (t < -1e-9 || t > 1 + 1e-9) continue;
-        const P2 q = {a.x + dx * t, a.y + dy * t};
-        if (n == 1 && q.x == out[0].x && q.y == out[0].y) continue;  // touching: one point
-        out[n++] = q;
-    }
-    return n;
-}
-
-// where two circles meet: 0, 1 (touching) or 2 points
-int circle_circle(P2 c1, double r1, P2 c2, double r2, P2 out[2]) {
-    const double dx = c2.x - c1.x, dy = c2.y - c1.y, d = std::hypot(dx, dy);
-    if (!(d > 0) || d > r1 + r2 || d < std::fabs(r1 - r2)) return 0;
-    const double a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
-    const double h = std::sqrt(std::max(0.0, r1 * r1 - a * a));
-    const P2 m = {c1.x + dx / d * a, c1.y + dy / d * a};
-    out[0] = {m.x - dy / d * h, m.y + dx / d * h};
-    if (h == 0) return 1;
-    out[1] = {m.x + dy / d * h, m.y - dx / d * h};
-    return 2;
-}
 
 } // namespace
 
@@ -119,13 +32,16 @@ void ss_sketch_free(ss_sketch *s) { delete s; }
 void ss_sketch_clear(ss_sketch *s) {
     if (!s) return;
     s->lines.clear();
+    ++s->version;
     s->circles.clear();
 }
 int ss_sketch_new_shape(ss_sketch *s) { return s ? s->next_shape++ : 0; }
+unsigned ss_sketch_version(const ss_sketch *s) { return s ? s->version : 0; }
 
 int ss_sketch_add_line(ss_sketch *s, double ax, double ay, double bx, double by, int shape) {
     if (!s || !finite2(ax, ay) || !finite2(bx, by) || (ax == bx && ay == by)) return 0;
     s->lines.push_back({s->next_id, std::max(0, shape), {ax, ay}, {bx, by}});
+    ++s->version;
     return s->next_id++;
 }
 
@@ -133,6 +49,7 @@ int ss_sketch_set_line(ss_sketch *s, int id, double ax, double ay, double bx, do
     ss_sketch::Line *l = s ? s->find(id) : nullptr;
     if (!l || !finite2(ax, ay) || !finite2(bx, by) || (ax == bx && ay == by)) return 0;
     l->a[0] = ax, l->a[1] = ay, l->b[0] = bx, l->b[1] = by;
+    ++s->version;
     return 1;
 }
 
@@ -141,6 +58,7 @@ int ss_sketch_remove_line(ss_sketch *s, int id) {
     const auto it = std::find_if(s->lines.begin(), s->lines.end(), [id](const ss_sketch::Line &l) { return l.id == id; });
     if (it == s->lines.end()) return 0;
     s->lines.erase(it);
+    ++s->version;
     return 1;
 }
 
@@ -181,6 +99,7 @@ int ss_sketch_add_rect(ss_sketch *s, double ax, double ay, double bx, double by,
 int ss_sketch_add_circle(ss_sketch *s, double cx, double cy, double r, int shape) {
     if (!s || !finite2(cx, cy) || !(r > 0) || !std::isfinite(r)) return 0;
     s->circles.push_back({s->next_id, std::max(0, shape), {cx, cy}, r});
+    ++s->version;
     return s->next_id++;
 }
 
@@ -188,6 +107,7 @@ int ss_sketch_set_circle(ss_sketch *s, int id, double cx, double cy, double r) {
     ss_sketch::Circle *c = s ? s->find_circle(id) : nullptr;
     if (!c || !finite2(cx, cy) || !(r > 0) || !std::isfinite(r)) return 0;
     c->c[0] = cx, c->c[1] = cy, c->r = r;
+    ++s->version;
     return 1;
 }
 
@@ -197,6 +117,7 @@ int ss_sketch_remove_circle(ss_sketch *s, int id) {
                                  [id](const ss_sketch::Circle &c) { return c.id == id; });
     if (it == s->circles.end()) return 0;
     s->circles.erase(it);
+    ++s->version;
     return 1;
 }
 
