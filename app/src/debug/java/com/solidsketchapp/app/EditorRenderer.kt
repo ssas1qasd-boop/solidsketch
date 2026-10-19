@@ -13,9 +13,10 @@ import kotlin.math.max
  * Draws the native Editor's 3D view (milestone 5.1), as the web build does: the infinite grid (lines every 0.5, 1, 10
  * and 100 grid steps, fading with distance) on the ground or on the active sketch plane, the world axes (X red, Y
  * green, Z blue) and, while a plane is being chosen, the three plane cards at the origin.
+ * Colours are the web build's light theme as it looks in the app (its WebView uses the app's light theme).
  * Everything it reads is set from the UI thread through [setState].
  */
-class EditorRenderer(private val dark: Boolean) : GLSurfaceView.Renderer {
+class EditorRenderer : GLSurfaceView.Renderer {
     /** What one frame shows. [gridPlane] is the plane the grid lies on; [cards] shows the plane picker. */
     class State(val cam: DoubleArray, val gridPlane: Int, val cards: Boolean)
 
@@ -36,8 +37,7 @@ class EditorRenderer(private val dark: Boolean) : GLSurfaceView.Renderer {
     private val axes = buffer(floatArrayOf(-1f, 0f, 0f, 1f, 0f, 0f, 0f, -1f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f))
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        val bg = if (dark) 0x1c1e23 else 0xeef1f5
-        GLES30.glClearColor(r(bg), g(bg), b(bg), 1f)
+        GLES30.glClearColor(r(BACKGROUND), g(BACKGROUND), b(BACKGROUND), 1f)
         gridProgram = link(GRID_VS, GRID_FS)
         flatProgram = link(FLAT_VS, FLAT_FS)
     }
@@ -72,10 +72,8 @@ class EditorRenderer(private val dark: Boolean) : GLSurfaceView.Renderer {
         uniform3(gridProgram, "uCamPos", camPos[0], camPos[1], camPos[2])
         GLES30.glUniform1f(loc(gridProgram, "uFade"), max(0.01, dist * 14).toFloat())
         GLES30.glUniform1f(loc(gridProgram, "uStep"), SsView.gridStep(cam).toFloat())
-        val minor = if (dark) 0x2e333c else 0xcfd4dc
-        val major = if (dark) 0x434a56 else 0xa3abb8
-        GLES30.glUniform3f(loc(gridProgram, "uMinor"), r(minor), g(minor), b(minor))
-        GLES30.glUniform3f(loc(gridProgram, "uMajor"), r(major), g(major), b(major))
+        GLES30.glUniform3f(loc(gridProgram, "uMinor"), r(GRID_MINOR), g(GRID_MINOR), b(GRID_MINOR))
+        GLES30.glUniform3f(loc(gridProgram, "uMajor"), r(GRID_MAJOR), g(GRID_MAJOR), b(GRID_MAJOR))
         draw(quad, 2, GLES30.GL_TRIANGLE_STRIP, 4)
         GLES30.glDepthMask(true)
 
@@ -83,7 +81,7 @@ class EditorRenderer(private val dark: Boolean) : GLSurfaceView.Renderer {
         GLES30.glUseProgram(flatProgram)
         uniformMatrix(flatProgram, "uViewProj", viewProj)
         GLES30.glUniform1f(loc(flatProgram, "uScale"), size)
-        for ((i, c) in listOf(0xd9605f, 0x67bd6b, 0x5c9eed).withIndex()) {
+        for ((i, c) in AXES.withIndex()) {
             GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 1f)
             draw(axes, 3, GLES30.GL_LINES, 2, i * 2)
         }
@@ -92,7 +90,7 @@ class EditorRenderer(private val dark: Boolean) : GLSurfaceView.Renderer {
         if (s.cards) {
             GLES30.glDepthMask(false)
             GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
-            val c = 0x7f92b3
+            val c = CARD_COLOR
             for (k in 0..2) {
                 GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 0.22f)
                 draw(cardFill[k], 3, GLES30.GL_TRIANGLE_STRIP, 4)
@@ -140,6 +138,15 @@ class EditorRenderer(private val dark: Boolean) : GLSurfaceView.Renderer {
 
     private companion object {
         const val CARD = 6.0  // plane card size (web: sz)
+
+        // the web build's light theme (buildGrid, pickerCards)
+        const val BACKGROUND = 0xeef1f5
+        val AXES = intArrayOf(0xd9605f, 0x67bd6b, 0x5c9eed)  // X, Y, Z
+        const val CARD_COLOR = 0x7f92b3                      // fill at 22 %, edge at 80 %
+        // The web grid's colours are 0xcfd4dc (minor) and 0xa3abb8 (major), but three.js turns them into linear values
+        // and its grid shader writes them to the screen without turning them back, so on screen they are these:
+        const val GRID_MINOR = 0x9fa8b7
+        const val GRID_MAJOR = 0x5d687a
 
         fun r(c: Int) = ((c shr 16) and 255) / 255f
         fun g(c: Int) = ((c shr 8) and 255) / 255f
