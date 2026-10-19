@@ -490,6 +490,48 @@ const std::vector<Case> &test_cases() {
              expect(o, ss_grid_step(&g) == 10, "grid step 10 far out");
              return o;
          }, false},
+        {"view: look at plane from any view, every time", [] {
+             // step 5.1b: picking a plane and "View plane" must face the plane from wherever the camera is
+             Outcome o = checks();
+             std::vector<ss_camera> starts;
+             starts.push_back(start_view());
+             ss_camera c = start_view();
+             c.yaw = 37.3;  // after many turns one way
+             c.pitch = -1.2;
+             starts.push_back(c);
+             c = start_view();
+             c.yaw = -51.9;  // after many turns the other way
+             c.target[0] = 100, c.target[1] = -50, c.target[2] = 20;
+             c.dist = 500;
+             starts.push_back(c);
+             for (int k = SS_PLANE_TOP; k <= SS_PLANE_SIDE; ++k) {
+                 ss_plane p;
+                 ss_plane_principal(k, &p);
+                 ss_camera behind = start_view();  // looking at the back of the plane
+                 ss_camera_look_at_plane(&behind, &p, nullptr, &behind);
+                 behind.yaw += kPi;
+                 behind.pitch = -behind.pitch;
+                 std::vector<ss_camera> all = starts;
+                 all.push_back(behind);
+                 for (const ss_camera &from : all) {
+                     ss_camera v;
+                     ss_camera_look_at_plane(&from, &p, nullptr, &v);
+                     double pos[3];
+                     ss_camera_position(&v, pos);
+                     double cosang = 0;
+                     for (int i = 0; i < 3; ++i) cosang += (pos[i] - v.target[i]) / v.dist * p.n[i];
+                     expect(o, cosang > std::cos(0.0709), "the camera must face the plane from its front");
+                     expect(o, v.target[0] == 0 && v.target[1] == 0 && v.target[2] == 0 && v.dist == 20,
+                            "an empty plane is viewed at its origin from 20");
+                     expect(o, std::fabs(v.yaw - from.yaw) <= kPi + 1e-12, "the turn must be the short way round");
+                     ss_camera again;  // pressing "View plane" again keeps the same view
+                     ss_camera_look_at_plane(&v, &p, nullptr, &again);
+                     expect(o, near(again.yaw, v.yaw, 1e-12) && again.pitch == v.pitch && again.dist == v.dist,
+                            "looking at the plane twice must give the same view");
+                 }
+             }
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

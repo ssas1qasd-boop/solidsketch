@@ -2,13 +2,11 @@ package com.solidsketchapp.app
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.content.res.Configuration
 import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.animation.LinearInterpolator
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -23,15 +21,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -40,9 +39,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.pow
 
 /**
@@ -58,28 +63,34 @@ class EditorActivity : ComponentActivity() {
     private val cam = SsView.cameraDefault(1.0, 1.0)
     private var sketching by mutableStateOf(false)
     private var plane by mutableStateOf<Int?>(null)
+    private var toastText by mutableStateOf<String?>(null)
+    private var toastId by mutableStateOf(0)
     private var anim: ValueAnimator? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        renderer = EditorRenderer(dark)
+        renderer = EditorRenderer()
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(3)
-            setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+            setEGLConfigChooser(Antialiased())
             setRenderer(renderer)
             renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
             addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
                 val density = resources.displayMetrics.density
-                cam[SsView.WIDTH] = max(1, r - l) / density.toDouble()
-                cam[SsView.HEIGHT] = max(1, b - t) / density.toDouble()
+                val w = max(1, r - l) / density.toDouble()
+                val h = max(1, b - t) / density.toDouble()
+                cam[SsView.WIDTH] = w
+                cam[SsView.HEIGHT] = h
+                // draw at the web build's pixel ratio (at most 2 pixels per dp) so lines are as thick as there
+                val ratio = min(density.toDouble(), MAX_PIXEL_RATIO)
+                holder.setFixedSize((w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1))
                 redraw()
             }
             setOnTouchListener(Gestures())
         }
         setContent {
-            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            MaterialTheme(colorScheme = lightColorScheme()) {  // light, like the web build in the app
                 Screen()
             }
         }
@@ -109,11 +120,15 @@ class EditorActivity : ComponentActivity() {
         redraw()
     }
 
-    /** Picks a plane; the view stays where it is (as in the web build, only "View plane" moves it). */
+    /**
+     * Picks a plane and turns the view to look straight at it (owner's request after the 5.1 phone test; the web build
+     * v25 leaves the view where it is and turns it only on "View plane").
+     */
     private fun pickPlane(which: Int) {
         plane = which
         toast("Sketching on the ${NAMES[which]} plane — the grid now lies on it")
         redraw()
+        viewPlane()
     }
 
     private fun changePlane() {
@@ -139,7 +154,11 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    /** A short message near the top of the screen, as in the web build (#toast), clear of the bottom panel. */
+    private fun toast(text: String) {
+        toastText = text
+        toastId++
+    }
 
     /** Tap at (x, y) dp: picks the plane card under it while the picker is shown. */
     private fun tap(x: Double, y: Double) {
@@ -245,10 +264,22 @@ class EditorActivity : ComponentActivity() {
                     Text("DEBUG – native editor (M5.1)", color = Color.White, fontSize = 11.sp,
                         modifier = Modifier.background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 }
-                Box(Modifier.weight(1f))
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) { Toast() }
                 if (sketching) Panel()
             }
         }
+    }
+
+    @Composable
+    private fun Toast() {
+        val text = toastText ?: return
+        LaunchedEffect(toastId) {
+            delay(TOAST_MS)
+            toastText = null
+        }
+        Text(text, color = Color.White, fontSize = 13.5.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                .background(Color(0xFF1A1D24), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp))
     }
 
     @Composable
@@ -289,5 +320,26 @@ class EditorActivity : ComponentActivity() {
         const val TAP_SLOP = 16.0     // a touch shorter than TAP_MS that moved less than this is a tap
         const val TAP_MS = 220L
         const val PINCH_MIN = 60.0    // finger distances below this count as this (web: pinch)
+        const val MAX_PIXEL_RATIO = 2.0  // web: renderer.setPixelRatio(min(devicePixelRatio, 2))
+        const val TOAST_MS = 2500L
+    }
+
+    /** 4x multisampling, like the web build's antialias: true; plain 8-bit colour if the device has none. */
+    private class Antialiased : GLSurfaceView.EGLConfigChooser {
+        override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+            for (samples in intArrayOf(4, 0)) {
+                val attrs = intArrayOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
+                    EGL10.EGL_ALPHA_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                    EGL10.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL10.EGL_SAMPLES, samples, EGL10.EGL_NONE)
+                val out = arrayOfNulls<EGLConfig>(1)
+                val count = IntArray(1)
+                if (egl.eglChooseConfig(display, attrs, out, 1, count) && count[0] > 0) return out[0]!!
+            }
+            throw IllegalStateException("no OpenGL ES 3 configuration")
+        }
+
+        private companion object {
+            const val EGL_OPENGL_ES3_BIT = 0x40
+        }
     }
 }
