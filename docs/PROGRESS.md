@@ -8,7 +8,8 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 **Milestone 4 (engine benchmark) done 2026-10-18; owner ran it on the phone (Samsung SM-S938B) and decided on
 2026-10-19: Manifold is the primary engine, CGAL stays as a fallback** (`docs/m4-phone-decision.md`,
 `docs/BENCHMARK.md`). **M4b done 2026-10-19, owner verified on the phone:** Manifold-first booleans with a time-limited (10 s),
-cancellable CGAL fallback. **Next: milestone 5 (sketch plane), after the owner's go-ahead.**
+cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c).** **Next: milestone 5 (sketch
+plane), plan in `docs/M5-PLAN.md`, waiting for the owner's decisions and go-ahead.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -155,12 +156,24 @@ cancellable CGAL fallback. **Next: milestone 5 (sketch plane), after the owner's
     interrupted); fine for the real 10 s limit. Follow-up: self-test dialog heading now says "app path: Manifold
     first, CGAL fallback" instead of "CGAL exact" (`dist/solidsketch-m4b2-2026-10-19.apk`).
 
+- Memory guard (owner approved 2026-10-19, with a separate, larger CGAL estimate): before each engine, need =
+  input triangles x 0.7 KB (Manifold) / 4 KB (CGAL; phone M4 data: 2.2-2.9 KB, more with many intersections);
+  refused above a quarter of the free memory (`ActivityManager.MemoryInfo.availMem`, read by `BooleanJob`) or above
+  500,000 / 80,000 triangles. If only CGAL is too big, the fallback is skipped. `SS_ERR_MEMORY` with a message for
+  the user ("This operation needs about N MB of memory, but only M MB can be used safely ... Use fewer segments or
+  close other apps."); a real `std::bad_alloc` gives "Not enough memory for this operation. Use fewer segments or
+  close other apps."; model unchanged. Viewer shows the message. Host tests 37/37 (`logs/guard-host_tests.log`;
+  4 new: too little free memory, CGAL skipped by free memory, CGAL skipped by 80,000 triangles, forced bad_alloc).
+  Release check OK, verify_state OK. Release APK 28,958,420 bytes (+30 KB). Debug APK
+  `dist/solidsketch-m4c-2026-10-19.apk` (34,825,175 bytes). Not checked on the phone yet. Limit: on Android a real
+  out-of-memory often kills the process before `bad_alloc` is thrown; the estimate is what protects.
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's go-ahead for milestone 5** (sketch plane; plan given 2026-10-19, owner decisions pending).
-2. Owner to decide: the low-memory guard proposed in the M4b report (not implemented; see Known problems).
+1. **Wait for the owner**: decisions D1-D8 in `docs/M5-PLAN.md` and the go-ahead for milestone 5 (start with step
+   5.1). Optional phone check of the memory guard: `dist/solidsketch-m4c-2026-10-19.apk`, self-test dialog (37 OK).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
@@ -171,9 +184,8 @@ cancellable CGAL fallback. **Next: milestone 5 (sketch plane), after the owner's
 - JDK 17 (`java` on PATH). Android Studio's `jbr` is Java 25, too new for Gradle 8.10.2.
 
 ## Known problems
-- **Memory on big meshes (Manifold):** case 23 (2 x 65k-triangle spheres) peaked at 87 MB on the phone, about
-  0.65 KB per input triangle (case 22: 21 MB for 33k). A guard was proposed to the owner on 2026-10-19 and is not
-  implemented. `std::bad_alloc` currently ends as SS_ERR_FAILED with the text "std::bad_alloc".
+- **Memory on big meshes:** guarded since 2026-10-19 by estimates (see What works); the estimates come from the M4
+  benchmark and may need tuning with real models.
 - **CGAL Nef fallback fails** when a subtraction leaves a body that touches itself along an edge or at a corner while
   staying connected (benchmark cases 30, 31: "boolean: result is not a closed solid (Nef fallback)"). Manifold passes
   both. The M3 fallback only handled two separate bodies touching. Not fixed in M4 (CGAL path unchanged on purpose).
