@@ -5,7 +5,6 @@
 #include "suite.hpp"
 #include "geometry.hpp"  // ForceFail test hook
 
-#include <array>
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -401,8 +400,8 @@ const std::vector<Case> &test_cases() {
              Outcome o = checks();
              const ss_camera c = start_view();
              expect_on_screen(o, c, c.target, 200, 400, 1e-9, "the target is in the middle");
-             for (const double *xy : {std::array<double, 2>{0, 0}.data(), std::array<double, 2>{37, 650}.data(),
-                                      std::array<double, 2>{399, 12}.data()}) {
+             const double pixels[3][2] = {{0, 0}, {37, 650}, {399, 12}};
+             for (const auto &xy : pixels) {
                  double ro[3], rd[3];
                  ss_camera_ray(&c, xy[0], xy[1], ro, rd);
                  const double w[3] = {ro[0] + 30 * rd[0], ro[1] + 30 * rd[1], ro[2] + 30 * rd[2]};
