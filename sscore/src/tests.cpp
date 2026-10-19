@@ -925,7 +925,7 @@ const std::vector<Case> &test_cases() {
              ss_sketch *s = ss_sketch_new();
              for (int i = 0; i < 100; ++i) ss_sketch_add_rect(s, i * 3, 0, i * 3 + 2, 2 + i % 7, nullptr);
              for (int i = 0; i < 60; ++i) ss_sketch_add_circle(s, i * 5, 20, 1 + (i % 4) * 0.5, ss_sketch_new_shape(s));
-             ss_sketch_add_line(s, -5, 21, 400, 21, 0);  // crosses many circles
+             ss_sketch_add_line(s, -5, 20.5, 400, 20.5, 0);  // crosses every circle
              const auto t0 = std::chrono::steady_clock::now();
              ss_regions *r = ss_sketch_regions(s);
              const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();

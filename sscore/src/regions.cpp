@@ -194,7 +194,6 @@ struct Face {
     double area = 0;
     int comp = 0;
     Box box;
-    P2 point{0, 0};
 };
 
 } // namespace
@@ -366,7 +365,6 @@ extern "C" ss_regions *ss_sketch_regions(const ss_sketch *s) {
                 f.area = a;
                 f.comp = c;
                 for (const P2 &p : l) f.box.add(p);
-                f.point = interior_point(f.cycles);
                 faces.push_back(f);
             } else if (a < -kMinArea) {
                 for (const Loop &cl : cycles)
