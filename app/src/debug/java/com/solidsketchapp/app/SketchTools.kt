@@ -320,36 +320,79 @@ class SketchTools(private val toast: (String) -> Unit) {
     }
 
     /**
-     * The segment whose size is shown (web: dimSegment); [edit] is set when tapping it can type a new size. [radius]:
-     * a is a circle's centre and b a point on it; the label shows R while dragging and the diameter afterwards (web).
+     * A size shown on the sketch (web: dimSegment); [edit] is set when tapping it can type a new size, [title] names
+     * that dialog. [radius]: a is a circle's centre and b a point on it; the label shows R while dragging and the
+     * diameter afterwards (web). [away]: the dimension line goes on the side of a-b away from this point (a
+     * rectangle's centre), so a rectangle's labels sit outside it. [pair]: the field also takes "width x height".
      */
     class Dim(val a: DoubleArray, val b: DoubleArray, val live: Boolean, val edit: ((Double) -> Unit)?,
-              val radius: Boolean = false)
+              val radius: Boolean = false, val title: String = "Length", val away: DoubleArray? = null,
+              val pair: ((Double, Double) -> Unit)? = null)
 
-    fun dimension(): Dim? {
+    /** Every size shown now: the line, side, radius or diameter being drawn or placed last; width and height of a rectangle. */
+    fun dimensions(): List<Dim> {
         drawing?.let {
-            if (tool == CIRCLE) return Dim(it.start, it.end, true, null, radius = true)
-            if (tool == RECT) return Dim(it.start, doubleArrayOf(it.end[0], it.start[1]), true, null)
-            return Dim(it.start, it.end, true, null)
+            if (tool == CIRCLE) return listOf(Dim(it.start, it.end, true, null, radius = true))
+            if (tool == RECT) return rectDims(it.start, it.end, true)
+            return listOf(Dim(it.start, it.end, true, null))
         }
         if (tool == LINE && lastLine != 0) {
-            val l = SsSketch.line(sketch, lastLine) ?: return null
-            return Dim(doubleArrayOf(l[0], l[1]), doubleArrayOf(l[2], l[3]), false, ::setLastLineLength)
+            val l = SsSketch.line(sketch, lastLine) ?: return emptyList()
+            return listOf(Dim(doubleArrayOf(l[0], l[1]), doubleArrayOf(l[2], l[3]), false, ::setLastLineLength))
         }
         if (tool == POLYLINE) {
             val pts = polyPoints()
-            if (pts.size < 2) return null
-            if (polyClosed) return Dim(pts.last(), pts[0], false, null)
-            return Dim(pts[pts.size - 2], pts.last(), false, ::setLastPolyLength)
+            if (pts.size < 2) return emptyList()
+            if (polyClosed) return listOf(Dim(pts.last(), pts[0], false, null))
+            return listOf(Dim(pts[pts.size - 2], pts.last(), false, ::setLastPolyLength))
+        }
+        if (tool == RECT) {
+            val (a, b) = rectCorners() ?: return emptyList()
+            return rectDims(a, b, false)
         }
         if (tool == CIRCLE) {
-            val id = current?.circle ?: return null
-            val c = SsSketch.circle(sketch, id) ?: return null
+            val id = current?.circle ?: return emptyList()
+            val c = SsSketch.circle(sketch, id) ?: return emptyList()
             val k = c[2] * Math.sqrt(0.5)  // web: the radius drawn at 45 degrees
-            return Dim(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[0] + k, c[1] + k), false,
-                { d -> setCircleRadius(d / 2) }, radius = true)
+            return listOf(Dim(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[0] + k, c[1] + k), false,
+                { d -> setCircleRadius(d / 2) }, radius = true, title = "Diameter"))
         }
-        return null
+        return emptyList()
+    }
+
+    /**
+     * Width on the side from corner a and height on the side from (bx, ay), both placed outside the rectangle. The web
+     * build shows only the width while drawing and nothing afterwards; the owner asked for both, tappable (m5.3b).
+     */
+    private fun rectDims(a: DoubleArray, b: DoubleArray, live: Boolean): List<Dim> {
+        val corner = doubleArrayOf(b[0], a[1])
+        val centre = doubleArrayOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        val both: ((Double, Double) -> Unit)? = if (live) null else { w, h -> setRectSize(w, h) }
+        return listOf(
+            Dim(a, corner, live, if (live) null else { w -> setRectSize(w, null) }, title = "Width", away = centre, pair = both),
+            Dim(corner, b, live, if (live) null else { h -> setRectSize(null, h) }, title = "Height", away = centre, pair = both))
+    }
+
+    /** The rectangle placed last: its first corner a and the opposite corner b. */
+    private fun rectCorners(): Pair<DoubleArray, DoubleArray>? {
+        val c = current ?: return null
+        if (c.lines.size != 4) return null
+        val side = SsSketch.line(sketch, c.lines[1]) ?: return null  // (bx, ay) -> b
+        return Pair(c.first, doubleArrayOf(side[2], side[3]))
+    }
+
+    /**
+     * New width and/or height for the rectangle placed last. Corner a stays and the sides keep their directions, so
+     * the far sides move (web: setSkLength on a rectangle, Edit sketch).
+     */
+    private fun setRectSize(w: Double?, h: Double?) {
+        val c = current ?: return
+        val (a, b) = rectCorners() ?: return
+        val bx = if (w != null) a[0] + (if (b[0] < a[0]) -w else w) else b[0]
+        val by = if (h != null) a[1] + (if (b[1] < a[1]) -h else h) else b[1]
+        val p = listOf(a, doubleArrayOf(bx, a[1]), doubleArrayOf(bx, by), doubleArrayOf(a[0], by), a)
+        for (k in 0 until 4) SsSketch.setLine(sketch, c.lines[k], p[k][0], p[k][1], p[k + 1][0], p[k + 1][1])
+        toast("Size set to ${fmtNum(kotlin.math.abs(bx - a[0]))} x ${fmtDim(kotlin.math.abs(by - a[1]))}")
     }
 
     private fun setLastLineLength(length: Double) {
@@ -379,6 +422,9 @@ class SketchTools(private val toast: (String) -> Unit) {
     fun hint(fingerDraws: Boolean): String {
         val snapNote = if (lastSnap != SsSketch.NONE && lastSnap != SsSketch.GRID) " · snapped to ${KIND_NAME[lastSnap]}" else ""
         drawing?.let {
+            // a rectangle shows width x height (the web build shows its diagonal here)
+            if (tool == RECT) return "${fmtNum(kotlin.math.abs(it.end[0] - it.start[0]))} x " +
+                "${fmtDim(kotlin.math.abs(it.end[1] - it.start[1]))}$snapNote · release to place"
             val r = if (tool == CIRCLE) "R " else ""
             return "$r${fmtDim(hypot(it.end[0] - it.start[0], it.end[1] - it.start[1]))}$snapNote · release to place"
         }
@@ -401,7 +447,7 @@ class SketchTools(private val toast: (String) -> Unit) {
             }
             RECT -> return when {
                 pending != null -> "Tap the opposite corner"
-                current != null -> "Rectangle ready · draw another, or Undo point · extrude comes in step 5.5"
+                current != null -> "Rectangle ready · tap a size to type it (or 40 x 25) · draw another · extrude comes in step 5.5"
                 else -> "${if (fingerDraws) "Drag from corner to corner, or tap the first corner" else "Tap the first corner"} on the plane"
             }
             CIRCLE -> return when {
@@ -484,7 +530,7 @@ class SketchTools(private val toast: (String) -> Unit) {
             }
             out.add(EditorRenderer.Batch(GLES30.GL_TRIANGLE_STRIP, SK_LIVE, strip.toFloatArray()))
         }
-        dimension()?.let { out.add(EditorRenderer.Batch(GLES30.GL_LINES, SK_DIM, dimLines(it, toWorld, wpp))) }
+        for (dim in dimensions()) out.add(EditorRenderer.Batch(GLES30.GL_LINES, SK_DIM, dimLines(dim, toWorld, wpp)))
         return out
     }
 
@@ -498,7 +544,7 @@ class SketchTools(private val toast: (String) -> Unit) {
         val len = hypot(b[0] - a[0], b[1] - a[1])
         if (len < 1e-9) return FloatArray(0)
         val dir = doubleArrayOf((b[0] - a[0]) / len, (b[1] - a[1]) / len)
-        val nrm = doubleArrayOf(-dir[1], dir[0])
+        val nrm = outward(dim, -dir[1], dir[0])
         val ah = 7 * wpp
         val segs = if (dim.radius) {
             val m = 5 * wpp
@@ -534,8 +580,7 @@ class SketchTools(private val toast: (String) -> Unit) {
         val b = dim.b
         val len = hypot(b[0] - a[0], b[1] - a[1])
         if (len < 1e-9) return null
-        val nx = -(b[1] - a[1]) / len
-        val ny = (b[0] - a[0]) / len
+        val (nx, ny) = outward(dim, -(b[1] - a[1]) / len, (b[0] - a[0]) / len)
         if (dim.radius) {
             val c = doubleArrayOf((a[0] + b[0]) / 2 + nx * 12 * wpp, (a[1] + b[1]) / 2 + ny * 12 * wpp)
             return Triple(c, a, b)
@@ -592,6 +637,17 @@ class SketchTools(private val toast: (String) -> Unit) {
             (0..n).map { val t = 2 * Math.PI * (it % n) / n; doubleArrayOf(cx + r * cos(t), cy + r * sin(t)) }
 
         /** web: fmtDim, rounded to 0.01 mm */
+        /** The normal (nx, ny) of the dimension's side, turned to point away from [Dim.away] if it has one. */
+        fun outward(dim: Dim, nx: Double, ny: Double): DoubleArray {
+            val c = dim.away ?: return doubleArrayOf(nx, ny)
+            val mx = (dim.a[0] + dim.b[0]) / 2 - c[0]
+            val my = (dim.a[1] + dim.b[1]) / 2 - c[1]
+            return if (nx * mx + ny * my < 0) doubleArrayOf(-nx, -ny) else doubleArrayOf(nx, ny)
+        }
+
+        /** fmtDim without the unit */
+        fun fmtNum(v: Double) = fmtDim(v).removeSuffix(" mm")
+
         fun fmtDim(v: Double): String {
             val r = (v * 100).roundToLong() / 100.0
             return (if (r == Math.floor(r)) r.toLong().toString() else r.toString()) + " mm"
