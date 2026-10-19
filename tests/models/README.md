@@ -34,6 +34,18 @@ within a relative tolerance for round shapes (their vertices come from cos/sin i
 
 prism(r, n) = n/2 · r² · sin(2π/n) (area of the n-gon that `ss_cylinder` builds).
 
+### Sketch cases (milestone 5; no bodies, checks only)
+| Case | What it checks |
+|---|---|
+| sketch: lines keep their ids (5.2) | ids, shapes, set / remove / clear |
+| sketch: grid snap step and rounding (5.2) | 0.5 mm grid, finer when zoomed in, no float dust |
+| sketch: snap order like the web build (5.2) | origin, endpoints, chain start, horizontal / vertical, grid |
+| sketch: typed lengths (5.2) | "25", "25,5", ".5", "12MM"; refuses 0, negatives, exponents |
+| sketch: rectangles and circles keep their ids (5.3) | rectangle = 4 lines of one shape in the web corner order; no rectangle without width or height; circles exact, one id space with lines |
+| sketch: midpoints, centres, intersections, edges (5.3) | midpoint (25,0); line/line (40,0); centre; quadrant (65,0); line/circle (64,3) exact; circle/circle (103,±4) exact; on a line; on a rim; where the stroke meets a line or a circle; chain start beats a midpoint |
+| sketch: snapping stays fast (5.3) | 400 lines + 60 circles, 2000 snaps, average under 1 ms (PC: ~6.5 us) |
+| sketch: typed circle sizes (5.3) | "20", "D 20", "⌀ 12.5 mm", "Ø8" diameters; "R 10", "r2,5" radii; refuses "R", "R -2", "0", "X 5" |
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

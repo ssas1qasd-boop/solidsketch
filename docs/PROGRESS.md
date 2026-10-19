@@ -11,8 +11,8 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c).** **Milestone 5 (sketch plane) started
 2026-10-19 after the owner's go-ahead (`docs/M5-GO.md`, decisions D1-D8; plan `docs/M5-PLAN.md`). Step 5.1 (editor
 screen, grid, plane picker, camera) done and approved by the owner after the m5.1b phone test (2026-10-19). Step 5.2
-(Line + Polyline) done and approved by the owner after the m5.2 phone test (2026-10-19). Next: step 5.3, only when
-the owner says so.**
+(Line + Polyline) done and approved by the owner after the m5.2 phone test (2026-10-19). Step 5.3 (Rectangle + Circle,
+full snapping) built 2026-10-20: `dist/solidsketch-m5.3-2026-10-20.apk`, waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -238,12 +238,40 @@ the owner says so.**
   (+54 KB: the sketch code is linked through the native self-test cases, as with the camera code; nothing in
   release calls it). **Owner phone test passed (2026-10-19), typed length works too. Step 5.2 approved.**
 
+- **M5 step 5.3 (2026-10-20): Rectangle and Circle tools, full snapping, debug Editor.** Read from the web build
+  (sketchTap, endDraw, snapPointWith, notablePoints, segIntersect, closestOnSeg, planeSnapExtras, dimSegment,
+  syncDrawing, setCircleRadius, undoPoint, clearSketch, hint, SNAP_LABEL). Two owner decisions (2026-10-19, see
+  Decisions): every shape is kept; circles are exact.
+  - sscore: `ss_sketch_add_rect` (4 lines of one shape, web corner order; no rectangle without width or height),
+    exact circles `ss_sketch_add/set/remove_circle`, `ss_sketch_circle(s)` (same id space as lines),
+    `ss_parse_diameter` ("20", "D 20", the diameter sign or O-slash, "R 10" = radius). `ss_sketch_snap` now in the
+    web order: nearest notable point (origin, endpoints, midpoints, circle centres, circle quadrant points, exact
+    line/line, line/circle and circle/circle intersections) → chain start → nearest edge ("Edge" where the stroke from
+    the anchor meets it within 2x the snap distance, else "On edge", the nearest point on a line or rim) →
+    horizontal/vertical → grid. Only lines and rims within the snap distance are paired, so it stays fast: ~6.5 us per
+    snap on the PC with 400 lines and 60 circles.
+  - Editor: tools Rectangle and Circle. Drag (corner to corner / centre to rim) or tap-tap (web). Live orange
+    rectangle or circle while dragging, with the width (rectangle) or "R …" (circle) label. After placing a circle its
+    label shows "⌀ …" (web) and is tappable (48 dp): "Diameter" dialog, "R 10" types a radius. "Undo point" (a shape
+    goes back to its first corner / centre) and "Cancel". Snap labels Midpoint, Intersection, Centre, Quadrant,
+    On edge, Edge. Circles drawn with 96 segments (web CIRCLE_SEG) but stored exact; centres shown as small points.
+    "Change plane" keeps circles too. A closed polyline now also stays and the next tap starts a new one.
+  - Differences from the web build: every shape kept (web: one current shape, a new drag replaced it); exact
+    circles with Centre/Quadrant snaps (web: 96-gon corners as "Endpoint", no centre snap for sketch circles); the
+    diameter dialog uses the full keyboard so "R" can be typed; hint "tap ⌀ to type the diameter" (web says "tap R
+    to type the radius" although its label shows ⌀); no Extrude/Revolve chips yet (step 5.5).
+  Host tests 51/51 (`logs/m5.3-host_tests.log`; 4 new: rectangle/circle ids, snap kinds incl. exact intersections and
+  edges, snap speed, typed circle sizes). Release check OK (`logs/m5.3-verify_release_no_bypass.log`), verify_state
+  OK. Debug APK `dist/solidsketch-m5.3-2026-10-20.apk` 44,368,983 bytes; its `assets/index.html` is identical to
+  `reference/solidsketch_v25.html` (gate present, no DEV marker). Release APK 29,104,044 bytes (+42 KB, sketch code in
+  the self-test cases; nothing in release calls it). **Not tested on the phone yet.**
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's go-ahead for step 5.3** (Rectangle + Circle, full snapping; plan in `docs/M5-PLAN.md`).
-   The owner will say when (2026-10-19: "I will tell you tonight"). Do not start it before.
+1. **Wait for the owner's phone test of step 5.3** (`dist/solidsketch-m5.3-2026-10-20.apk`). Fix what they report;
+   start step 5.4 (Regions) only after they approve 5.3 and say go.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
@@ -269,6 +297,12 @@ the owner says so.**
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-19, owner (step 5.3): every sketch shape is kept** (a second rectangle/circle/polyline is added; the web
+  build v25 keeps one current shape and a new drag replaces it). **Circles are exact:** snap to centre, quadrant
+  points, nearest rim point and exact intersections (the web build snaps to its 96-gon's corners and midpoints).
+- **2026-10-19, owner: `Claude outputs/solidsketch_v25_dev.html` is the DEV copy with the license gate skipped. Never
+  commit, copy or use it; it must never reach the repo or an APK.** `reference/solidsketch_v25.html` is the only
+  reference. `.anchor/` and `Claude outputs/` are git-ignored. Agent Archive plugin setup: skipped (owner).
 - **2026-10-19, owner: picking a sketch plane turns the camera to look straight at it** (deliberate difference from
   the web build v25, which leaves the view where it is and turns it only on "View plane").
 - **2026-10-19, owner (`docs/M5-GO.md`), milestone 5:** D1 Jetpack Compose now (debug-only for now, in LICENSES.md);
