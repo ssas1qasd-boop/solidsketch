@@ -1,0 +1,219 @@
+package com.solidsketchapp.app
+
+import android.opengl.GLES30
+import android.opengl.GLSurfaceView
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.max
+
+/**
+ * Draws the native Editor's 3D view (milestone 5.1), as the web build does: the infinite grid (lines every 0.5, 1, 10
+ * and 100 grid steps, fading with distance) on the ground or on the active sketch plane, the world axes (X red, Y
+ * green, Z blue) and, while a plane is being chosen, the three plane cards at the origin.
+ * Everything it reads is set from the UI thread through [setState].
+ */
+class EditorRenderer(private val dark: Boolean) : GLSurfaceView.Renderer {
+    /** What one frame shows. [gridPlane] is the plane the grid lies on; [cards] shows the plane picker. */
+    class State(val cam: DoubleArray, val gridPlane: Int, val cards: Boolean)
+
+    @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.TOP, false)
+
+    fun setState(s: State) {
+        state = s
+    }
+
+    private var gridProgram = 0
+    private var flatProgram = 0
+    private val view = FloatArray(16)
+    private val proj = FloatArray(16)
+    private val viewProj = FloatArray(16)
+    private val quad = buffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
+    private val cardFill = Array(3) { buffer(cardCorners(it, false)) }
+    private val cardEdge = Array(3) { buffer(cardCorners(it, true)) }
+    private val axes = buffer(floatArrayOf(-1f, 0f, 0f, 1f, 0f, 0f, 0f, -1f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f))
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        val bg = if (dark) 0x1c1e23 else 0xeef1f5
+        GLES30.glClearColor(r(bg), g(bg), b(bg), 1f)
+        gridProgram = link(GRID_VS, GRID_FS)
+        flatProgram = link(FLAT_VS, FLAT_FS)
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        GLES30.glViewport(0, 0, width, height)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        val s = state
+        val cam = s.cam
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        SsView.matrices(cam, view, proj)
+        android.opengl.Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0)
+        val dist = cam[SsView.DIST]
+        val size = max(1.0, dist * 400).toFloat()  // the grid and the axes reach far past the view (web: gs)
+
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+
+        // grid: one big quad on the plane, shaded per pixel; it writes no depth (web: renderOrder -1, depthWrite false)
+        GLES30.glDepthMask(false)
+        val p = SsView.planeBasis(s.gridPlane)
+        val camPos = SsView.position(cam)
+        GLES30.glUseProgram(gridProgram)
+        uniformMatrix(gridProgram, "uViewProj", viewProj)
+        uniform3(gridProgram, "uOrigin", p[0], p[1], p[2])
+        uniform3(gridProgram, "uU", p[3], p[4], p[5])
+        uniform3(gridProgram, "uV", p[6], p[7], p[8])
+        GLES30.glUniform1f(loc(gridProgram, "uSize"), size)
+        uniform3(gridProgram, "uCamPos", camPos[0], camPos[1], camPos[2])
+        GLES30.glUniform1f(loc(gridProgram, "uFade"), max(0.01, dist * 14).toFloat())
+        GLES30.glUniform1f(loc(gridProgram, "uStep"), SsView.gridStep(cam).toFloat())
+        val minor = if (dark) 0x2e333c else 0xcfd4dc
+        val major = if (dark) 0x434a56 else 0xa3abb8
+        GLES30.glUniform3f(loc(gridProgram, "uMinor"), r(minor), g(minor), b(minor))
+        GLES30.glUniform3f(loc(gridProgram, "uMajor"), r(major), g(major), b(major))
+        draw(quad, 2, GLES30.GL_TRIANGLE_STRIP, 4)
+        GLES30.glDepthMask(true)
+
+        // world axes: X and Y through the origin both ways, Z upward
+        GLES30.glUseProgram(flatProgram)
+        uniformMatrix(flatProgram, "uViewProj", viewProj)
+        GLES30.glUniform1f(loc(flatProgram, "uScale"), size)
+        for ((i, c) in listOf(0xd9605f, 0x67bd6b, 0x5c9eed).withIndex()) {
+            GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 1f)
+            draw(axes, 3, GLES30.GL_LINES, 2, i * 2)
+        }
+
+        // plane picker: translucent 6 x 6 cards at the origin (web: pickerGroup, renderOrder 5)
+        if (s.cards) {
+            GLES30.glDepthMask(false)
+            GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
+            val c = 0x7f92b3
+            for (k in 0..2) {
+                GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 0.22f)
+                draw(cardFill[k], 3, GLES30.GL_TRIANGLE_STRIP, 4)
+                GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 0.8f)
+                draw(cardEdge[k], 3, GLES30.GL_LINE_LOOP, 4)
+            }
+            GLES30.glDepthMask(true)
+        }
+    }
+
+    private fun draw(buf: FloatBuffer, components: Int, mode: Int, count: Int, first: Int = 0) {
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glEnableVertexAttribArray(0)
+        buf.position(0)
+        GLES30.glVertexAttribPointer(0, components, GLES30.GL_FLOAT, false, 0, buf)
+        GLES30.glDrawArrays(mode, first, count)
+    }
+
+    private fun loc(program: Int, name: String) = GLES30.glGetUniformLocation(program, name)
+    private fun uniformMatrix(program: Int, name: String, m: FloatArray) =
+        GLES30.glUniformMatrix4fv(loc(program, name), 1, false, m, 0)
+    private fun uniform3(program: Int, name: String, x: Double, y: Double, z: Double) =
+        GLES30.glUniform3f(loc(program, name), x.toFloat(), y.toFloat(), z.toFloat())
+
+    private fun link(vs: String, fs: String): Int {
+        val p = GLES30.glCreateProgram()
+        GLES30.glAttachShader(p, compile(GLES30.GL_VERTEX_SHADER, vs))
+        GLES30.glAttachShader(p, compile(GLES30.GL_FRAGMENT_SHADER, fs))
+        GLES30.glLinkProgram(p)
+        val ok = IntArray(1)
+        GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0)
+        check(ok[0] != 0) { "shader link failed: " + GLES30.glGetProgramInfoLog(p) }
+        return p
+    }
+
+    private fun compile(type: Int, src: String): Int {
+        val s = GLES30.glCreateShader(type)
+        GLES30.glShaderSource(s, src)
+        GLES30.glCompileShader(s)
+        val ok = IntArray(1)
+        GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, ok, 0)
+        check(ok[0] != 0) { "shader compile failed: " + GLES30.glGetShaderInfoLog(s) }
+        return s
+    }
+
+    private companion object {
+        const val CARD = 6.0  // plane card size (web: sz)
+
+        fun r(c: Int) = ((c shr 16) and 255) / 255f
+        fun g(c: Int) = ((c shr 8) and 255) / 255f
+        fun b(c: Int) = (c and 255) / 255f
+
+        fun buffer(v: FloatArray): FloatBuffer =
+            ByteBuffer.allocateDirect(v.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(v).also { it.position(0) }
+
+        /** Corners of a plane card (u, v from 0 to 6): strip order for the fill, loop order for the edge. */
+        fun cardCorners(plane: Int, loop: Boolean): FloatArray {
+            val p = SsView.planeBasis(plane)
+            val uv = if (loop) listOf(0.0 to 0.0, CARD to 0.0, CARD to CARD, 0.0 to CARD)
+                     else listOf(0.0 to 0.0, CARD to 0.0, 0.0 to CARD, CARD to CARD)
+            return uv.flatMap { (u, v) -> (0..2).map { k -> (p[k] + p[3 + k] * u + p[6 + k] * v).toFloat() } }.toFloatArray()
+        }
+
+        const val GRID_VS = """#version 300 es
+uniform mat4 uViewProj;
+uniform vec3 uOrigin;
+uniform vec3 uU;
+uniform vec3 uV;
+uniform float uSize;
+layout(location = 0) in vec2 aPos;
+out vec2 vLocal;
+out vec3 vWorld;
+void main() {
+    vLocal = aPos * uSize;
+    vWorld = uOrigin + uU * vLocal.x + uV * vLocal.y;
+    gl_Position = uViewProj * vec4(vWorld, 1.0);
+}"""
+
+        // the web build's grid shader (gridMat): lines every 0.5, 1, 10 and 100 steps that fade as they get denser or
+        // farther away
+        const val GRID_FS = """#version 300 es
+precision highp float;
+in vec2 vLocal;
+in vec3 vWorld;
+uniform vec3 uMinor;
+uniform vec3 uMajor;
+uniform vec3 uCamPos;
+uniform float uFade;
+uniform float uStep;
+out vec4 color;
+float gridLine(vec2 p, float stepSize) {
+    vec2 q = p / stepSize;
+    vec2 dq = fwidth(q);
+    float lod = clamp(1.0 - max(dq.x, dq.y) * 2.5, 0.0, 1.0);
+    vec2 g = abs(fract(q - 0.5) - 0.5) / dq;
+    float l = min(g.x, g.y);
+    return (1.0 - min(l, 1.0)) * lod;
+}
+void main() {
+    float fine = gridLine(vLocal, uStep * 0.5) * 0.28;
+    float unit = gridLine(vLocal, uStep) * 0.6;
+    float ten = gridLine(vLocal, uStep * 10.0) * 0.9;
+    float hundred = gridLine(vLocal, uStep * 100.0) * 1.0;
+    float d = distance(vWorld, uCamPos);
+    float fade = 1.0 - smoothstep(uFade * 0.2, uFade, d);
+    float a = max(max(fine, unit), max(ten, hundred)) * fade;
+    vec3 col = (ten > unit || hundred > unit) ? uMajor : uMinor;
+    if (a < 0.004) discard;
+    color = vec4(col, a);
+}"""
+
+        const val FLAT_VS = """#version 300 es
+uniform mat4 uViewProj;
+uniform float uScale;
+layout(location = 0) in vec3 aPos;
+void main() { gl_Position = uViewProj * vec4(aPos * uScale, 1.0); }"""
+
+        const val FLAT_FS = """#version 300 es
+precision mediump float;
+uniform vec4 uColor;
+out vec4 color;
+void main() { color = uColor; }"""
+    }
+}
