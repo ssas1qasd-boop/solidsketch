@@ -12,7 +12,9 @@ cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c)
 2026-10-19 after the owner's go-ahead (`docs/M5-GO.md`, decisions D1-D8; plan `docs/M5-PLAN.md`). Step 5.1 (editor
 screen, grid, plane picker, camera) done and approved by the owner after the m5.1b phone test (2026-10-19). Step 5.2
 (Line + Polyline) done and approved by the owner after the m5.2 phone test (2026-10-19). Step 5.3 (Rectangle + Circle,
-full snapping) built 2026-10-20: `dist/solidsketch-m5.3-2026-10-20.apk`, waiting for the owner's phone test.**
+full snapping): owner phone test 2026-10-20 passed for rectangles, typed circle diameter and centre snap; one gap
+fixed as m5.3b (rectangle width and height labels), `dist/solidsketch-m5.3b-2026-10-20.apk`, waiting for the owner's
+phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -266,11 +268,24 @@ full snapping) built 2026-10-20: `dist/solidsketch-m5.3-2026-10-20.apk`, waiting
   `reference/solidsketch_v25.html` (gate present, no DEV marker). Release APK 29,104,044 bytes (+42 KB, sketch code in
   the self-test cases; nothing in release calls it). **Not tested on the phone yet.**
 
+- **M5 step 5.3b (2026-10-20): rectangle sizes (owner's phone test of m5.3: "only one number while drawing and no
+  dimensions after it is placed").** Web build checked: while drawing it shows only the width (dimSegment), after
+  placing nothing; side labels with typing exist only in Edit sketch (placeSkLengths / typeSkLength / setSkLength: a
+  typed side moves the far side, the start corner stays). Now, in the Rectangle tool: width and height dimension
+  lines and labels, both while drawing and on the rectangle placed last, placed outside the rectangle. Tap either
+  (48 dp) to type: "Width" / "Height" dialog; one value sets that side, "40 x 25" (also "40x25 mm", "40*25", the
+  multiplication sign) sets both. Corner a (where the drag or first tap started) stays, the far sides move, as in the
+  web build's setSkLength; toast "Size set to 40 x 25 mm". Status line while dragging shows "40 x 25 mm" (the web
+  build shows the diagonal there). Corner and side dragging stays in step 5.6.
+  sscore: `ss_parse_size_pair`. Host tests 52/52 (`logs/m5.3b-host_tests.log`; new: typed rectangle sizes). Release
+  check OK, verify_state OK. Debug APK `dist/solidsketch-m5.3b-2026-10-20.apk` 44,373,703 bytes, `assets/index.html`
+  identical to the reference. Release APK 29,108,380 bytes (+4 KB). **Not tested on the phone yet.**
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of step 5.3** (`dist/solidsketch-m5.3-2026-10-20.apk`). Fix what they report;
+1. **Wait for the owner's phone test of m5.3b** (`dist/solidsketch-m5.3b-2026-10-20.apk`). Fix what they report;
    start step 5.4 (Regions) only after they approve 5.3 and say go.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
