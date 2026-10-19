@@ -1,7 +1,7 @@
 package com.solidsketchapp.app
 
 /**
- * Debug-only Kotlin binding of sscore's sketch: lines, circles, snapping (sscore.h, milestone 5; native glue in
+ * Debug-only Kotlin binding of sscore's sketch: lines, circles, snapping, closed regions (sscore.h, milestone 5; native glue in
  * app/src/main/cpp/sscore_sketch_jni.cpp, compiled into debug builds only). Plane coordinates are mm. A sketch is a
  * handle from [create]; release it with [free].
  */
@@ -59,4 +59,14 @@ object SsSketch {
     @JvmStatic external fun parseDiameter(text: String): Double
     /** A typed rectangle size: [w] for one value, [w, h] for "40 x 25", or null. */
     @JvmStatic external fun parseSizePair(text: String): DoubleArray?
+    /** Goes up on every change of lines or circles. */
+    @JvmStatic external fun version(h: Long): Int
+    /** The sketch's closed regions as a handle (see sscore.h ss_sketch_regions); release it with [regionsFree]. */
+    @JvmStatic external fun regions(h: Long): Long
+    @JvmStatic external fun regionsFree(r: Long)
+    /** count, then per region: area, inside x, y, loop count, loops (point count, x, y...), triangle count, triangles
+     *  (6 doubles each). Loop 0 is the outline, the others are holes. */
+    @JvmStatic external fun regionsData(r: Long): DoubleArray
+    /** The region at (x, y), or -1. */
+    @JvmStatic external fun regionAt(r: Long, x: Double, y: Double): Int
 }

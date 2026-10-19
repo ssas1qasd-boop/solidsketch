@@ -234,9 +234,17 @@ class EditorActivity : ComponentActivity() {
         toastId++
     }
 
-    /** Tap at (x, y) dp: places a sketch point, or picks the plane card under it while the picker is shown. */
+    /**
+     * Tap at (x, y) dp: places a sketch point, or picks the plane card under it while the picker is shown; with the
+     * Select tool it selects the closed region under it (web: tap a closed region in Select).
+     */
     private fun tap(x: Double, y: Double) {
-        if (!sketching) return
+        if (!sketching) {
+            val p = planeHit(x, y) ?: return
+            tools.selectTap(p)
+            redraw()
+            return
+        }
         if (plane != null) {
             val p = planeHit(x, y) ?: return
             updateSnap()
@@ -360,7 +368,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.3b)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.4)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -379,7 +387,7 @@ class EditorActivity : ComponentActivity() {
                     }
                 }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) { Toast() }
-                if (sketching) Panel()
+                if (sketching || plane != null) Panel()
             }
             lengthEdit?.let { LengthDialog(it) }
         }

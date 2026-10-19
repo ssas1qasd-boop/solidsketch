@@ -179,3 +179,49 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_p
     }
     return n ? make(env, v, n) : nullptr;
 }
+
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_version(JNIEnv *, jclass, jlong h) {
+    return static_cast<jint>(ss_sketch_version(sk(h)));
+}
+
+// regions: a jlong handle of ss_regions, freed with regionsFree
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_regions(JNIEnv *, jclass, jlong h) {
+    return reinterpret_cast<jlong>(ss_sketch_regions(sk(h)));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsSketch_regionsFree(JNIEnv *, jclass, jlong r) {
+    ss_regions_free(reinterpret_cast<ss_regions *>(r));
+}
+
+// All regions in one array: count, then per region: area, inside x, y, loop count, each loop (point count, x, y...),
+// triangle count, triangles (6 doubles each).
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_regionsData(JNIEnv *env, jclass,
+                                                                                          jlong rh) {
+    const ss_regions *r = reinterpret_cast<const ss_regions *>(rh);
+    const int n = ss_regions_count(r);
+    std::vector<double> v{static_cast<double>(n)};
+    for (int i = 0; i < n; ++i) {
+        double p[2] = {};
+        ss_region_point(r, i, p);
+        const int loops = ss_region_loop_count(r, i);
+        v.insert(v.end(), {ss_region_area(r, i), p[0], p[1], static_cast<double>(loops)});
+        for (int k = 0; k < loops; ++k) {
+            const int m = ss_region_loop(r, i, k, nullptr, 0);
+            v.push_back(m);
+            const size_t at = v.size();
+            v.resize(at + 2 * static_cast<size_t>(m));
+            ss_region_loop(r, i, k, v.data() + at, m);
+        }
+        const int t = ss_region_triangles(r, i, nullptr, 0);
+        v.push_back(t);
+        const size_t at = v.size();
+        v.resize(at + 6 * static_cast<size_t>(t));
+        ss_region_triangles(r, i, v.data() + at, t);
+    }
+    return make(env, v.data(), static_cast<int>(v.size()));
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_regionAt(JNIEnv *, jclass, jlong r, jdouble x,
+                                                                                jdouble y) {
+    return ss_regions_at(reinterpret_cast<const ss_regions *>(r), x, y);
+}

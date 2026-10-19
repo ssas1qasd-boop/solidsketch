@@ -14,7 +14,8 @@ screen, grid, plane picker, camera) done and approved by the owner after the m5.
 (Line + Polyline) done and approved by the owner after the m5.2 phone test (2026-10-19). Step 5.3 (Rectangle + Circle,
 full snapping): owner phone test 2026-10-20 passed for rectangles, typed circle diameter and centre snap; one gap
 fixed as m5.3b (rectangle width and height labels). **m5.3b phone test passed 2026-10-20 (typed height 12 and width 5
-resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions) started 2026-10-20.**
+resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions) built 2026-10-20
+(`dist/solidsketch-m5.4-2026-10-20.apk`), waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -282,11 +283,38 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions) started 20
   identical to the reference. Release APK 29,108,380 bytes (+4 KB). **Owner phone test passed (2026-10-20). Step 5.3
   approved.**
 
+- **M5 step 5.4 (2026-10-20): closed regions, debug Editor.** Read from the web build (planarRegions,
+  loopsToRegions, regionCache, syncRegions, the line hint "N lines · R closed regions", Select: tap a region).
+  - sscore `src/regions.cpp` (own code, no new library; triangles from Manifold's polygon triangulator, already
+    linked): `ss_sketch_regions` splits lines and circles where they cross, touch or end on each other (also
+    T-junctions and lines lying on lines, which the web build does not split), merges points closer than 1e-6 mm,
+    drops dangling ends, sorts neighbours by angle and walks the faces like the web build. Nesting like the web build
+    (even depth = region, odd = hole), counted between separate pieces of the drawing, so faces that share edges are
+    never holes of each other. Circles become polygons here only: `ss_circle_segments` sides (decision D6: facet error
+    under 0.01 mm, 32-256) plus a corner exactly where a line ends on the circle or meets it and where circles meet,
+    so a line from the centre to the rim closes a sector. Each region: outline (CCW) + holes (CW), area, an inside
+    point, triangles, hit test `ss_regions_at`. `ss_sketch_version` counts changes, so regions are found again only
+    after a change. Speed: 400 lines + 60 circles + 1 long line (220 regions) in ~15 ms on the PC.
+  - Editor: regions shaded light blue (web 0x3d7bff at 0.16), hidden while a stroke is dragged (web). The only region
+    is selected (orange 0.5, 2.6 dp orange outline) while a sketch tool is on (web). Select tool: tap a region to
+    select it, tap it again or outside to deselect; the panel stays open in Select and its status line shows "Closed
+    region selected · 1000 mm²". Line and Polyline status lines show "N closed regions" (web). Banner "M5.4".
+  - Differences from the web build: T-junctions, lines on lines and lines ending on a circle split (the web build
+    misses those); circles use D6 polygons (web: fixed 96); the area is shown in Select.
+  Host tests 59/59 (`logs/m5.4-host_tests.log`; 7 new: circle sides, rectangle + open polyline, circle hole,
+  overlapping/touching/T-junction rectangles, nesting + dangling lines + bridged inner rectangle, circles with lines
+  and circles incl. a circle touching all 4 sides of a square, speed). Every region case also checks that the
+  triangles add up to the area and that the inside point hits the region. Release check OK
+  (`logs/m5.4-release-check.log`), verify_state OK. Debug APK `dist/solidsketch-m5.4-2026-10-20.apk` 44,495,711 bytes,
+  `assets/index.html` identical to the reference. Release APK 29,312,356 bytes (+204 KB: region code and Manifold's
+  triangulator linked through the self-test cases; nothing in release calls them). **Not tested on the phone yet.**
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Step 5.4 (Regions) in progress** (plan in `docs/M5-PLAN.md`). When built: phone test, then wait.
+1. **Owner phone test of `dist/solidsketch-m5.4-2026-10-20.apk`** (checks in the step 5.4 report). Then wait for
+   the go-ahead for step 5.5 (Extrude, plan in `docs/M5-PLAN.md`).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 

@@ -7,11 +7,11 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * The Line, Polyline, Rectangle and Circle tools of the native Editor (milestone 5, steps 5.2 and 5.3), as in the web
- * build (reference/solidsketch_v25.html: lineTap, sketchTap, beginDraw/moveDraw/endDraw, undoLine, undoPoint,
- * clearSketch, dimSegment, setLastLineLength, setLastPolyLength, setCircleRadius, syncLines/syncDrawing). The lines and
- * circles live in sscore ([SsSketch]); this class keeps only ids and the state of the stroke being drawn. Points are
- * plane coordinates (u, v) in mm.
+ * The Line, Polyline, Rectangle and Circle tools of the native Editor and the sketch's closed regions (milestone 5,
+ * steps 5.2 to 5.4), as in the web build (reference/solidsketch_v25.html: lineTap, sketchTap, beginDraw/moveDraw/endDraw,
+ * undoLine, undoPoint, clearSketch, dimSegment, setLastLineLength, setLastPolyLength, setCircleRadius,
+ * syncLines/syncDrawing, syncRegions). The lines, circles and regions live in sscore ([SsSketch]); this class keeps
+ * only ids, the state of the stroke being drawn and the selected region. Points are plane coordinates (u, v) in mm.
  *
  * Difference from the web build (owner, 2026-10-19): every shape is kept. The web build has one current shape, so a
  * second rectangle or circle replaced the first; here a new one is added and the earlier ones stay.
@@ -63,6 +63,61 @@ class SketchTools(private val toast: (String) -> Unit) {
     private var lastSnap = SsSketch.NONE
 
     val sketchTool get() = tool == LINE || tool == POLYLINE || tool == RECT || tool == CIRCLE
+
+    /** A closed region (sscore ss_sketch_regions): loops[0] the outline, then holes (x, y pairs); triangles 6 per. */
+    class Region(val area: Double, val point: DoubleArray, val loops: List<DoubleArray>, val tris: DoubleArray)
+
+    // the regions, found again only when the sketch changed (its version), and the selected one by its inside point
+    private var regionsHandle = 0L
+    private var regionsVersion = -1
+    private var regionList = emptyList<Region>()
+    private var selectedAt: DoubleArray? = null
+
+    /** The sketch's closed regions (web: regionCache), up to date. */
+    fun regions(): List<Region> {
+        val v = SsSketch.version(sketch)
+        if (v == regionsVersion && regionsHandle != 0L) return regionList
+        if (regionsHandle != 0L) SsSketch.regionsFree(regionsHandle)
+        regionsHandle = SsSketch.regions(sketch)
+        regionsVersion = v
+        val d = SsSketch.regionsData(regionsHandle)
+        val out = ArrayList<Region>()
+        var k = 1
+        repeat(d[0].toInt()) {
+            val area = d[k]
+            val point = doubleArrayOf(d[k + 1], d[k + 2])
+            val nLoops = d[k + 3].toInt()
+            k += 4
+            val loops = ArrayList<DoubleArray>()
+            repeat(nLoops) {
+                val n = d[k].toInt()
+                loops.add(d.copyOfRange(k + 1, k + 1 + 2 * n))
+                k += 1 + 2 * n
+            }
+            val nt = d[k].toInt()
+            out.add(Region(area, point, loops, d.copyOfRange(k + 1, k + 1 + 6 * nt)))
+            k += 1 + 6 * nt
+        }
+        regionList = out
+        return out
+    }
+
+    /** The selected region's index, or -1. The only region is selected while a sketch tool is on (web: syncRegions). */
+    fun selectedRegion(): Int {
+        val regs = regions()
+        if (sketchTool && regs.size == 1) return 0
+        val at = selectedAt ?: return -1
+        val i = SsSketch.regionAt(regionsHandle, at[0], at[1])
+        if (i < 0) selectedAt = null  // the region changed under it: nothing selected
+        return i
+    }
+
+    /** Select tool: a tap inside a region selects it, a second tap deselects it, a tap outside clears (web). */
+    fun selectTap(p: DoubleArray) {
+        regions()
+        val i = SsSketch.regionAt(regionsHandle, p[0], p[1])
+        selectedAt = if (i < 0 || i == selectedRegion()) null else regionList[i].point
+    }
     val polyClosed get() = polyClosing != 0
 
     /** The polyline's points (without the closing line). */
@@ -304,6 +359,7 @@ class SketchTools(private val toast: (String) -> Unit) {
         current = null
         drawing = null
         snapTip = null
+        selectedAt = null
     }
 
     /** Every line and circle as straight segments (ax, ay, bx, by), circles as [CIRCLE_SEG]-gons, for a kept sketch. */
@@ -418,7 +474,13 @@ class SketchTools(private val toast: (String) -> Unit) {
         if (SsSketch.setCircle(sketch, id, c[0], c[1], r)) toast("Radius set to ${fmtDim(r)}")
     }
 
-    /** The web build's status line for these tools (hint); the region count arrives with regions in step 5.4. */
+    /** "2 closed regions" (web: the line hint), or "" with none. */
+    private fun regionCount(): String {
+        val n = regions().size
+        return if (n == 0) "" else "$n closed region${if (n == 1) "" else "s"}"
+    }
+
+    /** The web build's status line for these tools (hint). */
     fun hint(fingerDraws: Boolean): String {
         val snapNote = if (lastSnap != SsSketch.NONE && lastSnap != SsSketch.GRID) " · snapped to ${KIND_NAME[lastSnap]}" else ""
         drawing?.let {
@@ -432,14 +494,15 @@ class SketchTools(private val toast: (String) -> Unit) {
             LINE -> {
                 val how = if (fingerDraws) "Drag" else "Tap-tap"
                 val n = lineCount()
-                if (lineStart == null) return if (n > 0) "$n line${if (n == 1) "" else "s"} · $how to draw the next line · tap the length to type it"
+                val regs = regionCount().let { if (it.isEmpty()) "" else " · $it" }
+                if (lineStart == null) return if (n > 0) "$n line${if (n == 1) "" else "s"}$regs · $how to draw the next line · tap the length to type it"
                                               else "$how on the plane to draw a line · snaps to endpoints, midpoints, intersections"
                 return "Tap the next point$snapNote · tap the start point to finish"
             }
             POLYLINE -> {
                 val n = polyPoints().size
                 return when {
-                    polyClosed -> "Profile closed · tap or drag to start another · extrude comes in step 5.5"
+                    polyClosed -> "Profile closed${regionCount().let { if (it.isEmpty()) "" else " · $it" }} · tap or drag to start another · extrude comes in step 5.5"
                     n == 0 -> "${if (fingerDraws) "Drag or tap" else "Tap"} on the plane to start a polyline"
                     n < 3 -> "$n point(s)$snapNote · keep going · tap the length to type it"
                     else -> "$n points$snapNote · tap the first point to close · tap the length to type it"
@@ -455,15 +518,27 @@ class SketchTools(private val toast: (String) -> Unit) {
                 current != null -> "Circle ready · tap ⌀ to type the diameter · draw another · extrude comes in step 5.5"
                 else -> "${if (fingerDraws) "Drag from the centre" else "Tap the centre"} on the plane"
             }
+            SELECT -> {
+                val sel = selectedRegion()
+                return when {
+                    regions().isEmpty() -> "No closed regions yet · draw a closed shape with a sketch tool"
+                    sel >= 0 -> "Closed region selected · ${fmtArea(regionList[sel].area)} · " +
+                        "tap it again or outside to deselect · extrude comes in step 5.5"
+                    else -> "${regionCount()} — tap one to select it"
+                }
+            }
         }
         return ""
     }
 
     /**
      * The sketch as GL batches (web: looseLines, loosePts, midPts, sketchLine, sketchPts, startPt, liveLine, startRing,
-     * dimLines, in their colours and sizes). [toWorld] maps plane (u, v) to world xyz; [wpp] is mm per dp at the target.
+     * dimLines, in their colours and sizes), over the shaded regions (web: regionMesh, hidden while drawing). [toWorld]
+     * maps plane (u, v) to world xyz; [wpp] is mm per dp at the target.
      */
     fun overlay(toWorld: (Double, Double) -> FloatArray, wpp: Double): List<EditorRenderer.Batch> {
+        val out = mutableListOf<EditorRenderer.Batch>()
+        if (drawing == null) out.addAll(regionBatches(toWorld, wpp))
         val all = SsSketch.lines(sketch)
         val looseLines = ArrayList<Float>()
         val loosePts = ArrayList<Float>()
@@ -498,14 +573,14 @@ class SketchTools(private val toast: (String) -> Unit) {
         }
         for (p in pts) polyPts.addAll(toWorld(p[0], p[1]).toList())
         pending?.let { polyPts.addAll(toWorld(it[0], it[1]).toList()) }  // web: the first corner / centre as a sketch point
-        val out = mutableListOf(
+        out.addAll(listOf(
             EditorRenderer.Batch(GLES30.GL_LINES, SK_LINE, looseLines.toFloatArray()),
             EditorRenderer.Batch(GLES30.GL_LINES, SK_LINE, polyLine.toFloatArray()),
             EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, loosePts.toFloatArray(), size = 8f),
             EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, polyPts.toFloatArray(), size = 9f),
             EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, centres.toFloatArray(), size = 7f),
             EditorRenderer.Batch(GLES30.GL_POINTS, SK_MID, mids.toFloatArray(), size = 5f),
-        )
+        ))
         val d = drawing
         lineStart?.let { if (d == null) out.add(EditorRenderer.Batch(GLES30.GL_POINTS, SK_LIVE, toWorld(it[0], it[1]), size = 14f)) }
         if (d != null) {
@@ -532,6 +607,49 @@ class SketchTools(private val toast: (String) -> Unit) {
         }
         for (dim in dimensions()) out.add(EditorRenderer.Batch(GLES30.GL_LINES, SK_DIM, dimLines(dim, toWorld, wpp)))
         return out
+    }
+
+    /**
+     * Regions filled blue (web: 0x3d7bff at 0.16), the selected one orange (0xff9a2e at 0.5) with a 2.6 dp orange
+     * outline (web: selection outline 0xff8a1f), joins rounded off with points.
+     */
+    private fun regionBatches(toWorld: (Double, Double) -> FloatArray, wpp: Double): List<EditorRenderer.Batch> {
+        val regs = regions()
+        val sel = selectedRegion()
+        val fill = ArrayList<Float>()
+        val selFill = ArrayList<Float>()
+        val edge = ArrayList<Float>()
+        val joins = ArrayList<Float>()
+        for ((i, r) in regs.withIndex()) {
+            val dst = if (i == sel) selFill else fill
+            for (k in 0 until r.tris.size / 2) dst.addAll(toWorld(r.tris[2 * k], r.tris[2 * k + 1]).toList())
+            if (i != sel) continue
+            val h = SEL_EDGE_DP / 2 * wpp
+            for (l in r.loops) {
+                val n = l.size / 2
+                for (k in 0 until n) {
+                    val k1 = (k + 1) % n
+                    val ax = l[2 * k]
+                    val ay = l[2 * k + 1]
+                    val bx = l[2 * k1]
+                    val by = l[2 * k1 + 1]
+                    val len = hypot(bx - ax, by - ay)
+                    if (len <= 0) continue
+                    val nx = -(by - ay) / len * h
+                    val ny = (bx - ax) / len * h
+                    for ((u, v) in listOf(ax + nx to ay + ny, ax - nx to ay - ny, bx + nx to by + ny,
+                                          bx + nx to by + ny, ax - nx to ay - ny, bx - nx to by - ny))
+                        edge.addAll(toWorld(u, v).toList())
+                    joins.addAll(toWorld(ax, ay).toList())
+                }
+            }
+        }
+        return listOf(
+            EditorRenderer.Batch(GLES30.GL_TRIANGLES, SK_LINE, fill.toFloatArray(), alpha = 0.16f),
+            EditorRenderer.Batch(GLES30.GL_TRIANGLES, SK_LIVE, selFill.toFloatArray(), alpha = 0.5f),
+            EditorRenderer.Batch(GLES30.GL_TRIANGLES, SK_SEL, edge.toFloatArray()),
+            EditorRenderer.Batch(GLES30.GL_POINTS, SK_SEL, joins.toFloatArray(), size = SEL_EDGE_DP.toFloat()),
+        )
     }
 
     /**
@@ -598,7 +716,11 @@ class SketchTools(private val toast: (String) -> Unit) {
         return if (!dim.radius) fmtDim(len) else if (dim.live) "R ${fmtDim(len)}" else "⌀ ${fmtDim(2 * len)}"
     }
 
-    fun free() = SsSketch.free(sketch)
+    fun free() {
+        if (regionsHandle != 0L) SsSketch.regionsFree(regionsHandle)
+        regionsHandle = 0L
+        SsSketch.free(sketch)
+    }
 
     companion object {
         const val SELECT = 0
@@ -618,6 +740,8 @@ class SketchTools(private val toast: (String) -> Unit) {
         const val SK_MID = 0x9ec1ff
         const val SK_LIVE = 0xff9a2e
         const val SK_DIM = 0x3a3f4a
+        const val SK_SEL = 0xff8a1f    // web: the selected region's outline
+        const val SEL_EDGE_DP = 2.6    // its width (web: about 1.3 wpp each side)
 
         /** web: SNAP_LABEL ("Quadrant" is new: the web build has no exact circles) */
         val KIND_LABEL = mapOf(SsSketch.ORIGIN to "Origin", SsSketch.ENDPOINT to "Endpoint",
@@ -647,6 +771,10 @@ class SketchTools(private val toast: (String) -> Unit) {
 
         /** fmtDim without the unit */
         fun fmtNum(v: Double) = fmtDim(v).removeSuffix(" mm")
+
+        /** An area: "1000 mm²", or "78.5 mm²" (one decimal under 100). */
+        fun fmtArea(v: Double): String =
+            if (v >= 100) "${v.roundToLong()} mm²" else "${fmtNum(v)} mm²"
 
         fun fmtDim(v: Double): String {
             val r = (v * 100).roundToLong() / 100.0
