@@ -583,7 +583,7 @@ const std::vector<Case> &test_cases() {
                             std::to_string(q[1]) + ")");
              };
              at(0.3, 0.2, SS_SNAP_ORIGIN, 0, 0, nullptr, nullptr, 0.5, "the origin");
-             at(10.4, 9.8, SS_SNAP_ENDPOINT, 10, 10, nullptr, nullptr, 0.5, "the nearer of two endpoints");
+             at(10.1, 9.8, SS_SNAP_ENDPOINT, 10, 10, nullptr, nullptr, 0.5, "the nearer of two endpoints");
              at(10.4, 10.1, SS_SNAP_ENDPOINT, 10.6, 10, nullptr, nullptr, 0.5, "the other one when it is nearer");
              const double start[2] = {5, 5}, at_end[2] = {10, 10};
              at(5.3, 5.2, SS_SNAP_START, 5, 5, nullptr, start, 0.5, "the chain's start point");

@@ -9,7 +9,7 @@ if(SSCORE_BENCH)  # debug builds: glue for the debug-only Benchmark screen (SsBe
   list(APPEND JNI_SRC sscore_bench_jni.cpp)
 endif()
 if(SSCORE_EDITOR)  # debug builds: glue for the debug-only native Editor (SsView, milestone 5)
-  list(APPEND JNI_SRC sscore_view_jni.cpp)
+  list(APPEND JNI_SRC sscore_view_jni.cpp sscore_sketch_jni.cpp)
 endif()
 add_library(sscore_jni SHARED ${JNI_SRC})
 target_link_libraries(sscore_jni PRIVATE sscore log)

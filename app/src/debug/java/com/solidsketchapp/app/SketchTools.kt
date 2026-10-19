@@ -1,0 +1,405 @@
+package com.solidsketchapp.app
+
+import android.opengl.GLES30
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToLong
+import kotlin.math.sin
+
+/**
+ * The Line and Polyline tools of the native Editor (milestone 5, step 5.2), as in the web build
+ * (reference/solidsketch_v25.html: lineTap, sketchTap, beginDraw/moveDraw/endDraw, undoLine, undoPoint, dimSegment,
+ * setLastLineLength, setLastPolyLength, syncLines/syncDrawing). The lines live in sscore ([SsSketch]); this class keeps
+ * only line ids and the state of the stroke being drawn. Points are plane coordinates (u, v) in mm.
+ */
+class SketchTools(private val toast: (String) -> Unit) {
+    val sketch = SsSketch.create()
+    var tool = SELECT
+        set(value) {
+            if (field != value) {
+                drawing = null
+                lineStart = null
+            }
+            field = value
+        }
+    var gridSnap = true
+
+    /** Set before every touch from the view: snap distance and grid step in mm. */
+    var tol = 1.0
+    var grid = 0.5
+
+    // Line tool: the open chain's start (web: S.lineStart) and the last placed line (web: S.lastLine)
+    var lineStart: DoubleArray? = null
+        private set
+    private var lastLine = 0
+
+    // Polyline (web: S.sketch, S.sketchClosed): its shape, its lines in order, a first point placed before any line
+    private var polyShape = 0
+    private val polyLines = mutableListOf<Int>()
+    private var polyFirst: DoubleArray? = null
+    private var polyClosing = 0  // the line back to the first point, once closed
+
+    /** The stroke being dragged (web: S.drawing). */
+    class Drawing(val start: DoubleArray, var end: DoubleArray)
+    var drawing: Drawing? = null
+        private set
+
+    /** The last snap: its point, kind and when its label disappears (null: while drawing). */
+    class SnapTip(val p: DoubleArray, val kind: Int, val untilMs: Long?)
+    var snapTip: SnapTip? = null
+    private var lastSnap = SsSketch.NONE
+
+    val sketchTool get() = tool == LINE || tool == POLYLINE
+    val polyClosed get() = polyClosing != 0
+
+    /** The polyline's points (without the closing line). */
+    fun polyPoints(): List<DoubleArray> {
+        val first = polyFirst ?: return emptyList()
+        val out = mutableListOf(first)
+        for (id in polyLines) SsSketch.line(sketch, id)?.let { out.add(doubleArrayOf(it[2], it[3])) }
+        return out
+    }
+
+    fun lineCount() = loose().size
+
+    /** The Line tool's lines (shape 0), in order: id, ax, ay, bx, by. */
+    private fun loose(): List<DoubleArray> {
+        val all = SsSketch.lines(sketch)
+        return (0 until all.size / 6).filter { all[it * 6 + 1] == 0.0 }
+            .map { doubleArrayOf(all[it * 6], all[it * 6 + 2], all[it * 6 + 3], all[it * 6 + 4], all[it * 6 + 5]) }
+    }
+
+    /** The point the current stroke continues from (web: strokeAnchor). */
+    private fun strokeAnchor(): DoubleArray? =
+        lineStart ?: if (tool == POLYLINE && !polyClosed) polyPoints().lastOrNull() else null
+
+    /** Snaps a plane point (web: snapPoint). */
+    fun snap(p: DoubleArray, anchor: DoubleArray? = null): DoubleArray {
+        val r = SsSketch.snap(sketch, p[0], p[1], tol, if (gridSnap) grid else 0.0, anchor ?: strokeAnchor(), lineStart)
+        lastSnap = r[2].toInt()
+        return doubleArrayOf(r[0], r[1])
+    }
+
+    private fun showTip(p: DoubleArray, ms: Long?) {
+        snapTip = if (lastSnap == SsSketch.NONE || lastSnap == SsSketch.GRID) null
+                  else SnapTip(p, lastSnap, ms?.let { android.os.SystemClock.uptimeMillis() + it })
+    }
+
+    /** A tap on the plane at p (unsnapped). */
+    fun tap(p: DoubleArray) {
+        val sp = snap(p)
+        showTip(sp, TIP_MS)
+        if (tool == LINE) lineTap(sp) else if (tool == POLYLINE) polylineTap(sp)
+    }
+
+    private fun lineTap(p: DoubleArray) {
+        val s = lineStart
+        when {
+            s == null -> lineStart = p
+            same(p, s) -> { lineStart = null; snapTip = null }  // tap the start again = finish
+            else -> {
+                val id = SsSketch.addLine(sketch, s[0], s[1], p[0], p[1], 0)
+                if (id != 0) lastLine = id
+                lineStart = p
+            }
+        }
+    }
+
+    private fun polylineTap(p: DoubleArray) {
+        if (polyClosed) return
+        val pts = polyPoints()
+        if (pts.size >= 3 && hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < CLOSE_MM) close()
+        else if (pts.isEmpty() || !same(pts.last(), p)) addPolyPoint(p)
+    }
+
+    private fun addPolyPoint(p: DoubleArray) {
+        val last = polyPoints().lastOrNull()
+        if (last == null) {
+            polyShape = SsSketch.newShape(sketch)
+            polyFirst = p
+        } else {
+            val id = SsSketch.addLine(sketch, last[0], last[1], p[0], p[1], polyShape)
+            if (id != 0) polyLines.add(id)
+        }
+    }
+
+    private fun close() {
+        val pts = polyPoints()
+        if (pts.size < 3 || polyClosed) return
+        val last = pts.last()
+        polyClosing = SsSketch.addLine(sketch, last[0], last[1], pts[0][0], pts[0][1], polyShape)
+    }
+
+    /** Close profile (web: chip, with 3 points or more). */
+    fun closeProfile() = close()
+
+    fun beginDraw(p: DoubleArray) {
+        val start = snap(p)
+        drawing = Drawing(start, start)
+        showTip(start, null)
+    }
+
+    fun moveDraw(p: DoubleArray) {
+        val d = drawing ?: return
+        d.end = snap(p, d.start)
+        showTip(d.end, null)
+    }
+
+    fun cancelDraw() {
+        drawing = null
+        snapTip = null
+    }
+
+    fun endDraw() {
+        val d = drawing ?: return
+        drawing = null
+        val a = d.start
+        val b = d.end
+        if (hypot(b[0] - a[0], b[1] - a[1]) < 1e-9) { snapTip = null; return }
+        showTip(b, TIP_MS)
+        if (tool == LINE) {
+            val id = SsSketch.addLine(sketch, a[0], a[1], b[0], b[1], 0)
+            if (id != 0) lastLine = id
+            lineStart = null
+        } else if (tool == POLYLINE) {
+            if (polyClosed) return
+            val last = polyPoints().lastOrNull()
+            if (last == null || !same(last, a)) addPolyPoint(a)
+            val pts = polyPoints()
+            if (pts.size >= 3 && same(b, pts[0])) close() else addPolyPoint(b)
+        }
+    }
+
+    // ---- Line tool panel (web: Finish line, Undo line, Clear lines) ----
+    fun finishLine() {
+        lineStart = null
+    }
+
+    fun undoLine() {
+        val last = loose().lastOrNull()
+        val s = lineStart
+        if (s != null && last != null && same(doubleArrayOf(last[3], last[4]), s)) {
+            SsSketch.removeLine(sketch, last[0].toInt())
+            lineStart = doubleArrayOf(last[1], last[2])
+        } else if (s != null) lineStart = null
+        else if (last != null) SsSketch.removeLine(sketch, last[0].toInt())
+        lastLine = 0
+    }
+
+    fun clearLines() {
+        for (l in loose()) SsSketch.removeLine(sketch, l[0].toInt())
+        lineStart = null
+        lastLine = 0
+    }
+
+    // ---- Polyline panel (web: Close profile, Undo point, Cancel) ----
+    fun undoPoint() {
+        if (polyClosed) {
+            SsSketch.removeLine(sketch, polyClosing)
+            polyClosing = 0
+        } else if (polyLines.isNotEmpty()) SsSketch.removeLine(sketch, polyLines.removeAt(polyLines.size - 1))
+        else polyFirst = null
+    }
+
+    fun cancelPolyline() {
+        for (id in polyLines) SsSketch.removeLine(sketch, id)
+        if (polyClosing != 0) SsSketch.removeLine(sketch, polyClosing)
+        polyLines.clear()
+        polyClosing = 0
+        polyFirst = null
+    }
+
+    /** Everything, when the plane changes. */
+    fun clearAll() {
+        SsSketch.clear(sketch)
+        polyLines.clear()
+        polyClosing = 0
+        polyFirst = null
+        lineStart = null
+        lastLine = 0
+        drawing = null
+        snapTip = null
+    }
+
+    /** The segment whose length is shown (web: dimSegment); [edit] is set when tapping it can type a new length. */
+    class Dim(val a: DoubleArray, val b: DoubleArray, val live: Boolean, val edit: ((Double) -> Unit)?)
+
+    fun dimension(): Dim? {
+        drawing?.let { return Dim(it.start, it.end, true, null) }
+        if (tool == LINE && lastLine != 0) {
+            val l = SsSketch.line(sketch, lastLine) ?: return null
+            return Dim(doubleArrayOf(l[0], l[1]), doubleArrayOf(l[2], l[3]), false, ::setLastLineLength)
+        }
+        if (tool == POLYLINE) {
+            val pts = polyPoints()
+            if (pts.size < 2) return null
+            if (polyClosed) return Dim(pts.last(), pts[0], false, null)
+            return Dim(pts[pts.size - 2], pts.last(), false, ::setLastPolyLength)
+        }
+        return null
+    }
+
+    private fun setLastLineLength(length: Double) {
+        val l = SsSketch.line(sketch, lastLine) ?: return
+        val end = SsSketch.withLength(l[0], l[1], l[2], l[3], length) ?: return
+        val s = lineStart
+        if (s != null && same(s, doubleArrayOf(l[2], l[3]))) lineStart = end  // the chain goes on from the new end
+        SsSketch.setLine(sketch, lastLine, l[0], l[1], end[0], end[1])
+        toast("Length set to ${fmtDim(length)}")
+    }
+
+    private fun setLastPolyLength(length: Double) {
+        val id = polyLines.lastOrNull() ?: return
+        val l = SsSketch.line(sketch, id) ?: return
+        val end = SsSketch.withLength(l[0], l[1], l[2], l[3], length) ?: return
+        SsSketch.setLine(sketch, id, l[0], l[1], end[0], end[1])
+        toast("Length set to ${fmtDim(length)}")
+    }
+
+    /** The web build's status line for these tools (hint); the region count arrives with regions in step 5.4. */
+    fun hint(fingerDraws: Boolean): String {
+        val snapNote = if (lastSnap != SsSketch.NONE && lastSnap != SsSketch.GRID) " · snapped to ${KIND_NAME[lastSnap]}" else ""
+        drawing?.let { return "${fmtDim(hypot(it.end[0] - it.start[0], it.end[1] - it.start[1]))}$snapNote · release to place" }
+        if (tool == LINE) {
+            val how = if (fingerDraws) "Drag" else "Tap-tap"
+            val n = lineCount()
+            if (lineStart == null) return if (n > 0) "$n line${if (n == 1) "" else "s"} · $how to draw the next line · tap the length to type it"
+                                          else "$how on the plane to draw a line · snaps to endpoints"
+            return "Tap the next point$snapNote · tap the start point to finish"
+        }
+        if (tool == POLYLINE) {
+            val n = polyPoints().size
+            return when {
+                polyClosed -> "Profile closed · extrude comes in step 5.5"
+                n == 0 -> "${if (fingerDraws) "Drag or tap" else "Tap"} on the plane to start a polyline"
+                n < 3 -> "$n point(s)$snapNote · keep going · tap the length to type it"
+                else -> "$n points$snapNote · tap the first point to close · tap the length to type it"
+            }
+        }
+        return ""
+    }
+
+    /**
+     * The sketch as GL batches (web: looseLines, loosePts, midPts, sketchLine, sketchPts, startPt, liveLine, startRing,
+     * dimLines, in their colours and sizes). [toWorld] maps plane (u, v) to world xyz; [wpp] is mm per dp at the target.
+     */
+    fun overlay(toWorld: (Double, Double) -> FloatArray, wpp: Double): List<EditorRenderer.Batch> {
+        val all = SsSketch.lines(sketch)
+        val looseLines = ArrayList<Float>()
+        val loosePts = ArrayList<Float>()
+        val mids = ArrayList<Float>()
+        val polyIds = (polyLines + polyClosing).toSet()
+        for (i in 0 until all.size / 6) {
+            val o = i * 6
+            if (all[o + 1] != 0.0 && all[o].toInt() in polyIds) continue
+            val (ax, ay, bx, by) = listOf(all[o + 2], all[o + 3], all[o + 4], all[o + 5])
+            looseLines.addAll(toWorld(ax, ay).toList()); looseLines.addAll(toWorld(bx, by).toList())
+            loosePts.addAll(toWorld(ax, ay).toList()); loosePts.addAll(toWorld(bx, by).toList())
+            mids.addAll(toWorld((ax + bx) / 2, (ay + by) / 2).toList())
+        }
+        val pts = polyPoints()
+        val polyLine = ArrayList<Float>()
+        val polyPts = ArrayList<Float>()
+        val ring = if (polyClosed) pts + listOf(pts[0]) else pts
+        for (k in 0 until ring.size - 1) {
+            polyLine.addAll(toWorld(ring[k][0], ring[k][1]).toList()); polyLine.addAll(toWorld(ring[k + 1][0], ring[k + 1][1]).toList())
+            if (pts.size < 20) mids.addAll(toWorld((ring[k][0] + ring[k + 1][0]) / 2, (ring[k][1] + ring[k + 1][1]) / 2).toList())
+        }
+        for (p in pts) polyPts.addAll(toWorld(p[0], p[1]).toList())
+        val out = mutableListOf(
+            EditorRenderer.Batch(GLES30.GL_LINES, SK_LINE, looseLines.toFloatArray()),
+            EditorRenderer.Batch(GLES30.GL_LINES, SK_LINE, polyLine.toFloatArray()),
+            EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, loosePts.toFloatArray(), size = 8f),
+            EditorRenderer.Batch(GLES30.GL_POINTS, SK_PT, polyPts.toFloatArray(), size = 9f),
+            EditorRenderer.Batch(GLES30.GL_POINTS, SK_MID, mids.toFloatArray(), size = 5f),
+        )
+        val d = drawing
+        lineStart?.let { if (d == null) out.add(EditorRenderer.Batch(GLES30.GL_POINTS, SK_LIVE, toWorld(it[0], it[1]), size = 14f)) }
+        if (d != null) {
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, SK_LIVE, toWorld(d.start[0], d.start[1]) + toWorld(d.end[0], d.end[1])))
+            // a ring at the stroke's start, 7 dp across the outside (web: RingGeometry(0.72, 1) scaled by 7 wpp)
+            val strip = ArrayList<Float>()
+            val r1 = 7 * wpp
+            for (k in 0..32) {
+                val t = 2 * Math.PI * k / 32
+                strip.addAll(toWorld(d.start[0] + r1 * cos(t), d.start[1] + r1 * sin(t)).toList())
+                strip.addAll(toWorld(d.start[0] + 0.72 * r1 * cos(t), d.start[1] + 0.72 * r1 * sin(t)).toList())
+            }
+            out.add(EditorRenderer.Batch(GLES30.GL_TRIANGLE_STRIP, SK_LIVE, strip.toFloatArray()))
+        }
+        dimension()?.let { out.add(EditorRenderer.Batch(GLES30.GL_LINES, SK_DIM, dimLines(it, toWorld, wpp))) }
+        return out
+    }
+
+    /** Extension lines, dimension line and arrows, 26 dp off the segment (web: syncDrawing). */
+    private fun dimLines(dim: Dim, toWorld: (Double, Double) -> FloatArray, wpp: Double): FloatArray {
+        val a = dim.a
+        val b = dim.b
+        val len = hypot(b[0] - a[0], b[1] - a[1])
+        if (len < 1e-9) return FloatArray(0)
+        val dir = doubleArrayOf((b[0] - a[0]) / len, (b[1] - a[1]) / len)
+        val nrm = doubleArrayOf(-dir[1], dir[0])
+        val off = 26 * wpp
+        val ext = 6 * wpp
+        val ah = 7 * wpp
+        val pa = doubleArrayOf(a[0] + nrm[0] * off, a[1] + nrm[1] * off)
+        val pb = doubleArrayOf(b[0] + nrm[0] * off, b[1] + nrm[1] * off)
+        val segs = listOf(
+            a, doubleArrayOf(a[0] + nrm[0] * (off + ext), a[1] + nrm[1] * (off + ext)),
+            b, doubleArrayOf(b[0] + nrm[0] * (off + ext), b[1] + nrm[1] * (off + ext)),
+            pa, pb,
+            pa, doubleArrayOf(pa[0] + dir[0] * ah + nrm[0] * ah * 0.4, pa[1] + dir[1] * ah + nrm[1] * ah * 0.4),
+            pa, doubleArrayOf(pa[0] + dir[0] * ah - nrm[0] * ah * 0.4, pa[1] + dir[1] * ah - nrm[1] * ah * 0.4),
+            pb, doubleArrayOf(pb[0] - dir[0] * ah + nrm[0] * ah * 0.4, pb[1] - dir[1] * ah + nrm[1] * ah * 0.4),
+            pb, doubleArrayOf(pb[0] - dir[0] * ah - nrm[0] * ah * 0.4, pb[1] - dir[1] * ah - nrm[1] * ah * 0.4))
+        return segs.flatMap { toWorld(it[0], it[1]).toList() }.toFloatArray()
+    }
+
+    /** Where the length label goes (web: dimAnchor): 11 dp beyond the dimension line's middle, in plane coordinates. */
+    fun dimLabelAt(dim: Dim, wpp: Double): Triple<DoubleArray, DoubleArray, DoubleArray>? {
+        val a = dim.a
+        val b = dim.b
+        val len = hypot(b[0] - a[0], b[1] - a[1])
+        if (len < 1e-9) return null
+        val nx = -(b[1] - a[1]) / len
+        val ny = (b[0] - a[0]) / len
+        val off = 26 * wpp
+        val pa = doubleArrayOf(a[0] + nx * off, a[1] + ny * off)
+        val pb = doubleArrayOf(b[0] + nx * off, b[1] + ny * off)
+        val c = doubleArrayOf((pa[0] + pb[0]) / 2 + nx * 11 * wpp, (pa[1] + pb[1]) / 2 + ny * 11 * wpp)
+        return Triple(c, pa, pb)
+    }
+
+    fun free() = SsSketch.free(sketch)
+
+    companion object {
+        const val SELECT = 0
+        const val LINE = 1
+        const val POLYLINE = 2
+
+        const val TIP_MS = 1400L    // the snap label stays this long after a point is placed (web: showSnapTip)
+        const val CLOSE_MM = 0.6    // a polyline tap this close to the first point closes it (web: sketchTap)
+
+        // web: SK = { line: 0x3d7bff, pt: 0x2f6fed, mid: 0x9ec1ff, live: 0xff9a2e, dim: 0x3a3f4a }
+        const val SK_LINE = 0x3d7bff
+        const val SK_PT = 0x2f6fed
+        const val SK_MID = 0x9ec1ff
+        const val SK_LIVE = 0xff9a2e
+        const val SK_DIM = 0x3a3f4a
+
+        /** web: SNAP_LABEL */
+        val KIND_LABEL = mapOf(SsSketch.ORIGIN to "Origin", SsSketch.ENDPOINT to "Endpoint",
+            SsSketch.START to "Start point", SsSketch.HORIZONTAL to "Horizontal", SsSketch.VERTICAL to "Vertical")
+        /** web: the snap kind names in the status line */
+        val KIND_NAME = mapOf(SsSketch.ORIGIN to "origin", SsSketch.ENDPOINT to "endpoint",
+            SsSketch.START to "start point", SsSketch.HORIZONTAL to "horizontal", SsSketch.VERTICAL to "vertical")
+
+        fun same(p: DoubleArray, q: DoubleArray) = hypot(p[0] - q[0], p[1] - q[1]) < 1e-9
+
+        /** web: fmtDim, rounded to 0.01 mm */
+        fun fmtDim(v: Double): String {
+            val r = (v * 100).roundToLong() / 100.0
+            return (if (r == Math.floor(r)) r.toLong().toString() else r.toString()) + " mm"
+        }
+    }
+}
