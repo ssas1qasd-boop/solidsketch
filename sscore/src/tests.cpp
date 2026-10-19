@@ -115,6 +115,55 @@ Outcome stop_case(bool timeout) {
     return o;
 }
 
+// Benchmark cases 30/31: removing six octants of a 2-cube one at a time leaves two unit cubes, octant 0 and octant
+// `second` (3 = (1,1,0): they touch along an edge; 7 = (1,1,1): at a corner). Checks that the result really is these
+// two cubes: closed, volume 2, every triangle lies on a face of one of them, and each cube's triangles enclose 1.
+Outcome two_cubes(int second) {
+    P body = box(0, 0, 0, 2, 2, 2);
+    for (int k = 1; k < 8 && body; ++k)
+        if (k != second) body = op(body, box(k & 1, (k >> 1) & 1, (k >> 2) & 1, 1, 1, 1), SS_SUBTRACT);
+    Outcome o = measure(body, 2);
+    if (!o.error.empty()) return o;
+    int n = 0;
+    float *d = ss_mesh_render_data(body.get(), 0, &n);
+    if (!d) {
+        o.error = ss_last_error();
+        return o;
+    }
+    const double lo[2][3] = {{0, 0, 0}, {double(second & 1), double((second >> 1) & 1), double((second >> 2) & 1)}};
+    double vol6[2] = {0, 0};  // 6 x volume: exact here, the corners are small integers
+    for (int t = 0; t + 18 <= n && o.error.empty(); t += 18) {
+        double p[3][3];
+        for (int c = 0; c < 3; ++c)
+            for (int i = 0; i < 3; ++i) p[c][i] = d[t + 6 * c + i];
+        int cube = -1;
+        for (int q = 0; q < 2 && cube < 0; ++q) {
+            bool in = true, on_face = false;
+            for (int i = 0; i < 3; ++i) {
+                bool all_lo = true, all_hi = true;
+                for (int c = 0; c < 3; ++c) {
+                    in = in && p[c][i] >= lo[q][i] && p[c][i] <= lo[q][i] + 1;
+                    all_lo = all_lo && p[c][i] == lo[q][i];
+                    all_hi = all_hi && p[c][i] == lo[q][i] + 1;
+                }
+                on_face = on_face || all_lo || all_hi;
+            }
+            if (in && on_face) cube = q;
+        }
+        if (cube < 0) {
+            o.error = "a triangle is not on a face of either cube";
+            break;
+        }
+        vol6[cube] += p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) -
+                      p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
+    }
+    ss_free(d);
+    if (o.error.empty() && (vol6[0] != 6 || vol6[1] != 6))
+        o.error = "volumes per cube " + std::to_string(vol6[0] / 6) + " and " + std::to_string(vol6[1] / 6) +
+                  ", expected 1 and 1";
+    return o;
+}
+
 } // namespace
 
 const std::vector<Case> &test_cases() {
@@ -180,17 +229,20 @@ const std::vector<Case> &test_cases() {
                  for (int j = 0; j < 3 && plate; ++j) plate = op(plate, cyl(2 + 3 * i, 2 + 3 * j, -1, 1, 4, 32), SS_SUBTRACT);
              return measure(plate, 200 - 9 * prism(1, 2, 32), 1e-9);
          }},
+        // benchmark cases 30/31 on the app's path: the result must be exactly the two unit cubes left over
+        {"two cubes left, touching along an edge", [] { return two_cubes(3); }, false},
+        {"two cubes left, touching at a corner", [] { return two_cubes(7); }, false},
         // Manifold first, CGAL fallback (owner's decision 2026-10-19); Manifold is made to fail on purpose
         {"fallback: Manifold throws -> CGAL", [] {
              return fallback_case(ForceFail::Throw, box(0, 0, 0, 2, 2, 2), box(1, 1, 1, 2, 2, 2), SS_SUBTRACT, 7);
-         }},
+         }, false},
         {"fallback: Manifold empty union -> CGAL", [] {
              return fallback_case(ForceFail::Empty, box(0, 0, 0, 2, 2, 2), box(1, 1, 1, 2, 2, 2), SS_UNION, 15);
-         }},
+         }, false},
         {"fallback: Manifold open result -> CGAL", [] {
              return fallback_case(ForceFail::Open, box(-1, -1, -1, 2, 2, 2), cyl(0, 0, -2, 0.5, 4, 64), SS_SUBTRACT,
                                   8 - 2 * prism(0.5, 1, 64), 1e-9);
-         }},
+         }, false},
         {"fallback: empty results Manifold may give", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2);
@@ -201,7 +253,7 @@ const std::vector<Case> &test_cases() {
              expect(o, i && ss_mesh_triangle_count(i.get()) == 0 && ss_last_engine() == SS_ENGINE_MANIFOLD,
                     "intersection of far boxes must be empty, from Manifold");
              return o;
-         }},
+         }, false},
         {"fallback: both fail, inputs unchanged", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
@@ -218,7 +270,7 @@ const std::vector<Case> &test_cases() {
              expect_unchanged(o, a, 12, 8);
              expect_unchanged(o, b, 12, 8);
              return o;
-         }},
+         }, false},
         {"fallback: CGAL fails too (edge-touching), unchanged", [] {
              // benchmark case 30: after removing octant (1,0,0), removing (0,1,0) leaves a body that touches itself
              // along the edge x=y=1, which our CGAL path cannot output (known problem); Manifold is forced off
@@ -244,9 +296,9 @@ const std::vector<Case> &test_cases() {
              expect(o, ok && ss_last_engine() == SS_ENGINE_MANIFOLD && ss_mesh_volume(ok.get()) == 6,
                     "Manifold must give volume 6");
              return o;
-         }},
-        {"fallback: time limit (50 ms)", [] { return stop_case(true); }},
-        {"fallback: cancel from another thread", [] { return stop_case(false); }},
+         }, false},
+        {"fallback: time limit (50 ms)", [] { return stop_case(true); }, false},
+        {"fallback: cancel from another thread", [] { return stop_case(false); }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
@@ -257,7 +309,7 @@ const std::vector<Case> &test_cases() {
              ss_mesh_free(r);
              ss_cancel_free(c);
              return o;
-         }},
+         }, false},
     };
     return all;
 }

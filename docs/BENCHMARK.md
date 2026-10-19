@@ -163,6 +163,24 @@ passes one case fewer there. A mid-range phone will be slower than this flagship
 - Manifold's memory use is the one cost: up to 87 MB for a 91k-triangle sphere − sphere (case 23).
 - Cases 30/31 (6 booleans for Manifold, 1 for CGAL): see "Cases 30 and 31" below.
 
+### Cases 30 and 31: why 6 booleans vs 1, and is Manifold's result right?
+Both cases start from a 2x2x2 cube and subtract six of its eight unit octants **one at a time** (octant k is the
+unit cube at (k&1, (k>>1)&1, (k>>2)&1)), keeping octant 0 and octant 3 = (1,1,0) (case 30) or octant 7 = (1,1,1)
+(case 31). The "booleans" column counts the booleans that **succeeded** before the case ended.
+- **Manifold: 6** = all six subtractions succeeded.
+- **CGAL: 1** = the first subtraction (octant 1) succeeded, the second failed and the case stopped there. After
+  octants 1 and 2 are gone, the bottom layer holds octants 0 and 3, which touch only along the vertical edge x=y=1,
+  0<=z<=1, while the full top layer still joins them into one body. Four faces meet at that edge (a non-manifold
+  edge). Corefinement refuses such a result by design, and our Nef fallback cannot turn it back into a closed mesh
+  ("result is not a closed solid (Nef fallback)"). Both cases reach that state at the second subtraction, which is
+  why both show 1. It is a gap in our fallback, not in exact arithmetic (Known problems in `docs/PROGRESS.md`).
+- **Manifold's result is correct.** Expected: two unit cubes, octant 0 and octant 3 (touching along an edge) or
+  octant 0 and octant 7 (touching at a corner), volume 2. Measured on the phone and the PC: closed, volume
+  2.000000000, 24 triangles (= 2 cubes x 6 faces x 2). Two self-tests added in M4b check it on the app's path,
+  triangle by triangle ("two cubes left, touching along an edge" / "... at a corner", `sscore/src/tests.cpp`): every
+  triangle lies on a face of one of the two expected cubes, and each cube's triangles enclose exactly volume 1.
+  Both pass on the PC.
+
 ```
 SolidSketch engine benchmark, 2026-10-18 22:03
 Device: samsung SM-S938B, Android 17 (API 37), arm64-v8a

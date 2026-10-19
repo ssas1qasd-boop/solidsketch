@@ -18,8 +18,26 @@ object SsNative {
     @JvmStatic external fun cylinder(cx: Double, cy: Double, cz: Double, r: Double, h: Double, segments: Int): Long
     @JvmStatic external fun sphere(cx: Double, cy: Double, cz: Double, r: Double, segments: Int, rings: Int): Long
 
-    /** a op b; a and b stay valid and unchanged. */
+    const val ENGINE_CGAL = 0
+    const val ENGINE_MANIFOLD = 1
+
+    const val OK = 0
+    const val ERR_ARGS = 1
+    const val ERR_FAILED = 2
+    const val ERR_TIMEOUT = 3
+    const val ERR_CANCELLED = 4
+
+    /** Time limit of the CGAL fallback (ss_boolean's SS_FALLBACK_MS_DEFAULT). */
+    const val FALLBACK_MS_DEFAULT = 10_000
+
+    /** a op b (Manifold first, CGAL fallback with the default time limit); a and b stay valid and unchanged. */
     @JvmStatic external fun booleanOp(a: Long, b: Long, op: Int): Long
+
+    /** [booleanOp] with the fallback's time limit and a cancel token from [cancelNew] (0: none). Prefer [BooleanJob]. */
+    @JvmStatic external fun booleanEx(a: Long, b: Long, op: Int, fallbackMs: Int, cancel: Long): Long
+    @JvmStatic external fun cancelNew(): Long
+    @JvmStatic external fun cancelRequest(cancel: Long)
+    @JvmStatic external fun cancelFree(cancel: Long)
 
     @JvmStatic external fun free(handle: Long)
     @JvmStatic external fun triangleCount(handle: Long): Int
@@ -28,5 +46,10 @@ object SsNative {
     /** 18 floats per triangle: per corner x,y,z,nx,ny,nz. Null on failure. */
     @JvmStatic external fun renderData(handle: Long, creaseDeg: Double): FloatArray?
 
+    /** About the last call on this thread: error text and code ([OK], [ERR_FAILED], ...), and for a boolean the
+     *  engine of its result ([ENGINE_MANIFOLD], [ENGINE_CGAL], -1 if none) and why Manifold's result was not used. */
     @JvmStatic external fun lastError(): String
+    @JvmStatic external fun lastErrorCode(): Int
+    @JvmStatic external fun lastEngine(): Int
+    @JvmStatic external fun lastFallbackReason(): String
 }
