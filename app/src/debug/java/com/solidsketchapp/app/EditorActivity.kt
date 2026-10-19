@@ -198,12 +198,11 @@ class EditorActivity : ComponentActivity() {
     /** Back to the plane picker; the sketch stays on screen as a kept sketch (web: useGroundPlane, archiveSketch). */
     private fun changePlane() {
         val p = plane ?: return
-        val all = SsSketch.lines(tools.sketch)
         val w = toWorld(p)
         val add = ArrayList<Float>()
-        for (i in 0 until all.size / 6) {
-            add.addAll(w(all[i * 6 + 2], all[i * 6 + 3]).toList())
-            add.addAll(w(all[i * 6 + 4], all[i * 6 + 5]).toList())
+        for (l in tools.segments()) {
+            add.addAll(w(l[0], l[1]).toList())
+            add.addAll(w(l[2], l[3]).toList())
         }
         kept += add.toFloatArray()
         tools.clearAll()
@@ -361,15 +360,17 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.2)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.3)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
-                // tools (web: TOOLS; Rectangle and Circle come in step 5.3), then the sketch chips
+                // tools (web: TOOLS), then the sketch chips
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     ToolButton("Select", tools.tool == SketchTools.SELECT) { setTool(SketchTools.SELECT) }
                     ToolButton("Line", tools.tool == SketchTools.LINE) { setTool(SketchTools.LINE) }
                     ToolButton("Polyline", tools.tool == SketchTools.POLYLINE) { setTool(SketchTools.POLYLINE) }
+                    ToolButton("Rectangle", tools.tool == SketchTools.RECT) { setTool(SketchTools.RECT) }
+                    ToolButton("Circle", tools.tool == SketchTools.CIRCLE) { setTool(SketchTools.CIRCLE) }
                     ToolButton("Grid snap", tools.gridSnap) { tools.gridSnap = !tools.gridSnap; redraw() }
                     if (sketching) ToolButton(if (fingerDraws) "Finger: draw" else "Finger: orbit", fingerDraws) {
                         fingerDraws = !fingerDraws
@@ -398,7 +399,7 @@ class EditorActivity : ComponentActivity() {
             var ang = if (sa != null && sb != null) Math.toDegrees(atan2(sb[1] - sa[1], sb[0] - sa[0])) else 0.0
             if (ang > 90) ang -= 180
             if (ang < -90) ang += 180
-            val text = SketchTools.fmtDim(hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]))
+            val text = tools.dimText(dim)
             val blue = Color(0xFF2F6FED)
             val edit = dim.edit
             val marked = dim.live || edit != null
@@ -441,16 +442,20 @@ class EditorActivity : ComponentActivity() {
         }) { Box(Modifier.graphicsLayer(rotationZ = deg)) { content() } }
     }
 
-    /** Type the exact length of the last line (web: tap the dimension label, keypad "LENGTH"). */
+    /**
+     * Type the exact length of the last line, or the diameter of the circle just drawn (web: tap the dimension label,
+     * keypad "LENGTH" or "DIAMETER"; "R 10" types a radius).
+     */
     @Composable
     private fun LengthDialog(dim: SketchTools.Dim) {
-        val l0 = hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1])
+        val l0 = hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]) * if (dim.radius) 2 else 1
         val start = SketchTools.fmtDim(l0).removeSuffix(" mm")
         var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
         val focus = remember { FocusRequester() }
         val apply = {
-            val v = SsSketch.parseLength(field.text)
-            if (v.isNaN()) toast("Type a length in mm, for example 25")
+            val v = if (dim.radius) SsSketch.parseDiameter(field.text) else SsSketch.parseLength(field.text)
+            if (v.isNaN()) toast(if (dim.radius) "Type a diameter in mm, for example 20, or R 10 for a radius"
+                                 else "Type a length in mm, for example 25")
             else {
                 lengthEdit = null
                 if (abs(v - l0) > 1e-9) dim.edit?.invoke(v)
@@ -458,10 +463,11 @@ class EditorActivity : ComponentActivity() {
             }
         }
         AlertDialog(onDismissRequest = { lengthEdit = null },
-            title = { Text("Length") },
+            title = { Text(if (dim.radius) "Diameter" else "Length") },
             text = {
                 OutlinedTextField(field, { field = it }, singleLine = true, suffix = { Text("mm") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    // "R 10" needs letters, so the circle's field opens the full keyboard
+                keyboardOptions = KeyboardOptions(keyboardType = if (dim.radius) KeyboardType.Text else KeyboardType.Decimal),
                     keyboardActions = KeyboardActions(onDone = { apply() }),
                     modifier = Modifier.focusRequester(focus))
                 LaunchedEffect(Unit) { focus.requestFocus() }
@@ -508,7 +514,7 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** The tool's own buttons (web: renderUI for line and polyline). */
+    /** The tool's own buttons (web: renderUI for line, polyline, rectangle and circle). */
     @Composable
     private fun ToolRow() {
         version
@@ -526,6 +532,11 @@ class EditorActivity : ComponentActivity() {
                 if (n > 0) {
                     ToolButton("Undo point", false, act(tools::undoPoint))
                     ToolButton("Cancel", false, act(tools::cancelPolyline))
+                }
+            } else if (tools.tool == SketchTools.RECT || tools.tool == SketchTools.CIRCLE) {
+                if (tools.shapeStarted) {
+                    ToolButton("Undo point", false, act(tools::undoPoint))
+                    ToolButton("Cancel", false, act(tools::cancelShape))
                 }
             }
         }

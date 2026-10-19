@@ -1,5 +1,6 @@
-// JNI glue for com.solidsketchapp.app.SsSketch (debug-only native Editor, milestone 5): sketch lines, circles, snapping and
-// typed sizes from sscore.h. Compiled only into debug builds (SSCORE_EDITOR). A sketch crosses JNI as a jlong handle.
+// JNI glue for com.solidsketchapp.app.SsSketch (debug-only native Editor, milestone 5): sketch lines, circles,
+// snapping and typed sizes from sscore.h. Compiled only into debug builds (SSCORE_EDITOR). A sketch crosses JNI as a
+// jlong handle.
 #include <jni.h>
 
 #include <cmath>
