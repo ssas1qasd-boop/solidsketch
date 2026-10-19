@@ -7,7 +7,8 @@ verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR d
 appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refreshes the web build (scale fixes).
 **Milestone 4 (engine benchmark) done 2026-10-18; owner ran it on the phone (Samsung SM-S938B) and decided on
 2026-10-19: Manifold is the primary engine, CGAL stays as a fallback** (`docs/m4-phone-decision.md`,
-`docs/BENCHMARK.md`). **M4b (in progress): Manifold-first booleans with a time-limited, cancellable CGAL fallback.**
+`docs/BENCHMARK.md`). **M4b done 2026-10-19 (waiting for the owner): Manifold-first booleans with a time-limited (10 s), cancellable
+CGAL fallback.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -120,16 +121,45 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
     `scripts/verify_release_no_bypass.sh` OK (`logs/m4-verify_release_no_bypass.log`, rebuilt debug + release),
     `scripts/verify_state.sh` OK.
 
+- M4b (2026-10-19), the owner's decision implemented (`docs/m4-phone-decision.md`):
+  - `ss_boolean` (the app's path, `sscore/src/auto_boolean.cpp`) runs Manifold first. Its result is used if it is
+    closed, has positive volume (double-precision sum), and is not empty where it should not be (union of non-empty
+    inputs; a subtraction whose first box is not inside the second's; an intersection of overlapping boxes); else
+    CGAL runs. The full self-intersection test is not part of this check: it costs 0.5-1.7 s on the phone for the big
+    cases, more than the boolean itself.
+  - CGAL fallback: time limit `SS_FALLBACK_MS_DEFAULT` = 10 s, cancel token (`ss_cancel_*`, `ss_boolean_ex`),
+    checked in corefinement's step hooks (a visitor that throws) and between the steps of the Nef path. Not
+    interruptible: one Nef step and one Manifold boolean (max 2.4 s on the phone in the benchmark). Error codes:
+    `ss_last_error_code()` SS_ERR_FAILED / TIMEOUT / CANCELLED; inputs are never changed. Its result is rounded to
+    double coordinates (like Manifold's), so it is cheap to use afterwards (the lazy-exact cost behind the CGAL
+    timeouts).
+  - `ss_boolean_engine(CGAL|MANIFOLD)` unchanged for the benchmark (`SS_ENGINE_AUTO` = `ss_boolean`); benchmark case
+    numbers unchanged (new self-tests are marked not-in-bench).
+  - Kotlin: `BooleanJob` (run on the worker, `cancel()` from the UI), debug-only logcat line per boolean (tag
+    `sscore`): engine, ms, fallback reason, running totals Manifold / CGAL fallback / failed. 3D viewer: Cancel button
+    while computing, other buttons disabled; on failure / timeout / cancel the model and the selected buttons stay
+    as they were, with a message ("... The model was not changed."); the status line names the engine.
+  - Host tests 33/33 (`logs/m4b-host_tests.log`): the 22 old ones (now on the AUTO path), 2 checks that cases 30/31
+    leave exactly the two expected unit cubes, 9 fallback tests (Manifold forced to throw / return empty / return
+    an open mesh -> CGAL result; empty results accepted from Manifold; both engines fail -> NULL, SS_ERR_FAILED,
+    inputs unchanged (forced, and a real CGAL failure: case 30 geometry); time limit 50 ms -> SS_ERR_TIMEOUT after
+    ~80 ms; cancel from another thread after 30 ms -> SS_ERR_CANCELLED after ~52-73 ms; cancelled before start).
+  - Host bench still builds, cases 0/21/29/30/31 give the same results as M4 (`logs/m4b-host_bench-check.log`).
+  - Sizes: release APK 28,501,564 -> 28,928,748 bytes (+427 KB; second instantiation of CGAL corefinement with the
+    stop visitor); arm64 `libsscore_jni.so` 4,511,656 -> 4,709,064. Debug APK `dist/solidsketch-m4b-2026-10-19.apk`
+    (34,812,015 bytes). `verify_release_no_bypass.sh` OK (`logs/m4b-verify_release_no_bypass.log`), `verify_state.sh`
+    OK. Not yet checked on the phone.
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. M4b, the tasks in `docs/m4-phone-decision.md`: (2) Manifold first, CGAL fallback when Manifold throws or its
-   result fails the check; (3) fallback off the UI thread, time limit, cancellable, model unchanged on failure;
-   (4) debug log of the engine; (5) host tests for the fallback; (6) explain cases 30/31; (7) propose a low-memory
-   guard, do not add it before the owner agrees; (8) all checks, release APK size, debug APK to `dist/`. Then stop.
-2. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
-3. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
+1. **Wait for the owner** (M4b done; do not start milestone 5 before the go-ahead). Owner's checks on the phone with
+   `dist/solidsketch-m4b-2026-10-19.apk`: the 3D viewer (all ops, both shapes: status says "Manifold"), the native
+   self-test dialog (33 cases, all OK), optionally logcat tag `sscore`.
+2. Owner to decide: the low-memory guard proposed in the M4b report (not implemented; see Known problems).
+3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
+4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -138,19 +168,19 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 - JDK 17 (`java` on PATH). Android Studio's `jbr` is Java 25, too new for Gradle 8.10.2.
 
 ## Known problems
+- **Memory on big meshes (Manifold):** case 23 (2 x 65k-triangle spheres) peaked at 87 MB on the phone, about
+  0.65 KB per input triangle (case 22: 21 MB for 33k). A guard was proposed to the owner on 2026-10-19 and is not
+  implemented. `std::bad_alloc` currently ends as SS_ERR_FAILED with the text "std::bad_alloc".
 - **CGAL Nef fallback fails** when a subtraction leaves a body that touches itself along an edge or at a corner while
   staying connected (benchmark cases 30, 31: "boolean: result is not a closed solid (Nef fallback)"). Manifold passes
   both. The M3 fallback only handled two separate bodies touching. Not fixed in M4 (CGAL path unchanged on purpose).
 - **CGAL's exact results are slow to use afterwards:** its boolean returns lazily-exact points, and the next use
   (closed-solid check, exact volume, next boolean) pays for the exact arithmetic. E.g. sphere − sphere 128x64 on the
   PC: boolean 0.27 s, checking the result 75 s. Chained booleans and high-resolution curved cases time out.
-- No host C++ compiler (no MSVC, no mingw gcc): native tests only run on the phone for now.
 - CI (.github/workflows/build.yml) now runs fetch_deps.sh, but has not been checked with NDK 30 / CMake 4.1.2 on GitHub.
 - System `cmd.exe` missing in System32. Worked around per build; repairing Windows (`sfc /scannow`) is the owner's call.
 - Gradle warns "SDK XML versions up to 3 but version 4 encountered" (newer SDK tools than AGP 8.7.3). Harmless so far.
 - AGP auto-installed build-tools 34.0.0 at milestone 0 (not reported then). Could pin `buildToolsVersion '36.0.0'` if wanted.
-- No host-side native test yet: there is no host C++ compiler set up (only the NDK's Android-targeting clang). Needed
-  from milestone 3 (geometry tests). Options to decide then.
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
