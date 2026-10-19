@@ -133,8 +133,9 @@ void ss_camera_look_at_plane(const ss_camera *c, const ss_plane *p, const double
 double ss_grid_step(const ss_camera *c);
 
 /* ---- sketch (milestone 5) ----
-   A sketch holds straight lines in plane coordinates (mm). Every line has a stable id (> 0) and a shape id: 0 for a
-   loose line (Line tool), or the id from ss_sketch_new_shape for lines drawn as one shape (a polyline). */
+   A sketch holds straight lines and circles in plane coordinates (mm). Every line and circle has a stable id (> 0; one
+   id space for both) and a shape id: 0 for a loose line (Line tool), or the id from ss_sketch_new_shape for lines drawn
+   as one shape (a polyline, a rectangle) and for a circle. */
 typedef struct ss_sketch ss_sketch;
 ss_sketch *ss_sketch_new(void);
 void ss_sketch_free(ss_sketch *s);
@@ -150,16 +151,36 @@ int ss_sketch_line_count(const ss_sketch *s);
 /* All lines in the order they were added, 6 doubles each: id, shape, ax, ay, bx, by. Returns the count written. */
 int ss_sketch_lines(const ss_sketch *s, double *out, int max_lines);
 
-/* Snapping a plane point (x, y), in the web build's order (snapPointWith):
-   1. within tol: the nearest of the origin and the sketch's line endpoints;
-   2. within tol of `start` (the start of the line chain being drawn, may be NULL) when step 1 found no endpoint;
-   3. with an `anchor` (the point the stroke continues from, may be NULL) more than tol away: nearly horizontal or
-      vertical (off by under 6 % of the length) becomes exactly so, its free coordinate on the grid if grid > 0;
-   4. the grid (grid > 0: rounded to multiples of grid), else the point itself.
-   Writes the point into out and returns its kind. Midpoints, intersections and edges come in step 5.3. */
+/* A rectangle with opposite corners a and b, sides along the plane axes, as 4 lines of a new shape in the web build's
+   order: a, (bx, ay), b, (ax, by). Writes the 4 line ids into ids (may be NULL) and returns the shape id, or 0 if a and
+   b share an x or a y (web: no rectangle then). */
+int ss_sketch_add_rect(ss_sketch *s, double ax, double ay, double bx, double by, int ids[4]);
+
+/* Circles are exact (centre + radius); they become polygons only for regions and extrude (step 5.4 on). */
+int ss_sketch_add_circle(ss_sketch *s, double cx, double cy, double r, int shape);  /* id, or 0 if r is not > 0 */
+int ss_sketch_set_circle(ss_sketch *s, int id, double cx, double cy, double r);     /* 1 on success */
+int ss_sketch_remove_circle(ss_sketch *s, int id);                                  /* 1 on success */
+/* Circle id: out = cx, cy, r and returns its shape id + 1 (0: no such circle). */
+int ss_sketch_circle(const ss_sketch *s, int id, double out[3]);
+int ss_sketch_circle_count(const ss_sketch *s);
+/* All circles in the order they were added, 5 doubles each: id, shape, cx, cy, r. Returns the count written. */
+int ss_sketch_circles(const ss_sketch *s, double *out, int max_circles);
+
+/* Snapping a plane point (x, y), in the web build's order (snapPointWith), with exact circles (owner, 2026-10-19):
+   1. within tol, the nearest notable point: the origin, line endpoints and midpoints, circle centres and quadrant
+      points (centre +- r along u and v), and intersections (line/line where they cross inside both lines, line/circle,
+      circle/circle). At equal distance the earlier kind in this list wins;
+   2. within tol of `start` (the start of the line chain being drawn, may be NULL) unless step 1 found an endpoint;
+   3. the nearest edge (a line, or a circle's rim) within tol: where the stroke from `anchor` (may be NULL) through
+      (x, y) meets that edge, if that is within 2 tol (SS_SNAP_EDGE_X), else the nearest point on it (SS_SNAP_EDGE);
+   4. with an anchor more than tol away: nearly horizontal or vertical (off by under 6 % of the length) becomes
+      exactly so, its free coordinate on the grid if grid > 0;
+   5. the grid (grid > 0: rounded to multiples of grid), else the point itself.
+   Writes the point into out and returns its kind. */
 enum {
     SS_SNAP_NONE = 0, SS_SNAP_GRID = 1, SS_SNAP_ORIGIN = 2, SS_SNAP_ENDPOINT = 3, SS_SNAP_START = 4,
-    SS_SNAP_HORIZONTAL = 5, SS_SNAP_VERTICAL = 6
+    SS_SNAP_HORIZONTAL = 5, SS_SNAP_VERTICAL = 6, SS_SNAP_MIDPOINT = 7, SS_SNAP_INTERSECTION = 8,
+    SS_SNAP_CENTRE = 9, SS_SNAP_QUADRANT = 10, SS_SNAP_EDGE = 11, SS_SNAP_EDGE_X = 12
 };
 int ss_sketch_snap(const ss_sketch *s, double x, double y, double tol, double grid, const double *anchor,
                    const double *start, double out[2]);
@@ -174,6 +195,10 @@ double ss_snap_grid_round(double v, double step);
 int ss_line_with_length(const double a[2], const double b[2], double length, double out[2]);
 /* A typed length: a number > 0 ("25", "25.5", "25,5", ".5"), optional spaces and "mm". Returns 1 and the value. */
 int ss_parse_length(const char *text, double *out);
+/* A typed circle size (web: the circle's label is its diameter, keypad "DIAMETER"). "20", "D 20", or 20 after the
+   diameter sign (U+2300) or O-slash (U+00D8, U+00F8) are diameters; "R 10" or "r10" is a radius. UTF-8. Returns 1 and
+   the diameter; otherwise as ss_parse_length. */
+int ss_parse_diameter(const char *text, double *diameter);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:

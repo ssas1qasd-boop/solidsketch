@@ -630,6 +630,118 @@ const std::vector<Case> &test_cases() {
              bad(".");
              return o;
          }, false},
+        // rectangles, exact circles and the full snap order (milestone 5, step 5.3)
+        {"sketch: rectangles and circles keep their ids", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             int ids[4] = {};
+             const int shape = ss_sketch_add_rect(s, 1, 2, 5, -1, ids);
+             double l[4];
+             expect(o, shape > 0 && ss_sketch_line_count(s) == 4, "a rectangle is 4 lines");
+             const double corner[5][2] = {{1, 2}, {5, 2}, {5, -1}, {1, -1}, {1, 2}};  // web: a, (bx, ay), b, (ax, by)
+             for (int k = 0; k < 4; ++k)
+                 expect(o, ss_sketch_line(s, ids[k], l) == shape + 1 && l[0] == corner[k][0] && l[1] == corner[k][1] &&
+                               l[2] == corner[k + 1][0] && l[3] == corner[k + 1][1],
+                        "rectangle side " + std::to_string(k) + " in the web build's order, in one shape");
+             expect(o, ss_sketch_add_rect(s, 1, 2, 1, 7, nullptr) == 0 && ss_sketch_add_rect(s, 1, 2, 6, 2, nullptr) == 0,
+                    "no rectangle without width or height");
+             const int c = ss_sketch_add_circle(s, 3, 4, 2.5, ss_sketch_new_shape(s));
+             double cc[3];
+             expect(o, c > ids[3] && ss_sketch_circle(s, c, cc) > 1 && cc[0] == 3 && cc[1] == 4 && cc[2] == 2.5,
+                    "a circle gets the next id and reads back exactly");
+             expect(o, ss_sketch_line(s, c, l) == 0 && ss_sketch_circle(s, ids[0], cc) == 0, "ids are not mixed up");
+             expect(o, ss_sketch_add_circle(s, 0, 0, 0, 0) == 0 && ss_sketch_add_circle(s, 0, 0, -1, 0) == 0,
+                    "no circle with radius 0 or less");
+             expect(o, ss_sketch_set_circle(s, c, 3, 4, 6) == 1 && ss_sketch_circle(s, c, cc) && cc[2] == 6, "set radius");
+             double all[10];
+             expect(o, ss_sketch_circles(s, all, 2) == 1 && all[0] == c && all[4] == 6, "circles listed");
+             expect(o, ss_sketch_remove_circle(s, c) == 1 && ss_sketch_remove_circle(s, c) == 0 &&
+                           ss_sketch_circle_count(s) == 0, "remove once");
+             ss_sketch_add_circle(s, 0, 0, 1, 0);
+             ss_sketch_clear(s);
+             expect(o, ss_sketch_line_count(s) == 0 && ss_sketch_circle_count(s) == 0, "clear empties lines and circles");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"sketch: midpoints, centres, intersections, edges", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_line(s, 20, 0, 30, 0, 0);                  // midpoint (25, 0)
+             ss_sketch_add_line(s, 40, -5, 40, 7, 0);                 // crosses the next one at (40, 0)
+             ss_sketch_add_line(s, 35, 0, 47, 0, 0);
+             ss_sketch_add_circle(s, 60, 0, 5, 1);                    // centre, quadrants (65, 0) ...
+             ss_sketch_add_line(s, 50, 3, 70, 3, 0);                  // meets that circle at (56, 3) and (64, 3)
+             ss_sketch_add_circle(s, 100, 0, 5, 2);                   // two circles meeting at (103, +-4)
+             ss_sketch_add_circle(s, 106, 0, 5, 3);
+             double q[2];
+             const auto at = [&](double x, double y, int kind, double ex, double ey, const double *anchor,
+                                 const double *start, const char *what) {
+                 const int k = ss_sketch_snap(s, x, y, 1, 0.5, anchor, start, q);
+                 expect(o, k == kind && near(q[0], ex, 1e-12) && near(q[1], ey, 1e-12),
+                        std::string(what) + ": kind " + std::to_string(k) + " at (" + std::to_string(q[0]) + ", " +
+                            std::to_string(q[1]) + ")");
+             };
+             at(25.2, 0.3, SS_SNAP_MIDPOINT, 25, 0, nullptr, nullptr, "a line's midpoint");
+             at(40.2, 0.1, SS_SNAP_INTERSECTION, 40, 0, nullptr, nullptr, "two lines crossing");
+             at(60.3, 0.2, SS_SNAP_CENTRE, 60, 0, nullptr, nullptr, "a circle's centre");
+             at(65.2, -0.3, SS_SNAP_QUADRANT, 65, 0, nullptr, nullptr, "a circle's quadrant point");
+             at(64.2, 3.3, SS_SNAP_INTERSECTION, 64, 3, nullptr, nullptr, "a line meeting a circle (exact)");
+             at(103.3, 4.2, SS_SNAP_INTERSECTION, 103, 4, nullptr, nullptr, "two circles meeting (exact)");
+             at(103.3, -3.6, SS_SNAP_INTERSECTION, 103, -4, nullptr, nullptr, "their other point");
+             at(22.3, 0.4, SS_SNAP_EDGE, 22.3, 0, nullptr, nullptr, "on a line (no anchor)");
+             const double a30 = -std::acos(-1.0) / 6, rim = 60 + 5.3 * std::cos(a30), rimy = 5.3 * std::sin(a30);
+             at(rim, rimy, SS_SNAP_EDGE, 60 + 5 * std::cos(a30), 5 * std::sin(a30), nullptr, nullptr,
+                "on a circle's rim");
+             const double below[2] = {22, -10};
+             at(22.5, 0.6, SS_SNAP_EDGE_X, 22 + 0.5 * 10 / 10.6, 0, below, nullptr, "where the stroke meets a line");
+             const double start[2] = {25, 0.5};
+             at(25.1, 0.2, SS_SNAP_START, 25, 0.5, nullptr, start, "the chain's start beats a midpoint (web)");
+             // where the stroke meets a circle: on the rim and on the ray from the anchor
+             const double from[2] = {60, -20};
+             const int k = ss_sketch_snap(s, 62, -4.9, 1, 0.5, from, nullptr, q);
+             const double cross = (62 - 60) * (q[1] + 20) - (-4.9 + 20) * (q[0] - 60);
+             expect(o, k == SS_SNAP_EDGE_X && near(std::hypot(q[0] - 60, q[1]), 5, 1e-12) && near(cross, 0, 1e-9),
+                    "where the stroke meets a circle: kind " + std::to_string(k));
+             at(80.26, 20.74, SS_SNAP_GRID, 80.5, 20.5, nullptr, nullptr, "nothing near: the grid");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"sketch: snapping stays fast (400 lines, 60 circles)", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             for (int i = 0; i < 100; ++i) ss_sketch_add_rect(s, i * 3, 0, i * 3 + 2, 2 + i % 7, nullptr);  // 400 lines
+             for (int i = 0; i < 60; ++i) ss_sketch_add_circle(s, i * 5, 20, 1 + i % 4, ss_sketch_new_shape(s));
+             const int n = 2000;
+             double q[2], sink = 0;
+             const auto t0 = std::chrono::steady_clock::now();
+             for (int i = 0; i < n; ++i) {
+                 const double anchor[2] = {i * 0.15, -5};
+                 ss_sketch_snap(s, i * 0.15, (i % 40) * 0.6, 1, 0.5, anchor, nullptr, q);
+                 sink += q[0];
+             }
+             const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / n;
+             expect(o, sink == sink && us < 1000, "average " + std::to_string(us) + " us per snap (limit 1 ms)");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"sketch: typed circle sizes", [] {
+             Outcome o = checks();
+             const auto ok = [&](const char *t, double v) {
+                 double x = -1;
+                 expect(o, ss_parse_diameter(t, &x) == 1 && x == v, std::string("parse \"") + t + "\"");
+             };
+             ok("20", 20);
+             ok("D 20", 20);
+             ok("\xE2\x8C\x80 12.5 mm", 12.5);  // U+2300
+             ok("\xC3\x98" "8", 8);              // U+00D8
+             ok("R 10", 20);
+             ok(" r2,5", 5);
+             double x = -1;
+             expect(o, ss_parse_diameter("R", &x) == 0 && ss_parse_diameter("R -2", &x) == 0 &&
+                           ss_parse_diameter("0", &x) == 0 && ss_parse_diameter("X 5", &x) == 0,
+                    "refuse \"R\", \"R -2\", \"0\", \"X 5\"");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
