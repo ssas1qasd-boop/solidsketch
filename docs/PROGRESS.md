@@ -10,7 +10,8 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 `docs/BENCHMARK.md`). **M4b done 2026-10-19, owner verified on the phone:** Manifold-first booleans with a time-limited (10 s),
 cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c).** **Milestone 5 (sketch plane) started
 2026-10-19 after the owner's go-ahead (`docs/M5-GO.md`, decisions D1-D8; plan `docs/M5-PLAN.md`). Step 5.1 (editor
-screen, grid, plane picker, camera) built: waiting for the owner's phone test.**
+screen, grid, plane picker, camera) phone-tested by the owner (`docs/M5.1-FEEDBACK.md`); fixes built as m5.1b:
+waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -184,14 +185,36 @@ screen, grid, plane picker, camera) built: waiting for the owner's phone test.**
   classes, `SsView` JNI symbols, manifest entry, release stub) and OK. verify_state OK.
   Sizes: debug APK `dist/solidsketch-m5.1-2026-10-19.apk` 38,397,151 bytes (+3,571,976 vs m4c, mostly Compose);
   release APK 29,003,356 bytes (+44,936 vs m4c: the camera code is linked because the native self-test cases, already
-  in the release library, now include the view tests; nothing in release calls it). Not checked on the phone yet.
+  in the release library, now include the view tests; nothing in release calls it).
+  **Owner phone test (2026-10-19, `docs/M5.1-FEEDBACK.md`):** install, self-test 42 passed, editor opens, plane
+  picker, orbit/pan/zoom work. To fix: colours, look at the plane on pick, toast over the panel label.
+- **M5 step 5.1b (2026-10-19): fixes from the owner's phone test.**
+  1. Colours: always the web build's light theme (the web build follows the system dark mode, but in the app its
+     WebView uses the app's light theme, so the owner sees light). Background #eef1f5; axes #d9605f / #67bd6b /
+     #5c9eed; plane cards #7f92b3 at 22 % (edges 80 %); grid as three.js r160 actually shows it: its colour
+     management turns 0xcfd4dc / 0xa3abb8 into linear values and the grid ShaderMaterial writes them unconverted, so on
+     screen they are #9fa8b7 / #5d687a. Also drawn like the web build: at most 2 pixels per dp
+     (`setPixelRatio(min(dpr, 2))`, via `SurfaceHolder.setFixedSize`) and 4x MSAA (`antialias: true`); before, lines
+     were 1 physical pixel on a ~3x screen without antialiasing, hence almost invisible.
+  2. Picking a plane (card or chip) now turns the camera to look straight at it (420 ms), as the owner asked. Note:
+     the web build v25 does NOT do this (help text: "choosing Top, Front, Side or a face no longer turns the camera,
+     and View plane looks straight at the plane when you want"; code `setPrincipalPlane`: "the view stays where it
+     is"). Reported to the owner. "View plane" unchanged (same code as the web build's lookAtPlane).
+  3. Toast: drawn in the editor near the top under the tool bar (like the web build's #toast, top + 72 px, #1a1d24,
+     white), no longer an Android Toast at the bottom, so it never covers the "Sketch plane: ..." panel.
+  Host tests 43/43 (`logs/m5.1b-host_tests.log`; new: "view: look at plane from any view, every time": from the start
+  view, after many turns either way, from far away and from behind each plane, the camera ends facing the plane,
+  turns the short way, and a second "View plane" gives the same view). Release check OK, verify_state OK.
+  Debug APK `dist/solidsketch-m5.1b-2026-10-19.apk` 44,309,583 bytes (same contents as m5.1 plus the small code
+  changes; the extra ~5.9 MB is unused space left by AGP's incremental debug packaging). Release APK 29,007,452 bytes
+  (+4 KB). Not checked on the phone yet.
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of step 5.1** (`dist/solidsketch-m5.1-2026-10-19.apk`, debug build, "Editor"
-   button). Do not start step 5.2 (sketch tools) before the owner says so (`docs/M5-GO.md`).
+1. **Wait for the owner's phone test of step 5.1b** (`dist/solidsketch-m5.1b-2026-10-19.apk`, debug build, "Editor"
+   button), and the owner's answer on picking a plane turning the camera (web build v25 does not). Do not start step 5.2 (sketch tools) before the owner says so (`docs/M5-GO.md`).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
