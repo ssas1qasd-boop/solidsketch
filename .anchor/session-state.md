@@ -1,0 +1,29 @@
+# Session state (auto-saved — last known reality)
+
+_Updated: 2026-10-19 05:58:53_  ·  branch: `main`
+
+## Uncommitted changes
+```
+?? .anchor/
+?? "Claude outputs/"
+```
+
+Diff stat:
+```
+
+```
+
+## Recent commits
+```
+3068830 M5.1: native Editor (debug only): web-build grid, axes, camera gestures, plane picker; release check covers editor + Compose; host 42/42; PROGRESS
+bc2b4be WIP m5.1: EditorActivity (Compose + GL view, web-build gestures, plane picker), debug-only Editor button; debug build OK
+4d0c627 WIP m5.1: view JNI glue, SsView binding, EditorRenderer (grid/axes/plane cards), Compose in debug (not built yet)
+ea0f4b8 WIP m5.1: view host tests 42/42
+7e719c7 WIP m5.1: sscore planes + view camera (web build's orbit/zoom/pan/lookAtPlane/grid step), host tests (not built yet)
+732df77 M5.1: license entries for Jetpack Compose (debug-only for now) before adding it
+5fa0deb Memory guard done (host 37/37, release check OK, m4c APK); PROGRESS: waiting for M5 decisions
+e9c6e88 docs: M5 plan (sketch plane, tools, regions, extrude) with owner decisions D1-D8
+```
+
+## Resume
+Read `memory/HANDOFF.md` for intent/next-step, then reconcile against the diff above. If HANDOFF.md is older than this checkpoint, trust the diff.
