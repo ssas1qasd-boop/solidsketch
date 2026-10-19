@@ -137,7 +137,7 @@ double ss_mesh_volume(const ss_mesh *m) {
     try {
         return CGAL::to_double(PMP::volume(m->mesh));
     } catch (const std::exception &e) {
-        g_error = e.what();
+        fail(SS_ERR_FAILED, e.what());
         return 0.0;
     }
 }
@@ -166,7 +166,7 @@ float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
         *count = static_cast<int>(data.size());
         return out;
     } catch (const std::exception &e) {
-        g_error = e.what();
+        fail(SS_ERR_FAILED, e.what());
         return nullptr;
     }
 }

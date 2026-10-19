@@ -3,14 +3,16 @@
 // tolerance, because their vertices come from cos/sin in double precision.
 // The same cases are listed in tests/models/README.md.
 #include "suite.hpp"
+#include "geometry.hpp"  // ForceFail test hook
 
 #include <chrono>
 #include <cstdio>
+#include <thread>
 
 namespace ss {
 namespace suite {
 
-thread_local int engine = SS_ENGINE_CGAL;
+thread_local int engine = SS_ENGINE_AUTO;
 thread_local double check_ms = 0;
 
 namespace {
@@ -32,6 +34,84 @@ Outcome viewer_case(const P &b) {
     o.solid = true;
     const double vb = b ? ss_mesh_volume(b.get()) : 0;
     if (std::fabs(u.v + i.v - (8 + vb)) > 1e-9 * (8 + vb)) o.error = "V(A|B) + V(A&B) != V(A) + V(B)";
+    return o;
+}
+
+// Makes Manifold (and optionally CGAL) fail on purpose while it is in scope.
+struct Forced {
+    explicit Forced(ForceFail::Manifold m, bool cgal = false) { g_force_fail = ForceFail{m, cgal}; }
+    ~Forced() { g_force_fail = ForceFail(); }
+};
+
+// A test that checks conditions instead of a volume: passes if every check holds.
+Outcome checks() {
+    Outcome o;
+    o.check = false;
+    o.solid = true;
+    return o;
+}
+void expect(Outcome &o, bool ok, const std::string &what) {
+    if (!ok && o.error.empty()) o.error = what;
+}
+
+// The fallback is used (CGAL produced the result) and its volume is right.
+Outcome fallback_case(ForceFail::Manifold how, const P &a, const P &b, int o, double expected, double rel_tol = 0) {
+    P r = own(nullptr);
+    std::string reason;
+    int eng;
+    {
+        const Forced f(how);
+        r = op(a, b, o);
+        eng = ss_last_engine();
+        reason = ss_last_fallback_reason();
+    }
+    Outcome out = measure(r, expected, rel_tol);
+    if (out.error.empty() && eng != SS_ENGINE_CGAL) out.error = "result did not come from the CGAL fallback";
+    if (out.error.empty() && reason.empty()) out.error = "no fallback reason";
+    return out;
+}
+
+// m is unchanged after a failed boolean: same triangles, still closed, same volume.
+void expect_unchanged(Outcome &o, const P &m, int tris, double v) {
+    expect(o, m && ss_mesh_triangle_count(m.get()) == tris && ss_mesh_is_solid(m.get()) && ss_mesh_volume(m.get()) == v,
+           "an input changed after the failed boolean");
+}
+
+// A CGAL fallback on sphere - sphere 128x64 (long enough to stop), with a time limit or a cancel from another thread.
+Outcome stop_case(bool timeout) {
+    const P a = sph(0, 0, 0, 1, 128, 64), b = sph(0.4, 0.3, 0.2, 1, 128, 64);
+    Outcome o = checks();
+    if (!a || !b) {
+        o.error = ss_last_error();
+        return o;
+    }
+    const int ta = ss_mesh_triangle_count(a.get());
+    const double va = ss_mesh_volume(a.get());
+    ss_cancel *c = ss_cancel_new();
+    std::thread canceller;
+    if (!timeout)
+        canceller = std::thread([c] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            ss_cancel_request(c);
+        });
+    const auto t0 = std::chrono::steady_clock::now();
+    ss_mesh *r;
+    {
+        const Forced f(ForceFail::Throw);
+        r = ss_boolean_ex(a.get(), b.get(), SS_SUBTRACT, timeout ? 50 : 0, c);
+    }
+    const int code = ss_last_error_code();
+    const std::string err = ss_last_error();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (canceller.joinable()) canceller.join();
+    ss_cancel_free(c);
+    expect(o, r == nullptr, "the boolean was not stopped");
+    ss_mesh_free(r);
+    expect(o, code == (timeout ? SS_ERR_TIMEOUT : SS_ERR_CANCELLED),
+           "wrong error code " + std::to_string(code) + " (" + err + ")");
+    expect(o, ms < 5000, "stopping took " + std::to_string(static_cast<int>(ms)) + " ms");
+    expect_unchanged(o, a, ta, va);
+    o.v = ms;  // shown as V= in the result line: milliseconds until the boolean returned
     return o;
 }
 
@@ -99,6 +179,84 @@ const std::vector<Case> &test_cases() {
              for (int i = 0; i < 3 && plate; ++i)
                  for (int j = 0; j < 3 && plate; ++j) plate = op(plate, cyl(2 + 3 * i, 2 + 3 * j, -1, 1, 4, 32), SS_SUBTRACT);
              return measure(plate, 200 - 9 * prism(1, 2, 32), 1e-9);
+         }},
+        // Manifold first, CGAL fallback (owner's decision 2026-10-19); Manifold is made to fail on purpose
+        {"fallback: Manifold throws -> CGAL", [] {
+             return fallback_case(ForceFail::Throw, box(0, 0, 0, 2, 2, 2), box(1, 1, 1, 2, 2, 2), SS_SUBTRACT, 7);
+         }},
+        {"fallback: Manifold empty union -> CGAL", [] {
+             return fallback_case(ForceFail::Empty, box(0, 0, 0, 2, 2, 2), box(1, 1, 1, 2, 2, 2), SS_UNION, 15);
+         }},
+        {"fallback: Manifold open result -> CGAL", [] {
+             return fallback_case(ForceFail::Open, box(-1, -1, -1, 2, 2, 2), cyl(0, 0, -2, 0.5, 4, 64), SS_SUBTRACT,
+                                  8 - 2 * prism(0.5, 1, 64), 1e-9);
+         }},
+        {"fallback: empty results Manifold may give", [] {
+             Outcome o = checks();
+             const P a = box(0, 0, 0, 2, 2, 2);
+             const P d = op(a, box(-1, -1, -1, 4, 4, 4), SS_SUBTRACT);  // a inside b: empty, no fallback
+             expect(o, d && ss_mesh_triangle_count(d.get()) == 0 && ss_last_engine() == SS_ENGINE_MANIFOLD,
+                    "a - (box around a) must be empty, from Manifold");
+             const P i = op(a, box(5, 5, 5, 1, 1, 1), SS_INTERSECT);  // far apart: empty, no fallback
+             expect(o, i && ss_mesh_triangle_count(i.get()) == 0 && ss_last_engine() == SS_ENGINE_MANIFOLD,
+                    "intersection of far boxes must be empty, from Manifold");
+             return o;
+         }},
+        {"fallback: both fail, inputs unchanged", [] {
+             Outcome o = checks();
+             const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
+             P r = own(nullptr);
+             {
+                 const Forced f(ForceFail::Throw, true);
+                 r = op(a, b, SS_UNION);
+             }
+             const int code = ss_last_error_code();
+             const std::string err = ss_last_error();
+             expect(o, !r && code == SS_ERR_FAILED, "a failed boolean must return NULL with SS_ERR_FAILED");
+             expect(o, err.find("Manifold") != std::string::npos && err.find("CGAL") != std::string::npos,
+                    "the error must name both engines: " + err);
+             expect_unchanged(o, a, 12, 8);
+             expect_unchanged(o, b, 12, 8);
+             return o;
+         }},
+        {"fallback: CGAL fails too (edge-touching), unchanged", [] {
+             // benchmark case 30: after removing octant (1,0,0), removing (0,1,0) leaves a body that touches itself
+             // along the edge x=y=1, which our CGAL path cannot output (known problem); Manifold is forced off
+             Outcome o = checks();
+             const P a = op(box(0, 0, 0, 2, 2, 2), box(1, 0, 0, 1, 1, 1), SS_SUBTRACT);
+             if (!a) {
+                 o.error = ss_last_error();
+                 return o;
+             }
+             const int ta = ss_mesh_triangle_count(a.get());
+             const double va = ss_mesh_volume(a.get());
+             const P cut = box(0, 1, 0, 1, 1, 1);
+             P r = own(nullptr);
+             {
+                 const Forced f(ForceFail::Throw);
+                 r = op(a, cut, SS_SUBTRACT);
+             }
+             const int code = ss_last_error_code();
+             expect(o, !r && code == SS_ERR_FAILED, "expected both engines to fail");
+             expect_unchanged(o, a, ta, va);
+             expect(o, va == 7, "the first subtraction must leave volume 7");
+             const P ok = op(a, cut, SS_SUBTRACT);  // Manifold handles it
+             expect(o, ok && ss_last_engine() == SS_ENGINE_MANIFOLD && ss_mesh_volume(ok.get()) == 6,
+                    "Manifold must give volume 6");
+             return o;
+         }},
+        {"fallback: time limit (50 ms)", [] { return stop_case(true); }},
+        {"fallback: cancel from another thread", [] { return stop_case(false); }},
+        {"fallback: cancelled before start", [] {
+             Outcome o = checks();
+             const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
+             ss_cancel *c = ss_cancel_new();
+             ss_cancel_request(c);
+             ss_mesh *r = ss_boolean_ex(a.get(), b.get(), SS_UNION, 0, c);
+             expect(o, !r && ss_last_error_code() == SS_ERR_CANCELLED, "expected SS_ERR_CANCELLED");
+             ss_mesh_free(r);
+             ss_cancel_free(c);
+             return o;
          }},
     };
     return all;

@@ -1,5 +1,6 @@
 // Shared helpers of the geometry test suite (tests.cpp) and the engine benchmark (bench.cpp). They work through the
-// public C API, like the app. Booleans go to the engine in suite::engine (CGAL unless the benchmark sets it).
+// public C API, like the app. Booleans go to the engine in suite::engine (AUTO, the app's path, unless the benchmark
+// sets one).
 #pragma once
 
 #include "sscore.h"
@@ -17,7 +18,7 @@ namespace suite {
 
 constexpr double kPi = 3.14159265358979323846;
 
-// engine used by op() on this thread: SS_ENGINE_CGAL for the self-tests, either engine in the benchmark
+// engine used by op() on this thread: SS_ENGINE_AUTO for the self-tests, CGAL or Manifold in the benchmark
 extern thread_local int engine;
 // milliseconds this thread spent checking results (closed solid + exact volume), for the benchmark
 extern thread_local double check_ms;
