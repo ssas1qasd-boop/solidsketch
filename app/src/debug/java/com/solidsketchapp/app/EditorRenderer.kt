@@ -17,8 +17,18 @@ import kotlin.math.max
  * Everything it reads is set from the UI thread through [setState].
  */
 class EditorRenderer : GLSurfaceView.Renderer {
-    /** What one frame shows. [gridPlane] is the plane the grid lies on; [cards] shows the plane picker. */
-    class State(val cam: DoubleArray, val gridPlane: Int, val cards: Boolean)
+    /**
+     * Lines or points in world coordinates (x, y, z per vertex), drawn over everything (web: depthTest false), in
+     * order. [size] is the point size in dp (web: PointsMaterial size, which is in CSS pixels).
+     */
+    class Batch(val mode: Int, val color: Int, val verts: FloatArray, val alpha: Float = 1f, val size: Float = 1f)
+
+    /**
+     * What one frame shows. [gridPlane] is the plane the grid lies on; [cards] shows the plane picker; [overlay] is the
+     * sketch; [pxPerDp] is the drawing buffer's pixels per dp (for point sizes).
+     */
+    class State(val cam: DoubleArray, val gridPlane: Int, val cards: Boolean,
+                val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f)
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.TOP, false)
 
@@ -98,6 +108,20 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 draw(cardEdge[k], 3, GLES30.GL_LINE_LOOP, 4)
             }
             GLES30.glDepthMask(true)
+        }
+
+        // the sketch: on top of everything
+        if (s.overlay.isNotEmpty()) {
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+            GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
+            for (batch in s.overlay) {
+                if (batch.verts.isEmpty()) continue
+                val c = batch.color
+                GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), batch.alpha)
+                GLES30.glUniform1f(loc(flatProgram, "uPointSize"), batch.size * s.pxPerDp)
+                draw(buffer(batch.verts), 3, batch.mode, batch.verts.size / 3)
+            }
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         }
     }
 
@@ -214,8 +238,12 @@ void main() {
         const val FLAT_VS = """#version 300 es
 uniform mat4 uViewProj;
 uniform float uScale;
+uniform float uPointSize;
 layout(location = 0) in vec3 aPos;
-void main() { gl_Position = uViewProj * vec4(aPos * uScale, 1.0); }"""
+void main() {
+    gl_Position = uViewProj * vec4(aPos * uScale, 1.0);
+    gl_PointSize = uPointSize;
+}"""
 
         const val FLAT_FS = """#version 300 es
 precision mediump float;
