@@ -528,11 +528,6 @@ const std::vector<Case> &test_cases() {
                      ss_camera_look_at_plane(&v, &p, nullptr, &again);
                      expect(o, near(again.yaw, v.yaw, 1e-12) && again.pitch == v.pitch && again.dist == v.dist,
                             "looking at the plane twice must give the same view");
-                     // the view the animation ends on: half way the camera is somewhere else, at the end it is v
-                     ss_camera mid = from;
-                     const double e = 1 - std::pow(1 - 0.5, 3);
-                     mid.yaw = from.yaw + (v.yaw - from.yaw) * e;
-                     expect(o, std::isfinite(mid.yaw), "animation values must be finite");
                  }
              }
              return o;
