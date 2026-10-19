@@ -141,6 +141,8 @@ ss_sketch *ss_sketch_new(void);
 void ss_sketch_free(ss_sketch *s);
 void ss_sketch_clear(ss_sketch *s);
 int ss_sketch_new_shape(ss_sketch *s);
+/* Goes up on every change of the sketch's lines or circles: recompute regions only when it changed. */
+unsigned ss_sketch_version(const ss_sketch *s);
 /* Returns the new line's id, or 0 if a and b are the same point (or not finite). */
 int ss_sketch_add_line(ss_sketch *s, double ax, double ay, double bx, double by, int shape);
 int ss_sketch_set_line(ss_sketch *s, int id, double ax, double ay, double bx, double by);  /* 1 on success */
@@ -184,6 +186,31 @@ enum {
 };
 int ss_sketch_snap(const ss_sketch *s, double x, double y, double tol, double grid, const double *anchor,
                    const double *start, double out[2]);
+/* ---- closed regions (milestone 5, step 5.4; web: planarRegions + loopsToRegions) ----
+   The sketch's lines and circles are split where they cross or touch, dangling ends are dropped, and the bounded faces
+   between them are found. Faces nested an even number of times are regions; the outline of anything inside a region
+   (the next level) is a hole of it. Circles become polygons here only: ss_circle_segments sides (facet error under
+   0.01 mm, 32-256, owner decision D6), plus a corner at every point where a line ends on, touches or crosses it, or
+   another circle meets it, so a line ending on a circle closes a region. Region order: by position (stable while the
+   sketch does not change). */
+typedef struct ss_regions ss_regions;
+int ss_circle_segments(double r);
+ss_regions *ss_sketch_regions(const ss_sketch *s);  /* never NULL for a sketch; free with ss_regions_free */
+void ss_regions_free(ss_regions *r);
+int ss_regions_count(const ss_regions *r);
+double ss_region_area(const ss_regions *r, int i);  /* outline minus holes, mm^2 */
+int ss_region_loop_count(const ss_regions *r, int i);  /* 1 (the outline) + its holes */
+/* Loop k of region i (0: the outline, counter-clockwise; 1..: holes, clockwise) as x, y pairs into out (may be NULL).
+   Returns the number of points in the loop. */
+int ss_region_loop(const ss_regions *r, int i, int k, double *out, int max_points);
+/* Region i filled with triangles, 6 doubles each (x0 y0 x1 y1 x2 y2, counter-clockwise), into out (may be NULL).
+   Returns the number of triangles (0 if it could not be triangulated). */
+int ss_region_triangles(const ss_regions *r, int i, double *out, int max_triangles);
+/* A point inside region i (inside the outline, outside every hole). Returns 1. */
+int ss_region_point(const ss_regions *r, int i, double out[2]);
+/* The region containing (x, y), or -1. */
+int ss_regions_at(const ss_regions *r, double x, double y);
+
 /* The grid snap step for world_per_px (world units per screen unit at the view's target): 0.5 mm, finer when zoomed
    in (0.2, 0.1, 0.05, ...: the first 1, 2 or 5 x 10^k that is at least 12 screen units). Web: gridStep. */
 double ss_snap_grid_step(double world_per_px);
