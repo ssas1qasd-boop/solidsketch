@@ -11,7 +11,8 @@ appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refres
 cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c).** **Milestone 5 (sketch plane) started
 2026-10-19 after the owner's go-ahead (`docs/M5-GO.md`, decisions D1-D8; plan `docs/M5-PLAN.md`). Step 5.1 (editor
 screen, grid, plane picker, camera) done and approved by the owner after the m5.1b phone test (2026-10-19). Step 5.2
-(Line + Polyline) built as m5.2: waiting for the owner's phone test.**
+(Line + Polyline) done and approved by the owner after the m5.2 phone test (2026-10-19). Next: step 5.3, only when
+the owner says so.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -235,14 +236,14 @@ screen, grid, plane picker, camera) done and approved by the owner after the m5.
   web build, typed lengths). Release check extended (SsSketch, SketchTools, `SsSketch` JNI symbols) and OK;
   verify_state OK. Debug APK `dist/solidsketch-m5.2-2026-10-19.apk` 44,340,839 bytes. Release APK 29,061,964 bytes
   (+54 KB: the sketch code is linked through the native self-test cases, as with the camera code; nothing in
-  release calls it). Not checked on the phone yet.
+  release calls it). **Owner phone test passed (2026-10-19), typed length works too. Step 5.2 approved.**
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of step 5.2** (`dist/solidsketch-m5.2-2026-10-19.apk`, debug build, "Editor"
-   button). Do not start step 5.3 (Rectangle + Circle, full snapping) before the owner says so.
+1. **Wait for the owner's go-ahead for step 5.3** (Rectangle + Circle, full snapping; plan in `docs/M5-PLAN.md`).
+   The owner will say when (2026-10-19: "I will tell you tonight"). Do not start it before.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
