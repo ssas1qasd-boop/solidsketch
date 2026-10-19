@@ -7,8 +7,8 @@ verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR d
 appeared); fixed in m3b, see "M3 regression" below. m3c (2026-10-18) only refreshes the web build (scale fixes).
 **Milestone 4 (engine benchmark) done 2026-10-18; owner ran it on the phone (Samsung SM-S938B) and decided on
 2026-10-19: Manifold is the primary engine, CGAL stays as a fallback** (`docs/m4-phone-decision.md`,
-`docs/BENCHMARK.md`). **M4b done 2026-10-19 (waiting for the owner): Manifold-first booleans with a time-limited (10 s), cancellable
-CGAL fallback.**
+`docs/BENCHMARK.md`). **M4b done 2026-10-19, owner verified on the phone:** Manifold-first booleans with a time-limited (10 s),
+cancellable CGAL fallback. **Next: milestone 5 (sketch plane), after the owner's go-ahead.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -148,15 +148,18 @@ CGAL fallback.**
   - Sizes: release APK 28,501,564 -> 28,928,748 bytes (+427 KB; second instantiation of CGAL corefinement with the
     stop visitor); arm64 `libsscore_jni.so` 4,511,656 -> 4,709,064. Debug APK `dist/solidsketch-m4b-2026-10-19.apk`
     (34,812,015 bytes). `verify_release_no_bypass.sh` OK (`logs/m4b-verify_release_no_bypass.log`), `verify_state.sh`
-    OK. Not yet checked on the phone.
+    OK.
+  - **Owner verified on the phone (2026-10-19, `dist/solidsketch-m4b-2026-10-19.apk`):** 3D viewer, every op on both
+    shapes: "Manifold", 4-31 ms, shapes look right. Native self-test: 33 passed, 0 failed, 0 timed out, 1.2 s. The
+    50 ms time-limit test stopped after 356 ms and the cancel test after 335 ms (one CGAL step cannot be
+    interrupted); fine for the real 10 s limit. Follow-up: self-test dialog heading now says "app path: Manifold
+    first, CGAL fallback" instead of "CGAL exact" (`dist/solidsketch-m4b2-2026-10-19.apk`).
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner** (M4b done; do not start milestone 5 before the go-ahead). Owner's checks on the phone with
-   `dist/solidsketch-m4b-2026-10-19.apk`: the 3D viewer (all ops, both shapes: status says "Manifold"), the native
-   self-test dialog (33 cases, all OK), optionally logcat tag `sscore`.
+1. **Wait for the owner's go-ahead for milestone 5** (sketch plane; plan given 2026-10-19, owner decisions pending).
 2. Owner to decide: the low-memory guard proposed in the M4b report (not implemented; see Known problems).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.

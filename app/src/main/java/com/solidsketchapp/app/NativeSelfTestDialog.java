@@ -112,7 +112,7 @@ final class NativeSelfTestDialog {
             add("Build: " + SsCore.buildInfo());
             int rc = SsCore.selfTest();
             add("C++ runtime self-test: " + (rc == 0 ? "OK" : "FAILED (code " + rc + ")"));
-            add("Geometry tests (CGAL exact), timeout " + TIMEOUT_MS / 1000 + " s each:");
+            add("Geometry tests (app path: Manifold first, CGAL fallback), timeout " + TIMEOUT_MS / 1000 + " s each:");
             final int n = SsCore.testCount();
             ExecutorService pool = Executors.newCachedThreadPool(r -> {
                 Thread th = new Thread(r, "sscore-test");
