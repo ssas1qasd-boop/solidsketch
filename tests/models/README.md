@@ -45,6 +45,31 @@ prism(r, n) = n/2 · r² · sin(2π/n) (area of the n-gon that `ss_cylinder` bui
 | sketch: midpoints, centres, intersections, edges (5.3) | midpoint (25,0); line/line (40,0); centre; quadrant (65,0); line/circle (64,3) exact; circle/circle (103,±4) exact; on a line; on a rim; where the stroke meets a line or a circle; chain start beats a midpoint |
 | sketch: snapping stays fast (5.3) | 400 lines + 60 circles, 2000 snaps, average under 1 ms (PC: ~6.5 us) |
 | sketch: typed circle sizes (5.3) | "20", "D 20", "⌀ 12.5 mm", "Ø8" diameters; "R 10", "r2,5" radii; refuses "R", "R -2", "0", "X 5" |
+| sketch: typed rectangle sizes (5.3b) | "40 x 25", "40x25 mm", "40mm X 25mm", "12,5*7.5", "40 × 25" = two sides; "40" = the side tapped; refuses "40 x", "x 25", "40 x 0", "40 x -2", "" |
+
+### Region cases (milestone 5.4; golden sketches with expected count and areas, mm²)
+Circles are polygons with `ss_circle_segments(r)` sides here, so circle areas are compared with that polygon (or within
+0.3 % of the true circle). Every case also checks: triangles counter-clockwise and adding up to each region's area,
+and each region's inside point hits that region.
+
+| Case | Sketch | Expected regions (areas) |
+|---|---|---|
+| circle sides | r 0.5, 2, 10, 50, 200 | 32..256 sides, facet error < 0.01 mm |
+| rectangle | 40 x 25 | 1 (1000), 1 outline of 4 points, hit inside / outside |
+| open polyline | 3 lines, not closed | 0 |
+| circle in a rectangle | 40 x 30, circle r 10 inside | 1 (1200 − circle) with 1 hole; the circle's centre hits nothing |
+| two overlapping rectangles | 4 x 4 and 4 x 4 shifted by (2, 2) | 3 (12, 4, 12) |
+| touching side to side / corner to corner | two 10 x 10 | 2 (100, 100) each |
+| T-junction | 10 x 10 and 6 x 10 sharing part of a side | 2 (100, 60) |
+| nested | 40 x 40, 20 x 20 inside, circle r 5 inside that | 2 (1200, circle) |
+| dangling lines | 40 x 25 + spurs outside / inside (with a bend) + loose line | 1 (1000) |
+| overlapping rectangles inside a rectangle | 20 x 20 with 5 x 5 and 5 x 5 overlapping inside | 1 (354); the inner faces are holes (web) |
+| inner rectangle joined by a line | 20 x 20, 10 x 10 inside, line between them | 2 (300, 100) |
+| chord across a circle | r 10, line through the centre past both sides | 2 (half, half) |
+| lines from the centre to the rim | r 10, two radii at 0° and 90° | 2 (quarter, three quarters) |
+| two overlapping circles | r 10 at (0, 0) and (10, 0) | 3 (circle − lens, lens, circle − lens) |
+| circle touching all 4 sides | 20 x 20 square, circle r 10 | 5 (circle, 4 corners of (400 − 100π) / 4) |
+| speed | 100 rectangles, 60 circles, 1 line across all circles | 220, under 300 ms (PC ~15 ms) |
 
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
