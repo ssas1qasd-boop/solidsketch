@@ -188,7 +188,7 @@ extern "C" int sscore_bench_run(int index, int engine, double *out, char *err, i
         f[6] = ss::g_kernel_ms;
         f[8] = ss::g_boolean_count;
         f[9] = check_ms;
-        ss::suite::engine = SS_ENGINE_CGAL;
+        ss::suite::engine = SS_ENGINE_AUTO;
     }
     f[0] = passed(o) ? 1 : 0;
     f[1] = o.solid ? 1 : 0;

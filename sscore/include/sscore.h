@@ -38,15 +38,37 @@ ss_mesh *ss_box(double x, double y, double z, double dx, double dy, double dz); 
 ss_mesh *ss_cylinder(double cx, double cy, double cz, double r, double h, int segments);   /* axis +Z from base centre */
 ss_mesh *ss_sphere(double cx, double cy, double cz, double r, int segments, int rings);   /* UV sphere */
 
-/* a op b (SS_UNION, SS_SUBTRACT = a minus b, SS_INTERSECT). a and b are not changed. The result can be empty.
-   Uses CGAL (exact corefinement, Nef polyhedra as fallback). */
+/* a op b (SS_UNION, SS_SUBTRACT = a minus b, SS_INTERSECT). a and b are never changed, also on failure.
+   The result can be empty. Engines (owner's decision, 2026-10-19): Manifold first; CGAL (exact corefinement, Nef
+   polyhedra as its own fallback) only if Manifold fails or its result fails the check (not closed, no positive
+   volume, or empty where it should not be). ss_boolean gives the CGAL fallback SS_FALLBACK_MS_DEFAULT ms.
+   Can be slow: call it off the UI thread. */
+#define SS_FALLBACK_MS_DEFAULT 10000
 ss_mesh *ss_boolean(const ss_mesh *a, const ss_mesh *b, int op);
 
-/* Same as ss_boolean, with the engine chosen by the caller (milestone 4 benchmark):
-   SS_ENGINE_CGAL is exactly ss_boolean. SS_ENGINE_MANIFOLD converts a and b to double precision, runs Manifold's
-   boolean and converts the result back (exact copies of its double coordinates). */
-enum { SS_ENGINE_CGAL = 0, SS_ENGINE_MANIFOLD = 1 };
+/* Cancel token for ss_boolean_ex. ss_cancel_request may be called from any thread while the boolean runs; free the
+   token only after the boolean has returned. A token stays cancelled: use a new one per boolean. */
+typedef struct ss_cancel ss_cancel;
+ss_cancel *ss_cancel_new(void);
+void ss_cancel_request(ss_cancel *c);
+void ss_cancel_free(ss_cancel *c);
+
+/* ss_boolean with the CGAL fallback's time limit in ms (<= 0: none) and an optional cancel token (NULL: none).
+   On NULL, ss_last_error_code() says why: SS_ERR_TIMEOUT (fallback hit the limit), SS_ERR_CANCELLED, SS_ERR_FAILED
+   (both engines failed), SS_ERR_ARGS. Checked often inside CGAL's corefinement; its Nef step and one Manifold
+   boolean cannot be stopped midway, so a stop can take a moment. */
+ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_ms, ss_cancel *cancel);
+
+/* The same with one engine only (milestone 4 benchmark): SS_ENGINE_CGAL is the old M3 CGAL path, unchanged.
+   SS_ENGINE_MANIFOLD converts a and b to double precision, runs Manifold's boolean and converts the result back
+   (exact copies of its double coordinates). SS_ENGINE_AUTO is ss_boolean. */
+enum { SS_ENGINE_CGAL = 0, SS_ENGINE_MANIFOLD = 1, SS_ENGINE_AUTO = 2 };
 ss_mesh *ss_boolean_engine(int engine, const ss_mesh *a, const ss_mesh *b, int op);
+
+/* After a boolean on this thread: the engine that produced its result (SS_ENGINE_CGAL or SS_ENGINE_MANIFOLD; -1 if
+   it failed), and why Manifold's result was not used ("" if it was or was not tried). */
+int ss_last_engine(void);
+const char *ss_last_fallback_reason(void);
 
 void ss_mesh_free(ss_mesh *m);
 int ss_mesh_triangle_count(const ss_mesh *m);
@@ -61,6 +83,8 @@ void ss_free(void *p);
 
 /* Why the last call on this thread failed. Valid until the next sscore call on the same thread. */
 const char *ss_last_error(void);
+enum { SS_OK = 0, SS_ERR_ARGS = 1, SS_ERR_FAILED = 2, SS_ERR_TIMEOUT = 3, SS_ERR_CANCELLED = 4 };
+int ss_last_error_code(void);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
