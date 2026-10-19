@@ -2,6 +2,7 @@ package com.solidsketchapp.app
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.SystemClock
@@ -10,6 +11,12 @@ import android.view.animation.LinearInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,21 +29,35 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
@@ -45,15 +66,19 @@ import kotlinx.coroutines.delay
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
- * Debug-only native Editor (milestone 5, step 5.1): the 3D view with the web build's grid, axes and camera, and the
- * sketch plane picker. Gestures as in the web build: one finger turns the view, two fingers pinch to zoom and move it,
- * a tap on a plane card picks that plane. All camera math is in sscore (SsView); this class keeps only the UI state.
+ * Debug-only native Editor (milestone 5): the 3D view with the web build's grid, axes and camera, the sketch plane
+ * picker (step 5.1) and the Line and Polyline tools (step 5.2, [SketchTools]). Gestures as in the web build: in a
+ * sketch tool one finger draws (drag, or tap point by point), otherwise it turns the view; two fingers pinch to zoom
+ * and move it. Camera and sketch geometry are in sscore (SsView, SsSketch); this class keeps only the UI state.
  */
 class EditorActivity : ComponentActivity() {
     private lateinit var glView: GLSurfaceView
@@ -61,8 +86,12 @@ class EditorActivity : ComponentActivity() {
 
     // the camera in dp (the web build's CSS pixels); changed in place by SsView
     private val cam = SsView.cameraDefault(1.0, 1.0)
-    private var sketching by mutableStateOf(false)
+    private val tools = SketchTools(::toast)
     private var plane by mutableStateOf<Int?>(null)
+    private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
+    private var version by mutableStateOf(0)         // bumped on every change, so the panel and labels follow
+    private var lengthEdit by mutableStateOf<SketchTools.Dim?>(null)
+    private var kept = FloatArray(0)                 // lines of sketches left behind by "Change plane" (web: S.kept)
     private var toastText by mutableStateOf<String?>(null)
     private var toastId by mutableStateOf(0)
     private var anim: ValueAnimator? = null
@@ -108,16 +137,51 @@ class EditorActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        tools.free()
+        super.onDestroy()
+    }
+
+    private val sketching get() = tools.sketchTool
+
     private fun redraw() {
         val p = plane
         val grid = if (sketching && p != null) p else SsView.TOP  // the grid lies on the sketch plane only while sketching
-        renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null))
+        val overlay = mutableListOf<EditorRenderer.Batch>()
+        if (kept.isNotEmpty()) overlay.add(EditorRenderer.Batch(GLES30.GL_LINES, KEPT_LINE, kept))
+        if (p != null) overlay.addAll(tools.overlay(toWorld(p), SsView.worldPerPx(cam, null)))
+        val ratio = min(resources.displayMetrics.density.toDouble(), MAX_PIXEL_RATIO).toFloat()
+        renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio))
         glView.requestRender()
+        version++
     }
 
-    private fun startSketch(on: Boolean) {
-        sketching = on
+    /** Plane (u, v) to world xyz, raised 0.02 mm off the plane like the web build's sketch (to3(p, 0.02)). */
+    private fun toWorld(which: Int): (Double, Double) -> FloatArray {
+        val b = SsView.planeBasis(which)
+        return { u, v -> FloatArray(3) { k -> (b[k] + b[3 + k] * u + b[6 + k] * v + b[9 + k] * 0.02).toFloat() } }
+    }
+
+    private fun worldOf(which: Int, u: Double, v: Double) =
+        toWorld(which)(u, v).map { it.toDouble() }.toDoubleArray()
+
+    private fun setTool(t: Int) {
+        tools.tool = t
         redraw()
+    }
+
+    /** Where the screen point (x, y) dp meets the sketch plane, in plane coordinates; null if it does not. */
+    private fun planeHit(x: Double, y: Double): DoubleArray? {
+        val p = plane ?: return null
+        val hit = SsView.planeRayHit(p, SsView.ray(cam, x, y)) ?: return null
+        return doubleArrayOf(hit[0], hit[1])
+    }
+
+    /** The snap distance (about 24 dp, owner decision D4) and the grid step for the current view, in mm. */
+    private fun updateSnap() {
+        val wpp = SsView.worldPerPx(cam, null)
+        tools.tol = SNAP_DP * wpp
+        tools.grid = SsSketch.gridStep(wpp)
     }
 
     /**
@@ -131,7 +195,18 @@ class EditorActivity : ComponentActivity() {
         viewPlane()
     }
 
+    /** Back to the plane picker; the sketch stays on screen as a kept sketch (web: useGroundPlane, archiveSketch). */
     private fun changePlane() {
+        val p = plane ?: return
+        val all = SsSketch.lines(tools.sketch)
+        val w = toWorld(p)
+        val add = ArrayList<Float>()
+        for (i in 0 until all.size / 6) {
+            add.addAll(w(all[i * 6 + 2], all[i * 6 + 3]).toList())
+            add.addAll(w(all[i * 6 + 4], all[i * 6 + 5]).toList())
+        }
+        kept += add.toFloatArray()
+        tools.clearAll()
         plane = null
         redraw()
     }
@@ -160,9 +235,16 @@ class EditorActivity : ComponentActivity() {
         toastId++
     }
 
-    /** Tap at (x, y) dp: picks the plane card under it while the picker is shown. */
+    /** Tap at (x, y) dp: places a sketch point, or picks the plane card under it while the picker is shown. */
     private fun tap(x: Double, y: Double) {
-        if (!sketching || plane != null) return
+        if (!sketching) return
+        if (plane != null) {
+            val p = planeHit(x, y) ?: return
+            updateSnap()
+            tools.tap(p)
+            redraw()
+            return
+        }
         val ray = SsView.ray(cam, x, y)
         var best: Int? = null
         var bestT = Double.MAX_VALUE
@@ -191,6 +273,7 @@ class EditorActivity : ComponentActivity() {
         private var lastX = 0.0
         private var lastY = 0.0
         private var orbiting = false
+        private var drawCandidate = false  // one finger in a sketch tool: a drag draws (web: gesture 'draw')
         private var lastDist = 0.0
         private var pinchAt: DoubleArray? = null
 
@@ -203,8 +286,10 @@ class EditorActivity : ComponentActivity() {
                     downX = e.x / d; downY = e.y / d; lastX = downX; lastY = downY
                     downTime = SystemClock.uptimeMillis()
                     orbiting = false
+                    drawCandidate = sketching && plane != null && fingerDraws
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && mode != 3) {
+                    if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
                     mode = 2
                     val (mx, my) = mid(e, d)
                     lastX = mx; lastY = my
@@ -215,6 +300,19 @@ class EditorActivity : ComponentActivity() {
                     1 -> {
                         val x = e.x / d
                         val y = e.y / d
+                        if (drawCandidate) {
+                            if (tools.drawing == null && hypot(x - downX, y - downY) > SLOP) {
+                                val start = planeHit(downX, downY)
+                                if (start != null) { updateSnap(); tools.beginDraw(start) }
+                                else drawCandidate = false  // off the plane: turn the view instead
+                            }
+                            if (tools.drawing != null) {
+                                planeHit(x, y)?.let { tools.moveDraw(it) }
+                                redraw()
+                                lastX = x; lastY = y
+                                return true
+                            }
+                        }
                         if (!orbiting && hypot(x - downX, y - downY) > SLOP) orbiting = true
                         if (orbiting) {
                             SsView.orbit(cam, x - lastX, y - lastY, null)  // empty scene: no pivot (web: pickPivot)
@@ -233,7 +331,10 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_POINTER_UP -> mode = 3  // lifting one of two fingers ends the gesture
                 MotionEvent.ACTION_UP -> {
-                    if (mode == 1) {
+                    if (mode == 1 && tools.drawing != null) {
+                        tools.endDraw()
+                        redraw()
+                    } else if (mode == 1) {
                         val x = e.x / d
                         val y = e.y / d
                         val quick = hypot(x - downX, y - downY) < TAP_SLOP && SystemClock.uptimeMillis() - downTime < TAP_MS
@@ -241,7 +342,10 @@ class EditorActivity : ComponentActivity() {
                     }
                     mode = 0
                 }
-                MotionEvent.ACTION_CANCEL -> mode = 0
+                MotionEvent.ACTION_CANCEL -> {
+                    if (tools.drawing != null) { tools.cancelDraw(); redraw() }
+                    mode = 0
+                }
             }
             return true
         }
@@ -252,22 +356,118 @@ class EditorActivity : ComponentActivity() {
 
     @Composable
     private fun Screen() {
+        version  // read, so every change recomposes the panel and the labels
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
+            Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    ToolButton("Select", !sketching) { startSketch(false) }
-                    // stand-in for the sketch tools (Line, Rectangle, ...) that arrive in step 5.2
-                    ToolButton("Sketch", sketching) { startSketch(true) }
-                    Box(Modifier.weight(1f))
-                    Text("DEBUG – native editor (M5.1)", color = Color.White, fontSize = 11.sp,
-                        modifier = Modifier.background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
+                Text("DEBUG – native editor (M5.2)", color = Color.White, fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
+                        .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
+                // tools (web: TOOLS; Rectangle and Circle come in step 5.3), then the sketch chips
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ToolButton("Select", tools.tool == SketchTools.SELECT) { setTool(SketchTools.SELECT) }
+                    ToolButton("Line", tools.tool == SketchTools.LINE) { setTool(SketchTools.LINE) }
+                    ToolButton("Polyline", tools.tool == SketchTools.POLYLINE) { setTool(SketchTools.POLYLINE) }
+                    ToolButton("Grid snap", tools.gridSnap) { tools.gridSnap = !tools.gridSnap; redraw() }
+                    if (sketching) ToolButton(if (fingerDraws) "Finger: draw" else "Finger: orbit", fingerDraws) {
+                        fingerDraws = !fingerDraws
+                        toast(if (fingerDraws) "One finger draws · two fingers pan and zoom" else "One finger orbits · tap to place points")
+                        redraw()
+                    }
                 }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) { Toast() }
                 if (sketching) Panel()
             }
+            lengthEdit?.let { LengthDialog(it) }
         }
+    }
+
+    /** The length label by the line (web: #dim) and the snap label over the snapped point (web: #snaptip). */
+    @Composable
+    private fun Labels() {
+        version  // the sketch is not Compose state: read the change counter so this part follows every change
+        val p = plane ?: return
+        val wpp = SsView.worldPerPx(cam, null)
+        tools.dimension()?.let { dim ->
+            val (c, pa, pb) = tools.dimLabelAt(dim, wpp) ?: return@let
+            val sc = SsView.project(cam, worldOf(p, c[0], c[1])) ?: return@let
+            val sa = SsView.project(cam, worldOf(p, pa[0], pa[1]))
+            val sb = SsView.project(cam, worldOf(p, pb[0], pb[1]))
+            var ang = if (sa != null && sb != null) Math.toDegrees(atan2(sb[1] - sa[1], sb[0] - sa[0])) else 0.0
+            if (ang > 90) ang -= 180
+            if (ang < -90) ang += 180
+            val text = SketchTools.fmtDim(hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]))
+            val blue = Color(0xFF2F6FED)
+            val edit = dim.edit
+            val marked = dim.live || edit != null
+            At(sc[0], sc[1], ang.toFloat(), 0.5f) {
+                Box(Modifier.then(if (edit != null) Modifier.clickable { lengthEdit = dim } else Modifier)
+                    .heightIn(min = if (edit != null) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
+                    Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                        color = Color(0xFF1A1D24), textDecoration = if (edit != null) TextDecoration.Underline else null,
+                        modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
+                            .border(if (marked) 1.5.dp else 1.dp, if (marked) blue else Color(0x14000000), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp))
+                }
+            }
+        }
+        tools.snapTip?.let { tip ->
+            tip.untilMs?.let { until ->
+                LaunchedEffect(tip) {
+                    delay(max(0L, until - SystemClock.uptimeMillis()))
+                    if (tools.snapTip === tip) { tools.snapTip = null; redraw() }
+                }
+            }
+            val label = SketchTools.KIND_LABEL[tip.kind] ?: return@let
+            val sp = SsView.project(cam, worldOf(p, tip.p[0], tip.p[1])) ?: return@let
+            At(sp[0], sp[1] - 14, 0f, 1f) {
+                Text(label, color = Color.White, fontSize = 11.5.sp,
+                    modifier = Modifier.background(Color(0xFF2B3140), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp))
+            }
+        }
+    }
+
+    /** Places content centred on x dp, with [fy] of its height above y dp, turned by [deg] degrees. */
+    @Composable
+    private fun At(x: Double, y: Double, deg: Float, fy: Float, content: @Composable () -> Unit) {
+        Box(Modifier.layout { measurable, constraints ->
+            val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            layout(constraints.maxWidth, constraints.maxHeight) {  // spans the overlay, so taps reach the label
+                pl.place((x.dp.toPx() - pl.width / 2f).roundToInt(), (y.dp.toPx() - pl.height * fy).roundToInt())
+            }
+        }) { Box(Modifier.graphicsLayer(rotationZ = deg)) { content() } }
+    }
+
+    /** Type the exact length of the last line (web: tap the dimension label, keypad "LENGTH"). */
+    @Composable
+    private fun LengthDialog(dim: SketchTools.Dim) {
+        val l0 = hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1])
+        val start = SketchTools.fmtDim(l0).removeSuffix(" mm")
+        var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+        val focus = remember { FocusRequester() }
+        val apply = {
+            val v = SsSketch.parseLength(field.text)
+            if (v.isNaN()) toast("Type a length in mm, for example 25")
+            else {
+                lengthEdit = null
+                if (abs(v - l0) > 1e-9) dim.edit?.invoke(v)
+                redraw()
+            }
+        }
+        AlertDialog(onDismissRequest = { lengthEdit = null },
+            title = { Text("Length") },
+            text = {
+                OutlinedTextField(field, { field = it }, singleLine = true, suffix = { Text("mm") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardActions = KeyboardActions(onDone = { apply() }),
+                    modifier = Modifier.focusRequester(focus))
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            },
+            confirmButton = { TextButton(onClick = { apply() }, Modifier.heightIn(min = 48.dp)) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { lengthEdit = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
     @Composable
@@ -284,6 +484,7 @@ class EditorActivity : ComponentActivity() {
 
     @Composable
     private fun Panel() {
+        version
         Surface(Modifier.fillMaxWidth().padding(8.dp), shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp,
             shadowElevation = 3.dp) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -296,10 +497,35 @@ class EditorActivity : ComponentActivity() {
                     }
                 } else {
                     Text("Sketch plane: ${NAMES[p]}")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ToolButton("View plane", false) { viewPlane() }
                         ToolButton("Change plane", false) { changePlane() }
                     }
+                    ToolRow()
+                    Text(tools.hint(fingerDraws), color = Color(0xFF5B6270), fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    /** The tool's own buttons (web: renderUI for line and polyline). */
+    @Composable
+    private fun ToolRow() {
+        version
+        fun act(f: () -> Unit): () -> Unit = { f(); redraw() }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (tools.tool == SketchTools.LINE) {
+                if (tools.lineStart != null) ToolButton("Finish line", true, act(tools::finishLine))
+                if (tools.lineCount() > 0 || tools.lineStart != null) {
+                    ToolButton("Undo line", false, act(tools::undoLine))
+                    ToolButton("Clear lines", false, act(tools::clearLines))
+                }
+            } else if (tools.tool == SketchTools.POLYLINE) {
+                val n = tools.polyPoints().size
+                if (!tools.polyClosed && n >= 3) ToolButton("Close profile", true, act(tools::closeProfile))
+                if (n > 0) {
+                    ToolButton("Undo point", false, act(tools::undoPoint))
+                    ToolButton("Cancel", false, act(tools::cancelPolyline))
                 }
             }
         }
@@ -322,6 +548,8 @@ class EditorActivity : ComponentActivity() {
         const val PINCH_MIN = 60.0    // finger distances below this count as this (web: pinch)
         const val MAX_PIXEL_RATIO = 2.0  // web: renderer.setPixelRatio(min(devicePixelRatio, 2))
         const val TOAST_MS = 2500L
+        const val SNAP_DP = 24.0      // snap distance under the finger (owner decision D4; the web build uses 16 px)
+        const val KEPT_LINE = 0x0f2f7a  // web: keptLines
     }
 
     /** 4x multisampling, like the web build's antialias: true; plain 8-bit colour if the device has none. */
