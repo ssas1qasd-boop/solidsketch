@@ -689,8 +689,8 @@ const std::vector<Case> &test_cases() {
              at(103.3, 4.2, SS_SNAP_INTERSECTION, 103, 4, nullptr, nullptr, "two circles meeting (exact)");
              at(103.3, -3.6, SS_SNAP_INTERSECTION, 103, -4, nullptr, nullptr, "their other point");
              at(22.3, 0.4, SS_SNAP_EDGE, 22.3, 0, nullptr, nullptr, "on a line (no anchor)");
-             const double rim = 60 + 5.3 * std::cos(-M_PI / 6), rimy = 5.3 * std::sin(-M_PI / 6);
-             at(rim, rimy, SS_SNAP_EDGE, 60 + 5 * std::cos(-M_PI / 6), 5 * std::sin(-M_PI / 6), nullptr, nullptr,
+             const double a30 = -std::acos(-1.0) / 6, rim = 60 + 5.3 * std::cos(a30), rimy = 5.3 * std::sin(a30);
+             at(rim, rimy, SS_SNAP_EDGE, 60 + 5 * std::cos(a30), 5 * std::sin(a30), nullptr, nullptr,
                 "on a circle's rim");
              const double below[2] = {22, -10};
              at(22.5, 0.6, SS_SNAP_EDGE_X, 22 + 0.5 * 10 / 10.6, 0, below, nullptr, "where the stroke meets a line");
@@ -706,7 +706,7 @@ const std::vector<Case> &test_cases() {
              ss_sketch_free(s);
              return o;
          }, false},
-        {"sketch: snapping stays fast (300 lines, 60 circles)", [] {
+        {"sketch: snapping stays fast (400 lines, 60 circles)", [] {
              Outcome o = checks();
              ss_sketch *s = ss_sketch_new();
              for (int i = 0; i < 100; ++i) ss_sketch_add_rect(s, i * 3, 0, i * 3 + 2, 2 + i % 7, nullptr);  // 400 lines

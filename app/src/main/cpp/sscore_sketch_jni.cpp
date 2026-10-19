@@ -1,5 +1,5 @@
-// JNI glue for com.solidsketchapp.app.SsSketch (debug-only native Editor, milestone 5): sketch lines, snapping and
-// typed lengths from sscore.h. Compiled only into debug builds (SSCORE_EDITOR). A sketch crosses JNI as a jlong handle.
+// JNI glue for com.solidsketchapp.app.SsSketch (debug-only native Editor, milestone 5): sketch lines, circles, snapping and
+// typed sizes from sscore.h. Compiled only into debug builds (SSCORE_EDITOR). A sketch crosses JNI as a jlong handle.
 #include <jni.h>
 
 #include <cmath>
@@ -106,6 +106,61 @@ extern "C" JNIEXPORT jdouble JNICALL Java_com_solidsketchapp_app_SsSketch_parseL
     double v = NAN;
     if (t) {
         if (!ss_parse_length(t, &v)) v = NAN;
+        env->ReleaseStringUTFChars(text, t);
+    }
+    return v;
+}
+
+// ---- rectangles, circles, typed diameters (step 5.3) ----
+
+extern "C" JNIEXPORT jintArray JNICALL Java_com_solidsketchapp_app_SsSketch_addRect(JNIEnv *env, jclass, jlong h,
+                                                                                   jdouble ax, jdouble ay, jdouble bx,
+                                                                                   jdouble by) {
+    jint v[5] = {};
+    int ids[4] = {};
+    v[0] = ss_sketch_add_rect(sk(h), ax, ay, bx, by, ids);
+    if (!v[0]) return nullptr;
+    for (int k = 0; k < 4; ++k) v[k + 1] = ids[k];
+    jintArray out = env->NewIntArray(5);
+    if (out) env->SetIntArrayRegion(out, 0, 5, v);
+    return out;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_addCircle(JNIEnv *, jclass, jlong h, jdouble cx,
+                                                                                 jdouble cy, jdouble r, jint shape) {
+    return ss_sketch_add_circle(sk(h), cx, cy, r, shape);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsSketch_setCircle(JNIEnv *, jclass, jlong h, jint id,
+                                                                                     jdouble cx, jdouble cy, jdouble r) {
+    return ss_sketch_set_circle(sk(h), id, cx, cy, r) == 1;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsSketch_removeCircle(JNIEnv *, jclass, jlong h,
+                                                                                        jint id) {
+    return ss_sketch_remove_circle(sk(h), id) == 1;
+}
+
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_circle(JNIEnv *env, jclass, jlong h,
+                                                                                      jint id) {
+    double c[3];
+    return ss_sketch_circle(sk(h), id, c) ? make(env, c, 3) : nullptr;
+}
+
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_circles(JNIEnv *env, jclass, jlong h) {
+    const int n = ss_sketch_circle_count(sk(h));
+    std::vector<double> v(5 * static_cast<size_t>(n));
+    const int got = ss_sketch_circles(sk(h), v.data(), n);
+    return make(env, v.data(), 5 * got);
+}
+
+extern "C" JNIEXPORT jdouble JNICALL Java_com_solidsketchapp_app_SsSketch_parseDiameter(JNIEnv *env, jclass,
+                                                                                        jstring text) {
+    if (!text) return NAN;
+    const char *t = env->GetStringUTFChars(text, nullptr);
+    double v = NAN;
+    if (t) {
+        if (!ss_parse_diameter(t, &v)) v = NAN;
         env->ReleaseStringUTFChars(text, t);
     }
     return v;
