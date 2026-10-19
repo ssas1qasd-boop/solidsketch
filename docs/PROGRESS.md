@@ -199,7 +199,7 @@ waiting for the owner's phone test.**
   2. Picking a plane (card or chip) now turns the camera to look straight at it (420 ms), as the owner asked. Note:
      the web build v25 does NOT do this (help text: "choosing Top, Front, Side or a face no longer turns the camera,
      and View plane looks straight at the plane when you want"; code `setPrincipalPlane`: "the view stays where it
-     is"). Reported to the owner. "View plane" unchanged (same code as the web build's lookAtPlane).
+     is"). Reported to the owner; owner confirmed 2026-10-19: keep it (see Decisions). "View plane" unchanged (same code as the web build's lookAtPlane).
   3. Toast: drawn in the editor near the top under the tool bar (like the web build's #toast, top + 72 px, #1a1d24,
      white), no longer an Android Toast at the bottom, so it never covers the "Sketch plane: ..." panel.
   Host tests 43/43 (`logs/m5.1b-host_tests.log`; new: "view: look at plane from any view, every time": from the start
@@ -214,7 +214,7 @@ waiting for the owner's phone test.**
 
 ## Next step
 1. **Wait for the owner's phone test of step 5.1b** (`dist/solidsketch-m5.1b-2026-10-19.apk`, debug build, "Editor"
-   button), and the owner's answer on picking a plane turning the camera (web build v25 does not). Do not start step 5.2 (sketch tools) before the owner says so (`docs/M5-GO.md`).
+   button) (owner will send it). Do not start step 5.2 (sketch tools) before the owner says so (`docs/M5-GO.md`).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
@@ -240,6 +240,8 @@ waiting for the owner's phone test.**
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-19, owner: picking a sketch plane turns the camera to look straight at it** (deliberate difference from
+  the web build v25, which leaves the view where it is and turns it only on "View plane").
 - **2026-10-19, owner (`docs/M5-GO.md`), milestone 5:** D1 Jetpack Compose now (debug-only for now, in LICENSES.md);
   D2 debug-only "Editor" button, release stays the web build with its gate, `verify_release_no_bypass.sh` every step;
   D3 face-of-a-body sketch plane is the first M9 item; D4 mm only, 0.1 mm extrude snap, web grid, snap radius ~24 dp;

@@ -121,8 +121,8 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * Picks a plane and turns the view to look straight at it (owner's request after the 5.1 phone test; the web build
-     * v25 leaves the view where it is and turns it only on "View plane").
+     * Picks a plane and turns the view to look straight at it (owner's decision 2026-10-19; the web build v25 leaves
+     * the view where it is and turns it only on "View plane").
      */
     private fun pickPlane(which: Int) {
         plane = which
