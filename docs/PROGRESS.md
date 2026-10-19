@@ -13,8 +13,8 @@ cancellable CGAL fallback. **Memory guard added 2026-10-19 (owner approved; m4c)
 screen, grid, plane picker, camera) done and approved by the owner after the m5.1b phone test (2026-10-19). Step 5.2
 (Line + Polyline) done and approved by the owner after the m5.2 phone test (2026-10-19). Step 5.3 (Rectangle + Circle,
 full snapping): owner phone test 2026-10-20 passed for rectangles, typed circle diameter and centre snap; one gap
-fixed as m5.3b (rectangle width and height labels), `dist/solidsketch-m5.3b-2026-10-20.apk`, waiting for the owner's
-phone test.**
+fixed as m5.3b (rectangle width and height labels). **m5.3b phone test passed 2026-10-20 (typed height 12 and width 5
+resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions) started 2026-10-20.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -279,14 +279,14 @@ phone test.**
   build shows the diagonal there). Corner and side dragging stays in step 5.6.
   sscore: `ss_parse_size_pair`. Host tests 52/52 (`logs/m5.3b-host_tests.log`; new: typed rectangle sizes). Release
   check OK, verify_state OK. Debug APK `dist/solidsketch-m5.3b-2026-10-20.apk` 44,373,703 bytes, `assets/index.html`
-  identical to the reference. Release APK 29,108,380 bytes (+4 KB). **Not tested on the phone yet.**
+  identical to the reference. Release APK 29,108,380 bytes (+4 KB). **Owner phone test passed (2026-10-20). Step 5.3
+  approved.**
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m5.3b** (`dist/solidsketch-m5.3b-2026-10-20.apk`). Fix what they report;
-   start step 5.4 (Regions) only after they approve 5.3 and say go.
+1. **Step 5.4 (Regions) in progress** (plan in `docs/M5-PLAN.md`). When built: phone test, then wait.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
