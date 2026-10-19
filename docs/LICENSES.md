@@ -25,6 +25,18 @@ Rule: every dependency is listed here with its license *before* it is added.
 | Gradle wrapper | 8.10.2 | Apache-2.0 | build only, not shipped |
 | llvm-mingw (host clang for PC-side native tests) | 20261006 (clang 23.1.3) | Apache-2.0 WITH LLVM-exception; mingw-w64 runtime ZPL/public domain | build/test only, not shipped; `scripts/fetch_host_toolchain.sh`, sha256 317492c456aa27ee607a5919f1d2d38dcdc1112516a24d0bf4b00d078f52d17a |
 
+## Android dependencies added at milestone 5 (Jetpack Compose, owner approved 2026-10-19, D1)
+Debug builds only for now: the native Editor is debug-only (D2), so these are `debugImplementation` and are not in
+the release APK (checked by `scripts/verify_release_no_bypass.sh`). The release build only sees the Compose runtime
+at compile time (`releaseCompileOnly`, which the Compose compiler plugin needs); none of it is packaged.
+
+| Dependency | Version | License | How it is used |
+|---|---|---|---|
+| androidx.compose:compose-bom (ui, ui-graphics, foundation, runtime, material3 and the androidx libraries they pull in: core, lifecycle, savedstate, annotation, collection, emoji2, profileinstaller) | BOM 2024.12.01 (Compose 1.7.6, Material3 1.3.1) | Apache-2.0 | Editor screen UI (tool bar, panels) around the GL view |
+| androidx.activity:activity-compose | 1.9.3 | Apache-2.0 | `setContent` for the Editor activity |
+| kotlinx-coroutines-core / -android (pulled in by Compose) | as resolved by the BOM | Apache-2.0 | Compose runtime dependency |
+| Kotlin Compose compiler plugin (org.jetbrains.kotlin.plugin.compose) | 2.0.21 | Apache-2.0 | build only, not shipped |
+
 ## Libraries inside the web build (`app/src/main/assets/index.html`)
 | Library | License | Notes |
 |---|---|---|
