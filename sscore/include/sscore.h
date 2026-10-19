@@ -132,6 +132,49 @@ void ss_camera_look_at_plane(const ss_camera *c, const ss_plane *p, const double
 /* Grid line spacing for this view: 1 at the start view, a power of 10 that follows the zoom. */
 double ss_grid_step(const ss_camera *c);
 
+/* ---- sketch (milestone 5) ----
+   A sketch holds straight lines in plane coordinates (mm). Every line has a stable id (> 0) and a shape id: 0 for a
+   loose line (Line tool), or the id from ss_sketch_new_shape for lines drawn as one shape (a polyline). */
+typedef struct ss_sketch ss_sketch;
+ss_sketch *ss_sketch_new(void);
+void ss_sketch_free(ss_sketch *s);
+void ss_sketch_clear(ss_sketch *s);
+int ss_sketch_new_shape(ss_sketch *s);
+/* Returns the new line's id, or 0 if a and b are the same point (or not finite). */
+int ss_sketch_add_line(ss_sketch *s, double ax, double ay, double bx, double by, int shape);
+int ss_sketch_set_line(ss_sketch *s, int id, double ax, double ay, double bx, double by);  /* 1 on success */
+int ss_sketch_remove_line(ss_sketch *s, int id);                                          /* 1 on success */
+/* Line id: out = ax, ay, bx, by and returns its shape id + 1 (so 0 means "no such line"). */
+int ss_sketch_line(const ss_sketch *s, int id, double out[4]);
+int ss_sketch_line_count(const ss_sketch *s);
+/* All lines in the order they were added, 6 doubles each: id, shape, ax, ay, bx, by. Returns the count written. */
+int ss_sketch_lines(const ss_sketch *s, double *out, int max_lines);
+
+/* Snapping a plane point (x, y), in the web build's order (snapPointWith):
+   1. within tol: the nearest of the origin and the sketch's line endpoints;
+   2. within tol of `start` (the start of the line chain being drawn, may be NULL) when step 1 found no endpoint;
+   3. with an `anchor` (the point the stroke continues from, may be NULL) more than tol away: nearly horizontal or
+      vertical (off by under 6 % of the length) becomes exactly so, its free coordinate on the grid if grid > 0;
+   4. the grid (grid > 0: rounded to multiples of grid), else the point itself.
+   Writes the point into out and returns its kind. Midpoints, intersections and edges come in step 5.3. */
+enum {
+    SS_SNAP_NONE = 0, SS_SNAP_GRID = 1, SS_SNAP_ORIGIN = 2, SS_SNAP_ENDPOINT = 3, SS_SNAP_START = 4,
+    SS_SNAP_HORIZONTAL = 5, SS_SNAP_VERTICAL = 6
+};
+int ss_sketch_snap(const ss_sketch *s, double x, double y, double tol, double grid, const double *anchor,
+                   const double *start, double out[2]);
+/* The grid snap step for world_per_px (world units per screen unit at the view's target): 0.5 mm, finer when zoomed
+   in (0.2, 0.1, 0.05, ...: the first 1, 2 or 5 x 10^k that is at least 12 screen units). Web: gridStep. */
+double ss_snap_grid_step(double world_per_px);
+/* v rounded to the grid (web: gRound, which also rounds to 6 decimals). */
+double ss_snap_grid_round(double v, double step);
+
+/* The end point that gives the line a -> b the length `length`, keeping a and the direction (web: setLastLineLength).
+   Returns 0 if a == b or length is not > 0. */
+int ss_line_with_length(const double a[2], const double b[2], double length, double out[2]);
+/* A typed length: a number > 0 ("25", "25.5", "25,5", ".5"), optional spaces and "mm". Returns 1 and the value. */
+int ss_parse_length(const char *text, double *out);
+
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
      [0] passed (1/0)   [1] result closed and bounds a volume (1/0)   [2] triangles   [3] volume

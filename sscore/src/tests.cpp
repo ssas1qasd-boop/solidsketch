@@ -7,6 +7,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <string>
 #include <thread>
 
 namespace ss {
@@ -530,6 +531,103 @@ const std::vector<Case> &test_cases() {
                             "looking at the plane twice must give the same view");
                  }
              }
+             return o;
+         }, false},
+        // sketch lines, snapping and typed lengths (milestone 5, step 5.2)
+        {"sketch: lines keep their ids", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             const int shape = ss_sketch_new_shape(s);
+             const int a = ss_sketch_add_line(s, 0, 0, 10, 0, 0);
+             const int b = ss_sketch_add_line(s, 10, 0, 10, 5, shape);
+             const int c = ss_sketch_add_line(s, 10, 5, 0, 5, shape);
+             expect(o, a > 0 && b > a && c > b && shape > 0, "ids are positive and increase");
+             expect(o, ss_sketch_add_line(s, 3, 3, 3, 3, 0) == 0, "a line of zero length is refused");
+             double l[4];
+             expect(o, ss_sketch_line(s, b, l) == shape + 1 && l[0] == 10 && l[3] == 5, "a line reads back with its shape");
+             expect(o, ss_sketch_set_line(s, b, 10, 0, 10, 8) == 1 && ss_sketch_line(s, b, l) && l[3] == 8, "set moves it");
+             expect(o, ss_sketch_remove_line(s, a) == 1 && ss_sketch_remove_line(s, a) == 0, "remove once");
+             expect(o, ss_sketch_line(s, a, l) == 0 && ss_sketch_line_count(s) == 2, "removed lines are gone");
+             double all[12];
+             expect(o, ss_sketch_lines(s, all, 2) == 2 && all[0] == b && all[6] == c && all[7] == shape, "lines in order");
+             const int d = ss_sketch_add_line(s, 0, 0, 1, 1, 0);
+             expect(o, d > c, "ids are never reused");
+             ss_sketch_clear(s);
+             expect(o, ss_sketch_line_count(s) == 0, "clear empties the sketch");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"sketch: grid snap step and rounding", [] {
+             Outcome o = checks();
+             const ss_camera c = start_view();
+             expect(o, ss_snap_grid_step(ss_camera_world_per_px(&c, nullptr)) == 0.5, "0.5 mm at the start view");
+             expect(o, ss_snap_grid_step(1) == 0.5 && ss_snap_grid_step(0) == 0.5, "never coarser than 0.5 mm");
+             expect(o, near(ss_snap_grid_step(0.01), 0.2, 1e-15), "0.2 mm closer in (12 units = 0.12 mm)");
+             expect(o, near(ss_snap_grid_step(0.005), 0.1, 1e-15), "0.1 mm (12 units = 0.06 mm)");
+             expect(o, near(ss_snap_grid_step(0.001), 0.02, 1e-15), "0.02 mm (12 units = 0.012 mm)");
+             expect(o, ss_snap_grid_round(1.26, 0.5) == 1.5 && ss_snap_grid_round(-0.74, 0.5) == -0.5, "rounds to the grid");
+             expect(o, ss_snap_grid_round(0.3, 0.1) == 0.3 && ss_snap_grid_round(2.7, 0.1) == 2.7, "no float dust (0.30000000000000004)");
+             return o;
+         }, false},
+        {"sketch: snap order like the web build", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_line(s, 10, 0, 10, 10, 0);
+             ss_sketch_add_line(s, 10.6, 10, 20, 10, 0);
+             double q[2];
+             const auto at = [&](double x, double y, int kind, double ex, double ey, const double *anchor,
+                                 const double *start, double grid, const char *what) {
+                 const int k = ss_sketch_snap(s, x, y, 1, grid, anchor, start, q);
+                 expect(o, k == kind && q[0] == ex && q[1] == ey,
+                        std::string(what) + ": kind " + std::to_string(k) + " at (" + std::to_string(q[0]) + ", " +
+                            std::to_string(q[1]) + ")");
+             };
+             at(0.3, 0.2, SS_SNAP_ORIGIN, 0, 0, nullptr, nullptr, 0.5, "the origin");
+             at(10.4, 9.8, SS_SNAP_ENDPOINT, 10, 10, nullptr, nullptr, 0.5, "the nearer of two endpoints");
+             at(10.4, 10.1, SS_SNAP_ENDPOINT, 10.6, 10, nullptr, nullptr, 0.5, "the other one when it is nearer");
+             const double start[2] = {5, 5}, at_end[2] = {10, 10};
+             at(5.3, 5.2, SS_SNAP_START, 5, 5, nullptr, start, 0.5, "the chain's start point");
+             at(9.8, 9.9, SS_SNAP_ENDPOINT, 10, 10, nullptr, at_end, 0.5, "an endpoint stays an endpoint");
+             const double anchor[2] = {0, 5};
+             at(30.3, 5.8, SS_SNAP_HORIZONTAL, 30.5, 5, anchor, nullptr, 0.5, "nearly horizontal: exactly, x on the grid");
+             at(30.3, 5.8, SS_SNAP_HORIZONTAL, 30.3, 5, anchor, nullptr, 0, "horizontal without the grid");
+             at(0.9, 25.2, SS_SNAP_VERTICAL, 0, 25, anchor, nullptr, 0.5, "nearly vertical: exactly");
+             at(0.9, 5.4, SS_SNAP_GRID, 1, 5.5, anchor, nullptr, 0.5, "too short for horizontal: grid");
+             at(30, 8, SS_SNAP_GRID, 30, 8, anchor, nullptr, 0.5, "a slope stays a slope");
+             at(3.26, 7.74, SS_SNAP_GRID, 3.5, 7.5, nullptr, nullptr, 0.5, "the grid");
+             at(3.26, 7.74, SS_SNAP_NONE, 3.26, 7.74, nullptr, nullptr, 0, "grid snap off: the point itself");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"sketch: typed lengths", [] {
+             Outcome o = checks();
+             const double a[2] = {1, 1}, b[2] = {4, 5};
+             double e[2];
+             expect(o, ss_line_with_length(a, b, 10, e) == 1 && near(e[0], 7, 1e-12) && near(e[1], 9, 1e-12),
+                    "a 3-4-5 line typed to 10 keeps its start and direction");
+             expect(o, ss_line_with_length(a, a, 10, e) == 0 && ss_line_with_length(a, b, 0, e) == 0 &&
+                           ss_line_with_length(a, b, -2, e) == 0, "no length for a point, or 0 or less");
+             const auto ok = [&](const char *t, double v) {
+                 double x = -1;
+                 expect(o, ss_parse_length(t, &x) == 1 && x == v, std::string("parse \"") + t + "\"");
+             };
+             const auto bad = [&](const char *t) {
+                 double x = -1;
+                 expect(o, ss_parse_length(t, &x) == 0, std::string("refuse \"") + t + "\"");
+             };
+             ok("25", 25);
+             ok(" 25.5 mm", 25.5);
+             ok("25,5", 25.5);
+             ok(".5", 0.5);
+             ok("12MM", 12);
+             bad("0");
+             bad("-3");
+             bad("abc");
+             bad("1e3");
+             bad("1.2.3");
+             bad("");
+             bad("mm");
+             bad(".");
              return o;
          }, false},
         {"fallback: cancelled before start", [] {
