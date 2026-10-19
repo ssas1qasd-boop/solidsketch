@@ -53,11 +53,16 @@ ss_cancel *ss_cancel_new(void);
 void ss_cancel_request(ss_cancel *c);
 void ss_cancel_free(ss_cancel *c);
 
-/* ss_boolean with the CGAL fallback's time limit in ms (<= 0: none) and an optional cancel token (NULL: none).
+/* ss_boolean with the CGAL fallback's time limit in ms (<= 0: none), an optional cancel token (NULL: none) and the
+   device's free memory in bytes (<= 0: unknown) for the memory guard: each engine's need is estimated from the
+   input triangles (Manifold 0.7 KB, CGAL 4 KB each) and refused above a quarter of the free memory or above
+   500,000 (Manifold) / 80,000 (CGAL) triangles; if only CGAL is too big, the fallback is skipped.
    On NULL, ss_last_error_code() says why: SS_ERR_TIMEOUT (fallback hit the limit), SS_ERR_CANCELLED, SS_ERR_FAILED
-   (both engines failed), SS_ERR_ARGS. Checked often inside CGAL's corefinement; its Nef step and one Manifold
-   boolean cannot be stopped midway, so a stop can take a moment. */
-ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_ms, ss_cancel *cancel);
+   (both engines failed), SS_ERR_MEMORY (guard or out of memory; ss_last_error() is a message for the user),
+   SS_ERR_ARGS. Checked often inside CGAL's corefinement; its Nef step and one Manifold boolean cannot be stopped
+   midway, so a stop can take a moment. */
+ss_mesh *ss_boolean_ex(const ss_mesh *a, const ss_mesh *b, int op, int fallback_ms, ss_cancel *cancel,
+                       long long mem_available);
 
 /* The same with one engine only (milestone 4 benchmark): SS_ENGINE_CGAL is the old M3 CGAL path, unchanged.
    SS_ENGINE_MANIFOLD converts a and b to double precision, runs Manifold's boolean and converts the result back
@@ -83,7 +88,7 @@ void ss_free(void *p);
 
 /* Why the last call on this thread failed. Valid until the next sscore call on the same thread. */
 const char *ss_last_error(void);
-enum { SS_OK = 0, SS_ERR_ARGS = 1, SS_ERR_FAILED = 2, SS_ERR_TIMEOUT = 3, SS_ERR_CANCELLED = 4 };
+enum { SS_OK = 0, SS_ERR_ARGS = 1, SS_ERR_FAILED = 2, SS_ERR_TIMEOUT = 3, SS_ERR_CANCELLED = 4, SS_ERR_MEMORY = 5 };
 int ss_last_error_code(void);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----

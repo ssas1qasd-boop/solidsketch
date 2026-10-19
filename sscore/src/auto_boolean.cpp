@@ -8,6 +8,8 @@
 #include <CGAL/boost/graph/Euler_operations.h>
 #include <CGAL/boost/graph/helpers.h>
 
+#include <cstdio>
+#include <new>
 #include <string>
 
 namespace ss {
@@ -15,6 +17,30 @@ namespace ss {
 thread_local ForceFail g_force_fail;
 
 namespace {
+
+// Memory guard. Peak heap per input triangle measured in the M4 benchmark on the owner's phone: Manifold about
+// 0.65 KB (cases 22, 23); CGAL 2.2-2.9 KB (cases 14, 21, 25), more where many faces intersect. The triangle limits
+// keep both near 350 MB when the free memory is unknown.
+constexpr double kManifoldBytesPerTri = 700, kCgalBytesPerTri = 4000;
+constexpr std::size_t kManifoldMaxTris = 500000, kCgalMaxTris = 80000;
+constexpr const char *kOutOfMemory = "Not enough memory for this operation. Use fewer segments or close other apps.";
+
+// Throws MemoryError if an engine needing bytes_per_tri for tris triangles is too big. lead starts the message.
+void check_memory(std::size_t tris, double bytes_per_tri, std::size_t max_tris, long long available, const char *lead) {
+    const double need = bytes_per_tri * static_cast<double>(tris), usable = static_cast<double>(available) / 4;
+    char msg[320];
+    if (available > 0 && need > usable)
+        std::snprintf(msg, sizeof msg,
+                      "%s about %.0f MB of memory, but only %.0f MB can be used safely (a quarter of the free memory). "
+                      "Use fewer segments or close other apps.",
+                      lead, need / 1048576, usable / 1048576);
+    else if (tris > max_tris)
+        std::snprintf(msg, sizeof msg, "%s too much memory: %zu triangles (limit %zu). Use fewer segments.", lead, tris,
+                      max_tris);
+    else
+        return;
+    throw MemoryError(msg);
+}
 
 CGAL::Bbox_3 bbox(const Mesh &m) {
     CGAL::Bbox_3 b;
@@ -97,13 +123,16 @@ Mesh rounded(Mesh m) {
 } // namespace
 
 Mesh auto_boolean(const Mesh &a, const Mesh &b, Op op, int fallback_ms, const std::atomic<bool> *cancel,
-                  AutoInfo &info) {
+                  long long mem_available, AutoInfo &info) {
     info = AutoInfo();
     Interrupt stop;
     stop.cancel = cancel;
     stop.check();
+    const std::size_t tris = a.number_of_faces() + b.number_of_faces();
+    check_memory(tris, kManifoldBytesPerTri, kManifoldMaxTris, mem_available, "This operation needs");
     std::string why;
     try {
+        if (g_force_fail.oom) throw std::bad_alloc();
         Mesh r = run_manifold(a, b, op);
         why = problem(r, a, b, op);
         if (why.empty()) {
@@ -113,11 +142,16 @@ Mesh auto_boolean(const Mesh &a, const Mesh &b, Op op, int fallback_ms, const st
         }
     } catch (const Interrupted &) {
         throw;
+    } catch (const std::bad_alloc &) {
+        info.fallback_reason = "Manifold: out of memory";
+        throw MemoryError(kOutOfMemory);  // CGAL would need even more
     } catch (const std::exception &e) {
         why = e.what();
     }
     info.fallback_reason = why;
     stop.check();
+    check_memory(tris, kCgalBytesPerTri, kCgalMaxTris, mem_available,
+                 "Manifold could not do this operation, and the exact fallback engine (CGAL) would need");
     if (fallback_ms > 0) stop.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(fallback_ms);
     try {
         if (g_force_fail.cgal) throw std::runtime_error("forced failure (test)");
@@ -126,6 +160,8 @@ Mesh auto_boolean(const Mesh &a, const Mesh &b, Op op, int fallback_ms, const st
         return r;
     } catch (const Interrupted &) {
         throw;
+    } catch (const std::bad_alloc &) {
+        throw MemoryError(kOutOfMemory);
     } catch (const std::exception &e) {
         throw std::runtime_error(why + "; CGAL: " + e.what());
     }

@@ -108,7 +108,7 @@ class ViewerActivity : Activity() {
         if (job != null) return
         val o = op
         val sphere = useSphere
-        val j = BooleanJob()
+        val j = BooleanJob(this)
         job = j
         stopping = false
         showButtons(true)
@@ -142,6 +142,7 @@ class ViewerActivity : Activity() {
                     SsNative.ERR_TIMEOUT -> "$title: Manifold could not do it and the exact engine (CGAL) did not " +
                         "finish within ${SsNative.FALLBACK_MS_DEFAULT / 1000} s. $keep"
                     SsNative.ERR_FAILED -> "$title failed on both engines (${res.error}). $keep"
+                    SsNative.ERR_MEMORY -> "$title: ${res.error} $keep"
                     else -> "$title FAILED: ${res.error}. $keep"
                 }
             } else {

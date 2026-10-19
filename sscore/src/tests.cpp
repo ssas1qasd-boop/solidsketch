@@ -40,6 +40,7 @@ Outcome viewer_case(const P &b) {
 // Makes Manifold (and optionally CGAL) fail on purpose while it is in scope.
 struct Forced {
     explicit Forced(ForceFail::Manifold m, bool cgal = false) { g_force_fail = ForceFail{m, cgal}; }
+    explicit Forced(const ForceFail &f) { g_force_fail = f; }
     ~Forced() { g_force_fail = ForceFail(); }
 };
 
@@ -98,7 +99,7 @@ Outcome stop_case(bool timeout) {
     ss_mesh *r;
     {
         const Forced f(ForceFail::Throw);
-        r = ss_boolean_ex(a.get(), b.get(), SS_SUBTRACT, timeout ? 50 : 0, c);
+        r = ss_boolean_ex(a.get(), b.get(), SS_SUBTRACT, timeout ? 50 : 0, c, 0);
     }
     const int code = ss_last_error_code();
     const std::string err = ss_last_error();
@@ -161,6 +162,35 @@ Outcome two_cubes(int second) {
     if (o.error.empty() && (vol6[0] != 6 || vol6[1] != 6))
         o.error = "volumes per cube " + std::to_string(vol6[0] / 6) + " and " + std::to_string(vol6[1] / 6) +
                   ", expected 1 and 1";
+    return o;
+}
+
+// Memory guard: a op b with mem_available bytes free must be refused with SS_ERR_MEMORY, quickly (no engine runs
+// that the guard stopped), inputs unchanged, and a message that starts with `lead`.
+Outcome memory_case(const P &a, const P &b, long long mem_available, const ForceFail &force, const std::string &lead) {
+    Outcome o = checks();
+    if (!a || !b) {
+        o.error = ss_last_error();
+        return o;
+    }
+    const int ta = ss_mesh_triangle_count(a.get());
+    const double va = ss_mesh_volume(a.get());
+    const auto t0 = std::chrono::steady_clock::now();
+    ss_mesh *r;
+    {
+        const Forced f(force);
+        r = ss_boolean_ex(a.get(), b.get(), SS_SUBTRACT, 0, nullptr, mem_available);
+    }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    const int code = ss_last_error_code(), engine = ss_last_engine();
+    const std::string err = ss_last_error();
+    ss_mesh_free(r);
+    expect(o, !r && code == SS_ERR_MEMORY, "expected SS_ERR_MEMORY, got code " + std::to_string(code) + " (" + err + ")");
+    expect(o, err.compare(0, lead.size(), lead) == 0, "unexpected message: " + err);
+    expect(o, engine == -1, "no engine may produce a result");
+    expect(o, ms < 2000, "the guard took " + std::to_string(static_cast<int>(ms)) + " ms");
+    expect_unchanged(o, a, ta, va);
+    o.v = ms;
     return o;
 }
 
@@ -299,12 +329,37 @@ const std::vector<Case> &test_cases() {
          }, false},
         {"fallback: time limit (50 ms)", [] { return stop_case(true); }, false},
         {"fallback: cancel from another thread", [] { return stop_case(false); }, false},
+        // memory guard (owner, 2026-10-19): Manifold 0.7 KB, CGAL 4 KB per input triangle; a quarter of the free
+        // memory; 500,000 / 80,000 triangles
+        {"memory: too little free memory", [] {  // 7,936 triangles = 5.3 MB > 8 MB / 4
+             return memory_case(sph(0, 0, 0, 1, 64, 32), sph(0.4, 0.3, 0.2, 1, 64, 32), 8LL << 20, ForceFail(),
+                                "This operation needs about 5 MB of memory, but only 2 MB can be used safely");
+         }, false},
+        {"memory: CGAL fallback skipped (free memory)", [] {  // Manifold 5.3 MB fits 64 MB / 4, CGAL 30 MB does not
+             ForceFail f;
+             f.manifold = ForceFail::Throw;
+             return memory_case(sph(0, 0, 0, 1, 64, 32), sph(0.4, 0.3, 0.2, 1, 64, 32), 64LL << 20, f,
+                                "Manifold could not do this operation, and the exact fallback engine (CGAL) would need "
+                                "about 30 MB");
+         }, false},
+        {"memory: CGAL fallback skipped (80,000 triangles)", [] {  // 2 x 65,024 triangles, free memory unknown
+             ForceFail f;
+             f.manifold = ForceFail::Throw;
+             return memory_case(sph(0, 0, 0, 1, 256, 128), sph(0.4, 0.3, 0.2, 0.8, 256, 128), 0, f,
+                                "Manifold could not do this operation, and the exact fallback engine (CGAL) would need "
+                                "too much memory: 130048 triangles (limit 80000)");
+         }, false},
+        {"memory: out of memory gives the same message", [] {
+             ForceFail f;
+             f.oom = true;
+             return memory_case(box(0, 0, 0, 2, 2, 2), box(1, 1, 1, 2, 2, 2), 0, f, "Not enough memory for this operation.");
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
              ss_cancel *c = ss_cancel_new();
              ss_cancel_request(c);
-             ss_mesh *r = ss_boolean_ex(a.get(), b.get(), SS_UNION, 0, c);
+             ss_mesh *r = ss_boolean_ex(a.get(), b.get(), SS_UNION, 0, c, 0);
              expect(o, !r && ss_last_error_code() == SS_ERR_CANCELLED, "expected SS_ERR_CANCELLED");
              ss_mesh_free(r);
              ss_cancel_free(c);

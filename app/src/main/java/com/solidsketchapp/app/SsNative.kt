@@ -26,6 +26,7 @@ object SsNative {
     const val ERR_FAILED = 2
     const val ERR_TIMEOUT = 3
     const val ERR_CANCELLED = 4
+    const val ERR_MEMORY = 5
 
     /** Time limit of the CGAL fallback (ss_boolean's SS_FALLBACK_MS_DEFAULT). */
     const val FALLBACK_MS_DEFAULT = 10_000
@@ -33,8 +34,9 @@ object SsNative {
     /** a op b (Manifold first, CGAL fallback with the default time limit); a and b stay valid and unchanged. */
     @JvmStatic external fun booleanOp(a: Long, b: Long, op: Int): Long
 
-    /** [booleanOp] with the fallback's time limit and a cancel token from [cancelNew] (0: none). Prefer [BooleanJob]. */
-    @JvmStatic external fun booleanEx(a: Long, b: Long, op: Int, fallbackMs: Int, cancel: Long): Long
+    /** [booleanOp] with the fallback's time limit, a cancel token from [cancelNew] (0: none) and the free memory in
+     *  bytes for the memory guard (0: unknown). Prefer [BooleanJob]. */
+    @JvmStatic external fun booleanEx(a: Long, b: Long, op: Int, fallbackMs: Int, cancel: Long, memAvailable: Long): Long
     @JvmStatic external fun cancelNew(): Long
     @JvmStatic external fun cancelRequest(cancel: Long)
     @JvmStatic external fun cancelFree(cancel: Long)

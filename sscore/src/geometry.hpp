@@ -49,21 +49,31 @@ Mesh manifold_boolean(const Mesh &a, const Mesh &b, Op op);
 extern thread_local double g_kernel_ms;
 extern thread_local int g_boolean_count;
 
+// Not enough memory for a boolean (memory guard, or a real std::bad_alloc). The text is meant for the user.
+struct MemoryError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
 // The production boolean (ss_boolean): Manifold first; CGAL only if Manifold throws or its result fails the check
 // (not closed, no positive volume, or empty where it should not be). The CGAL fallback gets fallback_ms (<= 0: no
 // limit) and the cancel flag; its result is rounded to double coordinates like Manifold's, so using it later is cheap.
-// Throws std::runtime_error (both engines failed) or Interrupted; info is filled in either case.
+// Memory guard: before each engine runs, its memory is estimated from the input triangles (Manifold 0.7 KB, CGAL
+// 4 KB per triangle); it is refused (MemoryError, inputs unchanged) above a quarter of mem_available bytes
+// (<= 0: unknown) or above a fixed triangle limit (Manifold 500,000, CGAL 80,000). If only CGAL is too big, the
+// fallback is skipped.
+// Throws std::runtime_error (both engines failed), MemoryError or Interrupted; info is filled in either case.
 struct AutoInfo {
     int engine = -1;              // engine of the result: SS_ENGINE_MANIFOLD or SS_ENGINE_CGAL; -1 if none
     std::string fallback_reason;  // why Manifold's result was not used; empty if it was
 };
 Mesh auto_boolean(const Mesh &a, const Mesh &b, Op op, int fallback_ms, const std::atomic<bool> *cancel,
-                  AutoInfo &info);
+                  long long mem_available, AutoInfo &info);
 
 // Test hook (host and self-tests only): makes the next booleans on this thread fail on purpose.
 struct ForceFail {
     enum Manifold { None, Throw, Empty, Open } manifold = None;
     bool cgal = false;  // CGAL throws as well
+    bool oom = false;   // Manifold throws std::bad_alloc (instead of the above)
 };
 extern thread_local ForceFail g_force_fail;
 

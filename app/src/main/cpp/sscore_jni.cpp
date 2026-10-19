@@ -76,8 +76,8 @@ Java_com_solidsketchapp_app_SsNative_booleanOp(JNIEnv *, jclass, jlong a, jlong 
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_solidsketchapp_app_SsNative_booleanEx(JNIEnv *, jclass, jlong a, jlong b, jint op, jint fallbackMs,
-                                               jlong cancel) {
-    return handle(ss_boolean_ex(mesh(a), mesh(b), op, fallbackMs, reinterpret_cast<ss_cancel *>(cancel)));
+                                               jlong cancel, jlong memAvailable) {
+    return handle(ss_boolean_ex(mesh(a), mesh(b), op, fallbackMs, reinterpret_cast<ss_cancel *>(cancel), memAvailable));
 }
 
 extern "C" JNIEXPORT jlong JNICALL
