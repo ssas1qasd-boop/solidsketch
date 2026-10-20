@@ -1005,6 +1005,10 @@ const std::vector<Case> &test_cases() {
              const double c = circle_area(5);
              expect_volume(o, op(plate, through, SS_SUBTRACT), 10000 - c * 10, 1e-9, "hole through the plate");
              expect_volume(o, op(plate, boss, SS_UNION), 10000 + c * 10, 1e-9, "boss added to the plate");
+             const P flush = extrude(s, 0, SS_PLANE_TOP, 0, 10);  // same plane, same height: faces on the same planes
+             expect_volume(o, op(plate, flush, SS_SUBTRACT), 10000 - c * 10, 1e-9, "hole exactly as deep as the plate");
+             expect_volume(o, op(plate, extrude(s, 0, SS_PLANE_TOP, 0, 4), SS_SUBTRACT), 10000 - c * 4, 1e-9,
+                           "pocket 4 deep from the bottom");
              const P overlap = op(plate, through, SS_INTERSECT);
              expect(o, overlap && ss_mesh_volume(overlap.get()) > 0, "the cutter overlaps the plate");
              ss_sketch_free(s);
@@ -1033,7 +1037,7 @@ const std::vector<Case> &test_cases() {
              const P m = extrude(s, 0, SS_PLANE_TOP, 0, 5);
              const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
              expect_volume(o, m, (40000 - 40 * circle_area(6)) * 5, 1e-9, "plate with 40 holes");
-             expect(o, ms < 200, "plate with 40 holes: regions + extrude " + std::to_string(ms) + " ms (limit 200)");
+             expect(o, ms < 1000, "plate with 40 holes: regions + extrude " + std::to_string(ms) + " ms (limit 1 s, also on a phone)");
              ss_sketch_free(s);
              return o;
          }, false},
