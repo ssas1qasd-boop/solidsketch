@@ -1096,21 +1096,19 @@ const std::vector<Case> &test_cases() {
              ss_sketch_add_line(s, 10, 0, 0, 10, sh);
              ss_sketch_add_line(s, 0, 10, 0, 0, sh);
              double out[4];
+             ss_sketch_add_line(s, 30, 30, 40, 30, 0);  // another shape's line to snap to
              expect(o, !ss_sketch_drag_point(s, 5, 5), "no point drag away from the line ends");
              ss_sketch_drag *d = ss_sketch_drag_point(s, 10, 0);
              expect(o, d && ss_sketch_drag_kind(d) == SS_DRAG_POINT, "a point drag (a triangle is no rectangle)");
              ss_sketch_drag_to(d, 20.1, 0.1, 0.5, 0.5, out);
              expect(o, out[0] == 20 && out[1] == 0, "the point on the grid at (20, 0)");
              expect_areas(o, s, {100}, 1e-12, "triangle after the point drag");
-             ss_sketch_add_line(s, 30, 30, 40, 30, 0);
              const int k = ss_sketch_drag_to(d, 30.2, 29.9, 0.5, 0.5, out);
-             expect(o, k == SS_SNAP_ENDPOINT || k == SS_SNAP_GRID, "snap kind");
+             expect(o, k == SS_SNAP_ENDPOINT && out[0] == 30 && out[1] == 30, "snaps to another line's end before the grid");
              ss_sketch_drag_cancel(d);
              expect_areas(o, s, {50}, 1e-12, "cancel: the triangle as it was");
              ss_sketch_drag_free(d);
-             d = ss_sketch_drag_point(s, 10, 0);  // a line end of another shape: snaps to it
-             ss_sketch_drag_to(d, 30.2, 29.9, 0.5, 0, out);
-             expect(o, out[0] == 30 && out[1] == 30, "snaps to another line's end (no grid): got " + std::to_string(out[0]) + ", " + std::to_string(out[1]));
+             d = ss_sketch_drag_point(s, 10, 0);
              ss_sketch_drag_to(d, 0.1, 0.1, 0.5, 0, out);  // onto its neighbour: the line between them shrinks to nothing
              expect(o, out[0] == 0 && out[1] == 0, "snaps to the corner at (0, 0)");
              ss_sketch_drag_free(d);
