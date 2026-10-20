@@ -349,6 +349,14 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 
 ## Next step
 1. **Step 5.6 (Edit sketch) in progress** (plan in `docs/M5-PLAN.md`). When built: phone test, then wait.
+   Parked 2026-10-20 (usage limit): WIP commit has the sscore edit API (sscore.h: ss_sketch_rect_at, set_length,
+   delete_point, delete_loop, ss_sketch_drag_* for point / corner / line / side / centre / radius) in
+   `sscore/src/sketch_edit.cpp` (added to CMake). NOT compiled or tested yet. Next: run `bash scripts/host_tests.sh`,
+   fix compile errors, add 3 edit tests to `sscore/src/tests.cpp` (corner/side/typed length; point and line drags with
+   snapping; circles, delete point, delete shape) written via a scratchpad file (bash heredocs with quotes fail), then
+   JNI + SsSketch.kt externals, an Edit sketch tool in SketchTools/EditorActivity (web: tap line/point/region/hole/
+   centre to select, drag to reshape in every sketch tool, faint ghost, side length labels, typed length, Delete
+   line/point/shape/circle, empty tap → Select; no Undo until M6).
 2. Owner note for later (2026-10-20, do not do now): on Side/Front you cannot start from a rectangle corner drawn on
    Top, because those planes pass through the origin. Extrude (5.5) covers vertical edges; sketch planes through a
    point or a face are M9 (decision D3).
