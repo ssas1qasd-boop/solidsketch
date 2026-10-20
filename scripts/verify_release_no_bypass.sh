@@ -79,7 +79,7 @@ grep -q 'static void addButton(Activity activity, LinearLayout row) {}' app/src/
 # build with its license gate.
 echo "== native editor and Compose (debug only)"
 EDITOR_DEX=("Lcom/solidsketchapp/app/EditorActivity;" "Lcom/solidsketchapp/app/EditorRenderer;" "Lcom/solidsketchapp/app/SsView;" \
-            "Lcom/solidsketchapp/app/SsSketch;" "Lcom/solidsketchapp/app/SketchTools;" \
+            "Lcom/solidsketchapp/app/SsSketch;" "Lcom/solidsketchapp/app/SketchTools;" "Lcom/solidsketchapp/app/Extruder;" \
             "Landroidx/compose/ui/platform/ComposeView;" "Landroidx/compose/material3/")
 for m in "${EDITOR_DEX[@]}"; do
   d=$(cat "$tmp"/debug/*.dex | grep -a -c -F "$m")
