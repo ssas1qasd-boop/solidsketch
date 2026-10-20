@@ -377,8 +377,11 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Owner phone test of `dist/solidsketch-m5.6-2026-10-20.apk`** (checks in the step 5.6 report). Then wait for
-   the go-ahead for step 5.7 (Horizontal / Vertical + parity check, plan in `docs/M5-PLAN.md`).
+1. **Stopped for the day (owner, 2026-10-20). Next session: do not start anything new; wait for the owner's
+   decision**, which is one of:
+   - approval of step 5.6 after the owner's phone test of `dist/solidsketch-m5.6-2026-10-20.apk` (checks in the
+     step 5.6 report), then step 5.7 (Horizontal / Vertical + parity check, plan in `docs/M5-PLAN.md`); or
+   - a change of plan: the owner is thinking of moving "sketch on a body face" (now M9, decision D3) into M5.
 2. Owner note for later (2026-10-20, do not do now): on Side/Front you cannot start from a rectangle corner drawn on
    Top, because those planes pass through the origin. Extrude (5.5) covers vertical edges; sketch planes through a
    point or a face are M9 (decision D3).
