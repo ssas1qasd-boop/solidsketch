@@ -14,8 +14,8 @@ screen, grid, plane picker, camera) done and approved by the owner after the m5.
 (Line + Polyline) done and approved by the owner after the m5.2 phone test (2026-10-19). Step 5.3 (Rectangle + Circle,
 full snapping): owner phone test 2026-10-20 passed for rectangles, typed circle diameter and centre snap; one gap
 fixed as m5.3b (rectangle width and height labels). **m5.3b phone test passed 2026-10-20 (typed height 12 and width 5
-resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions) built 2026-10-20
-(`dist/solidsketch-m5.4-2026-10-20.apk`), waiting for the owner's phone test.**
+resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phone test passed
+2026-10-20, step 5.4 approved. Step 5.5 (Extrude) started 2026-10-20.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -307,14 +307,18 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions) built 2026
   triangles add up to the area and that the inside point hits the region. Release check OK
   (`logs/m5.4-release-check.log`), verify_state OK. Debug APK `dist/solidsketch-m5.4-2026-10-20.apk` 44,495,711 bytes,
   `assets/index.html` identical to the reference. Release APK 29,312,356 bytes (+204 KB: region code and Manifold's
-  triangulator linked through the self-test cases; nothing in release calls them). **Not tested on the phone yet.**
+  triangulator linked through the self-test cases; nothing in release calls them). **Owner phone test passed
+  (2026-10-20): shaded regions, circle hole and rectangle hole, two overlapping rectangles give 3 regions, each
+  selects on its own with its area (52.38 mm², 12.5 mm²). Step 5.4 approved.**
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Owner phone test of `dist/solidsketch-m5.4-2026-10-20.apk`** (checks in the step 5.4 report). Then wait for
-   the go-ahead for step 5.5 (Extrude, plan in `docs/M5-PLAN.md`).
+1. **Step 5.5 (Extrude) in progress** (plan in `docs/M5-PLAN.md`). When built: phone test, then wait.
+2. Owner note for later (2026-10-20, do not do now): on Side/Front you cannot start from a rectangle corner drawn on
+   Top, because those planes pass through the origin. Extrude (5.5) covers vertical edges; sketch planes through a
+   point or a face are M9 (decision D3).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
 
