@@ -15,7 +15,8 @@ screen, grid, plane picker, camera) done and approved by the owner after the m5.
 full snapping): owner phone test 2026-10-20 passed for rectangles, typed circle diameter and centre snap; one gap
 fixed as m5.3b (rectangle width and height labels). **m5.3b phone test passed 2026-10-20 (typed height 12 and width 5
 resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phone test passed
-2026-10-20, step 5.4 approved. Step 5.5 (Extrude) started 2026-10-20.**
+2026-10-20, step 5.4 approved. Step 5.5 (Extrude) built 2026-10-20
+(`dist/solidsketch-m5.5-2026-10-20.apk`), waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -311,11 +312,43 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
   (2026-10-20): shaded regions, circle hole and rectangle hole, two overlapping rectangles give 3 regions, each
   selects on its own with its area (52.38 mm², 12.5 mm²). Step 5.4 approved.**
 
+- **M5 step 5.5 (2026-10-20): Extrude and bodies, debug Editor.** Read from the web build (gizmoTarget, syncGizmo,
+  hitGizmo, axisParam, beginGizmo/moveGizmo, applySession, endSession, extrudeLineRegions, extrudeRegions, dirChip,
+  the Extrude chip and height slider, PALETTE, edgeMaterial, #gizmo-label with its "EXTRUSION" keypad).
+  - sscore: `ss_extrude_region` (a region with its holes on a plane, swept along the normal from one offset to
+    another, by Manifold's Extrude as in the web build; closed solid), `ss_mesh_edge_data` (edge lines where faces
+    meet at more than 40°, web crease). Add / cut / overlap tests use the existing `ss_boolean` (Manifold first, CGAL
+    fallback; engines unchanged).
+  - Editor: a blue double arrow (web GZ: 46 dp each way, 12 dp heads, white handle) on the selected region, in the
+    sketch tools and in Select. Drag it: the prism follows in 0.1 mm steps (translucent, no boolean while dragging);
+    let go: the result is built on a worker thread (status "Working…", Cancel). Drag again, or tap the height label
+    (48 dp, "Extrusion" dialog) to type it; the side stays. Tap empty space or "Done": the result is kept, the sketch
+    is used up, the tool goes to Select (web). "Cancel" goes back to the bodies from before. Panel: "Extrude"
+    (selected region), "Extrude all" (every region, as the web build's Line panel), "Height 4 mm" (web S.height 4;
+    tap to type), "Direction: front / back / both" (web dirChip), and the modes Auto / New body / Add / Cut.
+  - Modes (owner decision 2026-10-20, see Decisions): Auto = the web build's rule on a sketch plane (cuts every body
+    it goes through, else a new body); New body; Add (joins the bodies it overlaps, else a new body with a toast);
+    Cut (cuts the bodies it overlaps; nothing happens if it reaches none; refuses to remove a whole body).
+  - Bodies: web PALETTE colours, "Extrusion N", lit faces (hemisphere + key light, a plain diffuse version of the web
+    lights), dark edge lines (web 0x262b34). A failed or cancelled boolean leaves the bodies as they were.
+  - Differences from the web build: the web build runs the booleans live on every drag step; here only the prism is
+    shown while dragging and the booleans run once on release (plan, so the drag stays smooth on a phone). No
+    draft/taper handle (M9, decision D3). Direction: back applies to the Extrude buttons; the arrow's own drag
+    direction picks front or back (web). Modes chips are new (owner). "Done" and "Cancel" chips added (the web build
+    has a tap on empty space and Undo; undo comes in M6).
+  Host tests 63/63 (`logs/m5.5-host_tests.log`; 4 new: rectangle / plate with hole / cylinder volumes, every plane
+  front / back / both ways, add to and cut through a plate incl. a cut exactly as deep as the plate and a pocket, edge
+  lines and speed). Release check extended with `Extruder` and OK (`logs/m5.5-release-check.log`), verify_state OK.
+  Debug APK `dist/solidsketch-m5.5-2026-10-20.apk` 44,523,231 bytes, `assets/index.html` identical to the reference.
+  Release APK 29,355,124 bytes (+43 KB, extrude code linked through the self-test cases). **Not tested on the phone
+  yet.**
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Step 5.5 (Extrude) in progress** (plan in `docs/M5-PLAN.md`). When built: phone test, then wait.
+1. **Owner phone test of `dist/solidsketch-m5.5-2026-10-20.apk`** (checks in the step 5.5 report). Then wait for
+   the go-ahead for step 5.6 (Edit sketch, plan in `docs/M5-PLAN.md`).
 2. Owner note for later (2026-10-20, do not do now): on Side/Front you cannot start from a rectangle corner drawn on
    Top, because those planes pass through the origin. Extrude (5.5) covers vertical edges; sketch planes through a
    point or a face are M9 (decision D3).
@@ -344,6 +377,9 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-20, owner (step 5.5): Extrude modes = the web build's automatic rule plus chips.** Auto (web: on a
+  sketch plane an extrusion that goes through a body cuts it, otherwise it is a new body), and chips New body / Add /
+  Cut to force a result. In the web build Add exists only when sketching on a body face (M9).
 - **2026-10-20, owner: roadmap Excel after every step.** Update `docs/SolidSketch-roadmap.xlsx` in all tabs that
   the step touches ("المراحل" milestone status; the milestone's tab: item status, new items, a short note with APK
   name, tests and phone test result; "المرحلة 9" for M9 tools). Keep all 12 tabs, columns, colours and COUNTIF

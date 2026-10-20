@@ -71,6 +71,20 @@ and each region's inside point hits that region.
 | circle touching all 4 sides | 20 x 20 square, circle r 10 | 5 (circle, 4 corners of (400 − 100π) / 4) |
 | speed | 100 rectangles, 60 circles, 1 line across all circles | 220, under 300 ms (PC ~15 ms) |
 
+### Extrude cases (milestone 5.5; volumes in mm³, closed solids)
+| Case | Sketch and extrusion | Expected |
+|---|---|---|
+| rectangle | 40 x 25 on Top, 0..10 | 10000 |
+| plate with a hole | 40 x 30 with circle r 10, 0..5 | (1200 − circle) x 5 |
+| cylinder | circle r 10, 0..7 | circle x 7; no solid for 0 height |
+| every plane | 10 x 10 on Top, Front, Side: 0..4, −4..0, −2..2 | 400 each; all in front / all behind / half in front of the plane |
+| cut through a plate | 40 x 25 x 10 plate minus circle r 5 extruded −1..11 | 10000 − circle x 10 |
+| cut exactly as deep | the same circle extruded 0..10 (faces on the plate's planes) | 10000 − circle x 10 |
+| pocket | the same circle 0..4 | 10000 − circle x 4 |
+| add a boss | plate plus circle r 5 extruded 0..20 | 10000 + circle x 10 |
+| edges | box from a rectangle; cylinder from a circle | 12 edges; the two rims only |
+| speed | 200 x 200 plate with 40 holes r 6, 0..5 | volume right, under 1 s (PC ~150 ms) |
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
