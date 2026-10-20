@@ -74,4 +74,30 @@ object SsSketch {
     @JvmStatic external fun extrude(r: Long, i: Int, plane: Int, from: Double, to: Double): Long
     /** A mesh's edge lines for drawing, 6 floats per edge, where faces meet at more than [crease] degrees. */
     @JvmStatic external fun edgeData(mesh: Long, crease: Double): FloatArray?
+
+    // ---- editing (step 5.6; sscore.h ss_sketch_rect_at ... ss_sketch_drag_free) ----
+    const val DRAG_POINT = 1
+    const val DRAG_CORNER = 2
+    const val DRAG_LINE = 3
+    const val DRAG_SIDE = 4
+    const val DRAG_CENTRE = 5
+    const val DRAG_RADIUS = 6
+
+    /** The rectangle with a corner at (x, y): its 4 corners in loop order from there (8 doubles), or null. */
+    @JvmStatic external fun rectAt(h: Long, x: Double, y: Double): DoubleArray?
+    /** A typed length for line id: a rectangle stays one; another line keeps its start. */
+    @JvmStatic external fun setLength(h: Long, id: Int, length: Double): Boolean
+    /** Removes every line with an end at (x, y); returns how many. */
+    @JvmStatic external fun deletePoint(h: Long, x: Double, y: Double): Int
+    /** Removes loop k (0 the outline, 1.. holes) of region i of regions handle r; returns how many lines and circles. */
+    @JvmStatic external fun deleteLoop(h: Long, r: Long, i: Int, k: Int): Int
+    /** Drags (handles, 0 if nothing there; release with [dragFree]). */
+    @JvmStatic external fun dragPoint(h: Long, x: Double, y: Double): Long
+    @JvmStatic external fun dragLine(h: Long, id: Int, px: Double, py: Double): Long
+    @JvmStatic external fun dragCircle(h: Long, id: Int, radius: Boolean): Long
+    @JvmStatic external fun dragKind(d: Long): Int
+    /** The finger at (x, y): snap kind, then the dragged point (x, y), a line's two ends, or a radius (r, 0). */
+    @JvmStatic external fun dragTo(d: Long, x: Double, y: Double, tol: Double, grid: Double): DoubleArray
+    @JvmStatic external fun dragCancel(d: Long)
+    @JvmStatic external fun dragFree(d: Long)
 }

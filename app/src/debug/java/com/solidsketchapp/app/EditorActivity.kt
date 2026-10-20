@@ -94,6 +94,7 @@ class EditorActivity : ComponentActivity() {
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
     private var version by mutableStateOf(0)         // bumped on every change, so the panel and labels follow
     private var lengthEdit by mutableStateOf<SketchTools.Dim?>(null)
+    private var circleEdit by mutableStateOf(false)  // the selected circle's X, Y and radius (Edit sketch)
     private var kept = FloatArray(0)                 // lines of sketches left behind by "Change plane" (web: S.kept)
     private var toastText by mutableStateOf<String?>(null)
     private var toastId by mutableStateOf(0)
@@ -146,7 +147,7 @@ class EditorActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private val sketching get() = tools.sketchTool
+    private val sketching get() = tools.onSketch  // a drawing tool or Edit sketch: the grid lies on the plane
 
     private fun redraw() {
         val p = plane
@@ -210,6 +211,12 @@ class EditorActivity : ComponentActivity() {
         s.value = if (extruder.direction == Extruder.BACK) -extruder.height else extruder.height
         extruder.apply(tools, s) { ok -> if (ok) finishExtrude() else { extruder.cancel(); redraw() } }
         redraw()
+    }
+
+    /** Plane (u, v) to screen dp on the current sketch plane. */
+    private fun projector(): SketchTools.Project {
+        val p = plane ?: SsView.TOP
+        return SketchTools.Project { u, v -> SsView.project(cam, worldOf(p, u, v)) }
     }
 
     /** Where the screen point (x, y) dp meets the sketch plane, in plane coordinates; null if it does not. */
@@ -293,6 +300,15 @@ class EditorActivity : ComponentActivity() {
             redraw()
             return
         }
+        if (tools.tool == SketchTools.EDIT && plane != null) {
+            if (!tools.editTap(x, y, planeHit(x, y), projector())) {
+                // web: an empty tap leaves the sketch; here the sketch stays (no Undo before M6) and Select comes on
+                setTool(SketchTools.SELECT)
+                toast("Out of Edit sketch · the sketch stays")
+            }
+            redraw()
+            return
+        }
         if (plane != null) {
             val p = planeHit(x, y) ?: return
             updateSnap()
@@ -330,6 +346,7 @@ class EditorActivity : ComponentActivity() {
         private var orbiting = false
         private var drawCandidate = false  // one finger in a sketch tool: a drag draws (web: gesture 'draw')
         private var onArrow: Extruder.Session? = null  // the finger holds the extrude arrow (web: gesture 'gizmo')
+        private var reshape: SketchTools.Hit? = null    // the press is on a sketch point, line or circle (web: 'vertex')
         private var lastDist = 0.0
         private var pinchAt: DoubleArray? = null
 
@@ -348,10 +365,17 @@ class EditorActivity : ComponentActivity() {
                         extruder.grab(s, SsView.ray(cam, downX, downY))
                         redraw()
                     }
-                    drawCandidate = sketching && plane != null && fingerDraws && onArrow == null
+                    reshape = null
+                    if (onArrow == null && extruder.session == null && !extruder.busy && plane != null) {
+                        updateSnap()
+                        reshape = tools.reshapeAt(downX, downY, planeHit(downX, downY), projector(), SsView.worldPerPx(cam, null))
+                    }
+                    drawCandidate = tools.sketchTool && plane != null && fingerDraws && onArrow == null && reshape == null
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && mode != 3) {
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
+                    if (tools.reshaping) { tools.cancelReshape(); redraw() }    // and a reshape (back to before)
+                    reshape = null
                     releaseArrow()  // and ends an arrow drag (web: endGizmoDrag)
                     mode = 2
                     val (mx, my) = mid(e, d)
@@ -367,6 +391,15 @@ class EditorActivity : ComponentActivity() {
                             extruder.drag(s, SsView.ray(cam, x, y))
                             redraw()
                             return true
+                        }
+                        reshape?.let { h ->
+                            if (!tools.reshaping && hypot(x - downX, y - downY) > SLOP && !tools.beginReshape(h)) reshape = null
+                            if (tools.reshaping) {
+                                planeHit(x, y)?.let { tools.moveReshape(it) }
+                                redraw()
+                                lastX = x; lastY = y
+                                return true
+                            }
                         }
                         if (drawCandidate) {
                             if (tools.drawing == null && hypot(x - downX, y - downY) > SLOP) {
@@ -400,7 +433,10 @@ class EditorActivity : ComponentActivity() {
                 MotionEvent.ACTION_POINTER_UP -> mode = 3  // lifting one of two fingers ends the gesture
                 MotionEvent.ACTION_UP -> {
                     if (onArrow != null) releaseArrow()
-                    else if (mode == 1 && tools.drawing != null) {
+                    else if (tools.reshaping) {
+                        tools.endReshape()
+                        redraw()
+                    } else if (mode == 1 && tools.drawing != null) {
                         tools.endDraw()
                         redraw()
                     } else if (mode == 1) {
@@ -413,6 +449,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }
+                    if (tools.reshaping) { tools.cancelReshape(); redraw() }
                     releaseArrow()
                     mode = 0
                 }
@@ -441,7 +478,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.5)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.6)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -452,8 +489,9 @@ class EditorActivity : ComponentActivity() {
                     ToolButton("Polyline", tools.tool == SketchTools.POLYLINE) { setTool(SketchTools.POLYLINE) }
                     ToolButton("Rectangle", tools.tool == SketchTools.RECT) { setTool(SketchTools.RECT) }
                     ToolButton("Circle", tools.tool == SketchTools.CIRCLE) { setTool(SketchTools.CIRCLE) }
+                    ToolButton("Edit sketch", tools.tool == SketchTools.EDIT) { setTool(SketchTools.EDIT) }
                     ToolButton("Grid snap", tools.gridSnap) { tools.gridSnap = !tools.gridSnap; redraw() }
-                    if (sketching) ToolButton(if (fingerDraws) "Finger: draw" else "Finger: orbit", fingerDraws) {
+                    if (tools.sketchTool) ToolButton(if (fingerDraws) "Finger: draw" else "Finger: orbit", fingerDraws) {
                         fingerDraws = !fingerDraws
                         toast(if (fingerDraws) "One finger draws · two fingers pan and zoom" else "One finger orbits · tap to place points")
                         redraw()
@@ -464,6 +502,7 @@ class EditorActivity : ComponentActivity() {
             }
             lengthEdit?.let { LengthDialog(it) }
             valueEdit?.let { ValueDialog(it) }
+            if (circleEdit) CircleDialog()
         }
     }
 
@@ -752,8 +791,57 @@ class EditorActivity : ComponentActivity() {
                     ToolButton("Undo point", false, act(tools::undoPoint))
                     ToolButton("Cancel", false, act(tools::cancelShape))
                 }
-            }
+            } else if (tools.tool == SketchTools.EDIT) EditButtons()
         }
+    }
+
+    /**
+     * Edit sketch's buttons for the selection (web: the Edit tool's panel): Delete point / line / circle / shape, the
+     * circle's X, Y and radius, Deselect, and Clear sketch. No Undo before milestone 6.
+     */
+    @Composable
+    private fun EditButtons() {
+        fun del(f: () -> String?): () -> Unit = { f()?.let { toast(it) }; redraw() }
+        when {
+            tools.selPoint != null -> ToolButton("Delete point", false, del(tools::deletePoint))
+            tools.selLine != 0 -> ToolButton("Delete line", false, del(tools::deleteLine))
+            tools.selCircle != 0 -> {
+                ToolButton("X, Y, radius", true) { circleEdit = true }
+                ToolButton("Delete circle", false, del(tools::deleteCircle))
+            }
+            tools.hasEditSelection || tools.selectedRegion() >= 0 -> ToolButton("Delete shape", false, del(tools::deleteShape))
+        }
+        if (tools.hasEditSelection) ToolButton("Deselect", false) { tools.clearEditSelection(); redraw() }
+        if (tools.segments().isNotEmpty()) ToolButton("Clear sketch", false) { tools.clearAll(); redraw() }
+    }
+
+    /** The selected circle's centre and radius to type (web: circlePanel: X, Y, Radius, Apply). */
+    @Composable
+    private fun CircleDialog() {
+        val c = tools.selectedCircle()
+        if (c == null) { circleEdit = false; return }
+        val fields = remember { List(3) { k -> mutableStateOf(SketchTools.fmtNum(c[k])) } }
+        val names = listOf("X", "Y", "Radius")
+        AlertDialog(onDismissRequest = { circleEdit = false },
+            title = { Text("Circle") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (k in 0..2) OutlinedTextField(fields[k].value, { fields[k].value = it }, singleLine = true,
+                        label = { Text(names[k]) }, suffix = { Text("mm") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text))  // X and Y may be negative
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val v = fields.map { it.value.trim().replace(',', '.').toDoubleOrNull() ?: Double.NaN }
+                if (v.any { !it.isFinite() } || !(v[2] > 0)) toast("Type X and Y in mm (they may be negative) and a radius over 0")
+                else {
+                    circleEdit = false
+                    if (tools.setSelectedCircle(v[0], v[1], v[2])) toast("Circle set to centre ${SketchTools.fmtNum(v[0])}, " +
+                        "${SketchTools.fmtNum(v[1])} · radius ${SketchTools.fmtDim(v[2])}")
+                    redraw()
+                }
+            }, Modifier.heightIn(min = 48.dp)) { Text("Apply") } },
+            dismissButton = { TextButton(onClick = { circleEdit = false }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
     @Composable
