@@ -269,6 +269,12 @@ void expect_volume(Outcome &o, const P &m, double v, double rel, const std::stri
     expect(o, x.error.empty() && passed(x), what + ": " + (x.error.empty() ? "V = " + std::to_string(x.v) : x.error) +
                                                 ", want " + std::to_string(v));
 }
+// Line id runs exactly from (ax, ay) to (bx, by).
+bool line_is(const ss_sketch *s, int id, double ax, double ay, double bx, double by) {
+    double l[4];
+    return ss_sketch_line(s, id, l) && near(l[0], ax, 1e-12) && near(l[1], ay, 1e-12) && near(l[2], bx, 1e-12) &&
+           near(l[3], by, 1e-12);
+}
 // The area of a circle as ss_sketch_regions draws it (a polygon with ss_circle_segments sides)
 double circle_area(double r) {
     const int n = ss_circle_segments(r);
@@ -1038,6 +1044,135 @@ const std::vector<Case> &test_cases() {
              const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
              expect_volume(o, m, (40000 - 40 * circle_area(6)) * 5, 1e-9, "plate with 40 holes");
              expect(o, ms < 1000, "plate with 40 holes: regions + extrude " + std::to_string(ms) + " ms (limit 1 s, also on a phone)");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"edit: rectangle corner, side and typed length keep a rectangle", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             int ids[4];
+             ss_sketch_add_rect(s, 0, 0, 40, 25, ids);
+             double xy[8], out[4];
+             expect(o, ss_sketch_rect_at(s, 40, 25, xy) == 1 && ss_sketch_rect_at(s, 20, 0, xy) == 0, "rect_at: corner / not a corner");
+             ss_sketch_drag *d = ss_sketch_drag_point(s, 40, 25);
+             expect(o, d && ss_sketch_drag_kind(d) == SS_DRAG_CORNER, "a corner drag");
+             ss_sketch_drag_to(d, 50.04, 30.02, 0.5, 0, out);
+             expect(o, line_is(s, ids[1], 50, 0, 50, 30) && line_is(s, ids[0], 0, 0, 50, 0), "corner to (50, 30), whole 0.1 mm");
+             expect_areas(o, s, {1500}, 1e-12, "after the corner drag");
+             ss_sketch_drag_to(d, -10, 10, 0.5, 0, out);  // across the opposite corner: the rectangle flips over
+             expect(o, ss_sketch_rect_at(s, 0, 0, nullptr) == 1, "still a rectangle after flipping");
+             expect_areas(o, s, {100}, 1e-12, "flipped to -10..0 x 0..10");
+             ss_sketch_drag_free(d);
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 40, 25, ids);
+             d = ss_sketch_drag_line(s, ids[1], 40, 12);
+             expect(o, d && ss_sketch_drag_kind(d) == SS_DRAG_SIDE, "a side drag");
+             ss_sketch_drag_to(d, 45.03, 99, 0.5, 0, out);
+             expect(o, line_is(s, ids[1], 45, 0, 45, 25), "the side slides along its normal only, to x = 45");
+             expect_areas(o, s, {1125}, 1e-12, "45 x 25");
+             ss_sketch_drag_to(d, -100, 12, 0.5, 0, out);
+             double l[4];
+             ss_sketch_line(s, ids[1], l);
+             expect(o, l[0] > 0 && l[0] < 0.1 && ss_sketch_rect_at(s, 0, 0, nullptr), "the side stops short of the opposite side");
+             ss_sketch_drag_cancel(d);
+             expect(o, line_is(s, ids[1], 40, 0, 40, 25), "cancel puts the side back");
+             ss_sketch_drag_free(d);
+             expect(o, ss_sketch_set_length(s, ids[0], 60) == 1 && line_is(s, ids[2], 60, 25, 0, 25), "bottom typed 60: the top follows");
+             expect_areas(o, s, {1500}, 1e-12, "60 x 25");
+             expect(o, ss_sketch_rect_at(s, 0, 0, nullptr) == 1, "still a rectangle after the typed length");
+             ss_sketch_clear(s);
+             const int a = ss_sketch_add_line(s, 0, 0, 10, 0, 0), b = ss_sketch_add_line(s, 10, 0, 10, 5, 0);
+             expect(o, ss_sketch_set_length(s, a, 20) == 1 && line_is(s, a, 0, 0, 20, 0) && line_is(s, b, 20, 0, 10, 5),
+                    "loose line typed 20: its start stays, the joined line follows its end");
+             expect(o, ss_sketch_set_length(s, a, 0) == 0 && ss_sketch_set_length(s, 999, 5) == 0, "refuse 0 and a missing line");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"edit: points and lines move, joined lines follow, snapping", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             const int sh = ss_sketch_new_shape(s);
+             ss_sketch_add_line(s, 0, 0, 10, 0, sh);
+             ss_sketch_add_line(s, 10, 0, 0, 10, sh);
+             ss_sketch_add_line(s, 0, 10, 0, 0, sh);
+             double out[4];
+             expect(o, !ss_sketch_drag_point(s, 5, 5), "no point drag away from the line ends");
+             ss_sketch_drag *d = ss_sketch_drag_point(s, 10, 0);
+             expect(o, d && ss_sketch_drag_kind(d) == SS_DRAG_POINT, "a point drag (a triangle is no rectangle)");
+             ss_sketch_drag_to(d, 20.1, 0.1, 0.5, 0.5, out);
+             expect(o, out[0] == 20 && out[1] == 0, "the point on the grid at (20, 0)");
+             expect_areas(o, s, {100}, 1e-12, "triangle after the point drag");
+             ss_sketch_add_line(s, 30, 30, 40, 30, 0);
+             const int k = ss_sketch_drag_to(d, 30.2, 29.9, 0.5, 0.5, out);
+             expect(o, k == SS_SNAP_ENDPOINT || k == SS_SNAP_GRID, "snap kind");
+             ss_sketch_drag_cancel(d);
+             expect_areas(o, s, {50}, 1e-12, "cancel: the triangle as it was");
+             ss_sketch_drag_free(d);
+             d = ss_sketch_drag_point(s, 10, 0);  // a line end of another shape: snaps to it
+             ss_sketch_drag_to(d, 30.2, 29.9, 0.5, 0, out);
+             expect(o, out[0] == 30 && out[1] == 30, "snaps to another line's end (no grid): got " + std::to_string(out[0]) + ", " + std::to_string(out[1]));
+             ss_sketch_drag_to(d, 0.1, 0.1, 0.5, 0, out);  // onto its neighbour: the line between them shrinks to nothing
+             expect(o, out[0] == 0 && out[1] == 0, "snaps to the corner at (0, 0)");
+             ss_sketch_drag_free(d);
+             expect(o, ss_sketch_line_count(s) == 3, "the shrunk line is dropped when the drag ends (2 + the loose line)");
+             ss_sketch_clear(s);
+             const int a = ss_sketch_add_line(s, 0, 0, 10, 0, 0), b = ss_sketch_add_line(s, 10, 0, 10, 10, 0);
+             d = ss_sketch_drag_line(s, a, 5, 0);
+             expect(o, d && ss_sketch_drag_kind(d) == SS_DRAG_LINE, "a line drag");
+             ss_sketch_drag_to(d, 5.04, 3.02, 0.5, 0.5, out);
+             expect(o, line_is(s, a, 0, 3, 10, 3) && line_is(s, b, 10, 3, 10, 10), "moved by (0, 3) in 0.1 mm, the joined line follows");
+             ss_sketch_drag_to(d, 15, 0, 0.5, 0.5, out);
+             expect(o, line_is(s, a, 10, 0, 20, 0) && line_is(s, b, 20, 0, 10, 10), "moved onto its own end: both ends move together");
+             ss_sketch_drag_free(d);
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"edit: circles, delete point, delete shape", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             const int c = ss_sketch_add_circle(s, 5, 5, 3, ss_sketch_new_shape(s));
+             double out[4], cc[3];
+             ss_sketch_drag *d = ss_sketch_drag_circle(s, c, 0);
+             expect(o, d && ss_sketch_drag_kind(d) == SS_DRAG_CENTRE, "a centre drag");
+             ss_sketch_drag_to(d, 20.2, 0.1, 0.5, 0.5, out);
+             ss_sketch_drag_free(d);
+             ss_sketch_circle(s, c, cc);
+             expect(o, cc[0] == 20 && cc[1] == 0 && cc[2] == 3, "the circle moved to (20, 0), radius kept");
+             d = ss_sketch_drag_circle(s, c, 1);
+             ss_sketch_drag_to(d, 24.04, 0, 0.5, 0.5, out);
+             ss_sketch_drag_free(d);
+             ss_sketch_circle(s, c, cc);
+             expect(o, cc[0] == 20 && cc[1] == 0 && near(cc[2], 4, 1e-12), "radius 4 in 0.1 mm steps, centre kept");
+             ss_sketch_clear(s);
+             const int sh = ss_sketch_new_shape(s);
+             ss_sketch_add_line(s, 0, 0, 10, 0, sh);
+             ss_sketch_add_line(s, 10, 0, 0, 10, sh);
+             ss_sketch_add_line(s, 0, 10, 0, 0, sh);
+             expect(o, ss_sketch_delete_point(s, 10, 0) == 2 && ss_sketch_line_count(s) == 1, "delete point removes its 2 lines");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 40, 30, nullptr);
+             ss_sketch_add_circle(s, 20, 15, 10, ss_sketch_new_shape(s));
+             ss_regions *r = ss_sketch_regions(s);
+             expect(o, ss_sketch_delete_loop(s, r, 0, 1) == 1 && ss_sketch_circle_count(s) == 0, "delete the hole: the circle goes");
+             ss_regions_free(r);
+             expect_areas(o, s, {1200}, 1e-12, "the plate without its hole");
+             r = ss_sketch_regions(s);
+             expect(o, ss_sketch_delete_loop(s, r, 0, 0) == 4 && ss_sketch_line_count(s) == 0, "delete the outline: 4 lines");
+             ss_regions_free(r);
+             ss_sketch_add_rect(s, 0, 0, 40, 30, nullptr);
+             ss_sketch_add_circle(s, 20, 15, 10, ss_sketch_new_shape(s));
+             r = ss_sketch_regions(s);
+             expect(o, ss_sketch_delete_loop(s, r, 0, 0) == 4 && ss_sketch_circle_count(s) == 1, "delete the outline: the hole stays");
+             ss_regions_free(r);
+             expect_areas(o, s, {circle_area(10)}, 1e-9, "the circle is a region of its own now");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 10, 10, nullptr);
+             ss_sketch_add_rect(s, 10, 0, 20, 10, nullptr);
+             r = ss_sketch_regions(s);
+             const int left = ss_regions_at(r, 5, 5);
+             expect(o, ss_sketch_delete_loop(s, r, left, 0) == 3, "side by side: the shared side stays (3 removed)");
+             ss_regions_free(r);
+             expect_areas(o, s, {100}, 1e-12, "the right square stays closed");
              ss_sketch_free(s);
              return o;
          }, false},
