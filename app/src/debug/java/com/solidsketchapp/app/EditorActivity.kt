@@ -425,7 +425,8 @@ class EditorActivity : ComponentActivity() {
             val s = onArrow ?: return
             onArrow = null
             s.dragging = false
-            extruder.apply(tools, s)
+            if (abs(s.value) < 1e-9 && abs(s.built) < 1e-9) extruder.end()  // a tap on the arrow: nothing to keep
+            else extruder.apply(tools, s)
             redraw()
         }
 
