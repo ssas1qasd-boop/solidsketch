@@ -16,7 +16,7 @@ full snapping): owner phone test 2026-10-20 passed for rectangles, typed circle 
 fixed as m5.3b (rectangle width and height labels). **m5.3b phone test passed 2026-10-20 (typed height 12 and width 5
 resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phone test passed
 2026-10-20, step 5.4 approved. Step 5.5 (Extrude): m5.5 phone test passed 2026-10-20, step 5.5 approved. Step 5.6
-(Edit sketch) started 2026-10-20.**
+(Edit sketch) built 2026-10-20 (`dist/solidsketch-m5.6-2026-10-20.apk`), waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -344,19 +344,41 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
   2026-10-20 passed: extrude to a new body, slot hole, New body, Add, Cut (the hole goes through) all work. The chosen
   mode stays until the owner changes it (keep it so). Step 5.5 approved.**
 
+- **M5 step 5.6 (2026-10-20): Edit sketch, debug Editor.** Read from the web build (sketchReshapeAt, vertexAt, lineAt,
+  circleCentreAt, circleEdgeAt, rectAtCorner, rectCornerTo, beginLineDrag/moveLineDrag, beginVertexDrag,
+  setSkLength, placeSkLengths, showSkGhost, deleteSelectedLine / Vertex / Shape / Circle, circlePanel, the Edit
+  tool's tap, panel and hints).
+  - sscore (`sketch_edit.cpp`): `ss_sketch_rect_at`, `ss_sketch_set_length`, `ss_sketch_delete_point`,
+    `ss_sketch_delete_loop`, and drags (`ss_sketch_drag_point` / `_line` / `_circle`, `_to`, `_cancel`, `_free`)
+    that work from a copy of the sketch taken at the start, so nothing drifts. A rectangle corner resizes it (the
+    opposite corner stays, the sides keep their directions, flips over when dragged across); a rectangle side
+    slides along its normal and stops 0.001 mm short of the opposite side; any other point or line moves with the
+    joined lines following; moves go in whole 0.1 mm (web snapDist); a dragged point or circle centre snaps like
+    drawing does, to the sketch without the moving lines. Typed length: a rectangle stays one, another line keeps
+    its start. Delete shape keeps sides shared with another region and the holes inside.
+  - Editor: tool "Edit sketch". In every sketch tool (as in the web build) a press and drag on a point, line,
+    circle centre or circle rim reshapes it, except while a shape is being drawn; in Line and Polyline a free line
+    end still starts a new line. While dragging, the shape before stays faint (web 0x8fa7c8 at 0.45) and every side
+    of the shape shows its length. In Edit sketch a tap selects a circle centre, a point, a line (orange band), a
+    hole or a region; the selected line's length is underlined: tap it to type a length. Buttons: Delete point /
+    line / circle / shape, "X, Y, radius" for a circle (web circlePanel), Deselect, Clear sketch. A second finger
+    puts the sketch back as it was before the drag.
+  - Differences from the web build: an empty tap in Edit sketch keeps the sketch and switches to Select (the web
+    build closes the sketch, which it can undo; Undo comes in M6). Circles are exact, so a circle moves or resizes
+    as one piece and Delete shape removes a circle only when the whole circle is on that outline. A line dragged
+    onto its own end moves both ends together. A point dragged onto its neighbour drops the line between them.
+  Host tests 66/66 (`logs/m5.6-host_tests.log`; 3 new: corner / side / typed length keep a rectangle; points and
+  lines move with joined lines following and snapping; circles, delete point, delete shape). Release check OK
+  (`logs/m5.6-release-check.log`), verify_state OK. Debug APK `dist/solidsketch-m5.6-2026-10-20.apk` 44,557,591
+  bytes, `assets/index.html` identical to the reference. Release APK 29,419,836 bytes. **Not tested on the phone
+  yet.**
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Step 5.6 (Edit sketch) in progress** (plan in `docs/M5-PLAN.md`). When built: phone test, then wait.
-   Parked 2026-10-20 (usage limit): WIP commit has the sscore edit API (sscore.h: ss_sketch_rect_at, set_length,
-   delete_point, delete_loop, ss_sketch_drag_* for point / corner / line / side / centre / radius) in
-   `sscore/src/sketch_edit.cpp` (added to CMake). NOT compiled or tested yet. Next: run `bash scripts/host_tests.sh`,
-   fix compile errors, add 3 edit tests to `sscore/src/tests.cpp` (corner/side/typed length; point and line drags with
-   snapping; circles, delete point, delete shape) written via a scratchpad file (bash heredocs with quotes fail), then
-   JNI + SsSketch.kt externals, an Edit sketch tool in SketchTools/EditorActivity (web: tap line/point/region/hole/
-   centre to select, drag to reshape in every sketch tool, faint ghost, side length labels, typed length, Delete
-   line/point/shape/circle, empty tap → Select; no Undo until M6).
+1. **Owner phone test of `dist/solidsketch-m5.6-2026-10-20.apk`** (checks in the step 5.6 report). Then wait for
+   the go-ahead for step 5.7 (Horizontal / Vertical + parity check, plan in `docs/M5-PLAN.md`).
 2. Owner note for later (2026-10-20, do not do now): on Side/Front you cannot start from a rectangle corner drawn on
    Top, because those planes pass through the origin. Extrude (5.5) covers vertical edges; sketch planes through a
    point or a face are M9 (decision D3).
