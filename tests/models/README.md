@@ -85,6 +85,23 @@ and each region's inside point hits that region.
 | edges | box from a rectangle; cylinder from a circle | 12 edges; the two rims only |
 | speed | 200 x 200 plate with 40 holes r 6, 0..5 | volume right, under 1 s (PC ~150 ms) |
 
+### Edit sketch cases (milestone 5.6)
+| Case | Edit | Expected |
+|---|---|---|
+| corner drag | 40 x 25 rectangle, corner (40, 25) to (50.04, 30.02) | corner at (50, 30), 1500 mm², still a rectangle |
+| corner across | the same corner dragged to (-10, 10) | flipped over, 100 mm², still a rectangle |
+| side drag | right side grabbed, finger to (45.03, 99) | side at x = 45 (normal only), 1125 mm² |
+| side limit | right side dragged far left | stops just short of the left side, still a rectangle; Cancel puts it back |
+| typed length | rectangle bottom typed 60; loose line typed 20 | 60 x 25 rectangle; line keeps its start, the joined line follows |
+| point drag | triangle corner (10, 0) to (20.1, 0.1), grid 0.5 | on the grid at (20, 0), area 100 |
+| point snap | the corner near another line's end | snaps to that end before the grid |
+| merge | the corner dragged onto its neighbour | the line between them is dropped at the end |
+| line drag | loose line moved by (0.04, 3.02); then onto its own end | moved by (0, 3), joined line follows; both ends move together |
+| circle | centre to (20.2, 0.1) grid 0.5; rim to r 4.04 | centre (20, 0) radius kept; radius 4, centre kept |
+| delete point | triangle corner | its 2 lines removed |
+| delete hole / outline | rectangle with a circle hole | hole: circle removed (1200 mm²); outline: 4 lines, the circle stays as a region |
+| shared side | two squares side by side, delete the left one | 3 lines removed, the right square stays closed |
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
