@@ -25,6 +25,8 @@ class SketchTools(private val toast: (String) -> Unit) {
                 lineStart = null
                 pending = null
                 current = null
+                clearEditSelection()
+                if (value == EDIT) release()
             }
             field = value
         }
@@ -62,7 +64,10 @@ class SketchTools(private val toast: (String) -> Unit) {
     var snapTip: SnapTip? = null
     private var lastSnap = SsSketch.NONE
 
+    /** A drawing tool is on (Line, Polyline, Rectangle, Circle). */
     val sketchTool get() = tool == LINE || tool == POLYLINE || tool == RECT || tool == CIRCLE
+    /** A drawing tool or Edit sketch is on (web: isSketchTool): the grid lies on the sketch plane. */
+    val onSketch get() = sketchTool || tool == EDIT
 
     /** A closed region (sscore ss_sketch_regions): loops[0] the outline, then holes (x, y pairs); triangles 6 per. */
     class Region(val area: Double, val point: DoubleArray, val loops: List<DoubleArray>, val tris: DoubleArray)
@@ -355,6 +360,8 @@ class SketchTools(private val toast: (String) -> Unit) {
 
     /** Everything, when the plane changes. */
     fun clearAll() {
+        cancelReshape()
+        clearEditSelection()
         SsSketch.clear(sketch)
         polyLines.clear()
         polyClosing = 0
@@ -389,10 +396,12 @@ class SketchTools(private val toast: (String) -> Unit) {
      */
     class Dim(val a: DoubleArray, val b: DoubleArray, val live: Boolean, val edit: ((Double) -> Unit)?,
               val radius: Boolean = false, val title: String = "Length", val away: DoubleArray? = null,
-              val pair: ((Double, Double) -> Unit)? = null)
+              val pair: ((Double, Double) -> Unit)? = null, val plain: Boolean = false)
 
-    /** Every size shown now: the line, side, radius or diameter being drawn or placed last; width and height of a rectangle. */
+    /** Every size shown now: the line, side, radius or diameter being drawn or placed last; width and height of a
+     *  rectangle; the side lengths of the shape being edited ([plain]: a label by the side, no dimension line). */
     fun dimensions(): List<Dim> {
+        editDims()?.let { return it }
         drawing?.let {
             if (tool == CIRCLE) return listOf(Dim(it.start, it.end, true, null, radius = true))
             if (tool == RECT) return rectDims(it.start, it.end, true)
@@ -480,6 +489,417 @@ class SketchTools(private val toast: (String) -> Unit) {
         if (SsSketch.setCircle(sketch, id, c[0], c[1], r)) toast("Radius set to ${fmtDim(r)}")
     }
 
+    // ---- Edit sketch (step 5.6; web: the Edit tool, sketchReshapeAt, vertexAt, lineAt, circleCentreAt, circleEdgeAt,
+    // holeAt, the line / vertex / circle drags, placeSkLengths, Delete line / point / shape / circle) ----
+
+    /** What a press would reshape: a drag kind (SsSketch.DRAG_POINT, DRAG_LINE, DRAG_CENTRE, DRAG_RADIUS), the line
+     *  or circle id, and the point pressed (the sketch point itself for DRAG_POINT). */
+    class Hit(val kind: Int, val id: Int, val p: DoubleArray)
+
+    /** Plane (u, v) to screen dp, or null behind the camera. */
+    fun interface Project {
+        fun at(u: Double, v: Double): DoubleArray?
+    }
+
+    // the selection in Edit sketch (one at a time, web: S.selSeg, S.selVertex, S.selCentre, S.selHole)
+    var selLine = 0
+        private set
+    var selPoint: DoubleArray? = null
+        private set
+    var selCircle = 0
+        private set
+    private var selHole: IntArray? = null  // region, loop; only while the sketch is unchanged (holeVersion)
+    private var holeVersion = -1
+
+    // the drag in progress (sscore ss_sketch_drag), the shape before it, and what the side lengths follow
+    private var drag = 0L
+    private var dragKind = 0
+    private var dragId = 0
+    private var dragSeed: DoubleArray? = null  // the dragged point (x, y) or the dragged line's ends (4)
+    private var ghost: List<DoubleArray>? = null
+    val reshaping get() = drag != 0L
+
+    /** Ends the "just drawn" state of the tools before an edit, so their sizes and Undo point no longer apply. */
+    private fun release() {
+        current = null
+        lastLine = 0
+        polyLines.clear()
+        polyClosing = 0
+        polyFirst = null
+    }
+
+    fun clearEditSelection() {
+        selLine = 0
+        selPoint = null
+        selCircle = 0
+        selHole = null
+    }
+
+    /** The hole selected in Edit sketch (region, loop), or null. */
+    private fun selectedHole(): IntArray? {
+        if (selHole != null && holeVersion != SsSketch.version(sketch)) selHole = null
+        return selHole
+    }
+
+    val hasEditSelection get() = selLine != 0 || selPoint != null || selCircle != 0 || selectedHole() != null
+
+    private fun lineList(): List<DoubleArray> {  // id, ax, ay, bx, by
+        val all = SsSketch.lines(sketch)
+        return (0 until all.size / 6).map { doubleArrayOf(all[it * 6], all[it * 6 + 2], all[it * 6 + 3], all[it * 6 + 4], all[it * 6 + 5]) }
+    }
+
+    private fun circleList(): List<DoubleArray> {  // id, cx, cy, r
+        val all = SsSketch.circles(sketch)
+        return (0 until all.size / 5).map { doubleArrayOf(all[it * 5], all[it * 5 + 2], all[it * 5 + 3], all[it * 5 + 4]) }
+    }
+
+    private fun screenDist(project: Project, u: Double, v: Double, x: Double, y: Double): Double {
+        val s = project.at(u, v) ?: return Double.MAX_VALUE
+        return hypot(s[0] - x, s[1] - y)
+    }
+
+    /** The sketch point (a line end) within HIT_POINT dp of (x, y), the nearest (web: vertexAt). */
+    private fun pointAt(x: Double, y: Double, project: Project): DoubleArray? {
+        var best: DoubleArray? = null
+        var bestD = HIT_POINT
+        for (l in lineList()) for (k in 0..1) {
+            val d = screenDist(project, l[1 + 2 * k], l[2 + 2 * k], x, y)
+            if (d < bestD) { bestD = d; best = doubleArrayOf(l[1 + 2 * k], l[2 + 2 * k]) }
+        }
+        return best
+    }
+
+    /** The line within HIT_LINE dp of (x, y), the nearest (web: lineAt). */
+    private fun lineAt(x: Double, y: Double, project: Project): Int {
+        var best = 0
+        var bestD = HIT_LINE
+        for (l in lineList()) {
+            val a = project.at(l[1], l[2]) ?: continue
+            val b = project.at(l[3], l[4]) ?: continue
+            val dx = b[0] - a[0]
+            val dy = b[1] - a[1]
+            val l2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+            val t = (((x - a[0]) * dx + (y - a[1]) * dy) / l2).coerceIn(0.0, 1.0)
+            val d = hypot(a[0] + dx * t - x, a[1] + dy * t - y)
+            if (d < bestD) { bestD = d; best = l[0].toInt() }
+        }
+        return best
+    }
+
+    /** The circle whose centre is within HIT_CENTRE dp of (x, y) (web: circleCentreAt). */
+    private fun centreAt(x: Double, y: Double, project: Project): Int {
+        var best = 0
+        var bestD = HIT_CENTRE
+        for (c in circleList()) {
+            val d = screenDist(project, c[1], c[2], x, y)
+            if (d < bestD) { bestD = d; best = c[0].toInt() }
+        }
+        return best
+    }
+
+    /** The circle whose rim passes within HIT_RIM dp of plane point q (web: circleEdgeAt). */
+    private fun rimAt(q: DoubleArray, wpp: Double): Int {
+        var best = 0
+        var bestD = HIT_RIM * wpp
+        for (c in circleList()) {
+            val d = kotlin.math.abs(hypot(q[0] - c[1], q[1] - c[2]) - c[3])
+            if (d < bestD) { bestD = d; best = c[0].toInt() }
+        }
+        return best
+    }
+
+    /** The hole of a region that contains plane point q, as (region, loop) (web: holeAt). */
+    private fun holeAt(q: DoubleArray): IntArray? {
+        for ((i, r) in regions().withIndex())
+            for (k in 1 until r.loops.size) if (inside(q, r.loops[k])) return intArrayOf(i, k)
+        return null
+    }
+
+    /** How many line ends are at p. */
+    private fun degree(p: DoubleArray): Int =
+        lineList().sumOf { l -> listOf(0, 2).count { k -> same(doubleArrayOf(l[1 + k], l[2 + k]), p) } }
+
+    /**
+     * What a press at (x, y) dp (plane point q) would reshape, or null (web: sketchReshapeAt). Works in every sketch
+     * tool, not only in Edit sketch, but not while a shape is being drawn; in Line and Polyline a free line end (one
+     * line) still starts a new line, so it is not a reshape there.
+     */
+    fun reshapeAt(x: Double, y: Double, q: DoubleArray?, project: Project, wpp: Double): Hit? {
+        if (!onSketch || drag != 0L) return null
+        val drawingTool = tool != EDIT
+        if (drawingTool && (drawing != null || lineStart != null || pending != null ||
+                (polyPoints().isNotEmpty() && !polyClosed))) return null
+        val at = q ?: doubleArrayOf(0.0, 0.0)
+        centreAt(x, y, project).takeIf { it != 0 }?.let { return Hit(SsSketch.DRAG_CENTRE, it, at) }
+        if (q != null) rimAt(q, wpp).takeIf { it != 0 }?.let { return Hit(SsSketch.DRAG_RADIUS, it, q) }
+        pointAt(x, y, project)?.let { v ->
+            return if (!drawingTool || tool == RECT || tool == CIRCLE || degree(v) >= 2) Hit(SsSketch.DRAG_POINT, 0, v) else null
+        }
+        if (q == null) return null
+        return lineAt(x, y, project).takeIf { it != 0 }?.let { Hit(SsSketch.DRAG_LINE, it, q) }
+    }
+
+    /** Starts reshaping [h] (the finger has moved): the shape before stays faintly visible. */
+    fun beginReshape(h: Hit): Boolean {
+        val d = when (h.kind) {
+            SsSketch.DRAG_CENTRE -> SsSketch.dragCircle(sketch, h.id, false)
+            SsSketch.DRAG_RADIUS -> SsSketch.dragCircle(sketch, h.id, true)
+            SsSketch.DRAG_POINT -> SsSketch.dragPoint(sketch, h.p[0], h.p[1])
+            else -> SsSketch.dragLine(sketch, h.id, h.p[0], h.p[1])
+        }
+        if (d == 0L) return false
+        release()
+        val circleDrag = h.kind == SsSketch.DRAG_CENTRE || h.kind == SsSketch.DRAG_RADIUS
+        ghost = if (circleDrag) SsSketch.circle(sketch, h.id)?.let { c ->
+            val ring = ring(c[0], c[1], c[2], CIRCLE_SEG)
+            (0 until CIRCLE_SEG).map { doubleArrayOf(ring[it][0], ring[it][1], ring[it + 1][0], ring[it + 1][1]) }
+        } else segments()
+        drag = d
+        dragKind = SsSketch.dragKind(d)
+        dragId = h.id
+        dragSeed = if (h.kind == SsSketch.DRAG_POINT) h.p else if (circleDrag) null else SsSketch.line(sketch, h.id)
+        clearEditSelection()  // old highlights go at once; the dragged item is marked again where it lands
+        if (dragKind == SsSketch.DRAG_LINE || dragKind == SsSketch.DRAG_SIDE) selLine = h.id
+        snapTip = null
+        return true
+    }
+
+    /** The finger at plane point q. */
+    fun moveReshape(q: DoubleArray) {
+        if (drag == 0L) return
+        val r = SsSketch.dragTo(drag, q[0], q[1], tol, if (gridSnap) grid else 0.0)
+        lastSnap = r[0].toInt()
+        when (dragKind) {
+            SsSketch.DRAG_LINE, SsSketch.DRAG_SIDE -> dragSeed = doubleArrayOf(r[1], r[2], r[3], r[4])
+            SsSketch.DRAG_POINT, SsSketch.DRAG_CORNER -> dragSeed = doubleArrayOf(r[1], r[2])
+        }
+        if (dragKind == SsSketch.DRAG_POINT || dragKind == SsSketch.DRAG_CORNER || dragKind == SsSketch.DRAG_CENTRE)
+            showTip(doubleArrayOf(r[1], r[2]), null)
+    }
+
+    /** The finger is lifted: the new shape stays (web: endVertexDrag, endLineDrag, endCircleDrag). In Edit sketch the
+     *  dragged item stays selected; in a drawing tool the reshaped shape's region is selected (keepShapeSelected). */
+    fun endReshape() {
+        if (drag == 0L) return
+        SsSketch.dragFree(drag)
+        drag = 0L
+        ghost = null
+        val seed = dragSeed
+        dragSeed = null
+        val pointDrag = dragKind == SsSketch.DRAG_POINT || dragKind == SsSketch.DRAG_CORNER
+        if (pointDrag && seed != null) showTip(seed, TIP_MS) else snapTip = null
+        if (tool == EDIT) {
+            when (dragKind) {
+                SsSketch.DRAG_CENTRE, SsSketch.DRAG_RADIUS -> selCircle = dragId
+                SsSketch.DRAG_POINT, SsSketch.DRAG_CORNER -> selPoint = seed
+            }
+            if (selLine != 0 && SsSketch.line(sketch, selLine) == null) selLine = 0
+        } else {
+            selLine = 0
+            if (seed != null) selectRegionThrough(doubleArrayOf(seed[0], seed[1]))
+        }
+    }
+
+    /** A second finger or a cancelled touch: the sketch goes back to how it was before the drag. */
+    fun cancelReshape() {
+        if (drag == 0L) return
+        SsSketch.dragCancel(drag)
+        SsSketch.dragFree(drag)
+        drag = 0L
+        ghost = null
+        dragSeed = null
+        snapTip = null
+    }
+
+    /** Selects the region whose outline or holes pass through p (a corner of it). */
+    private fun selectRegionThrough(p: DoubleArray) {
+        for (r in regions())
+            if (r.loops.any { l -> (0 until l.size / 2).any { hypot(l[2 * it] - p[0], l[2 * it + 1] - p[1]) < 1e-6 } }) {
+                selectedAt = r.point
+                return
+            }
+    }
+
+    /**
+     * A tap in Edit sketch (web: the Edit tool's tap): a circle's centre, a point, a line, a hole or a region under it
+     * becomes the selection. Returns false for a tap on empty space with nothing selected (the caller then leaves
+     * Edit sketch); with something selected, an empty tap deselects it.
+     */
+    fun editTap(x: Double, y: Double, q: DoubleArray?, project: Project): Boolean {
+        val had = hasEditSelection || selectedAt != null
+        clearEditSelection()
+        centreAt(x, y, project).takeIf { it != 0 }?.let { selCircle = it; selectedAt = null; return true }
+        pointAt(x, y, project)?.let { selPoint = it; selectedAt = null; return true }
+        lineAt(x, y, project).takeIf { it != 0 }?.let { selLine = it; selectedAt = null; return true }
+        if (q != null) {
+            holeAt(q)?.let { selHole = it; holeVersion = SsSketch.version(sketch); selectedAt = null; return true }
+            regions()
+            val i = SsSketch.regionAt(regionsHandle, q[0], q[1])
+            if (i >= 0) { selectedAt = regionList[i].point; return true }
+        }
+        selectedAt = null
+        return had
+    }
+
+    fun deleteLine(): String? {
+        val id = selLine.takeIf { it != 0 } ?: return null
+        SsSketch.removeLine(sketch, id)
+        selLine = 0
+        return "Line deleted"
+    }
+
+    fun deletePoint(): String? {
+        val p = selPoint ?: return null
+        val n = SsSketch.deletePoint(sketch, p[0], p[1])
+        selPoint = null
+        return "Point deleted with its ${if (n == 1) "line" else "$n lines"}"
+    }
+
+    fun deleteCircle(): String? {
+        val id = selCircle.takeIf { it != 0 } ?: return null
+        SsSketch.removeCircle(sketch, id)
+        selCircle = 0
+        return "Circle deleted"
+    }
+
+    /** Deletes the selected hole, or the selected region's outline (its holes stay; a side it shares with another
+     *  region stays, so that region stays closed). */
+    fun deleteShape(): String? {
+        val hole = selectedHole()
+        val i = hole?.get(0) ?: selectedRegion().takeIf { it >= 0 } ?: return null
+        regions()
+        val n = SsSketch.deleteLoop(sketch, regionsHandle, i, hole?.get(1) ?: 0)
+        selHole = null
+        selectedAt = null
+        return if (n > 0) "Shape deleted"
+               else "Nothing deleted: its edge is part of a circle that bounds another shape too · tap the circle's centre to delete the circle"
+    }
+
+    /** The selected circle: centre x, y and radius, or null. */
+    fun selectedCircle(): DoubleArray? = selCircle.takeIf { it != 0 }?.let { SsSketch.circle(sketch, it) }
+
+    fun setSelectedCircle(cx: Double, cy: Double, r: Double): Boolean =
+        selCircle != 0 && SsSketch.setCircle(sketch, selCircle, cx, cy, r)
+
+    /** The lines joined to the seed (a point, or a line's ends), up to MAX_SHAPE (web: skShapeSegs): id, ax, ay, bx, by. */
+    private fun shapeLines(seed: DoubleArray): List<DoubleArray>? {
+        val all = lineList()
+        fun touches(l: DoubleArray, x: Double, y: Double) =
+            hypot(l[1] - x, l[2] - y) < 1e-9 || hypot(l[3] - x, l[4] - y) < 1e-9
+        val start = if (seed.size == 4) all.filter {
+            (same(doubleArrayOf(it[1], it[2]), doubleArrayOf(seed[0], seed[1])) && same(doubleArrayOf(it[3], it[4]), doubleArrayOf(seed[2], seed[3]))) ||
+            (same(doubleArrayOf(it[1], it[2]), doubleArrayOf(seed[2], seed[3])) && same(doubleArrayOf(it[3], it[4]), doubleArrayOf(seed[0], seed[1])))
+        } else all.filter { touches(it, seed[0], seed[1]) }
+        if (start.isEmpty()) return null
+        val seen = LinkedHashSet(start)
+        val stack = ArrayDeque(start)
+        while (stack.isNotEmpty()) {
+            val l = stack.removeLast()
+            for (m in all) if (m !in seen && (touches(m, l[1], l[2]) || touches(m, l[3], l[4]))) {
+                seen.add(m)
+                stack.addLast(m)
+            }
+            if (seen.size > MAX_SHAPE) return null
+        }
+        return seen.toList()
+    }
+
+    /** The sizes shown while editing (web: placeSkLengths, the ⌀ label of a circle drag), or null when not editing. */
+    private fun editDims(): List<Dim>? {
+        val dragging = drag != 0L
+        val circleId = if (dragging && (dragKind == SsSketch.DRAG_CENTRE || dragKind == SsSketch.DRAG_RADIUS)) dragId
+                       else if (!dragging && tool == EDIT) selCircle else 0
+        if (circleId != 0) {
+            val c = SsSketch.circle(sketch, circleId) ?: return null
+            val k = c[2] * Math.sqrt(0.5)
+            return listOf(Dim(doubleArrayOf(c[0], c[1]), doubleArrayOf(c[0] + k, c[1] + k), false,
+                if (dragging) null else { d -> if (setSelectedCircle(c[0], c[1], d / 2)) toast("Radius set to ${fmtDim(d / 2)}") },
+                radius = true, title = "Diameter"))
+        }
+        val seed = when {
+            dragging -> dragSeed
+            tool == EDIT && selLine != 0 -> SsSketch.line(sketch, selLine)
+            tool == EDIT -> selPoint
+            else -> null
+        } ?: return null
+        val lines = shapeLines(seed) ?: return emptyList()
+        val n = lines.size
+        val centre = doubleArrayOf(lines.sumOf { (it[1] + it[3]) / 2 } / n, lines.sumOf { (it[2] + it[4]) / 2 } / n)
+        return lines.map { l ->
+            val id = l[0].toInt()
+            Dim(doubleArrayOf(l[1], l[2]), doubleArrayOf(l[3], l[4]), dragging,
+                if (!dragging && tool == EDIT && id == selLine) { v ->
+                    if (SsSketch.setLength(sketch, id, v)) toast("Length set to ${fmtDim(v)}")
+                } else null,
+                away = centre, plain = true)
+        }
+    }
+
+    /** Edit sketch's marks: the faint shape before a drag, the selected line as an orange band, the selected point,
+     *  circle centre or hole (web: skGhost, selSegLine, selVertexPt, selCentreMark). */
+    private fun editBatches(toWorld: (Double, Double) -> FloatArray, wpp: Double): List<EditorRenderer.Batch> {
+        val out = mutableListOf<EditorRenderer.Batch>()
+        ghost?.let { g ->
+            val v = ArrayList<Float>()
+            for (l in g) { v.addAll(toWorld(l[0], l[1]).toList()); v.addAll(toWorld(l[2], l[3]).toList()) }
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, GHOST, v.toFloatArray(), alpha = 0.45f))
+        }
+        val band = ArrayList<Float>()
+        if (selLine != 0 && (tool == EDIT || drag != 0L)) SsSketch.line(sketch, selLine)?.let { l ->
+            quad(l[0], l[1], l[2], l[3], 3 * wpp, toWorld, band)
+        }
+        selectedHole()?.let { h ->
+            val loop = regions().getOrNull(h[0])?.loops?.getOrNull(h[1])
+            if (loop != null) {
+                val n = loop.size / 2
+                for (k in 0 until n) {
+                    val k1 = (k + 1) % n
+                    quad(loop[2 * k], loop[2 * k + 1], loop[2 * k1], loop[2 * k1 + 1], SEL_EDGE_DP / 2 * wpp, toWorld, band)
+                }
+            }
+        }
+        out.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, SK_LIVE, band.toFloatArray(), alpha = 0.95f))
+        val marks = ArrayList<Float>()
+        if (tool == EDIT) {
+            selPoint?.let { marks.addAll(toWorld(it[0], it[1]).toList()) }
+            selectedCircle()?.let { marks.addAll(toWorld(it[0], it[1]).toList()) }
+        }
+        out.add(EditorRenderer.Batch(GLES30.GL_POINTS, SK_LIVE, marks.toFloatArray(), size = 14f))
+        return out
+    }
+
+    /** A band of half-width h along a-b, as two triangles. */
+    private fun quad(ax: Double, ay: Double, bx: Double, by: Double, h: Double,
+                     toWorld: (Double, Double) -> FloatArray, out: ArrayList<Float>) {
+        val len = hypot(bx - ax, by - ay)
+        if (len <= 0) return
+        val nx = -(by - ay) / len * h
+        val ny = (bx - ax) / len * h
+        for ((u, v) in listOf(ax + nx to ay + ny, ax - nx to ay - ny, bx + nx to by + ny,
+                              bx + nx to by + ny, ax - nx to ay - ny, bx - nx to by - ny))
+            out.addAll(toWorld(u, v).toList())
+    }
+
+    /** The status line in Edit sketch (web: the Edit tool's hint). */
+    private fun editHint(): String {
+        if (drag != 0L) return when (dragKind) {
+            SsSketch.DRAG_RADIUS -> "Changing the radius · release to keep it"
+            SsSketch.DRAG_CENTRE -> "Moving the circle · it snaps to points · release to keep it"
+            SsSketch.DRAG_SIDE -> "The side slides straight out or in · the rectangle stays a rectangle"
+            SsSketch.DRAG_CORNER -> "Resizing the rectangle · the opposite corner stays"
+            else -> "The joined lines follow · the faint lines show the shape before"
+        }
+        return when {
+            selLine != 0 -> "Line selected · drag it to move it · tap its length to type it · Delete line removes it"
+            selPoint != null -> "Point selected · drag it to move it (connected lines follow) · Delete point removes its lines"
+            selCircle != 0 -> "Circle selected · drag the centre to move it, the rim to change the radius · tap ⌀ to type it"
+            selectedHole() != null -> "Inner shape selected · Delete shape removes it"
+            selectedRegion() >= 0 -> "Region selected · drag the blue arrow to extrude · Delete shape removes its outline"
+            regions().isNotEmpty() -> "Tap a line, point, circle centre or region to select it · drag any point or line to move it"
+            else -> "Drag any sketch point or line to move it · tap one to select it"
+        }
+    }
+
     /** "2 closed regions" (web: the line hint), or "" with none. */
     private fun regionCount(): String {
         val n = regions().size
@@ -489,6 +909,7 @@ class SketchTools(private val toast: (String) -> Unit) {
     /** The web build's status line for these tools (hint). */
     fun hint(fingerDraws: Boolean): String {
         val snapNote = if (lastSnap != SsSketch.NONE && lastSnap != SsSketch.GRID) " · snapped to ${KIND_NAME[lastSnap]}" else ""
+        if (tool == EDIT || drag != 0L) return editHint()
         drawing?.let {
             // a rectangle shows width x height (the web build shows its diagonal here)
             if (tool == RECT) return "${fmtNum(kotlin.math.abs(it.end[0] - it.start[0]))} x " +
@@ -545,6 +966,7 @@ class SketchTools(private val toast: (String) -> Unit) {
     fun overlay(toWorld: (Double, Double) -> FloatArray, wpp: Double): List<EditorRenderer.Batch> {
         val out = mutableListOf<EditorRenderer.Batch>()
         if (drawing == null) out.addAll(regionBatches(toWorld, wpp))
+        out.addAll(editBatches(toWorld, wpp))
         val all = SsSketch.lines(sketch)
         val looseLines = ArrayList<Float>()
         val loosePts = ArrayList<Float>()
@@ -666,7 +1088,7 @@ class SketchTools(private val toast: (String) -> Unit) {
         val a = dim.a
         val b = dim.b
         val len = hypot(b[0] - a[0], b[1] - a[1])
-        if (len < 1e-9) return FloatArray(0)
+        if (len < 1e-9 || dim.plain) return FloatArray(0)
         val dir = doubleArrayOf((b[0] - a[0]) / len, (b[1] - a[1]) / len)
         val nrm = outward(dim, -dir[1], dir[0])
         val ah = 7 * wpp
@@ -705,6 +1127,10 @@ class SketchTools(private val toast: (String) -> Unit) {
         val len = hypot(b[0] - a[0], b[1] - a[1])
         if (len < 1e-9) return null
         val (nx, ny) = outward(dim, -(b[1] - a[1]) / len, (b[0] - a[0]) / len)
+        if (dim.plain) {  // web: placeSkLengths, 14 px out from the side's middle, away from the shape's centre
+            val c = doubleArrayOf((a[0] + b[0]) / 2 + nx * 14 * wpp, (a[1] + b[1]) / 2 + ny * 14 * wpp)
+            return Triple(c, a, b)
+        }
         if (dim.radius) {
             val c = doubleArrayOf((a[0] + b[0]) / 2 + nx * 12 * wpp, (a[1] + b[1]) / 2 + ny * 12 * wpp)
             return Triple(c, a, b)
@@ -723,6 +1149,7 @@ class SketchTools(private val toast: (String) -> Unit) {
     }
 
     fun free() {
+        cancelReshape()
         if (regionsHandle != 0L) SsSketch.regionsFree(regionsHandle)
         regionsHandle = 0L
         SsSketch.free(sketch)
@@ -734,6 +1161,15 @@ class SketchTools(private val toast: (String) -> Unit) {
         const val POLYLINE = 2
         const val RECT = 3
         const val CIRCLE = 4
+        const val EDIT = 5
+
+        // press distances in dp (web: vertexAt 18 px, lineAt 14 px, circleCentreAt 22 px, circleEdgeAt 16 px)
+        const val HIT_POINT = 18.0
+        const val HIT_LINE = 14.0
+        const val HIT_CENTRE = 22.0
+        const val HIT_RIM = 16.0
+        const val GHOST = 0x8fa7c8     // web: skGhost, the shape before the drag, at 0.45
+        const val MAX_SHAPE = 16       // side lengths are shown for shapes of up to 16 lines (web: skShapeSegs)
 
         const val TIP_MS = 1400L       // the snap label stays this long after a point is placed (web: showSnapTip)
         const val CLOSE_MM = 0.6       // a polyline tap this close to the first point closes it (web: sketchTap)
@@ -761,6 +1197,22 @@ class SketchTools(private val toast: (String) -> Unit) {
             SsSketch.QUADRANT to "quadrant", SsSketch.EDGE to "edge", SsSketch.EDGE_X to "edge intersection")
 
         fun same(p: DoubleArray, q: DoubleArray) = hypot(p[0] - q[0], p[1] - q[1]) < 1e-9
+
+        /** p inside the polygon (x, y pairs), even-odd (web: pointInPoly). */
+        fun inside(p: DoubleArray, loop: DoubleArray): Boolean {
+            val n = loop.size / 2
+            var c = false
+            var j = n - 1
+            for (i in 0 until n) {
+                val ax = loop[2 * i]
+                val ay = loop[2 * i + 1]
+                val bx = loop[2 * j]
+                val by = loop[2 * j + 1]
+                if ((ay > p[1]) != (by > p[1]) && p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax) c = !c
+                j = i
+            }
+            return c
+        }
 
         /** n + 1 points round a circle, the last equal to the first. */
         fun ring(cx: Double, cy: Double, r: Double, n: Int): List<DoubleArray> =

@@ -246,3 +246,66 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_solidsketchapp_app_SsSketch_ed
     ss_free(e);
     return out;
 }
+
+// ---- editing (step 5.6). A drag crosses JNI as a jlong handle; release it with dragFree. ----
+namespace {
+ss_sketch_drag *dr(jlong d) { return reinterpret_cast<ss_sketch_drag *>(d); }
+} // namespace
+
+// The rectangle with a corner at (x, y): its 4 corners from there (8 doubles), or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_rectAt(JNIEnv *env, jclass, jlong h,
+                                                                                    jdouble x, jdouble y) {
+    double out[8];
+    return ss_sketch_rect_at(sk(h), x, y, out) ? make(env, out, 8) : nullptr;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsSketch_setLength(JNIEnv *, jclass, jlong h, jint id,
+                                                                                     jdouble length) {
+    return ss_sketch_set_length(sk(h), id, length) == 1;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_deletePoint(JNIEnv *, jclass, jlong h, jdouble x,
+                                                                                   jdouble y) {
+    return ss_sketch_delete_point(sk(h), x, y);
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_deleteLoop(JNIEnv *, jclass, jlong h, jlong r,
+                                                                                  jint i, jint k) {
+    return ss_sketch_delete_loop(sk(h), reinterpret_cast<const ss_regions *>(r), i, k);
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_dragPoint(JNIEnv *, jclass, jlong h, jdouble x,
+                                                                                  jdouble y) {
+    return reinterpret_cast<jlong>(ss_sketch_drag_point(sk(h), x, y));
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_dragLine(JNIEnv *, jclass, jlong h, jint id,
+                                                                                 jdouble px, jdouble py) {
+    return reinterpret_cast<jlong>(ss_sketch_drag_line(sk(h), id, px, py));
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_dragCircle(JNIEnv *, jclass, jlong h, jint id,
+                                                                                   jboolean radius) {
+    return reinterpret_cast<jlong>(ss_sketch_drag_circle(sk(h), id, radius ? 1 : 0));
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_dragKind(JNIEnv *, jclass, jlong d) {
+    return ss_sketch_drag_kind(dr(d));
+}
+
+// The drag's new position: snap kind, then the 4 doubles of ss_sketch_drag_to.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_dragTo(JNIEnv *env, jclass, jlong d,
+                                                                                    jdouble x, jdouble y, jdouble tol,
+                                                                                    jdouble grid) {
+    double v[5] = {};
+    v[0] = ss_sketch_drag_to(dr(d), x, y, tol, grid, v + 1);
+    return make(env, v, 5);
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsSketch_dragCancel(JNIEnv *, jclass, jlong d) {
+    ss_sketch_drag_cancel(dr(d));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsSketch_dragFree(JNIEnv *, jclass, jlong d) {
+    ss_sketch_drag_free(dr(d));
+}

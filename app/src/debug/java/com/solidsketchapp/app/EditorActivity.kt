@@ -146,7 +146,7 @@ class EditorActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private val sketching get() = tools.sketchTool
+    private val sketching get() = tools.onSketch  // a drawing tool or Edit sketch: the grid lies on the plane
 
     private fun redraw() {
         val p = plane
