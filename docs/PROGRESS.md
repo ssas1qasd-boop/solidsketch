@@ -340,6 +340,11 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions) built 2026
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-20, owner: roadmap Excel after every step.** Update `docs/SolidSketch-roadmap.xlsx` in all tabs that
+  the step touches ("المراحل" milestone status; the milestone's tab: item status, new items, a short note with APK
+  name, tests and phone test result; "المرحلة 9" for M9 tools). Keep all 12 tabs, columns, colours and COUNTIF
+  counters (edit the cells in place, nothing else). Copy it over `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx`,
+  commit it with the step, and list the changed tabs in the step report.
 - **2026-10-19, owner (step 5.3): every sketch shape is kept** (a second rectangle/circle/polyline is added; the web
   build v25 keeps one current shape and a new drag replaces it). **Circles are exact:** snap to centre, quadrant
   points, nearest rim point and exact intersections (the web build snaps to its 96-gon's corners and midpoints).
