@@ -12,7 +12,9 @@ import kotlin.math.max
 /**
  * Draws the native Editor's 3D view (milestone 5.1), as the web build does: the infinite grid (lines every 0.5, 1, 10
  * and 100 grid steps, fading with distance) on the ground or on the active sketch plane, the world axes (X red, Y
- * green, Z blue) and, while a plane is being chosen, the three plane cards at the origin.
+ * green, Z blue), the bodies with their edge lines (step 5.5; web: body material, hemisphere + directional lights,
+ * edgeMaterial) and the translucent prism while the extrude arrow is dragged, and, while a plane is being chosen, the
+ * three plane cards at the origin.
  * Colours are the web build's light theme as it looks in the app (its WebView uses the app's light theme).
  * Everything it reads is set from the UI thread through [setState].
  */
@@ -28,7 +30,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
      * sketch; [pxPerDp] is the drawing buffer's pixels per dp (for point sizes).
      */
     class State(val cam: DoubleArray, val gridPlane: Int, val cards: Boolean,
-                val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f)
+                val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f,
+                val bodies: List<Extruder.Body> = emptyList(), val preview: FloatArray = FloatArray(0),
+                val previewColor: Int = 0x5c9eed)
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.TOP, false)
 
@@ -38,6 +42,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
 
     private var gridProgram = 0
     private var flatProgram = 0
+    private var meshProgram = 0
+    // GPU-side copies of the bodies (direct buffers), made on the GL thread when a body first shows
+    private val bodyBuffers = HashMap<Extruder.Body, Pair<FloatBuffer, FloatBuffer>>()
     private val view = FloatArray(16)
     private val proj = FloatArray(16)
     private val viewProj = FloatArray(16)
@@ -50,6 +57,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glClearColor(r(BACKGROUND), g(BACKGROUND), b(BACKGROUND), 1f)
         gridProgram = link(GRID_VS, GRID_FS)
         flatProgram = link(FLAT_VS, FLAT_FS)
+        meshProgram = link(MESH_VS, MESH_FS)
+        bodyBuffers.clear()
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -96,6 +105,40 @@ class EditorRenderer : GLSurfaceView.Renderer {
             draw(axes, 3, GLES30.GL_LINES, 2, i * 2)
         }
 
+        // bodies: lit faces pushed back a little so their edge lines show on top
+        bodyBuffers.keys.retainAll(s.bodies.toSet())
+        if (s.bodies.isNotEmpty() || s.preview.isNotEmpty()) {
+            GLES30.glUseProgram(meshProgram)
+            uniformMatrix(meshProgram, "uViewProj", viewProj)
+            GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glPolygonOffset(1f, 1f)
+            for (body in s.bodies) {
+                val (tris, _) = bodyBuffers.getOrPut(body) { buffer(body.tris) to buffer(body.edges) }
+                val c = body.color
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 1f)
+                drawMesh(tris, body.tris.size / 6)
+            }
+            GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glUseProgram(flatProgram)
+            uniformMatrix(flatProgram, "uViewProj", viewProj)
+            GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
+            GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), 1f)
+            for (body in s.bodies) {
+                val edges = bodyBuffers[body]?.second ?: continue
+                draw(edges, 3, GLES30.GL_LINES, body.edges.size / 3)
+            }
+            // the prism while the extrude arrow is dragged: translucent, behind nothing it is in front of
+            if (s.preview.isNotEmpty()) {
+                GLES30.glUseProgram(meshProgram)
+                GLES30.glDepthMask(false)
+                val c = s.previewColor
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 0.55f)
+                drawMesh(buffer(s.preview), s.preview.size / 6)
+                GLES30.glDepthMask(true)
+            }
+            GLES30.glUseProgram(flatProgram)
+        }
+
         // plane picker: translucent 6 x 6 cards at the origin (web: pickerGroup, renderOrder 5)
         if (s.cards) {
             GLES30.glDepthMask(false)
@@ -133,6 +176,19 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glDrawArrays(mode, first, count)
     }
 
+    /** Triangles with normals: x,y,z,nx,ny,nz per corner. */
+    private fun drawMesh(buf: FloatBuffer, count: Int) {
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glEnableVertexAttribArray(1)
+        buf.position(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 24, buf)
+        buf.position(3)
+        GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, 24, buf)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, count)
+        GLES30.glDisableVertexAttribArray(1)
+    }
+
     private fun loc(program: Int, name: String) = GLES30.glGetUniformLocation(program, name)
     private fun uniformMatrix(program: Int, name: String, m: FloatArray) =
         GLES30.glUniformMatrix4fv(loc(program, name), 1, false, m, 0)
@@ -167,6 +223,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val BACKGROUND = 0xeef1f5
         val AXES = intArrayOf(0xd9605f, 0x67bd6b, 0x5c9eed)  // X, Y, Z
         const val CARD_COLOR = 0x7f92b3                      // fill at 22 %, edge at 80 %
+        const val EDGE = 0x262b34                            // web: edgeMaterial (light theme)
         // The web grid's colours are 0xcfd4dc (minor) and 0xa3abb8 (major), but three.js turns them into linear values
         // and its grid shader writes them to the screen without turning them back, so on screen they are these:
         const val GRID_MINOR = 0x9fa8b7
@@ -233,6 +290,34 @@ void main() {
     vec3 col = (ten > unit || hundred > unit) ? uMajor : uMinor;
     if (a < 0.004) discard;
     color = vec4(col, a);
+}"""
+
+        // bodies: the web build lights them with a hemisphere light (sky white, ground 0x3a4250) and a key light from
+        // above-front; this is a plain diffuse version of that
+        const val MESH_VS = """#version 300 es
+uniform mat4 uViewProj;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNor;
+out vec3 vNor;
+void main() {
+    vNor = aNor;
+    gl_Position = uViewProj * vec4(aPos, 1.0);
+}"""
+
+        const val MESH_FS = """#version 300 es
+precision mediump float;
+uniform vec4 uColor;
+in vec3 vNor;
+out vec4 color;
+void main() {
+    vec3 n = normalize(vNor);
+    vec3 sky = vec3(1.0);
+    vec3 ground = vec3(0.227, 0.259, 0.314);
+    vec3 hemi = mix(ground, sky, n.z * 0.5 + 0.5);
+    float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.85))), 0.0);
+    float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.3))), 0.0);
+    vec3 light = hemi * 0.55 + vec3(key * 0.5 + fill * 0.18);
+    color = vec4(uColor.rgb * light, uColor.a);
 }"""
 
         const val FLAT_VS = """#version 300 es

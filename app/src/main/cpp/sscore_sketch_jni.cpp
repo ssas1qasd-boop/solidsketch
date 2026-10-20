@@ -225,3 +225,24 @@ extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_regionAt(
                                                                                 jdouble y) {
     return ss_regions_at(reinterpret_cast<const ss_regions *>(r), x, y);
 }
+
+// Region i of a regions handle extruded on principal plane `plane` from offset `from` to `to`: an ss_mesh handle
+// (SsNative.free), or 0 (SsNative.lastError says why).
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_extrude(JNIEnv *, jclass, jlong r, jint i,
+                                                                                jint plane, jdouble from, jdouble to) {
+    ss_plane p;
+    if (!ss_plane_principal(plane, &p)) return 0;
+    return reinterpret_cast<jlong>(ss_extrude_region(reinterpret_cast<const ss_regions *>(r), i, &p, from, to));
+}
+
+// A body's edge lines: 6 floats per edge (both ends), or null.
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_solidsketchapp_app_SsSketch_edgeData(JNIEnv *env, jclass, jlong m,
+                                                                                      jdouble crease) {
+    int n = 0;
+    float *e = ss_mesh_edge_data(reinterpret_cast<const ss_mesh *>(m), crease, &n);
+    if (!e) return nullptr;
+    jfloatArray out = env->NewFloatArray(n);
+    if (out) env->SetFloatArrayRegion(out, 0, n, e);
+    ss_free(e);
+    return out;
+}

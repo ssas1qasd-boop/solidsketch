@@ -112,6 +112,12 @@ class SketchTools(private val toast: (String) -> Unit) {
         return i
     }
 
+    /** Region i extruded on [plane] from offset [from] to [to]: a mesh handle, or 0 (SsNative.lastError says why). */
+    fun extrudeRegion(i: Int, plane: Int, from: Double, to: Double): Long {
+        regions()
+        return SsSketch.extrude(regionsHandle, i, plane, from, to)
+    }
+
     /** Select tool: a tap inside a region selects it, a second tap deselects it, a tap outside clears (web). */
     fun selectTap(p: DoubleArray) {
         regions()

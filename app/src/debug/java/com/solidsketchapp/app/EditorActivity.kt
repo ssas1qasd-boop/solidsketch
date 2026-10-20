@@ -76,7 +76,8 @@ import kotlin.math.roundToInt
 
 /**
  * Debug-only native Editor (milestone 5): the 3D view with the web build's grid, axes and camera, the sketch plane
- * picker (step 5.1) and the Line and Polyline tools (step 5.2, [SketchTools]). Gestures as in the web build: in a
+ * picker (step 5.1), the sketch tools and regions (steps 5.2-5.4, [SketchTools]) and Extrude with bodies (step 5.5,
+ * [Extruder]). Gestures as in the web build: in a
  * sketch tool one finger draws (drag, or tap point by point), otherwise it turns the view; two fingers pinch to zoom
  * and move it. Camera and sketch geometry are in sscore (SsView, SsSketch); this class keeps only the UI state.
  */
@@ -87,6 +88,8 @@ class EditorActivity : ComponentActivity() {
     // the camera in dp (the web build's CSS pixels); changed in place by SsView
     private val cam = SsView.cameraDefault(1.0, 1.0)
     private val tools = SketchTools(::toast)
+    private val extruder by lazy { Extruder(this, ::toast) { redraw() } }
+    private var valueEdit by mutableStateOf<ValueEdit?>(null)  // the number dialog open now (extrusion height)
     private var plane by mutableStateOf<Int?>(null)
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
     private var version by mutableStateOf(0)         // bumped on every change, so the panel and labels follow
@@ -138,6 +141,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        extruder.clear()
         tools.free()
         super.onDestroy()
     }
@@ -150,8 +154,12 @@ class EditorActivity : ComponentActivity() {
         val overlay = mutableListOf<EditorRenderer.Batch>()
         if (kept.isNotEmpty()) overlay.add(EditorRenderer.Batch(GLES30.GL_LINES, KEPT_LINE, kept))
         if (p != null) overlay.addAll(tools.overlay(toWorld(p), SsView.worldPerPx(cam, null)))
+        val s = arrowTarget()
+        if (s != null && !extruder.busy) overlay.addAll(extruder.arrowBatches(s, cam))
+        val preview = if (s != null && s.dragging) extruder.preview(s) else FloatArray(0)
         val ratio = min(resources.displayMetrics.density.toDouble(), MAX_PIXEL_RATIO).toFloat()
-        renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio))
+        renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
+            extruder.bodies, preview, Extruder.PALETTE[0]))
         glView.requestRender()
         version++
     }
@@ -166,7 +174,41 @@ class EditorActivity : ComponentActivity() {
         toWorld(which)(u, v).map { it.toDouble() }.toDoubleArray()
 
     private fun setTool(t: Int) {
+        if (extruder.session != null && t != tools.tool) finishExtrude()
         tools.tool = t
+        redraw()
+    }
+
+    /** What the extrude arrow stands on (web: gizmoTarget): the live session, or the selected region while a sketch
+     *  tool or Select is on and nothing is being drawn. */
+    private fun arrowTarget(): Extruder.Session? {
+        extruder.session?.let { return it }
+        val p = plane ?: return null
+        if (tools.drawing != null || !(sketching || tools.tool == SketchTools.SELECT)) return null
+        val i = tools.selectedRegion()
+        return if (i < 0) null else extruder.target(tools, listOf(i), p)
+    }
+
+    /** Keeps the extrusion and leaves the command (web: tap on empty space after an extrusion, endSession). */
+    private fun finishExtrude() {
+        if (extruder.busy) { toast("Still working · wait or tap Cancel"); return }
+        val s = extruder.end() ?: return
+        if (abs(s.built) > 1e-9) {
+            tools.clearAll()  // web: the sketch that made the body is used up
+            tools.tool = SketchTools.SELECT
+            toast(if (s.didCut) "Done · the sketch went through the body and cut it" else "Done · the result is kept")
+        }
+        redraw()
+    }
+
+    /** Extrude / Extrude all (web: the Extrude chip with the height and Direction): no arrow, straight to the result. */
+    private fun extrudeNow(indices: List<Int>) {
+        val p = plane ?: return
+        if (extruder.busy || indices.isEmpty()) return
+        val s = extruder.target(tools, indices, p) ?: return
+        extruder.start(s)
+        s.value = if (extruder.direction == Extruder.BACK) -extruder.height else extruder.height
+        extruder.apply(tools, s) { ok -> if (ok) finishExtrude() else { extruder.cancel(); redraw() } }
         redraw()
     }
 
@@ -197,6 +239,8 @@ class EditorActivity : ComponentActivity() {
 
     /** Back to the plane picker; the sketch stays on screen as a kept sketch (web: useGroundPlane, archiveSketch). */
     private fun changePlane() {
+        if (extruder.session != null) finishExtrude()
+        if (extruder.busy) return
         val p = plane ?: return
         val w = toWorld(p)
         val add = ArrayList<Float>()
@@ -239,6 +283,10 @@ class EditorActivity : ComponentActivity() {
      * Select tool it selects the closed region under it (web: tap a closed region in Select).
      */
     private fun tap(x: Double, y: Double) {
+        if (extruder.session != null) {  // web: a tap away from the arrow keeps the result and leaves the command
+            finishExtrude()
+            return
+        }
         if (!sketching) {
             val p = planeHit(x, y) ?: return
             tools.selectTap(p)
@@ -281,6 +329,7 @@ class EditorActivity : ComponentActivity() {
         private var lastY = 0.0
         private var orbiting = false
         private var drawCandidate = false  // one finger in a sketch tool: a drag draws (web: gesture 'draw')
+        private var onArrow: Extruder.Session? = null  // the finger holds the extrude arrow (web: gesture 'gizmo')
         private var lastDist = 0.0
         private var pinchAt: DoubleArray? = null
 
@@ -293,10 +342,17 @@ class EditorActivity : ComponentActivity() {
                     downX = e.x / d; downY = e.y / d; lastX = downX; lastY = downY
                     downTime = SystemClock.uptimeMillis()
                     orbiting = false
-                    drawCandidate = sketching && plane != null && fingerDraws
+                    onArrow = arrowTarget()?.takeIf { !extruder.busy && extruder.hitArrow(it, cam, downX, downY) }
+                    onArrow?.let { s ->
+                        if (extruder.session == null) extruder.start(s)
+                        extruder.grab(s, SsView.ray(cam, downX, downY))
+                        redraw()
+                    }
+                    drawCandidate = sketching && plane != null && fingerDraws && onArrow == null
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && mode != 3) {
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
+                    releaseArrow()  // and ends an arrow drag (web: endGizmoDrag)
                     mode = 2
                     val (mx, my) = mid(e, d)
                     lastX = mx; lastY = my
@@ -307,6 +363,11 @@ class EditorActivity : ComponentActivity() {
                     1 -> {
                         val x = e.x / d
                         val y = e.y / d
+                        onArrow?.let { s ->
+                            extruder.drag(s, SsView.ray(cam, x, y))
+                            redraw()
+                            return true
+                        }
                         if (drawCandidate) {
                             if (tools.drawing == null && hypot(x - downX, y - downY) > SLOP) {
                                 val start = planeHit(downX, downY)
@@ -338,7 +399,8 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_POINTER_UP -> mode = 3  // lifting one of two fingers ends the gesture
                 MotionEvent.ACTION_UP -> {
-                    if (mode == 1 && tools.drawing != null) {
+                    if (onArrow != null) releaseArrow()
+                    else if (mode == 1 && tools.drawing != null) {
                         tools.endDraw()
                         redraw()
                     } else if (mode == 1) {
@@ -351,10 +413,20 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }
+                    releaseArrow()
                     mode = 0
                 }
             }
             return true
+        }
+
+        /** Let go of the arrow: the result is built for the value reached (web: endGizmoDrag, applySession). */
+        private fun releaseArrow() {
+            val s = onArrow ?: return
+            onArrow = null
+            s.dragging = false
+            extruder.apply(tools, s)
+            redraw()
         }
 
         private fun mid(e: MotionEvent, d: Double) = Pair((e.getX(0) + e.getX(1)) / 2 / d, (e.getY(0) + e.getY(1)) / 2 / d)
@@ -368,7 +440,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.4)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.5)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -390,6 +462,7 @@ class EditorActivity : ComponentActivity() {
                 if (sketching || plane != null) Panel()
             }
             lengthEdit?.let { LengthDialog(it) }
+            valueEdit?.let { ValueDialog(it) }
         }
     }
 
@@ -426,6 +499,7 @@ class EditorActivity : ComponentActivity() {
         val p = plane ?: return
         val wpp = SsView.worldPerPx(cam, null)
         for (dim in tools.dimensions()) DimLabel(p, wpp, dim)
+        HeightLabel()
         tools.snapTip?.let { tip ->
             tip.untilMs?.let { until ->
                 LaunchedEffect(tip) {
@@ -441,6 +515,66 @@ class EditorActivity : ComponentActivity() {
                         .padding(horizontal = 8.dp, vertical = 3.dp))
             }
         }
+    }
+
+    /**
+     * The extrusion's height beside the arrow's axis (web: #gizmo-label, 34 px right of the axis's middle). Tap it
+     * (48 dp) to type the height (web: keypad "EXTRUSION"); the side it goes to stays.
+     */
+    @Composable
+    private fun HeightLabel() {
+        val s = extruder.session ?: return
+        if (abs(s.value) < 1e-9) return
+        val mid = DoubleArray(3) { s.center[it] + s.n[it] * s.value / 2 }
+        val sp = SsView.project(cam, mid) ?: return
+        val tappable = !s.dragging && !extruder.busy
+        At(sp[0] + 34, sp[1], 0f, 0.5f) {
+            Box(Modifier.then(if (tappable) Modifier.clickable {
+                valueEdit = ValueEdit("Extrusion", abs(s.value)) { v ->
+                    if (extruder.session === s) {
+                        s.value = if (s.value < 0) -v else v
+                        extruder.apply(tools, s)
+                    }
+                }
+            } else Modifier).heightIn(min = if (tappable) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
+                Text(SketchTools.fmtDim(abs(s.value)), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp, color = Color(0xFF1A1D24),
+                    textDecoration = if (tappable) TextDecoration.Underline else null,
+                    modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(7.dp))
+                        .border(1.5.dp, Color(0xFF2F6FED), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+        }
+    }
+
+    /** A number to type: [title] for the dialog, [start] shown selected, [set] gets the value in mm. */
+    private class ValueEdit(val title: String, val start: Double, val set: (Double) -> Unit)
+
+    @Composable
+    private fun ValueDialog(edit: ValueEdit) {
+        val start = SketchTools.fmtNum(edit.start)
+        var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
+        val focus = remember { FocusRequester() }
+        val apply = {
+            val v = SsSketch.parseLength(field.text)
+            if (v.isNaN()) toast("Type a height in mm, for example 10")
+            else {
+                valueEdit = null
+                edit.set(v)
+                redraw()
+            }
+        }
+        AlertDialog(onDismissRequest = { valueEdit = null },
+            title = { Text(edit.title) },
+            text = {
+                OutlinedTextField(field, { field = it }, singleLine = true, suffix = { Text("mm") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardActions = KeyboardActions(onDone = { apply() }),
+                    modifier = Modifier.focusRequester(focus))
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            },
+            confirmButton = { TextButton(onClick = { apply() }, Modifier.heightIn(min = 48.dp)) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { valueEdit = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
     /** Places content centred on x dp, with [fy] of its height above y dp, turned by [deg] degrees. */
@@ -532,8 +666,63 @@ class EditorActivity : ComponentActivity() {
                         ToolButton("Change plane", false) { changePlane() }
                     }
                     ToolRow()
-                    Text(tools.hint(fingerDraws), color = Color(0xFF5B6270), fontSize = 13.sp)
+                    ExtrudeRows()
+                    Text(extrudeHint() ?: tools.hint(fingerDraws), color = Color(0xFF5B6270), fontSize = 13.sp)
                 }
+            }
+        }
+    }
+
+    /** The status line while extruding, or null (the tool's own hint then). */
+    private fun extrudeHint(): String? {
+        val s = extruder.session
+        return when {
+            extruder.busy -> "Working… (Manifold first, CGAL as the fallback)"
+            s != null && s.dragging -> "${SketchTools.fmtDim(abs(s.value))} · let go to build it"
+            s != null -> "Drag the arrow again · tap the height to type it · tap empty space when done"
+            arrowTarget() != null -> "Drag the blue arrow to extrude · or Extrude with the height below"
+            else -> null
+        }
+    }
+
+    /**
+     * Extrude buttons (web: the Extrude chip with the height slider and Direction; "Extrude all" extrudes every region,
+     * as the web build's Line panel does) and the modes (owner decision 2026-10-20: Auto / New body / Add / Cut).
+     */
+    @Composable
+    private fun ExtrudeRows() {
+        version
+        val s = extruder.session
+        val regs = if (plane != null && tools.drawing == null) tools.regions() else emptyList()
+        if (extruder.busy) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToolButton("Cancel", false) { extruder.job?.cancel() }
+            }
+            return
+        }
+        if (s == null && regs.isEmpty()) return
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (s != null) {
+                ToolButton("Done", true) { finishExtrude() }
+                ToolButton("Cancel", false) { extruder.cancel(); redraw() }
+            } else {
+                val sel = tools.selectedRegion()
+                if (sel >= 0) ToolButton("Extrude", true) { extrudeNow(listOf(sel)) }
+                if (regs.size > 1 || sel < 0) ToolButton("Extrude all", sel < 0) { extrudeNow(regs.indices.toList()) }
+                ToolButton("Height ${SketchTools.fmtDim(extruder.height)}", false) {
+                    valueEdit = ValueEdit("Extrude height", extruder.height) { extruder.height = it }
+                }
+                ToolButton(Extruder.DIRECTION_NAMES[extruder.direction], false) {
+                    extruder.direction = (extruder.direction + 1) % 3
+                    redraw()
+                }
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((m, name) in Extruder.MODE_NAMES.withIndex()) ToolButton(name, extruder.mode == m) {
+                extruder.mode = m
+                if (s != null && abs(s.built) > 1e-9) extruder.apply(tools, s)  // rebuild in the new mode
+                redraw()
             }
         }
     }

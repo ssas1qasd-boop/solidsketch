@@ -1,0 +1,412 @@
+package com.solidsketchapp.app
+
+import android.content.Context
+import android.opengl.GLES30
+import android.os.Handler
+import android.os.Looper
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToLong
+import kotlin.math.sqrt
+
+/**
+ * The Editor's bodies and the Extrude tool (milestone 5, step 5.5), as in the web build (reference/solidsketch_v25.html:
+ * gizmoTarget, syncGizmo, hitGizmo, axisParam, beginGizmo/moveGizmo, applySession, endSession, extrudeLineRegions,
+ * dirChip, PALETTE): a blue double arrow on the selected region; drag it to extrude (0.1 mm steps), let go and the
+ * result is built; drag again or tap the height to type it; a tap on empty space keeps the result and consumes the
+ * sketch. Direction: front / back / both (web dirChip).
+ *
+ * Modes (owner decision 2026-10-20): Auto is the web build's rule on a sketch plane (the extrusion cuts every body it
+ * passes through, otherwise it is a new body); New body, Add (joins the bodies it overlaps) and Cut (cuts them, and
+ * nothing happens if it reaches none) force one result. While the arrow is dragged only the prism is drawn; the
+ * booleans run once on release, on a worker thread with Cancel (BooleanJob: Manifold first, CGAL fallback), and a
+ * failure leaves the bodies as they were.
+ */
+class Extruder(private val context: Context, private val toast: (String) -> Unit, private val changed: () -> Unit) {
+    /** A solid in the Editor; [tris] (x,y,z,nx,ny,nz per corner) and [edges] are made once, off the UI thread. */
+    class Body(val id: Int, val name: String, val color: Int, val mesh: Long) {
+        val tris: FloatArray = SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
+        val edges: FloatArray = SsSketch.edgeData(mesh, CREASE) ?: FloatArray(0)
+    }
+
+    var bodies: List<Body> = emptyList()
+        private set
+    private var nextId = 1
+    private var colorIdx = 0
+
+    var mode = AUTO
+    var direction = FRONT
+    var height = 4.0  // web: S.height, used by Extrude / Extrude all
+
+    /** The live extrusion (web: SESSION): its regions, where the arrow sits, and the bodies from before it. */
+    class Session(val regions: List<SketchTools.Region>, val indices: List<Int>, val plane: Int, val center: DoubleArray,
+                  val n: DoubleArray, val before: List<Body>) {
+        var value = 0.0       // signed height along n (web: SESSION.value)
+        var dragging = false
+        var t0 = 0.0          // axis parameter under the finger minus value, when the drag began
+        var built = 0.0       // the value the bodies on screen were built for
+        var didCut = false
+    }
+    var session: Session? = null
+        private set
+    var job: BooleanJob? = null
+        private set
+    val busy get() = job != null || working
+    private var working = false
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Starts [s] (web: beginGizmo): from now on the bodies it was made with are its "before". */
+    fun start(s: Session) {
+        session = s
+    }
+
+    /** What the arrow acts on: these regions of the sketch, with the bodies as they are now (web: gizmoTarget). Not
+     *  started yet: see [start]. */
+    fun target(tools: SketchTools, indices: List<Int>, plane: Int): Session? {
+        val regs = tools.regions()
+        if (indices.isEmpty() || indices.any { it !in regs.indices }) return null
+        val p = SsView.planeBasis(plane)
+        val c = centroid(regs[indices[0]].loops[0])
+        val center = DoubleArray(3) { k -> p[k] + p[3 + k] * c[0] + p[6 + k] * c[1] }
+        return Session(indices.map { regs[it] }, indices, plane, center, doubleArrayOf(p[9], p[10], p[11]), bodies)
+    }
+
+    /** The finger moved along the arrow: web moveGizmo, 0.1 mm steps. */
+    fun drag(s: Session, ray: DoubleArray) {
+        val raw = axisParam(ray, s.center, s.n) - s.t0
+        s.value = (raw * 10).roundToLong() / 10.0
+    }
+
+    /** Offsets along the normal for a signed value: the sign says front or back (the arrow's drag, or the Extrude
+     *  buttons with Direction: back), Direction: both puts half on each side (web: placeInFrame, mirror, sym). */
+    fun span(v: Double): Pair<Double, Double> {
+        val h = abs(v)
+        return when {
+            direction == BOTH -> -h / 2 to h / 2
+            v < 0 -> -h to 0.0
+            else -> 0.0 to h
+        }
+    }
+
+    /**
+     * Builds the result for the session's current value (web: applySession), from the bodies before the session:
+     * prisms here, booleans on a worker. [done] runs on the UI thread when it is on screen (true) or failed (false).
+     */
+    fun apply(tools: SketchTools, s: Session, done: (Boolean) -> Unit = {}) {
+        if (busy) return
+        if (abs(s.value) < 1e-9) {
+            show(s.before)
+            s.built = 0.0
+            done(true)
+            return
+        }
+        val (from, to) = span(s.value)
+        val prisms = ArrayList<Long>()
+        for (i in s.indices) {
+            val m = tools.extrudeRegion(i, s.plane, from, to)
+            if (m == 0L) {
+                prisms.forEach { SsNative.free(it) }
+                toast("Could not extrude: ${SsNative.lastError()}")
+                done(false)
+                return
+            }
+            prisms.add(m)
+        }
+        val value = s.value
+        val mode = this.mode
+        working = true
+        changed()
+        Thread {
+            val r = try { build(s.before, prisms, mode) } catch (e: Exception) { Outcome(null, e.message ?: "error") }
+            main.post {
+                working = false
+                job = null
+                if (session !== s) {  // cancelled meanwhile
+                    r.bodies?.let { free(it, s.before) }
+                    prisms.forEach { if (r.bodies?.any { b -> b.mesh == it } != true) SsNative.free(it) }
+                    changed()
+                    return@post
+                }
+                prisms.forEach { m -> if (r.bodies?.any { it.mesh == m } != true) SsNative.free(m) }
+                val list = r.bodies
+                if (list == null) {
+                    show(s.before)
+                    s.built = 0.0
+                    toast(r.message)
+                    done(false)
+                } else {
+                    show(list)
+                    s.built = value
+                    s.didCut = r.cut
+                    if (r.message.isNotEmpty()) toast(r.message)
+                    done(true)
+                }
+                changed()
+            }
+        }.start()
+    }
+
+    private class Outcome(val bodies: List<Body>?, val message: String, val cut: Boolean = false)
+
+    /** On the worker: the bodies after adding the prisms to [before] in [mode]. Never changes [before] or the prisms;
+     *  every other mesh it makes is either in the result or released. */
+    private fun build(before: List<Body>, prisms: List<Long>, mode: Int): Outcome {
+        val made = ArrayList<Long>()
+        fun op(a: Long, b: Long, o: Int): Long {
+            val j = BooleanJob(context)
+            main.post { if (working) job = j }
+            val r = j.run(a, b, o)
+            if (r.handle == 0L) throw BoolFailed(r.code, r.error)
+            made.add(r.handle)
+            return r.handle
+        }
+        fun overlaps(b: Body, p: Long): Boolean {
+            if (!boxesMeet(b.tris, p)) return false
+            val ix = op(b.mesh, p, SsNative.INTERSECT)
+            return SsNative.volume(ix) > 1e-6 * maxOf(1e-12, SsNative.volume(p))
+        }
+        fun done(o: Outcome): Outcome {
+            val keep = o.bodies?.map { it.mesh }?.toSet() ?: emptySet()
+            for (m in made) if (m !in keep) SsNative.free(m)
+            return o
+        }
+        try {
+            if (mode == NEW) return done(Outcome(before + prisms.map { newBody(it) }, ""))
+            val hit = before.filter { b -> prisms.any { overlaps(b, it) } }
+            if (mode == ADD) {
+                if (hit.isEmpty()) return done(Outcome(before + prisms.map { newBody(it) }, "Nothing to add to · made a new body"))
+                var m = hit[0].mesh
+                for (other in hit.drop(1)) m = op(m, other.mesh, SsNative.UNION)
+                for (p in prisms) m = op(m, p, SsNative.UNION)
+                val joined = Body(hit[0].id, hit[0].name, hit[0].color, m)
+                return done(Outcome(before.filter { it !in hit.drop(1) }.map { if (it === hit[0]) joined else it },
+                    "Added to ${names(hit)}"))
+            }
+            if (hit.isEmpty()) return done(if (mode == CUT) Outcome(null, "The extrusion reaches no body · nothing to cut")
+                                           else Outcome(before + prisms.map { newBody(it) }, ""))  // Auto: a new body
+            val out = ArrayList<Body>()
+            for (b in before) {
+                if (b !in hit) { out.add(b); continue }
+                var m = b.mesh
+                for (p in prisms) m = op(m, p, SsNative.SUBTRACT)
+                if (SsNative.volume(m) > 1e-9) out.add(Body(b.id, b.name, b.color, m))
+                else if (mode == CUT) return done(Outcome(null, "Cut removed the whole body · try a smaller depth"))
+            }
+            return done(Outcome(out, if (mode == AUTO) "The extrusion goes through ${names(hit)} and cuts it"
+                                     else "Cut into ${names(hit)}", cut = true))
+        } catch (e: BoolFailed) {
+            return done(Outcome(null, when (e.code) {
+                SsNative.ERR_CANCELLED -> "Cancelled · the bodies are unchanged"
+                SsNative.ERR_TIMEOUT -> "The operation took too long and was stopped · the bodies are unchanged"
+                else -> "${e.text} · the bodies are unchanged"
+            }))
+        }
+    }
+
+    private class BoolFailed(val code: Int, val text: String) : Exception(text)
+
+    private fun names(hit: List<Body>) = hit.joinToString(", ") { it.name }
+
+    private fun newBody(mesh: Long): Body {
+        val id = synchronized(this) { nextId++ }
+        return Body(id, "Extrusion $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh)
+    }
+
+    /** Quick reject before a boolean: the body's and the prism's bounding boxes do not meet. */
+    private fun boxesMeet(tris: FloatArray, prism: Long): Boolean {
+        val a = bounds(tris)
+        val b = bounds(SsNative.renderData(prism, CREASE) ?: return true)
+        return (0..2).all { a[it] <= b[3 + it] + 1e-6 && b[it] <= a[3 + it] + 1e-6 }
+    }
+
+    private fun bounds(tris: FloatArray): DoubleArray {
+        val out = doubleArrayOf(1e300, 1e300, 1e300, -1e300, -1e300, -1e300)
+        for (i in 0 until tris.size / 6) for (k in 0..2) {
+            val x = tris[i * 6 + k].toDouble()
+            out[k] = minOf(out[k], x)
+            out[3 + k] = maxOf(out[3 + k], x)
+        }
+        return out
+    }
+
+    private fun show(list: List<Body>) {
+        val keep = (list + (session?.before ?: emptyList())).map { it.mesh }.toSet()
+        for (b in bodies) if (b.mesh !in keep) SsNative.free(b.mesh)
+        bodies = list
+    }
+
+    private fun free(list: List<Body>, keep: List<Body>) {
+        val k = keep.map { it.mesh }.toSet()
+        for (b in list) if (b.mesh !in k) SsNative.free(b.mesh)
+    }
+
+    /** Keeps the result (web: endSession): the bodies from before that were replaced are released. */
+    fun end(): Session? {
+        val s = session ?: return null
+        session = null
+        val now = bodies.map { it.mesh }.toSet()
+        for (b in s.before) if (b.mesh !in now) SsNative.free(b.mesh)
+        return s
+    }
+
+    /** Drops the session's result: back to the bodies from before it. */
+    fun cancel() {
+        job?.cancel()
+        val s = session ?: return
+        show(s.before)
+        session = null
+    }
+
+    fun clear() {
+        cancel()
+        for (b in bodies) SsNative.free(b.mesh)
+        bodies = emptyList()
+    }
+
+    // ---- drawing: the prism while dragging, the arrow ----
+
+    /** The prism of the session's regions at its value, as triangles with normals (drawn while the arrow is dragged). */
+    fun preview(s: Session): FloatArray {
+        if (abs(s.value) < 1e-9) return FloatArray(0)
+        val p = SsView.planeBasis(s.plane)
+        val (a, b) = span(s.value)
+        val out = ArrayList<Float>()
+        fun put(u: Double, v: Double, w: Double, nu: Double, nv: Double, nw: Double) {
+            for (k in 0..2) out.add((p[k] + p[3 + k] * u + p[6 + k] * v + p[9 + k] * w).toFloat())
+            for (k in 0..2) out.add((p[3 + k] * nu + p[6 + k] * nv + p[9 + k] * nw).toFloat())
+        }
+        for (r in s.regions) {
+            val t = r.tris
+            for (i in 0 until t.size / 6) {
+                for (j in intArrayOf(0, 2, 1)) put(t[i * 6 + j * 2], t[i * 6 + j * 2 + 1], a, 0.0, 0.0, -1.0)
+                for (j in 0..2) put(t[i * 6 + j * 2], t[i * 6 + j * 2 + 1], b, 0.0, 0.0, 1.0)
+            }
+            for (l in r.loops) {
+                val n = l.size / 2
+                for (k in 0 until n) {
+                    val k1 = (k + 1) % n
+                    val (x0, y0, x1, y1) = listOf(l[2 * k], l[2 * k + 1], l[2 * k1], l[2 * k1 + 1])
+                    val len = hypot(x1 - x0, y1 - y0)
+                    if (len <= 0) continue
+                    val nu = (y1 - y0) / len
+                    val nv = -(x1 - x0) / len
+                    for ((x, y, w) in listOf(Triple(x0, y0, a), Triple(x1, y1, a), Triple(x1, y1, b),
+                                             Triple(x0, y0, a), Triple(x1, y1, b), Triple(x0, y0, b)))
+                        put(x, y, w, nu, nv, 0.0)
+                }
+            }
+        }
+        return out.toFloatArray()
+    }
+
+    /** Where the arrow sits: the region's centre moved by the value along the normal. */
+    fun arrowAt(s: Session): DoubleArray = DoubleArray(3) { s.center[it] + s.n[it] * s.value }
+
+    /** The blue double arrow (web: GZ, 46 dp shaft each way, 12 dp heads), its white handle and the dashed axis. */
+    fun arrowBatches(s: Session, cam: DoubleArray): List<EditorRenderer.Batch> {
+        val pos = arrowAt(s)
+        val wpp = SsView.worldPerPx(cam, pos)
+        val eye = SsView.position(cam)
+        var w = cross(s.n, DoubleArray(3) { eye[it] - pos[it] })
+        if (norm(w) < 1e-12) w = SsView.planeBasis(s.plane).copyOfRange(3, 6)
+        w = scale(w, 1 / norm(w))
+        fun at(along: Double, side: Double) = FloatArray(3) { (pos[it] + (s.n[it] * along + w[it] * side) * wpp).toFloat() }
+        val tri = ArrayList<Float>()
+        fun quad(a0: Double, a1: Double, h: Double) {
+            for ((x, y) in listOf(a0 to -h, a1 to -h, a1 to h, a0 to -h, a1 to h, a0 to h)) tri.addAll(at(x, y).toList())
+        }
+        quad(-GZ_L, GZ_L, 1.4)
+        for (sgn in doubleArrayOf(1.0, -1.0)) {
+            tri.addAll(at(sgn * GZ_L, -5.0).toList())
+            tri.addAll(at(sgn * GZ_L, 5.0).toList())
+            tri.addAll(at(sgn * (GZ_L + 12), 0.0).toList())
+        }
+        val out = mutableListOf(
+            EditorRenderer.Batch(GLES30.GL_TRIANGLES, GZ_BLUE, tri.toFloatArray(), alpha = 0.95f),
+            EditorRenderer.Batch(GLES30.GL_POINTS, 0xffffff, at(0.0, 0.0), size = 9f),
+        )
+        if (abs(s.value) > 1e-9) {
+            val dash = ArrayList<Float>()
+            val len = abs(s.value)
+            val step = 0.6 * wpp * 10  // dashes about 6 dp long
+            var t = 0.0
+            while (t < len) {
+                val t1 = minOf(len, t + step * 0.6)
+                for (q in doubleArrayOf(t, t1)) for (k in 0..2) dash.add((s.center[k] + s.n[k] * q * (if (s.value < 0) -1 else 1)).toFloat())
+                t += step
+            }
+            out.add(0, EditorRenderer.Batch(GLES30.GL_LINES, 0x3a3f4a, dash.toFloatArray()))
+        }
+        return out
+    }
+
+    /** True if the screen point (dp) is on the arrow (web: hitGizmo 'dist'; an arrow seen end-on is not grabbable). */
+    fun hitArrow(s: Session, cam: DoubleArray, x: Double, y: Double): Boolean {
+        val pos = arrowAt(s)
+        val wpp = SsView.worldPerPx(cam, pos)
+        val a = SsView.project(cam, DoubleArray(3) { pos[it] + s.n[it] * (GZ_L + 12) * wpp }) ?: return false
+        val b = SsView.project(cam, DoubleArray(3) { pos[it] - s.n[it] * (GZ_L + 12) * wpp }) ?: return false
+        val len = hypot(b[0] - a[0], b[1] - a[1])
+        if (len !in 12.0..2.5 * (GZ_L + 12)) return false
+        val t = (((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (len * len)).coerceIn(0.0, 1.0)
+        return hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y) < HIT_DP
+    }
+
+    /** Starts dragging the arrow from the finger's ray (web: beginGizmo). */
+    fun grab(s: Session, ray: DoubleArray) {
+        s.t0 = axisParam(ray, s.center, s.n) - s.value
+        s.dragging = true
+    }
+
+    companion object {
+        const val AUTO = 0
+        const val NEW = 1
+        const val ADD = 2
+        const val CUT = 3
+        val MODE_NAMES = arrayOf("Auto", "New body", "Add", "Cut")
+
+        const val FRONT = 0
+        const val BACK = 1
+        const val BOTH = 2
+        val DIRECTION_NAMES = arrayOf("Direction: front", "Direction: back", "Direction: both")  // web dirChip
+
+        const val CREASE = 40.0                 // web: shadedMesh(…, 40)
+        val PALETTE = intArrayOf(0x5c9eed, 0xf28c4c, 0x73cc8c, 0xcc80d9, 0xe6bf59, 0x66c7cc)  // web PALETTE
+        const val GZ_L = 46.0                   // web: GZ.L
+        const val GZ_BLUE = 0x2f6fed
+        const val HIT_DP = 22.0                 // web: segDist(...) < 22
+
+        /** web axisParam: the parameter along the axis (center, n) of its point closest to the ray (o, d). */
+        fun axisParam(ray: DoubleArray, center: DoubleArray, n: DoubleArray): Double {
+            val w0 = DoubleArray(3) { ray[it] - center[it] }
+            val d = doubleArrayOf(ray[3], ray[4], ray[5])
+            val b = dot(d, n)
+            val dd = dot(w0, d)
+            val e = dot(w0, n)
+            val den = 1 - b * b
+            return if (abs(den) < 1e-9) e else (e - b * dd) / den
+        }
+
+        /** The area centroid of a loop (x, y pairs). */
+        fun centroid(l: DoubleArray): DoubleArray {
+            var a = 0.0
+            var cx = 0.0
+            var cy = 0.0
+            val n = l.size / 2
+            for (i in 0 until n) {
+                val j = (i + 1) % n
+                val c = l[2 * i] * l[2 * j + 1] - l[2 * j] * l[2 * i + 1]
+                a += c
+                cx += (l[2 * i] + l[2 * j]) * c
+                cy += (l[2 * i + 1] + l[2 * j + 1]) * c
+            }
+            return if (abs(a) < 1e-12) doubleArrayOf(l[0], l[1]) else doubleArrayOf(cx / (3 * a), cy / (3 * a))
+        }
+
+        private fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+        private fun cross(a: DoubleArray, b: DoubleArray) =
+            doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+        private fun norm(a: DoubleArray) = sqrt(dot(a, a))
+        private fun scale(a: DoubleArray, k: Double) = DoubleArray(3) { a[it] * k }
+    }
+}
