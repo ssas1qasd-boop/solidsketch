@@ -189,6 +189,48 @@ enum {
 };
 int ss_sketch_snap(const ss_sketch *s, double x, double y, double tol, double grid, const double *anchor,
                    const double *start, double out[2]);
+
+/* ---- editing a sketch (milestone 5, step 5.6; web: Edit sketch, rectAtCorner, rectCornerTo, beginLineDrag,
+   moveLineDrag, beginVertexDrag, setSkLength, deleteSelectedVertex, deleteSelectedShape, circle drags) ----
+   Points are the same when they are within 1e-9 mm (web: skEq). Ids stay through every edit. */
+/* The rectangle with a corner at (x, y): 4 lines in a closed loop, every corner joining exactly 2 lines at a right
+   angle. Writes its corners in loop order starting at (x, y) into out (8 doubles; may be NULL) and returns 1, or 0. */
+int ss_sketch_rect_at(const ss_sketch *s, double x, double y, double out[8]);
+/* A new length for line id (web: setSkLength). A rectangle side keeps its end a; its end b and the corner next to b
+   move by the change, so it stays a rectangle. Any other line keeps a and moves b along the line (the lines joined
+   at b follow). Returns 1, or 0 (no such line, length not > 0). */
+int ss_sketch_set_length(ss_sketch *s, int id, double length);
+/* Removes every line with an end at (x, y) (web: Delete point). Returns how many were removed. */
+int ss_sketch_delete_point(ss_sketch *s, double x, double y);
+
+/* A drag works from a copy of the sketch taken when it starts: every ss_sketch_drag_to puts the sketch back to that
+   copy and applies the whole move again, so nothing drifts. */
+typedef struct ss_sketch_drag ss_sketch_drag;
+enum {
+    SS_DRAG_POINT = 1,   /* a point: every line end on it moves, joined lines follow */
+    SS_DRAG_CORNER = 2,  /* a rectangle corner: resizes it, the opposite corner stays, the sides keep their directions */
+    SS_DRAG_LINE = 3,    /* a line: both ends move, joined lines follow */
+    SS_DRAG_SIDE = 4,    /* a rectangle side: slides along its normal, the sides next to it stretch */
+    SS_DRAG_CENTRE = 5,  /* a circle's centre: the circle moves */
+    SS_DRAG_RADIUS = 6   /* a circle's rim: its radius changes */
+};
+/* Starts a drag of the point (x, y) (a line end; a rectangle corner gives SS_DRAG_CORNER); NULL if no line ends there. */
+ss_sketch_drag *ss_sketch_drag_point(ss_sketch *s, double x, double y);
+/* Starts a drag of line id grabbed at (px, py) (a rectangle side gives SS_DRAG_SIDE); NULL if there is no such line. */
+ss_sketch_drag *ss_sketch_drag_line(ss_sketch *s, int id, double px, double py);
+/* Starts a drag of circle id: its centre (radius 0) or its rim (radius 1); NULL if there is no such circle. */
+ss_sketch_drag *ss_sketch_drag_circle(ss_sketch *s, int id, int radius);
+int ss_sketch_drag_kind(const ss_sketch_drag *d);
+/* The finger is at (x, y). A point, corner or centre snaps as ss_sketch_snap does (tol, grid; no anchor), to the
+   sketch as it was without the lines or circle that move; a corner's sides, a line's move and a side's slide then go
+   in whole 0.1 mm (web: snapDist); a radius goes in 0.1 mm steps (at least 0.1) when grid > 0. A side never passes
+   the opposite side, a corner never makes a side shorter than 0.001 mm. out: the dragged point (x, y), for a line or
+   side its two ends (4 doubles), for a radius (r, 0). Returns the snap kind (SS_SNAP_NONE for lines and radii). */
+int ss_sketch_drag_to(ss_sketch_drag *d, double x, double y, double tol, double grid, double out[4]);
+/* Puts the sketch back as it was when the drag started; the drag stays open. */
+void ss_sketch_drag_cancel(ss_sketch_drag *d);
+/* Ends the drag and keeps the sketch as it is, dropping lines that shrank to a point (two points dragged together). */
+void ss_sketch_drag_free(ss_sketch_drag *d);
 /* ---- closed regions (milestone 5, step 5.4; web: planarRegions + loopsToRegions) ----
    The sketch's lines and circles are split where they cross or touch, dangling ends are dropped, and the bounded faces
    between them are found. Faces nested an even number of times are regions; the outline of anything inside a region
@@ -213,6 +255,10 @@ int ss_region_triangles(const ss_regions *r, int i, double *out, int max_triangl
 int ss_region_point(const ss_regions *r, int i, double out[2]);
 /* The region containing (x, y), or -1. */
 int ss_regions_at(const ss_regions *r, double x, double y);
+/* Edit sketch, step 5.6: removes loop k of region i of r (0: its outline, 1..: a hole; web: Delete shape): the lines
+   lying on it, except lines that also lie on another region's outline (that region stays closed), and the circles
+   lying wholly on it. r must come from this sketch, unchanged since. Returns how many lines and circles were removed. */
+int ss_sketch_delete_loop(ss_sketch *s, const ss_regions *r, int i, int k);
 /* Region i extruded (milestone 5.5): its outline and holes on plane p, swept along p's normal from offset `from` to
    offset `to` (from < to, mm; 0..h is the front side, -h..0 the back, -h/2..h/2 both). A closed solid, or NULL. */
 ss_mesh *ss_extrude_region(const ss_regions *r, int i, const ss_plane *p, double from, double to);
