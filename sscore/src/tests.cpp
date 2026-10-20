@@ -242,6 +242,33 @@ void expect_areas(Outcome &o, const ss_sketch *s, std::vector<double> want, doub
     for (const double v : got) g += " " + std::to_string(v);
     expect(o, ok, what + ": " + std::to_string(got.size()) + " regions, areas" + g);
 }
+// Region i of the sketch extruded on principal plane `which` from offset a to b.
+P extrude(const ss_sketch *s, int i, int which, double a, double b) {
+    ss_plane p;
+    ss_plane_principal(which, &p);
+    ss_regions *r = ss_sketch_regions(s);
+    P m = own(ss_extrude_region(r, i, &p, a, b));
+    ss_regions_free(r);
+    return m;
+}
+// The volume of m on the side of `which` its normal points to (m intersected with a big box on that side).
+double front_volume(const P &m, int which) {
+    ss_plane p;
+    ss_plane_principal(which, &p);
+    double lo[3], size[3];
+    for (int k = 0; k < 3; ++k) {
+        lo[k] = p.n[k] > 0.5 ? 0 : -1000;
+        size[k] = std::fabs(p.n[k]) > 0.5 ? 1000 : 2000;
+    }
+    const P half = box(lo[0], lo[1], lo[2], size[0], size[1], size[2]);
+    const P in = op(m, half, SS_INTERSECT);
+    return in ? ss_mesh_volume(in.get()) : -1;
+}
+void expect_volume(Outcome &o, const P &m, double v, double rel, const std::string &what) {
+    const Outcome x = measure(m, v, rel);
+    expect(o, x.error.empty() && passed(x), what + ": " + (x.error.empty() ? "V = " + std::to_string(x.v) : x.error) +
+                                                ", want " + std::to_string(v));
+}
 // The area of a circle as ss_sketch_regions draws it (a polygon with ss_circle_segments sides)
 double circle_area(double r) {
     const int n = ss_circle_segments(r);
@@ -933,6 +960,80 @@ const std::vector<Case> &test_cases() {
              ss_regions_free(r);
              expect(o, n == 100 + 120, std::to_string(n) + " regions (want 100 rectangles + 2 per circle)");
              expect(o, ms < 300, std::to_string(ms) + " ms (limit 300)");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"extrude: rectangle, rectangle with a hole, circle", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 25, nullptr);
+             expect_volume(o, extrude(s, 0, SS_PLANE_TOP, 0, 10), 10000, 1e-9, "40 x 25 x 10");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 40, 30, nullptr);
+             ss_sketch_add_circle(s, 20, 15, 10, ss_sketch_new_shape(s));
+             expect_volume(o, extrude(s, 0, SS_PLANE_TOP, 0, 5), (1200 - circle_area(10)) * 5, 1e-9, "plate with a hole");
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 0, 0, 10, ss_sketch_new_shape(s));
+             expect_volume(o, extrude(s, 0, SS_PLANE_TOP, 0, 7), circle_area(10) * 7, 1e-9, "cylinder from a circle");
+             expect(o, !extrude(s, 0, SS_PLANE_TOP, 3, 3), "no solid without height");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"extrude: on every plane, front, back and both ways", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 1, 1, 11, 11, nullptr);
+             for (int which : {SS_PLANE_TOP, SS_PLANE_FRONT, SS_PLANE_SIDE}) {
+                 const std::string w = which == SS_PLANE_TOP ? "Top" : which == SS_PLANE_FRONT ? "Front" : "Side";
+                 const P f = extrude(s, 0, which, 0, 4), b = extrude(s, 0, which, -4, 0), both = extrude(s, 0, which, -2, 2);
+                 expect_volume(o, f, 400, 1e-9, w + " front");
+                 expect(o, near(front_volume(f, which), 400, 1e-6), w + ": front extrusion lies in front of the plane");
+                 expect(o, near(front_volume(b, which), 0, 1e-6), w + ": back extrusion lies behind the plane");
+                 expect(o, near(front_volume(both, which), 200, 1e-6), w + ": both ways: half in front");
+             }
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"extrude: add to and cut through a plate", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 25, nullptr);
+             const P plate = extrude(s, 0, SS_PLANE_TOP, 0, 10);
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 20, 12.5, 5, ss_sketch_new_shape(s));
+             const P through = extrude(s, 0, SS_PLANE_TOP, -1, 11), boss = extrude(s, 0, SS_PLANE_TOP, 0, 20);
+             const double c = circle_area(5);
+             expect_volume(o, op(plate, through, SS_SUBTRACT), 10000 - c * 10, 1e-9, "hole through the plate");
+             expect_volume(o, op(plate, boss, SS_UNION), 10000 + c * 10, 1e-9, "boss added to the plate");
+             const P overlap = op(plate, through, SS_INTERSECT);
+             expect(o, overlap && ss_mesh_volume(overlap.get()) > 0, "the cutter overlaps the plate");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"extrude: edges and speed", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 25, nullptr);
+             const auto edges = [](const P &m) {
+                 int n = 0;
+                 float *e = m ? ss_mesh_edge_data(m.get(), 40, &n) : nullptr;
+                 ss_free(e);
+                 return n / 6;
+             };
+             const int nb = edges(extrude(s, 0, SS_PLANE_TOP, 0, 10));
+             expect(o, nb == 12, "box: " + std::to_string(nb) + " edges, want 12");
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 0, 0, 10, ss_sketch_new_shape(s));
+             const int nc = edges(extrude(s, 0, SS_PLANE_TOP, 0, 10));
+             expect(o, nc == 2 * ss_circle_segments(10), "cylinder: " + std::to_string(nc) + " edges, want the two rims");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 0, 0, 200, 200, nullptr);
+             for (int i = 0; i < 40; ++i) ss_sketch_add_circle(s, 15 + (i % 8) * 24, 15 + (i / 8) * 40, 6, ss_sketch_new_shape(s));
+             const auto t0 = std::chrono::steady_clock::now();
+             const P m = extrude(s, 0, SS_PLANE_TOP, 0, 5);
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             expect_volume(o, m, (40000 - 40 * circle_area(6)) * 5, 1e-9, "plate with 40 holes");
+             expect(o, ms < 200, "plate with 40 holes: regions + extrude " + std::to_string(ms) + " ms (limit 200)");
              ss_sketch_free(s);
              return o;
          }, false},

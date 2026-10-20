@@ -85,6 +85,9 @@ int ss_mesh_is_solid(const ss_mesh *m);    /* 1 if closed and bounds a volume (o
    or NULL on failure. */
 float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count);
 void ss_free(void *p);
+/* Edges for drawing: both ends x,y,z (6 floats per edge) where faces meet at more than crease_deg, and open edges.
+   Release with ss_free. */
+float *ss_mesh_edge_data(const ss_mesh *m, double crease_deg, int *count);
 
 /* Why the last call on this thread failed. Valid until the next sscore call on the same thread. */
 const char *ss_last_error(void);
@@ -210,6 +213,9 @@ int ss_region_triangles(const ss_regions *r, int i, double *out, int max_triangl
 int ss_region_point(const ss_regions *r, int i, double out[2]);
 /* The region containing (x, y), or -1. */
 int ss_regions_at(const ss_regions *r, double x, double y);
+/* Region i extruded (milestone 5.5): its outline and holes on plane p, swept along p's normal from offset `from` to
+   offset `to` (from < to, mm; 0..h is the front side, -h..0 the back, -h/2..h/2 both). A closed solid, or NULL. */
+ss_mesh *ss_extrude_region(const ss_regions *r, int i, const ss_plane *p, double from, double to);
 
 /* The grid snap step for world_per_px (world units per screen unit at the view's target): 0.5 mm, finer when zoomed
    in (0.2, 0.1, 0.05, ...: the first 1, 2 or 5 x 10^k that is at least 12 screen units). Web: gridStep. */

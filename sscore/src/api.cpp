@@ -176,6 +176,40 @@ float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
     }
 }
 
+float *ss_mesh_edge_data(const ss_mesh *m, double crease_deg, int *count) {
+    if (count) *count = 0;
+    if (!m || !count) {
+        fail(SS_ERR_ARGS, "ss_mesh_edge_data: bad arguments");
+        return nullptr;
+    }
+    try {
+        const std::vector<float> data = ss::edge_data(m->mesh, crease_deg);
+        float *out = static_cast<float *>(std::malloc(data.size() * sizeof(float) + 1));
+        if (!out) throw std::bad_alloc();
+        if (!data.empty()) std::memcpy(out, data.data(), data.size() * sizeof(float));
+        *count = static_cast<int>(data.size());
+        return out;
+    } catch (const std::exception &e) {
+        fail(SS_ERR_FAILED, e.what());
+        return nullptr;
+    }
+}
+
+ss_mesh *ss_extrude_region(const ss_regions *r, int i, const ss_plane *p, double from, double to) {
+    if (!r || !p || i < 0 || i >= ss_regions_count(r)) {
+        fail(SS_ERR_ARGS, "ss_extrude_region: bad arguments");
+        return nullptr;
+    }
+    return make([&] {
+        std::vector<std::vector<double>> loops(static_cast<std::size_t>(ss_region_loop_count(r, i)));
+        for (std::size_t k = 0; k < loops.size(); ++k) {
+            loops[k].resize(2 * static_cast<std::size_t>(ss_region_loop(r, i, static_cast<int>(k), nullptr, 0)));
+            ss_region_loop(r, i, static_cast<int>(k), loops[k].data(), static_cast<int>(loops[k].size() / 2));
+        }
+        return ss::extrude_loops(loops, p->origin, p->u, p->v, p->n, from, to);
+    });
+}
+
 void ss_free(void *p) { std::free(p); }
 
 const char *ss_last_error(void) { return g_error.c_str(); }

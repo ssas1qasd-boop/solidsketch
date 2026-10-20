@@ -85,6 +85,24 @@ Mesh from_manifold(const manifold::Manifold &r) {
 
 } // namespace
 
+Mesh extrude_loops(const std::vector<std::vector<double>> &loops, const double o[3], const double u[3],
+                   const double v[3], const double n[3], double from, double to) {
+    if (!(to > from)) throw std::runtime_error("The extrusion has no height");
+    manifold::Polygons polys;
+    for (const auto &l : loops) {
+        manifold::SimplePolygon sp;
+        for (std::size_t i = 0; i + 1 < l.size(); i += 2) sp.push_back({l[i], l[i + 1]});
+        if (sp.size() >= 3) polys.push_back(sp);
+    }
+    if (polys.empty()) throw std::runtime_error("The region has no outline");
+    const manifold::mat3x4 t({u[0], u[1], u[2]}, {v[0], v[1], v[2]}, {n[0], n[1], n[2]},
+                             {o[0] + n[0] * from, o[1] + n[1] * from, o[2] + n[2] * from});
+    const manifold::Manifold m = manifold::Manifold::Extrude(polys, to - from).Transform(t);
+    if (m.Status() != manifold::Manifold::Error::NoError || m.IsEmpty())
+        throw std::runtime_error("The region could not be extruded");
+    return from_manifold(m);
+}
+
 Mesh manifold_boolean(const Mesh &a, const Mesh &b, Op op) {
     const manifold::Manifold ma = to_manifold(a), mb = to_manifold(b);
     const manifold::OpType t = op == Op::Union      ? manifold::OpType::Add
