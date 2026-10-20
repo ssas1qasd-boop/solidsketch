@@ -81,4 +81,14 @@ extern thread_local ForceFail g_force_fail;
 // edges whose dihedral angle is below crease_deg (round surfaces look round, box edges stay sharp).
 std::vector<float> render_data(const Mesh &m, double crease_deg);
 
+// Edges for drawing: x,y,z of both ends (6 floats per edge) where two faces meet at more than crease_deg, and open
+// edges (web: the body's edge lines).
+std::vector<float> edge_data(const Mesh &m, double crease_deg);
+
+// A prism (milestone 5.5): the loops (x, y pairs; outlines counter-clockwise, holes clockwise, as ss_region_loop gives
+// them) on the plane with origin o and axes u, v, n, swept along n from offset `from` to offset `to` (from < to).
+// Built by Manifold's Extrude, as in the web build. Throws std::runtime_error on failure.
+Mesh extrude_loops(const std::vector<std::vector<double>> &loops, const double o[3], const double u[3],
+                   const double v[3], const double n[3], double from, double to);
+
 } // namespace ss

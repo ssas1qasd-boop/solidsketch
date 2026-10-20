@@ -52,4 +52,28 @@ std::vector<float> render_data(const Mesh &m, double crease_deg) {
     return out;
 }
 
+std::vector<float> edge_data(const Mesh &m, double crease_deg) {
+    const double cos_crease = std::cos(crease_deg * 3.14159265358979323846 / 180.0);
+    std::vector<V3> pos(m.num_vertices());
+    for (auto v : m.vertices()) {
+        const auto &p = m.point(v);
+        pos[v] = {CGAL::to_double(p.x()), CGAL::to_double(p.y()), CGAL::to_double(p.z())};
+    }
+    std::vector<V3> unit_n(m.num_faces());
+    for (auto f : m.faces()) {
+        auto h = m.halfedge(f);
+        const V3 &a = pos[m.target(h)], &b = pos[m.target(m.next(h))], &c = pos[m.target(m.next(m.next(h)))];
+        unit_n[f] = unit(cross(sub(b, a), sub(c, a)));
+    }
+    std::vector<float> out;
+    for (auto e : m.edges()) {
+        const auto h = m.halfedge(e);
+        const auto f = m.face(h), g = m.face(m.opposite(h));
+        if (f != Mesh::null_face() && g != Mesh::null_face() && dot(unit_n[f], unit_n[g]) >= cos_crease) continue;
+        for (double x : pos[m.source(h)]) out.push_back(static_cast<float>(x));
+        for (double x : pos[m.target(h)]) out.push_back(static_cast<float>(x));
+    }
+    return out;
+}
+
 } // namespace ss
