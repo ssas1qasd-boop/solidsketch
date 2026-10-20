@@ -69,4 +69,9 @@ object SsSketch {
     @JvmStatic external fun regionsData(r: Long): DoubleArray
     /** The region at (x, y), or -1. */
     @JvmStatic external fun regionAt(r: Long, x: Double, y: Double): Int
+    /** Region i of [regions] handle r extruded on [plane] (SsView.TOP...) from offset [from] to [to] mm along its
+     *  normal: a mesh handle (release with SsNative.free), or 0 (SsNative.lastError says why). */
+    @JvmStatic external fun extrude(r: Long, i: Int, plane: Int, from: Double, to: Double): Long
+    /** A mesh's edge lines for drawing, 6 floats per edge, where faces meet at more than [crease] degrees. */
+    @JvmStatic external fun edgeData(mesh: Long, crease: Double): FloatArray?
 }
