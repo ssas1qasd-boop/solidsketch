@@ -60,7 +60,7 @@ android {
     // the app is one big HTML file: keep it uncompressed in the APK so it loads fast
     androidResources { noCompress += ['html'] }
     // name the APK after the HTML it was built from
-    applicationVariants.all { v -> v.outputs.all { outputFileName = "solidsketch_v25${v.buildType.name == 'release' ? '' : '-' + v.buildType.name}.apk" } }
+    applicationVariants.all { v -> v.outputs.all { outputFileName = "solidsketch_v27${v.buildType.name == 'release' ? '' : '-' + v.buildType.name}.apk" } }
 }
 
 dependencies {

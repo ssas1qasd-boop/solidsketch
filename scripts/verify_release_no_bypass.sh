@@ -16,7 +16,7 @@ if [ "${1:-}" != "--no-build" ]; then
     || { echo "PROBLEM: build failed, see logs/verify_release_build.log"; exit 1; }
 fi
 
-DEBUG_APK=app/build/outputs/apk/debug/solidsketch_v25-debug.apk
+DEBUG_APK=app/build/outputs/apk/debug/solidsketch_v27-debug.apk
 RELEASE_APK=$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
 [ -f "$DEBUG_APK" ] && [ -n "$RELEASE_APK" ] || { echo "PROBLEM: APKs not found"; exit 1; }
 

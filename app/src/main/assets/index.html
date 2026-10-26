@@ -69,8 +69,8 @@
   #toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 72px); transform: translateX(-50%) translateY(-10px); background: var(--toast); color: var(--toast-fg); padding: 10px 16px; border-radius: 12px; font-size: 13.5px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; max-width: 90vw; text-align: center; z-index: 9; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; color: var(--muted); background: var(--bg); z-index: 20; padding: 24px; text-align: center; }
-  #help, #paste { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: grid; place-items: center; z-index: 10; padding: 16px; }
-  #help[hidden], #paste[hidden] { display: none; }
+  #help, #paste, #ss-save { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: grid; place-items: center; z-index: 10; padding: 16px; }
+  #help[hidden], #paste[hidden], #ss-save[hidden] { display: none; }
   .card { background: var(--panel); color: var(--fg); border-radius: 16px; padding: 18px 20px; max-width: 520px; width: 100%; max-height: 80vh; overflow: auto; font-size: 14px; line-height: 1.5; }
   .card h2 { margin: 0 0 8px; font-size: 18px; } .card table { width: 100%; border-collapse: collapse; } .card td { padding: 5px 0; border-bottom: 1px solid var(--border); vertical-align: top; } .card td:first-child { color: var(--muted); width: 45%; }
 </style>
@@ -257,6 +257,8 @@
     <div id="menuwrap">
       <button class="btn icon" id="more" aria-label="More">⋮</button>
       <div id="menu" hidden>
+        <button id="m-ss-open">Open model (.ss)…</button>
+        <button id="m-ss-save">Save model as .ss…</button>
         <button id="m-import">Import DXF / DWG…</button>
         <button id="m-paste">Paste DXF text…</button>
         <button id="m-export">Export STL + OBJ (zip)</button>
@@ -273,6 +275,16 @@
   <div id="hint">Loading…</div>
   <div id="panel" hidden></div>
   <div id="tools"></div>
+</div>
+<input type="file" id="ss-file-in" accept=".ss" hidden>
+<div id="ss-save" hidden>
+  <div class="card">
+    <h2>Save model</h2>
+    <p class="note">Saves every body, the sketch and the kept sketches as one SolidSketch file. Open it later from the ⋮ menu (Open model), or drop it on the page.</p>
+    <label for="ss-name" style="display:block;font-size:13px;color:var(--muted);margin:10px 0 4px">File name</label>
+    <div style="display:flex;align-items:center;gap:6px"><input id="ss-name" type="text" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--chip);color:var(--fg)"><span style="color:var(--muted);font-weight:600">.ss</span></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="chip" id="ss-save-cancel">Cancel</button><button class="chip sel" id="ss-save-go">Save</button></div>
+  </div>
 </div>
 <input type="file" id="file-in" accept=".dxf,.dwg,.DXF,.DWG,application/dxf,application/acad,image/vnd.dxf,image/vnd.dwg" hidden>
 <div id="paste" hidden>
@@ -291,6 +303,9 @@
   <div class="card">
     <h2>How to model</h2>
     <table>
+      <tr><td>Save / open</td><td>⋮ › Save model as .ss / Open model (.ss). Ctrl+S saves, Ctrl+O opens; you can also drop a .ss file on the page.</td></tr>
+      <tr><td>2D camera button</td><td>While you sketch, the round camera button at the right brings the view back to look straight at the plane, after you have turned it to 3D.</td></tr>
+      <tr><td>Auto view turn</td><td>Picking a sketch plane turns the view to look straight at it (2D). Turn it to 3D yourself any time; the camera button brings back 2D. ⋮ › Auto view turn switches it off.</td></tr>
       <tr><td>Orbit</td><td>One finger drag on the grid</td></tr>
       <tr><td>Pan / zoom</td><td>Two-finger drag / pinch</td></tr>
       <tr><td>Select a body</td><td>Tap it. Tap again to select a face.</td></tr>
@@ -337,6 +352,7 @@
       <tr><td>Trim</td><td>In the Line tool tap <b>Trim</b>, then tap the piece of a line to cut away: it is cut back to the nearest crossings with other lines (a piece with no crossings is removed). One Undo brings it back.</td></tr>
       <tr><td>Revolve about a line</td><td>Draw the closed shape and a straight line with the Line tool (or use one edge of the shape). In <b>Select</b>, tap inside the shape (it turns orange), then tap the line (it turns cyan) and tap <b>Revolve</b> — or tap <b>Revolve</b> first, then the line. A green preview shows the result; set <b>Angle °</b> for part of a turn, then <b>Done</b>. <b>Vertical axis</b> uses the plane's vertical line through the origin. The shape must stay on one side of the line.</td></tr>
       <tr><td>Sketch</td><td>Polyline, Rectangle or Circle on the plane, then Extrude or Revolve. Revolve turns the sketch a full circle about the plane's vertical axis through the origin (the dashed line): draw a half-profile on the Front plane with one side on that axis to make a turned part, or keep it away from the axis to make a ring.</td></tr>
+      <tr><td>New body (tool bodies)</td><td>Edit sketch › tap a region › tap New body, then drag the arrow: the shape stays a separate body even where it passes through the part (by default a drag through the part cuts it). Use it for hole tools you will Union, move and Subtract later.</td></tr>
       <tr><td>Sketch on a face</td><td>Pick a sketch tool, tap a body face: it becomes the sketch plane. Draw, then Add (join), Cut, or New body. Tap Change plane to return.</td></tr>
       <tr><td>Booleans (many bodies)</td><td>Select a body, tap <b>Union</b>, <b>Subtract</b> or <b>Intersect</b>, then tap every other body to include (they turn blue; for Subtract the bodies to cut away turn red). <b>Select all</b> picks every visible body. <b>Keep Originals: Off</b> replaces them with the result; On keeps them and adds the result as a new body. A big union shows a busy spinner while it runs.</td></tr>
       <tr><td>Project</td><td>Like Shapr3D: select a closed sketch shape (or a profile, or a body face), tap <b>Project</b>. <b>1.</b> Tap the closed sketch shapes to project (green). <b>2.</b> Tap the face to project onto (purple): a flat face or a round (cylinder) face. <b>Projection Type</b>: <b>Imprinted Body Edges</b> draws the outline onto the face as a new face region; <b>Sketches</b> (flat faces) turns it into a sketch on that face. <b>Done</b>. Shapes are projected straight along their sketch plane's normal, onto the side of the cylinder that faces the sketch.</td></tr>
@@ -4660,6 +4676,8 @@ window.__ManifoldModule = Module;
     // A ruled crease: two flat strips that each run a long way straight away from their shared edge, meeting at a real
     // angle (a cone sitting on a cylinder, a lathe profile's corner, a draft on a wall). However gentle, that is a CAD edge,
     // not two facets of one curved surface — those meet along their long sides, or in short rows of a swept surface.
+    // a sliver along an edge: no width across it for the body's size AND very thin for its own length along the edge
+    const slim = (pt, a, b) => { const w = widthAcross(pt, a, b); return w < 1e-3 * topo.diag && w < 0.08 * extentAlong(pt, a, b); };
     const creaseCos = Math.cos(1.5 * Math.PI / 180), bendCos = Math.cos(3 * Math.PI / 180);   // bendCos: more of a bend than the step between neighbouring strips
     const longStrips = (t, u, a, b) => [patchOf[t], patchOf[u]].every(pt => widthAcross(pt, a, b) > 0.02 * topo.diag);
     // the bend across a triangle's other edges (to real neighbours): along a cone or cylinder it is the small step between
@@ -4677,12 +4695,12 @@ window.__ManifoldModule = Module;
       // an edge four triangles share (two strips of a rebuilt wall touching at an X, after coincident points were merged):
       // join each pair that runs on smoothly into the other, under the same rules as an ordinary edge
       if (good.length > 2) { for (let i = 0; i < good.length; i++) for (let j = i + 1; j < good.length; j++) { const t = good[i], u = good[j];
-          if (triDot(N, t, u) < cosLimit) continue; if (patchOf && patchOf[t] !== patchOf[u] && (!canJoin(t, u, a, b) || ruledCrease(t, u, a, b) || (triDot(N, t, u) < bendCos && Math.min(widthAcross(patchOf[t], a, b), widthAcross(patchOf[u], a, b)) < 1e-3 * topo.diag))) continue; union(t, u); } continue; }
+          if (triDot(N, t, u) < cosLimit) continue; if (patchOf && patchOf[t] !== patchOf[u] && (!canJoin(t, u, a, b) || ruledCrease(t, u, a, b) || (triDot(N, t, u) < bendCos && (slim(patchOf[t], a, b) || slim(patchOf[u], a, b))))) continue; union(t, u); } continue; }
       if (good.length !== 2 || triDot(N, good[0], good[1]) < cosLimit) continue;
       if (patchOf && patchOf[good[0]] !== patchOf[good[1]] && !canJoin(good[0], good[1], a, b)) continue;
       if (patchOf && patchOf[good[0]] !== patchOf[good[1]] && ruledCrease(good[0], good[1], a, b)) continue;
       // a patch with no width across this edge is a sliver lying along it (left on a rebuilt seam): it bridges nothing
-      if (patchOf && patchOf[good[0]] !== patchOf[good[1]] && triDot(N, good[0], good[1]) < bendCos && Math.min(widthAcross(patchOf[good[0]], a, b), widthAcross(patchOf[good[1]], a, b)) < 1e-3 * topo.diag) continue;
+      if (patchOf && patchOf[good[0]] !== patchOf[good[1]] && triDot(N, good[0], good[1]) < bendCos && (slim(patchOf[good[0]], a, b) || slim(patchOf[good[1]], a, b))) continue;
       union(good[0], good[1]);
     }
     // Flat faces split by a run of slivers (a slit of no width, left where a scaled outline touches a step's rim): the real
@@ -5561,7 +5579,12 @@ window.__ManifoldModule = Module;
     const R2 = reach * reach * 4;
     for (let tr = 0; tr < W.nt; tr++) {
       if (md.surfID[tr] !== sid) continue; const v = [W.tv[tr * 3], W.tv[tr * 3 + 1], W.tv[tr * 3 + 2]]; if (v[0] === v[1] || v[1] === v[2] || v[0] === v[2]) continue;
-      let close = false; for (const c of v) { const x = W.P[c * 3] - p[0], y = W.P[c * 3 + 1] - p[1], z = W.P[c * 3 + 2] - p[2]; if (x * x + y * y + z * z < R2) { close = true; break; } } if (!close) continue;
+      // near enough when the triangle's box comes within the reach (a vertex test alone misses the long triangles of a big
+      // flat face whose corners all lie far away while the triangle itself passes right by the edge point)
+      let bx = 0, by = 0, bz = 0; { const P = W.P, a = v[0] * 3, b = v[1] * 3, c = v[2] * 3;
+        const gap = (q, i) => { const lo = Math.min(P[a + i], P[b + i], P[c + i]), hi = Math.max(P[a + i], P[b + i], P[c + i]); return q < lo ? lo - q : q > hi ? q - hi : 0; };
+        bx = gap(p[0], 0); by = gap(p[1], 1); bz = gap(p[2], 2); }
+      if (bx * bx + by * by + bz * bz >= R2) continue;
       const dv = v.map(c => { const x = d(c); return Math.abs(x) < tol ? 0 : x; });
       const hit = [];
       for (let e = 0; e < 3; e++) { if (dv[e] === 0) hit.push(['v' + v[e], W.V(v[e])]); }
@@ -8242,22 +8265,30 @@ return ret;
   }
 
   // ---------- persistence ----------
+  function docObject() {
+      return { v: 1, nextId: S.nextId, colorIdx: S.colorIdx, sketchLines: sketchSegments().map(([a, b]) => [[a[0], a[1]], [b[0], b[1]]]),   // (the shape being drawn too)
+        sketchPlane: S.plane && !S.plane.bodyId ? { origin: S.plane.origin, u: S.plane.u, v: S.plane.v, n: S.plane.n, name: S.plane.name } : null, paths: S.paths, nextPathId: S.nextPathId, profiles: S.profiles, nextProfileId: S.nextProfileId, bodies: S.bodies.map(b => ({ id: b.id, name: b.name, color: b.color, hidden: !!b.hidden, shape: C.serialize(b.man) })) };
+  }
   function save() {
     try {
-      const doc = { v: 1, nextId: S.nextId, colorIdx: S.colorIdx, sketchLines: sketchSegments().map(([a, b]) => [[a[0], a[1]], [b[0], b[1]]]),   // (the shape being drawn too)
-        sketchPlane: S.plane && !S.plane.bodyId ? { origin: S.plane.origin, u: S.plane.u, v: S.plane.v, n: S.plane.n, name: S.plane.name } : null, paths: S.paths, nextPathId: S.nextPathId, profiles: S.profiles, nextProfileId: S.nextProfileId, bodies: S.bodies.map(b => ({ id: b.id, name: b.name, color: b.color, hidden: !!b.hidden, shape: C.serialize(b.man) })) };
-      const s = JSON.stringify(doc); if (s.length < 4_000_000) localStorage.setItem('solidsketch.doc', s); else localStorage.removeItem('solidsketch.doc');
+      const s = JSON.stringify(docObject()); if (s.length < 4_000_000) localStorage.setItem('solidsketch.doc', s); else localStorage.removeItem('solidsketch.doc');
     } catch (e) { /* storage may be unavailable */ }
   }
   function load() {
     try {
       const s = localStorage.getItem('solidsketch.doc'); if (!s) return;
-      const doc = JSON.parse(s);
-      S.nextId = doc.nextId || 1; S.colorIdx = doc.colorIdx || 0; if (Array.isArray(doc.sketchLines) && doc.sketchLines.length && doc.sketchPlane) { S.sketchLines = doc.sketchLines; S.plane = doc.sketchPlane; } S.profiles = Array.isArray(doc.profiles) ? doc.profiles : []; S.paths = Array.isArray(doc.paths) ? doc.paths : []; S.nextPathId = doc.nextPathId || (S.paths.reduce((m, q) => Math.max(m, q.id), 0) + 1); S.nextProfileId = doc.nextProfileId || (S.profiles.reduce((m, q) => Math.max(m, q.id), 0) + 1);
-      S.bodies = [];
-      for (const b of doc.bodies) { try { const man = C.deserialize(b.shape); S.bodies.push({ id: b.id, name: b.name, color: b.color, hidden: !!b.hidden, man, md: C.meshData(man) }); } catch (e) { /* skip a body this engine cannot rebuild */ } }
+      applyDoc(JSON.parse(s));
       if (S.bodies.length || S.profiles.length) toast(`Restored ${S.bodies.length} bod${S.bodies.length === 1 ? 'y' : 'ies'}${S.profiles.length ? ` and ${S.profiles.length} profile${S.profiles.length === 1 ? '' : 's'}` : ''} from your last session`);
     } catch (e) { /* corrupt or empty */ }
+  }
+  /** Puts a saved document (local storage or a .ss file) into S. Bodies this engine cannot rebuild are skipped; returns how many were. */
+  function applyDoc(doc) {
+      let skipped = 0;
+      S.nextId = doc.nextId || 1; S.colorIdx = doc.colorIdx || 0; if (Array.isArray(doc.sketchLines) && doc.sketchLines.length && doc.sketchPlane) { S.sketchLines = doc.sketchLines; S.plane = doc.sketchPlane; } S.profiles = Array.isArray(doc.profiles) ? doc.profiles : []; S.paths = Array.isArray(doc.paths) ? doc.paths : []; S.nextPathId = doc.nextPathId || (S.paths.reduce((m, q) => Math.max(m, q.id), 0) + 1); S.nextProfileId = doc.nextProfileId || (S.profiles.reduce((m, q) => Math.max(m, q.id), 0) + 1);
+      S.bodies = [];
+      for (const b of doc.bodies || []) { try { const man = C.deserialize(b.shape); S.bodies.push({ id: b.id, name: b.name, color: b.color, hidden: !!b.hidden, man, md: C.meshData(man) }); } catch (e) { skipped++; /* a body this engine cannot rebuild */ } }
+      if (S.bodies.length) S.nextId = Math.max(S.nextId, ...S.bodies.map(b => b.id + 1));
+      return skipped;
   }
   const onFace = () => !!(S.plane && S.plane.bodyId != null);
   function commit() { if (onFace() && !S.bodies.some(b => b.id === S.plane.bodyId)) { S.plane = null; S.selectedFace = null; } save(); syncScene(); }
@@ -8380,7 +8411,7 @@ return ret;
     record('Sketch plane: ' + f.name);
     S.plane = { ...f, bodyId: null }; S.sketchLines = []; S.lineStart = null; S.lastLine = -1; S.selectedId = null; S.selectedFace = null; S.faceTool = false; S.scaleTool = false; S.pendingBool = null;
     toast(`Sketching on the ${f.name} plane — the grid now lies on it`);
-    syncScene();   // sketch in 3D: the view stays where it is (View plane looks straight at the plane on request)
+    syncScene(); turnFaceOn();   // the view turns to look straight at the plane (menu: Auto view turn)
   }
   let camAnim = null;
   /** Smoothly moves the camera to a yaw/pitch (and optional target) over ms milliseconds. */
@@ -8393,7 +8424,8 @@ return ret;
   }
   /** Turns the camera to look straight at the active sketch plane (a 2D drawing view), like Shapr3D does when a plane is picked. */
   function lookAtPlane() {
-    const f = plane(); const n = f.n;
+    const f = plane(); let n = f.n;
+    if (!onFace()) { const cp = Math.cos(cam.pitch); const d0 = [cp * Math.cos(cam.yaw), cp * Math.sin(cam.yaw), Math.sin(cam.pitch)]; if (d0[0] * n[0] + d0[1] * n[1] + d0[2] * n[2] < 0) n = n.map(v => -v); }
     const pitch = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, n[2])))));
     const yaw = Math.abs(n[2]) < 0.999 ? Math.atan2(n[1], n[0]) : (n[2] > 0 ? -Math.PI / 2 : Math.PI / 2);
     // look at what is drawn on the plane (the sketch, else the face, else the plane origin) from a distance that fits it
@@ -8401,9 +8433,72 @@ return ret;
     let target, dist;
     if (pts.length) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
       target = C.frameToWorld(f, (x0 + x1) / 2, (y0 + y1) / 2, 0); const ext = Math.max(x1 - x0, y1 - y0, 1); const asp = Math.max(0.4, Math.min(1, (renderer.domElement.clientWidth || innerWidth) / Math.max(1, renderer.domElement.clientHeight || innerHeight))); dist = Math.max(8, ext * 1.9 / asp); }
-    else { target = f.origin.slice(); dist = 20; }
+    else { const t = [cam.target.x, cam.target.y, cam.target.z], o = f.origin; const k = (t[0] - o[0]) * n[0] + (t[1] - o[1]) * n[1] + (t[2] - o[2]) * n[2];
+      target = [t[0] - n[0] * k, t[1] - n[1] * k, t[2] - n[2] * k]; dist = cam.dist; }   // nothing drawn yet: keep the zoom, look at the same spot
+    if (pts.length) try { const r = canvas.getBoundingClientRect(); const bot = $('bottom'); const freeBottom = bot ? Math.min(r.bottom, bot.getBoundingClientRect().top) : r.bottom; const freeTop = r.top + 70;
+      const dyPx = (r.top + r.height / 2) - (freeTop + freeBottom) / 2;
+      if (dyPx > 4 && freeBottom - freeTop > 120) { dist *= Math.min(1.6, r.height / (freeBottom - freeTop)); const wpp = 2 * dist * Math.tan(camera.fov * Math.PI / 360) / r.height; const up = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)]; target = target.map((v, i) => v - up[i] * dyPx * wpp); } } catch (e) { /* framing only */ }
     animateCamera(yaw, pitch, target, 420, dist);
   }
+  // ---------- automatic view turns (bolt video): face-on to sketch, a short swing to 3D once a shape closes ----------
+  let autoTurn = (() => { try { return localStorage.getItem('ss.autoTurn') !== '0'; } catch (e) { return true; } })();
+  const TURN_MS = 380;
+  const dirOf = (yaw, pitch) => { const c = Math.cos(pitch); return [c * Math.cos(yaw), c * Math.sin(yaw), Math.sin(pitch)]; };
+  const nrm3 = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /** Look straight at the sketch plane, keeping the zoom and what was in the middle of the screen (moved onto the plane). */
+  function turnFaceOn() {
+    if (!autoTurn || !S.plane) return;
+    lookAtPlane(); return;   // the same straight 2D view as the camera button
+    const f = plane(); if (onFace() && f.loops && f.loops.length) { lookAtPlane(); return; }   // a face: frame the face
+    let n = f.n.slice(); const d0 = dirOf(cam.yaw, cam.pitch); if (dot3(d0, n) < 0) n = n.map(v => -v);   // stay on the side the camera is on
+    const pitch = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, n[2])))));
+    const yaw = Math.abs(n[2]) < 0.999 ? Math.atan2(n[1], n[0]) : cam.yaw;
+    const t = [cam.target.x, cam.target.y, cam.target.z]; const o = f.origin; const k = dot3([t[0] - o[0], t[1] - o[1], t[2] - o[2]], f.n);
+    animateCamera(yaw, pitch, [t[0] - f.n[0] * k, t[1] - f.n[1] * k, t[2] - f.n[2] * k], TURN_MS, cam.dist);
+  }
+  /** From a face-on view, swing to a three-quarter 3D view of the region (its extrude arrow is then easy to grab). */
+  function turnTo3D(region) {
+    if (!autoTurn || !S.plane || !region || SESSION || camAnim) return;
+    const f = plane(); let n = f.n.slice(); const d0 = dirOf(cam.yaw, cam.pitch);
+    if (Math.abs(dot3(d0, n)) < Math.cos(12 * Math.PI / 180)) return;   // only from a straight-on view: never fight the user's own angle
+    if (dot3(d0, n) < 0) n = n.map(v => -v);
+    // "up" in the plane: towards world up, or (plane lying flat) towards the far side
+    let up = Math.abs(n[2]) > 0.9 ? [-f.v[0], -f.v[1], -f.v[2]] : nrm3([-n[0] * n[2], -n[1] * n[2], 1 - n[2] * n[2]]);
+    const side = nrm3([up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0]]);
+    const d = nrm3([n[0] + up[0] * 0.5 + side[0] * 0.62, n[1] + up[1] * 0.5 + side[1] * 0.62, n[2] + up[2] * 0.5 + side[2] * 0.62]);
+    const { c } = C.regionShape(region.outer); const target = C.frameToWorld(f, c[0], c[1], 0);
+    animateCamera(Math.atan2(d[1], d[0]), Math.max(-1.5, Math.min(1.5, Math.asin(d[2]))), target, TURN_MS, cam.dist);
+  }
+  let turnRegions = 0, turnTimer = null;
+  /** Called whenever the closed regions are rebuilt: a new one (a shape just closed) swings the view to 3D. */
+  function turnOnNewRegion() {
+    return;   // the view stays where the user put it after a shape closes (turn it by hand, or use the 2D button)
+    if (S.drawing) return;   // mid-drag the regions are hidden, not gone
+    const n = regionCache.length; const grew = n > turnRegions; turnRegions = n;
+    if (!grew || !isSketchTool(S.tool) || S.tool === 'edit' || S.imported) return;
+    const r = regionCache[S.selRegion >= 0 ? S.selRegion : n - 1];
+    clearTimeout(turnTimer); turnTimer = setTimeout(() => turnTo3D(r), 260);   // let the closing tap or drag show first
+  }
+  // ---------- 2D camera button: back to looking straight at the sketch plane, from any 3D angle ----------
+  const cam2dBtn = (() => {
+    const b = document.createElement('button'); b.id = 'cam-2d'; b.hidden = true; b.title = '2D view: look straight at the sketch plane'; b.setAttribute('aria-label', '2D view of the sketch plane');
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 8.5h3l1.6-2.2h6.8L17 8.5h3v10H4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="13.3" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg><span>2D</span>';
+    document.body.appendChild(b);
+    const st = document.createElement('style');
+    st.textContent = `#cam-2d { position: fixed; z-index: 8; right: max(12px, env(safe-area-inset-right, 0px)); width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--border); background: var(--panel); color: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.18); display: grid; place-items: center; align-content: center; gap: 0; padding: 0; cursor: pointer; font: 700 10px/1 var(--font); }
+      #cam-2d span { margin-top: -2px; letter-spacing: .04em; } #cam-2d:active { transform: scale(.94); } #cam-2d:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; } #cam-2d[hidden] { display: none; }`;
+    document.head.appendChild(st);
+    b.onclick = ev => { ev.stopPropagation(); if (!S.plane) return; if (SESSION && !SESSION.drag) endSession(); lookAtPlane(); toast('2D view · ' + planeLabel()); };
+    return b; })();
+  function cam2dSync() {
+    const show = !!S.plane && !RV && !(typeof SCF !== 'undefined' && SCF);
+    if (cam2dBtn.hidden !== !show) cam2dBtn.hidden = !show;
+    if (!show) return;
+    const bot = $('bottom'); const top = bot ? bot.getBoundingClientRect().top : innerHeight - 160;
+    const y = Math.max(140, top - 64); if (cam2dBtn.style.top !== y + 'px') cam2dBtn.style.top = y + 'px';
+  }
+  setInterval(() => { try { cam2dSync(); } catch (e) { /* not ready */ } }, 150);
   // ---------- sketches stay: changing the plane keeps the old sketch on screen (Shapr3D keeps every sketch as an item) ----------
   if (!S.kept) S.kept = [];
   function archiveSketch() {
@@ -8443,7 +8538,7 @@ return ret;
     S.sketchLines = []; S.lineStart = null; S.lastLine = -1;
     S.selectedId = hit.body.id; S.selectedFace = hit.faceId; S.faceTool = false; S.scaleTool = false; S.pendingBool = null;
     toast(`Sketching on a face of ${hit.body.name} — tap Change plane to go back`);
-    syncScene();   // sketch in 3D: the view stays where it is (View plane looks straight at the plane on request)
+    syncScene(); turnFaceOn();
   }
   function useGroundPlane() { if (!S.plane) return; if (SESSION) endSession(); step(() => { archiveSketch(); S.plane = null; S.selRegion = -1; S.selVertex = null; S.selectedFace = null; S.sketchLines = []; S.lineStart = null; syncScene(); }, 'Ground plane'); }
   const changePlane = useGroundPlane;
@@ -8632,6 +8727,7 @@ return ret;
     regionCache = ((isSketchTool(S.tool) || S.tool === 'select' || S.tool === 'move') && S.plane && !S.drawing) ? lineRegions() : [];
     if (S.selRegion >= regionCache.length) S.selRegion = -1;
     if (regionCache.length === 1 && S.selRegion < 0 && isSketchTool(S.tool) && S.tool !== 'edit' && !S.selCentre) S.selRegion = 0;
+    try { turnOnNewRegion(); } catch (e) { /* a view nicety only */ }
     if (S.selCentre) S.selRegion = -1;
     const f = plane(); const q = basisQuat(f);
     regionCache.forEach((r, i) => {
@@ -8843,7 +8939,7 @@ return ret;
         else {
           // Shapr3D: a sketch pushed through an existing body cuts it (IMPORTANT-CORE video) — a new body is made only where nothing is hit
           let through = false;
-          if (C.booleans) for (const b of bodies) { for (const sld of placed) { let inter = null; try { inter = b.man.intersect(sld); } catch (e) { geomFailed(e); return; } const hit = inter && inter.volume() > 1e-6 * Math.max(1e-12, sld.volume()); freeMan(inter); if (hit) { through = true; break; } } if (through) break; }
+          if (C.booleans && !S.xtNewBody) for (const b of bodies) { for (const sld of placed) { let inter = null; try { inter = b.man.intersect(sld); } catch (e) { geomFailed(e); return; } const hit = inter && inter.volume() > 1e-6 * Math.max(1e-12, sld.volume()); freeMan(inter); if (hit) { through = true; break; } } if (through) break; }
           if (through) {
             bodies = bodies.map(b => { let man = b.man, changed = false; for (const sld of placed) { let inter = null; try { inter = man.intersect(sld); } catch (e) { continue; } if (!(inter && inter.volume() > 1e-6 * sld.volume())) continue; const r = tryGeom(() => C.fuse(man, sld, 'cut')); if (!r) return b; man = r; changed = true; }
               if (!changed) return b; if (!(man.volume() > 1e-9)) return null; let md; try { md = C.meshData(man); } catch (e) { return b; } return { ...b, man, md }; }).filter(Boolean);
@@ -8870,7 +8966,7 @@ return ret;
   function geomFailed(e) { const msg = (e && e.message) || String(e); toast(/memory|enlarge|allocat/i.test(msg) ? 'The geometry engine ran out of memory — reload the page to free it (your work is saved)' : 'Geometry engine error: ' + msg); console.error(e); }
   function endGizmoDrag() { if (!SESSION) return; SESSION.drag = null; applySession(true); syncScene(); }   // release: rebuild at full quality
   /** Ends the live extrusion: keeps the result, consumes the sketch that produced it. */
-  function endSession() { const xi = xCapture(); endSessionInner(); if (xi) xAfterExtrude(xi); }
+  function endSession() { const xi = xCapture(); endSessionInner(); if (xi) xAfterExtrude(xi); if (S.xtNewBody) { S.xtNewBody = false; renderUI(); } }
   function endSessionInner() {
     if (!SESSION) return; const t = SESSION.target; const had = Math.abs(SESSION.value) > 1e-9; const cutWith = !!(SESSION.cutThrough || SESSION.didCut);
     if (had && t.kind === 'face') { const b = SESSION.before.find(x => x.id === t.hostId); if (b) relabelLast(faceOpName(b, SESSION.value) + (SESSION.draft ? `, walls ${Math.round(SESSION.draft)}°` : '')); }
@@ -10506,6 +10602,8 @@ return ret;
   /** After Extrude / Add / Cut / New body from the panel, once the sketch is consumed the command ends and Select is back (Shapr3D-style). */
   const doneToSelect = fn => () => { fn(); if (!S.sketchClosed && !S.sketch.length && !lineRegions().length && !SESSION) setTool('select'); };
   /** Extrude direction chip: front → back → both (symmetric, Shapr3D-style: half the distance each side of the plane). */
+  /** Off (default): an arrow-drag pushed through a body cuts it. On: the drag always makes a separate new body (a tool body for Union / Move / Subtract later). Resets after each extrude. */
+  function newBodyChip() { const c = chip(S.xtNewBody ? 'New body ✓' : 'New body', () => { S.xtNewBody = !S.xtNewBody; toast(S.xtNewBody ? 'New body: the drag makes a separate body, even through the part' : 'Through the part the drag cuts it'); renderUI(); }); if (S.xtNewBody) c.classList.add('sel'); return c; }
   function dirChip() { return chip(S.flip === 'both' ? 'Direction: both' : S.flip ? 'Direction: back' : 'Direction: front', () => { S.flip = S.flip === 'both' ? false : S.flip ? 'both' : true; renderUI(); requestRender(); }); }
   // ---------- Parametric History (Shapr3D History › Edit, kettle video 8:00 and 9:30) ----------
   // Each editable step is kept as a feature { kind, name, body, p (its settings + references), pre (bodies before), post (bodies after) }.
@@ -10773,7 +10871,7 @@ return ret;
   function opCancel() { OP = null; opPreview(); renderUI(); }
   function opSketch() { if (!OP) return; const f = opFrame(); const d = OP.d; OP = null; opPreview();
     setTool('line'); step(() => { archiveSketch(); S.plane = { key: 'offset', name: `Offset plane (${+d.toFixed(2)} mm)`, origin: f.origin, u: f.u, v: f.v, n: f.n, bodyId: null }; S.sketchLines = []; S.lineStart = null; S.lastLine = -1; S.selRegion = -1; syncScene(); }, 'Offset plane');
-    lookAtPlane(); renderUI(); toast('Sketching on the offset plane'); }
+    if (autoTurn) turnFaceOn(); else lookAtPlane(); renderUI(); toast('Sketching on the offset plane'); }
   // ---------- Offset Face (several faces at once) and Offset Edge (inset / outset an outline) — Shapr3D, kettle video ----------
   let OF = null;   // { id, faces: [faceId], d }
   let OE = null;   // { loops: [[x,y]...], d, plane }  — outline to offset, in the plane's 2D coordinates
@@ -11102,6 +11200,102 @@ return ret;
     const f = fileInput.files && fileInput.files[0]; fileInput.value = ''; if (!f) return;
     try { await importDrawing(f.name, await f.arrayBuffer()); } catch (e) { toast('Import failed: ' + ((e && e.message) || e), 5000); }
   };
+  // ---------- SolidSketch model files (.ss): Save / Open the whole model ----------
+  // A .ss file is the same document the app keeps between sessions (bodies as exact meshes, sketch, kept sketches,
+  // profiles, paths) wrapped with a small header, then gzipped. Open also accepts the plain JSON form.
+  const SS_EXT = '.ss', SS_FORMAT = 'solidsketch';
+  let ssFileName = 'model' + SS_EXT, ssHandle = null;
+  const ssBase = n => String(n || 'model').replace(/\.ss$/i, '').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'model';
+  function ssDocument() {
+    const d = docObject();
+    d.kept = (S.kept || []).map(k => ({ plane: k.plane, hidden: !!k.hidden, lines: k.lines.map(l => [l[0].slice(), l[1].slice()]) }));
+    return { format: SS_FORMAT, version: 1, app: 'SolidSketch Web', unit: S.unit || 'mm', name: ssBase(ssFileName), savedAt: new Date().toISOString(), doc: d };
+  }
+  async function ssEncode(obj) {
+    const text = JSON.stringify(obj);
+    if (typeof CompressionStream === 'function') return new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+    return new TextEncoder().encode(text);
+  }
+  async function ssDecode(buf) {
+    let bytes = new Uint8Array(buf);
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {   // gzipped (what Save writes)
+      if (typeof DecompressionStream === 'function') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      else if (window.__DWG && window.__DWG.pako) bytes = window.__DWG.pako.ungzip(bytes);
+      else throw new Error('This browser cannot unpack the file');
+    }
+    let obj; try { obj = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { throw new Error('This is not a SolidSketch file'); }
+    if (!obj || obj.format !== SS_FORMAT || !obj.doc) throw new Error('This is not a SolidSketch file');
+    if ((obj.version || 1) > 1) throw new Error('This file was saved by a newer SolidSketch — update the app to open it');
+    return obj;
+  }
+  async function ssSave(saveAs) {
+    if (FL) commitFil(false);
+    if (SESSION) endSession();
+    if (!S.bodies.length && !S.sketchLines.length && !(S.profiles || []).length && !(S.kept || []).length) { toast('Nothing to save yet'); return; }
+    let data; try { data = await ssEncode(ssDocument()); } catch (e) { toast('Save failed: ' + ((e && e.message) || e)); return; }
+    const blob = new Blob([data], { type: 'application/octet-stream' });
+    const kb = data.length < 1e6 ? Math.max(1, Math.round(data.length / 1024)) + ' KB' : (data.length / 1048576).toFixed(1) + ' MB';
+    // 1) the system Save dialog (desktop Chrome / Edge): keeps the file handle, so the next Save writes the same file
+    if (typeof window.showSaveFilePicker === 'function' && !(window.claude && window.claude.use)) {
+      try {
+        if (!ssHandle || saveAs) ssHandle = await window.showSaveFilePicker({ suggestedName: ssFileName, types: [{ description: 'SolidSketch model', accept: { 'application/octet-stream': [SS_EXT] } }] });
+        const w = await ssHandle.createWritable(); await w.write(blob); await w.close();
+        ssFileName = ssHandle.name || ssFileName; toast(`Saved ${ssFileName} · ${kb}`); return;
+      } catch (e) { if (e && e.name === 'AbortError') return; ssHandle = null; /* fall through to a download */ }
+    }
+    // 2) inside Claude: the host's downloads capability
+    const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null;
+    if (dl) {
+      try { await dl.save({ filename: ssFileName, data: blob }); toast(`Saved ${ssFileName} · ${kb}`); }
+      catch (e) { if (e && e.code !== 'declined') toast('Save failed: ' + (e.message || e.code)); }
+      return;
+    }
+    // 3) everywhere else: a download
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ssFileName; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(`Saved ${ssFileName} · ${kb}`);
+  }
+  /** Asks for the file name (in the page: phones block prompt()), then saves. */
+  function ssSaveDialog() {
+    if (typeof window.showSaveFilePicker === 'function' && !(window.claude && window.claude.use)) { ssSave(true); return; }
+    const box = $('ss-save'); const inp = $('ss-name'); inp.value = ssBase(ssFileName); box.hidden = false; setTimeout(() => { inp.focus(); inp.select(); }, 0);
+  }
+  $('ss-save-go').onclick = () => { $('ss-save').hidden = true; ssFileName = ssBase($('ss-name').value) + SS_EXT; ssSave(false); };
+  $('ss-save-cancel').onclick = () => { $('ss-save').hidden = true; };
+  $('ss-name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('ss-save-go').click(); } if (e.key === 'Escape') $('ss-save-cancel').click(); };
+  async function ssOpenData(name, buf) {
+    const file = await ssDecode(buf);
+    if (FL) commitFil(false); if (SESSION) SESSION = null; if (MV) MV = null;
+    let skipped = 0;
+    named('Open ' + name, () => step(() => {
+      S.bodies = []; S.selectedId = null; S.selectedFace = null; S.faceTool = false; S.pendingBool = null; S.imported = null;
+      S.sketch = []; S.sketchClosed = false; S.circle = null; S.sketchLines = []; S.lineStart = null; S.lastLine = -1; S.selRegion = -1; S.plane = null;
+      S.profiles = []; S.selProfiles = []; S.paths = []; S.selPath = null;
+      skipped = applyDoc(file.doc);
+      S.kept = Array.isArray(file.doc.kept) ? file.doc.kept.map(k => ({ plane: k.plane, hidden: !!k.hidden, lines: k.lines.map(l => [l[0].slice(), l[1].slice()]) })) : [];
+      commit();
+    }));
+    ssFileName = ssBase(name) + SS_EXT; ssHandle = null;
+    renderUI(); try { xtItems(); } catch (e) { /* items panel not built yet */ }
+    if (S.bodies.length) fitAll();
+    toast(`Opened ${ssFileName} · ${S.bodies.length} bod${S.bodies.length === 1 ? 'y' : 'ies'}` + (skipped ? ` (${skipped} could not be rebuilt)` : ''), skipped ? 5000 : undefined);
+  }
+  const ssInput = $('ss-file-in');
+  ssInput.onchange = async () => {
+    const f = ssInput.files && ssInput.files[0]; ssInput.value = ''; if (!f) return;
+    try { await ssOpenData(f.name, await f.arrayBuffer()); } catch (e) { toast('Could not open ' + f.name + ': ' + ((e && e.message) || e), 5000); }
+  };
+  // drop a .ss file anywhere on the page
+  addEventListener('dragover', e => { if (e.dataTransfer && [...(e.dataTransfer.items || [])].some(i => i.kind === 'file')) e.preventDefault(); });
+  addEventListener('drop', async e => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (!f || !/\.ss$/i.test(f.name)) return;
+    e.preventDefault(); e.stopPropagation();
+    try { await ssOpenData(f.name, await f.arrayBuffer()); } catch (err) { toast('Could not open ' + f.name + ': ' + ((err && err.message) || err), 5000); }
+  }, true);
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase();
+    if (k === 's') { e.preventDefault(); if (e.shiftKey || !ssHandle) ssSaveDialog(); else ssSave(false); }
+    else if (k === 'o') { e.preventDefault(); ssInput.click(); }
+  });
   function importFromText(text) { importDrawing('pasted.dxf', new TextEncoder().encode(text).buffer).catch(e => toast('Import failed: ' + ((e && e.message) || e), 5000)); }
   function cancelImport() { if (!S.imported) return; step(() => { S.imported = null; syncScene(); }, 'Cancel import'); }
   function importUseAsSketch() {
@@ -11690,7 +11884,7 @@ return ret;
         const row = el('div', 'row scroll');
         const one = () => [regionCache[S.selRegion]];
         if (onFace() && C.booleans) row.append(chip('Add', doneToSelect(() => extrudeRegionsAction(one(), 'join')), true), chip('Cut', doneToSelect(() => extrudeRegionsAction(one(), 'cut'))), chip('New body', doneToSelect(() => extrudeRegionsAction(one(), 'new'))));
-        else row.append(chip('Extrude', doneToSelect(() => extrudeRegionsAction(one(), 'new')), true), dirChip());
+        else row.append(chip('Extrude', doneToSelect(() => extrudeRegionsAction(one(), 'new')), true), dirChip(), newBodyChip());
         row.append(chip('Make profile', makeProfileFromSketch), chip('Delete shape', deleteSelectedShape));
         panelEl.append(row, el('div', 'note', 'Or drag the blue arrow on the region to extrude live; the white arrow tapers the walls (draft angle). Tap a single line to delete just that line.'));
       } else panelEl.append(el('div', 'note', regionCache.length ? `${regionCache.length} closed region${regionCache.length === 1 ? '' : 's'} — tap one to extrude it. Drag any point to move it; connected lines follow.` : 'Drag any sketch point to move it. Close a shape with Line or Polyline to get a region you can extrude.'));
@@ -11824,7 +12018,7 @@ return ret;
         panelEl.append(slider(onFace() ? 'Extrude distance' : 'Extrude height', 0.5, 20, 0.5, () => S.height, v => { S.height = v; }));
         const row = el('div', 'row scroll'); const one = () => [regionCache[S.selRegion]];
         if (onFace() && C.booleans) row.append(chip('Add', doneToSelect(() => extrudeRegionsAction(one(), 'join')), true), chip('Cut', doneToSelect(() => extrudeRegionsAction(one(), 'cut'))), chip('New body', doneToSelect(() => extrudeRegionsAction(one(), 'new'))));
-        else row.append(chip('Extrude', doneToSelect(() => extrudeRegionsAction(one(), 'new')), true), dirChip());
+        else row.append(chip('Extrude', doneToSelect(() => extrudeRegionsAction(one(), 'new')), true), dirChip(), newBodyChip());
         row.append(chip('Make profile', makeProfileFromSketch), chip('Delete shape', deleteSelectedShape)); panelEl.append(row);
       }
     } else if (S.tool === 'move') {
@@ -12669,6 +12863,8 @@ return ret;
   $('undo').onclick = undo; $('redo').onclick = redo; $('del').onclick = deleteSelected;
   const menu = $('menu'); $('more').onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
   document.addEventListener('click', e => { if (!menu.contains(e.target) && e.target !== $('more')) menu.hidden = true; });
+  $('m-ss-save').onclick = () => { menu.hidden = true; ssSaveDialog(); };
+  $('m-ss-open').onclick = () => { menu.hidden = true; ssInput.click(); };
   $('m-export').onclick = () => { menu.hidden = true; exportModel(); };
   $('m-export-dxf').onclick = () => { menu.hidden = true; exportDxf(); };
   $('m-import').onclick = () => { menu.hidden = true; fileInput.click(); };
@@ -12678,6 +12874,9 @@ return ret;
   $('m-clear').onclick = () => { menu.hidden = true; clearAll(); };
   { const bt = document.createElement('button'); bt.id = 'm-keepsketch'; const ref = $('m-clear'); bt.className = ref.className; const label = () => { bt.textContent = `Keep sketch when leaving: ${keepSketch ? 'on' : 'off'}`; }; label();
     bt.onclick = () => { keepSketch = !keepSketch; try { localStorage.setItem('ss.keepSketch', keepSketch ? '1' : '0'); } catch (e) { /* private mode */ } label(); menu.hidden = true; toast(keepSketch ? 'Your sketch lines stay when you switch to Select or Move/Rotate' : 'Leaving the sketch tools now clears the sketch (Undo brings it back)'); };
+    ref.parentNode.insertBefore(bt, ref); }
+  { const bt = document.createElement('button'); bt.id = 'm-autoturn'; const ref = $('m-clear'); bt.className = ref.className; const label = () => { bt.textContent = `Auto view turn: ${autoTurn ? 'on' : 'off'}`; }; label();
+    bt.onclick = () => { autoTurn = !autoTurn; try { localStorage.setItem('ss.autoTurn', autoTurn ? '1' : '0'); } catch (e) { /* private mode */ } label(); menu.hidden = true; toast(autoTurn ? 'Picking a sketch plane turns the view to 2D' : 'The view stays where you put it'); };
     ref.parentNode.insertBefore(bt, ref); }
   // ---------- Exact engine (OpenCascade, beta) ----------
   // An exact body keeps a recipe: a base prism (a circle, ellipse or polygon on a plane, pushed a height along the plane's
@@ -12754,9 +12953,7 @@ return ret;
     { const pts = [xP(rec.base.frame, [0, 0], rec.base.z0), xP(rec.base.frame, [0, 0], rec.base.z0 + rec.base.h)]; if (rec.base.prof.type === 'ell') { const L = rec.base.prof.L; const R = Math.hypot(L[0], L[1]) + Math.hypot(L[2], L[3]); for (const sx of [-R, R]) for (const sy of [-R, R]) pts.push(xP(rec.base.frame, [rec.base.prof.c[0] + sx, rec.base.prof.c[1] + sy], rec.base.z0)); } else for (const q of rec.base.prof.pts) pts.push(xP(rec.base.frame, q, rec.base.z0));
       for (const o of xOps(rec)) if (o.kind === 'loft') pts.push(xP(o.f1, o.p1.type === 'ell' ? o.p1.c : o.p1.pts[0], o.z1)); pts.forEach(grow); }
     const size = Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) || 1;
-    // sagitta ≤ 0.02% of the size keeps lengths, areas and volumes true; the angle limit stays loose (0.2 rad): a tight one
-    // (0.03) only multiplied the triangles of curved lofts and lifted holes ~8× and froze phones for seconds per build
-    new oc.BRepMesh_IncrementalMesh(sh, 2e-4 * size, false, 0.2, false);
+    new oc.BRepMesh_IncrementalMesh(sh, 2e-4 * size, false, 0.03, false);
     const vp = [], tv = [], fidL = []; let fno = 0; const ex = new oc.TopExp_Explorer(sh, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
     for (; ex.More(); ex.Next(), fno++) { const face = oc.TopoDS.Face(ex.Current()); const loc = new oc.TopLoc_Location(); const h = oc.BRep_Tool.Triangulation(face, loc, 0); if (!h || (h.IsNull && h.IsNull())) continue; const T = typeof h.get === 'function' ? h.get() : h; const tr = loc.Transformation();
       const base = vp.length / 3; for (let i = 1; i <= T.NbNodes(); i++) { const q = T.Node(i).Transformed(tr); vp.push(q.X(), q.Y(), q.Z()); }
@@ -12788,8 +12985,7 @@ return ret;
   /** Display geometry from the exact solid at deflection defl: faces meshed separately (smooth inside a face, crisp at
    *  its edges) and edges sampled from the exact curves to the same tolerance. */
   function xFine(sh, defl, size) {
-    const oc = X.oc; const ang = Math.min(0.2, Math.max(0.002, 2 * Math.sqrt(2 * defl / (0.05 * size))));   // the angle limit shrinks with the zoom too
-    const angE = Math.min(0.03, ang);   // the edge lines keep their own (unchanged) sampling
+    const oc = X.oc; const ang = Math.min(0.03, Math.max(0.002, 2 * Math.sqrt(2 * defl / (0.05 * size))));   // the angle limit shrinks with the zoom too
     try { oc.BRepTools.Clean(sh, true); } catch (e) { try { oc.BRepTools.Clean(sh); } catch (e2) { /* keep */ } }
     new oc.BRepMesh_IncrementalMesh(sh, defl, false, ang, false);
     const pos = [], idx = []; const ex = new oc.TopExp_Explorer(sh, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
@@ -12798,7 +12994,7 @@ return ret;
       for (let i = 1; i <= T.NbTriangles(); i++) { const t = T.Triangle(i); const a = t.Value(1) - 1, b = t.Value(2) - 1, c = t.Value(3) - 1; if (rev) idx.push(base + a, base + c, base + b); else idx.push(base + a, base + b, base + c); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setIndex(idx.length > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1)); g.computeVertexNormals();
     const E = []; const ee = new oc.TopExp_Explorer(sh, oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE);
-    for (const edgeD of xDrawEdges(oc, sh)) { let gd; try { gd = new oc.GCPnts_TangentialDeflection(new oc.BRepAdaptor_Curve(edgeD), angE, defl, 2, 1e-9, 1e-7); } catch (e) { continue; } const n = gd.NbPoints(); let prev = null; for (let i = 1; i <= n; i++) { const q = gd.Value(i); const cur = [q.X(), q.Y(), q.Z()]; if (prev) E.push(...prev, ...cur); prev = cur; } }
+    for (const edgeD of xDrawEdges(oc, sh)) { let gd; try { gd = new oc.GCPnts_TangentialDeflection(new oc.BRepAdaptor_Curve(edgeD), ang, defl, 2, 1e-9, 1e-7); } catch (e) { continue; } const n = gd.NbPoints(); let prev = null; for (let i = 1; i <= n; i++) { const q = gd.Value(i); const cur = [q.X(), q.Y(), q.Z()]; if (prev) E.push(...prev, ...cur); prev = cur; } }
     return { g, edges: new Float32Array(E), tris: idx.length / 3 };
   }
   /** After the camera settles: each exact body on screen is re-meshed so its error stays under about half a pixel. */
@@ -12811,10 +13007,10 @@ return ret;
         const dist = Math.max(1e-3 * ent.size, Math.hypot(cp.x - c[0], cp.y - c[1], cp.z - c[2]) - ent.size / 2); const wpp = 2 * dist * Math.tan((camera.fov || 45) * Math.PI / 360) / Math.max(1, innerHeight);
         const defl = Math.min(2e-4 * ent.size, Math.max(2e-6 * ent.size, 0.5 * wpp)); if (o.xDefl && defl > 0.7 * o.xDefl && defl < 2.5 * o.xDefl) continue;
         // one meshing, not trial and error: triangles grow about as 1/detail, so the last mesh says how fine the budget allows
-        const n0 = o.xTris || (b.md.surfID ? b.md.surfID.length : 0), d0 = o.xDefl || 2e-4 * ent.size; let dd = defl; if (n0 > 0) dd = Math.max(defl, d0 * n0 / 50000);
+        const n0 = o.xTris || (b.md.surfID ? b.md.surfID.length : 0), d0 = o.xDefl || 2e-4 * ent.size; let dd = defl; if (n0 > 0) dd = Math.max(defl, d0 * n0 / 120000);
         if (o.xDefl && dd > 0.8 * o.xDefl && dd < 1.25 * o.xDefl) continue;
-        let f = xFine(ent.sh, dd, ent.size); if (f.tris > 60000) { f.g.dispose(); dd *= 1.8 * f.tris / 60000; f = xFine(ent.sh, dd, ent.size); }   // a phone budget: the display stays smooth to turn on a mid-range phone
-        if (f.tris > 60000) { f.g.dispose(); continue; } if (o.xDefl && Math.abs(dd - o.xDefl) < 0.05 * o.xDefl) { f.g.dispose(); continue; }
+        let f = xFine(ent.sh, dd, ent.size); if (f.tris > 150000) { f.g.dispose(); dd *= 1.8 * f.tris / 150000; f = xFine(ent.sh, dd, ent.size); }   // a phone budget
+        if (f.tris > 150000) { f.g.dispose(); continue; } if (o.xDefl && Math.abs(dd - o.xDefl) < 0.05 * o.xDefl) { f.g.dispose(); continue; }
         o.mesh.geometry.dispose(); o.mesh.geometry = f.g; o.lines.geometry.dispose(); const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(f.edges, 3)); o.lines.geometry = lg; o.xDefl = dd; o.xTris = f.tris; } }
     catch (e) { console.warn('exact refine', e); /* the coarser display stays */ }
     xRefining = false; requestRender();
