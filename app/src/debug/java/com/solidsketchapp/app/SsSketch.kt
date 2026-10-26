@@ -24,6 +24,7 @@ object SsSketch {
     const val QUADRANT = 10
     const val EDGE = 11
     const val EDGE_X = 12
+    const val FACE_CENTRE = 13
 
     @JvmStatic external fun create(): Long
     @JvmStatic external fun free(h: Long)
@@ -69,11 +70,22 @@ object SsSketch {
     @JvmStatic external fun regionsData(r: Long): DoubleArray
     /** The region at (x, y), or -1. */
     @JvmStatic external fun regionAt(r: Long, x: Double, y: Double): Int
-    /** Region i of [regions] handle r extruded on [plane] (SsView.TOP...) from offset [from] to [to] mm along its
-     *  normal: a mesh handle (release with SsNative.free), or 0 (SsNative.lastError says why). */
-    @JvmStatic external fun extrude(r: Long, i: Int, plane: Int, from: Double, to: Double): Long
+    /** Region i of [regions] handle r extruded on a plane (12 doubles: origin, u, v, n) from offset [from] to [to] mm
+     *  along its normal: a mesh handle (release with SsNative.free), or 0 (SsNative.lastError says why). */
+    @JvmStatic external fun extrude(r: Long, i: Int, plane: DoubleArray, from: Double, to: Double): Long
     /** A mesh's edge lines for drawing, 6 floats per edge, where faces meet at more than [crease] degrees. */
     @JvmStatic external fun edgeData(mesh: Long, crease: Double): FloatArray?
+
+    // ---- body faces (step 5.7; sscore.h ss_mesh_ray_hit, ss_mesh_flat_face, ss_sketch_set_face, ss_sketch_set_origin) ----
+    /** The nearest triangle of a mesh hit by a ray (6 doubles): triangle, distance; or null. */
+    @JvmStatic external fun rayHit(mesh: Long, ray: DoubleArray): DoubleArray?
+    /** The flat face triangle [tri] lies in: its plane (12 doubles), then its loops (count, then per loop n and n x, y
+     *  pairs; the outline counter-clockwise, holes clockwise); null on a curved surface. */
+    @JvmStatic external fun flatFace(mesh: Long, tri: Int): DoubleArray?
+    /** The face being sketched on (loops as [flatFace] gives them), or null: its edges snap and split regions. */
+    @JvmStatic external fun setFace(h: Long, loops: DoubleArray?)
+    /** Where the world origin lies on the sketch plane (u, v), or null if it is not on it. */
+    @JvmStatic external fun setOrigin(h: Long, uv: DoubleArray?)
 
     // ---- editing (step 5.6; sscore.h ss_sketch_rect_at ... ss_sketch_drag_free) ----
     const val DRAG_POINT = 1

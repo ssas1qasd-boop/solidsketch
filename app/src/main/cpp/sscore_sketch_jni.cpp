@@ -226,13 +226,69 @@ extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_regionAt(
     return ss_regions_at(reinterpret_cast<const ss_regions *>(r), x, y);
 }
 
-// Region i of a regions handle extruded on principal plane `plane` from offset `from` to `to`: an ss_mesh handle
+// a plane as 12 doubles: origin, u, v, n
+static bool plane_of(JNIEnv *env, jdoubleArray a, ss_plane *p) {
+    if (!a || env->GetArrayLength(a) < 12) return false;
+    double v[12];
+    env->GetDoubleArrayRegion(a, 0, 12, v);
+    for (int k = 0; k < 3; ++k) p->origin[k] = v[k], p->u[k] = v[3 + k], p->v[k] = v[6 + k], p->n[k] = v[9 + k];
+    return true;
+}
+
+// Region i of a regions handle extruded on a plane (12 doubles) from offset `from` to `to`: an ss_mesh handle
 // (SsNative.free), or 0 (SsNative.lastError says why).
-extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_extrude(JNIEnv *, jclass, jlong r, jint i,
-                                                                                jint plane, jdouble from, jdouble to) {
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_extrude(JNIEnv *env, jclass, jlong r, jint i,
+                                                                                jdoubleArray plane, jdouble from,
+                                                                                jdouble to) {
     ss_plane p;
-    if (!ss_plane_principal(plane, &p)) return 0;
+    if (!plane_of(env, plane, &p)) return 0;
     return reinterpret_cast<jlong>(ss_extrude_region(reinterpret_cast<const ss_regions *>(r), i, &p, from, to));
+}
+
+// ---- body faces (step 5.7) ----
+// The nearest triangle of a mesh hit by a ray (6 doubles: origin, direction): triangle, t; or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_rayHit(JNIEnv *env, jclass, jlong m,
+                                                                                     jdoubleArray ray) {
+    double r[6], t = 0;
+    env->GetDoubleArrayRegion(ray, 0, 6, r);
+    const int tri = ss_mesh_ray_hit(reinterpret_cast<const ss_mesh *>(m), r, r + 3, &t);
+    if (tri < 0) return nullptr;
+    const double v[2] = {static_cast<double>(tri), t};
+    return make(env, v, 2);
+}
+
+// The flat face of a mesh that a triangle lies in: its plane (12 doubles) then its loops as ss_mesh_flat_face writes
+// them; null if the triangle is on a curved surface.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_flatFace(JNIEnv *env, jclass, jlong m,
+                                                                                       jint tri) {
+    const auto *mesh = reinterpret_cast<const ss_mesh *>(m);
+    const int need = ss_mesh_flat_face(mesh, tri, nullptr, nullptr, 0);
+    if (need <= 0) return nullptr;
+    std::vector<double> v(12 + need);
+    ss_plane p;
+    ss_mesh_flat_face(mesh, tri, &p, v.data() + 12, need);
+    for (int k = 0; k < 3; ++k) v[k] = p.origin[k], v[3 + k] = p.u[k], v[6 + k] = p.v[k], v[9 + k] = p.n[k];
+    return make(env, v.data(), static_cast<int>(v.size()));
+}
+
+// The face being sketched on: its loops (as flatFace gives them after the plane), or null for none.
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsSketch_setFace(JNIEnv *env, jclass, jlong h,
+                                                                               jdoubleArray loops) {
+    if (!loops) {
+        ss_sketch_set_face(sk(h), nullptr, 0);
+        return;
+    }
+    const int n = env->GetArrayLength(loops);
+    std::vector<double> v(n);
+    env->GetDoubleArrayRegion(loops, 0, n, v.data());
+    ss_sketch_set_face(sk(h), v.data(), n);
+}
+
+// Where the world origin lies on the plane (u, v), or null if it does not.
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsSketch_setOrigin(JNIEnv *env, jclass, jlong h,
+                                                                                 jdoubleArray uv) {
+    const Opt2 o(env, uv);
+    ss_sketch_set_origin(sk(h), o.p);
 }
 
 // A body's edge lines: 6 floats per edge (both ends), or null.

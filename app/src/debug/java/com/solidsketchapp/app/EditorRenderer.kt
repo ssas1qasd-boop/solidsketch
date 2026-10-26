@@ -26,15 +26,15 @@ class EditorRenderer : GLSurfaceView.Renderer {
     class Batch(val mode: Int, val color: Int, val verts: FloatArray, val alpha: Float = 1f, val size: Float = 1f)
 
     /**
-     * What one frame shows. [gridPlane] is the plane the grid lies on; [cards] shows the plane picker; [overlay] is the
+     * What one frame shows. [gridPlane] is the plane the grid lies on (origin, u, v, n); [cards] shows the plane picker; [overlay] is the
      * sketch; [pxPerDp] is the drawing buffer's pixels per dp (for point sizes).
      */
-    class State(val cam: DoubleArray, val gridPlane: Int, val cards: Boolean,
+    class State(val cam: DoubleArray, val gridPlane: DoubleArray, val cards: Boolean,
                 val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f,
                 val bodies: List<Extruder.Body> = emptyList(), val preview: FloatArray = FloatArray(0),
                 val previewColor: Int = 0x5c9eed)
 
-    @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.TOP, false)
+    @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.planeBasis(SsView.TOP), false)
 
     fun setState(s: State) {
         state = s
@@ -80,7 +80,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
 
         // grid: one big quad on the plane, shaded per pixel; it writes no depth (web: renderOrder -1, depthWrite false)
         GLES30.glDepthMask(false)
-        val p = SsView.planeBasis(s.gridPlane)
+        val p = s.gridPlane
         val camPos = SsView.position(cam)
         GLES30.glUseProgram(gridProgram)
         uniformMatrix(gridProgram, "uViewProj", viewProj)

@@ -28,13 +28,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,7 +82,8 @@ import kotlin.math.roundToInt
 /**
  * Debug-only native Editor (milestone 5): the 3D view with the web build's grid, axes and camera, the sketch plane
  * picker (step 5.1), the sketch tools and regions (steps 5.2-5.4, [SketchTools]) and Extrude with bodies (step 5.5,
- * [Extruder]). Gestures as in the web build: in a
+ * [Extruder]), and sketching on a body face or an offset plane with the 2D button and Auto view turn (step 5.7,
+ * [SketchPlane]). Gestures as in the web build: in a
  * sketch tool one finger draws (drag, or tap point by point), otherwise it turns the view; two fingers pinch to zoom
  * and move it. Camera and sketch geometry are in sscore (SsView, SsSketch); this class keeps only the UI state.
  */
@@ -90,7 +96,12 @@ class EditorActivity : ComponentActivity() {
     private val tools = SketchTools(::toast)
     private val extruder by lazy { Extruder(this, ::toast) { redraw() } }
     private var valueEdit by mutableStateOf<ValueEdit?>(null)  // the number dialog open now (extrusion height)
-    private var plane by mutableStateOf<Int?>(null)
+    private var plane by mutableStateOf<SketchPlane?>(null)
+    private var face by mutableStateOf<SketchPlane?>(null)       // the body face selected in Select (web: S.face)
+    private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
+    private var menu by mutableStateOf(false)
+    private val prefs by lazy { getSharedPreferences("editor", MODE_PRIVATE) }
+    private var autoTurn by mutableStateOf(true)                 // web: localStorage 'ss.autoTurn', default on
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
     private var version by mutableStateOf(0)         // bumped on every change, so the panel and labels follow
     private var lengthEdit by mutableStateOf<SketchTools.Dim?>(null)
@@ -104,6 +115,7 @@ class EditorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         renderer = EditorRenderer()
+        autoTurn = prefs.getBoolean(AUTO_TURN, true)
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(3)
             setEGLConfigChooser(Antialiased())
@@ -151,8 +163,11 @@ class EditorActivity : ComponentActivity() {
 
     private fun redraw() {
         val p = plane
-        val grid = if (sketching && p != null) p else SsView.TOP  // the grid lies on the sketch plane only while sketching
+        // the grid lies on the sketch plane only while sketching
+        val grid = if (sketching && p != null) p.basis else SsView.planeBasis(SsView.TOP)
         val overlay = mutableListOf<EditorRenderer.Batch>()
+        offset?.let { overlay.addAll(it.batches()) }
+        face?.let { overlay.add(faceOutline(it)) }
         if (kept.isNotEmpty()) overlay.add(EditorRenderer.Batch(GLES30.GL_LINES, KEPT_LINE, kept))
         if (p != null) overlay.addAll(tools.overlay(toWorld(p), SsView.worldPerPx(cam, null)))
         val s = arrowTarget()
@@ -166,13 +181,39 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** Plane (u, v) to world xyz, raised 0.02 mm off the plane like the web build's sketch (to3(p, 0.02)). */
-    private fun toWorld(which: Int): (Double, Double) -> FloatArray {
-        val b = SsView.planeBasis(which)
-        return { u, v -> FloatArray(3) { k -> (b[k] + b[3 + k] * u + b[6 + k] * v + b[9 + k] * 0.02).toFloat() } }
+    private fun toWorld(p: SketchPlane): (Double, Double) -> FloatArray =
+        { u, v -> p.toWorld(u, v, 0.02).let { w -> FloatArray(3) { w[it].toFloat() } } }
+
+    private fun worldOf(p: SketchPlane, u: Double, v: Double) = p.toWorld(u, v, 0.02)
+
+    /** The selected face's outline and holes, drawn like a selected region (web: the face highlight). */
+    private fun faceOutline(f: SketchPlane): EditorRenderer.Batch {
+        val out = ArrayList<Float>()
+        for (l in f.loopList()) {
+            val n = l.size / 2
+            for (i in 0 until n) for (j in intArrayOf(i, (i + 1) % n))
+                f.toWorld(l[2 * j], l[2 * j + 1], 0.02).forEach { out.add(it.toFloat()) }
+        }
+        return EditorRenderer.Batch(GLES30.GL_LINES, FACE_SEL, out.toFloatArray())
     }
 
-    private fun worldOf(which: Int, u: Double, v: Double) =
-        toWorld(which)(u, v).map { it.toDouble() }.toDoubleArray()
+    /**
+     * The offset plane being set (web: OP {base, d, size}): parallel to [base] (origin, u, v, n), [d] mm along its
+     * normal, shown as a see-through cyan square of [size] mm round (cu, cv) of the base.
+     */
+    private class Offset(val base: DoubleArray, val cu: Double, val cv: Double, val size: Double) {
+        var d = 1.0
+        fun batches(): List<EditorRenderer.Batch> {
+            val p = SketchPlane.offset(base, d)
+            val h = size / 2
+            fun at(u: Double, v: Double) = p.toWorld(cu + u, cv + v).map { it.toFloat() }
+            val fill = listOf(-h to -h, h to -h, h to h, -h to -h, h to h, -h to h).flatMap { (u, v) -> at(u, v) }
+            val edge = listOf(-h to -h, h to -h, h to -h, h to h, h to h, -h to h, -h to h, -h to -h)
+                .flatMap { (u, v) -> at(u, v) }
+            return listOf(EditorRenderer.Batch(GLES30.GL_TRIANGLES, OFFSET_COLOR, fill.toFloatArray(), alpha = 0.25f),
+                EditorRenderer.Batch(GLES30.GL_LINES, OFFSET_COLOR, edge.toFloatArray(), alpha = 0.9f))
+        }
+    }
 
     private fun setTool(t: Int) {
         if (extruder.session != null && t != tools.tool) finishExtrude()
@@ -215,14 +256,14 @@ class EditorActivity : ComponentActivity() {
 
     /** Plane (u, v) to screen dp on the current sketch plane. */
     private fun projector(): SketchTools.Project {
-        val p = plane ?: SsView.TOP
+        val p = plane ?: SketchPlane.principal(SsView.TOP)
         return SketchTools.Project { u, v -> SsView.project(cam, worldOf(p, u, v)) }
     }
 
     /** Where the screen point (x, y) dp meets the sketch plane, in plane coordinates; null if it does not. */
     private fun planeHit(x: Double, y: Double): DoubleArray? {
         val p = plane ?: return null
-        val hit = SsView.planeRayHit(p, SsView.ray(cam, x, y)) ?: return null
+        val hit = SsView.planeRayHit(p.basis, SsView.ray(cam, x, y)) ?: return null
         return doubleArrayOf(hit[0], hit[1])
     }
 
@@ -233,21 +274,33 @@ class EditorActivity : ComponentActivity() {
         tools.grid = SsSketch.gridStep(wpp)
     }
 
-    /**
-     * Picks a plane and turns the view to look straight at it (owner's decision 2026-10-19; the web build v25 leaves
-     * the view where it is and turns it only on "View plane").
-     */
+    /** Picks a principal plane (web: the plane cards). */
     private fun pickPlane(which: Int) {
-        plane = which
-        toast("Sketching on the ${NAMES[which]} plane — the grid now lies on it")
-        redraw()
-        viewPlane()
+        setSketchPlane(SketchPlane.principal(which),
+            "Sketching on the ${SketchPlane.PRINCIPAL_NAMES[which]} plane — the grid now lies on it")
     }
 
-    /** Back to the plane picker; the sketch stays on screen as a kept sketch (web: useGroundPlane, archiveSketch). */
-    private fun changePlane() {
+    /**
+     * Sketches on [p] (web: setSketchPlane): the sketch so far stays on screen as a kept sketch, a face's edges become
+     * snap and region references, a drawing tool comes on, and with Auto view turn on the view turns to look straight
+     * at it (owner's decision 2026-10-19; web v27: the Auto view turn switch).
+     */
+    private fun setSketchPlane(p: SketchPlane, message: String) {
         if (extruder.session != null) finishExtrude()
         if (extruder.busy) return
+        archiveSketch()
+        plane = p
+        face = null
+        offset = null
+        tools.setFace(p.loops, p.originUv())
+        if (!tools.onSketch) tools.tool = SketchTools.LINE
+        toast(message)
+        redraw()
+        if (autoTurn) viewPlane()
+    }
+
+    /** The sketch on the current plane stays on screen as lines (web: archiveSketch, S.kept) and is cleared. */
+    private fun archiveSketch() {
         val p = plane ?: return
         val w = toWorld(p)
         val add = ArrayList<Float>()
@@ -257,15 +310,85 @@ class EditorActivity : ComponentActivity() {
         }
         kept += add.toFloatArray()
         tools.clearAll()
+    }
+
+    /** Back to the plane picker; the sketch stays on screen as a kept sketch (web: useGroundPlane, archiveSketch). */
+    private fun changePlane() {
+        if (extruder.session != null) finishExtrude()
+        if (extruder.busy) return
+        archiveSketch()
+        tools.setFace(null, doubleArrayOf(0.0, 0.0))
         plane = null
+        offset = null
         redraw()
     }
 
-    /** Turns the view to look straight at the sketch plane, animated over 420 ms like the web build. */
+    /** Sketch on the selected face (web: the face panel's Sketch chip, or a tap on a face with no plane set). */
+    private fun sketchOnFace(f: SketchPlane) {
+        setSketchPlane(f, "Sketching on a ${f.name.replaceFirstChar { it.lowercase() }} — tap Change plane to go back")
+    }
+
+    /** Starts an offset plane from the selected face, else from the sketch plane (web: opStart). */
+    private fun startOffset() {
+        val f = face
+        val p = plane
+        offset = when {
+            f != null -> {
+                val e = f.faceExtent() ?: return
+                Offset(f.basis, (e[0] + e[2]) / 2, (e[1] + e[3]) / 2, 1.4 * max(e[2] - e[0], e[3] - e[1]))
+            }
+            p != null -> Offset(p.basis, 0.0, 0.0, 10.0)
+            else -> return
+        }
+        redraw()
+    }
+
+    /** Sketch on the offset plane being set (web: opSketch). */
+    private fun sketchOnOffset() {
+        val o = offset ?: return
+        setSketchPlane(SketchPlane.offset(o.base, o.d), "Sketching on the offset plane")
+    }
+
+    /** The body face under the screen point (x, y) dp: the body and its triangle, or null (web: pick, C.rayMesh). */
+    private fun faceAt(x: Double, y: Double): Pair<Extruder.Body, Int>? {
+        val ray = SsView.ray(cam, x, y)
+        var best: Pair<Extruder.Body, Int>? = null
+        var bestT = Double.MAX_VALUE
+        for (b in extruder.bodies) {
+            val hit = SsSketch.rayHit(b.mesh, ray) ?: continue
+            if (hit[1] < bestT) { bestT = hit[1]; best = b to hit[0].toInt() }
+        }
+        return best
+    }
+
+    /** The flat face under (x, y) dp as a sketch plane; a toast if it is curved. Null if there is none. */
+    private fun flatFaceAt(x: Double, y: Double): SketchPlane? {
+        val (b, tri) = faceAt(x, y) ?: return null
+        return SketchPlane.face(b, tri) ?: run { toast("That face is curved · pick a flat face"); null }
+    }
+
+    /** The view straight at the sketch plane (web: lookAtPlane): seen from the camera's side unless it is a body face,
+     *  framing the sketch, else the face. */
     private fun viewPlane() {
         val p = plane ?: return
         val from = cam.copyOf()
-        val to = SsView.lookAtPlane(cam, p, null)
+        val eye = SsView.position(cam)
+        val n = p.normal
+        val front = (0..2).sumOf { (eye[it] - p.basis[it]) * n[it] } >= 0
+        val look = if (p.onFace || front) p else p.flipped()
+        val segs = tools.segments()
+        val extent = if (segs.isNotEmpty()) doubleArrayOf(segs.minOf { min(it[0], it[2]) }, segs.minOf { min(it[1], it[3]) },
+                                                          segs.maxOf { max(it[0], it[2]) }, segs.maxOf { max(it[1], it[3]) })
+                     else p.faceExtent()
+        val to = SsView.lookAtPlane(cam, look.basis, extent?.let { e ->
+            if (look === p) e else doubleArrayOf(e[0], -e[3], e[2], -e[1])  // flipped: v turned
+        })
+        if (extent == null && p.principal == null) {  // nothing drawn: keep the distance, aim at the target on the plane
+            val q = p.toPlane(doubleArrayOf(cam[0], cam[1], cam[2]))
+            val t = p.toWorld(q[0], q[1])
+            for (k in 0..2) to[k] = t[k]
+            to[SsView.DIST] = cam[SsView.DIST]
+        }
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 420
@@ -294,14 +417,22 @@ class EditorActivity : ComponentActivity() {
             finishExtrude()
             return
         }
+        if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         if (!sketching) {
-            val p = planeHit(x, y) ?: return
-            tools.selectTap(p)
+            val p = planeHit(x, y)
+            if (p != null && tools.selectTap(p)) { face = null; redraw(); return }
+            // web: Select picks a body face, then its panel offers Sketch and Offset plane
+            val f = if (faceAt(x, y) != null) flatFaceAt(x, y) else null
+            face = f
+            if (f != null) toast("${f.name} · Sketch on it or make an offset plane")
             redraw()
             return
         }
         if (tools.tool == SketchTools.EDIT && plane != null) {
             if (!tools.editTap(x, y, planeHit(x, y), projector())) {
+                // web: in Edit sketch a tap on another body face sketches there
+                val f = faceAt(x, y)?.let { (b, tri) -> SketchPlane.face(b, tri) }
+                if (f != null && !samePlane(f, plane)) { sketchOnFace(f); return }
                 // web: an empty tap leaves the sketch; here the sketch stays (no Undo before M6) and Select comes on
                 setTool(SketchTools.SELECT)
                 toast("Out of Edit sketch · the sketch stays")
@@ -316,11 +447,16 @@ class EditorActivity : ComponentActivity() {
             redraw()
             return
         }
+        // no plane yet: a body face first, then the plane cards (web: faces are tried before the picker)
+        if (faceAt(x, y) != null) {
+            flatFaceAt(x, y)?.let { sketchOnFace(it) }
+            return
+        }
         val ray = SsView.ray(cam, x, y)
         var best: Int? = null
         var bestT = Double.MAX_VALUE
         for (k in SsView.TOP..SsView.SIDE) {
-            val hit = SsView.planeRayHit(k, ray) ?: continue
+            val hit = SsView.planeRayHit(SsView.planeBasis(k), ray) ?: continue
             val (u, v, t) = Triple(hit[0], hit[1], hit[2])
             if (u in 0.0..CARD && v in 0.0..CARD && t < bestT) {
                 best = k
@@ -329,6 +465,14 @@ class EditorActivity : ComponentActivity() {
         }
         if (best != null) pickPlane(best)
         else toast("Choose a sketch plane first: tap Top, Front or Side at the origin, or a body face")
+    }
+
+    /** Two planes that are the same (a face picked again). */
+    private fun samePlane(a: SketchPlane, b: SketchPlane?): Boolean {
+        if (b == null) return false
+        val q = b.toPlane(a.basis.copyOfRange(0, 3))
+        val dot = (0..2).sumOf { a.basis[9 + it] * b.basis[9 + it] }
+        return abs(q[2]) < 1e-6 && dot > 1 - 1e-9
     }
 
     /**
@@ -478,7 +622,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.6)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.7)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -496,9 +640,13 @@ class EditorActivity : ComponentActivity() {
                         toast(if (fingerDraws) "One finger draws · two fingers pan and zoom" else "One finger orbits · tap to place points")
                         redraw()
                     }
+                    Menu()
                 }
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) { Toast() }
-                if (sketching || plane != null) Panel()
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+                    Toast()
+                    if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
+                }
+                if (sketching || plane != null || face != null || offset != null) Panel()
             }
             lengthEdit?.let { LengthDialog(it) }
             valueEdit?.let { ValueDialog(it) }
@@ -506,9 +654,41 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    /** The menu (web: the app menu): Auto view turn on or off, remembered. */
+    @Composable
+    private fun Menu() {
+        Box {
+            ToolButton("⋮", false) { menu = true }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Auto view turn: ${if (autoTurn) "on" else "off"}") },
+                    modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                        autoTurn = !autoTurn
+                        prefs.edit().putBoolean(AUTO_TURN, autoTurn).apply()
+                        menu = false
+                        toast(if (autoTurn) "Picking a sketch plane turns the view to 2D" else "The view stays where you put it")
+                    })
+            }
+        }
+    }
+
+    /** The round 2D button (web: 52 px, right, above the panel, while a plane is set): look straight at the plane. */
+    @Composable
+    private fun TwoD(modifier: Modifier) {
+        Box(modifier.padding(end = 12.dp, bottom = 12.dp).size(52.dp)
+            .background(Color.White, CircleShape).border(1.dp, Color(0x22000000), CircleShape)
+            .clickable {
+                val s = extruder.session
+                if (s != null && !s.dragging) finishExtrude()
+                viewPlane()
+                plane?.let { toast("2D view · ${it.name}") }
+            }, contentAlignment = Alignment.Center) {
+            Text("2D", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF1A1D24))
+        }
+    }
+
     /** One size label (web: #dim), turned along its dimension line; tappable (48 dp) when it can be typed. */
     @Composable
-    private fun DimLabel(p: Int, wpp: Double, dim: SketchTools.Dim) {
+    private fun DimLabel(p: SketchPlane, wpp: Double, dim: SketchTools.Dim) {
         val (c, pa, pb) = tools.dimLabelAt(dim, wpp) ?: return
         val sc = SsView.project(cam, worldOf(p, c[0], c[1])) ?: return
         val sa = SsView.project(cam, worldOf(p, pa[0], pa[1]))
@@ -588,7 +768,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** A number to type: [title] for the dialog, [start] shown selected, [set] gets the value in mm. */
-    private class ValueEdit(val title: String, val start: Double, val set: (Double) -> Unit)
+    private class ValueEdit(val title: String, val start: Double, val signed: Boolean = false, val set: (Double) -> Unit)
 
     @Composable
     private fun ValueDialog(edit: ValueEdit) {
@@ -596,8 +776,10 @@ class EditorActivity : ComponentActivity() {
         var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
         val focus = remember { FocusRequester() }
         val apply = {
-            val v = SsSketch.parseLength(field.text)
-            if (v.isNaN()) toast("Type a height in mm, for example 10")
+            val v = if (edit.signed) field.text.trim().removeSuffix("mm").trim().replace(',', '.').toDoubleOrNull()
+                                         ?.takeIf { it.isFinite() } ?: Double.NaN
+                    else SsSketch.parseLength(field.text)
+            if (v.isNaN()) toast(if (edit.signed) "Type a distance in mm, for example 22 or -143" else "Type a height in mm, for example 10")
             else {
                 valueEdit = null
                 edit.set(v)
@@ -608,7 +790,8 @@ class EditorActivity : ComponentActivity() {
             title = { Text(edit.title) },
             text = {
                 OutlinedTextField(field, { field = it }, singleLine = true, suffix = { Text("mm") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    // a signed value needs the minus sign, which some number pads lack
+                    keyboardOptions = KeyboardOptions(keyboardType = if (edit.signed) KeyboardType.Text else KeyboardType.Decimal),
                     keyboardActions = KeyboardActions(onDone = { apply() }),
                     modifier = Modifier.focusRequester(focus))
                 LaunchedEffect(Unit) { focus.requestFocus() }
@@ -693,23 +876,55 @@ class EditorActivity : ComponentActivity() {
             shadowElevation = 3.dp) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val p = plane
-                if (p == null) {
-                    Text("Choose the sketch plane. The grid moves onto it; extrusions go perpendicular to it.")
+                val o = offset
+                val f = face
+                if (o != null) OffsetRows(o)
+                else if (f != null && !sketching) {
+                    Text(f.name)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToolButton("Sketch", true) { sketchOnFace(f) }
+                        ToolButton("Offset plane", false) { startOffset() }
+                        ToolButton("Cancel", false) { face = null; redraw() }
+                    }
+                } else if (p == null) {
+                    Text("Choose the sketch plane: tap Top, Front or Side, or a flat face of a body. The grid moves onto it; " +
+                        "extrusions go perpendicular to it.")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((k, label) in listOf("Top", "Front", "Side").withIndex())
                             ToolButton(label, false) { pickPlane(k) }
                     }
                 } else {
-                    Text("Sketch plane: ${NAMES[p]}")
+                    Text("Sketch plane: ${p.name}")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ToolButton("View plane", false) { viewPlane() }
                         ToolButton("Change plane", false) { changePlane() }
+                        ToolButton("Offset plane", false) { startOffset() }
                     }
                     ToolRow()
                     ExtrudeRows()
                     Text(extrudeHint() ?: tools.hint(fingerDraws), color = Color(0xFF5B6270), fontSize = 13.sp)
                 }
             }
+        }
+    }
+
+    /**
+     * The offset plane's panel (web: opPanel): the distance slider (-50 to 50 mm in 0.1 mm steps, the plane moves
+     * live), Type offset, Sketch and Cancel.
+     */
+    @Composable
+    private fun OffsetRows(o: Offset) {
+        Text("Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch",
+            color = Color(0xFF5B6270), fontSize = 13.sp)
+        Text("Distance ${if (o.d < 0) "-" else ""}${SketchTools.fmtDim(abs(o.d))}")
+        Slider(value = o.d.coerceIn(-50.0, 50.0).toFloat(), valueRange = -50f..50f, modifier = Modifier.heightIn(min = 48.dp),
+            onValueChange = { o.d = (it * 10.0).roundToInt() / 10.0; redraw() })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToolButton("Type offset (d)", false) {
+                valueEdit = ValueEdit("Offset", o.d, signed = true) { if (offset === o) o.d = it }
+            }
+            ToolButton("Sketch", true) { sketchOnOffset() }
+            ToolButton("Cancel", false) { offset = null; redraw() }
         }
     }
 
@@ -853,7 +1068,6 @@ class EditorActivity : ComponentActivity() {
     }
 
     private companion object {
-        val NAMES = arrayOf("Top (horizontal)", "Front (elevation)", "Side (elevation)")
         const val CARD = 6.0          // plane card size (web: sz)
         const val SLOP = 9.0          // dp a finger moves before the view turns
         const val TAP_SLOP = 16.0     // a touch shorter than TAP_MS that moved less than this is a tap
@@ -863,6 +1077,9 @@ class EditorActivity : ComponentActivity() {
         const val TOAST_MS = 2500L
         const val SNAP_DP = 24.0      // snap distance under the finger (owner decision D4; the web build uses 16 px)
         const val KEPT_LINE = 0x0f2f7a  // web: keptLines
+        const val FACE_SEL = 0xff8a1f   // the selected face's outline (web: the selection colour)
+        const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
+        const val AUTO_TURN = "autoTurn"
     }
 
     /** 4x multisampling, like the web build's antialias: true; plain 8-bit colour if the device has none. */

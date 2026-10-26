@@ -18,7 +18,8 @@ import kotlin.math.sqrt
  *
  * Modes (owner decision 2026-10-20): Auto is the web build's rule on a sketch plane (the extrusion cuts every body it
  * passes through, otherwise it is a new body); New body, Add (joins the bodies it overlaps) and Cut (cuts them, and
- * nothing happens if it reaches none) force one result. While the arrow is dragged only the prism is drawn; the
+ * nothing happens if it reaches none) force one result. On a body face (step 5.7, web: Auto on a face) Auto cuts when the
+ * extrusion goes into a body and otherwise joins the face's body. While the arrow is dragged only the prism is drawn; the
  * booleans run once on release, on a worker thread with Cancel (BooleanJob: Manifold first, CGAL fallback), and a
  * failure leaves the bodies as they were.
  */
@@ -39,8 +40,8 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     var height = 4.0  // web: S.height, used by Extrude / Extrude all
 
     /** The live extrusion (web: SESSION): its regions, where the arrow sits, and the bodies from before it. */
-    class Session(val regions: List<SketchTools.Region>, val indices: List<Int>, val plane: Int, val center: DoubleArray,
-                  val n: DoubleArray, val before: List<Body>) {
+    class Session(val regions: List<SketchTools.Region>, val indices: List<Int>, val plane: DoubleArray,
+                  val center: DoubleArray, val n: DoubleArray, val before: List<Body>, val host: Int? = null) {
         var value = 0.0       // signed height along n (web: SESSION.value)
         var dragging = false
         var t0 = 0.0          // axis parameter under the finger minus value, when the drag began
@@ -62,13 +63,12 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
 
     /** What the arrow acts on: these regions of the sketch, with the bodies as they are now (web: gizmoTarget). Not
      *  started yet: see [start]. */
-    fun target(tools: SketchTools, indices: List<Int>, plane: Int): Session? {
+    fun target(tools: SketchTools, indices: List<Int>, plane: SketchPlane): Session? {
         val regs = tools.regions()
         if (indices.isEmpty() || indices.any { it !in regs.indices }) return null
-        val p = SsView.planeBasis(plane)
         val c = centroid(regs[indices[0]].loops[0])
-        val center = DoubleArray(3) { k -> p[k] + p[3 + k] * c[0] + p[6 + k] * c[1] }
-        return Session(indices.map { regs[it] }, indices, plane, center, doubleArrayOf(p[9], p[10], p[11]), bodies)
+        return Session(indices.map { regs[it] }, indices, plane.basis, plane.toWorld(c[0], c[1]), plane.normal, bodies,
+            plane.bodyId)
     }
 
     /** The finger moved along the arrow: web moveGizmo, 0.1 mm steps. */
@@ -117,7 +117,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         working = true
         changed()
         Thread {
-            val r = try { build(s.before, prisms, mode) } catch (e: Exception) { Outcome(null, e.message ?: "error") }
+            val r = try { build(s.before, prisms, mode, s.host) } catch (e: Exception) { Outcome(null, e.message ?: "error") }
             main.post {
                 working = false
                 job = null
@@ -150,7 +150,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
 
     /** On the worker: the bodies after adding the prisms to [before] in [mode]. Never changes [before] or the prisms;
      *  every other mesh it makes is either in the result or released. */
-    private fun build(before: List<Body>, prisms: List<Long>, mode: Int): Outcome {
+    private fun build(before: List<Body>, prisms: List<Long>, mode: Int, host: Int?): Outcome {
         val made = ArrayList<Long>()
         fun op(a: Long, b: Long, o: Int): Long {
             val j = BooleanJob(context)
@@ -172,8 +172,11 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         }
         try {
             if (mode == NEW) return done(Outcome(before + prisms.map { newBody(it) }, ""))
-            val hit = before.filter { b -> prisms.any { overlaps(b, it) } }
-            if (mode == ADD) {
+            val found = before.filter { b -> prisms.any { overlaps(b, it) } }
+            val onHost = before.firstOrNull { it.id == host }
+            // Auto on a face that goes into no body: it grows the face's body (web: Auto on a face joins its host)
+            val hit = if (found.isEmpty() && mode == AUTO && onHost != null) listOf(onHost) else found
+            if (mode == ADD || (mode == AUTO && found.isEmpty() && onHost != null)) {
                 if (hit.isEmpty()) return done(Outcome(before + prisms.map { newBody(it) }, "Nothing to add to · made a new body"))
                 var m = hit[0].mesh
                 for (other in hit.drop(1)) m = op(m, other.mesh, SsNative.UNION)
@@ -268,7 +271,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     /** The prism of the session's regions at its value, as triangles with normals (drawn while the arrow is dragged). */
     fun preview(s: Session): FloatArray {
         if (abs(s.value) < 1e-9) return FloatArray(0)
-        val p = SsView.planeBasis(s.plane)
+        val p = s.plane
         val (a, b) = span(s.value)
         val out = ArrayList<Float>()
         fun put(u: Double, v: Double, w: Double, nu: Double, nv: Double, nw: Double) {
@@ -308,7 +311,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         val wpp = SsView.worldPerPx(cam, pos)
         val eye = SsView.position(cam)
         var w = cross(s.n, DoubleArray(3) { eye[it] - pos[it] })
-        if (norm(w) < 1e-12) w = SsView.planeBasis(s.plane).copyOfRange(3, 6)
+        if (norm(w) < 1e-12) w = s.plane.copyOfRange(3, 6)
         w = scale(w, 1 / norm(w))
         fun at(along: Double, side: Double) = FloatArray(3) { (pos[it] + (s.n[it] * along + w[it] * side) * wpp).toFloat() }
         val tri = ArrayList<Float>()
