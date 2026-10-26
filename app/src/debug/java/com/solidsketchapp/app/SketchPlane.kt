@@ -72,7 +72,7 @@ class SketchPlane(val basis: DoubleArray, val name: String, val principal: Int? 
             return SketchPlane(d.copyOfRange(0, 12), "Face of ${body.name}", bodyId = body.id, loops = d.copyOfRange(12, d.size))
         }
 
-        /** A plane parallel to [base] at [d] mm along its normal, centred at [center] (web: opFrame, opSketch). */
+        /** A plane parallel to [base] (origin, u, v, n) at [d] mm along its normal (web: opFrame, opSketch). */
         fun offset(base: DoubleArray, d: Double) = SketchPlane(
             DoubleArray(12) { if (it < 3) base[it] + base[9 + it] * d else base[it] },
             "Offset plane (${SketchTools.fmtNum(d)} mm)")
