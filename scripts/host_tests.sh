@@ -5,8 +5,13 @@
 #        scripts/host_tests.sh --bench [timeout_seconds=120]            Log: logs/host_bench.log (Markdown table)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-CXX=third_party/llvm-mingw/bin/clang++.exe
-[ -f third_party/llvm-mingw/.done ] || { echo "run: bash scripts/fetch_host_toolchain.sh"; exit 1; }
+# Windows PC: the portable llvm-mingw clang; Linux (cloud sessions): the system clang++, linked without -static
+if [ "$(uname -s)" = Linux ]; then
+  CXX=clang++; STATIC=()
+else
+  CXX=third_party/llvm-mingw/bin/clang++.exe; STATIC=(-static)
+  [ -f third_party/llvm-mingw/.done ] || { echo "run: bash scripts/fetch_host_toolchain.sh"; exit 1; }
+fi
 for d in cgal boost manifold; do [ -f third_party/$d/.done ] || { echo "run: bash scripts/fetch_deps.sh"; exit 1; }; done
 mkdir -p build/host/manifold logs
 
@@ -35,7 +40,7 @@ if [ ! -f "$OUT" ] || [ "$newest" -nt "$OUT" ]; then
   echo "compiling (CGAL takes a minute)..."
   "$CXX" -std=c++17 -O2 -DCGAL_DISABLE_GMP=1 "${MF_DEFS[@]}" -Isscore/include -isystem third_party/cgal/include \
     -isystem third_party/boost -isystem third_party/manifold/include \
-    "${SRC[@]}" "${MF_OBJS[@]}" -o "$OUT.tmp.exe" -static > logs/host_tests_build.log 2>&1 \
+    "${SRC[@]}" "${MF_OBJS[@]}" -o "$OUT.tmp.exe" "${STATIC[@]}" > logs/host_tests_build.log 2>&1 \
     || { tail -30 logs/host_tests_build.log; exit 1; }
   mv "$OUT.tmp.exe" "$OUT"
 fi
