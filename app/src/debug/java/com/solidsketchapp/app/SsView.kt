@@ -34,11 +34,11 @@ object SsView {
     /** Zoom by k about [about] (null: the point under x, y); returns the point used, or null. */
     @JvmStatic external fun zoomAt(cam: DoubleArray, x: Double, y: Double, k: Double, about: DoubleArray?): DoubleArray?
     @JvmStatic external fun pan(cam: DoubleArray, dx: Double, dy: Double, at: DoubleArray?)
-    /** The camera looking straight at a principal plane; extent u0, v0, u1, v1 of the drawing, or null. */
-    @JvmStatic external fun lookAtPlane(cam: DoubleArray, plane: Int, extent: DoubleArray?): DoubleArray
+    /** The camera looking straight at a plane (12 doubles: origin, u, v, n); extent u0, v0, u1, v1 of the drawing, or null. */
+    @JvmStatic external fun lookAtPlane(cam: DoubleArray, basis: DoubleArray, extent: DoubleArray?): DoubleArray
     @JvmStatic external fun gridStep(cam: DoubleArray): Double
     /** Principal plane: origin, u, v, n (12 doubles). */
     @JvmStatic external fun planeBasis(plane: Int): DoubleArray
-    /** Where a ray (6 doubles from [ray]) meets a principal plane: u, v, t; null if it does not. */
-    @JvmStatic external fun planeRayHit(plane: Int, ray: DoubleArray): DoubleArray?
+    /** Where a ray (6 doubles from [ray]) meets a plane (12 doubles): u, v, t; null if it does not. */
+    @JvmStatic external fun planeRayHit(basis: DoubleArray, ray: DoubleArray): DoubleArray?
 }

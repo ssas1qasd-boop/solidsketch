@@ -117,17 +117,27 @@ class SketchTools(private val toast: (String) -> Unit) {
         return i
     }
 
-    /** Region i extruded on [plane] from offset [from] to [to]: a mesh handle, or 0 (SsNative.lastError says why). */
-    fun extrudeRegion(i: Int, plane: Int, from: Double, to: Double): Long {
+    /** Region i extruded on [plane] (origin, u, v, n) from offset [from] to [to]: a mesh handle, or 0 (SsNative.lastError
+     *  says why). */
+    fun extrudeRegion(i: Int, plane: DoubleArray, from: Double, to: Double): Long {
         regions()
         return SsSketch.extrude(regionsHandle, i, plane, from, to)
     }
 
-    /** Select tool: a tap inside a region selects it, a second tap deselects it, a tap outside clears (web). */
-    fun selectTap(p: DoubleArray) {
+    /** The sketch plane's face (step 5.7): its loops, whose edges snap and split regions, or null; and where the world
+     *  origin lies on the plane, or null if it is not on it. */
+    fun setFace(loops: DoubleArray?, origin: DoubleArray?) {
+        SsSketch.setFace(sketch, loops)
+        SsSketch.setOrigin(sketch, origin)
+    }
+
+    /** Select tool: a tap inside a region selects it, a second tap deselects it, a tap outside clears (web). Returns
+     *  whether the tap was inside a region. */
+    fun selectTap(p: DoubleArray): Boolean {
         regions()
         val i = SsSketch.regionAt(regionsHandle, p[0], p[1])
         selectedAt = if (i < 0 || i == selectedRegion()) null else regionList[i].point
+        return i >= 0
     }
     val polyClosed get() = polyClosing != 0
 
@@ -1189,12 +1199,14 @@ class SketchTools(private val toast: (String) -> Unit) {
         val KIND_LABEL = mapOf(SsSketch.ORIGIN to "Origin", SsSketch.ENDPOINT to "Endpoint",
             SsSketch.START to "Start point", SsSketch.HORIZONTAL to "Horizontal", SsSketch.VERTICAL to "Vertical",
             SsSketch.MIDPOINT to "Midpoint", SsSketch.INTERSECTION to "Intersection", SsSketch.CENTRE to "Centre",
-            SsSketch.QUADRANT to "Quadrant", SsSketch.EDGE to "On edge", SsSketch.EDGE_X to "Edge")
+            SsSketch.QUADRANT to "Quadrant", SsSketch.EDGE to "On edge", SsSketch.EDGE_X to "Edge",
+            SsSketch.FACE_CENTRE to "Face centre")
         /** web: the snap kind names in the status line */
         val KIND_NAME = mapOf(SsSketch.ORIGIN to "origin", SsSketch.ENDPOINT to "endpoint",
             SsSketch.START to "start point", SsSketch.HORIZONTAL to "horizontal", SsSketch.VERTICAL to "vertical",
             SsSketch.MIDPOINT to "midpoint", SsSketch.INTERSECTION to "intersection", SsSketch.CENTRE to "centre",
-            SsSketch.QUADRANT to "quadrant", SsSketch.EDGE to "edge", SsSketch.EDGE_X to "edge intersection")
+            SsSketch.QUADRANT to "quadrant", SsSketch.EDGE to "edge", SsSketch.EDGE_X to "edge intersection",
+            SsSketch.FACE_CENTRE to "face centre")
 
         fun same(p: DoubleArray, q: DoubleArray) = hypot(p[0] - q[0], p[1] - q[1]) < 1e-9
 

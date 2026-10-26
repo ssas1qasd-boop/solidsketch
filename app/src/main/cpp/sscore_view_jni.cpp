@@ -39,6 +39,15 @@ struct Opt {
 
 bool plane(int which, ss_plane *p) { return ss_plane_principal(which, p) == 1; }
 
+// a plane as 12 doubles: origin, u, v, n (step 5.7: faces and offset planes, not only the principal planes)
+bool plane(JNIEnv *env, jdoubleArray a, ss_plane *p) {
+    if (!a || env->GetArrayLength(a) < 12) return false;
+    double v[12];
+    env->GetDoubleArrayRegion(a, 0, 12, v);
+    for (int k = 0; k < 3; ++k) p->origin[k] = v[k], p->u[k] = v[3 + k], p->v[k] = v[6 + k], p->n[k] = v[9 + k];
+    return true;
+}
+
 } // namespace
 
 extern "C" JNIEXPORT jdoubleArray JNICALL
@@ -126,10 +135,10 @@ Java_com_solidsketchapp_app_SsView_pan(JNIEnv *env, jclass, jdoubleArray cam, jd
 }
 
 extern "C" JNIEXPORT jdoubleArray JNICALL
-Java_com_solidsketchapp_app_SsView_lookAtPlane(JNIEnv *env, jclass, jdoubleArray cam, jint which, jdoubleArray extent) {
+Java_com_solidsketchapp_app_SsView_lookAtPlane(JNIEnv *env, jclass, jdoubleArray cam, jdoubleArray basis, jdoubleArray extent) {
     const ss_camera c = get_cam(env, cam);
     ss_plane p;
-    if (!plane(which, &p)) return nullptr;
+    if (!plane(env, basis, &p)) return nullptr;
     double e[4];
     const double *ep = nullptr;
     if (extent) {
@@ -159,9 +168,9 @@ Java_com_solidsketchapp_app_SsView_planeBasis(JNIEnv *env, jclass, jint which) {
 }
 
 extern "C" JNIEXPORT jdoubleArray JNICALL
-Java_com_solidsketchapp_app_SsView_planeRayHit(JNIEnv *env, jclass, jint which, jdoubleArray ray) {
+Java_com_solidsketchapp_app_SsView_planeRayHit(JNIEnv *env, jclass, jdoubleArray basis, jdoubleArray ray) {
     ss_plane p;
-    if (!plane(which, &p)) return nullptr;
+    if (!plane(env, basis, &p)) return nullptr;
     double r[6];
     env->GetDoubleArrayRegion(ray, 0, 6, r);
     double hit[3];
