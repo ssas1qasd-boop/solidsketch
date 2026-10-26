@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <utility>
 
@@ -215,7 +216,8 @@ extern "C" int ss_circle_segments(double r) {
     return std::max(32, std::min(256, n));
 }
 
-extern "C" ss_regions *ss_sketch_regions(const ss_sketch *s) {
+// The regions of the sketch's own lines and circles (step 5.4).
+static ss_regions *own_regions(const ss_sketch *s) {
     auto *out = new ss_regions();
     if (!s) return out;
 
@@ -432,6 +434,41 @@ extern "C" ss_regions *ss_sketch_regions(const ss_sketch *s) {
         if (a.box.y0 != b.box.y0) return a.box.y0 < b.box.y0;
         return a.area < b.area;
     });
+    return out;
+}
+
+// Step 5.7, on a body face (web: lineRegions): lines that close on their own give the regions; otherwise lines
+// running edge to edge split the face, and the regions are the pieces of the face split by them that are not a
+// region of the face alone (web: sameLoop, same area and outline centroid).
+extern "C" ss_regions *ss_sketch_regions(const ss_sketch *s) {
+    ss_regions *own = own_regions(s);
+    if (!s || s->refs.empty() || !own->list.empty() || (s->lines.empty() && s->circles.empty())) return own;
+    delete own;
+    ss_sketch face, both = *s;
+    face.lines = s->refs;
+    both.lines.insert(both.lines.end(), s->refs.begin(), s->refs.end());
+    std::unique_ptr<ss_regions> alone(own_regions(&face));
+    ss_regions *out = own_regions(&both);
+    const auto centroid = [](const Loop &l) {
+        double a = 0, x = 0, y = 0;
+        for (size_t i = 0, n = l.size(); i < n; i++) {
+            const P2 &p = l[i], &q = l[(i + 1) % n];
+            const double c = p.x * q.y - q.x * p.y;
+            a += c, x += (p.x + q.x) * c, y += (p.y + q.y) * c;
+        }
+        return std::fabs(a) > 0 ? P2{x / (3 * a), y / (3 * a)} : l[0];
+    };
+    const auto same = [&](const Loop &a, const Loop &b) {
+        const double aa = std::fabs(signed_area(a)), ab = std::fabs(signed_area(b));
+        const P2 ca = centroid(a), cb = centroid(b);
+        return std::fabs(aa - ab) < 1e-6 * std::max(1.0, aa) && std::hypot(ca.x - cb.x, ca.y - cb.y) < 1e-4;
+    };
+    auto &list = out->list;
+    list.erase(std::remove_if(list.begin(), list.end(), [&](const ss_regions::Region &r) {
+        for (const auto &f : alone->list)
+            if (same(f.loops[0], r.loops[0])) return true;
+        return false;
+    }), list.end());
     return out;
 }
 

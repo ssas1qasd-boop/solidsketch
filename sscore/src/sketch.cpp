@@ -38,6 +38,44 @@ void ss_sketch_clear(ss_sketch *s) {
 int ss_sketch_new_shape(ss_sketch *s) { return s ? s->next_shape++ : 0; }
 unsigned ss_sketch_version(const ss_sketch *s) { return s ? s->version : 0; }
 
+void ss_sketch_set_face(ss_sketch *s, const double *loops, int size) {
+    if (!s) return;
+    s->refs.clear();
+    s->has_centre = false;
+    ++s->version;
+    if (!loops || size < 1) return;
+    const int count = static_cast<int>(loops[0]);
+    double best = 0;  // the outline is the loop with the largest area; its area centroid is the face centre (web)
+    for (int k = 0, at = 1; k < count && at < size; ++k) {
+        const int n = static_cast<int>(loops[at]);
+        const double *q = loops + at + 1;
+        at += 1 + 2 * n;
+        if (n < 3 || at > size) break;
+        double a = 0, cx = 0, cy = 0;
+        for (int i = 0; i < n; ++i) {
+            const int j = (i + 1) % n;
+            s->refs.push_back({0, 0, {q[2 * i], q[2 * i + 1]}, {q[2 * j], q[2 * j + 1]}});
+            const double c = q[2 * i] * q[2 * j + 1] - q[2 * j] * q[2 * i + 1];
+            a += c;
+            cx += (q[2 * i] + q[2 * j]) * c;
+            cy += (q[2 * i + 1] + q[2 * j + 1]) * c;
+        }
+        if (std::fabs(a) > 1e-12 && std::fabs(a) > best) {
+            best = std::fabs(a);
+            s->has_centre = true;
+            s->centre[0] = cx / (3 * a);
+            s->centre[1] = cy / (3 * a);
+        }
+    }
+}
+
+void ss_sketch_set_origin(ss_sketch *s, const double *uv) {
+    if (!s) return;
+    s->has_origin = uv != nullptr;
+    s->origin[0] = uv ? uv[0] : 0;
+    s->origin[1] = uv ? uv[1] : 0;
+}
+
 int ss_sketch_add_line(ss_sketch *s, double ax, double ay, double bx, double by, int shape) {
     if (!s || !finite2(ax, ay) || !finite2(bx, by) || (ax == bx && ay == by)) return 0;
     s->lines.push_back({s->next_id, std::max(0, shape), {ax, ay}, {bx, by}});
@@ -167,10 +205,11 @@ int ss_sketch_snap(const ss_sketch *s, double x, double y, double tol, double gr
     std::vector<const ss_sketch::Line *> lines;
     std::vector<const ss_sketch::Circle *> rims;
     if (s) {
-        for (const ss_sketch::Line &l : s->lines) {
-            const P2 q = closest_on_seg(p, {l.a[0], l.a[1]}, {l.b[0], l.b[1]});
-            if (std::hypot(q.x - x, q.y - y) < tol) lines.push_back(&l);
-        }
+        for (const auto *list : {&s->lines, &s->refs})
+            for (const ss_sketch::Line &l : *list) {
+                const P2 q = closest_on_seg(p, {l.a[0], l.a[1]}, {l.b[0], l.b[1]});
+                if (std::hypot(q.x - x, q.y - y) < tol) lines.push_back(&l);
+            }
         for (const ss_sketch::Circle &c : s->circles)
             if (std::fabs(std::hypot(x - c.c[0], y - c.c[1]) - c.r) < tol) rims.push_back(&c);
     }
@@ -182,7 +221,9 @@ int ss_sketch_snap(const ss_sketch *s, double x, double y, double tol, double gr
         const double d = std::hypot(px - x, py - y);
         if (d < tol && (kind == SS_SNAP_NONE || d < best)) best = d, bx = px, by = py, kind = k;
     };
-    consider(0, 0, SS_SNAP_ORIGIN);
+    if (!s) consider(0, 0, SS_SNAP_ORIGIN);
+    else if (s->has_origin) consider(s->origin[0], s->origin[1], SS_SNAP_ORIGIN);
+    if (s && s->has_centre) consider(s->centre[0], s->centre[1], SS_SNAP_FACE_CENTRE);
     for (const ss_sketch::Line *l : lines) {
         consider(l->a[0], l->a[1], SS_SNAP_ENDPOINT);
         consider(l->b[0], l->b[1], SS_SNAP_ENDPOINT);
