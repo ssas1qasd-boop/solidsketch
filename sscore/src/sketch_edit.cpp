@@ -193,6 +193,23 @@ int ss_sketch_set_length(ss_sketch *s, int id, double length) {
     return 1;
 }
 
+int ss_sketch_level(ss_sketch *s, int id, int vertical) {
+    const Line *l = s ? s->find(id) : nullptr;
+    if (!l) return SS_LEVEL_NONE;
+    const double a[2] = {l->a[0], l->a[1]}, b[2] = {l->b[0], l->b[1]};
+    const int k = vertical ? 1 : 0;  // the axis it goes along
+    if (std::fabs(b[1 - k] - a[1 - k]) < kSame) return SS_LEVEL_ALREADY;
+    double P[4][2];
+    if (rect_at(s->lines, a, P) && corner_index(P, b) >= 0) return SS_LEVEL_RECT;
+    const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+    double to[1][2] = {{a[0], a[1]}};
+    to[0][k] += (b[k] - a[k] < 0 ? -1 : 1) * len;
+    const double from[1][2] = {{b[0], b[1]}};
+    move_points(s->lines, from, to, 1);
+    ++s->version;
+    return SS_LEVEL_DONE;
+}
+
 int ss_sketch_delete_point(ss_sketch *s, double x, double y) {
     if (!s) return 0;
     const double p[2] = {x, y};

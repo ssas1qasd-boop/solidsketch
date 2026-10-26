@@ -27,12 +27,13 @@ class EditorRenderer : GLSurfaceView.Renderer {
 
     /**
      * What one frame shows. [gridPlane] is the plane the grid lies on (origin, u, v, n); [cards] shows the plane picker; [overlay] is the
-     * sketch; [pxPerDp] is the drawing buffer's pixels per dp (for point sizes).
+     * sketch; [pxPerDp] is the drawing buffer's pixels per dp (for point sizes). [previewThrough]: the extrude preview is
+     * drawn over the bodies too (a cut, step 5.8), so the part inside a body shows.
      */
     class State(val cam: DoubleArray, val gridPlane: DoubleArray, val cards: Boolean,
                 val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f,
                 val bodies: List<Extruder.Body> = emptyList(), val preview: FloatArray = FloatArray(0),
-                val previewColor: Int = 0x5c9eed)
+                val previewColor: Int = 0x5c9eed, val previewThrough: Boolean = false)
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.planeBasis(SsView.TOP), false)
 
@@ -127,13 +128,16 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val edges = bodyBuffers[body]?.second ?: continue
                 draw(edges, 3, GLES30.GL_LINES, body.edges.size / 3)
             }
-            // the prism while the extrude arrow is dragged: translucent, behind nothing it is in front of
+            // the prism while the extrude arrow is dragged: translucent, behind nothing it is in front of; a cut shows
+            // through the bodies
             if (s.preview.isNotEmpty()) {
                 GLES30.glUseProgram(meshProgram)
                 GLES30.glDepthMask(false)
+                if (s.previewThrough) GLES30.glDisable(GLES30.GL_DEPTH_TEST)
                 val c = s.previewColor
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 0.55f)
                 drawMesh(buffer(s.preview), s.preview.size / 6)
+                if (s.previewThrough) GLES30.glEnable(GLES30.GL_DEPTH_TEST)
                 GLES30.glDepthMask(true)
             }
             GLES30.glUseProgram(flatProgram)

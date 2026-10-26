@@ -1326,6 +1326,94 @@ const std::vector<Case> &test_cases() {
              ss_sketch_free(s);
              return o;
          }, false},
+        {"edit: Horizontal and Vertical keep the length and the side", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             const double L = std::sqrt(101.0);
+             const int a = ss_sketch_add_line(s, 0, 0, 10, 1, 0), b = ss_sketch_add_line(s, 10, 1, 10, 10, 0);
+             expect(o, ss_sketch_level(s, a, 0) == SS_LEVEL_DONE && line_is(s, a, 0, 0, L, 0) && line_is(s, b, L, 0, 10, 10),
+                    "Horizontal: the end turns down to y = 0, same length, the joined line follows");
+             expect(o, ss_sketch_level(s, a, 0) == SS_LEVEL_ALREADY && line_is(s, a, 0, 0, L, 0), "Horizontal again: no change");
+             expect(o, ss_sketch_level(s, a, 1) == SS_LEVEL_DONE && line_is(s, a, 0, 0, 0, L), "Vertical: straight up (side + when x was 0)");
+             const int c = ss_sketch_add_line(s, 20, 0, 17, -4, 0);
+             expect(o, ss_sketch_level(s, c, 1) == SS_LEVEL_DONE && line_is(s, c, 20, 0, 20, -5), "Vertical keeps the side (down)");
+             expect(o, ss_sketch_level(s, c, 0) == SS_LEVEL_DONE && line_is(s, c, 20, 0, 25, 0), "then Horizontal: + side when x is 0");
+             ss_sketch_clear(s);
+             int ids[4];
+             ss_sketch_add_rect(s, 0, 0, 40, 25, ids);
+             expect(o, ss_sketch_level(s, ids[0], 1) == SS_LEVEL_RECT && ss_sketch_level(s, ids[0], 0) == SS_LEVEL_ALREADY &&
+                    ss_sketch_level(s, ids[1], 1) == SS_LEVEL_ALREADY, "a rectangle side: already level, the other way refused");
+             expect(o, ss_sketch_rect_at(s, 0, 0, nullptr) == 1 && line_is(s, ids[0], 0, 0, 40, 0), "the rectangle is unchanged");
+             expect(o, ss_sketch_level(s, 999, 0) == SS_LEVEL_NONE && ss_sketch_level(nullptr, 1, 0) == SS_LEVEL_NONE, "no such line");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"extrude: how far it goes before it enters a body (cut preview)", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 5, 5, 15, 15, nullptr);
+             const P up = extrude(s, 0, SS_PLANE_TOP, 0, 100), down = extrude(s, 0, SS_PLANE_TOP, -100, 0);
+             const double org[3] = {0, 0, 0}, nz[3] = {0, 0, 1}, mz[3] = {0, 0, -1};
+             double r = -1;
+             const P above = box(0, 0, 10, 40, 25, 10), below = box(0, 0, -30, 40, 25, 10), across = box(0, 0, -5, 40, 25, 10);
+             expect(o, ss_overlap_reach(above.get(), up.get(), org, nz, &r) == 1 && near(r, 10, 1e-9), "a body 10 above: reach 10");
+             expect(o, ss_overlap_reach(above.get(), down.get(), org, mz, &r) == 0, "going down it never meets the body above");
+             expect(o, ss_overlap_reach(below.get(), down.get(), org, mz, &r) == 1 && near(r, 20, 1e-9), "a body 20 below: reach 20");
+             expect(o, ss_overlap_reach(across.get(), up.get(), org, nz, &r) == 1 && near(r, 0, 1e-9), "the plane inside a body: reach 0");
+             const P beside = box(100, 100, 0, 10, 10, 50);
+             expect(o, ss_overlap_reach(beside.get(), up.get(), org, nz, &r) == 0, "a body beside: no reach");
+             const P plate = box(0, 0, -100, 40, 25, 100);  // its top is the sketch plane: the prism up only touches it
+             expect(o, ss_overlap_reach(plate.get(), up.get(), org, nz, &r) == 0, "only touching (on a face, outward): no reach");
+             expect(o, ss_overlap_reach(plate.get(), down.get(), org, mz, &r) == 1 && near(r, 0, 1e-9), "into the face: reach 0");
+             expect(o, ss_overlap_reach(nullptr, up.get(), org, nz, &r) == -1 && ss_last_error_code() == SS_ERR_ARGS, "missing body");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"test part: plate with holes and a boss (step 5.8)", [] {
+             Outcome o = checks();
+             // the phone session: an 80 x 50 x 8 plate on Top, five holes cut through it (Auto: the extrusion goes into
+             // the plate), a round boss pulled up from its top face (Auto on a face: it touches only, so it adds)
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 80, 50, nullptr);
+             P part = extrude(s, 0, SS_PLANE_TOP, 0, 8);
+             ss_sketch_clear(s);
+             const double holes[5][3] = {{10, 10, 5}, {70, 10, 5}, {10, 40, 5}, {70, 40, 5}, {40, 25, 8}};
+             double cut = 0;
+             for (const auto &h : holes) {
+                 ss_sketch_add_circle(s, h[0], h[1], h[2], ss_sketch_new_shape(s));
+                 cut += circle_area(h[2]) * 8;
+             }
+             ss_regions *r = ss_sketch_regions(s);
+             expect(o, ss_regions_count(r) == 5, "five hole regions");
+             ss_plane top;
+             ss_plane_principal(SS_PLANE_TOP, &top);
+             const double org[3] = {0, 0, 0}, nz[3] = {0, 0, 1}, mz[3] = {0, 0, -1};
+             for (int i = 0; i < ss_regions_count(r); ++i) {
+                 const P lng = own(ss_extrude_region(r, i, &top, 0, 100));
+                 double reach = -1;
+                 expect(o, ss_overlap_reach(part.get(), lng.get(), org, nz, &reach) == 1 && near(reach, 0, 1e-9),
+                        "hole " + std::to_string(i) + ": starts inside the plate, so the preview is red from the start");
+                 part = op(part, own(ss_extrude_region(r, i, &top, 0, 8)), SS_SUBTRACT);
+             }
+             ss_regions_free(r);
+             expect_volume(o, part, 32000 - cut, 1e-9, "plate minus five holes");
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 25, 25, 6, ss_sketch_new_shape(s));
+             ss_plane face = top;
+             face.origin[2] = 8;  // the plate's top face
+             r = ss_sketch_regions(s);
+             const P up = own(ss_extrude_region(r, 0, &face, 0, 100)), down = own(ss_extrude_region(r, 0, &face, -100, 0));
+             const double on[3] = {0, 0, 8};
+             double reach = -1;
+             expect(o, ss_overlap_reach(part.get(), up.get(), on, nz, &reach) == 0, "boss outward: only touches, the preview shows the body colour");
+             expect(o, ss_overlap_reach(part.get(), down.get(), on, mz, &reach) == 1 && near(reach, 0, 1e-9), "inward it would cut (red)");
+             part = op(part, own(ss_extrude_region(r, 0, &face, 0, 5)), SS_UNION);
+             ss_regions_free(r);
+             expect(o, part && ss_mesh_is_solid(part.get()) == 1, "the part is one closed solid");
+             expect_volume(o, part, 32000 - cut + circle_area(6) * 5, 1e-9, "plus a boss 12 across, 5 high");
+             ss_sketch_free(s);
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

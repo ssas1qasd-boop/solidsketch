@@ -245,6 +245,21 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_extrude(
     return reinterpret_cast<jlong>(ss_extrude_region(reinterpret_cast<const ss_regions *>(r), i, &p, from, to));
 }
 
+// How far a long prism from the plane through origin along unit normal n goes before it enters body (step 5.8, the
+// cut preview): {1, reach}, {0} if they do not overlap, or {-1} if Manifold failed.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_overlapReach(JNIEnv *env, jclass,
+                                                                                           jlong body, jlong prism,
+                                                                                           jdoubleArray origin,
+                                                                                           jdoubleArray n) {
+    double o[3], d[3], reach = 0;
+    env->GetDoubleArrayRegion(origin, 0, 3, o);
+    env->GetDoubleArrayRegion(n, 0, 3, d);
+    const int r = ss_overlap_reach(reinterpret_cast<const ss_mesh *>(body), reinterpret_cast<const ss_mesh *>(prism), o, d,
+                                   &reach);
+    const double v[2] = {static_cast<double>(r), reach};
+    return make(env, v, r == 1 ? 2 : 1);
+}
+
 // ---- body faces (step 5.7) ----
 // The nearest triangle of a mesh hit by a ray (6 doubles: origin, direction): triangle, t; or null.
 extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_rayHit(JNIEnv *env, jclass, jlong m,
@@ -313,6 +328,12 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsSketch_r
                                                                                     jdouble x, jdouble y) {
     double out[8];
     return ss_sketch_rect_at(sk(h), x, y, out) ? make(env, out, 8) : nullptr;
+}
+
+// Horizontal (vertical false) or Vertical for line id: SS_LEVEL_* (step 5.8).
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_level(JNIEnv *, jclass, jlong h, jint id,
+                                                                             jboolean vertical) {
+    return ss_sketch_level(sk(h), id, vertical ? 1 : 0);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsSketch_setLength(JNIEnv *, jclass, jlong h, jint id,

@@ -11,7 +11,9 @@
 #include <CGAL/Polygon_mesh_processing/triangulate_faces.h>
 #include <CGAL/boost/graph/helpers.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <chrono>
 #include <cstdint>
 #include <stdexcept>
@@ -116,6 +118,22 @@ Mesh manifold_boolean(const Mesh &a, const Mesh &b, Op op) {
     if (status != manifold::Manifold::Error::NoError)
         throw std::runtime_error("Manifold: boolean failed (error " + std::to_string(static_cast<int>(status)) + ")");
     return from_manifold(r);
+}
+
+bool manifold_overlap_reach(const Mesh &body, const Mesh &prism, const double o[3], const double n[3], double *reach) {
+    const manifold::Manifold mp = to_manifold(prism);
+    const manifold::Manifold ix = to_manifold(body) ^ mp;
+    if (ix.Status() != manifold::Manifold::Error::NoError)
+        throw std::runtime_error("Manifold: boolean failed (error " + std::to_string(static_cast<int>(ix.Status())) + ")");
+    if (!(ix.Volume() > 1e-6 * std::max(1e-12, mp.Volume()))) return false;  // apart, or only touching
+    const manifold::MeshGL64 g = ix.GetMeshGL64();
+    double best = INFINITY;
+    for (std::size_t i = 0; i < g.NumVert(); ++i) {
+        const double *p = &g.vertProperties[i * g.numProp];
+        best = std::min(best, (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1] + (p[2] - o[2]) * n[2]);
+    }
+    *reach = best;
+    return true;
 }
 
 } // namespace ss

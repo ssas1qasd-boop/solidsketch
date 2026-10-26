@@ -785,6 +785,27 @@ class SketchTools(private val toast: (String) -> Unit) {
                else "Nothing deleted: its edge is part of a circle that bounds another shape too · tap the circle's centre to delete the circle"
     }
 
+    /**
+     * Horizontal or Vertical (step 5.8; web: the constraint chips, x24Level): the line selected in Edit sketch, else the
+     * line just drawn with the Line tool, turns about its first end to lie exactly so, keeping its length; joined lines
+     * follow. Returns the message to show.
+     */
+    fun level(vertical: Boolean): String {
+        val kind = if (vertical) "Vertical" else "Horizontal"
+        val id = selLine.takeIf { it != 0 && tool == EDIT } ?: lastLine.takeIf { it != 0 && tool == LINE }
+            ?: return "$kind · select a line first (Edit sketch, then tap the line)"
+        val wasStart = SsSketch.line(sketch, id)?.let { l -> lineStart?.let { same(it, doubleArrayOf(l[2], l[3])) } } == true
+        return when (SsSketch.level(sketch, id, vertical)) {
+            SsSketch.LEVEL_DONE -> {
+                if (wasStart) SsSketch.line(sketch, id)?.let { lineStart = doubleArrayOf(it[2], it[3]) }  // the chain goes on from there
+                "$kind constraint applied"
+            }
+            SsSketch.LEVEL_ALREADY -> "The line is already ${kind.lowercase()}"
+            SsSketch.LEVEL_RECT -> "A rectangle's side keeps its direction · the rectangle stays a rectangle"
+            else -> "$kind · select a line first (Edit sketch, then tap the line)"
+        }
+    }
+
     /** The selected circle: centre x, y and radius, or null. */
     fun selectedCircle(): DoubleArray? = selCircle.takeIf { it != 0 }?.let { SsSketch.circle(sketch, it) }
 
@@ -900,7 +921,7 @@ class SketchTools(private val toast: (String) -> Unit) {
             else -> "The joined lines follow · the faint lines show the shape before"
         }
         return when {
-            selLine != 0 -> "Line selected · drag it to move it · tap its length to type it · Delete line removes it"
+            selLine != 0 -> "Line selected · drag it to move it · tap its length to type it · Horizontal or Vertical levels it · Delete line removes it"
             selPoint != null -> "Point selected · drag it to move it (connected lines follow) · Delete point removes its lines"
             selCircle != 0 -> "Circle selected · drag the centre to move it, the rim to change the radius · tap ⌀ to type it"
             selectedHole() != null -> "Inner shape selected · Delete shape removes it"

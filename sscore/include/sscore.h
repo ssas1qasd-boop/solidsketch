@@ -202,6 +202,13 @@ int ss_sketch_rect_at(const ss_sketch *s, double x, double y, double out[8]);
 int ss_sketch_set_length(ss_sketch *s, int id, double length);
 /* Removes every line with an end at (x, y) (web: Delete point). Returns how many were removed. */
 int ss_sketch_delete_point(ss_sketch *s, double x, double y);
+/* Horizontal or Vertical (step 5.8; web: the constraint chips, x24Level): line id turns about its end a to lie exactly
+   along x (vertical 0) or y (vertical 1), keeping its length and the side b was on (web: sign(b - a), + if 0); every
+   line end at b follows. Returns SS_LEVEL_DONE, SS_LEVEL_ALREADY (it already lies so: nothing changes),
+   SS_LEVEL_RECT (a rectangle side the other way: refused, the rectangle stays one; the web build would bend it), or
+   SS_LEVEL_NONE (no such line). */
+enum { SS_LEVEL_NONE = 0, SS_LEVEL_DONE = 1, SS_LEVEL_ALREADY = 2, SS_LEVEL_RECT = 3 };
+int ss_sketch_level(ss_sketch *s, int id, int vertical);
 
 /* A drag works from a copy of the sketch taken when it starts: every ss_sketch_drag_to puts the sketch back to that
    copy and applies the whole move again, so nothing drifts. */
@@ -262,6 +269,12 @@ int ss_sketch_delete_loop(ss_sketch *s, const ss_regions *r, int i, int k);
 /* Region i extruded (milestone 5.5): its outline and holes on plane p, swept along p's normal from offset `from` to
    offset `to` (from < to, mm; 0..h is the front side, -h..0 the back, -h/2..h/2 both). A closed solid, or NULL. */
 ss_mesh *ss_extrude_region(const ss_regions *r, int i, const ss_plane *p, double from, double to);
+/* Step 5.8, the extrude preview's colour (will the extrusion cut?): prism is a region extruded from the plane through
+   origin along the unit normal n, long enough to pass the body. If they overlap (a volume above 1e-6 of the prism's),
+   writes into *reach the smallest distance along n from origin of the overlap, i.e. how far the extrusion goes before
+   it enters the body, and returns 1; returns 0 if they are apart or only touch, -1 on failure (ss_last_error). Manifold
+   only (fast, double precision; no CGAL fallback). */
+int ss_overlap_reach(const ss_mesh *body, const ss_mesh *prism, const double origin[3], const double n[3], double *reach);
 
 /* ---- sketching on a body face (milestone 5, step 5.7; web: pick / C.rayMesh, faceFrame, S.plane.loops,
    snapCandidateSegments, planeSnapExtras, lineRegions) ---- */

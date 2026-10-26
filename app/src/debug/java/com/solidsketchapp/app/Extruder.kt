@@ -47,6 +47,10 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         var t0 = 0.0          // axis parameter under the finger minus value, when the drag began
         var built = 0.0       // the value the bodies on screen were built for
         var didCut = false
+        /** Per body of [before]: how far the extrusion goes to the front and to the back before it enters it (infinite:
+         *  never); null until [startReach] has worked it out (step 5.8, the preview colour). */
+        var reach: List<DoubleArray>? = null
+        var reachStarted = false
     }
     var session: Session? = null
         private set
@@ -55,6 +59,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     val busy get() = job != null || working
     private var working = false
     private val main = Handler(Looper.getMainLooper())
+    private var reachThread: Thread? = null
 
     /** Starts [s] (web: beginGizmo): from now on the bodies it was made with are its "before". */
     fun start(s: Session) {
@@ -246,6 +251,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     /** Keeps the result (web: endSession): the bodies from before that were replaced are released. */
     fun end(): Session? {
         val s = session ?: return null
+        reachThread?.join()  // it reads the bodies from before, freed below
         session = null
         val now = bodies.map { it.mesh }.toSet()
         for (b in s.before) if (b.mesh !in now) SsNative.free(b.mesh)
@@ -262,8 +268,68 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
 
     fun clear() {
         cancel()
+        reachThread?.join()
         for (b in bodies) SsNative.free(b.mesh)
         bodies = emptyList()
+    }
+
+    // ---- the preview's colour (step 5.8, owner): red when letting go will cut ----
+
+    /**
+     * Works out on a worker, once per session, how far its regions reach before they enter each body from before (both
+     * sides), so [previewColor] can tell while the arrow is dragged whether letting go will cut. Manifold only
+     * (SsSketch.overlapReach); a failure counts as "never enters" (the body colour is shown).
+     */
+    fun startReach(tools: SketchTools, s: Session) {
+        if (s.reachStarted) return
+        s.reachStarted = true
+        if (s.before.isEmpty()) { s.reach = emptyList(); return }
+        val o = s.plane.copyOfRange(0, 3)
+        var far = 1.0  // the long prisms pass every body: as far as the farthest body corner, plus 1 mm
+        for (b in s.before) {
+            val box = bounds(b.tris)
+            for (k in 0 until 8) {
+                val c = DoubleArray(3) { box[if (k shr it and 1 == 1) 3 + it else it] }
+                far = maxOf(far, abs(dot(DoubleArray(3) { c[it] - o[it] }, s.n)) + 1)
+            }
+        }
+        val prisms = s.indices.map { tools.extrudeRegion(it, s.plane, 0.0, far) to tools.extrudeRegion(it, s.plane, -far, 0.0) }
+        val back = DoubleArray(3) { -s.n[it] }
+        reachThread?.join()
+        reachThread = Thread {
+            val out = s.before.map { b ->
+                fun side(pick: (Pair<Long, Long>) -> Long, n: DoubleArray) = prisms.minOf { p ->
+                    val m = pick(p)
+                    val r = if (m == 0L) null else SsSketch.overlapReach(b.mesh, m, o, n)
+                    if (r != null && r[0] == 1.0) r[1] else Double.POSITIVE_INFINITY
+                }
+                doubleArrayOf(side({ it.first }, s.n), side({ it.second }, back))
+            }
+            prisms.forEach { (a, b) -> if (a != 0L) SsNative.free(a); if (b != 0L) SsNative.free(b) }
+            main.post {
+                s.reach = out
+                if (session === s) changed()
+            }
+        }.apply { start() }
+    }
+
+    /**
+     * The colour of the prism drawn while the arrow is dragged (owner, step 5.8): red when letting go will cut (Cut, or
+     * Auto going into a body), otherwise the colour of the body it joins (Add, Auto on a face) or of the new body. The
+     * rule is [build]'s; until [startReach] is done, Auto shows as not cutting.
+     */
+    fun previewColor(s: Session): Int {
+        val (a, b) = span(s.value)
+        val r = s.reach ?: emptyList()
+        val hit = s.before.filterIndexed { i, _ -> r.size > i && (b > r[i][0] + REACH_EPS || -a > r[i][1] + REACH_EPS) }
+        val next = PALETTE[colorIdx % PALETTE.size]
+        val host = s.before.firstOrNull { it.id == s.host }
+        return when {
+            mode == CUT || (mode == AUTO && hit.isNotEmpty()) -> CUT_RED
+            mode == ADD -> hit.firstOrNull()?.color ?: next
+            mode == AUTO && host != null -> host.color
+            else -> next
+        }
     }
 
     // ---- drawing: the prism while dragging, the arrow ----
@@ -377,6 +443,8 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         val PALETTE = intArrayOf(0x5c9eed, 0xf28c4c, 0x73cc8c, 0xcc80d9, 0xe6bf59, 0x66c7cc)  // web PALETTE
         const val GZ_L = 46.0                   // web: GZ.L
         const val GZ_BLUE = 0x2f6fed
+        const val CUT_RED = 0xe5484d            // the cut preview (web's red, e.g. the X axis)
+        const val REACH_EPS = 1e-4              // mm an extrusion must go into a body before it counts as cutting
         const val HIT_DP = 22.0                 // web: segDist(...) < 22
 
         /** web axisParam: the parameter along the axis (center, n) of its point closest to the ray (o, d). */
