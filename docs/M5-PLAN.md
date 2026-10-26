@@ -2,6 +2,11 @@
 
 **Status: plan only (2026-10-19). Nothing is built until the owner answers the decisions at the end and says go.**
 
+**Changed 2026-10-26 (owner, after the v27 review `docs/V27-ADDITIONS.md`):** step 5.7 is now sketch on a body face +
+offset plane + 2D camera button + Auto view turn switch. The old 5.7 (Horizontal / Vertical + parity check + test part)
+becomes 5.8. This changes decision D3: the face-of-a-body sketch plane and the offset plane move from M9 into 5.7.
+The extrude mode keeps its current behaviour (the chosen mode stays).
+
 Milestone 5 in `CLAUDE.md`: "Sketch plane: line, polyline, rectangle, circle, numeric dimensions, snapping, edit
 sketch. Extrude into solids." The rows marked 5 in `docs/FEATURES.md` are the target. The web build
 (`reference/solidsketch_v25.html`) is the spec for behaviour; for each step I grep it for the exact behaviour
@@ -46,7 +51,8 @@ has a stable id so the UI can select it.
 | **5.4 Regions** | closed regions found automatically, shaded; tap a region to select it; holes and overlapping shapes split correctly | golden sketches in `tests/models/` (expected region count and areas): rectangle, circle in rectangle (hole), two overlapping rectangles (3 regions), open polyline (none), touching shapes | draw shapes and holes; does the shading match what you drew? |
 | **5.5 Extrude** | arrow on the selected region: drag to extrude live (0.1 mm snap), or type the height; new body / add / cut; cut through a body; "Extrude all" | extrude volumes (prism, with hole, cylinder from circle), add / cut volumes, closed solids, timings | extrude, add onto a body, cut a hole through it; speed of the live drag; messages on failure |
 | **5.6 Edit sketch** | drag a point, line or corner (rectangle stays a rectangle), Delete line / shape / point, original shape shown faintly while dragging, side lengths shown; tap a length to type it | edits keep shapes valid; regions update after edits | reshape, delete, retype lengths; do regions follow? |
-| **5.7 Horizontal / Vertical + parity check** | Horizontal and Vertical constraint chips; check every M5 row of `docs/FEATURES.md` against the web build, list what is missing | — | a short session building a simple part (plate with holes) start to finish; report anything that differs from the web build |
+| **5.7 Sketch on a body face + offset plane** (owner 2026-10-26) | tap a flat body face to make it the sketch plane ("Sketching on a face of Extrusion N — tap Change plane to go back"); snaps also catch the face's edges (endpoints, midpoints, crossings); lines across the face split it into regions; extrude on a face: outward adds, inward cuts (Auto), New body / Add / Cut as now; **Offset plane** from a face or from the current plane: see-through plane parallel to it, Distance slider (moves live), "Type offset" keypad, Sketch / Cancel, panel "Sketch plane: Offset plane (-143 mm)", the previous sketch stays on screen; **2D camera button** (round "2D", right above the panel, while sketching; toast "2D view · <plane>"); **Auto view turn** on/off in the menu (saved) for planes, faces and offset planes; **Change plane** | face plane from a body face (normal, axes, outline), face outline snapping, offset planes, regions split by face edges | sketch on the top of a block and extrude up (adds) and into it (cuts); offset plane +22 then sketch and extrude; 2D button and Auto view turn off/on |
+| **5.8 Horizontal / Vertical + parity check** (was 5.7) | Horizontal and Vertical constraint chips; check every M5 row of `docs/FEATURES.md` against the web build, list what is missing | — | a short session building a simple part (plate with holes) start to finish; report anything that differs from the web build |
 
 After each step: build, `dist/solidsketch-m5.<step>-<date>.apk`, the exact phone checks, `docs/PROGRESS.md`, commit,
 push. Each step is usable on its own, so a later step can be reordered if you want.
@@ -79,7 +85,7 @@ throughout.
    later).
 2. **D2 Where the editor lives.** Recommended: debug-only entry ("Editor" button) until the native app can replace
    the web build; the release APK stays the web build with its license gate. Alternative: also reachable in release.
-3. **D3 Scope.** Proposed for M9, not M5: arcs; constraint chips other than Horizontal / Vertical; taper on extrude;
+3. **D3 Scope** (changed 2026-10-26: face of a body as sketch plane, offset plane and change plane are now in 5.7). Proposed for M9, not M5: arcs; constraint chips other than Horizontal / Vertical; taper on extrude;
    a face of a body as sketch plane; offset plane; change plane; push/pull face. Move any of them into M5?
 4. **D4 Units and snapping.** mm only, extrude snap 0.1 mm (as the web build), grid spacing as in the web build
    (I will read it). Snap radius about 24 dp under the finger. OK?
