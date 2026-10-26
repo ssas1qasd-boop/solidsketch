@@ -1251,13 +1251,13 @@ const std::vector<Case> &test_cases() {
              ss_sketch_set_face(s, loops, 10);
              double q[2];
              const auto snap = [&](double x, double y) { return ss_sketch_snap(s, x, y, 1, 0.5, nullptr, nullptr, q); };
-             expect(o, snap(39.6, 12) == SS_SNAP_EDGE && near(q[0], 40, 1e-12) && near(q[1], 12, 1e-12), "near an edge: on it");
+             expect(o, snap(39.6, 8) == SS_SNAP_EDGE && near(q[0], 40, 1e-12) && near(q[1], 8, 1e-12), "near an edge: on it");
              expect(o, snap(39.8, 24.7) == SS_SNAP_ENDPOINT && near(q[0], 40, 1e-12) && near(q[1], 25, 1e-12), "a corner");
              expect(o, snap(20.3, 0.4) == SS_SNAP_MIDPOINT && near(q[0], 20, 1e-12) && near(q[1], 0, 1e-12), "an edge's middle");
              expect(o, snap(20.2, 12.2) == SS_SNAP_FACE_CENTRE && near(q[0], 20, 1e-12) && near(q[1], 12.5, 1e-12), "the face centre");
              const double a[2] = {30, 3};
              expect(o, ss_sketch_snap(s, 33, 0.6, 1, 0.5, a, nullptr, q) == SS_SNAP_EDGE_X && near(q[1], 0, 1e-12) &&
-                       near(q[0], 33.5, 1e-9), "a stroke from (30, 3) lands where it meets the edge");
+                       near(q[0], 33.75, 1e-9), "a stroke from (30, 3) lands where it meets the edge");
              const double org[2] = {5, 5};
              ss_sketch_set_origin(s, org);
              expect(o, snap(5.3, 5.2) == SS_SNAP_ORIGIN && near(q[0], 5, 1e-12), "the world origin where it lies on the plane");
@@ -1267,7 +1267,7 @@ const std::vector<Case> &test_cases() {
              ss_sketch_add_line(s, 10, 30, 10, 20, 0);
              expect(o, ss_sketch_snap(s, 0.2, 0.3, 1, 0.5, nullptr, nullptr, q) == SS_SNAP_ENDPOINT, "face corners still snap");
              ss_sketch_set_face(s, nullptr, 0);
-             expect(o, snap(39.6, 12) == SS_SNAP_GRID, "no face: no face snaps");
+             expect(o, snap(39.6, 8) == SS_SNAP_GRID, "no face: no face snaps");
              ss_sketch_free(s);
              return o;
          }, false},
