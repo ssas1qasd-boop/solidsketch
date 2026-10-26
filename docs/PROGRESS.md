@@ -437,7 +437,9 @@ waiting for the owner's phone test.**
 1. **Wait for the owner's phone test of 5.8** on `dist/solidsketch-m5.8-2026-10-26.apk` (checks in the 2026-10-26
    5.8 report: keypad, red cut preview, H/V chips, offset -5, curved-face message, plate test part). Fix what fails as
    m5.8b. Then milestone 5 is done (owner approval) and M6 needs the owner's go-ahead.
-2. Owner decision pending: the ANGLE label of the last line (parity gap 1 in `docs/M5-PARITY.md`) as 5.8b or in M6.
+2. On the PC: `git pull`, then copy `docs/SolidSketch-roadmap.xlsx` over `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx`
+   (the 2026-10-26 update was made in a cloud session without the G: drive).
+3. Owner decision pending: the ANGLE label of the last line (parity gap 1 in `docs/M5-PARITY.md`) as 5.8b or in M6.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
    match the current reference (now `reference/solidsketch_v27.html`).
@@ -448,7 +450,8 @@ waiting for the owner's phone test.**
 - The script also sets `COMSPEC=C:\Windows\SysWOW64\cmd.exe`: CMake/Ninja link through `%COMSPEC% /C`.
 - JDK 17 (`java` on PATH). Android Studio's `jbr` is Java 25, too new for Gradle 8.10.2.
 - Linux cloud session: `bash scripts/setup_cloud_sdk.sh` once, then `bash scripts/fetch_deps.sh`, then the same
-  `scripts/gradlew.sh` commands. The roadmap goes to Drive with the Google Drive connector there (no G:\ drive).
+  `scripts/gradlew.sh` commands. There is no G:\ drive there and the Drive connector cannot replace a file's content (only upload inline base64,
+  too large and error-prone for the 31 KB workbook), so the roadmap copy to Drive is done on the PC after `git pull`.
 
 ## Known problems
 - **Memory on big meshes:** guarded since 2026-10-19 by estimates (see What works); the estimates come from the M4
