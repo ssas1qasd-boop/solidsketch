@@ -1174,6 +1174,158 @@ const std::vector<Case> &test_cases() {
              ss_sketch_free(s);
              return o;
          }, false},
+        {"face: pick a flat face, its frame and outline", [] {
+             Outcome o = checks();
+             // the face's loops: count, then per loop n and n x,y pairs; area > 0 counter-clockwise
+             const auto face = [](const P &m, const double org[3], const double dir[3], ss_plane *pl) {
+                 std::vector<double> out;
+                 const int t = m ? ss_mesh_ray_hit(m.get(), org, dir, nullptr) : -1;
+                 const int need = t < 0 ? 0 : ss_mesh_flat_face(m.get(), t, pl, nullptr, 0);
+                 if (need > 0) {
+                     out.resize(need);
+                     ss_mesh_flat_face(m.get(), t, pl, out.data(), need);
+                 }
+                 return out;
+             };
+             const auto areas = [](const std::vector<double> &l, std::vector<int> &sizes) {
+                 std::vector<double> a;
+                 for (int k = 0, at = 1; !l.empty() && k < int(l[0]); ++k) {
+                     const int n = int(l[at]);
+                     double s2 = 0;
+                     for (int i = 0; i < n; ++i) {
+                         const int j = (i + 1) % n;
+                         s2 += l[at + 1 + 2 * i] * l[at + 2 + 2 * j] - l[at + 1 + 2 * j] * l[at + 2 + 2 * i];
+                     }
+                     a.push_back(s2 / 2);
+                     sizes.push_back(n);
+                     at += 1 + 2 * n;
+                 }
+                 return a;
+             };
+             const double down[3] = {0, 0, -1}, north[3] = {0, 1, 0};
+             const P b = box(0, 0, 0, 40, 25, 10);
+             double t = 0;
+             const double above[3] = {10, 10, 50};
+             expect(o, ss_mesh_ray_hit(b.get(), above, down, &t) >= 0 && near(t, 40, 1e-9), "ray hits the box top 40 below");
+             ss_plane pl;
+             std::vector<int> n;
+             std::vector<double> a = areas(face(b, above, down, &pl), n);
+             expect(o, a.size() == 1 && near(a[0], 1000, 1e-9) && n[0] == 4, "box top: one outline of 4 corners, 1000 mm2");
+             expect(o, near(pl.n[2], 1, 1e-12) && near(pl.origin[2], 10, 1e-12) && near(pl.u[1], -1, 1e-12) && near(pl.v[0], 1, 1e-12),
+                    "box top: n = +Z, origin on the top, u = X x n = -Y, v = n x u = +X (web faceFrame)");
+             const double front[3] = {20, -50, 5};
+             n.clear();
+             a = areas(face(b, front, north, &pl), n);
+             expect(o, a.size() == 1 && near(a[0], 400, 1e-9) && near(pl.n[1], -1, 1e-12) && near(pl.v[2], 1, 1e-12),
+                    "box front: 400 mm2, n = -Y, u = Z x n, v up");
+             // a plate with a hole (a boolean result): outline counter-clockwise, hole clockwise, straight-on points dropped
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_circle(s, 20, 12.5, 5, ss_sketch_new_shape(s));
+             const P plate = op(b, extrude(s, 0, SS_PLANE_TOP, -1, 11), SS_SUBTRACT);
+             n.clear();
+             a = areas(face(plate, above, down, &pl), n);
+             expect(o, a.size() == 2 && near(a[0] + a[1], 1000 - circle_area(5), 1e-9) && std::min(a[0], a[1]) < 0 &&
+                       (a[0] > 0 ? n[0] : n[1]) == 4, "plate top: outline (4 corners) and a clockwise hole");
+             // two boxes joined: one top face, its outline 4 corners
+             const P joined = op(box(0, 0, 0, 20, 20, 10), box(10, 0, 0, 20, 20, 10), SS_UNION);
+             n.clear();
+             a = areas(face(joined, above, down, &pl), n);
+             expect(o, a.size() == 1 && near(a[0], 600, 1e-9) && n[0] == 4, "joined boxes: one top face, 600 mm2, 4 corners");
+             // round things: the side of a cylinder and a sphere are curved, the cylinder's top is flat
+             const P c = cyl(0, 0, 0, 10, 20, 64);
+             const double side[3] = {0, -50, 10}, top[3] = {0, 0, 50};
+             expect(o, face(c, side, north, nullptr).empty(), "cylinder side: curved, no flat face");
+             n.clear();
+             a = areas(face(c, top, down, &pl), n);
+             expect(o, a.size() == 1 && n[0] == 64 && near(pl.n[2], 1, 1e-12), "cylinder top: flat, 64 corners");
+             expect(o, face(sph(0, 0, 0, 10, 32, 16), top, down, nullptr).empty(), "sphere: curved");
+             const double miss[3] = {100, 100, 50};
+             expect(o, ss_mesh_ray_hit(b.get(), miss, down, nullptr) < 0, "a ray past the box misses");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"face: snapping to its edges, corners, centre; the origin", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             const double loops[] = {1, 4, 0, 0, 40, 0, 40, 25, 0, 25};
+             ss_sketch_set_face(s, loops, 10);
+             double q[2];
+             const auto snap = [&](double x, double y) { return ss_sketch_snap(s, x, y, 1, 0.5, nullptr, nullptr, q); };
+             expect(o, snap(39.6, 12) == SS_SNAP_EDGE && near(q[0], 40, 1e-12) && near(q[1], 12, 1e-12), "near an edge: on it");
+             expect(o, snap(39.8, 24.7) == SS_SNAP_ENDPOINT && near(q[0], 40, 1e-12) && near(q[1], 25, 1e-12), "a corner");
+             expect(o, snap(20.3, 0.4) == SS_SNAP_MIDPOINT && near(q[0], 20, 1e-12) && near(q[1], 0, 1e-12), "an edge's middle");
+             expect(o, snap(20.2, 12.2) == SS_SNAP_FACE_CENTRE && near(q[0], 20, 1e-12) && near(q[1], 12.5, 1e-12), "the face centre");
+             const double a[2] = {30, 3};
+             expect(o, ss_sketch_snap(s, 33, 0.6, 1, 0.5, a, nullptr, q) == SS_SNAP_EDGE_X && near(q[1], 0, 1e-12) &&
+                       near(q[0], 33.5, 1e-9), "a stroke from (30, 3) lands where it meets the edge");
+             const double org[2] = {5, 5};
+             ss_sketch_set_origin(s, org);
+             expect(o, snap(5.3, 5.2) == SS_SNAP_ORIGIN && near(q[0], 5, 1e-12), "the world origin where it lies on the plane");
+             ss_sketch_set_origin(s, nullptr);
+             expect(o, snap(5.3, 5.2) == SS_SNAP_GRID, "origin not on the plane: no origin snap");
+             expect(o, ss_sketch_line_count(s) == 0, "face edges are not sketch lines");
+             ss_sketch_add_line(s, 10, 30, 10, 20, 0);
+             expect(o, ss_sketch_snap(s, 0.2, 0.3, 1, 0.5, nullptr, nullptr, q) == SS_SNAP_ENDPOINT, "face corners still snap");
+             ss_sketch_set_face(s, nullptr, 0);
+             expect(o, snap(39.6, 12) == SS_SNAP_GRID, "no face: no face snaps");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"face: lines across a face split it; extrude adds and cuts", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             const double loops[] = {1, 4, 0, 0, 40, 0, 40, 25, 0, 25};
+             ss_sketch_set_face(s, loops, 10);
+             expect_areas(o, s, {}, 1e-12, "the face alone is no region");
+             ss_sketch_add_line(s, 15, 5, 15, 20, 0);
+             expect_areas(o, s, {}, 1e-12, "a line not reaching the edges splits nothing");
+             ss_sketch_clear(s);
+             ss_sketch_add_line(s, 15, 0, 15, 25, 0);
+             expect_areas(o, s, {375, 625}, 1e-9, "a line from edge to edge: two pieces");
+             ss_sketch_add_line(s, 15, 10, 40, 10, 0);
+             expect_areas(o, s, {375, 250, 375}, 1e-9, "and a second one: three pieces");
+             ss_sketch_clear(s);
+             ss_sketch_add_rect(s, 10, 5, 20, 15, nullptr);
+             expect_areas(o, s, {100}, 1e-9, "a rectangle on the face: only the rectangle (its own region)");
+             ss_sketch_clear(s);
+             const double holed[] = {2, 4, 0, 0, 40, 0, 40, 25, 0, 25, 4, 18, 10, 18, 14, 22, 14, 22, 10};
+             ss_sketch_set_face(s, holed, 19);
+             ss_sketch_add_line(s, 30, 0, 30, 25, 0);
+             expect_areas(o, s, {250, 734}, 1e-9, "a face with a hole, split beside the hole");
+
+             // on a real face: the top of a box, split by a line at x = 30, the piece pulled out (add) and pushed in (cut)
+             const P b = box(0, 0, 0, 40, 25, 10);
+             const double org[3] = {35, 10, 50}, down[3] = {0, 0, -1};
+             ss_plane pl;
+             const int tri = ss_mesh_ray_hit(b.get(), org, down, nullptr);
+             const int need = ss_mesh_flat_face(b.get(), tri, &pl, nullptr, 0);
+             std::vector<double> fl(std::max(need, 1));
+             ss_mesh_flat_face(b.get(), tri, &pl, fl.data(), need);
+             ss_sketch_clear(s);
+             ss_sketch_set_face(s, fl.data(), need);
+             const auto uv = [&](double x, double y, double z, double out[2]) {
+                 const double d[3] = {x - pl.origin[0], y - pl.origin[1], z - pl.origin[2]};
+                 out[0] = d[0] * pl.u[0] + d[1] * pl.u[1] + d[2] * pl.u[2];
+                 out[1] = d[0] * pl.v[0] + d[1] * pl.v[1] + d[2] * pl.v[2];
+             };
+             double e0[2], e1[2];
+             uv(30, 0, 10, e0);
+             uv(30, 25, 10, e1);
+             ss_sketch_add_line(s, e0[0], e0[1], e1[0], e1[1], 0);
+             ss_regions *r = ss_sketch_regions(s);
+             int piece = -1;
+             for (int i = 0; i < ss_regions_count(r); ++i)
+                 if (near(ss_region_area(r, i), 250, 1e-9)) piece = i;
+             expect(o, ss_regions_count(r) == 2 && piece >= 0, "the box top split in two at x = 30");
+             const P out = own(ss_extrude_region(r, piece, &pl, 0, 5)), in = own(ss_extrude_region(r, piece, &pl, -4, 0));
+             ss_regions_free(r);
+             expect_volume(o, op(b, out, SS_UNION), 10000 + 250 * 5, 1e-9, "pulled out 5: added to the box");
+             expect_volume(o, op(b, in, SS_SUBTRACT), 10000 - 250 * 4, 1e-9, "pushed in 4: cut into the box");
+             const P ix = op(b, out, SS_INTERSECT);
+             expect(o, !ix || ss_mesh_volume(ix.get()) < 1e-9, "pulled out: it only touches the box (Auto adds, not cuts)");
+             ss_sketch_free(s);
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

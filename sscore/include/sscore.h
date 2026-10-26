@@ -185,7 +185,7 @@ int ss_sketch_circles(const ss_sketch *s, double *out, int max_circles);
 enum {
     SS_SNAP_NONE = 0, SS_SNAP_GRID = 1, SS_SNAP_ORIGIN = 2, SS_SNAP_ENDPOINT = 3, SS_SNAP_START = 4,
     SS_SNAP_HORIZONTAL = 5, SS_SNAP_VERTICAL = 6, SS_SNAP_MIDPOINT = 7, SS_SNAP_INTERSECTION = 8,
-    SS_SNAP_CENTRE = 9, SS_SNAP_QUADRANT = 10, SS_SNAP_EDGE = 11, SS_SNAP_EDGE_X = 12
+    SS_SNAP_CENTRE = 9, SS_SNAP_QUADRANT = 10, SS_SNAP_EDGE = 11, SS_SNAP_EDGE_X = 12, SS_SNAP_FACE_CENTRE = 13
 };
 int ss_sketch_snap(const ss_sketch *s, double x, double y, double tol, double grid, const double *anchor,
                    const double *start, double out[2]);
@@ -262,6 +262,28 @@ int ss_sketch_delete_loop(ss_sketch *s, const ss_regions *r, int i, int k);
 /* Region i extruded (milestone 5.5): its outline and holes on plane p, swept along p's normal from offset `from` to
    offset `to` (from < to, mm; 0..h is the front side, -h..0 the back, -h/2..h/2 both). A closed solid, or NULL. */
 ss_mesh *ss_extrude_region(const ss_regions *r, int i, const ss_plane *p, double from, double to);
+
+/* ---- sketching on a body face (milestone 5, step 5.7; web: pick / C.rayMesh, faceFrame, S.plane.loops,
+   snapCandidateSegments, planeSnapExtras, lineRegions) ---- */
+/* The nearest triangle of m hit by the ray from o along d (either side, t > 0), or -1; *t (may be NULL) gets the hit's
+   parameter along d. Triangle numbers are those of ss_mesh_render_data's order. */
+int ss_mesh_ray_hit(const ss_mesh *m, const double o[3], const double d[3], double *t);
+/* The flat face of m that triangle tri lies in: the triangles joined to it across edges whose corners lie in its plane
+   (so slivers along an edge are part of it). Writes the face's frame into plane (may be NULL; web faceFrame: origin at
+   the triangle's first corner, n outward, u = ref x n, v = n x u, ref = Z unless n is within about 26 degrees of Z,
+   then X) and its loops in that frame into out: the loop count, then per loop its point count and x, y pairs; the
+   outline counter-clockwise, holes clockwise, points where the outline goes straight on left out. Returns the number
+   of doubles needed (out is written only if max is at least that), or 0 if tri is part of a curved surface (a neighbour
+   meets the face at under 12 degrees) or not a triangle of m. */
+int ss_mesh_flat_face(const ss_mesh *m, int tri, ss_plane *plane, double *out, int max);
+/* The face being sketched on, from ss_mesh_flat_face's loops (NULL or size 0: none). Its edges are reference edges:
+   never drawn, edited or removed by the sketch, but snapping catches their ends, middles, crossings and nearest
+   points, and the face centre (the outline's area centroid, SS_SNAP_FACE_CENTRE); and if the sketch's own lines and
+   circles close no region, the regions are the face's pieces split by those lines (not the whole face). */
+void ss_sketch_set_face(ss_sketch *s, const double *loops, int size);
+/* Where the world origin lies on the sketch plane, in plane coordinates, for SS_SNAP_ORIGIN; NULL if the origin is not
+   on the plane (no origin snap). A new sketch has (0, 0). */
+void ss_sketch_set_origin(ss_sketch *s, const double *uv);
 
 /* The grid snap step for world_per_px (world units per screen unit at the view's target): 0.5 mm, finer when zoomed
    in (0.2, 0.1, 0.05, ...: the first 1, 2 or 5 x 10^k that is at least 12 screen units). Web: gridStep. */

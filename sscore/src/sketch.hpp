@@ -16,6 +16,13 @@ struct ss_sketch {
     };
     std::vector<Line> lines;
     std::vector<Circle> circles;
+    // sketching on a body face (step 5.7): the face's outline and holes as reference edges (id 0); snapping and
+    // regions use them, nothing draws, edits or removes them
+    std::vector<Line> refs;
+    bool has_centre = false;  // the face centre, a snap point
+    double centre[2] = {0, 0};
+    bool has_origin = true;   // where the world origin lies on the plane (a snap point), if it does
+    double origin[2] = {0, 0};
     int next_id = 1;  // lines and circles share one id space
     int next_shape = 1;
     unsigned version = 0;  // goes up on every change of lines or circles (ss_sketch_version)
