@@ -140,9 +140,12 @@ int ss_mesh_flat_face(const ss_mesh *mm, int tri, ss_plane *plane, double *out, 
         }
     }
 
-    // the frame (web faceFrame): origin at the triangle's first corner, u = ref x n, v = n x u
-    const V ref = std::fabs(n.z) < 0.9 ? V{0, 0, 1} : V{1, 0, 0};
-    const V u = unit(cross(ref, n)), v = cross(n, u);
+    // the frame: origin at the triangle's first corner; u is what the 2D view shows to the right and v = n x u is up
+    // (ss_camera_look_at_plane keeps Z up, so u = Z x n; a face looking straight up or down gets u = +X or -X, as the
+    // camera does). Owner, step 5.8b: Horizontal and Vertical then agree with the screen. The web build's faceFrame
+    // (u = ref x n, ref = X within 26 degrees of Z) gives u = -Y on a top face, which its own 2D view shows vertical.
+    const V u = std::fabs(n.z) < 0.999 ? unit(cross(V{0, 0, 1}, n)) : V{n.z > 0 ? 1.0 : -1.0, 0, 0};
+    const V v = cross(n, u);
 
     // loops: walk the boundary, turning about each corner inside the face (outline counter-clockwise, holes clockwise)
     std::vector<char> used(m.num_halfedges(), 0);

@@ -806,6 +806,34 @@ class SketchTools(private val toast: (String) -> Unit) {
         }
     }
 
+    /**
+     * The angle label of the line just drawn with the Line tool (step 5.8b; web: angOverlay): where it goes on the plane
+     * (18 screen units along x from the start, 12 above or below it) and the angle in degrees, -180..180 from the
+     * plane's x axis (to the right in the 2D view). Null when there is none.
+     */
+    fun angleLabel(wpp: Double): Pair<DoubleArray, Double>? {
+        if (tool != LINE || drawing != null || lastLine == 0) return null
+        val l = SsSketch.line(sketch, lastLine) ?: return null
+        val a = Math.toDegrees(kotlin.math.atan2(l[3] - l[1], l[2] - l[0]))
+        return doubleArrayOf(l[0] + 18 * wpp, l[1] + (if (a >= 0) 12 else -12) * wpp) to a
+    }
+
+    /** The typed angle for the line just drawn (web: keypad ANGLE): [deg] on the side it was (above or below the x
+     *  axis); it keeps its start and length, joined lines follow. Returns the message to show. */
+    fun setLastAngle(deg: Double): String {
+        val l = SsSketch.line(sketch, lastLine) ?: return "Draw a line first"
+        val a0 = kotlin.math.atan2(l[3] - l[1], l[2] - l[0])
+        val wasStart = lineStart?.let { same(it, doubleArrayOf(l[2], l[3])) } == true
+        return when (SsSketch.setAngle(sketch, lastLine, if (a0 < 0) -deg else deg)) {
+            SsSketch.LEVEL_DONE, SsSketch.LEVEL_ALREADY -> {
+                if (wasStart) SsSketch.line(sketch, lastLine)?.let { lineStart = doubleArrayOf(it[2], it[3]) }
+                "Angle set to ${fmtNum(deg)}°"
+            }
+            SsSketch.LEVEL_RECT -> "A rectangle's side keeps its direction · the rectangle stays a rectangle"
+            else -> "Draw a line first"
+        }
+    }
+
     /** The selected circle: centre x, y and radius, or null. */
     fun selectedCircle(): DoubleArray? = selCircle.takeIf { it != 0 }?.let { SsSketch.circle(sketch, it) }
 

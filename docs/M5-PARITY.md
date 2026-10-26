@@ -27,7 +27,7 @@ chip rows). "Native" = the debug Editor in `dist/solidsketch-m5.8-2026-10-26.apk
 
 | # | Gap | Web v27 | Rank | Proposal |
 |---|---|---|---|---|
-| 1 | Angle label of the last line (tap → ANGLE keypad, the line keeps its start and length) | `angOverlay`, `angEl.onclick` (new in v23+) | medium: needed for angled lines in the crankshaft steps | small now that the keypad exists: propose for M6 or a 5.8b if you want it in M5 |
+| 1 | Angle label of the last line (tap → ANGLE keypad, the line keeps its start and length) | `angOverlay`, `angEl.onclick` (new in v23+) | medium | **done in 5.8b** (owner) |
 | 2 | Extrude taper (draft ±60°, the second handle on the arrow) | `SESSION.draft` | low for M5 | M9 (decision D3) |
 | 3 | Line Type: Arc (3-point) | Line Type ▾ Automatic / Line / Arc | medium (crankshaft uses Arc) | M9 (D3) |
 | 4 | ⬡ Polygon, sketch Mirror, Revolve from the sketch panel | first chip row of the sketch panel | medium | M9 (D3) |
@@ -45,6 +45,23 @@ chip rows). "Native" = the debug Editor in `dist/solidsketch-m5.8-2026-10-26.apk
   decided in 5.5 for speed), so the prism is red when letting go will cut (Cut, or Auto going into a body) and drawn
   through the body; otherwise it has the colour of the body it joins (Add, Auto on a face) or of the new body.
 
+## 5.8b (owner phone test 2026-10-26): Horizontal / Vertical agree with the screen on every plane
+
+The owner found H and V swapped on an offset plane made from a top face. Cause: a face's frame followed the web
+build's `faceFrame` (u = ref x n, ref = X when n is within 26 degrees of Z), which gives u = -Y on a top face, while the
+2D view (web and native `lookAtPlane`: Z stays up, yaw -90 degrees for a face looking up) shows +X to the right. So the
+plane's x axis ran up the screen. **The web build v27 has the same swap** (its `x24Level` also works along the
+plane's x). Native fix: a face's frame is now u = what the 2D view shows to the right (Z x n; +X / -X for a face looking
+straight up / down), v = n x u (up), so Horizontal, Vertical, the auto H/V snap, the angle label and typed rectangle
+sizes all agree with the screen; Top / Front / Side keep their frames (the rule gives the same). Host test: every
+principal plane, all six box faces, a 20-degree slope and three offset planes, checked on screen in the 2D view; the
+same test with the web frame fails with "top face: Horizontal ... (-90.19 deg)".
+- **For M7 (.ss files):** the native face frame differs from the web build's for faces that are not vertical. A .ss
+  file must carry each plane's u / v (or both apps must convert), so sketches on faces open the right way round.
+- Horizontal / Vertical now turn about the line's end that is joined to other lines (the other end moves), so the
+  lines joined to it stay as they are; the web build always keeps the first end. The line's own length never changes
+  (host test); the length change seen on the phone was most likely the joined line's.
+
 ## Keypad: differences from the web keypad
 
 - Keys are 56 x 52 dp (web 47 x 40 px) for the 48 dp rule; same layout, colours and font.
@@ -55,3 +72,5 @@ chip rows). "Native" = the debug Editor in `dist/solidsketch-m5.8-2026-10-26.apk
 - EXTRUSION keeps the side as the web build does (the sign typed there is not used; drag the arrow the other way).
 - The Edit sketch side length and the circle's diameter in Edit sketch also use the keypad (web: a text field).
 - The circle's X, Y, radius dialog (Edit sketch) still uses text fields, as the web build's circle panel does.
+- ANGLE (5.8b): as the web build, the typed angle keeps the side of the x axis the line was on (± flips it).
+- The whole Editor is laid out left to right on any phone language (5.8b; an Arabic phone mirrored the keypad rows).

@@ -21,8 +21,10 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 Decisions): step 5.7 = sketch on a body face + offset plane + 2D camera button + Auto view turn; old 5.7 is now 5.8.
 Step 5.7 built 2026-10-26 (`dist/solidsketch-m5.7-2026-10-26.apk`). **Owner phone test 2026-10-26 passed for 5.6
 and 5.7 together; both approved.** Step 5.8 (Horizontal / Vertical, parity check, test part, plus the owner's
-additions: red cut preview, web keypad) built 2026-10-26 in a Linux cloud session (`dist/solidsketch-m5.8-2026-10-26.apk`),
-waiting for the owner's phone test.**
+additions: red cut preview, web keypad) built 2026-10-26 in a Linux cloud session (`dist/solidsketch-m5.8-2026-10-26.apk`).
+Owner phone test of m5.8 (part 3): curved-face message and 2D button OK; H/V swapped on an offset plane of a top face.
+5.8b built 2026-10-26 (`dist/solidsketch-m5.8b-2026-10-26.apk`): H/V fix, angle label, live Offset labels, left-to-right
+layout. Waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -430,16 +432,32 @@ waiting for the owner's phone test.**
   - Cloud sessions: `scripts/setup_cloud_sdk.sh` installs the same SDK pieces into ~/android-sdk (JDK 21 there);
     `host_tests.sh` uses the system clang++ on Linux; the release check finds aapt2 on Linux too.
 
+- **M5.8b (2026-10-26, owner's phone test of m5.8):** details and the web comparison in `docs/M5-PARITY.md`.
+  - H/V swapped on an offset plane of a top face: a face's frame followed the web faceFrame (u = -Y on a top face)
+    while the 2D view shows +X to the right; the web build has the same swap. `ss_mesh_flat_face` now gives
+    u = the 2D view's right (Z x n, or +X / -X for a face looking straight up / down), v = n x u (up). Offset planes
+    copy it. New host test checks H, V and a 30° angle on screen in `ss_camera_look_at_plane`'s view for Top/Front/Side,
+    the 6 box faces, a 20° slope and 3 offset planes; with the old frame it fails ("top face ... -90.19 deg").
+    **M7 note:** .ss files must carry each plane's u/v (the native face frame differs from the web build's).
+  - H/V turn about the line's end joined to other lines (they stay); the line's own length never changes.
+  - Angle label of the last Line (web angOverlay): "32.5°" by its start, tap → ANGLE keypad (unit °), the line keeps
+    its start and length, joined lines follow (sscore `ss_sketch_set_angle`).
+  - Offset panel: "Distance …" and "Type offset (…)" follow the slider live (the composable was skipped on recompose).
+  - The whole Editor is laid out left to right on any phone language (an Arabic phone mirrored rows and the keypad).
+  - Host tests 73/73 (`logs/host_m5.8b.log`), debug build OK (`logs/m5.8b-assembleDebug.log`), release check OK
+    (`logs/m5.8b-verify_release_no_bypass.log`). APK `dist/solidsketch-m5.8b-2026-10-26.apk` 45,371,991 bytes, banner
+    "DEBUG – native editor (M5.8b)".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of 5.8** on `dist/solidsketch-m5.8-2026-10-26.apk` (checks in the 2026-10-26
-   5.8 report: keypad, red cut preview, H/V chips, offset -5, curved-face message, plate test part). Fix what fails as
-   m5.8b. Then milestone 5 is done (owner approval) and M6 needs the owner's go-ahead.
+1. **Wait for the owner's phone test of 5.8b** on `dist/solidsketch-m5.8b-2026-10-26.apk` (H/V on an offset plane of a
+   top face and on Top/Front/Side and side faces, angle label, live Offset labels, left-to-right keypad, plus the 5.8
+   checks not reported yet: keypad, red cut preview, offset -5, plate test part). Then milestone 5 is done (owner
+   approval) and M6 needs the owner's go-ahead.
 2. On the PC: `git pull`, then copy `docs/SolidSketch-roadmap.xlsx` over `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx`
    (the 2026-10-26 update was made in a cloud session without the G: drive).
-3. Owner decision pending: the ANGLE label of the last line (parity gap 1 in `docs/M5-PARITY.md`) as 5.8b or in M6.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
    match the current reference (now `reference/solidsketch_v27.html`).

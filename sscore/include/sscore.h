@@ -202,13 +202,19 @@ int ss_sketch_rect_at(const ss_sketch *s, double x, double y, double out[8]);
 int ss_sketch_set_length(ss_sketch *s, int id, double length);
 /* Removes every line with an end at (x, y) (web: Delete point). Returns how many were removed. */
 int ss_sketch_delete_point(ss_sketch *s, double x, double y);
-/* Horizontal or Vertical (step 5.8; web: the constraint chips, x24Level): line id turns about its end a to lie exactly
-   along x (vertical 0) or y (vertical 1), keeping its length and the side b was on (web: sign(b - a), + if 0); every
-   line end at b follows. Returns SS_LEVEL_DONE, SS_LEVEL_ALREADY (it already lies so: nothing changes),
+/* Horizontal or Vertical (step 5.8; web: the constraint chips, x24Level): line id turns about one end to lie exactly
+   along x (vertical 0) or y (vertical 1) of the plane, keeping its length and the side the other end was on (web:
+   sign(b - a), + if 0); every line end at the moving end follows. It turns about a, unless only b is joined to other
+   lines (then about b, so they stay; step 5.8b). In the 2D view x is to the right and y up (ss_mesh_flat_face's frame).
+   Returns SS_LEVEL_DONE, SS_LEVEL_ALREADY (it already lies so: nothing changes),
    SS_LEVEL_RECT (a rectangle side the other way: refused, the rectangle stays one; the web build would bend it), or
    SS_LEVEL_NONE (no such line). */
 enum { SS_LEVEL_NONE = 0, SS_LEVEL_DONE = 1, SS_LEVEL_ALREADY = 2, SS_LEVEL_RECT = 3 };
 int ss_sketch_level(ss_sketch *s, int id, int vertical);
+/* The angle of line id (step 5.8b; web: the ANGLE label of the last line): it turns about its end a to point at
+   `degrees` (counter-clockwise from the plane's x axis), keeping its length; every line end at b follows. Returns
+   SS_LEVEL_DONE, SS_LEVEL_ALREADY, SS_LEVEL_RECT (a rectangle side: refused) or SS_LEVEL_NONE. */
+int ss_sketch_set_angle(ss_sketch *s, int id, double degrees);
 
 /* A drag works from a copy of the sketch taken when it starts: every ss_sketch_drag_to puts the sketch back to that
    copy and applies the whole move again, so nothing drifts. */
@@ -282,9 +288,9 @@ int ss_overlap_reach(const ss_mesh *body, const ss_mesh *prism, const double ori
    parameter along d. Triangle numbers are those of ss_mesh_render_data's order. */
 int ss_mesh_ray_hit(const ss_mesh *m, const double o[3], const double d[3], double *t);
 /* The flat face of m that triangle tri lies in: the triangles joined to it across edges whose corners lie in its plane
-   (so slivers along an edge are part of it). Writes the face's frame into plane (may be NULL; web faceFrame: origin at
-   the triangle's first corner, n outward, u = ref x n, v = n x u, ref = Z unless n is within about 26 degrees of Z,
-   then X) and its loops in that frame into out: the loop count, then per loop its point count and x, y pairs; the
+   (so slivers along an edge are part of it). Writes the face's frame into plane (may be NULL): origin at the
+   triangle's first corner, n outward, u = what ss_camera_look_at_plane shows to the right (Z x n, or +X / -X for a
+   face looking straight up / down), v = n x u (up on screen); step 5.8b, unlike the web build's faceFrame) and its loops in that frame into out: the loop count, then per loop its point count and x, y pairs; the
    outline counter-clockwise, holes clockwise, points where the outline goes straight on left out. Returns the number
    of doubles needed (out is written only if max is at least that), or 0 if tri is part of a curved surface (a neighbour
    meets the face at under 12 degrees) or not a triangle of m. */

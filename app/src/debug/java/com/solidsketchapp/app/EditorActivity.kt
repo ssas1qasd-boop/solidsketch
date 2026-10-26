@@ -52,6 +52,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -139,8 +142,11 @@ class EditorActivity : ComponentActivity() {
             setOnTouchListener(Gestures())
         }
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme()) {  // light, like the web build in the app
-                Screen()
+            // left to right on every phone language, like the web build (an Arabic phone would mirror rows and the keypad)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                MaterialTheme(colorScheme = lightColorScheme()) {  // light, like the web build in the app
+                    Screen()
+                }
             }
         }
         redraw()
@@ -631,7 +637,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.8)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.8b)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -728,6 +734,7 @@ class EditorActivity : ComponentActivity() {
         val p = plane ?: return
         val wpp = SsView.worldPerPx(cam, null)
         for (dim in tools.dimensions()) DimLabel(p, wpp, dim)
+        AngleLabel(p, wpp)
         HeightLabel()
         tools.snapTip?.let { tip ->
             tip.untilMs?.let { until ->
@@ -746,12 +753,35 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    /** The angle of the line just drawn, by its start (web: #ang, angOverlay); tap it (48 dp) for the ANGLE keypad: the
+     *  line keeps its start and length (step 5.8b). */
+    @Composable
+    private fun AngleLabel(p: SketchPlane, wpp: Double) {
+        val (q, a) = tools.angleLabel(wpp) ?: return
+        val sp = SsView.project(cam, worldOf(p, q[0], q[1])) ?: return
+        At(sp[0], sp[1], 0f, 0.5f) {
+            Box(Modifier.clickable {
+                keypad = Keypad("ANGLE", abs(a), doubleArrayOf(sp[0] + 30, sp[1]), unit = "°") { t ->
+                    val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                    if (v == null) "Type an angle in degrees, for example 30"
+                    else { toast(tools.setLastAngle(v)); null }
+                }
+            }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                Text("${SketchTools.fmtNum(abs(a))}°", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp, color = Color(0xFF1A1D24), textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(0x14000000), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+        }
+    }
+
     /**
      * The extrusion's height beside the arrow's axis (web: #gizmo-label, 34 px right of the axis's middle). Tap it
      * (48 dp) to type the height (web: keypad "EXTRUSION"); the side it goes to stays.
      */
     @Composable
     private fun HeightLabel() {
+        version  // not Compose state: read the change counter, or this is skipped when Labels recomposes
         val s = extruder.session ?: return
         if (abs(s.value) < 1e-9) return
         val mid = DoubleArray(3) { s.center[it] + s.n[it] * s.value / 2 }
@@ -783,14 +813,14 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * The web build's number pad (xtKeypad): [title], the value as typed with " mm", keys 7 8 9 ± / 4 5 6 / 1 2 3 / . 0 C
+     * The web build's number pad (xtKeypad): [title], the value as typed with [unit], keys 7 8 9 ± / 4 5 6 / 1 2 3 / . 0 C
      * and a green ✓; [extra] adds a fifth row with "x" (a rectangle's "40 x 25") or "R" (a circle's radius, "R 10").
      * The first key typed replaces the value shown, C clears, ± flips the sign; a tap outside closes it unchanged. It
      * sits right of [at] (dp; null: right of the middle of the screen). [ok] gets the text and returns null when it
      * took it (the pad closes), or a message to show (the pad stays open).
      */
     private class Keypad(val title: String, start: Double, val at: DoubleArray?, val extra: String? = null,
-                         val ok: (String) -> String?) {
+                         val unit: String = " mm", val ok: (String) -> String?) {
         var text by mutableStateOf(keyNum(start))
         private var fresh = true
 
@@ -810,7 +840,7 @@ class EditorActivity : ComponentActivity() {
             }
         }
 
-        val shown get() = text.ifEmpty { "0" } + " mm"
+        val shown get() = text.ifEmpty { "0" } + unit
     }
 
     /** The pad for a size label: LENGTH, WIDTH, HEIGHT (rectangle: "x" key) or DIAMETER ("R" key) (web: tap #dim). */
@@ -955,6 +985,7 @@ class EditorActivity : ComponentActivity() {
      */
     @Composable
     private fun OffsetRows(o: Offset) {
+        version  // o.d is not Compose state: without this the Distance label and Type offset (d) did not follow the slider
         Text("Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch",
             color = Color(0xFF5B6270), fontSize = 13.sp)
         Text("Distance ${if (o.d < 0) "-" else ""}${SketchTools.fmtDim(abs(o.d))}")

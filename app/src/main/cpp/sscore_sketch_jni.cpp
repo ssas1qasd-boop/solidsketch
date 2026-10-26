@@ -336,6 +336,12 @@ extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_level(JNI
     return ss_sketch_level(sk(h), id, vertical ? 1 : 0);
 }
 
+// The angle of line id in degrees (step 5.8b): SS_LEVEL_*.
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_setAngle(JNIEnv *, jclass, jlong h, jint id,
+                                                                                jdouble degrees) {
+    return ss_sketch_set_angle(sk(h), id, degrees);
+}
+
 extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsSketch_setLength(JNIEnv *, jclass, jlong h, jint id,
                                                                                      jdouble length) {
     return ss_sketch_set_length(sk(h), id, length) == 1;

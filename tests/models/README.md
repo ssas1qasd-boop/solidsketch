@@ -114,6 +114,15 @@ and each region's inside point hits that region.
 
 Results 2026-10-26 (Linux cloud host, clang 18.1, -O2): **72/72 passed** (`logs/host_m5.8.log`).
 
+### Step 5.8b cases (owner phone test: H/V swapped on an offset plane of a top face)
+| Case | Input | Expected |
+|---|---|---|
+| joined end stays | line (0,0)-(10,1) whose b is joined to (10,1)-(10,10) | Horizontal turns it about b: (10-√101, 1)-(10, 1), the joined line unchanged; both ends joined: about a |
+| angle | line (0,0)-(10,0) with a joined line; 90°, then -30° | (0,0)-(0,10), the joined line follows; (8.66,-5); a rectangle side refused |
+| 2D view on every plane | Top/Front/Side, the 6 faces of a box, a 20° slope, offsets 11.2 of the top face, -5 of the slope, 22 of Top | in `ss_camera_look_at_plane`'s view: Horizontal within 1.5° of screen horizontal, Vertical of vertical, lengths kept, angle 30° shows ~30° (with the web build's face frame: top face -90.19°, FAIL) |
+
+Results 2026-10-26 (Linux cloud host): **73/73 passed** (`logs/host_m5.8b.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

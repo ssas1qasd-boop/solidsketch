@@ -110,6 +110,8 @@ object SsSketch {
     const val LEVEL_RECT = 3
     /** Line id made exactly horizontal or [vertical] about its first end, same length (web: the constraint chips). */
     @JvmStatic external fun level(h: Long, id: Int, vertical: Boolean): Int
+    /** Line id turned about its first end to [degrees] (from the plane's x axis), same length (web: the ANGLE label). */
+    @JvmStatic external fun setAngle(h: Long, id: Int, degrees: Double): Int
     /** Removes every line with an end at (x, y); returns how many. */
     @JvmStatic external fun deletePoint(h: Long, x: Double, y: Double): Int
     /** Removes loop k (0 the outline, 1.. holes) of region i of regions handle r; returns how many lines and circles. */
