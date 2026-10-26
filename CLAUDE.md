@@ -8,6 +8,7 @@ Rebuild SolidSketch (touch-first 3D CAD) as a fully native Android app: Kotlin +
 ## Sources of truth
 - `reference/solidsketch_v25.html`: one 15 MB file (do NOT read it whole, search it with grep/sed). It holds the whole app (three.js UI, sketch tools, Manifold and OpenCASCADE as WASM, a DWG reader as WASM). Known tool labels: Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylinder, Sphere. Find the rest (fillet, shell, pattern, extrude, STEP/STL/DWG import-export, dimensions, undo) by grep and list them in `docs/FEATURES.md`.
 - The existing Android project in the root: `app/src/main/java/com/solidsketchapp/app/MainActivity.java` is a full-screen WebView that loads `app/src/main/assets/index.html` (the same file as `reference/solidsketch_v25.html`; if `reference/` is missing, copy it from there). It also saves exports to Downloads/SolidSketch and opens the DXF/DWG file picker. Read `README.md` in the project. Current settings: package/applicationId `com.solidsketchapp.app` (it cannot change after the first Play upload, so keep it), minSdk 24, compileSdk and targetSdk 35, AGP 8.7.3, Gradle wrapper 8.10.2.
+- **Web build v27 (2026-10-26):** `reference/solidsketch_v27.html` (15,308,128 bytes, normal file with the gate) is now the reference and the APK asset; v25 stays in `reference/` for history. Never use `solidsketch_v27_dev.html` (DEV copy, no gate). Before any web refresh: `grep -c "DEV · license skipped"` must print 0 and the gate script must match.
 - **License gate:** the Lemon Squeezy gate exists in the final web build `reference/solidsketch_v25.html` (the version with the gate, 15,268,239 bytes), in `<script id="ss-license-gate">`. Earlier copies of the HTML and the old `app/src/main/assets/index.html` in the Android zip do NOT have it: replace that asset with the reference file. Its behavior is specified in the section "Product license gate" below; it must be kept. Never embed an API key or secret in the app (the gate needs none).
 
 ## Engine decision
@@ -64,10 +65,15 @@ Read the real code in `reference/solidsketch_v25.html` (`<script id="ss-license-
 3. `sscore`: primitives (box, cylinder, sphere), union/subtract/intersect via CGAL, mesh back to Kotlin, rendered with normals.
 4. Engine benchmark: same boolean cases on CGAL and Manifold (add Manifold, Apache-2.0). Add a small in-app benchmark screen that runs the cases and shows a results table (success, time, memory). I will run it on my phone and send you the numbers. Until then you may run the same cases as host-side native tests. Use my failing models if I provide them.
 5. Sketch plane: line, polyline, rectangle, circle, numeric dimensions, snapping, edit sketch. Extrude into solids.
+   - Note (owner, 2026-10-26, `docs/V27-ADDITIONS.md`): step 5.7 = sketch on a body face + offset plane (from a face or the current plane, typed distance, slider, Sketch/Cancel) + 2D camera button + Auto view turn switch (moved from M9; changes D3). Step 5.8 = Horizontal/Vertical constraints + web comparison + test part. The extrude mode keeps its behaviour (the chosen mode stays).
 6. Selection, move/rotate, undo/redo.
+   - Note (owner, 2026-10-26): better face and edge picking as in web v27 (thin slivers along an edge are not their own faces; edge picking also tests the triangle's box).
 7. Projects: save/load, autosave, binary STL export (MediaStore or file picker).
+   - Note (owner, 2026-10-26): Save/Open in the same `.ss` format as web v27, both ways (gzipped JSON, header `format: 'solidsketch', version: 1`); files must open in both apps.
 8. OpenCASCADE: fillet, chamfer, shell, STEP export (after the size report).
+   - Note (owner, 2026-10-26): start from the v27 meshing numbers (`BRepMesh_IncrementalMesh` angle 0.03, 150,000-triangle phone budget).
 9. Parity pass against `docs/FEATURES.md`: list gaps, rank, implement. Add timing logs and an in-app debug overlay (frame time, memory) so I can report real numbers from a mid-range phone.
+   - Note (owner, 2026-10-26): final test = build the crankshaft from the owner's video in the 27 steps (`docs/V27-ADDITIONS.md` section 3): same body count, volume within 0.1 % (about 1113 cm³), and the .ss file opens in both apps.
 10. Release checklist: signing, ProGuard/R8, crash handling, licenses screen, GPL decision confirmed.
 
 ## Start

@@ -17,6 +17,9 @@ fixed as m5.3b (rectangle width and height labels). **m5.3b phone test passed 20
 resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phone test passed
 2026-10-20, step 5.4 approved. Step 5.5 (Extrude): m5.5 phone test passed 2026-10-20, step 5.5 approved. Step 5.6
 (Edit sketch) built 2026-10-20 (`dist/solidsketch-m5.6-2026-10-20.apk`), waiting for the owner's phone test.**
+**2026-10-26: web build refreshed to v27 (commit d057e72). Plan changed by the owner (`docs/V27-ADDITIONS.md`, see
+Decisions): step 5.7 = sketch on a body face + offset plane + 2D camera button + Auto view turn; old 5.7 is now 5.8.
+Step 5.7 in progress; the owner phone-tests 5.6 and 5.7 together on the 5.7 APK.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -377,16 +380,12 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Stopped for the day (owner, 2026-10-20). Next session: do not start anything new; wait for the owner's
-   decision**, which is one of:
-   - approval of step 5.6 after the owner's phone test of `dist/solidsketch-m5.6-2026-10-20.apk` (checks in the
-     step 5.6 report), then step 5.7 (Horizontal / Vertical + parity check, plan in `docs/M5-PLAN.md`); or
-   - a change of plan: the owner is thinking of moving "sketch on a body face" (now M9, decision D3) into M5.
-2. Owner note for later (2026-10-20, do not do now): on Side/Front you cannot start from a rectangle corner drawn on
-   Top, because those planes pass through the origin. Extrude (5.5) covers vertical edges; sketch planes through a
-   point or a face are M9 (decision D3).
+1. **Step 5.7 (sketch on a body face + offset plane + 2D button + Auto view turn), started 2026-10-26.** Plan row in
+   `docs/M5-PLAN.md`. Build the 5.7 APK, then stop: the owner phone-tests 5.6 and 5.7 together on it.
+2. After the phone test: step 5.8 (Horizontal / Vertical + parity check + test part).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
-4. Before any web-build refresh: `grep -c "DEV · license skipped" reference/solidsketch_v25.html` must print 0.
+4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
+   match the current reference (now `reference/solidsketch_v27.html`).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -410,6 +409,18 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-26, owner (v27 review, `docs/V27-ADDITIONS.md`):**
+  1. Step 5.7 = sketch on a body face + Offset plane (from a face or the current plane, typed distance, slider,
+     Sketch / Cancel) + 2D camera button + Auto view turn switch. **This changes D3**: the face row moves from M9 to
+     5.7. The old 5.7 (H/V constraints + web comparison + test part) becomes 5.8.
+  2. Plan additions: M6 better face/edge picking (v27 sliver and box tests); M7 Save/Open in the same .ss format as
+     web v27, both ways; M8 OCCT meshing numbers from v27 (angle 0.03, 150k triangles); M9 final test = the crankshaft
+     in the 27 steps of the owner's video.
+  3. Extrude mode keeps its behaviour (the chosen mode stays; v27 resets "New body" after each extrude, native does not).
+  4. Web refresh to v27 from `Claude outputs/solidsketch_v27.html` (the normal file with the gate; never
+     `solidsketch_v27_dev.html`). Done as its own commit (d057e72): DEV marker 0, gate script byte-identical to v25,
+     12 `text/x-locked` lines as in v25; `reference/solidsketch_v27.html` + APK asset, v25 kept in `reference/`.
+  5. The owner phone-tests 5.6 and 5.7 together on the 5.7 APK.
 - **2026-10-20, owner (step 5.5): Extrude modes = the web build's automatic rule plus chips.** Auto (web: on a
   sketch plane an extrusion that goes through a body cuts it, otherwise it is a new body), and chips New body / Add /
   Cut to force a result. In the web build Add exists only when sketching on a body face (M9).
