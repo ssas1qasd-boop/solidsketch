@@ -6,6 +6,8 @@ Owner review 2026-10-26. Sources:
 
 **Warning:** `solidsketch_v27_dev.html` is the owner's DEV copy. It shows the "DEV · license skipped" badge and has no license gate. Never put it in the repo, in `reference/`, or in an APK. To refresh the web build, the owner must give the normal v27 file (with the gate). Until then, `reference/` stays on v25.
 
+**Done 2026-10-26:** the owner gave the normal v27 (`Claude outputs/solidsketch_v27.html`, with the gate). Checks passed (DEV marker 0, gate script byte-identical to v25, `grep -c text/x-locked` = 12 as in v25). It is now `reference/solidsketch_v27.html` and the APK asset; v25 stays in `reference/` for history.
+
 ## 1. New in v27 (not in v25)
 
 | # | Feature | v27 behaviour | Where in the native plan |

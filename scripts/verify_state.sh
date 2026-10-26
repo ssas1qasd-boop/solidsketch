@@ -21,7 +21,7 @@ small=$(find app sscore scripts docs CLAUDE.md build.gradle settings.gradle \
      -o -name '*.kts' -o -name '*.xml' -o -name '*.sh' -o -name '*.md' -o -name 'CMakeLists.txt' \) -size -20c -print 2>/dev/null)
 [ -n "$small" ] && problem "zero-byte or tiny source files: $small"
 
-ref=reference/solidsketch_v25.html; asset=app/src/main/assets/index.html
+ref=reference/solidsketch_v27.html; asset=app/src/main/assets/index.html
 [ "$(wc -c < "$ref" 2>/dev/null || echo 0)" -gt 10000000 ] || problem "$ref missing or too small"
 grep -q 'id="ss-license-gate"' "$ref" 2>/dev/null || problem "$ref has no license gate (ss-license-gate)"
 grep -q "DEV · license skipped" "$ref" 2>/dev/null && problem "$ref is the dev copy (DEV · license skipped)"

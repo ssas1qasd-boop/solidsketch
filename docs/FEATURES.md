@@ -1,8 +1,11 @@
-# SolidSketch web build v25: feature inventory
+# SolidSketch web build v25 + v27: feature inventory
 
 Source: `reference/solidsketch_v25.html` (15,268,239 bytes). Found by grep over the help table
 (`<table>` in the "How to model" dialog, around line 290-350) and the UI chip labels
 (`chip('…')` calls, the `TOOLS` array at about line 11321). This is the parity checklist for milestone 9.
+**Updated 2026-10-26 for v27** (`reference/solidsketch_v27.html`, 15,308,128 bytes, the normal file with the
+license gate; gate script byte-identical to v25, no DEV marker, same 7 parked `text/x-locked` scripts). The v27 additions
+are in the section "New in v27" at the end; everything above is unchanged from v25 except the milestone column.
 Status column: `web` = present in the web build; native status gets filled in as milestones land.
 
 ## Product
@@ -30,7 +33,7 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 ## Sketching
 | Feature | Notes | Milestone |
 |---|---|---|
-| Sketch planes | Top / Front / Side, face as plane, Offset plane, Change plane | 5 |
+| Sketch planes | Top / Front / Side, face as plane, Offset plane, Change plane | 5 (face, offset plane: 5.7) |
 | Line | drag or tap-tap; live length, typed exact length | 5 |
 | Polyline | per-segment length, tap first point to close | 5 |
 | Rectangle | | 5 |
@@ -41,9 +44,9 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 | Mirror (sketch) | Select mirror line | 9 |
 | Edit sketch | drag line/corner, rectangle stays rectangle, delete line/shape/point | 5 |
 | Snapping | endpoints, midpoints, intersections, face edges; grid snap last | 5 |
-| Constraints chips | Horizontal, Vertical, Equal distance, Symmetry, Lock, Distance + angle, Two distances | 5/9 |
+| Constraints chips | Horizontal, Vertical, Equal distance, Symmetry, Lock, Distance + angle, Two distances | 5.8 (H/V) / 9 |
 | Offset Edge | offset sketch outline / face outline | 9 |
-| Splitting a face | lines across a face make regions | 9 |
+| Splitting a face | lines across a face make regions | 5.7 |
 | Reference image | Image, size, move, opacity, Remove image | 9 |
 | Move/Rotate a sketch | | 6 |
 | mm → cm (0.1), Fit to 20 | import scale helpers | 9 |
@@ -79,6 +82,7 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 | Feature | Notes | Milestone |
 |---|---|---|
 | Autosave | localStorage `solidsketch.doc` (skipped above 4 MB) | 7 |
+| Save / Open model (.ss) | new in v27, see below | 7 |
 | Export STL + OBJ (zip) | binary STL header "SolidSketch Web binary STL" | 7 (binary STL) |
 | Export DXF drawing (zip) | top-view outlines + edges + current sketch | 9 |
 | Import DXF / DWG | LibreDWG WASM for DWG (check license: GPL-3) | 9 |
@@ -87,3 +91,14 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 
 ## Engines in the web build
 three.js (MIT), Manifold (Apache-2.0), OpenCascade.js (LGPL-2.1 with exception), LibreDWG (GPL-3).
+
+## New in v27 (owner review `docs/V27-ADDITIONS.md`, checked by grep in the gated v27 file)
+| Feature | v27 behaviour | Native milestone |
+|---|---|---|
+| Save / Open model (.ss) | Menu (⋮) "Save model as .ss…" / "Open model (.ss)…", Ctrl+S / Ctrl+O, drop a file. Header `{format: 'solidsketch', version: 1, app: 'SolidSketch Web', unit, name, savedAt, doc}`, gzipped; plain JSON also opens; newer versions refused | 7 (same format, both ways) |
+| 2D camera button | round "2D" button above the panel while sketching; looks straight at the sketch plane; toast "2D view · <plane>" | 5.7 |
+| Auto view turn | picking a plane, a face or an offset plane turns the view face-on; menu "Auto view turn: on/off" (saved) | 5.7 |
+| "New body" chip in Extrude | separate tool body even through the part; v27 resets it after each extrude | done (5.5); native keeps the chosen mode (owner 2026-10-20) |
+| Exact-engine meshing | `BRepMesh_IncrementalMesh` angle 0.03, triangle budget 150,000 | 8 (OCCT starting values) |
+| Face and edge detection | thin slivers along an edge are not split into own faces; edge picking also tests the triangle's box | 6 (5.7 for tapping a face) |
+| Crankshaft walkthrough (owner video) | 27 steps, one body, 350 long, Ø110, 1113 cm³ | 9 final parity test |

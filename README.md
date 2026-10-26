@@ -1,7 +1,7 @@
-# SolidSketch for Android (v25)
+# SolidSketch for Android (web build v27)
 
 The Android app is a thin native shell around `app/src/main/assets/index.html`, which is
-`solidsketch_v25.html` exactly as it is on the web. To ship a new version, replace that file and rebuild.
+`reference/solidsketch_v27.html` exactly as it is on the web (v25 is kept in `reference/` for history). To ship a new version, replace that file and rebuild.
 
 ## What the shell does (app/src/main/java/com/solidsketchapp/app/MainActivity.java)
 - Full-screen WebView, screen kept on, pinch goes to the 3D view (page zoom off).
@@ -14,7 +14,7 @@ The Android app is a thin native shell around `app/src/main/assets/index.html`, 
 ## Build
 Requirements: JDK 17+, Android SDK (platform 35). Then:
 
-    ./gradlew assembleDebug          # app/build/outputs/apk/debug/solidsketch_v25-debug.apk
+    ./gradlew assembleDebug          # app/build/outputs/apk/debug/solidsketch_v27-debug.apk
     ./gradlew assembleRelease        # signed release (needs keystore.properties, below)
     ./gradlew bundleRelease          # .aab for Google Play
 
