@@ -44,7 +44,7 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 | Mirror (sketch) | Select mirror line | 9 |
 | Edit sketch | drag line/corner, rectangle stays rectangle, delete line/shape/point | 5 |
 | Snapping | endpoints, midpoints, intersections, face edges; grid snap last | 5 |
-| Constraints chips | Horizontal, Vertical, Equal distance, Symmetry, Lock, Distance + angle, Two distances | 5.8 (H/V) / 9 |
+| Constraints chips | Horizontal, Vertical, Equal distance, Symmetry, Lock, Distance + angle, Two distances | H/V done in 5.8 (`docs/M5-PARITY.md`) / rest 9 |
 | Offset Edge | offset sketch outline / face outline | 9 |
 | Splitting a face | lines across a face make regions | 5.7 |
 | Reference image | Image, size, move, opacity, Remove image | 9 |

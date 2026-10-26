@@ -19,8 +19,10 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 (Edit sketch) built 2026-10-20 (`dist/solidsketch-m5.6-2026-10-20.apk`), waiting for the owner's phone test.**
 **2026-10-26: web build refreshed to v27 (commit d057e72). Plan changed by the owner (`docs/V27-ADDITIONS.md`, see
 Decisions): step 5.7 = sketch on a body face + offset plane + 2D camera button + Auto view turn; old 5.7 is now 5.8.
-Step 5.7 built 2026-10-26 (`dist/solidsketch-m5.7-2026-10-26.apk`); the owner phone-tests 5.6 and 5.7 together on
-it. Neither is approved yet.**
+Step 5.7 built 2026-10-26 (`dist/solidsketch-m5.7-2026-10-26.apk`). **Owner phone test 2026-10-26 passed for 5.6
+and 5.7 together; both approved.** Step 5.8 (Horizontal / Vertical, parity check, test part, plus the owner's
+additions: red cut preview, web keypad) built 2026-10-26 in a Linux cloud session (`dist/solidsketch-m5.8-2026-10-26.apk`),
+waiting for the owner's phone test.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -406,13 +408,36 @@ it. Neither is approved yet.**
   release check OK (`logs/m5.7-release-check.log`), verify_state OK. Debug APK `dist/solidsketch-m5.7-2026-10-26.apk`
   45,209,503 bytes. Banner "DEBUG – native editor (M5.7)".
 
+- **M5.8 (2026-10-26, Linux cloud session):** owner additions in `docs/M5-PARITY.md` (what matches, ranked gaps,
+  differences).
+  - sscore `ss_sketch_level` (web x24Level): Horizontal / Vertical turns a line about its first end, same length,
+    keeps the side, joined lines follow; a rectangle side the other way is refused (the rectangle stays one).
+    Chips in a "Constraints:" row of the sketch panel; they act on the line selected in Edit sketch, or the line just
+    drawn with Line. Auto H/V while drawing (6 %) was already there.
+  - Cut preview colour (owner): sscore `ss_overlap_reach` (Manifold only) tells how far a long prism of the regions
+    goes before it enters each body; worked out once per arrow drag on a worker (both sides). While dragging, the
+    prism is red (0xe5484d) and drawn through the bodies when letting go will cut (Cut, or Auto going into a body),
+    else in the colour of the body it joins (Add, Auto on a face) or of the next new body. Web v27 has no preview
+    colour (it runs the booleans live, the hole itself shows).
+  - Web keypad (xtKeypad) replaces the Android keyboard dialogs: LENGTH, WIDTH, HEIGHT, DIAMETER (also in Edit
+    sketch), EXTRUSION (height label), HEIGHT (Extrude height button), OFFSET (Type offset). Keys 7-9 ±, 4-6 ✓, 1-3,
+    . 0 C, green ✓; fifth row "x" on WIDTH/HEIGHT ("40 x 25"), "R" on DIAMETER ("R 10"). Keys 56 x 52 dp. The
+    circle's X, Y, radius dialog still uses text fields (as the web circle panel).
+  - A stylus always draws (web), whatever the Finger chip says.
+  - Host tests 72/72 (`logs/host_m5.8.log`; 3 new: H/V, reach, test part plate with 5 holes + boss). Debug build OK
+    (`logs/m5.8-assembleDebug.log`), release check OK (`logs/m5.8-verify_release_no_bypass.log`), verify_state OK.
+    Debug APK `dist/solidsketch-m5.8-2026-10-26.apk` 44,953,823 bytes. Banner "DEBUG – native editor (M5.8)".
+  - Cloud sessions: `scripts/setup_cloud_sdk.sh` installs the same SDK pieces into ~/android-sdk (JDK 21 there);
+    `host_tests.sh` uses the system clang++ on Linux; the release check finds aapt2 on Linux too.
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of 5.6 and 5.7 together** on `dist/solidsketch-m5.7-2026-10-26.apk` (checks
-   listed in the 2026-10-26 report). Fix what fails as m5.7b. A step is done only after a passed phone test.
-2. After the phone test: step 5.8 (Horizontal / Vertical + parity check + test part).
+1. **Wait for the owner's phone test of 5.8** on `dist/solidsketch-m5.8-2026-10-26.apk` (checks in the 2026-10-26
+   5.8 report: keypad, red cut preview, H/V chips, offset -5, curved-face message, plate test part). Fix what fails as
+   m5.8b. Then milestone 5 is done (owner approval) and M6 needs the owner's go-ahead.
+2. Owner decision pending: the ANGLE label of the last line (parity gap 1 in `docs/M5-PARITY.md`) as 5.8b or in M6.
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
    match the current reference (now `reference/solidsketch_v27.html`).
@@ -422,6 +447,8 @@ it. Neither is approved yet.**
   (only SysWOW64), and the wrapper's `-classpath ""` is rejected by JDK 17.0.2.
 - The script also sets `COMSPEC=C:\Windows\SysWOW64\cmd.exe`: CMake/Ninja link through `%COMSPEC% /C`.
 - JDK 17 (`java` on PATH). Android Studio's `jbr` is Java 25, too new for Gradle 8.10.2.
+- Linux cloud session: `bash scripts/setup_cloud_sdk.sh` once, then `bash scripts/fetch_deps.sh`, then the same
+  `scripts/gradlew.sh` commands. The roadmap goes to Drive with the Google Drive connector there (no G:\ drive).
 
 ## Known problems
 - **Memory on big meshes:** guarded since 2026-10-19 by estimates (see What works); the estimates come from the M4

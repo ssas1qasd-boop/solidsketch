@@ -102,6 +102,18 @@ and each region's inside point hits that region.
 | delete hole / outline | rectangle with a circle hole | hole: circle removed (1200 mm²); outline: 4 lines, the circle stays as a region |
 | shared side | two squares side by side, delete the left one | 3 lines removed, the right square stays closed |
 
+### Step 5.8 cases (Horizontal / Vertical, cut preview, test part)
+| Case | Input | Expected |
+|---|---|---|
+| Horizontal | line (0,0)-(10,1), joined line at (10,1) | (0,0)-(√101,0), joined line follows; again: already horizontal |
+| Vertical | the same line; line (20,0)-(17,-4) | (0,0)-(0,√101) (side + when x is 0); (20,0)-(20,-5) keeps the side down |
+| rectangle side | 40 x 25 rectangle, bottom side | Horizontal: already; Vertical: refused, the rectangle unchanged |
+| reach above / below | 10 x 10 square on Top, long prisms up and down; box at z 10..20 / -30..-20 | reach 10 up, none down / 20 down |
+| reach inside / beside / touching | box across the plane; box beside; plate whose top is the plane | 0; none; none outward, 0 inward |
+| test part | 80 x 50 x 8 plate on Top, holes r 5 at the 4 corners (10 in) and r 8 in the middle cut through, boss r 6 x 5 on the top face at (25, 25) | holes start inside (reach 0, red), boss only touches (body colour); 32000 − 8·(4·A5 + A8) + 5·A6, one closed solid |
+
+Results 2026-10-26 (Linux cloud host, clang 18.1, -O2): **72/72 passed** (`logs/host_m5.8.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
