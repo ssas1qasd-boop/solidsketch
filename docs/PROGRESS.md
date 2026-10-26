@@ -19,7 +19,8 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 (Edit sketch) built 2026-10-20 (`dist/solidsketch-m5.6-2026-10-20.apk`), waiting for the owner's phone test.**
 **2026-10-26: web build refreshed to v27 (commit d057e72). Plan changed by the owner (`docs/V27-ADDITIONS.md`, see
 Decisions): step 5.7 = sketch on a body face + offset plane + 2D camera button + Auto view turn; old 5.7 is now 5.8.
-Step 5.7 in progress; the owner phone-tests 5.6 and 5.7 together on the 5.7 APK.**
+Step 5.7 built 2026-10-26 (`dist/solidsketch-m5.7-2026-10-26.apk`); the owner phone-tests 5.6 and 5.7 together on
+it. Neither is approved yet.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -375,13 +376,42 @@ Step 5.7 in progress; the owner phone-tests 5.6 and 5.7 together on the 5.7 APK.
   (`logs/m5.6-release-check.log`), verify_state OK. Debug APK `dist/solidsketch-m5.6-2026-10-20.apk` 44,557,591
   bytes, `assets/index.html` identical to the reference. Release APK 29,419,836 bytes. **Not tested on the phone
   yet.**
+- **Step 5.7 (sketch on a body face + offset plane + 2D button + Auto view turn), built 2026-10-26, not tested on
+  the phone yet** (owner tests it together with 5.6). Follows web v27 (faceFrame, lineRegions, planeSnapExtras,
+  opStart/opSketch, the 2D button, 'ss.autoTurn').
+  - sscore (`sscore/src/face.cpp`, `sketch.cpp`, `regions.cpp`): `ss_mesh_ray_hit` (nearest triangle under a ray),
+    `ss_mesh_flat_face` (the flat face a triangle lies in: joined coplanar triangles incl. thin slivers, the web
+    faceFrame, outline counter-clockwise and holes clockwise, straight-on corners dropped; a face that runs smoothly
+    into its neighbours is a curved surface and is refused), `ss_sketch_set_face` (face edges snap: endpoints,
+    midpoints, crossings, on edge, and the face centre "Face centre"; lines across the face split it into regions,
+    the face alone is no region, as web lineRegions), `ss_sketch_set_origin` (the world origin snaps only where it
+    lies on the plane).
+  - Editor: planes are now `SketchPlane` (12 doubles + name; principal, face or offset). With no plane, a tap on a
+    flat body face sketches on it ("Sketching on a face of Extrusion N — tap Change plane to go back"); faces are
+    tried before the plane cards; a curved face says "That face is curved · pick a flat face". In Select a tap on a
+    face selects it (orange outline) with a panel: Sketch / Offset plane / Cancel. In Edit sketch a tap on another
+    face sketches there. Auto on a face: an extrusion that goes into a body cuts it, otherwise it joins the face's
+    body ("Added to Extrusion N"); New body / Add / Cut unchanged.
+  - Offset plane (from the selected face, or "Offset plane" next to View / Change plane for the current plane):
+    see-through cyan square (web 0x22d3ee at 0.25; 1.4 x the face's size, 10 mm for a plane), Distance slider
+    -50..50 mm in 0.1 mm steps that moves it live, "Type offset (d)" (negative allowed, e.g. -143), Sketch (panel
+    "Sketch plane: Offset plane (-143 mm)", toast "Sketching on the offset plane") and Cancel. The sketch before
+    stays on screen as kept lines.
+  - Round "2D" button (52 dp, right, above the panel) whenever a plane is set: ends a finished extrusion, turns the
+    view straight at the plane, toast "2D view · <plane>". ⋮ menu: "Auto view turn: on/off" (saved, default on;
+    toasts as in web). Off: picking a plane, face or offset plane leaves the view where it is.
+  - View plane / 2D: a principal or offset plane seen from behind is looked at from the camera's side (web);
+    the view frames the sketch, else the face; an offset plane with nothing drawn keeps the distance.
+  Host tests 69/69 (`logs/m5.7-host_tests.log`; 3 new face tests). Debug build OK (`logs/m5.7-assembleDebug.log`),
+  release check OK (`logs/m5.7-release-check.log`), verify_state OK. Debug APK `dist/solidsketch-m5.7-2026-10-26.apk`
+  45,209,503 bytes. Banner "DEBUG – native editor (M5.7)".
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Step 5.7 (sketch on a body face + offset plane + 2D button + Auto view turn), started 2026-10-26.** Plan row in
-   `docs/M5-PLAN.md`. Build the 5.7 APK, then stop: the owner phone-tests 5.6 and 5.7 together on it.
+1. **Wait for the owner's phone test of 5.6 and 5.7 together** on `dist/solidsketch-m5.7-2026-10-26.apk` (checks
+   listed in the 2026-10-26 report). Fix what fails as m5.7b. A step is done only after a passed phone test.
 2. After the phone test: step 5.8 (Horizontal / Vertical + parity check + test part).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
