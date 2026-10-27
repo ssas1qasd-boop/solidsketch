@@ -470,8 +470,10 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** What a tap picks (step 6.2): a body's face or edge (index: face number, or edge chain), or a sketch region
-     *  (body null); [dist] is an edge's distance on screen, dp. */
-    private class Pick(val kind: Int, val body: Extruder.Body?, val index: Int, val dist: Double = 0.0)
+     *  (body null); [dist] is an edge's distance on screen, dp. A sketch line or circle centre (press highlight only)
+     *  carries its plane points in [uv]: ax, ay, bx, by, or cx, cy. */
+    private class Pick(val kind: Int, val body: Extruder.Body?, val index: Int, val dist: Double = 0.0,
+                       val uv: DoubleArray? = null)
 
     /** The nearest body under (x, y) dp (web: pick, C.rayMesh). */
     private fun pickAt(x: Double, y: Double): Hit? {
@@ -520,11 +522,52 @@ class EditorActivity : ComponentActivity() {
         return if (i >= 0 && h[2] < (hit?.dist ?: Double.MAX_VALUE)) i to uv else null
     }
 
-    /** What a tap at (x, y) would pick, lit while the finger rests there (web: hoverTargetAt, Select): a region in front
-     *  of the bodies, an edge (on a face only within 8 dp, else 12), or the face. */
+    /** The sketch line under (x, y) within 14 dp (web: lineAt; circles count as their 96-gon's sides), or null. */
+    private fun lineAt(x: Double, y: Double): Pick? {
+        val proj = projector()
+        var best: Pick? = null
+        for (l in tools.segments()) {
+            val a = proj.at(l[0], l[1]) ?: continue
+            val b = proj.at(l[2], l[3]) ?: continue
+            val dx = b[0] - a[0]
+            val dy = b[1] - a[1]
+            val l2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+            val u = (((x - a[0]) * dx + (y - a[1]) * dy) / l2).coerceIn(0.0, 1.0)
+            val d = hypot(a[0] + dx * u - x, a[1] + dy * u - y)
+            if (d < 14 && (best == null || d < best.dist)) best = Pick(PICK_LINE, null, -1, d, l.copyOf())
+        }
+        return best
+    }
+
+    /** The circle centre under (x, y) within 22 dp (web: circleCentreAt), or null. */
+    private fun centreAt(x: Double, y: Double): Pick? {
+        val proj = projector()
+        val cs = SsSketch.circles(tools.sketch)
+        var best: Pick? = null
+        for (i in 0 until cs.size / 5) {
+            val q = proj.at(cs[i * 5 + 2], cs[i * 5 + 3]) ?: continue
+            val d = hypot(q[0] - x, q[1] - y)
+            if (d < 22 && (best == null || d < best.dist)) best = Pick(PICK_CENTRE, null, -1, d, doubleArrayOf(cs[i * 5 + 2], cs[i * 5 + 3]))
+        }
+        return best
+    }
+
+    /**
+     * What a tap at (x, y) would pick, lit while the finger rests there (web: hoverTargetAt). In a sketch tool: a circle
+     * centre, a sketch line, a region. In Select: a sketch line, a region in front of the bodies, an edge (on a face only
+     * within 8 dp, else 12), or the face.
+     */
     private fun pressTarget(x: Double, y: Double): Pick? {
-        if (sketching || offset != null || extruder.session != null || tools.tool != SketchTools.SELECT) return null
+        if (offset != null || extruder.session != null || tools.drawing != null) return null
+        if (sketching) {
+            if (plane == null) return null
+            centreAt(x, y)?.let { return it }
+            lineAt(x, y)?.let { return it }
+            return regionAt(x, y, null)?.let { Pick(PICK_REGION, null, it.first) }
+        }
+        if (tools.tool != SketchTools.SELECT) return null
         val h = pickAt(x, y)
+        if (plane != null) lineAt(x, y)?.let { return it }
         regionAt(x, y, h)?.let { return Pick(PICK_REGION, null, it.first) }
         edgeAt(x, y, if (h != null) 8.0 else 12.0, h?.body, h)?.let { return it }
         return h?.let { Pick(PICK_FACE, it.body, it.face) }
@@ -669,13 +712,21 @@ class EditorActivity : ComponentActivity() {
         return EditorRenderer.Batch(GLES30.GL_TRIANGLES, color, out.copyOf(k), alpha = 0.98f)
     }
 
-    /** The press highlight (web: setHover): a face lit warm yellow with its outline, an edge as a thick line, a region
-     *  orange. */
+    /** The press highlight (web: setHover): a face lit warm yellow with its outline, an edge or a sketch line as a thick
+     *  line, a circle centre as a big dot, a region orange. */
     private fun pressBatches(h: Pick): List<EditorRenderer.Batch> {
         val b = h.body
         return when {
             h.kind == PICK_REGION -> plane?.let { p ->
                 listOf(EditorRenderer.Batch(GLES30.GL_TRIANGLES, HOVER_REGION, tools.regionFill(h.index, toWorld(p)), alpha = 0.35f))
+            } ?: emptyList()
+            h.kind == PICK_LINE -> plane?.let { p ->
+                val l = h.uv!!
+                listOf(thick(toWorld(p)(l[0], l[1]) + toWorld(p)(l[2], l[3]), HOVER))
+            } ?: emptyList()
+            h.kind == PICK_CENTRE -> plane?.let { p ->
+                val c = h.uv!!
+                listOf(EditorRenderer.Batch(GLES30.GL_POINTS, HOVER, p.toWorld(c[0], c[1], 0.03).map { it.toFloat() }.toFloatArray(), size = 16f))
             } ?: emptyList()
             b == null -> emptyList()
             h.kind == PICK_EDGE -> listOf(thick(chainSegs(b, h.index), HOVER))
@@ -851,7 +902,7 @@ class EditorActivity : ComponentActivity() {
                     val pen = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
                     drawCandidate = tools.sketchTool && plane != null && (fingerDraws || pen) && onArrow == null && reshape == null
                     endPress()
-                    if (onArrow == null && reshape == null && !drawCandidate && !sketching && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER)
+                    if (onArrow == null && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER)
                         glView.postDelayed(showPress, PRESS_MS)
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && mode != 3) {
@@ -1595,6 +1646,8 @@ class EditorActivity : ComponentActivity() {
         const val PICK_FACE = 0
         const val PICK_EDGE = 1
         const val PICK_REGION = 2
+        const val PICK_LINE = 3
+        const val PICK_CENTRE = 4
         const val PRESS_MS = 150L     // web: the press highlight shows once the finger has rested 150 ms
         const val PRESS_SLOP = 8.0    // and moved under 8 px
         const val DOUBLE_TAP_MS = 320L  // web: a second tap within 320 ms and 30 px is a double tap

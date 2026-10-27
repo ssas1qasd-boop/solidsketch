@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-27): milestone 5 done. Milestone 6 (`docs/M6-PLAN.md`, follow it exactly, owner rule): step 6.1 done (phone test passed), E3 confirmed; step 6.2 (picking and selection) built 2026-10-27; owner correction 2026-10-27: nothing of the original M6 is postponed (E4 face / hole moves → 6.6, E6 Mirror → 6.4, E7 Items list → 6.7; History sheet stays M9); 6.2 is being completed with the sketch press highlights (FEATURES row "Highlight on press").**
+**NOW (2026-10-27): milestone 5 done. Milestone 6 (`docs/M6-PLAN.md`, follow it exactly, owner rule): step 6.1 done (phone test passed), E3 confirmed; step 6.2 (picking and selection) built 2026-10-27; owner correction 2026-10-27: nothing of the original M6 is postponed (E4 face / hole moves → 6.6, E6 Mirror → 6.4, E7 Items list → 6.7; History sheet stays M9); 6.2 completed with the sketch press highlights (FEATURES row "Highlight on press") and rebuilt (`dist/solidsketch-m6.2-2026-10-27.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -484,23 +484,24 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     and the face touched, on the selected body the face touched (curved: the web toast); empty space clears; a double
     tap (320 ms, 30 dp) selects the whole body, toast "Whole body selected". Selected body cyan (0x38bdf0 + glow),
     selected face blue 0x1ea7d8 with x-ray; press highlight after 150 ms rest (web HOVER 0xffc53d: face fill 36 % +
-    outline, edge thick line; region 0xff9a2e). Status line pill under the tool row (web xtStatusText): "1 face · R ·
+    outline, edge thick line; region 0xff9a2e; in the sketch tools a circle centre within 22 dp, a sketch line within 14 dp
+    (circles as their 96-gon's sides, as the web build), a region; in Select also a sketch line). Status line pill under the tool row (web xtStatusText): "1 face · R ·
     Ø · mm²", "1 body · mm² · mm³", and "1 edge · length" (no web text for edges). Panels: flat face Sketch / Offset plane /
     Cancel (keeps the body), curved face Whole body / Deselect, body Zoom to / Delete ("Deleted … · Undo brings it
     back", one undo step), edge Deselect (Chamfer / Fillet: M8). ⋮ menu: Reset view (web m-reset).
   - Host tests 79/79 (`logs/host_m6.2.log`; a pick takes 2.1 ms on a body of over 20,000 triangles), debug build OK
     (`logs/m6.2-assembleDebug.log`), release check OK and extended to `SsFaces` (`logs/m6.2-release-check.log`).
-    APK `dist/solidsketch-m6.2-2026-10-27.apk` 45500223 bytes. Banner "M6.2".
+    APK `dist/solidsketch-m6.2-2026-10-27.apk` 45500223 bytes (rebuilt with the sketch press highlights). Banner "M6.2".
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Finish step 6.2:** the press highlight in the sketch tools as the web code (sketch line 14 px, circle centre 22 px,
-   region), the rest of FEATURES row "Highlight on press"; rebuild the m6.2 APK; stop for the owner's phone test.
-   Then 6.3 … 6.8 exactly as the updated `docs/M6-PLAN.md`. Open points told to the owner: press highlight warm yellow
-   as the web code (selected face light blue); an edge tap selects the edge (web: Chamfer/Fillet, M8); edge lines next
-   to a sliver are not drawn (as web v27).
+1. **Owner phone test of `dist/solidsketch-m6.2-2026-10-27.apk`** (checklist in the 6.2 reply). After approval: step
+   6.3 (Move / Rotate body), then 6.4 … 6.8 exactly as the updated `docs/M6-PLAN.md`. Open points told to the owner:
+   press highlight warm yellow as the web code (selected face light blue); an edge tap selects the edge (web:
+   Chamfer/Fillet, M8); edge lines next to a sliver are not drawn (as web v27); profile / path highlights come with
+   Sweep / Loft (M9), a kept sketch's with 6.5.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
