@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-27): milestone 5 done and approved by the owner. Milestone 6 not started: wait for the owner's go-ahead.**
+**NOW (2026-10-27): milestone 5 done and approved by the owner. Milestone 6: plan only (`docs/M6-PLAN.md`), waiting for the owner's answers to E1-E8; no code yet.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -460,9 +460,8 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Milestone 5 is done. Do not start milestone 6 until the owner says so.** When the go-ahead comes: plan M6
-   (selection, move/rotate, undo/redo; v27 face and edge picking: thin slivers along an edge are not their own faces,
-   edge picking also tests the triangle's box) the same way as `docs/M5-PLAN.md`, and ask the owner before building.
+1. **Milestone 6 plan written (2026-10-27): `docs/M6-PLAN.md` (steps 6.1-6.6, host tests, phone checks, decisions
+   E1-E8). Wait for the owner's answers and approval. No M6 code before that.**
 2. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` over
    `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx` (the owner does this; never upload it from a cloud session).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
