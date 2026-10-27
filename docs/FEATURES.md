@@ -13,7 +13,7 @@ Status column: `web` = present in the web build; native status gets filled in as
 |---|---|---|
 | License gate (Lemon Squeezy) | `<script id="ss-license-gate">`, line 79. Other scripts parked as `text/x-locked` (12 occurrences) until unlocked. localStorage keys `ss_license_v1`, `ss_device_v1` | LicenseManager.kt (with Compose UI) |
 | Help dialog "How to model" | gesture and tool reference table | 9 |
-| Items list (◫) | every sketch plane, profile, body; show/hide eye; tap to select | 6/9 |
+| Items list (◫) | every sketch plane, profile, body; show/hide eye; tap to select | 6 (step 6.7; owner 2026-10-27: nothing of M6 postponed; profiles appear with Sweep/Loft, 9) |
 | Status line | selection size: face area (radius/diameter for round faces), body surface area and volume | 6 |
 
 ## Main tools (`TOOLS` array)
@@ -25,7 +25,7 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 | Orbit (1 finger), pan/pinch (2 fingers) | zoom unlimited | 3 |
 | Infinite adaptive grid | 0.001 … 1,000,000 units, re-spaces with zoom | 5 |
 | Finger: draw / orbit chip | stylus always draws | 5 |
-| Highlight on press | face, edge, profile/path, sketch line/shape/centre | 6 |
+| Highlight on press | face, edge, profile/path, sketch line/shape/centre | 6 (step 6.2; profile/path with Sweep/Loft, 9; kept sketch with 6.5) |
 | Reset view, Zoom to body, View plane | | 3/6 |
 | Type a value | tap any number label to type an exact value | 5 |
 | Undo / Redo | every step is one entry; buttons, Ctrl+Z/Y, three-finger swipe | 6 |
@@ -62,10 +62,10 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 | Sweep (Make path + Make profile) | | 9 |
 | Loft (profiles) | | 9 |
 | Booleans: Union, Subtract, Intersect (many bodies, keep originals) | CGAL in native | 3 |
-| Move/Rotate body, face, hole; gizmo pivot snapping; Copy | | 6 |
+| Move/Rotate body, face, hole; gizmo pivot snapping; Copy | | 6 (body 6.3, face and hole 6.6) |
 | Translate (point to point), Copy | | 6 |
 | Scale (uniform / non-uniform, pivot), Scale face | | 9 |
-| Mirror body, Duplicate | | 6/9 |
+| Mirror body, Duplicate | | 6 (step 6.4; owner 2026-10-27) |
 | Pattern (linear along X/Y/Z; Circular chip present) | | 9 |
 | Rotate axis | | 9 |
 | Split (plane across X/Y/Z) | | 9 |

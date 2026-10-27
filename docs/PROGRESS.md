@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-27): milestone 5 done. Milestone 6 (`docs/M6-PLAN.md`, follow it exactly, owner rule): step 6.1 done (phone test passed), E3 confirmed; step 6.2 (picking and selection) built 2026-10-27 (`dist/solidsketch-m6.2-2026-10-27.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-27): milestone 5 done. Milestone 6 (`docs/M6-PLAN.md`, follow it exactly, owner rule): step 6.1 done (phone test passed), E3 confirmed; step 6.2 (picking and selection) built 2026-10-27; owner correction 2026-10-27: nothing of the original M6 is postponed (E4 face / hole moves → 6.6, E6 Mirror → 6.4, E7 Items list → 6.7; History sheet stays M9); 6.2 is being completed with the sketch press highlights (FEATURES row "Highlight on press").**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -496,12 +496,12 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Owner phone test of `dist/solidsketch-m6.2-2026-10-27.apk`** (checklist in the 6.2 reply and in
-   `tests/models/README.md`). Then, after approval, step 6.3 (Move / Rotate body) exactly as `docs/M6-PLAN.md`.
-   Open points for the owner: press highlight is warm yellow as the web code (the plan said light blue; the selected
-   face is light blue); an edge tap selects the edge (web: starts Chamfer/Fillet, M8); edge lines next to a sliver are
-   not drawn (web v27 does the same).
-2. **Owner rule for M6:** do not add, move or drop features; ask first. Mirror, move face / hole, Items list, History: M9.
+1. **Finish step 6.2:** the press highlight in the sketch tools as the web code (sketch line 14 px, circle centre 22 px,
+   region), the rest of FEATURES row "Highlight on press"; rebuild the m6.2 APK; stop for the owner's phone test.
+   Then 6.3 … 6.8 exactly as the updated `docs/M6-PLAN.md`. Open points told to the owner: press highlight warm yellow
+   as the web code (selected face light blue); an edge tap selects the edge (web: Chamfer/Fillet, M8); edge lines next
+   to a sliver are not drawn (as web v27).
+2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
 5. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
@@ -531,6 +531,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-10-27: no feature of the original M6 is postponed.** Everything `docs/FEATURES.md` marks 6 or 6/9 is
+  done in M6: Move / Rotate a face and a hole (E4, step 6.6), Mirror body with Duplicate (E6, step 6.4), the Items list
+  (E7, step 6.7); the History sheet stays in M9 (M9 in the original plan). E1, E2, E3 (copy the web v27 code exactly),
+  E5, E8 unchanged. From now on: follow the updated `docs/M6-PLAN.md` exactly, ask before adding, moving or dropping any
+  feature and wait; one step at a time, stop after each APK for the phone test.
 - **2026-10-27, owner:** step 6.1 approved (phone test passed). E3 confirmed: copy the web v27 code exactly (Select: tap
   = body with the touched face, double tap = whole body; Move/Rotate: tap = whole body, second tap = face). **Rule for M6:
   follow `docs/M6-PLAN.md` exactly; no feature added, moved or dropped without asking; one step at a time, stop after
