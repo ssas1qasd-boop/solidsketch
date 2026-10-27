@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
@@ -27,7 +29,29 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     /** A solid in the Editor; [tris] (x,y,z,nx,ny,nz per corner) and [edges] are made once, off the UI thread. */
     class Body(val id: Int, val name: String, val color: Int, val mesh: Long) {
         val tris: FloatArray = SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
-        val edges: FloatArray = SsSketch.edgeData(mesh, CREASE) ?: FloatArray(0)
+        // step 6.2: the web build v27's faces (whole smooth surfaces) and edges, worked out here (on the worker for a
+        // new result), so a tap finds them ready
+        val faces: IntArray = SsFaces.triFaces(mesh)
+        val edges: FloatArray = SsFaces.featureEdges(mesh)
+        /** The edges to pick (web: edgeChains): face a, face b, closed, length, then x, y, z per point. */
+        val chains: List<DoubleArray> by lazy { (0 until SsFaces.chainCount(mesh)).map { SsFaces.chain(mesh, it)!! } }
+        /** Face [f]'s triangles as [tris] has them (x, y, z, nx, ny, nz per corner). */
+        fun faceTris(f: Int): FloatArray {
+            val n = faces.count { it == f }
+            val out = FloatArray(n * 18)
+            var k = 0
+            for (t in faces.indices) if (faces[t] == f) { tris.copyInto(out, k, t * 18, t * 18 + 18); k += 18 }
+            return out
+        }
+        /** The box round the body: min x, y, z, max x, y, z. */
+        val bounds: DoubleArray by lazy {
+            val b = doubleArrayOf(Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE)
+            for (i in 0 until tris.size / 6) for (k in 0..2) {
+                b[k] = min(b[k], tris[i * 6 + k].toDouble())
+                b[3 + k] = max(b[3 + k], tris[i * 6 + k].toDouble())
+            }
+            b
+        }
     }
 
     var bodies: List<Body> = emptyList()

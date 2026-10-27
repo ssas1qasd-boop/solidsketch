@@ -84,6 +84,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Debug-only native Editor (milestone 5): the 3D view with the web build's grid, axes and camera, the sketch plane
@@ -115,6 +116,8 @@ class EditorActivity : ComponentActivity() {
             face = null
             offset = null
             this@EditorActivity.kept = s.kept.copyOf()
+            // the selection is not part of a step (web); it stays while its body is there (checked in redraw)
+            selBody?.let { b -> if (selFace >= 0 && s.bodies.any { it === b }) face = facePlane(b, selFace) }
         }
     }) }
     private var trimToastShown = false
@@ -122,7 +125,18 @@ class EditorActivity : ComponentActivity() {
     private var heightAt: DoubleArray? = null                    // where the Height and Type offset buttons are, dp
     private var offsetAt: DoubleArray? = null
     private var plane by mutableStateOf<SketchPlane?>(null)
-    private var face by mutableStateOf<SketchPlane?>(null)       // the body face selected in Select (web: S.face)
+    private var face by mutableStateOf<SketchPlane?>(null)       // the selected face when it is flat (Sketch, Offset plane)
+    // the selection (step 6.2; web: S.selectedId, S.selectedFace): a body with one face of it, or the whole body (face
+    // -1); or an edge (Chamfer / Fillet on it come in milestone 8). Not part of an undo step (web).
+    private var selBody: Extruder.Body? = null
+    private var selFace = -1
+    private var selEdge: Pick? = null
+    private var press: Pick? = null      // what a tap here would pick, lit while the finger rests (web: HOV)
+    private var status: String? = null  // the status line (web: xtStatusText), worked out when the selection changes
+    private var statusKey: List<Any?> = emptyList()
+    private var lastTapT = 0L            // the last tap, for a double tap (web: lastTapTime, lastTapPos)
+    private var lastTapX = 0.0
+    private var lastTapY = 0.0
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
     private val prefs by lazy { getSharedPreferences("editor", MODE_PRIVATE) }
@@ -204,8 +218,25 @@ class EditorActivity : ComponentActivity() {
         // red while letting go would cut, else the colour of the body it joins or makes (owner, step 5.8)
         val color = if (s != null && s.dragging) extruder.previewColor(s) else Extruder.PALETTE[0]
         val ratio = min(resources.displayMetrics.density.toDouble(), MAX_PIXEL_RATIO).toFloat()
+        // the selection and the press highlight (step 6.2), drawn in Select only (web: syncFaceHighlight, setHover)
+        if (selBody?.let { it !in extruder.bodies } == true) clearSelection()  // gone: undo, delete
+        if (selEdge?.body?.let { it !in extruder.bodies } == true) selEdge = null
+        if (press?.body?.let { it !in extruder.bodies } == true) press = null
+        val shaded = mutableListOf<EditorRenderer.Batch>()
+        val showSel = !sketching && offset == null
+        val sb = selBody
+        if (showSel && sb != null && selFace >= 0) {
+            // web: the selected face turns blue, and its parts hidden behind the body show through (x-ray)
+            val t = sb.faceTris(selFace)
+            shaded.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, FACE_BLUE, t))
+            overlay.add(0, EditorRenderer.Batch(GLES30.GL_TRIANGLES, FACE_XRAY, positions(t), alpha = 0.38f))
+        }
+        selEdge?.let { if (showSel) overlay.add(thick(chainSegs(it.body!!, it.index), SEL_EDGE)) }
+        press?.let { overlay.addAll(pressBatches(it)) }
+        updateStatus()
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
-            extruder.bodies, preview, color, previewThrough = color == Extruder.CUT_RED))
+            extruder.bodies, preview, color, previewThrough = color == Extruder.CUT_RED,
+            selected = if (showSel && selFace < 0) sb else null, shaded = shaded))
         glView.requestRender()
         version++
     }
@@ -355,7 +386,7 @@ class EditorActivity : ComponentActivity() {
         step("Sketch plane")
         archiveSketch()
         plane = p
-        face = null
+        clearSelection()
         offset = null
         tools.setFace(p.loops, p.originUv())
         if (!tools.onSketch) tools.tool = SketchTools.LINE
@@ -433,6 +464,231 @@ class EditorActivity : ComponentActivity() {
         return SketchPlane.face(b, tri) ?: run { toast("That face is curved · pick a flat face"); null }
     }
 
+    /** A body under the screen point: its triangle and the distance along the ray (step 6.2). */
+    private class Hit(val body: Extruder.Body, val tri: Int, val dist: Double) {
+        val face get() = body.faces[tri]
+    }
+
+    /** What a tap picks (step 6.2): a body's face or edge (index: face number, or edge chain), or a sketch region
+     *  (body null); [dist] is an edge's distance on screen, dp. */
+    private class Pick(val kind: Int, val body: Extruder.Body?, val index: Int, val dist: Double = 0.0)
+
+    /** The nearest body under (x, y) dp (web: pick, C.rayMesh). */
+    private fun pickAt(x: Double, y: Double): Hit? {
+        val ray = SsView.ray(cam, x, y)
+        var best: Hit? = null
+        for (b in extruder.bodies) {
+            val h = SsFaces.pick(b.mesh, ray) ?: continue
+            if (best == null || h[1] < best.dist) best = Hit(b, h[0].toInt(), h[1])
+        }
+        return best
+    }
+
+    /** web edgeAt: the edge nearest to (x, y) on screen within [tol] dp, of [only] or of every body; an edge behind the
+     *  surface [hit] (the nearest under the point) does not count. */
+    private fun edgeAt(x: Double, y: Double, tol: Double, only: Extruder.Body?, hit: Hit?): Pick? {
+        var best: Pick? = null
+        for (b in only?.let { listOf(it) } ?: extruder.bodies) {
+            val e = SsFaces.edgeAt(b.mesh, cam, x, y, tol, hit?.dist ?: -1.0) ?: continue
+            if (best == null || e[1] < best.dist) best = Pick(PICK_EDGE, b, e[0].toInt(), e[1])
+        }
+        return best
+    }
+
+    /** The edge a tap picks (web: filTap): next to a body, an edge within 15 dp; on a face only within 8 dp and nearer
+     *  to it than to the rest of the face's outline (under 30 % of the way across), so the middle of any face, however
+     *  small or far away, still picks the face. */
+    private fun tapEdge(x: Double, y: Double, hit: Hit?): Pick? {
+        val e = edgeAt(x, y, if (hit != null) 8.0 else 15.0, null, hit) ?: return null
+        if (hit != null) {
+            val f = hit.face.toDouble()
+            val ds = hit.body.chains.withIndex().filter { (_, c) -> c[0] == f || c[1] == f }
+                .map { (i, _) -> SsFaces.chainScreenDist(hit.body.mesh, cam, i, x, y) }.sorted()
+            if (ds.size >= 2 && !(e.dist < 0.3 * (ds[0] + ds[1]))) return null
+        }
+        return e
+    }
+
+    /** The sketch region under (x, y) dp when it is in front of the bodies (web: a region nearer than the body hit
+     *  wins): its index and plane point, or null. */
+    private fun regionAt(x: Double, y: Double, hit: Hit?): Pair<Int, DoubleArray>? {
+        val p = plane ?: return null
+        if (tools.drawing != null) return null
+        val h = SsView.planeRayHit(p.basis, SsView.ray(cam, x, y)) ?: return null
+        val uv = doubleArrayOf(h[0], h[1])
+        val i = tools.regionIndexAt(uv)
+        return if (i >= 0 && h[2] < (hit?.dist ?: Double.MAX_VALUE)) i to uv else null
+    }
+
+    /** What a tap at (x, y) would pick, lit while the finger rests there (web: hoverTargetAt, Select): a region in front
+     *  of the bodies, an edge (on a face only within 8 dp, else 12), or the face. */
+    private fun pressTarget(x: Double, y: Double): Pick? {
+        if (sketching || offset != null || extruder.session != null || tools.tool != SketchTools.SELECT) return null
+        val h = pickAt(x, y)
+        regionAt(x, y, h)?.let { return Pick(PICK_REGION, null, it.first) }
+        edgeAt(x, y, if (h != null) 8.0 else 12.0, h?.body, h)?.let { return it }
+        return h?.let { Pick(PICK_FACE, it.body, it.face) }
+    }
+
+    /**
+     * A tap in Select (web: onTap, the select branch; owner decision E3, copied from the web code): a sketch region in
+     * front of the bodies selects it (a second tap deselects it); an edge is picked as [tapEdge] says; a tap on a body
+     * that is not selected selects it and the face touched; on the selected body it selects the face touched there; a
+     * tap on empty space clears the selection. A double tap selects the whole body (see Gestures).
+     */
+    private fun selectTap(x: Double, y: Double) {
+        val hit = pickAt(x, y)
+        regionAt(x, y, hit)?.let { (_, uv) ->
+            clearSelection()
+            tools.selectTap(uv)
+            redraw()
+            return
+        }
+        tools.clearRegion()
+        val e = tapEdge(x, y, hit)
+        if (e != null || hit == null) {
+            clearSelection()
+            selEdge = e
+            redraw()
+            return
+        }
+        selEdge = null
+        val flat = SsFaces.faceInfo(hit.body.mesh, hit.face)?.get(7) == 1.0
+        if (hit.body === selBody) {
+            if (!flat) toast("Curved face — push/pull works on flat faces. Move/Rotate can move or turn it.")
+        } else selBody = hit.body
+        selFace = hit.face
+        face = if (flat) SketchPlane.face(hit.body, hit.tri) else null
+        redraw()
+    }
+
+    /** A double tap on a body (web: Shapr3D's double tap): the whole body is selected. */
+    private fun selectWholeBody(b: Extruder.Body) {
+        tools.clearRegion()
+        selEdge = null
+        selBody = b
+        selFace = -1
+        face = null
+        toast("Whole body selected")
+        redraw()
+    }
+
+    private fun clearSelection() {
+        selBody = null
+        selFace = -1
+        selEdge = null
+        face = null
+    }
+
+    /** Face [f] of [b] as a sketch plane, or null if it is not flat. */
+    private fun facePlane(b: Extruder.Body, f: Int): SketchPlane? {
+        val tri = b.faces.indexOfFirst { it == f }
+        return if (tri < 0 || SsFaces.faceInfo(b.mesh, f)?.get(7) != 1.0) null else SketchPlane.face(b, tri)
+    }
+
+    /** Delete in the body panel (web: deleteSelected): one undo step. */
+    private fun deleteSelected() {
+        val b = selBody ?: return
+        if (extruder.busy) return
+        if (extruder.session != null) finishExtrude()
+        step("Delete ${b.name}")
+        clearSelection()
+        extruder.setBodies(extruder.bodies.filter { it !== b })
+        toast("Deleted ${b.name} · Undo brings it back")
+        redraw()
+    }
+
+    /** web zoomTo: the view centres on the body's box, 1.8 times its diagonal away; null: the start view (Reset view). */
+    private fun zoomTo(b: Extruder.Body?) {
+        anim?.cancel()
+        if (b == null) SsView.cameraDefault(cam[SsView.WIDTH], cam[SsView.HEIGHT]).copyInto(cam)
+        else {
+            val bb = b.bounds
+            for (k in 0..2) cam[k] = (bb[k] + bb[3 + k]) / 2
+            cam[SsView.DIST] = max(0.01, hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]) * 1.8)
+        }
+        redraw()
+    }
+
+    /** The status line (web: xtStatusText): "1 face · R · Ø · area", "1 body · area · volume"; for an edge its length. */
+    private fun updateStatus() {
+        val b = selBody
+        val key = listOf(b, selFace, selEdge?.body, selEdge?.index, sketching, offset == null)
+        if (key == statusKey) return
+        statusKey = key
+        val e = selEdge
+        status = when {
+            sketching || offset != null -> null
+            e != null -> "1 edge · ${xtNum(e.body!!.chains[e.index][3])} mm"
+            b == null -> null
+            selFace >= 0 -> {
+                val a = SsFaces.faceInfo(b.mesh, selFace)?.get(0) ?: 0.0
+                val cy = SsFaces.faceCylinder(b.mesh, selFace)
+                if (cy != null) "1 face · R ${xtNum(cy[0])} mm · Ø ${xtNum(2 * cy[0])} mm · ${xtNum(a)} mm²"
+                else "1 face · ${xtNum(a)} mm²"
+            }
+            else -> "1 body · ${xtNum(SsFaces.area(b.mesh))} mm² · ${xtNum(abs(SsNative.volume(b.mesh)))} mm³"
+        }
+    }
+
+    /** Edge chain [i] of [b] as segments (6 floats each). */
+    private fun chainSegs(b: Extruder.Body, i: Int): FloatArray {
+        val c = b.chains[i]
+        val n = (c.size - 4) / 3
+        val closed = c[2] == 1.0
+        val m = if (closed) n else n - 1
+        val out = FloatArray(max(0, m) * 6)
+        for (k in 0 until m) for (j in 0..2) {
+            out[k * 6 + j] = c[4 + 3 * k + j].toFloat()
+            out[k * 6 + 3 + j] = c[4 + 3 * ((k + 1) % n) + j].toFloat()
+        }
+        return out
+    }
+
+    /** Segments as bands about [px] dp wide that face the eye, so they show thick (web: segsObj; GL lines are thin). */
+    private fun thick(segs: FloatArray, color: Int, px: Double = 3.2): EditorRenderer.Batch {
+        val eye = SsView.position(cam)
+        val out = FloatArray(segs.size * 3)
+        var k = 0
+        for (i in 0 until segs.size / 6) {
+            val a = DoubleArray(3) { segs[i * 6 + it].toDouble() }
+            val b = DoubleArray(3) { segs[i * 6 + 3 + it].toDouble() }
+            val m = DoubleArray(3) { (a[it] + b[it]) / 2 }
+            val d = DoubleArray(3) { b[it] - a[it] }
+            val v = DoubleArray(3) { m[it] - eye[it] }
+            val sx = d[1] * v[2] - d[2] * v[1]
+            val sy = d[2] * v[0] - d[0] * v[2]
+            val sz = d[0] * v[1] - d[1] * v[0]
+            val l = sqrt(sx * sx + sy * sy + sz * sz)
+            if (!(l > 0)) continue
+            val w = SsView.worldPerPx(cam, m) * px / 2 / l
+            val s = doubleArrayOf(sx * w, sy * w, sz * w)
+            for ((p, sign) in listOf(a to -1, a to 1, b to 1, a to -1, b to 1, b to -1))
+                for (j in 0..2) out[k++] = (p[j] + sign * s[j]).toFloat()
+        }
+        return EditorRenderer.Batch(GLES30.GL_TRIANGLES, color, out.copyOf(k), alpha = 0.98f)
+    }
+
+    /** The press highlight (web: setHover): a face lit warm yellow with its outline, an edge as a thick line, a region
+     *  orange. */
+    private fun pressBatches(h: Pick): List<EditorRenderer.Batch> {
+        val b = h.body
+        return when {
+            h.kind == PICK_REGION -> plane?.let { p ->
+                listOf(EditorRenderer.Batch(GLES30.GL_TRIANGLES, HOVER_REGION, tools.regionFill(h.index, toWorld(p)), alpha = 0.35f))
+            } ?: emptyList()
+            b == null -> emptyList()
+            h.kind == PICK_EDGE -> listOf(thick(chainSegs(b, h.index), HOVER))
+            else -> {
+                val f = h.index.toDouble()
+                val outline = b.chains.indices.filter { b.chains[it][0] == f || b.chains[it][1] == f }
+                    .map { chainSegs(b, it) }.fold(FloatArray(0)) { acc, x -> acc + x }
+                listOf(EditorRenderer.Batch(GLES30.GL_TRIANGLES, HOVER, positions(b.faceTris(h.index)), alpha = 0.36f, depth = true),
+                    thick(outline, HOVER))
+            }
+        }
+    }
+
     /** The view straight at the sketch plane (web: lookAtPlane): seen from the camera's side unless it is a body face,
      *  framing the sketch, else the face. */
     private fun viewPlane() {
@@ -485,13 +741,7 @@ class EditorActivity : ComponentActivity() {
         }
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         if (!sketching) {
-            val p = planeHit(x, y)
-            if (p != null && tools.selectTap(p)) { face = null; redraw(); return }
-            // web: Select picks a body face, then its panel offers Sketch and Offset plane
-            val f = if (faceAt(x, y) != null) flatFaceAt(x, y) else null
-            face = f
-            if (f != null) toast("${f.name} · Sketch on it or make an offset plane")
-            redraw()
+            selectTap(x, y)
             return
         }
         if (tools.tool == SketchTools.EDIT && plane != null) {
@@ -562,6 +812,19 @@ class EditorActivity : ComponentActivity() {
         private var reshape: SketchTools.Hit? = null    // the press is on a sketch point, line or circle (web: 'vertex')
         private var lastDist = 0.0
         private var pinchAt: DoubleArray? = null
+        // the press highlight (step 6.2): shown once the finger has rested a moment, so a quick tap or the start of a
+        // gesture does no picking work (web: pressTimer)
+        private val showPress = Runnable {
+            if (mode == 1 && !orbiting && hypot(lastX - downX, lastY - downY) <= PRESS_SLOP) {
+                press = pressTarget(downX, downY)
+                redraw()
+            }
+        }
+
+        private fun endPress() {
+            glView.removeCallbacks(showPress)
+            if (press != null) { press = null; redraw() }
+        }
 
         override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
             val d = resources.displayMetrics.density.toDouble()
@@ -587,8 +850,12 @@ class EditorActivity : ComponentActivity() {
                     // web: a stylus always draws; a finger draws when "Finger: draw" is on
                     val pen = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
                     drawCandidate = tools.sketchTool && plane != null && (fingerDraws || pen) && onArrow == null && reshape == null
+                    endPress()
+                    if (onArrow == null && reshape == null && !drawCandidate && !sketching && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER)
+                        glView.postDelayed(showPress, PRESS_MS)
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && mode != 3) {
+                    endPress()
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
                     if (tools.reshaping) { tools.cancelReshape(); redraw() }    // and a reshape (back to before)
                     reshape = null
@@ -607,6 +874,7 @@ class EditorActivity : ComponentActivity() {
                     1 -> {
                         val x = e.x / d
                         val y = e.y / d
+                        if (hypot(x - downX, y - downY) > PRESS_SLOP) endPress()
                         onArrow?.let { s ->
                             extruder.drag(s, SsView.ray(cam, x, y))
                             redraw()
@@ -658,6 +926,7 @@ class EditorActivity : ComponentActivity() {
                     mode = 3
                 }
                 MotionEvent.ACTION_UP -> {
+                    endPress()
                     if (onArrow != null) releaseArrow()
                     else if (tools.reshaping) {
                         tools.endReshape()
@@ -670,11 +939,26 @@ class EditorActivity : ComponentActivity() {
                         val x = e.x / d
                         val y = e.y / d
                         val quick = hypot(x - downX, y - downY) < TAP_SLOP && SystemClock.uptimeMillis() - downTime < TAP_MS
-                        if (!orbiting || quick) tap(x, y)
+                        if (!orbiting || quick) {
+                            // web: a second tap within 320 ms and 30 px on a body in Select selects the whole body; a
+                            // double tap on empty space is just a tap
+                            val now = SystemClock.uptimeMillis()
+                            val dbl = now - lastTapT < DOUBLE_TAP_MS && hypot(x - lastTapX, y - lastTapY) < DOUBLE_TAP_DP
+                            val hit = if (dbl && !sketching && tools.tool == SketchTools.SELECT && offset == null &&
+                                          extruder.session == null) pickAt(x, y) else null
+                            if (hit != null) {
+                                selectWholeBody(hit.body)
+                                lastTapT = 0
+                            } else {
+                                tap(x, y)
+                                lastTapT = now; lastTapX = x; lastTapY = y
+                            }
+                        }
                     }
                     mode = 0
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    endPress()
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }
                     if (tools.reshaping) { tools.cancelReshape(); redraw() }
                     releaseArrow()
@@ -705,7 +989,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.1)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.2)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -729,10 +1013,13 @@ class EditorActivity : ComponentActivity() {
                     Menu()
                 }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-                    Toast()
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        StatusLine()
+                        Toast()
+                    }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                 }
-                if (sketching || plane != null || face != null || offset != null) Panel()
+                if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null) Panel()
             }
             keypad?.let { KeypadView(it) }
             if (circleEdit) CircleDialog()
@@ -745,6 +1032,10 @@ class EditorActivity : ComponentActivity() {
         Box {
             ToolButton("⋮", false) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Reset view") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    zoomTo(null)  // web: m-reset
+                })
                 DropdownMenuItem(text = { Text("Auto view turn: ${if (autoTurn) "on" else "off"}") },
                     modifier = Modifier.heightIn(min = 48.dp), onClick = {
                         autoTurn = !autoTurn
@@ -999,6 +1290,17 @@ class EditorActivity : ComponentActivity() {
         }) { Box(Modifier.graphicsLayer(rotationZ = deg)) { content() } }
     }
 
+    /** The status line under the top bar (web: #xt-status): what is selected and how big it is. */
+    @Composable
+    private fun StatusLine() {
+        version
+        val text = status ?: return
+        Text(text, color = Color(0xFF1A1D24), fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, modifier = Modifier.padding(top = 4.dp).shadow(2.dp, RoundedCornerShape(50))
+                .background(Color.White, RoundedCornerShape(50)).border(1.dp, Color(0x22000000), RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 4.dp))
+    }
+
     @Composable
     private fun Toast() {
         val text = toastText ?: return
@@ -1026,7 +1328,29 @@ class EditorActivity : ComponentActivity() {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ToolButton("Sketch", true) { sketchOnFace(f) }
                         ToolButton("Offset plane", false) { startOffset() }
-                        ToolButton("Cancel", false) { face = null; redraw() }
+                        // web: Cancel drops the face; the body stays selected
+                        ToolButton("Cancel", false) { selFace = -1; face = null; redraw() }
+                    }
+                } else if (!sketching && selBody != null && selFace >= 0) {
+                    // web: the curved face's panel (Move/Rotate face comes later in milestone 6)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Curved face selected", color = Color(0xFF5B6270), fontSize = 13.sp)
+                        ToolButton("Whole body", false) { selFace = -1; face = null; redraw() }
+                        ToolButton("Deselect", false) { clearSelection(); redraw() }
+                    }
+                } else if (!sketching && selBody != null) {
+                    val b = selBody!!
+                    Text(b.name)
+                    // web: the body panel's Zoom to and Delete (its other chips come in later steps)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToolButton("Zoom to", false) { zoomTo(b) }
+                        ToolButton("Delete", false) { deleteSelected() }
+                    }
+                } else if (!sketching && selEdge != null) {
+                    Text("Edge selected · Chamfer and Fillet on edges come in milestone 8", color = Color(0xFF5B6270), fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToolButton("Deselect", false) { clearSelection(); redraw() }
                     }
                 } else if (p == null) {
                     Text("Choose the sketch plane: tap Top, Front or Side, or a flat face of a body. The grid moves onto it; " +
@@ -1261,12 +1585,36 @@ class EditorActivity : ComponentActivity() {
         const val SNAP_DP = 24.0      // snap distance under the finger (owner decision D4; the web build uses 16 px)
         const val KEPT_LINE = 0x0f2f7a  // web: keptLines
         const val FACE_SEL = 0xff8a1f   // the selected face's outline (web: the selection colour)
+        // step 6.2 (web): the selected face (faceMesh 0x1ea7d8, x-ray 0x5cc8ee at 38 %), the press highlight (HOVER_COL,
+        // HOVER_REGION)
+        const val FACE_BLUE = 0x1ea7d8
+        const val SEL_EDGE = 0x38bdf0   // web: the selection colour
+        const val FACE_XRAY = 0x5cc8ee
+        const val HOVER = 0xffc53d
+        const val HOVER_REGION = 0xff9a2e
+        const val PICK_FACE = 0
+        const val PICK_EDGE = 1
+        const val PICK_REGION = 2
+        const val PRESS_MS = 150L     // web: the press highlight shows once the finger has rested 150 ms
+        const val PRESS_SLOP = 8.0    // and moved under 8 px
+        const val DOUBLE_TAP_MS = 320L  // web: a second tap within 320 ms and 30 px is a double tap
+        const val DOUBLE_TAP_DP = 30.0
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
         const val SWIPE_DP = 50.0     // web: a three-finger swipe of 50 px within 900 ms is Undo / Redo
         const val SWIPE_MS = 900L
         const val KEY_W = 56   // keypad keys, dp (web: 47 x 40 px; here at least 48 dp for a thumb)
         const val KEY_H = 52
+
+        /** Triangles with normals (6 floats per corner) to positions only. */
+        fun positions(t: FloatArray): FloatArray = FloatArray(t.size / 2) { t[it / 3 * 6 + it % 3] }
+
+        /** web xtNum: rounded to 3 decimals, trailing zeros dropped, thousands split by commas. */
+        fun xtNum(v: Double): String {
+            val s = String.format(java.util.Locale.US, "%.3f", Math.round(v * 1000) / 1000.0).replace(Regex("\\.?0+$"), "")
+            val parts = s.split('.')
+            return parts[0].replace(Regex("\\B(?=(\\d{3})+(?!\\d))"), ",") + if (parts.size > 1) "." + parts[1] else ""
+        }
 
         /** A value as the keypad starts with it (web: Math.round(value * 1000) / 1000). */
         fun keyNum(v: Double): String =

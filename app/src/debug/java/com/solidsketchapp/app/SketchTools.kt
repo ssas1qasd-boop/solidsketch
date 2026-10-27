@@ -131,6 +131,25 @@ class SketchTools(private val toast: (String) -> Unit) {
         SsSketch.setOrigin(sketch, origin)
     }
 
+    /** The region under plane point [p], or -1 (step 6.2: a tap or press in Select). */
+    fun regionIndexAt(p: DoubleArray): Int {
+        regions()
+        return SsSketch.regionAt(regionsHandle, p[0], p[1])
+    }
+
+    /** Region [i]'s triangles in world coordinates (step 6.2: the press highlight). */
+    fun regionFill(i: Int, toWorld: (Double, Double) -> FloatArray): FloatArray {
+        val r = regions().getOrNull(i) ?: return FloatArray(0)
+        val out = ArrayList<Float>()
+        for (k in 0 until r.tris.size / 2) out.addAll(toWorld(r.tris[2 * k], r.tris[2 * k + 1]).toList())
+        return out.toFloatArray()
+    }
+
+    /** No region selected (web: S.selRegion = -1, when a body or nothing is selected instead). */
+    fun clearRegion() {
+        selectedAt = null
+    }
+
     /** Select tool: a tap inside a region selects it, a second tap deselects it, a tap outside clears (web). Returns
      *  whether the tap was inside a region. */
     fun selectTap(p: DoubleArray): Boolean {

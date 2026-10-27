@@ -4,7 +4,9 @@
 // The same cases are listed in tests/models/README.md.
 #include "suite.hpp"
 #include "geometry.hpp"  // ForceFail test hook
+#include "mesh_handle.hpp"  // hand-made meshes (step 6.2: a sliver along an edge)
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -202,6 +204,43 @@ ss_camera start_view() {
     return c;
 }
 bool near(double a, double b, double tol) { return std::fabs(a - b) <= tol; }
+
+// Faces and edges (step 6.2): a mesh made by hand from points and outward triangles.
+P raw_mesh(const std::vector<std::array<double, 3>> &pts, const std::vector<std::array<int, 3>> &tris) {
+    ss::Mesh m;
+    std::vector<ss::Mesh::Vertex_index> v;
+    for (const auto &p : pts) v.push_back(m.add_vertex(ss::Point(p[0], p[1], p[2])));
+    for (const auto &t : tris) m.add_face(v[t[0]], v[t[1]], v[t[2]]);
+    return own(new ss_mesh{std::move(m)});
+}
+// The face under a ray, or -1.
+int face_hit(const P &m, const double o[3], const double d[3]) {
+    const int t = ss_mesh_pick(m.get(), o, d, nullptr);
+    if (t < 0) return -1;
+    std::vector<int> f(ss_mesh_tri_faces(m.get(), nullptr, 0));
+    ss_mesh_tri_faces(m.get(), f.data(), static_cast<int>(f.size()));
+    return f[t];
+}
+double face_area(const P &m, int face) {
+    double i[8] = {};
+    return ss_mesh_face_info(m.get(), face, i) ? i[0] : -1;
+}
+// A chain's points; info: face a, face b, closed.
+std::vector<double> chain_pts(const P &m, int i, int info[3]) {
+    std::vector<double> pts(3 * ss_mesh_chain(m.get(), i, info, nullptr, nullptr, 0));
+    ss_mesh_chain(m.get(), i, info, nullptr, pts.data(), static_cast<int>(pts.size() / 3));
+    return pts;
+}
+// Round faces: radius and hole flag of every face that is round, sorted by radius.
+std::vector<std::pair<double, bool>> round_faces(const P &m) {
+    std::vector<std::pair<double, bool>> out;
+    for (int f = 0; f < ss_mesh_face_count(m.get()); ++f) {
+        double c[8];
+        if (ss_mesh_face_cylinder(m.get(), f, c)) out.push_back({c[0], c[7] > 0});
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
 
 // The sketch's region areas, smallest first. Also checks every region: its triangles are counter-clockwise and add
 // up to its area, and its inside point hits it.
@@ -1557,6 +1596,190 @@ const std::vector<Case> &test_cases() {
              for (int k = 0; k < 199; ++k) ss_mesh_free(steps[k]);
              expect(o, ss_mesh_holders(m) == 1, "one holder left after 199 steps are dropped");
              ss_mesh_free(steps[199]);  // the last one: deleted (a leak checker would see it)
+             return o;
+         }, false},
+        {"faces: box 6 faces 12 edges, cylinder 3 faces 2 rim edges (step 6.2)", [] {
+             Outcome o = checks();
+             const P b = box(0, 0, 0, 40, 25, 10);
+             expect(o, ss_mesh_face_count(b.get()) == 6, "box: 6 faces");
+             expect(o, ss_mesh_chain_count(b.get()) == 12, "box: 12 edges to pick");
+             int n = 0;
+             float *lines = ss_mesh_feature_edges(b.get(), &n);
+             ss_free(lines);
+             expect(o, n == 12 * 6, "box: 12 edges drawn");
+             expect(o, near(ss_mesh_area(b.get()), 3300, 1e-9), "box: surface area 3300 mm2");
+             const double above[3] = {20, 12.5, 50}, down[3] = {0, 0, -1};
+             const int top = face_hit(b, above, down);
+             double info[8] = {};
+             expect(o, top >= 0 && ss_mesh_face_info(b.get(), top, info) && near(info[0], 1000, 1e-9) && info[7] == 1 &&
+                       near(info[3], 10, 1e-9) && near(info[1], 20, 1e-9) && near(info[6], 1, 1e-12),
+                    "box top: 1000 mm2, flat, centre (20, 12.5, 10), normal +Z");
+             expect(o, !ss_mesh_face_cylinder(b.get(), top, info), "box top: not round");
+             const P c = cyl(0, 0, 0, 5, 10, 32);
+             expect(o, ss_mesh_face_count(c.get()) == 3, "cylinder: 3 faces (the wall is one face)");
+             expect(o, ss_mesh_chain_count(c.get()) == 2, "cylinder: 2 rim edges");
+             for (int i = 0; i < ss_mesh_chain_count(c.get()); ++i) {
+                 int ci[3];
+                 const auto pts = chain_pts(c, i, ci);
+                 expect(o, ci[2] == 1 && pts.size() == 32 * 3, "cylinder rim: closed, 32 points");
+             }
+             const double side[3] = {50, 0, 5}, west[3] = {-1, 0, 0};
+             const int wall = face_hit(c, side, west);
+             double cy[8] = {};
+             expect(o, wall >= 0 && ss_mesh_face_cylinder(c.get(), wall, cy) && near(cy[0], 5, 1e-9) && cy[7] == 0 &&
+                       near(std::fabs(cy[6]), 1, 1e-9) && near(cy[3], 5, 1e-9), "cylinder wall: R 5, axis Z, centre half way, not a hole");
+             const double chord = 2 * 5 * std::sin(kPiTest / 32), cap = prism(5, 1, 32);
+             expect(o, near(face_area(c, wall), 32 * chord * 10, 1e-9), "cylinder wall area: 32 facets");
+             expect(o, near(ss_mesh_area(c.get()), 32 * chord * 10 + 2 * cap, 1e-9), "cylinder surface area");
+             return o;
+         }, false},
+        {"faces: box with a hole, extruded plate (step 6.2)", [] {
+             Outcome o = checks();
+             const P b = op(box(0, 0, 0, 40, 25, 10), cyl(20, 12.5, -1, 5, 12, 32), SS_SUBTRACT);
+             expect(o, ss_mesh_face_count(b.get()) == 7, "box with a hole: 7 faces");
+             expect(o, ss_mesh_chain_count(b.get()) == 14, "box with a hole: 14 edges (12 + 2 rims)");
+             expect(o, round_faces(b).size() == 1 && near(round_faces(b)[0].first, 5, 1e-9) && round_faces(b)[0].second,
+                    "the hole: one round face, R 5, a hole");
+             const double above[3] = {2, 2, 50}, down[3] = {0, 0, -1};
+             const int top = face_hit(b, above, down);
+             // the top's area: 1000 less the hole's 32-gon, read from the rim on the top
+             double hole = 0;
+             for (int i = 0; i < ss_mesh_chain_count(b.get()); ++i) {
+                 int ci[3];
+                 const auto p = chain_pts(b, i, ci);
+                 if (!ci[2] || (ci[0] != top && ci[1] != top)) continue;
+                 for (size_t k = 0; k < p.size() / 3; ++k) {
+                     const size_t j = (k + 1) % (p.size() / 3);
+                     hole += (p[3 * k] * p[3 * j + 1] - p[3 * j] * p[3 * k + 1]) / 2;
+                 }
+             }
+             expect(o, near(std::fabs(hole), prism(5, 1, 32), 1e-9) && near(face_area(b, top), 1000 - std::fabs(hole), 1e-9),
+                    "the top: 1000 mm2 less the hole");
+             // the test part of step 5.8: plate 80 x 50 x 8, five holes, a boss of R 6, 5 high
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 80, 50, nullptr);
+             P part = extrude(s, 0, SS_PLANE_TOP, 0, 8);
+             ss_sketch_clear(s);
+             for (const auto &h : {std::array<double, 3>{10, 10, 5}, {70, 10, 5}, {10, 40, 5}, {70, 40, 5}, {40, 25, 8}})
+                 ss_sketch_add_circle(s, h[0], h[1], h[2], ss_sketch_new_shape(s));
+             ss_plane top_plane;
+             ss_plane_principal(SS_PLANE_TOP, &top_plane);
+             ss_regions *r = ss_sketch_regions(s);
+             for (int i = 0; i < ss_regions_count(r); ++i) part = op(part, own(ss_extrude_region(r, i, &top_plane, 0, 8)), SS_SUBTRACT);
+             ss_regions_free(r);
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 25, 25, 6, ss_sketch_new_shape(s));
+             ss_plane face = top_plane;
+             face.origin[2] = 8;
+             r = ss_sketch_regions(s);
+             part = op(part, own(ss_extrude_region(r, 0, &face, 0, 5)), SS_UNION);
+             ss_regions_free(r);
+             ss_sketch_free(s);
+             expect(o, ss_mesh_face_count(part.get()) == 13, "plate: 13 faces (6 + 5 hole walls + boss wall and top), got " +
+                    std::to_string(ss_mesh_face_count(part.get())));
+             expect(o, ss_mesh_chain_count(part.get()) == 24, "plate: 24 edges (12 + 10 hole rims + 2 boss rims), got " +
+                    std::to_string(ss_mesh_chain_count(part.get())));
+             const auto round = round_faces(part);
+             bool radii = round.size() == 6;
+             const double want[6][2] = {{5, 1}, {5, 1}, {5, 1}, {5, 1}, {6, 0}, {8, 1}};
+             for (size_t i = 0; radii && i < 6; ++i) radii = near(round[i].first, want[i][0], 1e-6) && round[i].second == (want[i][1] > 0);
+             expect(o, radii, "plate: holes R 5 (4) and R 8, boss R 6 (not a hole)");
+             double sum = 0;
+             for (int f = 0; f < ss_mesh_face_count(part.get()); ++f) sum += face_area(part, f);
+             expect(o, near(sum, ss_mesh_area(part.get()), 1e-9 * sum), "plate: the faces' areas add up to the body's");
+             return o;
+         }, false},
+        {"faces: a sliver along an edge is no face and no edge (step 6.2, v27)", [] {
+             Outcome o = checks();
+             // a 10 mm cube whose top has a needle triangle (1e-6 mm wide) along its front edge, as booleans leave them
+             const P m = raw_mesh({{0, 0, 0}, {10, 0, 0}, {10, 10, 0}, {0, 10, 0}, {0, 0, 10}, {10, 0, 10}, {10, 10, 10},
+                                   {0, 10, 10}, {5, 1e-6, 10}},
+                                  {{0, 2, 1}, {0, 3, 2}, {4, 5, 8}, {4, 8, 7}, {8, 5, 6}, {8, 6, 7}, {0, 1, 5}, {0, 5, 4},
+                                   {3, 7, 6}, {3, 6, 2}, {0, 4, 7}, {0, 7, 3}, {1, 2, 6}, {1, 6, 5}});
+             expect(o, ss_mesh_is_solid(m.get()) == 1, "the hand-made cube is closed");
+             expect(o, ss_mesh_face_count(m.get()) == 6, "6 faces, the needle is none of its own; got " +
+                    std::to_string(ss_mesh_face_count(m.get())));
+             expect(o, ss_mesh_chain_count(m.get()) == 12, "12 edges, none extra; got " + std::to_string(ss_mesh_chain_count(m.get())));
+             const double above[3] = {5, 5, 50}, down[3] = {0, 0, -1};
+             expect(o, near(face_area(m, face_hit(m, above, down)), 100, 1e-4), "the top is still one 100 mm2 face");
+             // the old rule (flat face by plane) agrees: the needle is part of the top
+             const int t = ss_mesh_pick(m.get(), above, down, nullptr);
+             expect(o, t >= 0 && ss_mesh_flat_face(m.get(), t, nullptr, nullptr, 0) > 0, "the top is a flat face for sketching");
+             return o;
+         }, false},
+        {"faces: long triangles of a big face, edge pick (step 6.2, v27 box test)", [] {
+             Outcome o = checks();
+             const P b = box(0, 0, 0, 40, 25, 10);
+             const double above[3] = {20, 12.5, 50}, down[3] = {0, 0, -1}, mid[3] = {20, 12.5, 10};
+             const int top = face_hit(b, above, down);
+             // the top is two long triangles: every corner is over 23 mm from the middle, yet both pass through it
+             int near_tris[4];
+             const int found = ss_mesh_face_tris_near(b.get(), top, mid, 1, near_tris, 4);
+             expect(o, found == 2, "both top triangles are found near the middle by their box (corners all far away)");
+             // edge pick: a tap 6 px off the middle of the long top-front edge picks it (15 px, as the web build)
+             const ss_camera c = start_view();
+             const double edge_mid[3] = {20, 0, 10};
+             double s[2];
+             expect(o, ss_camera_project(&c, edge_mid, s) == 1, "the edge is in view");
+             double d = -1, q[3] = {};
+             const int e = ss_mesh_edge_at(b.get(), &c, s[0], s[1] + 6, 15, -1, &d, q);
+             int ci[3] = {-1, -1, -1};
+             if (e >= 0) chain_pts(b, e, ci);
+             const double front_pt[3] = {20, -50, 5}, north[3] = {0, 1, 0};
+             const int front = face_hit(b, front_pt, north);
+             expect(o, e >= 0 && ((ci[0] == top && ci[1] == front) || (ci[1] == top && ci[0] == front)),
+                    "the tap picks the top-front edge");
+             expect(o, near(d, ss_mesh_chain_screen_dist(b.get(), &c, e, s[0], s[1] + 6), 1e-9) && d <= 6 + 1e-6 &&
+                       near(q[1], 0, 1e-9) && near(q[2], 10, 1e-9), "its screen distance and the point on it");
+             expect(o, ss_mesh_edge_at(b.get(), &c, s[0], s[1] + 40, 15, -1, nullptr, nullptr) < 0 ||
+                       ss_mesh_edge_at(b.get(), &c, s[0], s[1] + 40, 15, -1, nullptr, nullptr) != e, "40 px off: not that edge");
+             // the bottom-back edge is behind the box: hidden by the surface the ray meets first
+             const double back[3] = {20, 25, 0};
+             expect(o, ss_camera_project(&c, back, s) == 1, "the back edge projects");
+             double ro[3], rd[3], hit = -1;
+             ss_camera_ray(&c, s[0], s[1], ro, rd);
+             expect(o, ss_mesh_pick(b.get(), ro, rd, &hit) >= 0, "the ray meets the box in front of the back edge");
+             const int hidden = ss_mesh_edge_at(b.get(), &c, s[0], s[1], 3, hit, nullptr, q);
+             expect(o, hidden < 0 || !near(q[1], 25, 1e-6) || !near(q[2], 0, 1e-6), "the hidden back edge is not picked");
+             return o;
+         }, false},
+        {"faces: picking stays fast (over 20,000 triangles)", [] {
+             Outcome o = checks();
+             // a 120 x 120 x 10 plate with 100 holes of 64 sides
+             std::vector<P> holes;
+             for (int i = 0; i < 10; ++i)
+                 for (int j = 0; j < 10; ++j) holes.push_back(cyl(10 + 11 * i, 10 + 11 * j, -1, 3, 12, 64));
+             while (holes.size() > 1) {
+                 std::vector<P> next;
+                 for (size_t k = 0; k + 1 < holes.size(); k += 2) next.push_back(op(holes[k], holes[k + 1], SS_UNION));
+                 if (holes.size() % 2) next.push_back(std::move(holes.back()));
+                 holes = std::move(next);
+             }
+             const P plate = op(box(0, 0, 0, 120, 120, 10), holes[0], SS_SUBTRACT);
+             const int tris = plate ? ss_mesh_triangle_count(plate.get()) : 0;
+             expect(o, tris > 20000, "over 20,000 triangles, got " + std::to_string(tris));
+             const auto t0 = std::chrono::steady_clock::now();
+             const int faces = ss_mesh_face_count(plate.get());
+             const double build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             expect(o, faces == 106 && ss_mesh_chain_count(plate.get()) == 212, "106 faces, 212 edges; got " +
+                    std::to_string(faces) + ", " + std::to_string(ss_mesh_chain_count(plate.get())));
+             expect(o, build_ms < 2000, "faces and edges worked out in under 2 s, took " + std::to_string(build_ms) + " ms");
+             ss_camera c = start_view();
+             c.target[0] = 60, c.target[1] = 60, c.target[2] = 5, c.dist = 260;
+             const int picks = 40;
+             const auto t1 = std::chrono::steady_clock::now();
+             int hits = 0, edges = 0;
+             for (int k = 0; k < picks; ++k) {  // a tap: the surface under the finger, then an edge within 8 px of it
+                 const double x = 40 + 320.0 * (k % 8) / 7, y = 200 + 400.0 * (k / 8) / 4;
+                 double ro[3], rd[3], hit = -1;
+                 ss_camera_ray(&c, x, y, ro, rd);
+                 if (ss_mesh_pick(plate.get(), ro, rd, &hit) >= 0) ++hits;
+                 if (ss_mesh_edge_at(plate.get(), &c, x, y, hit >= 0 ? 8 : 15, hit, nullptr, nullptr) >= 0) ++edges;
+             }
+             const double pick_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count() / picks;
+             expect(o, hits > picks / 2, "most taps land on the plate");
+             expect(o, pick_ms < 5, "a pick (face and edge) under 5 ms, took " + std::to_string(pick_ms) + " ms");
+             o.v = pick_ms;  // shown in the log
              return o;
          }, false},
         {"fallback: cancelled before start", [] {

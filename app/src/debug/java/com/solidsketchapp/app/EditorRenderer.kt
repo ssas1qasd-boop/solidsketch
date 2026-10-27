@@ -21,19 +21,25 @@ import kotlin.math.max
 class EditorRenderer : GLSurfaceView.Renderer {
     /**
      * Lines or points in world coordinates (x, y, z per vertex), drawn over everything (web: depthTest false), in
-     * order. [size] is the point size in dp (web: PointsMaterial size, which is in CSS pixels).
+     * order. [size] is the point size in dp (web: PointsMaterial size, which is in CSS pixels). [depth]: drawn right after
+     * the bodies instead, hidden where a body is in front and pulled a little toward the eye so it lies on top of the
+     * face it covers (step 6.2: the face highlights, web: polygonOffset -2).
      */
-    class Batch(val mode: Int, val color: Int, val verts: FloatArray, val alpha: Float = 1f, val size: Float = 1f)
+    class Batch(val mode: Int, val color: Int, val verts: FloatArray, val alpha: Float = 1f, val size: Float = 1f,
+                val depth: Boolean = false)
 
     /**
      * What one frame shows. [gridPlane] is the plane the grid lies on (origin, u, v, n); [cards] shows the plane picker; [overlay] is the
      * sketch; [pxPerDp] is the drawing buffer's pixels per dp (for point sizes). [previewThrough]: the extrude preview is
-     * drawn over the bodies too (a cut, step 5.8), so the part inside a body shows.
+     * drawn over the bodies too (a cut, step 5.8), so the part inside a body shows. Step 6.2: [selected] is drawn in the
+     * selection colour (web: a selected body shows as a whole in cyan); [shaded] are lit triangles (x, y, z, nx, ny, nz per
+     * corner: the selected face, web: faceMesh) drawn like the [Batch.depth] batches.
      */
     class State(val cam: DoubleArray, val gridPlane: DoubleArray, val cards: Boolean,
                 val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f,
                 val bodies: List<Extruder.Body> = emptyList(), val preview: FloatArray = FloatArray(0),
-                val previewColor: Int = 0x5c9eed, val previewThrough: Boolean = false)
+                val previewColor: Int = 0x5c9eed, val previewThrough: Boolean = false,
+                val selected: Extruder.Body? = null, val shaded: List<Batch> = emptyList())
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.planeBasis(SsView.TOP), false)
 
@@ -115,10 +121,33 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glPolygonOffset(1f, 1f)
             for (body in s.bodies) {
                 val (tris, _) = bodyBuffers.getOrPut(body) { buffer(body.tris) to buffer(body.edges) }
-                val c = body.color
+                val sel = body === s.selected
+                val c = if (sel) SELECTED else body.color
+                val e = if (sel) SELECTED_GLOW else 0
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 1f)
+                GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
                 drawMesh(tris, body.tris.size / 6)
             }
+            GLES30.glUniform3f(loc(meshProgram, "uEmissive"), 0f, 0f, 0f)
+            // face highlights lie on the faces they cover: pulled toward the eye, hidden behind other faces, no depth kept
+            GLES30.glPolygonOffset(-2f, -2f)
+            GLES30.glDepthMask(false)
+            for (batch in s.shaded) {
+                if (batch.verts.isEmpty()) continue
+                val c = batch.color
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), batch.alpha)
+                drawMesh(buffer(batch.verts), batch.verts.size / 6)
+            }
+            GLES30.glUseProgram(flatProgram)
+            uniformMatrix(flatProgram, "uViewProj", viewProj)
+            GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
+            for (batch in s.overlay) {
+                if (!batch.depth || batch.verts.isEmpty()) continue
+                val c = batch.color
+                GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), batch.alpha)
+                draw(buffer(batch.verts), 3, batch.mode, batch.verts.size / 3)
+            }
+            GLES30.glDepthMask(true)
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glUseProgram(flatProgram)
             uniformMatrix(flatProgram, "uViewProj", viewProj)
@@ -162,7 +191,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
             for (batch in s.overlay) {
-                if (batch.verts.isEmpty()) continue
+                if (batch.depth || batch.verts.isEmpty()) continue
                 val c = batch.color
                 GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), batch.alpha)
                 GLES30.glUniform1f(loc(flatProgram, "uPointSize"), batch.size * s.pxPerDp)
@@ -228,6 +257,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val AXES = intArrayOf(0xd9605f, 0x67bd6b, 0x5c9eed)  // X, Y, Z
         const val CARD_COLOR = 0x7f92b3                      // fill at 22 %, edge at 80 %
         const val EDGE = 0x262b34                            // web: edgeMaterial (light theme)
+        const val SELECTED = 0x38bdf0                        // web: a selected body, colour and emissive (step 6.2)
+        const val SELECTED_GLOW = 0x143a4a
         // The web grid's colours are 0xcfd4dc (minor) and 0xa3abb8 (major), but three.js turns them into linear values
         // and its grid shader writes them to the screen without turning them back, so on screen they are these:
         const val GRID_MINOR = 0x9fa8b7
@@ -311,6 +342,7 @@ void main() {
         const val MESH_FS = """#version 300 es
 precision mediump float;
 uniform vec4 uColor;
+uniform vec3 uEmissive;
 in vec3 vNor;
 out vec4 color;
 void main() {
@@ -321,7 +353,7 @@ void main() {
     float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.85))), 0.0);
     float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.3))), 0.0);
     vec3 light = hemi * 0.55 + vec3(key * 0.5 + fill * 0.18);
-    color = vec4(uColor.rgb * light, uColor.a);
+    color = vec4(uColor.rgb * light + uEmissive, uColor.a);
 }"""
 
         const val FLAT_VS = """#version 300 es

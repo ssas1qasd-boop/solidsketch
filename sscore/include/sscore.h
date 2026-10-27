@@ -333,6 +333,42 @@ int ss_parse_diameter(const char *text, double *diameter);
    accepted). Each part as ss_parse_length. Returns how many values it wrote (1 into w, or 2 into w and h), else 0. */
 int ss_parse_size_pair(const char *text, double *w, double *h);
 
+/* ---- faces and edges of a body (milestone 6, step 6.2; web v27: meshTopology, smoothSurfaces, featureEdges,
+   surfaceInfo, surfCylinder, edgeChains, rayMesh, edgeAt, chainScreenDist, sliceSurface) ----
+   A face is a whole smooth surface: a cylinder wall is one face, a box has six. A sliver triangle along an edge (what
+   booleans leave on seams) is no face of its own and makes no edge. Faces are numbered 0..count-1; triangles in
+   ss_mesh_render_data's order. Worked out once per mesh on first use (any thread) and kept with it. */
+int ss_mesh_face_count(const ss_mesh *m);
+/* The face of every triangle into out (written only if max >= the triangle count). Returns the triangle count. */
+int ss_mesh_tri_faces(const ss_mesh *m, int *out, int max);
+/* out: [0] area (web: xtFaceArea), [1..3] centre, [4..6] mean outward normal, [7] 1 if flat. 0 if no such face. */
+int ss_mesh_face_info(const ss_mesh *m, int face, double out[8]);
+/* A round face (a cylinder's wall or a hole): out [0] radius, [1..3] centre, [4..6] axis, [7] 1 for a hole. Returns 0
+   if the face is flat or not round. */
+int ss_mesh_face_cylinder(const ss_mesh *m, int face, double out[8]);
+double ss_mesh_area(const ss_mesh *m);  /* surface area (web: xtBodyArea) */
+/* The edges to draw: 6 floats per segment (where faces meet at over 12 degrees, and tangent boundaries between
+   faces). Release with ss_free. */
+float *ss_mesh_feature_edges(const ss_mesh *m, int *count);
+/* The edges to pick: chains of points where two faces meet. info: face a, face b (a < b), closed (1/0); length: its
+   length; pts: x, y, z per point (a closed chain does not repeat its first point), written only if max >= the point
+   count. Returns the point count, or 0 if there is no chain i. */
+int ss_mesh_chain_count(const ss_mesh *m);
+int ss_mesh_chain(const ss_mesh *m, int i, int info[3], double *length, double *pts, int max);
+/* The nearest triangle hit by the ray from o along unit d (t > 0, either side), or -1; *dist gets t (web: rayMesh). */
+int ss_mesh_pick(const ss_mesh *m, const double o[3], const double d[3], double *dist);
+/* web edgeAt for one body: the chain nearest to screen point (x, y) within tol_px, or -1 (the body is skipped when its
+   box on screen is farther). hit_dist: the distance along the ray to the nearest surface under (x, y), of any body,
+   or < 0 for none; a chain point farther than that by over max(2 %, 6 screen units) is hidden behind it. Writes the
+   screen distance into *d_px and the point on the chain into q (both may be NULL). */
+int ss_mesh_edge_at(const ss_mesh *m, const ss_camera *c, double x, double y, double tol_px, double hit_dist,
+                    double *d_px, double q[3]);
+/* Screen distance from (x, y) to chain i (web: chainScreenDist); infinity if none. */
+double ss_mesh_chain_screen_dist(const ss_mesh *m, const ss_camera *c, int i, double x, double y);
+/* The triangles of face whose box comes within 2 x reach of p (web v27 sliceSurface: a corner test alone
+   misses the long triangles of a big flat face that pass right by p). Writes up to max into out; returns how many. */
+int ss_mesh_face_tris_near(const ss_mesh *m, int face, const double p[3], double reach, int *out, int max);
+
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
      [0] passed (1/0)   [1] result closed and bounds a volume (1/0)   [2] triangles   [3] volume

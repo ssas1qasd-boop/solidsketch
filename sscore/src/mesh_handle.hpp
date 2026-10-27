@@ -2,12 +2,18 @@
 #pragma once
 
 #include "geometry.hpp"
+#include "surfaces.hpp"
 
 #include <atomic>
+#include <memory>
+#include <mutex>
 
 // A mesh with a reference count (step 6.1, undo): ss_mesh_retain adds a holder, ss_mesh_free drops one, and the mesh is
 // deleted when the last holder lets go. A new mesh has one holder.
 struct ss_mesh {
     ss::Mesh mesh;
     std::atomic<int> refs{1};
+    // its faces and edges (step 6.2), worked out once on first use (surfaces.cpp): the mesh never changes
+    mutable std::once_flag topo_once;
+    mutable std::unique_ptr<ss::Topo> topo;
 };

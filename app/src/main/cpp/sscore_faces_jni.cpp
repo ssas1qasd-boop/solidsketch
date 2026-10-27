@@ -1,0 +1,107 @@
+// JNI glue for com.solidsketchapp.app.SsFaces (debug-only native Editor, milestone 6, step 6.2): a body's faces and
+// edges from sscore.h ("faces and edges of a body"). Compiled only into debug builds (SSCORE_EDITOR). Meshes cross JNI
+// as jlong handles; a camera as a double[9] (target x, y, z, dist, yaw, pitch, fov_deg, width, height).
+#include <jni.h>
+
+#include "sscore.h"
+
+#include <vector>
+
+namespace {
+
+const ss_mesh *mesh(jlong m) { return reinterpret_cast<const ss_mesh *>(m); }
+
+ss_camera get_cam(JNIEnv *env, jdoubleArray a) {
+    double v[9] = {};
+    env->GetDoubleArrayRegion(a, 0, 9, v);
+    return ss_camera{{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], v[7], v[8]};
+}
+
+jdoubleArray make(JNIEnv *env, const double *v, int n) {
+    jdoubleArray out = env->NewDoubleArray(n);
+    if (out) env->SetDoubleArrayRegion(out, 0, n, v);
+    return out;
+}
+
+} // namespace
+
+// The face of every triangle (render order).
+extern "C" JNIEXPORT jintArray JNICALL Java_com_solidsketchapp_app_SsFaces_triFaces(JNIEnv *env, jclass, jlong m) {
+    std::vector<int> f(ss_mesh_tri_faces(mesh(m), nullptr, 0));
+    ss_mesh_tri_faces(mesh(m), f.data(), static_cast<int>(f.size()));
+    jintArray out = env->NewIntArray(static_cast<jsize>(f.size()));
+    if (out) env->SetIntArrayRegion(out, 0, static_cast<jsize>(f.size()), reinterpret_cast<const jint *>(f.data()));
+    return out;
+}
+
+// area, centre x, y, z, normal x, y, z, flat (1/0); or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsFaces_faceInfo(JNIEnv *env, jclass, jlong m,
+                                                                                      jint face) {
+    double v[8];
+    return ss_mesh_face_info(mesh(m), face, v) ? make(env, v, 8) : nullptr;
+}
+
+// A round face: radius, centre x, y, z, axis x, y, z, hole (1/0); or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsFaces_faceCylinder(JNIEnv *env, jclass, jlong m,
+                                                                                          jint face) {
+    double v[8];
+    return ss_mesh_face_cylinder(mesh(m), face, v) ? make(env, v, 8) : nullptr;
+}
+
+extern "C" JNIEXPORT jdouble JNICALL Java_com_solidsketchapp_app_SsFaces_area(JNIEnv *, jclass, jlong m) {
+    return ss_mesh_area(mesh(m));
+}
+
+// The edges to draw: 6 floats per segment.
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_solidsketchapp_app_SsFaces_featureEdges(JNIEnv *env, jclass, jlong m) {
+    int n = 0;
+    float *e = ss_mesh_feature_edges(mesh(m), &n);
+    jfloatArray out = env->NewFloatArray(n);
+    if (out && e) env->SetFloatArrayRegion(out, 0, n, e);
+    ss_free(e);
+    return out;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsFaces_chainCount(JNIEnv *, jclass, jlong m) {
+    return ss_mesh_chain_count(mesh(m));
+}
+
+// Chain i: face a, face b, closed (1/0), length, then x, y, z per point; or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsFaces_chain(JNIEnv *env, jclass, jlong m, jint i) {
+    int info[3];
+    double length = 0;
+    const int n = ss_mesh_chain(mesh(m), i, info, &length, nullptr, 0);
+    if (n <= 0) return nullptr;
+    std::vector<double> v(4 + 3 * n);
+    ss_mesh_chain(mesh(m), i, info, &length, v.data() + 4, n);
+    v[0] = info[0], v[1] = info[1], v[2] = info[2], v[3] = length;
+    return make(env, v.data(), static_cast<int>(v.size()));
+}
+
+// The nearest triangle hit by a ray (6 doubles: origin, unit direction): triangle, distance; or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsFaces_pick(JNIEnv *env, jclass, jlong m,
+                                                                                  jdoubleArray ray) {
+    double r[6], t = 0;
+    env->GetDoubleArrayRegion(ray, 0, 6, r);
+    const int tri = ss_mesh_pick(mesh(m), r, r + 3, &t);
+    if (tri < 0) return nullptr;
+    const double v[2] = {static_cast<double>(tri), t};
+    return make(env, v, 2);
+}
+
+// web edgeAt for one body: chain, screen distance, point x, y, z; or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsFaces_edgeAt(JNIEnv *env, jclass, jlong m,
+    jdoubleArray cam, jdouble x, jdouble y, jdouble tol, jdouble hit) {
+    const ss_camera c = get_cam(env, cam);
+    double d = 0, q[3] = {};
+    const int i = ss_mesh_edge_at(mesh(m), &c, x, y, tol, hit, &d, q);
+    if (i < 0) return nullptr;
+    const double v[5] = {static_cast<double>(i), d, q[0], q[1], q[2]};
+    return make(env, v, 5);
+}
+
+extern "C" JNIEXPORT jdouble JNICALL Java_com_solidsketchapp_app_SsFaces_chainScreenDist(JNIEnv *env, jclass, jlong m,
+    jdoubleArray cam, jint i, jdouble x, jdouble y) {
+    const ss_camera c = get_cam(env, cam);
+    return ss_mesh_chain_screen_dist(mesh(m), &c, i, x, y);
+}
