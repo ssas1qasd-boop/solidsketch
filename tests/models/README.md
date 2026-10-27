@@ -123,6 +123,14 @@ Results 2026-10-26 (Linux cloud host, clang 18.1, -O2): **72/72 passed** (`logs/
 
 Results 2026-10-26 (Linux cloud host): **73/73 passed** (`logs/host_m5.8b.log`).
 
+### Step 6.1 cases (undo / redo)
+| Case | Input | Expected |
+|---|---|---|
+| sketch copy | rectangle, circle hole, loose line, face loops, origin (3, 4) | the copy is the same (5 lines, 1 circle, same region); editing the original leaves the copy; assign brings it back with a newer version; new ids go on from the copy's |
+| shared meshes | a 2 mm box held by the model and 200 undo steps | alive (volume 8) and usable in a boolean while any step holds it; one holder left after 199 steps are dropped |
+
+Results 2026-10-27 (Linux cloud host): **74/74 passed** (`logs/host_m6.1.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

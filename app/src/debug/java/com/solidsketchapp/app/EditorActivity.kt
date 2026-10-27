@@ -114,7 +114,7 @@ class EditorActivity : ComponentActivity() {
             this@EditorActivity.plane = s.plane
             face = null
             offset = null
-            kept = s.kept.copyOf()
+            this@EditorActivity.kept = s.kept.copyOf()
         }
     }) }
     private var trimToastShown = false

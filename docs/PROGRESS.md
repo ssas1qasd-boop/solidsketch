@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-27): milestone 5 done and approved by the owner. Milestone 6: plan only (`docs/M6-PLAN.md`), waiting for the owner's answers to E1-E8; no code yet.**
+**NOW (2026-10-27): milestone 5 done. Milestone 6 plan approved (`docs/M6-PLAN.md`); step 6.1 (Undo / Redo) built, `dist/solidsketch-m6.1-2026-10-27.apk`, waiting for the owner's phone test. E3 (tap rules from the web code) to be confirmed by the owner before 6.2.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -456,12 +456,30 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     (`logs/m5.8b-verify_release_no_bypass.log`). APK `dist/solidsketch-m5.8b-2026-10-26.apk` 45,371,991 bytes, banner
     "DEBUG – native editor (M5.8b)".
 
+- **M6.1 Undo / Redo (2026-10-27, Linux cloud session):** plan `docs/M6-PLAN.md` (owner decisions E1-E8).
+  - sscore: meshes are reference counted (`ss_mesh_retain`, `ss_mesh_free` drops a holder, `ss_mesh_holders`;
+    `mesh_handle.hpp`); `ss_sketch_clone` / `ss_sketch_assign` (version above both, regions redone) / `ss_sketch_same`.
+  - `History.kt` (debug): web record / settleHistory / undo / redo. A step keeps the bodies (holding their meshes), a
+    copy of the sketch (face edges and origin inside it), the plane, the kept sketches, the line chain's start; camera,
+    selection and tool are not part of it. A step that changed nothing is dropped again. Limit 200 steps or ~300 MB of
+    meshes only the history holds (700 bytes per triangle), oldest first, toast once (E1). No undo after closing (E2).
+  - Steps: every sketch tap and drag stroke, reshape drags, Finish line / Undo line / Clear lines / Close profile /
+    Undo point / Cancel, Delete point / line / circle / shape, Clear sketch, typed sizes (keypad), angle, Horizontal /
+    Vertical, circle X / Y / radius, the extrusion (one step from the first grab or Extrude to Done), plane changes.
+  - Undo / Redo buttons at the top left of the tool row (E8), greyed when there is nothing; toast "Undo · Extrude";
+    three-finger swipe (mean of the fingers over 50 dp left = Undo, right = Redo, within 900 ms; web). Undo during an
+    extrusion keeps it first, then goes back to before it (web: SESSION = null); refused while a boolean runs.
+  - Extruder holds one reference per body it shows (`setBodies` takes the restored list); undo steps hold their own.
+  - Host tests 74/74 (`logs/host_m6.1.log`), debug build OK (`logs/m6.1-assembleDebug.log`), release check OK
+    (`logs/m6.1-verify_release_no_bypass.log`). APK `dist/solidsketch-m6.1-2026-10-27.apk` 45380623 bytes. Banner "M6.1".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Milestone 6 plan written (2026-10-27): `docs/M6-PLAN.md` (steps 6.1-6.6, host tests, phone checks, decisions
-   E1-E8). Wait for the owner's answers and approval. No M6 code before that.**
+1. **Wait for the owner's phone test of 6.1** on `dist/solidsketch-m6.1-2026-10-27.apk` (sent as a file card). Fix what
+   fails as m6.1b. Then the owner confirms E3 (Select: tap = body + face touched, double tap = whole body; Move/Rotate:
+   tap = body, tap again = face) and step 6.2 (picking and selection) starts.
 2. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` over
    `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx` (the owner does this; never upload it from a cloud session).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
