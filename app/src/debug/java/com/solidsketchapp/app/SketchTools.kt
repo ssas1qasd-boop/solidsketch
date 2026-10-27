@@ -385,6 +385,23 @@ class SketchTools(private val toast: (String) -> Unit) {
         selectedAt = null
     }
 
+    /**
+     * Undo / Redo (step 6.1; web: restore): the sketch becomes a copy of [src] and the line chain starts at [start]; the
+     * stroke, the polyline or shape in progress, the reshape and the selection start over (web: S.drawing = null,
+     * S.lastLine = -1, S.selRegion = -1 …). The regions are found again (the sketch's version moved on).
+     */
+    fun restore(src: Long, start: DoubleArray?) {
+        cancelReshape()
+        clearEditSelection()
+        SsSketch.assign(sketch, src)
+        release()
+        lineStart = start?.copyOf()
+        pending = null
+        drawing = null
+        snapTip = null
+        selectedAt = null
+    }
+
     /** Every line and circle as straight segments (ax, ay, bx, by), circles as [CIRCLE_SEG]-gons, for a kept sketch. */
     fun segments(): List<DoubleArray> {
         val out = mutableListOf<DoubleArray>()

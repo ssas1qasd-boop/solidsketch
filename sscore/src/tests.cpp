@@ -1513,6 +1513,52 @@ const std::vector<Case> &test_cases() {
              ss_sketch_free(s);
              return o;
          }, false},
+        {"undo: sketch copies and shared meshes (step 6.1)", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             int ids[4];
+             ss_sketch_add_rect(s, 0, 0, 40, 25, ids);
+             ss_sketch_add_circle(s, 20, 12, 5, ss_sketch_new_shape(s));
+             ss_sketch_add_line(s, 50, 0, 60, 5, 0);
+             const double loops[] = {1, 4, 0, 0, 80, 0, 80, 50, 0, 50};
+             ss_sketch_set_face(s, loops, 10);
+             const double uv[2] = {3, 4};
+             ss_sketch_set_origin(s, uv);
+             ss_sketch *c = ss_sketch_clone(s);
+             expect(o, c && ss_sketch_same(s, c) && ss_sketch_line_count(c) == 5 && ss_sketch_circle_count(c) == 1,
+                    "the copy is the same: 5 lines, 1 circle, face and origin");
+             expect_areas(o, c, {1000 - circle_area(5)}, 1e-9, "the copy has the same region (the circle is its hole)");
+             ss_sketch_set_length(s, ids[0], 60);
+             expect(o, !ss_sketch_same(s, c) && line_is(c, ids[0], 0, 0, 40, 0), "editing the original leaves the copy as it was");
+             const unsigned v0 = ss_sketch_version(s), v1 = ss_sketch_version(c);
+             ss_sketch_assign(s, c);
+             expect(o, ss_sketch_same(s, c) && line_is(s, ids[0], 0, 0, 40, 0) && ss_sketch_version(s) > std::max(v0, v1),
+                    "assign brings it back, with a newer version (cached regions are redone)");
+             const int next = ss_sketch_add_line(s, 0, 30, 10, 30, 0), next2 = ss_sketch_add_line(c, 0, 30, 10, 30, 0);
+             expect(o, next == next2 && next > ids[3], "new ids go on from the copy's ids (no id is used twice)");
+             ss_sketch *e = ss_sketch_new();
+             expect(o, !ss_sketch_same(s, e) && ss_sketch_same(nullptr, nullptr) && !ss_sketch_same(s, nullptr) &&
+                    !ss_sketch_clone(nullptr), "an empty sketch differs; NULL handling");
+             ss_sketch_free(e);
+             ss_sketch_free(c);
+             ss_sketch_free(s);
+             // meshes held by the model and by undo steps: freed only when the last holder lets go
+             ss_mesh *m = ss_box(0, 0, 0, 2, 2, 2);
+             expect(o, ss_mesh_holders(m) == 1 && ss_mesh_retain(m) == m && ss_mesh_holders(m) == 2, "a new mesh has one holder; retain adds one");
+             std::vector<ss_mesh *> steps;
+             for (int k = 0; k < 200; ++k) steps.push_back(ss_mesh_retain(m));  // 200 undo steps hold it
+             ss_mesh_free(m);  // the model lets go
+             ss_mesh_free(m);
+             expect(o, ss_mesh_holders(m) == 200 && near(ss_mesh_volume(m), 8, 1e-12), "still alive while undo steps hold it");
+             const P b = box(1, 1, 1, 2, 2, 2);
+             ss_mesh *u = ss_boolean(m, b.get(), SS_UNION);
+             expect(o, u && near(ss_mesh_volume(u), 15, 1e-9), "and still usable in a boolean");
+             ss_mesh_free(u);
+             for (int k = 0; k < 199; ++k) ss_mesh_free(steps[k]);
+             expect(o, ss_mesh_holders(m) == 1, "one holder left after 199 steps are dropped");
+             ss_mesh_free(steps[199]);  // the last one: deleted (a leak checker would see it)
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

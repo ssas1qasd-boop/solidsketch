@@ -43,6 +43,19 @@ extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsSketch_clear(JNI
     ss_sketch_clear(sk(h));
 }
 
+// Undo (step 6.1): a full copy, copying one sketch into another, and comparing two.
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsSketch_clone(JNIEnv *, jclass, jlong h) {
+    return reinterpret_cast<jlong>(ss_sketch_clone(sk(h)));
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsSketch_assign(JNIEnv *, jclass, jlong dst, jlong src) {
+    ss_sketch_assign(sk(dst), sk(src));
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsSketch_same(JNIEnv *, jclass, jlong a, jlong b) {
+    return ss_sketch_same(sk(a), sk(b)) == 1;
+}
+
 extern "C" JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_SsSketch_newShape(JNIEnv *, jclass, jlong h) {
     return ss_sketch_new_shape(sk(h));
 }

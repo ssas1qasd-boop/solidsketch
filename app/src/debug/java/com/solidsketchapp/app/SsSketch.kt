@@ -30,6 +30,11 @@ object SsSketch {
     @JvmStatic external fun free(h: Long)
     @JvmStatic external fun clear(h: Long)
     @JvmStatic external fun newShape(h: Long): Int
+    /** Undo (step 6.1): a full copy (free it with [free]); [assign] makes dst a copy of src (cached regions are redone);
+     *  [same]: the same lines, circles, face edges and origin. */
+    @JvmStatic external fun clone(h: Long): Long
+    @JvmStatic external fun assign(dst: Long, src: Long)
+    @JvmStatic external fun same(a: Long, b: Long): Boolean
     /** The new line's id, or 0 if it has no length. Shape 0 = a loose line. */
     @JvmStatic external fun addLine(h: Long, ax: Double, ay: Double, bx: Double, by: Double, shape: Int): Int
     @JvmStatic external fun setLine(h: Long, id: Int, ax: Double, ay: Double, bx: Double, by: Double): Boolean

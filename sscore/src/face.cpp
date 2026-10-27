@@ -7,13 +7,11 @@
 #include "sscore.h"
 
 #include "geometry.hpp"
+#include "mesh_handle.hpp"
 
 #include <cmath>
 #include <vector>
 
-struct ss_mesh {
-    ss::Mesh mesh;
-};
 
 namespace {
 

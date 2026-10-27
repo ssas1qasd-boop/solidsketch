@@ -248,6 +248,15 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         for (b in list) if (b.mesh !in k) SsNative.free(b.mesh)
     }
 
+    /** Undo / Redo (step 6.1): the bodies become [list] (from an undo step, which goes on holding its own meshes). The
+     *  Extruder holds each mesh it shows once: it takes a holder of every new one and lets go of the ones it had. */
+    fun setBodies(list: List<Body>) {
+        check(session == null && !busy) { "setBodies during an extrusion" }
+        for (b in list) SsNative.retain(b.mesh)
+        for (b in bodies) SsNative.free(b.mesh)
+        bodies = list
+    }
+
     /** Keeps the result (web: endSession): the bodies from before that were replaced are released. */
     fun end(): Session? {
         val s = session ?: return null

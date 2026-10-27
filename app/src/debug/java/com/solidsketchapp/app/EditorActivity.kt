@@ -101,6 +101,23 @@ class EditorActivity : ComponentActivity() {
     private val cam = SsView.cameraDefault(1.0, 1.0)
     private val tools = SketchTools(::toast)
     private val extruder by lazy { Extruder(this, ::toast) { redraw() } }
+    // undo / redo (step 6.1): what a step keeps and how it is put back (web: snapshot, restore)
+    private val history by lazy { History(object : History.Model {
+        override val bodies get() = extruder.bodies
+        override val sketch get() = tools.sketch
+        override val plane get() = this@EditorActivity.plane
+        override val kept get() = this@EditorActivity.kept
+        override val lineStart get() = tools.lineStart
+        override fun restore(s: History.Snap) {
+            extruder.setBodies(s.bodies)
+            tools.restore(s.sketch, s.lineStart)  // the face's edges and the origin come back with the sketch
+            this@EditorActivity.plane = s.plane
+            face = null
+            offset = null
+            kept = s.kept.copyOf()
+        }
+    }) }
+    private var trimToastShown = false
     private var keypad by mutableStateOf<Keypad?>(null)          // the number pad open now (web: xtKeypad)
     private var heightAt: DoubleArray? = null                    // where the Height and Type offset buttons are, dp
     private var offsetAt: DoubleArray? = null
@@ -164,6 +181,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        history.clear()
         extruder.clear()
         tools.free()
         super.onDestroy()
@@ -190,6 +208,39 @@ class EditorActivity : ComponentActivity() {
             extruder.bodies, preview, color, previewThrough = color == Extruder.CUT_RED))
         glView.requestRender()
         version++
+    }
+
+    /** Before a command changes the model (web: record / step): one undo step named [label]. */
+    private fun step(label: String) {
+        if (extruder.busy) return
+        history.record(label)
+        if (history.trimmed && !trimToastShown) {
+            trimToastShown = true
+            toast("Undo keeps the last ${history.size} steps (memory limit)")
+        }
+    }
+
+    /** The name of the drawing tool's step. */
+    private fun toolStep() = when (tools.tool) {
+        SketchTools.LINE -> "Line"
+        SketchTools.POLYLINE -> "Polyline"
+        SketchTools.RECT -> "Rectangle"
+        SketchTools.CIRCLE -> "Circle"
+        else -> "Edit sketch"
+    }
+
+    /** Undo ([back]) or Redo (web: undo / redo): an extrusion being set up is kept first, as one step (web: SESSION = null). */
+    private fun historyMove(back: Boolean) {
+        if (extruder.busy) { toast("Still working · wait or tap Cancel"); return }
+        if (extruder.session != null) extruder.end()
+        anim?.cancel()
+        val name = if (back) history.undo() else history.redo()
+        toast(when {
+            name != null -> "${if (back) "Undo" else "Redo"} · $name"
+            back -> "Nothing to undo"
+            else -> "Nothing to redo"
+        })
+        redraw()
     }
 
     /** Plane (u, v) to world xyz, raised 0.02 mm off the plane like the web build's sketch (to3(p, 0.02)). */
@@ -260,6 +311,7 @@ class EditorActivity : ComponentActivity() {
         val p = plane ?: return
         if (extruder.busy || indices.isEmpty()) return
         val s = extruder.target(tools, indices, p) ?: return
+        step("Extrude")
         extruder.start(s)
         s.value = if (extruder.direction == Extruder.BACK) -extruder.height else extruder.height
         extruder.apply(tools, s) { ok -> if (ok) finishExtrude() else { extruder.cancel(); redraw() } }
@@ -300,6 +352,7 @@ class EditorActivity : ComponentActivity() {
     private fun setSketchPlane(p: SketchPlane, message: String) {
         if (extruder.session != null) finishExtrude()
         if (extruder.busy) return
+        step("Sketch plane")
         archiveSketch()
         plane = p
         face = null
@@ -328,6 +381,7 @@ class EditorActivity : ComponentActivity() {
     private fun changePlane() {
         if (extruder.session != null) finishExtrude()
         if (extruder.busy) return
+        step("Change plane")
         archiveSketch()
         tools.setFace(null, doubleArrayOf(0.0, 0.0))
         plane = null
@@ -455,6 +509,7 @@ class EditorActivity : ComponentActivity() {
         if (plane != null) {
             val p = planeHit(x, y) ?: return
             updateSnap()
+            step(toolStep())
             tools.tap(p)
             redraw()
             return
@@ -493,7 +548,9 @@ class EditorActivity : ComponentActivity() {
      * the view with them.
      */
     private inner class Gestures : android.view.View.OnTouchListener {
-        private var mode = 0  // 0 none, 1 one finger, 2 two fingers, 3 done (until every finger is up)
+        private var mode = 0  // 0 none, 1 one finger, 2 two fingers, 3 done (until every finger is up), 4 three fingers
+        private var threeX = 0.0   // three fingers (web: threeStart): their mean x and when the third came down
+        private var threeT = 0L
         private var downX = 0.0
         private var downY = 0.0
         private var downTime = 0L
@@ -517,7 +574,7 @@ class EditorActivity : ComponentActivity() {
                     orbiting = false
                     onArrow = arrowTarget()?.takeIf { !extruder.busy && extruder.hitArrow(it, cam, downX, downY) }
                     onArrow?.let { s ->
-                        if (extruder.session == null) extruder.start(s)
+                        if (extruder.session == null) { step("Extrude"); extruder.start(s) }
                         extruder.grab(s, SsView.ray(cam, downX, downY))
                         extruder.startReach(tools, s)
                         redraw()
@@ -541,6 +598,10 @@ class EditorActivity : ComponentActivity() {
                     lastX = mx; lastY = my
                     lastDist = max(PINCH_MIN, spread(e, d))
                     pinchAt = SsView.pointUnder(cam, mx, my)
+                } else if (e.pointerCount == 3 && mode == 2) {
+                    mode = 4  // web: a three-finger swipe left is Undo, right is Redo
+                    threeX = (0 until 3).sumOf { e.getX(it).toDouble() } / 3 / d
+                    threeT = SystemClock.uptimeMillis()
                 } else mode = 3
                 MotionEvent.ACTION_MOVE -> when (mode) {
                     1 -> {
@@ -552,7 +613,7 @@ class EditorActivity : ComponentActivity() {
                             return true
                         }
                         reshape?.let { h ->
-                            if (!tools.reshaping && hypot(x - downX, y - downY) > SLOP && !tools.beginReshape(h)) reshape = null
+                            if (!tools.reshaping && hypot(x - downX, y - downY) > SLOP && !run { step("Edit sketch"); tools.beginReshape(h) }) reshape = null
                             if (tools.reshaping) {
                                 planeHit(x, y)?.let { tools.moveReshape(it) }
                                 redraw()
@@ -589,13 +650,20 @@ class EditorActivity : ComponentActivity() {
                         redraw()
                     }
                 }
-                MotionEvent.ACTION_POINTER_UP -> mode = 3  // lifting one of two fingers ends the gesture
+                MotionEvent.ACTION_POINTER_UP -> {  // lifting one of two fingers ends the gesture
+                    if (mode == 4 && e.pointerCount == 3 && SystemClock.uptimeMillis() - threeT < SWIPE_MS) {
+                        val dx = (0 until 3).sumOf { e.getX(it).toDouble() } / 3 / d - threeX
+                        if (dx < -SWIPE_DP) historyMove(back = true) else if (dx > SWIPE_DP) historyMove(back = false)
+                    }
+                    mode = 3
+                }
                 MotionEvent.ACTION_UP -> {
                     if (onArrow != null) releaseArrow()
                     else if (tools.reshaping) {
                         tools.endReshape()
                         redraw()
                     } else if (mode == 1 && tools.drawing != null) {
+                        step(toolStep())
                         tools.endDraw()
                         redraw()
                     } else if (mode == 1) {
@@ -637,12 +705,15 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.8b)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.1)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // web: Undo and Redo at the top left (owner decision E8), with the three-finger swipe
+                    HistoryButton("Undo", history.canUndo) { historyMove(back = true) }
+                    HistoryButton("Redo", history.canRedo) { historyMove(back = false) }
                     ToolButton("Select", tools.tool == SketchTools.SELECT) { setTool(SketchTools.SELECT) }
                     ToolButton("Line", tools.tool == SketchTools.LINE) { setTool(SketchTools.LINE) }
                     ToolButton("Polyline", tools.tool == SketchTools.POLYLINE) { setTool(SketchTools.POLYLINE) }
@@ -764,7 +835,7 @@ class EditorActivity : ComponentActivity() {
                 keypad = Keypad("ANGLE", abs(a), doubleArrayOf(sp[0] + 30, sp[1]), unit = "°") { t ->
                     val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
                     if (v == null) "Type an angle in degrees, for example 30"
-                    else { toast(tools.setLastAngle(v)); null }
+                    else { step("Angle"); toast(tools.setLastAngle(v)); null }
                 }
             }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                 Text("${SketchTools.fmtNum(abs(a))}°", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
@@ -862,6 +933,7 @@ class EditorActivity : ComponentActivity() {
                     else -> "Type a length in mm, for example 25"
                 }
                 else -> {
+                    step(dim.title)
                     if (pair != null && two != null && two.size == 2) pair(two[0], two[1])
                     else if (abs(v - l0) > 1e-9) dim.edit?.invoke(v)
                     null
@@ -1072,8 +1144,8 @@ class EditorActivity : ComponentActivity() {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("Constraints:", color = Color(0xFF5B6270), fontSize = 13.sp)
-            ToolButton("Horizontal", false) { toast(tools.level(vertical = false)); redraw() }
-            ToolButton("Vertical", false) { toast(tools.level(vertical = true)); redraw() }
+            ToolButton("Horizontal", false) { step("Horizontal"); toast(tools.level(vertical = false)); redraw() }
+            ToolButton("Vertical", false) { step("Vertical"); toast(tools.level(vertical = true)); redraw() }
         }
     }
 
@@ -1081,25 +1153,26 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun ToolRow() {
         version
-        fun act(f: () -> Unit): () -> Unit = { f(); redraw() }
+        // each button is one undo step named like it (a step that changes nothing is dropped again)
+        fun act(label: String, f: () -> Unit): () -> Unit = { step(label); f(); redraw() }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tools.tool == SketchTools.LINE) {
-                if (tools.lineStart != null) ToolButton("Finish line", true, act(tools::finishLine))
+                if (tools.lineStart != null) ToolButton("Finish line", true, act("Finish line", tools::finishLine))
                 if (tools.lineCount() > 0 || tools.lineStart != null) {
-                    ToolButton("Undo line", false, act(tools::undoLine))
-                    ToolButton("Clear lines", false, act(tools::clearLines))
+                    ToolButton("Undo line", false, act("Undo line", tools::undoLine))
+                    ToolButton("Clear lines", false, act("Clear lines", tools::clearLines))
                 }
             } else if (tools.tool == SketchTools.POLYLINE) {
                 val n = tools.polyPoints().size
-                if (!tools.polyClosed && n >= 3) ToolButton("Close profile", true, act(tools::closeProfile))
+                if (!tools.polyClosed && n >= 3) ToolButton("Close profile", true, act("Close profile", tools::closeProfile))
                 if (n > 0) {
-                    ToolButton("Undo point", false, act(tools::undoPoint))
-                    ToolButton("Cancel", false, act(tools::cancelPolyline))
+                    ToolButton("Undo point", false, act("Undo point", tools::undoPoint))
+                    ToolButton("Cancel", false, act("Cancel polyline", tools::cancelPolyline))
                 }
             } else if (tools.tool == SketchTools.RECT || tools.tool == SketchTools.CIRCLE) {
                 if (tools.shapeStarted) {
-                    ToolButton("Undo point", false, act(tools::undoPoint))
-                    ToolButton("Cancel", false, act(tools::cancelShape))
+                    ToolButton("Undo point", false, act("Undo point", tools::undoPoint))
+                    ToolButton("Cancel", false, act("Cancel shape", tools::cancelShape))
                 }
             } else if (tools.tool == SketchTools.EDIT) EditButtons()
         }
@@ -1111,7 +1184,7 @@ class EditorActivity : ComponentActivity() {
      */
     @Composable
     private fun EditButtons() {
-        fun del(f: () -> String?): () -> Unit = { f()?.let { toast(it) }; redraw() }
+        fun del(f: () -> String?): () -> Unit = { step("Delete"); f()?.let { toast(it) }; redraw() }
         when {
             tools.selPoint != null -> ToolButton("Delete point", false, del(tools::deletePoint))
             tools.selLine != 0 -> ToolButton("Delete line", false, del(tools::deleteLine))
@@ -1122,7 +1195,7 @@ class EditorActivity : ComponentActivity() {
             tools.hasEditSelection || tools.selectedRegion() >= 0 -> ToolButton("Delete shape", false, del(tools::deleteShape))
         }
         if (tools.hasEditSelection) ToolButton("Deselect", false) { tools.clearEditSelection(); redraw() }
-        if (tools.segments().isNotEmpty()) ToolButton("Clear sketch", false) { tools.clearAll(); redraw() }
+        if (tools.segments().isNotEmpty()) ToolButton("Clear sketch", false) { step("Clear sketch"); tools.clearAll(); redraw() }
     }
 
     /** The selected circle's centre and radius to type (web: circlePanel: X, Y, Radius, Apply). */
@@ -1146,6 +1219,7 @@ class EditorActivity : ComponentActivity() {
                 if (v.any { !it.isFinite() } || !(v[2] > 0)) toast("Type X and Y in mm (they may be negative) and a radius over 0")
                 else {
                     circleEdit = false
+                    step("Circle")
                     if (tools.setSelectedCircle(v[0], v[1], v[2])) toast("Circle set to centre ${SketchTools.fmtNum(v[0])}, " +
                         "${SketchTools.fmtNum(v[1])} · radius ${SketchTools.fmtDim(v[2])}")
                     redraw()
@@ -1159,6 +1233,13 @@ class EditorActivity : ComponentActivity() {
         val b = c.boundsInRoot()
         val d = resources.displayMetrics.density.toDouble()
         return doubleArrayOf(b.right / d, (b.top + b.bottom) / 2 / d)
+    }
+
+    @Composable
+    private fun HistoryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+        OutlinedButton(onClick, Modifier.heightIn(min = 48.dp), enabled = enabled, contentPadding = ButtonDefaults.ContentPadding) {
+            Text(label)
+        }
     }
 
     @Composable
@@ -1182,6 +1263,8 @@ class EditorActivity : ComponentActivity() {
         const val FACE_SEL = 0xff8a1f   // the selected face's outline (web: the selection colour)
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
+        const val SWIPE_DP = 50.0     // web: a three-finger swipe of 50 px within 900 ms is Undo / Redo
+        const val SWIPE_MS = 900L
         const val KEY_W = 56   // keypad keys, dp (web: 47 x 40 px; here at least 48 dp for a thumb)
         const val KEY_H = 52
 

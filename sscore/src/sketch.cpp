@@ -36,6 +36,26 @@ void ss_sketch_clear(ss_sketch *s) {
     s->circles.clear();
 }
 int ss_sketch_new_shape(ss_sketch *s) { return s ? s->next_shape++ : 0; }
+ss_sketch *ss_sketch_clone(const ss_sketch *s) { return s ? new ss_sketch(*s) : nullptr; }
+void ss_sketch_assign(ss_sketch *dst, const ss_sketch *src) {
+    if (!dst || !src || dst == src) return;
+    const unsigned v = std::max(dst->version, src->version) + 1;  // anything cached for either is out of date
+    *dst = *src;
+    dst->version = v;
+}
+int ss_sketch_same(const ss_sketch *a, const ss_sketch *b) {
+    if (!a || !b) return a == b;
+    const auto line = [](const ss_sketch::Line &x, const ss_sketch::Line &y) {
+        return x.id == y.id && x.shape == y.shape && x.a[0] == y.a[0] && x.a[1] == y.a[1] && x.b[0] == y.b[0] && x.b[1] == y.b[1];
+    };
+    const auto circle = [](const ss_sketch::Circle &x, const ss_sketch::Circle &y) {
+        return x.id == y.id && x.shape == y.shape && x.c[0] == y.c[0] && x.c[1] == y.c[1] && x.r == y.r;
+    };
+    return std::equal(a->lines.begin(), a->lines.end(), b->lines.begin(), b->lines.end(), line) &&
+           std::equal(a->circles.begin(), a->circles.end(), b->circles.begin(), b->circles.end(), circle) &&
+           std::equal(a->refs.begin(), a->refs.end(), b->refs.begin(), b->refs.end(), line) &&
+           a->has_origin == b->has_origin && (!a->has_origin || (a->origin[0] == b->origin[0] && a->origin[1] == b->origin[1]));
+}
 unsigned ss_sketch_version(const ss_sketch *s) { return s ? s->version : 0; }
 
 void ss_sketch_set_face(ss_sketch *s, const double *loops, int size) {

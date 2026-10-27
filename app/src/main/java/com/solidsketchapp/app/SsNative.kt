@@ -41,7 +41,11 @@ object SsNative {
     @JvmStatic external fun cancelRequest(cancel: Long)
     @JvmStatic external fun cancelFree(cancel: Long)
 
+    /** Drops one holder of the mesh; it is deleted when no holder is left (a new mesh has one). */
     @JvmStatic external fun free(handle: Long)
+    /** Adds a holder (undo steps keep the meshes they show alive, step 6.1); returns the handle. */
+    @JvmStatic external fun retain(handle: Long): Long
+    @JvmStatic external fun holders(handle: Long): Int
     @JvmStatic external fun triangleCount(handle: Long): Int
     @JvmStatic external fun volume(handle: Long): Double
 

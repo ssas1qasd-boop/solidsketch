@@ -100,6 +100,17 @@ Java_com_solidsketchapp_app_SsNative_free(JNIEnv *, jclass, jlong h) {
     ss_mesh_free(mesh(h));
 }
 
+// Undo (step 6.1): one more holder of a mesh; SsNative.free drops one.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_solidsketchapp_app_SsNative_retain(JNIEnv *, jclass, jlong h) {
+    return reinterpret_cast<jlong>(ss_mesh_retain(reinterpret_cast<ss_mesh *>(h)));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_solidsketchapp_app_SsNative_holders(JNIEnv *, jclass, jlong h) {
+    return ss_mesh_holders(reinterpret_cast<const ss_mesh *>(h));
+}
+
 extern "C" JNIEXPORT jint JNICALL
 Java_com_solidsketchapp_app_SsNative_triangleCount(JNIEnv *, jclass, jlong h) {
     return ss_mesh_triangle_count(mesh(h));

@@ -76,6 +76,10 @@ int ss_last_engine(void);
 const char *ss_last_fallback_reason(void);
 
 void ss_mesh_free(ss_mesh *m);
+/* Undo (step 6.1): meshes are reference counted. ss_mesh_retain adds a holder (returns m); ss_mesh_free drops one and
+   deletes the mesh when none is left. A new mesh has one holder. ss_mesh_holders: how many there are now (for tests). */
+ss_mesh *ss_mesh_retain(ss_mesh *m);
+int ss_mesh_holders(const ss_mesh *m);
 int ss_mesh_triangle_count(const ss_mesh *m);
 double ss_mesh_volume(const ss_mesh *m);   /* exact volume, rounded to double */
 int ss_mesh_is_solid(const ss_mesh *m);    /* 1 if closed and bounds a volume (or empty), else 0 */
@@ -144,6 +148,12 @@ ss_sketch *ss_sketch_new(void);
 void ss_sketch_free(ss_sketch *s);
 void ss_sketch_clear(ss_sketch *s);
 int ss_sketch_new_shape(ss_sketch *s);
+/* Undo / redo (step 6.1): a full copy (lines, circles, ids, the face's reference edges, the origin); NULL for NULL.
+   ss_sketch_assign makes dst a copy of src, with a version above both, so whatever was cached for dst is redone.
+   ss_sketch_same: the same lines, circles, face edges and origin (ids and coordinates exactly); 1 or 0. */
+ss_sketch *ss_sketch_clone(const ss_sketch *s);
+void ss_sketch_assign(ss_sketch *dst, const ss_sketch *src);
+int ss_sketch_same(const ss_sketch *a, const ss_sketch *b);
 /* Goes up on every change of the sketch's lines or circles: recompute regions only when it changed. */
 unsigned ss_sketch_version(const ss_sketch *s);
 /* Returns the new line's id, or 0 if a and b are the same point (or not finite). */

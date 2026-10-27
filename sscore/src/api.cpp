@@ -1,6 +1,7 @@
 // C API over the CGAL implementation (geometry.hpp). No exception crosses this boundary.
 #include "sscore.h"
 #include "geometry.hpp"
+#include "mesh_handle.hpp"
 
 #include <CGAL/Polygon_mesh_processing/measure.h>
 #include <CGAL/Polygon_mesh_processing/orientation.h>
@@ -17,9 +18,6 @@
 
 namespace PMP = CGAL::Polygon_mesh_processing;
 
-struct ss_mesh {
-    ss::Mesh mesh;
-};
 
 struct ss_cancel {
     std::atomic<bool> flag{false};
@@ -133,7 +131,16 @@ void ss_cancel_request(ss_cancel *c) {
 }
 void ss_cancel_free(ss_cancel *c) { delete c; }
 
-void ss_mesh_free(ss_mesh *m) { delete m; }
+void ss_mesh_free(ss_mesh *m) {
+    if (m && m->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) delete m;
+}
+
+ss_mesh *ss_mesh_retain(ss_mesh *m) {
+    if (m) m->refs.fetch_add(1, std::memory_order_relaxed);
+    return m;
+}
+
+int ss_mesh_holders(const ss_mesh *m) { return m ? m->refs.load(std::memory_order_acquire) : 0; }
 
 int ss_mesh_triangle_count(const ss_mesh *m) { return m ? static_cast<int>(m->mesh.number_of_faces()) : 0; }
 
