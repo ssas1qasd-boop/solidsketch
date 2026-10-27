@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-27): milestone 5 done. Milestone 6 plan approved (`docs/M6-PLAN.md`); step 6.1 (Undo / Redo) built, `dist/solidsketch-m6.1-2026-10-27.apk`, waiting for the owner's phone test. E3 (tap rules from the web code) to be confirmed by the owner before 6.2.**
+**NOW (2026-10-27): milestone 5 done. Milestone 6 (`docs/M6-PLAN.md`, follow it exactly, owner rule): step 6.1 done (phone test passed), E3 confirmed; step 6.2 (picking and selection) in progress.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -477,15 +477,14 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of 6.1** on `dist/solidsketch-m6.1-2026-10-27.apk` (sent as a file card). Fix what
-   fails as m6.1b. Then the owner confirms E3 (Select: tap = body + face touched, double tap = whole body; Move/Rotate:
-   tap = body, tap again = face) and step 6.2 (picking and selection) starts.
-2. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` over
-   `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx` (the owner does this; never upload it from a cloud session).
-3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
-4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
-   match the current reference (now `reference/solidsketch_v27.html`).
-5. For M7: .ss files must carry each sketch plane's u / v (the native face frame differs from the web build's, 5.8b).
+1. **Step 6.2 (picking and selection), exactly as `docs/M6-PLAN.md`:** sscore faces as whole surfaces (v27 sliver rule),
+   feature edges, edge picking (15 px, triangle-box test), measures; Editor: highlight on press, tap rules copied from
+   the web code (E3), status line, body panel (Delete, Zoom to body), Reset view in ⋮. Then APK, stop for the phone test
+   (checklist includes "Redo is cleared after a new action", owner 2026-10-27).
+2. **Owner rule for M6:** do not add, move or drop features; ask first. Mirror, move face / hole, Items list, History: M9.
+3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
+4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
+5. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -512,6 +511,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-27, owner:** step 6.1 approved (phone test passed). E3 confirmed: copy the web v27 code exactly (Select: tap
+  = body with the touched face, double tap = whole body; Move/Rotate: tap = whole body, second tap = face). **Rule for M6:
+  follow `docs/M6-PLAN.md` exactly; no feature added, moved or dropped without asking; one step at a time, stop after
+  each APK.**
 - **2026-10-27, owner:** step 5.8 approved after the m5.8b phone test; **milestone 5 done**. Milestone 6 waits for the
   owner's go-ahead. The roadmap is copied to Drive by the owner from the PC; cloud sessions must not upload it.
 - **2026-10-26, owner (5.8 / 5.8b):** red extrude preview when letting go will cut; the web keypad replaces the number
