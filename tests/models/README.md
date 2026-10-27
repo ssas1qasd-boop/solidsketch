@@ -131,6 +131,19 @@ Results 2026-10-26 (Linux cloud host): **73/73 passed** (`logs/host_m5.8b.log`).
 
 Results 2026-10-27 (Linux cloud host): **74/74 passed** (`logs/host_m6.1.log`).
 
+### Step 6.2 cases (faces and edges, web v27)
+| Case | Input | Expected |
+|---|---|---|
+| box | 40 x 25 x 10 | 6 faces, 12 edges picked, 12 drawn, area 3300, top 1000 mm² flat, centre (20, 12.5, 10) |
+| cylinder | R 5, 10 high, 32 sides | 3 faces (the wall is one), 2 closed rims of 32 points, wall R 5 (1e-9), not a hole, areas exact |
+| box with a hole | the box minus a R 5 cylinder through it (Manifold) | 7 faces, 14 edges, one round face R 5 that is a hole, top = 1000 - the 32-gon |
+| extruded plate | 80 x 50 x 8, holes R 5 (4) and R 8, boss R 6 5 high (test part of 5.8) | 13 faces, 24 edges, holes R 5 / R 8, boss R 6 not a hole; face areas add up to the body's |
+| sliver along an edge | hand-made 10 mm cube, a 1e-6 mm needle triangle on the top along the front edge | 6 faces, 12 edges, top 100 mm², still a flat face for sketching |
+| long triangles, edge pick | the box top (2 long triangles), start view 400 x 800 | both found near the middle by their box (corners all over 23 mm away); a tap 6 px off the long top-front edge picks it; 40 px off does not; the hidden back edge is not picked |
+| speed | 120 x 120 x 10 plate with 100 holes of 64 sides (over 20,000 triangles) | 106 faces, 212 edges, worked out under 2 s; one pick (face + edge) under 5 ms: 2.1 ms |
+
+Results 2026-10-27 (Linux cloud host): **79/79 passed** (`logs/host_m6.2.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

@@ -1,7 +1,7 @@
 # Milestone 6 plan: selection, move/rotate, undo/redo
 
 **Status: approved by the owner 2026-10-27 with the answers below (E3 corrected after reading the web code). Step 6.1
-done (owner phone test passed 2026-10-27); E3 confirmed by the owner 2026-10-27; step 6.2 started 2026-10-27.**
+done (owner phone test passed 2026-10-27); E3 confirmed by the owner 2026-10-27; step 6.2 built 2026-10-27 (`dist/solidsketch-m6.2-2026-10-27.apk`), waiting for the owner's phone test.**
 **Owner rule for M6 (2026-10-27): follow this plan exactly (6.1 to 6.6, E1-E8 with the E3 fix). Do not add, move or
 drop any feature (Mirror, move face / hole, Items list and History stay in M9); ask the owner first before any change.
 One step at a time; stop after each APK for the owner's phone test.**
