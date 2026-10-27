@@ -785,6 +785,55 @@ class SketchTools(private val toast: (String) -> Unit) {
                else "Nothing deleted: its edge is part of a circle that bounds another shape too · tap the circle's centre to delete the circle"
     }
 
+    /**
+     * Horizontal or Vertical (step 5.8; web: the constraint chips, x24Level): the line selected in Edit sketch, else the
+     * line just drawn with the Line tool, turns about its first end to lie exactly so, keeping its length; joined lines
+     * follow. Returns the message to show.
+     */
+    fun level(vertical: Boolean): String {
+        val kind = if (vertical) "Vertical" else "Horizontal"
+        val id = selLine.takeIf { it != 0 && tool == EDIT } ?: lastLine.takeIf { it != 0 && tool == LINE }
+            ?: return "$kind · select a line first (Edit sketch, then tap the line)"
+        val wasStart = SsSketch.line(sketch, id)?.let { l -> lineStart?.let { same(it, doubleArrayOf(l[2], l[3])) } } == true
+        return when (SsSketch.level(sketch, id, vertical)) {
+            SsSketch.LEVEL_DONE -> {
+                if (wasStart) SsSketch.line(sketch, id)?.let { lineStart = doubleArrayOf(it[2], it[3]) }  // the chain goes on from there
+                "$kind constraint applied"
+            }
+            SsSketch.LEVEL_ALREADY -> "The line is already ${kind.lowercase()}"
+            SsSketch.LEVEL_RECT -> "A rectangle's side keeps its direction · the rectangle stays a rectangle"
+            else -> "$kind · select a line first (Edit sketch, then tap the line)"
+        }
+    }
+
+    /**
+     * The angle label of the line just drawn with the Line tool (step 5.8b; web: angOverlay): where it goes on the plane
+     * (18 screen units along x from the start, 12 above or below it) and the angle in degrees, -180..180 from the
+     * plane's x axis (to the right in the 2D view). Null when there is none.
+     */
+    fun angleLabel(wpp: Double): Pair<DoubleArray, Double>? {
+        if (tool != LINE || drawing != null || lastLine == 0) return null
+        val l = SsSketch.line(sketch, lastLine) ?: return null
+        val a = Math.toDegrees(kotlin.math.atan2(l[3] - l[1], l[2] - l[0]))
+        return doubleArrayOf(l[0] + 18 * wpp, l[1] + (if (a >= 0) 12 else -12) * wpp) to a
+    }
+
+    /** The typed angle for the line just drawn (web: keypad ANGLE): [deg] on the side it was (above or below the x
+     *  axis); it keeps its start and length, joined lines follow. Returns the message to show. */
+    fun setLastAngle(deg: Double): String {
+        val l = SsSketch.line(sketch, lastLine) ?: return "Draw a line first"
+        val a0 = kotlin.math.atan2(l[3] - l[1], l[2] - l[0])
+        val wasStart = lineStart?.let { same(it, doubleArrayOf(l[2], l[3])) } == true
+        return when (SsSketch.setAngle(sketch, lastLine, if (a0 < 0) -deg else deg)) {
+            SsSketch.LEVEL_DONE, SsSketch.LEVEL_ALREADY -> {
+                if (wasStart) SsSketch.line(sketch, lastLine)?.let { lineStart = doubleArrayOf(it[2], it[3]) }
+                "Angle set to ${fmtNum(deg)}°"
+            }
+            SsSketch.LEVEL_RECT -> "A rectangle's side keeps its direction · the rectangle stays a rectangle"
+            else -> "Draw a line first"
+        }
+    }
+
     /** The selected circle: centre x, y and radius, or null. */
     fun selectedCircle(): DoubleArray? = selCircle.takeIf { it != 0 }?.let { SsSketch.circle(sketch, it) }
 
@@ -900,7 +949,7 @@ class SketchTools(private val toast: (String) -> Unit) {
             else -> "The joined lines follow · the faint lines show the shape before"
         }
         return when {
-            selLine != 0 -> "Line selected · drag it to move it · tap its length to type it · Delete line removes it"
+            selLine != 0 -> "Line selected · drag it to move it · tap its length to type it · Horizontal or Vertical levels it · Delete line removes it"
             selPoint != null -> "Point selected · drag it to move it (connected lines follow) · Delete point removes its lines"
             selCircle != 0 -> "Circle selected · drag the centre to move it, the rim to change the radius · tap ⌀ to type it"
             selectedHole() != null -> "Inner shape selected · Delete shape removes it"

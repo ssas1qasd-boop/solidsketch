@@ -62,7 +62,7 @@ for abi in arm64-v8a x86_64; do
     [ "$r" -eq 0 ] || { echo "PROBLEM: native benchmark code found in the RELEASE $abi library"; fail=1; }
   done
 done
-AAPT2=$(ls "${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}"/build-tools/*/aapt2.exe 2>/dev/null | tail -1)
+AAPT2=$(ls "${ANDROID_HOME:-${LOCALAPPDATA:-$HOME}/Android/Sdk}"/build-tools/*/aapt2.exe "$(sed -n "s/^sdk.dir=//p" local.properties 2>/dev/null)"/build-tools/*/aapt2 2>/dev/null | tail -1)  # Windows PC, or the Linux cloud SDK
 if [ -n "$AAPT2" ]; then
   d=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$DEBUG_APK" | grep -c -E 'BenchmarkActivity|BenchService')
   r=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$RELEASE_APK" | grep -c -E 'BenchmarkActivity|BenchService')

@@ -73,6 +73,10 @@ object SsSketch {
     /** Region i of [regions] handle r extruded on a plane (12 doubles: origin, u, v, n) from offset [from] to [to] mm
      *  along its normal: a mesh handle (release with SsNative.free), or 0 (SsNative.lastError says why). */
     @JvmStatic external fun extrude(r: Long, i: Int, plane: DoubleArray, from: Double, to: Double): Long
+    /** How far [prism] (a region extruded a long way from the plane through [origin] along unit normal [n]) goes
+     *  before it enters [body] (step 5.8, the cut preview): {1, reach}, {0} if they do not overlap, {-1} on failure.
+     *  Manifold only; off the UI thread. */
+    @JvmStatic external fun overlapReach(body: Long, prism: Long, origin: DoubleArray, n: DoubleArray): DoubleArray
     /** A mesh's edge lines for drawing, 6 floats per edge, where faces meet at more than [crease] degrees. */
     @JvmStatic external fun edgeData(mesh: Long, crease: Double): FloatArray?
 
@@ -99,6 +103,15 @@ object SsSketch {
     @JvmStatic external fun rectAt(h: Long, x: Double, y: Double): DoubleArray?
     /** A typed length for line id: a rectangle stays one; another line keeps its start. */
     @JvmStatic external fun setLength(h: Long, id: Int, length: Double): Boolean
+    // Horizontal / Vertical results (SS_LEVEL_*, step 5.8)
+    const val LEVEL_NONE = 0
+    const val LEVEL_DONE = 1
+    const val LEVEL_ALREADY = 2
+    const val LEVEL_RECT = 3
+    /** Line id made exactly horizontal or [vertical] about its first end, same length (web: the constraint chips). */
+    @JvmStatic external fun level(h: Long, id: Int, vertical: Boolean): Int
+    /** Line id turned about its first end to [degrees] (from the plane's x axis), same length (web: the ANGLE label). */
+    @JvmStatic external fun setAngle(h: Long, id: Int, degrees: Double): Int
     /** Removes every line with an end at (x, y); returns how many. */
     @JvmStatic external fun deletePoint(h: Long, x: Double, y: Double): Int
     /** Removes loop k (0 the outline, 1.. holes) of region i of regions handle r; returns how many lines and circles. */

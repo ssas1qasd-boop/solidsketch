@@ -1,6 +1,8 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-10-27): milestone 5 done and approved by the owner. Milestone 6 not started: wait for the owner's go-ahead.**
+
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
 **Milestone 3 done (2026-10-18, marked done by the owner).** m3 had a regression on the phone (self-test dialog never
@@ -19,8 +21,18 @@ resized from the fixed corner); step 5.3 approved. Step 5.4 (Regions): m5.4 phon
 (Edit sketch) built 2026-10-20 (`dist/solidsketch-m5.6-2026-10-20.apk`), waiting for the owner's phone test.**
 **2026-10-26: web build refreshed to v27 (commit d057e72). Plan changed by the owner (`docs/V27-ADDITIONS.md`, see
 Decisions): step 5.7 = sketch on a body face + offset plane + 2D camera button + Auto view turn; old 5.7 is now 5.8.
-Step 5.7 built 2026-10-26 (`dist/solidsketch-m5.7-2026-10-26.apk`); the owner phone-tests 5.6 and 5.7 together on
-it. Neither is approved yet.**
+Step 5.7 built 2026-10-26 (`dist/solidsketch-m5.7-2026-10-26.apk`). **Owner phone test 2026-10-26 passed for 5.6
+and 5.7 together; both approved.** Step 5.8 (Horizontal / Vertical, parity check, test part, plus the owner's
+additions: red cut preview, web keypad) built 2026-10-26 in a Linux cloud session (`dist/solidsketch-m5.8-2026-10-26.apk`).
+Owner phone test of m5.8 (part 3): curved-face message and 2D button OK; H/V swapped on an offset plane of a top face.
+5.8b built 2026-10-26 (`dist/solidsketch-m5.8b-2026-10-26.apk`): H/V fix, angle label, live Offset labels, left-to-right
+layout.**
+**2026-10-27: owner phone test of m5.8b passed (3 videos); step 5.8 approved; MILESTONE 5 DONE (owner).** Checked on the
+phone: Offset Distance and "Type offset (d)" follow the slider live (-6.1 … 16.3 … -10.5 … 4.4); keypad "7 8 9 ±" with ✓
+on the right, "Constraints:" first; Horizontal on a face of Extrusion 1 in 2D is horizontal on screen (30.89 mm);
+Horizontal on Top is horizontal and keeps the length (6.71 mm); angle label 128.05° → ANGLE 120 → "Angle set to 120°",
+then 90; typed length 121 → "Length set to 121 mm"; lines closing a triangle make a region. Earlier on m5.8: red cut
+preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT started: wait for the owner's go-ahead.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -406,22 +418,66 @@ it. Neither is approved yet.**
   release check OK (`logs/m5.7-release-check.log`), verify_state OK. Debug APK `dist/solidsketch-m5.7-2026-10-26.apk`
   45,209,503 bytes. Banner "DEBUG – native editor (M5.7)".
 
+- **M5.8 (2026-10-26, Linux cloud session):** owner additions in `docs/M5-PARITY.md` (what matches, ranked gaps,
+  differences).
+  - sscore `ss_sketch_level` (web x24Level): Horizontal / Vertical turns a line about its first end, same length,
+    keeps the side, joined lines follow; a rectangle side the other way is refused (the rectangle stays one).
+    Chips in a "Constraints:" row of the sketch panel; they act on the line selected in Edit sketch, or the line just
+    drawn with Line. Auto H/V while drawing (6 %) was already there.
+  - Cut preview colour (owner): sscore `ss_overlap_reach` (Manifold only) tells how far a long prism of the regions
+    goes before it enters each body; worked out once per arrow drag on a worker (both sides). While dragging, the
+    prism is red (0xe5484d) and drawn through the bodies when letting go will cut (Cut, or Auto going into a body),
+    else in the colour of the body it joins (Add, Auto on a face) or of the next new body. Web v27 has no preview
+    colour (it runs the booleans live, the hole itself shows).
+  - Web keypad (xtKeypad) replaces the Android keyboard dialogs: LENGTH, WIDTH, HEIGHT, DIAMETER (also in Edit
+    sketch), EXTRUSION (height label), HEIGHT (Extrude height button), OFFSET (Type offset). Keys 7-9 ±, 4-6 ✓, 1-3,
+    . 0 C, green ✓; fifth row "x" on WIDTH/HEIGHT ("40 x 25"), "R" on DIAMETER ("R 10"). Keys 56 x 52 dp. The
+    circle's X, Y, radius dialog still uses text fields (as the web circle panel).
+  - A stylus always draws (web), whatever the Finger chip says.
+  - Host tests 72/72 (`logs/host_m5.8.log`; 3 new: H/V, reach, test part plate with 5 holes + boss). Debug build OK
+    (`logs/m5.8-assembleDebug.log`), release check OK (`logs/m5.8-verify_release_no_bypass.log`), verify_state OK.
+    Debug APK `dist/solidsketch-m5.8-2026-10-26.apk` 44,953,823 bytes. Banner "DEBUG – native editor (M5.8)".
+  - Cloud sessions: `scripts/setup_cloud_sdk.sh` installs the same SDK pieces into ~/android-sdk (JDK 21 there);
+    `host_tests.sh` uses the system clang++ on Linux; the release check finds aapt2 on Linux too.
+
+- **M5.8b (2026-10-26, owner's phone test of m5.8):** details and the web comparison in `docs/M5-PARITY.md`.
+  - H/V swapped on an offset plane of a top face: a face's frame followed the web faceFrame (u = -Y on a top face)
+    while the 2D view shows +X to the right; the web build has the same swap. `ss_mesh_flat_face` now gives
+    u = the 2D view's right (Z x n, or +X / -X for a face looking straight up / down), v = n x u (up). Offset planes
+    copy it. New host test checks H, V and a 30° angle on screen in `ss_camera_look_at_plane`'s view for Top/Front/Side,
+    the 6 box faces, a 20° slope and 3 offset planes; with the old frame it fails ("top face ... -90.19 deg").
+    **M7 note:** .ss files must carry each plane's u/v (the native face frame differs from the web build's).
+  - H/V turn about the line's end joined to other lines (they stay); the line's own length never changes.
+  - Angle label of the last Line (web angOverlay): "32.5°" by its start, tap → ANGLE keypad (unit °), the line keeps
+    its start and length, joined lines follow (sscore `ss_sketch_set_angle`).
+  - Offset panel: "Distance …" and "Type offset (…)" follow the slider live (the composable was skipped on recompose).
+  - The whole Editor is laid out left to right on any phone language (an Arabic phone mirrored rows and the keypad).
+  - Host tests 73/73 (`logs/host_m5.8b.log`), debug build OK (`logs/m5.8b-assembleDebug.log`), release check OK
+    (`logs/m5.8b-verify_release_no_bypass.log`). APK `dist/solidsketch-m5.8b-2026-10-26.apk` 45,371,991 bytes, banner
+    "DEBUG – native editor (M5.8b)".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of 5.6 and 5.7 together** on `dist/solidsketch-m5.7-2026-10-26.apk` (checks
-   listed in the 2026-10-26 report). Fix what fails as m5.7b. A step is done only after a passed phone test.
-2. After the phone test: step 5.8 (Horizontal / Vertical + parity check + test part).
+1. **Milestone 5 is done. Do not start milestone 6 until the owner says so.** When the go-ahead comes: plan M6
+   (selection, move/rotate, undo/redo; v27 face and edge picking: thin slivers along an edge are not their own faces,
+   edge picking also tests the triangle's box) the same way as `docs/M5-PLAN.md`, and ask the owner before building.
+2. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` over
+   `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx` (the owner does this; never upload it from a cloud session).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
    match the current reference (now `reference/solidsketch_v27.html`).
+5. For M7: .ss files must carry each sketch plane's u / v (the native face frame differs from the web build's, 5.8b).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
   (only SysWOW64), and the wrapper's `-classpath ""` is rejected by JDK 17.0.2.
 - The script also sets `COMSPEC=C:\Windows\SysWOW64\cmd.exe`: CMake/Ninja link through `%COMSPEC% /C`.
 - JDK 17 (`java` on PATH). Android Studio's `jbr` is Java 25, too new for Gradle 8.10.2.
+- Linux cloud session: `bash scripts/setup_cloud_sdk.sh` once, then `bash scripts/fetch_deps.sh`, then the same
+  `scripts/gradlew.sh` commands. There is no G:\ drive there and the Drive connector cannot replace a file's content (only upload inline base64,
+  too large and error-prone for the 31 KB workbook), so the roadmap copy to Drive is done on the PC after `git pull`.
 
 ## Known problems
 - **Memory on big meshes:** guarded since 2026-10-19 by estimates (see What works); the estimates come from the M4
@@ -439,6 +495,11 @@ it. Neither is approved yet.**
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-27, owner:** step 5.8 approved after the m5.8b phone test; **milestone 5 done**. Milestone 6 waits for the
+  owner's go-ahead. The roadmap is copied to Drive by the owner from the PC; cloud sessions must not upload it.
+- **2026-10-26, owner (5.8 / 5.8b):** red extrude preview when letting go will cut; the web keypad replaces the number
+  dialogs (x key for rectangles, R for circles); angle label in 5.8b; Horizontal / Vertical must agree with the screen
+  in the 2D view on every plane (native face frame changed: u = the 2D view's right; the web build has the swap).
 - **2026-10-26, owner (v27 review, `docs/V27-ADDITIONS.md`):**
   1. Step 5.7 = sketch on a body face + Offset plane (from a face or the current plane, typed distance, slider,
      Sketch / Cancel) + 2D camera button + Auto view turn switch. **This changes D3**: the face row moves from M9 to

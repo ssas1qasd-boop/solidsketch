@@ -14,8 +14,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +52,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -52,16 +62,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,7 +101,9 @@ class EditorActivity : ComponentActivity() {
     private val cam = SsView.cameraDefault(1.0, 1.0)
     private val tools = SketchTools(::toast)
     private val extruder by lazy { Extruder(this, ::toast) { redraw() } }
-    private var valueEdit by mutableStateOf<ValueEdit?>(null)  // the number dialog open now (extrusion height)
+    private var keypad by mutableStateOf<Keypad?>(null)          // the number pad open now (web: xtKeypad)
+    private var heightAt: DoubleArray? = null                    // where the Height and Type offset buttons are, dp
+    private var offsetAt: DoubleArray? = null
     private var plane by mutableStateOf<SketchPlane?>(null)
     private var face by mutableStateOf<SketchPlane?>(null)       // the body face selected in Select (web: S.face)
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
@@ -104,7 +112,6 @@ class EditorActivity : ComponentActivity() {
     private var autoTurn by mutableStateOf(true)                 // web: localStorage 'ss.autoTurn', default on
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
     private var version by mutableStateOf(0)         // bumped on every change, so the panel and labels follow
-    private var lengthEdit by mutableStateOf<SketchTools.Dim?>(null)
     private var circleEdit by mutableStateOf(false)  // the selected circle's X, Y and radius (Edit sketch)
     private var kept = FloatArray(0)                 // lines of sketches left behind by "Change plane" (web: S.kept)
     private var toastText by mutableStateOf<String?>(null)
@@ -135,8 +142,11 @@ class EditorActivity : ComponentActivity() {
             setOnTouchListener(Gestures())
         }
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme()) {  // light, like the web build in the app
-                Screen()
+            // left to right on every phone language, like the web build (an Arabic phone would mirror rows and the keypad)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                MaterialTheme(colorScheme = lightColorScheme()) {  // light, like the web build in the app
+                    Screen()
+                }
             }
         }
         redraw()
@@ -173,9 +183,11 @@ class EditorActivity : ComponentActivity() {
         val s = arrowTarget()
         if (s != null && !extruder.busy) overlay.addAll(extruder.arrowBatches(s, cam))
         val preview = if (s != null && s.dragging) extruder.preview(s) else FloatArray(0)
+        // red while letting go would cut, else the colour of the body it joins or makes (owner, step 5.8)
+        val color = if (s != null && s.dragging) extruder.previewColor(s) else Extruder.PALETTE[0]
         val ratio = min(resources.displayMetrics.density.toDouble(), MAX_PIXEL_RATIO).toFloat()
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
-            extruder.bodies, preview, Extruder.PALETTE[0]))
+            extruder.bodies, preview, color, previewThrough = color == Extruder.CUT_RED))
         glView.requestRender()
         version++
     }
@@ -507,6 +519,7 @@ class EditorActivity : ComponentActivity() {
                     onArrow?.let { s ->
                         if (extruder.session == null) extruder.start(s)
                         extruder.grab(s, SsView.ray(cam, downX, downY))
+                        extruder.startReach(tools, s)
                         redraw()
                     }
                     reshape = null
@@ -514,7 +527,9 @@ class EditorActivity : ComponentActivity() {
                         updateSnap()
                         reshape = tools.reshapeAt(downX, downY, planeHit(downX, downY), projector(), SsView.worldPerPx(cam, null))
                     }
-                    drawCandidate = tools.sketchTool && plane != null && fingerDraws && onArrow == null && reshape == null
+                    // web: a stylus always draws; a finger draws when "Finger: draw" is on
+                    val pen = e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
+                    drawCandidate = tools.sketchTool && plane != null && (fingerDraws || pen) && onArrow == null && reshape == null
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && mode != 3) {
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
@@ -622,7 +637,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M5.7)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M5.8b)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -648,8 +663,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 if (sketching || plane != null || face != null || offset != null) Panel()
             }
-            lengthEdit?.let { LengthDialog(it) }
-            valueEdit?.let { ValueDialog(it) }
+            keypad?.let { KeypadView(it) }
             if (circleEdit) CircleDialog()
         }
     }
@@ -701,7 +715,8 @@ class EditorActivity : ComponentActivity() {
         val edit = dim.edit
         val marked = dim.live || edit != null
         At(sc[0], sc[1], ang.toFloat(), 0.5f) {
-            Box(Modifier.then(if (edit != null) Modifier.clickable { lengthEdit = dim } else Modifier)
+            Box(Modifier.then(if (edit != null) Modifier.clickable { keypad = sizeKeypad(dim, doubleArrayOf(sc[0] + 30, sc[1])) }
+                              else Modifier)
                 .heightIn(min = if (edit != null) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
                 Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
                     color = Color(0xFF1A1D24), textDecoration = if (edit != null) TextDecoration.Underline else null,
@@ -719,6 +734,7 @@ class EditorActivity : ComponentActivity() {
         val p = plane ?: return
         val wpp = SsView.worldPerPx(cam, null)
         for (dim in tools.dimensions()) DimLabel(p, wpp, dim)
+        AngleLabel(p, wpp)
         HeightLabel()
         tools.snapTip?.let { tip ->
             tip.untilMs?.let { until ->
@@ -737,12 +753,35 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    /** The angle of the line just drawn, by its start (web: #ang, angOverlay); tap it (48 dp) for the ANGLE keypad: the
+     *  line keeps its start and length (step 5.8b). */
+    @Composable
+    private fun AngleLabel(p: SketchPlane, wpp: Double) {
+        val (q, a) = tools.angleLabel(wpp) ?: return
+        val sp = SsView.project(cam, worldOf(p, q[0], q[1])) ?: return
+        At(sp[0], sp[1], 0f, 0.5f) {
+            Box(Modifier.clickable {
+                keypad = Keypad("ANGLE", abs(a), doubleArrayOf(sp[0] + 30, sp[1]), unit = "°") { t ->
+                    val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                    if (v == null) "Type an angle in degrees, for example 30"
+                    else { toast(tools.setLastAngle(v)); null }
+                }
+            }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                Text("${SketchTools.fmtNum(abs(a))}°", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.5.sp, color = Color(0xFF1A1D24), textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(0x14000000), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+        }
+    }
+
     /**
      * The extrusion's height beside the arrow's axis (web: #gizmo-label, 34 px right of the axis's middle). Tap it
      * (48 dp) to type the height (web: keypad "EXTRUSION"); the side it goes to stays.
      */
     @Composable
     private fun HeightLabel() {
+        version  // not Compose state: read the change counter, or this is skipped when Labels recomposes
         val s = extruder.session ?: return
         if (abs(s.value) < 1e-9) return
         val mid = DoubleArray(3) { s.center[it] + s.n[it] * s.value / 2 }
@@ -750,10 +789,16 @@ class EditorActivity : ComponentActivity() {
         val tappable = !s.dragging && !extruder.busy
         At(sp[0] + 34, sp[1], 0f, 0.5f) {
             Box(Modifier.then(if (tappable) Modifier.clickable {
-                valueEdit = ValueEdit("Extrusion", abs(s.value)) { v ->
-                    if (extruder.session === s) {
-                        s.value = if (s.value < 0) -v else v
-                        extruder.apply(tools, s)
+                // web: keypad EXTRUSION; the side it goes to stays (the sign typed is not used)
+                keypad = Keypad("EXTRUSION", abs(s.value), doubleArrayOf(sp[0] + 64, sp[1])) { t ->
+                    val v = SsSketch.parseLength(t.removePrefix("-"))
+                    if (v.isNaN()) "Type a height in mm, for example 10"
+                    else {
+                        if (extruder.session === s) {
+                            s.value = if (s.value < 0) -v else v
+                            extruder.apply(tools, s)
+                        }
+                        null
                     }
                 }
             } else Modifier).heightIn(min = if (tappable) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
@@ -767,37 +812,108 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** A number to type: [title] for the dialog, [start] shown selected, [set] gets the value in mm. */
-    private class ValueEdit(val title: String, val start: Double, val signed: Boolean = false, val set: (Double) -> Unit)
+    /**
+     * The web build's number pad (xtKeypad): [title], the value as typed with [unit], keys 7 8 9 ± / 4 5 6 / 1 2 3 / . 0 C
+     * and a green ✓; [extra] adds a fifth row with "x" (a rectangle's "40 x 25") or "R" (a circle's radius, "R 10").
+     * The first key typed replaces the value shown, C clears, ± flips the sign; a tap outside closes it unchanged. It
+     * sits right of [at] (dp; null: right of the middle of the screen). [ok] gets the text and returns null when it
+     * took it (the pad closes), or a message to show (the pad stays open).
+     */
+    private class Keypad(val title: String, start: Double, val at: DoubleArray?, val extra: String? = null,
+                         val unit: String = " mm", val ok: (String) -> String?) {
+        var text by mutableStateOf(keyNum(start))
+        private var fresh = true
 
-    @Composable
-    private fun ValueDialog(edit: ValueEdit) {
-        val start = SketchTools.fmtNum(edit.start)
-        var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
-        val focus = remember { FocusRequester() }
-        val apply = {
-            val v = if (edit.signed) field.text.trim().removeSuffix("mm").trim().replace(',', '.').toDoubleOrNull()
-                                         ?.takeIf { it.isFinite() } ?: Double.NaN
-                    else SsSketch.parseLength(field.text)
-            if (v.isNaN()) toast(if (edit.signed) "Type a distance in mm, for example 22 or -143" else "Type a height in mm, for example 10")
-            else {
-                valueEdit = null
-                edit.set(v)
-                redraw()
+        fun key(k: String) {
+            val wasFresh = fresh
+            fresh = false
+            val part = text.substringAfterLast(" x ")  // the number being typed
+            text = when (k) {
+                "C" -> ""
+                "±" -> if (wasFresh) "-" else if (text.startsWith("-")) text.drop(1) else "-$text"
+                "R" -> if (wasFresh) "R " else if (text.startsWith("R ")) text.drop(2) else "R $text"
+                "x" -> if (text.isEmpty() || text.contains(" x ")) text else "$text x "
+                else -> {
+                    val t = if (wasFresh) "" else text
+                    if (k == "." && !wasFresh && part.contains('.')) t else t + k
+                }
             }
         }
-        AlertDialog(onDismissRequest = { valueEdit = null },
-            title = { Text(edit.title) },
-            text = {
-                OutlinedTextField(field, { field = it }, singleLine = true, suffix = { Text("mm") },
-                    // a signed value needs the minus sign, which some number pads lack
-                    keyboardOptions = KeyboardOptions(keyboardType = if (edit.signed) KeyboardType.Text else KeyboardType.Decimal),
-                    keyboardActions = KeyboardActions(onDone = { apply() }),
-                    modifier = Modifier.focusRequester(focus))
-                LaunchedEffect(Unit) { focus.requestFocus() }
-            },
-            confirmButton = { TextButton(onClick = { apply() }, Modifier.heightIn(min = 48.dp)) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { valueEdit = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
+
+        val shown get() = text.ifEmpty { "0" } + unit
+    }
+
+    /** The pad for a size label: LENGTH, WIDTH, HEIGHT (rectangle: "x" key) or DIAMETER ("R" key) (web: tap #dim). */
+    private fun sizeKeypad(dim: SketchTools.Dim, at: DoubleArray): Keypad {
+        val l0 = hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]) * if (dim.radius) 2 else 1
+        val extra = if (dim.radius) "R" else if (dim.pair != null) "x" else null
+        return Keypad(dim.title.uppercase(), l0, at, extra) { t ->
+            val pair = dim.pair
+            val two = if (pair != null) SsSketch.parseSizePair(t) else null
+            val v = when {
+                pair != null -> two?.get(0) ?: Double.NaN
+                dim.radius -> SsSketch.parseDiameter(t)
+                else -> SsSketch.parseLength(t)
+            }
+            when {
+                v.isNaN() -> when {
+                    dim.radius -> "Type a diameter in mm, for example 20, or R 10 for a radius"
+                    pair != null -> "Type a length in mm, for example 40, or 40 x 25 for width and height"
+                    else -> "Type a length in mm, for example 25"
+                }
+                else -> {
+                    if (pair != null && two != null && two.size == 2) pair(two[0], two[1])
+                    else if (abs(v - l0) > 1e-9) dim.edit?.invoke(v)
+                    null
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun KeypadView(k: Keypad) {
+        val close = { keypad = null; redraw() }
+        BoxWithConstraints(Modifier.fillMaxSize()
+            .clickable(remember { MutableInteractionSource() }, indication = null) { close() }) {
+            val rows = if (k.extra != null) 5 else 4
+            val w = KEY_W * 4
+            val h = 64 + KEY_H * rows
+            val at = k.at ?: doubleArrayOf(maxWidth.value / 2.0, maxHeight.value / 2.0)
+            val x = (at[0] + 12).coerceAtMost(maxWidth.value - w - 8.0).coerceAtLeast(8.0)
+            val y = (at[1] - h / 2).coerceAtMost(maxHeight.value - h - 8.0).coerceAtLeast(70.0)
+            val line = Color(0xFFEADFCA)
+            Column(Modifier.offset(x.dp, y.dp).width(w.dp).shadow(14.dp, RoundedCornerShape(10.dp))
+                .background(Color(0xFFFFFAF0), RoundedCornerShape(10.dp))
+                .clickable(remember { MutableInteractionSource() }, indication = null) { }) {  // taps on the pad stay on it
+                Text(k.title, fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 0.66.sp,
+                    color = Color(0xFF5B6270), modifier = Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp))
+                Text(k.shown, fontFamily = FontFamily.Monospace, fontSize = 22.sp, color = Color(0xFF1A1D24),
+                    maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 6.dp).heightIn(min = 30.dp))
+                @Composable
+                fun Key(label: String, modifier: Modifier, bg: Color = Color.Transparent, fg: Color = Color(0xFF1A1D24),
+                        size: Int = 16, onClick: () -> Unit = { k.key(label) }) {
+                    Box(modifier.background(bg).border(0.5.dp, line).clickable(onClick = onClick),
+                        contentAlignment = Alignment.Center) {
+                        Text(label, fontFamily = FontFamily.Monospace, fontSize = size.sp, color = fg)
+                    }
+                }
+                Row {
+                    Column(Modifier.width((KEY_W * 3).dp)) {
+                        for (r in listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"), listOf(".", "0", "C")))
+                            Row { for (c in r) Key(c, Modifier.size(KEY_W.dp, KEY_H.dp), fg = if (c == "C") Color(0xFFD0342C) else Color(0xFF1A1D24)) }
+                        k.extra?.let { Key(it, Modifier.size((KEY_W * 3).dp, KEY_H.dp)) }
+                    }
+                    Column {
+                        Key("±", Modifier.size(KEY_W.dp, KEY_H.dp))
+                        Key("✓", Modifier.size(KEY_W.dp, (KEY_H * (rows - 1)).dp), bg = Color(0xFF2FE07A), fg = Color(0xFF0E3D22),
+                            size = 20) {
+                            val msg = k.ok(k.text)
+                            if (msg == null) close() else toast(msg)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** Places content centred on x dp, with [fy] of its height above y dp, turned by [deg] degrees. */
@@ -809,52 +925,6 @@ class EditorActivity : ComponentActivity() {
                 pl.place((x.dp.toPx() - pl.width / 2f).roundToInt(), (y.dp.toPx() - pl.height * fy).roundToInt())
             }
         }) { Box(Modifier.graphicsLayer(rotationZ = deg)) { content() } }
-    }
-
-    /**
-     * Type the exact length of the last line, the diameter of the circle just drawn, or the width or height of the
-     * rectangle just drawn (web: tap the dimension label, keypad "LENGTH" or "DIAMETER"; "R 10" types a radius,
-     * "40 x 25" both sides of a rectangle).
-     */
-    @Composable
-    private fun LengthDialog(dim: SketchTools.Dim) {
-        val l0 = hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]) * if (dim.radius) 2 else 1
-        val start = SketchTools.fmtNum(l0)
-        var field by remember { mutableStateOf(TextFieldValue(start, TextRange(0, start.length))) }
-        val focus = remember { FocusRequester() }
-        val apply = {
-            val pair = dim.pair
-            val two = if (pair != null) SsSketch.parseSizePair(field.text) else null
-            val v = when {
-                pair != null -> two?.get(0) ?: Double.NaN
-                dim.radius -> SsSketch.parseDiameter(field.text)
-                else -> SsSketch.parseLength(field.text)
-            }
-            if (v.isNaN()) toast(when {
-                dim.radius -> "Type a diameter in mm, for example 20, or R 10 for a radius"
-                pair != null -> "Type a length in mm, for example 40, or 40 x 25 for width and height"
-                else -> "Type a length in mm, for example 25"
-            })
-            else {
-                lengthEdit = null
-                if (pair != null && two != null && two.size == 2) pair(two[0], two[1])
-                else if (abs(v - l0) > 1e-9) dim.edit?.invoke(v)
-                redraw()
-            }
-        }
-        AlertDialog(onDismissRequest = { lengthEdit = null },
-            title = { Text(dim.title) },
-            text = {
-                OutlinedTextField(field, { field = it }, singleLine = true, suffix = { Text("mm") },
-                    // "R 10" and "40 x 25" need letters, so those fields open the full keyboard
-                    keyboardOptions = KeyboardOptions(keyboardType =
-                        if (dim.radius || dim.pair != null) KeyboardType.Text else KeyboardType.Decimal),
-                    keyboardActions = KeyboardActions(onDone = { apply() }),
-                    modifier = Modifier.focusRequester(focus))
-                LaunchedEffect(Unit) { focus.requestFocus() }
-            },
-            confirmButton = { TextButton(onClick = { apply() }, Modifier.heightIn(min = 48.dp)) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { lengthEdit = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
     @Composable
@@ -901,6 +971,7 @@ class EditorActivity : ComponentActivity() {
                         ToolButton("Offset plane", false) { startOffset() }
                     }
                     ToolRow()
+                    if (sketching && tools.drawing == null && extruder.session == null) ConstraintRow()
                     ExtrudeRows()
                     Text(extrudeHint() ?: tools.hint(fingerDraws), color = Color(0xFF5B6270), fontSize = 13.sp)
                 }
@@ -914,14 +985,21 @@ class EditorActivity : ComponentActivity() {
      */
     @Composable
     private fun OffsetRows(o: Offset) {
+        version  // o.d is not Compose state: without this the Distance label and Type offset (d) did not follow the slider
         Text("Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch",
             color = Color(0xFF5B6270), fontSize = 13.sp)
         Text("Distance ${if (o.d < 0) "-" else ""}${SketchTools.fmtDim(abs(o.d))}")
         Slider(value = o.d.coerceIn(-50.0, 50.0).toFloat(), valueRange = -50f..50f, modifier = Modifier.heightIn(min = 48.dp),
             onValueChange = { o.d = (it * 10.0).roundToInt() / 10.0; redraw() })
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToolButton("Type offset (d)", false) {
-                valueEdit = ValueEdit("Offset", o.d, signed = true) { if (offset === o) o.d = it }
+            Box(Modifier.onGloballyPositioned { offsetAt = anchorOf(it) }) {
+                ToolButton("Type offset (${keyNum(o.d)})", false) {
+                    keypad = Keypad("OFFSET", o.d, offsetAt) { t ->
+                        val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                        if (v == null) "Type a distance in mm, for example 22 or -143"
+                        else { if (offset === o) o.d = v; null }
+                    }
+                }
             }
             ToolButton("Sketch", true) { sketchOnOffset() }
             ToolButton("Cancel", false) { offset = null; redraw() }
@@ -964,8 +1042,13 @@ class EditorActivity : ComponentActivity() {
                 val sel = tools.selectedRegion()
                 if (sel >= 0) ToolButton("Extrude", true) { extrudeNow(listOf(sel)) }
                 if (regs.size > 1 || sel < 0) ToolButton("Extrude all", sel < 0) { extrudeNow(regs.indices.toList()) }
-                ToolButton("Height ${SketchTools.fmtDim(extruder.height)}", false) {
-                    valueEdit = ValueEdit("Extrude height", extruder.height) { extruder.height = it }
+                Box(Modifier.onGloballyPositioned { heightAt = anchorOf(it) }) {
+                    ToolButton("Height ${SketchTools.fmtDim(extruder.height)}", false) {
+                        keypad = Keypad("HEIGHT", extruder.height, heightAt) { t ->
+                            val v = SsSketch.parseLength(t)
+                            if (v.isNaN()) "Type a height in mm, for example 10" else { extruder.height = v; null }
+                        }
+                    }
                 }
                 ToolButton(Extruder.DIRECTION_NAMES[extruder.direction], false) {
                     extruder.direction = (extruder.direction + 1) % 3
@@ -979,6 +1062,18 @@ class EditorActivity : ComponentActivity() {
                 if (s != null && abs(s.built) > 1e-9) extruder.apply(tools, s)  // rebuild in the new mode
                 redraw()
             }
+        }
+    }
+
+    /** Constraints (web: the sketch panel's "Constraints:" row; Symmetry and Lock come later): Horizontal and Vertical
+     *  level the selected line, or the line just drawn with the Line tool. */
+    @Composable
+    private fun ConstraintRow() {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Constraints:", color = Color(0xFF5B6270), fontSize = 13.sp)
+            ToolButton("Horizontal", false) { toast(tools.level(vertical = false)); redraw() }
+            ToolButton("Vertical", false) { toast(tools.level(vertical = true)); redraw() }
         }
     }
 
@@ -1059,6 +1154,13 @@ class EditorActivity : ComponentActivity() {
             dismissButton = { TextButton(onClick = { circleEdit = false }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
+    /** A button's right edge and middle in dp, where a keypad opened from it goes. */
+    private fun anchorOf(c: LayoutCoordinates): DoubleArray {
+        val b = c.boundsInRoot()
+        val d = resources.displayMetrics.density.toDouble()
+        return doubleArrayOf(b.right / d, (b.top + b.bottom) / 2 / d)
+    }
+
     @Composable
     private fun ToolButton(label: String, selected: Boolean, onClick: () -> Unit) {
         val m = Modifier.heightIn(min = 48.dp)
@@ -1080,6 +1182,12 @@ class EditorActivity : ComponentActivity() {
         const val FACE_SEL = 0xff8a1f   // the selected face's outline (web: the selection colour)
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
+        const val KEY_W = 56   // keypad keys, dp (web: 47 x 40 px; here at least 48 dp for a thumb)
+        const val KEY_H = 52
+
+        /** A value as the keypad starts with it (web: Math.round(value * 1000) / 1000). */
+        fun keyNum(v: Double): String =
+            java.math.BigDecimal(v).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
     }
 
     /** 4x multisampling, like the web build's antialias: true; plain 8-bit colour if the device has none. */

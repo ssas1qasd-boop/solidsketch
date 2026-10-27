@@ -44,6 +44,11 @@ Mesh boolean_op(const Mesh &a, const Mesh &b, Op op, const Interrupt *stop = nul
 // Manifold, the result back to an exact mesh of its double coordinates. Throws std::runtime_error on failure.
 Mesh manifold_boolean(const Mesh &a, const Mesh &b, Op op);
 
+// Where an extrusion first enters a body (step 5.8, the cut preview): if body and prism overlap with a volume above
+// 1e-6 of the prism's, writes the smallest distance along n (unit) from o of their overlap and returns true; false if
+// they are apart or only touch. Manifold, double precision. Throws std::runtime_error on failure.
+bool manifold_overlap_reach(const Mesh &body, const Mesh &prism, const double o[3], const double n[3], double *reach);
+
 // Benchmark counters of this thread: milliseconds spent inside the boolean kernels (CGAL: boolean_op; Manifold: the
 // boolean itself, without converting meshes in and out), and the number of booleans run.
 extern thread_local double g_kernel_ms;

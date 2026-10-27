@@ -269,6 +269,7 @@ void expect_volume(Outcome &o, const P &m, double v, double rel, const std::stri
     expect(o, x.error.empty() && passed(x), what + ": " + (x.error.empty() ? "V = " + std::to_string(x.v) : x.error) +
                                                 ", want " + std::to_string(v));
 }
+constexpr double kPiTest = 3.14159265358979323846;
 // Line id runs exactly from (ax, ay) to (bx, by).
 bool line_is(const ss_sketch *s, int id, double ax, double ay, double bx, double by) {
     double l[4];
@@ -1211,8 +1212,8 @@ const std::vector<Case> &test_cases() {
              std::vector<int> n;
              std::vector<double> a = areas(face(b, above, down, &pl), n);
              expect(o, a.size() == 1 && near(a[0], 1000, 1e-9) && n[0] == 4, "box top: one outline of 4 corners, 1000 mm2");
-             expect(o, near(pl.n[2], 1, 1e-12) && near(pl.origin[2], 10, 1e-12) && near(pl.u[1], -1, 1e-12) && near(pl.v[0], 1, 1e-12),
-                    "box top: n = +Z, origin on the top, u = X x n = -Y, v = n x u = +X (web faceFrame)");
+             expect(o, near(pl.n[2], 1, 1e-12) && near(pl.origin[2], 10, 1e-12) && near(pl.u[0], 1, 1e-12) && near(pl.v[1], 1, 1e-12),
+                    "box top: n = +Z, origin on the top, u = +X, v = +Y (as the Top plane; the web faceFrame has u = -Y)");
              const double front[3] = {20, -50, 5};
              n.clear();
              a = areas(face(b, front, north, &pl), n);
@@ -1323,6 +1324,192 @@ const std::vector<Case> &test_cases() {
              expect_volume(o, op(b, in, SS_SUBTRACT), 10000 - 250 * 4, 1e-9, "pushed in 4: cut into the box");
              const P ix = op(b, out, SS_INTERSECT);
              expect(o, !ix || ss_mesh_volume(ix.get()) < 1e-9, "pulled out: it only touches the box (Auto adds, not cuts)");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"edit: Horizontal and Vertical keep the length and the side", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             const double L = std::sqrt(101.0);
+             // a is joined to nothing, b to the next line: it turns about b, so the next line stays (step 5.8b)
+             const int a = ss_sketch_add_line(s, 0, 0, 10, 1, 0), b = ss_sketch_add_line(s, 10, 1, 10, 10, 0);
+             expect(o, ss_sketch_level(s, a, 0) == SS_LEVEL_DONE && line_is(s, a, 10 - L, 1, 10, 1) && line_is(s, b, 10, 1, 10, 10),
+                    "Horizontal about the joined end: same length, the joined line unchanged");
+             expect(o, ss_sketch_level(s, a, 0) == SS_LEVEL_ALREADY && line_is(s, a, 10 - L, 1, 10, 1), "Horizontal again: no change");
+             expect(o, ss_sketch_level(s, a, 1) == SS_LEVEL_DONE && line_is(s, a, 10, 1 + L, 10, 1), "Vertical: up (side + when y was the same)");
+             const int c = ss_sketch_add_line(s, 20, 0, 17, -4, 0);
+             expect(o, ss_sketch_level(s, c, 1) == SS_LEVEL_DONE && line_is(s, c, 20, 0, 20, -5), "a loose line turns about a, keeps the side (down)");
+             expect(o, ss_sketch_level(s, c, 0) == SS_LEVEL_DONE && line_is(s, c, 20, 0, 25, 0), "then Horizontal: + side when x is the same");
+             const int d = ss_sketch_add_line(s, 30, 0, 33, 4, 0), e = ss_sketch_add_line(s, 33, 4, 40, 4, 0);
+             ss_sketch_add_line(s, 30, 0, 30, -9, 0);
+             expect(o, ss_sketch_level(s, d, 1) == SS_LEVEL_DONE && line_is(s, d, 30, 0, 30, 5) && line_is(s, e, 30, 5, 40, 4),
+                    "both ends joined: about a, the line at b follows");
+             ss_sketch_clear(s);
+             int ids[4];
+             ss_sketch_add_rect(s, 0, 0, 40, 25, ids);
+             expect(o, ss_sketch_level(s, ids[0], 1) == SS_LEVEL_RECT && ss_sketch_level(s, ids[0], 0) == SS_LEVEL_ALREADY &&
+                    ss_sketch_level(s, ids[1], 1) == SS_LEVEL_ALREADY, "a rectangle side: already level, the other way refused");
+             expect(o, ss_sketch_rect_at(s, 0, 0, nullptr) == 1 && line_is(s, ids[0], 0, 0, 40, 0), "the rectangle is unchanged");
+             expect(o, ss_sketch_level(s, 999, 0) == SS_LEVEL_NONE && ss_sketch_level(nullptr, 1, 0) == SS_LEVEL_NONE, "no such line");
+             ss_sketch_clear(s);
+             const int f = ss_sketch_add_line(s, 0, 0, 10, 0, 0), g = ss_sketch_add_line(s, 10, 0, 20, 5, 0);
+             expect(o, ss_sketch_set_angle(s, f, 90) == SS_LEVEL_DONE && line_is(s, f, 0, 0, 6.123233995736766e-16, 10) &&
+                    line_is(s, g, 6.123233995736766e-16, 10, 20, 5), "angle 90: keeps its start and length, the joined line follows");
+             double l[4];
+             ss_sketch_set_angle(s, f, -30);
+             expect(o, ss_sketch_line(s, f, l) && near(l[2], 10 * std::cos(kPiTest / 6), 1e-12) && near(l[3], -5, 1e-12),
+                    "angle -30: below the x axis");
+             expect(o, ss_sketch_set_angle(s, f, -30) == SS_LEVEL_ALREADY && ss_sketch_set_angle(s, 999, 10) == SS_LEVEL_NONE,
+                    "the same angle again; no such line");
+             ss_sketch_add_rect(s, 50, 0, 90, 25, ids);
+             expect(o, ss_sketch_set_angle(s, ids[0], 45) == SS_LEVEL_RECT, "a rectangle side keeps its direction");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"2D view: Horizontal is horizontal on screen on every plane (faces, offset planes)", [] {
+             Outcome o = checks();
+             // the planes: Top / Front / Side; the faces of a box; a face sloped 20 degrees (n.z = 0.94, where the web
+             // faceFrame switches to X); offset planes of the top face, the slope and the Top plane
+             std::vector<std::pair<std::string, ss_plane>> planes;
+             for (int k = SS_PLANE_TOP; k <= SS_PLANE_SIDE; ++k) {
+                 ss_plane p;
+                 ss_plane_principal(k, &p);
+                 planes.push_back({std::string("plane ") + "TFS"[k], p});
+             }
+             const P b = box(0, 0, 0, 40, 25, 10);
+             const auto face_at = [&](const P &m, double ox, double oy, double oz, double dx, double dy, double dz) {
+                 const double org[3] = {ox, oy, oz}, dir[3] = {dx, dy, dz};
+                 ss_plane pl{};
+                 const int t = ss_mesh_ray_hit(m.get(), org, dir, nullptr);
+                 const int ok = t >= 0 ? ss_mesh_flat_face(m.get(), t, &pl, nullptr, 0) : 0;
+                 return std::make_pair(ok > 0, pl);
+             };
+             const double rays[6][6] = {{20, 12, 50, 0, 0, -1}, {20, 12, -50, 0, 0, 1}, {20, -50, 5, 0, 1, 0},
+                                        {20, 80, 5, 0, -1, 0}, {-50, 12, 5, 1, 0, 0}, {90, 12, 5, -1, 0, 0}};
+             const char *names[6] = {"top face", "bottom face", "front face", "back face", "left face", "right face"};
+             for (int i = 0; i < 6; ++i) {
+                 const auto f = face_at(b, rays[i][0], rays[i][1], rays[i][2], rays[i][3], rays[i][4], rays[i][5]);
+                 expect(o, f.first, std::string(names[i]) + " found");
+                 if (f.first) planes.push_back({names[i], f.second});
+             }
+             ss_sketch *w = ss_sketch_new();  // the slope: a triangle on Front extruded 25 deep
+             const double rise = 40 * std::tan(20 * kPiTest / 180);
+             ss_sketch_add_line(w, 0, 0, 40, 0, 0);
+             ss_sketch_add_line(w, 40, 0, 40, rise, 0);
+             ss_sketch_add_line(w, 40, rise, 0, 0, 0);
+             const P wedge = extrude(w, 0, SS_PLANE_FRONT, -25, 0);
+             ss_sketch_free(w);
+             const auto slope = face_at(wedge, 30, 12, 50, 0, 0, -1);
+             expect(o, slope.first && near(slope.second.n[2], std::cos(20 * kPiTest / 180), 1e-9), "the slope: n.z = cos 20");
+             if (slope.first) planes.push_back({"sloped face", slope.second});
+             const auto offset = [](ss_plane p, double d) {
+                 for (int k = 0; k < 3; ++k) p.origin[k] += p.n[k] * d;
+                 return p;
+             };
+             const size_t top_face = 3, sloped = planes.size() - 1;
+             planes.push_back({"offset 11.2 of the top face", offset(planes[top_face].second, 11.2)});
+             planes.push_back({"offset -5 of the slope", offset(planes[sloped].second, -5)});
+             planes.push_back({"offset 22 of the Top plane", offset(planes[0].second, 22)});
+             const ss_camera c = start_view();
+             const double ext[4] = {-20, -20, 20, 20};
+             for (const auto &[name, p] : planes) {
+                 ss_camera v;
+                 ss_camera_look_at_plane(&c, &p, ext, &v);
+                 // the screen angle of line id (degrees, 0 = to the right, 90 = up), and its length on the plane
+                 const auto screen = [&](ss_sketch *s, int id, double &len) {
+                     double l[4], wa[3], wb[3], sa[2], sb[2];
+                     ss_sketch_line(s, id, l);
+                     len = std::hypot(l[2] - l[0], l[3] - l[1]);
+                     ss_plane_to_world(&p, l[0], l[1], 0, wa);
+                     ss_plane_to_world(&p, l[2], l[3], 0, wb);
+                     ss_camera_project(&v, wa, sa);
+                     ss_camera_project(&v, wb, sb);
+                     return std::atan2(-(sb[1] - sa[1]), sb[0] - sa[0]) * 180 / kPiTest;
+                 };
+                 ss_sketch *s = ss_sketch_new();
+                 const int h = ss_sketch_add_line(s, -10, -7, 12, 9, 0), vt = ss_sketch_add_line(s, 8, -12, -6, 11, 0);
+                 const double L0 = std::hypot(22, 16), L1 = std::hypot(14, 23);
+                 ss_sketch_level(s, h, 0);
+                 ss_sketch_level(s, vt, 1);
+                 double lh = 0, lv = 0;
+                 const double ah = screen(s, h, lh), av = screen(s, vt, lv);
+                 const double off_h = std::min(std::fabs(ah), 180 - std::fabs(ah)), off_v = std::fabs(90 - std::fabs(av));
+                 expect(o, off_h < 1.5 && near(lh, L0, 1e-12), name + ": Horizontal is horizontal on screen (" +
+                                                                std::to_string(ah) + " deg), length kept");
+                 expect(o, off_v < 1.5 && near(lv, L1, 1e-12), name + ": Vertical is vertical on screen (" +
+                                                                std::to_string(av) + " deg), length kept");
+                 ss_sketch_set_angle(s, h, 30);
+                 double la = 0;
+                 const double a30 = screen(s, h, la);
+                 expect(o, std::fabs(a30 - 30) < 3 && near(la, L0, 1e-12), name + ": angle 30 shows about 30 deg (" +
+                                                                         std::to_string(a30) + "), length kept");
+                 ss_sketch_free(s);
+             }
+             return o;
+         }, false},
+        {"extrude: how far it goes before it enters a body (cut preview)", [] {
+             Outcome o = checks();
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 5, 5, 15, 15, nullptr);
+             const P up = extrude(s, 0, SS_PLANE_TOP, 0, 100), down = extrude(s, 0, SS_PLANE_TOP, -100, 0);
+             const double org[3] = {0, 0, 0}, nz[3] = {0, 0, 1}, mz[3] = {0, 0, -1};
+             double r = -1;
+             const P above = box(0, 0, 10, 40, 25, 10), below = box(0, 0, -30, 40, 25, 10), across = box(0, 0, -5, 40, 25, 10);
+             expect(o, ss_overlap_reach(above.get(), up.get(), org, nz, &r) == 1 && near(r, 10, 1e-9), "a body 10 above: reach 10");
+             expect(o, ss_overlap_reach(above.get(), down.get(), org, mz, &r) == 0, "going down it never meets the body above");
+             expect(o, ss_overlap_reach(below.get(), down.get(), org, mz, &r) == 1 && near(r, 20, 1e-9), "a body 20 below: reach 20");
+             expect(o, ss_overlap_reach(across.get(), up.get(), org, nz, &r) == 1 && near(r, 0, 1e-9), "the plane inside a body: reach 0");
+             const P beside = box(100, 100, 0, 10, 10, 50);
+             expect(o, ss_overlap_reach(beside.get(), up.get(), org, nz, &r) == 0, "a body beside: no reach");
+             const P plate = box(0, 0, -100, 40, 25, 100);  // its top is the sketch plane: the prism up only touches it
+             expect(o, ss_overlap_reach(plate.get(), up.get(), org, nz, &r) == 0, "only touching (on a face, outward): no reach");
+             expect(o, ss_overlap_reach(plate.get(), down.get(), org, mz, &r) == 1 && near(r, 0, 1e-9), "into the face: reach 0");
+             expect(o, ss_overlap_reach(nullptr, up.get(), org, nz, &r) == -1 && ss_last_error_code() == SS_ERR_ARGS, "missing body");
+             ss_sketch_free(s);
+             return o;
+         }, false},
+        {"test part: plate with holes and a boss (step 5.8)", [] {
+             Outcome o = checks();
+             // the phone session: an 80 x 50 x 8 plate on Top, five holes cut through it (Auto: the extrusion goes into
+             // the plate), a round boss pulled up from its top face (Auto on a face: it touches only, so it adds)
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 80, 50, nullptr);
+             P part = extrude(s, 0, SS_PLANE_TOP, 0, 8);
+             ss_sketch_clear(s);
+             const double holes[5][3] = {{10, 10, 5}, {70, 10, 5}, {10, 40, 5}, {70, 40, 5}, {40, 25, 8}};
+             double cut = 0;
+             for (const auto &h : holes) {
+                 ss_sketch_add_circle(s, h[0], h[1], h[2], ss_sketch_new_shape(s));
+                 cut += circle_area(h[2]) * 8;
+             }
+             ss_regions *r = ss_sketch_regions(s);
+             expect(o, ss_regions_count(r) == 5, "five hole regions");
+             ss_plane top;
+             ss_plane_principal(SS_PLANE_TOP, &top);
+             const double org[3] = {0, 0, 0}, nz[3] = {0, 0, 1}, mz[3] = {0, 0, -1};
+             for (int i = 0; i < ss_regions_count(r); ++i) {
+                 const P lng = own(ss_extrude_region(r, i, &top, 0, 100));
+                 double reach = -1;
+                 expect(o, ss_overlap_reach(part.get(), lng.get(), org, nz, &reach) == 1 && near(reach, 0, 1e-9),
+                        "hole " + std::to_string(i) + ": starts inside the plate, so the preview is red from the start");
+                 part = op(part, own(ss_extrude_region(r, i, &top, 0, 8)), SS_SUBTRACT);
+             }
+             ss_regions_free(r);
+             expect_volume(o, part, 32000 - cut, 1e-9, "plate minus five holes");
+             ss_sketch_clear(s);
+             ss_sketch_add_circle(s, 25, 25, 6, ss_sketch_new_shape(s));
+             ss_plane face = top;
+             face.origin[2] = 8;  // the plate's top face
+             r = ss_sketch_regions(s);
+             const P up = own(ss_extrude_region(r, 0, &face, 0, 100)), down = own(ss_extrude_region(r, 0, &face, -100, 0));
+             const double on[3] = {0, 0, 8};
+             double reach = -1;
+             expect(o, ss_overlap_reach(part.get(), up.get(), on, nz, &reach) == 0, "boss outward: only touches, the preview shows the body colour");
+             expect(o, ss_overlap_reach(part.get(), down.get(), on, mz, &reach) == 1 && near(reach, 0, 1e-9), "inward it would cut (red)");
+             part = op(part, own(ss_extrude_region(r, 0, &face, 0, 5)), SS_UNION);
+             ss_regions_free(r);
+             expect(o, part && ss_mesh_is_solid(part.get()) == 1, "the part is one closed solid");
+             expect_volume(o, part, 32000 - cut + circle_area(6) * 5, 1e-9, "plus a boss 12 across, 5 high");
              ss_sketch_free(s);
              return o;
          }, false},

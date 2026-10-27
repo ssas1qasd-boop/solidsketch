@@ -147,6 +147,25 @@ double ss_mesh_volume(const ss_mesh *m) {
     }
 }
 
+int ss_overlap_reach(const ss_mesh *body, const ss_mesh *prism, const double origin[3], const double n[3],
+                     double *reach) {
+    if (!body || !prism || !origin || !n || !reach) {
+        fail(SS_ERR_ARGS, "missing argument");
+        return -1;
+    }
+    if (body->mesh.is_empty() || prism->mesh.is_empty()) return 0;
+    try {
+        g_error.clear();
+        g_error_code = SS_OK;
+        return ss::manifold_overlap_reach(body->mesh, prism->mesh, origin, n, reach) ? 1 : 0;
+    } catch (const std::bad_alloc &) {
+        fail(SS_ERR_MEMORY, "Not enough memory for this operation.");
+    } catch (const std::exception &e) {
+        fail(SS_ERR_FAILED, e.what());
+    }
+    return -1;
+}
+
 int ss_mesh_is_solid(const ss_mesh *m) {
     if (!m) return 0;
     if (m->mesh.is_empty()) return 1;
