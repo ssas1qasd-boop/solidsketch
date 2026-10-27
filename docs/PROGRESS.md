@@ -1,6 +1,8 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-10-27): milestone 5 done and approved by the owner. Milestone 6 not started: wait for the owner's go-ahead.**
+
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
 **Milestone 3 done (2026-10-18, marked done by the owner).** m3 had a regression on the phone (self-test dialog never
@@ -24,7 +26,13 @@ and 5.7 together; both approved.** Step 5.8 (Horizontal / Vertical, parity check
 additions: red cut preview, web keypad) built 2026-10-26 in a Linux cloud session (`dist/solidsketch-m5.8-2026-10-26.apk`).
 Owner phone test of m5.8 (part 3): curved-face message and 2D button OK; H/V swapped on an offset plane of a top face.
 5.8b built 2026-10-26 (`dist/solidsketch-m5.8b-2026-10-26.apk`): H/V fix, angle label, live Offset labels, left-to-right
-layout. Waiting for the owner's phone test.**
+layout.**
+**2026-10-27: owner phone test of m5.8b passed (3 videos); step 5.8 approved; MILESTONE 5 DONE (owner).** Checked on the
+phone: Offset Distance and "Type offset (d)" follow the slider live (-6.1 … 16.3 … -10.5 … 4.4); keypad "7 8 9 ±" with ✓
+on the right, "Constraints:" first; Horizontal on a face of Extrusion 1 in 2D is horizontal on screen (30.89 mm);
+Horizontal on Top is horizontal and keeps the length (6.71 mm); angle label 128.05° → ANGLE 120 → "Angle set to 120°",
+then 90; typed length 121 → "Length set to 121 mm"; lines closing a triangle make a region. Earlier on m5.8: red cut
+preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT started: wait for the owner's go-ahead.**
 
 ## What works (and how it was verified)
 - M0, M1: owner verified on phone (M1 toast "Native core OK: sscore 0.1.0 | arm64-v8a | clang 21.0 | C++17").
@@ -452,15 +460,15 @@ layout. Waiting for the owner's phone test.**
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of 5.8b** on `dist/solidsketch-m5.8b-2026-10-26.apk` (H/V on an offset plane of a
-   top face and on Top/Front/Side and side faces, angle label, live Offset labels, left-to-right keypad, plus the 5.8
-   checks not reported yet: keypad, red cut preview, offset -5, plate test part). Then milestone 5 is done (owner
-   approval) and M6 needs the owner's go-ahead.
-2. On the PC: `git pull`, then copy `docs/SolidSketch-roadmap.xlsx` over `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx`
-   (the 2026-10-26 update was made in a cloud session without the G: drive).
+1. **Milestone 5 is done. Do not start milestone 6 until the owner says so.** When the go-ahead comes: plan M6
+   (selection, move/rotate, undo/redo; v27 face and edge picking: thin slivers along an edge are not their own faces,
+   edge picking also tests the triangle's box) the same way as `docs/M5-PLAN.md`, and ask the owner before building.
+2. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` over
+   `G:\My Drive\SolidSketch\SolidSketch-roadmap.xlsx` (the owner does this; never upload it from a cloud session).
 3. Known CGAL bug found by the benchmark (not fixed, the CGAL path was to stay unchanged in M4): see Known problems.
 4. Before any web-build refresh: `grep -c "DEV · license skipped" <new file>` must print 0 and the gate script must
    match the current reference (now `reference/solidsketch_v27.html`).
+5. For M7: .ss files must carry each sketch plane's u / v (the native face frame differs from the web build's, 5.8b).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -487,6 +495,11 @@ layout. Waiting for the owner's phone test.**
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **2026-10-27, owner:** step 5.8 approved after the m5.8b phone test; **milestone 5 done**. Milestone 6 waits for the
+  owner's go-ahead. The roadmap is copied to Drive by the owner from the PC; cloud sessions must not upload it.
+- **2026-10-26, owner (5.8 / 5.8b):** red extrude preview when letting go will cut; the web keypad replaces the number
+  dialogs (x key for rectangles, R for circles); angle label in 5.8b; Horizontal / Vertical must agree with the screen
+  in the 2D view on every plane (native face frame changed: u = the 2D view's right; the web build has the swap).
 - **2026-10-26, owner (v27 review, `docs/V27-ADDITIONS.md`):**
   1. Step 5.7 = sketch on a body face + Offset plane (from a face or the current plane, typed distance, slider,
      Sketch / Cancel) + 2D camera button + Auto view turn switch. **This changes D3**: the face row moves from M9 to
