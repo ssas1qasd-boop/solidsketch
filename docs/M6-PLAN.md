@@ -1,6 +1,7 @@
 # Milestone 6 plan: selection, move/rotate, undo/redo
 
-**Status: plan only (2026-10-27). Nothing is built until the owner answers the decisions at the end and says go.**
+**Status: approved by the owner 2026-10-27 with the answers below (E3 corrected after reading the web code). Step 6.1
+started 2026-10-27.**
 
 Milestone 6 in `CLAUDE.md`: "Selection, move/rotate, undo/redo", with the owner's note of 2026-10-26: "better face and
 edge picking as in web v27 (thin slivers along an edge are not their own faces; edge picking also tests the triangle's
@@ -12,7 +13,7 @@ release APK stays the web build with its license gate, and `scripts/verify_relea
 | FEATURES.md row (milestone 6) | Web v27 behaviour |
 |---|---|
 | Undo / Redo | Every step is one entry (`record` / `step`: a snapshot of bodies, sketch, plane, kept sketches, profiles; camera and selection do not count). A command that changed nothing is dropped again (`settleHistory`). Buttons Undo / Redo at the top, Ctrl+Z / Ctrl+Y, **three-finger swipe left / right**. Up to 2000 steps (`HISTORY_MAX`). A History sheet (clock button) can jump to any step. |
-| Select (and "Highlight on press") | One tap on a body selects the **face** under the finger; a **double tap** selects the whole body. A face is a whole smooth surface (a cylinder wall is one face). Whatever a tap would pick lights up while the finger is down (face light blue, edge, sketch line / shape / centre); lift to pick it, drag to turn the view instead. A tap on empty space never moves the camera. Zoom to body is in the body's menu, Reset view in the ⋮ menu. |
+| Select (and "Highlight on press") | See decision E3 for the exact tap rules (they differ between Select and Move/Rotate). A face is a whole smooth surface (a cylinder wall is one face). Whatever a tap would pick lights up while the finger is down (face light blue, edge, sketch line / shape / centre); lift to pick it, drag to turn the view instead. A tap on empty space never moves the camera. Zoom to body is in the body's menu, Reset view in the ⋮ menu. |
 | Face and edge detection (v27) | Feature edges are where two **real** triangles meet at more than the edge angle; a **sliver** along an edge (narrower than 1e-3 of the body size and under 8 % of its own length) is not its own face and makes no edge (`featureEdges`, `slim`). Edge picking: the edge chain whose screen distance is under 15 px, bodies whose screen box is far away skipped first (`edgeAt`). When the triangles near an edge point are looked up, the triangle's **box** is tested, not only its corners, so the long triangles of a big flat face are found (`sliceSurface`). |
 | Status line | The size of the selection: a face's area (radius / diameter for a round face), a body's surface area and volume. |
 | Move / Rotate body | Move/Rotate tool, tap a body: a gizmo at its centre. Arrows move along X / Y / Z (0.1 mm steps, live distance label), arcs rotate about an axis (dashed ring; snaps to 1° and to 15°), the white centre slides in a plane. Tap the label for the DISTANCE / ROTATION keypad. **Copy** (⧉) makes the move or turn on a copy. The relocate dot moves the gizmo itself: its centre snaps to corners, edge middles and face centres; rotations then turn about it. Live preview moves only the drawn mesh; the result is built on release. An invalid result: "Operation failed because the resulting body wouldn't be valid". |
@@ -52,7 +53,7 @@ milestone 6" in the Edit sketch hints), no edge picking.
 | Step | Build | Host tests | You test on the phone |
 |---|---|---|---|
 | **6.1 Undo / Redo** | Document snapshots; Undo / Redo buttons (top bar, 48 dp) and three-finger swipe left / right; every sketch step, edit, delete, plane change, extrusion is one entry; a step that changed nothing is dropped (web `settleHistory`); toast "Undo: Extrude" with the step's name; the limit from decision E1 | `ss_sketch_clone` equals the original and is independent; snapshot / restore of sketches with lines, circles, rectangles, a face plane; meshes freed only when no step uses them (count of live meshes after 200 undo / redo cycles) | draw, extrude, cut, edit, delete, then undo everything back to empty and redo it all; three-finger swipes; nothing lost, no slowdown |
-| **6.2 Picking and selection** | faces as whole surfaces (cylinder wall = one face), v27 sliver rule, feature edges, edge picking (15 px, triangle-box test); highlight on press (face light blue, edge); one tap = face, double tap = body (decision E3); status line (face area, ⌀ for a round face, body area and volume); body panel: Delete, Zoom to body; Reset view in ⋮ | golden meshes: box (6 faces, 12 edges), cylinder (3 faces, 2 rim edges), box with a hole, a boolean with a sliver along an edge (no extra face or edge), extruded plate; face areas, radius of a hole; edge pick on a long triangle of a big face; speed (a body with 20,000 triangles under 5 ms per pick on the PC) | tap faces and edges on boxes, cylinders and the plate; curved walls highlight as one face; the status line numbers; delete and undo a body |
+| **6.2 Picking and selection** | faces as whole surfaces (cylinder wall = one face), v27 sliver rule, feature edges, edge picking (15 px, triangle-box test); highlight on press (face light blue, edge); tap rules exactly as the web code (decision E3); status line (face area, ⌀ for a round face, body area and volume); body panel: Delete, Zoom to body; Reset view in ⋮ | golden meshes: box (6 faces, 12 edges), cylinder (3 faces, 2 rim edges), box with a hole, a boolean with a sliver along an edge (no extra face or edge), extruded plate; face areas, radius of a hole; edge pick on a long triangle of a big face; speed (a body with 20,000 triangles under 5 ms per pick on the PC) | tap faces and edges on boxes, cylinders and the plate; curved walls highlight as one face; the status line numbers; delete and undo a body |
 | **6.3 Move / Rotate body** | Move/Rotate tool; gizmo at the body centre: arrows, arcs and white centre (sizes and colours read from the web build: MVX, R 38, L 66); 0.1 mm and 1° / 15° snaps; live labels → DISTANCE / ROTATION keypad; Copy; relocate dot with snaps (corners, edge middles, face centres); preview by matrix, transform on release; one undo step per move | transforms: volumes kept, closed, a 90° turn of a box exact to 1e-9, a rotation about a relocated pivot, a copy leaves the original; a moved body still booleans (cut after move) | move and turn a body with one hand, type 20 mm and 90°, copy, pivot on an edge, then extrude-cut into the moved body; undo each |
 | **6.4 Move in Select, Translate, Duplicate** | drag a selected body across the grid in Select (web); Translate point to point with snaps and a dashed distance line, Done / Copy; Duplicate in the body panel (decision E6) | snap points of a body (corners, edge middles, face centres); point-to-point result exact | stack one box exactly on another's corner with Translate; duplicate and move |
 | **6.5 Move / Rotate a sketch** | in Select tap inside a shape, then Move/Rotate: the gizmo on the sketch (slide in plane, lift, turn, tilt as decision E5), typed values; kept sketches move with their plane | sketch transform: lengths, regions and areas kept; lifted and tilted planes give the same extrusion volume | move a rectangle, turn it 30°, lift it 10 mm, extrude it |
@@ -62,23 +63,27 @@ After each step: build, `dist/solidsketch-m6.<step>-<date>.apk` (sent as a file 
 phone checks, `docs/PROGRESS.md`, roadmap Excel (tab "المرحلة 6"), commit, push. A step is done only after your phone
 test.
 
-## Decisions I need from you
+## Decisions (owner, 2026-10-27)
 
-1. **E1 Undo depth.** The web build keeps 2000 steps; native snapshots share meshes, but a long session of booleans
-   can still hold a lot of memory on a phone. Recommended: up to 200 steps or about 300 MB of meshes in the history,
-   whichever comes first (the oldest steps go, with a one-time toast). Alternative: 2000 like the web build.
-2. **E2 Undo after closing the app.** Recommended: no (history is in memory; M7 autosave brings back the model, not
-   the history). Alternative: save the history too in M7.
-3. **E3 Selection gestures.** Recommended as web v27: one tap = the face (its panel: Sketch, Offset plane, and later
-   Move/Rotate face), double tap = the whole body (its panel: Move/Rotate, Translate, Duplicate, Delete, Zoom to body).
-   A tap on a closed sketch region still selects the region (extrude arrow), as now. Alternative: one tap = body.
-4. **E4 Move / Rotate a face or hole (stretching the neighbours).** It needs mesh deformation, the same machinery as
-   push / pull (an M9 row). Recommended: M9, with push / pull. Alternative: a step 6.7 at the end of M6.
-5. **E5 Move / Rotate a sketch.** Recommended: everything the web build does (slide, lift, turn, tilt); planes are
-   generic since 5.7, so tilt is a new plane. Alternative: slide and turn in the plane only, lift / tilt in M9.
-6. **E6 Duplicate and Mirror body** (FEATURES.md "6/9"). Recommended: Duplicate in M6 (it is Copy without a move),
-   Mirror body in M9 with the other mirror tools.
-7. **E7 Items list (◫) and the History sheet** (jump to any step). Recommended: both in M9 (M6 has Undo / Redo and the
-   body panel's Delete). Alternative: a simple History list in 6.1.
-8. **E8 Where Undo / Redo go.** Recommended: at the left of the top tool row (web: top bar), 48 dp, plus the three-finger
-   swipe. Alternative: bottom right, above the 2D button, for the thumb.
+1. **E1 Undo depth:** up to 200 steps or about 300 MB of meshes in the history, whichever comes first (the oldest
+   steps go, with a one-time toast).
+2. **E2:** no undo after closing the app (M7 autosave brings back the model, not the history).
+3. **E3 Selection: copy the web build exactly; a tap on a closed sketch region still selects the region.** The owner
+   quoted the help row "Select a body: Tap it. Tap again to select a face." The web v27 **code** (read 2026-10-27) does:
+   - **Select tool** (`onTap`, the `S.tool === 'select'` branch, line ~10518, and the pointer-up handler, line ~11449):
+     a tap on a body that is not selected selects that body **and the face touched** (the face panel shows; comment
+     "Shapr3D: one tap picks the face; a double tap picks the whole body"); a tap on the selected body selects the face
+     touched there; a **double tap** (second tap within 320 ms and 30 px) selects the **whole body**, toast "Whole body
+     selected"; a double tap on empty space is just a tap. The face panel has a "Whole body" chip.
+   - **Move/Rotate tool** (`onTap`, line ~10471): a tap on a body selects the **whole body**; a tap on the same body
+     again picks the face touched (toast "Face selected — the gizmo now moves just this face"), tapping that face again
+     goes back to the whole body ("Whole body selected").
+   - The help row the owner quoted matches the Move/Rotate tool; the "Select" help row ("one tap on a body selects the
+     face you touched …; a double tap selects the whole body") matches the Select tool. 6.2 copies both as the code does;
+     **the owner confirms this before 6.2 is built.** (Face moves themselves are M9, E4.)
+4. **E4:** Move / Rotate a face or hole in M9, with push / pull.
+5. **E5:** Move / Rotate a sketch: everything the web build does (slide, lift, turn, tilt).
+6. **E6:** Duplicate in M6; Mirror body in M9.
+7. **E7:** Items list (◫) and the History sheet in M9.
+8. **E8:** Undo / Redo at the top left of the tool row, as the web build, plus the three-finger swipe (web: the mean of
+   the three fingers moves over 50 px left = Undo, right = Redo, within 900 ms; toast "Undo" / "Redo").
