@@ -1782,6 +1782,48 @@ const std::vector<Case> &test_cases() {
              o.v = pick_ms;  // shown in the log
              return o;
          }, false},
+        {"move: moved and turned bodies (step 6.3)", [] {
+             Outcome o = checks();
+             const P b = box(0, 0, 0, 40, 25, 10);
+             const double down[3] = {0, 0, -1};
+             // a move is exact
+             double T[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 12.5, -3, 7, 1};
+             const P moved = own(ss_mesh_transform(b.get(), T));
+             expect(o, moved && ss_mesh_volume(moved.get()) == 10000 && ss_mesh_is_solid(moved.get()) == 1, "moved: volume exactly 10000, closed");
+             double hit = -1;
+             const double above_moved[3] = {12.5 + 39.9, -3 + 0.1, 50};
+             expect(o, moved && ss_mesh_pick(moved.get(), above_moved, down, &hit) >= 0 && near(hit, 50 - 17, 1e-12), "moved: the top is at z 17, the corner at (52.5, -3)");
+             expect(o, ss_mesh_volume(b.get()) == 10000 && ss_mesh_holders(b.get()) == 1, "the original is unchanged (a copy leaves it)");
+             // a quarter turn about Z through the origin is exact: x in [-25, 0], y in [0, 40]
+             const double z[3] = {0, 0, 1}, origin[3] = {0, 0, 0};
+             double R[16];
+             ss_mat_rotation(z, 90, origin, R);
+             const P turned = own(ss_mesh_transform(b.get(), R));
+             expect(o, turned && ss_mesh_volume(turned.get()) == 10000 && ss_mesh_is_solid(turned.get()) == 1, "turned 90 degrees: volume exactly 10000");
+             const double in_turned[3] = {-24.9, 39.9, 50}, out_turned[3] = {0.1, 20, 50};
+             expect(o, turned && ss_mesh_pick(turned.get(), in_turned, down, &hit) >= 0 && hit == 40 &&
+                       ss_mesh_pick(turned.get(), out_turned, down, nullptr) < 0, "turned: corner (-25, 40), nothing at x > 0");
+             // a turn about a moved pivot keeps the pivot and the volume
+             const P c = cyl(10, 10, 0, 5, 20, 64);
+             const double ax[3] = {1, 0.5, 0.25}, pivot[3] = {10, 10, 20};
+             double Rp[16], q[3];
+             ss_mat_rotation(ax, 33, pivot, Rp);
+             ss_mat_apply(Rp, pivot, q);
+             expect(o, near(q[0], 10, 1e-12) && near(q[1], 10, 1e-12) && near(q[2], 20, 1e-12), "the pivot stays where it is");
+             const P ct = own(ss_mesh_transform(c.get(), Rp));
+             expect(o, ct && near(ss_mesh_volume(ct.get()), ss_mesh_volume(c.get()), 1e-9 * ss_mesh_volume(c.get())) && ss_mesh_is_solid(ct.get()) == 1,
+                    "a cylinder turned 33 degrees about a pivot on its top: volume kept, closed");
+             // a mirror keeps the volume and faces outward; a flattening matrix is refused
+             const double Mx[16] = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+             const P mir = own(ss_mesh_transform(b.get(), Mx));
+             expect(o, mir && ss_mesh_volume(mir.get()) == 10000 && ss_mesh_is_solid(mir.get()) == 1, "mirrored: volume 10000, outward");
+             const double flat[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+             expect(o, !ss_mesh_transform(b.get(), flat), "a flattening matrix gives no body");
+             // a moved body still booleans: cut a hole where it is now
+             const P plate = op(moved, cyl(32.5, 9.5, 0, 4, 30, 64), SS_SUBTRACT);
+             expect_volume(o, plate, 10000 - prism(4, 10, 64), 1e-9, "the moved body with a hole cut through it");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

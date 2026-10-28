@@ -369,6 +369,18 @@ double ss_mesh_chain_screen_dist(const ss_mesh *m, const ss_camera *c, int i, do
    misses the long triangles of a big flat face that pass right by p). Writes up to max into out; returns how many. */
 int ss_mesh_face_tris_near(const ss_mesh *m, int face, const double p[3], double reach, int *out, int max);
 
+/* ---- moving and turning a body (milestone 6, step 6.3; web v27: rotMat, applyMat, transformSolid) ----
+   Matrices are column-major 4x4 (OpenGL and three.js order): M[12..14] is the translation. */
+/* Turn by deg degrees about the axis (any length > 0) through c (web: rotMat, Rodrigues). */
+void ss_mat_rotation(const double axis[3], double deg, const double c[3], double M[16]);
+/* out = M p (a point). */
+void ss_mat_apply(const double M[16], const double p[3], double out[3]);
+/* A new mesh: m moved and turned by M (m is not changed). A move (linear part the identity) is exact; otherwise the
+   points are worked out in double precision, as Manifold does, with entries within 1e-12 of 0 or +-1 taken as exact (a
+   quarter turn stays exact). A mirror (det < 0) turns the triangles round. NULL if M is not finite, flattens the body,
+   or the result is not a closed solid. Release with ss_mesh_free. */
+ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]);
+
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
      [0] passed (1/0)   [1] result closed and bounds a volume (1/0)   [2] triangles   [3] volume
