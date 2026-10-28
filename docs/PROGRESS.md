@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Step 6.1 done (phone test passed). Steps 6.2, 6.3 and 6.4 built; the owner tests them together on the 6.4 APK (`dist/solidsketch-m6.4-2026-10-28.apk`, built 2026-10-28).**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 (Move / Rotate a sketch) in progress, with the owner's 6.5 fixes: ROTATION keypad sign, and the owner's Mirror panel (X / Y / Z / Face / Line / Next to it, Keep original).**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -535,8 +535,8 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Owner phone test of `dist/solidsketch-m6.4-2026-10-28.apk` = steps 6.2 + 6.3 + 6.4 together** (checklists in the
-   6.4 reply). After approval: step 6.5 (Move / Rotate a sketch) exactly as `docs/M6-PLAN.md`.
+1. **Step 6.5 (Move / Rotate a sketch) as `docs/M6-PLAN.md`, with the owner's 6.5 fixes (ROTATION keypad sign, Mirror
+   panel).** Then APK, merge, stop for the phone test.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
@@ -567,6 +567,19 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-10-28: phone test of m6.4 passed; steps 6.2, 6.3 and 6.4 approved.** Seen on the phone: "1 face ·
+  33.6 mm²", "Whole body selected" / "1 body · 141.6 mm² · 100.8 mm³", "Curved face selected" / "1 face · R 1.414 mm ·
+  Ø 2.828 mm · 31.05 mm²", Delete and "Undo · Delete Extrusion 4", Reset view; arrows, arcs, DISTANCE 20, ROTATION, Copy
+  ("Copy 6"); drag in Select, Duplicate ("Copy 5"), Translate ("Moved by 3.923 mm", "Moved by 16.783 mm"), Mirror ("Mirror 3").
+- **Owner, 2026-10-28, fixes for 6.5:** (1) the ROTATION keypad shows the current value with its sign ("-34°"), so ±
+  changes it (it showed 34° for -34°, and typing 20 gave -20°). (2) Mirror, the owner's own spec (a change from the web
+  build, follow it exactly, choose the details and list them): a Mirror panel "Mirror <body>" with X / Y / Z / Face /
+  Line / Next to it, Keep original (on), Done, Cancel; live preview (cyan see-through plane, see-through ghost); X / Y /
+  Z planes through the origin (X selected first); Face = a tapped flat face's plane; Line = a sketch line (plane through
+  it, perpendicular to its sketch plane) or a body edge (plane through it, perpendicular to the edge's face that faces
+  the camera more), highlighted; Next to it = a side of the body's box facing the camera most, tap again for the next
+  side; Keep original off replaces the body (same name); Done = one undo step "Mirror <body>", toast "Mirrored across
+  <...>", the view zooms out to show both; Cancel changes nothing; host tests for every choice.
 - **Owner, 2026-10-27: no feature of the original M6 is postponed.** Everything `docs/FEATURES.md` marks 6 or 6/9 is
   done in M6: Move / Rotate a face and a hole (E4, step 6.6), Mirror body with Duplicate (E6, step 6.4), the Items list
   (E7, step 6.7); the History sheet stays in M9 (M9 in the original plan). E1, E2, E3 (copy the web v27 code exactly),
