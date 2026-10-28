@@ -1257,6 +1257,7 @@ class SketchTools(private val toast: (String) -> Unit) {
         const val RECT = 3
         const val CIRCLE = 4
         const val EDIT = 5
+        const val MOVE = 6     // Move/Rotate (step 6.3): a body tool, never a sketch tool
 
         // press distances in dp (web: vertexAt 18 px, lineAt 14 px, circleCentreAt 22 px, circleEdgeAt 16 px)
         const val HIT_POINT = 18.0

@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-27): milestone 5 done. Milestone 6 (`docs/M6-PLAN.md`, follow it exactly, owner rule): step 6.1 done (phone test passed), E3 confirmed; step 6.2 (picking and selection) built 2026-10-27; owner correction 2026-10-27: nothing of the original M6 is postponed (E4 face / hole moves → 6.6, E6 Mirror → 6.4, E7 Items list → 6.7; History sheet stays M9); 6.2 completed with the sketch press highlights (FEATURES row "Highlight on press") and rebuilt (`dist/solidsketch-m6.2-2026-10-27.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Step 6.1 done (phone test passed). Step 6.2 built; the owner tests 6.2 and 6.3 together on the 6.3 APK. Step 6.3 (Move / Rotate body) built 2026-10-28 (`dist/solidsketch-m6.3-2026-10-28.apk`), waiting for the owner's phone test of 6.2 + 6.3.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -493,15 +493,35 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     (`logs/m6.2-assembleDebug.log`), release check OK and extended to `SsFaces` (`logs/m6.2-release-check.log`).
     APK `dist/solidsketch-m6.2-2026-10-27.apk` 45500223 bytes (rebuilt with the sketch press highlights). Banner "M6.2".
 
+- **Step 6.3 (Move / Rotate body), built 2026-10-28, phone test of 6.2 + 6.3 together (owner):**
+  - sscore `transform.cpp`: `ss_mesh_transform` (a move exact; a turn in double as Manifold, entries within 1e-12 of
+    0 / ±1 exact so quarter turns stay exact; a mirror faces outward; refused if not a closed solid),
+    `ss_mat_rotation` / `ss_mat_apply` (web rotMat, applyMat). JNI `SsMove` (debug only, release check extended).
+  - Editor: tool "Move/Rotate" after Select (web TOOLS). `Mover.kt` ports the web gizmo: arrows (L 66), arcs (R 38,
+    0.24-1.2 rad, tips), white centre, plane squares (PQ 24), X red / Y green / Z blue, sized by web mvFit (shrinks for
+    small bodies to 56 of 172 dp); handles reach 24 dp (48 dp touch rule; web 12-17 px). Drag: 0.1 mm steps, 1° and 15°
+    near (snapAngle), a moved centre clicks onto round-edge centres of other bodies and sketch circle centres within 18 dp
+    (orange dot); dashed axis line or big dashed ring with the blue swept band; value label 26 dp right of its anchor,
+    tap it after a drag for the DISTANCE / ROTATION keypad. The drawn body follows by a matrix; on release the move is
+    made on a worker (one undo step "Move / Rotate Extrusion N (copy)"). Copy ⧉ under the gizmo and in the panel (the
+    original stays, a ghost moves; the copy "Copy N" is selected). Relocate dot 54 dp under the centre: drag it (circle
+    centres 26 dp, corners / edge middles / flat face centres 20 dp, else the body under the finger); turns then go about
+    it and it is carried by the move. Panel: body · whole body, Copy, Delete, Zoom to; "Type a value · axis:" X Y Z
+    (default Z), Value (default 1), Move mm, Rotate °; the web note and hint. Tap: a body selects it whole; empty space
+    clears and goes back to Select; picking a body leaves the sketch ("Close sketch" step).
+  - Not in 6.3 (plan): a tap on the selected body again picking a face, and its moves (6.6); Translate (6.4); moving a
+    sketch circle or the sketch (6.5).
+  - Host tests 80/80 (`logs/host_m6.3.log`), debug build OK (`logs/m6.3-assembleDebug.log`), release check OK
+    (`logs/m6.3-release-check.log`). APK `dist/solidsketch-m6.3-2026-10-28.apk` 45515831 bytes. Banner "M6.3".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Owner phone test of `dist/solidsketch-m6.2-2026-10-27.apk`** (checklist in the 6.2 reply). After approval: step
-   6.3 (Move / Rotate body), then 6.4 … 6.8 exactly as the updated `docs/M6-PLAN.md`. Open points told to the owner:
-   press highlight warm yellow as the web code (selected face light blue); an edge tap selects the edge (web:
-   Chamfer/Fillet, M8); edge lines next to a sliver are not drawn (as web v27); profile / path highlights come with
-   Sweep / Loft (M9), a kept sketch's with 6.5.
+1. **Owner phone test of `dist/solidsketch-m6.3-2026-10-28.apk` = steps 6.2 + 6.3 together** (checklists in the 6.3
+   reply). After approval: step 6.4 (Move in Select, Translate, Duplicate, Mirror) exactly as `docs/M6-PLAN.md`.
+   Open points told to the owner: press highlight warm yellow as the web code; an edge tap selects the edge (web:
+   Chamfer/Fillet, M8); profile / path highlights with Sweep / Loft (M9); the gizmo's handles reach 24 dp (48 dp rule).
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.

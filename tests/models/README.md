@@ -144,6 +144,17 @@ Results 2026-10-27 (Linux cloud host): **74/74 passed** (`logs/host_m6.1.log`).
 
 Results 2026-10-27 (Linux cloud host): **79/79 passed** (`logs/host_m6.2.log`).
 
+### Step 6.3 cases (move / rotate a body)
+| Case | Input | Expected |
+|---|---|---|
+| move | the 40 x 25 x 10 box moved by (12.5, -3, 7) | volume exactly 10000, closed, top at z 17, corner at (52.5, -3); the original unchanged (a copy leaves it) |
+| quarter turn | the box turned 90° about Z through the origin | volume exactly 10000; corner at (-25, 40), nothing at x > 0 |
+| turn about a pivot | R 5 cylinder turned 33° about (1, 0.5, 0.25) through a point on its top | the pivot stays (1e-12); volume kept (1e-9); closed |
+| mirror, flattening | the box mirrored in x; a matrix with z scaled to 0 | volume 10000, outward; no body |
+| moved body booleans | the moved box minus a R 4 cylinder through it | 10000 - the 64-gon prism (1e-9) |
+
+Results 2026-10-28 (Linux cloud host): **80/80 passed** (`logs/host_m6.3.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

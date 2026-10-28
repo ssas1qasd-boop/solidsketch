@@ -43,6 +43,48 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
             for (t in faces.indices) if (faces[t] == f) { tris.copyInto(out, k, t * 18, t * 18 + 18); k += 18 }
             return out
         }
+        /** Centres of its round edges (web: circleCentres): every closed edge whose points lie on a circle, and the
+         *  middle of every round face's axis (web: xtAxisCentres). Step 6.3: a move clicks onto them. */
+        val circleCentres: List<DoubleArray> by lazy {
+            val out = ArrayList<DoubleArray>()
+            for (c in chains) {
+                val n = (c.size - 4) / 3
+                if (c[2] != 1.0 || n < 8) continue
+                val m = DoubleArray(3) { k -> (0 until n).sumOf { c[4 + 3 * it + k] } / n }
+                val r = (0 until n).map { i -> sqrt((0..2).sumOf { k -> (c[4 + 3 * i + k] - m[k]).let { it * it } }) }
+                val mean = r.average()
+                if (mean > 0 && r.all { abs(it - mean) <= 1e-3 * mean }) out.add(m)
+            }
+            for (f in 0 until (faces.maxOrNull() ?: -1) + 1)
+                SsFaces.faceCylinder(mesh, f)?.let { out.add(doubleArrayOf(it[1], it[2], it[3])) }
+            out
+        }
+        /** Corners, edge middles and flat face centres (web: scaleSnapPoints), for the relocated gizmo (step 6.3). */
+        val snapPoints: List<DoubleArray> by lazy {
+            val out = ArrayList<DoubleArray>()
+            for (c in chains) {
+                val n = (c.size - 4) / 3
+                if (n < 2 || c[2] == 1.0) continue
+                out.add(c.copyOfRange(4, 7))
+                out.add(c.copyOfRange(4 + 3 * (n - 1), 4 + 3 * n))
+                // the middle by length
+                var half = c[3] / 2
+                for (i in 1 until n) {
+                    val a = c.copyOfRange(4 + 3 * (i - 1), 4 + 3 * i)
+                    val b = c.copyOfRange(4 + 3 * i, 4 + 3 * i + 3)
+                    val l = sqrt((0..2).sumOf { (b[it] - a[it]) * (b[it] - a[it]) })
+                    if (l >= half || i == n - 1) {
+                        val f = if (l > 0) min(1.0, half / l) else 0.0
+                        out.add(DoubleArray(3) { a[it] + (b[it] - a[it]) * f })
+                        break
+                    }
+                    half -= l
+                }
+            }
+            for (f in 0 until (faces.maxOrNull() ?: -1) + 1)
+                SsFaces.faceInfo(mesh, f)?.let { if (it[7] == 1.0) out.add(doubleArrayOf(it[1], it[2], it[3])) }
+            out
+        }
         /** The box round the body: min x, y, z, max x, y, z. */
         val bounds: DoubleArray by lazy {
             val b = doubleArrayOf(Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE)
@@ -238,6 +280,14 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     private class BoolFailed(val code: Int, val text: String) : Exception(text)
 
     private fun names(hit: List<Body>) = hit.joinToString(", ") { it.name }
+
+    /** A copy made by Move/Rotate with Copy (web: "Copy N", the next colour); [like] keeps a copy this session made
+     *  already. Safe on a worker. */
+    fun copyBody(mesh: Long, like: Body?): Body {
+        if (like != null) return Body(like.id, like.name, like.color, mesh)
+        val id = synchronized(this) { nextId++ }
+        return Body(id, "Copy $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh)
+    }
 
     private fun newBody(mesh: Long): Body {
         val id = synchronized(this) { nextId++ }

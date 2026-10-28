@@ -33,13 +33,16 @@ class EditorRenderer : GLSurfaceView.Renderer {
      * sketch; [pxPerDp] is the drawing buffer's pixels per dp (for point sizes). [previewThrough]: the extrude preview is
      * drawn over the bodies too (a cut, step 5.8), so the part inside a body shows. Step 6.2: [selected] is drawn in the
      * selection colour (web: a selected body shows as a whole in cyan); [shaded] are lit triangles (x, y, z, nx, ny, nz per
-     * corner: the selected face, web: faceMesh) drawn like the [Batch.depth] batches.
+     * corner: the selected face, web: faceMesh) drawn like the [Batch.depth] batches. Step 6.3: while the Move/Rotate
+     * gizmo is dragged, [moving] is drawn moved by [movingMatrix] (column-major; web: setPreviewMatrix); with [ghost]
+     * (Copy) it stays where it is and a copy in its own colour is drawn moved (web: xtGhost).
      */
     class State(val cam: DoubleArray, val gridPlane: DoubleArray, val cards: Boolean,
                 val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f,
                 val bodies: List<Extruder.Body> = emptyList(), val preview: FloatArray = FloatArray(0),
                 val previewColor: Int = 0x5c9eed, val previewThrough: Boolean = false,
-                val selected: Extruder.Body? = null, val shaded: List<Batch> = emptyList())
+                val selected: Extruder.Body? = null, val shaded: List<Batch> = emptyList(),
+                val moving: Extruder.Body? = null, val movingMatrix: FloatArray? = null, val ghost: Boolean = false)
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.planeBasis(SsView.TOP), false)
 
@@ -106,6 +109,10 @@ class EditorRenderer : GLSurfaceView.Renderer {
         // world axes: X and Y through the origin both ways, Z upward
         GLES30.glUseProgram(flatProgram)
         uniformMatrix(flatProgram, "uViewProj", viewProj)
+        uniformMatrix(flatProgram, "uModel", IDENTITY)
+        GLES30.glUseProgram(meshProgram)
+        uniformMatrix(meshProgram, "uModel", IDENTITY)
+        GLES30.glUseProgram(flatProgram)
         GLES30.glUniform1f(loc(flatProgram, "uScale"), size)
         for ((i, c) in AXES.withIndex()) {
             GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 1f)
@@ -119,14 +126,26 @@ class EditorRenderer : GLSurfaceView.Renderer {
             uniformMatrix(meshProgram, "uViewProj", viewProj)
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(1f, 1f)
+            val moved = s.movingMatrix?.takeIf { s.moving != null }
             for (body in s.bodies) {
                 val (tris, _) = bodyBuffers.getOrPut(body) { buffer(body.tris) to buffer(body.edges) }
-                val sel = body === s.selected
+                val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
                 val e = if (sel) SELECTED_GLOW else 0
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 1f)
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
+                val shift = moved != null && body === s.moving && !s.ghost
+                if (shift) uniformMatrix(meshProgram, "uModel", moved!!)
                 drawMesh(tris, body.tris.size / 6)
+                if (shift) uniformMatrix(meshProgram, "uModel", IDENTITY)
+            }
+            if (moved != null && s.ghost) bodyBuffers[s.moving]?.let { (tris, _) ->
+                val c = s.moving!!.color
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 1f)
+                GLES30.glUniform3f(loc(meshProgram, "uEmissive"), 0f, 0f, 0f)
+                uniformMatrix(meshProgram, "uModel", moved)
+                drawMesh(tris, s.moving.tris.size / 6)
+                uniformMatrix(meshProgram, "uModel", IDENTITY)
             }
             GLES30.glUniform3f(loc(meshProgram, "uEmissive"), 0f, 0f, 0f)
             // face highlights lie on the faces they cover: pulled toward the eye, hidden behind other faces, no depth kept
@@ -155,7 +174,11 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), 1f)
             for (body in s.bodies) {
                 val edges = bodyBuffers[body]?.second ?: continue
+                val shift = moved != null && body === s.moving
+                if (shift && s.ghost) draw(edges, 3, GLES30.GL_LINES, body.edges.size / 3)
+                if (shift) uniformMatrix(flatProgram, "uModel", moved!!)
                 draw(edges, 3, GLES30.GL_LINES, body.edges.size / 3)
+                if (shift) uniformMatrix(flatProgram, "uModel", IDENTITY)
             }
             // the prism while the extrude arrow is dragged: translucent, behind nothing it is in front of; a cut shows
             // through the bodies
@@ -257,6 +280,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val AXES = intArrayOf(0xd9605f, 0x67bd6b, 0x5c9eed)  // X, Y, Z
         const val CARD_COLOR = 0x7f92b3                      // fill at 22 %, edge at 80 %
         const val EDGE = 0x262b34                            // web: edgeMaterial (light theme)
+        val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
         const val SELECTED = 0x38bdf0                        // web: a selected body, colour and emissive (step 6.2)
         const val SELECTED_GLOW = 0x143a4a
         // The web grid's colours are 0xcfd4dc (minor) and 0xa3abb8 (major), but three.js turns them into linear values
@@ -331,12 +355,13 @@ void main() {
         // above-front; this is a plain diffuse version of that
         const val MESH_VS = """#version 300 es
 uniform mat4 uViewProj;
+uniform mat4 uModel;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
 out vec3 vNor;
 void main() {
-    vNor = aNor;
-    gl_Position = uViewProj * vec4(aPos, 1.0);
+    vNor = mat3(uModel) * aNor;
+    gl_Position = uViewProj * uModel * vec4(aPos, 1.0);
 }"""
 
         const val MESH_FS = """#version 300 es
@@ -358,11 +383,12 @@ void main() {
 
         const val FLAT_VS = """#version 300 es
 uniform mat4 uViewProj;
+uniform mat4 uModel;
 uniform float uScale;
 uniform float uPointSize;
 layout(location = 0) in vec3 aPos;
 void main() {
-    gl_Position = uViewProj * vec4(aPos * uScale, 1.0);
+    gl_Position = uViewProj * uModel * vec4(aPos * uScale, 1.0);
     gl_PointSize = uPointSize;
 }"""
 

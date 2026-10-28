@@ -105,3 +105,24 @@ extern "C" JNIEXPORT jdouble JNICALL Java_com_solidsketchapp_app_SsFaces_chainSc
     const ss_camera c = get_cam(env, cam);
     return ss_mesh_chain_screen_dist(mesh(m), &c, i, x, y);
 }
+
+// ---- moving and turning a body (step 6.3), com.solidsketchapp.app.SsMove ----
+// A matrix crosses JNI as a double[16], column-major.
+
+// The body moved and turned by m: a new mesh handle, or 0 if the result would not be a valid body.
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_transform(JNIEnv *env, jclass, jlong m,
+                                                                               jdoubleArray mat) {
+    double M[16];
+    env->GetDoubleArrayRegion(mat, 0, 16, M);
+    return reinterpret_cast<jlong>(ss_mesh_transform(mesh(m), M));
+}
+
+// Turn by deg degrees about axis through c (web: rotMat).
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_rotation(JNIEnv *env, jclass,
+    jdoubleArray axis, jdouble deg, jdoubleArray c) {
+    double a[3], p[3], M[16];
+    env->GetDoubleArrayRegion(axis, 0, 3, a);
+    env->GetDoubleArrayRegion(c, 0, 3, p);
+    ss_mat_rotation(a, deg, p, M);
+    return make(env, M, 16);
+}
