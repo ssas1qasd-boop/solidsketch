@@ -126,3 +126,10 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_rot
     ss_mat_rotation(a, deg, p, M);
     return make(env, M, 16);
 }
+
+// Points a move snaps to (web scaleSnapPoints): x, y, z each.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_snapPoints(JNIEnv *env, jclass, jlong m) {
+    std::vector<double> v(3 * static_cast<size_t>(ss_mesh_snap_points(mesh(m), nullptr, 0)));
+    ss_mesh_snap_points(mesh(m), v.data(), static_cast<int>(v.size() / 3));
+    return make(env, v.data(), static_cast<int>(v.size()));
+}

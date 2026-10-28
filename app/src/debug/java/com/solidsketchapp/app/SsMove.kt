@@ -15,6 +15,10 @@ object SsMove {
     /** Turn by [deg] degrees about [axis] through [c] (web: rotMat). */
     @JvmStatic external fun rotation(axis: DoubleArray, deg: Double, c: DoubleArray): DoubleArray
 
+    /** Points a move snaps to (web scaleSnapPoints): corners and edge middles (every edge point and the middle of each
+     *  piece), flat face centres, the middle of the body's box; x, y, z each. */
+    @JvmStatic external fun snapPoints(mesh: Long): DoubleArray
+
     /** A move by [t] (web: transMat). */
     fun translation(t: DoubleArray) = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, t[0], t[1], t[2], 1.0)
 

@@ -35,14 +35,16 @@ class EditorRenderer : GLSurfaceView.Renderer {
      * selection colour (web: a selected body shows as a whole in cyan); [shaded] are lit triangles (x, y, z, nx, ny, nz per
      * corner: the selected face, web: faceMesh) drawn like the [Batch.depth] batches. Step 6.3: while the Move/Rotate
      * gizmo is dragged, [moving] is drawn moved by [movingMatrix] (column-major; web: setPreviewMatrix); with [ghost]
-     * (Copy) it stays where it is and a copy in its own colour is drawn moved (web: xtGhost).
+     * (Copy) it stays where it is and a copy in its own colour is drawn moved (web: xtGhost); step 6.4: Translate's
+     * ghost is [ghostColor] at [ghostAlpha] (web: trDraw, 0x38bdf0 at 25 %, no edges).
      */
     class State(val cam: DoubleArray, val gridPlane: DoubleArray, val cards: Boolean,
                 val overlay: List<Batch> = emptyList(), val pxPerDp: Float = 1f,
                 val bodies: List<Extruder.Body> = emptyList(), val preview: FloatArray = FloatArray(0),
                 val previewColor: Int = 0x5c9eed, val previewThrough: Boolean = false,
                 val selected: Extruder.Body? = null, val shaded: List<Batch> = emptyList(),
-                val moving: Extruder.Body? = null, val movingMatrix: FloatArray? = null, val ghost: Boolean = false)
+                val moving: Extruder.Body? = null, val movingMatrix: FloatArray? = null, val ghost: Boolean = false,
+                val ghostColor: Int? = null, val ghostAlpha: Float = 1f)
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.planeBasis(SsView.TOP), false)
 
@@ -140,11 +142,13 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (shift) uniformMatrix(meshProgram, "uModel", IDENTITY)
             }
             if (moved != null && s.ghost) bodyBuffers[s.moving]?.let { (tris, _) ->
-                val c = s.moving!!.color
-                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 1f)
+                val c = s.ghostColor ?: s.moving!!.color
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), s.ghostAlpha)
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), 0f, 0f, 0f)
                 uniformMatrix(meshProgram, "uModel", moved)
-                drawMesh(tris, s.moving.tris.size / 6)
+                if (s.ghostAlpha < 1f) GLES30.glDepthMask(false)
+                drawMesh(tris, s.moving!!.tris.size / 6)
+                GLES30.glDepthMask(true)
                 uniformMatrix(meshProgram, "uModel", IDENTITY)
             }
             GLES30.glUniform3f(loc(meshProgram, "uEmissive"), 0f, 0f, 0f)
@@ -176,6 +180,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val edges = bodyBuffers[body]?.second ?: continue
                 val shift = moved != null && body === s.moving
                 if (shift && s.ghost) draw(edges, 3, GLES30.GL_LINES, body.edges.size / 3)
+                if (shift && s.ghost && s.ghostAlpha < 1f) continue  // a see-through ghost has no edges
                 if (shift) uniformMatrix(flatProgram, "uModel", moved!!)
                 draw(edges, 3, GLES30.GL_LINES, body.edges.size / 3)
                 if (shift) uniformMatrix(flatProgram, "uModel", IDENTITY)
@@ -272,7 +277,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         return s
     }
 
-    private companion object {
+    companion object {
         const val CARD = 6.0  // plane card size (web: sz)
 
         // the web build's light theme (buildGrid, pickerCards)
@@ -281,7 +286,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val CARD_COLOR = 0x7f92b3                      // fill at 22 %, edge at 80 %
         const val EDGE = 0x262b34                            // web: edgeMaterial (light theme)
         val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
-        const val SELECTED = 0x38bdf0                        // web: a selected body, colour and emissive (step 6.2)
+        const val SELECTED = 0x38bdf0
+        const val SELECTED_TINT = 0x38bdf0                   // web trDraw: Translate's see-through ghost                        // web: a selected body, colour and emissive (step 6.2)
         const val SELECTED_GLOW = 0x143a4a
         // The web grid's colours are 0xcfd4dc (minor) and 0xa3abb8 (major), but three.js turns them into linear values
         // and its grid shader writes them to the screen without turning them back, so on screen they are these:

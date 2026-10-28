@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Step 6.1 done (phone test passed). Step 6.2 built; the owner tests 6.2 and 6.3 together on the 6.3 APK. Step 6.3 (Move / Rotate body) built 2026-10-28 (`dist/solidsketch-m6.3-2026-10-28.apk`), waiting for the owner's phone test of 6.2 + 6.3.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Step 6.1 done (phone test passed). Steps 6.2, 6.3 and 6.4 built; the owner tests them together on the 6.4 APK (`dist/solidsketch-m6.4-2026-10-28.apk`, built 2026-10-28).**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -514,14 +514,29 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host tests 80/80 (`logs/host_m6.3.log`), debug build OK (`logs/m6.3-assembleDebug.log`), release check OK
     (`logs/m6.3-release-check.log`). APK `dist/solidsketch-m6.3-2026-10-28.apk` 45515831 bytes. Banner "M6.3".
 
+- **Step 6.4 (Move in Select, Translate, Duplicate, Mirror), built 2026-10-28, phone test of 6.2 + 6.3 + 6.4 together:**
+  - sscore `ss_mesh_snap_points` (web scaleSnapPoints: every edge point and piece middle, flat face centres, the box
+    middle; each once); Body.snapPoints now uses it (Translate and the relocate dot of 6.3).
+  - Select: a one-finger drag that starts on the selected body moves it across the grid at the height touched (web
+    startDrag / moveBodyDrag / endBodyDrag; 0.5 mm steps with Grid snap on); the drawn body follows, the move is made
+    on release (one step "Move Extrusion N").
+  - Translate (body panel and Move/Rotate panel; web TR): tap the start point on the body (its snap points within 24 dp,
+    else the surface), then the end point (any body's snap points, sketch points, the origin; else a surface); green
+    dots, the end candidate yellow under a resting finger, a dashed line and its length; Done moves it exactly (step
+    "Translate …", toast "Moved by d mm"), Copy keeps the original (a body "… copy N"), Cancel.
+  - Mirror (step "Mirror"): a new body "Mirror N" mirrored across the YZ plane through the origin, toast "Mirrored across
+    the green axis"; Duplicate (step "Duplicate"): a new body "Copy N" moved along X by its width + 1 mm; the new body
+    is selected (web addBody).
+  - Body panel (web order): Move/Rotate, Mirror, Duplicate, Translate, Zoom to, Delete (Move/Rotate opens the 6.3 tool).
+  - Host tests 81/81 (`logs/host_m6.4.log`), debug build OK (`logs/m6.4-assembleDebug.log`), release check OK
+    (`logs/m6.4-release-check.log`). APK `dist/solidsketch-m6.4-2026-10-28.apk` 45528759 bytes. Banner "M6.4".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Owner phone test of `dist/solidsketch-m6.3-2026-10-28.apk` = steps 6.2 + 6.3 together** (checklists in the 6.3
-   reply). After approval: step 6.4 (Move in Select, Translate, Duplicate, Mirror) exactly as `docs/M6-PLAN.md`.
-   Open points told to the owner: press highlight warm yellow as the web code; an edge tap selects the edge (web:
-   Chamfer/Fillet, M8); profile / path highlights with Sweep / Loft (M9); the gizmo's handles reach 24 dp (48 dp rule).
+1. **Owner phone test of `dist/solidsketch-m6.4-2026-10-28.apk` = steps 6.2 + 6.3 + 6.4 together** (checklists in the
+   6.4 reply). After approval: step 6.5 (Move / Rotate a sketch) exactly as `docs/M6-PLAN.md`.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.

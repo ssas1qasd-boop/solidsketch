@@ -59,31 +59,10 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
                 SsFaces.faceCylinder(mesh, f)?.let { out.add(doubleArrayOf(it[1], it[2], it[3])) }
             out
         }
-        /** Corners, edge middles and flat face centres (web: scaleSnapPoints), for the relocated gizmo (step 6.3). */
+        /** Corners, edge middles, flat face centres and the box middle (web: scaleSnapPoints; steps 6.3 and 6.4). */
         val snapPoints: List<DoubleArray> by lazy {
-            val out = ArrayList<DoubleArray>()
-            for (c in chains) {
-                val n = (c.size - 4) / 3
-                if (n < 2 || c[2] == 1.0) continue
-                out.add(c.copyOfRange(4, 7))
-                out.add(c.copyOfRange(4 + 3 * (n - 1), 4 + 3 * n))
-                // the middle by length
-                var half = c[3] / 2
-                for (i in 1 until n) {
-                    val a = c.copyOfRange(4 + 3 * (i - 1), 4 + 3 * i)
-                    val b = c.copyOfRange(4 + 3 * i, 4 + 3 * i + 3)
-                    val l = sqrt((0..2).sumOf { (b[it] - a[it]) * (b[it] - a[it]) })
-                    if (l >= half || i == n - 1) {
-                        val f = if (l > 0) min(1.0, half / l) else 0.0
-                        out.add(DoubleArray(3) { a[it] + (b[it] - a[it]) * f })
-                        break
-                    }
-                    half -= l
-                }
-            }
-            for (f in 0 until (faces.maxOrNull() ?: -1) + 1)
-                SsFaces.faceInfo(mesh, f)?.let { if (it[7] == 1.0) out.add(doubleArrayOf(it[1], it[2], it[3])) }
-            out
+            val v = SsMove.snapPoints(mesh)
+            (0 until v.size / 3).map { v.copyOfRange(it * 3, it * 3 + 3) }
         }
         /** The box round the body: min x, y, z, max x, y, z. */
         val bounds: DoubleArray by lazy {
@@ -280,6 +259,12 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     private class BoolFailed(val code: Int, val text: String) : Exception(text)
 
     private fun names(hit: List<Body>) = hit.joinToString(", ") { it.name }
+
+    /** A new body named "[name] N" in the next colour (web: makeBodyRecord: "Mirror 3", "Copy 4"). Safe on a worker. */
+    fun namedBody(mesh: Long, name: String): Body {
+        val id = synchronized(this) { nextId++ }
+        return Body(id, "$name $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh)
+    }
 
     /** A copy made by Move/Rotate with Copy (web: "Copy N", the next colour); [like] keeps a copy this session made
      *  already. Safe on a worker. */

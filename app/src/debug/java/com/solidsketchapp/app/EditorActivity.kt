@@ -147,6 +147,19 @@ class EditorActivity : ComponentActivity() {
     private var typedAt: DoubleArray? = null
     private var relocFinger: DoubleArray? = null  // the finger on the relocate dot, dp
     private var relocBox: DoubleArray? = null     // where the dot's touch area stays while it is dragged, dp
+    // step 6.4: Translate point to point (web: TR) and dragging the selected body in Select (web: dragBody)
+    private class Tr(val body: Extruder.Body) {
+        var start: DoubleArray? = null
+        var end: DoubleArray? = null
+        var cand: DoubleArray? = null
+        var copy = false
+    }
+    private var tr: Tr? = null
+    private class BodyDrag(val body: Extruder.Body, val z: Double, val from: DoubleArray) {
+        var dx = 0.0
+        var dy = 0.0
+    }
+    private var bodyDrag: BodyDrag? = null
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
     private val prefs by lazy { getSharedPreferences("editor", MODE_PRIVATE) }
@@ -236,7 +249,7 @@ class EditorActivity : ComponentActivity() {
         val shaded = mutableListOf<EditorRenderer.Batch>()
         val showSel = !sketching && offset == null
         val sb = selBody
-        if (showSel && sb != null && selFace >= 0) {
+        if (showSel && sb != null && selFace >= 0 && bodyDrag?.body !== sb) {
             // web: the selected face turns blue, and its parts hidden behind the body show through (x-ray)
             val t = sb.faceTris(selFace)
             shaded.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, FACE_BLUE, t))
@@ -248,13 +261,33 @@ class EditorActivity : ComponentActivity() {
         val mb = selBody
         if (tools.tool == SketchTools.MOVE && mb != null && showSel) overlay.addAll(mover.batches(mover.live(mb)))
         val ms = mover.session
-        val moving = if (ms != null && (ms.drag || moveBusy) && !mover.identity(ms) && ms.host in extruder.bodies) ms.host else null
-        val movingMatrix = if (moving != null) mover.matrix(ms!!).let { m -> FloatArray(16) { m[it].toFloat() } } else null
+        var moving = if (ms != null && (ms.drag || moveBusy) && !mover.identity(ms) && ms.host in extruder.bodies) ms.host else null
+        var movingMatrix = if (moving != null) mover.matrix(ms!!).let { m -> FloatArray(16) { m[it].toFloat() } } else null
+        var ghost = ms?.copy == true
+        var ghostColor: Int? = null
+        var ghostAlpha = 1f
+        bodyDrag?.let { g ->  // web moveBodyDrag: the drawn body follows the finger
+            moving = g.body
+            movingMatrix = SsMove.translation(doubleArrayOf(g.dx, g.dy, 0.0)).let { m -> FloatArray(16) { m[it].toFloat() } }
+            ghost = false
+        }
+        tr?.let { t ->
+            overlay.addAll(trBatches(t))
+            val a = t.start
+            val e = t.end
+            if (a != null && e != null && t.body in extruder.bodies) {  // web trDraw: the body where Done puts it, see-through
+                moving = t.body
+                movingMatrix = SsMove.translation(DoubleArray(3) { e[it] - a[it] }).let { m -> FloatArray(16) { m[it].toFloat() } }
+                ghost = true
+                ghostColor = EditorRenderer.SELECTED_TINT
+                ghostAlpha = 0.25f
+            }
+        }
         updateStatus()
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
             extruder.bodies, preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0) sb else null, shaded = shaded,
-            moving = moving, movingMatrix = movingMatrix, ghost = ms?.copy == true))
+            moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
         glView.requestRender()
         version++
     }
@@ -283,6 +316,7 @@ class EditorActivity : ComponentActivity() {
         if (extruder.busy) { toast("Still working · wait or tap Cancel"); return }
         if (moveBusy) { toast("Still working · wait a moment"); return }
         endMove()
+        tr = null
         if (extruder.session != null) extruder.end()
         anim?.cancel()
         val name = if (back) history.undo() else history.redo()
@@ -332,6 +366,7 @@ class EditorActivity : ComponentActivity() {
     private fun setTool(t: Int) {
         if (moveBusy) { toast("Still working · wait a moment"); return }
         if (extruder.session != null && t != tools.tool) finishExtrude()
+        tr = null  // web: a tool change ends Translate
         if (t != tools.tool && tools.tool == SketchTools.MOVE) {  // web: leaving Move/Rotate drops the session and the gizmo
             endMove()
             mover.gizmo = null
@@ -584,7 +619,7 @@ class EditorActivity : ComponentActivity() {
      * within 8 dp, else 12), or the face.
      */
     private fun pressTarget(x: Double, y: Double): Pick? {
-        if (offset != null || extruder.session != null || tools.drawing != null) return null
+        if (offset != null || extruder.session != null || tools.drawing != null || tr != null) return null
         if (sketching) {
             if (plane == null) return null
             centreAt(x, y)?.let { return it }
@@ -808,6 +843,249 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    /** [host] moved by [m] on a worker (web: man.translate, man.mirror): [make] makes a new body (a copy) from the mesh,
+     *  else the moved body keeps its id, name and colour; [done] gets it on the UI thread, or null if it is not valid. */
+    private fun transformBody(host: Extruder.Body, m: DoubleArray, make: ((Long) -> Extruder.Body)?, done: (Extruder.Body?) -> Unit) {
+        moveBusy = true
+        redraw()
+        Thread {
+            val mesh = SsMove.transform(host.mesh, m)
+            val body = if (mesh == 0L) null else make?.invoke(mesh) ?: Extruder.Body(host.id, host.name, host.color, mesh)
+            runOnUiThread {
+                moveBusy = false
+                done(body)
+                redraw()
+            }
+        }.start()
+    }
+
+    /** web addBody: [b] joins the bodies and is selected as a whole. */
+    private fun addBody(b: Extruder.Body) {
+        extruder.setBodies(extruder.bodies + b)
+        SsNative.free(b.mesh)  // the bodies hold it now
+        clearSelection()
+        tools.clearRegion()
+        selBody = b
+    }
+
+    /** web replaceBody: [old] becomes [b] (same id); the selected face stays (its numbers do not change with a move). */
+    private fun replaceBody(old: Extruder.Body, b: Extruder.Body) {
+        extruder.setBodies(extruder.bodies.map { if (it === old) b else it })
+        SsNative.free(b.mesh)
+        if (selBody === old) {
+            selBody = b
+            face = if (selFace >= 0) facePlane(b, selFace) else null
+        }
+    }
+
+    private fun bodyBusy() = extruder.busy || moveBusy || extruder.session != null
+
+    /** Mirror in the body panel (web: mirrorSelected, one step "Mirror"): a new body "Mirror N", the body mirrored across
+     *  the YZ plane through the origin (x to -x). */
+    private fun mirrorSelected() {
+        val b = selBody ?: return
+        if (bodyBusy()) return
+        endMove()
+        step("Mirror")
+        val m = doubleArrayOf(-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+        transformBody(b, m, { extruder.namedBody(it, "Mirror") }) { nb ->
+            if (nb == null) toast("Operation failed because the resulting body wouldn't be valid")
+            else { addBody(nb); toast("Mirrored across the green axis") }
+        }
+    }
+
+    /** Duplicate in the body panel (web: duplicateSelected, one step "Duplicate"): a new body "Copy N", moved along X by
+     *  the body's width + 1 mm. */
+    private fun duplicateSelected() {
+        val b = selBody ?: return
+        if (bodyBusy()) return
+        endMove()
+        step("Duplicate")
+        val dx = b.bounds[3] - b.bounds[0] + 1
+        transformBody(b, SsMove.translation(doubleArrayOf(dx, 0.0, 0.0)), { extruder.namedBody(it, "Copy") }) { nb ->
+            if (nb == null) toast("Operation failed because the resulting body wouldn't be valid") else addBody(nb)
+        }
+    }
+
+    /** web startDrag (Select): a one-finger drag that starts on the selected body moves it across the grid. */
+    private fun startBodyDrag(x: Double, y: Double): Boolean {
+        val b = selBody ?: return false
+        if (tools.tool != SketchTools.SELECT || sketching || tr != null || offset != null || bodyBusy()) return false
+        if (b !in extruder.bodies) return false
+        val ray = SsView.ray(cam, x, y)
+        val h = SsFaces.pick(b.mesh, ray) ?: return false
+        val z = ray[2] + ray[5] * h[1]
+        val g = horizontalHit(ray, z) ?: return false
+        press = null
+        bodyDrag = BodyDrag(b, z, g)
+        return true
+    }
+
+    /** Where the ray meets the horizontal plane at height z: x, y (web: planeHit(ray, z)). */
+    private fun horizontalHit(ray: DoubleArray, z: Double): DoubleArray? {
+        if (abs(ray[5]) < 1e-9) return null
+        val t = (z - ray[2]) / ray[5]
+        if (!(t > 0)) return null
+        return doubleArrayOf(ray[0] + ray[3] * t, ray[1] + ray[4] * t)
+    }
+
+    /** web moveBodyDrag: the body follows the finger in its plane; with Grid snap on, in 0.5 mm steps. */
+    private fun moveBodyDrag(g: BodyDrag, x: Double, y: Double) {
+        val p = horizontalHit(SsView.ray(cam, x, y), g.z) ?: return
+        var dx = p[0] - g.from[0]
+        var dy = p[1] - g.from[1]
+        if (tools.gridSnap) { dx = Math.round(dx * 2) / 2.0; dy = Math.round(dy * 2) / 2.0 }
+        g.dx = dx
+        g.dy = dy
+        redraw()
+    }
+
+    /** web endBodyDrag: the body is moved there (one undo step), or stays if it did not move. */
+    private fun endBodyDrag(g: BodyDrag) {
+        if (g.dx == 0.0 && g.dy == 0.0 || g.body !in extruder.bodies) { redraw(); return }
+        step("Move ${g.body.name}")
+        bodyDrag = BodyDrag(g.body, g.z, g.from).also { it.dx = g.dx; it.dy = g.dy }  // keeps showing it there meanwhile
+        transformBody(g.body, SsMove.translation(doubleArrayOf(g.dx, g.dy, 0.0)), null) { nb ->
+            bodyDrag = null
+            if (nb == null) toast("Operation failed because the resulting body wouldn't be valid") else replaceBody(g.body, nb)
+        }
+    }
+
+    /** Translate in the body panel or the Move/Rotate panel (web: startTranslate). */
+    private fun startTranslate(b: Extruder.Body) {
+        if (bodyBusy()) return
+        endMove()
+        press = null
+        tr = Tr(b)
+        redraw()
+    }
+
+    /** web trPoints: the start snaps to the body's own points; the end to any body's points, sketch points, the origin. */
+    private fun trPoints(t: Tr, start: Boolean): List<DoubleArray> {
+        if (start) return t.body.snapPoints
+        val out = ArrayList<DoubleArray>()
+        for (b in extruder.bodies) out.addAll(b.snapPoints)
+        plane?.let { p -> for (l in tools.segments()) { out.add(p.toWorld(l[0], l[1])); out.add(p.toWorld(l[2], l[3])) } }
+        out.add(doubleArrayOf(0.0, 0.0, 0.0))
+        return out
+    }
+
+    /** web trPickAt: the nearest snap point within 24 dp, else the surface under the finger (the start: on the body). */
+    private fun trPickAt(t: Tr, x: Double, y: Double, start: Boolean): DoubleArray? {
+        var best: DoubleArray? = null
+        var bd = Double.MAX_VALUE
+        for (w in trPoints(t, start)) {
+            val s2 = SsView.project(cam, w) ?: continue
+            val d = hypot(s2[0] - x, s2[1] - y)
+            if (d < 24 && d < bd) { bd = d; best = w }
+        }
+        if (best != null) return best.copyOf()
+        val h = pickAt(x, y) ?: return null
+        if (start && h.body !== t.body) return null
+        val ray = SsView.ray(cam, x, y)
+        return DoubleArray(3) { ray[it] + ray[3 + it] * h.dist }
+    }
+
+    /** web trTap: the first tap sets the start point, the second the end point. */
+    private fun trTap(t: Tr, x: Double, y: Double) {
+        if (t.end != null) return
+        val first = t.start == null
+        val q = trPickAt(t, x, y, first)
+        if (q == null) { toast(if (first) "Tap a point on the selected body" else "Tap a point to move to"); return }
+        if (first) t.start = q else { t.end = q; t.cand = null }
+        redraw()
+    }
+
+    /** web trMove: where the end point would be under a resting finger. */
+    private fun trMove(t: Tr, x: Double, y: Double) {
+        if (t.start == null || t.end != null) return
+        t.cand = trPickAt(t, x, y, false)
+        redraw()
+    }
+
+    /** web trDone: the body moves so the start point sits exactly on the end point (one step); Copy keeps the original. */
+    private fun trDone() {
+        val t = tr ?: return
+        val a = t.start ?: return
+        val e = t.end ?: return
+        if (t.body !in extruder.bodies) { tr = null; redraw(); return }
+        if (bodyBusy()) return
+        val dv = DoubleArray(3) { e[it] - a[it] }
+        val b = t.body
+        val copy = t.copy
+        step("Translate ${b.name}${if (copy) " (copy)" else ""}")
+        tr = null
+        transformBody(b, SsMove.translation(dv), if (copy) { m -> extruder.namedBody(m, "${b.name} copy") } else null) { nb ->
+            when {
+                nb == null -> toast("Operation failed because the resulting body wouldn't be valid")
+                copy -> addBody(nb)
+                else -> replaceBody(b, nb)
+            }
+            if (nb != null) toast("Moved by ${Mover.num(Math.round(hypot(hypot(dv[0], dv[1]), dv[2]) * 1000) / 1000.0)} mm")
+        }
+    }
+
+    /** web trDraw: the start dot (green), the end or candidate dot, the dashed line between them. */
+    private fun trBatches(t: Tr): List<EditorRenderer.Batch> {
+        val out = mutableListOf<EditorRenderer.Batch>()
+        fun dot(w: DoubleArray, col: Int, size: Float) =
+            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, col, FloatArray(3) { w[it].toFloat() }, size = size))
+        val a = t.start ?: return out
+        val to = t.end ?: t.cand
+        if (to != null) {
+            val wpp = SsView.worldPerPx(cam, a)
+            val d = DoubleArray(3) { to[it] - a[it] }
+            val l = hypot(hypot(d[0], d[1]), d[2])
+            val dash = ArrayList<Float>()
+            var s0 = 0.0
+            while (s0 < l) {
+                val s1 = min(l, s0 + 6 * wpp)
+                for (s in doubleArrayOf(s0, s1)) for (k in 0..2) dash.add((a[k] + d[k] * s / l).toFloat())
+                s0 = s1 + 4 * wpp
+            }
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, TR_LINE, dash.toFloatArray()))
+        }
+        dot(a, TR_DOT, 14f)
+        if (to != null) dot(to, if (t.end != null) TR_DOT else HOVER, 12f)
+        return out
+    }
+
+    /** web trLen: the distance pill at the line's middle. */
+    @Composable
+    private fun TrLabel() {
+        version
+        val t = tr ?: return
+        val a = t.start ?: return
+        val to = t.end ?: t.cand ?: return
+        val d = Math.round(hypot(hypot(to[0] - a[0], to[1] - a[1]), to[2] - a[2]) * 1000) / 1000.0
+        val m = SsView.project(cam, DoubleArray(3) { (a[it] + to[it]) / 2 }) ?: return
+        At(m[0], m[1], 0f, 0.5f) {
+            Text("${Mover.num(d)} mm", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                color = Color(0xFF1A1D24), modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(10.dp))
+                    .border(1.dp, Color(0x14000000), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+        }
+    }
+
+    /** web trPanel: "Translate Extrusion 1 · d mm", the step's note, Done (once both points are set), Copy, Cancel. */
+    @Composable
+    private fun TrRows(t: Tr) {
+        version
+        val a = t.start
+        val e = t.end
+        val d = if (a != null && e != null) Math.round(hypot(hypot(e[0] - a[0], e[1] - a[1]), e[2] - a[2]) * 1000) / 1000.0 else null
+        Text("Translate ${t.body.name}${if (d != null) " · ${Mover.num(d)} mm" else ""}", fontWeight = FontWeight.SemiBold)
+        Text(when {
+            a == null -> "Tap the start point on the body: corners, edge middles and face centres snap."
+            e == null -> "Tap the end point: a corner, edge middle or face centre of any body (or a sketch point)."
+            else -> "Done moves the body so the start point sits exactly on the end point."
+        }, color = Color(0xFF5B6270), fontSize = 13.sp)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (e != null) ToolButton("Done", true) { trDone() }
+            ToolButton("Copy", t.copy) { t.copy = !t.copy; redraw() }
+            ToolButton("Cancel", false) { tr = null; redraw() }
+        }
+    }
+
     /** Delete in the body panel (web: deleteSelected): one undo step. */
     private fun deleteSelected() {
         val b = selBody ?: return
@@ -971,6 +1249,7 @@ class EditorActivity : ComponentActivity() {
             return
         }
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
+        tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
         if (tools.tool == SketchTools.MOVE) {
             moveTap(x, y)
             return
@@ -1052,6 +1331,7 @@ class EditorActivity : ComponentActivity() {
         // gesture does no picking work (web: pressTimer)
         private val showPress = Runnable {
             if (mode == 1 && !orbiting && hypot(lastX - downX, lastY - downY) <= PRESS_SLOP) {
+                tr?.let { trMove(it, downX, downY); return@Runnable }  // web: a resting finger shows Translate's end point
                 press = pressTarget(downX, downY)
                 redraw()
             }
@@ -1099,6 +1379,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> if (e.pointerCount == 2 && mode != 3) {
                     endPress()
+                    bodyDrag?.let { g -> bodyDrag = null; endBodyDrag(g) }  // web: the drag ends where it is
                     if (mover.session?.drag == true) endMoveDrag()  // web: a second finger ends a gizmo drag
                     handle = null
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
@@ -1158,7 +1439,11 @@ class EditorActivity : ComponentActivity() {
                                 return true
                             }
                         }
-                        if (!orbiting && hypot(x - downX, y - downY) > SLOP) orbiting = true
+                        bodyDrag?.let { g -> moveBodyDrag(g, x, y); lastX = x; lastY = y; return true }
+                        if (!orbiting && hypot(x - downX, y - downY) > SLOP) {
+                            if (startBodyDrag(downX, downY)) { endPress(); bodyDrag?.let { moveBodyDrag(it, x, y) }; lastX = x; lastY = y; return true }
+                            orbiting = true
+                        }
                         if (orbiting) {
                             SsView.orbit(cam, x - lastX, y - lastY, null)  // empty scene: no pivot (web: pickPivot)
                             redraw()
@@ -1183,6 +1468,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_UP -> {
                     endPress()
+                    bodyDrag?.let { g -> bodyDrag = null; endBodyDrag(g); mode = 0; return true }
                     if (handle != null) {
                         handle = null
                         if (mover.session?.drag == true) { endMoveDrag(); mode = 0; return true }
@@ -1205,7 +1491,7 @@ class EditorActivity : ComponentActivity() {
                             val now = SystemClock.uptimeMillis()
                             val dbl = now - lastTapT < DOUBLE_TAP_MS && hypot(x - lastTapX, y - lastTapY) < DOUBLE_TAP_DP
                             val hit = if (dbl && !sketching && tools.tool == SketchTools.SELECT && offset == null &&
-                                          extruder.session == null) pickAt(x, y) else null
+                                          extruder.session == null && tr == null) pickAt(x, y) else null
                             if (hit != null) {
                                 selectWholeBody(hit.body)
                                 lastTapT = 0
@@ -1219,6 +1505,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     endPress()
+                    if (bodyDrag != null) { bodyDrag = null; redraw() }
                     if (mover.session?.drag == true) endMoveDrag()
                     handle = null
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }
@@ -1251,7 +1538,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.3)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.4)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -1283,7 +1570,7 @@ class EditorActivity : ComponentActivity() {
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                 }
                 if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null ||
-                    tools.tool == SketchTools.MOVE) Panel()
+                    tools.tool == SketchTools.MOVE || tr != null) Panel()
             }
             keypad?.let { KeypadView(it) }
             if (circleEdit) CircleDialog()
@@ -1359,6 +1646,7 @@ class EditorActivity : ComponentActivity() {
         version  // the sketch is not Compose state: read the change counter so this part follows every change
         MoveLabel()
         GizmoButtons()
+        TrLabel()
         val p = plane ?: return
         val wpp = SsView.worldPerPx(cam, null)
         for (dim in tools.dimensions()) DimLabel(p, wpp, dim)
@@ -1676,6 +1964,7 @@ class EditorActivity : ComponentActivity() {
                 toast(if (mover.copy) "Copy on: the original stays, a copy moves" else "Copy off")
                 redraw()
             }
+            ToolButton("Translate", false) { startTranslate(b) }
             ToolButton("Delete", false) { deleteSelected() }
             ToolButton("Zoom to", false) { zoomTo(b) }
         }
@@ -1733,7 +2022,9 @@ class EditorActivity : ComponentActivity() {
                 val p = plane
                 val o = offset
                 val f = face
-                if (o != null) OffsetRows(o)
+                val tt = tr
+                if (tt != null) TrRows(tt)
+                else if (o != null) OffsetRows(o)
                 else if (tools.tool == SketchTools.MOVE) MoveRows()
                 else if (f != null && !sketching) {
                     Text(f.name)
@@ -1756,6 +2047,11 @@ class EditorActivity : ComponentActivity() {
                     Text(b.name)
                     // web: the body panel's Zoom to and Delete (its other chips come in later steps)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // web body panel order; its other chips come in later steps
+                        ToolButton("Move/Rotate", true) { setTool(SketchTools.MOVE) }
+                        ToolButton("Mirror", false) { mirrorSelected() }
+                        ToolButton("Duplicate", false) { duplicateSelected() }
+                        ToolButton("Translate", false) { startTranslate(b) }
                         ToolButton("Zoom to", false) { zoomTo(b) }
                         ToolButton("Delete", false) { deleteSelected() }
                     }
@@ -2014,6 +2310,8 @@ class EditorActivity : ComponentActivity() {
         const val DOUBLE_TAP_MS = 320L  // web: a second tap within 320 ms and 30 px is a double tap
         const val DOUBLE_TAP_DP = 30.0
         const val XG_OFF = 54.0       // web: the gizmo's buttons sit 54 px under its centre
+        const val TR_DOT = 0x2fd26a   // web trDraw: the start and end points
+        const val TR_LINE = 0xe8ebf0  // web trDraw: the dashed line
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
         const val SWIPE_DP = 50.0     // web: a three-finger swipe of 50 px within 900 ms is Undo / Redo

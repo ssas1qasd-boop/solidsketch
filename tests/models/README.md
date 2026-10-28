@@ -155,6 +155,16 @@ Results 2026-10-27 (Linux cloud host): **79/79 passed** (`logs/host_m6.2.log`).
 
 Results 2026-10-28 (Linux cloud host): **80/80 passed** (`logs/host_m6.3.log`).
 
+### Step 6.4 cases (snap points, Translate, Mirror, Duplicate)
+| Case | Input | Expected |
+|---|---|---|
+| snap points | the 40 x 25 x 10 box | 27 points: 8 corners, 12 edge middles, 6 face centres, the middle (exact) |
+| Translate | a 10 mm cube from its corner (0, 0, 0) onto the top corner (30, 20, 10) of another | its corner exactly there, volume 1000; the union only touches: 2000 |
+| Mirror | 40 x 25 x 10 plate at x 5 with a R 4 hole at (15, 8), mirrored x to -x | volume kept, closed, outward; corners (-45, 25, 10), (-5, 0, 0) exact; the hole R 4 at x -15 |
+| Duplicate | the box moved by its width + 1 | corners (41, 0, 0) and (81, 25, 10), volume 10000 |
+
+Results 2026-10-28 (Linux cloud host): **81/81 passed** (`logs/host_m6.4.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
