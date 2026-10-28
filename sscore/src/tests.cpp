@@ -1824,6 +1824,53 @@ const std::vector<Case> &test_cases() {
              expect_volume(o, plate, 10000 - prism(4, 10, 64), 1e-9, "the moved body with a hole cut through it");
              return o;
          }, false},
+        {"move: snap points, Translate, Mirror, Duplicate (step 6.4)", [] {
+             Outcome o = checks();
+             const auto snaps = [](const P &m) {
+                 std::vector<double> v(3 * ss_mesh_snap_points(m.get(), nullptr, 0));
+                 ss_mesh_snap_points(m.get(), v.data(), static_cast<int>(v.size() / 3));
+                 return v;
+             };
+             const auto has = [](const std::vector<double> &v, double x, double y, double z) {
+                 for (size_t i = 0; i < v.size(); i += 3)
+                     if (v[i] == x && v[i + 1] == y && v[i + 2] == z) return true;
+                 return false;
+             };
+             // a box: 8 corners, 12 edge middles, 6 face centres and its middle
+             const P b = box(0, 0, 0, 40, 25, 10);
+             const auto s = snaps(b);
+             expect(o, s.size() == 27 * 3, "box: 27 snap points, got " + std::to_string(s.size() / 3));
+             expect(o, has(s, 40, 25, 10) && has(s, 20, 0, 0) && has(s, 20, 12.5, 10) && has(s, 0, 12.5, 5) && has(s, 20, 12.5, 5),
+                    "box: corner (40, 25, 10), edge middle (20, 0, 0), top centre, side centre, middle");
+             // Translate point to point: a 10 mm cube from its corner (0, 0, 0) onto the top corner (30, 20, 10) of another
+             const P a = box(0, 0, 0, 10, 10, 10), c = box(20, 10, 0, 10, 10, 10);
+             const auto sa = snaps(a), sc = snaps(c);
+             expect(o, has(sa, 0, 0, 0) && has(sc, 30, 20, 10), "start and end are snap points");
+             const double T[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 30 - 0, 20 - 0, 10 - 0, 1};
+             const P moved = own(ss_mesh_transform(a.get(), T));
+             const auto sm = snaps(moved);
+             expect(o, moved && has(sm, 30, 20, 10) && has(sm, 40, 30, 20) && ss_mesh_volume(moved.get()) == 1000,
+                    "translated: its corner exactly on the other's, volume 1000");
+             expect_volume(o, op(moved, c, SS_UNION), 2000, 0, "stacked on the corner: they only touch, union 2000");
+             // Mirror (web: across the YZ plane, x -> -x): a plate with an off-centre hole
+             const P plate = op(box(5, 0, 0, 40, 25, 10), cyl(15, 8, -1, 4, 12, 64), SS_SUBTRACT);
+             const double Mx[16] = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+             const P mir = own(ss_mesh_transform(plate.get(), Mx));
+             expect(o, mir && near(ss_mesh_volume(mir.get()), ss_mesh_volume(plate.get()), 1e-12 * ss_mesh_volume(plate.get())) &&
+                       ss_mesh_is_solid(mir.get()) == 1, "mirrored: volume kept, closed and facing outward");
+             const auto smir = snaps(mir);
+             expect(o, has(smir, -45, 25, 10) && has(smir, -5, 0, 0) && round_faces(mir).size() == 1 &&
+                       near(round_faces(mir)[0].first, 4, 1e-9) && round_faces(mir)[0].second, "mirrored corners exact, the hole still R 4 and a hole");
+             const double down[3] = {0, 0, -1}, at_hole[3] = {-15, 8, 50}, at_plate[3] = {-35, 8, 50};
+             expect(o, mir && ss_mesh_pick(mir.get(), at_hole, down, nullptr) < 0 && ss_mesh_pick(mir.get(), at_plate, down, nullptr) >= 0,
+                    "the hole is now at x = -15");
+             // Duplicate (web: moved along X by the box width + 1)
+             const double D[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 40 + 1, 0, 0, 1};
+             const P dup = own(ss_mesh_transform(b.get(), D));
+             expect(o, dup && has(snaps(dup), 41, 0, 0) && has(snaps(dup), 81, 25, 10) && ss_mesh_volume(dup.get()) == 10000,
+                    "duplicate: 41 mm along X, volume 10000");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

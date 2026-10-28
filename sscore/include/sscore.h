@@ -365,6 +365,10 @@ int ss_mesh_edge_at(const ss_mesh *m, const ss_camera *c, double x, double y, do
                     double *d_px, double q[3]);
 /* Screen distance from (x, y) to chain i (web: chainScreenDist); infinity if none. */
 double ss_mesh_chain_screen_dist(const ss_mesh *m, const ss_camera *c, int i, double x, double y);
+/* Points a move snaps to (web scaleSnapPoints, steps 6.3 and 6.4): every point of every edge and the middle of each of
+   its pieces (corners, edge middles), the centre of every flat face, the middle of the body's box; each once. Writes
+   x, y, z per point into out if max >= the count; returns the count. */
+int ss_mesh_snap_points(const ss_mesh *m, double *out, int max);
 /* The triangles of face whose box comes within 2 x reach of p (web v27 sliceSurface: a corner test alone
    misses the long triangles of a big flat face that pass right by p). Writes up to max into out; returns how many. */
 int ss_mesh_face_tris_near(const ss_mesh *m, int face, const double p[3], double reach, int *out, int max);

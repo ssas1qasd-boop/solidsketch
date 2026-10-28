@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -986,6 +987,36 @@ double ss_mesh_chain_screen_dist(const ss_mesh *m, const ss_camera *c, int i, do
     const ss::Topo *t = topo_of(m);
     if (!t || !c || i < 0 || i >= static_cast<int>(t->chains.size())) return std::numeric_limits<double>::infinity();
     return chain_dist(t->chains[i], c, x, y, nullptr);
+}
+
+int ss_mesh_snap_points(const ss_mesh *m, double *out, int max) {
+    const ss::Topo *t = topo_of(m);
+    if (!t) return 0;
+    // web scaleSnapPoints: every point of every edge and the middle of each of its pieces, the centre of every flat face,
+    // the middle of the box round the body; each point once
+    std::vector<double> pts;
+    std::set<std::array<double, 3>> seen;
+    const auto add = [&](double x, double y, double z) {
+        if (seen.insert({x, y, z}).second) pts.insert(pts.end(), {x, y, z});
+    };
+    for (const auto &ch : t->chains) {
+        const size_t n = ch.pts.size() / 3;
+        const size_t m2 = ch.closed ? n + 1 : n;  // a closed chain comes back to its first point
+        for (size_t i = 0; i < m2; ++i) {
+            const double *p = &ch.pts[3 * (i % n)];
+            if (!ch.closed || i < m2 - 1) add(p[0], p[1], p[2]);
+            if (i + 1 < m2) {
+                const double *q = &ch.pts[3 * ((i + 1) % n)];
+                add((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2);
+            }
+        }
+    }
+    for (const auto &sf : t->surfs)
+        if (sf.planar) add(sf.c[0], sf.c[1], sf.c[2]);
+    if (!t->P.empty()) add((t->lo[0] + t->hi[0]) / 2, (t->lo[1] + t->hi[1]) / 2, (t->lo[2] + t->hi[2]) / 2);
+    const int n = static_cast<int>(pts.size() / 3);
+    if (out && max >= n) std::copy(pts.begin(), pts.end(), out);
+    return n;
 }
 
 int ss_mesh_face_tris_near(const ss_mesh *m, int face, const double p[3], double reach, int *out, int max) {
