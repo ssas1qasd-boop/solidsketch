@@ -25,12 +25,14 @@ import kotlin.math.sqrt
  */
 class Mover(private val cam: DoubleArray) {
     /** What the gizmo stands on (web: moveTargetBase): a body's box centre and the world axes (or a relocated gizmo);
-     *  step 6.5: the active sketch ([kind] SKETCH, its plane's axes) or one circle of it (CIRCLE; [circle] its id). */
+     *  step 6.5: the active sketch ([kind] SKETCH, its plane's axes) or one circle of it (CIRCLE; [circle] its id);
+     *  step 6.6: one face of the body (FACE; [face] its number, [planar] whether it is flat). */
     class Target(val body: Extruder.Body?, val center: DoubleArray, val axes: Array<DoubleArray>, val radius: Double,
-                 val diag: Double, val relocated: Boolean, val kind: Int = BODY, val circle: Int = 0)
+                 val diag: Double, val relocated: Boolean, val kind: Int = BODY, val circle: Int = 0, val face: Int = -1,
+                 val planar: Boolean = true)
 
-    /** A relocated gizmo (web: S.moveGizmo), for the body with this id. */
-    class Gizmo(val bodyId: Int, val center: DoubleArray, val axes: Array<DoubleArray>)
+    /** A relocated gizmo (web: S.moveGizmo), for the body with this id, or one face of it ([face] >= 0; web gizmoKey). */
+    class Gizmo(val bodyId: Int, val center: DoubleArray, val axes: Array<DoubleArray>, val face: Int = -1)
 
     /** A handle under the finger (web: hitMoveGizmo): mode, axis [k], or the plane [pair] (null: the centre). */
     class Handle(val mode: Int, val k: Int = 0, val pair: IntArray? = null)
@@ -61,7 +63,7 @@ class Mover(private val cam: DoubleArray) {
     var snapAt: DoubleArray? = null  // web: mvSnapAt, the orange dot where a move clicked on
     private var reloc: Reloc? = null
 
-    private class Reloc(val bodyId: Int, val center: DoubleArray, val axes: Array<DoubleArray>, val t: Target,
+    private class Reloc(val bodyId: Int, val face: Int, val center: DoubleArray, val axes: Array<DoubleArray>, val t: Target,
                         val snaps: List<DoubleArray>, val circ: List<DoubleArray>, val q0: DoubleArray)
 
     val relocating get() = reloc != null
@@ -71,12 +73,20 @@ class Mover(private val cam: DoubleArray) {
         val bb = b.bounds
         val diag = hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]).takeIf { it > 0 } ?: 1.0
         val g = gizmo
-        if (g != null && g.bodyId != b.id) gizmo = null
+        if (g != null && (g.bodyId != b.id || g.face >= 0)) gizmo = null
         val c = DoubleArray(3) { (bb[it] + bb[3 + it]) / 2 }
         val axes = arrayOf(doubleArrayOf(1.0, 0.0, 0.0), doubleArrayOf(0.0, 1.0, 0.0), doubleArrayOf(0.0, 0.0, 1.0))
         val gg = gizmo
         return if (gg != null) Target(b, gg.center.copyOf(), Array(3) { gg.axes[it].copyOf() }, diag / 2, diag, true)
         else Target(b, c, axes, diag / 2, diag, false)
+    }
+
+    /** web withGizmo for a face target (step 6.6): the relocated gizmo when it belongs to this face, else none. */
+    fun withGizmo(t: Target): Target {
+        val g = gizmo ?: return t
+        if (g.bodyId != t.body?.id || g.face != t.face) { gizmo = null; return t }
+        return Target(t.body, g.center.copyOf(), Array(3) { g.axes[it].copyOf() }, t.radius, t.diag, true, t.kind, t.circle,
+                      t.face, t.planar)
     }
 
     /** web liveTarget: the session's start frame carried along by the current move, or the gizmo as it stands. */
@@ -88,7 +98,7 @@ class Mover(private val cam: DoubleArray) {
         val m = matrix(s)
         val c = SsMove.apply(m, t.center)
         val axes = Array(3) { i -> norm(sub(SsMove.apply(m, add(t.center, t.axes[i])), c)) }
-        return Target(t.body, c, axes, t.radius, t.diag, t.relocated, t.kind, t.circle)
+        return Target(t.body, c, axes, t.radius, t.diag, t.relocated, t.kind, t.circle, t.face, t.planar)
     }
 
     fun identity(s: Session) = if (s.mode == PLANE) hypot(s.du, s.dv) < 1e-9 else abs(s.value) < 1e-9
@@ -111,7 +121,7 @@ class Mover(private val cam: DoubleArray) {
     /** web mvFit / fitWpp: world units per dp of the gizmo, smaller for a small body (down to 56 of its 172 dp). */
     fun gizmoWpp(t: Target): Double {
         val wpp = SsView.worldPerPx(cam, t.center)
-        val objPx = t.diag / wpp
+        val objPx = (if (t.kind == FACE) max(2 * t.radius, 0.25 * t.diag) else t.diag) / wpp
         val fMin = min(1.0, MIN_PX / REACH)
         return wpp * max(fMin, min(1.0, HANDLE_FIT * objPx / REACH))
     }
@@ -289,10 +299,11 @@ class Mover(private val cam: DoubleArray) {
 
     /** web beginGizmoRelocate (the relocate dot: the centre slides): [snaps] corners, edge middles and face centres,
      *  [circ] circle centres (they win). */
-    fun beginRelocate(b: Extruder.Body, x: Double, y: Double, snaps: List<DoubleArray>, circ: List<DoubleArray>): Boolean {
-        val t = live(b)
+    fun beginRelocate(base: Target, x: Double, y: Double, snaps: List<DoubleArray>, circ: List<DoubleArray>): Boolean {
+        val b = base.body ?: return false
+        val t = live(base)
         val q0 = planePointAt(t, SsView.ray(cam, x, y), null) ?: doubleArrayOf(0.0, 0.0)
-        reloc = Reloc(b.id, t.center.copyOf(), Array(3) { t.axes[it].copyOf() }, t, snaps, circ, q0)
+        reloc = Reloc(b.id, t.face, t.center.copyOf(), Array(3) { t.axes[it].copyOf() }, t, snaps, circ, q0)
         return true
     }
 
@@ -327,7 +338,7 @@ class Mover(private val cam: DoubleArray) {
                 center = DoubleArray(3) { center[it] + u[it] * du + v[it] * dv }
             }
         }
-        gizmo = Gizmo(r.bodyId, center, r.axes)
+        gizmo = Gizmo(r.bodyId, center, r.axes, r.face)
     }
 
     /** Ends the relocation; true if it snapped onto a point. */
@@ -339,12 +350,12 @@ class Mover(private val cam: DoubleArray) {
     }
 
     /** After a move with a relocated gizmo it stays where it was put, carried along (web: applyMove finalize). */
-    fun carryGizmo(s: Session, newBodyId: Int) {
+    fun carryGizmo(s: Session, newBodyId: Int, newFace: Int = -1) {
         val t = s.target
         if (!t.relocated) return
         val m = matrix(s)
         val c = SsMove.apply(m, t.center)
-        gizmo = Gizmo(newBodyId, c, Array(3) { i -> norm(sub(SsMove.apply(m, add(t.center, t.axes[i])), c)) })
+        gizmo = Gizmo(newBodyId, c, Array(3) { i -> norm(sub(SsMove.apply(m, add(t.center, t.axes[i])), c)) }, newFace)
     }
 
     /**
@@ -487,6 +498,7 @@ class Mover(private val cam: DoubleArray) {
         const val BODY = 0     // target kinds
         const val SKETCH = 1
         const val CIRCLE = 2
+        const val FACE = 3
         const val AXIS = 0
         const val PLANE = 1
         const val ROT = 2

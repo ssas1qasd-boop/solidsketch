@@ -134,6 +134,10 @@ class EditorActivity : ComponentActivity() {
     private var selFace = -1
     private var selEdge: Pick? = null
     private var moveCircle: Int? = null  // the sketch circle Move/Rotate moves (web: S.moveCircle), by its id (step 6.5)
+    private var moveSurf: Int? = null    // the face of the selected body Move/Rotate moves (web: S.moveSurf), step 6.6
+    private var faceWorking = false      // a face move being worked out on a worker (the drawn body is the last result)
+    private var facePending = false      // the value changed meanwhile: work it out again when it is done
+    private var lastInvalidToast = 0L
     private var press: Pick? = null      // what a tap here would pick, lit while the finger rests (web: HOV)
     private var status: String? = null  // the status line (web: xtStatusText), worked out when the selection changes
     private var statusKey: List<Any?> = emptyList()
@@ -278,9 +282,10 @@ class EditorActivity : ComponentActivity() {
         val shaded = mutableListOf<EditorRenderer.Batch>()
         val showSel = !sketching && offset == null
         val sb = selBody
-        if (showSel && sb != null && selFace >= 0 && bodyDrag?.body !== sb) {
+        val hf = if (tools.tool == SketchTools.MOVE) moveSurf ?: -1 else selFace  // step 6.6: the face Move/Rotate moves
+        if (showSel && sb != null && hf >= 0 && bodyDrag?.body !== sb) {
             // web: the selected face turns blue, and its parts hidden behind the body show through (x-ray)
-            val t = sb.faceTris(selFace)
+            val t = sb.faceTris(hf)
             shaded.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, FACE_BLUE, t))
             overlay.add(0, EditorRenderer.Batch(GLES30.GL_TRIANGLES, FACE_XRAY, positions(t), alpha = 0.38f))
         }
@@ -290,7 +295,8 @@ class EditorActivity : ComponentActivity() {
         if (showSel) moveTarget()?.let { overlay.addAll(mover.batches(mover.live(it))) }
         val ms = mover.session
         val mh = ms?.target?.body
-        var moving = if (ms != null && mh != null && (ms.drag || moveBusy) && !mover.identity(ms) && mh in extruder.bodies) mh else null
+        var moving = if (ms != null && mh != null && ms.target.kind == Mover.BODY && (ms.drag || moveBusy) && !mover.identity(ms) &&
+                         mh in extruder.bodies) mh else null
         var movingMatrix = if (moving != null) mover.matrix(ms!!).let { m -> FloatArray(16) { m[it].toFloat() } } else null
         var ghost = ms?.copy == true
         var ghostColor: Int? = null
@@ -355,7 +361,7 @@ class EditorActivity : ComponentActivity() {
     /** Undo ([back]) or Redo (web: undo / redo): an extrusion being set up is kept first, as one step (web: SESSION = null). */
     private fun historyMove(back: Boolean) {
         if (extruder.busy) { toast("Still working · wait or tap Cancel"); return }
-        if (moveBusy) { toast("Still working · wait a moment"); return }
+        if (moveBusy || faceWorking) { toast("Still working · wait a moment"); return }
         endMove()
         tr = null
         mir = null
@@ -407,7 +413,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     private fun setTool(t: Int) {
-        if (moveBusy) { toast("Still working · wait a moment"); return }
+        if (moveBusy || faceWorking) { toast("Still working · wait a moment"); return }
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -415,6 +421,7 @@ class EditorActivity : ComponentActivity() {
             endMove()
             mover.gizmo = null
             moveCircle = null
+            moveSurf = null
         }
         // web setTool (step 6.5): a moved sketch stays where it went when Move/Rotate is left, or a drawing tool starts,
         // as a kept sketch; the next sketch starts on Top / Front / Side
@@ -827,6 +834,7 @@ class EditorActivity : ComponentActivity() {
 
     private fun clearSelection() {
         selBody = null
+        moveSurf = null
         selFace = -1
         selEdge = null
         face = null
@@ -879,6 +887,9 @@ class EditorActivity : ComponentActivity() {
             tools.clearRegion()
             clearSelection()
             selBody = hit.body
+        } else {  // web (E3): the selected body tapped again picks one face; the same face again, the whole body
+            moveSurf = if (moveSurf == hit.face) null else hit.face
+            toast(if (moveSurf == null) "Whole body selected" else "Face selected — the gizmo now moves just this face")
         }
         redraw()
     }
@@ -899,7 +910,10 @@ class EditorActivity : ComponentActivity() {
             else return Mover.Target(null, p.toWorld(c[0], c[1]), planeAxes(b), max(0.05, c[2]), max(0.1, 2 * c[2]),
                                      false, Mover.CIRCLE, id)
         }
-        selBody?.let { return mover.target(it) }
+        selBody?.let { sb ->
+            moveSurf?.let { f -> faceTarget(sb, f)?.let { return it } ?: run { moveSurf = null } }
+            return mover.target(sb)
+        }
         if (p == null || b == null || p.onFace) return null
         val segs = tools.segments()
         if (segs.isEmpty()) return null
@@ -942,6 +956,44 @@ class EditorActivity : ComponentActivity() {
         tools.clearRegion()
         tools.setFace(null, p.originUv())  // off a face: its edges no longer belong to this sketch
         return Mover.Target(null, t.center, t.axes, t.radius, t.diag, false, Mover.SKETCH)
+    }
+
+    /**
+     * One face of [b] as the gizmo's target (web: moveTargetBase, the face branch): a flat face has its own axes (two
+     * along it, its normal) and the gizmo on its centre (a round flat face: on its circle's centre); a round hole has
+     * arrows across and along its axis, its rings tilt it; any other curved face the world axes. Step 6.6.
+     */
+    private fun faceTarget(b: Extruder.Body, f: Int): Mover.Target? {
+        val info = SsFaces.faceInfo(b.mesh, f) ?: return null
+        val bb = b.bounds
+        val diag = hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]).takeIf { it > 0 } ?: 1.0
+        val c = doubleArrayOf(info[1], info[2], info[3])
+        val n = doubleArrayOf(info[4], info[5], info[6])
+        val ft = b.faceTris(f)
+        var r = 0.0
+        for (i in 0 until ft.size / 6) r = max(r, hypot(hypot(ft[i * 6] - c[0], ft[i * 6 + 1] - c[1]), ft[i * 6 + 2] - c[2]))
+        if (info[7] != 1.0) {
+            val cy = SsFaces.faceCylinder(b.mesh, f)
+            if (cy != null && cy[7] == 1.0) {
+                val d = doubleArrayOf(cy[4], cy[5], cy[6])
+                val p1 = Mover.norm(if (abs(d[2]) < 0.9) doubleArrayOf(-d[1], d[0], 0.0) else doubleArrayOf(0.0, -d[2], d[1]))
+                val p2 = Mover.norm(Mover.cross(d, p1))
+                return mover.withGizmo(Mover.Target(b, doubleArrayOf(cy[1], cy[2], cy[3]), arrayOf(p1, p2, d), max(0.05, cy[0] * 1.2),
+                                                    diag, false, Mover.FACE, face = f, planar = false))
+            }
+            val world = arrayOf(doubleArrayOf(1.0, 0.0, 0.0), doubleArrayOf(0.0, 1.0, 0.0), doubleArrayOf(0.0, 0.0, 1.0))
+            return mover.withGizmo(Mover.Target(b, c, world, max(0.05, r), diag, false, Mover.FACE, face = f, planar = false))
+        }
+        val u = Mover.norm(Mover.cross(if (abs(n[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0), n))
+        val v = Mover.cross(n, u)
+        var gc = c
+        var best = -1.0
+        for (e in b.roundEdges) {  // a round flat face (a cylinder's top): the gizmo sits on its circle's centre
+            val on = abs((e[0] - c[0]) * n[0] + (e[1] - c[1]) * n[1] + (e[2] - c[2]) * n[2]) <= 1e-5 * diag &&
+                     abs(e[3] * n[0] + e[4] * n[1] + e[5] * n[2]) > 0.999
+            if (on && e[6] >= 0.5 * r && e[6] > best) { best = e[6]; gc = e.copyOfRange(0, 3) }
+        }
+        return mover.withGizmo(Mover.Target(b, gc, arrayOf(u, v, n), max(0.05, r), diag, false, Mover.FACE, face = f))
     }
 
     private fun planeAxes(b: DoubleArray) = Array(3) { k -> b.copyOfRange(3 + 3 * k, 6 + 3 * k) }
@@ -990,13 +1042,14 @@ class EditorActivity : ComponentActivity() {
     /** web startMoveSession: one undo step ("Move Extrusion 1", "Rotate …", "(copy)"), from the bodies as they are. */
     private fun startMove(mode: Int, k: Int, pair: IntArray?): Mover.Session? {
         endMove()
-        if (extruder.busy || moveBusy || extruder.session != null) return null
+        if (extruder.busy || moveBusy || faceWorking || extruder.session != null) return null
         var t = moveTarget() ?: return null
         val b = t.body
         val verb = if (mode == Mover.ROT) "Rotate" else "Move"
         step(when {
             t.kind == Mover.CIRCLE -> "$verb circle"
             b == null -> "$verb sketch"
+            t.kind == Mover.FACE -> "$verb face of ${b.name}"
             else -> "$verb ${b.name}${if (mover.copy) " (copy)" else ""}"
         })
         // owner, 6.5b: lifting, turning or tilting a circle takes it off its sketch plane, onto a plane of its own
@@ -1004,7 +1057,7 @@ class EditorActivity : ComponentActivity() {
             t = liftCircle(t) ?: return null
         val before = if (b != null) extruder.bodies else emptyList()
         for (x in before) SsNative.retain(x.mesh)  // the session builds from them until it ends
-        return Mover.Session(t, before, mode, k, pair, b != null && mover.copy).also {
+        return Mover.Session(t, before, mode, k, pair, b != null && t.kind == Mover.BODY && mover.copy).also {
             it.planeBefore = plane
             if (t.kind == Mover.CIRCLE) it.circleBefore = SsSketch.circle(tools.sketch, t.circle)
             mover.session = it
@@ -1038,14 +1091,70 @@ class EditorActivity : ComponentActivity() {
         mover.snapAt = null
         val s = mover.session ?: return
         s.drag = false
+        if (s.target.kind == Mover.FACE) { faceMove(s, final = true); return }
         if (mover.identity(s)) { applySketchMove(s); endMove(); redraw(); return }
         applyMove(s)
+    }
+
+    /**
+     * A face session made for its current value (web: applyMove for a face, live while dragging and again on release):
+     * worked out on a worker from the body as it was before the session (ss_mesh_move_face); the drawn body is the last
+     * valid result, and an invalid one says "Operation failed because the resulting body wouldn't be valid" (the last
+     * valid result stays). Values that come while one is being worked out are taken up when it is done.
+     */
+    private fun faceMove(s: Mover.Session, final: Boolean = false) {
+        val host = s.host
+        if (mover.identity(s) && !faceWorking) {
+            if (extruder.bodies.any { it.id == host.id && it !== host }) extruder.setBodies(s.before)
+            selBody = host
+            moveSurf = s.target.face
+            if (final) endMove()
+            redraw()
+            return
+        }
+        if (faceWorking) { facePending = true; return }
+        faceWorking = true
+        val m = mover.matrix(s)
+        val mesh = SsNative.retain(host.mesh)  // the worker's own hold: the session may end meanwhile
+        val f = s.target.face
+        Thread {
+            val r = SsMove.moveFace(mesh, f, m)
+            val body = if (r[0] != 0L) Extruder.Body(host.id, host.name, host.color, r[0]) else null
+            SsNative.free(mesh)
+            runOnUiThread { faceDone(s, body, r[1].toInt()) }
+        }.start()
+    }
+
+    private fun faceDone(s: Mover.Session, body: Extruder.Body?, nf: Int) {
+        faceWorking = false
+        val pending = facePending
+        facePending = false
+        if (mover.session !== s) body?.let { SsNative.free(it.mesh) }
+        else if (body == null) {
+            s.invalid = true
+            val now = SystemClock.uptimeMillis()
+            if (now - lastInvalidToast > 1600) {  // web warnInvalid
+                lastInvalidToast = now
+                toast("Operation failed because the resulting body wouldn't be valid")
+            }
+        } else {
+            extruder.setBodies(s.before.map { if (it === s.host) body else it })
+            SsNative.free(body.mesh)  // the bodies hold it now
+            selBody = body
+            if (nf >= 0) moveSurf = nf
+            s.invalid = false
+            s.good = doubleArrayOf(s.value, s.du, s.dv, s.raw)
+            if (!s.drag && !pending) mover.carryGizmo(s, body.id, nf)  // web: the relocated gizmo goes with the face
+        }
+        if (pending && mover.session === s) faceMove(s, final = !s.drag)
+        redraw()
     }
 
     /** web applyMove(finalize): the moved body (or the copy) built from the bodies before the session, on a worker;
      *  the drawn body keeps following the gizmo until it is ready. */
     private fun applyMove(s: Mover.Session) {
         if (s.target.body == null) { applySketchMove(s); redraw(); return }
+        if (s.target.kind == Mover.FACE) { faceMove(s); return }
         if (mover.identity(s)) {
             extruder.setBodies(s.before)
             selBody = s.host
@@ -1118,7 +1227,7 @@ class EditorActivity : ComponentActivity() {
     private fun moveHint(b: Extruder.Body): String {
         val s = mover.session
         return when {
-            moveBusy -> "Working…"
+            moveBusy || faceWorking && s?.drag != true -> "Working…"
             s != null && s.drag -> {
                 val v = if (s.mode == Mover.ROT) "${Mover.num(s.value)}°" else SketchTools.fmtDim(if (s.mode == Mover.PLANE) hypot(s.du, s.dv) else abs(s.value))
                 "$v${if (s.copy) " · Copy" else ""} · lift your finger or pen to set it"
@@ -1809,7 +1918,7 @@ class EditorActivity : ComponentActivity() {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.cancel()
-                    if (moveBusy) { mode = 3; return true }  // the moved body is being built
+                    if (moveBusy || faceWorking) { mode = 3; return true }  // the moved body is being built
                     mode = 1
                     downX = e.x / d; downY = e.y / d; lastX = downX; lastY = downY
                     downTime = SystemClock.uptimeMillis()
@@ -1884,6 +1993,7 @@ class EditorActivity : ComponentActivity() {
                                 mover.session?.let { s ->
                                     mover.drag(s, x, y, moveCentres(s))
                                     if (s.target.body == null) applySketchMove(s)  // the sketch follows as it goes
+                                    else if (s.target.kind == Mover.FACE) faceMove(s)  // web: the face's result live
                                 }
                                 redraw()
                                 return true
@@ -2018,7 +2128,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.5b)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.6)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2395,9 +2505,10 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun GizmoButtons() {
         version
-        val b = selBody ?: return
         if (tools.tool != SketchTools.MOVE || sketching) return
-        val t = mover.live(b)
+        val base = moveTarget() ?: return
+        if (base.kind != Mover.BODY && base.kind != Mover.FACE) return  // web xtGizmoUi: bodies and faces only
+        val t = mover.live(base)
         val p = SsView.project(cam, t.center) ?: return
         val y = min(cam[SsView.HEIGHT] - 200, p[1] + XG_OFF)
         val density = resources.displayMetrics.density.toDouble()
@@ -2407,14 +2518,18 @@ class EditorActivity : ComponentActivity() {
             detectDragGestures(
                 onDragStart = { o ->
                     val sb = selBody
-                    if (sb == null || moveBusy) return@detectDragGestures
+                    if (sb == null || moveBusy || faceWorking) return@detectDragGestures
                     endMove()
-                    val pp = SsView.project(cam, mover.live(sb).center) ?: return@detectDragGestures
+                    val tb = moveTarget() ?: return@detectDragGestures
+                    val pp = SsView.project(cam, mover.live(tb).center) ?: return@detectDragGestures
                     val at = doubleArrayOf(pp[0] - 24, min(cam[SsView.HEIGHT] - 200, pp[1] + XG_OFF) - 24)
                     relocBox = at
                     val f = doubleArrayOf(at[0] + o.x / density, at[1] + o.y / density)
                     relocFinger = f
-                    mover.beginRelocate(sb, f[0], f[1] - XG_OFF, sb.snapPoints, sb.circleCentres)
+                    // web: a face's own centre is a snap point too
+                    val snaps = if (tb.kind == Mover.FACE) sb.snapPoints + listOf(SsFaces.faceInfo(sb.mesh, tb.face)?.copyOfRange(1, 4)
+                        ?: tb.center) else sb.snapPoints
+                    mover.beginRelocate(tb, f[0], f[1] - XG_OFF, snaps, sb.circleCentres)
                     redraw()
                 },
                 onDrag = { change, amount ->
@@ -2439,7 +2554,7 @@ class EditorActivity : ComponentActivity() {
         Box(Modifier.offset((p[0] - 6).dp, (y - 6).dp).size(12.dp).shadow(2.dp, CircleShape)
             .background(if (mover.relocating) Color(0xFFF29A2E) else Color.White, CircleShape)
             .border(2.5.dp, Color(0xFF2B3140), CircleShape))
-        if (!mover.relocating) Box(Modifier.offset((p[0] + 40 - 24).dp, (y - 24).dp).size(48.dp).clickable {
+        if (!mover.relocating && base.kind == Mover.BODY) Box(Modifier.offset((p[0] + 40 - 24).dp, (y - 24).dp).size(48.dp).clickable {
             if (moveBusy) return@clickable
             if (mover.session?.drag != true) endMove()
             mover.copy = !mover.copy
@@ -2477,24 +2592,34 @@ class EditorActivity : ComponentActivity() {
             Text("Move/Rotate · tap a body to select it · drag empty space to orbit", color = note, fontSize = 13.sp)
             return
         }
+        val ft = moveTarget()?.takeIf { it.kind == Mover.FACE }  // step 6.6: one face of the body (web: S.moveSurf)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("${b.name} · whole body", color = note, fontSize = 13.sp)
-            ToolButton("Copy", mover.copy) {
+            Text(if (ft != null) "Face of ${b.name}${if (ft.planar) "" else " (curved)"}" else "${b.name} · whole body",
+                color = note, fontSize = 13.sp)
+            if (ft != null) ToolButton("Whole body", false) {
+                if (moveBusy || faceWorking) return@ToolButton
+                endMove()
+                moveSurf = null
+                redraw()
+            } else ToolButton("Copy", mover.copy) {
                 if (moveBusy) return@ToolButton
                 endMove()
                 mover.copy = !mover.copy
                 toast(if (mover.copy) "Copy on: the original stays, a copy moves" else "Copy off")
                 redraw()
             }
-            ToolButton("Translate", false) { startTranslate(b) }
-            ToolButton("Delete", false) { deleteSelected() }
+            if (ft == null) {
+                ToolButton("Translate", false) { startTranslate(b) }
+                ToolButton("Delete", false) { deleteSelected() }
+            }
             ToolButton("Zoom to", false) { zoomTo(b) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("Type a value · axis:", color = note, fontSize = 13.sp)
-            for ((k, name) in listOf("X", "Y", "Z").withIndex()) ToolButton(name, moveAxis == k) { moveAxis = k; redraw() }
+            val names = if (ft != null) listOf("Along", "Across", "Normal") else listOf("X", "Y", "Z")
+            for ((k, name) in names.withIndex()) ToolButton(name, moveAxis == k) { moveAxis = k; redraw() }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.onGloballyPositioned { typedAt = anchorOf(it) }) {
@@ -2505,8 +2630,8 @@ class EditorActivity : ComponentActivity() {
                     }
                 }
             }
-            ToolButton("Move mm", true) { if (!moveBusy) typedMove(Mover.AXIS) }
-            ToolButton("Rotate °", false) { if (!moveBusy) typedMove(Mover.ROT) }
+            ToolButton("Move mm", true) { if (!moveBusy && !faceWorking) typedMove(Mover.AXIS) }
+            ToolButton("Rotate °", false) { if (!moveBusy && !faceWorking) typedMove(Mover.ROT) }
         }
         Text("Drag an arrow to move, an arc to rotate, the centre to slide in the plane. Values snap to 0.1 and 1° (15° " +
             "steps nearby); tap the value after a drag to type it exactly.", color = note, fontSize = 13.sp)

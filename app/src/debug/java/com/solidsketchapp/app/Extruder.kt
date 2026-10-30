@@ -59,6 +59,29 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
                 SsFaces.faceCylinder(mesh, f)?.let { out.add(doubleArrayOf(it[1], it[2], it[3])) }
             out
         }
+        /** Its round edges as circles (web: circleCentres' p, n, r; step 6.6, the gizmo on a round flat face's centre):
+         *  centre x, y, z, unit normal x, y, z, mean radius. */
+        val roundEdges: List<DoubleArray> by lazy {
+            val out = ArrayList<DoubleArray>()
+            for (c in chains) {
+                val n = (c.size - 4) / 3
+                if (c[2] != 1.0 || n < 8) continue
+                val p = { i: Int, k: Int -> c[4 + 3 * (i % n) + k] }
+                val m = DoubleArray(3) { k -> (0 until n).sumOf { p(it, k) } / n }
+                val r = (0 until n).map { i -> sqrt((0..2).sumOf { k -> (p(i, k) - m[k]).let { it * it } }) }
+                val mean = r.average()
+                if (!(mean > 0) || r.any { abs(it - mean) > 1e-3 * mean }) continue
+                val nn = DoubleArray(3)
+                for (i in 0 until n) {  // Newell
+                    nn[0] += (p(i, 1) - p(i + 1, 1)) * (p(i, 2) + p(i + 1, 2))
+                    nn[1] += (p(i, 2) - p(i + 1, 2)) * (p(i, 0) + p(i + 1, 0))
+                    nn[2] += (p(i, 0) - p(i + 1, 0)) * (p(i, 1) + p(i + 1, 1))
+                }
+                val l = sqrt(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2])
+                if (l > 0) out.add(doubleArrayOf(m[0], m[1], m[2], nn[0] / l, nn[1] / l, nn[2] / l, mean))
+            }
+            out
+        }
         /** Corners, edge middles, flat face centres and the box middle (web: scaleSnapPoints; steps 6.3 and 6.4). */
         val snapPoints: List<DoubleArray> by lazy {
             val v = SsMove.snapPoints(mesh)

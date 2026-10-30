@@ -134,6 +134,20 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_sna
     return make(env, v.data(), static_cast<int>(v.size()));
 }
 
+// One face moved by M (step 6.6, web applyMove for a face): [new mesh handle, its moved face, error code]; the handle
+// is 0 when it failed (SS_ERR_INVALID: the result would not be a valid body).
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_moveFace(JNIEnv *env, jclass, jlong m,
+                                                                                 jint face, jdoubleArray mat) {
+    double M[16];
+    env->GetDoubleArrayRegion(mat, 0, 16, M);
+    int nf = -1;
+    ss_mesh *r = ss_mesh_move_face(mesh(m), face, M, &nf);
+    const jlong out[3] = {reinterpret_cast<jlong>(r), nf, r ? 0 : ss_last_error_code()};
+    jlongArray a = env->NewLongArray(3);
+    env->SetLongArrayRegion(a, 0, 3, out);
+    return a;
+}
+
 // ---- the owner's Mirror panel (step 6.5) ----
 namespace {
 jdoubleArray plane_out(JNIEnv *env, int ok, const double p[3], const double n[3]) {
