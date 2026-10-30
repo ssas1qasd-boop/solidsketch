@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 (Move / Rotate a sketch) in progress, with the owner's 6.5 fixes: ROTATION keypad sign, and the owner's Mirror panel (X / Y / Z / Face / Line / Next to it, Keep original).**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 (Move / Rotate a sketch, with the owner's 6.5 fixes: keypad sign, the owner's Mirror panel) built 2026-10-30 (`dist/solidsketch-m6.5-2026-10-30.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -531,12 +531,50 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host tests 81/81 (`logs/host_m6.4.log`), debug build OK (`logs/m6.4-assembleDebug.log`), release check OK
     (`logs/m6.4-release-check.log`). APK `dist/solidsketch-m6.4-2026-10-28.apk` 45528759 bytes. Banner "M6.4".
 
+- **Step 6.5 (Move / Rotate a sketch, kept sketches, owner fixes), built 2026-10-30, waiting for the phone test:**
+  - Owner fix 1: the DISTANCE / ROTATION keypad opens with the current value and its sign ("-34°"); ± changes it; the
+    typed value is used as it is (it was the size only, and the sign flipped).
+  - Owner fix 2, the Mirror panel (body panel → Mirror): "Mirror <body>", chips X / Y / Z / Face / Line / Next to it,
+    Keep original (on), Done, Cancel; cyan see-through plane and a see-through ghost of the result (35 % of the body's
+    colour), both follow the choice at once. X / Y / Z: the planes through the origin across that axis (X first). Face:
+    hint "Tap a flat face"; any body's flat face (also its own); a curved one: "That face is curved · pick a flat face".
+    Line: hint "Tap a sketch line or a body edge"; a sketch line: plane through it, perpendicular to its sketch plane;
+    an edge: plane through it, perpendicular to whichever of its two faces faces the camera more; the line drawn thick
+    blue. Next to it: the side of the body's box facing the camera most; tapping it again steps through the six sides
+    (most facing first). Done: one step "Mirror <body>", Keep original on: a new body "Mirror N", selected; off: the body
+    replaced (same name); toast "Mirrored across X plane / Y plane / Z plane / face of <body> / line / its side"; the
+    view zooms out to the box around both. Cancel: nothing changes. sscore ss_mat_mirror, ss_mirror_plane_line /
+    _edge / _side; mirrors are faced outward and checked closed (ss_mesh_transform).
+  - Details chosen (owner said: choose and list them): the plane square is 1.4 x the body's diagonal wide, centred on
+    the plane point nearest the body's centre; Face and Line show no plane until something is tapped (Done then repeats
+    the hint); Done is shown blue once a plane is set; Mirror closes on a tool change or Undo; the DISTANCE keypad keeps the sign
+    too (a negative distance moves the other way).
+  - Kept sketches are records now (plane, a frozen sketch copy, the drawn lines): each one lights up as a whole (warm
+    yellow) on press in Select and a tap on one of its lines (14 dp) or inside one of its shapes (in front of the
+    bodies) opens it again (one step "Select sketch"; the active sketch is kept in its place; a shape tapped is
+    selected), web keptAt / keptRegionAt / activateKept.
+  - Move / Rotate a sketch (web moveTargetBase 'sketch', applySketchMove): in Select tap inside a shape, then
+    Move/Rotate: the gizmo stands on the selected shape's centre (else on everything drawn) with the sketch plane's axes;
+    the arrows slide it along the plane or lift it, the arcs turn or tilt it; the value label opens the keypad; one step
+    "Move sketch" / "Rotate sketch". The sketch's plane is carried ("Moved sketch plane"); leaving Move/Rotate or
+    starting a drawing tool leaves it there as a kept sketch (web setTool), so it moves with its plane; tap inside it
+    in Select to extrude it. No relocate dot or Copy for a sketch (web xtGizmoUi shows them for bodies only).
+  - Move a sketch circle (web 'scircle', applyCircleMove): with Move/Rotate tap a circle (centre within 26 dp or inside
+    it; the smallest; also a circle of a kept sketch, which opens it): "Circle selected — the gizmo moves it"; the centre
+    and the X / Y arrows slide it across its plane (snaps to the other circles and the bodies' round edges), one step
+    "Move circle". Lifting or turning a circle makes it a profile in the web build; the native Editor has no profiles
+    yet, so those handles show "A sketch circle slides across its plane · drag the centre or an arrow".
+  - A tap on the gizmo of a sketch or circle (without a drag) keeps it (a tap off the bodies would close the sketch).
+  - Host tests 83/83 (`logs/host_m6.5.log`; new: "mirror: X, Y, Z, face, sketch line, body edge, next to it, keep
+    original off", "move sketch: slide, lift, turn, tilt"), debug build OK (`logs/m6.5-assembleDebug.log`), release
+    check OK (`logs/m6.5-release-check.log`). APK `dist/solidsketch-m6.5-2026-10-30.apk` 45553623 bytes. Banner "M6.5".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Step 6.5 (Move / Rotate a sketch) as `docs/M6-PLAN.md`, with the owner's 6.5 fixes (ROTATION keypad sign, Mirror
-   panel).** Then APK, merge, stop for the phone test.
+1. **Wait for the owner's phone test of m6.5** (`dist/solidsketch-m6.5-2026-10-30.apk`). Then step 6.6 (Move / Rotate a
+   face and a hole) as `docs/M6-PLAN.md`, only after the owner's go-ahead.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.

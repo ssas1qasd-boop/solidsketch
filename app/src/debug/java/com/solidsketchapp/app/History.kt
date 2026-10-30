@@ -17,13 +17,13 @@ class History(private val model: Model, private val maxSteps: Int = 200, private
         val bodies: List<Extruder.Body>
         val sketch: Long
         val plane: SketchPlane?
-        val kept: FloatArray
+        val kept: List<KeptSketch>
         val lineStart: DoubleArray?
         fun restore(s: Snap)
     }
 
     class Snap internal constructor(val label: String, val bodies: List<Extruder.Body>, val sketch: Long,
-                                    val plane: SketchPlane?, val kept: FloatArray, val lineStart: DoubleArray?)
+                                    val plane: SketchPlane?, val kept: List<KeptSketch>, val lineStart: DoubleArray?)
 
     private val past = ArrayDeque<Snap>()
     private var future = ArrayDeque<Snap>()
@@ -40,7 +40,7 @@ class History(private val model: Model, private val maxSteps: Int = 200, private
     private fun capture(label: String): Snap {
         val bodies = model.bodies.toList()
         for (b in bodies) SsNative.retain(b.mesh)
-        return Snap(label, bodies, SsSketch.clone(model.sketch), model.plane, model.kept.copyOf(),
+        return Snap(label, bodies, SsSketch.clone(model.sketch), model.plane, model.kept,
             model.lineStart?.copyOf())
     }
 
@@ -53,7 +53,7 @@ class History(private val model: Model, private val maxSteps: Int = 200, private
         val bodies = model.bodies
         val ls = model.lineStart
         return s.bodies.size == bodies.size && s.bodies.indices.all { s.bodies[it] === bodies[it] } &&
-            SsSketch.same(s.sketch, model.sketch) && s.plane === model.plane && s.kept.contentEquals(model.kept) &&
+            SsSketch.same(s.sketch, model.sketch) && s.plane === model.plane && s.kept == model.kept &&
             (s.lineStart == null && ls == null || s.lineStart != null && ls != null && s.lineStart.contentEquals(ls))
     }
 

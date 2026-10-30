@@ -117,7 +117,7 @@ class EditorActivity : ComponentActivity() {
             this@EditorActivity.plane = s.plane
             face = null
             offset = null
-            this@EditorActivity.kept = s.kept.copyOf()
+            this@EditorActivity.kept = s.kept
             // the selection is not part of a step (web); it stays while its body is there (checked in redraw)
             selBody?.let { b -> if (selFace >= 0 && s.bodies.any { it === b }) face = facePlane(b, selFace) }
         }
@@ -133,6 +133,7 @@ class EditorActivity : ComponentActivity() {
     private var selBody: Extruder.Body? = null
     private var selFace = -1
     private var selEdge: Pick? = null
+    private var moveCircle: Int? = null  // the sketch circle Move/Rotate moves (web: S.moveCircle), by its id (step 6.5)
     private var press: Pick? = null      // what a tap here would pick, lit while the finger rests (web: HOV)
     private var status: String? = null  // the status line (web: xtStatusText), worked out when the selection changes
     private var statusKey: List<Any?> = emptyList()
@@ -177,7 +178,8 @@ class EditorActivity : ComponentActivity() {
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
     private var version by mutableStateOf(0)         // bumped on every change, so the panel and labels follow
     private var circleEdit by mutableStateOf(false)  // the selected circle's X, Y and radius (Edit sketch)
-    private var kept = FloatArray(0)                 // lines of sketches left behind by "Change plane" (web: S.kept)
+    private var kept: List<KeptSketch> = emptyList() // sketches left behind on their planes (web: S.kept), step 6.5 records
+    private val keptPool = ArrayList<Long>()          // their sketch copies, released when the Editor closes
     private var toastText by mutableStateOf<String?>(null)
     private var toastId by mutableStateOf(0)
     private var anim: ValueAnimator? = null
@@ -229,6 +231,7 @@ class EditorActivity : ComponentActivity() {
 
     override fun onDestroy() {
         endMove()
+        for (k in keptPool) SsSketch.free(k)
         history.clear()
         extruder.clear()
         tools.free()
@@ -244,7 +247,13 @@ class EditorActivity : ComponentActivity() {
         val overlay = mutableListOf<EditorRenderer.Batch>()
         offset?.let { overlay.addAll(it.batches()) }
         face?.let { overlay.add(faceOutline(it)) }
-        if (kept.isNotEmpty()) overlay.add(EditorRenderer.Batch(GLES30.GL_LINES, KEPT_LINE, kept))
+        if (kept.isNotEmpty()) {  // web keptLines and keptPts
+            val all = FloatArray(kept.sumOf { it.world.size })
+            var at = 0
+            for (k in kept) { k.world.copyInto(all, at); at += k.world.size }
+            overlay.add(EditorRenderer.Batch(GLES30.GL_LINES, KEPT_LINE, all))
+            overlay.add(EditorRenderer.Batch(GLES30.GL_POINTS, KEPT_POINT, all, size = 7f))
+        }
         if (p != null) overlay.addAll(tools.overlay(toWorld(p), SsView.worldPerPx(cam, null)))
         val s = arrowTarget()
         if (s != null && !extruder.busy) overlay.addAll(extruder.arrowBatches(s, cam))
@@ -268,10 +277,10 @@ class EditorActivity : ComponentActivity() {
         selEdge?.let { if (showSel) overlay.add(thick(chainSegs(it.body!!, it.index), SEL_EDGE)) }
         press?.let { overlay.addAll(pressBatches(it)) }
         // the Move/Rotate gizmo (step 6.3) and the body following it while it is dragged
-        val mb = selBody
-        if (tools.tool == SketchTools.MOVE && mb != null && showSel) overlay.addAll(mover.batches(mover.live(mb)))
+        if (showSel) moveTarget()?.let { overlay.addAll(mover.batches(mover.live(it))) }
         val ms = mover.session
-        var moving = if (ms != null && (ms.drag || moveBusy) && !mover.identity(ms) && ms.host in extruder.bodies) ms.host else null
+        val mh = ms?.target?.body
+        var moving = if (ms != null && mh != null && (ms.drag || moveBusy) && !mover.identity(ms) && mh in extruder.bodies) mh else null
         var movingMatrix = if (moving != null) mover.matrix(ms!!).let { m -> FloatArray(16) { m[it].toFloat() } } else null
         var ghost = ms?.copy == true
         var ghostColor: Int? = null
@@ -340,6 +349,7 @@ class EditorActivity : ComponentActivity() {
         endMove()
         tr = null
         mir = null
+        moveCircle = null
         if (extruder.session != null) extruder.end()
         anim?.cancel()
         val name = if (back) history.undo() else history.redo()
@@ -394,6 +404,17 @@ class EditorActivity : ComponentActivity() {
         if (t != tools.tool && tools.tool == SketchTools.MOVE) {  // web: leaving Move/Rotate drops the session and the gizmo
             endMove()
             mover.gizmo = null
+            moveCircle = null
+        }
+        // web setTool (step 6.5): a moved sketch stays where it went when Move/Rotate is left, or a drawing tool starts,
+        // as a kept sketch; the next sketch starts on Top / Front / Side
+        val leaving = t != tools.tool && tools.tool == SketchTools.MOVE
+        val drawing = t == SketchTools.LINE || t == SketchTools.POLYLINE || t == SketchTools.RECT || t == SketchTools.CIRCLE
+        if (plane?.moved == true && (leaving || drawing)) {  // not a step of its own (web)
+            archiveSketch()
+            tools.setFace(null, doubleArrayOf(0.0, 0.0))
+            plane = null
+            offset = null
         }
         tools.tool = t
         redraw()
@@ -483,14 +504,83 @@ class EditorActivity : ComponentActivity() {
     /** The sketch on the current plane stays on screen as lines (web: archiveSketch, S.kept) and is cleared. */
     private fun archiveSketch() {
         val p = plane ?: return
+        val segs = tools.segments()
+        if (segs.isNotEmpty()) kept = kept + keptOf(p)
+        tools.clearAll()
+    }
+
+    /** The active sketch as a kept record on [p] (web: archiveSketch's entry). */
+    private fun keptOf(p: SketchPlane): KeptSketch {
         val w = toWorld(p)
         val add = ArrayList<Float>()
         for (l in tools.segments()) {
             add.addAll(w(l[0], l[1]).toList())
             add.addAll(w(l[2], l[3]).toList())
         }
-        kept += add.toFloatArray()
-        tools.clearAll()
+        val copy = SsSketch.clone(tools.sketch)
+        keptPool.add(copy)
+        return KeptSketch(p, copy, add.toFloatArray())
+    }
+
+    /** web activateKept: kept sketch [i] becomes the active one again (one step "Select sketch"); the active one, if it
+     *  has lines, is kept in its place. */
+    private fun activateKept(i: Int) {
+        val k = kept.getOrNull(i) ?: return
+        if (extruder.session != null) finishExtrude()
+        if (bodyBusy()) return
+        endMove()
+        step("Select sketch")
+        val p = plane
+        val cur = if (p != null && tools.segments().isNotEmpty()) listOf(keptOf(p)) else emptyList()
+        kept = kept.filterIndexed { j, _ -> j != i } + cur
+        plane = k.plane
+        tools.restore(k.sketch, null)  // its face edges and the origin come back with the sketch
+        clearSelection()
+        toast("Sketch selected · tap inside a shape, or Sketch to edit it")
+        redraw()
+    }
+
+    /** web keptAt: the kept sketch with a line within 14 dp of (x, y), or -1. */
+    private fun keptAt(x: Double, y: Double): Int {
+        var best = -1
+        var bd = 14.0
+        for ((i, k) in kept.withIndex()) {
+            val w = k.world
+            for (j in 0 until w.size / 6) {
+                val a = SsView.project(cam, DoubleArray(3) { w[j * 6 + it].toDouble() }) ?: continue
+                val b = SsView.project(cam, DoubleArray(3) { w[j * 6 + 3 + it].toDouble() }) ?: continue
+                val dx = b[0] - a[0]
+                val dy = b[1] - a[1]
+                val l2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+                val t = (((x - a[0]) * dx + (y - a[1]) * dy) / l2).coerceIn(0.0, 1.0)
+                val d = hypot(a[0] + dx * t - x, a[1] + dy * t - y)
+                if (d < bd) { bd = d; best = i }
+            }
+        }
+        return best
+    }
+
+    /** web keptRegionAt: the kept sketch whose closed shape is under (x, y): its index, the plane point, the distance. */
+    private fun keptRegionAt(x: Double, y: Double): Triple<Int, DoubleArray, Double>? {
+        val ray = SsView.ray(cam, x, y)
+        var best: Triple<Int, DoubleArray, Double>? = null
+        for ((i, k) in kept.withIndex()) {
+            val h = SsView.planeRayHit(k.plane.basis, ray) ?: continue
+            val r = SsSketch.regions(k.sketch)
+            val inside = r != 0L && SsSketch.regionAt(r, h[0], h[1]) >= 0
+            if (r != 0L) SsSketch.regionsFree(r)
+            if (inside && (best == null || h[2] < best.third)) best = Triple(i, doubleArrayOf(h[0], h[1]), h[2])
+        }
+        return best
+    }
+
+    /** Distance along the ray to the active sketch's plane (if it has lines) or the nearest kept plane (web bodyFirst). */
+    private fun sketchPlaneDist(x: Double, y: Double): Double {
+        val ray = SsView.ray(cam, x, y)
+        var d = Double.MAX_VALUE
+        plane?.let { p -> if (tools.segments().isNotEmpty()) SsView.planeRayHit(p.basis, ray)?.let { d = min(d, it[2]) } }
+        for (k in kept) SsView.planeRayHit(k.plane.basis, ray)?.let { d = min(d, it[2]) }
+        return d
     }
 
     /** Back to the plane picker; the sketch stays on screen as a kept sketch (web: useGroundPlane, archiveSketch). */
@@ -653,6 +743,13 @@ class EditorActivity : ComponentActivity() {
         val select = tools.tool == SketchTools.SELECT
         if (!select && tools.tool != SketchTools.MOVE) return null
         val h = pickAt(x, y)
+        if (select && kept.isNotEmpty()) {  // step 6.5 (web hoverTargetAt): a kept sketch lights up as a whole
+            val ki = keptAt(x, y)
+            if (ki >= 0) return Pick(PICK_KEPT, null, ki)
+            val inActive = plane != null && (regionAt(x, y, null) != null || lineAt(x, y) != null)
+            val kr = if (inActive) null else keptRegionAt(x, y)
+            if (kr != null && (h == null || kr.third < h.dist)) return Pick(PICK_KEPT, null, kr.first)
+        }
         if (select && plane != null) lineAt(x, y)?.let { return it }
         if (select) regionAt(x, y, h)?.let { return Pick(PICK_REGION, null, it.first) }
         edgeAt(x, y, if (h != null) 8.0 else 12.0, h?.body, h)?.let { return it }
@@ -667,6 +764,20 @@ class EditorActivity : ComponentActivity() {
      */
     private fun selectTap(x: Double, y: Double) {
         val hit = pickAt(x, y)
+        // step 6.5 (web): a kept sketch's line, or a tap inside one of its shapes (in front of the bodies, not on the
+        // active sketch), opens that sketch again; the shape is then selected
+        val bodyFirst = hit != null && hit.dist < sketchPlaneDist(x, y) - 1e-3
+        if (!bodyFirst && kept.isNotEmpty() && !(plane != null && lineAt(x, y) != null)) {
+            val ki = keptAt(x, y)
+            if (ki >= 0) { activateKept(ki); return }
+            val kr = if (regionAt(x, y, null) == null) keptRegionAt(x, y) else null
+            if (kr != null && (hit == null || kr.third < hit.dist)) {
+                activateKept(kr.first)
+                tools.selectTap(kr.second)
+                redraw()
+                return
+            }
+        }
         regionAt(x, y, hit)?.let { (_, uv) ->
             clearSelection()
             tools.selectTap(uv)
@@ -720,6 +831,24 @@ class EditorActivity : ComponentActivity() {
      *  selected body again picks one face in the web build (its moves come in step 6.6). */
     private fun moveTap(x: Double, y: Double) {
         endMove()
+        moveCircle = null
+        // step 6.5 (web): a circle of the sketch, or of a kept sketch (that sketch is opened again), is picked first
+        val p0 = plane
+        var cid = if (p0 != null) circleAt(tools.sketch, p0, x, y) else null
+        if (cid == null) for ((i, k) in kept.withIndex()) {
+            val c = circleAt(k.sketch, k.plane, x, y) ?: continue
+            activateKept(i)
+            cid = c
+            break
+        }
+        if (cid != null && plane != null) {
+            moveCircle = cid
+            tools.clearRegion()
+            clearSelection()
+            toast("Circle selected — the gizmo moves it")
+            redraw()
+            return
+        }
         val hit = pickAt(x, y)
         if (plane != null) {
             step("Close sketch")
@@ -742,20 +871,116 @@ class EditorActivity : ComponentActivity() {
         redraw()
     }
 
+    /**
+     * What the Move/Rotate gizmo stands on (web: moveTargetBase): the picked sketch circle (it slides across its plane),
+     * the selected body, or (nothing selected) the active sketch when it has lines and is not on a body face (its
+     * plane's axes: arrows slide it along the plane or lift it, arcs turn or tilt it; centred on the selected shape,
+     * else on everything drawn, web sketchCentreWorld). Step 6.5.
+     */
+    private fun moveTarget(): Mover.Target? {
+        if (tools.tool != SketchTools.MOVE) return null
+        val p = plane
+        val b = p?.basis
+        moveCircle?.let { id ->
+            val c = if (p != null) SsSketch.circle(tools.sketch, id) else null
+            if (c == null || b == null) moveCircle = null
+            else return Mover.Target(null, p.toWorld(c[0], c[1]), planeAxes(b), max(0.05, c[2]), max(0.1, 2 * c[2]),
+                                     false, Mover.CIRCLE, id)
+        }
+        selBody?.let { return mover.target(it) }
+        if (p == null || b == null || p.onFace) return null
+        val segs = tools.segments()
+        if (segs.isEmpty()) return null
+        val ri = tools.selectedRegion()
+        val pts = tools.regions().getOrNull(ri)?.loops?.firstOrNull()
+            ?: DoubleArray(segs.size * 4) { segs[it / 4][it % 4] }
+        var u0 = Double.MAX_VALUE; var v0 = Double.MAX_VALUE; var u1 = -Double.MAX_VALUE; var v1 = -Double.MAX_VALUE
+        for (i in 0 until pts.size / 2) {
+            u0 = min(u0, pts[2 * i]); u1 = max(u1, pts[2 * i])
+            v0 = min(v0, pts[2 * i + 1]); v1 = max(v1, pts[2 * i + 1])
+        }
+        val c = p.toWorld((u0 + u1) / 2, (v0 + v1) / 2)
+        var r = 0.0
+        for (l in segs) for (e in 0..1) {
+            val w = p.toWorld(l[2 * e], l[2 * e + 1])
+            r = max(r, hypot(hypot(w[0] - c[0], w[1] - c[1]), w[2] - c[2]))
+        }
+        mover.gizmo = null  // a relocated gizmo belongs to a body (web: withGizmo, another key)
+        return Mover.Target(null, c, planeAxes(b), max(0.05, r), max(0.1, 2 * r), false, Mover.SKETCH)
+    }
+
+    private fun planeAxes(b: DoubleArray) = Array(3) { k -> b.copyOfRange(3 + 3 * k, 6 + 3 * k) }
+
+    /**
+     * A sketch or circle session made for its current value (web: applySketchMove, applyCircleMove): the sketch's plane
+     * is carried by the move (its lines, in plane coordinates, go with it; "Moved sketch plane"); a circle slides to
+     * where its centre went, across its plane. Nothing moved: back as before.
+     */
+    private fun applySketchMove(s: Mover.Session) {
+        val src = s.planeBefore ?: return
+        val t = s.target
+        if (t.kind == Mover.CIRCLE) {
+            val c0 = s.circleBefore ?: return
+            val q = if (mover.identity(s) || s.mode == Mover.ROT) doubleArrayOf(c0[0], c0[1])
+                    else src.toPlane(SsMove.apply(mover.matrix(s), t.center))
+            SsSketch.setCircle(tools.sketch, t.circle, q[0], q[1], c0[2])
+            return
+        }
+        if (t.kind != Mover.SKETCH) return
+        val p = if (mover.identity(s)) src else SketchPlane.moved(src, mover.matrix(s))
+        if (p === plane) return
+        plane = p
+        tools.setFace(null, p.originUv())  // where the world origin lies on the moved plane, if it does
+    }
+
+    /** A sketch circle under a Move/Rotate tap (web: the move tap's circle pick): its centre within 26 dp or the tap
+     *  inside it, the smallest; [sk] the sketch and [p] its plane. Its id, or null. */
+    private fun circleAt(sk: Long, p: SketchPlane, x: Double, y: Double): Int? {
+        val cs = SsSketch.circles(sk)
+        val q = SsView.planeRayHit(p.basis, SsView.ray(cam, x, y))
+        var best: Int? = null
+        var br = Double.MAX_VALUE
+        for (i in 0 until cs.size / 5) {
+            val cu = cs[i * 5 + 2]
+            val cv = cs[i * 5 + 3]
+            val r = cs[i * 5 + 4]
+            val sp = SsView.project(cam, p.toWorld(cu, cv))
+            val dc = if (sp != null) hypot(sp[0] - x, sp[1] - y) else Double.MAX_VALUE
+            val inside = q != null && hypot(q[0] - cu, q[1] - cv) <= r
+            if ((dc < 26 || inside) && r < br) { br = r; best = cs[i * 5].toInt() }
+        }
+        return best
+    }
+
     /** web startMoveSession: one undo step ("Move Extrusion 1", "Rotate …", "(copy)"), from the bodies as they are. */
     private fun startMove(mode: Int, k: Int, pair: IntArray?): Mover.Session? {
         endMove()
-        val b = selBody ?: return null
         if (extruder.busy || moveBusy || extruder.session != null) return null
-        val t = mover.target(b)
-        step("${if (mode == Mover.ROT) "Rotate" else "Move"} ${b.name}${if (mover.copy) " (copy)" else ""}")
-        val before = extruder.bodies
+        val t = moveTarget() ?: return null
+        val b = t.body
+        val verb = if (mode == Mover.ROT) "Rotate" else "Move"
+        step(when {
+            t.kind == Mover.CIRCLE -> "Move circle"
+            b == null -> "$verb sketch"
+            else -> "$verb ${b.name}${if (mover.copy) " (copy)" else ""}"
+        })
+        val before = if (b != null) extruder.bodies else emptyList()
         for (x in before) SsNative.retain(x.mesh)  // the session builds from them until it ends
-        return Mover.Session(t, before, mode, k, pair, mover.copy).also { mover.session = it }
+        return Mover.Session(t, before, mode, k, pair, b != null && mover.copy).also {
+            it.planeBefore = plane
+            if (t.kind == Mover.CIRCLE) it.circleBefore = SsSketch.circle(tools.sketch, t.circle)
+            mover.session = it
+        }
     }
 
     /** web beginMoveDrag: a handle is dragged (the session starts on the first real movement). */
     private fun beginMoveDrag(h: Mover.Handle, x: Double, y: Double): Boolean {
+        if (moveTarget()?.kind == Mover.CIRCLE && (h.mode == Mover.ROT || h.mode == Mover.AXIS && h.k == 2 || h.pair?.contains(2) == true)) {
+            // web: lifting or turning a circle makes it a profile (a shape with its own plane), which the native Editor
+            // does not have yet; the circle slides across its sketch plane
+            toast("A sketch circle slides across its plane · drag the centre or an arrow")
+            return false
+        }
         val s = startMove(h.mode, h.k, h.pair) ?: return false
         mover.begin(s, x, y)
         redraw()
@@ -765,10 +990,13 @@ class EditorActivity : ComponentActivity() {
     /** Centres a moved body may click onto (web: centreTargets): round edges of the other bodies, sketch circles. */
     private fun moveCentres(s: Mover.Session): List<DoubleArray> {
         val out = ArrayList<DoubleArray>()
-        for (b in s.before) if (b !== s.host) out.addAll(b.circleCentres)
-        plane?.let { p ->
+        val t = s.target
+        for (b in if (t.body != null) s.before else extruder.bodies) if (b !== t.body) out.addAll(b.circleCentres)
+        // a moved sketch carries its own circles along (none of them); a moved circle: the others, never itself
+        if (t.kind != Mover.SKETCH) (s.planeBefore ?: plane)?.let { p ->
             val cs = SsSketch.circles(tools.sketch)
-            for (i in 0 until cs.size / 5) out.add(p.toWorld(cs[i * 5 + 2], cs[i * 5 + 3]))
+            for (i in 0 until cs.size / 5)
+                if (!(t.kind == Mover.CIRCLE && cs[i * 5].toInt() == t.circle)) out.add(p.toWorld(cs[i * 5 + 2], cs[i * 5 + 3]))
         }
         return out
     }
@@ -778,13 +1006,14 @@ class EditorActivity : ComponentActivity() {
         mover.snapAt = null
         val s = mover.session ?: return
         s.drag = false
-        if (mover.identity(s)) { endMove(); redraw(); return }
+        if (mover.identity(s)) { applySketchMove(s); endMove(); redraw(); return }
         applyMove(s)
     }
 
     /** web applyMove(finalize): the moved body (or the copy) built from the bodies before the session, on a worker;
      *  the drawn body keeps following the gizmo until it is ready. */
     private fun applyMove(s: Mover.Session) {
+        if (s.target.body == null) { applySketchMove(s); redraw(); return }
         if (mover.identity(s)) {
             extruder.setBodies(s.before)
             selBody = s.host
@@ -1343,6 +1572,7 @@ class EditorActivity : ComponentActivity() {
                 val c = h.uv!!
                 listOf(EditorRenderer.Batch(GLES30.GL_POINTS, HOVER, p.toWorld(c[0], c[1], 0.03).map { it.toFloat() }.toFloatArray(), size = 16f))
             } ?: emptyList()
+            h.kind == PICK_KEPT -> kept.getOrNull(h.index)?.let { listOf(thick(it.world, HOVER)) } ?: emptyList()
             b == null -> emptyList()
             h.kind == PICK_EDGE -> listOf(thick(chainSegs(b, h.index), HOVER))
             else -> {
@@ -1514,7 +1744,7 @@ class EditorActivity : ComponentActivity() {
                     // movement, a plain tap falls through to selection
                     handle = null
                     if (tools.tool == SketchTools.MOVE && extruder.session == null)
-                        selBody?.let { b -> handle = mover.hit(mover.live(b), downX, downY) }
+                        moveTarget()?.let { t -> handle = mover.hit(mover.live(t), downX, downY) }
                     if (handle != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     onArrow = arrowTarget()?.takeIf { !extruder.busy && extruder.hitArrow(it, cam, downX, downY) }
                     onArrow?.let { s ->
@@ -1565,7 +1795,10 @@ class EditorActivity : ComponentActivity() {
                                 if (!beginMoveDrag(h, downX, downY)) handle = null
                             }
                             if (handle != null) {
-                                mover.session?.let { s -> mover.drag(s, x, y, moveCentres(s)) }
+                                mover.session?.let { s ->
+                                    mover.drag(s, x, y, moveCentres(s))
+                                    if (s.target.body == null) applySketchMove(s)  // the sketch follows as it goes
+                                }
                                 redraw()
                                 return true
                             }
@@ -1630,6 +1863,8 @@ class EditorActivity : ComponentActivity() {
                     if (handle != null) {
                         handle = null
                         if (mover.session?.drag == true) { endMoveDrag(); mode = 0; return true }
+                        // a tap on the gizmo of a sketch or circle keeps it (a tap off a body would close the sketch)
+                        if (moveTarget()?.body == null) { mode = 0; return true }
                     }
                     if (onArrow != null) releaseArrow()
                     else if (tools.reshaping) {
@@ -1696,7 +1931,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.4)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.5)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2007,10 +2242,9 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun MoveLabel() {
         version
-        val b = selBody ?: return
         val s = mover.session ?: return
-        if (tools.tool != SketchTools.MOVE) return
-        val (anchor, text) = mover.label(mover.live(b)) ?: return
+        val mt = moveTarget() ?: return
+        val (anchor, text) = mover.label(mover.live(mt)) ?: return
         val sp = SsView.project(cam, anchor) ?: return
         val editable = !s.drag && s.mode != Mover.PLANE && !moveBusy
         At(sp[0] + 26 + 30, sp[1] - 6, 0f, 0.5f) {
@@ -2108,6 +2342,17 @@ class EditorActivity : ComponentActivity() {
         version
         val b = selBody
         val note = Color(0xFF5B6270)
+        val mk = if (b == null) moveTarget()?.kind else null
+        if (mk == Mover.CIRCLE) {  // web: the move panel's notes for a circle and a sketch (step 6.5)
+            Text("Moving the circle · drag the centre or an arrow to slide it across its sketch plane — its centre snaps to circle and face centres (orange dot) · tap empty space to finish",
+                color = note, fontSize = 13.sp)
+            return
+        }
+        if (mk == Mover.SKETCH) {
+            Text("Moving the sketch · drag an arrow to slide it along its plane or lift it, drag a ring to turn or tilt it (tap the value to type it) · tap empty space to finish",
+                color = note, fontSize = 13.sp)
+            return
+        }
         if (b == null) {
             Text("Tap a body to move or rotate it.", color = note, fontSize = 13.sp)
             Text("Move/Rotate · tap a body to select it · drag empty space to orbit", color = note, fontSize = 13.sp)
@@ -2453,6 +2698,7 @@ class EditorActivity : ComponentActivity() {
         const val TOAST_MS = 2500L
         const val SNAP_DP = 24.0      // snap distance under the finger (owner decision D4; the web build uses 16 px)
         const val KEPT_LINE = 0x0f2f7a  // web: keptLines
+        const val KEPT_POINT = 0x2f6fed // web: keptPts
         const val FACE_SEL = 0xff8a1f   // the selected face's outline (web: the selection colour)
         // step 6.2 (web): the selected face (faceMesh 0x1ea7d8, x-ray 0x5cc8ee at 38 %), the press highlight (HOVER_COL,
         // HOVER_REGION)
@@ -2466,6 +2712,7 @@ class EditorActivity : ComponentActivity() {
         const val PICK_REGION = 2
         const val PICK_LINE = 3
         const val PICK_CENTRE = 4
+        const val PICK_KEPT = 5
         const val PRESS_MS = 150L     // web: the press highlight shows once the finger has rested 150 ms
         const val PRESS_SLOP = 8.0    // and moved under 8 px
         const val DOUBLE_TAP_MS = 320L  // web: a second tap within 320 ms and 30 px is a double tap

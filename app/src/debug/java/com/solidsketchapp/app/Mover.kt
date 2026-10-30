@@ -24,9 +24,10 @@ import kotlin.math.sqrt
  * by the Editor).
  */
 class Mover(private val cam: DoubleArray) {
-    /** What the gizmo stands on (web: moveTargetBase): a body's box centre and the world axes, or a relocated gizmo. */
-    class Target(val body: Extruder.Body, val center: DoubleArray, val axes: Array<DoubleArray>, val radius: Double,
-                 val diag: Double, val relocated: Boolean)
+    /** What the gizmo stands on (web: moveTargetBase): a body's box centre and the world axes (or a relocated gizmo);
+     *  step 6.5: the active sketch ([kind] SKETCH, its plane's axes) or one circle of it (CIRCLE; [circle] its id). */
+    class Target(val body: Extruder.Body?, val center: DoubleArray, val axes: Array<DoubleArray>, val radius: Double,
+                 val diag: Double, val relocated: Boolean, val kind: Int = BODY, val circle: Int = 0)
 
     /** A relocated gizmo (web: S.moveGizmo), for the body with this id. */
     class Gizmo(val bodyId: Int, val center: DoubleArray, val axes: Array<DoubleArray>)
@@ -49,7 +50,9 @@ class Mover(private val cam: DoubleArray) {
         var invalid = false
         var copyBody: Extruder.Body? = null  // the copy this session made (web: MV.copyId), kept when it is redone
         var good: DoubleArray? = null         // value, du, dv, raw of the last valid result (web: MV.valid)
-        val host get() = target.body
+        val host get() = target.body!!          // a body session's body
+        var planeBefore: SketchPlane? = null    // a sketch or circle session: the plane (web: MV.planeBefore)
+        var circleBefore: DoubleArray? = null   // a circle session: its centre u, v and radius before
     }
 
     var gizmo: Gizmo? = null
@@ -77,13 +80,15 @@ class Mover(private val cam: DoubleArray) {
     }
 
     /** web liveTarget: the session's start frame carried along by the current move, or the gizmo as it stands. */
-    fun live(b: Extruder.Body): Target {
-        val s = session ?: return target(b)
+    fun live(b: Extruder.Body): Target = live(target(b))
+
+    fun live(base: Target): Target {
+        val s = session ?: return base
         val t = s.target
         val m = matrix(s)
         val c = SsMove.apply(m, t.center)
         val axes = Array(3) { i -> norm(sub(SsMove.apply(m, add(t.center, t.axes[i])), c)) }
-        return Target(t.body, c, axes, t.radius, t.diag, t.relocated)
+        return Target(t.body, c, axes, t.radius, t.diag, t.relocated, t.kind, t.circle)
     }
 
     fun identity(s: Session) = if (s.mode == PLANE) hypot(s.du, s.dv) < 1e-9 else abs(s.value) < 1e-9
@@ -298,7 +303,7 @@ class Mover(private val cam: DoubleArray) {
         if (best != null) { center = best.copyOf(); snapAt = best.copyOf() }
         else if (snapAt != null) snapAt = null
         else {
-            val h = SsFaces.pick(r.t.body.mesh, ray)
+            val h = r.t.body?.let { SsFaces.pick(it.mesh, ray) }
             if (h != null) center = DoubleArray(3) { ray[it] + ray[3 + it] * h[1] }
             else planePointAt(r.t, ray, null)?.let { q ->
                 val u = r.t.axes[0]
@@ -465,6 +470,9 @@ class Mover(private val cam: DoubleArray) {
     }
 
     companion object {
+        const val BODY = 0     // target kinds
+        const val SKETCH = 1
+        const val CIRCLE = 2
         const val AXIS = 0
         const val PLANE = 1
         const val ROT = 2

@@ -14,6 +14,8 @@ class SketchPlane(val basis: DoubleArray, val name: String, val principal: Int? 
                   val loops: DoubleArray? = null) {
     val onFace get() = bodyId != null
     val normal get() = doubleArrayOf(basis[9], basis[10], basis[11])
+    /** A plane the Move/Rotate tool carried a sketch to (step 6.5; web: key 'moved'). */
+    val moved get() = bodyId == null && name == MOVED_NAME
 
     /** Plane (u, v), lifted [offset] along the normal, to world xyz. */
     fun toWorld(u: Double, v: Double, offset: Double = 0.0) = DoubleArray(3) { k ->
@@ -63,6 +65,18 @@ class SketchPlane(val basis: DoubleArray, val name: String, val principal: Int? 
 
     companion object {
         val PRINCIPAL_NAMES = arrayOf("Top (horizontal)", "Front (elevation)", "Side (elevation)")
+        const val MOVED_NAME = "Moved sketch plane"
+
+        /** [src] carried by the column-major 4x4 [m] (web: applySketchMove): origin moved, u, v, n turned. */
+        fun moved(src: SketchPlane, m: DoubleArray): SketchPlane {
+            val b = src.basis
+            val o = SsMove.apply(m, b.copyOfRange(0, 3))
+            fun dir(k: Int): DoubleArray {
+                val q = SsMove.apply(m, DoubleArray(3) { b[it] + b[k + it] })
+                return Mover.norm(DoubleArray(3) { q[it] - o[it] })
+            }
+            return SketchPlane(o + dir(3) + dir(6) + dir(9), MOVED_NAME)
+        }
 
         fun principal(which: Int) = SketchPlane(SsView.planeBasis(which), PRINCIPAL_NAMES[which], principal = which)
 

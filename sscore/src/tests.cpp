@@ -1935,6 +1935,105 @@ const std::vector<Case> &test_cases() {
              ss_mesh_free(r);
              return o;
          }, false},
+        {"move sketch: slide, lift, turn, tilt (step 6.5)", [] {
+             Outcome o = checks();
+             // the app moves a sketch by carrying its plane (SketchPlane.moved, web applySketchMove): origin by the
+             // matrix, u, v, n turned; the lines stay in plane coordinates
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 25, nullptr);
+             ss_sketch_add_circle(s, 60, 10, 8, ss_sketch_new_shape(s));
+             ss_regions *r = ss_sketch_regions(s);
+             const int nr = ss_regions_count(r);
+             std::vector<double> areas;
+             for (int i = 0; i < nr; ++i) areas.push_back(ss_region_area(r, i));
+             expect(o, nr == 2, "a rectangle and a circle: two regions");
+             const ss_plane top = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const auto moved = [](const ss_plane &f, const double M[16]) {
+                 ss_plane g;
+                 ss_mat_apply(M, f.origin, g.origin);
+                 const auto dir = [&](const double a[3], double out[3]) {
+                     const double q0[3] = {f.origin[0] + a[0], f.origin[1] + a[1], f.origin[2] + a[2]};
+                     double q[3];
+                     ss_mat_apply(M, q0, q);
+                     const double d[3] = {q[0] - g.origin[0], q[1] - g.origin[1], q[2] - g.origin[2]};
+                     const double l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                     for (int k = 0; k < 3; ++k) out[k] = d[k] / l;
+                 };
+                 dir(f.u, g.u); dir(f.v, g.v); dir(f.n, g.n);
+                 return g;
+             };
+             const auto world = [](const ss_plane &f, double x, double y, double out[3]) {
+                 for (int k = 0; k < 3; ++k) out[k] = f.origin[k] + f.u[k] * x + f.v[k] * y;
+             };
+             std::vector<double> v0;
+             for (int i = 0; i < nr; ++i) {
+                 const P m = own(ss_extrude_region(r, i, &top, 0, 10));
+                 v0.push_back(m ? ss_mesh_volume(m.get()) : -1);
+             }
+             std::vector<double> ls(6 * ss_sketch_line_count(s));  // id, shape, ax, ay, bx, by
+             const int nl = ss_sketch_lines(s, ls.data(), static_cast<int>(ls.size() / 6));
+             const double c[3] = {20, 12.5, 0}, ez[3] = {0, 0, 1}, ex[3] = {1, 0, 0};
+             const auto check = [&](const double M[16], const std::string &what, double zlo, double zhi) {
+                 const ss_plane f = moved(top, M);
+                 bool len_ok = nl > 0;
+                 for (int i = 0; i < nl; ++i) {
+                     const double *l = &ls[6 * i + 2];
+                     double a[3], b[3];
+                     world(f, l[0], l[1], a);
+                     world(f, l[2], l[3], b);
+                     len_ok = len_ok && near(std::hypot(std::hypot(b[0] - a[0], b[1] - a[1]), b[2] - a[2]),
+                                             std::hypot(l[2] - l[0], l[3] - l[1]), 1e-12);
+                 }
+                 expect(o, len_ok, what + ": every line keeps its length");
+                 bool vol_ok = true, z_ok = true;
+                 for (int i = 0; i < nr; ++i) {
+                     const P m = own(ss_extrude_region(r, i, &f, 0, 10));
+                     vol_ok = vol_ok && m && ss_mesh_is_solid(m.get()) == 1 && near(ss_mesh_volume(m.get()), v0[i], 1e-9 * v0[i]);
+                     if (m && zhi > zlo) {
+                         std::vector<double> q(3 * ss_mesh_snap_points(m.get(), nullptr, 0));
+                         ss_mesh_snap_points(m.get(), q.data(), static_cast<int>(q.size() / 3));
+                         double lo = 1e300, hi = -1e300;
+                         for (size_t k = 2; k < q.size(); k += 3) lo = std::min(lo, q[k]), hi = std::max(hi, q[k]);
+                         z_ok = z_ok && near(lo, zlo, 1e-12) && near(hi, zhi, 1e-12);
+                     }
+                 }
+                 expect(o, vol_ok, what + ": both shapes extrude 10 mm to closed solids of the same volume");
+                 expect(o, z_ok, what + ": at the expected height");
+             };
+             double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 15, -5, 0, 1};
+             check(M, "slid along the plane (15, -5)", 0, 10);
+             double L[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 10, 1};
+             check(L, "lifted 10 mm", 10, 20);
+             ss_mat_rotation(ez, 30, c, M);
+             check(M, "turned 30 degrees", 0, 10);
+             ss_mat_rotation(ex, 30, c, M);
+             check(M, "tilted 30 degrees", 0, 0);
+             // turned 30, lifted 10, tilted 30: one after the other, as three gizmo drags
+             double T[16], A[16], B[16];
+             ss_mat_rotation(ez, 30, c, T);
+             const auto mul = [](const double X[16], const double Y[16], double Z[16]) {  // Z = X * Y, column-major
+                 for (int i = 0; i < 4; ++i)
+                     for (int j = 0; j < 4; ++j) {
+                         double acc = 0;
+                         for (int k = 0; k < 4; ++k) acc += X[k * 4 + i] * Y[j * 4 + k];
+                         Z[j * 4 + i] = acc;
+                     }
+             };
+             mul(L, T, A);
+             const double c2[3] = {20, 12.5, 10};
+             ss_mat_rotation(ex, 30, c2, M);
+             mul(M, A, B);
+             check(B, "turned 30, lifted 10, tilted 30", 0, 0);
+             // the sketch itself never changed: same regions and areas
+             ss_regions_free(r);
+             r = ss_sketch_regions(s);
+             bool same = ss_regions_count(r) == nr;
+             for (int i = 0; same && i < nr; ++i) same = ss_region_area(r, i) == areas[i];
+             expect(o, same, "regions and areas unchanged");
+             ss_regions_free(r);
+             ss_sketch_free(s);
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

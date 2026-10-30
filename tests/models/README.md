@@ -165,6 +165,19 @@ Results 2026-10-28 (Linux cloud host): **80/80 passed** (`logs/host_m6.3.log`).
 
 Results 2026-10-28 (Linux cloud host): **81/81 passed** (`logs/host_m6.4.log`).
 
+### Step 6.5 cases (owner's Mirror panel, Move / Rotate a sketch)
+| Case | Input | Expected |
+|---|---|---|
+| Mirror X / Y / Z | the 40 x 25 x 10 box at the origin | volume exactly 10000, closed, outward; boxes (-40, 0, 0)-(0, 25, 10), (0, -25, 0)-(40, 0, 10), (0, 0, -10)-(40, 25, 0) |
+| Mirror Face | the box's top | (0, 0, 10)-(40, 25, 20) |
+| Mirror Line, sketch line | Top line (0, 30)-(10, 30) | plane y = 30 standing on Top: (0, 35, 0)-(40, 60, 10) |
+| Mirror Line, body edge | top-front edge, seen from above / from the front | the plane stands on the top: (0, -25, 0)-(40, 0, 10); on the front: (0, 0, 10)-(40, 25, 20) |
+| Mirror Next to it | camera toward (1, 0.2, 0.1), then tapped again | +X side: (40, 0, 0)-(80, 25, 10); +Y side: (0, 25, 0)-(40, 50, 10) |
+| Mirror Keep original off | X | the replacement's volume equals the original's |
+| move sketch | a 40 x 25 rectangle and a R 8 circle on Top, extruded 10 mm, the plane slid (15, -5), lifted 10, turned 30°, tilted 30°, and turned + lifted + tilted | every line keeps its length (1e-12); both shapes closed, same volume (1e-9); lifted: z 10 to 20; regions and areas unchanged |
+
+Results 2026-10-30 (Linux cloud host): **83/83 passed** (`logs/host_m6.5.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
