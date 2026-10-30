@@ -1019,6 +1019,38 @@ int ss_mesh_snap_points(const ss_mesh *m, double *out, int max) {
     return n;
 }
 
+int ss_mirror_plane_edge(const ss_mesh *m, int chain, const double toward[3], double p[3], double n[3]) {
+    const ss::Topo *t = topo_of(m);
+    if (!t || chain < 0 || chain >= static_cast<int>(t->chains.size())) return 0;
+    const ss::Chain &ch = t->chains[chain];
+    const size_t np = ch.pts.size() / 3;
+    if (np < 2) return 0;
+    // the edge's direction: from its first point to its last (a closed edge: to the point half way round)
+    const double *a = &ch.pts[0], *b = &ch.pts[3 * (ch.closed ? np / 2 : np - 1)];
+    const ss::Surface &fa = t->surfs[ch.sa], &fb = t->surfs[ch.sb];
+    const double da = fa.n[0] * toward[0] + fa.n[1] * toward[1] + fa.n[2] * toward[2];
+    const double db = fb.n[0] * toward[0] + fb.n[1] * toward[1] + fb.n[2] * toward[2];
+    return ss_mirror_plane_line(a, b, da >= db ? fa.n : fb.n, p, n);
+}
+
+int ss_mirror_plane_side(const ss_mesh *m, const double toward[3], int index, double p[3], double n[3]) {
+    const ss::Topo *t = topo_of(m);
+    if (!t || t->P.empty()) return 0;
+    struct Side {
+        int k, s;
+        double score;
+    };
+    std::vector<Side> sides;
+    for (int k = 0; k < 3; ++k)
+        for (int s : {1, -1}) sides.push_back({k, s, s * toward[k]});
+    std::stable_sort(sides.begin(), sides.end(), [](const Side &x, const Side &y) { return x.score > y.score; });
+    const Side &sd = sides[static_cast<size_t>(((index % 6) + 6) % 6)];
+    for (int k = 0; k < 3; ++k) p[k] = (t->lo[k] + t->hi[k]) / 2, n[k] = 0;
+    p[sd.k] = sd.s > 0 ? t->hi[sd.k] : t->lo[sd.k];
+    n[sd.k] = sd.s;
+    return 1;
+}
+
 int ss_mesh_face_tris_near(const ss_mesh *m, int face, const double p[3], double reach, int *out, int max) {
     const ss::Topo *t = topo_of(m);
     if (!t) return 0;

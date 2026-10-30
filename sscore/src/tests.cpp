@@ -1871,6 +1871,70 @@ const std::vector<Case> &test_cases() {
                     "duplicate: 41 mm along X, volume 10000");
              return o;
          }, false},
+        {"mirror: X, Y, Z, face, sketch line, body edge, next to it, keep original off (step 6.5, owner)", [] {
+             Outcome o = checks();
+             const auto snaps = [](const P &m) {
+                 std::vector<double> v(3 * ss_mesh_snap_points(m.get(), nullptr, 0));
+                 ss_mesh_snap_points(m.get(), v.data(), static_cast<int>(v.size() / 3));
+                 return v;
+             };
+             const auto box_of = [&](const P &m) {  // min x, y, z, max x, y, z of its points
+                 const auto v = snaps(m);
+                 std::array<double, 6> bb{1e300, 1e300, 1e300, -1e300, -1e300, -1e300};
+                 for (size_t i = 0; i < v.size(); i += 3)
+                     for (int k = 0; k < 3; ++k) bb[k] = std::min(bb[k], v[i + k]), bb[3 + k] = std::max(bb[3 + k], v[i + k]);
+                 return bb;
+             };
+             const P b = box(0, 0, 0, 40, 25, 10);
+             const auto mirrored = [&](const double p[3], const double n[3], std::array<double, 6> want, const std::string &what) {
+                 double M[16];
+                 ss_mat_mirror(p, n, M);
+                 const P m = own(ss_mesh_transform(b.get(), M));
+                 bool ok = m && ss_mesh_volume(m.get()) == 10000 && ss_mesh_is_solid(m.get()) == 1;
+                 if (ok) { const auto bb = box_of(m); for (int k = 0; k < 6; ++k) ok = ok && near(bb[k], want[k], 1e-12); }
+                 expect(o, ok, what + ": volume exactly 10000, closed and outward, at the expected place");
+             };
+             const double origin[3] = {0, 0, 0}, ex[3] = {1, 0, 0}, ey[3] = {0, 1, 0}, ez[3] = {0, 0, 1};
+             mirrored(origin, ex, {-40, 0, 0, 0, 25, 10}, "X (the plane of the green and blue axes)");
+             mirrored(origin, ey, {0, -25, 0, 40, 0, 10}, "Y");
+             mirrored(origin, ez, {0, 0, -10, 40, 25, 0}, "Z");
+             // Face: the box's top
+             double fi[8];
+             const double above[3] = {20, 12.5, 50}, down[3] = {0, 0, -1};
+             expect(o, ss_mesh_face_info(b.get(), face_hit(b, above, down), fi) && fi[7] == 1, "the top is a flat face");
+             mirrored(fi + 1, fi + 4, {0, 0, 10, 40, 25, 20}, "Face (the top)");
+             // Line: a sketch line on Top from (0, 30) to (10, 30): the plane y = 30, standing on Top
+             double p[3], n[3];
+             const double la[3] = {0, 30, 0}, lb[3] = {10, 30, 0};
+             expect(o, ss_mirror_plane_line(la, lb, ez, p, n) == 1 && near(std::fabs(n[1]), 1, 1e-15), "sketch line: a plane through it, upright");
+             mirrored(p, n, {0, 35, 0, 40, 60, 10}, "Line (a sketch line)");
+             // Line: the box's top-front edge; the face facing the camera more decides
+             int edge = -1;
+             for (int i = 0; i < ss_mesh_chain_count(b.get()) && edge < 0; ++i) {
+                 int ci[3];
+                 const auto pts = chain_pts(b, i, ci);
+                 if (pts.size() == 6 && pts[1] == 0 && pts[4] == 0 && pts[2] == 10 && pts[5] == 10) edge = i;
+             }
+             expect(o, edge >= 0, "the top-front edge is found");
+             const double from_above[3] = {0, -0.3, 1}, from_front[3] = {0, -1, 0.3};
+             expect(o, ss_mirror_plane_edge(b.get(), edge, from_above, p, n) == 1, "edge seen from above");
+             mirrored(p, n, {0, -25, 0, 40, 0, 10}, "Line (an edge, the top facing the camera: the plane stands on the top)");
+             expect(o, ss_mirror_plane_edge(b.get(), edge, from_front, p, n) == 1, "edge seen from the front");
+             mirrored(p, n, {0, 0, 10, 40, 25, 20}, "Line (an edge, the front facing the camera)");
+             // Next to it: the side facing the camera most, then the next
+             const double toward[3] = {1, 0.2, 0.1};
+             expect(o, ss_mirror_plane_side(b.get(), toward, 0, p, n) == 1, "side 0");
+             mirrored(p, n, {40, 0, 0, 80, 25, 10}, "Next to it (the +X side, facing the camera most)");
+             expect(o, ss_mirror_plane_side(b.get(), toward, 1, p, n) == 1, "side 1");
+             mirrored(p, n, {0, 25, 0, 40, 50, 10}, "Next to it, tapped again (the +Y side)");
+             // Keep original off: the body is replaced by the same mirror image (the app swaps it in, same name)
+             double M[16];
+             ss_mat_mirror(origin, ex, M);
+             ss_mesh *r = ss_mesh_transform(b.get(), M);
+             expect(o, r && ss_mesh_volume(r) == ss_mesh_volume(b.get()), "Keep original off: the replacement has the same volume");
+             ss_mesh_free(r);
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

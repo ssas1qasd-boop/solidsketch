@@ -379,6 +379,20 @@ int ss_mesh_face_tris_near(const ss_mesh *m, int face, const double p[3], double
 void ss_mat_rotation(const double axis[3], double deg, const double c[3], double M[16]);
 /* out = M p (a point). */
 void ss_mat_apply(const double M[16], const double p[3], double out[3]);
+/* Mirror across the plane through p with normal n (any length > 0): M = I - 2 n n^T, moved so p stays (step 6.5,
+   the owner's Mirror panel). Use it with ss_mesh_transform, which turns the triangles round. */
+void ss_mat_mirror(const double p[3], const double n[3], double M[16]);
+/* The owner's Mirror "Line": the plane through the line a-b, perpendicular to the plane whose normal is ref_n (a
+   sketch line: its sketch plane; a body edge: one of its faces). Writes a point and the unit normal; 0 if the line is
+   a point or lies along ref_n. */
+int ss_mirror_plane_line(const double a[3], const double b[3], const double ref_n[3], double p[3], double n[3]);
+/* The same for edge (chain) i of m: perpendicular to whichever of the edge's two faces faces `toward` (from the body to
+   the camera) more. 0 if there is no such edge. */
+int ss_mirror_plane_edge(const ss_mesh *m, int chain, const double toward[3], double p[3], double n[3]);
+/* The owner's Mirror "Next to it": a side of m's box (x, y or z, max or min), the sides ordered by how much they face
+   `toward` (most first); index 0 is the side facing it most, 1 the next, and so on (mod 6). Writes a point and the
+   outward unit normal. */
+int ss_mirror_plane_side(const ss_mesh *m, const double toward[3], int index, double p[3], double n[3]);
 /* A new mesh: m moved and turned by M (m is not changed). A move (linear part the identity) is exact; otherwise the
    points are worked out in double precision, as Manifold does, with entries within 1e-12 of 0 or +-1 taken as exact (a
    quarter turn stays exact). A mirror (det < 0) turns the triangles round. NULL if M is not finite, flattens the body,

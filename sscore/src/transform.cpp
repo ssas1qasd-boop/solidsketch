@@ -44,6 +44,27 @@ void ss_mat_apply(const double M[16], const double p[3], double out[3]) {
     out[2] = M[2] * x + M[6] * y + M[10] * z + M[14];
 }
 
+void ss_mat_mirror(const double p[3], const double n[3], double M[16]) {
+    const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    const double u[3] = {l > 0 ? n[0] / l : 1, l > 0 ? n[1] / l : 0, l > 0 ? n[2] / l : 0};
+    const double d = 2 * (p[0] * u[0] + p[1] * u[1] + p[2] * u[2]);
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) M[4 * c + r] = (r == c ? 1 : 0) - 2 * u[r] * u[c];
+    M[3] = M[7] = M[11] = 0;
+    for (int r = 0; r < 3; ++r) M[12 + r] = d * u[r];
+    M[15] = 1;
+}
+
+int ss_mirror_plane_line(const double a[3], const double b[3], const double ref_n[3], double p[3], double n[3]) {
+    const double d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const double c[3] = {d[1] * ref_n[2] - d[2] * ref_n[1], d[2] * ref_n[0] - d[0] * ref_n[2], d[0] * ref_n[1] - d[1] * ref_n[0]};
+    const double l = std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+    const double dl = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (!(dl > 0) || !(l > 1e-9 * dl)) return 0;
+    for (int k = 0; k < 3; ++k) p[k] = a[k], n[k] = c[k] / l;
+    return 1;
+}
+
 ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]) {
     if (!m || !M) return nullptr;
     for (int i = 0; i < 16; ++i)
