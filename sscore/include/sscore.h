@@ -95,7 +95,9 @@ float *ss_mesh_edge_data(const ss_mesh *m, double crease_deg, int *count);
 
 /* Why the last call on this thread failed. Valid until the next sscore call on the same thread. */
 const char *ss_last_error(void);
-enum { SS_OK = 0, SS_ERR_ARGS = 1, SS_ERR_FAILED = 2, SS_ERR_TIMEOUT = 3, SS_ERR_CANCELLED = 4, SS_ERR_MEMORY = 5 };
+/* SS_ERR_INVALID: the result would not be a valid body (a face move the web build refuses, step 6.6). */
+enum { SS_OK = 0, SS_ERR_ARGS = 1, SS_ERR_FAILED = 2, SS_ERR_TIMEOUT = 3, SS_ERR_CANCELLED = 4, SS_ERR_MEMORY = 5,
+       SS_ERR_INVALID = 6 };
 int ss_last_error_code(void);
 
 /* ---- sketch planes and the 3D view (milestone 5) ----
@@ -398,6 +400,18 @@ int ss_mirror_plane_side(const ss_mesh *m, const double toward[3], int index, do
    quarter turn stays exact). A mirror (det < 0) turns the triangles round. NULL if M is not finite, flattens the body,
    or the result is not a closed solid. Release with ss_mesh_free. */
 ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]);
+
+/* ---- moving and turning one face (milestone 6, step 6.6; web v27 applyMove for a face: movePlanarFace,
+   moveCylinderFace / fillBore / cutBore, transformSurface, warpChecked) ----
+   A new body with face `face` (ss_mesh_face_count numbering) moved by M; the rest of the body follows as the web build
+   does. A flat face whose walls run straight along its normal is a plane: the walls run on or are cut back to meet it
+   (exact, no boolean). A round hole is filled and cut again along its moved axis (a through hole stays through, a
+   blind one keeps its depth). An outer wall (a cylinder, a flat face with slanted walls) is moved as one surface and
+   the body rebuilt round it. Anything else: only the face's points move and the faces round it stretch. NULL with
+   SS_ERR_INVALID when the result would not be a valid body ("Operation failed because the resulting body wouldn't be
+   valid"; the hole left the body or cut it in two, a face turned over or pierced another). *new_face (may be NULL):
+   the moved face's number in the new body, or -1. Release with ss_mesh_free. */
+ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *new_face);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:

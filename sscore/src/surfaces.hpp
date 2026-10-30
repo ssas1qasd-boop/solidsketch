@@ -5,6 +5,8 @@
 
 #include <vector>
 
+struct ss_mesh;
+
 namespace ss {
 
 // A CAD edge: where two faces meet, as one chain of points (web: edgeChains). pts: x, y, z per point; a closed chain
@@ -47,6 +49,8 @@ struct Topo {
 };
 
 Topo build_topo(const Mesh &m);
+// The faces and edges of an ss_mesh, worked out once on first use (any thread); null for null.
+const Topo *topo_of(const ss_mesh *m);
 // The round face's cylinder, or false (web: surfCylinder).
 bool surface_cylinder(const Topo &t, int face, Cylinder *out);
 

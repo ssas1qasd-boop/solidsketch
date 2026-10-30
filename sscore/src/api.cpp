@@ -62,6 +62,8 @@ ss_mesh *make(F &&build) {
 
 } // namespace
 
+void ss::set_error(int code, const char *text) { fail(code, text); }
+
 extern "C" {
 
 ss_mesh *ss_box(double x, double y, double z, double dx, double dy, double dz) {

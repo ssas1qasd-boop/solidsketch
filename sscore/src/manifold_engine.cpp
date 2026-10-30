@@ -2,6 +2,7 @@
 // Manifold works in double precision; our meshes hold exact points, so they are rounded to double on the way in
 // (primitives are built from doubles, so nothing is lost for them) and the result's doubles are copied exactly.
 #include "geometry.hpp"
+#include "manifold_bridge.hpp"
 
 #include <manifold/manifold.h>
 
@@ -23,7 +24,6 @@
 namespace PMP = CGAL::Polygon_mesh_processing;
 
 namespace ss {
-namespace {
 
 manifold::Manifold to_manifold(const Mesh &m0) {
     const Mesh *m = &m0;
@@ -84,8 +84,6 @@ Mesh from_manifold(const manifold::Manifold &r) {
     if (CGAL::is_closed(soup) && !PMP::is_outward_oriented(soup)) PMP::reverse_face_orientations(soup);
     return soup;
 }
-
-} // namespace
 
 Mesh extrude_loops(const std::vector<std::vector<double>> &loops, const double o[3], const double u[3],
                    const double v[3], const double n[3], double from, double to) {

@@ -793,10 +793,8 @@ bool surface_cylinder(const Topo &tt, int surf, Cylinder *out) {
 
 } // namespace ss
 
-namespace {
-
 // the mesh's faces and edges, worked out on first use and kept with it (ss_mesh never changes)
-const ss::Topo *topo_of(const ss_mesh *m) {
+const ss::Topo *ss::topo_of(const ss_mesh *m) {
     if (!m) return nullptr;
     std::call_once(m->topo_once, [m] {
         try {
@@ -807,6 +805,9 @@ const ss::Topo *topo_of(const ss_mesh *m) {
     });
     return m->topo.get();
 }
+
+namespace {
+using ss::topo_of;
 
 using V3 = std::array<double, 3>;
 V3 load(const double *p) { return {p[0], p[1], p[2]}; }

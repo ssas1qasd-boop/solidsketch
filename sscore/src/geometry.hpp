@@ -54,6 +54,9 @@ bool manifold_overlap_reach(const Mesh &body, const Mesh &prism, const double o[
 extern thread_local double g_kernel_ms;
 extern thread_local int g_boolean_count;
 
+// Sets what ss_last_error_code() and ss_last_error() report on this thread (for code outside api.cpp).
+void set_error(int code, const char *text);
+
 // Not enough memory for a boolean (memory guard, or a real std::bad_alloc). The text is meant for the user.
 struct MemoryError : std::runtime_error {
     using std::runtime_error::runtime_error;

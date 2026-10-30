@@ -2129,6 +2129,92 @@ const std::vector<Case> &test_cases() {
              ss_sketch_free(s);
              return o;
          }, false},
+        {"move face: push, pull, turn a flat face; move a cylinder wall (step 6.6)", [] {
+             Outcome o = checks();
+             const P b = box(0, 0, 0, 40, 25, 10);
+             const double above[3] = {20, 12.5, 50}, down[3] = {0, 0, -1}, right[3] = {80, 12.5, 5}, left[3] = {-1, 0, 0};
+             const int top = face_hit(b, above, down), side = face_hit(b, right, left);
+             expect(o, top >= 0 && side >= 0 && top != side, "the top and the +X side are faces");
+             const auto moved = [&](const P &m, int f, const double M[16], int *nf) { return own(ss_mesh_move_face(m.get(), f, M, nf)); };
+             double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 5, 1};
+             int nf = -1;
+             P r = moved(b, top, M, &nf);
+             double fi[8] = {};
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1 && near(ss_mesh_volume(r.get()), 10000 + 5 * 1000, 1e-9),
+                    "top pushed 5 mm: volume 10000 + 5 x 1000, closed");
+             expect(o, r && nf >= 0 && ss_mesh_face_info(r.get(), nf, fi) && near(fi[3], 15, 1e-12) && near(fi[0], 1000, 1e-9),
+                    "the moved face is found again: the top at z 15, area 1000");
+             double Mp[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -4, 1};
+             r = moved(b, top, Mp, nullptr);
+             expect(o, r && near(ss_mesh_volume(r.get()), 6000, 1e-9), "top pulled 4 mm: 6000");
+             double Md[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -12, 1};
+             r = moved(b, top, Md, nullptr);
+             expect(o, !r && ss_last_error_code() == SS_ERR_INVALID, "top pulled 12 mm (through the bottom): refused, SS_ERR_INVALID");
+             // the +X side turned 10 degrees about its bottom edge (the relocated gizmo on that edge)
+             const double ay[3] = {0, 1, 0}, edge[3] = {40, 0, 0};  // about +Y: the top of the side leans out
+             double R[16];
+             ss_mat_rotation(ay, 10, edge, R);
+             r = moved(b, side, R, nullptr);
+             const double want = 25 * (400 + 50 * std::tan(10 * kPi / 180));
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1 && near(ss_mesh_volume(r.get()), want, 1e-9 * want),
+                    "side turned 10 degrees about its bottom edge: 25 x (400 + 50 tan 10) exactly, closed");
+             // a cylinder's wall moved sideways: the wall is moved as one surface, the caps cut it again
+             const P cy = own(ss_cylinder(0, 0, 0, 5, 10, 64));
+             int wall = -1;
+             for (int f = 0; f < ss_mesh_face_count(cy.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(cy.get(), f, ci) && ci[7] == 0) wall = f;
+             }
+             double S[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 0, 0, 1};
+             r = wall >= 0 ? moved(cy, wall, S, &nf) : own(nullptr);
+             const double v0 = ss_mesh_volume(cy.get());
+             double cc[8] = {};
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1 && near(ss_mesh_volume(r.get()), v0, 1e-6 * v0),
+                    "cylinder wall moved 3 mm sideways: volume kept, closed");
+             expect(o, r && nf >= 0 && ss_mesh_face_cylinder(r.get(), nf, cc) && near(cc[1], 3, 1e-6) && near(cc[0], 5, 1e-6),
+                    "its wall is round again, R 5 at x 3");
+             return o;
+         }, false},
+        {"move face: a hole slid, tilted, into the outside wall, out of the body (step 6.6)", [] {
+             Outcome o = checks();
+             const P plate = box(0, 0, 0, 40, 40, 10);
+             const P tool = own(ss_cylinder(20, 20, -1, 4, 12, 64));
+             const P b = own(ss_boolean(plate.get(), tool.get(), SS_SUBTRACT));
+             int hole = -1;
+             for (int f = 0; b && f < ss_mesh_face_count(b.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(b.get(), f, ci) && ci[7] == 1) hole = f;
+             }
+             expect(o, hole >= 0, "the plate has a round hole");
+             if (hole < 0) return o;
+             const double vb = ss_mesh_volume(b.get());
+             int nf = -1;
+             double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1};
+             P r = own(ss_mesh_move_face(b.get(), hole, M, &nf));
+             double ci[8] = {};
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1 && near(ss_mesh_volume(r.get()), vb, 1e-6 * vb),
+                    "slid 10 mm: the body's volume kept, closed");
+             expect(o, r && nf >= 0 && ss_mesh_face_cylinder(r.get(), nf, ci) && ci[7] == 1 && near(ci[0], 4, 1e-6) &&
+                    near(ci[1], 30, 1e-6) && near(ci[2], 20, 1e-6), "the hole: R 4 at (30, 20)");
+             const double ax[3] = {1, 0, 0}, mid[3] = {20, 20, 5};
+             double R[16];
+             ss_mat_rotation(ax, 20, mid, R);
+             r = own(ss_mesh_move_face(b.get(), hole, R, &nf));
+             const double hv = 40 * 40 * 10 - vb;  // the hole's own volume (its 64-gon prism, 10 mm)
+             const double want = 16000 - hv / std::cos(20 * kPi / 180);
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1 && near(ss_mesh_volume(r.get()), want, 1e-6 * want),
+                    "tilted 20 degrees: still through, 16000 - hole / cos 20");
+             expect(o, r && nf >= 0 && ss_mesh_face_cylinder(r.get(), nf, ci) && ci[7] == 1 && near(ci[0], 4, 1e-6),
+                    "the tilted hole keeps R 4");
+             double W[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 18, 0, 0, 1};
+             r = own(ss_mesh_move_face(b.get(), hole, W, nullptr));
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1 && ss_mesh_volume(r.get()) > vb && ss_mesh_volume(r.get()) < 16000,
+                    "slid 18 mm, into the outside wall: it opens into a slot (web v27), closed");
+             double F[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 40, 0, 0, 1};
+             r = own(ss_mesh_move_face(b.get(), hole, F, nullptr));
+             expect(o, !r && ss_last_error_code() == SS_ERR_INVALID, "slid 40 mm, out of the body: refused, SS_ERR_INVALID");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
