@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 (Move / Rotate a sketch, with the owner's 6.5 fixes: keypad sign, the owner's Mirror panel) built 2026-10-30 (`dist/solidsketch-m6.5-2026-10-30.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b (owner: a sketch circle lifts and tilts like the web build; movable mirror plane) in progress.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -531,7 +531,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host tests 81/81 (`logs/host_m6.4.log`), debug build OK (`logs/m6.4-assembleDebug.log`), release check OK
     (`logs/m6.4-release-check.log`). APK `dist/solidsketch-m6.4-2026-10-28.apk` 45528759 bytes. Banner "M6.4".
 
-- **Step 6.5 (Move / Rotate a sketch, kept sketches, owner fixes), built 2026-10-30, waiting for the phone test:**
+- **Step 6.5 (Move / Rotate a sketch, kept sketches, owner fixes), built 2026-10-30, owner phone test passed 2026-10-30:**
   - Owner fix 1: the DISTANCE / ROTATION keypad opens with the current value and its sign ("-34°"); ± changes it; the
     typed value is used as it is (it was the size only, and the sign flipped).
   - Owner fix 2, the Mirror panel (body panel → Mirror): "Mirror <body>", chips X / Y / Z / Face / Line / Next to it,
@@ -573,8 +573,9 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.5** (`dist/solidsketch-m6.5-2026-10-30.apk`). Then step 6.6 (Move / Rotate a
-   face and a hole) as `docs/M6-PLAN.md`, only after the owner's go-ahead.
+1. **Step 6.5b (owner, 2026-10-30):** (1) a sketch circle lifts, turns and tilts like the web build (its own plane, a
+   kept sketch); (2) movable mirror plane in the Mirror panel (arrow, 0.1 mm snap, offset label + DISTANCE keypad,
+   toast "… at +12.5 mm"). Host tests, APK, merge, stop for the phone test. Then 6.6 as `docs/M6-PLAN.md`.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
@@ -605,6 +606,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-10-30: phone test of m6.5 passed; step 6.5 approved** (sketch slide, lift, turn, tilt, keypad sign
+  "-8°", Extrude from the moved sketch; Mirror panel X / Z / Face and hints). Not accepted: the sketch circle that only
+  slides; it must lift and tilt like the web build (6.5b). New owner feature for 6.5b: the mirror plane can be moved
+  along its normal (X / Y / Z / Face). Line, Next to it and Done are tested with 6.5b.
 - **Owner, 2026-10-28: phone test of m6.4 passed; steps 6.2, 6.3 and 6.4 approved.** Seen on the phone: "1 face ·
   33.6 mm²", "Whole body selected" / "1 body · 141.6 mm² · 100.8 mm³", "Curved face selected" / "1 face · R 1.414 mm ·
   Ø 2.828 mm · 31.05 mm²", Delete and "Undo · Delete Extrusion 4", Reset view; arrows, arcs, DISTANCE 20, ROTATION, Copy
