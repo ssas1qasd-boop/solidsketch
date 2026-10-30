@@ -2,7 +2,7 @@
 
 **Status: approved by the owner 2026-10-27 with the answers below (E3 corrected after reading the web code). Step 6.1
 done (owner phone test passed 2026-10-27); E3 confirmed by the owner 2026-10-27; step 6.2 built 2026-10-27 (`dist/solidsketch-m6.2-2026-10-27.apk`), waiting for the owner's phone test.**
-**Status 2026-10-30: 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed); 6.5 done (owner phone test of m6.5 passed 2026-10-30); 6.5b (owner items below) built (`dist/solidsketch-m6.5b-2026-10-30.apk`), waiting for the owner's phone test.**
+**Status 2026-10-30: 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed); 6.5 done (owner phone test of m6.5 passed 2026-10-30); 6.5b done (owner phone test passed 2026-10-30); 6.6 in progress (its phone checklist also: Redo cleared after a new action, relocate dot, Translate with Copy, Zoom to).**
 **Owner correction (2026-10-27, after the m6.2 build): no feature that the original plan (`docs/FEATURES.md`, rows
 marked 6 or 6/9) puts in milestone 6 is postponed. Back in M6: Move / Rotate a face and a hole (E4, step 6.6), Mirror
 body with Duplicate (E6, step 6.4), the Items list (E7, step 6.7). The History sheet stays in M9 (it was M9 in the

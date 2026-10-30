@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b (owner: a sketch circle lifts and tilts like the web build; movable mirror plane) built 2026-10-30 (`dist/solidsketch-m6.5b-2026-10-30.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 (Move / Rotate a face and a hole) in progress.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -569,7 +569,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     original off", "move sketch: slide, lift, turn, tilt"), debug build OK (`logs/m6.5-assembleDebug.log`), release
     check OK (`logs/m6.5-release-check.log`). APK `dist/solidsketch-m6.5-2026-10-30.apk` 45553623 bytes. Banner "M6.5".
 
-- **Step 6.5b (owner items), built 2026-10-30, waiting for the phone test:**
+- **Step 6.5b (owner items), built 2026-10-30, owner phone test passed 2026-10-30:**
   - Sketch circle lifts, turns and tilts (native form of the web build's liftCircleToProfile): in Move/Rotate with a
     circle picked, the blue arrow, the planes with blue and the rings take the circle off its sketch plane. The circle
     becomes a sketch of its own (an exact circle, same centre and radius; the rest of the sketch stays on the old plane
@@ -595,8 +595,9 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.5b** (`dist/solidsketch-m6.5b-2026-10-30.apk`; also Mirror Line, Next to it
-   and Done). Then step 6.6 (Move / Rotate a face and a hole) as `docs/M6-PLAN.md`.
+1. **Step 6.6 (Move / Rotate a face and a hole) as `docs/M6-PLAN.md`, copying the web build v27.** Phone checklist for
+   6.6 also has (owner, not tested yet): Redo cleared after a new action; relocate dot (turn about a corner); Translate
+   with Copy; Zoom to. Host tests, APK, merge, stop for the phone test.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
@@ -627,6 +628,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-10-30: phone test of m6.5b passed; step 6.5b approved** (circle lifted 1.2 / 12.7 mm and tilted -60° /
+  -65° / -79°, stays exact, tapped in Select and extruded 5.4 mm to a tilted cylinder; mirror plane X / Y / Z moved and
+  typed, toast "… at +8.6 mm", Keep original off, Line, Next to it through all six sides). Still to test, with 6.6:
+  Redo cleared after a new action, relocate dot, Translate with Copy, Zoom to.
 - **Owner, 2026-10-30: phone test of m6.5 passed; step 6.5 approved** (sketch slide, lift, turn, tilt, keypad sign
   "-8°", Extrude from the moved sketch; Mirror panel X / Z / Face and hints). Not accepted: the sketch circle that only
   slides; it must lift and tilt like the web build (6.5b). New owner feature for 6.5b: the mirror plane can be moved
