@@ -133,3 +133,48 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_sna
     ss_mesh_snap_points(mesh(m), v.data(), static_cast<int>(v.size() / 3));
     return make(env, v.data(), static_cast<int>(v.size()));
 }
+
+// ---- the owner's Mirror panel (step 6.5) ----
+namespace {
+jdoubleArray plane_out(JNIEnv *env, int ok, const double p[3], const double n[3]) {
+    if (!ok) return nullptr;
+    const double v[6] = {p[0], p[1], p[2], n[0], n[1], n[2]};
+    return make(env, v, 6);
+}
+} // namespace
+
+// Mirror across the plane through p with normal n: a double[16].
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_mirror(JNIEnv *env, jclass, jdoubleArray p,
+                                                                                   jdoubleArray n) {
+    double a[3], b[3], M[16];
+    env->GetDoubleArrayRegion(p, 0, 3, a);
+    env->GetDoubleArrayRegion(n, 0, 3, b);
+    ss_mat_mirror(a, b, M);
+    return make(env, M, 16);
+}
+
+// The plane through the line a-b, perpendicular to the plane with normal ref: point, unit normal; or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_planeLine(JNIEnv *env, jclass,
+    jdoubleArray a, jdoubleArray b, jdoubleArray ref) {
+    double pa[3], pb[3], r[3], p[3], n[3];
+    env->GetDoubleArrayRegion(a, 0, 3, pa);
+    env->GetDoubleArrayRegion(b, 0, 3, pb);
+    env->GetDoubleArrayRegion(ref, 0, 3, r);
+    return plane_out(env, ss_mirror_plane_line(pa, pb, r, p, n), p, n);
+}
+
+// The plane through edge i, perpendicular to its face facing `toward` more: point, unit normal; or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_planeEdge(JNIEnv *env, jclass, jlong m,
+    jint i, jdoubleArray toward) {
+    double t[3], p[3], n[3];
+    env->GetDoubleArrayRegion(toward, 0, 3, t);
+    return plane_out(env, ss_mirror_plane_edge(mesh(m), i, t, p, n), p, n);
+}
+
+// A side of the body's box, the index-th most facing `toward`: point, outward unit normal; or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_planeSide(JNIEnv *env, jclass, jlong m,
+    jdoubleArray toward, jint index) {
+    double t[3], p[3], n[3];
+    env->GetDoubleArrayRegion(toward, 0, 3, t);
+    return plane_out(env, ss_mirror_plane_side(mesh(m), t, index, p, n), p, n);
+}

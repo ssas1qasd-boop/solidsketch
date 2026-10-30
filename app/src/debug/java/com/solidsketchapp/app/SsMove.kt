@@ -19,6 +19,15 @@ object SsMove {
      *  piece), flat face centres, the middle of the body's box; x, y, z each. */
     @JvmStatic external fun snapPoints(mesh: Long): DoubleArray
 
+    /** Mirror across the plane through [p] with normal [n] (step 6.5, the owner's Mirror panel). */
+    @JvmStatic external fun mirror(p: DoubleArray, n: DoubleArray): DoubleArray
+    /** The plane through the line a-b, perpendicular to the plane with normal [ref]: point, unit normal; or null. */
+    @JvmStatic external fun planeLine(a: DoubleArray, b: DoubleArray, ref: DoubleArray): DoubleArray?
+    /** The plane through edge [i], perpendicular to its face that faces [toward] more: point, unit normal; or null. */
+    @JvmStatic external fun planeEdge(mesh: Long, i: Int, toward: DoubleArray): DoubleArray?
+    /** The [index]-th side of the body's box, ordered by how much it faces [toward]: point, outward normal; or null. */
+    @JvmStatic external fun planeSide(mesh: Long, toward: DoubleArray, index: Int): DoubleArray?
+
     /** A move by [t] (web: transMat). */
     fun translation(t: DoubleArray) = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, t[0], t[1], t[2], 1.0)
 
