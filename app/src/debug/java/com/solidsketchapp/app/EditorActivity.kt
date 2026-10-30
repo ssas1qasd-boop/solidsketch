@@ -165,12 +165,22 @@ class EditorActivity : ComponentActivity() {
     private class Mir(val body: Extruder.Body) {
         var kind = MIR_X
         var keep = true              // "Keep original": a new body "Mirror N"; off: the body is replaced
-        var plane: DoubleArray? = null  // point x, y, z, unit normal x, y, z
+        var base: DoubleArray? = null   // the chosen plane: point x, y, z, unit normal x, y, z
+        var offset = 0.0             // owner, 6.5b: X / Y / Z / Face move along the normal by this much (mm)
+        val movable get() = base != null && (kind == MIR_X || kind == MIR_Y || kind == MIR_Z || kind == MIR_FACE)
+        /** The mirror plane: [base] moved [offset] along its normal. */
+        val plane: DoubleArray? get() = base?.let { b -> DoubleArray(6) { if (it < 3) b[it] + b[3 + it] * offset else b[it] } }
         var label = "X plane"        // for "Mirrored across …"
         var side = 0                 // "Next to it": which side of the box, 0 = the one facing the camera most
         var line: FloatArray? = null // the picked sketch line or body edge, for its highlight
     }
     private var mir: Mir? = null
+    /** The mirror plane being dragged (owner, 6.5b): from [q] along [n], its offset [off0] when the finger came down at
+     *  [p0] along the normal; [arrow]: by its arrow, else by the plane. Active once the finger really moves. */
+    private class MirGrab(val q: DoubleArray, val n: DoubleArray, val off0: Double, val p0: Double, val arrow: Boolean) {
+        var active = false
+    }
+    private var mirGrab: MirGrab? = null
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
     private val prefs by lazy { getSharedPreferences("editor", MODE_PRIVATE) }
@@ -293,7 +303,7 @@ class EditorActivity : ComponentActivity() {
         mir?.let { m ->
             val pl = m.plane
             if (pl != null && m.body in extruder.bodies) {
-                overlay.addAll(mirPlaneBatches(m.body, pl))
+                overlay.addAll(mirPlaneBatches(m, pl))
                 moving = m.body  // the mirrored body, see-through (owner)
                 movingMatrix = SsMove.mirror(pl.copyOfRange(0, 3), pl.copyOfRange(3, 6)).let { x -> FloatArray(16) { x[it].toFloat() } }
                 ghost = true
@@ -510,14 +520,16 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** The active sketch as a kept record on [p] (web: archiveSketch's entry). */
-    private fun keptOf(p: SketchPlane): KeptSketch {
+    private fun keptOf(p: SketchPlane): KeptSketch = keptFrom(p, SsSketch.clone(tools.sketch))
+
+    /** Sketch copy [copy] (owned by the Editor from now on) kept on [p]. */
+    private fun keptFrom(p: SketchPlane, copy: Long): KeptSketch {
         val w = toWorld(p)
         val add = ArrayList<Float>()
-        for (l in tools.segments()) {
+        for (l in SketchTools.segmentsOf(copy)) {
             add.addAll(w(l[0], l[1]).toList())
             add.addAll(w(l[2], l[3]).toList())
         }
-        val copy = SsSketch.clone(tools.sketch)
         keptPool.add(copy)
         return KeptSketch(p, copy, add.toFloatArray())
     }
@@ -909,6 +921,29 @@ class EditorActivity : ComponentActivity() {
         return Mover.Target(null, c, planeAxes(b), max(0.05, r), max(0.1, 2 * r), false, Mover.SKETCH)
     }
 
+    /**
+     * Owner, 6.5b (the native form of the web build's liftCircleToProfile): the circle becomes the active sketch on its
+     * own (an exact circle, same centre and radius on the same plane; the rest of the sketch stays on that plane as a
+     * kept sketch), and the move then carries that sketch's plane like a sketch move. Afterwards it is a sketch of its
+     * own on its new plane: kept when Move/Rotate is left, tapped to open it again (centre and quadrant snaps), extruded.
+     * Part of the move's undo step. The target of the move, or null.
+     */
+    private fun liftCircle(t: Mover.Target): Mover.Target? {
+        val p = plane ?: return null
+        val c = SsSketch.circle(tools.sketch, t.circle) ?: return null
+        val alone = SsSketch.lines(tools.sketch).isEmpty() && SsSketch.circles(tools.sketch).size == 5
+        if (!alone) {
+            val rest = SsSketch.clone(tools.sketch)
+            SsSketch.removeCircle(rest, t.circle)
+            kept = kept + keptFrom(p, rest)
+            tools.clearAll()
+            moveCircle = SsSketch.addCircle(tools.sketch, c[0], c[1], c[2], SsSketch.newShape(tools.sketch))
+        }
+        tools.clearRegion()
+        tools.setFace(null, p.originUv())  // off a face: its edges no longer belong to this sketch
+        return Mover.Target(null, t.center, t.axes, t.radius, t.diag, false, Mover.SKETCH)
+    }
+
     private fun planeAxes(b: DoubleArray) = Array(3) { k -> b.copyOfRange(3 + 3 * k, 6 + 3 * k) }
 
     /**
@@ -956,14 +991,17 @@ class EditorActivity : ComponentActivity() {
     private fun startMove(mode: Int, k: Int, pair: IntArray?): Mover.Session? {
         endMove()
         if (extruder.busy || moveBusy || extruder.session != null) return null
-        val t = moveTarget() ?: return null
+        var t = moveTarget() ?: return null
         val b = t.body
         val verb = if (mode == Mover.ROT) "Rotate" else "Move"
         step(when {
-            t.kind == Mover.CIRCLE -> "Move circle"
+            t.kind == Mover.CIRCLE -> "$verb circle"
             b == null -> "$verb sketch"
             else -> "$verb ${b.name}${if (mover.copy) " (copy)" else ""}"
         })
+        // owner, 6.5b: lifting, turning or tilting a circle takes it off its sketch plane, onto a plane of its own
+        if (t.kind == Mover.CIRCLE && (mode == Mover.ROT || mode == Mover.AXIS && k == 2 || pair?.contains(2) == true))
+            t = liftCircle(t) ?: return null
         val before = if (b != null) extruder.bodies else emptyList()
         for (x in before) SsNative.retain(x.mesh)  // the session builds from them until it ends
         return Mover.Session(t, before, mode, k, pair, b != null && mover.copy).also {
@@ -975,12 +1013,6 @@ class EditorActivity : ComponentActivity() {
 
     /** web beginMoveDrag: a handle is dragged (the session starts on the first real movement). */
     private fun beginMoveDrag(h: Mover.Handle, x: Double, y: Double): Boolean {
-        if (moveTarget()?.kind == Mover.CIRCLE && (h.mode == Mover.ROT || h.mode == Mover.AXIS && h.k == 2 || h.pair?.contains(2) == true)) {
-            // web: lifting or turning a circle makes it a profile (a shape with its own plane), which the native Editor
-            // does not have yet; the circle slides across its sketch plane
-            toast("A sketch circle slides across its plane · drag the centre or an arrow")
-            return false
-        }
         val s = startMove(h.mode, h.k, h.pair) ?: return false
         mover.begin(s, x, y)
         redraw()
@@ -1156,19 +1188,20 @@ class EditorActivity : ComponentActivity() {
         val again = m.kind == k
         m.kind = k
         m.line = null
+        m.offset = 0.0  // owner, 6.5b: a new choice starts on the plane itself
         when (k) {
             MIR_X, MIR_Y, MIR_Z -> {
                 val n = DoubleArray(3) { if (it == k) 1.0 else 0.0 }
-                m.plane = doubleArrayOf(0.0, 0.0, 0.0) + n
+                m.base = doubleArrayOf(0.0, 0.0, 0.0) + n
                 m.label = "${"XYZ"[k]} plane"
             }
             MIR_NEXT -> {
                 m.side = if (again && m.plane != null) m.side + 1 else 0
-                m.plane = SsMove.planeSide(m.body.mesh, toward(m.body), m.side)
+                m.base = SsMove.planeSide(m.body.mesh, toward(m.body), m.side)
                 m.label = "its side"
             }
             else -> {
-                m.plane = null
+                m.base = null
                 toast(if (k == MIR_FACE) "Tap a flat face" else "Tap a sketch line or a body edge")
             }
         }
@@ -1182,7 +1215,8 @@ class EditorActivity : ComponentActivity() {
                 val h = pickAt(x, y) ?: run { toast("Tap a flat face"); return }
                 val info = SsFaces.faceInfo(h.body.mesh, h.face)
                 if (info == null || info[7] != 1.0) { toast("That face is curved · pick a flat face"); return }
-                m.plane = info.copyOfRange(1, 7)
+                m.base = info.copyOfRange(1, 7)
+                m.offset = 0.0
                 m.label = "face of ${h.body.name}"
             }
             MIR_LINE -> {
@@ -1192,14 +1226,14 @@ class EditorActivity : ComponentActivity() {
                     val l = sl.uv!!
                     val a = p.toWorld(l[0], l[1])
                     val b = p.toWorld(l[2], l[3])
-                    m.plane = SsMove.planeLine(a, b, p.normal) ?: run { toast("Tap a sketch line or a body edge"); return }
+                    m.base = SsMove.planeLine(a, b, p.normal) ?: run { toast("Tap a sketch line or a body edge"); return }
                     m.line = FloatArray(6) { (if (it < 3) a[it] else b[it - 3]).toFloat() }
                     m.label = "line"
                 } else {
                     val h = pickAt(x, y)
                     val e = edgeAt(x, y, if (h != null) 8.0 else 15.0, null, h) ?: run { toast("Tap a sketch line or a body edge"); return }
                     val eb = e.body!!
-                    m.plane = SsMove.planeEdge(eb.mesh, e.index, toward(eb)) ?: run { toast("Tap a sketch line or a body edge"); return }
+                    m.base = SsMove.planeEdge(eb.mesh, e.index, toward(eb)) ?: run { toast("Tap a sketch line or a body edge"); return }
                     m.line = chainSegs(eb, e.index)
                     m.label = "line"
                 }
@@ -1210,22 +1244,62 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** The mirror plane as a see-through cyan square round the body (the Offset plane's look), owner 6.5. */
-    private fun mirPlaneBatches(b: Extruder.Body, pl: DoubleArray): List<EditorRenderer.Batch> {
+    private fun mirPlaneBatches(m: Mir, pl: DoubleArray): List<EditorRenderer.Batch> {
+        val f = mirFrame(m.body, pl)
+        val q = f.q
+        fun at(su: Double, sv: Double) = (0..2).map { (q[it] + (f.u[it] * su + f.v[it] * sv) * f.h).toFloat() }
+        val fill = listOf(-1.0 to -1.0, 1.0 to -1.0, 1.0 to 1.0, -1.0 to -1.0, 1.0 to 1.0, -1.0 to 1.0).flatMap { (a, e) -> at(a, e) }
+        val edge = listOf(-1.0 to -1.0, 1.0 to -1.0, 1.0 to -1.0, 1.0 to 1.0, 1.0 to 1.0, -1.0 to 1.0, -1.0 to 1.0, -1.0 to -1.0)
+            .flatMap { (a, e) -> at(a, e) }
+        val out = mutableListOf(EditorRenderer.Batch(GLES30.GL_TRIANGLES, OFFSET_COLOR, fill.toFloatArray(), alpha = 0.25f),
+            EditorRenderer.Batch(GLES30.GL_LINES, OFFSET_COLOR, edge.toFloatArray(), alpha = 0.9f))
+        // owner, 6.5b: the arrow that moves the plane along its normal
+        if (m.movable) out.add(mover.arrow(q, f.n, MIR_ARROW, if (mirGrab?.active == true) 1f else 0.96f))
+        return out
+    }
+
+    /** The mirror plane's square: centred where the body's centre meets the plane, [h] its half size (0.7 x the body's
+     *  diagonal), u and v along it, n its normal. */
+    private class MirFrame(val q: DoubleArray, val u: DoubleArray, val v: DoubleArray, val n: DoubleArray, val h: Double)
+
+    private fun mirFrame(b: Extruder.Body, pl: DoubleArray): MirFrame {
         val bb = b.bounds
         val c = DoubleArray(3) { (bb[it] + bb[3 + it]) / 2 }
         val n = pl.copyOfRange(3, 6)
         val d = (0..2).sumOf { (c[it] - pl[it]) * n[it] }
-        val q = DoubleArray(3) { c[it] - n[it] * d }  // the body's centre on the plane
+        val q = DoubleArray(3) { c[it] - n[it] * d }
         val u = Mover.norm(Mover.cross(n, if (abs(n[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0)))
         val v = Mover.cross(n, u)
-        val h = 0.7 * max(1.0, hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]))
-        fun at(su: Double, sv: Double) = (0..2).map { (q[it] + (u[it] * su + v[it] * sv) * h).toFloat() }
-        val fill = listOf(-1.0 to -1.0, 1.0 to -1.0, 1.0 to 1.0, -1.0 to -1.0, 1.0 to 1.0, -1.0 to 1.0).flatMap { (a, e) -> at(a, e) }
-        val edge = listOf(-1.0 to -1.0, 1.0 to -1.0, 1.0 to -1.0, 1.0 to 1.0, 1.0 to 1.0, -1.0 to 1.0, -1.0 to 1.0, -1.0 to -1.0)
-            .flatMap { (a, e) -> at(a, e) }
-        return listOf(EditorRenderer.Batch(GLES30.GL_TRIANGLES, OFFSET_COLOR, fill.toFloatArray(), alpha = 0.25f),
-            EditorRenderer.Batch(GLES30.GL_LINES, OFFSET_COLOR, edge.toFloatArray(), alpha = 0.9f))
+        return MirFrame(q, u, v, n, 0.7 * max(1.0, hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2])))
     }
+
+    /** A finger on the mirror plane's arrow (24 dp) or on the plane's square (owner, 6.5b): the grab, or null. */
+    private fun mirHit(m: Mir, x: Double, y: Double): MirGrab? {
+        if (!m.movable) return null
+        val pl = m.plane ?: return null
+        val f = mirFrame(m.body, pl)
+        val ray = SsView.ray(cam, x, y)
+        val p0 = mover.along(ray, f.q, f.n)
+        val wpp = SsView.worldPerPx(cam, f.q)
+        val a = SsView.project(cam, f.q)
+        val b = SsView.project(cam, DoubleArray(3) { f.q[it] + f.n[it] * (Mover.L + 14) * wpp })
+        if (a != null && b != null) {
+            val dx = b[0] - a[0]
+            val dy = b[1] - a[1]
+            val l2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+            val t = (((x - a[0]) * dx + (y - a[1]) * dy) / l2).coerceIn(0.0, 1.0)
+            if (hypot(a[0] + dx * t - x, a[1] + dy * t - y) < 24) return MirGrab(f.q, f.n, m.offset, p0, true)
+        }
+        val h = SsView.planeRayHit(doubleArrayOf(*f.q, *f.u, *f.v, *f.n), ray) ?: return null
+        return if (abs(h[0]) <= f.h && abs(h[1]) <= f.h) MirGrab(f.q, f.n, m.offset, p0, false) else null
+    }
+
+    /** "+12.5 mm" (owner, 6.5b), "0 mm" on the plane itself. */
+    private fun signedMm(v: Double): String = (if (v > 0) "+" else if (v < 0) "-" else "") + SketchTools.fmtDim(abs(v))
+
+    /** What a Mirror goes across, for its toast and hint: "the X plane at +12.5 mm", "its side". */
+    private fun mirWhat(m: Mir): String =
+        (if (m.label == "its side") m.label else "the ${m.label}") + if (m.movable && abs(m.offset) > 1e-9) " at ${signedMm(m.offset)}" else ""
 
     /** Done in the Mirror panel: one undo step "Mirror <body>"; Keep original on: a new body "Mirror N" (selected), off:
      *  the body is replaced by its mirror image (same name); then the view shows both. */
@@ -1238,13 +1312,13 @@ class EditorActivity : ComponentActivity() {
         step("Mirror ${b.name}")
         mir = null
         val keep = m.keep
-        val label = m.label
+        val what = mirWhat(m)
         transformBody(b, SsMove.mirror(pl.copyOfRange(0, 3), pl.copyOfRange(3, 6)),
             if (keep) { x -> extruder.namedBody(x, "Mirror") } else null) { nb ->
             if (nb == null) { toast("Operation failed because the resulting body wouldn't be valid"); return@transformBody }
             val before = b.bounds
             if (keep) addBody(nb) else replaceBody(b, nb)
-            toast("Mirrored across $label")
+            toast("Mirrored across $what")
             val after = nb.bounds
             zoomToBox(DoubleArray(6) { if (it < 3) min(before[it], after[it]) else max(before[it], after[it]) })
         }
@@ -1276,7 +1350,7 @@ class EditorActivity : ComponentActivity() {
             m.kind == MIR_FACE && m.plane == null -> "Tap a flat face"
             m.kind == MIR_LINE && m.plane == null -> "Tap a sketch line or a body edge"
             m.kind == MIR_NEXT -> "Mirrored next to it · tap Next to it again for the next side"
-            else -> "Mirrored across the ${m.label}" + if (m.keep) " · the original stays" else " · the original is replaced"
+            else -> "Mirrored across ${mirWhat(m)}" + (if (m.movable) " · drag the arrow or the plane to move it" else "") + if (m.keep) " · the original stays" else " · the original is replaced"
         }, color = Color(0xFF5B6270), fontSize = 13.sp)
     }
 
@@ -1746,6 +1820,8 @@ class EditorActivity : ComponentActivity() {
                     if (tools.tool == SketchTools.MOVE && extruder.session == null)
                         moveTarget()?.let { t -> handle = mover.hit(mover.live(t), downX, downY) }
                     if (handle != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
+                    mirGrab = mir?.takeIf { extruder.session == null && !moveBusy }?.let { mirHit(it, downX, downY) }
+                    if (mirGrab != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     onArrow = arrowTarget()?.takeIf { !extruder.busy && extruder.hitArrow(it, cam, downX, downY) }
                     onArrow?.let { s ->
                         if (extruder.session == null) { step("Extrude"); extruder.start(s) }
@@ -1770,6 +1846,7 @@ class EditorActivity : ComponentActivity() {
                     bodyDrag?.let { g -> bodyDrag = null; endBodyDrag(g) }  // web: the drag ends where it is
                     if (mover.session?.drag == true) endMoveDrag()  // web: a second finger ends a gizmo drag
                     handle = null
+                    mirGrab = null  // the mirror plane stays where it was moved to
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
                     if (tools.reshaping) { tools.cancelReshape(); redraw() }    // and a reshape (back to before)
                     reshape = null
@@ -1789,6 +1866,15 @@ class EditorActivity : ComponentActivity() {
                         val x = e.x / d
                         val y = e.y / d
                         if (hypot(x - downX, y - downY) > PRESS_SLOP) endPress()
+                        mirGrab?.let { g ->
+                            if (!g.active) {
+                                if (hypot(x - downX, y - downY) <= (if (g.arrow) 3.0 else SLOP)) return true
+                                g.active = true
+                            }
+                            mir?.let { m -> m.offset = Mover.snapDist(g.off0 + mover.along(SsView.ray(cam, x, y), g.q, g.n) - g.p0) }
+                            redraw()
+                            return true
+                        }
                         handle?.let { h ->
                             if (mover.session?.drag != true) {
                                 if (hypot(x - downX, y - downY) <= 3) return true
@@ -1860,6 +1946,7 @@ class EditorActivity : ComponentActivity() {
                 MotionEvent.ACTION_UP -> {
                     endPress()
                     bodyDrag?.let { g -> bodyDrag = null; endBodyDrag(g); mode = 0; return true }
+                    mirGrab?.let { g -> mirGrab = null; if (g.active) { mode = 0; redraw(); return true } }
                     if (handle != null) {
                         handle = null
                         if (mover.session?.drag == true) { endMoveDrag(); mode = 0; return true }
@@ -1931,7 +2018,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.5)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.5b)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2038,6 +2125,7 @@ class EditorActivity : ComponentActivity() {
     private fun Labels() {
         version  // the sketch is not Compose state: read the change counter so this part follows every change
         MoveLabel()
+        MirLabel()
         GizmoButtons()
         TrLabel()
         val p = plane ?: return
@@ -2271,6 +2359,37 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    /** The mirror plane's offset next to its arrow tip (owner, 6.5b): "+12.5 mm"; tap it (48 dp) for the DISTANCE
+     *  keypad (± for the other side). */
+    @Composable
+    private fun MirLabel() {
+        version
+        val m = mir ?: return
+        if (!m.movable) return
+        val pl = m.plane ?: return
+        val f = mirFrame(m.body, pl)
+        val wpp = SsView.worldPerPx(cam, f.q)
+        val sp = SsView.project(cam, DoubleArray(3) { f.q[it] + f.n[it] * (Mover.L + 18) * wpp }) ?: return
+        At(sp[0] + 26 + 30, sp[1] - 6, 0f, 0.5f) {
+            Box(Modifier.clickable {
+                    keypad = Keypad("DISTANCE", m.offset, doubleArrayOf(sp[0] + 86, sp[1])) { t ->
+                        val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                        when {
+                            v == null -> "Type a distance in mm, for example 20"
+                            mir !== m -> null
+                            else -> { m.offset = v; redraw(); null }
+                        }
+                    }
+                }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                Text(signedMm(m.offset), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                    color = Color(0xFF1A1D24), textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
+                        .border(1.dp, Color(0xFF0891B2), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+        }
+    }
+
     /** The gizmo's own buttons under its centre (web: xtGizmoUi, XG_OFF 54 px): the relocate dot (drag it to move the
      *  gizmo; turns then go about it) and Copy ⧉, each a 48 dp touch target. */
     @Composable
@@ -2344,7 +2463,7 @@ class EditorActivity : ComponentActivity() {
         val note = Color(0xFF5B6270)
         val mk = if (b == null) moveTarget()?.kind else null
         if (mk == Mover.CIRCLE) {  // web: the move panel's notes for a circle and a sketch (step 6.5)
-            Text("Moving the circle · drag the centre or an arrow to slide it across its sketch plane — its centre snaps to circle and face centres (orange dot) · tap empty space to finish",
+            Text("Moving the circle · drag the centre or an arrow to slide it across its sketch plane — its centre snaps to circle and face centres (orange dot); the blue arrow lifts it, a ring turns or tilts it (it gets a plane of its own) · tap empty space to finish",
                 color = note, fontSize = 13.sp)
             return
         }
@@ -2726,6 +2845,7 @@ class EditorActivity : ComponentActivity() {
         const val MIR_LINE = 4
         const val MIR_NEXT = 5
         const val TR_LINE = 0xe8ebf0  // web trDraw: the dashed line
+        const val MIR_ARROW = 0x0891b2     // the mirror plane's arrow (owner, 6.5b), a darker cyan than the plane
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
         const val SWIPE_DP = 50.0     // web: a three-finger swipe of 50 px within 900 ms is Undo / Redo

@@ -2034,6 +2034,101 @@ const std::vector<Case> &test_cases() {
              ss_sketch_free(s);
              return o;
          }, false},
+        {"mirror: X, Y, Z and a face with the plane moved (step 6.5b, owner)", [] {
+             Outcome o = checks();
+             const P b = box(0, 0, 0, 40, 25, 10);
+             // the app moves the chosen plane along its normal: point + n * offset (Mir.plane)
+             const auto mirrored = [&](const double p0[3], const double n[3], double off, std::array<double, 6> want,
+                                       const std::string &what) {
+                 const double p[3] = {p0[0] + n[0] * off, p0[1] + n[1] * off, p0[2] + n[2] * off};
+                 double M[16];
+                 ss_mat_mirror(p, n, M);
+                 const P m = own(ss_mesh_transform(b.get(), M));
+                 bool ok = m && ss_mesh_volume(m.get()) == 10000 && ss_mesh_is_solid(m.get()) == 1;
+                 if (ok) {
+                     std::vector<double> v(3 * ss_mesh_snap_points(m.get(), nullptr, 0));
+                     ss_mesh_snap_points(m.get(), v.data(), static_cast<int>(v.size() / 3));
+                     std::array<double, 6> bb{1e300, 1e300, 1e300, -1e300, -1e300, -1e300};
+                     for (size_t i = 0; i < v.size(); i += 3)
+                         for (int k = 0; k < 3; ++k) bb[k] = std::min(bb[k], v[i + k]), bb[3 + k] = std::max(bb[3 + k], v[i + k]);
+                     for (int k = 0; k < 6; ++k) ok = ok && near(bb[k], want[k], 1e-12);
+                 }
+                 expect(o, ok, what + ": volume exactly 10000, closed and outward, at the expected place");
+             };
+             const double origin[3] = {0, 0, 0}, ex[3] = {1, 0, 0}, ey[3] = {0, 1, 0}, ez[3] = {0, 0, 1};
+             mirrored(origin, ex, 12.5, {-15, 0, 0, 25, 25, 10}, "X plane at +12.5 mm (x = 25 - x)");
+             mirrored(origin, ey, -5, {0, -35, 0, 40, -10, 10}, "Y plane at -5 mm (y = -10 - y)");
+             mirrored(origin, ez, 7, {0, 0, 4, 40, 25, 14}, "Z plane at +7 mm (z = 14 - z)");
+             double fi[8];
+             const double above[3] = {20, 12.5, 50}, down[3] = {0, 0, -1};
+             expect(o, ss_mesh_face_info(b.get(), face_hit(b, above, down), fi) && fi[7] == 1, "the top is a flat face");
+             mirrored(fi + 1, fi + 4, 2, {0, 0, 14, 40, 25, 24}, "the top face at +2 mm (z = 24 - z)");
+             mirrored(fi + 1, fi + 4, -5, {0, 0, 0, 40, 25, 10}, "the top face at -5 mm (through the middle: onto itself)");
+             return o;
+         }, false},
+        {"move sketch: a circle lifted, turned and tilted on a plane of its own (step 6.5b, owner)", [] {
+             Outcome o = checks();
+             // the app takes the circle out of its sketch (the rest stays, kept) and carries the circle's own plane
+             ss_sketch *s = ss_sketch_new();
+             ss_sketch_add_rect(s, 0, 0, 40, 25, nullptr);
+             const int id = ss_sketch_add_circle(s, 60, 10, 8, ss_sketch_new_shape(s));
+             ss_sketch *rest = ss_sketch_clone(s);
+             expect(o, ss_sketch_remove_circle(rest, id) == 1, "the circle leaves the sketch");
+             ss_regions *rr = ss_sketch_regions(rest);
+             expect(o, ss_regions_count(rr) == 1 && ss_region_area(rr, 0) == 1000, "the rest keeps the rectangle (1000 mm2)");
+             ss_regions_free(rr);
+             double c[3];
+             expect(o, ss_sketch_circle(s, id, c) > 0 && c[0] == 60 && c[1] == 10 && c[2] == 8, "the circle: centre and radius");
+             ss_sketch *own_s = ss_sketch_new();
+             ss_sketch_add_circle(own_s, c[0], c[1], c[2], ss_sketch_new_shape(own_s));
+             ss_regions *r = ss_sketch_regions(own_s);
+             const ss_plane top = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const P m0 = own(ss_extrude_region(r, 0, &top, 0, 10));
+             const double v0 = m0 ? ss_mesh_volume(m0.get()) : -1;
+             const double centre[3] = {60, 10, 0}, ex[3] = {1, 0, 0}, ez[3] = {0, 0, 1};
+             double L[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 10, 1}, T[16], M[16];
+             const auto carried = [](const ss_plane &f, const double X[16]) {
+                 ss_plane g;
+                 ss_mat_apply(X, f.origin, g.origin);
+                 const auto dir = [&](const double a[3], double out[3]) {
+                     const double q0[3] = {f.origin[0] + a[0], f.origin[1] + a[1], f.origin[2] + a[2]};
+                     double q[3];
+                     ss_mat_apply(X, q0, q);
+                     const double d[3] = {q[0] - g.origin[0], q[1] - g.origin[1], q[2] - g.origin[2]};
+                     const double l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                     for (int k = 0; k < 3; ++k) out[k] = d[k] / l;
+                 };
+                 dir(f.u, g.u); dir(f.v, g.v); dir(f.n, g.n);
+                 return g;
+             };
+             const auto check = [&](const ss_plane &f, const std::string &what, const double want_c[3]) {
+                 const P m = own(ss_extrude_region(r, 0, &f, 0, 10));
+                 const bool vol = m && ss_mesh_is_solid(m.get()) == 1 && near(ss_mesh_volume(m.get()), v0, 1e-9 * v0);
+                 // the circle's centre on the moved plane, and a point of its rim 8 mm from it
+                 double w[3], q[3];
+                 for (int k = 0; k < 3; ++k) w[k] = f.origin[k] + f.u[k] * c[0] + f.v[k] * c[1];
+                 for (int k = 0; k < 3; ++k) q[k] = f.origin[k] + f.u[k] * (c[0] + c[2]) + f.v[k] * c[1];
+                 const bool pos = near(w[0], want_c[0], 1e-12) && near(w[1], want_c[1], 1e-12) && near(w[2], want_c[2], 1e-12) &&
+                                  near(std::hypot(std::hypot(q[0] - w[0], q[1] - w[1]), q[2] - w[2]), 8, 1e-12);
+                 expect(o, vol, what + ": extrudes 10 mm to a closed solid of the same volume");
+                 expect(o, pos, what + ": the centre where expected, still R 8");
+             };
+             const double lifted_c[3] = {60, 10, 10};
+             const ss_plane lifted = carried(top, L);
+             check(lifted, "lifted 10 mm", lifted_c);
+             ss_mat_rotation(ez, 30, lifted_c, T);
+             const ss_plane turned = carried(lifted, T);
+             check(turned, "then turned 30 degrees about its centre", lifted_c);
+             ss_mat_rotation(ex, 30, lifted_c, M);
+             const ss_plane tilted = carried(turned, M);
+             check(tilted, "then tilted 30 degrees about its centre", lifted_c);
+             expect(o, near(tilted.n[2], std::cos(30 * kPi / 180), 1e-12), "the tilted plane leans 30 degrees");
+             ss_regions_free(r);
+             ss_sketch_free(own_s);
+             ss_sketch_free(rest);
+             ss_sketch_free(s);
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

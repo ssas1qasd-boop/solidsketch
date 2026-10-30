@@ -422,17 +422,7 @@ class SketchTools(private val toast: (String) -> Unit) {
     }
 
     /** Every line and circle as straight segments (ax, ay, bx, by), circles as [CIRCLE_SEG]-gons, for a kept sketch. */
-    fun segments(): List<DoubleArray> {
-        val out = mutableListOf<DoubleArray>()
-        val all = SsSketch.lines(sketch)
-        for (i in 0 until all.size / 6) out.add(all.copyOfRange(i * 6 + 2, i * 6 + 6))
-        val cs = SsSketch.circles(sketch)
-        for (i in 0 until cs.size / 5) {
-            val ring = ring(cs[i * 5 + 2], cs[i * 5 + 3], cs[i * 5 + 4], CIRCLE_SEG)
-            for (k in 0 until CIRCLE_SEG) out.add(doubleArrayOf(ring[k][0], ring[k][1], ring[k + 1][0], ring[k + 1][1]))
-        }
-        return out
-    }
+    fun segments(): List<DoubleArray> = segmentsOf(sketch)
 
     /**
      * A size shown on the sketch (web: dimSegment); [edit] is set when tapping it can type a new size, [title] names
@@ -1313,6 +1303,19 @@ class SketchTools(private val toast: (String) -> Unit) {
         }
 
         /** n + 1 points round a circle, the last equal to the first. */
+        /** [segments] of any sketch [h] (a kept sketch's copy). */
+        fun segmentsOf(h: Long): List<DoubleArray> {
+            val out = mutableListOf<DoubleArray>()
+            val all = SsSketch.lines(h)
+            for (i in 0 until all.size / 6) out.add(all.copyOfRange(i * 6 + 2, i * 6 + 6))
+            val cs = SsSketch.circles(h)
+            for (i in 0 until cs.size / 5) {
+                val ring = ring(cs[i * 5 + 2], cs[i * 5 + 3], cs[i * 5 + 4], CIRCLE_SEG)
+                for (k in 0 until CIRCLE_SEG) out.add(doubleArrayOf(ring[k][0], ring[k][1], ring[k + 1][0], ring[k + 1][1]))
+            }
+            return out
+        }
+
         fun ring(cx: Double, cy: Double, r: Double, n: Int): List<DoubleArray> =
             (0..n).map { val t = 2 * Math.PI * (it % n) / n; doubleArrayOf(cx + r * cos(t), cy + r * sin(t)) }
 

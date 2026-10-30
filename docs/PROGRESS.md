@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b (owner: a sketch circle lifts and tilts like the web build; movable mirror plane) in progress.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b (owner: a sketch circle lifts and tilts like the web build; movable mirror plane) built 2026-10-30 (`dist/solidsketch-m6.5b-2026-10-30.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -569,13 +569,34 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     original off", "move sketch: slide, lift, turn, tilt"), debug build OK (`logs/m6.5-assembleDebug.log`), release
     check OK (`logs/m6.5-release-check.log`). APK `dist/solidsketch-m6.5-2026-10-30.apk` 45553623 bytes. Banner "M6.5".
 
+- **Step 6.5b (owner items), built 2026-10-30, waiting for the phone test:**
+  - Sketch circle lifts, turns and tilts (native form of the web build's liftCircleToProfile): in Move/Rotate with a
+    circle picked, the blue arrow, the planes with blue and the rings take the circle off its sketch plane. The circle
+    becomes a sketch of its own (an exact circle, same centre and radius; the rest of the sketch stays on the old plane
+    as a kept sketch), and the move carries its plane ("Moved sketch plane"). One undo step per drag ("Move circle" /
+    "Rotate circle", the split included); the value label opens the keypad. The gizmo stays on the circle; sliding it
+    again moves it across its new plane. Leaving Move/Rotate keeps it there as a kept sketch: tap it in Select (it is a
+    real circle, so centre and quadrant snaps work once it is open), extrude it. A circle alone in its sketch is not
+    split. A circle on a body face leaves the face (its edges no longer belong to the circle's sketch).
+  - Movable mirror plane (owner): with X, Y, Z or Face (once a face is picked) a darker cyan arrow stands on the plane's
+    centre (where the body's centre meets it), perpendicular to it, 66 dp long like the gizmo's. Drag the arrow (24 dp
+    reach, starts after 3 dp) or the plane's square (starts after the touch slop; a turn of the view then starts
+    outside the square) to move the plane along its normal; 0.1 mm steps; the ghost moves with it live (twice the
+    distance). The label at the arrow tip shows the offset ("+12.5 mm", "-5 mm", "0 mm" on the plane itself); tap it
+    for the DISTANCE keypad (± for the other side). Done mirrors across the moved plane; toast and hint "Mirrored
+    across the X plane at +12.5 mm" (face: "the face of Extrusion 1 at +2 mm"; no "at" when the offset is 0). A new
+    chip or a newly picked face sets the offset back to 0. Line and Next to it have no arrow (as asked).
+  - Host tests 85/85 (`logs/host_m6.5b.log`; new: "mirror: X, Y, Z and a face with the plane moved", "move sketch: a
+    circle lifted, turned and tilted on a plane of its own"), debug build OK (`logs/m6.5b-assembleDebug.log`), release
+    check OK (`logs/m6.5b-release-check.log`). APK `dist/solidsketch-m6.5b-2026-10-30.apk` 45563751 bytes. Banner
+    "M6.5b".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Step 6.5b (owner, 2026-10-30):** (1) a sketch circle lifts, turns and tilts like the web build (its own plane, a
-   kept sketch); (2) movable mirror plane in the Mirror panel (arrow, 0.1 mm snap, offset label + DISTANCE keypad,
-   toast "… at +12.5 mm"). Host tests, APK, merge, stop for the phone test. Then 6.6 as `docs/M6-PLAN.md`.
+1. **Wait for the owner's phone test of m6.5b** (`dist/solidsketch-m6.5b-2026-10-30.apk`; also Mirror Line, Next to it
+   and Done). Then step 6.6 (Move / Rotate a face and a hole) as `docs/M6-PLAN.md`.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.

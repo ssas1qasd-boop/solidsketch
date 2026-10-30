@@ -182,6 +182,20 @@ class Mover(private val cam: DoubleArray) {
         return if (abs(den) < 1e-9) e else (e - b * dd) / den
     }
 
+    /** [axisParam] for other tools (owner, 6.5b: the mirror plane's arrow). */
+    fun along(ray: DoubleArray, center: DoubleArray, n: DoubleArray) = axisParam(ray, center, n)
+
+    /** One gizmo-style arrow from [c] along unit [d] (owner, 6.5b: the mirror plane's arrow), [L] dp long. */
+    fun arrow(c: DoubleArray, d: DoubleArray, color: Int, alpha: Float = 0.96f): EditorRenderer.Batch {
+        val wpp = SsView.worldPerPx(cam, c)
+        val view = viewDir()
+        val tri = ArrayList<DoubleArray>()
+        fun at(f: Double) = DoubleArray(3) { c[it] + d[it] * f * wpp }
+        band(tri, at(0.0), at(L), 4.2 * wpp, view)
+        cone(tri, at(L - 1), d, 14 * wpp, 6.2 * wpp, view)
+        return EditorRenderer.Batch(GLES30.GL_TRIANGLES, color, tris(tri), alpha = alpha)
+    }
+
     /** web rotAngleAt: the finger's angle about axis k, on the ring's plane when it faces the eye, else on screen. */
     private fun rotAngleAt(t: Target, k: Int, x: Double, y: Double, ray: DoubleArray): Double {
         val n = t.axes[k]

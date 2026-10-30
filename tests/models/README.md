@@ -178,6 +178,17 @@ Results 2026-10-28 (Linux cloud host): **81/81 passed** (`logs/host_m6.4.log`).
 
 Results 2026-10-30 (Linux cloud host): **83/83 passed** (`logs/host_m6.5.log`).
 
+### Step 6.5b cases (owner: movable mirror plane, circle lifted onto its own plane)
+| Case | Input | Expected |
+|---|---|---|
+| Mirror X at +12.5 | the 40 x 25 x 10 box | (-15, 0, 0)-(25, 25, 10), volume exactly 10000, closed, outward |
+| Mirror Y at -5 | the box | (0, -35, 0)-(40, -10, 10) |
+| Mirror Z at +7 | the box | (0, 0, 4)-(40, 25, 14) |
+| Mirror Face at +2 / -5 | the box's top | (0, 0, 14)-(40, 25, 24); at -5 (through the middle) onto itself |
+| circle lifted | R 8 circle at (60, 10) taken out of a sketch with a 40 x 25 rectangle, its plane lifted 10, turned 30°, tilted 30° about its centre | the rest keeps the rectangle (1000 mm²); each extrudes 10 mm to a closed solid of the same volume (1e-9); centre at (60, 10, 10), radius 8 (1e-12); the tilted plane leans 30° |
+
+Results 2026-10-30 (Linux cloud host): **85/85 passed** (`logs/host_m6.5b.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
