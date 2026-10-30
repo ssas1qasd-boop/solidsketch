@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 (Move / Rotate a face and a hole) in progress.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 (Move / Rotate a face and a hole) built 2026-10-30 (`dist/solidsketch-m6.6-2026-10-30.apk`), waiting for the owner's phone test and two questions (hole lift, smooth bending).**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -591,13 +591,45 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     check OK (`logs/m6.5b-release-check.log`). APK `dist/solidsketch-m6.5b-2026-10-30.apk` 45563751 bytes. Banner
     "M6.5b".
 
+- **Step 6.6 (Move / Rotate a face and a hole), built 2026-10-30, waiting for the phone test:**
+  - sscore `ss_mesh_move_face` (new `facemove.cpp`), ported from the web build v27 applyMove for a face, in its order:
+    a flat face whose walls run straight along its normal is a plane (web movePlanarFace: its points slide onto the
+    moved plane, wall points the plane passes above drop onto it; exact, no boolean; refused when it turns over 80°,
+    dips past the walls' far end or turns a triangle over); a round hole is filled (web fillBore: the wall and a blind
+    hole's floor go, each flat rim gets a cap; else a plug inside the hull) and cut again along its moved axis with the
+    same facets (web cutBore: open ends run on through the body, a blind hole keeps its depth; refused when the hole
+    left the body or cut it in two; moved into the outside wall it opens into a slot, as the web build does); an outer
+    wall (a cylinder, a flat face with slanted walls) is moved as one surface and the body rebuilt from its bounding
+    planes (web transformSurface, hollows put back); anything else moves only the face's points (web warpChecked,
+    refused when a triangle collapses, turns over, folds or pierces: web warpIsValid). The moved face is found again
+    (web findCylSurf / resolveSurf). SS_ERR_INVALID for a refusal.
+  - Editor (web moveTargetBase, the face branch): with Move/Rotate, tap the selected body again: that face ("Face
+    selected — the gizmo now moves just this face"; the same face again: "Whole body selected"); the face blue. Gizmo:
+    a flat face: two axes along it and its normal, on its centre (a round flat face: on its circle's centre); a hole:
+    arrows across and along its axis, its rings tilt it, sized 1.2 x its radius; other curved faces: world axes. While
+    dragging, the real result is worked out on a worker from the body as it was (latest value wins) and drawn; an
+    invalid one: "Operation failed because the resulting body wouldn't be valid" (once per 1.6 s), the last valid result
+    stays. One undo step per drag ("Move face of Extrusion 1" / "Rotate face of …"). The value label opens the keypad.
+    Panel: "Face of <body>" ("(curved)"), Whole body, Zoom to; typed value with axes Along / Across / Normal; no Copy,
+    Translate, Delete for a face (web). Relocate dot for a face (its centre is a snap point too); no Copy button.
+  - Not ported yet (asked the owner): the web build's hole lift (moving a hole along its own axis turns the flat rings
+    round it into cone shoulders that follow it, Plasticity style: shoulderSetup / shoulderBuild / liftBore, about 25 KB
+    of web code; here a through hole moved along its axis stays as it is, a blind one keeps its depth) and its smooth
+    bending of non-straight neighbours (deformMesh, about 28 KB: here those faces fold into flat facets, web warpChecked).
+  - Plan vs web: the plan's test said "a hole moved into the outside wall is refused"; the web build opens it into a
+    slot, which 6.6 copies (owner: copy v27). A hole moved out of the body altogether is refused.
+  - Host tests 87/87 (`logs/host_m6.6.log`; new: "move face: push, pull, turn a flat face; move a cylinder wall", "move
+    face: a hole slid, tilted, into the outside wall, out of the body"), debug build OK (`logs/m6.6-assembleDebug.log`),
+    release check OK (`logs/m6.6-release-check.log`). APK `dist/solidsketch-m6.6-2026-10-30.apk` 45640447 bytes.
+    Banner "M6.6".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Step 6.6 (Move / Rotate a face and a hole) as `docs/M6-PLAN.md`, copying the web build v27.** Phone checklist for
-   6.6 also has (owner, not tested yet): Redo cleared after a new action; relocate dot (turn about a corner); Translate
-   with Copy; Zoom to. Host tests, APK, merge, stop for the phone test.
+1. **Wait for the owner's phone test of m6.6** (`dist/solidsketch-m6.6-2026-10-30.apk`; also Redo cleared after a new
+   action, relocate dot, Translate with Copy, Zoom to) and the owner's answer: port the web hole lift and smooth
+   bending now (6.6b) or later. Then 6.7 (Items list) as `docs/M6-PLAN.md`.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.

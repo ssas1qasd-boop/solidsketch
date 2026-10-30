@@ -189,6 +189,20 @@ Results 2026-10-30 (Linux cloud host): **83/83 passed** (`logs/host_m6.5.log`).
 
 Results 2026-10-30 (Linux cloud host): **85/85 passed** (`logs/host_m6.5b.log`).
 
+### Step 6.6 cases (Move / Rotate a face and a hole)
+| Case | Input | Expected |
+|---|---|---|
+| push | the 40 x 25 x 10 box's top moved up 5 mm | volume 15000 (10000 + 5 x 1000), closed; the moved face found again at z 15, area 1000 |
+| pull | the top down 4 mm / 12 mm | 6000 / refused (SS_ERR_INVALID: past the bottom) |
+| turn | the +X side turned 10° about its bottom edge | 25 x (400 + 50 tan 10°) exactly (1e-9), closed |
+| cylinder wall | R 5 x 10 cylinder (64 sides), its wall moved 3 mm sideways | volume kept (1e-6), closed; the wall round again, R 5 at x 3 |
+| hole slid | 40 x 40 x 10 plate with a through R 4 hole at (20, 20), slid 10 mm | volume kept (1e-6), closed; the hole R 4 at (30, 20) |
+| hole tilted | the same hole turned 20° about X through its middle | still through: 16000 - hole / cos 20° (1e-6); R 4 |
+| hole into the wall | slid 18 mm (past the plate's side) | opens into a slot (web v27), closed, volume between the two |
+| hole out of the body | slid 40 mm | refused (SS_ERR_INVALID) |
+
+Results 2026-10-30 (Linux cloud host): **87/87 passed** (`logs/host_m6.6.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
