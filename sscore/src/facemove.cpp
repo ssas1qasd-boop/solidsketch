@@ -783,7 +783,16 @@ ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *
             return body;
         };
         if (!done && hole) r = move_bore(*T, face, bore, get_body(), M), done = true;
-        if (!done) {
+        // a flat face kept in its own plane (slid along it or turned in it): rebuilding the body from its bounding planes
+        // would give the same body back (none of them moved; owner's m6.6 phone test). The face's points move instead
+        // and the faces round it stretch to follow, as the web build's panel says ("the neighbouring faces stretch")
+        bool same_plane = false;
+        if (S.planar) {
+            const V3 n{S.n[0], S.n[1], S.n[2]}, c{S.c[0], S.c[1], S.c[2]};
+            const V3 c2 = xform(M, c), n2 = unit(sub(xform(M, add(c, n)), c2));
+            same_plane = dot(n, n2) > 1 - 1e-12 && std::fabs(dot(n2, c2) - dot(n, c)) < 1e-9 * (T->diag > 0 ? T->diag : 1);
+        }
+        if (!done && !same_plane) {
             try {
                 done = transform_surface(*T, face, get_body(), M, &r);  // an outer wall, or a flat face whose walls are not straight
             } catch (const Refused &) {

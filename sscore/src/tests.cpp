@@ -2215,6 +2215,39 @@ const std::vector<Case> &test_cases() {
              expect(o, !r && ss_last_error_code() == SS_ERR_INVALID, "slid 40 mm, out of the body: refused, SS_ERR_INVALID");
              return o;
          }, false},
+        {"move face: the top slid in its own plane, the walls tilt (step 6.6b, owner bug)", [] {
+             Outcome o = checks();
+             // owner's m6.6 phone test: a box's top slid along X changed nothing (the gizmo slid off the body)
+             const P b = box(0, 0, 0, 40, 25, 7.9);
+             const double above[3] = {20, 12.5, 50}, down[3] = {0, 0, -1};
+             const int top = face_hit(b, above, down);
+             double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3.7, 0, 0, 1};
+             int nf = -1;
+             const P r = own(ss_mesh_move_face(b.get(), top, M, &nf));
+             const double v0 = 40 * 25 * 7.9;
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1 && near(ss_mesh_volume(r.get()), v0, 1e-9 * v0),
+                    "slid 3.7 mm along X: closed, volume kept (a shear)");
+             std::vector<double> v(r ? 3 * ss_mesh_snap_points(r.get(), nullptr, 0) : 0);
+             if (r) ss_mesh_snap_points(r.get(), v.data(), static_cast<int>(v.size() / 3));
+             bool corner = false, bottom = false;
+             for (size_t i = 0; i < v.size(); i += 3) {
+                 corner = corner || (near(v[i], 43.7, 1e-12) && near(v[i + 1], 25, 1e-12) && near(v[i + 2], 7.9, 1e-12));
+                 bottom = bottom || (near(v[i], 40, 1e-12) && near(v[i + 1], 25, 1e-12) && near(v[i + 2], 0, 1e-12));
+             }
+             expect(o, corner && bottom, "the top's corner went to (43.7, 25, 7.9), the bottom's stayed at (40, 25, 0): the walls tilt");
+             double fi[8] = {};
+             expect(o, r && nf >= 0 && ss_mesh_face_info(r.get(), nf, fi) && near(fi[3], 7.9, 1e-12) && near(fi[1], 23.7, 1e-9),
+                    "the moved face is found again: the top, its centre at x 23.7");
+             // turned 30 degrees in its own plane about its centre: the walls twist, the volume of a twisted box is not
+             // kept exactly, but the result is a closed body with the top still at z 7.9
+             const double ez[3] = {0, 0, 1}, mid[3] = {20, 12.5, 7.9};
+             double T[16];
+             ss_mat_rotation(ez, 10, mid, T);
+             const P q = own(ss_mesh_move_face(b.get(), top, T, &nf));
+             expect(o, q && ss_mesh_is_solid(q.get()) == 1 && nf >= 0 && ss_mesh_face_info(q.get(), nf, fi) && near(fi[3], 7.9, 1e-12),
+                    "twisted 10 degrees in its plane: closed, the top still at z 7.9");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

@@ -1091,7 +1091,11 @@ class EditorActivity : ComponentActivity() {
         mover.snapAt = null
         val s = mover.session ?: return
         s.drag = false
-        if (s.target.kind == Mover.FACE) { faceMove(s, final = true); return }
+        if (s.target.kind == Mover.FACE) {
+            if (s.invalid) backToValid(s)  // web endMoveDrag: the last valid value (or none), the gizmo back on the face
+            faceMove(s, final = true)
+            return
+        }
         if (mover.identity(s)) { applySketchMove(s); endMove(); redraw(); return }
         applyMove(s)
     }
@@ -1115,17 +1119,28 @@ class EditorActivity : ComponentActivity() {
         if (faceWorking) { facePending = true; return }
         faceWorking = true
         val m = mover.matrix(s)
+        val vals = doubleArrayOf(s.value, s.du, s.dv, s.raw)  // what this result is for (the finger may go on meanwhile)
         val mesh = SsNative.retain(host.mesh)  // the worker's own hold: the session may end meanwhile
         val f = s.target.face
         Thread {
             val r = SsMove.moveFace(mesh, f, m)
             val body = if (r[0] != 0L) Extruder.Body(host.id, host.name, host.color, r[0]) else null
             SsNative.free(mesh)
-            runOnUiThread { faceDone(s, body, r[1].toInt()) }
+            runOnUiThread { faceDone(s, body, r[1].toInt(), vals) }
         }.start()
     }
 
-    private fun faceDone(s: Mover.Session, body: Extruder.Body?, nf: Int) {
+    /** web endMoveDrag: an invalid value is let go of; the session goes back to its last valid value, or to none. */
+    private fun backToValid(s: Mover.Session) {
+        val g = s.good
+        s.value = g?.get(0) ?: 0.0
+        s.du = g?.get(1) ?: 0.0
+        s.dv = g?.get(2) ?: 0.0
+        s.raw = g?.get(3) ?: 0.0
+        s.invalid = false
+    }
+
+    private fun faceDone(s: Mover.Session, body: Extruder.Body?, nf: Int, vals: DoubleArray) {
         faceWorking = false
         val pending = facePending
         facePending = false
@@ -1143,10 +1158,14 @@ class EditorActivity : ComponentActivity() {
             selBody = body
             if (nf >= 0) moveSurf = nf
             s.invalid = false
-            s.good = doubleArrayOf(s.value, s.du, s.dv, s.raw)
+            s.good = vals
             if (!s.drag && !pending) mover.carryGizmo(s, body.id, nf)  // web: the relocated gizmo goes with the face
         }
         if (pending && mover.session === s) faceMove(s, final = !s.drag)
+        else if (mover.session === s && !s.drag && s.invalid) {  // let go on an invalid value: back to the last valid one
+            backToValid(s)
+            faceMove(s, final = true)
+        }
         redraw()
     }
 
