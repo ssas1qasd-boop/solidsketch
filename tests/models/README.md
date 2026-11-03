@@ -203,6 +203,18 @@ Results 2026-10-30 (Linux cloud host): **85/85 passed** (`logs/host_m6.5b.log`).
 
 Results 2026-10-30 (Linux cloud host): **87/87 passed** (`logs/host_m6.6.log`).
 
+### Step 6.6b cases (owner: in-plane slide bug, hole lift, smooth bending)
+| Case | Input | Expected |
+|---|---|---|
+| top slid in its plane (owner bug) | 40 x 25 x 7.9 box, top slid 3.7 mm along X | closed, volume kept (1e-9); top corner at (43.7, 25, 7.9), bottom corner stays at (40, 25, 0); the face found again (centre x 23.7) |
+| top twisted | the same top turned 10° about its own normal | closed, top still at z 7.9; the walls are ruled patches (over 48 triangles); while dragging (live) coarser or the same |
+| hole lifted | 40 x 40 x 10 plate, through R 4 hole lifted 5 mm along its axis | closed; volume kept to 1e-4 (the lifted hole lies on its true circle, 512 points); top rim at z 15; the hole R 4 with its middle at z 10 |
+| lifted again | 3 mm more | rim at z 18, volume kept, the cone rebuilt (triangles within 10 %) |
+| lift after a body move | the lifted plate moved 100 mm, then the hole lifted 3 mm | the cone rebuilt: rim at z 18 |
+| blind hole lifted | 5 mm deep R 4 blind hole lifted 3 mm | closed, rim at z 13, R 4 |
+
+Results 2026-11-03 (Linux cloud host): **89/89 passed** (`logs/host_m6.6b.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

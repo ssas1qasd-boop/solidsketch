@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 (Move / Rotate a face and a hole) built 2026-10-30 (`dist/solidsketch-m6.6-2026-10-30.apk`), waiting for the owner's phone test and two questions (hole lift, smooth bending).**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03 (`dist/solidsketch-m6.6b-2026-11-03.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -612,7 +612,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     stays. One undo step per drag ("Move face of Extrusion 1" / "Rotate face of …"). The value label opens the keypad.
     Panel: "Face of <body>" ("(curved)"), Whole body, Zoom to; typed value with axes Along / Across / Normal; no Copy,
     Translate, Delete for a face (web). Relocate dot for a face (its centre is a snap point too); no Copy button.
-  - Not ported yet (asked the owner): the web build's hole lift (moving a hole along its own axis turns the flat rings
+  - (6.6b ported both, see below.) Not ported in 6.6: the web build's hole lift (moving a hole along its own axis turns the flat rings
     round it into cone shoulders that follow it, Plasticity style: shoulderSetup / shoulderBuild / liftBore, about 25 KB
     of web code; here a through hole moved along its axis stays as it is, a blind one keeps its depth) and its smooth
     bending of non-straight neighbours (deformMesh, about 28 KB: here those faces fold into flat facets, web warpChecked).
@@ -623,13 +623,42 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     release check OK (`logs/m6.6-release-check.log`). APK `dist/solidsketch-m6.6-2026-10-30.apk` 45640447 bytes.
     Banner "M6.6".
 
+- **Step 6.6b (owner, 2026-11-03), built 2026-11-03, waiting for the phone test:**
+  - Bug (owner's m6.6 phone test: a face slid along / across changed nothing, the gizmo slid off the body; once a frame
+    showed and went back). Root cause, found before the fix: a flat face kept in its own plane (a slide or a twist) is
+    declined by movePlanarFace ("same plane"), and the next step, transformSurface, rebuilds the body from its bounding
+    planes, none of which moved, so it returned the same body with no error (the web v27 mesh engine takes the same
+    path); the gizmo follows the drag, not the body. Fix: such a move goes to the stretch path (web deformWarp:
+    deformMesh, else warpChecked), so the walls tilt and the result stays on release. On release an invalid value goes
+    back to the last valid one, or to none (web endMoveDrag), so the body and the gizmo come back to the face; each
+    live result now remembers the value it was made for. Host test "the top slid in its own plane, the walls tilt" (box
+    40 x 25 x 7.9, top slid 3.7 mm along X: closed, volume kept, the top corner at x 43.7, the bottom one stays) failed
+    before the fix and passes after.
+  - Smooth bending (web deformMesh / deformWarp, ported line for line): the faces round a moved face bend instead of
+    folding: a convex four-sided face becomes a ruled patch gridded at 3° per cell (4.5° while dragging), other flat
+    faces are resampled and placed by mean-value interpolation of the moved outline, a curved surface bent before blends
+    between its rims, the free points relax to a harmonic field; the same validity checks as a plain move. Coarser while
+    the finger drags (ss_mesh_move_face_ex live, 3500 / 9000 triangles), full quality on release.
+  - Hole lift (web liftBore with shoulderSetup / shoulderBuild / meshCrossesItself, ported): a round hole moved along its
+    own axis turns the flat ring round each rim into a cone from the ring's outer edge to the moved rim (512 angles, a
+    Bezier sweep; one row from a round edge); a blind hole's floor travels with it; refused when the rim would run out
+    past the ring's outer edge or the mesh would cross itself. The result remembers the rings (on the mesh, web
+    shoulderOrigin), so moving the hole again rebuilds the cone instead of stacking a second one; a whole-body move
+    carries that along (web carryRigid). Slid sideways or turned after a lift, the hole is cut again (the cone stays).
+  - Host tests 89/89 (`logs/host_m6.6b.log`; new: the slide test, the twist bending into patches, the hole lift / lift
+    again / lift after a body move / blind hole lift), debug build OK (`logs/m6.6b-assembleDebug.log`), release check
+    OK (`logs/m6.6b-release-check.log`). APK `dist/solidsketch-m6.6b-2026-11-03.apk` 45812191 bytes. Banner "M6.6b".
+  - GitHub push refused on 2026-11-03 (403: "Claude doesn't have GitHub access to ssas1qasd-boop/solidsketch for your
+    organization"); the commits are local until the owner reconnects GitHub.
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.6** (`dist/solidsketch-m6.6-2026-10-30.apk`; also Redo cleared after a new
-   action, relocate dot, Translate with Copy, Zoom to) and the owner's answer: port the web hole lift and smooth
-   bending now (6.6b) or later. Then 6.7 (Items list) as `docs/M6-PLAN.md`.
+1. **Wait for the owner's phone test of m6.6b** (`dist/solidsketch-m6.6b-2026-11-03.apk`; also Redo cleared after a new
+   action, relocate dot, Translate with Copy, Zoom to). Then 6.7 (Items list) as `docs/M6-PLAN.md`.
+2. **Push**: GitHub refused the push on 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
+   ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
 3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
 4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
@@ -660,6 +689,9 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-03 (m6.6 phone test):** face push / pull and the relocate dot work; the in-plane face slide is a bug
+  (fixed in 6.6b with a reproducing host test); the hole lift and smooth bending go into 6.6b exactly as the web build
+  (nothing from M6 is postponed); the hole-into-wall slot as in the web build is accepted.
 - **Owner, 2026-10-30: phone test of m6.5b passed; step 6.5b approved** (circle lifted 1.2 / 12.7 mm and tilted -60° /
   -65° / -79°, stays exact, tapped in Select and extruded 5.4 mm to a tilted cylinder; mirror plane X / Y / Z moved and
   typed, toast "… at +8.6 mm", Keep original off, Line, Next to it through all six sides). Still to test, with 6.6:
