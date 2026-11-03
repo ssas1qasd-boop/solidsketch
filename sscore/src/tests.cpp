@@ -2246,6 +2246,13 @@ const std::vector<Case> &test_cases() {
              const P q = own(ss_mesh_move_face(b.get(), top, T, &nf));
              expect(o, q && ss_mesh_is_solid(q.get()) == 1 && nf >= 0 && ss_mesh_face_info(q.get(), nf, fi) && near(fi[3], 7.9, 1e-12),
                     "twisted 10 degrees in its plane: closed, the top still at z 7.9");
+             // the twist bends the four walls (web deformMesh): each becomes a ruled (bilinear) patch, gridded so a cell
+             // turns only a few degrees, not two folded triangles
+             expect(o, q && ss_mesh_triangle_count(q.get()) > 12 * 4, "the twisted walls are smooth patches (many cells), not folds");
+             int T2 = -1;
+             const P q2 = q ? own(ss_mesh_move_face_ex(b.get(), top, T, 1, &T2)) : own(nullptr);
+             expect(o, q2 && ss_mesh_is_solid(q2.get()) == 1 && ss_mesh_triangle_count(q2.get()) <= ss_mesh_triangle_count(q.get()),
+                    "while dragging (live) the same move is coarser or the same");
              return o;
          }, false},
         {"fallback: cancelled before start", [] {

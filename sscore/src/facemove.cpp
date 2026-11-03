@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -358,6 +359,731 @@ manifold::Manifold warp_checked(const Topo &T, int surf, const double M[16]) {
     const manifold::Manifold r = solid_of(P1, T.I);
     if (!(r.Volume() > 1e-12)) throw Refused();
     return r;
+}
+
+// ---- web deformMesh / deformWarp: the faces round a moved face bend into smooth surfaces instead of folding ----
+// A convex four-sided face becomes a bilinear (ruled) patch, gridded so each cell turns only a few degrees; any other
+// flat face is resampled and placed by mean-value interpolation of its moved outline; a curved surface bent before
+// (it carries interior points) blends them between its fixed and moved rims; faces that only share a cut edge are
+// fanned. The free points are then relaxed toward a harmonic field (cotangent weights). Returns false when no face
+// needs to bend (a plain warp is then exact), else the mesh before (P0) and after (P1) the move with shared indices.
+struct Deformed {
+    std::vector<double> P0, P1;
+    std::vector<int> idx;
+    bool ok = true;
+};
+
+bool deform_mesh(const Topo &T, const std::vector<char> &test, const double M[16], bool live_drag, Deformed *res) {
+    const auto &P = T.P;
+    const auto &I = T.I;
+    const int nv = static_cast<int>(P.size() / 3), nt = static_cast<int>(I.size() / 3);
+    const int maxTris = live_drag ? 3500 : 9000;
+    double step = (live_drag ? 4.5 : 3) * kPi / 180;
+    std::vector<char> moved(nv, 0);
+    bool anyMoved = false, anyFixed = false;
+    for (int v = 0; v < nv; ++v) {
+        if (test[v]) moved[v] = 1, anyMoved = true;
+        else anyFixed = true;
+    }
+    if (!anyMoved || !anyFixed) return false;
+    std::vector<int> tv(I.begin(), I.end());
+    std::vector<char> live(nt, 0);
+    for (int t = 0; t < nt; ++t) live[t] = tv[3 * t] != tv[3 * t + 1] && tv[3 * t + 1] != tv[3 * t + 2] && tv[3 * t] != tv[3 * t + 2];
+    const auto ek = [](int a, int b) { return (static_cast<std::uint64_t>(std::min(a, b)) << 32) | static_cast<std::uint32_t>(std::max(a, b)); };
+    std::unordered_map<std::uint64_t, std::vector<int>> edgeTris;
+    std::vector<std::uint64_t> edgeOrder;
+    for (int t = 0; t < nt; ++t)
+        if (live[t])
+            for (int e = 0; e < 3; ++e) {
+                const std::uint64_t k = ek(tv[3 * t + e], tv[3 * t + (e + 1) % 3]);
+                auto &v = edgeTris[k];
+                if (v.empty()) edgeOrder.push_back(k);
+                v.push_back(t);
+            }
+    for (const auto &kv : edgeTris)
+        if (kv.second.size() != 2) return false;  // not a closed manifold: the plain move
+    const double diag = T.diag > 0 ? T.diag : 1;
+    const auto Vp = [&](int c) { return at(P, c); };
+    const auto lerp3 = [](const V3 &a, const V3 &b, double f) { return V3{a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f}; };
+    const auto angle = [](const V3 &a, const V3 &b) {
+        const double la = len(a), lb = len(b);
+        if (la < 1e-30 || lb < 1e-30) return 0.0;
+        return std::acos(std::max(-1.0, std::min(1.0, dot(a, b) / (la * lb))));
+    };
+    std::vector<V3> TN(nt, V3{0, 0, 0});
+    std::vector<char> sliver(nt, 0);
+    for (int t = 0; t < nt; ++t) {
+        if (!live[t]) continue;
+        const V3 a = Vp(tv[3 * t]), b = Vp(tv[3 * t + 1]), c = Vp(tv[3 * t + 2]);
+        const V3 n = cross(sub(b, a), sub(c, a));
+        const double l = len(n);
+        double longest = std::max({len(sub(b, a)), len(sub(c, b)), len(sub(a, c))});
+        if (!(longest > 0)) longest = 1;
+        if (l < 1e-30 || l / longest < 2e-6 * diag) sliver[t] = 1;
+        else TN[t] = mul(n, 1 / l);
+    }
+    // curved surfaces bent before (they carry interior points): blended by distance, not resampled
+    const int ns = static_cast<int>(T.surfs.size());
+    std::vector<char> sMoved(ns, 0), sFixed(ns, 0), sInterior(ns, 0);
+    std::vector<int> vA(nv, -1), vB(nv, -1);
+    std::vector<char> vN(nv, 0);
+    for (int t = 0; t < nt; ++t) {
+        if (!live[t]) continue;
+        const int sid = T.surf[t];
+        for (int e = 0; e < 3; ++e) {
+            const int c = tv[3 * t + e];
+            if (moved[c]) sMoved[sid] = 1;
+            else sFixed[sid] = 1;
+            if (vA[c] < 0) vA[c] = sid, vN[c] = 1;
+            else if (vA[c] != sid) {
+                if (vB[c] < 0) vB[c] = sid, vN[c] = 2;
+                else if (vB[c] != sid) vN[c] = 3;
+            }
+        }
+    }
+    for (int c = 0; c < nv; ++c)
+        if (vN[c] == 1 && !moved[c]) sInterior[vA[c]] = 1;
+    std::vector<char> isD(ns, 0);
+    bool anyD = false;
+    for (int sid = 0; sid < ns; ++sid)
+        if (!T.surfs[sid].planar && sMoved[sid] && sFixed[sid] && sInterior[sid]) isD[sid] = 1, anyD = true;
+    std::vector<char> Dtri(nt, 0), nonD(nv, 0), freeD(nv, 0);
+    for (int t = 0; t < nt; ++t) {
+        if (!live[t]) continue;
+        if (isD[T.surf[t]]) Dtri[t] = 1;
+        else for (int e = 0; e < 3; ++e) nonD[tv[3 * t + e]] = 1;
+    }
+    if (anyD)
+        for (int t = 0; t < nt; ++t)
+            if (Dtri[t])
+                for (int e = 0; e < 3; ++e) {
+                    const int c = tv[3 * t + e];
+                    if (!moved[c] && !nonD[c] && vN[c] <= 2) freeD[c] = 1;
+                }
+    // planar faces: adjacent coplanar triangles
+    std::vector<int> par(nt);
+    for (int t = 0; t < nt; ++t) par[t] = t;
+    const std::function<int(int)> find = [&](int t) {
+        while (par[t] != t) par[t] = par[par[t]], t = par[t];
+        return t;
+    };
+    const double tol = 4e-6 * diag;
+    const auto offPlane = [&](int t, int c) { return std::fabs(dot(TN[t], sub(Vp(c), Vp(tv[3 * t])))); };
+    for (std::uint64_t k : edgeOrder) {
+        const auto &ts = edgeTris[k];
+        const int s0 = ts[0], u0 = ts[1];
+        if (Dtri[s0] || Dtri[u0]) continue;
+        if (!sliver[s0] && !sliver[u0]) {
+            if (dot(TN[s0], TN[u0]) < 0.9999) continue;
+            bool ok = true;
+            for (int e = 0; e < 3; ++e) if (offPlane(s0, tv[3 * u0 + e]) > tol) ok = false;
+            if (!ok) continue;
+        } else if (sliver[s0] != sliver[u0]) {
+            const int g = sliver[s0] ? u0 : s0, b = sliver[s0] ? s0 : u0;
+            bool ok = true;
+            for (int e = 0; e < 3; ++e) if (offPlane(g, tv[3 * b + e]) > tol) ok = false;
+            if (!ok) continue;
+        } else continue;
+        const int a = find(s0), b = find(u0);
+        if (a != b) par[a] = b;
+    }
+    std::vector<int> groupRoots;
+    std::unordered_map<int, std::vector<int>> groups;
+    for (int t = 0; t < nt; ++t)
+        if (live[t] && !Dtri[t]) {
+            const int r = find(t);
+            auto &g = groups[r];
+            if (g.empty()) groupRoots.push_back(r);
+            g.push_back(t);
+        }
+    // mixed faces (some corners moved, some fixed) and their outlines
+    struct Face {
+        int id = 0, root = 0;
+        std::vector<int> ts;
+        std::vector<std::vector<int>> loops;
+        std::set<std::uint64_t> bset;
+        V3 n{0, 0, 0}, o{0, 0, 0}, u{0, 0, 0}, w{0, 0, 0};
+        std::array<int, 4> corners{0, 0, 0, 0};
+        double bend = 0;
+        std::vector<std::vector<std::array<double, 2>>> L2;
+        std::vector<std::vector<V3>> L3;
+        std::array<double, 2> to2(const V3 &p) const { const V3 d = sub(p, o); return {dot(d, u), dot(d, w)}; }
+    };
+    std::vector<Face> quads, polys;
+    std::vector<int> faceOf(nt, -1);
+    for (int root : groupRoots) {
+        const auto &ts = groups[root];
+        bool hm = false, hf = false;
+        for (int t : ts) for (int e = 0; e < 3; ++e) (moved[tv[3 * t + e]] ? hm : hf) = true;
+        if (!(hm && hf) || ts.size() < 2) continue;
+        std::unordered_map<int, int> next;
+        std::vector<int> nextOrder;
+        bool bad = false;
+        std::set<std::uint64_t> bset;
+        for (int t : ts)
+            for (int e = 0; e < 3; ++e) {
+                const int a = tv[3 * t + e], b = tv[3 * t + (e + 1) % 3];
+                const auto &et = edgeTris[ek(a, b)];
+                const int other = et[0] == t ? et[1] : et[0];
+                if (find(other) == root) continue;
+                if (next.count(a)) bad = true;
+                else nextOrder.push_back(a);
+                next[a] = b;
+                bset.insert(ek(a, b));
+            }
+        if (bad || next.empty()) continue;
+        std::vector<std::vector<int>> loops;
+        std::set<int> used;
+        for (int s0 : nextOrder) {
+            if (used.count(s0)) continue;
+            std::vector<int> loop;
+            int c = s0;
+            while (!used.count(c)) {
+                used.insert(c);
+                loop.push_back(c);
+                const auto it = next.find(c);
+                if (it == next.end()) { bad = true; break; }
+                c = it->second;
+            }
+            if (bad || c != s0) { bad = true; break; }
+            loops.push_back(loop);
+        }
+        if (bad) continue;
+        V3 n{0, 0, 0};
+        for (int t : ts) if (!sliver[t]) n = add(n, TN[t]);
+        const double nl = len(n);
+        if (nl < 1e-12) continue;
+        n = mul(n, 1 / nl);
+        const V3 e1 = len(cross(n, V3{1, 0, 0})) > 0.3 ? cross(n, V3{1, 0, 0}) : cross(n, V3{0, 1, 0});
+        Face f;
+        f.root = root;
+        f.ts = ts;
+        f.loops = loops;
+        f.bset = bset;
+        f.n = n;
+        f.u = mul(e1, 1 / len(e1));
+        f.w = cross(n, f.u);
+        f.o = Vp(loops[0][0]);
+        f.id = static_cast<int>(quads.size() + polys.size());
+        bool convex = ts.size() == 2 && loops.size() == 1 && loops[0].size() == 4;
+        if (convex) {
+            std::array<std::array<double, 2>, 4> q;
+            for (int i = 0; i < 4; ++i) q[i] = f.to2(Vp(loops[0][i]));
+            for (int i = 0; i < 4 && convex; ++i) {
+                const auto &a = q[i], &b = q[(i + 1) % 4], &c = q[(i + 2) % 4];
+                if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 1e-12 * diag * diag) convex = false;
+            }
+        }
+        for (int t : ts) faceOf[t] = f.id;
+        (convex ? quads : polys).push_back(std::move(f));
+    }
+    if (quads.empty() && polys.empty() && !anyD) return false;
+    // where each moved corner goes
+    std::unordered_map<int, V3> over, mv;
+    const auto atc = [&](int c) -> V3 {
+        const auto it = over.find(c);
+        if (it != over.end()) return it->second;
+        if (!moved[c]) return Vp(c);
+        const auto jt = mv.find(c);
+        if (jt != mv.end()) return jt->second;
+        const V3 r = xform(M, Vp(c));
+        mv.emplace(c, r);
+        return r;
+    };
+    // points along an edge between two surfaces (left by an earlier resampling) slide along the line between its ends
+    std::unordered_map<int, std::vector<int>> fadj;
+    for (std::uint64_t k : edgeOrder) {
+        const auto &ts = edgeTris[k];
+        if (T.surf[ts[0]] == T.surf[ts[1]]) continue;
+        const int a = static_cast<int>(k >> 32), b = static_cast<int>(k & 0xffffffffu);
+        fadj[a].push_back(b);
+        fadj[b].push_back(a);
+    }
+    std::vector<char> pinned(nv, 0);
+    const auto isInner = [&](int c) {
+        if (moved[c] || vN[c] != 2) return false;
+        const auto it = fadj.find(c);
+        return it != fadj.end() && it->second.size() == 2;
+    };
+    {
+        std::vector<char> visited(nv, 0);
+        for (std::uint64_t k : edgeOrder) {  // fadj's vertices, in a fixed order
+            for (int c : {static_cast<int>(k >> 32), static_cast<int>(k & 0xffffffffu)}) {
+                if (!isInner(c) || visited[c]) continue;
+                const auto &nbs = fadj[c];
+                const auto side = [&](int dir, std::vector<int> *seq) {
+                    int prev = c, cur = dir;
+                    while (isInner(cur) && cur != c && !visited[cur]) {
+                        visited[cur] = 1;
+                        seq->push_back(cur);
+                        const auto &nb = fadj[cur];
+                        const int nx = nb[0] == prev ? nb[1] : nb[0];
+                        prev = cur;
+                        cur = nx;
+                    }
+                    return cur;
+                };
+                visited[c] = 1;
+                std::vector<int> As, Bs;
+                const int Ae = side(nbs[0], &As), Be = side(nbs[1], &Bs);
+                if (Ae == c || Be == c || isInner(Ae) || isInner(Be)) continue;
+                if (!moved[Ae] && !moved[Be]) continue;
+                std::vector<int> pts{Ae};
+                pts.insert(pts.end(), As.rbegin(), As.rend());
+                pts.push_back(c);
+                pts.insert(pts.end(), Bs.begin(), Bs.end());
+                pts.push_back(Be);
+                std::vector<double> L{0};
+                for (size_t i = 1; i < pts.size(); ++i) L.push_back(L[i - 1] + len(sub(Vp(pts[i]), Vp(pts[i - 1]))));
+                const double tot = L.back() > 0 ? L.back() : 1;
+                const V3 q0 = atc(Ae), q1 = atc(Be);
+                for (size_t i = 1; i + 1 < pts.size(); ++i) over[pts[i]] = lerp3(q0, q1, L[i] / tot), pinned[pts[i]] = 1;
+            }
+        }
+    }
+    // curved surfaces bent before: free points blend between the fixed rim (weight 0) and the moved rim (weight 1)
+    if (anyD) {
+        struct Rim {
+            std::vector<int> ms, as, mp, ap;
+            std::set<std::uint64_t> e;
+            std::set<int> v;
+        };
+        std::map<int, Rim> rims;
+        for (int t = 0; t < nt; ++t)
+            if (Dtri[t]) {
+                Rim &r = rims[T.surf[t]];
+                for (int e = 0; e < 3; ++e) {
+                    const int a = tv[3 * t + e], b = tv[3 * t + (e + 1) % 3];
+                    if (r.e.insert(ek(a, b)).second) {
+                        if (moved[a] && moved[b]) r.ms.insert(r.ms.end(), {a, b});
+                        else if (!moved[a] && !moved[b] && !freeD[a] && !freeD[b]) r.as.insert(r.as.end(), {a, b});
+                    }
+                    if (r.v.insert(a).second) {
+                        if (moved[a]) r.mp.push_back(a);
+                        else if (!freeD[a]) r.ap.push_back(a);
+                    }
+                }
+            }
+        const auto nearest = [&](const V3 &p, const std::vector<int> &segs, const std::vector<int> &pts, V3 *bq) {
+            double bd = INFINITY;
+            bool have = false;
+            for (size_t i = 0; i + 1 < segs.size(); i += 2) {
+                const V3 a = Vp(segs[i]), b = Vp(segs[i + 1]), ab = sub(b, a);
+                const double l2 = dot(ab, ab);
+                const double f = l2 > 0 ? std::max(0.0, std::min(1.0, dot(sub(p, a), ab) / l2)) : 0;
+                const V3 q = lerp3(a, b, f);
+                const double d = len(sub(p, q));
+                if (d < bd) bd = d, *bq = q, have = true;
+            }
+            for (int c : pts) {
+                const V3 q = Vp(c);
+                const double d = len(sub(p, q));
+                if (d < bd) bd = d, *bq = q, have = true;
+            }
+            return have ? bd : INFINITY;
+        };
+        for (int c = 0; c < nv; ++c) {
+            if (!freeD[c] || pinned[c]) continue;
+            std::vector<int> ms, mp, as, ap;
+            for (int sid : {vA[c], vB[c]}) {
+                if (sid < 0) continue;
+                const auto it = rims.find(sid);
+                if (it == rims.end()) continue;
+                const Rim &r = it->second;
+                ms.insert(ms.end(), r.ms.begin(), r.ms.end());
+                mp.insert(mp.end(), r.mp.begin(), r.mp.end());
+                as.insert(as.end(), r.as.begin(), r.as.end());
+                ap.insert(ap.end(), r.ap.begin(), r.ap.end());
+            }
+            const V3 p = Vp(c);
+            V3 q1{0, 0, 0}, q0{0, 0, 0};
+            const double d1 = nearest(p, ms, mp, &q1);
+            if (!std::isfinite(d1)) continue;
+            const double d0 = nearest(p, as, ap, &q0);
+            const double sum = d0 + d1;
+            const double wgt = std::isfinite(d0) ? d0 / (sum != 0 ? sum : 1) : 1;
+            const V3 q2 = xform(M, q1);
+            over[c] = add(p, mul(sub(q2, q1), wgt));
+        }
+    }
+    // the extra bend the curved surfaces take on (a robust high percentile of the fold growth)
+    double dBend = 0;
+    if (anyD) {
+        const double small = 1e-7 * diag * diag;
+        std::vector<double> growth;
+        for (std::uint64_t k : edgeOrder) {
+            const auto &ts = edgeTris[k];
+            const int s0 = ts[0], u0 = ts[1];
+            if (!Dtri[s0] || !Dtri[u0] || sliver[s0] || sliver[u0]) continue;
+            const auto nrm0 = [&](int t) { const V3 a = Vp(tv[3 * t]); return cross(sub(Vp(tv[3 * t + 1]), a), sub(Vp(tv[3 * t + 2]), a)); };
+            const auto nrm1 = [&](int t) { const V3 a = atc(tv[3 * t]); return cross(sub(atc(tv[3 * t + 1]), a), sub(atc(tv[3 * t + 2]), a)); };
+            const V3 a1 = nrm1(s0), b1 = nrm1(u0);
+            if (len(a1) < small || len(b1) < small) continue;
+            growth.push_back(angle(a1, b1) - angle(nrm0(s0), nrm0(u0)));
+        }
+        std::sort(growth.begin(), growth.end());
+        if (!growth.empty()) dBend = std::max(0.0, std::min(kPi / 3, growth[static_cast<size_t>(std::floor(growth.size() * 0.9))]));
+    }
+    // how finely each face is cut: edge classes (opposite sides of a quad, every edge of a polygon face) share a count
+    std::unordered_map<std::uint64_t, int> cls;
+    std::vector<int> cpar;
+    const auto cid = [&](std::uint64_t k) {
+        const auto it = cls.find(k);
+        if (it != cls.end()) return it->second;
+        const int i = static_cast<int>(cpar.size());
+        cls.emplace(k, i);
+        cpar.push_back(i);
+        return i;
+    };
+    const auto cfind = [&](int i) {
+        while (cpar[i] != i) cpar[i] = cpar[cpar[i]], i = cpar[i];
+        return i;
+    };
+    const auto cunion = [&](std::uint64_t a, std::uint64_t b) {
+        const int x = cfind(cid(a)), y = cfind(cid(b));
+        if (x != y) cpar[x] = y;
+    };
+    std::vector<std::pair<std::uint64_t, double>> needs;
+    for (Face &f : quads) {
+        const int A = f.loops[0][0], B = f.loops[0][1], Cc = f.loops[0][2], D = f.loops[0][3];
+        const V3 a = atc(A), b = atc(B), c = atc(Cc), d = atc(D);
+        f.corners = {A, B, Cc, D};
+        const V3 N00 = cross(sub(b, a), sub(d, a)), N10 = cross(sub(b, a), sub(c, b)), N01 = cross(sub(c, d), sub(d, a)),
+                 N11 = cross(sub(c, d), sub(c, b));
+        const double fu = std::max(angle(N00, N10), angle(N01, N11)), fv = std::max(angle(N00, N01), angle(N10, N11));
+        cunion(ek(A, B), ek(D, Cc));
+        cunion(ek(A, D), ek(B, Cc));
+        needs.push_back({ek(A, B), fu});
+        needs.push_back({ek(A, D), fv});
+        f.bend = std::max(fu, fv);
+    }
+    for (Face &f : polys) {
+        std::vector<V3> cn;
+        for (const auto &loop : f.loops)
+            for (size_t i = 0; i < loop.size(); ++i) {
+                const int p = loop[(i + loop.size() - 1) % loop.size()], c = loop[i], q = loop[(i + 1) % loop.size()];
+                const V3 ep = sub(Vp(c), Vp(p)), eq = sub(Vp(q), Vp(c));
+                const double s0 = dot(cross(ep, eq), f.n);
+                if (std::fabs(s0) < 1e-3 * len(ep) * len(eq)) continue;  // not a real corner
+                const V3 n1 = mul(cross(sub(atc(c), atc(p)), sub(atc(q), atc(c))), s0 > 0 ? 1 : -1);
+                const double l = len(n1);
+                if (l < 1e-30) continue;
+                cn.push_back(mul(n1, 1 / l));
+            }
+        double bend = 0;
+        for (size_t i = 0; i < cn.size(); ++i)
+            for (size_t j = i + 1; j < cn.size(); ++j) bend = std::max(bend, angle(cn[i], cn[j]));
+        f.bend = bend;
+        std::vector<std::uint64_t> keys;
+        for (int t : f.ts) for (int e = 0; e < 3; ++e) keys.push_back(ek(tv[3 * t + e], tv[3 * t + (e + 1) % 3]));
+        for (std::uint64_t k : keys) cunion(keys[0], k);
+        needs.push_back({keys[0], bend});
+    }
+    bool haveDEdge = false;
+    std::uint64_t dEdge = 0;
+    if (anyD) {
+        for (int t = 0; t < nt; ++t)
+            if (Dtri[t])
+                for (int e = 0; e < 3; ++e) {
+                    const std::uint64_t k = ek(tv[3 * t + e], tv[3 * t + (e + 1) % 3]);
+                    if (!haveDEdge) dEdge = k, haveDEdge = true;
+                    cunion(dEdge, k);
+                }
+        if (haveDEdge) needs.push_back({dEdge, dBend});
+    }
+    int nD = 0;
+    for (int t = 0; t < nt; ++t) nD += Dtri[t];
+    std::unordered_map<int, int> counts;
+    const double MIN_BEND = 0.6 * kPi / 180;
+    const auto computeCounts = [&]() {
+        const int floor_ = step > 15 * kPi / 180 ? 1 : 2;
+        counts.clear();
+        for (const auto &nd : needs) {
+            const int r = cfind(cid(nd.first));
+            const int want = nd.second < MIN_BEND ? 1 : std::min(40, std::max(floor_, static_cast<int>(std::ceil(nd.second / step - 1e-9))));
+            auto it = counts.find(r);
+            counts[r] = std::max(it == counts.end() ? 1 : it->second, want);
+        }
+    };
+    const auto cnt = [&](std::uint64_t k) {
+        const auto it = cls.find(k);
+        if (it == cls.end()) return 1;
+        const auto jt = counts.find(cfind(it->second));
+        return jt == counts.end() ? 1 : jt->second;
+    };
+    const auto estimate = [&]() {
+        long long n = nt;
+        for (const Face &f : quads) n += 2LL * cnt(ek(f.corners[0], f.corners[1])) * cnt(ek(f.corners[0], f.corners[3]));
+        for (const Face &f : polys) {
+            const long long k = cnt(ek(tv[3 * f.ts[0]], tv[3 * f.ts[0] + 1]));
+            n += static_cast<long long>(f.ts.size()) * k * k;
+        }
+        if (haveDEdge) {
+            const long long k = cnt(dEdge);
+            n += nD * k * k;
+        }
+        return n;
+    };
+    const long long allowed = std::max<long long>(maxTris, std::llround(nt * 1.3));
+    computeCounts();
+    while (estimate() > allowed && step < kPi / 2) step *= 1.35, computeCounts();
+    bool bends = anyD;
+    for (const auto &kv : counts) if (kv.second > 1) bends = true;
+    if (!bends) return false;  // every face stays flat: a plain move is exact
+    // mean-value interpolation of a polygon face's moved outline (Hormann & Floater; holes and concave outlines too)
+    for (Face &f : polys) {
+        for (const auto &l : f.loops) {
+            std::vector<std::array<double, 2>> a;
+            std::vector<V3> b;
+            for (int c : l) a.push_back(f.to2(Vp(c))), b.push_back(atc(c));
+            f.L2.push_back(a);
+            f.L3.push_back(b);
+        }
+    }
+    const auto mvc = [&](const Face &f, const V3 &p3) -> V3 {
+        const auto x = f.to2(p3);
+        double sw = 0;
+        V3 acc{0, 0, 0};
+        for (size_t li = 0; li < f.L2.size(); ++li) {
+            const auto &L = f.L2[li];
+            const auto &T3 = f.L3[li];
+            const size_t m = L.size();
+            std::vector<double> sx(m), sy(m), r(m), tn(m);
+            for (size_t i = 0; i < m; ++i) {
+                sx[i] = L[i][0] - x[0];
+                sy[i] = L[i][1] - x[1];
+                r[i] = std::hypot(sx[i], sy[i]);
+                if (r[i] < 1e-12 * diag) return T3[i];
+            }
+            for (size_t i = 0; i < m; ++i) {
+                const size_t j = (i + 1) % m;
+                const double A = sx[i] * sy[j] - sy[i] * sx[j], D = sx[i] * sx[j] + sy[i] * sy[j];
+                const double den = r[i] * r[j] + D;
+                if (std::fabs(den) < 1e-14 * r[i] * r[j]) return lerp3(T3[i], T3[j], r[i] / (r[i] + r[j]));
+                tn[i] = A / den;
+            }
+            for (size_t i = 0; i < m; ++i) {
+                const double wi = (tn[(i + m - 1) % m] + tn[i]) / r[i];
+                sw += wi;
+                acc = add(acc, mul(T3[i], wi));
+            }
+        }
+        return std::fabs(sw) < 1e-300 ? p3 : mul(acc, 1 / sw);
+    };
+    for (const Face &f : polys) {
+        std::set<int> onLoop;
+        for (const auto &l : f.loops) onLoop.insert(l.begin(), l.end());
+        for (int t : f.ts)
+            for (int e = 0; e < 3; ++e) {
+                const int c = tv[3 * t + e];
+                if (!onLoop.count(c) && !over.count(c)) over[c] = mvc(f, Vp(c));
+            }
+    }
+    // emit the resampled mesh (P0 before, P1 after, shared indices)
+    std::vector<double> &P0 = res->P0, &P1 = res->P1;
+    std::vector<int> &out = res->idx;
+    P0.clear(), P1.clear(), out.clear();
+    std::map<std::array<long long, 5>, int> vmap;
+    std::vector<int> freeV;
+    const auto addV = [&](const std::array<long long, 5> &key, const V3 &p0, const V3 &p1, bool relax) {
+        const auto it = vmap.find(key);
+        if (it != vmap.end()) return it->second;
+        const int i = static_cast<int>(P0.size() / 3);
+        vmap.emplace(key, i);
+        P0.insert(P0.end(), p0.begin(), p0.end());
+        P1.insert(P1.end(), p1.begin(), p1.end());
+        if (relax) freeV.push_back(i);
+        return i;
+    };
+    std::vector<char> inner(nv, 0);
+    for (const Face &f : polys) {
+        std::set<int> onLoop;
+        for (const auto &l : f.loops) onLoop.insert(l.begin(), l.end());
+        for (int t : f.ts) for (int e = 0; e < 3; ++e) if (!onLoop.count(tv[3 * t + e])) inner[tv[3 * t + e]] = 1;
+    }
+    const auto base = [&](int c) { return addV({'v', c, 0, 0, 0}, Vp(c), atc(c), (freeD[c] && !pinned[c]) || inner[c]); };
+    std::function<int(int, int, int, int, const Face *, bool)> edgePt = [&](int a, int b, int j, int n, const Face *inf, bool relax) -> int {
+        if (j == 0) return base(a);
+        if (j == n) return base(b);
+        if (a > b) return edgePt(b, a, n - j, n, inf, relax);
+        const std::array<long long, 5> key{'e', a, b, j, n};
+        const auto it = vmap.find(key);
+        if (it != vmap.end()) return it->second;
+        const V3 p0 = lerp3(Vp(a), Vp(b), static_cast<double>(j) / n);
+        return addV(key, p0, inf ? mvc(*inf, p0) : lerp3(atc(a), atc(b), static_cast<double>(j) / n), inf != nullptr || relax);
+    };
+    const auto tri = [&](int a, int b, int c) { out.insert(out.end(), {a, b, c}); };
+    for (const Face &f : quads) {
+        const int A = f.corners[0], B = f.corners[1], Cc = f.corners[2], D = f.corners[3];
+        const int nu = cnt(ek(A, B)), nw = cnt(ek(A, D));
+        const std::array<V3, 4> o{Vp(A), Vp(B), Vp(Cc), Vp(D)}, d{atc(A), atc(B), atc(Cc), atc(D)};
+        const auto bil = [&](const std::array<V3, 4> &q, double s, double r) { return lerp3(lerp3(q[0], q[1], s), lerp3(q[3], q[2], s), r); };
+        const auto g = [&](int i, int j) {
+            if (j == 0) return edgePt(A, B, i, nu, nullptr, false);
+            if (j == nw) return edgePt(D, Cc, i, nu, nullptr, false);
+            if (i == 0) return edgePt(A, D, j, nw, nullptr, false);
+            if (i == nu) return edgePt(B, Cc, j, nw, nullptr, false);
+            return addV({'q', f.id, i, j, 0}, bil(o, static_cast<double>(i) / nu, static_cast<double>(j) / nw),
+                        bil(d, static_cast<double>(i) / nu, static_cast<double>(j) / nw), false);
+        };
+        const auto dd = [&](int x, int y) { return std::hypot(std::hypot(P1[3 * x] - P1[3 * y], P1[3 * x + 1] - P1[3 * y + 1]), P1[3 * x + 2] - P1[3 * y + 2]); };
+        for (int j = 0; j < nw; ++j)
+            for (int i = 0; i < nu; ++i) {
+                const int a = g(i, j), b = g(i + 1, j), c = g(i + 1, j + 1), e = g(i, j + 1);
+                if (dd(a, c) <= dd(b, e)) tri(a, b, c), tri(a, c, e);
+                else tri(a, b, e), tri(b, c, e);
+            }
+    }
+    for (const Face &f : polys) {
+        const int k = cnt(ek(tv[3 * f.ts[0]], tv[3 * f.ts[0] + 1]));
+        for (int t : f.ts) {
+            const int v0 = tv[3 * t], v1 = tv[3 * t + 1], v2 = tv[3 * t + 2];
+            const V3 p0 = Vp(v0), p1 = Vp(v1), p2 = Vp(v2);
+            const auto innerFn = [&](int a, int b) -> const Face * { return f.bset.count(ek(a, b)) ? nullptr : &f; };
+            const auto pt = [&](int i, int j) {
+                if (j == 0) return edgePt(v0, v1, i, k, innerFn(v0, v1), false);
+                if (i == 0) return edgePt(v0, v2, j, k, innerFn(v0, v2), false);
+                if (i + j == k) return edgePt(v1, v2, j, k, innerFn(v1, v2), false);
+                const V3 q = add(p0, add(mul(sub(p1, p0), static_cast<double>(i) / k), mul(sub(p2, p0), static_cast<double>(j) / k)));
+                return addV({'p', t, i, j, 0}, q, mvc(f, q), true);
+            };
+            for (int j = 0; j < k; ++j)
+                for (int i = 0; i < k - j; ++i) {
+                    tri(pt(i, j), pt(i + 1, j), pt(i, j + 1));
+                    if (i + j < k - 1) tri(pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1));
+                }
+        }
+    }
+    if (haveDEdge) {  // curved surfaces bent before: every triangle cut k x k; points inside are free to relax
+        const int k = cnt(dEdge);
+        for (int t = 0; t < nt; ++t) {
+            if (!Dtri[t]) continue;
+            const int v0 = tv[3 * t], v1 = tv[3 * t + 1], v2 = tv[3 * t + 2];
+            if (k == 1) { tri(base(v0), base(v1), base(v2)); continue; }
+            const auto inside = [&](int a, int b) {
+                const auto &ts = edgeTris[ek(a, b)];
+                return Dtri[ts[0]] && Dtri[ts[1]] && T.surf[ts[0]] == T.surf[ts[1]];
+            };
+            const auto pt = [&](int i, int j) {
+                if (j == 0) return edgePt(v0, v1, i, k, nullptr, inside(v0, v1));
+                if (i == 0) return edgePt(v0, v2, j, k, nullptr, inside(v0, v2));
+                if (i + j == k) return edgePt(v1, v2, j, k, nullptr, inside(v1, v2));
+                const double fa = 1 - static_cast<double>(i + j) / k, fb = static_cast<double>(i) / k, fc = static_cast<double>(j) / k;
+                const auto bary = [&](const V3 &A, const V3 &B, const V3 &Cq) { return add(add(mul(A, fa), mul(B, fb)), mul(Cq, fc)); };
+                return addV({'d', t, i, j, 0}, bary(Vp(v0), Vp(v1), Vp(v2)), bary(atc(v0), atc(v1), atc(v2)), true);
+            };
+            for (int j = 0; j < k; ++j)
+                for (int i = 0; i < k - j; ++i) {
+                    tri(pt(i, j), pt(i + 1, j), pt(i, j + 1));
+                    if (i + j < k - 1) tri(pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1));
+                }
+        }
+    }
+    // every other triangle keeps its shape; edges it shares with a resampled face are fanned so no crack is left
+    for (int t = 0; t < nt; ++t) {
+        if (!live[t] || faceOf[t] >= 0 || Dtri[t]) continue;
+        const int v[3] = {tv[3 * t], tv[3 * t + 1], tv[3 * t + 2]};
+        int ns3[3];
+        int nsub = 0;
+        for (int e = 0; e < 3; ++e) ns3[e] = cnt(ek(v[e], v[(e + 1) % 3])), nsub += ns3[e] > 1;
+        if (!nsub) { tri(base(v[0]), base(v[1]), base(v[2])); continue; }
+        const auto chain = [&](int e) {
+            std::vector<int> r;
+            for (int j = 0; j < ns3[e]; ++j) r.push_back(edgePt(v[e], v[(e + 1) % 3], j, ns3[e], nullptr, false));
+            return r;
+        };
+        if (nsub == 1) {
+            const int e = ns3[0] > 1 ? 0 : ns3[1] > 1 ? 1 : 2;
+            std::vector<int> ch = chain(e);
+            ch.push_back(base(v[(e + 1) % 3]));
+            const int apex = base(v[(e + 2) % 3]);
+            for (size_t j = 0; j + 1 < ch.size(); ++j) tri(ch[j], ch[j + 1], apex);
+            continue;
+        }
+        std::vector<int> ring;
+        for (int e = 0; e < 3; ++e) { const auto c = chain(e); ring.insert(ring.end(), c.begin(), c.end()); }
+        const int cen = addV({'f', t, 0, 0, 0}, mul(add(add(Vp(v[0]), Vp(v[1])), Vp(v[2])), 1.0 / 3),
+                             mul(add(add(atc(v[0]), atc(v[1])), atc(v[2])), 1.0 / 3), false);
+        for (size_t i = 0; i < ring.size(); ++i) tri(ring[i], ring[(i + 1) % ring.size()], cen);
+    }
+    // relax the free points toward a harmonic field (cotangent weights from the shape before, Gauss-Seidel)
+    if (!freeV.empty()) {
+        const int nvo = static_cast<int>(P0.size() / 3);
+        std::vector<char> isFree(nvo, 0);
+        for (int i : freeV) isFree[i] = 1;
+        std::unordered_map<std::uint64_t, double> W;
+        const auto addW = [&](int i, int j, double w) {
+            if (!isFree[i] && !isFree[j]) return;
+            W[ek(i, j)] += w;
+        };
+        const auto cot = [&](int o, int a, int b) {
+            const V3 u = sub(at(P0, a), at(P0, o)), v = sub(at(P0, b), at(P0, o));
+            const double c = len(cross(u, v));
+            return c > 1e-30 ? dot(u, v) / c : 0.0;
+        };
+        for (size_t i = 0; i < out.size(); i += 3) {
+            const int a = out[i], b = out[i + 1], c = out[i + 2];
+            addW(b, c, 0.5 * cot(a, b, c));
+            addW(c, a, 0.5 * cot(b, c, a));
+            addW(a, b, 0.5 * cot(c, a, b));
+        }
+        std::vector<std::vector<std::pair<int, double>>> nbr(nvo);
+        for (const auto &kv : W) {
+            const int i = static_cast<int>(kv.first >> 32), j = static_cast<int>(kv.first & 0xffffffffu);
+            if (isFree[i]) nbr[i].push_back({j, kv.second});
+            if (isFree[j]) nbr[j].push_back({i, kv.second});
+        }
+        std::vector<double> D3(P0.size());
+        for (size_t i = 0; i < P0.size(); ++i) D3[i] = P1[i] - P0[i];
+        const int sweeps = live_drag ? 40 : 150;
+        const double stop = 1e-7 * diag;
+        for (int it = 0; it < sweeps; ++it) {
+            double change = 0;
+            for (int i : freeV) {
+                double x = 0, y = 0, z = 0, ws = 0;
+                for (const auto &q : nbr[i]) {
+                    x += q.second * D3[3 * q.first];
+                    y += q.second * D3[3 * q.first + 1];
+                    z += q.second * D3[3 * q.first + 2];
+                    ws += q.second;
+                }
+                if (!(ws > 1e-12)) continue;
+                x /= ws, y /= ws, z /= ws;
+                change = std::max({change, std::fabs(x - D3[3 * i]), std::fabs(y - D3[3 * i + 1]), std::fabs(z - D3[3 * i + 2])});
+                D3[3 * i] = x, D3[3 * i + 1] = y, D3[3 * i + 2] = z;
+            }
+            if (change < stop) break;
+        }
+        for (int i : freeV) for (int k = 0; k < 3; ++k) P1[3 * i + k] = P0[3 * i + k] + D3[3 * i + k];
+    }
+    // no resampled triangle may collapse or turn inside out
+    res->ok = true;
+    for (size_t i = 0; i < out.size() && res->ok; i += 3) {
+        const V3 a0 = at(P0, out[i]), a1 = at(P1, out[i]);
+        const V3 n0 = cross(sub(at(P0, out[i + 1]), a0), sub(at(P0, out[i + 2]), a0));
+        const V3 n1 = cross(sub(at(P1, out[i + 1]), a1), sub(at(P1, out[i + 2]), a1));
+        const double l0 = len(n0), l1 = len(n1);
+        if (l0 < 1e-30) continue;
+        if (l1 < 1e-9 * l0 || dot(n0, n1) / (l0 * l1) < 0.02) res->ok = false;
+    }
+    return true;
+}
+
+// web deformWarp: the smooth result must pass the same body checks as a plain move; when no face bends, the plain move
+manifold::Manifold deform_warp(const Topo &T, int surf, const double M[16], bool live_drag) {
+    const std::vector<char> keys = surface_vertices(T, surf);
+    Deformed dm;
+    if (!deform_mesh(T, keys, M, live_drag, &dm)) return warp_checked(T, surf, M);
+    if (!dm.ok || !warp_is_valid(dm.P0, dm.P1, dm.idx)) throw Refused();
+    try {
+        const manifold::Manifold out = solid_of(dm.P1, dm.idx);
+        if (!(out.Volume() > 1e-12)) return warp_checked(T, surf, M);
+        return out;
+    } catch (const Refused &) {
+        throw;
+    } catch (...) {
+        return warp_checked(T, surf, M);
+    }
 }
 
 // ---- a round hole as a feature (web: surfCylinder's frame, fillBore, boreTool, cutBore, moveHole) ----
@@ -752,6 +1478,10 @@ int resolve_surf(const Topo &T, const V3 &c, const V3 &n) {
 extern "C" {
 
 ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *new_face) {
+    return ss_mesh_move_face_ex(m, face, M, 0, new_face);
+}
+
+ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], int live, int *new_face) {
     if (new_face) *new_face = -1;
     ss::set_error(SS_OK, "");
     const ss::Topo *T = m ? ss::topo_of(m) : nullptr;
@@ -801,7 +1531,7 @@ ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *
                 done = false;
             }
         }
-        if (!done) r = warp_checked(*T, face, M);
+        if (!done) r = deform_warp(*T, face, M, live != 0);  // web deformWarp (smooth bending), else warpChecked
         auto *out = new ss_mesh{from_manifold(r)};
         if (new_face) {
             const Topo *T2 = topo_of(out);

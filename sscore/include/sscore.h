@@ -412,6 +412,9 @@ ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]);
    valid"; the hole left the body or cut it in two, a face turned over or pierced another). *new_face (may be NULL):
    the moved face's number in the new body, or -1. Release with ss_mesh_free. */
 ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *new_face);
+/* The same; live != 0 while the finger is still dragging: the smooth bending of the faces round it is made coarser and
+   quicker (web: opts.live), on release (live 0) at full quality. */
+ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], int live, int *new_face);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
