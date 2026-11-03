@@ -14,8 +14,8 @@ object SsMove {
     @JvmStatic external fun transform(mesh: Long, m: DoubleArray): Long
     /** Face [face] of [mesh] moved by [m] (step 6.6, web applyMove for a face; the faces round it follow): the new mesh
      *  handle (release with SsNative.free) or 0, the moved face's number in it (or -1), and the error code (6: the result
-     *  would not be a valid body). */
-    @JvmStatic external fun moveFace(mesh: Long, face: Int, m: DoubleArray): LongArray
+     *  would not be a valid body). [live]: while the finger still drags (the faces round it bend coarser and quicker). */
+    @JvmStatic external fun moveFace(mesh: Long, face: Int, m: DoubleArray, live: Boolean): LongArray
     /** Turn by [deg] degrees about [axis] through [c] (web: rotMat). */
     @JvmStatic external fun rotation(axis: DoubleArray, deg: Double, c: DoubleArray): DoubleArray
 

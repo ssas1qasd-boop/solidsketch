@@ -1122,8 +1122,9 @@ class EditorActivity : ComponentActivity() {
         val vals = doubleArrayOf(s.value, s.du, s.dv, s.raw)  // what this result is for (the finger may go on meanwhile)
         val mesh = SsNative.retain(host.mesh)  // the worker's own hold: the session may end meanwhile
         val f = s.target.face
+        val live = s.drag
         Thread {
-            val r = SsMove.moveFace(mesh, f, m)
+            val r = SsMove.moveFace(mesh, f, m, live)
             val body = if (r[0] != 0L) Extruder.Body(host.id, host.name, host.color, r[0]) else null
             SsNative.free(mesh)
             runOnUiThread { faceDone(s, body, r[1].toInt(), vals) }

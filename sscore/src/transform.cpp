@@ -6,6 +6,7 @@
 #include "sscore.h"
 
 #include "mesh_handle.hpp"
+#include "facemove.hpp"
 
 #include <CGAL/Polygon_mesh_processing/orientation.h>
 
@@ -90,6 +91,7 @@ ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]) {
         const double det = A[0] * (A[5] * A[10] - A[9] * A[6]) - A[4] * (A[1] * A[10] - A[9] * A[2]) +
                            A[8] * (A[1] * A[6] - A[5] * A[2]);
         if (det < 0) CGAL::Polygon_mesh_processing::reverse_face_orientations(mesh);
+        out->lift = ss::carry_lift(m->lift, A);  // web carryRigid: a lifted hole goes with the body
         if (!(std::fabs(det) > 1e-12) || ss_mesh_is_solid(out) != 1) {
             ss_mesh_free(out);
             return nullptr;

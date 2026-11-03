@@ -8,6 +8,7 @@
 #include "manifold_bridge.hpp"
 #include "mesh_handle.hpp"
 #include "surfaces.hpp"
+#include "facemove.hpp"
 
 #include <algorithm>
 #include <array>
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -43,6 +45,7 @@ V3 xform(const double M[16], const V3 &p) {
             M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]};
 }
 V3 at(const std::vector<double> &P, int v) { return {P[3 * v], P[3 * v + 1], P[3 * v + 2]}; }
+V3 lerp(const V3 &a, const V3 &b, double f) { return {a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f}; }
 
 // A result the web build refuses ("Operation failed because the resulting body wouldn't be valid").
 struct Refused : std::runtime_error {
@@ -1331,6 +1334,541 @@ manifold::Manifold move_bore(const Topo &T, int surf, const Bore &b, const manif
     return out;
 }
 
+// ---- lifting a hole along its axis (web: shoulderSetup, shoulderBuild, meshCrossesItself, liftBore; Plasticity) ----
+// The flat ring round each rim of the hole (the face whose outline is the rim and one outer loop) becomes a swept
+// surface from its fixed outer loop to the moved rim (a cubic Bezier sweep: a straight cone the first time); a blind
+// hole's floor travels with it. The result remembers the rings (LiftState on the mesh), so the hole moved again is
+// rebuilt from them: a cone stays a cone, not stacked.
+std::array<double, 16> mul4(const double *A, const double *B) {
+    std::array<double, 16> R{};
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r) {
+            double v = 0;
+            for (int k = 0; k < 4; ++k) v += A[k * 4 + r] * B[c * 4 + k];
+            R[c * 4 + r] = v;
+        }
+    return R;
+}
+
+int segments_cross(const std::vector<double> &pos, const std::vector<std::array<int, 3>> &tris,
+                   const std::vector<std::array<int, 2>> &edges) {
+    V3 mn{INFINITY, INFINITY, INFINITY}, mx{-INFINITY, -INFINITY, -INFINITY};
+    for (size_t i = 0; i < pos.size(); i += 3)
+        for (int j = 0; j < 3; ++j) mn[j] = std::min(mn[j], pos[i + j]), mx[j] = std::max(mx[j], pos[i + j]);
+    const int G = 24;
+    double sz[3];
+    for (int j = 0; j < 3; ++j) sz[j] = std::max(1e-9, (mx[j] - mn[j]) / G);
+    const auto cell = [&](double v, int j) { return std::max(0, std::min(G - 1, static_cast<int>(std::floor((v - mn[j]) / sz[j])))); };
+    std::unordered_map<int, std::vector<int>> grid;
+    const auto Pp = [&](int i) { return at(pos, i); };
+    for (size_t ti = 0; ti < tris.size(); ++ti) {
+        const V3 a = Pp(tris[ti][0]), b = Pp(tris[ti][1]), c = Pp(tris[ti][2]);
+        int lo[3], hi[3];
+        for (int j = 0; j < 3; ++j) lo[j] = cell(std::min({a[j], b[j], c[j]}), j), hi[j] = cell(std::max({a[j], b[j], c[j]}), j);
+        for (int x = lo[0]; x <= hi[0]; ++x)
+            for (int y = lo[1]; y <= hi[1]; ++y)
+                for (int z = lo[2]; z <= hi[2]; ++z) grid[(x * G + y) * G + z].push_back(static_cast<int>(ti));
+    }
+    const double eps = 1e-7;
+    for (const auto &ed : edges) {
+        const int i0 = ed[0], i1 = ed[1];
+        const V3 o = Pp(i0), e = Pp(i1), d = sub(e, o);
+        int lo[3], hi[3];
+        for (int j = 0; j < 3; ++j) lo[j] = cell(std::min(o[j], e[j]), j), hi[j] = cell(std::max(o[j], e[j]), j);
+        std::unordered_set<int> seen;
+        for (int x = lo[0]; x <= hi[0]; ++x)
+            for (int y = lo[1]; y <= hi[1]; ++y)
+                for (int z = lo[2]; z <= hi[2]; ++z) {
+                    const auto it = grid.find((x * G + y) * G + z);
+                    if (it == grid.end()) continue;
+                    for (int ti : it->second) {
+                        if (!seen.insert(ti).second) continue;
+                        const auto &T3 = tris[ti];
+                        if (T3[0] == i0 || T3[1] == i0 || T3[2] == i0 || T3[0] == i1 || T3[1] == i1 || T3[2] == i1) continue;
+                        const V3 a = Pp(T3[0]), e1 = sub(Pp(T3[1]), a), e2 = sub(Pp(T3[2]), a);
+                        const V3 pv = cross(d, e2);
+                        const double det = dot(e1, pv);
+                        if (std::fabs(det) < 1e-18) continue;
+                        const V3 s0 = sub(o, a);
+                        const double u = dot(s0, pv) / det;
+                        if (u <= eps || u >= 1 - eps) continue;
+                        const V3 qv = cross(s0, e1);
+                        const double v = dot(d, qv) / det;
+                        if (v <= eps || u + v >= 1 - eps) continue;
+                        const double t = dot(e2, qv) / det;
+                        if (t > eps && t < 1 - eps) return 1;
+                    }
+                }
+    }
+    return 0;
+}
+
+} // namespace
+
+struct LiftRing {
+    bool cap = false, round = false;
+    std::vector<int> outer;
+    std::vector<double> outerAng;
+    std::vector<V3> inner0, row0;
+};
+
+struct LiftState {
+    Bore cyl;
+    std::vector<double> pos;
+    std::vector<std::array<int, 3>> keepTri;
+    std::vector<LiftRing> rings;
+    std::vector<double> TH;
+    double diag = 1;
+    std::array<double, 16> M{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+};
+
+namespace {
+
+bool faces_axis(const Topo &T, int surf, const V3 &c, const V3 &a) {
+    double side = 0;
+    for (size_t t = 0; t < T.surf.size(); ++t) {
+        if (T.surf[t] != surf) continue;
+        const V3 pa = at(T.P, T.I[3 * t]);
+        const V3 n = cross(sub(at(T.P, T.I[3 * t + 1]), pa), sub(at(T.P, T.I[3 * t + 2]), pa));
+        const V3 w = sub(pa, c);
+        side += dot(n, sub(w, mul(a, dot(w, a))));
+    }
+    return side < 0;
+}
+
+// web liftedFrame: the lifted hole's axis and centre now
+void lifted_frame(const LiftState &st, V3 *c, V3 *a) {
+    const double *M = st.M.data();
+    const V3 &d = st.cyl.a;
+    *a = unit(V3{M[0] * d[0] + M[4] * d[1] + M[8] * d[2], M[1] * d[0] + M[5] * d[1] + M[9] * d[2], M[2] * d[0] + M[6] * d[1] + M[10] * d[2]});
+    *c = xform(M, st.cyl.c);
+}
+
+bool is_lifted_wall(const LiftState &st, const Topo &T, int surf) {
+    if (surf < 0 || surf >= static_cast<int>(T.surfs.size()) || T.surfs[surf].planar) return false;
+    V3 c, a;
+    lifted_frame(st, &c, &a);
+    if (!faces_axis(T, surf, c, a)) return false;
+    Cylinder q;
+    if (!surface_cylinder(T, surf, &q)) return false;
+    return std::fabs(q.a[0] * a[0] + q.a[1] * a[1] + q.a[2] * a[2]) > 0.98;
+}
+
+// web shoulderSetup: the hole wall, the flat ring beside each rim and its outer loop, sampled at 512 angles
+std::shared_ptr<LiftState> shoulder_setup(const Topo &T, int surf, const Bore &cyl) {
+    const auto &P = T.P;
+    const int nt0 = static_cast<int>(T.I.size() / 3);
+    auto st = std::make_shared<LiftState>();
+    st->cyl = cyl;
+    st->diag = T.diag > 0 ? T.diag : 1;
+    st->pos = P;
+    const auto &pos = st->pos;
+    std::vector<std::array<int, 3>> tri;
+    std::vector<int> ts;
+    for (int t = 0; t < nt0; ++t) {
+        const int a = T.I[3 * t], b = T.I[3 * t + 1], c = T.I[3 * t + 2];
+        if (a == b || b == c || a == c) continue;
+        tri.push_back({a, b, c});
+        ts.push_back(T.surf[t]);
+    }
+    struct Loop {
+        std::vector<int> L, A;
+    };
+    const auto loops_of = [&](const std::vector<char> &keep, std::vector<Loop> *out) {
+        std::map<std::pair<int, int>, int> dir;
+        for (size_t i = 0; i < tri.size(); ++i)
+            if (keep[i])
+                for (int e = 0; e < 3; ++e) dir[{tri[i][e], tri[i][(e + 1) % 3]}] = static_cast<int>(i);
+        std::map<int, int> next, across;
+        for (const auto &kv : dir) {
+            const int p = kv.first.first, q = kv.first.second;
+            if (dir.count({q, p})) continue;
+            if (next.count(p)) return false;
+            next[p] = q;
+            across[p] = kv.second;
+        }
+        out->clear();
+        std::set<int> used;
+        for (const auto &kv : next) {
+            const int s0 = kv.first;
+            if (used.count(s0)) continue;
+            Loop lp;
+            int v = s0;
+            while (!used.count(v)) {
+                used.insert(v);
+                lp.L.push_back(v);
+                lp.A.push_back(across[v]);
+                const auto it = next.find(v);
+                if (it == next.end()) return false;
+                v = it->second;
+            }
+            if (v != s0) return false;
+            out->push_back(lp);
+        }
+        return true;
+    };
+    const size_t ntr = tri.size();
+    std::vector<char> isWall(ntr), keep1(ntr);
+    for (size_t i = 0; i < ntr; ++i) isWall[i] = ts[i] == surf, keep1[i] = !isWall[i];
+    std::vector<Loop> rims;
+    if (!loops_of(keep1, &rims) || rims.size() != 2) return nullptr;
+    struct Ring {
+        int f = -1;
+        std::vector<int> rim;
+        bool cap = false;
+        double h = 0;
+        std::vector<int> outer;
+    };
+    std::vector<Ring> rings;
+    std::vector<char> removed = isWall;
+    for (const Loop &rim : rims) {
+        std::set<int> fs;
+        for (int i : rim.A) fs.insert(ts[i]);
+        if (fs.size() != 1) return nullptr;
+        const int f = *fs.begin();
+        if (f < 0 || !T.surfs[f].planar) return nullptr;
+        for (const Ring &r : rings) if (r.f == f) return nullptr;
+        std::vector<char> own(ntr);
+        for (size_t i = 0; i < ntr; ++i) own[i] = ts[i] == f;
+        std::vector<Loop> ol;
+        const bool cap = loops_of(own, &ol) && ol.size() == 1;
+        Ring r;
+        r.f = f;
+        r.rim = rim.L;
+        r.cap = cap;
+        rings.push_back(r);
+        for (size_t i = 0; i < ntr; ++i) if (ts[i] == f) removed[i] = 1;
+    }
+    int nRing = 0;
+    for (const Ring &r : rings) nRing += !r.cap;
+    if (!nRing) return nullptr;
+    std::vector<char> rest(ntr);
+    for (size_t i = 0; i < ntr; ++i) rest[i] = !removed[i];
+    std::vector<Loop> outers;
+    if (!loops_of(rest, &outers) || static_cast<int>(outers.size()) != nRing) return nullptr;
+    const V3 &u = cyl.u, &v = cyl.v, &a = cyl.a, &c = cyl.c;
+    const auto ang = [&](int i) { const V3 w = sub(at(pos, i), c); return std::atan2(dot(w, v), dot(w, u)); };
+    const auto hOf = [&](const std::vector<int> &L) {
+        double s = 0;
+        for (int i : L) s += dot(sub(at(pos, i), c), a);
+        return s / L.size();
+    };
+    for (Ring &r : rings) {
+        r.h = hOf(r.rim);
+        if (r.cap) continue;
+        const Surface &sf = T.surfs[r.f];
+        const V3 n{sf.n[0], sf.n[1], sf.n[2]}, pc{sf.c[0], sf.c[1], sf.c[2]};
+        const Loop *best = nullptr;
+        double bd = INFINITY;
+        for (const Loop &o : outers) {
+            double d = 0;
+            for (int i : o.L) d = std::max(d, std::fabs(dot(sub(at(pos, i), pc), n)));
+            if (d < bd) bd = d, best = &o;
+        }
+        if (!best || bd > 1e-4 * st->diag) return nullptr;
+        r.outer = best->L;
+    }
+    if (nRing == 2 && rings[0].outer == rings[1].outer) return nullptr;
+    std::stable_sort(rings.begin(), rings.end(), [](const Ring &p, const Ring &q) { return p.h > q.h; });  // top first
+    const auto atAngle = [&](const std::vector<int> &L, double th, V3 *out) {
+        std::vector<double> A(L.size());
+        for (size_t k = 0; k < L.size(); ++k) A[k] = ang(L[k]);
+        for (size_t k = 0; k < L.size(); ++k) {
+            const double a0 = A[k], a1 = A[(k + 1) % L.size()];
+            double d = a1 - a0;
+            while (d > kPi) d -= 2 * kPi;
+            while (d < -kPi) d += 2 * kPi;
+            if (std::fabs(d) < 1e-12) continue;
+            double t = th - a0;
+            while (t > kPi) t -= 2 * kPi;
+            while (t < -kPi) t += 2 * kPi;
+            const double f = t / d;
+            if (f >= -1e-9 && f <= 1 + 1e-9) {
+                *out = lerp(at(pos, L[k]), at(pos, L[(k + 1) % L.size()]), f);
+                return true;
+            }
+        }
+        return false;
+    };
+    const int NT = 512;
+    const double ph = ang(rings[0].rim[0]);
+    for (int k = 0; k < NT; ++k) {
+        double t = ph + 2 * kPi * k / NT;
+        while (t > kPi) t -= 2 * kPi;
+        while (t <= -kPi) t += 2 * kPi;
+        st->TH.push_back(t);
+    }
+    std::sort(st->TH.begin(), st->TH.end());
+    const auto roundLoop = [&](const std::vector<int> &L) {
+        if (L.size() < 24) return 0.0;
+        double lo = INFINITY, hi = -INFINITY;
+        for (int i : L) {
+            const V3 w = sub(at(pos, i), c);
+            const double r = len(sub(w, mul(a, dot(w, a))));
+            lo = std::min(lo, r), hi = std::max(hi, r);
+        }
+        return hi - lo < 2e-3 * hi ? hi : 0.0;
+    };
+    const auto toCircle = [&](const V3 &p, double R) {
+        if (!R) return p;
+        const V3 w = sub(p, c);
+        const double h = dot(w, a);
+        const V3 rr = sub(w, mul(a, h));
+        double l = len(rr);
+        if (!(l > 0)) l = 1;
+        return add(add(c, mul(a, h)), mul(rr, R / l));
+    };
+    for (const Ring &r : rings) {
+        LiftRing lr;
+        lr.cap = r.cap;
+        const double R = roundLoop(r.rim);
+        for (double th : st->TH) {
+            V3 p;
+            if (!atAngle(r.rim, th, &p)) return nullptr;
+            lr.inner0.push_back(toCircle(p, R));
+        }
+        if (!r.cap) {
+            for (double th : st->TH) {
+                V3 p;
+                if (!atAngle(r.outer, th, &p)) return nullptr;
+                lr.row0.push_back(p);
+            }
+            lr.round = roundLoop(r.outer) > 0;
+            lr.outer = r.outer;
+            for (int i : r.outer) lr.outerAng.push_back(ang(i));
+        }
+        st->rings.push_back(lr);
+    }
+    for (size_t i = 0; i < ntr; ++i) if (rest[i]) st->keepTri.push_back(tri[i]);
+    return st;
+}
+
+// web shoulderBuild: the body with the rings swept to the hole moved by Mt. 1 ok (*out), 0 failed, 2 crosses itself
+int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::Manifold *out) {
+    std::vector<double> pos = st.pos;
+    std::vector<std::array<int, 3>> tris = st.keepTri;
+    const auto addp = [&](const V3 &p) { pos.insert(pos.end(), p.begin(), p.end()); return static_cast<int>(pos.size() / 3 - 1); };
+    const int n = static_cast<int>(st.TH.size()), S = 18;
+    std::vector<std::array<int, 2>> testEdges;
+    bool outside = false;
+    const V3 &AX = st.cyl.a, &UX = st.cyl.u, &VX = st.cyl.v, &CX = st.cyl.c;
+    const auto polar = [&](const V3 &p, double *th, double *r) {
+        const V3 w = sub(p, CX);
+        const double x = dot(w, UX), y = dot(w, VX);
+        *th = std::atan2(y, x);
+        *r = std::hypot(x, y);
+    };
+    (void)AX;
+    const auto outerRadiusAt = [&](const LiftRing &rg, double th) {
+        const auto &TH = st.TH;
+        const auto &R0 = rg.row0;
+        int k = 0;
+        while (k < static_cast<int>(TH.size()) && TH[k] < th) ++k;
+        const int k1 = k % TH.size(), k0 = (k - 1 + static_cast<int>(TH.size())) % TH.size();
+        double d = TH[k1] - TH[k0];
+        while (d <= 0) d += 2 * kPi;
+        double t = th - TH[k0];
+        while (t < 0) t += 2 * kPi;
+        while (t > 2 * kPi) t -= 2 * kPi;
+        t = std::max(0.0, std::min(1.0, t / d));
+        double a0, r0, a1, r1;
+        polar(R0[k0], &a0, &r0);
+        polar(R0[k1], &a1, &r1);
+        return r0 * (1 - t) + r1 * t;
+    };
+    const auto Bz = [](double t) { return std::array<double, 4>{(1 - t) * (1 - t) * (1 - t), 3 * t * (1 - t) * (1 - t), 3 * t * t * (1 - t), t * t * t}; };
+    std::vector<std::vector<int>> innerIdx;
+    const size_t nk0 = tris.size();
+    std::vector<size_t> ringStart;
+    std::vector<int> capAt;
+    (void)nk0;
+    for (size_t ri = 0; ri < st.rings.size(); ++ri) {
+        const LiftRing &rg = st.rings[ri];
+        ringStart.push_back(tris.size());
+        std::vector<V3> R3;
+        for (const V3 &p : rg.inner0) R3.push_back(xform(Mt, p));
+        if (rg.cap) {
+            std::vector<int> idx;
+            for (const V3 &p : R3) idx.push_back(addp(p));
+            innerIdx.push_back(idx);
+            capAt.push_back(static_cast<int>(ri));
+            continue;
+        }
+        const auto &R0 = rg.row0;
+        if (check) {  // the hole's rim must stay inside the outer rim it is swept from (worse than at the start: refused)
+            const auto over = [&](const std::vector<V3> &R) {
+                double worst = 0;
+                for (const V3 &p : R) {
+                    double th, r;
+                    polar(p, &th, &r);
+                    worst = std::max(worst, r - outerRadiusAt(rg, th) * 0.999);
+                }
+                return worst;
+            };
+            std::vector<V3> startR3;
+            for (const V3 &p : rg.inner0) startR3.push_back(xform(st.M.data(), p));
+            if (over(R3) > std::max(0.0, over(startR3)) + 1e-9 * st.diag) outside = true;
+        }
+        std::vector<V3> R1(n), R2(n);
+        for (int k = 0; k < n; ++k) R1[k] = add(R0[k], mul(sub(R3[k], R0[k]), 1.0 / 3)), R2[k] = add(R0[k], mul(sub(R3[k], R0[k]), 2.0 / 3));
+        const int Sr = !rg.round ? S : 1;  // one row only from a round body edge
+        std::vector<std::vector<int>> rowIdx;
+        for (int sI = 1; sI <= Sr; ++sI) {
+            const auto b = Bz(static_cast<double>(sI) / Sr);
+            std::vector<int> row;
+            for (int k = 0; k < n; ++k)
+                row.push_back(addp(add(add(mul(R0[k], b[0]), mul(R1[k], b[1])), add(mul(R2[k], b[2]), mul(R3[k], b[3])))));
+            rowIdx.push_back(row);
+        }
+        innerIdx.push_back(rowIdx[Sr - 1]);
+        // zipper the fixed outer loop to the first swept row (both by angle)
+        std::vector<std::pair<int, double>> O, A;
+        for (size_t k = 0; k < rg.outer.size(); ++k) O.push_back({rg.outer[k], rg.outerAng[k]});
+        std::stable_sort(O.begin(), O.end(), [](const auto &p, const auto &q) { return p.second < q.second; });
+        for (int k = 0; k < n; ++k) A.push_back({rowIdx[0][k], st.TH[k]});
+        size_t io = 0, ia = 0;
+        const size_t no = O.size(), na = A.size();
+        std::vector<std::pair<char, size_t>> ring;
+        while (io < no || ia < na) {
+            const double ao = io < no ? O[io].second : INFINITY, aa = ia < na ? A[ia].second : INFINITY;
+            if (ao <= aa) ring.push_back({'o', io++});
+            else ring.push_back({'a', ia++});
+        }
+        size_t po = no - 1, pa = na - 1;
+        for (const auto &rk : ring) {
+            if (rk.first == 'o') { tris.push_back({O[po].first, O[rk.second].first, A[pa].first}); po = rk.second; }
+            else { tris.push_back({O[po].first, A[rk.second].first, A[pa].first}); pa = rk.second; }
+        }
+        for (int sI = 0; sI + 1 < Sr; ++sI) {
+            const auto &r0 = rowIdx[sI], &r1 = rowIdx[sI + 1];
+            for (int k = 0; k < n; ++k) {
+                const int k2 = (k + 1) % n;
+                tris.push_back({r0[k], r0[k2], r1[k2]});
+                tris.push_back({r0[k], r1[k2], r1[k]});
+                if (k % 3 == 0) testEdges.push_back({r0[k], r1[k]});
+            }
+        }
+    }
+    // both rings were swept with the same handedness: the bottom one faces the other way round the hole wall
+    if (st.rings.size() > 1 && !st.rings[1].cap)
+        for (size_t t = ringStart[1]; t < tris.size(); ++t) std::swap(tris[t][1], tris[t][2]);
+    const auto &ti = innerIdx[0], &bi = innerIdx[1];
+    for (int k = 0; k < n; ++k) {
+        const int k2 = (k + 1) % n;
+        tris.push_back({ti[k], ti[k2], bi[k2]});
+        tris.push_back({ti[k], bi[k2], bi[k]});
+        testEdges.push_back({ti[k], bi[k]});
+    }
+    for (int ri : capAt) {  // a blind hole's floor: a flat fan across its moved rim
+        const auto &L = innerIdx[ri];
+        V3 cx{0, 0, 0};
+        for (int i : L) cx = add(cx, at(pos, i));
+        const int ci = addp(mul(cx, 1.0 / L.size()));
+        for (int k = 0; k < n; ++k) {
+            const int k2 = (k + 1) % n;
+            if (ri == 1) tris.push_back({ci, L[k], L[k2]});
+            else tris.push_back({ci, L[k2], L[k]});
+        }
+    }
+    // orient: the kept part fixes the winding; the new part is flipped if it runs a kept boundary edge the same way
+    const size_t nk = st.keepTri.size();
+    std::set<std::pair<int, int>> dir;
+    for (size_t t = 0; t < nk; ++t) for (int e = 0; e < 3; ++e) dir.insert({tris[t][e], tris[t][(e + 1) % 3]});
+    bool flip = false;
+    for (size_t t = nk; t < tris.size() && !flip; ++t)
+        for (int e = 0; e < 3; ++e)
+            if (dir.count({tris[t][e], tris[t][(e + 1) % 3]})) { flip = true; break; }
+    if (flip) for (size_t t = nk; t < tris.size(); ++t) std::swap(tris[t][1], tris[t][2]);
+    // vertices no triangle uses any more (the old rings' and the wall's own) are left out
+    std::vector<int> remap(pos.size() / 3, -1);
+    std::vector<double> P2;
+    std::vector<int> I2;
+    for (auto &T3 : tris)
+        for (int &v : T3) {
+            if (remap[v] < 0) remap[v] = static_cast<int>(P2.size() / 3), P2.insert(P2.end(), {pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]});
+            I2.push_back(remap[v]);
+        }
+    manifold::Manifold m;
+    try {
+        m = solid_of(P2, I2);
+    } catch (...) {
+        return 0;
+    }
+    if (m.Volume() < 0) return 0;
+    *out = m;
+    if (check && (outside || segments_cross(pos, tris, testEdges))) return 2;
+    return 1;
+}
+
+// web liftBore: 1 lifted (*out, *next: what the result remembers), 0 refused, -1 not a hole that can be lifted
+int lift_bore(const ss_mesh *host, const Topo &T, int surf, const Bore &bore, const double M[16], manifold::Manifold *out,
+              std::shared_ptr<const LiftState> *next) {
+    std::shared_ptr<const LiftState> st = host->lift;
+    std::array<double, 16> Mt;
+    if (st) Mt = mul4(M, st->M.data());
+    else {
+        st = shoulder_setup(T, surf, bore);
+        if (!st) return -1;
+        std::copy(M, M + 16, Mt.begin());
+    }
+    if (shoulder_build(*st, Mt.data(), true, out) != 1) return 0;  // failed, or the hole runs out through the body's wall
+    const double d = st->diag;
+    if (!(out->Volume() > 1e-9 * d * d * d)) return 0;
+    auto nx = std::make_shared<LiftState>(*st);
+    nx->M = Mt;
+    *next = nx;
+    return 1;
+}
+
+bool rigid_move(const double M[16]) {
+    const auto col = [&](int k) { return std::sqrt(M[4 * k] * M[4 * k] + M[4 * k + 1] * M[4 * k + 1] + M[4 * k + 2] * M[4 * k + 2]); };
+    const auto dc = [&](int i, int j) { return M[4 * i] * M[4 * j] + M[4 * i + 1] * M[4 * j + 1] + M[4 * i + 2] * M[4 * j + 2]; };
+    return std::fabs(col(0) - 1) < 1e-6 && std::fabs(col(1) - 1) < 1e-6 && std::fabs(col(2) - 1) < 1e-6 && std::fabs(dc(0, 1)) < 1e-6 &&
+           std::fabs(dc(0, 2)) < 1e-6 && std::fabs(dc(1, 2)) < 1e-6;
+}
+
+// web invAffine
+bool inv_affine(const double *M, double *R) {
+    const double a = M[0], b = M[4], c = M[8], d = M[1], e = M[5], f = M[9], g = M[2], h = M[6], k = M[10];
+    const double A = e * k - f * h, B = -(d * k - f * g), C = d * h - e * g;
+    const double det = a * A + b * B + c * C;
+    if (std::fabs(det) < 1e-14) return false;
+    const double i00 = A / det, i01 = -(b * k - c * h) / det, i02 = (b * f - c * e) / det, i10 = B / det, i11 = (a * k - c * g) / det,
+                 i12 = -(a * f - c * d) / det, i20 = C / det, i21 = -(a * h - b * g) / det, i22 = (a * e - b * d) / det;
+    const double tx = M[12], ty = M[13], tz = M[14];
+    const double out[16] = {i00, i10, i20, 0, i01, i11, i21, 0, i02, i12, i22, 0,
+                            -(i00 * tx + i01 * ty + i02 * tz), -(i10 * tx + i11 * ty + i12 * tz), -(i20 * tx + i21 * ty + i22 * tz), 1};
+    std::copy(out, out + 16, R);
+    return true;
+}
+
+} // namespace
+
+// web carryRigid: a whole body moved or turned keeps what its lifted hole remembers, carried along (a move or turn only)
+std::shared_ptr<const LiftState> carry_lift(const std::shared_ptr<const LiftState> &st, const double M[16]) {
+    if (!st || !rigid_move(M)) return nullptr;
+    double Ti[16];
+    if (!inv_affine(M, Ti)) return nullptr;
+    auto nx = std::make_shared<LiftState>(*st);
+    for (size_t i = 0; i + 2 < nx->pos.size(); i += 3) {
+        const V3 q = xform(M, V3{nx->pos[i], nx->pos[i + 1], nx->pos[i + 2]});
+        nx->pos[i] = q[0], nx->pos[i + 1] = q[1], nx->pos[i + 2] = q[2];
+    }
+    const auto lin = [&](const V3 &d) { return unit(V3{M[0] * d[0] + M[4] * d[1] + M[8] * d[2], M[1] * d[0] + M[5] * d[1] + M[9] * d[2], M[2] * d[0] + M[6] * d[1] + M[10] * d[2]}); };
+    nx->cyl.c = xform(M, nx->cyl.c);
+    nx->cyl.a = lin(nx->cyl.a);
+    nx->cyl.u = lin(nx->cyl.u);
+    nx->cyl.v = lin(nx->cyl.v);
+    for (LiftRing &rg : nx->rings) {
+        for (V3 &p : rg.inner0) p = xform(M, p);
+        for (V3 &p : rg.row0) p = xform(M, p);
+    }
+    const auto TM = mul4(M, st->M.data());
+    nx->M = mul4(TM.data(), Ti);
+    return nx;
+}
+
+namespace {
 // ---- web transformSurface: an outer surface moved as one, the body rebuilt from its bounding planes ----
 struct Plane {
     V3 n, p, t1, t2;
@@ -1512,7 +2050,25 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
             if (!have_body) body = to_manifold(m->mesh), have_body = true;
             return body;
         };
-        if (!done && hole) r = move_bore(*T, face, bore, get_body(), M), done = true;
+        std::shared_ptr<const LiftState> lifted;  // what a lifted hole's result remembers
+        if (!done && hole) {
+            // web moveCylinderFace: a lifted hole moved straight along its axis again rebuilds its rings; slid sideways or
+            // turned, it is cut again; a plain hole moved along its axis is lifted (its flat rings become cones)
+            const V3 c1 = xform(M, bore.c);
+            const double dz = dot(sub(c1, bore.c), bore.a);
+            int lr = -1;
+            if (m->lift) {
+                if (is_lifted_wall(*m->lift, *T, face) && rigid_move(M)) {
+                    const V3 a1 = unit(sub(xform(M, add(bore.c, bore.a)), c1));
+                    const double lateral = len(sub(sub(c1, bore.c), mul(bore.a, dz)));
+                    const bool turned = std::fabs(dot(a1, bore.a)) < 1 - 1e-9;
+                    if (!(lateral > 1e-6 * bore.r) && !turned) lr = lift_bore(m, *T, face, bore, M, &r, &lifted);
+                }
+            } else if (std::fabs(dz) > 1e-3 * bore.r) lr = lift_bore(m, *T, face, bore, M, &r, &lifted);
+            if (lr == 0) throw Refused();
+            if (lr == 1) done = true;
+            else r = move_bore(*T, face, bore, get_body(), M), done = true;
+        }
         // a flat face kept in its own plane (slid along it or turned in it): rebuilding the body from its bounding planes
         // would give the same body back (none of them moved; owner's m6.6 phone test). The face's points move instead
         // and the faces round it stretch to follow, as the web build's panel says ("the neighbouring faces stretch")
@@ -1533,6 +2089,7 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
         }
         if (!done) r = deform_warp(*T, face, M, live != 0);  // web deformWarp (smooth bending), else warpChecked
         auto *out = new ss_mesh{from_manifold(r)};
+        out->lift = lifted;
         if (new_face) {
             const Topo *T2 = topo_of(out);
             if (hole) {

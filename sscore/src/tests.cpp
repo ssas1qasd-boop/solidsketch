@@ -2255,6 +2255,65 @@ const std::vector<Case> &test_cases() {
                     "while dragging (live) the same move is coarser or the same");
              return o;
          }, false},
+        {"move face: a hole lifted along its axis, its rings become cones (step 6.6b, web liftBore)", [] {
+             Outcome o = checks();
+             const P plate = box(0, 0, 0, 40, 40, 10);
+             const auto hole_of = [](const P &m) {
+                 for (int f = 0; m && f < ss_mesh_face_count(m.get()); ++f) {
+                     double ci[8];
+                     if (ss_mesh_face_cylinder(m.get(), f, ci) && ci[7] == 1) return f;
+                 }
+                 return -1;
+             };
+             const auto zmax = [](const P &m) {
+                 std::vector<double> v(3 * ss_mesh_snap_points(m.get(), nullptr, 0));
+                 ss_mesh_snap_points(m.get(), v.data(), static_cast<int>(v.size() / 3));
+                 double z = -1e300;
+                 for (size_t i = 2; i < v.size(); i += 3) z = std::max(z, v[i]);
+                 return z;
+             };
+             const P tool = own(ss_cylinder(20, 20, -1, 4, 12, 64));
+             const P b = own(ss_boolean(plate.get(), tool.get(), SS_SUBTRACT));
+             const int hole = hole_of(b);
+             expect(o, hole >= 0, "the plate has a through hole");
+             if (hole < 0) return o;
+             const double vb = ss_mesh_volume(b.get());
+             double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 5, 1};
+             int nf = -1;
+             const P r = own(ss_mesh_move_face(b.get(), hole, M, &nf));
+             double ci[8] = {};
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1, "lifted 5 mm: a closed body");
+             // the top ring rises from the plate's edge to the hole's rim, the bottom ring the same: what one adds the other takes
+             // (to 1e-4: the lifted hole is put on its true circle at 512 points, the 64-sided hole it was is a little smaller)
+             expect(o, r && near(ss_mesh_volume(r.get()), vb, 1e-4 * vb), "the volume is kept (the two cones are the same shape)");
+             expect(o, r && near(zmax(r), 15, 1e-9), "the hole's top rim is now at z 15 (a cone from the plate's edge)");
+             expect(o, r && nf >= 0 && ss_mesh_face_cylinder(r.get(), nf, ci) && ci[7] == 1 && near(ci[0], 4, 1e-3) && near(ci[3], 10, 1e-6),
+                    "the moved hole is found again: R 4, its middle at z 10 (it kept its length)");
+             // lifted again: rebuilt from the remembered rings (one cone, not two stacked)
+             double M2[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 1};
+             const P r2 = r && nf >= 0 ? own(ss_mesh_move_face(r.get(), nf, M2, &nf)) : own(nullptr);
+             expect(o, r2 && ss_mesh_is_solid(r2.get()) == 1 && near(zmax(r2), 18, 1e-9) && near(ss_mesh_volume(r2.get()), vb, 1e-4 * vb),
+                    "lifted 3 mm more: the rim at z 18, closed, volume kept");
+             expect(o, r2 && ss_mesh_triangle_count(r2.get()) <= ss_mesh_triangle_count(r.get()) * 11 / 10,
+                    "the cone was rebuilt, not stacked (about the same number of triangles)");
+             // the whole body moved: the lifted hole goes with it (web carryRigid), and lifts again from there
+             double T[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 100, 0, 0, 1};
+             const P moved = r ? own(ss_mesh_transform(r.get(), T)) : own(nullptr);
+             const int mh = hole_of(moved);
+             const P r3 = mh >= 0 ? own(ss_mesh_move_face(moved.get(), mh, M2, nullptr)) : own(nullptr);
+             expect(o, r3 && ss_mesh_is_solid(r3.get()) == 1 && near(zmax(r3), 18, 1e-9),
+                    "after the whole body moved 100 mm, the same lift still rebuilds the cone (rim at z 18)");
+             // a blind hole: its floor goes up with it, only the open rim's ring becomes a cone
+             const P blind_tool = own(ss_cylinder(20, 20, 5, 4, 6, 64));
+             const P bl = own(ss_boolean(plate.get(), blind_tool.get(), SS_SUBTRACT));
+             const int bh = hole_of(bl);
+             double M3[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 3, 1};
+             const P r4 = bh >= 0 ? own(ss_mesh_move_face(bl.get(), bh, M3, &nf)) : own(nullptr);
+             expect(o, r4 && ss_mesh_is_solid(r4.get()) == 1 && near(zmax(r4), 13, 1e-9) && nf >= 0 &&
+                    ss_mesh_face_cylinder(r4.get(), nf, ci) && near(ci[0], 4, 1e-3),
+                    "a blind hole lifted 3 mm: closed, its rim at z 13, still R 4");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

@@ -406,8 +406,12 @@ ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]);
    A new body with face `face` (ss_mesh_face_count numbering) moved by M; the rest of the body follows as the web build
    does. A flat face whose walls run straight along its normal is a plane: the walls run on or are cut back to meet it
    (exact, no boolean). A round hole is filled and cut again along its moved axis (a through hole stays through, a
-   blind one keeps its depth). An outer wall (a cylinder, a flat face with slanted walls) is moved as one surface and
-   the body rebuilt round it. Anything else: only the face's points move and the faces round it stretch. NULL with
+   blind one keeps its depth); moved along its own axis it is lifted: the flat ring round each rim becomes a cone from
+   the ring's outer edge to the moved rim (a blind hole's floor goes with it), and the body remembers the rings, so the
+   hole moved again rebuilds them (web liftBore). An outer wall (a cylinder, a flat face with slanted walls) is moved as
+   one surface and the body rebuilt round it. Anything else, a flat face slid or turned in its own plane among them:
+   the face's points move and the faces round it bend smoothly to follow (web deformMesh: ruled patches and resampled
+   faces; a plain stretch when none has to bend). NULL with
    SS_ERR_INVALID when the result would not be a valid body ("Operation failed because the resulting body wouldn't be
    valid"; the hole left the body or cut it in two, a face turned over or pierced another). *new_face (may be NULL):
    the moved face's number in the new body, or -1. Release with ss_mesh_free. */

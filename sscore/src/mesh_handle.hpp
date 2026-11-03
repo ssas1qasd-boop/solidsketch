@@ -8,6 +8,10 @@
 #include <memory>
 #include <mutex>
 
+namespace ss {
+struct LiftState;
+}
+
 // A mesh with a reference count (step 6.1, undo): ss_mesh_retain adds a holder, ss_mesh_free drops one, and the mesh is
 // deleted when the last holder lets go. A new mesh has one holder.
 struct ss_mesh {
@@ -16,4 +20,6 @@ struct ss_mesh {
     // its faces and edges (step 6.2), worked out once on first use (surfaces.cpp): the mesh never changes
     mutable std::once_flag topo_once;
     mutable std::unique_ptr<ss::Topo> topo;
+    // step 6.6b: a hole lifted along its axis (web shoulderOrigin): moved again, its rings are rebuilt from this
+    std::shared_ptr<const ss::LiftState> lift;
 };
