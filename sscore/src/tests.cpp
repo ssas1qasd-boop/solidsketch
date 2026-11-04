@@ -6,7 +6,9 @@
 #include "geometry.hpp"  // ForceFail test hook
 #include "mesh_handle.hpp"  // hand-made meshes (step 6.2: a sliver along an edge)
 
+#ifdef SS_HOST_TESTS  // the PC test runner only: CGAL's self-intersection test is large, the app's library stays without it
 #include <CGAL/Polygon_mesh_processing/self_intersections.h>
+#endif
 
 #include <array>
 #include <chrono>
@@ -2434,7 +2436,9 @@ const std::vector<Case> &test_cases() {
              int bad_edges = 0;
              for (const auto &kv : ec) if (kv.second != 2) ++bad_edges;
              expect(o, bad_edges == 0 && tiny == 0 && dup == 0, "every edge has exactly two triangles; none zero-area or duplicated");
+#ifdef SS_HOST_TESTS
              expect(o, !CGAL::Polygon_mesh_processing::does_self_intersect(m), "no two triangles cross or overlap");
+#endif
              // the faces: the hole one face (exactly the triangles on the cylinder R 0.75: clean rows, no zigzag), R 0.75,
              // its real area; it is found again; the four side walls and the plate's edges flat, as before
              std::vector<int> tf(ss_mesh_tri_faces(r.get(), nullptr, 0));

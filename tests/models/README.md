@@ -222,6 +222,13 @@ Results 2026-11-03 (Linux cloud host): **89/89 passed** (`logs/host_m6.6b.log`).
 
 Results 2026-11-04 (Linux cloud host): **90/90 passed** (`logs/host_m6.6c.log`).
 
+### Step 6.6d case (owner: after a lift the hole was two faces, wrong data, teeth and smudge)
+| Case | Input | Expected |
+|---|---|---|
+| app-made hole lifted 1.4 mm | 7.9 x 7.9 x 3 box from a sketched rectangle, a R 0.75 circle sketched on the top face cut 3 mm down at (3.1, 4.4); the hole lifted 1.4 mm | closed, outward; every edge two triangles; no zero-area, duplicate or crossing triangles; one hole face = exactly the triangles on the cylinder, R 0.75, area 2 pi r h (14.137), found again; four side walls flat (23.7 each), shaded with their own normal |
+
+Results 2026-11-04 (Linux cloud host): **91/91 passed** (`logs/host_m6.6d.log`); the new case fails on the 6.6c code.
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

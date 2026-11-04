@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04 (`dist/solidsketch-m6.6c-2026-11-04.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04 (`dist/solidsketch-m6.6d-2026-11-04.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -673,11 +673,38 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host tests 90/90 (`logs/host_m6.6c.log`), debug build OK (`logs/m6.6c-assembleDebug.log`), release check OK
     (`logs/m6.6c-release-check.log`). APK `dist/solidsketch-m6.6c-2026-11-04.apk` 45831503 bytes. Banner "M6.6c".
 
+- **Step 6.6d (owner, m6.6c phone test: four bugs after a lift), built 2026-11-04, waiting for the phone test:**
+  - Evidence first (host diagnostics, a body made as the app makes it: rectangle on Top extruded 3 mm, a R 0.75 circle
+    on the top face cut 3 mm down). A primitive cylinder hole did not show the bugs; the app-made one did: after a 1.4 mm
+    lift the hole wall had 1152 triangles (1024 its own + 128 from the rings), area 14.265, no cylinder fit, the moved
+    face was not found again (-1); one side wall was not flat (a 0.00013 mm² triangle at the corner, 0.001 mm from it).
+  - Root causes: (1) the crumb rule (a group under 1e-5 x diag² joins the biggest group it touches) joined small groups
+    of ring triangles next to the rim to the hole wall across a 100° edge, so the wall no longer fitted a cylinder; with
+    the moved face not found the app kept the old face number, which then pointed at another face (the zigzag selection,
+    "R 0.447", "1 face · 0.001 mm²"). Proven by switching the crumb rule off: the hole became one face, R 0.75, area
+    14.137 = 2 pi r h, found again. (2) the 6.6c split put a ring point 0.001 mm from the plate's corner: a sliver that
+    joined the side wall (the strokes at the corner and the shading on the wall); the 6.6c fans from one corner were long
+    slivers across the walls too.
+  - Fix, as the web build's shoulderBuild / finishMesh: the hole wall (and a blind hole's floor) are runs of their own
+    (Manifold original ids, web runIndex / runOriginalID), carried into the mesh (ss_mesh run, kept through whole-body
+    moves); faces never join across runs (web canJoin, and here the crumb, scrap and sliver rules too) and a whole run is
+    one face per connected piece (web WHOLE_RUNS). Ring points within a quarter of their spacing of a corner snap to it.
+    A wall split by the rings is triangulated again as a whole (ear clipping, the best-shaped ear first: even strips).
+    In the app, a face move whose face is not found again makes the whole body the target (never a stale face number).
+  - Host test "an app-made hole lifted 1.4 mm": closed and outward; every edge two triangles; no zero-area, duplicate or
+    crossing triangles (CGAL self-intersection test, host build only); the hole face is exactly the triangles on the
+    cylinder (no zigzag), reads R 0.75 and area 2 pi r h, found again; the four side walls flat (7.9 x 3) with every
+    corner shaded with the wall's own normal. Fails on the 6.6c code ("new face -1"), passes now.
+  - The debug APK of 6.6c was 45.8 MB because Gradle's incremental packaging had left a 5.5 MB unused gap inside the zip
+    (the files are the same); the 6.6d APK was packaged from scratch: 40,202,031 bytes.
+  - Host tests 91/91 (`logs/host_m6.6d.log`), debug build OK (`logs/m6.6d-assembleDebug.log`), release check OK
+    (`logs/m6.6d-release-check.log`). APK `dist/solidsketch-m6.6d-2026-11-04.apk`. Banner "M6.6d".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.6c** (`dist/solidsketch-m6.6c-2026-11-04.apk`; also Redo cleared after a new
+1. **Wait for the owner's phone test of m6.6d** (`dist/solidsketch-m6.6d-2026-11-04.apk`; also Redo cleared after a new
    action, relocate dot, Translate with Copy, Zoom to). Then 6.7 (Items list) as `docs/M6-PLAN.md`.
 2. **Push**: GitHub refused the push on 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
    ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
@@ -711,6 +738,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-04 (m6.6c phone test):** fixed: the Select face kept, orange highlight, "Moving: hole of …", the cone
+  forms at once. Still broken after a lift (6.6d): teeth on the side walls, the hole wall two faces with a zigzag, wrong
+  hole data, a smudge where the shoulder meets the side wall; systematic debugging with a host test as listed by the
+  owner; copy the web build's shoulderBuild structure.
 - **Owner, 2026-11-04 (m6.6b phone test):** the hole lift works like the web build. Decisions for 6.6c: a face selected
   in Select stays the Move/Rotate target; the target face highlighted strongly and a bold "Moving: …" title; taps on
   the hole wall win over the gizmo's centre / relocate dot (the web build does not offset the gizmo); fix the dark

@@ -1167,7 +1167,9 @@ class EditorActivity : ComponentActivity() {
             extruder.setBodies(s.before.map { if (it === s.host) body else it })
             SsNative.free(body.mesh)  // the bodies hold it now
             selBody = body
-            if (nf >= 0) moveSurf = nf
+            // owner 6.6d: a face number from before the move points at another face of the new body; when the moved
+            // face is not found again the target is the whole body (never a stale face: wrong radius, a tiny face)
+            moveSurf = if (nf >= 0) nf else null
             s.invalid = false
             s.good = vals
             if (!s.drag && !pending) mover.carryGizmo(s, body.id, nf)  // web: the relocated gizmo goes with the face
@@ -2164,7 +2166,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.6c)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.6d)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
