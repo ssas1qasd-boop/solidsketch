@@ -215,6 +215,13 @@ Results 2026-10-30 (Linux cloud host): **87/87 passed** (`logs/host_m6.6.log`).
 
 Results 2026-11-03 (Linux cloud host): **89/89 passed** (`logs/host_m6.6b.log`).
 
+### Step 6.6c case (owner: dark teeth after a lift)
+| Case | Input | Expected |
+|---|---|---|
+| a lifted hole's body is clean | 40 x 40 x 10 plate, through R 4 hole (64 sides) lifted 5 mm | closed and outward; every edge has two triangles, none of zero area; no neighbours folded back; thinnest triangle (area / longest side²) over 5e-4 (before the fix 7.5e-5, after 9.2e-4) |
+
+Results 2026-11-04 (Linux cloud host): **90/90 passed** (`logs/host_m6.6c.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

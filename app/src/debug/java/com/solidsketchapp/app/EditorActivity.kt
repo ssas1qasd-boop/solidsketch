@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -282,12 +283,15 @@ class EditorActivity : ComponentActivity() {
         val shaded = mutableListOf<EditorRenderer.Batch>()
         val showSel = !sketching && offset == null
         val sb = selBody
-        val hf = if (tools.tool == SketchTools.MOVE) moveSurf ?: -1 else selFace  // step 6.6: the face Move/Rotate moves
+        val moveFace = tools.tool == SketchTools.MOVE
+        val hf = if (moveFace) moveSurf ?: -1 else selFace  // step 6.6: the face Move/Rotate moves
         if (showSel && sb != null && hf >= 0 && bodyDrag?.body !== sb) {
-            // web: the selected face turns blue, and its parts hidden behind the body show through (x-ray)
+            // web: the selected face turns blue, and its parts hidden behind the body show through (x-ray); owner 6.6c:
+            // the face Move/Rotate moves is a strong orange for as long as it is the target
             val t = sb.faceTris(hf)
-            shaded.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, FACE_BLUE, t))
-            overlay.add(0, EditorRenderer.Batch(GLES30.GL_TRIANGLES, FACE_XRAY, positions(t), alpha = 0.38f))
+            shaded.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, if (moveFace) MOVE_FACE else FACE_BLUE, t))
+            overlay.add(0, EditorRenderer.Batch(GLES30.GL_TRIANGLES, if (moveFace) MOVE_FACE_XRAY else FACE_XRAY, positions(t),
+                alpha = if (moveFace) 0.5f else 0.38f))
         }
         selEdge?.let { if (showSel) overlay.add(thick(chainSegs(it.body!!, it.index), SEL_EDGE)) }
         press?.let { overlay.addAll(pressBatches(it)) }
@@ -432,6 +436,12 @@ class EditorActivity : ComponentActivity() {
             tools.setFace(null, doubleArrayOf(0.0, 0.0))
             plane = null
             offset = null
+        }
+        // owner, 6.6c: a face selected in Select stays the target when Move/Rotate is picked (a hole wall too); nothing
+        // or the whole body selected: the whole body, as before
+        if (t == SketchTools.MOVE && tools.tool != SketchTools.MOVE) {
+            val sb = selBody
+            moveSurf = if (sb != null && selFace >= 0 && sb in extruder.bodies) selFace else null
         }
         tools.tool = t
         redraw()
@@ -1918,6 +1928,7 @@ class EditorActivity : ComponentActivity() {
         private var lastDist = 0.0
         private var pinchAt: DoubleArray? = null
         private var handle: Mover.Handle? = null  // the Move/Rotate handle under the finger (web: pendingHandle)
+        private var handleTapFirst = false        // owner 6.6c: the centre over the body: a tap there picks the face under it
         // the press highlight (step 6.2): shown once the finger has rested a moment, so a quick tap or the start of a
         // gesture does no picking work (web: pressTimer)
         private val showPress = Runnable {
@@ -1947,7 +1958,12 @@ class EditorActivity : ComponentActivity() {
                     // movement, a plain tap falls through to selection
                     handle = null
                     if (tools.tool == SketchTools.MOVE && extruder.session == null)
-                        moveTarget()?.let { t -> handle = mover.hit(mover.live(t), downX, downY) }
+                        moveTarget()?.let { t ->
+                            handle = mover.hit(mover.live(t), downX, downY)
+                            // the gizmo sits inside a hole and covers its wall: on the centre, a tap goes to the face under it
+                            handleTapFirst = handle?.let { h -> h.mode == Mover.PLANE && h.pair == null } == true &&
+                                t.body != null && pickAt(downX, downY)?.body === t.body
+                        }
                     if (handle != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     mirGrab = mir?.takeIf { extruder.session == null && !moveBusy }?.let { mirHit(it, downX, downY) }
                     if (mirGrab != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
@@ -2006,7 +2022,7 @@ class EditorActivity : ComponentActivity() {
                         }
                         handle?.let { h ->
                             if (mover.session?.drag != true) {
-                                if (hypot(x - downX, y - downY) <= 3) return true
+                                if (hypot(x - downX, y - downY) <= (if (handleTapFirst) TAP_SLOP else 3.0)) return true
                                 if (!beginMoveDrag(h, downX, downY)) handle = null
                             }
                             if (handle != null) {
@@ -2148,7 +2164,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.6b)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.6c)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2535,6 +2551,16 @@ class EditorActivity : ComponentActivity() {
         // the touch area stays put while the dot is dragged (it would move away under the finger), the dot follows
         val box = relocBox ?: doubleArrayOf(p[0] - 24, y - 24)
         Box(Modifier.offset(box[0].dp, box[1].dp).size(48.dp).pointerInput(Unit) {
+            // owner 6.6c: a tap on the dot (no drag) is a tap on what lies under it (the hole wall it covers)
+            detectTapGestures { o ->
+                val at = relocBox ?: return@detectTapGestures run {
+                    val tb = moveTarget() ?: return@run
+                    val pp = SsView.project(cam, mover.live(tb).center) ?: return@run
+                    moveTap(pp[0] - 24 + o.x / density, min(cam[SsView.HEIGHT] - 200, pp[1] + XG_OFF) - 24 + o.y / density)
+                }
+                moveTap(at[0] + o.x / density, at[1] + o.y / density)
+            }
+        }.pointerInput(Unit) {
             detectDragGestures(
                 onDragStart = { o ->
                     val sb = selBody
@@ -2615,8 +2641,13 @@ class EditorActivity : ComponentActivity() {
         val ft = moveTarget()?.takeIf { it.kind == Mover.FACE }  // step 6.6: one face of the body (web: S.moveSurf)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(if (ft != null) "Face of ${b.name}${if (ft.planar) "" else " (curved)"}" else "${b.name} · whole body",
-                color = note, fontSize = 13.sp)
+            // owner 6.6c: what will move, clear and bold
+            val hole = ft != null && SsFaces.faceCylinder(b.mesh, ft.face)?.get(7) == 1.0
+            Text(when {
+                ft == null -> "Moving: whole body ${b.name}"
+                hole -> "Moving: hole of ${b.name}"
+                else -> "Moving: face of ${b.name}"
+            }, color = if (ft != null) Color(0xFFC25E00) else Color(0xFF1A1D24), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             if (ft != null) ToolButton("Whole body", false) {
                 if (moveBusy || faceWorking) return@ToolButton
                 endMove()
@@ -2967,6 +2998,8 @@ class EditorActivity : ComponentActivity() {
         // step 6.2 (web): the selected face (faceMesh 0x1ea7d8, x-ray 0x5cc8ee at 38 %), the press highlight (HOVER_COL,
         // HOVER_REGION)
         const val FACE_BLUE = 0x1ea7d8
+        const val MOVE_FACE = 0xff7a00       // owner 6.6c: the face Move/Rotate moves (strong orange)
+        const val MOVE_FACE_XRAY = 0xffa040
         const val SEL_EDGE = 0x38bdf0   // web: the selection colour
         const val FACE_XRAY = 0x5cc8ee
         const val HOVER = 0xffc53d

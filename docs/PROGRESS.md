@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03 (`dist/solidsketch-m6.6b-2026-11-03.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04 (`dist/solidsketch-m6.6c-2026-11-04.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -651,11 +651,33 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - GitHub push refused on 2026-11-03 (403: "Claude doesn't have GitHub access to ssas1qasd-boop/solidsketch for your
     organization"); the commits are local until the owner reconnects GitHub.
 
+- **Step 6.6c (owner, m6.6b phone test), built 2026-11-04, waiting for the phone test:**
+  - Owner decision 1: a face selected in Select (a hole wall too) stays the Move/Rotate target when Move/Rotate is
+    picked (the tool bar or the panel); nothing or the whole body selected: the whole body, as before. (Before, it
+    silently became "whole body" and the drag moved the plate.)
+  - Owner decision 2: the target face is drawn strong orange (x-ray through the body too) for as long as it is the target;
+    the panel title is bold: "Moving: hole of Extrusion 1" / "Moving: face of Extrusion 1" / "Moving: whole body
+    Extrusion 1" (orange for a face or hole).
+  - Owner item 3 (the web build does not offset the gizmo from a hole: it sits on the hole's middle): taps win over the
+    gizmo. A touch that starts on the gizmo's centre over the body becomes a drag only after the tap slop (16 dp, was 3
+    dp), so a tap there picks the face under it (the hole wall); a tap (no drag) on the relocate dot is a tap on what lies
+    under it.
+  - Owner bug 4 (dark teeth along the plate's bottom edges after a lift), root cause found first: the swept ring's first
+    row was zipped to the outer loop's 4 corners only, so slivers (area / longest side squared 7.5e-5) ran from each
+    corner to the row; a sliver's plane is set by the far corner, its normal is far off its neighbours', the 40° shading
+    rule keeps it apart and it is lit dark. Measured: the lifted body was closed, outward, no folds, no zero-area
+    triangles, creases only at real edges; only the slivers were wrong. Fix: the outer loop's edges are split at the
+    ring's own samples (the walls' triangles on those edges fanned across the new points, flat) so each sample joins
+    its own point of the first row. Host test "a lifted hole's body is clean" (closed, every edge two triangles, none
+    zero-area, no folds, thinnest triangle over 5e-4): fails before the fix (7.5e-5), passes after (9.2e-4).
+  - Host tests 90/90 (`logs/host_m6.6c.log`), debug build OK (`logs/m6.6c-assembleDebug.log`), release check OK
+    (`logs/m6.6c-release-check.log`). APK `dist/solidsketch-m6.6c-2026-11-04.apk` 45831503 bytes. Banner "M6.6c".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.6b** (`dist/solidsketch-m6.6b-2026-11-03.apk`; also Redo cleared after a new
+1. **Wait for the owner's phone test of m6.6c** (`dist/solidsketch-m6.6c-2026-11-04.apk`; also Redo cleared after a new
    action, relocate dot, Translate with Copy, Zoom to). Then 6.7 (Items list) as `docs/M6-PLAN.md`.
 2. **Push**: GitHub refused the push on 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
    ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
@@ -689,6 +711,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-04 (m6.6b phone test):** the hole lift works like the web build. Decisions for 6.6c: a face selected
+  in Select stays the Move/Rotate target; the target face highlighted strongly and a bold "Moving: …" title; taps on
+  the hole wall win over the gizmo's centre / relocate dot (the web build does not offset the gizmo); fix the dark
+  teeth after a lift with a host test.
 - **Owner, 2026-11-03 (m6.6 phone test):** face push / pull and the relocate dot work; the in-plane face slide is a bug
   (fixed in 6.6b with a reproducing host test); the hole lift and smooth bending go into 6.6b exactly as the web build
   (nothing from M6 is postponed); the hole-into-wall slot as in the web build is accepted.
