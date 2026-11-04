@@ -2314,6 +2314,62 @@ const std::vector<Case> &test_cases() {
                     "a blind hole lifted 3 mm: closed, its rim at z 13, still R 4");
              return o;
          }, false},
+        {"move face: a lifted hole's body is clean (step 6.6c, owner: dark teeth along the edges)", [] {
+             Outcome o = checks();
+             // owner's m6.6b phone test: small dark triangles along the plate's bottom edges after a lift. Cause: the swept
+             // ring's first row was zipped to the outer loop's 4 corners, so slivers ran from each corner to the row; a
+             // sliver's plane is set by the far corner, its normal is off its neighbours' and it is lit dark on its own
+             const P plate = box(0, 0, 0, 40, 40, 10);
+             const P tool = own(ss_cylinder(20, 20, -1, 4, 12, 64));
+             const P b = own(ss_boolean(plate.get(), tool.get(), SS_SUBTRACT));
+             int hole = -1;
+             for (int f = 0; f < ss_mesh_face_count(b.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(b.get(), f, ci) && ci[7] == 1) hole = f;
+             }
+             double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 5, 1};
+             const P r = own(ss_mesh_move_face(b.get(), hole, M, nullptr));
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1, "lifted 5 mm: a closed, outward solid");
+             if (!r) return o;
+             const ss::Mesh &m = r->mesh;
+             std::vector<std::array<double, 3>> nrm;
+             std::map<std::pair<int, int>, std::vector<int>> et;
+             double minq = 1e300;
+             int tiny = 0;
+             for (auto f : m.faces()) {
+                 std::vector<std::array<double, 3>> c;
+                 std::vector<int> id;
+                 for (auto v : CGAL::vertices_around_face(m.halfedge(f), m)) {
+                     const auto &p = m.point(v);
+                     c.push_back({CGAL::to_double(p.x()), CGAL::to_double(p.y()), CGAL::to_double(p.z())});
+                     id.push_back(static_cast<int>(v.idx()));
+                 }
+                 const std::array<double, 3> u{c[1][0] - c[0][0], c[1][1] - c[0][1], c[1][2] - c[0][2]},
+                     w{c[2][0] - c[0][0], c[2][1] - c[0][1], c[2][2] - c[0][2]};
+                 const std::array<double, 3> n{u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+                 const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                 double L = 0;
+                 for (int i = 0; i < 3; ++i) {
+                     const int j = (i + 1) % 3;
+                     L = std::max(L, std::hypot(std::hypot(c[j][0] - c[i][0], c[j][1] - c[i][1]), c[j][2] - c[i][2]));
+                 }
+                 if (l < 1e-12) ++tiny;
+                 minq = std::min(minq, 0.5 * l / (L * L));
+                 const int t = static_cast<int>(nrm.size());
+                 nrm.push_back({n[0] / l, n[1] / l, n[2] / l});
+                 for (int e = 0; e < 3; ++e) et[{std::min(id[e], id[(e + 1) % 3]), std::max(id[e], id[(e + 1) % 3])}].push_back(t);
+             }
+             int folds = 0, open = 0;
+             for (const auto &kv : et) {
+                 if (kv.second.size() != 2) { ++open; continue; }
+                 const auto &x = nrm[kv.second[0]], &y = nrm[kv.second[1]];
+                 if (x[0] * y[0] + x[1] * y[1] + x[2] * y[2] < -0.5) ++folds;
+             }
+             expect(o, open == 0 && tiny == 0, "every edge has exactly two triangles, none of zero area");
+             expect(o, folds == 0, "no two neighbouring triangles fold back onto each other");
+             expect(o, minq > 5e-4, "no slivers (the thinnest triangle: area / longest side squared " + std::to_string(minq) + ", was 7.5e-5)");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

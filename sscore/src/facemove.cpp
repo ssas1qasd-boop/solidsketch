@@ -1410,6 +1410,9 @@ struct LiftRing {
     std::vector<int> outer;
     std::vector<double> outerAng;
     std::vector<V3> inner0, row0;
+    // step 6.6c: which edge of the outer loop each row0 sample lies on (outer[seg] to outer[seg + 1]) and how far along
+    std::vector<int> seg;
+    std::vector<double> segf;
 };
 
 struct LiftState {
@@ -1570,7 +1573,7 @@ std::shared_ptr<LiftState> shoulder_setup(const Topo &T, int surf, const Bore &c
     }
     if (nRing == 2 && rings[0].outer == rings[1].outer) return nullptr;
     std::stable_sort(rings.begin(), rings.end(), [](const Ring &p, const Ring &q) { return p.h > q.h; });  // top first
-    const auto atAngle = [&](const std::vector<int> &L, double th, V3 *out) {
+    const auto atAngle = [&](const std::vector<int> &L, double th, V3 *out, int *edge = nullptr, double *along = nullptr) {
         std::vector<double> A(L.size());
         for (size_t k = 0; k < L.size(); ++k) A[k] = ang(L[k]);
         for (size_t k = 0; k < L.size(); ++k) {
@@ -1585,6 +1588,8 @@ std::shared_ptr<LiftState> shoulder_setup(const Topo &T, int surf, const Bore &c
             const double f = t / d;
             if (f >= -1e-9 && f <= 1 + 1e-9) {
                 *out = lerp(at(pos, L[k]), at(pos, L[(k + 1) % L.size()]), f);
+                if (edge) *edge = static_cast<int>(k);
+                if (along) *along = std::max(0.0, std::min(1.0, f));
                 return true;
             }
         }
@@ -1630,8 +1635,12 @@ std::shared_ptr<LiftState> shoulder_setup(const Topo &T, int surf, const Bore &c
         if (!r.cap) {
             for (double th : st->TH) {
                 V3 p;
-                if (!atAngle(r.outer, th, &p)) return nullptr;
+                int e = -1;
+                double f = 0;
+                if (!atAngle(r.outer, th, &p, &e, &f)) return nullptr;
                 lr.row0.push_back(p);
+                lr.seg.push_back(e);
+                lr.segf.push_back(f);
             }
             lr.round = roundLoop(r.outer) > 0;
             lr.outer = r.outer;
@@ -1679,6 +1688,7 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
     const auto Bz = [](double t) { return std::array<double, 4>{(1 - t) * (1 - t) * (1 - t), 3 * t * (1 - t) * (1 - t), 3 * t * t * (1 - t), t * t * t}; };
     std::vector<std::vector<int>> innerIdx;
     const size_t nk0 = tris.size();
+    std::vector<std::array<int, 3>> keptExtra;  // the kept walls' triangles fanned across a split outer edge (step 6.6c)
     std::vector<size_t> ringStart;
     std::vector<int> capAt;
     (void)nk0;
@@ -1721,9 +1731,45 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
             rowIdx.push_back(row);
         }
         innerIdx.push_back(rowIdx[Sr - 1]);
-        // zipper the fixed outer loop to the first swept row (both by angle)
+        // step 6.6c (owner's m6.6b phone test: dark wedges and teeth along the plate's edges): the samples of row 0 are put
+        // on the outer loop itself, so each joins its own point of the first swept row (an even strip, no long thin fans
+        // from the loop's corners); the kept triangle on each split edge is fanned across the new points (still closed)
         std::vector<std::pair<int, double>> O, A;
         for (size_t k = 0; k < rg.outer.size(); ++k) O.push_back({rg.outer[k], rg.outerAng[k]});
+        {
+            const size_t no0 = rg.outer.size();
+            std::vector<std::vector<std::pair<double, int>>> onEdge(no0);
+            const double tolp = 1e-9 * st.diag;
+            for (int k = 0; k < n; ++k) {
+                const int e = rg.seg[k];
+                const int a0 = rg.outer[e], a1 = rg.outer[(e + 1) % no0];
+                const V3 p = R0[k];
+                if (len(sub(p, at(pos, a0))) <= tolp || len(sub(p, at(pos, a1))) <= tolp) continue;  // on a corner already
+                onEdge[e].push_back({rg.segf[k], addp(p)});
+                O.push_back({onEdge[e].back().second, st.TH[k]});
+            }
+            for (size_t e = 0; e < no0; ++e) {
+                if (onEdge[e].empty()) continue;
+                std::sort(onEdge[e].begin(), onEdge[e].end());
+                const int a0 = rg.outer[e], a1 = rg.outer[(e + 1) % no0];
+                // the kept triangle running a0 -> a1 (the loop is the kept part's open boundary); it may be one fanned
+                // for the other ring's edge already
+                for (size_t t = 0; t < nk0 + keptExtra.size(); ++t) {
+                    auto &T3 = t < nk0 ? tris[t] : keptExtra[t - nk0];
+                    int j = -1;
+                    for (int q = 0; q < 3; ++q)
+                        if (T3[q] == a0 && T3[(q + 1) % 3] == a1) j = q;
+                    if (j < 0) continue;
+                    const int c = T3[(j + 2) % 3];
+                    std::vector<int> chain{a0};
+                    for (const auto &pt : onEdge[e]) chain.push_back(pt.second);
+                    chain.push_back(a1);
+                    T3 = {chain[0], chain[1], c};
+                    for (size_t q = 1; q + 1 < chain.size(); ++q) keptExtra.push_back({chain[q], chain[q + 1], c});
+                    break;
+                }
+            }
+        }
         std::stable_sort(O.begin(), O.end(), [](const auto &p, const auto &q) { return p.second < q.second; });
         for (int k = 0; k < n; ++k) A.push_back({rowIdx[0][k], st.TH[k]});
         size_t io = 0, ia = 0;
@@ -1770,8 +1816,10 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
             else tris.push_back({ci, L[k2], L[k]});
         }
     }
+    // the walls' fanned triangles belong to the kept part (they keep its winding)
+    tris.insert(tris.begin() + static_cast<long>(nk0), keptExtra.begin(), keptExtra.end());
     // orient: the kept part fixes the winding; the new part is flipped if it runs a kept boundary edge the same way
-    const size_t nk = st.keepTri.size();
+    const size_t nk = nk0 + keptExtra.size();
     std::set<std::pair<int, int>> dir;
     for (size_t t = 0; t < nk; ++t) for (int e = 0; e < 3; ++e) dir.insert({tris[t][e], tris[t][(e + 1) % 3]});
     bool flip = false;
