@@ -53,9 +53,16 @@ manifold::Manifold to_manifold(const Mesh &m0) {
     return r;
 }
 
-Mesh from_manifold(const manifold::Manifold &r) {
+Mesh from_manifold(const manifold::Manifold &r) { return from_manifold(r, nullptr); }
+
+Mesh from_manifold(const manifold::Manifold &r, std::vector<std::uint32_t> *orig) {
     const manifold::MeshGL64 g = r.GetMeshGL64();
     const std::size_t nv = g.NumVert(), nt = g.NumTri();
+    if (orig) {  // the original id of each triangle (its run), in the order the faces are added below
+        orig->assign(nt, 0);
+        for (std::size_t k = 0; k + 1 < g.runIndex.size() && k < g.runOriginalID.size(); ++k)
+            for (std::size_t i = g.runIndex[k] / 3; i < g.runIndex[k + 1] / 3 && i < nt; ++i) (*orig)[i] = g.runOriginalID[k];
+    }
     Mesh out;
     std::vector<Mesh::Vertex_index> v(nv);
     for (std::size_t i = 0; i < nv; ++i) {

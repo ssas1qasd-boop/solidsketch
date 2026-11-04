@@ -1419,6 +1419,7 @@ struct LiftState {
     Bore cyl;
     std::vector<double> pos;
     std::vector<std::array<int, 3>> keepTri;
+    std::vector<int> keepSurf;  // step 6.6d: the face of each kept triangle (a wall split by the rings is rebuilt whole)
     std::vector<LiftRing> rings;
     std::vector<double> TH;
     double diag = 1;
@@ -1648,12 +1649,118 @@ std::shared_ptr<LiftState> shoulder_setup(const Topo &T, int surf, const Bore &c
         }
         st->rings.push_back(lr);
     }
-    for (size_t i = 0; i < ntr; ++i) if (rest[i]) st->keepTri.push_back(tri[i]);
+    for (size_t i = 0; i < ntr; ++i)
+        if (rest[i]) st->keepTri.push_back(tri[i]), st->keepSurf.push_back(ts[i]);
     return st;
 }
 
 // web shoulderBuild: the body with the rings swept to the hole moved by Mt. 1 ok (*out), 0 failed, 2 crosses itself
-int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::Manifold *out) {
+// step 6.6d: a flat kept face whose outline got the rings' points (a side wall) triangulated again as a whole: ear
+// clipping of its one outline, the best-shaped ear first (largest smallest angle), so the triangles are even strips and
+// not fans of slivers. False when the face is not one simple outline (the caller then fans the split edges).
+bool retriangulate(const std::vector<double> &pos, const std::vector<std::array<int, 3>> &tris, const std::vector<size_t> &group,
+                   const std::map<std::pair<int, int>, std::vector<int>> &splits, std::vector<std::array<int, 3>> *out) {
+    std::set<std::pair<int, int>> dir;
+    for (size_t t : group)
+        for (int q = 0; q < 3; ++q) dir.insert({tris[t][q], tris[t][(q + 1) % 3]});
+    std::map<int, int> next;
+    for (const auto &e : dir)
+        if (!dir.count({e.second, e.first})) {
+            if (next.count(e.first)) return false;
+            next[e.first] = e.second;
+        }
+    if (next.size() < 3) return false;
+    std::vector<int> loop;
+    const int start = next.begin()->first;
+    int v = start;
+    do {
+        loop.push_back(v);
+        const auto it = next.find(v);
+        if (it == next.end() || loop.size() > next.size()) return false;
+        v = it->second;
+    } while (v != start);
+    if (loop.size() != next.size()) return false;  // more than one outline (a face with holes)
+    std::vector<int> poly;
+    for (size_t i = 0; i < loop.size(); ++i) {
+        const int a = loop[i], b = loop[(i + 1) % loop.size()];
+        const auto it = splits.find({a, b});
+        if (it == splits.end()) poly.push_back(a);
+        else for (size_t k = 0; k + 1 < it->second.size(); ++k) poly.push_back(it->second[k]);
+    }
+    const size_t m = poly.size();
+    V3 nn{0, 0, 0};
+    for (size_t i = 0; i < m; ++i) {
+        const V3 p = at(pos, poly[i]), q = at(pos, poly[(i + 1) % m]);
+        nn[0] += (p[1] - q[1]) * (p[2] + q[2]);
+        nn[1] += (p[2] - q[2]) * (p[0] + q[0]);
+        nn[2] += (p[0] - q[0]) * (p[1] + q[1]);
+    }
+    if (!(len(nn) > 0)) return false;
+    nn = unit(nn);
+    const V3 ref = std::fabs(nn[2]) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0};
+    const V3 u = unit(cross(ref, nn)), w = cross(nn, u);
+    std::vector<std::array<double, 2>> q2(m);
+    double scale = 0;
+    for (size_t i = 0; i < m; ++i) {
+        const V3 p = at(pos, poly[i]);
+        q2[i] = {dot(p, u), dot(p, w)};
+    }
+    for (size_t i = 0; i < m; ++i) scale = std::max(scale, std::hypot(q2[i][0] - q2[0][0], q2[i][1] - q2[0][1]));
+    const double eps = 1e-12 * scale * scale;  // the outline runs counter-clockwise about nn (Newell): ears turn left
+    const auto turn = [&](int a, int b, int c) {
+        return (q2[b][0] - q2[a][0]) * (q2[c][1] - q2[b][1]) - (q2[b][1] - q2[a][1]) * (q2[c][0] - q2[b][0]);
+    };
+    const auto inside = [&](int p, int a, int b, int c) {
+        const auto side = [&](int x, int y) { return (q2[y][0] - q2[x][0]) * (q2[p][1] - q2[x][1]) - (q2[y][1] - q2[x][1]) * (q2[p][0] - q2[x][0]); };
+        return side(a, b) > eps && side(b, c) > eps && side(c, a) > eps;
+    };
+    const auto minAngle = [&](int a, int b, int c) {
+        const auto ang = [&](int o, int x, int y) {
+            const double ux = q2[x][0] - q2[o][0], uy = q2[x][1] - q2[o][1], vx = q2[y][0] - q2[o][0], vy = q2[y][1] - q2[o][1];
+            return std::atan2(std::fabs(ux * vy - uy * vx), ux * vx + uy * vy);
+        };
+        return std::min({ang(a, b, c), ang(b, c, a), ang(c, a, b)});
+    };
+    std::vector<int> idx(m);
+    for (size_t i = 0; i < m; ++i) idx[i] = static_cast<int>(i);
+    std::vector<std::array<int, 3>> res;
+    while (idx.size() > 3) {
+        const size_t k = idx.size();
+        bool reflex = false;
+        for (size_t i = 0; i < k && !reflex; ++i) reflex = turn(idx[(i + k - 1) % k], idx[i], idx[(i + 1) % k]) < -eps;
+        int best = -1;
+        double bq = -1;
+        for (size_t i = 0; i < k; ++i) {
+            const int a = idx[(i + k - 1) % k], b = idx[i], c = idx[(i + 1) % k];
+            if (turn(a, b, c) <= eps) continue;  // reflex, or a point along a straight edge
+            bool ok = true;
+            if (reflex)
+                for (size_t j = 0; j < k && ok; ++j) {
+                    const int p = idx[j];
+                    if (p != a && p != b && p != c && inside(p, a, b, c)) ok = false;
+                }
+            if (!ok) continue;
+            const double qa = minAngle(a, b, c);
+            if (qa > bq) bq = qa, best = static_cast<int>(i);
+        }
+        if (best < 0) return false;
+        const size_t i = static_cast<size_t>(best);
+        res.push_back({poly[idx[(i + k - 1) % k]], poly[idx[i]], poly[idx[(i + 1) % k]]});
+        idx.erase(idx.begin() + static_cast<long>(i));
+    }
+    if (turn(idx[0], idx[1], idx[2]) <= eps) return false;
+    res.push_back({poly[idx[0]], poly[idx[1]], poly[idx[2]]});
+    *out = std::move(res);
+    return true;
+}
+
+// The ids (Manifold original ids) of a lifted result's runs: the hole wall and a blind hole's floor (web: shoulderBuild's
+// runIndex / runOriginalID, step 6.6d): each is a face of its own by construction.
+struct LiftRuns {
+    std::uint32_t wall = 0, floor = 0;
+};
+
+int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::Manifold *out, LiftRuns *runs = nullptr) {
     std::vector<double> pos = st.pos;
     std::vector<std::array<int, 3>> tris = st.keepTri;
     const auto addp = [&](const V3 &p) { pos.insert(pos.end(), p.begin(), p.end()); return static_cast<int>(pos.size() / 3 - 1); };
@@ -1688,7 +1795,9 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
     const auto Bz = [](double t) { return std::array<double, 4>{(1 - t) * (1 - t) * (1 - t), 3 * t * (1 - t) * (1 - t), 3 * t * t * (1 - t), t * t * t}; };
     std::vector<std::vector<int>> innerIdx;
     const size_t nk0 = tris.size();
-    std::vector<std::array<int, 3>> keptExtra;  // the kept walls' triangles fanned across a split outer edge (step 6.6c)
+    std::vector<std::array<int, 3>> keptExtra;  // the kept walls' triangles rebuilt across a split outer edge (6.6c, 6.6d)
+    std::map<std::pair<int, int>, std::vector<int>> splits;  // outer edge a0 -> a1: a0, the ring's points on it, a1
+    size_t nkKept = nk0;
     std::vector<size_t> ringStart;
     std::vector<int> capAt;
     (void)nk0;
@@ -1739,7 +1848,11 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
         {
             const size_t no0 = rg.outer.size();
             std::vector<std::vector<std::pair<double, int>>> onEdge(no0);
-            const double tolp = 1e-9 * st.diag;
+            // step 6.6d: a sample within a quarter of the sample spacing of a corner is the corner (a point a hair from it
+            // made a sliver at the plate's corner that joined the side wall)
+            double perim = 0;
+            for (size_t e = 0; e < no0; ++e) perim += len(sub(at(pos, rg.outer[(e + 1) % no0]), at(pos, rg.outer[e])));
+            const double tolp = std::max(1e-9 * st.diag, 0.25 * perim / n);
             for (int k = 0; k < n; ++k) {
                 const int e = rg.seg[k];
                 const int a0 = rg.outer[e], a1 = rg.outer[(e + 1) % no0];
@@ -1752,22 +1865,11 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
                 if (onEdge[e].empty()) continue;
                 std::sort(onEdge[e].begin(), onEdge[e].end());
                 const int a0 = rg.outer[e], a1 = rg.outer[(e + 1) % no0];
-                // the kept triangle running a0 -> a1 (the loop is the kept part's open boundary); it may be one fanned
-                // for the other ring's edge already
-                for (size_t t = 0; t < nk0 + keptExtra.size(); ++t) {
-                    auto &T3 = t < nk0 ? tris[t] : keptExtra[t - nk0];
-                    int j = -1;
-                    for (int q = 0; q < 3; ++q)
-                        if (T3[q] == a0 && T3[(q + 1) % 3] == a1) j = q;
-                    if (j < 0) continue;
-                    const int c = T3[(j + 2) % 3];
-                    std::vector<int> chain{a0};
-                    for (const auto &pt : onEdge[e]) chain.push_back(pt.second);
-                    chain.push_back(a1);
-                    T3 = {chain[0], chain[1], c};
-                    for (size_t q = 1; q + 1 < chain.size(); ++q) keptExtra.push_back({chain[q], chain[q + 1], c});
-                    break;
-                }
+                // the kept face on this edge is rebuilt after both rings (it may be split by both: a side wall)
+                std::vector<int> chain{a0};
+                for (const auto &pt : onEdge[e]) chain.push_back(pt.second);
+                chain.push_back(a1);
+                splits[{a0, a1}] = chain;
             }
         }
         std::stable_sort(O.begin(), O.end(), [](const auto &p, const auto &q) { return p.second < q.second; });
@@ -1795,9 +1897,49 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
             }
         }
     }
+    // step 6.6d: every kept face with a split edge (a side wall) is triangulated again as a whole, with well-shaped
+    // triangles (the 6.6c fans from one corner were long slivers across the wall)
+    {
+        std::vector<char> gone(nk0, 0);
+        std::set<int> done;
+        for (const auto &sp : splits) {
+            int f = -1;
+            for (size_t t = 0; t < nk0 && f < 0; ++t)
+                for (int q = 0; q < 3; ++q)
+                    if (tris[t][q] == sp.first.first && tris[t][(q + 1) % 3] == sp.first.second) { f = st.keepSurf[t]; break; }
+            if (f < 0 || done.count(f)) continue;
+            done.insert(f);
+            std::vector<size_t> group;
+            for (size_t t = 0; t < nk0; ++t) if (st.keepSurf[t] == f) group.push_back(t);
+            std::vector<std::array<int, 3>> out;
+            if (retriangulate(pos, tris, group, splits, &out)) {
+                for (size_t t : group) gone[t] = 1;
+                keptExtra.insert(keptExtra.end(), out.begin(), out.end());
+            } else {  // not one simple outline: the edges are fanned as in 6.6c
+                for (size_t t : group)
+                    for (int q = 0; q < 3; ++q) {
+                        const auto it = splits.find({tris[t][q], tris[t][(q + 1) % 3]});
+                        if (it == splits.end()) continue;
+                        const auto &chain = it->second;
+                        const int c = tris[t][(q + 2) % 3];
+                        gone[t] = 1;
+                        for (size_t k = 0; k + 1 < chain.size(); ++k) keptExtra.push_back({chain[k], chain[k + 1], c});
+                        break;
+                    }
+            }
+        }
+        std::vector<std::array<int, 3>> kept;
+        for (size_t t = 0; t < nk0; ++t) if (!gone[t]) kept.push_back(tris[t]);
+        const long delta = static_cast<long>(kept.size()) - static_cast<long>(nk0);
+        tris.erase(tris.begin(), tris.begin() + static_cast<long>(nk0));
+        tris.insert(tris.begin(), kept.begin(), kept.end());
+        for (size_t &r : ringStart) r = static_cast<size_t>(static_cast<long>(r) + delta);
+        nkKept = kept.size();
+    }
     // both rings were swept with the same handedness: the bottom one faces the other way round the hole wall
     if (st.rings.size() > 1 && !st.rings[1].cap)
         for (size_t t = ringStart[1]; t < tris.size(); ++t) std::swap(tris[t][1], tris[t][2]);
+    const size_t tube0 = tris.size();  // from here: the hole wall, then a blind hole's floor (runs of their own)
     const auto &ti = innerIdx[0], &bi = innerIdx[1];
     for (int k = 0; k < n; ++k) {
         const int k2 = (k + 1) % n;
@@ -1805,6 +1947,7 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
         tris.push_back({ti[k], bi[k2], bi[k]});
         testEdges.push_back({ti[k], bi[k]});
     }
+    const size_t cap0 = tris.size();
     for (int ri : capAt) {  // a blind hole's floor: a flat fan across its moved rim
         const auto &L = innerIdx[ri];
         V3 cx{0, 0, 0};
@@ -1816,10 +1959,10 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
             else tris.push_back({ci, L[k2], L[k]});
         }
     }
-    // the walls' fanned triangles belong to the kept part (they keep its winding)
-    tris.insert(tris.begin() + static_cast<long>(nk0), keptExtra.begin(), keptExtra.end());
+    // the walls' rebuilt triangles belong to the kept part (they keep its winding)
+    tris.insert(tris.begin() + static_cast<long>(nkKept), keptExtra.begin(), keptExtra.end());
     // orient: the kept part fixes the winding; the new part is flipped if it runs a kept boundary edge the same way
-    const size_t nk = nk0 + keptExtra.size();
+    const size_t nk = nkKept + keptExtra.size();
     std::set<std::pair<int, int>> dir;
     for (size_t t = 0; t < nk; ++t) for (int e = 0; e < 3; ++e) dir.insert({tris[t][e], tris[t][(e + 1) % 3]});
     bool flip = false;
@@ -1838,7 +1981,19 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
         }
     manifold::Manifold m;
     try {
-        m = solid_of(P2, I2);
+        // the kept part's rebuilt triangles went in before the rings: the wall and floor runs moved on by as many
+        const size_t w0 = tube0 + keptExtra.size(), f0 = cap0 + keptExtra.size(), end = tris.size();
+        manifold::MeshGL64 g;
+        g.numProp = 3;
+        g.vertProperties.assign(P2.begin(), P2.end());
+        g.triVerts.assign(I2.begin(), I2.end());
+        const std::uint32_t id0 = manifold::Manifold::ReserveIDs(3);
+        g.runIndex = {0, 3 * w0, 3 * f0, 3 * end};
+        g.runOriginalID = {id0, id0 + 1, id0 + 2};
+        if (f0 == end) g.runIndex.pop_back(), g.runOriginalID.pop_back();  // no floor
+        m = manifold::Manifold(g);
+        if (m.Status() != manifold::Manifold::Error::NoError) return 0;
+        if (runs) runs->wall = id0 + 1, runs->floor = id0 + 2;
     } catch (...) {
         return 0;
     }
@@ -1850,7 +2005,7 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
 
 // web liftBore: 1 lifted (*out, *next: what the result remembers), 0 refused, -1 not a hole that can be lifted
 int lift_bore(const ss_mesh *host, const Topo &T, int surf, const Bore &bore, const double M[16], manifold::Manifold *out,
-              std::shared_ptr<const LiftState> *next) {
+              std::shared_ptr<const LiftState> *next, LiftRuns *runs) {
     std::shared_ptr<const LiftState> st = host->lift;
     std::array<double, 16> Mt;
     if (st) Mt = mul4(M, st->M.data());
@@ -1859,7 +2014,7 @@ int lift_bore(const ss_mesh *host, const Topo &T, int surf, const Bore &bore, co
         if (!st) return -1;
         std::copy(M, M + 16, Mt.begin());
     }
-    if (shoulder_build(*st, Mt.data(), true, out) != 1) return 0;  // failed, or the hole runs out through the body's wall
+    if (shoulder_build(*st, Mt.data(), true, out, runs) != 1) return 0;  // failed, or the hole runs out through the body's wall
     const double d = st->diag;
     if (!(out->Volume() > 1e-9 * d * d * d)) return 0;
     auto nx = std::make_shared<LiftState>(*st);
@@ -2099,6 +2254,7 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
             return body;
         };
         std::shared_ptr<const LiftState> lifted;  // what a lifted hole's result remembers
+        LiftRuns liftRuns;
         if (!done && hole) {
             // web moveCylinderFace: a lifted hole moved straight along its axis again rebuilds its rings; slid sideways or
             // turned, it is cut again; a plain hole moved along its axis is lifted (its flat rings become cones)
@@ -2110,9 +2266,9 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
                     const V3 a1 = unit(sub(xform(M, add(bore.c, bore.a)), c1));
                     const double lateral = len(sub(sub(c1, bore.c), mul(bore.a, dz)));
                     const bool turned = std::fabs(dot(a1, bore.a)) < 1 - 1e-9;
-                    if (!(lateral > 1e-6 * bore.r) && !turned) lr = lift_bore(m, *T, face, bore, M, &r, &lifted);
+                    if (!(lateral > 1e-6 * bore.r) && !turned) lr = lift_bore(m, *T, face, bore, M, &r, &lifted, &liftRuns);
                 }
-            } else if (std::fabs(dz) > 1e-3 * bore.r) lr = lift_bore(m, *T, face, bore, M, &r, &lifted);
+            } else if (std::fabs(dz) > 1e-3 * bore.r) lr = lift_bore(m, *T, face, bore, M, &r, &lifted, &liftRuns);
             if (lr == 0) throw Refused();
             if (lr == 1) done = true;
             else r = move_bore(*T, face, bore, get_body(), M), done = true;
@@ -2136,8 +2292,14 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
             }
         }
         if (!done) r = deform_warp(*T, face, M, live != 0);  // web deformWarp (smooth bending), else warpChecked
-        auto *out = new ss_mesh{from_manifold(r)};
+        std::vector<std::uint32_t> orig;
+        auto *out = new ss_mesh{from_manifold(r, lifted ? &orig : nullptr)};
         out->lift = lifted;
+        if (lifted) {  // step 6.6d: the hole wall and a blind hole's floor are faces of their own (web runs)
+            out->run.resize(orig.size());
+            for (size_t i = 0; i < orig.size(); ++i)
+                out->run[i] = orig[i] == liftRuns.wall ? 1 : orig[i] == liftRuns.floor ? 2 : 0;
+        }
         if (new_face) {
             const Topo *T2 = topo_of(out);
             if (hole) {

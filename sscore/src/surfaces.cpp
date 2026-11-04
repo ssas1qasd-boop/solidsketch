@@ -19,6 +19,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
@@ -110,7 +111,10 @@ struct Topology {
 };
 
 // web: smoothSurfaces(topo, EDGE_ANGLE, P, I) (no Manifold run ids here, so no `origin` and no WHOLE_RUNS)
-std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
+// run: per triangle, the piece of construction it came from (step 6.6d, web: Manifold's original ids, md.origin), or
+// null. Triangles of different runs never join one face (web canJoin), and the triangles of a "whole" run (a lifted
+// hole's wall) are one face per connected piece whatever the angles (web WHOLE_RUNS).
+std::vector<int> smooth_surfaces(const Topology &tp, int *count, const std::vector<int> *run = nullptr) {
     const int nt = tp.nt;
     const auto &D = tp.D;
     const auto &P = tp.P;
@@ -140,6 +144,7 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
     for (const auto &e : tp.edges) {
         const auto &tris = e.tris;
         if (tris.size() != 2 || D[tris[0]] || D[tris[1]] || tp.tdot(tris[0], tris[1]) < 0.999) continue;
+        if (run && (*run)[tris[0]] != (*run)[tris[1]]) continue;  // step 6.6d: a patch stays in its run
         // coplanar: the smaller triangle's corners lie on the larger one's plane (the better-shaped one decides)
         const int big = tp.area[tris[0]] >= tp.area[tris[1]] ? tris[0] : tris[1], small = big == tris[0] ? tris[1] : tris[0];
         const Vec o = tp.at(I[3 * big]);
@@ -211,6 +216,7 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
     };
     // two flat patches at a smooth edge: a large flat face never swallows a thin strip beside it
     const auto can_join = [&](int t, int u, int a, int b) {
+        if (run && (*run)[t] != (*run)[u]) return false;  // web: never across runs
         const double wa = width_across(patch_of[t], a, b), wb = width_across(patch_of[u], a, b);
         if (!(std::max(wa, wb) > 0.15 * tp.diag && std::min(wa, wb) < 0.3 * std::max(wa, wb))) return true;
         // the wide one is only a sliver along the edge: a long facet running away from it is part of one curved surface
@@ -279,6 +285,7 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
             continue;
         }
         if (good.size() != 2 || tp.tdot(good[0], good[1]) < cos_limit) continue;
+        if (run && (*run)[good[0]] != (*run)[good[1]]) continue;  // step 6.6d: never across runs
         const int t = good[0], u = good[1];
         if (patch_of[t] != patch_of[u] && !can_join(t, u, a, b)) continue;
         if (patch_of[t] != patch_of[u] && ruled_crease(t, u, a, b)) continue;
@@ -338,7 +345,7 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
             for (size_t i = 0; i < L.size(); ++i)
                 for (size_t j = i + 1; j < L.size(); ++j) {
                     const int x = L[i], y = L[j];
-                    if (tp.tdot(x, y) >= 0.999 && on_plane(x, y) && on_plane(y, x)) unite(x, y);
+                    if (tp.tdot(x, y) >= 0.999 && on_plane(x, y) && on_plane(y, x) && (!run || (*run)[x] == (*run)[y])) unite(x, y);
                 }
         }
     }
@@ -386,9 +393,10 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
                             similar(good[i], good[j], line)) unite(good[i], good[j]);
                 // a sliver attaches to one surface only: once in a group with real triangles it bridges nothing more
                 if (!good.empty() && !real[find(t)]) {
-                    int target = good[0];
-                    for (int u : good) if (!D[u]) { target = u; break; }
-                    unite(t, target);
+                    int target = -1;
+                    for (int u : good) if (!run || (*run)[u] == (*run)[t]) { target = u; break; }
+                    for (int u : good) if (!D[u] && (!run || (*run)[u] == (*run)[t])) { target = u; break; }
+                    if (target >= 0) unite(t, target);
                 }
             }
     }
@@ -410,6 +418,7 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
                     for (int u : e.tris) {
                         const int ru = find(u);
                         if (ru == rt) continue;
+                        if (run && (*run)[t] != (*run)[u]) continue;  // step 6.6d: a crumb stays in its own run
                         const int cur = best[rt];
                         if (cur < 0) order.push_back(rt);
                         if (cur < 0 || ga[ru] > ga[cur]) best[rt] = ru;
@@ -442,6 +451,7 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
                 if (D[t] || D[u]) continue;
                 const int rt = find(t), ru = find(u);
                 if (rt == ru || tp.tdot(t, u) < scrap_cos) continue;
+                if (run && (*run)[t] != (*run)[u]) continue;  // step 6.6d: never across runs
                 const double l = len(sub(tp.at(e.a), tp.at(e.b)));
                 for (const auto &xy : {std::pair<int, int>{rt, ru}, std::pair<int, int>{ru, rt}}) {
                     const int x = xy.first, y = xy.second;
@@ -465,10 +475,31 @@ std::vector<int> smooth_surfaces(const Topology &tp, int *count) {
         }
     }
 
-    std::vector<int> ids(nt, -1), surf(nt);
+    // whole runs (run > 0): one face per connected piece of the run (web WHOLE_RUNS)
+    std::vector<int> whole;
+    if (run) {
+        std::vector<int> wp(nt);
+        for (int t = 0; t < nt; ++t) wp[t] = t;
+        const std::function<int(int)> wf = [&](int t) {
+            while (wp[t] != t) wp[t] = wp[wp[t]], t = wp[t];
+            return t;
+        };
+        for (const auto &e : tp.edges)
+            for (size_t i = 1; i < e.tris.size(); ++i) {
+                const int x = e.tris[0], y = e.tris[i];
+                if ((*run)[x] > 0 && (*run)[x] == (*run)[y]) {
+                    const int a = wf(x), b = wf(y);
+                    if (a != b) wp[a] = b;
+                }
+            }
+        for (int t = 0; t < nt; ++t)
+            if ((*run)[t] > 0) wp[t] = wf(t);
+        whole = std::move(wp);
+    }
+    std::vector<int> ids(2 * nt, -1), surf(nt);
     int n = 0;
     for (int t = 0; t < nt; ++t) {
-        const int r = find(t);
+        const int r = (run && (*run)[t] > 0) ? nt + whole[t] : find(t);  // a whole run's piece is its own face
         if (ids[r] < 0) ids[r] = n++;
         surf[t] = ids[r];
     }
@@ -616,7 +647,7 @@ std::vector<Chain> edge_chains(const Topology &tp, const std::vector<int> &surf)
 
 } // namespace
 
-Topo build_topo(const Mesh &m) {
+Topo build_topo(const Mesh &m, const std::vector<int> *run) {
     Topo t;
     // welded vertices (web: meshTopology's canon, by exact position) and the triangles in render order
     std::vector<int> vid(m.num_vertices(), -1);
@@ -634,7 +665,7 @@ Topo build_topo(const Mesh &m) {
 
     const Topology tp(t.P, t.I);
     int count = 0;
-    t.surf = smooth_surfaces(tp, &count);
+    t.surf = smooth_surfaces(tp, &count, run && run->size() == t.I.size() / 3 ? run : nullptr);
     t.surfs = surface_info(tp, t.surf, count);
     t.lines = draw_lines(tp, t.surf);
     t.chains = edge_chains(tp, t.surf);
@@ -798,7 +829,7 @@ const ss::Topo *ss::topo_of(const ss_mesh *m) {
     if (!m) return nullptr;
     std::call_once(m->topo_once, [m] {
         try {
-            m->topo = std::make_unique<ss::Topo>(ss::build_topo(m->mesh));
+            m->topo = std::make_unique<ss::Topo>(ss::build_topo(m->mesh, m->run.empty() ? nullptr : &m->run));
         } catch (...) {
             m->topo = std::make_unique<ss::Topo>();
         }

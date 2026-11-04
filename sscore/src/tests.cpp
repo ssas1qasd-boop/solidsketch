@@ -6,6 +6,8 @@
 #include "geometry.hpp"  // ForceFail test hook
 #include "mesh_handle.hpp"  // hand-made meshes (step 6.2: a sliver along an edge)
 
+#include <CGAL/Polygon_mesh_processing/self_intersections.h>
+
 #include <array>
 #include <chrono>
 #include <cstdio>
@@ -2368,6 +2370,118 @@ const std::vector<Case> &test_cases() {
              expect(o, open == 0 && tiny == 0, "every edge has exactly two triangles, none of zero area");
              expect(o, folds == 0, "no two neighbouring triangles fold back onto each other");
              expect(o, minq > 5e-4, "no slivers (the thinnest triangle: area / longest side squared " + std::to_string(minq) + ", was 7.5e-5)");
+             return o;
+         }, false},
+        {"move face: an app-made hole lifted 1.4 mm: one hole face, flat walls, a clean mesh (step 6.6d, owner)", [] {
+             Outcome o = checks();
+             // the owner's m6.6c phone test: after the lift the hole wall was two faces with a zigzag boundary, the hole
+             // read "R 0.447" or "0.001 mm2", and the side walls showed teeth and a smudge. Made as the app makes it: a
+             // rectangle on Top extruded 3 mm, a R 0.75 circle sketched on the top face cut 3 mm down (through)
+             const double W = 7.9, H = 3, R = 0.75, cx = 3.1, cy = 4.4;
+             ss_sketch *s1 = ss_sketch_new();
+             ss_sketch_add_rect(s1, 0, 0, W, W, nullptr);
+             ss_regions *r1 = ss_sketch_regions(s1);
+             const ss_plane top = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const P body = own(ss_extrude_region(r1, 0, &top, 0, H));
+             ss_regions_free(r1);
+             ss_sketch *s2 = ss_sketch_new();
+             ss_sketch_add_circle(s2, cx, cy, R, ss_sketch_new_shape(s2));
+             ss_regions *r2 = ss_sketch_regions(s2);
+             const ss_plane face = {{0, 0, H}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const P prism = own(ss_extrude_region(r2, 0, &face, -H, 0));
+             ss_regions_free(r2);
+             ss_sketch_free(s1);
+             ss_sketch_free(s2);
+             const P b = own(ss_boolean(body.get(), prism.get(), SS_SUBTRACT));
+             int hole = -1;
+             for (int f = 0; b && f < ss_mesh_face_count(b.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(b.get(), f, ci) && ci[7] == 1) hole = f;
+             }
+             expect(o, hole >= 0, "the box has a R 0.75 through hole");
+             if (hole < 0) return o;
+             double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1.4, 1};
+             int nf = -1;
+             const P r = own(ss_mesh_move_face(b.get(), hole, M, &nf));
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1, "lifted 1.4 mm: a closed, outward-facing solid (no triangle faces inward)");
+             if (!r) return o;
+             const ss::Mesh &m = r->mesh;
+             // every edge two triangles; no zero-area, duplicate, folded or crossing triangles
+             std::vector<std::array<double, 3>> nrm;
+             std::map<std::pair<int, int>, int> ec;
+             std::set<std::array<int, 3>> seen;
+             int tiny = 0, dup = 0;
+             for (auto f : m.faces()) {
+                 std::vector<std::array<double, 3>> c;
+                 std::array<int, 3> id{};
+                 int k = 0;
+                 for (auto v : CGAL::vertices_around_face(m.halfedge(f), m)) {
+                     const auto &p = m.point(v);
+                     c.push_back({CGAL::to_double(p.x()), CGAL::to_double(p.y()), CGAL::to_double(p.z())});
+                     id[k++] = static_cast<int>(v.idx());
+                 }
+                 const std::array<double, 3> u{c[1][0] - c[0][0], c[1][1] - c[0][1], c[1][2] - c[0][2]},
+                     w{c[2][0] - c[0][0], c[2][1] - c[0][1], c[2][2] - c[0][2]};
+                 const std::array<double, 3> n{u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+                 const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                 if (l < 1e-12) ++tiny;
+                 nrm.push_back({n[0] / l, n[1] / l, n[2] / l});
+                 std::array<int, 3> key = id;
+                 std::sort(key.begin(), key.end());
+                 if (!seen.insert(key).second) ++dup;
+                 for (int e = 0; e < 3; ++e) ec[{std::min(id[e], id[(e + 1) % 3]), std::max(id[e], id[(e + 1) % 3])}]++;
+             }
+             int bad_edges = 0;
+             for (const auto &kv : ec) if (kv.second != 2) ++bad_edges;
+             expect(o, bad_edges == 0 && tiny == 0 && dup == 0, "every edge has exactly two triangles; none zero-area or duplicated");
+             expect(o, !CGAL::Polygon_mesh_processing::does_self_intersect(m), "no two triangles cross or overlap");
+             // the faces: the hole one face (exactly the triangles on the cylinder R 0.75: clean rows, no zigzag), R 0.75,
+             // its real area; it is found again; the four side walls and the plate's edges flat, as before
+             std::vector<int> tf(ss_mesh_tri_faces(r.get(), nullptr, 0));
+             ss_mesh_tri_faces(r.get(), tf.data(), static_cast<int>(tf.size()));
+             std::vector<double> rd;
+             {
+                 int cnt = 0;
+                 float *d = ss_mesh_render_data(r.get(), 40, &cnt);
+                 rd.assign(d, d + cnt);
+                 ss_free(d);
+             }
+             int holes = 0, onCyl = 0, onCylElsewhere = 0, offCylInHole = 0;
+             for (size_t t = 0; t < tf.size(); ++t) {
+                 bool on = true;
+                 for (int k = 0; k < 3; ++k) {
+                     const double *q = &rd[18 * t + 6 * k];
+                     on = on && std::fabs(std::hypot(q[0] - cx, q[1] - cy) - R) < 1e-6 && q[2] > 1.4 - 1e-6 && q[2] < H + 1.4 + 1e-6;
+                 }
+                 if (on) { ++onCyl; if (tf[t] != nf) ++onCylElsewhere; }
+                 else if (tf[t] == nf) ++offCylInHole;
+             }
+             double ci[8] = {}, fi[8] = {};
+             for (int f = 0; f < ss_mesh_face_count(r.get()); ++f) {
+                 double c2[8];
+                 if (ss_mesh_face_cylinder(r.get(), f, c2) && c2[7] == 1) ++holes;
+             }
+             expect(o, nf >= 0 && holes == 1, "one hole face after the lift, found again (new face " + std::to_string(nf) + ")");
+             expect(o, onCyl > 0 && onCylElsewhere == 0 && offCylInHole == 0,
+                    "the hole face is exactly the triangles on the cylinder (no zigzag): " + std::to_string(onCylElsewhere) + " / " + std::to_string(offCylInHole));
+             expect(o, nf >= 0 && ss_mesh_face_cylinder(r.get(), nf, ci) && near(ci[0], R, 1e-6) && ss_mesh_face_info(r.get(), nf, fi) &&
+                    near(fi[0], 2 * kPi * R * H, 1e-4 * 2 * kPi * R * H), "the hole reads R 0.75 and its real area 2 pi r h (" + std::to_string(fi[0]) + ")");
+             int walls = 0, wallsFlat = 0;
+             for (int f = 0; f < ss_mesh_face_count(r.get()); ++f) {
+                 double w[8];
+                 if (!ss_mesh_face_info(r.get(), f, w) || std::fabs(w[6]) > 1e-9) continue;  // the side walls: normal across Z
+                 if (std::fabs(std::fabs(w[4]) + std::fabs(w[5]) - 1) > 1e-9) continue;
+                 ++walls;
+                 bool flat = w[7] == 1 && near(w[0], W * H, 1e-9);
+                 for (size_t t = 0; t < tf.size() && flat; ++t)
+                     if (tf[t] == f)
+                         for (int k = 0; k < 3; ++k) {
+                             const double *q = &rd[18 * t + 6 * k + 3];
+                             flat = flat && std::fabs(q[0] - w[4]) < 1e-6 && std::fabs(q[1] - w[5]) < 1e-6 && std::fabs(q[2]) < 1e-6;
+                         }
+                 wallsFlat += flat;
+             }
+             expect(o, walls == 4 && wallsFlat == 4, "the four side walls: flat, 7.9 x 3 each, every corner shaded with the wall's own normal");
              return o;
          }, false},
         {"fallback: cancelled before start", [] {

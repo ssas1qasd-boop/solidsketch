@@ -22,4 +22,7 @@ struct ss_mesh {
     mutable std::unique_ptr<ss::Topo> topo;
     // step 6.6b: a hole lifted along its axis (web shoulderOrigin): moved again, its rings are rebuilt from this
     std::shared_ptr<const ss::LiftState> lift;
+    // step 6.6d: per triangle (face order), the piece of construction it came from (web: Manifold original ids): 0 the
+    // body, 1 a lifted hole's wall (one face by construction); empty: none
+    std::vector<int> run;
 };

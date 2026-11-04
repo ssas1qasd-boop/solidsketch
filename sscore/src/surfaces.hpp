@@ -48,7 +48,9 @@ struct Topo {
     double area = 0;            // the body's surface area (web: xtBodyArea)
 };
 
-Topo build_topo(const Mesh &m);
+// run (may be null): per triangle in face order, the piece of construction it came from (step 6.6d, web original ids):
+// faces never cross runs; the triangles of a run > 0 are one face per connected piece.
+Topo build_topo(const Mesh &m, const std::vector<int> *run = nullptr);
 // The faces and edges of an ss_mesh, worked out once on first use (any thread); null for null.
 const Topo *topo_of(const ss_mesh *m);
 // The round face's cylinder, or false (web: surfCylinder).
