@@ -27,12 +27,18 @@ import kotlin.math.sqrt
  */
 class Extruder(private val context: Context, private val toast: (String) -> Unit, private val changed: () -> Unit) {
     /** A solid in the Editor; [tris] (x,y,z,nx,ny,nz per corner) and [edges] are made once, off the UI thread. */
-    class Body(val id: Int, val name: String, val color: Int, val mesh: Long) {
-        val tris: FloatArray = SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
+    class Body private constructor(val id: Int, val name: String, val color: Int, val mesh: Long,
+                                   /** Hidden in the Items list (step 6.7, web: b.hidden): not drawn, never picked. */
+                                   val hidden: Boolean, src: Body?) {
+        constructor(id: Int, name: String, color: Int, mesh: Long) : this(id, name, color, mesh, false, null)
+        val tris: FloatArray = src?.tris ?: SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
         // step 6.2: the web build v27's faces (whole smooth surfaces) and edges, worked out here (on the worker for a
         // new result), so a tap finds them ready
-        val faces: IntArray = SsFaces.triFaces(mesh)
-        val edges: FloatArray = SsFaces.featureEdges(mesh)
+        val faces: IntArray = src?.faces ?: SsFaces.triFaces(mesh)
+        val edges: FloatArray = src?.edges ?: SsFaces.featureEdges(mesh)
+        /** The same body hidden or shown (web: { ...b, hidden }): a new record sharing the mesh, so an undo step taken
+         *  before keeps the body as it was then. */
+        fun withHidden(h: Boolean) = Body(id, name, color, mesh, h, this)
         /** The edges to pick (web: edgeChains): face a, face b, closed, length, then x, y, z per point. */
         val chains: List<DoubleArray> by lazy { (0 until SsFaces.chainCount(mesh)).map { SsFaces.chain(mesh, it)!! } }
         /** Face [f]'s triangles as [tris] has them (x, y, z, nx, ny, nz per corner). */
@@ -100,6 +106,8 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
 
     var bodies: List<Body> = emptyList()
         private set
+    /** The bodies the Items list shows (step 6.7): drawn and picked. */
+    val shown get() = ItemsRules.shown(bodies) { it.hidden }
     private var nextId = 1
     private var colorIdx = 0
 

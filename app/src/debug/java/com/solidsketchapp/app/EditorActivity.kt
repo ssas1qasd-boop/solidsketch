@@ -26,6 +26,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -191,6 +195,7 @@ class EditorActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("editor", MODE_PRIVATE) }
     private var autoTurn by mutableStateOf(true)                 // web: localStorage 'ss.autoTurn', default on
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
+    private var itemsOpen by mutableStateOf(false)   // the Items list (web: ITEMS), step 6.7
     private var version by mutableStateOf(0)         // bumped on every change, so the panel and labels follow
     private var circleEdit by mutableStateOf(false)  // the selected circle's X, Y and radius (Edit sketch)
     private var kept: List<KeptSketch> = emptyList() // sketches left behind on their planes (web: S.kept), step 6.5 records
@@ -262,10 +267,11 @@ class EditorActivity : ComponentActivity() {
         val overlay = mutableListOf<EditorRenderer.Batch>()
         offset?.let { overlay.addAll(it.batches()) }
         face?.let { overlay.add(faceOutline(it)) }
-        if (kept.isNotEmpty()) {  // web keptLines and keptPts
-            val all = FloatArray(kept.sumOf { it.world.size })
+        val shownKept = kept.filter { !it.hidden }  // step 6.7: a sketch hidden in the Items list is not drawn (web syncKept)
+        if (shownKept.isNotEmpty()) {  // web keptLines and keptPts
+            val all = FloatArray(shownKept.sumOf { it.world.size })
             var at = 0
-            for (k in kept) { k.world.copyInto(all, at); at += k.world.size }
+            for (k in shownKept) { k.world.copyInto(all, at); at += k.world.size }
             overlay.add(EditorRenderer.Batch(GLES30.GL_LINES, KEPT_LINE, all))
             overlay.add(EditorRenderer.Batch(GLES30.GL_POINTS, KEPT_POINT, all, size = 7f))
         }
@@ -336,7 +342,7 @@ class EditorActivity : ComponentActivity() {
         }
         updateStatus()
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
-            extruder.bodies, preview, color, previewThrough = color == Extruder.CUT_RED,
+            extruder.shown, preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
         glView.requestRender()
@@ -574,6 +580,7 @@ class EditorActivity : ComponentActivity() {
         var best = -1
         var bd = 14.0
         for ((i, k) in kept.withIndex()) {
+            if (k.hidden) continue  // step 6.7 (web keptAt)
             val w = k.world
             for (j in 0 until w.size / 6) {
                 val a = SsView.project(cam, DoubleArray(3) { w[j * 6 + it].toDouble() }) ?: continue
@@ -594,6 +601,7 @@ class EditorActivity : ComponentActivity() {
         val ray = SsView.ray(cam, x, y)
         var best: Triple<Int, DoubleArray, Double>? = null
         for ((i, k) in kept.withIndex()) {
+            if (k.hidden) continue  // step 6.7 (web keptRegionAt)
             val h = SsView.planeRayHit(k.plane.basis, ray) ?: continue
             val r = SsSketch.regions(k.sketch)
             val inside = r != 0L && SsSketch.regionAt(r, h[0], h[1]) >= 0
@@ -608,7 +616,7 @@ class EditorActivity : ComponentActivity() {
         val ray = SsView.ray(cam, x, y)
         var d = Double.MAX_VALUE
         plane?.let { p -> if (tools.segments().isNotEmpty()) SsView.planeRayHit(p.basis, ray)?.let { d = min(d, it[2]) } }
-        for (k in kept) SsView.planeRayHit(k.plane.basis, ray)?.let { d = min(d, it[2]) }
+        for (k in kept) if (!k.hidden) SsView.planeRayHit(k.plane.basis, ray)?.let { d = min(d, it[2]) }
         return d
     }
 
@@ -653,13 +661,10 @@ class EditorActivity : ComponentActivity() {
     /** The body face under the screen point (x, y) dp: the body and its triangle, or null (web: pick, C.rayMesh). */
     private fun faceAt(x: Double, y: Double): Pair<Extruder.Body, Int>? {
         val ray = SsView.ray(cam, x, y)
-        var best: Pair<Extruder.Body, Int>? = null
-        var bestT = Double.MAX_VALUE
-        for (b in extruder.bodies) {
-            val hit = SsSketch.rayHit(b.mesh, ray) ?: continue
-            if (hit[1] < bestT) { bestT = hit[1]; best = b to hit[0].toInt() }
-        }
-        return best
+        // step 6.7: hidden bodies are never picked (web pick)
+        val hits = HashMap<Extruder.Body, DoubleArray>()
+        val b = ItemsRules.nearest(extruder.bodies, { it.hidden }) { c -> SsSketch.rayHit(c.mesh, ray)?.also { hits[c] = it }?.get(1) }
+        return b?.let { it to hits[it]!![0].toInt() }
     }
 
     /** The flat face under (x, y) dp as a sketch plane; a toast if it is curved. Null if there is none. */
@@ -682,19 +687,17 @@ class EditorActivity : ComponentActivity() {
     /** The nearest body under (x, y) dp (web: pick, C.rayMesh). */
     private fun pickAt(x: Double, y: Double): Hit? {
         val ray = SsView.ray(cam, x, y)
-        var best: Hit? = null
-        for (b in extruder.bodies) {
-            val h = SsFaces.pick(b.mesh, ray) ?: continue
-            if (best == null || h[1] < best.dist) best = Hit(b, h[0].toInt(), h[1])
-        }
-        return best
+        // step 6.7: hidden bodies are never picked (web pick)
+        val hits = HashMap<Extruder.Body, DoubleArray>()
+        val b = ItemsRules.nearest(extruder.bodies, { it.hidden }) { c -> SsFaces.pick(c.mesh, ray)?.also { hits[c] = it }?.get(1) }
+        return b?.let { c -> hits[c]!!.let { Hit(c, it[0].toInt(), it[1]) } }
     }
 
     /** web edgeAt: the edge nearest to (x, y) on screen within [tol] dp, of [only] or of every body; an edge behind the
      *  surface [hit] (the nearest under the point) does not count. */
     private fun edgeAt(x: Double, y: Double, tol: Double, only: Extruder.Body?, hit: Hit?): Pick? {
         var best: Pick? = null
-        for (b in only?.let { listOf(it) } ?: extruder.bodies) {
+        for (b in only?.let { listOf(it) } ?: extruder.shown) {  // step 6.7: nor their edges
             val e = SsFaces.edgeAt(b.mesh, cam, x, y, tol, hit?.dist ?: -1.0) ?: continue
             if (best == null || e[1] < best.dist) best = Pick(PICK_EDGE, b, e[0].toInt(), e[1])
         }
@@ -866,6 +869,7 @@ class EditorActivity : ComponentActivity() {
         val p0 = plane
         var cid = if (p0 != null) circleAt(tools.sketch, p0, x, y) else null
         if (cid == null) for ((i, k) in kept.withIndex()) {
+            if (k.hidden) continue  // step 6.7: a hidden sketch cannot be tapped
             val c = circleAt(k.sketch, k.plane, x, y) ?: continue
             activateKept(i)
             cid = c
@@ -1571,7 +1575,7 @@ class EditorActivity : ComponentActivity() {
     private fun trPoints(t: Tr, start: Boolean): List<DoubleArray> {
         if (start) return t.body.snapPoints
         val out = ArrayList<DoubleArray>()
-        for (b in extruder.bodies) out.addAll(b.snapPoints)
+        for (b in extruder.shown) out.addAll(b.snapPoints)  // step 6.7: a hidden body offers no points
         plane?.let { p -> for (l in tools.segments()) { out.add(p.toWorld(l[0], l[1])); out.add(p.toWorld(l[2], l[3])) } }
         out.add(doubleArrayOf(0.0, 0.0, 0.0))
         return out
@@ -1703,6 +1707,93 @@ class EditorActivity : ComponentActivity() {
         clearSelection()
         extruder.setBodies(extruder.bodies.filter { it !== b })
         toast("Deleted ${b.name} · Undo brings it back")
+        redraw()
+    }
+
+    // ---------- Items list (step 6.7; web xtItems, x24ItemDel: Shapr3D "All Items", sketch planes and bodies with eyes) ----------
+
+    /** A change from the Items list waits for a worker and keeps an extrusion being set up first (as Undo does). */
+    private fun itemsReady(): Boolean {
+        if (extruder.busy) { toast("Still working · wait or tap Cancel"); return false }
+        if (moveBusy || faceWorking) { toast("Still working · wait a moment"); return false }
+        endMove()
+        if (extruder.session != null) finishExtrude()
+        return !extruder.busy
+    }
+
+    /** The sketch rows (web: S.kept, then the active sketch if it has lines; index -1). */
+    private fun itemSketches(): List<Pair<Int, Int>> {
+        val out = kept.mapIndexed { i, k -> i to k.world.size / 6 }.toMutableList()
+        if (plane != null) tools.segments().size.takeIf { it > 0 }?.let { out.add(-1 to it) }
+        return out
+    }
+
+    /** web: the sketch row's eye. The active sketch is put away first, hidden (one step "Hide sketch"); a kept one is
+     *  hidden or shown (not a step of its own, as the web build). */
+    private fun itemsToggleSketch(i: Int) {
+        if (!itemsReady()) return
+        if (i < 0) {
+            step("Hide sketch")
+            archiveSketch()
+            tools.setFace(null, doubleArrayOf(0.0, 0.0))
+            plane = null
+            offset = null
+            val n = kept.size - 1
+            kept = kept.mapIndexed { m, q -> if (m == n) q.withHidden(true) else q }
+        } else kept = ItemsRules.toggle(kept, kept[i], { it.hidden }) { k, h -> k.withHidden(h) }
+        redraw()
+    }
+
+    /** web: a tap on a shown kept sketch's row opens it again (activateKept). */
+    private fun itemsTapSketch(i: Int) {
+        val k = kept.getOrNull(i) ?: return
+        if (k.hidden || !itemsReady()) return
+        activateKept(i)
+    }
+
+    /** web x24ItemDel('sketch'): one step "Delete sketch". */
+    private fun itemsDeleteSketch(i: Int) {
+        if (!itemsReady()) return
+        step("Delete sketch")
+        if (i < 0) {
+            tools.clearAll()
+            tools.setFace(null, doubleArrayOf(0.0, 0.0))
+            plane = null
+            offset = null
+        } else kept = kept.filterIndexed { m, _ -> m != i }
+        toast("Sketch deleted")
+        redraw()
+    }
+
+    /** web: the body row's eye; a hidden body is not drawn and never picked; hiding the selected body drops the
+     *  selection. Not a step of its own (web). */
+    private fun itemsToggleBody(b: Extruder.Body) {
+        if (!itemsReady()) return
+        if (selBody?.id == b.id) clearSelection()
+        extruder.setBodies(ItemsRules.toggle(extruder.bodies, b, { it.hidden }) { x, h -> x.withHidden(h) })
+        redraw()
+    }
+
+    /** web: a tap on a shown body's row selects it (whole body); Select comes on unless Select or Move/Rotate is on. */
+    private fun itemsTapBody(b: Extruder.Body) {
+        if (b.hidden) return
+        if (tools.tool != SketchTools.SELECT && tools.tool != SketchTools.MOVE) setTool(SketchTools.SELECT)
+        tools.clearRegion()
+        selEdge = null
+        moveSurf = null
+        selBody = b
+        selFace = -1
+        face = null
+        redraw()
+    }
+
+    /** web x24ItemDel('body'): one step "Delete", toast "Body deleted". */
+    private fun itemsDeleteBody(b: Extruder.Body) {
+        if (!itemsReady()) return
+        step("Delete")
+        if (selBody?.id == b.id) clearSelection()
+        extruder.setBodies(extruder.bodies.filter { it !== b })
+        toast("Body deleted")
         redraw()
     }
 
@@ -2172,13 +2263,15 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.6f)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.7)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     // web: Undo and Redo at the top left (owner decision E8), with the three-finger swipe
+                    // step 6.7 (web xt-items-btn): the Items list button, before Undo
+                    ToolButton("◫", itemsOpen) { itemsOpen = !itemsOpen }
                     HistoryButton("Undo", history.canUndo) { historyMove(back = true) }
                     HistoryButton("Redo", history.canRedo) { historyMove(back = false) }
                     ToolButton("Select", tools.tool == SketchTools.SELECT) { setTool(SketchTools.SELECT) }
@@ -2206,6 +2299,7 @@ class EditorActivity : ComponentActivity() {
                 if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null ||
                     tools.tool == SketchTools.MOVE || tr != null || mir != null) Panel()
             }
+            if (itemsOpen) Items()
             keypad?.let { KeypadView(it) }
             if (circleEdit) CircleDialog()
         }
@@ -2974,6 +3068,59 @@ class EditorActivity : ComponentActivity() {
         val b = c.boundsInRoot()
         val d = resources.displayMetrics.density.toDouble()
         return doubleArrayOf(b.right / d, (b.top + b.bottom) / 2 / d)
+    }
+
+    /** The Items list (web #xt-items: left 10 px, 104 px from the top, up to 300 px wide and 60 % of the height). */
+    @Composable
+    private fun Items() {
+        version
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Surface(Modifier.padding(start = 10.dp, top = 104.dp).widthIn(max = minOf(300.dp, maxWidth * 0.82f))
+                .heightIn(max = maxHeight * 0.6f), shape = RoundedCornerShape(16.dp), shadowElevation = 8.dp,
+                color = Color(0xF2FFFFFF)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("◈ All Items", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        TextButton({ itemsOpen = false }, Modifier.size(48.dp), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                            Text("✕", fontSize = 15.sp)
+                        }
+                    }
+                    val sketches = itemSketches()
+                    sketches.forEachIndexed { j, (i, n) ->
+                        val on = i < 0 || !kept[i].hidden
+                        ItemRow("✎", ItemsRules.sketchName(j), ItemsRules.lineCount(n),
+                            on, false, { itemsToggleSketch(i) }, { itemsTapSketch(i) }, { itemsDeleteSketch(i) })
+                    }
+                    for (b in extruder.bodies)
+                        ItemRow("⬢", b.name, "solid", !b.hidden, selBody?.id == b.id && !b.hidden, { itemsToggleBody(b) },
+                            { itemsTapBody(b) }, { itemsDeleteBody(b) })
+                    if (sketches.isEmpty() && extruder.bodies.isEmpty())
+                        Text("Nothing yet — sketch something or add a body.", fontSize = 13.sp, color = Color(0xFF6B7280),
+                            modifier = Modifier.padding(8.dp))
+                }
+            }
+        }
+    }
+
+    /** One row of the Items list (web: row): icon, name and detail (faded when hidden), eye, delete; 48 dp targets. */
+    @Composable
+    private fun ItemRow(icon: String, name: String, sub: String, on: Boolean, sel: Boolean, onEye: () -> Unit,
+                        onTap: () -> Unit, onDel: () -> Unit) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .background(if (sel) Color(0x2E38BDF0) else Color.Transparent, RoundedCornerShape(10.dp))
+            .clickable(onClick = onTap).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, Modifier.width(22.dp))
+            Column(Modifier.weight(1f).padding(start = 10.dp).alpha(if (on) 1f else 0.45f)) {
+                Text(name, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, fontSize = 11.sp, color = Color(0xFF6B7280))
+            }
+            TextButton(onEye, Modifier.size(48.dp), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                Text(if (on) "👁" else "⊘", fontSize = 16.sp)
+            }
+            TextButton(onDel, Modifier.size(48.dp), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                Text("🗑", fontSize = 15.sp, color = Color(0xFFD0342C))
+            }
+        }
     }
 
     @Composable

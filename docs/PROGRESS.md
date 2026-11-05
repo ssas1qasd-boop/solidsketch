@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) in progress.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05 (`dist/solidsketch-m6.7-2026-11-05.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -760,13 +760,35 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host tests 93/93 (`logs/host_m6.6f.log`), debug build OK (`logs/m6.6f-assembleDebug.log`), release check OK
     (`logs/m6.6f-release-check.log`). APK `dist/solidsketch-m6.6f-2026-11-05.apk` 40,246,943 bytes. Banner "M6.6f".
 
+- **Step 6.7 Items list (decision E7), built 2026-11-05, waiting for the phone test:** as the web build v27 (`xtItems`,
+  `x24ItemDel`, `xtSync`, `pick`, `keptAt`, `syncKept`, `activateKept`):
+  - The ◫ button before Undo opens "◈ All Items" (✕ closes it): left, 104 dp from the top, up to 300 dp wide and 60 %
+    of the height, scrolls. Rows: ✎ "Sketch plane 01 · n lines" for each kept sketch, then the active sketch if it has
+    lines (a circle counts its 96 drawn sides, as the web build); ⬢ each body with "solid" (no materials or imprints
+    in the native Editor yet). Each row: the eye (👁 shown / ⊘ hidden; a hidden row's name faded), 🗑 delete; 48 dp.
+  - Eye: a body or kept sketch is replaced by a hidden / shown copy (not a step of its own, as the web build; undo
+    steps keep the visibility they had). The active sketch's eye puts it away as a hidden kept sketch (one step "Hide
+    sketch"). Hiding the selected body drops the selection.
+  - Hidden bodies are not drawn and never picked (faces, edges, the double tap, the press highlight, Translate points);
+    hidden kept sketches are not drawn and cannot be tapped (lines, shapes, circles).
+  - Tap: a shown body's row selects it (whole body; Select comes on unless Select or Move/Rotate is on, status line);
+    a shown kept sketch's row opens it again (one step "Select sketch"). Delete: a body (one step "Delete", toast "Body
+    deleted"), a sketch (one step "Delete sketch", toast "Sketch deleted"). An extrusion being set up is kept first.
+  - Empty list: "Nothing yet — sketch something or add a body."
+  - Tests: the rules are pure Kotlin (`ItemsRules.kt`) with JVM unit tests (`app/src/testDebug`, JUnit 4, test only,
+    EPL-1.0 in `docs/LICENSES.md`): hidden bodies never picked, the eye replaces only its own record, visibility kept
+    through undo / redo as the web build, row labels. 4/4 (`bash scripts/gradlew.sh testDebugUnitTest`). Full host suite
+    93/93 (`logs/host_m6.7.log`).
+  - Debug build OK (`logs/m6.7-assembleDebug.log`), release check OK (`logs/m6.7-release-check.log`). APK
+    `dist/solidsketch-m6.7-2026-11-05.apk` 40,263,327 bytes. Banner "M6.7".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.6f** (`dist/solidsketch-m6.6f-2026-11-05.apk`; also Redo cleared after a new
+1. **Wait for the owner's phone test of m6.7** (`dist/solidsketch-m6.7-2026-11-05.apk`: hide / show a body and a sketch, tap a body in the list, delete from the list and undo; also smooth bending of slanted neighbouring faces when a face is moved; also Redo cleared after a new
    action, relocate dot, Translate with Copy, Zoom to) and the owner's answer on sketch circles (32 sides now, 96 in
-   the web build). Then 6.7 (Items list) as `docs/M6-PLAN.md`.
+   the web build). Then 6.8 (parity check + test session) as `docs/M6-PLAN.md`.
 2. **Push**: GitHub refused the push on 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
    ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.

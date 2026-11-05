@@ -25,6 +25,12 @@ Rule: every dependency is listed here with its license *before* it is added.
 | Gradle wrapper | 8.10.2 | Apache-2.0 | build only, not shipped |
 | llvm-mingw (host clang for PC-side native tests) | 20261006 (clang 23.1.3) | Apache-2.0 WITH LLVM-exception; mingw-w64 runtime ZPL/public domain | build/test only, not shipped; `scripts/fetch_host_toolchain.sh`, sha256 317492c456aa27ee607a5919f1d2d38dcdc1112516a24d0bf4b00d078f52d17a |
 
+## Test-only dependency added at milestone 6 (step 6.7, 2026-11-05)
+| Dependency | Version | License | How it is used |
+|---|---|---|---|
+| junit:junit | 4.13.2 | EPL-1.0 | `testImplementation` only: JVM unit tests of the Editor's pure rules (`app/src/testDebug`); never in an APK |
+| org.hamcrest:hamcrest-core (pulled in by JUnit) | 1.3 | BSD-3-Clause | test only, with JUnit |
+
 ## Android dependencies added at milestone 5 (Jetpack Compose, owner approved 2026-10-19, D1)
 Debug builds only for now: the native Editor is debug-only (D2), so these are `debugImplementation` and are not in
 the release APK (checked by `scripts/verify_release_no_bypass.sh`). The release build only sees the Compose runtime

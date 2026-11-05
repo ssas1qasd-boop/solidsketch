@@ -256,6 +256,16 @@ culled, the wall is clean.
 
 Results 2026-11-05 (Linux cloud host): **93/93 passed** (`logs/host_m6.6f.log`).
 
+### Step 6.7: Items list (JVM unit tests, `app/src/testDebug`, `bash scripts/gradlew.sh testDebugUnitTest`)
+| Case | Expected |
+|---|---|
+| hidden bodies are never picked | of two bodies under the point the nearer one hidden: the other is picked; only a hidden one under the point: nothing; shown again: picked again |
+| the eye replaces only its own record | the other records stay the same objects; the old record (held by undo) is unchanged |
+| visibility through undo / redo | a step taken after hiding brings the body back hidden; a step taken before brings it back shown (web snapshots) |
+| row labels | "Sketch plane 01", "1 line", "4 lines", a circle "96 lines" |
+
+Results 2026-11-05: **4/4 passed**; host suite **93/93** (`logs/host_m6.7.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
