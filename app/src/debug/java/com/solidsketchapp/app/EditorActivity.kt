@@ -1170,6 +1170,12 @@ class EditorActivity : ComponentActivity() {
             // owner 6.6d: a face number from before the move points at another face of the new body; when the moved
             // face is not found again the target is the whole body (never a stale face: wrong radius, a tiny face)
             moveSurf = if (nf >= 0) nf else null
+            // owner 6.6e: the selection follows the moved face too (the status line read the old face number on the new
+            // body: "1 face · 22.05 mm²" with no radius after a hole lift)
+            if (selFace >= 0) {
+                selFace = nf
+                face = if (nf >= 0) facePlane(body, nf) else null
+            }
             s.invalid = false
             s.good = vals
             if (!s.drag && !pending) mover.carryGizmo(s, body.id, nf)  // web: the relocated gizmo goes with the face
@@ -2166,7 +2172,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.6d)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.6e)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips

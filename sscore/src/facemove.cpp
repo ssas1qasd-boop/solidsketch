@@ -1758,6 +1758,7 @@ bool retriangulate(const std::vector<double> &pos, const std::vector<std::array<
 // runIndex / runOriginalID, step 6.6d): each is a face of its own by construction.
 struct LiftRuns {
     std::uint32_t wall = 0, floor = 0;
+    std::uint32_t ring[2] = {0, 0};  // step 6.6e: each swept ring is one face too (web: the rings' runs in WHOLE_RUNS)
 };
 
 int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::Manifold *out, LiftRuns *runs = nullptr) {
@@ -1987,13 +1988,24 @@ int shoulder_build(const LiftState &st, const double *Mt, bool check, manifold::
         g.numProp = 3;
         g.vertProperties.assign(P2.begin(), P2.end());
         g.triVerts.assign(I2.begin(), I2.end());
-        const std::uint32_t id0 = manifold::Manifold::ReserveIDs(3);
-        g.runIndex = {0, 3 * w0, 3 * f0, 3 * end};
-        g.runOriginalID = {id0, id0 + 1, id0 + 2};
-        if (f0 == end) g.runIndex.pop_back(), g.runOriginalID.pop_back();  // no floor
+        // runs: the body's kept part, each swept ring, the hole wall, a blind hole's floor (owner 6.6e: a ring's triangle
+        // at the outer loop's corner bends unlike its neighbours and became a face of its own, a tooth; the web build
+        // keeps each ring one face by its run, WHOLE_RUNS)
+        const size_t r0 = ringStart[0] + keptExtra.size(), r1 = (ringStart.size() > 1 ? ringStart[1] : tube0) + keptExtra.size();
+        const std::uint32_t id0 = manifold::Manifold::ReserveIDs(5);
+        const size_t cuts[6] = {0, r0, r1, w0, f0, end};
+        g.runIndex = {0};
+        g.runOriginalID.clear();
+        std::uint32_t ids[5] = {0, 0, 0, 0, 0};
+        for (int k = 0; k < 5; ++k)
+            if (cuts[k + 1] > cuts[k]) {  // empty runs (a blind hole's ring, no floor) are left out
+                g.runIndex.push_back(3 * cuts[k + 1]);
+                g.runOriginalID.push_back(id0 + k);
+                ids[k] = id0 + k;
+            }
         m = manifold::Manifold(g);
         if (m.Status() != manifold::Manifold::Error::NoError) return 0;
-        if (runs) runs->wall = id0 + 1, runs->floor = id0 + 2;
+        if (runs) runs->ring[0] = ids[1], runs->ring[1] = ids[2], runs->wall = ids[3], runs->floor = ids[4];
     } catch (...) {
         return 0;
     }
@@ -2298,7 +2310,8 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
         if (lifted) {  // step 6.6d: the hole wall and a blind hole's floor are faces of their own (web runs)
             out->run.resize(orig.size());
             for (size_t i = 0; i < orig.size(); ++i)
-                out->run[i] = orig[i] == liftRuns.wall ? 1 : orig[i] == liftRuns.floor ? 2 : 0;
+                out->run[i] = orig[i] == 0 ? 0 : orig[i] == liftRuns.wall ? 1 : orig[i] == liftRuns.floor ? 2
+                            : orig[i] == liftRuns.ring[0] ? 3 : orig[i] == liftRuns.ring[1] ? 4 : 0;
         }
         if (new_face) {
             const Topo *T2 = topo_of(out);

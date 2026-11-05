@@ -46,6 +46,10 @@ struct Topo {
     double lo[3] = {0, 0, 0}, hi[3] = {0, 0, 0};
     double diag = 1;
     double area = 0;            // the body's surface area (web: xtBodyArea)
+    // display normals, 9 per triangle (one per corner), in render order (web: rebuildShading, step 6.6e): a corner's
+    // normal is the angle-weighted mean of its own face's triangles round that point, never across faces, so a face
+    // that meets another at a shallow angle (a lifted hole's shoulder and the side wall) keeps its own shading
+    std::vector<float> shade;
 };
 
 // run (may be null): per triangle in face order, the piece of construction it came from (step 6.6d, web original ids):

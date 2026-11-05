@@ -2488,6 +2488,125 @@ const std::vector<Case> &test_cases() {
              expect(o, walls == 4 && wallsFlat == 4, "the four side walls: flat, 7.9 x 3 each, every corner shaded with the wall's own normal");
              return o;
          }, false},
+        {"move face: the owner's hole near an edge lifted 1.5 then 0.6 and undone: one hole face R 1.118, the rings one face each, every face shaded by its own normals, the cones cancel (step 6.6e, owner)", [] {
+             Outcome o = checks();
+             // the owner's m6.6d phone test: a 6 x 5 x 5 box with a R 1.118 through hole 0.38 mm from one wall (made as the
+             // app makes it), lifted 1.5 mm and again 0.6 mm, then undone. Before 6.6e: the wall beside the shoulder and the
+             // hole's rims were shaded with the next face's normals (the 40 degree blend: streaks, a darker band with a
+             // sawtooth edge round the rim), and a triangle at the outline's corner was a face of its own (a tooth)
+             const double W = 6, Dp = 5, H = 5, R = 1.118, cx = 1.5, cy = 2.5;
+             ss_sketch *s1 = ss_sketch_new();
+             ss_sketch_add_rect(s1, 0, 0, W, Dp, nullptr);
+             ss_regions *r1 = ss_sketch_regions(s1);
+             const ss_plane top = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const P body = own(ss_extrude_region(r1, 0, &top, 0, H));
+             ss_regions_free(r1);
+             ss_sketch *s2 = ss_sketch_new();
+             ss_sketch_add_circle(s2, cx, cy, R, ss_sketch_new_shape(s2));
+             ss_regions *r2 = ss_sketch_regions(s2);
+             const ss_plane face = {{0, 0, H}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const P prism = own(ss_extrude_region(r2, 0, &face, -H, 0));
+             ss_regions_free(r2);
+             ss_sketch_free(s1);
+             ss_sketch_free(s2);
+             const P b0 = own(ss_boolean(body.get(), prism.get(), SS_SUBTRACT));
+             const auto render = [](const ss_mesh *m) {
+                 int cnt = 0;
+                 float *d = ss_mesh_render_data(m, 40, &cnt);
+                 std::vector<float> v(d, d + cnt);
+                 ss_free(d);
+                 return v;
+             };
+             const std::vector<float> rd0 = render(b0.get());
+             int hole = -1;
+             for (int f = 0; b0 && f < ss_mesh_face_count(b0.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(b0.get(), f, ci) && ci[7] == 1) hole = f;
+             }
+             expect(o, hole >= 0, "the box has a R 1.118 through hole");
+             if (hole < 0) return o;
+             // after each lift: 7 faces (4 flat walls, 2 swept rings, the hole), the hole found again, R 1.118, area
+             // 2 pi r h, and every face shaded with its own normals only
+             const auto check_lift = [&](const ss_mesh *m, int nf, double z0, const std::string &what) {
+                 expect(o, m && ss_mesh_is_solid(m) == 1, what + ": a closed solid");
+                 if (!m) return;
+                 const int nfc = ss_mesh_face_count(m);
+                 int flat = 0, curved = 0, holes = 0;
+                 double smallest = 1e300;
+                 for (int f = 0; f < nfc; ++f) {
+                     double w[8], c[8];
+                     ss_mesh_face_info(m, f, w);
+                     smallest = std::min(smallest, w[0]);
+                     if (w[7] == 1) ++flat; else ++curved;
+                     if (ss_mesh_face_cylinder(m, f, c) && c[7] == 1) ++holes;
+                 }
+                 expect(o, nfc == 7 && flat == 4 && curved == 3 && holes == 1,
+                        what + ": 7 faces, 4 flat walls, 2 rings, 1 hole (" + std::to_string(nfc) + " faces, the smallest " +
+                        std::to_string(smallest) + " mm2: no tooth of its own)");
+                 double ci[8] = {}, fi[8] = {};
+                 expect(o, nf >= 0 && ss_mesh_face_cylinder(m, nf, ci) && near(ci[0], R, 1e-6) && near(ci[3], z0 + H / 2, 1e-6) &&
+                        ss_mesh_face_info(m, nf, fi) && near(fi[0], 2 * kPi * R * H, 1e-4 * 2 * kPi * R * H),
+                        what + ": the moved face is the hole, R 1.118 at its new height, area 2 pi r h (" + std::to_string(fi[0]) + ")");
+                 const std::vector<float> rd = render(m);
+                 std::vector<int> tf(ss_mesh_tri_faces(m, nullptr, 0));
+                 ss_mesh_tri_faces(m, tf.data(), static_cast<int>(tf.size()));
+                 int offFlat = 0, offHole = 0;
+                 for (size_t t = 0; t < tf.size(); ++t) {
+                     double w[8];
+                     ss_mesh_face_info(m, tf[t], w);
+                     for (int k = 0; k < 3; ++k) {
+                         const float *q = &rd[18 * t + 6 * k];
+                         if (w[7] == 1) {  // a flat face: every corner shaded with the face's own normal
+                             if (std::fabs(q[3] - w[4]) + std::fabs(q[4] - w[5]) + std::fabs(q[5] - w[6]) > 1e-5) ++offFlat;
+                         } else if (tf[t] == nf) {  // the hole: every corner's normal points straight at the axis
+                             const double dx = cx - q[0], dy = cy - q[1], l = std::hypot(dx, dy);
+                             if (std::fabs(q[3] - dx / l) + std::fabs(q[4] - dy / l) + std::fabs(q[5]) > 1e-3) ++offHole;
+                         }
+                     }
+                 }
+                 expect(o, offFlat == 0 && offHole == 0, what + ": the walls shade flat and the hole round, never with a " +
+                        "neighbour's normals (" + std::to_string(offFlat) + " / " + std::to_string(offHole) + " corners off)");
+             };
+             double M1[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1.5, 1};
+             int nf1 = -1;
+             const P b1 = own(ss_mesh_move_face(b0.get(), hole, M1, &nf1));
+             check_lift(b1.get(), nf1, 1.5, "lifted 1.5 mm");
+             if (!b1) return o;
+             double M2[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.6, 1};
+             int nf2 = -1;
+             const P b2 = own(ss_mesh_move_face(b1.get(), nf1, M2, &nf2));
+             check_lift(b2.get(), nf2, 2.1, "lifted again 0.6 mm");
+             if (!b2) return o;
+             // the volume: a through hole's two ends both move, so the top cone adds what the bottom one takes away; the
+             // only change is the hole made round (its 32 corners' polygon becomes the true circle R 1.118 at 512 points)
+             const double v0 = ss_mesh_volume(b0.get()), v1 = ss_mesh_volume(b1.get()), v2 = ss_mesh_volume(b2.get());
+             const double poly = 0.5 * 32 * R * R * std::sin(2 * kPi / 32), circ = 0.5 * 512 * R * R * std::sin(2 * kPi / 512);
+             expect(o, near(v1, v2, 1e-9 * v0) && near(v0 - v1, H * (circ - poly), 1e-3 * H * (circ - poly)),
+                    "the cones cancel: the same volume after 1.5 and 2.1 mm (" + std::to_string(v1) + ", " + std::to_string(v2) +
+                    "); " + std::to_string(v0 - v1) + " mm3 less than before = the hole made round");
+             // a blind hole lifted: only its open end's ring becomes a cone, the floor goes with it: the volume goes up
+             ss_sketch *s3 = ss_sketch_new();
+             ss_sketch_add_circle(s3, cx, cy, R, ss_sketch_new_shape(s3));
+             ss_regions *r3 = ss_sketch_regions(s3);
+             const P blind_tool = own(ss_extrude_region(r3, 0, &face, -3, 0));
+             ss_regions_free(r3);
+             ss_sketch_free(s3);
+             const P bb = own(ss_boolean(body.get(), blind_tool.get(), SS_SUBTRACT));
+             int bh = -1;
+             for (int f = 0; bb && f < ss_mesh_face_count(bb.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(bb.get(), f, ci) && ci[7] == 1) bh = f;
+             }
+             int nfb = -1;
+             const P bl = bh >= 0 ? own(ss_mesh_move_face(bb.get(), bh, M1, &nfb)) : own(nullptr);
+             expect(o, bl && ss_mesh_volume(bl.get()) > ss_mesh_volume(bb.get()) + 1,
+                    "a blind hole lifted 1.5 mm: the cone adds material, the volume goes up (" +
+                    std::to_string(bb ? ss_mesh_volume(bb.get()) : 0) + " -> " + std::to_string(bl ? ss_mesh_volume(bl.get()) : 0) + ")");
+             // undo: the bodies before are the same meshes, untouched by the lifts
+             expect(o, render(b0.get()) == rd0 && ss_mesh_face_count(b0.get()) == 7 && near(ss_mesh_volume(b0.get()), v0, 0),
+                    "undo: the body before the lifts is the very same mesh, unchanged");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

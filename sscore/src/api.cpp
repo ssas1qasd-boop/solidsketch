@@ -2,6 +2,7 @@
 #include "sscore.h"
 #include "geometry.hpp"
 #include "mesh_handle.hpp"
+#include "surfaces.hpp"
 
 #include <CGAL/Polygon_mesh_processing/measure.h>
 #include <CGAL/Polygon_mesh_processing/orientation.h>
@@ -192,7 +193,15 @@ float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
         return nullptr;
     }
     try {
-        const std::vector<float> data = ss::render_data(m->mesh, crease_deg);
+        std::vector<float> data = ss::render_data(m->mesh, crease_deg > 0 ? 0 : crease_deg);
+        if (crease_deg > 0) {
+            // step 6.6e (web rebuildShading): smooth within each face, never across faces
+            const ss::Topo *t = ss::topo_of(m);
+            if (t && t->shade.size() * 2 == data.size())
+                for (size_t c = 0; c < t->shade.size() / 3; ++c)
+                    for (int j = 0; j < 3; ++j) data[6 * c + 3 + j] = t->shade[3 * c + j];
+            else data = ss::render_data(m->mesh, crease_deg);
+        }
         float *out = static_cast<float *>(std::malloc(data.size() * sizeof(float) + 1));
         if (!out) throw std::bad_alloc();
         if (!data.empty()) std::memcpy(out, data.data(), data.size() * sizeof(float));

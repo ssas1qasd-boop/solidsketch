@@ -645,6 +645,49 @@ std::vector<Chain> edge_chains(const Topology &tp, const std::vector<int> &surf)
     return out;
 }
 
+// web rebuildShading: one display vertex per (welded vertex, face); its normal is the mean of that face's triangles
+// round it, each weighted by its corner angle; slivers have no say; a vertex with none takes its face's normal
+std::vector<float> face_shading(const Topology &tp, const std::vector<int> &surf, const std::vector<Surface> &surfs) {
+    const int nt = tp.nt;
+    std::unordered_map<uint64_t, int> idx;
+    std::vector<double> acc;
+    std::vector<int> corner(3 * nt), vsurf;
+    const auto angle_at = [&](int o, int p, int q) {
+        const Vec u = sub(tp.at(p), tp.at(o)), v = sub(tp.at(q), tp.at(o));
+        const double l = len(u) * len(v);
+        return l > 0 ? std::acos(std::max(-1.0, std::min(1.0, dot(u, v) / l))) : 0.0;
+    };
+    for (int t = 0; t < nt; ++t) {
+        const int s = surf.empty() ? 0 : surf[t];
+        for (int e = 0; e < 3; ++e) {
+            const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(tp.I[3 * t + e])) << 32) | static_cast<uint32_t>(s);
+            const auto it = idx.emplace(key, static_cast<int>(vsurf.size()));
+            if (it.second) { acc.insert(acc.end(), {0, 0, 0}); vsurf.push_back(s); }
+            corner[3 * t + e] = it.first->second;
+        }
+        if (tp.D[t]) continue;
+        const int a = tp.I[3 * t], b = tp.I[3 * t + 1], c = tp.I[3 * t + 2];
+        const double w[3] = {angle_at(a, b, c), angle_at(b, c, a), angle_at(c, a, b)};
+        for (int e = 0; e < 3; ++e)
+            for (int j = 0; j < 3; ++j) acc[3 * corner[3 * t + e] + j] += w[e] * tp.N[3 * t + j];
+    }
+    std::vector<float> out(9 * static_cast<size_t>(nt));
+    for (int t = 0; t < nt; ++t)
+        for (int e = 0; e < 3; ++e) {
+            const int i = corner[3 * t + e];
+            Vec n{acc[3 * i], acc[3 * i + 1], acc[3 * i + 2]};
+            double l = len(n);
+            if (!(l > 1e-12)) {
+                const int s = vsurf[i];
+                n = s >= 0 && s < static_cast<int>(surfs.size()) ? Vec{surfs[s].n[0], surfs[s].n[1], surfs[s].n[2]} : Vec{0, 0, 1};
+                l = len(n);
+                if (!(l > 1e-9)) n = {0, 0, 1}, l = 1;
+            }
+            for (int j = 0; j < 3; ++j) out[9 * t + 3 * e + j] = static_cast<float>(n[j] / l);
+        }
+    return out;
+}
+
 } // namespace
 
 Topo build_topo(const Mesh &m, const std::vector<int> *run) {
@@ -674,6 +717,7 @@ Topo build_topo(const Mesh &m, const std::vector<int> *run) {
     for (size_t i = 0; i < t.P.size(); i += 3)
         for (int k = 0; k < 3; ++k) t.lo[k] = std::min(t.lo[k], t.P[i + k]), t.hi[k] = std::max(t.hi[k], t.P[i + k]);
     for (double a : tp.area) t.area += a;
+    t.shade = face_shading(tp, t.surf, t.surfs);
     return t;
 }
 

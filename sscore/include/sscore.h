@@ -84,9 +84,9 @@ int ss_mesh_triangle_count(const ss_mesh *m);
 double ss_mesh_volume(const ss_mesh *m);   /* exact volume, rounded to double */
 int ss_mesh_is_solid(const ss_mesh *m);    /* 1 if closed and bounds a volume (or empty), else 0 */
 
-/* Triangle soup for rendering: 18 floats per triangle (per corner x,y,z,nx,ny,nz; outward normals, smooth across
-   edges flatter than crease_deg). Returns a malloc'ed array (release with ss_free) and its length in *count,
-   or NULL on failure. */
+/* Triangle soup for rendering: 18 floats per triangle (per corner x,y,z,nx,ny,nz; outward normals). crease_deg > 0:
+   smooth within each face and never across faces (web rebuildShading, step 6.6e); 0: flat per triangle. Returns a
+   malloc'ed array (release with ss_free) and its length in *count, or NULL on failure. */
 float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count);
 void ss_free(void *p);
 /* Edges for drawing: both ends x,y,z (6 floats per edge) where faces meet at more than crease_deg, and open edges.
