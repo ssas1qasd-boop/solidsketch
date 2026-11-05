@@ -229,6 +229,22 @@ Results 2026-11-04 (Linux cloud host): **90/90 passed** (`logs/host_m6.6c.log`).
 
 Results 2026-11-04 (Linux cloud host): **91/91 passed** (`logs/host_m6.6d.log`); the new case fails on the 6.6c code.
 
+### Step 6.6e case (owner: after a lift near an edge, shading split, no R, teeth, volume down)
+| Case | Input | Expected |
+|---|---|---|
+| owner's hole near an edge lifted 1.5 then 0.6 and undone | 6 x 5 x 5 box from a sketched rectangle, a R 1.118 circle at (1.5, 2.5) on the top face cut through; the hole lifted 1.5 mm, then the result's hole 0.6 mm | each time closed, 7 faces (4 flat walls, 2 rings, the hole; no tooth face), the moved face is the hole, R 1.118 at its new height, area 2 pi r h (35.12); every corner of a flat face shaded with its own normal, every corner of the hole pointing at the axis; same volume after 1.5 and 2.1 mm (the cones cancel), 0.125 mm³ less than before = the 32-sided hole made round; a blind hole lifted 1.5 mm gains volume; the body before is the same mesh afterwards |
+
+Per-step report of the diagnostic (`tools/diag/run_lift_case.sh`), 2026-11-05:
+
+| Step | Faces | Triangles | Volume mm³ | Hole face | Hole R mm | Hole area mm² | Axis |
+|---|---|---|---|---|---|---|---|
+| original | 7 | 144 | 130.492154 | one face, 64 triangles | 1.11800 | 35.0666 | z |
+| lifted 1.5 | 7 (was 9 with 2 teeth) | 38920 | 130.366733 | one face, 1024 triangles | 1.11800 | 35.1228 | z, centre z 4.0 |
+| lifted again 0.6 | 7 (was 11 with 4 teeth) | 38920 | 130.366733 | one face, 1024 triangles | 1.11800 | 35.1228 | z, centre z 4.6 |
+| undone | 7 | 144 | 130.492154 | the same mesh as the original | 1.11800 | 35.0666 | z |
+
+Results 2026-11-05 (Linux cloud host): **92/92 passed** (`logs/host_m6.6e.log`); the new case fails on the 6.6d code.
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

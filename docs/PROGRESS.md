@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04 (`dist/solidsketch-m6.6d-2026-11-04.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05 (`dist/solidsketch-m6.6e-2026-11-05.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -700,12 +700,52 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host tests 91/91 (`logs/host_m6.6d.log`), debug build OK (`logs/m6.6d-assembleDebug.log`), release check OK
     (`logs/m6.6d-release-check.log`). APK `dist/solidsketch-m6.6d-2026-11-04.apk`. Banner "M6.6d".
 
+- **Step 6.6e (owner, m6.6d phone test: five items after a lift near an edge), built 2026-11-05, waiting for the phone test:**
+  - Owner's new approach followed: a host diagnostic builds the owner's case as the app makes it (6 x 5 x 5 box from a
+    sketched rectangle, a R 1.118 circle 0.38 mm from one wall cut through), lifts the hole 1.5 mm, lifts it again
+    0.6 mm, undoes; after each step a per-face report (faces, triangles, area, volume; the hole's R, axis, one face) and
+    renders with the app's normals and shading from four angles (`tools/diag/run_lift_case.sh`, software rasterizer
+    `tools/diag/shade.py`). The images were looked at before and after the fix.
+  - Item 1 (hole wall darker in its upper part, sawtooth edge) and item 5 (streaks on the side wall beside the
+    shoulder): the display normals blended faces meeting at under 40 degrees. Next to the wall the shoulder rises at
+    about 75 degrees, so it meets the side wall at about 14 degrees and the hole wall's rim at about 14 degrees too; the
+    side wall's top corners and the rim's corners took the cone's normals, and round the rim the blend switched on and
+    off from corner to corner (the sawtooth). Fix as the web build's rebuildShading (finishMesh): a corner's normal is
+    the angle-weighted mean of its own face's triangles only, never across faces (ss_mesh_render_data with a crease
+    angle; 0 still gives flat triangles).
+  - Teeth at the outline's corners (and part of item 3): a swept ring's triangle at the rectangle's corner bent unlike
+    both neighbours (rows 0.03 mm apart along the loop, 0.25 mm across) and became a face of its own (0.0023 mm²) with
+    its own edges drawn: a spike. Each swept ring is now a run of its own and one face (web WHOLE_RUNS). After a lift
+    the body has 7 faces: 4 flat walls, 2 rings, the hole.
+  - Item 2 ("1 face · 22.05 mm²", no R, after release): the core finds the moved hole (R 1.118, area 35.12 = 2 pi r h);
+    the app's status line read selFace, the face number from before the move, on the new body (another face). The
+    selection now follows the moved face like the Move target.
+  - Item 3 (Undo): Undo restores the very same body objects and meshes (History keeps the handles); the host test checks
+    that the body before the lifts is byte-for-byte unchanged after them, and the original body is clean (7 faces, 144
+    triangles, every face flat with its own normal). So Undo does not restore a different mesh and the body before the
+    lift was not damaged; the teeth seen were drawing (the corner tooth above and the blended normals), now fixed.
+  - Item 4 (volume down): checked. A through hole's two ends both move, so the top cone adds exactly what the bottom
+    cone removes (same volume after 1.5 and after 2.1 mm). The whole drop is the hole made round: the app's sketch
+    circle of R 1.118 has 32 sides (0.01 mm sagitta, step 5 rule); the lift puts the hole on the true circle (512
+    points, web shoulderSetup toCircle), which is 0.025 mm² wider, x 5 mm = 0.125 mm³. The web build does the same, but
+    its sketch circles have 96 sides, so there the drop is 9 times smaller. A blind hole's lift adds material (volume
+    up; its floor moves with it). Owner decision needed (not changed): keep 32-sided sketch circles, or use 96 like the
+    web build.
+  - Host test "the owner's hole near an edge lifted 1.5 then 0.6 and undone": 7 faces each time; the moved face is the
+    hole, R 1.118 at its new height, area 2 pi r h; every corner of a flat face shaded with the face's normal and every
+    corner of the hole pointing at the axis; the cones cancel; a blind hole's lift raises the volume; undo gives the
+    same mesh. Fails on the 6.6d code (9 faces, a 0.0023 mm² tooth), passes now.
+  - Host tests 92/92 (`logs/host_m6.6e.log`), debug build OK (`logs/m6.6e-assembleDebug.log`), release check OK
+    (`logs/m6.6e-release-check.log`). APK `dist/solidsketch-m6.6e-2026-11-05.apk` 40,237,439 bytes (packaged from
+    scratch). Banner "M6.6e".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.6d** (`dist/solidsketch-m6.6d-2026-11-04.apk`; also Redo cleared after a new
-   action, relocate dot, Translate with Copy, Zoom to). Then 6.7 (Items list) as `docs/M6-PLAN.md`.
+1. **Wait for the owner's phone test of m6.6e** (`dist/solidsketch-m6.6e-2026-11-05.apk`; also Redo cleared after a new
+   action, relocate dot, Translate with Copy, Zoom to) and the owner's answer on sketch circles (32 sides now, 96 in
+   the web build). Then 6.7 (Items list) as `docs/M6-PLAN.md`.
 2. **Push**: GitHub refused the push on 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
    ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
 2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
@@ -738,6 +778,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-05 (m6.6d phone test):** fixed: selection kept from Select, the title, the cone shoulder, re-lifts,
+  R / Ø while dragging. Still broken: the hole wall split in its shading, no R after release, teeth after Undo, the
+  volume going down, streaks beside the shoulder. New approach: a host test of the owner's case with renders from 3
+  angles looked at before and after, per-face reports, Undo identity; copy the web build's shoulderBuild structure.
 - **Owner, 2026-11-04 (m6.6c phone test):** fixed: the Select face kept, orange highlight, "Moving: hole of …", the cone
   forms at once. Still broken after a lift (6.6d): teeth on the side walls, the hole wall two faces with a zigzag, wrong
   hole data, a smudge where the shoulder meets the side wall; systematic debugging with a host test as listed by the
