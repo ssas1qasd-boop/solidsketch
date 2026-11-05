@@ -128,6 +128,12 @@ class EditorRenderer : GLSurfaceView.Renderer {
             uniformMatrix(meshProgram, "uViewProj", viewProj)
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(1f, 1f)
+            // owner 6.6f: bodies show their front faces only (web bodyMaterial: three.js FrontSide); a body's back faces
+            // are never seen from outside, and drawn they could win the depth test against the wall in front of them
+            // (a lifted hole's shoulder seen through the hole's wall just below the rim)
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
+            GLES30.glCullFace(GLES30.GL_BACK)
+            GLES30.glFrontFace(GLES30.GL_CCW)
             val moved = s.movingMatrix?.takeIf { s.moving != null }
             for (body in s.bodies) {
                 val (tris, _) = bodyBuffers.getOrPut(body) { buffer(body.tris) to buffer(body.edges) }
@@ -141,6 +147,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 drawMesh(tris, body.tris.size / 6)
                 if (shift) uniformMatrix(meshProgram, "uModel", IDENTITY)
             }
+            GLES30.glDisable(GLES30.GL_CULL_FACE)  // ghosts, previews and highlights: both sides (web DoubleSide)
             if (moved != null && s.ghost) bodyBuffers[s.moving]?.let { (tris, _) ->
                 val c = s.ghostColor ?: s.moving!!.color
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), s.ghostAlpha)

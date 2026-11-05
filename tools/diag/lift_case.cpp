@@ -31,7 +31,9 @@ static void dump(const char *tag, ss_mesh *m, int sel) {
 }
 int main(int argc, char **argv) {
     D = argv[1];
-    const double W = 6, Dp = 5, H = 5, R = 1.118, cx = atof(argc > 2 ? argv[2] : "1.5"), cy = 2.5;
+    // args: out_dir [hole x (1.5)] [R (1.118)] [box height (5)] [first lift (1.5)] [hole y (2.5)]
+    const double W = 6, Dp = 5, cx = atof(argc > 2 ? argv[2] : "1.5"), R = atof(argc > 3 ? argv[3] : "1.118"),
+                 H = atof(argc > 4 ? argv[4] : "5"), L1 = atof(argc > 5 ? argv[5] : "1.5"), cy = atof(argc > 6 ? argv[6] : "2.5");
     ss_sketch *s1 = ss_sketch_new();
     ss_sketch_add_rect(s1, 0, 0, W, Dp, nullptr);
     ss_regions *r1 = ss_sketch_regions(s1);
@@ -46,11 +48,11 @@ int main(int argc, char **argv) {
     int hole = -1;
     for (int f = 0; f < ss_mesh_face_count(b0); ++f) { double ci[8]; if (ss_mesh_face_cylinder(b0, f, ci) && ci[7] == 1) hole = f; }
     dump("s0_original", b0, hole);
-    double M1[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1.5, 1};
+    double M1[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, L1, 1};
     int nf1 = -1;
     ss_mesh *b1 = ss_mesh_move_face(b0, hole, M1, &nf1);
     if (!b1) { printf("lift 1 failed: %s\n", ss_last_error()); return 1; }
-    dump("s1_lift15", b1, nf1);
+    dump("s1_lift", b1, nf1);
     double M2[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.6, 1};
     int nf2 = -1;
     ss_mesh *b2 = ss_mesh_move_face(b1, nf1, M2, &nf2);

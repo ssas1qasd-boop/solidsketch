@@ -2172,7 +2172,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.6e)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.6f)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -3054,12 +3054,14 @@ class EditorActivity : ComponentActivity() {
             java.math.BigDecimal(v).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
     }
 
-    /** 4x multisampling, like the web build's antialias: true; plain 8-bit colour if the device has none. */
+    /** 4x multisampling, like the web build's antialias: true; plain 8-bit colour if the device has none. Owner 6.6f: a
+     *  24-bit depth buffer like the web build's (WebGL's default; a 16-bit one could not tell a lifted hole's wall from
+     *  the shoulder just behind it: a dark band with a sawtooth edge below the rim); 16 bits only if there is none. */
     private class Antialiased : GLSurfaceView.EGLConfigChooser {
         override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
-            for (samples in intArrayOf(4, 0)) {
+            for (depth in intArrayOf(24, 16)) for (samples in intArrayOf(4, 0)) {
                 val attrs = intArrayOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
-                    EGL10.EGL_ALPHA_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                    EGL10.EGL_ALPHA_SIZE, 8, EGL10.EGL_DEPTH_SIZE, depth, EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
                     EGL10.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL10.EGL_SAMPLES, samples, EGL10.EGL_NONE)
                 val out = arrayOfNulls<EGLConfig>(1)
                 val count = IntArray(1)

@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05 (`dist/solidsketch-m6.6e-2026-11-05.apk`), waiting for the owner's phone test.**
+**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05 (`dist/solidsketch-m6.6f-2026-11-05.apk`), waiting for the owner's phone test.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -739,11 +739,32 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     (`logs/m6.6e-release-check.log`). APK `dist/solidsketch-m6.6e-2026-11-05.apk` 40,237,439 bytes (packaged from
     scratch). Banner "M6.6e".
 
+- **Step 6.6f (owner, m6.6e phone test: a dark band with a sawtooth lower edge just below the lifted rim, inside the
+  hole, with or without a selection, from every angle), built 2026-11-05, waiting for the phone test:**
+  - The core's mesh is clean (owner's case: 6 x 5 x 5.6 box, R 1.5 through hole, lifted 1.2 mm; hole area 52.694 ->
+    52.778 mm² as on the phone): the hole wall's every facet and display normal points at the axis, nothing of the
+    shoulder is inside the bore, the only edges on the bore are the two rims. The exact host render showed no band.
+  - Cause, found with a host stand-in for the phone's drawing (`tools/diag/glsim.py`: the app's 45 degree camera,
+    near = dist x 0.002, a quantized depth buffer, polygon offset (1, 1), no culling): the app asked for a 16-bit depth
+    buffer (about 0.12 mm per depth step at 16 mm from the camera). Just below the rim, looking into the hole, the
+    shoulder's underside (a back face) lies a hair behind the hole wall and won the depth test in a band whose lower
+    edge follows the shoulder's triangles (the sawtooth); worst when the hole is near a wall (steep shoulder).
+    Reproduced at 16 bits, gone at 24 bits, gone with back faces culled.
+  - Fix as the web build: a 24-bit depth buffer (WebGL's default; the web build also has a logarithmic depth buffer),
+    16 bits only if the phone has no 24-bit configuration; bodies drawn with their front faces only (web bodyMaterial:
+    three.js FrontSide); ghosts, previews and face highlights stay two-sided (web DoubleSide). Mirrored bodies are
+    re-wound in sscore (transform), so no body is lost to culling.
+  - Host test "the owner's R 1.5 hole lifted 1.2 mm" (near a wall and centred): every triangle wound outward as its
+    shading faces (what culling relies on), nothing of the shoulder inside the bore, the wall shaded round, area 2 pi r h.
+    The phone's depth test cannot run in a host test; the before / after evidence is the glsim renders (sent to the owner).
+  - Host tests 93/93 (`logs/host_m6.6f.log`), debug build OK (`logs/m6.6f-assembleDebug.log`), release check OK
+    (`logs/m6.6f-release-check.log`). APK `dist/solidsketch-m6.6f-2026-11-05.apk` 40,246,943 bytes. Banner "M6.6f".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.6e** (`dist/solidsketch-m6.6e-2026-11-05.apk`; also Redo cleared after a new
+1. **Wait for the owner's phone test of m6.6f** (`dist/solidsketch-m6.6f-2026-11-05.apk`; also Redo cleared after a new
    action, relocate dot, Translate with Copy, Zoom to) and the owner's answer on sketch circles (32 sides now, 96 in
    the web build). Then 6.7 (Items list) as `docs/M6-PLAN.md`.
 2. **Push**: GitHub refused the push on 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
@@ -778,6 +799,9 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-05 (m6.6e phone test):** fixed: one hole face with the right data (R 1.5, 52.778 mm²), the bottom
+  edge sawtooth, the side wall smudge. Left: a dark band below the lifted rim inside the hole; render the owner's case
+  at 45 degrees, find the cause, fix, before / after PNGs. (6.6f)
 - **Owner, 2026-11-05 (m6.6d phone test):** fixed: selection kept from Select, the title, the cone shoulder, re-lifts,
   R / Ø while dragging. Still broken: the hole wall split in its shading, no R after release, teeth after Undo, the
   volume going down, streaks beside the shoulder. New approach: a host test of the owner's case with renders from 3

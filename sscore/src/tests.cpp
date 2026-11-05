@@ -2607,6 +2607,75 @@ const std::vector<Case> &test_cases() {
                     "undo: the body before the lifts is the very same mesh, unchanged");
              return o;
          }, false},
+        {"move face: the owner's R 1.5 hole lifted 1.2 mm: every triangle wound outward (the app draws front faces only), nothing of the shoulder inside the bore, the wall shaded round (step 6.6f, owner)", [] {
+             Outcome o = checks();
+             // the owner's m6.6e phone test: a dark band with a sawtooth lower edge just below the lifted rim, inside the
+             // hole. Host renders with the phone's depth handling (tools/diag/glsim.py) showed the shoulder's back faces
+             // just behind the wall winning the 16-bit depth test; the app now uses a 24-bit depth buffer and draws
+             // bodies' front faces only (web FrontSide). This checks what that relies on, near a wall and centred.
+             for (const double cx : {1.8, 3.0}) {
+                 const double W = 6, Dp = 5, H = 5.6, R = 1.5, cy = 2.5;
+                 ss_sketch *s1 = ss_sketch_new();
+                 ss_sketch_add_rect(s1, 0, 0, W, Dp, nullptr);
+                 ss_regions *r1 = ss_sketch_regions(s1);
+                 const ss_plane top = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+                 const P body = own(ss_extrude_region(r1, 0, &top, 0, H));
+                 ss_regions_free(r1);
+                 ss_sketch_free(s1);
+                 ss_sketch *s2 = ss_sketch_new();
+                 ss_sketch_add_circle(s2, cx, cy, R, ss_sketch_new_shape(s2));
+                 ss_regions *r2 = ss_sketch_regions(s2);
+                 const ss_plane face = {{0, 0, H}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+                 const P prism = own(ss_extrude_region(r2, 0, &face, -H, 0));
+                 ss_regions_free(r2);
+                 ss_sketch_free(s2);
+                 const P b0 = own(ss_boolean(body.get(), prism.get(), SS_SUBTRACT));
+                 int hole = -1;
+                 for (int f = 0; b0 && f < ss_mesh_face_count(b0.get()); ++f) {
+                     double ci[8];
+                     if (ss_mesh_face_cylinder(b0.get(), f, ci) && ci[7] == 1) hole = f;
+                 }
+                 const std::string at = "hole at x " + std::to_string(cx).substr(0, 3);
+                 expect(o, hole >= 0, at + ": the box has a R 1.5 through hole");
+                 if (hole < 0) continue;
+                 double fi0[8] = {};
+                 ss_mesh_face_info(b0.get(), hole, fi0);
+                 double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1.2, 1};
+                 int nf = -1;
+                 const P b1 = own(ss_mesh_move_face(b0.get(), hole, M, &nf));
+                 expect(o, b1 && ss_mesh_is_solid(b1.get()) == 1, at + ": lifted 1.2 mm, a closed solid");
+                 if (!b1) continue;
+                 double ci[8] = {}, fi[8] = {};
+                 expect(o, nf >= 0 && ss_mesh_face_cylinder(b1.get(), nf, ci) && near(ci[0], R, 1e-6) && ss_mesh_face_info(b1.get(), nf, fi) &&
+                        near(fi[0], 2 * kPi * R * H, 1e-4 * 2 * kPi * R * H) && fi[0] > fi0[0],
+                        at + ": the hole R 1.5, area 2 pi r h (" + std::to_string(fi0[0]) + " -> " + std::to_string(fi[0]) + " mm2, the owner's 52.694 -> 52.778)");
+                 int cnt = 0;
+                 float *d = ss_mesh_render_data(b1.get(), 40, &cnt);
+                 std::vector<float> rd(d, d + cnt);
+                 ss_free(d);
+                 std::vector<int> tf(ss_mesh_tri_faces(b1.get(), nullptr, 0));
+                 ss_mesh_tri_faces(b1.get(), tf.data(), static_cast<int>(tf.size()));
+                 int backward = 0, inside = 0, offRound = 0;
+                 for (size_t t = 0; t < tf.size(); ++t) {
+                     const float *a = &rd[18 * t], *b = &rd[18 * t + 6], *c = &rd[18 * t + 12];
+                     const double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+                     const double n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+                     if (std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) < 1e-12) continue;
+                     for (int k = 0; k < 3; ++k) {
+                         const float *q = &rd[18 * t + 6 * k];
+                         if (n[0] * q[3] + n[1] * q[4] + n[2] * q[5] <= 0) ++backward;  // wound against its own shading
+                         const double r = std::hypot(q[0] - cx, q[1] - cy);
+                         if (tf[t] != nf && r < R - 1e-5) ++inside;  // the shoulder poking into the bore
+                         if (tf[t] == nf && std::fabs(q[3] - (cx - q[0]) / r) + std::fabs(q[4] - (cy - q[1]) / r) + std::fabs(q[5]) > 1e-3) ++offRound;
+                     }
+                 }
+                 expect(o, backward == 0, at + ": every triangle wound outward, as its shading faces (front faces only are drawn): " +
+                        std::to_string(backward) + " corners against");
+                 expect(o, inside == 0 && offRound == 0, at + ": nothing of the shoulder inside the bore (" + std::to_string(inside) +
+                        "), the wall shaded round (" + std::to_string(offRound) + " corners off)");
+             }
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

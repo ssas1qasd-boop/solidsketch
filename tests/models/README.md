@@ -245,6 +245,17 @@ Per-step report of the diagnostic (`tools/diag/run_lift_case.sh`), 2026-11-05:
 
 Results 2026-11-05 (Linux cloud host): **92/92 passed** (`logs/host_m6.6e.log`); the new case fails on the 6.6d code.
 
+### Step 6.6f case (owner: a dark band below the lifted rim inside the hole)
+| Case | Input | Expected |
+|---|---|---|
+| owner's R 1.5 hole lifted 1.2 mm | 6 x 5 x 5.6 box from a sketched rectangle, a R 1.5 circle at x 1.8 (0.3 mm from a wall) and at x 3.0 (centred), cut through; lifted 1.2 mm | closed; the hole R 1.5, area 2 pi r h (52.694 -> 52.778 mm², as on the phone); every triangle wound outward as its shading faces (the app draws front faces only); no shoulder point inside the bore; every hole corner shaded towards the axis |
+
+Drawing check (not a host test: `tools/diag/glsim.py`, the phone's camera and depth test): at 16-bit depth with back
+faces drawn the shoulder shows through the wall in a band below the far rim; at 24-bit depth, or with back faces
+culled, the wall is clean.
+
+Results 2026-11-05 (Linux cloud host): **93/93 passed** (`logs/host_m6.6f.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
