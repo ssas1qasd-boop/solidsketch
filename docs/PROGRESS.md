@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-06): milestone 6 done (owner, 2026-11-06, after the m6.7 phone test passed). Milestone 7 not started: wait for the owner's go-ahead; then first write `docs/M7-PLAN.md` and stop for the owner's answers.**
+**NOW (2026-11-06): milestone 7 (projects). The owner gave the go-ahead; `docs/M7-PLAN.md` written (what the web build v27 does for .ss Save / Open, autosave and STL export; steps 7.1 to 7.5; 14 questions). Waiting for the owner's answers: no M7 code before them.** Milestone 6 done (owner, 2026-11-06).
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -788,10 +788,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's go-ahead for milestone 7** (Projects: save / load in the web build's `.ss` format both ways,
-   autosave, binary STL export). When it comes: first write `docs/M7-PLAN.md` (as `docs/M6-PLAN.md`: what the web build
-   v27 does, read from `reference/solidsketch_v27.html`; steps; host tests; phone checks; open decisions) and stop for
-   the owner's answers. Do not start building M7 before that.
+1. **Wait for the owner's answers to the 14 questions in `docs/M7-PLAN.md`** (code location, vertex precision, circles,
+   a sketch on a face, profiles / paths kept, kept face planes, where files go, autosave details and Clear all, export
+   form, the app field, lift memory, golden files from the web build, undo, release). Then step 7.1 as the plan says.
+   No M7 code before the answers.
 2. **Push**: GitHub has refused every push since 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
    ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
 3. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
