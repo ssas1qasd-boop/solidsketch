@@ -1,7 +1,9 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05 (`dist/solidsketch-m6.7-2026-11-05.apk`), waiting for the owner's phone test.**
+**NOW (2026-11-06): milestone 6 done (owner, 2026-11-06, after the m6.7 phone test passed). Milestone 7 not started: wait for the owner's go-ahead; then first write `docs/M7-PLAN.md` and stop for the owner's answers.**
+
+**Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** NOW (2026-10-28): milestone 6 (`docs/M6-PLAN.md`, follow it exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
 **Milestone 2 done (2026-10-12).** CGAL 6.2.1 exact booleans run on Android with Boost.Multiprecision (no GMP),
 verified on the owner's phone: "CGAL exact union OK (2 cases), 5 ms". GMP/MPFR deferred to the milestone 4 benchmark.
@@ -760,7 +762,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host tests 93/93 (`logs/host_m6.6f.log`), debug build OK (`logs/m6.6f-assembleDebug.log`), release check OK
     (`logs/m6.6f-release-check.log`). APK `dist/solidsketch-m6.6f-2026-11-05.apk` 40,246,943 bytes. Banner "M6.6f".
 
-- **Step 6.7 Items list (decision E7), built 2026-11-05, waiting for the phone test:** as the web build v27 (`xtItems`,
+- **Step 6.7 Items list (decision E7), built 2026-11-05, owner phone test passed 2026-11-06:** as the web build v27 (`xtItems`,
   `x24ItemDel`, `xtSync`, `pick`, `keptAt`, `syncKept`, `activateKept`):
   - The ◫ button before Undo opens "◈ All Items" (✕ closes it): left, 104 dp from the top, up to 300 dp wide and 60 %
     of the height, scrolls. Rows: ✎ "Sketch plane 01 · n lines" for each kept sketch, then the active sketch if it has
@@ -786,15 +788,18 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-1. **Wait for the owner's phone test of m6.7** (`dist/solidsketch-m6.7-2026-11-05.apk`: hide / show a body and a sketch, tap a body in the list, delete from the list and undo; also smooth bending of slanted neighbouring faces when a face is moved; also Redo cleared after a new
-   action, relocate dot, Translate with Copy, Zoom to) and the owner's answer on sketch circles (32 sides now, 96 in
-   the web build). Then 6.8 (parity check + test session) as `docs/M6-PLAN.md`.
-2. **Push**: GitHub refused the push on 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
+1. **Wait for the owner's go-ahead for milestone 7** (Projects: save / load in the web build's `.ss` format both ways,
+   autosave, binary STL export). When it comes: first write `docs/M7-PLAN.md` (as `docs/M6-PLAN.md`: what the web build
+   v27 does, read from `reference/solidsketch_v27.html`; steps; host tests; phone checks; open decisions) and stop for
+   the owner's answers. Do not start building M7 before that.
+2. **Push**: GitHub has refused every push since 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
    ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
-2. **Owner rule for M6:** do not add, move or drop features; ask first and wait. Nothing of the original M6 is postponed (owner 2026-10-27); only the History sheet is M9.
-3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
-4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
-5. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
+3. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
+   declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
+   hole is re-made round, so the volume drops a little: 6.6e).
+4. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
+5. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
+6. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -821,6 +826,12 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-06 (m6.7 phone test passed):** All Items (◫) lists "Sketch plane 01" and "Extrusion 1 · solid"; the
+  eye hides / shows; trash deletes a sketch and a body ("Nothing yet — sketch something or add a body"); Undo brings the
+  body back; tapping a name selects it ("Whole body selected", "1 body · 110.4 mm² · 78.4 mm³"). A circle shows as
+  "96 lines": kept, because the web build does the same (a circle is 96 sides there, each a line of the kept sketch:
+  `sketchLines.push([S.sketch[i], S.sketch[(i + 1) % n]])`). **Step 6.7 approved, milestone 6 done. Milestone 7 not
+  to start until the owner says so; then `docs/M7-PLAN.md` first, and stop for the owner's answers.**
 - **Owner, 2026-11-05 (m6.6f phone test passed):** the band inside the hole is gone, the hole wall one clean face, R / Ø
   kept after a lift (R 0.75, 31.993 -> 32.044 mm²), the shoulder clean up to 1.9 mm, edges clean; earlier 6.6 items
   passed too (push / pull, face slide, hole slide and slot, hole lift, Select face kept with title and highlight, Undo).
