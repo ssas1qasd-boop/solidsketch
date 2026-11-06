@@ -123,6 +123,70 @@ Outcome stop_case(bool timeout) {
     return o;
 }
 
+// Step 6.6g (owner's phone videos): a prism sketched on a principal plane from closed points, extruded 0..h; its end
+// face (the flat face whose normal is the plane's); a column-major rotation by deg about unit axis a through c; and
+// the app's face gizmo axes for a face normal (EditorActivity.faceTarget: u = cross(z or x, n), v = cross(n, u)).
+P sketched_prism(const std::vector<std::array<double, 2>> &pts, int plane, double h) {
+    ss_plane pl;
+    ss_plane_principal(plane, &pl);
+    ss_sketch *s = ss_sketch_new();
+    const int sh = ss_sketch_new_shape(s);
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const auto &a = pts[i], &b = pts[(i + 1) % pts.size()];
+        ss_sketch_add_line(s, a[0], a[1], b[0], b[1], sh);
+    }
+    ss_regions *r = ss_sketch_regions(s);
+    P out = own(ss_extrude_region(r, 0, &pl, 0, h));
+    ss_regions_free(r);
+    ss_sketch_free(s);
+    return out;
+}
+int end_face(const ss_mesh *m, int plane) {
+    ss_plane pl;
+    ss_plane_principal(plane, &pl);
+    for (int f = 0; m && f < ss_mesh_face_count(m); ++f) {
+        double w[8];
+        ss_mesh_face_info(m, f, w);
+        if (w[7] == 1 && w[4] * pl.n[0] + w[5] * pl.n[1] + w[6] * pl.n[2] > 0.99) return f;
+    }
+    return -1;
+}
+std::array<double, 16> rot_about(const double a[3], double deg, const double c[3]) {
+    const double th = deg * kPi / 180, C = std::cos(th), S = std::sin(th), t = 1 - C, x = a[0], y = a[1], z = a[2];
+    const double R[9] = {t * x * x + C, t * x * y - S * z, t * x * z + S * y, t * x * y + S * z, t * y * y + C,
+                         t * y * z - S * x, t * x * z - S * y, t * y * z + S * x, t * z * z + C};
+    std::array<double, 16> m{};
+    for (int r = 0; r < 3; ++r)
+        for (int k = 0; k < 3; ++k) m[k * 4 + r] = R[r * 3 + k];
+    for (int r = 0; r < 3; ++r) m[12 + r] = c[r] - (R[r * 3] * c[0] + R[r * 3 + 1] * c[1] + R[r * 3 + 2] * c[2]);
+    m[15] = 1;
+    return m;
+}
+std::array<double, 16> shift_by(const double d[3]) { return {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, d[0], d[1], d[2], 1}; }
+void face_axes(const double n[3], double u[3], double v[3]) {
+    const double r[3] = {std::fabs(n[2]) < 0.9 ? 0.0 : 1.0, 0.0, std::fabs(n[2]) < 0.9 ? 1.0 : 0.0};
+    u[0] = r[1] * n[2] - r[2] * n[1], u[1] = r[2] * n[0] - r[0] * n[2], u[2] = r[0] * n[1] - r[1] * n[0];
+    const double l = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    for (int k = 0; k < 3; ++k) u[k] /= l;
+    v[0] = n[1] * u[2] - n[2] * u[1], v[1] = n[2] * u[0] - n[0] * u[2], v[2] = n[0] * u[1] - n[1] * u[0];
+}
+// every face flat, and the body free of crossing triangles (host build)
+bool all_flat(const ss_mesh *m) {
+    for (int f = 0; f < ss_mesh_face_count(m); ++f) {
+        double w[8];
+        if (!ss_mesh_face_info(m, f, w) || w[7] != 1) return false;
+    }
+    return true;
+}
+bool crosses_itself(const ss_mesh *m) {
+#ifdef SS_HOST_TESTS
+    return CGAL::Polygon_mesh_processing::does_self_intersect(m->mesh);
+#else
+    (void)m;
+    return false;
+#endif
+}
+
 // Benchmark cases 30/31: removing six octants of a 2-cube one at a time leaves two unit cubes, octant 0 and octant
 // `second` (3 = (1,1,0): they touch along an edge; 7 = (1,1,1): at a corner). Checks that the result really is these
 // two cubes: closed, volume 2, every triangle lies on a face of one of them, and each cube's triangles enclose 1.
@@ -2673,6 +2737,130 @@ const std::vector<Case> &test_cases() {
                         std::to_string(backward) + " corners against");
                  expect(o, inside == 0 && offRound == 0, at + ": nothing of the shoulder inside the bore (" + std::to_string(inside) +
                         "), the wall shaded round (" + std::to_string(offRound) + " corners off)");
+             }
+             return o;
+         }, false},
+        {"move face: a box's end face turned 81, -78 and 65 degrees about an in-plane axis, each on the last result: walls flat, area A / cos, volume kept, found again; and about its normal: area kept, smooth walls, no crossing; folds refused (step 6.6g, owner video 2)", [] {
+             Outcome o = checks();
+             // the owner's m6.7 video: after 81 degrees the walls came out twisted and the face merged into a wall it met
+             // at 9 degrees (R / area wrong), then -78 and 65 made folds that were not refused
+             const std::vector<std::array<double, 2>> box = {{0, 0}, {3, 0}, {3, 4.75}, {0, 4.75}};
+             for (int axis = 0; axis < 2; ++axis) {
+                 P b = sketched_prism(box, 2, 20);
+                 int f = end_face(b.get(), 2);
+                 double total = 0;
+                 for (const double deg : {81.0, -78.0, 65.0}) {
+                     double w[8];
+                     ss_mesh_face_info(b.get(), f, w);
+                     const double c[3] = {w[1], w[2], w[3]}, n[3] = {w[4], w[5], w[6]};
+                     double u[3], v[3];
+                     face_axes(n, u, v);
+                     const auto M = rot_about(axis == 0 ? u : v, deg, c);
+                     int nf = -1;
+                     P r = own(ss_mesh_move_face(b.get(), f, M.data(), &nf));
+                     total += deg;
+                     const std::string what = std::string(axis == 0 ? "about u, " : "about v, ") + "turned to " + std::to_string(static_cast<int>(total)) + " degrees";
+                     expect(o, r != nullptr, what + ": accepted");
+                     if (!r) break;
+                     double fi[8] = {}, cy[8];
+                     ss_mesh_face_info(r.get(), nf, fi);
+                     expect(o, nf >= 0 && fi[7] == 1 && !ss_mesh_face_cylinder(r.get(), nf, cy) && near(fi[0], 14.25 / std::cos(total * kPi / 180), 1e-6 * fi[0]),
+                            what + ": the face found again, flat, no radius, area 14.25 / cos (" + std::to_string(fi[0]) + ")");
+                     expect(o, ss_mesh_face_count(r.get()) == 6 && all_flat(r.get()) && near(ss_mesh_volume(r.get()), 285, 1e-6),
+                            what + ": six flat faces, volume 285 (a turn about the face's centre keeps a prism's volume)");
+                     expect(o, ss_mesh_is_solid(r.get()) == 1 && !crosses_itself(r.get()), what + ": a closed solid, no triangle crossing another");
+                     b = std::move(r);
+                     f = nf;
+                 }
+             }
+             {  // about the normal: a twist bends the walls (web deformWarp); the face keeps its area; no crossing
+                 P b = sketched_prism(box, 2, 20);
+                 int f = end_face(b.get(), 2);
+                 double w[8];
+                 ss_mesh_face_info(b.get(), f, w);
+                 const double c[3] = {w[1], w[2], w[3]}, n[3] = {w[4], w[5], w[6]};
+                 int nf = -1;
+                 const auto M = rot_about(n, 81, c);
+                 P r = own(ss_mesh_move_face(b.get(), f, M.data(), &nf));
+                 double fi[8] = {};
+                 if (r) ss_mesh_face_info(r.get(), nf, fi);
+                 const double ruled = 285 * (2.0 / 3 + std::cos(81 * kPi / 180) / 3);  // bilinear walls: the mean section
+                 expect(o, r && nf >= 0 && near(fi[0], 14.25, 1e-6) && fi[7] == 1 && ss_mesh_is_solid(r.get()) == 1 && !crosses_itself(r.get()) &&
+                        near(ss_mesh_volume(r.get()), ruled, 0.01 * ruled),
+                        "twisted 81 degrees about its normal: the face keeps 14.25 mm2, walls bend (volume " + std::to_string(r ? ss_mesh_volume(r.get()) : 0) +
+                        " ~ " + std::to_string(ruled) + "), no crossing");
+                 for (const double deg : {-78.0, 65.0}) {
+                     if (!r) break;
+                     ss_mesh_face_info(r.get(), nf, w);
+                     const double c2[3] = {w[1], w[2], w[3]}, n2[3] = {w[4], w[5], w[6]};
+                     int f2 = -1;
+                     const auto M2 = rot_about(n2, deg, c2);
+                     P r2 = own(ss_mesh_move_face(r.get(), nf, M2.data(), &f2));
+                     if (r2) {
+                         double f2i[8] = {};
+                         ss_mesh_face_info(r2.get(), f2, f2i);
+                         expect(o, f2 >= 0 && near(f2i[0], 14.25, 1e-6) && ss_mesh_is_solid(r2.get()) == 1 && !crosses_itself(r2.get()),
+                                "twisted again " + std::to_string(static_cast<int>(deg)) + ": the face keeps its area, no crossing");
+                         r = std::move(r2), nf = f2;
+                     }
+                 }
+                 // what must stay refused: turned past edge-on (114 degrees, the video), nearly edge-on (85), a twist that
+                 // turns the walls' facets over (175)
+                 double u[3], v[3];
+                 face_axes(n, u, v);
+                 for (const auto &bad : {rot_about(u, 114, c), rot_about(u, 85, c), rot_about(n, 175, c)}) {
+                     int g = -1;
+                     P x = own(ss_mesh_move_face(b.get(), f, bad.data(), &g));
+                     expect(o, !x && ss_last_error_code() == SS_ERR_INVALID, "a fold or an edge-on turn is refused as invalid");
+                 }
+             }
+             return o;
+         }, false},
+        {"move face: the owner's stepped body (notches): pull 17.1 mm, then slide 0.1 / 7.89 / 3.8 mm accepted, tilt 30 degrees gives area / cos 30 with every wall flat and the notches kept, a flat face with no radius (step 6.6g, owner video 1)", [] {
+             Outcome o = checks();
+             // the owner's m6.7 video: a 0.1 mm slide was refused, 7.89 and 3.8 mm "invalid"; a 30 degree tilt dropped the
+             // notches, merged faces and read "R 754.984 mm". Profile area 101.825 mm2 as in the video; on Front and Side
+             const std::vector<std::array<double, 2>> st = {{0, 0}, {10, 0}, {10, 4}, {8, 4}, {8, 7.0875}, {10, 7.0875}, {10, 12},
+                                                            {0, 12}, {0, 9}, {3, 9}, {3, 5}, {0, 5}};
+             for (int plane = 1; plane <= 2; ++plane) {
+                 P b = sketched_prism(st, plane, 8);
+                 int f = end_face(b.get(), plane);
+                 double w[8] = {};
+                 ss_mesh_face_info(b.get(), f, w);
+                 const std::string on = plane == 1 ? "Front: " : "Side: ";
+                 expect(o, f >= 0 && near(w[0], 101.825, 1e-9) && ss_mesh_face_count(b.get()) == 14, on + "the end face is 101.825 mm2, 14 faces");
+                 if (f < 0) continue;
+                 double n[3] = {w[4], w[5], w[6]}, u[3], v[3];
+                 face_axes(n, u, v);
+                 double d[3];
+                 for (int k = 0; k < 3; ++k) d[k] = 17.1 * n[k];
+                 int nf = -1;
+                 P pulled = own(ss_mesh_move_face(b.get(), f, shift_by(d).data(), &nf));
+                 expect(o, pulled && near(ss_mesh_volume(pulled.get()), 101.825 * 25.1, 1e-6), on + "pulled out 17.1 mm: accepted, volume 101.825 x 25.1");
+                 if (!pulled) continue;
+                 f = nf;
+                 for (const auto &sl : std::vector<std::pair<int, double>>{{1, 0.1}, {1, 7.89}, {0, 3.8}, {1, -0.1}}) {
+                     for (int k = 0; k < 3; ++k) d[k] = sl.second * (sl.first == 1 ? v[k] : u[k]);
+                     int g = -1;
+                     P r = own(ss_mesh_move_face(pulled.get(), f, shift_by(d).data(), &g));
+                     double fi[8] = {};
+                     if (r) ss_mesh_face_info(r.get(), g, fi);
+                     expect(o, r && g >= 0 && near(fi[0], 101.825, 1e-6) && near(ss_mesh_volume(r.get()), 101.825 * 25.1, 1e-6) && ss_mesh_is_solid(r.get()) == 1 &&
+                            !crosses_itself(r.get()), on + "slid " + std::to_string(sl.second) + " mm in its plane: accepted, area and volume kept");
+                 }
+                 ss_mesh_face_info(pulled.get(), f, w);
+                 const double c[3] = {w[1], w[2], w[3]};
+                 for (const auto &ax : {u, v}) {
+                     const auto M = rot_about(ax, 30, c);
+                     int g = -1;
+                     P r = own(ss_mesh_move_face(pulled.get(), f, M.data(), &g));
+                     double fi[8] = {}, cy[8];
+                     if (r) ss_mesh_face_info(r.get(), g, fi);
+                     expect(o, r && g >= 0 && fi[7] == 1 && !ss_mesh_face_cylinder(r.get(), g, cy) && near(fi[0], 101.825 / std::cos(30 * kPi / 180), 1e-6),
+                            on + "tilted 30 degrees: a flat face, no radius, area 101.825 / cos 30 = 117.58 (" + std::to_string(fi[0]) + ")");
+                     expect(o, r && ss_mesh_face_count(r.get()) == 14 && all_flat(r.get()) && near(ss_mesh_volume(r.get()), 101.825 * 25.1, 1e-6) &&
+                            !crosses_itself(r.get()), on + "tilted 30 degrees: still 14 faces (the notches kept), every wall flat, volume kept");
+                 }
              }
              return o;
          }, false},

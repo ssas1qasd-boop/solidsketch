@@ -82,6 +82,48 @@ manifold::Manifold solid_of(const std::vector<double> &P, const std::vector<int>
     return m;
 }
 
+// Runs of a face move's result (owner 6.6g): the moved face is a run of its own (one face, never joined to a wall it
+// meets at a shallow angle, so it is found again exactly), and the runs the body had (a lifted hole's wall, a face moved
+// before) are carried on. face_run: the moved face's run; old: the body's runs per triangle (or null); id_run: filled
+// with Manifold original id -> run.
+struct FaceRuns {
+    const std::vector<int> *old = nullptr;
+    int face_run = 0;
+    std::map<std::uint32_t, int> id_run;
+};
+
+// solid_of with a run per triangle: the triangles go in grouped by run, each run its own Manifold original id
+manifold::Manifold solid_of(const std::vector<double> &P, const std::vector<int> &I, const std::vector<int> &run, FaceRuns *fr) {
+    if (!fr || run.size() * 3 != I.size()) return solid_of(P, I);
+    std::map<int, std::vector<int>> by;
+    for (size_t t = 0; t < run.size(); ++t) by[run[t]].push_back(static_cast<int>(t));
+    manifold::MeshGL64 g;
+    g.numProp = 3;
+    g.vertProperties.assign(P.begin(), P.end());
+    g.triVerts.reserve(I.size());
+    g.runIndex = {0};
+    const std::uint32_t id0 = manifold::Manifold::ReserveIDs(static_cast<std::uint32_t>(by.size()));
+    std::uint32_t k = 0;
+    for (const auto &kv : by) {
+        for (int t : kv.second) g.triVerts.insert(g.triVerts.end(), {static_cast<std::uint64_t>(I[3 * t]), static_cast<std::uint64_t>(I[3 * t + 1]), static_cast<std::uint64_t>(I[3 * t + 2])});
+        g.runIndex.push_back(g.triVerts.size());
+        g.runOriginalID.push_back(id0 + k);
+        fr->id_run[id0 + k] = kv.first;
+        ++k;
+    }
+    manifold::Manifold m(g);
+    if (m.Status() != manifold::Manifold::Error::NoError) throw std::runtime_error("Manifold: mesh rejected");
+    return m;
+}
+
+// the run of each of the topology's triangles in a face move of surf: the face's own, else the body's
+std::vector<int> tri_runs(const Topo &T, int surf, const FaceRuns &fr) {
+    std::vector<int> r(T.surf.size(), 0);
+    for (size_t t = 0; t < r.size(); ++t)
+        r[t] = T.surf[t] == surf ? fr.face_run : fr.old && fr.old->size() == r.size() ? (*fr.old)[t] : 0;
+    return r;
+}
+
 // ---- web trianglesIntersect and warpIsValid: a moved mesh must not collapse, turn over, fold or pierce itself ----
 
 bool triangles_intersect(const std::vector<double> &P, int a0, int a1, int a2, int b0, int b1, int b2, double eps) {
@@ -184,8 +226,13 @@ bool warp_is_valid(const std::vector<double> &P0, const std::vector<double> &P1,
             const auto it = edge_tri.find(key);
             if (it == edge_tri.end()) { edge_tri.emplace(key, t); continue; }
             const int r = it->second;
-            if (r != t && dot(N1[r], N1[t]) < -0.94 && (moved[a] || moved[b] || is_touched[t] || is_touched[r]) && !folded_before(r, t))
-                return false;
+            if (r != t && dot(N1[r], N1[t]) < -0.94 && (moved[a] || moved[b] || is_touched[t] || is_touched[r]) && !folded_before(r, t)) {
+                // owner 6.6g: a sharp convex edge (a thin wedge: a face turned 81 degrees meets a wall at 9) is no fold;
+                // a fold is the other way, t's far corner in front of r (the surface doubled back onto itself)
+                int q = -1;
+                for (int e2 = 0; e2 < 3; ++e2) if (I[3 * t + e2] != a && I[3 * t + e2] != b) q = I[3 * t + e2];
+                if (q < 0 || dot(N1[r], sub(at(P1, q), at(P1, a))) >= -eps) return false;
+            }
         }
     // piercing: a touched triangle crossing one it shares no corner with (candidates from a uniform grid)
     const auto shares = [&](int t, int u) {
@@ -267,7 +314,7 @@ std::vector<char> surface_vertices(const Topo &T, int surf) {
 
 // ---- web movePlanarFace: the face is a plane; moved or turned, the straight walls round it run on or are cut back ----
 // 1: done (out), 0: refused, -1: not this method's case.
-int move_planar_face(const Topo &T, int surf, const double M[16], manifold::Manifold *out) {
+int move_planar_face(const Topo &T, int surf, const double M[16], manifold::Manifold *out, FaceRuns *fr = nullptr) {
     const Surface &S = T.surfs[surf];
     if (!S.planar) return -1;
     const auto &P = T.P;
@@ -280,7 +327,10 @@ int move_planar_face(const Topo &T, int surf, const double M[16], manifold::Mani
     const double cosT = dot(n, n2);
     const double offOld = dot(n, c), offNew = dot(n2, c2);
     if (cosT > 1 - 1e-12 && std::fabs(offNew - offOld) < 1e-9 * diag) return -1;  // same plane: a twist or a slide
-    // every wall meeting the face must run straight along its normal
+    // every wall meeting the face must run straight along one direction d: the face's normal (web), or, owner 6.6g,
+    // the walls' own direction once the face has been turned before (a prism whose end is already slanted: the walls
+    // still run straight along the prism, so its end is moved along them; web: only along the normal, so a second turn
+    // fell to transformSurface and the walls came out twisted)
     const std::vector<char> keys = surface_vertices(T, surf);
     std::set<int> touching;
     for (int t = 0; t < nt; ++t) {
@@ -289,31 +339,58 @@ int move_planar_face(const Topo &T, int surf, const double M[16], manifold::Mani
             if (keys[I[3 * t + e]]) { touching.insert(T.surf[t]); break; }
     }
     if (touching.empty()) return -1;
+    std::vector<V3> wn;  // the walls' facet normals (slivers have no say: their normals are noise)
     for (int t = 0; t < nt; ++t) {
         if (!touching.count(T.surf[t])) continue;
-        const V3 a = at(P, I[3 * t]);
-        const V3 m = cross(sub(at(P, I[3 * t + 1]), a), sub(at(P, I[3 * t + 2]), a));
-        const double ml = len(m);
-        if (ml < 1e-12 * diag * diag) continue;
-        if (std::fabs(dot(m, n) / ml) > 2e-3) return -1;
+        const V3 a = at(P, I[3 * t]), b = at(P, I[3 * t + 1]), cc = at(P, I[3 * t + 2]);
+        const V3 m = cross(sub(b, a), sub(cc, a));
+        const double ml = len(m), longest = std::max({len(sub(b, a)), len(sub(cc, a)), len(sub(cc, b))});
+        if (ml < 1e-12 * diag * diag || ml / std::max(longest, 1e-300) < 2e-6 * diag) continue;
+        wn.push_back(mul(m, 1 / ml));
     }
-    if (cosT < 0.15) return 0;  // turned almost edge-on (over ~80 degrees)
-    const auto tAt = [&](const V3 &p) { return dot(sub(c2, p), n2) / cosT; };
+    V3 d = n;
+    bool along_n = true;
+    for (const V3 &w : wn) along_n = along_n && std::fabs(dot(w, n)) <= 2e-3;
+    if (!along_n) {
+        double best = 0;
+        for (size_t i = 0; i < wn.size(); ++i)
+            for (size_t j = i + 1; j < wn.size(); ++j) {
+                const V3 x = cross(wn[i], wn[j]);
+                if (len(x) > best) best = len(x), d = x;
+            }
+        if (!(best > 0.1)) return -1;  // the walls lie in one plane family: no direction they share
+        d = unit(d);
+        if (dot(d, n) < 0) d = mul(d, -1);
+        for (const V3 &w : wn) if (std::fabs(dot(w, d)) > 2e-3) return -1;  // not a straight prism: not this case
+        if (dot(d, n) < 0.15) return -1;
+    }
+    const double cosD = dot(d, n2);  // web: cosT (d = n)
+    if (cosD < 0.15) return 0;  // turned almost edge-on (over ~80 degrees from the walls)
+    const auto tAt = [&](const V3 &p) { return dot(sub(c2, p), n2) / cosD; };
     // where the plane dips below the face it must stay short of the walls' far end (web: the outline's points, each
-    // tried 1 % in from the rim; here every point of the face, the outline's among them)
+    // tried 1 % in from the rim toward the outline's centre; here every point of the face, tried 1 % in toward the
+    // middle of one of the face's own triangles at that point. Owner 6.6g: on a face with notches the step toward the
+    // outline's centre can land in a notch, outside the face; the probe then met nothing below and every tilt was
+    // refused. A point inside one of the face's triangles is always on the face.)
     const double eps = 1e-5 * diag;
-    V3 cen{0, 0, 0};
-    int cnt = 0;
-    for (size_t v = 0; v < keys.size(); ++v)
-        if (keys[v]) cen = add(cen, at(P, static_cast<int>(v))), ++cnt;
-    cen = mul(cen, 1.0 / std::max(1, cnt));
+    std::vector<int> inTri(keys.size(), -1);  // a face triangle at each face point (the biggest, so its middle is well in)
+    std::vector<double> inArea(keys.size(), 0);
+    for (int t = 0; t < nt; ++t) {
+        if (T.surf[t] != surf) continue;
+        const V3 a = at(P, I[3 * t]);
+        const double ar = len(cross(sub(at(P, I[3 * t + 1]), a), sub(at(P, I[3 * t + 2]), a)));
+        for (int e = 0; e < 3; ++e)
+            if (ar > inArea[I[3 * t + e]]) inArea[I[3 * t + e]] = ar, inTri[I[3 * t + e]] = t;
+    }
     for (size_t v = 0; v < keys.size(); ++v) {
-        if (!keys[v]) continue;
+        if (!keys[v] || inTri[v] < 0) continue;
         const V3 p = at(P, static_cast<int>(v));
         const double tt = tAt(p);
         if (tt < 0) {
-            const V3 pin = add(p, mul(sub(cen, p), 0.01));
-            const double h = ray_mesh(T, sub(pin, mul(n, eps)), mul(n, -1));
+            const int t = inTri[v];
+            const V3 mid = mul(add(add(at(P, I[3 * t]), at(P, I[3 * t + 1])), at(P, I[3 * t + 2])), 1.0 / 3);
+            const V3 pin = add(p, mul(sub(mid, p), 0.01));
+            const double h = ray_mesh(T, sub(pin, mul(d, eps)), mul(d, -1));
             if (h < 0 || h + eps <= -tt + 10 * eps) return 0;
         }
     }
@@ -327,8 +404,8 @@ int move_planar_face(const Topo &T, int surf, const double M[16], manifold::Mani
     for (size_t v = 0; v < keys.size(); ++v) {
         const V3 p = at(P, static_cast<int>(v));
         V3 q;
-        if (keys[v]) q = add(p, mul(n, tAt(p)));
-        else if (wall[v] && dot(sub(p, c), n) < -eps && tAt(p) < 0) q = add(p, mul(n, tAt(p)));
+        if (keys[v]) q = add(p, mul(d, tAt(p)));
+        else if (wall[v] && dot(sub(p, c), n) < -eps && tAt(p) < 0) q = add(p, mul(d, tAt(p)));
         else continue;
         for (int k = 0; k < 3; ++k) P1[3 * v + k] = q[k];
         moved[v] = 1;
@@ -343,14 +420,29 @@ int move_planar_face(const Topo &T, int surf, const double M[16], manifold::Mani
         if (l0 < 1e-14 || l1 < 1e-14 * diag * diag) continue;
         if (dot(n0, n1) / (l0 * l1) < -1e-6) return 0;
     }
-    manifold::Manifold r = clean(solid_of(P1, I));
+    // owner 6.6g: the same validity check as every other move (no fold, no piercing). A wall triangle wholly beyond the
+    // new plane is pressed flat onto it (no area: the web build makes the same and the solid drops it); it is left out
+    // of the check, which would read it as a collapse
+    {
+        std::vector<int> Ik;
+        Ik.reserve(I.size());
+        for (int t = 0; t < nt; ++t) {
+            const int i = I[3 * t], j = I[3 * t + 1], k = I[3 * t + 2];
+            const double a1 = len(cross(sub(at(P1, j), at(P1, i)), sub(at(P1, k), at(P1, i))));
+            const double a0 = len(cross(sub(at(P, j), at(P, i)), sub(at(P, k), at(P, i))));
+            if ((moved[i] || moved[j] || moved[k]) && a1 <= 1e-9 * a0) continue;
+            Ik.insert(Ik.end(), {i, j, k});
+        }
+        if (!warp_is_valid(P, P1, Ik)) return 0;
+    }
+    manifold::Manifold r = clean(fr ? solid_of(P1, I, tri_runs(T, surf, *fr), fr) : solid_of(P1, I));
     if (!(r.Volume() > 1e-9 * diag * diag * diag)) return 0;
     *out = r;
     return 1;
 }
 
 // ---- web warpChecked: only the face's points move, the faces round it stretch; refused if the body turns invalid ----
-manifold::Manifold warp_checked(const Topo &T, int surf, const double M[16]) {
+manifold::Manifold warp_checked(const Topo &T, int surf, const double M[16], FaceRuns *fr = nullptr) {
     const std::vector<char> keys = surface_vertices(T, surf);
     std::vector<double> P1 = T.P;
     for (size_t v = 0; v < keys.size(); ++v)
@@ -359,7 +451,7 @@ manifold::Manifold warp_checked(const Topo &T, int surf, const double M[16]) {
             for (int k = 0; k < 3; ++k) P1[3 * v + k] = q[k];
         }
     if (!warp_is_valid(T.P, P1, T.I)) throw Refused();
-    const manifold::Manifold r = solid_of(P1, T.I);
+    const manifold::Manifold r = fr ? solid_of(P1, T.I, tri_runs(T, surf, *fr), fr) : solid_of(P1, T.I);
     if (!(r.Volume() > 1e-12)) throw Refused();
     return r;
 }
@@ -373,6 +465,7 @@ manifold::Manifold warp_checked(const Topo &T, int surf, const double M[16]) {
 struct Deformed {
     std::vector<double> P0, P1;
     std::vector<int> idx;
+    std::vector<int> src;  // per triangle of idx: the body's triangle it is (kept as it was), or -1 (a resampled face)
     bool ok = true;
 };
 
@@ -886,6 +979,8 @@ bool deform_mesh(const Topo &T, const std::vector<char> &test, const double M[16
     std::vector<double> &P0 = res->P0, &P1 = res->P1;
     std::vector<int> &out = res->idx;
     P0.clear(), P1.clear(), out.clear();
+    res->src.clear();
+    int curSrc = -1;
     std::map<std::array<long long, 5>, int> vmap;
     std::vector<int> freeV;
     const auto addV = [&](const std::array<long long, 5> &key, const V3 &p0, const V3 &p1, bool relax) {
@@ -915,7 +1010,7 @@ bool deform_mesh(const Topo &T, const std::vector<char> &test, const double M[16
         const V3 p0 = lerp3(Vp(a), Vp(b), static_cast<double>(j) / n);
         return addV(key, p0, inf ? mvc(*inf, p0) : lerp3(atc(a), atc(b), static_cast<double>(j) / n), inf != nullptr || relax);
     };
-    const auto tri = [&](int a, int b, int c) { out.insert(out.end(), {a, b, c}); };
+    const auto tri = [&](int a, int b, int c) { out.insert(out.end(), {a, b, c}); res->src.push_back(curSrc); };
     for (const Face &f : quads) {
         const int A = f.corners[0], B = f.corners[1], Cc = f.corners[2], D = f.corners[3];
         const int nu = cnt(ek(A, B)), nw = cnt(ek(A, D));
@@ -985,6 +1080,7 @@ bool deform_mesh(const Topo &T, const std::vector<char> &test, const double M[16
     // every other triangle keeps its shape; edges it shares with a resampled face are fanned so no crack is left
     for (int t = 0; t < nt; ++t) {
         if (!live[t] || faceOf[t] >= 0 || Dtri[t]) continue;
+        curSrc = t;
         const int v[3] = {tv[3 * t], tv[3 * t + 1], tv[3 * t + 2]};
         int ns3[3];
         int nsub = 0;
@@ -1073,19 +1169,25 @@ bool deform_mesh(const Topo &T, const std::vector<char> &test, const double M[16
 }
 
 // web deformWarp: the smooth result must pass the same body checks as a plain move; when no face bends, the plain move
-manifold::Manifold deform_warp(const Topo &T, int surf, const double M[16], bool live_drag) {
+manifold::Manifold deform_warp(const Topo &T, int surf, const double M[16], bool live_drag, FaceRuns *fr = nullptr) {
     const std::vector<char> keys = surface_vertices(T, surf);
     Deformed dm;
-    if (!deform_mesh(T, keys, M, live_drag, &dm)) return warp_checked(T, surf, M);
+    if (!deform_mesh(T, keys, M, live_drag, &dm)) return warp_checked(T, surf, M, fr);
     if (!dm.ok || !warp_is_valid(dm.P0, dm.P1, dm.idx)) throw Refused();
     try {
-        const manifold::Manifold out = solid_of(dm.P1, dm.idx);
-        if (!(out.Volume() > 1e-12)) return warp_checked(T, surf, M);
+        manifold::Manifold out;
+        if (fr && dm.src.size() * 3 == dm.idx.size()) {
+            const std::vector<int> base = tri_runs(T, surf, *fr);
+            std::vector<int> run(dm.src.size(), 0);
+            for (size_t k = 0; k < run.size(); ++k) run[k] = dm.src[k] >= 0 ? base[dm.src[k]] : 0;
+            out = solid_of(dm.P1, dm.idx, run, fr);
+        } else out = solid_of(dm.P1, dm.idx);
+        if (!(out.Volume() > 1e-12)) return warp_checked(T, surf, M, fr);
         return out;
     } catch (const Refused &) {
         throw;
     } catch (...) {
-        return warp_checked(T, surf, M);
+        return warp_checked(T, surf, M, fr);
     }
 }
 
@@ -2254,8 +2356,13 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
         bool done = false;
         Bore bore;
         const bool hole = !S.planar && bore_of(*T, face, &bore);
+        // owner 6.6g: the moved face becomes a run of its own; the body's runs go on (see FaceRuns)
+        FaceRuns fruns;
+        fruns.old = m->run.size() == T->surf.size() ? &m->run : nullptr;
+        fruns.face_run = 1;
+        if (fruns.old) for (int x : *fruns.old) fruns.face_run = std::max(fruns.face_run, x + 1);
         if (S.planar) {
-            const int pf = move_planar_face(*T, face, M, &r);
+            const int pf = move_planar_face(*T, face, M, &r, &fruns);
             if (pf == 0) throw Refused();
             done = pf == 1;
         }
@@ -2303,10 +2410,23 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
                 done = false;
             }
         }
-        if (!done) r = deform_warp(*T, face, M, live != 0);  // web deformWarp (smooth bending), else warpChecked
+        bool runs = false;  // this result carries runs (built by move_planar_face / deform_warp / warp_checked)
+        if (!done) r = deform_warp(*T, face, M, live != 0, &fruns), runs = true;  // web deformWarp (smooth bending), else warpChecked
+        else if (S.planar && !fruns.id_run.empty()) runs = true;
+        runs = runs && !fruns.id_run.empty() && !lifted;
         std::vector<std::uint32_t> orig;
-        auto *out = new ss_mesh{from_manifold(r, lifted ? &orig : nullptr)};
+        auto *out = new ss_mesh{from_manifold(r, lifted || runs ? &orig : nullptr)};
         out->lift = lifted;
+        if (runs) {
+            out->run.resize(orig.size());
+            bool any = false;
+            for (size_t i = 0; i < orig.size(); ++i) {
+                const auto it = fruns.id_run.find(orig[i]);
+                out->run[i] = it == fruns.id_run.end() ? 0 : it->second;
+                any = any || out->run[i] > 0;
+            }
+            if (!any) out->run.clear();
+        }
         if (lifted) {  // step 6.6d: the hole wall and a blind hole's floor are faces of their own (web runs)
             out->run.resize(orig.size());
             for (size_t i = 0; i < orig.size(); ++i)
@@ -2321,9 +2441,15 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
                 now.a = unit(sub(xform(M, add(bore.c, bore.a)), now.c));
                 *new_face = find_cyl_surf(*T2, now);
             } else {
-                const V3 c{S.c[0], S.c[1], S.c[2]}, n{S.n[0], S.n[1], S.n[2]};
-                const V3 c2 = xform(M, c);
-                *new_face = resolve_surf(*T2, c2, unit(sub(xform(M, add(c, n)), c2)));
+                // owner 6.6g: the moved face is found again by its run (exactly its own triangles), else by where it went
+                if (runs && out->run.size() == T2->surf.size())
+                    for (size_t t = 0; t < out->run.size() && *new_face < 0; ++t)
+                        if (out->run[t] == fruns.face_run) *new_face = T2->surf[t];
+                if (*new_face < 0) {
+                    const V3 c{S.c[0], S.c[1], S.c[2]}, n{S.n[0], S.n[1], S.n[2]};
+                    const V3 c2 = xform(M, c);
+                    *new_face = resolve_surf(*T2, c2, unit(sub(xform(M, add(c, n)), c2)));
+                }
             }
         }
         return out;
