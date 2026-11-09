@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-06): milestone 7 (projects). The owner gave the go-ahead; `docs/M7-PLAN.md` written (what the web build v27 does for .ss Save / Open, autosave and STL export; steps 7.1 to 7.5; 14 questions). Waiting for the owner's answers: no M7 code before them.** Milestone 6 done (owner, 2026-11-06).
+**NOW (2026-11-06): step 6.6g (owner: a fix to the approved step 6.6, from two m6.7 phone videos) built (`dist/solidsketch-m6.6g-2026-11-06.apk`), waiting for the owner's phone test. Milestone 7 waits until 6.6g passes (`docs/M7-PLAN.md` written, 14 questions open, no M7 code).** Milestone 6 done (owner, 2026-11-06).
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -784,10 +784,37 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Debug build OK (`logs/m6.7-assembleDebug.log`), release check OK (`logs/m6.7-release-check.log`). APK
     `dist/solidsketch-m6.7-2026-11-05.apk` 40,263,327 bytes. Banner "M6.7".
 
+- **Step 6.6g (owner, two m6.7 phone videos: Move/Rotate a face on a box and on a notched body), built 2026-11-06,
+  waiting for the phone test.** Reproduced in host tests first (both fail on the m6.7 code), then fixed:
+  - Video 2 (box, end face turned 81, -78, 65 degrees with the arcs): (1) after 81 degrees the face met a wall at 9
+    degrees and the face grouping merged it into that wall (5 faces, "curved", a cylinder, area 106 instead of 91.1);
+    every later move then worked on the wrong face (area 32.607, 22.362, folds). The moved face is now a run of its own
+    (Manifold original ids, as the lifted hole's wall since 6.6d) and is found again by that run, exactly its own
+    triangles; the body's earlier runs go on. (2) A face turned once no longer had its walls along its normal, so the
+    next turn left the plane move (twisted walls, the saddle). The plane move now runs along the walls' own direction
+    (the prism's), so every turn keeps the walls flat; the edge-on limit is cos < 0.15 against the walls.
+  - Video 1 (notched Extrusion 2): the plane move's "dip" probe (web movePlanarFace) stepped 1 % toward the outline's
+    centre; on a notched face that can land in a notch, outside the face, and the probe met nothing below: every tilt
+    was refused or fell to the wrong method (notches gone, seams, "R 754.984 mm"). It now starts inside one of the
+    face's own triangles. A tilt of 30 degrees gives 101.825 / cos 30 = 117.58 mm², 14 flat faces, the notches kept.
+  - Validity: the plane move now runs the same check as every other move (owner rule 4); a triangle pressed flat onto
+    the new plane is left out of it, and a sharp convex wedge (a face at 81 degrees meeting a wall at 9) is no longer
+    read as a fold: a fold is a surface doubled back (the other triangle's far corner in front of the first).
+  - Not reproduced on the host: the 0.1 / 3.8 / 7.89 mm slides refused in video 1. Tried the profile on Top, Front and
+    Side, both extrusion directions, an extra point on an edge, notches cut by booleans, boolean slivers, live and on
+    release, before and after the 17.1 mm pull: all accepted (before and after the fix). The two checks that could
+    refuse them wrongly (the probe, the wedge-as-fold) are fixed; the phone test decides.
+  - Host tests "a box's end face turned 81, -78 and 65 degrees …" and "the owner's stepped body …": both fail on the
+    m6.7 code, pass now. Host 95/95 (`logs/host_m6.6g.log`), JVM unit tests 4/4, debug build OK
+    (`logs/m6.6g-assembleDebug.log`), release check OK (`logs/m6.6g-release-check.log`). APK
+    `dist/solidsketch-m6.6g-2026-11-06.apk` 40,311,687 bytes. Banner "M6.6g".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+0. **Wait for the owner's phone test of m6.6g** (`dist/solidsketch-m6.6g-2026-11-06.apk`; checks in the 6.6g entry of
+   the owner's report). Milestone 7 starts only after it passes.
 1. **Wait for the owner's answers to the 14 questions in `docs/M7-PLAN.md`** (code location, vertex precision, circles,
    a sketch on a face, profiles / paths kept, kept face planes, where files go, autosave details and Clear all, export
    form, the app field, lift memory, golden files from the web build, undo, release). Then step 7.1 as the plan says.
@@ -826,6 +853,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-06 (two m6.7 phone videos):** a bug in the approved step 6.6, fixed as step 6.6g before M7 (M7 waits
+  until 6.6g passes the phone test). Copy the web build v27: a tilt is the plane move (walls flat, notches and holes
+  kept, cos < 0.15 refused, far-end check); a slide or twist is deformWarp then warpIsValid; the face is found again
+  exactly (flat, no R / Ø; a turn about the normal keeps the area, a tilt gives area / cos); the validity check runs on
+  every move. Systematic debugging: reproduce both videos in host tests first.
 - **Owner, 2026-11-06 (m6.7 phone test passed):** All Items (◫) lists "Sketch plane 01" and "Extrusion 1 · solid"; the
   eye hides / shows; trash deletes a sketch and a body ("Nothing yet — sketch something or add a body"); Undo brings the
   body back; tapping a name selects it ("Whole body selected", "1 body · 110.4 mm² · 78.4 mm³"). A circle shows as

@@ -266,6 +266,14 @@ Results 2026-11-05 (Linux cloud host): **93/93 passed** (`logs/host_m6.6f.log`).
 
 Results 2026-11-05: **4/4 passed**; host suite **93/93** (`logs/host_m6.7.log`).
 
+### Step 6.6g cases (owner's m6.7 videos: face turns on a box and a notched body)
+| Case | Input | Expected |
+|---|---|---|
+| a box's end face turned 81, -78, 65 degrees | 3 x 4.75 x 20 box sketched on Side; its end face (14.25 mm²) turned about the face gizmo's in-plane axes u and v, each turn on the last result; and about its normal | about u / v: accepted, the face found again flat with no radius, area 14.25 / cos (91.092, 14.270, 38.040), six flat faces, volume 285, closed, no crossing; about the normal: the face keeps 14.25 mm², walls bend (81 degrees: volume ~ 285 x (2/3 + cos 81 / 3)), no crossing; 114, 85 degrees and a 175 degree twist refused as invalid |
+| the owner's stepped body | a 10 x 12 profile with two notches (101.825 mm²) on Front and on Side, extruded 8 mm; end face pulled 17.1 mm, then slid 0.1, 7.89, 3.8, -0.1 mm and tilted 30 degrees about u and v | the pull and every slide accepted (area 101.825, volume 101.825 x 25.1 kept, no crossing); each tilt a flat face with no radius, area 101.825 / cos 30 = 117.58, still 14 faces (the notches kept), every wall flat, volume kept |
+
+Results 2026-11-06 (Linux cloud host): **95/95 passed** (`logs/host_m6.6g.log`); both new cases fail on the m6.7 code.
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
