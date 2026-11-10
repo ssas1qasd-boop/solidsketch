@@ -10,7 +10,9 @@
 #include <CGAL/Polygon_mesh_processing/self_intersections.h>
 #endif
 
+#include <algorithm>
 #include <array>
+#include <set>
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -2306,16 +2308,15 @@ const std::vector<Case> &test_cases() {
              double fi[8] = {};
              expect(o, r && nf >= 0 && ss_mesh_face_info(r.get(), nf, fi) && near(fi[3], 7.9, 1e-12) && near(fi[1], 23.7, 1e-9),
                     "the moved face is found again: the top, its centre at x 23.7");
-             // turned 30 degrees in its own plane about its centre: the walls twist, the volume of a twisted box is not
-             // kept exactly, but the result is a closed body with the top still at z 7.9
+             // turned 10 degrees about its own normal: a twist (owner 2026-11-10, as 3ds Max): a closed body with the top
+             // still at z 7.9
              const double ez[3] = {0, 0, 1}, mid[3] = {20, 12.5, 7.9};
              double T[16];
              ss_mat_rotation(ez, 10, mid, T);
              const P q = own(ss_mesh_move_face(b.get(), top, T, &nf));
              expect(o, q && ss_mesh_is_solid(q.get()) == 1 && nf >= 0 && ss_mesh_face_info(q.get(), nf, fi) && near(fi[3], 7.9, 1e-12),
                     "twisted 10 degrees in its plane: closed, the top still at z 7.9");
-             // the twist bends the four walls (web deformMesh): each becomes a ruled (bilinear) patch, gridded so a cell
-             // turns only a few degrees, not two folded triangles
+             // the twist is cut into rings (at least 8), not two folded triangles per wall
              expect(o, q && ss_mesh_triangle_count(q.get()) > 12 * 4, "the twisted walls are smooth patches (many cells), not folds");
              int T2 = -1;
              const P q2 = q ? own(ss_mesh_move_face_ex(b.get(), top, T, 1, &T2)) : own(nullptr);
@@ -2773,7 +2774,7 @@ const std::vector<Case> &test_cases() {
                      f = nf;
                  }
              }
-             {  // about the normal: a twist bends the walls (web deformWarp); the face keeps its area; no crossing
+             {  // about the normal: a twist (owner 2026-11-10, as 3ds Max); the face keeps its area; volume kept; no crossing
                  P b = sketched_prism(box, 2, 20);
                  int f = end_face(b.get(), 2);
                  double w[8];
@@ -2784,11 +2785,10 @@ const std::vector<Case> &test_cases() {
                  P r = own(ss_mesh_move_face(b.get(), f, M.data(), &nf));
                  double fi[8] = {};
                  if (r) ss_mesh_face_info(r.get(), nf, fi);
-                 const double ruled = 285 * (2.0 / 3 + std::cos(81 * kPi / 180) / 3);  // bilinear walls: the mean section
                  expect(o, r && nf >= 0 && near(fi[0], 14.25, 1e-6) && fi[7] == 1 && ss_mesh_is_solid(r.get()) == 1 && !crosses_itself(r.get()) &&
-                        near(ss_mesh_volume(r.get()), ruled, 0.01 * ruled),
-                        "twisted 81 degrees about its normal: the face keeps 14.25 mm2, walls bend (volume " + std::to_string(r ? ss_mesh_volume(r.get()) : 0) +
-                        " ~ " + std::to_string(ruled) + "), no crossing");
+                        near(ss_mesh_volume(r.get()), 285, 0.002 * 285),
+                        "twisted 81 degrees about its normal: the face keeps 14.25 mm2, volume kept (" + std::to_string(r ? ss_mesh_volume(r.get()) : 0) +
+                        "), no crossing");
                  for (const double deg : {-78.0, 65.0}) {
                      if (!r) break;
                      ss_mesh_face_info(r.get(), nf, w);
@@ -2804,11 +2804,11 @@ const std::vector<Case> &test_cases() {
                          r = std::move(r2), nf = f2;
                      }
                  }
-                 // what must stay refused: turned past edge-on (114 degrees, the video), nearly edge-on (85), a twist that
-                 // turns the walls' facets over (175)
+                 // what must stay refused: turned past edge-on (114 degrees, the video), nearly edge-on (85); a twist is never
+                 // refused unless it really crosses itself (owner 2026-11-10)
                  double u[3], v[3];
                  face_axes(n, u, v);
-                 for (const auto &bad : {rot_about(u, 114, c), rot_about(u, 85, c), rot_about(n, 175, c)}) {
+                 for (const auto &bad : {rot_about(u, 114, c), rot_about(u, 85, c)}) {
                      int g = -1;
                      P x = own(ss_mesh_move_face(b.get(), f, bad.data(), &g));
                      expect(o, !x && ss_last_error_code() == SS_ERR_INVALID, "a fold or an edge-on turn is refused as invalid");
@@ -2861,6 +2861,100 @@ const std::vector<Case> &test_cases() {
                      expect(o, r && ss_mesh_face_count(r.get()) == 14 && all_flat(r.get()) && near(ss_mesh_volume(r.get()), 101.825 * 25.1, 1e-6) &&
                             !crosses_itself(r.get()), on + "tilted 30 degrees: still 14 faces (the notches kept), every wall flat, volume kept");
                  }
+             }
+             return o;
+         }, false},
+        {"twist: a face turned about its own normal twists the body as 3ds Max Twist (owner 2026-11-10): box 21.293 x 19.683 x 47.511 at 134, 785; box 190.639 x 175.779 x 1766.132 at 785; 360 + 360 = 720; a pull spreads the same angle; at most 5 degrees per ring", [] {
+             Outcome o = checks();
+             struct Box { double w, d, h; };
+             // checks one twisted box: every point turned back by Angle x h / L lands on the untwisted box's surface (so it
+             // turned by exactly that and kept its distance from the axis: every section the same rectangle); volume
+             // kept; the corner edge a helix of slope atan(r x angle / L); rings at most 5 degrees, at least 8; no crossing
+             const auto check = [&](const ss_mesh *r, int nf, const Box &b, double L, double deg, const std::string &what) {
+                 expect(o, r != nullptr, what + ": not refused");
+                 if (!r) return;
+                 const double cx = b.w / 2, cy = b.d / 2, rad = deg * kPi / 180, tol = 1e-6 * L;
+                 int cnt = 0;
+                 float *d = ss_mesh_render_data(r, 0, &cnt);
+                 double worst = 0;
+                 std::set<long long> levels;
+                 std::vector<std::array<double, 2>> corner;  // (h, angle) of points on the corner edge x = w, y = d
+                 const double rc = std::hypot(cx, cy);
+                 for (int i = 0; i + 6 <= cnt; i += 6) {
+                     const double x = d[i] - cx, y = d[i + 1] - cy, h = d[i + 2];
+                     const double back = -rad * h / L, xb = x * std::cos(back) - y * std::sin(back), yb = x * std::sin(back) + y * std::cos(back);
+                     const double ex = std::fabs(xb) - cx, ey = std::fabs(yb) - cy;  // on the box surface: one side reached, none passed
+                     const bool cap = std::fabs(h) < tol || std::fabs(h - L) < tol;
+                     const double dev = cap ? std::max({ex, ey, 0.0}) : std::max(std::max(ex, ey), 0.0) + std::min(std::fabs(ex), std::fabs(ey));
+                     worst = std::max(worst, dev);
+                     if (std::fabs(std::hypot(x, y) - rc) < 1e-5 * rc && xb > 0 && yb > 0) corner.push_back({h, std::atan2(y, x)});  // one corner
+                     levels.insert(std::llround(h / L * 1e7));
+                 }
+                 ss_free(d);
+                 expect(o, worst < 1e-4 * std::max(b.w, b.d), what + ": every point turned by angle x h / L about the axis, its distance kept: each section the same rectangle (worst " + std::to_string(worst) + " mm)");
+                 const double vol = b.w * b.d * L;
+                 expect(o, near(ss_mesh_volume(r), vol, 0.002 * vol), what + ": volume kept (" + std::to_string(ss_mesh_volume(r)) + " of " + std::to_string(vol) + ")");
+                 const int rings = static_cast<int>(levels.size()) - 1;
+                 const int need = std::max(8, static_cast<int>(std::ceil(std::fabs(deg) / 5 - 1e-9)));
+                 expect(o, rings >= need && std::fabs(deg) / std::max(rings, 1) <= 5 + 1e-9, what + ": " + std::to_string(rings) + " rings (at most 5 degrees each, at least 8)");
+                 std::sort(corner.begin(), corner.end());
+                 double slope = 0;
+                 int ns = 0;
+                 for (size_t k = 1; k < corner.size(); ++k) {
+                     const double dh = corner[k][0] - corner[k - 1][0];
+                     if (dh < 1e-6 * L) continue;
+                     double da = corner[k][1] - corner[k - 1][1];
+                     while (da > kPi) da -= 2 * kPi;
+                     while (da < -kPi) da += 2 * kPi;
+                     slope += std::atan2(2 * rc * std::sin(std::fabs(da) / 2), dh), ++ns;
+                 }
+                 const double want = std::atan(rc * std::fabs(rad) / L) * 180 / kPi;
+                 if (ns) slope = slope / ns * 180 / kPi;
+                 expect(o, ns > 0 && std::fabs(slope - want) < 1.0, what + ": the corner edge a helix sloping " + std::to_string(slope) + " degrees from the axis (expected " + std::to_string(want) + ")");
+                 double info[2] = {};
+                 expect(o, nf >= 0 && ss_mesh_face_twist(r, nf, info) && near(info[0], deg, 1e-9) && near(info[1], L, 1e-6 * L),
+                        what + ": the turned face found again, carrying the angle and the length (" + std::to_string(info[0]) + " degrees, " + std::to_string(info[1]) + " mm)");
+                 expect(o, ss_mesh_is_solid(r) == 1 && !crosses_itself(r), what + ": a closed solid, no crossing");
+             };
+             const auto make = [&](const Box &b) { return sketched_prism({{0, 0}, {b.w, 0}, {b.w, b.d}, {0, b.d}}, 0, b.h); };
+             const Box b1{21.293, 19.683, 47.511}, b2{190.639, 175.779, 1766.132};
+             {   // 1. box 1, top face 134 degrees (slope about 36)
+                 P b = make(b1);
+                 int f = end_face(b.get(), 0), nf = -1;
+                 P r = own(ss_mesh_twist_face(b.get(), f, 134, 0, &nf));
+                 check(r.get(), nf, b1, b1.h, 134, "box 1 at 134 degrees");
+             }
+             {   // 2. box 2, 785 degrees: 2.18 turns, pitch about 810 mm, slope about 45
+                 P b = make(b2);
+                 int f = end_face(b.get(), 0), nf = -1;
+                 P r = own(ss_mesh_twist_face(b.get(), f, 785, 0, &nf));
+                 check(r.get(), nf, b2, b2.h, 785, "box 2 at 785 degrees");
+                 expect(o, near(785.0 / 360, 2.18, 0.005) && near(360 * b2.h / 785, 810, 1), "box 2: 2.18 turns, 1 turn / 810 mm");
+             }
+             {   // 3. box 1 at 785: pitch about 22 mm, slope about 77, still smooth
+                 P b = make(b1);
+                 int f = end_face(b.get(), 0), nf = -1;
+                 P r = own(ss_mesh_twist_face(b.get(), f, 785, 0, &nf));
+                 check(r.get(), nf, b1, b1.h, 785, "box 1 at 785 degrees");
+                 expect(o, near(360 * b1.h / 785, 21.79, 0.01), "box 1 at 785: 1 turn / 21.8 mm");
+             }
+             {   // 4. 360 then 360 on the same face = 720
+                 P b = make(b1);
+                 int f = end_face(b.get(), 0), n1 = -1, n2 = -1, n3 = -1;
+                 P a = own(ss_mesh_twist_face(b.get(), f, 360, 0, &n1));
+                 P a2 = a ? own(ss_mesh_twist_face(a.get(), n1, 360, 0, &n2)) : own(nullptr);
+                 P c = own(ss_mesh_twist_face(b.get(), f, 720, 0, &n3));
+                 check(a2.get(), n2, b1, b1.h, 720, "360 then 360");
+                 const auto rd = [](const ss_mesh *m) { int cnt = 0; float *d = ss_mesh_render_data(m, 0, &cnt); std::vector<float> v(d, d + cnt); ss_free(d); return v; };
+                 expect(o, a2 && c && rd(a2.get()) == rd(c.get()), "360 then 360 gives the very same body as 720");
+             }
+             {   // 5. box 1 twisted 134, then its top face pulled to twice the length: still 134, over the new length
+                 P b = make(b1);
+                 int f = end_face(b.get(), 0), nf = -1, f2 = -1;
+                 P r = own(ss_mesh_twist_face(b.get(), f, 134, 0, &nf));
+                 const double up[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, b1.h, 1};
+                 P p2 = r ? own(ss_mesh_move_face(r.get(), nf, up, &f2)) : own(nullptr);
+                 check(p2.get(), f2, Box{b1.w, b1.d, 2 * b1.h}, 2 * b1.h, 134, "twisted 134 then pulled to twice the length");
              }
              return o;
          }, false},

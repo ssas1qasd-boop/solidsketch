@@ -419,6 +419,17 @@ ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *
 /* The same; live != 0 while the finger is still dragging: the smooth bending of the faces round it is made coarser and
    quicker (web: opts.live), on release (live 0) at full quality. */
 ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], int live, int *new_face);
+/* Owner 6.6g (differs from the web build on purpose): flat face `face` turned by deg degrees about its own normal
+   through its centre makes a twist, as the 3ds Max Twist modifier: a point at distance d from the body's far end along
+   the axis turns by Angle x d / L (L the body's length along it); every cross-section keeps its shape, only turned.
+   Angles above 360 do not wrap. The same face of a twisted body turned again adds to the angle already there; pulled
+   along the axis (ss_mesh_move_face), the same angle is spread over the new length. Rings across the axis: at most 5
+   degrees each (10 while live), at least 8. Refused (SS_ERR_INVALID) only for a real self-intersection. new_face: the
+   turned face in the result. */
+ss_mesh *ss_mesh_twist_face(const ss_mesh *m, int face, double deg, int live, int *new_face);
+/* For the twist label: out[0] the twist already on `face` (degrees, 0 if none), out[1] the body's length along the face's
+   normal (from its far end; of the untwisted body for a twisted face). Returns 0 if face is not flat. */
+int ss_mesh_face_twist(const ss_mesh *m, int face, double out[2]);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:

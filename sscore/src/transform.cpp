@@ -92,6 +92,7 @@ ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]) {
                            A[8] * (A[1] * A[6] - A[5] * A[2]);
         if (det < 0) CGAL::Polygon_mesh_processing::reverse_face_orientations(mesh);
         out->lift = ss::carry_lift(m->lift, A);  // web carryRigid: a lifted hole goes with the body
+        out->twist = ss::carry_twist(m->twist, A);  // owner 6.6g: a twist goes with it too
         out->run = m->run;  // the same triangles in the same order: the same runs
         if (!(std::fabs(det) > 1e-12) || ss_mesh_is_solid(out) != 1) {
             ss_mesh_free(out);

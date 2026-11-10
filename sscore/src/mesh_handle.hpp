@@ -10,6 +10,7 @@
 
 namespace ss {
 struct LiftState;
+struct TwistState;
 }
 
 // A mesh with a reference count (step 6.1, undo): ss_mesh_retain adds a holder, ss_mesh_free drops one, and the mesh is
@@ -25,4 +26,7 @@ struct ss_mesh {
     // step 6.6d: per triangle (face order), the piece of construction it came from (web: Manifold original ids): 0 the
     // body, 1 a lifted hole's wall (one face by construction); empty: none
     std::vector<int> run;
+    // owner 6.6g: a face turned about its own normal (a twist, as 3ds Max): the untwisted body, the turned face, the
+    // axis and the total angle, so the same face turned again or pulled is twisted again from the untwisted body
+    std::shared_ptr<const ss::TwistState> twist;
 };

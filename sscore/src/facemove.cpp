@@ -2327,10 +2327,312 @@ int resolve_surf(const Topo &T, const V3 &c, const V3 &n) {
     return best;
 }
 
+// ---- owner 6.6g: a face turned about its own normal makes a twist, as the 3ds Max Twist modifier about that axis ----
+// (a decision that differs from the web build on purpose: there it bends the walls; owner, 2026-11-10)
+// The axis is the face's normal through its centre; a point at distance d from the body's far end along the axis turns
+// by Angle x d / L about it (L: the body's length along the axis), so every cross-section keeps its shape and size and is
+// only turned. The untwisted body is cut into rings across the axis first (at most 5 degrees of turn per ring, at least
+// 8), and into sectors round it (every 10 degrees) so the walls look smooth.
+
+// cuts every triangle into the pieces between the parallel planes dot(p, dir) = lev[k] (lev sorted): each piece lies
+// between two neighbouring planes, so the triangles do not multiply across planes; a cut point is shared along its
+// edge, and a point within eps of a plane counts as on it (no sliver beside it)
+void slab_cut(std::vector<double> &P, std::vector<int> &I, std::vector<int> &run, const V3 &dir, const std::vector<double> &lev, double eps) {
+    if (lev.empty()) return;
+    const int nv0 = static_cast<int>(P.size() / 3);
+    std::vector<double> d(nv0);
+    for (int v = 0; v < nv0; ++v) {
+        d[v] = dot(at(P, v), dir);
+        const auto it = std::lower_bound(lev.begin(), lev.end(), d[v]);  // snap onto a plane it nearly lies on
+        if (it != lev.end() && *it - d[v] < eps) d[v] = *it;
+        if (it != lev.begin() && d[v] - *(it - 1) < eps) d[v] = *(it - 1);
+    }
+    const auto slab = [&](double x) { return static_cast<int>(std::upper_bound(lev.begin(), lev.end(), x) - lev.begin()); };  // 0..lev.size()
+    std::map<std::array<int, 3>, int> cache;  // (edge, level) -> cut point
+    const auto cutAt = [&](int a, int b, int k) {
+        if (a > b) std::swap(a, b);
+        const std::array<int, 3> key{a, b, k};
+        const auto it = cache.find(key);
+        if (it != cache.end()) return it->second;
+        const double t = (lev[k] - d[a]) / (d[b] - d[a]);
+        const V3 q = lerp(at(P, a), at(P, b), t);
+        const int i = static_cast<int>(P.size() / 3);
+        P.insert(P.end(), q.begin(), q.end());
+        cache.emplace(key, i);
+        return i;
+    };
+    std::vector<int> I2, R2;
+    I2.reserve(I.size() * 2);
+    R2.reserve(run.size() * 2);
+    const int nt = static_cast<int>(I.size() / 3);
+    for (int t = 0; t < nt; ++t) {
+        const int v[3] = {I[3 * t], I[3 * t + 1], I[3 * t + 2]};
+        double lo = std::min({d[v[0]], d[v[1]], d[v[2]]}), hi = std::max({d[v[0]], d[v[1]], d[v[2]]});
+        // the planes strictly inside the triangle's span
+        const int k0 = slab(lo), k1 = static_cast<int>(std::lower_bound(lev.begin(), lev.end(), hi) - lev.begin());
+        if (k0 >= k1) {
+            I2.insert(I2.end(), v, v + 3), R2.push_back(run[t]);
+            continue;
+        }
+        // walk the slabs between consecutive cut levels (the triangle's own span split at levels k0..k1-1)
+        for (int s = k0; s <= k1; ++s) {
+            const double a0 = s == k0 ? -INFINITY : lev[s - 1], a1 = s == k1 ? INFINITY : lev[s];
+            std::vector<int> poly;
+            for (int e = 0; e < 3; ++e) {
+                const int p = v[e], q = v[(e + 1) % 3];
+                const double dp = d[p], dq = d[q];
+                if (dp >= a0 && dp <= a1) poly.push_back(p);
+                // the levels this edge crosses strictly, in order from p to q, that bound this slab
+                for (int bound = 0; bound < 2; ++bound) {
+                    const int kk = bound == 0 ? (dp < dq ? s - 1 : s) : (dp < dq ? s : s - 1);
+                    if (kk < k0 || kk >= k1) continue;
+                    const double L = lev[kk];
+                    if ((dp < L && L < dq) || (dq < L && L < dp)) poly.push_back(cutAt(p, q, kk));
+                }
+            }
+            // drop repeats (a point listed twice in a row)
+            std::vector<int> clean;
+            for (int x : poly) if (clean.empty() || clean.back() != x) clean.push_back(x);
+            while (clean.size() > 1 && clean.front() == clean.back()) clean.pop_back();
+            for (size_t k = 1; k + 1 < clean.size(); ++k) I2.insert(I2.end(), {clean[0], clean[k], clean[k + 1]}), R2.push_back(run[t]);
+        }
+    }
+    I.swap(I2), run.swap(R2);
+}
+
+// a triangle crossing another it shares no corner with (a uniform grid of boxes)
+bool self_pierces(const std::vector<double> &P, const std::vector<int> &I) {
+    const int nt = static_cast<int>(I.size() / 3);
+    if (!nt) return false;
+    V3 mn{INFINITY, INFINITY, INFINITY}, mx{-INFINITY, -INFINITY, -INFINITY};
+    for (size_t i = 0; i + 2 < P.size(); i += 3)
+        for (int k = 0; k < 3; ++k) mn[k] = std::min(mn[k], P[i + k]), mx[k] = std::max(mx[k], P[i + k]);
+    const double eps = 2e-7 * std::max(len(sub(mx, mn)), 1e-12), same = 1e-5 * std::max(len(sub(mx, mn)), 1e-12);
+    std::vector<double> bb(6 * static_cast<size_t>(nt));
+    for (int t = 0; t < nt; ++t)
+        for (int k = 0; k < 3; ++k) {
+            const double a = P[3 * I[3 * t] + k], b = P[3 * I[3 * t + 1] + k], c = P[3 * I[3 * t + 2] + k];
+            bb[6 * t + k] = std::min({a, b, c}) - eps, bb[6 * t + 3 + k] = std::max({a, b, c}) + eps;
+        }
+    const int G = std::max(4, std::min(96, static_cast<int>(std::lround(std::cbrt(static_cast<double>(nt)) * 1.5))));
+    double cell[3];
+    for (int k = 0; k < 3; ++k) cell[k] = (mx[k] - mn[k]) / G > 0 ? (mx[k] - mn[k]) / G : 1;
+    const auto ci = [&](double v, int k) { return std::max(0, std::min(G - 1, static_cast<int>(std::floor((v - mn[k]) / cell[k])))); };
+    std::unordered_map<int, std::vector<int>> grid;
+    for (int u = 0; u < nt; ++u)
+        for (int x = ci(bb[6 * u], 0); x <= ci(bb[6 * u + 3], 0); ++x)
+            for (int y = ci(bb[6 * u + 1], 1); y <= ci(bb[6 * u + 4], 1); ++y)
+                for (int z = ci(bb[6 * u + 2], 2); z <= ci(bb[6 * u + 5], 2); ++z) grid[(x * G + y) * G + z].push_back(u);
+    std::vector<int> stamp(nt, -1);
+    for (int t = 0; t < nt; ++t)
+        for (int x = ci(bb[6 * t], 0); x <= ci(bb[6 * t + 3], 0); ++x)
+            for (int y = ci(bb[6 * t + 1], 1); y <= ci(bb[6 * t + 4], 1); ++y)
+                for (int z = ci(bb[6 * t + 2], 2); z <= ci(bb[6 * t + 5], 2); ++z) {
+                    const auto it = grid.find((x * G + y) * G + z);
+                    if (it == grid.end()) continue;
+                    for (int u : it->second) {
+                        if (u <= t || stamp[u] == t) continue;
+                        stamp[u] = t;
+                        // neighbours: a shared corner, or corners at the same spot (cuts close together leave points a
+                        // hair apart; touching there is no crossing)
+                        bool share = false;
+                        for (int e = 0; e < 3 && !share; ++e)
+                            for (int g = 0; g < 3 && !share; ++g)
+                                share = I[3 * t + e] == I[3 * u + g] || len(sub(at(P, I[3 * t + e]), at(P, I[3 * u + g]))) < same;
+                        if (share) continue;
+                        bool over = true;
+                        for (int k = 0; k < 3 && over; ++k) over = bb[6 * t + k] <= bb[6 * u + 3 + k] && bb[6 * u + k] <= bb[6 * t + 3 + k];
+                        if (over && triangles_intersect(P, 3 * I[3 * t], 3 * I[3 * t + 1], 3 * I[3 * t + 2], 3 * I[3 * u], 3 * I[3 * u + 1], 3 * I[3 * u + 2], eps))
+                            return true;
+                    }
+                }
+    return false;
+}
+
 } // namespace
+
+// what a twisted body remembers (owner 6.6g): the body before the twist, its turned face, the axis and the total angle,
+// so the same face turned again adds to the angle and a pull of it spreads the same angle over the new length
+struct TwistState {
+    std::shared_ptr<ss_mesh> base;
+    int baseFace = -1;
+    double c[3] = {0, 0, 0}, n[3] = {0, 0, 1};
+    double deg = 0;
+    int faceRun = 0;
+};
+
+namespace {
+
+// the twist of base's flat face baseFace by deg degrees in all (owner's rule above); null if it cannot be made
+ss_mesh *twist_build(const std::shared_ptr<ss_mesh> &base, int baseFace, double deg, bool live, int *new_face) {
+    const Topo *T = topo_of(base.get());
+    if (!T || baseFace < 0 || baseFace >= static_cast<int>(T->surfs.size()) || !T->surfs[baseFace].planar) throw Refused();
+    const Surface &S = T->surfs[baseFace];
+    const V3 c{S.c[0], S.c[1], S.c[2]}, n = unit(V3{S.n[0], S.n[1], S.n[2]});
+    std::vector<double> P = T->P;
+    std::vector<int> I = T->I;
+    const double diag = T->diag > 0 ? T->diag : 1;
+    double smin = 0;
+    for (size_t v = 0; v < P.size() / 3; ++v) smin = std::min(smin, dot(sub(at(P, static_cast<int>(v)), c), n));
+    const double L = -smin;  // from the far end to the turned face
+    if (!(L > 1e-9 * diag)) throw Refused();
+    const int nt = static_cast<int>(I.size() / 3);
+    // every face of the untwisted body becomes a run of its own: twisted, each wall stays one face however steep the
+    // twist (a run is one face by construction), and the turned face is found again by its run
+    std::vector<int> run(nt, 0);
+    int top = 0;
+    if (base->run.size() == static_cast<size_t>(nt))
+        for (int r : base->run) top = std::max(top, r);
+    for (int t = 0; t < nt; ++t) run[t] = top + 1 + T->surf[t];
+    const int faceRun = top + 1 + baseFace;
+    const double eps = 1e-6 * diag;  // a point this close to a cut plane is on it: no sliver beside it
+    // round the axis: two crossing families of planes along it, about 10 degrees of arc apart at the body's widest, so
+    // the walls look smooth; then rings across it (at most 5 degrees of turn each, at least 8; while dragging at most
+    // 10 degrees, so the live result keeps up)
+    const V3 e1 = unit(cross(std::fabs(n[2]) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0}, n)), e2 = cross(n, e1);
+    double rmax = 0;
+    for (size_t v = 0; v < P.size() / 3; ++v) {
+        const V3 w = sub(at(P, static_cast<int>(v)), c);
+        rmax = std::max(rmax, len(sub(w, mul(n, dot(w, n)))));
+    }
+    const double gap = std::max(rmax * (live ? 20.0 : 10.0) * kPi / 180, 1e-6 * diag);
+    for (const V3 &e : {e1, e2}) {
+        double lo = INFINITY, hi = -INFINITY;
+        for (size_t v = 0; v < P.size() / 3; ++v) {
+            const double x = dot(at(P, static_cast<int>(v)), e);
+            lo = std::min(lo, x), hi = std::max(hi, x);
+        }
+        std::vector<double> lev;
+        const int nl = static_cast<int>(std::ceil((hi - lo) / gap));
+        for (int k = 1; k < nl; ++k) lev.push_back(lo + (hi - lo) * k / nl);
+        slab_cut(P, I, run, e, lev, eps);
+    }
+    const int rings = std::max(8, static_cast<int>(std::ceil(std::fabs(deg) / (live ? 10.0 : 5.0) - 1e-9)));
+    {
+        std::vector<double> lev;
+        for (int j = 1; j < rings; ++j) lev.push_back(dot(n, c) - L + L * j / rings);
+        slab_cut(P, I, run, n, lev, eps);
+    }
+    const double rad = deg * kPi / 180;
+    for (size_t v = 0; v < P.size() / 3; ++v) {
+        const V3 w = sub(at(P, static_cast<int>(v)), c);
+        const double h = dot(w, n);
+        const V3 r = sub(w, mul(n, h));
+        const double phi = rad * (h + L) / L;
+        const V3 q = add(add(c, mul(n, h)), add(mul(r, std::cos(phi)), mul(cross(n, r), std::sin(phi))));
+        for (int k = 0; k < 3; ++k) P[3 * v + k] = q[k];
+    }
+    if (!live && self_pierces(P, I)) throw Refused();  // only a real self-intersection is refused
+    FaceRuns fr;
+    const manifold::Manifold mf = solid_of(P, I, run, &fr);
+    if (!(mf.Volume() > 1e-12)) throw Refused();
+    std::vector<std::uint32_t> orig;
+    auto *out = new ss_mesh{from_manifold(mf, &orig)};
+    out->run.resize(orig.size());
+    for (size_t i = 0; i < orig.size(); ++i) {
+        const auto it = fr.id_run.find(orig[i]);
+        out->run[i] = it == fr.id_run.end() ? 0 : it->second;
+    }
+    auto st = std::make_shared<TwistState>();
+    st->base = base;
+    st->baseFace = baseFace;
+    for (int k = 0; k < 3; ++k) st->c[k] = c[k], st->n[k] = n[k];
+    st->deg = deg;
+    st->faceRun = faceRun;
+    out->twist = st;
+    if (new_face) {
+        *new_face = -1;
+        const Topo *T2 = topo_of(out);
+        for (size_t t = 0; T2 && t < out->run.size() && *new_face < 0; ++t)
+            if (out->run[t] == faceRun) *new_face = T2->surf[t];
+    }
+    return out;
+}
+
+// is face the turned face of m's twist?
+bool is_twisted_end(const ss_mesh *m, const Topo &T, int face) {
+    if (!m->twist || m->run.size() != T.surf.size()) return false;
+    for (size_t t = 0; t < m->run.size(); ++t)
+        if (m->run[t] == m->twist->faceRun && T.surf[t] == face) return true;
+    return false;
+}
+
+std::shared_ptr<ss_mesh> held(const ss_mesh *m) { return std::shared_ptr<ss_mesh>(ss_mesh_retain(const_cast<ss_mesh *>(m)), ss_mesh_free); }
+
+} // namespace
+
+// a twisted body carried by a whole-body move or turn: its untwisted body and axis go with it (a mirror drops it)
+std::shared_ptr<const TwistState> carry_twist(const std::shared_ptr<const TwistState> &st, const double M[16]) {
+    if (!st || !rigid_move(M)) return nullptr;
+    ss_mesh *b = ss_mesh_transform(st->base.get(), M);
+    if (!b) return nullptr;
+    auto nx = std::make_shared<TwistState>(*st);
+    nx->base = std::shared_ptr<ss_mesh>(b, ss_mesh_free);
+    const V3 c2 = xform(M, V3{st->c[0], st->c[1], st->c[2]});
+    const V3 n2 = unit(sub(xform(M, V3{st->c[0] + st->n[0], st->c[1] + st->n[1], st->c[2] + st->n[2]}), c2));
+    for (int k = 0; k < 3; ++k) nx->c[k] = c2[k], nx->n[k] = n2[k];
+    return nx;
+}
+
 } // namespace ss
 
 extern "C" {
+
+ss_mesh *ss_mesh_twist_face(const ss_mesh *m, int face, double deg, int live, int *new_face) {
+    if (new_face) *new_face = -1;
+    ss::set_error(SS_OK, "");
+    const ss::Topo *T = m ? ss::topo_of(m) : nullptr;
+    if (!T || face < 0 || face >= static_cast<int>(T->surfs.size()) || !std::isfinite(deg)) {
+        ss::set_error(SS_ERR_ARGS, "ss_mesh_twist_face: bad arguments");
+        return nullptr;
+    }
+    using namespace ss;
+    try {
+        if (!T->surfs[face].planar) throw Refused();
+        // the same face turned again: the angle adds to the one already there, made again from the untwisted body
+        if (is_twisted_end(m, *T, face)) {
+            const double total = m->twist->deg + deg;
+            if (std::fabs(total) < 1e-9) {
+                ss_mesh *b = ss_mesh_retain(m->twist->base.get());
+                if (new_face) *new_face = m->twist->baseFace;
+                return b;
+            }
+            return twist_build(m->twist->base, m->twist->baseFace, total, live != 0, new_face);
+        }
+        if (std::fabs(deg) < 1e-9) {
+            if (new_face) *new_face = face;
+            return ss_mesh_retain(const_cast<ss_mesh *>(m));
+        }
+        return twist_build(held(m), face, deg, live != 0, new_face);
+    } catch (const Refused &e) {
+        ss::set_error(SS_ERR_INVALID, e.what());
+    } catch (const std::bad_alloc &) {
+        ss::set_error(SS_ERR_MEMORY, "Not enough memory for this operation. Use fewer segments or close other apps.");
+    } catch (const std::exception &e) {
+        ss::set_error(SS_ERR_FAILED, e.what());
+    }
+    return nullptr;
+}
+
+int ss_mesh_face_twist(const ss_mesh *m, int face, double out[2]) {
+    const ss::Topo *T = m ? ss::topo_of(m) : nullptr;
+    if (!T || !out || face < 0 || face >= static_cast<int>(T->surfs.size()) || !T->surfs[face].planar) return 0;
+    using namespace ss;
+    if (is_twisted_end(m, *T, face)) {
+        const Topo *Tb = topo_of(m->twist->base.get());
+        double smin = 0;
+        const V3 c{m->twist->c[0], m->twist->c[1], m->twist->c[2]}, n{m->twist->n[0], m->twist->n[1], m->twist->n[2]};
+        for (size_t v = 0; Tb && v < Tb->P.size() / 3; ++v) smin = std::min(smin, dot(sub(at(Tb->P, static_cast<int>(v)), c), n));
+        out[0] = m->twist->deg, out[1] = -smin;
+        return 1;
+    }
+    const Surface &S = T->surfs[face];
+    const V3 c{S.c[0], S.c[1], S.c[2]}, n = unit(V3{S.n[0], S.n[1], S.n[2]});
+    double smin = 0;
+    for (size_t v = 0; v < T->P.size() / 3; ++v) smin = std::min(smin, dot(sub(at(T->P, static_cast<int>(v)), c), n));
+    out[0] = 0, out[1] = -smin;
+    return 1;
+}
 
 ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *new_face) {
     return ss_mesh_move_face_ex(m, face, M, 0, new_face);
@@ -2362,6 +2664,29 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
         fruns.face_run = 1;
         if (fruns.old) for (int x : *fruns.old) fruns.face_run = std::max(fruns.face_run, x + 1);
         if (S.planar) {
+            const V3 nn = unit(V3{S.n[0], S.n[1], S.n[2]}), cc{S.c[0], S.c[1], S.c[2]};
+            const V3 lin_n = sub(xform(M, add(cc, nn)), xform(M, cc));
+            // owner 6.6g: turned about its own normal: a twist (3ds Max Twist), not a bend (differs from the web build)
+            if (rigid_move(M) && dot(unit(lin_n), nn) > 1 - 1e-12) {
+                const V3 u = unit(cross(std::fabs(nn[2]) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0}, nn));
+                const V3 u2 = sub(xform(M, add(cc, u)), xform(M, cc));
+                const double ang = std::atan2(dot(cross(u, u2), nn), dot(u, u2)) * 180 / kPi;
+                if (std::fabs(ang) > 1e-9) return ss_mesh_twist_face(m, face, ang, live, new_face);
+            }
+            // owner 6.6g: a twisted body's turned face pulled along its axis: the untwisted body is pulled and twisted
+            // again by the same angle, now spread over the new length (3ds Max: the angle stays when Height changes)
+            if (is_twisted_end(m, *T, face) && rigid_move(M)) {
+                const V3 tn{m->twist->n[0], m->twist->n[1], m->twist->n[2]};
+                const V3 d = sub(xform(M, cc), cc);
+                const bool pure = len(sub(lin_n, nn)) < 1e-12 && len(cross(d, tn)) < 1e-9 * (T->diag > 0 ? T->diag : 1);
+                if (pure && len(d) > 0) {
+                    int bf = -1;
+                    ss_mesh *nb = ss_mesh_move_face_ex(m->twist->base.get(), m->twist->baseFace, M, live, &bf);
+                    if (!nb) throw Refused();
+                    const std::shared_ptr<ss_mesh> hb(nb, ss_mesh_free);
+                    return twist_build(hb, bf, m->twist->deg, live != 0, new_face);
+                }
+            }
             const int pf = move_planar_face(*T, face, M, &r, &fruns);
             if (pf == 0) throw Refused();
             done = pf == 1;

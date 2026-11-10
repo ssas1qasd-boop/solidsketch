@@ -9,5 +9,8 @@ namespace ss {
 struct LiftState;
 // st carried by the column-major 4x4 M (a move or a turn); null for anything else or no st.
 std::shared_ptr<const LiftState> carry_lift(const std::shared_ptr<const LiftState> &st, const double M[16]);
+// owner 6.6g: a twisted body's memory carried the same way
+struct TwistState;
+std::shared_ptr<const TwistState> carry_twist(const std::shared_ptr<const TwistState> &st, const double M[16]);
 
 } // namespace ss
