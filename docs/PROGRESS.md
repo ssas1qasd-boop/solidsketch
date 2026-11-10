@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved by the owner 2026-11-10 with answers 1-14), step 7.1 (sscore body encoding: .ss vp / tv out and in, binary STL and OBJ) in progress.** Step 6.6g done (owner phone test of m6.6g passed 2026-11-10); **milestone 6 done** (owner, 2026-11-06, and again with 6.6g on 2026-11-10).
+**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved by the owner 2026-11-10 with answers 1-14). Step 7.1 (sscore body encoding: .ss vp / tv out and in, binary STL and OBJ; plus the owner's two m6.6g checks) built (`dist/solidsketch-m7.1-2026-11-10.apk`), waiting for the owner's check.** Step 6.6g done (owner phone test of m6.6g passed 2026-11-10); milestone 6 done.
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -844,14 +844,50 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     kept, no R / Ø); 360° then 360° = 720°.
   - The owner's two checks from this test are done with step 7.1 (see "Step 7.1" below).
 
+- **Step 7.1 built 2026-11-10 (milestone 7, `docs/M7-PLAN.md`), waiting for the owner's check:**
+  - The owner's m6.6g check 1 (the twist lost 0.3 %: is it only the chord error, within the host tests' tolerance?):
+    **no, it was outside it.** The rings' chord alone loses (1 - cos 5°) / 3 = 0.127 %; the rest came from each wall
+    cell (a warped quad one ring high) being split on a diagonal chosen before the turn: turned one way every cell
+    bulged out, turned the other way every cell caved in. The owner's box 3 x 3.6 at -2077 lost 0.339 % (host test
+    tolerance 0.2 %; the host tests only had positive angles, +0.04 to +0.08 %). Fixed (`flip_wall_diagonals`): each
+    cell takes the diagonal whose middle is closer to the true twisted wall; now +0.06 to +0.10 % both ways, the
+    owner's box +0.091 % (1006.304 → about 1007.22 mm³). Table in `tests/models/README.md`.
+  - The owner's m6.6g check 2 (after pushing the twisted end face in, the volume did not follow the shown distance:
+    "9.2 mm" with 796.547 mm³, "14.9 mm" with 569.395 mm³): **the core was right, the label was not.** On the PC the
+    twisted end pushed in by 9.2 gives 10.8 x (L - 9.2) (903.87 mm³ with the old chord loss, the angle -2077 kept, the
+    face at L - 9.2), also when the arrow comes from `ss_mesh_face_info` as the app makes it, and 9.2 then 14.9 more.
+    But a result for the -2077 body takes 0.3 s live and 1.4 s on release on the PC (several seconds on a phone), and
+    meanwhile the label followed the finger while the body and the status-line volume were still the last result,
+    made for an earlier value. Now a face move's label (and the hint) shows the value of the result on screen
+    (`MoveRules.applied`; the finger's value only for an "invalid" one). JVM tests `MoveRulesTest` 2/2. Host test:
+    the twisted end pushed in by 9.2, then 14.9 more, and by 14.9: volume = section area x (L - d), every point turned
+    by -2077 x h / (L - d), the angle kept, the face moved by exactly d.
+  - Step 7.1 itself (owner's answers 1, 2, 9): `ss_mesh_encode` (a body as the .ss file's `vp` / `tv`: welded points,
+    full doubles, render order), `ss_mesh_decode` (web `C.deserialize`: Manifold from the mesh, then the web clean,
+    simplify at max(1e-9, 2e-6 x diagonal), kept if a volume stays; refused with SS_ERR_INVALID if not a closed solid),
+    `ss_stl_binary` (web `stlBinary`; header "SolidSketch Android binary STL"; every body given, hidden ones too),
+    `ss_obj_text` (web `objText`; "# SolidSketch Android"; shortest exact numbers). New file `sscore/src/encode.cpp`.
+    No JNI and nothing on screen yet (7.2 / 7.4 use them).
+  - Host test "files: …": box, the owner's holed box, that hole lifted 1.5 mm (the web clean takes 578 of 38,920 sliver
+    triangles away: volume 7e-9 apart; faces 9 instead of 7 because a file keeps no face runs, as the web build; the
+    hole still one round face R 1.118), the holed box mirrored, float32 points as a web file, a seam scrap cleaned (14 →
+    12 triangles), an open mesh and a bad corner refused, STL and OBJ checked byte by byte. Golden file 3
+    (`crankshaft.ss`): **not received**; its test runs when `tests/models/crankshaft.ss` is there (gzip read with the
+    host's zlib on Linux, test-only, in `docs/LICENSES.md`) and was tried on a synthetic gzipped .ss.
+  - Host 98/98 (`logs/host_m7.1.log`), JVM 6/6 (`logs/m7.1-unit.log`), debug build OK (`logs/m7.1-assembleDebug.log`),
+    release check OK (`logs/m7.1-release-check.log`). APK `dist/solidsketch-m7.1-2026-11-10.apk` 40,512,439 bytes
+    (+104 KB; the first build was 47.3 MB with 7 MB of dead space from incremental packaging, repackaged clean). Banner
+    "M7.1".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Milestone 7, step 7.1** (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14, recorded there): sscore body
-   encoding (vp / tv out, a body from vp / tv with the web clean, binary STL + OBJ) and the owner's two m6.6g checks;
-   stop after 7.1 for the owner's check. `crankshaft.ss` (golden file 3) did not arrive with the message: ask the
-   owner to send it again.
+0. **Wait for the owner's check of step 7.1** (`dist/solidsketch-m7.1-2026-11-10.apk`; phone: the twisted box's
+   volume and the push-in label, see the report). Then step 7.2 (Save / Open .ss: the ⋮ menu, Android pickers, the
+   Kotlin document with org.json + java.util.zip, `org.json:json` test-only in `docs/LICENSES.md` first, JNI for
+   `ss_mesh_encode` / `ss_mesh_decode`). `crankshaft.ss` (golden file 3) has not arrived: ask the owner to send it again
+   (put it in `tests/models/`; the host test then runs it).
 1. Open question to the owner (6.6g): the 3ds Max Bias / Limits options and a separate Twist tool, later or not?
 2. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted

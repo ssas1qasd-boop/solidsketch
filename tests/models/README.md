@@ -285,6 +285,41 @@ Results 2026-11-06 (Linux cloud host): **95/95 passed** (`logs/host_m6.6g.log`);
 
 Results 2026-11-10 (Linux cloud host): **96/96 passed** (`logs/host_m6.6g.log`).
 
+### The owner's two m6.6g checks (done with step 7.1, 2026-11-10)
+| Case | Input | Expected |
+|---|---|---|
+| the owner's box at -146 and -2077 | 3 x 3.6 x 93.176 box (face 10.8 mm², 1006.304 mm³), end face twisted -146, -2077 | as box 1 above (every point on the turned box, volume within 0.2 %, rings, helix, the face found again, no crossing). Before the fix: -0.339 % at -2077 (outside 0.2 %), +0.04 % at +134: the volume depended on the turn direction |
+| the twisted end pushed in | that box twisted -2077; its end face pushed in along the face normal (from `ss_mesh_face_info`, as the gizmo's arrow) by 9.2, then 14.9 more; and by 14.9 from the twisted body | volume = 10.8 x (L - d) within 0.2 %, every point turned by -2077 x h / (L - d), -2077 kept, the face at exactly L - d (9.2, 24.1, 14.9 applied) |
+
+Volume after a twist, by direction (`ss_mesh_twist_face`, final, rings of about 5 degrees; the rings' chord alone
+loses (1 - cos 5°) / 3 = 0.127 %):
+
+| Box | Angle | Before the fix | After |
+|---|---|---|---|
+| 21.293 x 19.683 x 47.511 | +134 | +0.037 % | +0.064 % |
+| 21.293 x 19.683 x 47.511 | +785 | +0.079 % | +0.084 % |
+| 190.639 x 175.779 x 1766.132 | +785 | +0.079 % | +0.084 % |
+| 3 x 3.6 x 93.176 (owner) | -146 | -0.284 % | +0.096 % |
+| 3 x 3.6 x 93.176 (owner) | -2077 | **-0.339 %** | **+0.091 %** |
+| 3 x 3 x 93 | -2077 | -0.326 % | +0.077 % |
+| 1 x 3.6 x 93 (thin) | -2077 | -0.461 % | +0.215 % |
+
+### Step 7.1: bodies in .ss files, STL, OBJ (`ss_mesh_encode`, `ss_mesh_decode`, `ss_stl_binary`, `ss_obj_text`)
+| Case | Input | Expected |
+|---|---|---|
+| box | 10 x 20 x 30 | written (welded points, full doubles; the triangles the body's own, corner by corner), read back a closed solid, the same volume (1e-9), the same faces |
+| box with a hole | the owner's 6 x 5 x 5 box with a R 1.118 hole (6.6e, made as the app makes it) | the same; the hole still one round face R 1.118 |
+| the hole lifted | that hole lifted 1.5 mm (38,920 triangles) | a closed solid; the web clean takes 578 sliver triangles away: volume 7e-9 apart (1e-7 allowed when the clean removed any); the hole still one round face R 1.118; faces 9 (7 before: the file keeps no face runs, as the web build) |
+| mirrored | the holed box mirrored in x | the same volume and faces |
+| float32 points | the holed box with every point rounded to float32 (as a web file) | a closed solid, volume within 1e-6 |
+| seam scrap | a 10 mm cube with a point 1e-9 off a top edge (14 triangles) | read back as 12 triangles, volume 1000 |
+| open mesh / bad corner | the same with a triangle missing / a corner number 9 of 9 points | refused, SS_ERR_INVALID |
+| binary STL | the box and the holed box | header "SolidSketch Android binary STL", count, 84 + 50 bytes a triangle; every normal unit and the body's own (outward); every corner the body's (float32 LE); attribute 0 |
+| OBJ | the same two | "# SolidSketch Android", o body_1 / body_2, every point exact (shortest numbers read back), triangles numbered across the bodies |
+| golden file 3 | `tests/models/crankshaft.ss` (web v27, owner) | 1 body, a closed solid, about 1112.6 cm³ within 0.1 %, 350 x 100 x 110 mm. **The file has not arrived yet**: the check runs when it is there (gzip read with zlib on Linux hosts) and prints a note otherwise. Its reader was tried on a synthetic gzipped .ss |
+
+Results 2026-11-10 (Linux cloud host): **98/98 passed** (`logs/host_m7.1.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

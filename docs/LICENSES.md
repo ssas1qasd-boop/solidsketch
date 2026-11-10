@@ -30,6 +30,7 @@ Rule: every dependency is listed here with its license *before* it is added.
 |---|---|---|---|
 | junit:junit | 4.13.2 | EPL-1.0 | `testImplementation` only: JVM unit tests of the Editor's pure rules (`app/src/testDebug`); never in an APK |
 | org.hamcrest:hamcrest-core (pulled in by JUnit) | 1.3 | BSD-3-Clause | test only, with JUnit |
+| zlib (the host's system library, Linux only) | as installed (1.2.x / 1.3.x) | Zlib (permissive) | host tests only (step 7.1): reads the gzipped golden .ss files from the web build; linked only where `/usr/include/zlib.h` exists; never in an APK |
 
 ## Android dependencies added at milestone 5 (Jetpack Compose, owner approved 2026-10-19, D1)
 Debug builds only for now: the native Editor is debug-only (D2), so these are `debugImplementation` and are not in
