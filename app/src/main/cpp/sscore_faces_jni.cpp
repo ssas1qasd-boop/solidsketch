@@ -148,6 +148,26 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_moveF
     return a;
 }
 
+// Owner 6.6g: flat face `face` turned by deg degrees about its own normal: a twist (3ds Max Twist): [new mesh handle,
+// the turned face in it, error code]; angles above 360 do not wrap.
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_twistFace(JNIEnv *env, jclass, jlong m,
+                                                                                  jint face, jdouble deg, jboolean live) {
+    int nf = -1;
+    ss_mesh *r = ss_mesh_twist_face(mesh(m), face, deg, live ? 1 : 0, &nf);
+    const jlong out[3] = {reinterpret_cast<jlong>(r), nf, r ? 0 : ss_last_error_code()};
+    jlongArray a = env->NewLongArray(3);
+    env->SetLongArrayRegion(a, 0, 3, out);
+    return a;
+}
+
+// Owner 6.6g, the twist label: the twist already on `face` (degrees) and the body's length along its normal; null if
+// the face is not flat.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_faceTwist(JNIEnv *env, jclass, jlong m, jint face) {
+    double out[2];
+    if (!ss_mesh_face_twist(mesh(m), face, out)) return nullptr;
+    return make(env, out, 2);
+}
+
 // ---- the owner's Mirror panel (step 6.5) ----
 namespace {
 jdoubleArray plane_out(JNIEnv *env, int ok, const double p[3], const double n[3]) {

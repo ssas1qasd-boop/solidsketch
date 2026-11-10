@@ -1074,6 +1074,9 @@ class EditorActivity : ComponentActivity() {
         return Mover.Session(t, before, mode, k, pair, b != null && t.kind == Mover.BODY && mover.copy).also {
             it.planeBefore = plane
             if (t.kind == Mover.CIRCLE) it.circleBefore = SsSketch.circle(tools.sketch, t.circle)
+            // owner 6.6g: a flat face turned about its own normal (the gizmo's third arc) is a twist, as 3ds Max
+            if (t.kind == Mover.FACE && t.planar && mode == Mover.ROT && k == 2 && b != null)
+                it.twist = SsMove.faceTwist(b.mesh, t.face) ?: doubleArrayOf(0.0, 0.0)
             mover.session = it
         }
     }
@@ -1136,9 +1139,10 @@ class EditorActivity : ComponentActivity() {
         val vals = doubleArrayOf(s.value, s.du, s.dv, s.raw)  // what this result is for (the finger may go on meanwhile)
         val mesh = SsNative.retain(host.mesh)  // the worker's own hold: the session may end meanwhile
         val f = s.target.face
+        val twistDeg = if (s.twist != null) s.value else null  // owner 6.6g: a twist by the angle itself (no wrap at 360)
         val live = s.drag
         Thread {
-            val r = SsMove.moveFace(mesh, f, m, live)
+            val r = if (twistDeg != null) SsMove.twistFace(mesh, f, twistDeg, live) else SsMove.moveFace(mesh, f, m, live)
             val body = if (r[0] != 0L) Extruder.Body(host.id, host.name, host.color, r[0]) else null
             SsNative.free(mesh)
             runOnUiThread { faceDone(s, body, r[1].toInt(), vals) }
@@ -1271,7 +1275,7 @@ class EditorActivity : ComponentActivity() {
         return when {
             moveBusy || faceWorking && s?.drag != true -> "Working…"
             s != null && s.drag -> {
-                val v = if (s.mode == Mover.ROT) "${Mover.num(s.value)}°" else SketchTools.fmtDim(if (s.mode == Mover.PLANE) hypot(s.du, s.dv) else abs(s.value))
+                val v = if (s.mode == Mover.ROT) mover.twistText(s) ?: "${Mover.num(s.value)}°" else SketchTools.fmtDim(if (s.mode == Mover.PLANE) hypot(s.du, s.dv) else abs(s.value))
                 "$v${if (s.copy) " · Copy" else ""} · lift your finger or pen to set it"
             }
             mover.relocating -> "Move gizmo · drag it (snaps to circle centres, corners, edge middles, face centres) · the body does not change"

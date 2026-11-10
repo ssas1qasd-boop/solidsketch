@@ -55,6 +55,20 @@ class Mover(private val cam: DoubleArray) {
         val host get() = target.body!!          // a body session's body
         var planeBefore: SketchPlane? = null    // a sketch or circle session: the plane (web: MV.planeBefore)
         var circleBefore: DoubleArray? = null   // a circle session: its centre u, v and radius before
+        /** Owner 6.6g: a flat face turned about its own normal is a twist (3ds Max Twist): the twist already on the face
+         *  (degrees) and the body's length along the normal (mm); null for any other session. */
+        var twist: DoubleArray? = null
+    }
+
+    /** Owner 6.6g: the twist label, "785° · 2.18 turns · 1 turn / 810 mm" (the total angle; the drag's own part in
+     *  brackets when the face was twisted before). */
+    fun twistText(s: Session): String? {
+        val tw = s.twist ?: return null
+        val total = tw[0] + s.value
+        val head = if (abs(tw[0]) > 1e-9) "${num(total)}° (${if (s.value >= 0) "+" else ""}${num(s.value)}°)" else "${num(total)}°"
+        if (abs(total) < 1e-9 || !(tw[1] > 0)) return head
+        val turns = abs(total) / 360
+        return "$head · ${String.format(java.util.Locale.US, "%.2f", turns)} turns · 1 turn / ${SketchTools.fmtDim(360 * tw[1] / abs(total))}"
     }
 
     var gizmo: Gizmo? = null
@@ -483,7 +497,7 @@ class Mover(private val cam: DoubleArray) {
             val rw = max(t0.radius * 1.05, 46 * wpp)
             val a = Math.toRadians(s.a0 + s.value)
             anchor = DoubleArray(3) { t0.center[it] + rw * (cos(a) * e1[it] + sin(a) * e2[it]) }
-            text = "${num(s.value)}°"
+            text = twistText(s) ?: "${num(s.value)}°"
         } else {
             val d = if (s.mode == PLANE) hypot(s.du, s.dv) else abs(s.value)
             anchor = if (s.mode == AXIS) DoubleArray(3) { live.center[it] + live.axes[s.k][it] * (L + 18) * wpp } else live.center

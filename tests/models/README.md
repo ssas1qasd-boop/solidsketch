@@ -274,6 +274,17 @@ Results 2026-11-05: **4/4 passed**; host suite **93/93** (`logs/host_m6.7.log`).
 
 Results 2026-11-06 (Linux cloud host): **95/95 passed** (`logs/host_m6.6g.log`); both new cases fail on the m6.7 code.
 
+### Step 6.6g twist (owner decision 2026-11-10: a turn about the face's own normal is a 3ds Max twist)
+| Case | Input | Expected |
+|---|---|---|
+| box 1 at 134 degrees | 21.293 x 19.683 x 47.511 box, top face twisted 134 | every point turned by 134 x h / 47.511 about the axis (back-turned, it lies on the box), distance kept, each section the same rectangle; volume within 0.2 %; corner helix 35.5 degrees from the axis; at least ceil(134 / 5) rings; the face found again with 134 degrees and 47.511 mm; closed, no crossing |
+| box 2 at 785 degrees | 190.639 x 175.779 x 1766.132 box, top face 785 | 2.18 turns, 1 turn / 810 mm, helix 45.2 degrees, volume kept, not refused |
+| box 1 at 785 degrees | box 1, top face 785 | 1 turn / 21.8 mm, helix 76.6 degrees, 157 rings, not refused |
+| 360 + 360 | box 1, top face 360, then the result's top face 360 | the very same body as 720 at once |
+| twisted, then pulled | box 1 twisted 134, top face pulled 47.511 mm | 134 degrees in all over 95.022 mm (every point turned by 134 x h / 95.022) |
+
+Results 2026-11-10 (Linux cloud host): **96/96 passed** (`logs/host_m6.6g.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

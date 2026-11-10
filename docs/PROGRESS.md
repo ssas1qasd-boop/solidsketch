@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-06): step 6.6g (owner: a fix to the approved step 6.6, from two m6.7 phone videos) built (`dist/solidsketch-m6.6g-2026-11-06.apk`), waiting for the owner's phone test. Milestone 7 waits until 6.6g passes (`docs/M7-PLAN.md` written, 14 questions open, no M7 code).** Milestone 6 done (owner, 2026-11-06).
+**NOW (2026-11-10): step 6.6g (owner: a fix to the approved step 6.6, from two m6.7 phone videos, plus the owner's twist decision of 2026-11-10) built (`dist/solidsketch-m6.6g-2026-11-10.apk`), waiting for the owner's phone test. Milestone 7 waits until 6.6g passes (`docs/M7-PLAN.md` written, 14 questions open, no M7 code).** Milestone 6 done (owner, 2026-11-06).
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -809,12 +809,38 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     (`logs/m6.6g-assembleDebug.log`), release check OK (`logs/m6.6g-release-check.log`). APK
     `dist/solidsketch-m6.6g-2026-11-06.apk` 40,311,687 bytes. Banner "M6.6g".
 
+- **Step 6.6g, part 2: the twist (owner decision 2026-11-10, differs from the web build on purpose), built 2026-11-10:**
+  - A flat face turned about its own normal (the face gizmo's third arc, or a typed rotation on it) twists the body as
+    the 3ds Max Twist modifier: the axis is the face normal through the face centre; a point at distance d from the far
+    end turns by Angle x d / L and keeps its distance from the axis (every cross-section the same shape, only turned);
+    angles above 360 do not wrap; the same face turned again adds to the angle (360 then 360 = 720); a pull of the
+    twisted face spreads the same angle over the new length (the body keeps its untwisted self, `TwistState`, and is
+    twisted again from it; carried through whole-body moves, dropped by any other edit).
+  - Rings: at most 5 degrees of turn each, at least 8 (while dragging at most 10); round the axis the body is cut about
+    every 10 degrees of arc at its widest (20 while dragging), so the walls look smooth. Cut as slabs (each triangle
+    clipped once per family of parallel planes; a first version cutting plane by plane made 790,538 triangles for a
+    785 degree twist, the slabs make 23,644 in 0.12 s on the PC). Each face of the untwisted body is a run of its own,
+    so a twisted wall stays one face however steep (6 faces for a box).
+  - Refused only for a real self-intersection (a grid test of crossing triangles; corners within 1e-5 of the size count
+    as the same point). The label while dragging and after typing: "785° · 2.18 turns · 1 turn / 810 mm" (the total;
+    the drag's own part in brackets when the face was twisted before).
+  - API: `ss_mesh_twist_face`, `ss_mesh_face_twist` (sscore.h); JNI `SsMove.twistFace`, `SsMove.faceTwist`.
+  - Host test "twist: …": box 21.293 x 19.683 x 47.511 at 134 degrees (every point turned by 134 x h / L about the axis,
+    distance kept, every section the same rectangle, volume within 0.2 % (the chord of 5 degree rings), corner helix
+    35.5 degrees, not refused); box 190.639 x 175.779 x 1766.132 at 785 (2.18 turns, 1 turn / 810 mm, helix 45.2
+    degrees); box 1 at 785 (1 turn / 21.8 mm, helix 76.6, 157 rings); 360 + 360 = the very same body as 720; box 1
+    twisted 134 then pulled to twice the length (134 over the new length); rings at most 5 degrees each. The 6.6b and
+    6.6g tests' turns about the normal now expect the twist (volume kept, area kept, a 175 degree twist no longer
+    refused). Host 96/96 (`logs/host_m6.6g.log`), JVM 4/4, debug build OK, release check OK. APK
+    `dist/solidsketch-m6.6g-2026-11-10.apk` 40,408,263 bytes.
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Wait for the owner's phone test of m6.6g** (`dist/solidsketch-m6.6g-2026-11-06.apk`; checks in the 6.6g entry of
-   the owner's report). Milestone 7 starts only after it passes.
+0. **Wait for the owner's phone test of m6.6g** (`dist/solidsketch-m6.6g-2026-11-10.apk`: the box and stepped-body
+   cases of the two videos, and the twist: a box like box 1, top face turned 134, then 360, then 785). Then the owner's
+   answer on the 3ds Max Bias / Limits options and a separate Twist tool. Milestone 7 starts only after 6.6g passes.
 1. **Wait for the owner's answers to the 14 questions in `docs/M7-PLAN.md`** (code location, vertex precision, circles,
    a sketch on a face, profiles / paths kept, kept face planes, where files go, autosave details and Clear all, export
    form, the app field, lift memory, golden files from the web build, undo, release). Then step 7.1 as the plan says.
@@ -853,6 +879,16 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-10 (twist, replaces all earlier twist messages; differs from the web build v27 on purpose):** turning
+  a face about its own normal makes a TWIST exactly like the 3ds Max Twist modifier about that axis. The axis is the face
+  normal through the face centre; the total angle is spread over the body's whole length along the axis (a point at
+  distance d from the opposite end turns by Angle x d / L and keeps its distance from the axis; every cross-section the
+  same shape and size, only turned); 360 = one turn, angles above 360 never wrap, turning the same face again adds
+  (360 + 360 = 720); if the length changes later (the twisted end face pulled) the same total angle is spread over the
+  new length; smoothness from the ring count (at most 5 degrees per ring, at least 8) and the walls subdivided round
+  enough to look smooth; a pure twist is never refused, only a real self-intersection; the label shows angle, turns
+  and pitch ("785° · 2.18 turns · 1 turn / 810 mm"). Tilts and the slide fixes stay as in the two-video message.
+  Open question to the owner: add the 3ds Max Bias and Limits options and a separate Twist tool (X / Y / Z) later?
 - **Owner, 2026-11-06 (two m6.7 phone videos):** a bug in the approved step 6.6, fixed as step 6.6g before M7 (M7 waits
   until 6.6g passes the phone test). Copy the web build v27: a tilt is the plane move (walls flat, notches and holes
   kept, cos < 0.15 refused, far-end check); a slide or twist is deformWarp then warpIsValid; the face is found again

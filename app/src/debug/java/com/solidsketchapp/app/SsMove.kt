@@ -16,6 +16,11 @@ object SsMove {
      *  handle (release with SsNative.free) or 0, the moved face's number in it (or -1), and the error code (6: the result
      *  would not be a valid body). [live]: while the finger still drags (the faces round it bend coarser and quicker). */
     @JvmStatic external fun moveFace(mesh: Long, face: Int, m: DoubleArray, live: Boolean): LongArray
+    /** Owner 6.6g: flat face [face] turned by [deg] degrees about its own normal: a twist as the 3ds Max Twist modifier
+     *  (angles above 360 do not wrap; the same face turned again adds to its twist). Same result layout as [moveFace]. */
+    @JvmStatic external fun twistFace(mesh: Long, face: Int, deg: Double, live: Boolean): LongArray
+    /** Owner 6.6g: the twist already on [face] (degrees) and the body's length along its normal (mm), or null. */
+    @JvmStatic external fun faceTwist(mesh: Long, face: Int): DoubleArray?
     /** Turn by [deg] degrees about [axis] through [c] (web: rotMat). */
     @JvmStatic external fun rotation(axis: DoubleArray, deg: Double, c: DoubleArray): DoubleArray
 
