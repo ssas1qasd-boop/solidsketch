@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-10): step 6.6g (owner: a fix to the approved step 6.6, from two m6.7 phone videos, plus the owner's twist decision of 2026-11-10) built (`dist/solidsketch-m6.6g-2026-11-10.apk`), waiting for the owner's phone test. Milestone 7 waits until 6.6g passes (`docs/M7-PLAN.md` written, 14 questions open, no M7 code).** Milestone 6 done (owner, 2026-11-06).
+**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved by the owner 2026-11-10 with answers 1-14), step 7.1 (sscore body encoding: .ss vp / tv out and in, binary STL and OBJ) in progress.** Step 6.6g done (owner phone test of m6.6g passed 2026-11-10); **milestone 6 done** (owner, 2026-11-06, and again with 6.6g on 2026-11-10).
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -833,26 +833,31 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     6.6g tests' turns about the normal now expect the twist (volume kept, area kept, a 175 degree twist no longer
     refused). Host 96/96 (`logs/host_m6.6g.log`), JVM 4/4, debug build OK, release check OK. APK
     `dist/solidsketch-m6.6g-2026-11-10.apk` 40,408,263 bytes.
+- **Step 6.6g done: owner phone test of m6.6g passed 2026-11-10 (approved).** Box 3 x 3.6 mm (face 10.8 mm²), end face
+  turned about its normal: smooth twist with no hourglass at -146° (0.41 turns); -728°, -968°, -1506° and -2496° (6.93
+  turns) all accepted, never refused; the label shows angle · turns · pitch ("-968° · 2.69 turns · 1 turn / 6.77 mm"),
+  pitch x turns matches the body length every time; the face area stays 10.8 mm². A body twisted -2077° (5.77 turns,
+  1 turn / 5.69 mm) kept its twist after release (volume 1,006.304 → 1,002.894 mm³). Pushing the twisted end face in
+  spreads the twist over the shorter length (the ridges got closer). **Milestone 6 done.**
+  - Open checks, not phone-tested yet (owner: record, do not block on them): Undo of a twist; tilt 45° with flat walls
+    and tilt over 80° refused; the stepped body (slide 0.1 mm accepted, tilt 30° area about 117.6 mm² with the notches
+    kept, no R / Ø); 360° then 360° = 720°.
+  - The owner's two checks from this test are done with step 7.1 (see "Step 7.1" below).
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Wait for the owner's phone test of m6.6g** (`dist/solidsketch-m6.6g-2026-11-10.apk`: the box and stepped-body
-   cases of the two videos, and the twist: a box like box 1, top face turned 134, then 360, then 785). Then the owner's
-   answer on the 3ds Max Bias / Limits options and a separate Twist tool. Milestone 7 starts only after 6.6g passes.
-1. **Wait for the owner's answers to the 14 questions in `docs/M7-PLAN.md`** (code location, vertex precision, circles,
-   a sketch on a face, profiles / paths kept, kept face planes, where files go, autosave details and Clear all, export
-   form, the app field, lift memory, golden files from the web build, undo, release). Then step 7.1 as the plan says.
-   No M7 code before the answers.
-2. **Push**: GitHub has refused every push since 2026-11-03 (403). After the owner reconnects GitHub: `git push -u origin
-   ccr-86ac3359-m4luo2` and `git push origin HEAD:main`.
-3. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
+0. **Milestone 7**: record the owner's answers 1-14 (2026-11-10) in `docs/M7-PLAN.md`, then step 7.1 (sscore body
+   encoding) with the owner's two m6.6g checks; stop after 7.1 for the owner's check. `crankshaft.ss` (golden file 3)
+   did not arrive with the message: ask the owner to send it again.
+1. Open question to the owner (6.6g): the 3ds Max Bias / Limits options and a separate Twist tool, later or not?
+2. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
-4. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
-5. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
-6. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
+3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
+4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
+5. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
