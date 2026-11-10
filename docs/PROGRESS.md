@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Step 7.1 done (owner check of m7.1 passed 2026-11-10). Step 7.2 (Save / Open .ss) in progress.** Milestone 6 done.
+**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Step 7.1 done. Step 7.2 (Save / Open .ss) built (`dist/solidsketch-m7.2-2026-11-10.apk`), waiting for the owner's phone test.** Milestone 6 done.
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -885,12 +885,55 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     (+104 KB; the first build was 47.3 MB with 7 MB of dead space from incremental packaging, repackaged clean). Banner
     "M7.1".
 
+- **Step 7.2 built 2026-11-10 (Save / Open .ss, `docs/M7-PLAN.md` with the owner's answers), waiting for the owner's
+  phone test:**
+  - ⋮ menu, first two items as the web build: "Open model (.ss)…" and "Save model as .ss…". Save: an extrusion being
+    set up is kept first; nothing there: "Nothing to save yet"; the "Save model" dialog (file name, default the last
+    name or "model", ".ss" added, `\ / : * ? " < > |` become "-", web ssBase); then Android's save picker (answer 7);
+    written on a worker; toast "Saved model.ss · 12 KB". Open: Android's open picker (any file; no "Open with", answer
+    7c); read, unpacked and the bodies rebuilt on a worker (sscore: Manifold, then the web clean); the whole model
+    replaced in one undo step "Open <file>" (bodies, the sketch and its plane, the kept sketches, the selection
+    cleared), the view fitted to the bodies; toast "Opened model.ss · 3 bodies" (+ "(1 could not be rebuilt)", + "· 2
+    profiles kept for the web build (not shown here)", answer 5); errors "Could not open <file>: This is not a
+    SolidSketch file" / "… saved by a newer SolidSketch — update the app to open it".
+  - The document (`SsDoc.kt`, Kotlin, Android's org.json + java.util.zip, answer 1): the web header (format
+    'solidsketch', version 1, app "SolidSketch Android" (answer 10), unit mm, name, savedAt) and doc (v, nextId,
+    colorIdx, sketchLines, sketchPlane only off a face, paths, nextPathId, profiles, nextProfileId, bodies { id, name,
+    color, hidden, shape { vp, tv } }, kept { plane, hidden, lines }), gzipped; plain JSON opens too. Full doubles
+    (answer 2). A circle is written as its 96 lines plus a native-only field (`android`: the line count, the lines'
+    shapes, the exact circles), which the web build ignores; read back while the 96 lines are still there, the circle
+    is exact again, otherwise (a web sketch, or a circle the web build changed) every line is a line of its own
+    (answer 3). The active sketch on a face is written as one more kept sketch on that face plane (answer 4). A kept
+    face plane carries bodyId and loops, no faceId (answer 6). Everything this app does not use is kept with the model
+    as it was and written back: profiles, paths, any other doc field, a body's or kept sketch's other keys, a plane's
+    other keys such as a web face plane's faceId (answer 5); it is part of the undo steps (undoing Open takes it back
+    too). A face plane from the web build has no name: it is called "Face of <body>". Stored u / v are used as they
+    are, never worked out again.
+  - Items list: a sketch row counts lines and circles apart ("4 lines · 1 circle", answer 3).
+  - JNI `SsFile` (points, triangles, body) over `ss_mesh_encode` / `ss_mesh_decode` (debug builds only;
+    `scripts/verify_release_no_bypass.sh` checks its symbols too). `org.json:json` 20240303 test-only (Public Domain,
+    `docs/LICENSES.md`).
+  - JVM tests `SsDocTest` 8/8: a native model written and read back equal (bodies, ids, names, colours, hidden,
+    nextId, colorIdx, the active sketch with its exact circle and its plane, kept sketches with face / offset planes,
+    u / v exact, hidden flags); the file as the web build reads it (96 lines per circle, key "top", bodyId + loops
+    without faceId, empty paths / profiles as the web writes them); the face sketch as a kept sketch; a circle changed
+    by the web build comes back as lines; unknown parts written back untouched; plain JSON opens, the web errors; file
+    names as ssBase; **the web build's crankshaft.ss: 1 body (129,785 points, 259,606 triangles), 1 kept sketch of 6
+    lines, read in 0.8 s and written again in 1.3 s on the PC, the same body and kept sketch after a write and read**.
+    ItemsRules 4/4 (circle count), MoveRules 2/2: 14/14 (`logs/m7.2-assembleDebug.log`).
+  - Not checked here: that the web build opens a file this app wrote and uses a kept face sketch written with bodyId
+    + loops and no faceId (answer 6). The web build cannot run in this session (license gate; the DEV copy is never
+    used): that is the owner's PC check in the m7.2 phone test.
+  - Host 98/98 (`logs/host_m7.2.log`), debug build OK, release check OK (`logs/m7.2-release-check.log`). APK
+    `dist/solidsketch-m7.2-2026-11-10.apk` 40,534,415 bytes. Banner "M7.2".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 7.2 (Save / Open .ss)** as `docs/M7-PLAN.md` with the owner's answers; stop after the m7.2 APK for the
-   owner's phone test.
+0. **Wait for the owner's phone test of m7.2** (`dist/solidsketch-m7.2-2026-11-10.apk`; the checks in the report: Save
+   / Open on the phone, the file opened in the web build on the PC, a web file opened on the phone, Undo of Open). Then
+   step 7.3 (autosave + "Clear all").
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

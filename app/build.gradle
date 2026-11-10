@@ -79,4 +79,5 @@ dependencies {
 
     // JVM unit tests of the Editor's pure rules (step 6.7; docs/LICENSES.md: JUnit 4 EPL-1.0, test only, not shipped)
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'  // step 7.2: the .ss document's JVM tests (Android has org.json built in)
 }

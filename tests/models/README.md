@@ -321,6 +321,20 @@ loses (1 - cos 5°) / 3 = 0.127 %):
 
 Results 2026-11-10 (Linux cloud host): **98/98 passed** (`logs/host_m7.1b.log`).
 
+### Step 7.2: the .ss document (JVM unit tests, `app/src/testDebug/.../SsDocTest.kt`)
+| Case | Input | Expected |
+|---|---|---|
+| native model back as it was | 2 bodies (one hidden), nextId 4, colorIdx 7, an active sketch on Top (2 lines, a circle), kept sketches on a slanted face plane (hidden; a line, a circle) and an offset plane | gzipped; header app "SolidSketch Android", unit mm, name; every body's id, name, colour, hidden, points (full doubles: 10.000000000000002 stays) and triangles; the planes' origin / u / v / n exactly, names, principal, bodyId, loops; the sketches' lines, shapes and exact circles |
+| as the web build reads it | the same model | 96 lines per circle after the lines; sketchPlane key "top"; kept face plane with bodyId and loops ([[x, y], …]), no faceId; paths / profiles [] and nextPathId / nextProfileId 1 as the web writes them |
+| face sketch | the active sketch on a face plane | written as one more kept sketch on that face plane; no active sketch |
+| web-changed circle | one of a circle's 96 lines moved | back as 98 plain lines, each its own |
+| unknown parts | a web doc with 1 path, 2 profiles, nextProfileId 3, a new field, a body's "material", a kept sketch's "label", a face plane's faceId 7 and "tilt" | written back untouched; "2 profiles, 1 path" for the toast; the face plane named "Face of Extrusion 1" |
+| plain JSON and errors | plain JSON; "hello"; another format; no doc; broken gzip; version 2; no version | opens; "This is not a SolidSketch file" ×4; "… saved by a newer SolidSketch — update the app to open it"; opens |
+| file names | null, "", " .ss", "crankshaft.SS", "my/part:1", "a<>\|b" | model, model, model, crankshaft, my-part-1, a-b (web ssBase) |
+| golden file 3 | `tests/models/crankshaft.ss` (web v27) | name crankshaft, app "SolidSketch Web"; 1 body (id 1, Extrusion 1, 129,785 points, 259,606 triangles); 1 kept sketch of 6 lines; no active sketch (a plane without lines); written by this app and read again: the same. PC: read 0.8 s, written 1.3 s |
+
+Results 2026-11-10: **SsDocTest 8/8, all JVM tests 14/14**; host 98/98 (`logs/host_m7.2.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

@@ -30,6 +30,7 @@ Rule: every dependency is listed here with its license *before* it is added.
 |---|---|---|---|
 | junit:junit | 4.13.2 | EPL-1.0 | `testImplementation` only: JVM unit tests of the Editor's pure rules (`app/src/testDebug`); never in an APK |
 | org.hamcrest:hamcrest-core (pulled in by JUnit) | 1.3 | BSD-3-Clause | test only, with JUnit |
+| org.json:json | 20240303 | Public Domain (JSON-java, since 20231013) | `testImplementation` only (step 7.2, owner's M7 answer 1): the JVM unit tests of the .ss document, which the app itself reads and writes with Android's built-in `org.json` (not a shipped dependency); never in an APK |
 | zlib (the host's system library, Linux only) | as installed (1.2.x / 1.3.x) | Zlib (permissive) | host tests only (step 7.1): reads the gzipped golden .ss files from the web build; linked only where `/usr/include/zlib.h` exists; never in an APK |
 
 ## Android dependencies added at milestone 5 (Jetpack Compose, owner approved 2026-10-19, D1)

@@ -4,11 +4,14 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.animation.LinearInterpolator
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,6 +84,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
@@ -116,6 +123,7 @@ class EditorActivity : ComponentActivity() {
         override val plane get() = this@EditorActivity.plane
         override val kept get() = this@EditorActivity.kept
         override val lineStart get() = tools.lineStart
+        override val doc get() = docState
         override fun restore(s: History.Snap) {
             extruder.setBodies(s.bodies)
             tools.restore(s.sketch, s.lineStart)  // the face's edges and the origin come back with the sketch
@@ -123,6 +131,7 @@ class EditorActivity : ComponentActivity() {
             face = null
             offset = null
             this@EditorActivity.kept = s.kept
+            docState = s.doc as DocState?
             // the selection is not part of a step (web); it stays while its body is there (checked in redraw)
             selBody?.let { b -> if (selFace >= 0 && s.bodies.any { it === b }) face = facePlane(b, selFace) }
         }
@@ -192,6 +201,18 @@ class EditorActivity : ComponentActivity() {
     private var mirGrab: MirGrab? = null
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
+    // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)
+    /** What an opened .ss file had that this app does not use (owner's M7 answer 5): the document's other parts
+     *  (profiles, paths, newer fields) as JSON text and each body's other keys; written back on Save. Part of a step. */
+    class DocState(val rest: String, val bodyExtra: Map<Int, String>)
+    private var docState: DocState? = null
+    private var ssFileName = "model" + SsDoc.EXT              // web ssFileName: the last name saved or opened
+    private var saveName by mutableStateOf<String?>(null)     // the Save dialog's field while it is open (web #ss-save)
+    private var fileBusy = false                              // a file being written or read on a worker
+    private val savePicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+        if (it != null) saveTo(it)
+    }
+    private val openPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) openFrom(it) }
     private val prefs by lazy { getSharedPreferences("editor", MODE_PRIVATE) }
     private var autoTurn by mutableStateOf(true)                 // web: localStorage 'ss.autoTurn', default on
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
@@ -1727,9 +1748,11 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** The sketch rows (web: S.kept, then the active sketch if it has lines; index -1). */
-    private fun itemSketches(): List<Pair<Int, Int>> {
-        val out = kept.mapIndexed { i, k -> i to k.world.size / 6 }.toMutableList()
-        if (plane != null) tools.segments().size.takeIf { it > 0 }?.let { out.add(-1 to it) }
+    private fun itemSketches(): List<Triple<Int, Int, Int>> {
+        // owner's M7 answer 3: lines and circles counted apart (a circle is 1 circle, not its 96 drawn sides)
+        val count = { h: Long -> SsSketch.lines(h).size / 6 to SsSketch.circles(h).size / 5 }
+        val out = kept.mapIndexed { i, k -> count(k.sketch).let { Triple(i, it.first, it.second) } }.toMutableList()
+        if (plane != null) count(tools.sketch).takeIf { it.first + it.second > 0 }?.let { out.add(Triple(-1, it.first, it.second)) }
         return out
     }
 
@@ -2268,7 +2291,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M7.1)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M7.2)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2307,6 +2330,7 @@ class EditorActivity : ComponentActivity() {
             if (itemsOpen) Items()
             keypad?.let { KeypadView(it) }
             if (circleEdit) CircleDialog()
+            if (saveName != null) SaveDialog()
         }
     }
 
@@ -2316,6 +2340,15 @@ class EditorActivity : ComponentActivity() {
         Box {
             ToolButton("⋮", false) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                // step 7.2: the web menu's first two items (Android's own pickers: owner's M7 answer 7)
+                DropdownMenuItem(text = { Text("Open model (.ss)…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    openStart()
+                })
+                DropdownMenuItem(text = { Text("Save model as .ss…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    saveStart()
+                })
                 DropdownMenuItem(text = { Text("Reset view") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
                     zoomTo(null)  // web: m-reset
@@ -2329,6 +2362,204 @@ class EditorActivity : ComponentActivity() {
                     })
             }
         }
+    }
+
+    /** web ssSaveDialog (#ss-save): the file name first (default the last name, "model"), then Android's save picker. */
+    @Composable
+    private fun SaveDialog() {
+        AlertDialog(onDismissRequest = { saveName = null },
+            title = { Text("Save model") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Saves every body, the sketch and the kept sketches as one SolidSketch file. Open it later from " +
+                        "the ⋮ menu (Open model), in this app or in the web version.", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    OutlinedTextField(saveName ?: "", { saveName = it }, singleLine = true, label = { Text("File name") },
+                        suffix = { Text(SsDoc.EXT) })
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                ssFileName = SsDoc.base(saveName) + SsDoc.EXT  // web: ssBase(name) + '.ss'
+                saveName = null
+                savePicker.launch(ssFileName)
+            }, Modifier.heightIn(min = 48.dp)) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { saveName = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
+    }
+
+    /** Before Save or Open: the work in hand is finished (web: commitFil, endSession); false if something is still busy. */
+    private fun fileReady(): Boolean {
+        if (fileBusy || extruder.busy || moveBusy || faceWorking) { toast("Still working · wait a moment"); return false }
+        endMove()
+        tr = null
+        mir = null
+        moveCircle = null
+        if (extruder.session != null) finishExtrude()
+        return !extruder.busy
+    }
+
+    /** web ssSave: nothing to save, or the name dialog. */
+    private fun saveStart() {
+        if (!fileReady()) return
+        val profiles = docState?.let { SsDoc.Doc(1, 0, SsDoc.Sketch.EMPTY, null, emptyList(), emptyList(), it.rest).webOnly[0] } ?: 0
+        if (extruder.bodies.isEmpty() && tools.segments().isEmpty() && profiles == 0 && kept.isEmpty()) {
+            toast("Nothing to save yet")
+            return
+        }
+        saveName = SsDoc.base(ssFileName)
+    }
+
+    /** A sketch's lines and exact circles as the document has them. */
+    private fun docSketch(h: Long): SsDoc.Sketch {
+        val l = SsSketch.lines(h)   // id, shape, ax, ay, bx, by
+        val c = SsSketch.circles(h) // id, shape, cx, cy, r
+        val n = l.size / 6
+        val m = c.size / 5
+        return SsDoc.Sketch(DoubleArray(4 * n) { l[6 * (it / 4) + 2 + it % 4] }, IntArray(n) { l[6 * it + 1].toInt() },
+            DoubleArray(4 * m) { k -> val i = k / 4; when (k % 4) { 3 -> c[5 * i + 1]; else -> c[5 * i + 2 + k % 4] } })
+    }
+
+    /** The sketch a document's [s] stands for, on [p] (its face edges and origin as setSketchPlane gives them). */
+    private fun sketchFrom(s: SsDoc.Sketch, p: SketchPlane?): Long {
+        val h = SsSketch.create()
+        val shapes = HashMap<Int, Int>()
+        val shape = { k: Int -> shapes.getOrPut(k) { SsSketch.newShape(h) } }
+        for (i in 0 until s.lineCount)
+            SsSketch.addLine(h, s.lines[4 * i], s.lines[4 * i + 1], s.lines[4 * i + 2], s.lines[4 * i + 3], shape(s.shapes[i]))
+        for (i in 0 until s.circleCount)
+            SsSketch.addCircle(h, s.circles[4 * i], s.circles[4 * i + 1], s.circles[4 * i + 2], shape(s.circles[4 * i + 3].toInt()))
+        SsSketch.setFace(h, p?.loops)
+        SsSketch.setOrigin(h, p?.originUv() ?: doubleArrayOf(0.0, 0.0))
+        return h
+    }
+
+    /** web ssSave, after the picker: the document written on a worker, gzipped (owner's M7 answers 1-10). */
+    private fun saveTo(uri: Uri) {
+        if (!fileReady()) return
+        val bodies = extruder.bodies.toList()
+        for (b in bodies) SsNative.retain(b.mesh)  // the worker's own hold
+        val st = docState
+        val counters = extruder.counters
+        val sketch = docSketch(tools.sketch)
+        val keptNow = kept.map { SsDoc.Kept(it.plane, it.hidden, docSketch(it.sketch), it.extra) }
+        val p = plane
+        displayName(uri)?.let { ssFileName = SsDoc.base(it) + SsDoc.EXT }  // web: the name the file was saved under
+        val name = ssFileName
+        val savedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+        fileBusy = true
+        toast("Saving $name…")
+        Thread {
+            val result = try {
+                val docBodies = bodies.map { b ->
+                    SsDoc.Body(b.id, b.name, b.color, b.hidden, SsFile.points(b.mesh) ?: error("A body could not be written"),
+                        SsFile.triangles(b.mesh) ?: error("A body could not be written"), st?.bodyExtra?.get(b.id))
+                }
+                val doc = SsDoc.Doc(counters[0], counters[1], sketch, p, keptNow, docBodies, st?.rest ?: "{}")
+                val data = SsDoc.encode(name, savedAt, doc)
+                // "wt" replaces an existing file's bytes; a provider without it gets the plain mode
+                val out = try { contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { contentResolver.openOutputStream(uri) }
+                (out ?: error("The file could not be opened")).use { it.write(data) }
+                val kb = if (data.size < 1_000_000) "${max(1, (data.size / 1024.0).roundToInt())} KB"
+                         else String.format(Locale.US, "%.1f MB", data.size / 1048576.0)
+                "Saved $name · $kb"
+            } catch (e: Throwable) {
+                "Save failed: ${e.message ?: e}"
+            } finally {
+                for (b in bodies) SsNative.free(b.mesh)
+            }
+            runOnUiThread { fileBusy = false; toast(result) }
+        }.start()
+    }
+
+    /** The name the picker gave the file, or null. */
+    private fun displayName(uri: Uri): String? = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (e: Exception) { null }
+
+    /** web m-ss-open: Android's open picker (any file: .ss has no registered type). */
+    private fun openStart() {
+        if (!fileReady()) return
+        openPicker.launch(arrayOf("*/*"))
+    }
+
+    /** web ssOpenData: read and unpacked on a worker, the bodies rebuilt there (web C.deserialize + clean); then the
+     *  whole model replaced in one step "Open <file>". Errors: "Could not open <file>: …". */
+    private fun openFrom(uri: Uri) {
+        if (!fileReady()) return
+        val name = displayName(uri) ?: "model.ss"
+        fileBusy = true
+        toast("Opening $name…")
+        Thread {
+            var made: List<Extruder.Body> = emptyList()
+            val result: Any = try {
+                val bytes = (contentResolver.openInputStream(uri) ?: error("The file could not be read")).use { it.readBytes() }
+                val doc = SsDoc.decode(bytes).doc
+                var skipped = 0
+                val list = ArrayList<Extruder.Body>()
+                for (b in doc.bodies) {
+                    val mesh = if (b.vp.isNotEmpty() && b.tv.isNotEmpty()) SsFile.body(b.vp, b.tv) else 0L
+                    if (mesh == 0L) { skipped++; continue }  // a body this app cannot rebuild (web: skipped and counted)
+                    val body = Extruder.Body(b.id, b.name, b.color, mesh)
+                    list.add(if (b.hidden) body.withHidden(true) else body)
+                }
+                made = list
+                Triple(doc, list.toList(), skipped)
+            } catch (e: SsDoc.Error) {
+                e.message ?: SsDoc.NOT_SS
+            } catch (e: OutOfMemoryError) {
+                "The file is too big for this phone's memory"
+            } catch (e: Throwable) {
+                e.message ?: e.toString()
+            }
+            runOnUiThread {
+                fileBusy = false
+                @Suppress("UNCHECKED_CAST")
+                if (result is Triple<*, *, *>) applyOpened(name, result.first as SsDoc.Doc, result.second as List<Extruder.Body>, result.third as Int)
+                else {
+                    for (b in made) SsNative.free(b.mesh)
+                    toast("Could not open $name: $result")
+                }
+            }
+        }.start()
+    }
+
+    /** web ssOpenData's step: everything replaced by the file's model (bodies, the sketch and its plane, the kept
+     *  sketches, what this app keeps for the web build), the selection cleared, the view fitted to the bodies. */
+    private fun applyOpened(name: String, doc: SsDoc.Doc, bodies: List<Extruder.Body>, skipped: Int) {
+        if (!fileReady()) { for (b in bodies) SsNative.free(b.mesh); return }
+        step("Open $name")
+        extruder.setBodies(bodies)
+        for (b in bodies) SsNative.free(b.mesh)  // the Extruder holds them now
+        extruder.setCounters(doc.nextId, doc.colorIdx)
+        val h = sketchFrom(doc.sketch, doc.plane)
+        tools.clearAll()
+        tools.restore(h, null)
+        SsSketch.free(h)
+        plane = doc.plane
+        kept = doc.kept.map { k ->
+            val made = keptFrom(k.plane, sketchFrom(k.sketch, k.plane))
+            KeptSketch(made.plane, made.sketch, made.world, k.hidden, k.extra)
+        }
+        val extras = HashMap<Int, String>()
+        for (b in doc.bodies) b.extra?.let { extras[b.id] = it }
+        docState = DocState(doc.rest, extras)
+        clearSelection()
+        offset = null
+        press = null
+        ssFileName = SsDoc.base(name) + SsDoc.EXT
+        if (bodies.isNotEmpty()) {  // web fitAll
+            val bb = doubleArrayOf(Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE)
+            for (b in bodies) for (k in 0..2) { bb[k] = min(bb[k], b.bounds[k]); bb[3 + k] = max(bb[3 + k], b.bounds[3 + k]) }
+            zoomToBox(bb)
+        }
+        val n = bodies.size
+        val w = doc.webOnly
+        val kept4web = listOfNotNull(
+            if (w[0] > 0) "${w[0]} profile${if (w[0] == 1) "" else "s"}" else null,
+            if (w[1] > 0) "${w[1]} path${if (w[1] == 1) "" else "s"}" else null).joinToString(" and ")
+        toast("Opened $ssFileName · $n bod${if (n == 1) "y" else "ies"}" + (if (skipped > 0) " ($skipped could not be rebuilt)" else "") +
+            (if (kept4web.isNotEmpty()) " · $kept4web kept for the web build (not shown here)" else ""))
+        redraw()
     }
 
     /** The round 2D button (web: 52 px, right, above the panel, while a plane is set): look straight at the plane. */
@@ -3091,9 +3322,9 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                     val sketches = itemSketches()
-                    sketches.forEachIndexed { j, (i, n) ->
+                    sketches.forEachIndexed { j, (i, n, c) ->
                         val on = i < 0 || !kept[i].hidden
-                        ItemRow("✎", ItemsRules.sketchName(j), ItemsRules.lineCount(n),
+                        ItemRow("✎", ItemsRules.sketchName(j), ItemsRules.lineCount(n, c),
                             on, false, { itemsToggleSketch(i) }, { itemsTapSketch(i) }, { itemsDeleteSketch(i) })
                     }
                     for (b in extruder.bodies)

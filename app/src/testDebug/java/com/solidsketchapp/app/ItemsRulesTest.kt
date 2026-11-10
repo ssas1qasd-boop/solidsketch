@@ -73,6 +73,9 @@ class ItemsRulesTest {
         assertEquals("Sketch plane 12", ItemsRules.sketchName(11))
         assertEquals("1 line", ItemsRules.lineCount(1))
         assertEquals("4 lines", ItemsRules.lineCount(4))
-        assertEquals("96 lines", ItemsRules.lineCount(96))  // a circle: its 96 drawn sides, as the web build counts
+        // owner's M7 answer 3: a circle shows as 1 circle (it was its 96 drawn sides, as the web build counts)
+        assertEquals("1 circle", ItemsRules.lineCount(0, 1))
+        assertEquals("4 lines · 1 circle", ItemsRules.lineCount(4, 1))
+        assertEquals("2 circles", ItemsRules.lineCount(0, 2))
     }
 }

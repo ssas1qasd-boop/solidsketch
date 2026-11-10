@@ -11,7 +11,11 @@ import kotlin.math.min
  * (ss_mesh_flat_face's layout: count, then per loop n and n x, y pairs).
  */
 class SketchPlane(val basis: DoubleArray, val name: String, val principal: Int? = null, val bodyId: Int? = null,
-                  val loops: DoubleArray? = null) {
+                  val loops: DoubleArray? = null,
+                  /** Step 7.2 (owner's M7 answer 5): the keys of a plane read from a .ss file that this app does not
+                   *  use (a web face plane's faceId, fields newer web builds add), as JSON text, written back as they
+                   *  were. A plane made here has none. */
+                  val extra: String? = null) {
     val onFace get() = bodyId != null
     val normal get() = doubleArrayOf(basis[9], basis[10], basis[11])
     /** A plane the Move/Rotate tool carried a sketch to (step 6.5; web: key 'moved'). */
@@ -61,7 +65,7 @@ class SketchPlane(val basis: DoubleArray, val name: String, val principal: Int? 
     }
 
     /** The same plane facing the other way (u kept, v and n turned), for looking at it from its back. */
-    fun flipped() = SketchPlane(DoubleArray(12) { if (it < 6) basis[it] else -basis[it] }, name, principal, bodyId, loops)
+    fun flipped() = SketchPlane(DoubleArray(12) { if (it < 6) basis[it] else -basis[it] }, name, principal, bodyId, loops, extra)
 
     companion object {
         val PRINCIPAL_NAMES = arrayOf("Top (horizontal)", "Front (elevation)", "Side (elevation)")

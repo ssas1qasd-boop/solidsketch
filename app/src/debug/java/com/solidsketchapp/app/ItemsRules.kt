@@ -30,6 +30,15 @@ object ItemsRules {
     /** web: "Sketch plane 01" for the sketch row [j] (0-based, kept sketches first, then the active one). */
     fun sketchName(j: Int) = "Sketch plane ${(j + 1).toString().padStart(2, '0')}"
 
-    /** web: "1 line", "4 lines" (a circle counts as its 96 drawn sides, as the web build's lines). */
-    fun lineCount(n: Int) = "$n line${if (n == 1) "" else "s"}"
+    /** web: "1 line", "4 lines"; owner's M7 answer 3: a circle shows as 1 circle, not its 96 drawn sides ("4 lines ·
+     *  1 circle", "2 circles"). */
+    fun lineCount(lines: Int, circles: Int = 0): String {
+        val l = "$lines line${if (lines == 1) "" else "s"}"
+        val c = "$circles circle${if (circles == 1) "" else "s"}"
+        return when {
+            circles == 0 -> l
+            lines == 0 -> c
+            else -> "$l · $c"
+        }
+    }
 }

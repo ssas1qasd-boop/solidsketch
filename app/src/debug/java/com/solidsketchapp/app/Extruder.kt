@@ -111,6 +111,12 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     private var nextId = 1
     private var colorIdx = 0
 
+    /** Step 7.2 (web S.nextId, S.colorIdx): the next body number and palette colour, as a .ss file stores them. */
+    val counters: IntArray get() = synchronized(this) { intArrayOf(nextId, colorIdx) }
+
+    /** Step 7.2 (web applyDoc): the counters a .ss file brought. */
+    fun setCounters(next: Int, color: Int) = synchronized(this) { nextId = next; colorIdx = color }
+
     var mode = AUTO
     var direction = FRONT
     var height = 4.0  // web: S.height, used by Extrude / Extrude all

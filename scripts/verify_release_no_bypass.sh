@@ -89,7 +89,7 @@ for m in "${EDITOR_DEX[@]}"; do
   [ "$r" -eq 0 ] || { echo "PROBLEM: editor or Compose code found in the RELEASE APK"; fail=1; }
 done
 for abi in arm64-v8a x86_64; do
-  for m in Java_com_solidsketchapp_app_SsView_ Java_com_solidsketchapp_app_SsSketch_ Java_com_solidsketchapp_app_SsFaces_ Java_com_solidsketchapp_app_SsMove_; do
+  for m in Java_com_solidsketchapp_app_SsView_ Java_com_solidsketchapp_app_SsSketch_ Java_com_solidsketchapp_app_SsFaces_ Java_com_solidsketchapp_app_SsMove_ Java_com_solidsketchapp_app_SsFile_; do
     d=$(grep -a -c -F "$m" "$tmp/debug/lib/$abi/libsscore_jni.so")
     r=$(grep -a -c -F "$m" "$tmp/release/lib/$abi/libsscore_jni.so")
     printf '%-45s debug=%s release=%s (%s)\n' "$m" "$d" "$r" "$abi"
