@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved by the owner 2026-11-10 with answers 1-14). Step 7.1 (sscore body encoding: .ss vp / tv out and in, binary STL and OBJ; plus the owner's two m6.6g checks) built (`dist/solidsketch-m7.1-2026-11-10.apk`), waiting for the owner's check.** Step 6.6g done (owner phone test of m6.6g passed 2026-11-10); milestone 6 done.
+**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Step 7.1 done (owner check of m7.1 passed 2026-11-10). Step 7.2 (Save / Open .ss) in progress.** Milestone 6 done.
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -844,7 +844,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     kept, no R / Ø); 360° then 360° = 720°.
   - The owner's two checks from this test are done with step 7.1 (see "Step 7.1" below).
 
-- **Step 7.1 built 2026-11-10 (milestone 7, `docs/M7-PLAN.md`), waiting for the owner's check:**
+- **Step 7.1 done: owner check of m7.1 passed 2026-11-10 (approved):** crankshaft.ss reads as 1 closed body, 1,112.579 cm³ (0.002 % off), 350 x 100 x 110 mm, 952 slivers cleaned, 1 kept sketch; the twisted-face case matches section x (L - d) (724.85 / 550.00 mm³), the total angle is kept, the label shows the applied distance. Built 2026-11-10:
   - The owner's m6.6g check 1 (the twist lost 0.3 %: is it only the chord error, within the host tests' tolerance?):
     **no, it was outside it.** The rings' chord alone loses (1 - cos 5°) / 3 = 0.127 %; the rest came from each wall
     cell (a warped quad one ring high) being split on a diagonal chosen before the turn: turned one way every cell
@@ -889,11 +889,8 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Wait for the owner's check of step 7.1** (`dist/solidsketch-m7.1-2026-11-10.apk`; phone: the twisted box's
-   volume and the push-in label, see the report). Then step 7.2 (Save / Open .ss: the ⋮ menu, Android pickers, the
-   Kotlin document with org.json + java.util.zip, `org.json:json` test-only in `docs/LICENSES.md` first, JNI for
-   `ss_mesh_encode` / `ss_mesh_decode`; `crankshaft.ss` read in the Kotlin document tests too). Golden files 1 and 2
-   come later from the owner's PC.
+0. **Step 7.2 (Save / Open .ss)** as `docs/M7-PLAN.md` with the owner's answers; stop after the m7.2 APK for the
+   owner's phone test.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

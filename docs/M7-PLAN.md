@@ -1,6 +1,6 @@
 # Milestone 7 plan: projects (save / open .ss, autosave, binary STL export)
 
-**Status 2026-11-10: approved by the owner with the answers below (section "Owner's answers"). Step 7.1 built (`dist/solidsketch-m7.1-2026-11-10.apk`), waiting for the owner's check.**
+**Status 2026-11-10: approved by the owner with the answers below (section "Owner's answers"). Step 7.1 done (owner check of m7.1 passed 2026-11-10). Step 7.2 in progress.**
 **Owner rule (as M6): follow this plan exactly; do not add, move or drop any feature without asking; one step at a
 time; stop after each step for the owner's check.**
 **Owner rule (kept from M6): follow this plan exactly once approved; do not add, move or drop any feature without asking
