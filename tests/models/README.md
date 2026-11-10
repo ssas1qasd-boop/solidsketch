@@ -290,6 +290,7 @@ Results 2026-11-10 (Linux cloud host): **96/96 passed** (`logs/host_m6.6g.log`).
 |---|---|---|
 | the owner's box at -146 and -2077 | 3 x 3.6 x 93.176 box (face 10.8 mm², 1006.304 mm³), end face twisted -146, -2077 | as box 1 above (every point on the turned box, volume within 0.2 %, rings, helix, the face found again, no crossing). Before the fix: -0.339 % at -2077 (outside 0.2 %), +0.04 % at +134: the volume depended on the turn direction |
 | the twisted end pushed in | that box twisted -2077; its end face pushed in along the face normal (from `ss_mesh_face_info`, as the gizmo's arrow) by 9.2, then 14.9 more; and by 14.9 from the twisted body | volume = 10.8 x (L - d) within 0.2 %, every point turned by -2077 x h / (L - d), -2077 kept, the face at exactly L - d (9.2, 24.1, 14.9 applied) |
+| the owner's -2077 body (corrected 2026-11-10) | box 5.86 x 5.23 x 32.83 (section 30.65 mm²), end face twisted -2077, then pushed in 9.2 and 14.9 | as box 1 above for each; 1,007.06 mm³ twisted (+0.089 %); pushed 9.2: 724.85 mm³ (section x (L - d) 724.21), 14.9: 550.00 (549.52); -2077 kept; the face at exactly L - d. The phone's 796.5 / 569.4 were pushes of 6.84 / 14.25 mm (the label ahead of the result) |
 
 Volume after a twist, by direction (`ss_mesh_twist_face`, final, rings of about 5 degrees; the rings' chord alone
 loses (1 - cos 5°) / 3 = 0.127 %):
@@ -316,9 +317,9 @@ loses (1 - cos 5°) / 3 = 0.127 %):
 | open mesh / bad corner | the same with a triangle missing / a corner number 9 of 9 points | refused, SS_ERR_INVALID |
 | binary STL | the box and the holed box | header "SolidSketch Android binary STL", count, 84 + 50 bytes a triangle; every normal unit and the body's own (outward); every corner the body's (float32 LE); attribute 0 |
 | OBJ | the same two | "# SolidSketch Android", o body_1 / body_2, every point exact (shortest numbers read back), triangles numbered across the bodies |
-| golden file 3 | `tests/models/crankshaft.ss` (web v27, owner) | 1 body, a closed solid, about 1112.6 cm³ within 0.1 %, 350 x 100 x 110 mm. **The file has not arrived yet**: the check runs when it is there (gzip read with zlib on Linux hosts) and prints a note otherwise. Its reader was tried on a synthetic gzipped .ss |
+| golden file 3 | `tests/models/crankshaft.ss` (web v27, owner; 3,052,236 bytes gzipped; 1 body of 129,785 points and 259,606 triangles, 1 kept sketch) | 1 body, a closed solid, about 1112.6 cm³ within 0.1 %, 350 x 100 x 110 mm (gzip read with zlib on Linux hosts; a note when the file or zlib is missing). **Result: 1 body, closed, 1,112.579 cm³, 350 x 99.9985 x 110 mm, 258,654 triangles after the clean (952 slivers), 144 faces** |
 
-Results 2026-11-10 (Linux cloud host): **98/98 passed** (`logs/host_m7.1.log`).
+Results 2026-11-10 (Linux cloud host): **98/98 passed** (`logs/host_m7.1b.log`).
 
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.

@@ -2954,7 +2954,7 @@ const std::vector<Case> &test_cases() {
              }
              return o;
          }, false},
-        {"twist: a face turned about its own normal twists the body as 3ds Max Twist (owner 2026-11-10): box 21.293 x 19.683 x 47.511 at 134, 785; box 190.639 x 175.779 x 1766.132 at 785; 360 + 360 = 720; a pull spreads the same angle; at most 5 degrees per ring; owner's box 3 x 3.6 at -146, -2077 and its end pushed in 9.2, 14.9", [] {
+        {"twist: a face turned about its own normal twists the body as 3ds Max Twist (owner 2026-11-10): box 21.293 x 19.683 x 47.511 at 134, 785; box 190.639 x 175.779 x 1766.132 at 785; 360 + 360 = 720; a pull spreads the same angle; at most 5 degrees per ring; owner's box 3 x 3.6 at -146, -2077 and its end pushed in 9.2, 14.9; the owner's -2077 body 5.86 x 5.23 x 32.83 pushed in 9.2 and 14.9", [] {
              Outcome o = checks();
              struct Box { double w, d, h; };
              // checks one twisted box: every point turned back by Angle x h / L lands on the untwisted box's surface (so it
@@ -3046,8 +3046,8 @@ const std::vector<Case> &test_cases() {
                  P p2 = r ? own(ss_mesh_move_face(r.get(), nf, up, &f2)) : own(nullptr);
                  check(p2.get(), f2, Box{b1.w, b1.d, 2 * b1.h}, 2 * b1.h, 134, "twisted 134 then pulled to twice the length");
              }
-             {   // 6. owner's m6.6g check 1: box 3 x 3.6 (face 10.8 mm2, 1006.304 mm3) at -2077 lost 0.34 % (each wall cell
-                 // split on its inner diagonal when turned this way): within the tolerance either way now
+             {   // 6. owner's m6.6g check 1: negative turns lost about 0.34 % (each wall cell split on its inner diagonal
+                 // when turned this way): the phone test's box 3 x 3.6 (face 10.8 mm2), within the tolerance either way now
                  const Box b3{3, 3.6, 1006.304 / 10.8};
                  for (double deg : {-146.0, -2077.0}) {
                      P b = make(b3);
@@ -3056,8 +3056,8 @@ const std::vector<Case> &test_cases() {
                      check(r.get(), nf, b3, b3.h, deg, "owner's box at " + std::to_string(static_cast<int>(deg)) + " degrees");
                  }
              }
-             {   // 7. owner's m6.6g check 2: the twisted end face pushed in along the axis by d (the gizmo's arrow: the face
-                 // normal from ss_mesh_face_info): volume = section area x (L - d), the same total angle, the face at L - d
+             {   // 7. the twisted end face pushed in along the axis by d (the gizmo's arrow: the face normal from
+                 // ss_mesh_face_info): volume = section area x (L - d), the same total angle, the face at L - d
                  const Box b3{3, 3.6, 1006.304 / 10.8};
                  P b = make(b3);
                  int f = end_face(b.get(), 0), nf = -1;
@@ -3080,6 +3080,30 @@ const std::vector<Case> &test_cases() {
                      const bool got = m && face >= 0 && ss_mesh_face_info(m, face, w);
                      expect(o, got && std::fabs(w[3] - (b3.h - d)) < 1e-9 * b3.h,
                             "pushed in " + std::to_string(d) + ": the face moved by exactly that (now at " + std::to_string(w[3]) + " of " + std::to_string(b3.h - d) + ")");
+                 }
+             }
+             {   // 8. owner's m6.6g check 2, corrected 2026-11-10: the -2077 video's body was about 5.86 x 5.23 x 32.83
+                 // (1,006.304 mm3, area 789.52 mm2, 5.69 mm x 5.77 turns); its end face pushed in 9.2 and 14.9 mm read
+                 // 796.5 and 569.4 mm3 on the phone (the label ahead of the result on screen); section x (L - d) is
+                 // 724.2 and 549.5
+                 const Box b4{5.86, 5.23, 32.83};
+                 P b = make(b4);
+                 int f = end_face(b.get(), 0), nf = -1;
+                 P t = own(ss_mesh_twist_face(b.get(), f, -2077, 0, &nf));
+                 check(t.get(), nf, b4, b4.h, -2077, "the owner's -2077 body 5.86 x 5.23 x 32.83");
+                 for (double d : {9.2, 14.9}) {
+                     double w[8] = {};
+                     if (t) ss_mesh_face_info(t.get(), nf, w);
+                     const double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -d * w[4], -d * w[5], -d * w[6], 1};
+                     int f2 = -1;
+                     P r = t ? own(ss_mesh_move_face(t.get(), nf, M, &f2)) : own(nullptr);
+                     const std::string what = "the owner's -2077 body pushed in " + std::to_string(d);
+                     check(r.get(), f2, Box{b4.w, b4.d, b4.h - d}, b4.h - d, -2077, what);
+                     const double want = b4.w * b4.d * (b4.h - d), v = r ? ss_mesh_volume(r.get()) : 0;
+                     double q[8] = {};
+                     const bool got = r && f2 >= 0 && ss_mesh_face_info(r.get(), f2, q);
+                     expect(o, near(v, want, 0.002 * want) && got && std::fabs(q[3] - (b4.h - d)) < 1e-9 * b4.h,
+                            what + ": " + std::to_string(v) + " mm3 (section x (L - d) " + std::to_string(want) + "), the face moved by exactly " + std::to_string(d));
                  }
              }
              return o;

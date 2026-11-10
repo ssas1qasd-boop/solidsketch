@@ -178,8 +178,8 @@ after your phone test.
 11. Accepted (a lifted hole's next lift after Open starts afresh, as the web build).
 12. Golden file 3: `crankshaft.ss` saved by web v27 (1 body, about 1112.6 cm³, 350 x 100 x 110 mm, 1 kept sketch,
     gzipped) to go in `tests/models/crankshaft.ss` and be used in 7.1 (a closed solid, volume within 0.1 %) and 7.2.
-    Files 1 and 2 come later from the PC; 7.1 starts without them. **Not received yet** (the 2026-11-10 message had no
-    attachment in this session): the 7.1 test reads it when it is there and says it is missing otherwise.
+    Files 1 and 2 come later from the PC; 7.1 starts without them. Received 2026-11-10 (crankshaft-2.ss), in
+    `tests/models/crankshaft.ss`; host test: 1 body, closed, 1,112.579 cm³, 350 x 100 x 110 mm.
 13. Confirmed: Open is one undo step "Open <file>"; the autosave restore is not a step and starts with an empty
     history; Save and Export are not steps.
 14. Confirmed: M7 stays in the debug-only Editor; the release APK keeps the web build.

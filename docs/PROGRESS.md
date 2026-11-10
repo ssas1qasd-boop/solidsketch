@@ -853,9 +853,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     cell takes the diagonal whose middle is closer to the true twisted wall; now +0.06 to +0.10 % both ways, the
     owner's box +0.091 % (1006.304 → about 1007.22 mm³). Table in `tests/models/README.md`.
   - The owner's m6.6g check 2 (after pushing the twisted end face in, the volume did not follow the shown distance:
-    "9.2 mm" with 796.547 mm³, "14.9 mm" with 569.395 mm³): **the core was right, the label was not.** On the PC the
-    twisted end pushed in by 9.2 gives 10.8 x (L - 9.2) (903.87 mm³ with the old chord loss, the angle -2077 kept, the
-    face at L - 9.2), also when the arrow comes from `ss_mesh_face_info` as the app makes it, and 9.2 then 14.9 more.
+    "9.2 mm" with 796.547 mm³, "14.9 mm" with 569.395 mm³): **the core was right, the label was not.** Owner's
+    correction 2026-11-10: the -2077 video's body was about 5.86 x 5.23 x 32.83 (not the 3 x 3.6 box). Rebuilt on the
+    PC: twisted -2077, 1,007.06 mm³ (+0.089 %); pushed in 9.2: 724.85 mm³ (section x (L - d) 724.21); 14.9: 550.00
+    mm³ (549.52); -2077 kept, the face at exactly L - d. The phone's 796.5 and 569.4 are pushes of 6.84 and 14.25 mm:
+    the result on screen was behind the label. (The 3 x 3.6 box pushed 9.2, then 14.9 more, is right too.)
     But a result for the -2077 body takes 0.3 s live and 1.4 s on release on the PC (several seconds on a phone), and
     meanwhile the label followed the finger while the body and the status-line volume were still the last result,
     made for an earlier value. Now a face move's label (and the hint) shows the value of the result on screen
@@ -872,9 +874,13 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     triangles away: volume 7e-9 apart; faces 9 instead of 7 because a file keeps no face runs, as the web build; the
     hole still one round face R 1.118), the holed box mirrored, float32 points as a web file, a seam scrap cleaned (14 →
     12 triangles), an open mesh and a bad corner refused, STL and OBJ checked byte by byte. Golden file 3
-    (`crankshaft.ss`): **not received**; its test runs when `tests/models/crankshaft.ss` is there (gzip read with the
-    host's zlib on Linux, test-only, in `docs/LICENSES.md`) and was tried on a synthetic gzipped .ss.
-  - Host 98/98 (`logs/host_m7.1.log`), JVM 6/6 (`logs/m7.1-unit.log`), debug build OK (`logs/m7.1-assembleDebug.log`),
+    (`crankshaft.ss`, received 2026-11-10 as crankshaft-2.ss, now `tests/models/crankshaft.ss`, 3,052,236 bytes,
+    gzipped, saved by "SolidSketch Web" 2026-10-23): 1 body (Extrusion 1, 129,785 points, 259,606 triangles), 1 kept
+    sketch (6 lines), no profiles or paths; read back a **closed solid, 1,112.579 cm³** (the file's own mesh 1,112.579
+    cm³; the clean took 952 sliver triangles away, volume 3e-10 apart; 0.002 % from the owner's 1112.6), **350 x 100
+    x 110 mm** (99.9985), 144 faces. The test reads it with the host's zlib on Linux (test-only, `docs/LICENSES.md`).
+  - Host test "twist: …" also rebuilds the owner's -2077 body (5.86 x 5.23 x 32.83, pushed in 9.2 and 14.9).
+  - Host 98/98 (`logs/host_m7.1b.log`, with the crankshaft and the owner's -2077 body), JVM 6/6 (`logs/m7.1-unit.log`), debug build OK (`logs/m7.1-assembleDebug.log`),
     release check OK (`logs/m7.1-release-check.log`). APK `dist/solidsketch-m7.1-2026-11-10.apk` 40,512,439 bytes
     (+104 KB; the first build was 47.3 MB with 7 MB of dead space from incremental packaging, repackaged clean). Banner
     "M7.1".
@@ -886,15 +892,14 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 0. **Wait for the owner's check of step 7.1** (`dist/solidsketch-m7.1-2026-11-10.apk`; phone: the twisted box's
    volume and the push-in label, see the report). Then step 7.2 (Save / Open .ss: the ⋮ menu, Android pickers, the
    Kotlin document with org.json + java.util.zip, `org.json:json` test-only in `docs/LICENSES.md` first, JNI for
-   `ss_mesh_encode` / `ss_mesh_decode`). `crankshaft.ss` (golden file 3) has not arrived: ask the owner to send it again
-   (put it in `tests/models/`; the host test then runs it).
-1. Open question to the owner (6.6g): the 3ds Max Bias / Limits options and a separate Twist tool, later or not?
-2. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
+   `ss_mesh_encode` / `ss_mesh_decode`; `crankshaft.ss` read in the Kotlin document tests too). Golden files 1 and 2
+   come later from the owner's PC.
+1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
-3. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
-4. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
-5. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
+2. On the PC: `git pull` on `main`, then copy `docs/SolidSketch-roadmap.xlsx` to `G:\My Drive\SolidSketch\` (owner).
+3. Before any web-build refresh: DEV marker 0 and the gate script must match `reference/solidsketch_v27.html`.
+4. For M7: .ss files must carry each sketch plane's u / v (native face frame differs from the web build's, 5.8b).
 
 ## How to build on this machine (important)
 - `bash scripts/gradlew.sh <task>` (Git Bash). Not `gradlew.bat`: `C:\Windows\System32\cmd.exe` is missing
@@ -921,6 +926,8 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-10 (twist extras):** the 3ds Max Bias and Limits options and a separate Twist tool (X / Y / Z): yes,
+  but later, in milestone 9 with the other tools (roadmap tab "المرحلة 9"); not built now.
 - **Owner, 2026-11-10 (M7 plan approved with answers 1-14, full text in `docs/M7-PLAN.md`):** document in Kotlin
   (`org.json`, `java.util.zip`), mesh encoding and STL in sscore, `org.json:json` test-only; full doubles; circles as 96
   lines plus a native exact-circle field (1 circle in the Items list); the active face sketch saved as an extra kept
