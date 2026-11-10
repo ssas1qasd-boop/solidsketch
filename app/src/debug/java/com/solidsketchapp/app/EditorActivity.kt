@@ -1275,7 +1275,8 @@ class EditorActivity : ComponentActivity() {
         return when {
             moveBusy || faceWorking && s?.drag != true -> "Working…"
             s != null && s.drag -> {
-                val v = if (s.mode == Mover.ROT) mover.twistText(s) ?: "${Mover.num(s.value)}°" else SketchTools.fmtDim(if (s.mode == Mover.PLANE) hypot(s.du, s.dv) else abs(s.value))
+                val a = mover.shown(s)  // owner 6.6g: a face move shows the value of the result on screen
+                val v = if (s.mode == Mover.ROT) mover.twistText(s, a[0]) ?: "${Mover.num(a[0])}°" else SketchTools.fmtDim(if (s.mode == Mover.PLANE) hypot(a[1], a[2]) else abs(a[0]))
                 "$v${if (s.copy) " · Copy" else ""} · lift your finger or pen to set it"
             }
             mover.relocating -> "Move gizmo · drag it (snaps to circle centres, corners, edge middles, face centres) · the body does not change"

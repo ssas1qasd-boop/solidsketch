@@ -62,10 +62,10 @@ class Mover(private val cam: DoubleArray) {
 
     /** Owner 6.6g: the twist label, "785° · 2.18 turns · 1 turn / 810 mm" (the total angle; the drag's own part in
      *  brackets when the face was twisted before). */
-    fun twistText(s: Session): String? {
+    fun twistText(s: Session, value: Double = s.value): String? {
         val tw = s.twist ?: return null
-        val total = tw[0] + s.value
-        val head = if (abs(tw[0]) > 1e-9) "${num(total)}° (${if (s.value >= 0) "+" else ""}${num(s.value)}°)" else "${num(total)}°"
+        val total = tw[0] + value
+        val head = if (abs(tw[0]) > 1e-9) "${num(total)}° (${if (value >= 0) "+" else ""}${num(value)}°)" else "${num(total)}°"
         if (abs(total) < 1e-9 || !(tw[1] > 0)) return head
         val turns = abs(total) / 360
         return "$head · ${String.format(java.util.Locale.US, "%.2f", turns)} turns · 1 turn / ${SketchTools.fmtDim(360 * tw[1] / abs(total))}"
@@ -483,12 +483,17 @@ class Mover(private val cam: DoubleArray) {
         return out
     }
 
+    /** Value, du, dv a label shows for [s] ([MoveRules.applied]). */
+    fun shown(s: Session): DoubleArray =
+        MoveRules.applied(s.target.kind == FACE, s.invalid, doubleArrayOf(s.value, s.du, s.dv), s.good)
+
     /** web syncMoveGizmo: the value label's world anchor and text (null: none to show). */
     fun label(live: Target): Pair<DoubleArray, String>? {
         val s = session ?: return null
         if (!s.drag && identity(s)) return null
         val t0 = s.target
         val wpp = gizmoWpp(live)
+        val v = shown(s)  // owner 6.6g: a face move's label is the value of the result on screen
         var text: String
         val anchor: DoubleArray
         if (s.mode == ROT) {
@@ -497,9 +502,9 @@ class Mover(private val cam: DoubleArray) {
             val rw = max(t0.radius * 1.05, 46 * wpp)
             val a = Math.toRadians(s.a0 + s.value)
             anchor = DoubleArray(3) { t0.center[it] + rw * (cos(a) * e1[it] + sin(a) * e2[it]) }
-            text = twistText(s) ?: "${num(s.value)}°"
+            text = twistText(s, v[0]) ?: "${num(v[0])}°"
         } else {
-            val d = if (s.mode == PLANE) hypot(s.du, s.dv) else abs(s.value)
+            val d = if (s.mode == PLANE) hypot(v[1], v[2]) else abs(v[0])
             anchor = if (s.mode == AXIS) DoubleArray(3) { live.center[it] + live.axes[s.k][it] * (L + 18) * wpp } else live.center
             text = SketchTools.fmtDim(d)
         }

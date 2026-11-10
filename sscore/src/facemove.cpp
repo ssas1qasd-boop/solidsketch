@@ -2400,6 +2400,55 @@ void slab_cut(std::vector<double> &P, std::vector<int> &I, std::vector<int> &run
     I.swap(I2), run.swap(R2);
 }
 
+// owner's m6.6g check (2026-11-10): each wall cell of a twisted body (one ring high: two corners on one ring, two on the
+// next) is a warped quad; the slab cut split it on a diagonal chosen before the turn, so turned one way every cell bulged
+// out and turned the other way every cell caved in (-0.34 % volume at -2077 degrees, +0.04 % at +134). Each cell now
+// takes the diagonal that stays closer to the true twisted wall (its middle against where the twist puts the middle of
+// the untwisted diagonal), whichever way it was turned. P0: the untwisted points (the cell must be a convex quad there),
+// P: twisted, tw: the twist of an untwisted point; I edited in place.
+template <class Tw>
+void flip_wall_diagonals(const std::vector<double> &P0, const std::vector<double> &P, std::vector<int> &I,
+                         const std::vector<int> &run, const V3 &n, double eps, const Tw &tw) {
+    const int nt = static_cast<int>(I.size() / 3);
+    const auto h = [&](int v) { return dot(at(P0, v), n); };
+    std::unordered_map<std::uint64_t, int> half;  // directed edge (a -> b) -> 3 x triangle + corner of a
+    half.reserve(static_cast<size_t>(nt) * 3);
+    const auto key = [](int a, int b) { return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(a)) << 32) | static_cast<std::uint32_t>(b); };
+    for (int t = 0; t < nt; ++t)
+        for (int e = 0; e < 3; ++e) half[key(I[3 * t + e], I[3 * t + (e + 1) % 3])] = 3 * t + e;
+    std::vector<char> done(nt, 0);
+    const auto miss = [&](int p, int q) {  // how far the middle of the twisted diagonal p-q is from the twisted wall
+        return len(sub(mul(add(at(P, p), at(P, q)), 0.5), tw(mul(add(at(P0, p), at(P0, q)), 0.5))));
+    };
+    for (int t = 0; t < nt; ++t) {
+        if (done[t]) continue;
+        for (int e = 0; e < 3 && !done[t]; ++e) {
+            const int a = I[3 * t + e], b = I[3 * t + (e + 1) % 3], cc = I[3 * t + (e + 2) % 3];
+            if (std::fabs(h(a) - h(b)) <= eps) continue;  // only a diagonal: its ends on two rings
+            const auto it = half.find(key(b, a));
+            if (it == half.end()) continue;
+            const int u = it->second / 3, g = it->second % 3;
+            if (u == t || done[u] || run[u] != run[t]) continue;
+            const int d = I[3 * u + (g + 2) % 3];
+            // one ring high: c beside one end, d beside the other
+            const bool cell = (std::fabs(h(cc) - h(a)) <= eps && std::fabs(h(d) - h(b)) <= eps) ||
+                              (std::fabs(h(cc) - h(b)) <= eps && std::fabs(h(d) - h(a)) <= eps);
+            if (!cell || half.count(key(cc, d)) || half.count(key(d, cc))) continue;
+            // convex before the turn: the other diagonal c-d crosses a-b inside the cell
+            const V3 A = at(P0, a), B = at(P0, b), C = at(P0, cc), D = at(P0, d);
+            const V3 nq = cross(sub(B, A), sub(C, A));
+            if (!(len(nq) > 0)) continue;
+            const auto side = [&](const V3 &p, const V3 &q, const V3 &x) { return dot(cross(sub(q, p), sub(x, p)), nq); };
+            if (!(side(A, B, C) * side(A, B, D) < 0 && side(C, D, A) * side(C, D, B) < 0)) continue;
+            // (a, b, c) + (b, a, d) -> (a, d, c) + (d, b, c) when c-d stays closer to the wall
+            if (!(miss(cc, d) < miss(a, b))) continue;
+            I[3 * t] = a, I[3 * t + 1] = d, I[3 * t + 2] = cc;
+            I[3 * u] = d, I[3 * u + 1] = b, I[3 * u + 2] = cc;
+            done[t] = done[u] = 1;
+        }
+    }
+}
+
 // a triangle crossing another it shares no corner with (a uniform grid of boxes)
 bool self_pierces(const std::vector<double> &P, const std::vector<int> &I) {
     const int nt = static_cast<int>(I.size() / 3);
@@ -2514,14 +2563,19 @@ ss_mesh *twist_build(const std::shared_ptr<ss_mesh> &base, int baseFace, double 
         slab_cut(P, I, run, n, lev, eps);
     }
     const double rad = deg * kPi / 180;
-    for (size_t v = 0; v < P.size() / 3; ++v) {
-        const V3 w = sub(at(P, static_cast<int>(v)), c);
+    const auto twist_of = [&](const V3 &p) {
+        const V3 w = sub(p, c);
         const double h = dot(w, n);
         const V3 r = sub(w, mul(n, h));
         const double phi = rad * (h + L) / L;
-        const V3 q = add(add(c, mul(n, h)), add(mul(r, std::cos(phi)), mul(cross(n, r), std::sin(phi))));
+        return add(add(c, mul(n, h)), add(mul(r, std::cos(phi)), mul(cross(n, r), std::sin(phi))));
+    };
+    const std::vector<double> P0 = P;  // untwisted
+    for (size_t v = 0; v < P.size() / 3; ++v) {
+        const V3 q = twist_of(at(P0, static_cast<int>(v)));
         for (int k = 0; k < 3; ++k) P[3 * v + k] = q[k];
     }
+    flip_wall_diagonals(P0, P, I, run, n, eps, twist_of);
     if (!live && self_pierces(P, I)) throw Refused();  // only a real self-intersection is refused
     FaceRuns fr;
     const manifold::Manifold mf = solid_of(P, I, run, &fr);

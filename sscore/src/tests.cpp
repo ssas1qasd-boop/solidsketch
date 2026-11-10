@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <string>
 #include <thread>
+#include <tuple>
 
 namespace ss {
 namespace suite {
@@ -2864,7 +2865,7 @@ const std::vector<Case> &test_cases() {
              }
              return o;
          }, false},
-        {"twist: a face turned about its own normal twists the body as 3ds Max Twist (owner 2026-11-10): box 21.293 x 19.683 x 47.511 at 134, 785; box 190.639 x 175.779 x 1766.132 at 785; 360 + 360 = 720; a pull spreads the same angle; at most 5 degrees per ring", [] {
+        {"twist: a face turned about its own normal twists the body as 3ds Max Twist (owner 2026-11-10): box 21.293 x 19.683 x 47.511 at 134, 785; box 190.639 x 175.779 x 1766.132 at 785; 360 + 360 = 720; a pull spreads the same angle; at most 5 degrees per ring; owner's box 3 x 3.6 at -146, -2077 and its end pushed in 9.2, 14.9", [] {
              Outcome o = checks();
              struct Box { double w, d, h; };
              // checks one twisted box: every point turned back by Angle x h / L lands on the untwisted box's surface (so it
@@ -2955,6 +2956,42 @@ const std::vector<Case> &test_cases() {
                  const double up[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, b1.h, 1};
                  P p2 = r ? own(ss_mesh_move_face(r.get(), nf, up, &f2)) : own(nullptr);
                  check(p2.get(), f2, Box{b1.w, b1.d, 2 * b1.h}, 2 * b1.h, 134, "twisted 134 then pulled to twice the length");
+             }
+             {   // 6. owner's m6.6g check 1: box 3 x 3.6 (face 10.8 mm2, 1006.304 mm3) at -2077 lost 0.34 % (each wall cell
+                 // split on its inner diagonal when turned this way): within the tolerance either way now
+                 const Box b3{3, 3.6, 1006.304 / 10.8};
+                 for (double deg : {-146.0, -2077.0}) {
+                     P b = make(b3);
+                     int f = end_face(b.get(), 0), nf = -1;
+                     P r = own(ss_mesh_twist_face(b.get(), f, deg, 0, &nf));
+                     check(r.get(), nf, b3, b3.h, deg, "owner's box at " + std::to_string(static_cast<int>(deg)) + " degrees");
+                 }
+             }
+             {   // 7. owner's m6.6g check 2: the twisted end face pushed in along the axis by d (the gizmo's arrow: the face
+                 // normal from ss_mesh_face_info): volume = section area x (L - d), the same total angle, the face at L - d
+                 const Box b3{3, 3.6, 1006.304 / 10.8};
+                 P b = make(b3);
+                 int f = end_face(b.get(), 0), nf = -1;
+                 P t = own(ss_mesh_twist_face(b.get(), f, -2077, 0, &nf));
+                 const auto push = [&](const ss_mesh *m, int face, double d, int *out) {
+                     double w[8] = {};
+                     ss_mesh_face_info(m, face, w);
+                     const double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -d * w[4], -d * w[5], -d * w[6], 1};
+                     return own(ss_mesh_move_face(m, face, M, out));
+                 };
+                 int f1 = -1, f2 = -1, f3 = -1;
+                 P a = t ? push(t.get(), nf, 9.2, &f1) : own(nullptr);
+                 check(a.get(), f1, Box{b3.w, b3.d, b3.h - 9.2}, b3.h - 9.2, -2077, "twisted -2077, end face pushed in 9.2");
+                 P a2 = a ? push(a.get(), f1, 14.9, &f2) : own(nullptr);
+                 check(a2.get(), f2, Box{b3.w, b3.d, b3.h - 24.1}, b3.h - 24.1, -2077, "then 14.9 more");
+                 P c = t ? push(t.get(), nf, 14.9, &f3) : own(nullptr);
+                 check(c.get(), f3, Box{b3.w, b3.d, b3.h - 14.9}, b3.h - 14.9, -2077, "twisted -2077, end face pushed in 14.9");
+                 for (const auto &[m, face, d] : {std::make_tuple(a.get(), f1, 9.2), std::make_tuple(a2.get(), f2, 24.1), std::make_tuple(c.get(), f3, 14.9)}) {
+                     double w[8] = {};
+                     const bool got = m && face >= 0 && ss_mesh_face_info(m, face, w);
+                     expect(o, got && std::fabs(w[3] - (b3.h - d)) < 1e-9 * b3.h,
+                            "pushed in " + std::to_string(d) + ": the face moved by exactly that (now at " + std::to_string(w[3]) + " of " + std::to_string(b3.h - d) + ")");
+                 }
              }
              return o;
          }, false},
