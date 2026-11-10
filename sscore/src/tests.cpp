@@ -18,6 +18,12 @@
 #include <string>
 #include <thread>
 #include <tuple>
+#include <cstring>
+#include <cstdint>
+#include <cmath>
+#if defined(SS_HOST_TESTS) && defined(SS_HAVE_ZLIB)
+#include <zlib.h>
+#endif
 
 namespace ss {
 namespace suite {
@@ -401,6 +407,89 @@ void expect_on_screen(Outcome &o, const ss_camera &c, const double w[3], double 
 }
 
 } // namespace
+
+// Milestone 7 golden file 3 (owner): tests/models/crankshaft.ss saved by the web build v27 (gzipped JSON; 1 body). The
+// host reads it with zlib where the host has it; elsewhere, or when the file is not there, the check is not run and a
+// note says so (host runner only).
+std::vector<double> json_numbers(const std::string &s, size_t at) {  // the numbers of the array starting at s[at] == '['
+    std::vector<double> out;
+    const char *c = s.c_str() + at + 1;
+    while (*c && *c != ']') {
+        char *end = nullptr;
+        const double x = std::strtod(c, &end);
+        if (end == c) { ++c; continue; }
+        out.push_back(x);
+        c = end;
+    }
+    return out;
+}
+
+void golden_crankshaft(Outcome &o) {
+    const char *path = "tests/models/crankshaft.ss";
+    std::FILE *f = std::fopen(path, "rb");
+    if (!f) {
+#ifdef SS_HOST_TESTS
+        std::fprintf(stderr, "NOTE: %s is not there: the crankshaft check was not run\n", path);
+#endif
+        return;
+    }
+    std::string raw;
+    char buf[65536];
+    for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) raw.append(buf, n);
+    std::fclose(f);
+    std::string json;
+    if (raw.size() > 2 && static_cast<unsigned char>(raw[0]) == 0x1f && static_cast<unsigned char>(raw[1]) == 0x8b) {
+#if defined(SS_HOST_TESTS) && defined(SS_HAVE_ZLIB)
+        z_stream z{};
+        inflateInit2(&z, 16 + MAX_WBITS);
+        z.next_in = reinterpret_cast<Bytef *>(raw.data());
+        z.avail_in = static_cast<uInt>(raw.size());
+        int rc = Z_OK;
+        while (rc == Z_OK) {
+            z.next_out = reinterpret_cast<Bytef *>(buf);
+            z.avail_out = sizeof buf;
+            rc = inflate(&z, Z_NO_FLUSH);
+            json.append(buf, sizeof buf - z.avail_out);
+        }
+        inflateEnd(&z);
+        expect(o, rc == Z_STREAM_END, "crankshaft.ss: gzip read to the end");
+#else
+#ifdef SS_HOST_TESTS
+        std::fprintf(stderr, "NOTE: no zlib on this host: the crankshaft check was not run\n");
+#endif
+        return;
+#endif
+    } else json = raw;
+    expect(o, json.find("\"format\":\"solidsketch\"") != std::string::npos, "crankshaft.ss: a SolidSketch file");
+    std::vector<P> bodies;
+    for (size_t p = json.find("\"vp\":["); p != std::string::npos; p = json.find("\"vp\":[", p + 1)) {
+        const std::vector<double> vp = json_numbers(json, p + 5);
+        const size_t q = json.find("\"tv\":[", p);
+        if (q == std::string::npos) break;
+        const std::vector<double> tvd = json_numbers(json, q + 5);
+        std::vector<int> tv(tvd.begin(), tvd.end());
+        bodies.push_back(own(ss_mesh_decode(vp.data(), static_cast<int>(vp.size() / 3), tv.data(), static_cast<int>(tv.size() / 3))));
+    }
+    expect(o, bodies.size() == 1 && bodies[0], "crankshaft.ss: 1 body, read back (" + std::to_string(bodies.size()) + ")");
+    if (bodies.size() != 1 || !bodies[0]) return;
+    const ss_mesh *m = bodies[0].get();
+    const double v = ss_mesh_volume(m);
+    expect(o, ss_mesh_is_solid(m) == 1, "crankshaft.ss: a closed solid");
+    expect(o, std::fabs(v - 1112.6e3) <= 1e-3 * v, "crankshaft.ss: about 1112.6 cm3 within 0.1 % (" + std::to_string(v / 1000) + " cm3)");
+    double *vp = nullptr;
+    int *tv = nullptr, nv = 0, nt = 0;
+    ss_mesh_encode(m, &vp, &nv, &tv, &nt);
+    double lo[3] = {INFINITY, INFINITY, INFINITY}, hi[3] = {-INFINITY, -INFINITY, -INFINITY};
+    for (int i = 0; i < nv; ++i)
+        for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], vp[3 * i + k]), hi[k] = std::max(hi[k], vp[3 * i + k]);
+    ss_free(vp);
+    ss_free(tv);
+    double d[3] = {hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]};
+    std::sort(d, d + 3);
+    expect(o, std::fabs(d[2] - 350) < 1 && std::fabs(d[1] - 110) < 1 && std::fabs(d[0] - 100) < 1,
+           "crankshaft.ss: 350 x 100 x 110 mm (" + std::to_string(d[2]) + " x " + std::to_string(d[0]) + " x " + std::to_string(d[1]) + ")");
+    o.v = v, o.expected = 1112.6e3;
+}
 
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
@@ -2993,6 +3082,184 @@ const std::vector<Case> &test_cases() {
                             "pushed in " + std::to_string(d) + ": the face moved by exactly that (now at " + std::to_string(w[3]) + " of " + std::to_string(b3.h - d) + ")");
                  }
              }
+             return o;
+         }, false},
+        {"files: bodies to the .ss vp / tv and back, a seam scrap cleaned, an open mesh refused, binary STL and OBJ (step 7.1; web C.serialize, C.deserialize + clean, stlBinary, objText)", [] {
+             Outcome o = checks();
+             // a body through the file: encoded (welded points, full doubles), read back (Manifold, web clean): a closed
+             // solid, the same volume and the same faces
+             const auto through = [&](const ss_mesh *m, const std::string &what, bool same_faces) -> P {
+                 double *vp = nullptr;
+                 int *tv = nullptr, nv = 0, nt = 0;
+                 const bool enc = m && ss_mesh_encode(m, &vp, &nv, &tv, &nt) == 1 && nv > 0 && nt == ss_mesh_triangle_count(m);
+                 expect(o, enc, what + ": written as " + std::to_string(nv) + " points, " + std::to_string(nt) + " triangles");
+                 // the triangles as the mesh draws them (render order, corners exact)
+                 int cnt = 0;
+                 float *rd = enc ? ss_mesh_render_data(m, 0, &cnt) : nullptr;
+                 bool same = rd && cnt == 18 * nt;
+                 for (int t = 0; same && t < nt; ++t)
+                     for (int k = 0; k < 3 && same; ++k)
+                         for (int c = 0; c < 3 && same; ++c) same = rd[18 * t + 6 * k + c] == static_cast<float>(vp[3 * tv[3 * t + k] + c]);
+                 ss_free(rd);
+                 expect(o, same, what + ": the written triangles are the body's own, corner by corner");
+                 P r = own(enc ? ss_mesh_decode(vp, nv, tv, nt) : nullptr);
+                 ss_free(vp);
+                 ss_free(tv);
+                 const double v0 = m ? ss_mesh_volume(m) : 0, v1 = r ? ss_mesh_volume(r.get()) : 0;
+                 // the volume exact to 1e-9; where the web clean took slivers away, to 1e-7 (the lifted hole: 578 of
+                 // 38,920 triangles, 7e-9)
+                 const int gone = r ? nt - ss_mesh_triangle_count(r.get()) : 0;
+                 char rel[32];
+                 std::snprintf(rel, sizeof rel, "%.2g", v0 > 0 ? std::fabs(v1 - v0) / v0 : 0.0);
+                 expect(o, r && ss_mesh_is_solid(r.get()) == 1 && near(v1, v0, (gone ? 1e-7 : 1e-9) * v0),
+                        what + ": read back a closed solid, the same volume (" + std::to_string(v1) + " of " + std::to_string(v0) +
+                            ", " + rel + " apart, " + std::to_string(gone) + " sliver triangles cleaned)");
+                 const int f0 = m ? ss_mesh_face_count(m) : -1, f1 = r ? ss_mesh_face_count(r.get()) : -2;
+                 if (same_faces) expect(o, f0 == f1, what + ": the same faces (" + std::to_string(f1) + " of " + std::to_string(f0) + ")");
+                 return r;
+             };
+             // 1. a box; 2. the owner's box with a R 1.118 hole (6.6e, made as the app makes it); 3. that hole lifted 1.5
+             // mm; 4. the holed box mirrored
+             const P bx = own(ss_box(0, 0, 0, 10, 20, 30));
+             through(bx.get(), "box 10 x 20 x 30", true);
+             const double W = 6, Dp = 5, H = 5, R = 1.118, cx = 1.5, cy = 2.5;
+             ss_sketch *s1 = ss_sketch_new();
+             ss_sketch_add_rect(s1, 0, 0, W, Dp, nullptr);
+             ss_regions *r1 = ss_sketch_regions(s1);
+             const ss_plane top = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const P body = own(ss_extrude_region(r1, 0, &top, 0, H));
+             ss_regions_free(r1);
+             ss_sketch *s2 = ss_sketch_new();
+             ss_sketch_add_circle(s2, cx, cy, R, ss_sketch_new_shape(s2));
+             ss_regions *r2 = ss_sketch_regions(s2);
+             const ss_plane face = {{0, 0, H}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+             const P prism = own(ss_extrude_region(r2, 0, &face, -H, 0));
+             ss_regions_free(r2);
+             ss_sketch_free(s1);
+             ss_sketch_free(s2);
+             const P holed = own(ss_boolean(body.get(), prism.get(), SS_SUBTRACT));
+             const P back = through(holed.get(), "box with a R 1.118 hole", true);
+             int hole = -1;
+             for (int f = 0; back && f < ss_mesh_face_count(back.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(back.get(), f, ci) && ci[7] == 1 && near(ci[0], R, 1e-3)) hole = f;
+             }
+             expect(o, hole >= 0, "box with a hole, read back: the hole is still one round face, R 1.118");
+             int h0 = -1;
+             for (int f = 0; holed && f < ss_mesh_face_count(holed.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(holed.get(), f, ci) && ci[7] == 1) h0 = f;
+             }
+             const double up[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1.5, 1};
+             int nf = -1;
+             const P lifted = h0 >= 0 ? own(ss_mesh_move_face(holed.get(), h0, up, &nf)) : own(nullptr);
+             // the file keeps no face runs (as the web build): the lifted hole's faces are found again from the mesh
+             const P lb = through(lifted.get(), "the hole lifted 1.5 mm", false);
+             int lh = -1;
+             for (int f = 0; lb && f < ss_mesh_face_count(lb.get()); ++f) {
+                 double ci[8];
+                 if (ss_mesh_face_cylinder(lb.get(), f, ci) && ci[7] == 1 && near(ci[0], R, 1e-3)) lh = f;
+             }
+             expect(o, lh >= 0, "the lifted hole, read back: still one round face, R 1.118 (faces " +
+                                    std::to_string(lb ? ss_mesh_face_count(lb.get()) : 0) + " of " + std::to_string(lifted ? ss_mesh_face_count(lifted.get()) : 0) + ")");
+             double Mm[16];
+             const double mp[3] = {0, 0, 0}, mn[3] = {1, 0, 0};
+             ss_mat_mirror(mp, mn, Mm);
+             const P mir = own(ss_mesh_transform(holed.get(), Mm));
+             through(mir.get(), "box with a hole, mirrored", true);
+             // a web file's points are float32: read back the holed box with its points rounded so
+             {
+                 double *vp = nullptr;
+                 int *tv = nullptr, nv = 0, nt = 0;
+                 ss_mesh_encode(holed.get(), &vp, &nv, &tv, &nt);
+                 for (int i = 0; vp && i < 3 * nv; ++i) vp[i] = static_cast<float>(vp[i]);
+                 const P f32 = own(vp ? ss_mesh_decode(vp, nv, tv, nt) : nullptr);
+                 const double v0 = ss_mesh_volume(holed.get());
+                 expect(o, f32 && ss_mesh_is_solid(f32.get()) == 1 && near(ss_mesh_volume(f32.get()), v0, 1e-6 * v0),
+                        "points rounded to float32 as the web build writes them: a closed solid, the volume within 1e-6");
+                 ss_free(vp);
+                 ss_free(tv);
+             }
+             // 5. a seam scrap (a point a hair off a box edge, two slivers): removed on load (web clean)
+             std::vector<double> sv = {0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 10, 10, 0, 10, 10, 10, 10, 0, 10, 10, 5, -1e-9, 10};
+             std::vector<int> st = {0, 2, 1, 0, 3, 2, 4, 8, 6, 8, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 8, 0, 8, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5};
+             const P scrap = own(ss_mesh_decode(sv.data(), 9, st.data(), 14));
+             expect(o, scrap && ss_mesh_triangle_count(scrap.get()) == 12 && near(ss_mesh_volume(scrap.get()), 1000, 1e-6),
+                    "a box with a seam scrap: read back as 12 triangles, volume 1000 (" + std::to_string(scrap ? ss_mesh_triangle_count(scrap.get()) : 0) + ")");
+             // 6. not a closed solid: refused (the web build skips such a body and counts it)
+             const P open = own(ss_mesh_decode(sv.data(), 9, st.data(), 13));
+             expect(o, !open && ss_last_error_code() == SS_ERR_INVALID, "a box with a triangle missing: refused, not a closed solid");
+             st[5] = 9;
+             const P bad = own(ss_mesh_decode(sv.data(), 9, st.data(), 14));
+             expect(o, !bad && ss_last_error_code() == SS_ERR_INVALID, "a triangle with a corner that does not exist: refused");
+             // 7. binary STL of two bodies (web stlBinary): header, count, 50 bytes a triangle, unit outward normals,
+             // corners as the bodies (float32, little-endian)
+             const ss_mesh *two[2] = {bx.get(), holed.get()};
+             int sz = 0;
+             unsigned char *stl = ss_stl_binary(two, 2, nullptr, &sz);
+             const int n1 = ss_mesh_triangle_count(bx.get()), n2 = ss_mesh_triangle_count(holed.get());
+             const auto u32 = [&](int off) { return static_cast<std::uint32_t>(stl[off]) | stl[off + 1] << 8 | stl[off + 2] << 16 | static_cast<std::uint32_t>(stl[off + 3]) << 24; };
+             const auto f32 = [&](int off) { const std::uint32_t u = u32(off); float f; std::memcpy(&f, &u, 4); return f; };
+             expect(o, stl && sz == 84 + 50 * (n1 + n2) && std::string(reinterpret_cast<char *>(stl)) == "SolidSketch Android binary STL" &&
+                           u32(80) == static_cast<std::uint32_t>(n1 + n2),
+                    "STL: header \"SolidSketch Android binary STL\", " + std::to_string(n1 + n2) + " triangles, 84 + 50 bytes each");
+             bool stl_ok = stl != nullptr;
+             int off = 84;
+             for (int b = 0; b < 2 && stl_ok; ++b) {
+                 int cnt = 0;
+                 float *rd = ss_mesh_render_data(two[b], 0, &cnt);
+                 for (int t = 0; t < cnt / 18 && stl_ok; ++t, off += 50) {
+                     const float nx = f32(off), ny = f32(off + 4), nz = f32(off + 8);
+                     stl_ok = std::fabs(std::sqrt(nx * nx + ny * ny + nz * nz) - 1) < 1e-6 &&
+                              std::fabs(nx - rd[18 * t + 3]) + std::fabs(ny - rd[18 * t + 4]) + std::fabs(nz - rd[18 * t + 5]) < 1e-5 &&
+                              stl[off + 48] == 0 && stl[off + 49] == 0;
+                     for (int k = 0; k < 3 && stl_ok; ++k)
+                         for (int c = 0; c < 3 && stl_ok; ++c) stl_ok = f32(off + 12 + 12 * k + 4 * c) == rd[18 * t + 6 * k + c];
+                 }
+                 ss_free(rd);
+             }
+             expect(o, stl_ok && off == sz, "STL: every normal unit and outward (the body's own), every corner the body's, attribute 0");
+             ss_free(stl);
+             // 8. OBJ (web objText): "# SolidSketch Android", per body "o body_k", its points and 1-based triangles
+             char *obj = ss_obj_text(two, 2, nullptr, &sz);
+             std::vector<double> pts;
+             std::vector<int> fs;
+             int objs = 0;
+             const std::string txt = obj ? obj : "";
+             ss_free(obj);
+             for (size_t p = 0; p < txt.size();) {
+                 size_t e = txt.find('\n', p);
+                 if (e == std::string::npos) e = txt.size();
+                 const std::string line = txt.substr(p, e - p);
+                 p = e + 1;
+                 if (line.rfind("o body_", 0) == 0) ++objs;
+                 else if (line.rfind("v ", 0) == 0) {
+                     const char *c = line.c_str() + 2;
+                     char *end = nullptr;
+                     for (int k = 0; k < 3; ++k) pts.push_back(std::strtod(c, &end)), c = end;
+                 } else if (line.rfind("f ", 0) == 0) {
+                     const char *c = line.c_str() + 2;
+                     char *end = nullptr;
+                     for (int k = 0; k < 3; ++k) fs.push_back(static_cast<int>(std::strtol(c, &end, 10))), c = end;
+                 }
+             }
+             double *v1 = nullptr, *v2 = nullptr;
+             int *t1 = nullptr, *t2 = nullptr, nv1 = 0, nv2 = 0, nt1 = 0, nt2 = 0;
+             ss_mesh_encode(bx.get(), &v1, &nv1, &t1, &nt1);
+             ss_mesh_encode(holed.get(), &v2, &nv2, &t2, &nt2);
+             bool obj_ok = txt.rfind("# SolidSketch Android\no body_1\n", 0) == 0 && objs == 2 &&
+                           pts.size() == 3u * (nv1 + nv2) && fs.size() == 3u * (nt1 + nt2);
+             for (int i = 0; obj_ok && i < 3 * nv1; ++i) obj_ok = pts[i] == v1[i];
+             for (int i = 0; obj_ok && i < 3 * nv2; ++i) obj_ok = pts[3 * nv1 + i] == v2[i];
+             for (int i = 0; obj_ok && i < 3 * nt1; ++i) obj_ok = fs[i] == t1[i] + 1;
+             for (int i = 0; obj_ok && i < 3 * nt2; ++i) obj_ok = fs[3 * nt1 + i] == t2[i] + 1 + nv1;
+             expect(o, obj_ok, "OBJ: \"# SolidSketch Android\", o body_1 and body_2, every point exact, triangles numbered across the bodies");
+             ss_free(v1), ss_free(v2), ss_free(t1), ss_free(t2);
+             return o;
+         }, false},
+        {"files: golden file 3, the web build v27's crankshaft.ss (owner, M7 answer 12): 1 body read back a closed solid, about 1112.6 cm3 within 0.1 %, 350 x 100 x 110 mm (not run when tests/models/crankshaft.ss is not there)", [] {
+             Outcome o = checks();
+             golden_crankshaft(o);
              return o;
          }, false},
         {"fallback: cancelled before start", [] {

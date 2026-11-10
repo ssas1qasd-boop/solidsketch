@@ -446,6 +446,27 @@ int sscore_bench_run(int index, int engine, double *out, char *err, int err_size
    Android uses mallinfo() if no probe is set; the host runner sets its own. Without either, field [7] is -1. */
 void sscore_bench_set_heap_probe(long long (*probe)(void));
 
+/* ---- files (milestone 7, step 7.1): the web build v27's .ss bodies, STL and OBJ ---- */
+
+/* A body as a .ss file stores it (web C.serialize: shape.vp, shape.tv): the welded vertex positions (x, y, z each; full
+   doubles, owner's M7 answer 2) and three vertex numbers per triangle, wound outward, in ss_mesh_render_data's order.
+   *vp gets 3 x *nv doubles, *tv 3 x *nt ints, both malloc'ed (release each with ss_free). 1 on success, 0 on failure. */
+int ss_mesh_encode(const ss_mesh *m, double **vp, int *nv, int **tv, int *nt);
+/* A body from a .ss file's vertices and triangles, as the web build reads one (C.deserialize): Manifold from the mesh,
+   then the web clean (seam scraps removed: simplify at max(1e-9, 2e-6 x box diagonal), kept only if a volume above
+   1e-12 stays). NULL with SS_ERR_INVALID if it is not a closed solid with a positive volume (the web build skips such a
+   body and counts it). The new body has no face runs, lift or twist memory (as after the web build's Open). */
+ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt);
+/* Binary STL of n bodies in one file (web stlBinary): an 80-byte header (header, or "SolidSketch Android binary STL" for
+   NULL; zero padded), the triangle count, then per triangle its unit normal from its corners, its three corners
+   (float32, little-endian) and a 0 attribute word. Every body given, hidden ones too (owner's M7 answer 9). Returns
+   malloc'ed bytes (ss_free) and their number in *size, or NULL. */
+unsigned char *ss_stl_binary(const ss_mesh *const *m, int n, const char *header, int *size);
+/* OBJ text of n bodies (web objText): "# <app>" (NULL: "SolidSketch Android"), then per body "o body_<k>", its
+   "v x y z" lines (shortest exact numbers) and "f a b c" lines (1-based, numbered across the bodies). Returns a
+   malloc'ed NUL-terminated text (ss_free) and its length in *size, or NULL. */
+char *ss_obj_text(const ss_mesh *const *m, int n, const char *app, int *size);
+
 #ifdef __cplusplus
 }
 #endif
