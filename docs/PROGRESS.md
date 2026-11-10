@@ -848,9 +848,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Milestone 7**: record the owner's answers 1-14 (2026-11-10) in `docs/M7-PLAN.md`, then step 7.1 (sscore body
-   encoding) with the owner's two m6.6g checks; stop after 7.1 for the owner's check. `crankshaft.ss` (golden file 3)
-   did not arrive with the message: ask the owner to send it again.
+0. **Milestone 7, step 7.1** (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14, recorded there): sscore body
+   encoding (vp / tv out, a body from vp / tv with the web clean, binary STL + OBJ) and the owner's two m6.6g checks;
+   stop after 7.1 for the owner's check. `crankshaft.ss` (golden file 3) did not arrive with the message: ask the
+   owner to send it again.
 1. Open question to the owner (6.6g): the 3ds Max Bias / Limits options and a separate Twist tool, later or not?
 2. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
@@ -884,6 +885,13 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-10 (M7 plan approved with answers 1-14, full text in `docs/M7-PLAN.md`):** document in Kotlin
+  (`org.json`, `java.util.zip`), mesh encoding and STL in sscore, `org.json:json` test-only; full doubles; circles as 96
+  lines plus a native exact-circle field (1 circle in the Items list); the active face sketch saved as an extra kept
+  sketch on its face plane; unknown parts kept and written back (toast on Open); `bodyId` + `loops`, no `faceId`;
+  Android pickers, no "Open with"; autosave = the full gzipped .ss after the web build's changes, no size limit, "Clear
+  all" in 7.3; export zip with binary `model.stl` + `model.obj`, hidden bodies included, header "SolidSketch Android
+  binary STL"; `app` "SolidSketch Android"; lift memory not saved (as the web); Open one undo step; M7 debug-only.
 - **Owner, 2026-11-10 (twist, replaces all earlier twist messages; differs from the web build v27 on purpose):** turning
   a face about its own normal makes a TWIST exactly like the 3ds Max Twist modifier about that axis. The axis is the face
   normal through the face centre; the total angle is spread over the body's whole length along the axis (a point at

@@ -1,6 +1,8 @@
 # Milestone 7 plan: projects (save / open .ss, autosave, binary STL export)
 
-**Status 2026-11-06: draft, waiting for the owner's answers to the questions at the end. No code written for M7 yet.**
+**Status 2026-11-10: approved by the owner with the answers below (section "Owner's answers"). Step 7.1 in progress.**
+**Owner rule (as M6): follow this plan exactly; do not add, move or drop any feature without asking; one step at a
+time; stop after each step for the owner's check.**
 **Owner rule (kept from M6): follow this plan exactly once approved; do not add, move or drop any feature without asking
 first; one step at a time; stop after each APK for the owner's phone test.**
 
@@ -155,3 +157,29 @@ after your phone test.
     starts empty (E2). Save and Export are not steps. Confirm.
 14. **Release build.** M7 stays in the debug-only Editor (D2); the release APK keeps the web build (which has its own
     Save / Open / autosave in the WebView). Confirm.
+
+## Owner's answers (2026-11-10, plan approved with them)
+
+1. **(a)** Kotlin `org.json` + `java.util.zip` for the document; the mesh encoding and the STL in sscore. `org.json:json`
+   test-only, listed in `docs/LICENSES.md` first (step 7.2).
+2. **(a)** Write full double values.
+3. **(a)** Write the 96 lines plus a native-only exact-circle field. Also: a circle shows as 1 circle in the Items list
+   (not "96 lines").
+4. **(b)** The active sketch on a face is saved as an extra kept sketch on that face plane.
+5. **(a)** Unknown parts (profiles, paths and every field newer web builds add) kept untouched and written back; a toast
+   on Open.
+6. **(a)** Write `bodyId` and `loops`, no `faceId`; check in 7.2 that the web build opens and uses it, and report.
+7. **(a)** Android's Save / Open pickers. **(c)** No "Open with" for now.
+8. **(a)** The full .ss document, gzipped. **(b)** After the same changes as the web build. **(c)** No size limit.
+   **(d)** "Clear all" added in 7.3, one undo step, as the web build.
+9. **(a)** Zip with binary `model.stl` + `model.obj` as the web build; hidden bodies included; STL header
+   "SolidSketch Android binary STL".
+10. `app`: "SolidSketch Android".
+11. Accepted (a lifted hole's next lift after Open starts afresh, as the web build).
+12. Golden file 3: `crankshaft.ss` saved by web v27 (1 body, about 1112.6 cm³, 350 x 100 x 110 mm, 1 kept sketch,
+    gzipped) to go in `tests/models/crankshaft.ss` and be used in 7.1 (a closed solid, volume within 0.1 %) and 7.2.
+    Files 1 and 2 come later from the PC; 7.1 starts without them. **Not received yet** (the 2026-11-10 message had no
+    attachment in this session): the 7.1 test reads it when it is there and says it is missing otherwise.
+13. Confirmed: Open is one undo step "Open <file>"; the autosave restore is not a step and starts with an empty
+    history; Save and Export are not steps.
+14. Confirmed: M7 stays in the debug-only Editor; the release APK keeps the web build.
