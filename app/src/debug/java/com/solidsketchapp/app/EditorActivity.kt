@@ -213,6 +213,13 @@ class EditorActivity : ComponentActivity() {
         if (it != null) saveTo(it)
     }
     private val openPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) openFrom(it) }
+    // step 7.3, autosave (web save / load; owner's M7 answer 8): the full .ss in the app's own storage
+    private val autosave by lazy { Autosave(filesDir) }
+    private var restoring = true                       // the start's restore is being read: nothing is saved before it
+    private var autosaveBusy = false                   // a copy being written on a worker
+    private var autosaveForce = false                  // an Undo / Redo asked for a save that is still waiting
+    private var savedBodies: List<Extruder.Body>? = null  // the bodies and file parts of the last copy saved (or restored)
+    private var savedDoc: Any? = null
     private val prefs by lazy { getSharedPreferences("editor", MODE_PRIVATE) }
     private var autoTurn by mutableStateOf(true)                 // web: localStorage 'ss.autoTurn', default on
     private var fingerDraws by mutableStateOf(true)  // web: S.fingerDraws (chip "Finger: draw" / "Finger: orbit")
@@ -248,6 +255,7 @@ class EditorActivity : ComponentActivity() {
             }
             setOnTouchListener(Gestures())
         }
+        restoreAutosave()  // step 7.3 (web load at start)
         setContent {
             // left to right on every phone language, like the web build (an Arabic phone would mirror rows and the keypad)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -368,6 +376,7 @@ class EditorActivity : ComponentActivity() {
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
         glView.requestRender()
         version++
+        autosaveCheck()
     }
 
     /** Before a command changes the model (web: record / step): one undo step named [label]. */
@@ -400,6 +409,7 @@ class EditorActivity : ComponentActivity() {
         if (extruder.session != null) extruder.end()
         anim?.cancel()
         val name = if (back) history.undo() else history.redo()
+        autosaveForce = true  // step 7.3: web restore() saves after every Undo / Redo
         toast(when {
             name != null -> "${if (back) "Undo" else "Redo"} · $name"
             back -> "Nothing to undo"
@@ -2291,7 +2301,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M7.2)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M7.3)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2360,6 +2370,11 @@ class EditorActivity : ComponentActivity() {
                         menu = false
                         toast(if (autoTurn) "Picking a sketch plane turns the view to 2D" else "The view stays where you put it")
                     })
+                // step 7.3 (owner's M7 answer 8d): the web menu's last item
+                DropdownMenuItem(text = { Text("Clear all") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    clearModel()
+                })
             }
         }
     }
@@ -2431,29 +2446,40 @@ class EditorActivity : ComponentActivity() {
         return h
     }
 
-    /** web ssSave, after the picker: the document written on a worker, gzipped (owner's M7 answers 1-10). */
-    private fun saveTo(uri: Uri) {
-        if (!fileReady()) return
-        val bodies = extruder.bodies.toList()
-        for (b in bodies) SsNative.retain(b.mesh)  // the worker's own hold
+    /** The model as a .ss document needs it, taken on the UI thread (the bodies held until [release]). */
+    private inner class Capture {
+        val bodies = extruder.bodies.toList().onEach { SsNative.retain(it.mesh) }  // the worker's own hold
         val st = docState
         val counters = extruder.counters
         val sketch = docSketch(tools.sketch)
-        val keptNow = kept.map { SsDoc.Kept(it.plane, it.hidden, docSketch(it.sketch), it.extra) }
-        val p = plane
+        val kept = this@EditorActivity.kept.map { SsDoc.Kept(it.plane, it.hidden, docSketch(it.sketch), it.extra) }
+        val plane = this@EditorActivity.plane
+        val savedAt: String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+
+        /** The document, on a worker: the bodies' points and triangles from sscore. */
+        fun doc(): SsDoc.Doc {
+            val docBodies = bodies.map { b ->
+                SsDoc.Body(b.id, b.name, b.color, b.hidden, SsFile.points(b.mesh) ?: error("A body could not be written"),
+                    SsFile.triangles(b.mesh) ?: error("A body could not be written"), st?.bodyExtra?.get(b.id))
+            }
+            return SsDoc.Doc(counters[0], counters[1], sketch, plane, kept, docBodies, st?.rest ?: "{}")
+        }
+
+        fun release() { for (b in bodies) SsNative.free(b.mesh) }
+    }
+
+    /** web ssSave, after the picker: the document written on a worker, gzipped (owner's M7 answers 1-10). */
+    private fun saveTo(uri: Uri) {
+        if (!fileReady()) return
+        val cap = Capture()
         displayName(uri)?.let { ssFileName = SsDoc.base(it) + SsDoc.EXT }  // web: the name the file was saved under
         val name = ssFileName
-        val savedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
         fileBusy = true
         toast("Saving $name…")
         Thread {
             val result = try {
-                val docBodies = bodies.map { b ->
-                    SsDoc.Body(b.id, b.name, b.color, b.hidden, SsFile.points(b.mesh) ?: error("A body could not be written"),
-                        SsFile.triangles(b.mesh) ?: error("A body could not be written"), st?.bodyExtra?.get(b.id))
-                }
-                val doc = SsDoc.Doc(counters[0], counters[1], sketch, p, keptNow, docBodies, st?.rest ?: "{}")
-                val data = SsDoc.encode(name, savedAt, doc)
+                val data = SsDoc.encode(name, cap.savedAt, cap.doc())
                 // "wt" replaces an existing file's bytes; a provider without it gets the plain mode
                 val out = try { contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { contentResolver.openOutputStream(uri) }
                 (out ?: error("The file could not be opened")).use { it.write(data) }
@@ -2463,10 +2489,74 @@ class EditorActivity : ComponentActivity() {
             } catch (e: Throwable) {
                 "Save failed: ${e.message ?: e}"
             } finally {
-                for (b in bodies) SsNative.free(b.mesh)
+                cap.release()
             }
-            runOnUiThread { fileBusy = false; toast(result) }
+            runOnUiThread { fileBusy = false; toast(result); autosaveCheck() }
         }.start()
+    }
+
+    /** Step 7.3 (web save): the model to the app's own storage when it is due ([Autosave.due]), on a worker; a failed
+     *  write is ignored. Called after every redraw and so after every change. */
+    private fun autosaveCheck() {
+        // leaving the Editor empties the model (onDestroy): that must never be saved over the last copy
+        if (isFinishing || isDestroyed) return
+        val s = mover.session
+        val busy = restoring || autosaveBusy || fileBusy || extruder.busy || extruder.session != null || moveBusy ||
+            faceWorking || s?.drag == true
+        if (!Autosave.due(autosaveForce, busy, extruder.bodies, docState, savedBodies, savedDoc)) return
+        autosaveForce = false
+        savedBodies = extruder.bodies.toList()
+        savedDoc = docState
+        val cap = Capture()
+        autosaveBusy = true
+        Thread {
+            try { autosave.write(SsDoc.encode(SsDoc.base(ssFileName), cap.savedAt, cap.doc())) } catch (e: Throwable) { /* ignored, as the web build */ }
+            finally { cap.release() }
+            runOnUiThread { autosaveBusy = false; autosaveCheck() }  // a change that came meanwhile
+        }.start()
+    }
+
+    /** Step 7.3 (web load, once at start): the stored copy read on a worker and put in place without an undo step (the
+     *  history starts empty, decision E2); "Restored 2 bodies from your last session". A copy that cannot be read is
+     *  ignored. If the user already started a model meanwhile, theirs stays. */
+    private fun restoreAutosave() {
+        Thread {
+            var made: List<Extruder.Body> = emptyList()
+            val f = try { autosave.read()?.also { made = bodiesOf(it.doc).first } } catch (e: Throwable) { null }
+            runOnUiThread {
+                restoring = false
+                val empty = extruder.bodies.isEmpty() && tools.segments().isEmpty() && kept.isEmpty() && extruder.session == null
+                if (f == null || !empty || extruder.busy) {
+                    for (b in made) SsNative.free(b.mesh)
+                    savedBodies = if (f == null) extruder.bodies.toList() else emptyList()
+                    savedDoc = docState
+                } else {
+                    putModel(f.doc, made)
+                    savedBodies = extruder.bodies.toList()
+                    savedDoc = docState
+                    Autosave.restoredText(made.size, f.doc.webOnly[0])?.let { toast(it) }
+                }
+                redraw()
+            }
+        }.start()
+    }
+
+    /** web clearAll (⋮ Clear all, owner's M7 answer 8d): the bodies and the sketch go in one step "Clear all" (the kept
+     *  sketches stay, as in the web build; a plane on a face of a body that is gone is dropped, web commit). */
+    private fun clearModel() {
+        if (!fileReady()) return
+        if (extruder.bodies.isEmpty() && tools.segments().isEmpty() && tools.lineStart == null) return
+        step("Clear all")
+        extruder.setBodies(emptyList())
+        tools.clearAll()
+        val p = plane
+        if (p != null && p.onFace) { plane = null; tools.setFace(null, doubleArrayOf(0.0, 0.0)) }
+        else if (p != null) tools.setFace(p.loops, p.originUv())
+        clearSelection()
+        offset = null
+        press = null
+        toast("Cleared — Undo brings it back")
+        redraw()
     }
 
     /** The name the picker gave the file, or null. */
@@ -2494,16 +2584,9 @@ class EditorActivity : ComponentActivity() {
             val result: Any = try {
                 val bytes = (contentResolver.openInputStream(uri) ?: error("The file could not be read")).use { it.readBytes() }
                 val doc = SsDoc.decode(bytes).doc
-                var skipped = 0
-                val list = ArrayList<Extruder.Body>()
-                for (b in doc.bodies) {
-                    val mesh = if (b.vp.isNotEmpty() && b.tv.isNotEmpty()) SsFile.body(b.vp, b.tv) else 0L
-                    if (mesh == 0L) { skipped++; continue }  // a body this app cannot rebuild (web: skipped and counted)
-                    val body = Extruder.Body(b.id, b.name, b.color, mesh)
-                    list.add(if (b.hidden) body.withHidden(true) else body)
-                }
+                val (list, skipped) = bodiesOf(doc)
                 made = list
-                Triple(doc, list.toList(), skipped)
+                Triple(doc, list, skipped)
             } catch (e: SsDoc.Error) {
                 e.message ?: SsDoc.NOT_SS
             } catch (e: OutOfMemoryError) {
@@ -2523,11 +2606,22 @@ class EditorActivity : ComponentActivity() {
         }.start()
     }
 
-    /** web ssOpenData's step: everything replaced by the file's model (bodies, the sketch and its plane, the kept
-     *  sketches, what this app keeps for the web build), the selection cleared, the view fitted to the bodies. */
-    private fun applyOpened(name: String, doc: SsDoc.Doc, bodies: List<Extruder.Body>, skipped: Int) {
-        if (!fileReady()) { for (b in bodies) SsNative.free(b.mesh); return }
-        step("Open $name")
+    /** A document's bodies made on a worker (web C.deserialize + clean), and how many could not be rebuilt. */
+    private fun bodiesOf(doc: SsDoc.Doc): Pair<List<Extruder.Body>, Int> {
+        var skipped = 0
+        val list = ArrayList<Extruder.Body>()
+        for (b in doc.bodies) {
+            val mesh = if (b.vp.isNotEmpty() && b.tv.isNotEmpty()) SsFile.body(b.vp, b.tv) else 0L
+            if (mesh == 0L) { skipped++; continue }  // a body this app cannot rebuild (web: skipped and counted)
+            val body = Extruder.Body(b.id, b.name, b.color, mesh)
+            list.add(if (b.hidden) body.withHidden(true) else body)
+        }
+        return list to skipped
+    }
+
+    /** web applyDoc: the model becomes [doc]'s (its [bodies] already made; the Extruder takes them over), the selection
+     *  cleared. Open puts it in an undo step first; the start's restore does not. */
+    private fun putModel(doc: SsDoc.Doc, bodies: List<Extruder.Body>) {
         extruder.setBodies(bodies)
         for (b in bodies) SsNative.free(b.mesh)  // the Extruder holds them now
         extruder.setCounters(doc.nextId, doc.colorIdx)
@@ -2546,6 +2640,14 @@ class EditorActivity : ComponentActivity() {
         clearSelection()
         offset = null
         press = null
+    }
+
+    /** web ssOpenData's step: everything replaced by the file's model (bodies, the sketch and its plane, the kept
+     *  sketches, what this app keeps for the web build), the selection cleared, the view fitted to the bodies. */
+    private fun applyOpened(name: String, doc: SsDoc.Doc, bodies: List<Extruder.Body>, skipped: Int) {
+        if (!fileReady()) { for (b in bodies) SsNative.free(b.mesh); return }
+        step("Open $name")
+        putModel(doc, bodies)
         ssFileName = SsDoc.base(name) + SsDoc.EXT
         if (bodies.isNotEmpty()) {  // web fitAll
             val bb = doubleArrayOf(Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE)

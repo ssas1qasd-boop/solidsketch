@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-12): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Steps 7.1 and 7.2 done (owner phone test of m7.2 passed 2026-11-12). Step 7.3 (autosave + Clear all) in progress.** Milestone 6 done.
+**NOW (2026-11-12): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Steps 7.1 and 7.2 done. Step 7.3 (autosave + Clear all) built (`dist/solidsketch-m7.3-2026-11-12.apk`), waiting for the owner's phone test.** Milestone 6 done.
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -935,12 +935,35 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host 98/98 (`logs/host_m7.2.log`), debug build OK, release check OK (`logs/m7.2-release-check.log`). APK
     `dist/solidsketch-m7.2-2026-11-10.apk` 40,534,415 bytes. Banner "M7.2".
 
+- **Step 7.3 built 2026-11-12 (autosave + Clear all, `docs/M7-PLAN.md` with the owner's answer 8), waiting for the
+  owner's phone test:**
+  - Autosave (web save; `Autosave.kt`): the full .ss document, gzipped, kept sketches too (8a), in the app's own
+    storage (`files/autosave.ss`), no size limit (8c). Written after the same changes as the web build (8b): a change
+    of the bodies (extrude, booleans, delete, Open, Clear all, the end of a move or a face move, Mirror, Translate, a
+    body hidden or shown in the Items list) or of what an opened file brought, and after every Undo / Redo; sketch
+    lines alone go with the next of these; never while a drag, an extrusion or a worker is still going. On a worker;
+    to `autosave.ss.part` first, then put in place, so a stopped write leaves the last good copy; a failed write is
+    ignored. Leaving the Editor never saves (it empties the model).
+  - Restore (web load, once at start): read and the bodies rebuilt on a worker, put in place without an undo step (the
+    history starts empty, E2); toast "Restored 2 bodies from your last session" (" and 1 profile" with profiles); a copy
+    that cannot be read is ignored; if a model was started meanwhile, it stays.
+  - "Clear all" (8d), the ⋮ menu's last item as in the web build: the bodies and the sketch go in one step "Clear all",
+    toast "Cleared — Undo brings it back"; nothing there: nothing happens (web). As the web build, the kept sketches
+    (and profiles, paths) stay, and a plane on a face of a body that is gone is dropped.
+  - JVM tests `AutosaveTest` 5/5: the stored copy back as it was (bodies, kept sketch with its exact circle, the active
+    sketch, counters, profiles), gzipped, no part file left; a stopped write and a bad copy do no harm; no size limit (a
+    body of 200,000 points); the restore message as the web build; when it saves (bodies changed, hidden, deleted, a
+    file opened, Undo / Redo; not for sketch lines alone, not while busy, not before the restore). All JVM 19/19.
+  - Host 98/98 (`logs/host_m7.3.log`), debug build OK (`logs/m7.3-assembleDebug.log`), release check OK
+    (`logs/m7.3-release-check.log`). APK `dist/solidsketch-m7.3-2026-11-12.apk` 40,550,799 bytes. Banner "M7.3".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 7.3 (autosave + Clear all)** as `docs/M7-PLAN.md` with the owner's answer 8; stop after the m7.3 APK for
-   the owner's phone test.
+0. **Wait for the owner's phone test of m7.3** (`dist/solidsketch-m7.3-2026-11-12.apk`; the checks in the report:
+   close and reopen brings the model back with an empty Undo, Clear all and its Undo, Undo / Redo saved, a big model).
+   Then step 7.4 (Export STL + OBJ zip).
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

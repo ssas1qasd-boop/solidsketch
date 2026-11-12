@@ -335,6 +335,17 @@ Results 2026-11-10 (Linux cloud host): **98/98 passed** (`logs/host_m7.1b.log`).
 
 Results 2026-11-10: **SsDocTest 8/8, all JVM tests 14/14**; host 98/98 (`logs/host_m7.2.log`).
 
+### Step 7.3: autosave (JVM unit tests, `app/src/testDebug/.../AutosaveTest.kt`)
+| Case | Input | Expected |
+|---|---|---|
+| stored copy | a body, an active sketch, a kept sketch with a circle, counters, a profile | written gzipped and read back the same; no .part file left |
+| stopped write / bad copy | a half-written .part; then a text file as the copy; a folder that does not exist | the last good copy still read; the next write replaces it; a bad copy ignored; a failed write ignored |
+| no size limit | a body of 200,000 points (over the web build's 4,000,000 characters) | written and read back exactly |
+| restore message | 0/1/2/3 bodies, 0/1/2 profiles | none; "Restored 1 body from your last session"; "… 2 bodies …"; "… and 1 profile …" (web load) |
+| when it saves | bodies added, deleted, moved, hidden; a file opened; Undo / Redo; sketch lines alone; busy; before the restore | saved; saved; saved; saved; saved; always; no; no; no |
+
+Results 2026-11-12: **AutosaveTest 5/5, all JVM tests 19/19**; host 98/98 (`logs/host_m7.3.log`).
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 
