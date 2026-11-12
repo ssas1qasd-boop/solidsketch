@@ -2628,6 +2628,91 @@ std::shared_ptr<const TwistState> carry_twist(const std::shared_ptr<const TwistS
     return nx;
 }
 
+namespace {
+
+// owner 6.6h (2026-11-12, beyond the web build like the twist): a rotary-draw tube bend. The body's neutral axis is the
+// line through origin along axis (t = 0 at the body's start); the bend centre lies at t = start, radius along toward.
+// Before start nothing moves (the clamp). A point at t in [start, start + R phi] goes round the centre by (t - start) / R
+// at its own distance R - y from it (y = its offset towards the centre); after that the free leg goes on straight at
+// the angle phi. So the neutral axis keeps its length and every section keeps its shape and size.
+struct BendMap {
+    V3 o, a, b, w, cc;
+    double start, R, phi;
+    V3 operator()(const V3 &p) const {
+        const V3 d = sub(p, o);
+        const double t = dot(d, a), y = dot(d, b), z = dot(d, w);
+        if (t <= start) return p;
+        const double s = std::min(t - start, R * phi), th = s / R, rest = t - start - s;
+        const V3 radial = add(mul(b, -std::cos(th)), mul(a, std::sin(th)));  // from the centre towards the axis point
+        const V3 tang = add(mul(a, std::cos(th)), mul(b, std::sin(th)));
+        return add(add(add(cc, mul(radial, R - y)), mul(w, z)), mul(tang, rest));
+    }
+};
+
+ss_mesh *bend_build(const ss_mesh *m, const double origin[3], const double axis[3], const double toward[3], double start,
+                    double R, double deg, bool live, double *applied) {
+    const Topo *T = topo_of(m);
+    if (!T) throw Refused();
+    BendMap f;
+    f.o = V3{origin[0], origin[1], origin[2]};
+    f.a = unit(V3{axis[0], axis[1], axis[2]});
+    f.b = unit(sub(V3{toward[0], toward[1], toward[2]}, mul(f.a, dot(V3{toward[0], toward[1], toward[2]}, f.a))));
+    f.w = cross(f.a, f.b);
+    f.start = start;
+    f.R = R;
+    std::vector<double> P = T->P;
+    std::vector<int> I = T->I;
+    const double diag = T->diag > 0 ? T->diag : 1;
+    double tmax = -INFINITY, ymax = -INFINITY;
+    for (size_t v = 0; v < P.size() / 3; ++v) {
+        const V3 d = sub(at(P, static_cast<int>(v)), f.o);
+        tmax = std::max(tmax, dot(d, f.a));
+        if (dot(d, f.a) > start - 1e-9 * diag) ymax = std::max(ymax, dot(d, f.b));
+    }
+    if (!(start < tmax)) throw Refused();
+    if (!(R > ymax)) {
+        set_error(SS_ERR_INVALID, "invalid · R < half thickness");
+        return nullptr;
+    }
+    // the angle stops where the free part is used up
+    const double maxPhi = (tmax - start) / R;
+    f.phi = std::min(std::fabs(deg) * kPi / 180, maxPhi);
+    if (applied) *applied = f.phi * 180 / kPi;
+    f.cc = add(add(f.o, mul(f.a, start)), mul(f.b, R));
+    // every face a run of its own (a bent wall stays one face), rings across the axis at most 3 degrees (6 live)
+    const int nt = static_cast<int>(I.size() / 3);
+    std::vector<int> run(nt, 0);
+    int top = 0;
+    if (m->run.size() == static_cast<size_t>(nt))
+        for (int r : m->run) top = std::max(top, r);
+    for (int t = 0; t < nt; ++t) run[t] = top + 1 + T->surf[t];
+    if (f.phi > 0) {
+        const int rings = std::max(1, static_cast<int>(std::ceil(f.phi * 180 / kPi / (live ? 6.0 : 3.0) - 1e-9)));
+        std::vector<double> lev;
+        const double t0 = dot(f.o, f.a) + start;
+        for (int j = 0; j <= rings; ++j) lev.push_back(t0 + R * f.phi * j / rings);
+        slab_cut(P, I, run, f.a, lev, 1e-6 * diag);
+    }
+    for (size_t v = 0; v < P.size() / 3; ++v) {
+        const V3 q = f(at(P, static_cast<int>(v)));
+        for (int k = 0; k < 3; ++k) P[3 * v + k] = q[k];
+    }
+    if (!live && self_pierces(P, I)) throw Refused();  // only a real self-intersection is refused
+    FaceRuns fr;
+    const manifold::Manifold mf = solid_of(P, I, run, &fr);
+    if (!(mf.Volume() > 1e-12)) throw Refused();
+    std::vector<std::uint32_t> orig;
+    auto *out = new ss_mesh{from_manifold(mf, &orig)};
+    out->run.resize(orig.size());
+    for (size_t i = 0; i < orig.size(); ++i) {
+        const auto it = fr.id_run.find(orig[i]);
+        out->run[i] = it == fr.id_run.end() ? 0 : it->second;
+    }
+    return out;
+}
+
+} // namespace
+
 } // namespace ss
 
 extern "C" {
@@ -2662,6 +2747,82 @@ ss_mesh *ss_mesh_twist_face(const ss_mesh *m, int face, double deg, int live, in
         ss::set_error(SS_ERR_INVALID, e.what());
     } catch (const std::bad_alloc &) {
         ss::set_error(SS_ERR_MEMORY, "Not enough memory for this operation. Use fewer segments or close other apps.");
+    } catch (const std::exception &e) {
+        ss::set_error(SS_ERR_FAILED, e.what());
+    }
+    return nullptr;
+}
+
+// owner 6.6h: the bend frame and the bend (sscore.h)
+int ss_mesh_bend_frame(const ss_mesh *m, double out[10]) {
+    using namespace ss;
+    const Topo *T = m ? topo_of(m) : nullptr;
+    if (!T || !out || T->P.empty()) return 0;
+    const int nt = static_cast<int>(T->I.size() / 3);
+    const auto extent = [&](const V3 &d) {
+        double lo = INFINITY, hi = -INFINITY;
+        for (size_t v = 0; v < T->P.size() / 3; ++v) {
+            const double x = dot(at(T->P, static_cast<int>(v)), d);
+            lo = std::min(lo, x), hi = std::max(hi, x);
+        }
+        return hi - lo;
+    };
+    // the extrusion direction: every face is either across it (a cap) or along it (a wall); the longest such
+    // direction; else the box's longest axis
+    V3 best{0, 0, 0};
+    double bestLen = -1;
+    for (const Surface &S : T->surfs) {
+        if (!S.planar) continue;
+        const V3 d = unit(V3{S.n[0], S.n[1], S.n[2]});
+        bool prism = true;
+        for (int t = 0; t < nt && prism; ++t) {
+            const V3 p0 = at(T->P, T->I[3 * t]), p1 = at(T->P, T->I[3 * t + 1]), p2 = at(T->P, T->I[3 * t + 2]);
+            const V3 n = cross(sub(p1, p0), sub(p2, p0));
+            const double l = len(n);
+            if (!(l > 0)) continue;
+            const double c = std::fabs(dot(n, d)) / l;
+            prism = c < 1e-6 || c > 1 - 1e-9;
+        }
+        if (!prism) continue;
+        const double e = extent(d);
+        if (e > bestLen * (1 + 1e-9)) bestLen = e, best = d[0] + d[1] + d[2] < 0 ? mul(d, -1) : d;
+    }
+    if (bestLen < 0)
+        for (const V3 &d : {V3{1, 0, 0}, V3{0, 1, 0}, V3{0, 0, 1}}) {
+            const double e = extent(d);
+            if (e > bestLen) bestLen = e, best = d;
+        }
+    const V3 a = best;
+    const V3 ref = std::fabs(a[2]) < 0.9 ? V3{0, 0, 1} : V3{0, 1, 0};
+    const V3 up = unit(sub(ref, mul(a, dot(ref, a))));
+    const V3 w = cross(a, up);
+    double lo[3] = {INFINITY, INFINITY, INFINITY}, hi[3] = {-INFINITY, -INFINITY, -INFINITY};
+    for (size_t v = 0; v < T->P.size() / 3; ++v) {
+        const V3 p = at(T->P, static_cast<int>(v));
+        const double c[3] = {dot(p, a), dot(p, up), dot(p, w)};
+        for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], c[k]), hi[k] = std::max(hi[k], c[k]);
+    }
+    // the neutral axis through the middle of the section, from the body's start
+    const V3 o = add(add(mul(a, lo[0]), mul(up, (lo[1] + hi[1]) / 2)), mul(w, (lo[2] + hi[2]) / 2));
+    for (int k = 0; k < 3; ++k) out[k] = o[k], out[3 + k] = a[k], out[7 + k] = up[k];
+    out[6] = hi[0] - lo[0];
+    return 1;
+}
+
+ss_mesh *ss_mesh_bend(const ss_mesh *m, const double origin[3], const double axis[3], const double toward[3], double start,
+                      double radius, double deg, int live, double *applied_deg) {
+    ss::set_error(SS_OK, "");
+    if (applied_deg) *applied_deg = 0;
+    if (!m || !origin || !axis || !toward || !std::isfinite(start) || !std::isfinite(radius) || !std::isfinite(deg) || !(radius > 0)) {
+        ss::set_error(SS_ERR_ARGS, "ss_mesh_bend: bad arguments");
+        return nullptr;
+    }
+    try {
+        return ss::bend_build(m, origin, axis, toward, start, radius, deg, live != 0, applied_deg);
+    } catch (const ss::Refused &) {
+        ss::set_error(SS_ERR_INVALID, "Operation failed because the resulting body wouldn't be valid");
+    } catch (const std::bad_alloc &) {
+        ss::set_error(SS_ERR_MEMORY, "Out of memory");
     } catch (const std::exception &e) {
         ss::set_error(SS_ERR_FAILED, e.what());
     }

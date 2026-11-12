@@ -431,6 +431,21 @@ ss_mesh *ss_mesh_twist_face(const ss_mesh *m, int face, double deg, int live, in
    normal (from its far end; of the untwisted body for a twisted face). Returns 0 if face is not flat. */
 int ss_mesh_face_twist(const ss_mesh *m, int face, double out[2]);
 
+/* ---- Bend (owner 6.6h, 2026-11-12; beyond the web build v27, like the twist) ----
+   A rotary-draw tube bend. ss_mesh_bend_frame: the body's bend frame; out[0..2] a point on the neutral axis (the middle
+   of the section) at the body's start, out[3..5] the axis (the extrusion direction: every face across or along it, the
+   longest such; else the box's longest axis), out[6] the body's length along it, out[7..9] "up" (across the axis, the
+   nearest to world Z). Returns 0 on failure.
+   ss_mesh_bend: the part before `start` (mm from the body's start along axis) stays; from there the body wraps round a
+   centre at `radius` from the neutral axis towards `toward`, by `deg` degrees: an arc of length radius x angle, then
+   the straight free leg at that angle. The neutral axis keeps its length, every section its shape and size. The angle
+   stops at the most the free length allows ((length - start) / radius); *applied_deg gets the angle made. Rings at
+   most 3 degrees (6 while live). NULL with SS_ERR_INVALID and "invalid · R < half thickness" if radius is not larger
+   than the bent part's half thickness towards the centre, or SS_ERR_INVALID for a real self-intersection. */
+int ss_mesh_bend_frame(const ss_mesh *m, double out[10]);
+ss_mesh *ss_mesh_bend(const ss_mesh *m, const double origin[3], const double axis[3], const double toward[3], double start,
+                      double radius, double deg, int live, double *applied_deg);
+
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
      [0] passed (1/0)   [1] result closed and bounds a volume (1/0)   [2] triangles   [3] volume

@@ -3319,6 +3319,112 @@ const std::vector<Case> &test_cases() {
              }
              return o;
          }, false},
+        {"bend: a bar 2 x 2 x 16 bent at 7 mm round R 3 by 90 degrees as a tube bender (owner 6.6h, 2026-11-12): arc 4.71, free leg 4.29, the free end turned exactly 90, volume kept, the section in the arc still 2 x 2; R 0.6 refused; the angle stops at (16 - 7) / R; down mirrors up; a tube keeps its hole round", [] {
+             Outcome o = checks();
+             const P bar = own(ss_box(0, 0, 0, 16, 2, 2));
+             double fr[10] = {};
+             expect(o, ss_mesh_bend_frame(bar.get(), fr) == 1 && near(fr[3], 1, 1e-12) && near(fr[6], 16, 1e-12) &&
+                           near(fr[1], 1, 1e-12) && near(fr[2], 1, 1e-12) && near(fr[9], 1, 1e-12),
+                    "the bend frame: along the 16 mm length, the neutral axis through the section's middle, up = +Z");
+             const double R = 3, start = 7, phi = kPi / 2;
+             const double up[3] = {fr[7], fr[8], fr[9]}, down[3] = {-fr[7], -fr[8], -fr[9]};
+             double app = 0;
+             const P b = own(ss_mesh_bend(bar.get(), fr, fr + 3, up, start, R, 90, 0, &app));
+             expect(o, b && ss_mesh_is_solid(b.get()) == 1 && near(app, 90, 1e-9), "bent 90 degrees up: a closed solid");
+             if (!b) return o;
+             const double arc = R * phi, leg = 16 - start - arc;
+             expect(o, near(arc, 4.712, 5e-4) && near(leg, 4.288, 5e-4), "arc 4.71 mm, free leg 4.29 mm");
+             // the free end: its face turned exactly 90 degrees (now facing up), at the end of the straight free leg
+             int endf = -1;
+             double q[8] = {};
+             for (int f = 0; f < ss_mesh_face_count(b.get()); ++f) {
+                 double w[8];
+                 ss_mesh_face_info(b.get(), f, w);
+                 if (w[7] == 1 && w[6] > 1 - 1e-12) endf = f, std::copy(w, w + 8, q);
+             }
+             expect(o, endf >= 0 && near(q[0], 4, 1e-9) && near(q[1], start + R, 1e-9) && near(q[2], 1, 1e-9) && near(q[3], 1 + R + leg, 1e-9) &&
+                           std::fabs(q[4]) < 1e-12 && std::fabs(q[5]) < 1e-12,
+                    "the free end face 2 x 2 turned exactly 90 degrees, at the end of the 4.29 mm free leg (" + std::to_string(q[1]) + ", " + std::to_string(q[3]) + ")");
+             const double v = ss_mesh_volume(b.get());
+             expect(o, near(v, 64, 0.001 * 64), "volume kept: " + std::to_string(v) + " of 64 mm3 (the chord of 3 degree rings)");
+             expect(o, ss_mesh_face_count(b.get()) == 6 && !crosses_itself(b.get()), "6 faces (a bent wall stays one face), no crossing");
+             // the section at the arc's middle (45 degrees round the centre): radially from R - 1 to R + 1, across 0 to 2
+             const double cx = start, cz = 1 + R;
+             int cnt = 0;
+             float *d = ss_mesh_render_data(b.get(), 0, &cnt);
+             double rlo = INFINITY, rhi = -INFINITY, ylo = INFINITY, yhi = -INFINITY;
+             int mid = 0;
+             for (int i = 0; i + 6 <= cnt; i += 6) {
+                 const double x = d[i] - cx, y = d[i + 1], z = d[i + 2] - cz;
+                 if (std::fabs(std::atan2(x, -z) - phi / 2) > 1e-4 || x <= 0) continue;
+                 const double r = std::hypot(x, z);
+                 rlo = std::min(rlo, r), rhi = std::max(rhi, r), ylo = std::min(ylo, y), yhi = std::max(yhi, y), ++mid;
+             }
+             ss_free(d);
+             expect(o, mid > 0 && near(rlo, R - 1, 1e-4) && near(rhi, R + 1, 1e-4) && near(ylo, 0, 1e-4) && near(yhi, 2, 1e-4),
+                    "the section at the arc's middle is still 2 x 2 (radius " + std::to_string(rlo) + " to " + std::to_string(rhi) + ", across " +
+                        std::to_string(ylo) + " to " + std::to_string(yhi) + ")");
+             // R not larger than half the thickness (1 mm): refused
+             const P bad = own(ss_mesh_bend(bar.get(), fr, fr + 3, up, start, 0.6, 90, 0, &app));
+             expect(o, !bad && ss_last_error_code() == SS_ERR_INVALID && std::string(ss_last_error()) == "invalid · R < half thickness",
+                    "R 0.6 refused: invalid · R < half thickness");
+             // the angle stops where the free part is used up: (16 - 7) / R rad
+             const P most = own(ss_mesh_bend(bar.get(), fr, fr + 3, up, start, R, 400, 0, &app));
+             expect(o, most && near(app, (16 - start) / R * 180 / kPi, 1e-9) && near(ss_mesh_volume(most.get()), 64, 0.001 * 64),
+                    "asked 400 degrees: stops at " + std::to_string(app) + " = (16 - 7) / 3 rad, volume kept");
+             // down mirrors up across the middle plane z = 1: the same volume, the box mirrored, the free end mirrored
+             // (the points on the flat side walls come from the box's own triangulation, which is not mirrored)
+             const P dn = own(ss_mesh_bend(bar.get(), fr, fr + 3, down, start, R, 90, 0, &app));
+             const auto box_of = [](const ss_mesh *m) {
+                 int c = 0;
+                 float *x = ss_mesh_render_data(m, 0, &c);
+                 std::array<double, 6> bb{INFINITY, INFINITY, INFINITY, -INFINITY, -INFINITY, -INFINITY};
+                 for (int i = 0; i + 6 <= c; i += 6)
+                     for (int k = 0; k < 3; ++k) bb[k] = std::min<double>(bb[k], x[i + k]), bb[3 + k] = std::max<double>(bb[3 + k], x[i + k]);
+                 ss_free(x);
+                 return bb;
+             };
+             double qd[8] = {};
+             for (int f = 0; dn && f < ss_mesh_face_count(dn.get()); ++f) {
+                 double w[8];
+                 ss_mesh_face_info(dn.get(), f, w);
+                 if (w[7] == 1 && w[6] < -1 + 1e-12) std::copy(w, w + 8, qd);
+             }
+             const auto bu = box_of(b.get());
+             const auto bd = dn ? box_of(dn.get()) : bu;
+             expect(o, dn && ss_mesh_is_solid(dn.get()) == 1 && near(ss_mesh_volume(dn.get()), v, 1e-12 * v) &&
+                           near(bd[0], bu[0], 1e-6) && near(bd[3], bu[3], 1e-6) && near(bd[2], 2 - bu[5], 1e-6) && near(bd[5], 2 - bu[2], 1e-6) &&
+                           near(qd[1], q[1], 1e-9) && near(qd[3], 2 - q[3], 1e-9) && near(qd[0], 4, 1e-9),
+                    "bending down mirrors bending up (volume, box, the free end at z " + std::to_string(qd[3]) + " facing down)");
+             // a tube (a bar 4 x 4 x 20 with a R 1 hole along it), bent at 7 round R 5 by 90: the hole stays round in the
+             // section at the arc's middle
+             const P tube = own(ss_boolean(own(ss_box(0, 0, 0, 20, 4, 4)).get(), own(ss_mesh_transform(own(ss_cylinder(0, 0, -1, 1, 22, 64)).get(),
+                 std::array<double, 16>{0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, -1, 2, 2, 1}.data())).get(), SS_SUBTRACT));
+             double tf[10] = {};
+             ss_mesh_bend_frame(tube.get(), tf);
+             const double tup[3] = {tf[7], tf[8], tf[9]};
+             const P bt = tube ? own(ss_mesh_bend(tube.get(), tf, tf + 3, tup, 7, 5, 90, 0, &app)) : own(nullptr);
+             const double tv0 = tube ? ss_mesh_volume(tube.get()) : 0;
+             expect(o, bt && ss_mesh_is_solid(bt.get()) == 1 && near(ss_mesh_volume(bt.get()), tv0, 0.001 * tv0) && near(tf[3], 1, 1e-12),
+                    "the tube bent: a closed solid, volume kept (" + std::to_string(bt ? ss_mesh_volume(bt.get()) : 0) + " of " + std::to_string(tv0) + ")");
+             int hole = 0;
+             double worst = 0;
+             if (bt) {
+                 float *x = ss_mesh_render_data(bt.get(), 0, &cnt);
+                 for (int i = 0; i + 6 <= cnt; i += 6) {
+                     const double px = x[i] - 7, py = x[i + 1] - 2, pz = x[i + 2] - (2 + 5);
+                     if (std::fabs(std::atan2(px, -pz) - kPi / 4) > 1e-4 || px <= 0) continue;
+                     const double ys = 5 - std::hypot(px, pz);  // across the section, towards the centre
+                     const double rr = std::hypot(ys, py);
+                     // on the hole's 64-sided polygon: from its sides' middles (cos(pi / 64)) to its corners (1)
+                     if (rr < 1.5) worst = std::max(worst, rr > 1 ? rr - 1 : std::max(0.0, std::cos(kPi / 64) - rr)), ++hole;
+                 }
+                 ss_free(x);
+             }
+             expect(o, hole >= 8 && worst < 1e-6, "the hole stays round in the section at the arc's middle: " + std::to_string(hole) +
+                                                     " points, all on its 64-sided polygon of R 1 (worst " + std::to_string(worst) + ")");
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
