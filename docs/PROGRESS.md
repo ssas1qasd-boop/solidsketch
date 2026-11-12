@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-10): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Step 7.1 done. Step 7.2 (Save / Open .ss) built (`dist/solidsketch-m7.2-2026-11-10.apk`), waiting for the owner's phone test.** Milestone 6 done.
+**NOW (2026-11-12): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Steps 7.1 and 7.2 done (owner phone test of m7.2 passed 2026-11-12). Step 7.3 (autosave + Clear all) in progress.** Milestone 6 done.
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -885,8 +885,16 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     (+104 KB; the first build was 47.3 MB with 7 MB of dead space from incremental packaging, repackaged clean). Banner
     "M7.1".
 
-- **Step 7.2 built 2026-11-10 (Save / Open .ss, `docs/M7-PLAN.md` with the owner's answers), waiting for the owner's
-  phone test:**
+- **Step 7.2 done: owner phone test of m7.2 passed 2026-11-12 (approved).** Save: the name dialog (default model,
+  .ss) → Android's save picker → "Saved model (1).ss · 1 KB", "Saved model5.ss · 1 KB". Open: the picker → "Opened
+  model (1).ss · 1 body", the view fits the body. Web → phone: crankshaft-2.ss (web v27) "Opening crankshaft-2.ss…"
+  then "Opened crankshaft-2.ss · 1 body", the whole crankshaft shown. Round trip: a box with a cylinder sketched on its
+  top face and extruded, saved, deleted in All Items ("Nothing yet"), opened: the same numbers, 235.812 mm² and 194.96
+  mm³ before and after.
+  - Open checks, not phone-tested yet (owner: record, do not block): a part with a hole and a kept sketch; Undo of
+    Open; opening a non-.ss file ("This is not a SolidSketch file"); phone → web on the PC (answer 6: the web build
+    opens and uses a kept face sketch written with bodyId + loops, no faceId).
+  - Built 2026-11-10:
   - ⋮ menu, first two items as the web build: "Open model (.ss)…" and "Save model as .ss…". Save: an extrusion being
     set up is kept first; nothing there: "Nothing to save yet"; the "Save model" dialog (file name, default the last
     name or "model", ".ss" added, `\ / : * ? " < > |` become "-", web ssBase); then Android's save picker (answer 7);
@@ -931,9 +939,8 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Wait for the owner's phone test of m7.2** (`dist/solidsketch-m7.2-2026-11-10.apk`; the checks in the report: Save
-   / Open on the phone, the file opened in the web build on the PC, a web file opened on the phone, Undo of Open). Then
-   step 7.3 (autosave + "Clear all").
+0. **Step 7.3 (autosave + Clear all)** as `docs/M7-PLAN.md` with the owner's answer 8; stop after the m7.3 APK for
+   the owner's phone test.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
