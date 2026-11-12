@@ -39,6 +39,8 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         /** The same body hidden or shown (web: { ...b, hidden }): a new record sharing the mesh, so an undo step taken
          *  before keeps the body as it was then. */
         fun withHidden(h: Boolean) = Body(id, name, color, mesh, h, this)
+        /** Owner 6.6h: the same body drawn in another colour (the Bend tool's red refusal), sharing everything. */
+        fun withColor(c: Int) = Body(id, name, c, mesh, hidden, this)
         /** The edges to pick (web: edgeChains): face a, face b, closed, length, then x, y, z per point. */
         val chains: List<DoubleArray> by lazy { (0 until SsFaces.chainCount(mesh)).map { SsFaces.chain(mesh, it)!! } }
         /** Face [f]'s triangles as [tris] has them (x, y, z, nx, ny, nz per corner). */

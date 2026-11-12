@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,7 +93,10 @@ import java.util.TimeZone
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
@@ -199,6 +204,37 @@ class EditorActivity : ComponentActivity() {
         var active = false
     }
     private var mirGrab: MirGrab? = null
+    // owner 6.6h, Bend (beyond the web build v27; the agreed concept solidsketch-bend-concept.html): a rotary-draw tube
+    // bend of the selected body with direct handles; the live result is drawn in place of the body until Apply
+    private class Bend(val body: Extruder.Body, f: DoubleArray) {
+        val o = f.copyOfRange(0, 3)
+        val a = f.copyOfRange(3, 6)
+        val up = f.copyOfRange(7, 10)
+        val w = Mover.cross(a, up)
+        // half thickness towards up, down, left (-w) and right (+w)
+        val st = BendRules.State(f[6], doubleArrayOf(f[10], f[11], f[13], f[12]))
+        var preview: Extruder.Body? = null   // drawn in place of the body (red while refused); owned unless it shares the mesh
+        var working = false
+        var pending = false
+        var grab = 0                         // the handle held: 1 the angle, 2 the centre (R), 3 the start
+        var grabActive = false
+        fun dir(): DoubleArray = when (st.side) {
+            BendRules.UP -> up
+            BendRules.DOWN -> DoubleArray(3) { -up[it] }
+            BendRules.LEFT -> DoubleArray(3) { -w[it] }
+            else -> w
+        }
+        fun at(t: Double, y: Double = 0.0): DoubleArray { val b = dir(); return DoubleArray(3) { o[it] + a[it] * t + b[it] * y } }
+        /** The handles' plane: the bend plane moved towards the eye, in front of the body (concept: z = W / 2 + 0.6). */
+        fun front(eye: DoubleArray): DoubleArray {
+            val n = Mover.norm(Mover.cross(a, dir()))
+            val c = at(st.start, st.r)
+            val s = if ((0..2).sumOf { (eye[it] - c[it]) * n[it] } >= 0) 1.0 else -1.0
+            val d = st.width() / 2 + 0.3 * st.thick()
+            return DoubleArray(3) { n[it] * s * d }
+        }
+    }
+    private var bend: Bend? = null
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)
@@ -349,6 +385,7 @@ class EditorActivity : ComponentActivity() {
             movingMatrix = SsMove.translation(doubleArrayOf(g.dx, g.dy, 0.0)).let { m -> FloatArray(16) { m[it].toFloat() } }
             ghost = false
         }
+        bend?.let { overlay.addAll(bendBatches(it)) }
         mir?.let { m ->
             val pl = m.plane
             if (pl != null && m.body in extruder.bodies) {
@@ -375,8 +412,9 @@ class EditorActivity : ComponentActivity() {
         }
         updateStatus()
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
-            extruder.shown, preview, color, previewThrough = color == Extruder.CUT_RED,
-            selected = if (showSel && selFace < 0) sb else null, shaded = shaded,
+            bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } } ?: extruder.shown,
+            preview, color, previewThrough = color == Extruder.CUT_RED,
+            selected = if (showSel && selFace < 0 && bend == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
         glView.requestRender()
         version++
@@ -412,6 +450,7 @@ class EditorActivity : ComponentActivity() {
         moveCircle = null
         if (extruder.session != null) extruder.end()
         anim?.cancel()
+        closeBend()
         val name = if (back) history.undo() else history.redo()
         autosaveForce = true  // step 7.3: web restore() saves after every Undo / Redo
         toast(when {
@@ -1545,6 +1584,320 @@ class EditorActivity : ComponentActivity() {
         }, color = Color(0xFF5B6270), fontSize = 13.sp)
     }
 
+    // ---- owner 6.6h: Bend (the agreed concept solidsketch-bend-concept.html; sscore ss_mesh_bend) ----
+
+    /** Bend in the body panel: the body's bend frame, the concept's start values, the live result drawn. */
+    private fun startBend(b: Extruder.Body) {
+        if (bodyBusy()) return
+        endMove()
+        tr = null
+        mir = null
+        press = null
+        val f = SsMove.bendFrame(b.mesh) ?: run { toast("This body cannot be bent"); return }
+        bend = Bend(b, f)
+        bendChanged()
+    }
+
+    /** Cancel (or the body is gone, or Undo): nothing changes. */
+    private fun closeBend() {
+        val bd = bend ?: return
+        bend = null
+        setBendPreview(bd, null)
+        redraw()
+    }
+
+    private fun setBendPreview(bd: Bend, p: Extruder.Body?) {
+        val old = bd.preview
+        bd.preview = p
+        if (old != null && old !== p && old.mesh != bd.body.mesh) SsNative.free(old.mesh)
+    }
+
+    /** After every change of the bend: red while refused, the body as it is at 0 degrees, else the live result made on
+     *  a worker (values that come meanwhile are taken up when it is done). */
+    private fun bendChanged() {
+        val bd = bend ?: return
+        if (bd.body !in extruder.bodies) { closeBend(); return }
+        val st = bd.st
+        if (!st.valid || st.phi <= 0) {
+            setBendPreview(bd, if (!st.valid) bd.body.withColor(BEND_BAD) else null)
+            redraw()
+            return
+        }
+        if (bd.working) { bd.pending = true; redraw(); return }
+        bd.working = true
+        val mesh = SsNative.retain(bd.body.mesh)
+        val o = bd.o.copyOf()
+        val a = bd.a.copyOf()
+        val dir = bd.dir()
+        val start = st.start
+        val r = st.r
+        val phi = st.phi
+        val src = bd.body
+        Thread {
+            val res = SsMove.bend(mesh, o, a, dir, start, r, phi, true)
+            val body = if (res[0] != 0L) Extruder.Body(src.id, src.name, src.color, res[0]) else null
+            SsNative.free(mesh)
+            runOnUiThread {
+                bd.working = false
+                if (bend !== bd) { body?.let { SsNative.free(it.mesh) }; return@runOnUiThread }
+                setBendPreview(bd, body ?: src.withColor(BEND_BAD))
+                if (bd.pending) { bd.pending = false; bendChanged() } else redraw()
+            }
+        }.start()
+    }
+
+    /** Apply: one undo step "Bend"; the final result (rings of 3 degrees) made on a worker; refused while R is too small. */
+    private fun bendApply() {
+        val bd = bend ?: return
+        val st = bd.st
+        if (!st.valid) { toast("Operation refused · R must be over ${BendRules.f1(st.half())} mm"); return }
+        if (st.phi <= 0) { toast("Nothing applied · drag the free part round the centre"); return }
+        if (bodyBusy()) return
+        val b = bd.body
+        if (b !in extruder.bodies) { closeBend(); return }
+        step("Bend")
+        moveBusy = true
+        val mesh = SsNative.retain(b.mesh)
+        val o = bd.o.copyOf()
+        val a = bd.a.copyOf()
+        val dir = bd.dir()
+        val start = st.start
+        val r = st.r
+        val phi = st.phi
+        closeBend()
+        Thread {
+            val res = SsMove.bend(mesh, o, a, dir, start, r, phi, false)
+            val nb = if (res[0] != 0L) Extruder.Body(b.id, b.name, b.color, res[0]) else null
+            SsNative.free(mesh)
+            runOnUiThread {
+                moveBusy = false
+                if (nb == null || b !in extruder.bodies) {
+                    nb?.let { SsNative.free(it.mesh) }
+                    toast("Operation failed because the resulting body wouldn't be valid")
+                } else {
+                    replaceBody(b, nb)
+                    toast("Bend applied · Undo takes it back")
+                }
+                redraw()
+            }
+        }.start()
+    }
+
+    /** Where the handles are (world): the centre, the green knob at the end of the angle arc, the start arrows' middle. */
+    private fun bendCentre(bd: Bend) = bd.at(bd.st.start, bd.st.r).let { c -> val f = bd.front(SsView.position(cam)); DoubleArray(3) { c[it] + f[it] } }
+
+    private fun bendKnob(bd: Bend): DoubleArray {
+        val st = bd.st
+        val g = 0.8 * st.thick()  // concept: R + 1.6 on its 2 mm bar
+        val ta = -PI / 2 + st.phi * PI / 180
+        val c = bendCentre(bd)
+        val b = bd.dir()
+        return DoubleArray(3) { c[it] + (st.r + g) * (cos(ta) * bd.a[it] + sin(ta) * b[it]) }
+    }
+
+    private fun bendStartAt(bd: Bend): DoubleArray {
+        val st = bd.st
+        val p = bd.at(st.start, -(st.half() + 0.5 * st.thick()))  // concept: under the bar, T / 2 + 1.0
+        val f = bd.front(SsView.position(cam))
+        return DoubleArray(3) { p[it] + f[it] }
+    }
+
+    /** concept pointerdown: the knob, the centre, the start arrows; else the free part of the body (past the start, or
+     *  bent up); else nothing (the camera). */
+    private fun bendHit(bd: Bend, x: Double, y: Double): Int {
+        fun near(p: DoubleArray, r: Double) = SsView.project(cam, p)?.let { hypot(it[0] - x, it[1] - y) < r } == true
+        if (near(bendKnob(bd), 28.0)) return 1
+        if (near(bendCentre(bd), 28.0)) return 2
+        val s = bendStartAt(bd)
+        val wpp = SsView.worldPerPx(cam, s)
+        val p0 = SsView.project(cam, DoubleArray(3) { s[it] - bd.a[it] * Mover.L * wpp })
+        val p1 = SsView.project(cam, DoubleArray(3) { s[it] + bd.a[it] * Mover.L * wpp })
+        if (p0 != null && p1 != null) {
+            val dx = p1[0] - p0[0]
+            val dy = p1[1] - p0[1]
+            val l2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+            val t = (((x - p0[0]) * dx + (y - p0[1]) * dy) / l2).coerceIn(0.0, 1.0)
+            if (hypot(p0[0] + dx * t - x, p0[1] + dy * t - y) < 24) return 3
+        }
+        val ray = SsView.ray(cam, x, y)
+        val drawn = bd.preview ?: bd.body
+        val h = SsSketch.rayHit(drawn.mesh, ray) ?: return 0
+        val p = DoubleArray(3) { ray[it] + ray[3 + it] * h[1] }
+        val st = bd.st
+        val b = bd.dir()
+        val t = (0..2).sumOf { (p[it] - bd.o[it]) * bd.a[it] }
+        val yb = (0..2).sumOf { (p[it] - bd.o[it]) * b[it] }
+        return if (t > st.start + 0.15 * st.thick() || st.phi > 1 && yb > 0.25 * st.thick()) 1 else 0
+    }
+
+    /** concept pointermove: the finger on the handles' plane, in the bend's own along / across coordinates. */
+    private fun bendDrag(bd: Bend, x: Double, y: Double) {
+        val c = bendCentre(bd)
+        val n = Mover.norm(Mover.cross(bd.a, bd.dir()))
+        val h = SsView.planeRayHit(doubleArrayOf(*c, *bd.a, *bd.dir(), *n), SsView.ray(cam, x, y)) ?: return
+        // h: along a and across (towards the current side) from the centre
+        val along = bd.st.start + h[0]
+        val across = bd.st.r + h[1]
+        when (bd.grab) {
+            1 -> bd.st.angleFrom(along, across)
+            2 -> bd.st.dragR(across)
+            3 -> bd.st.dragStart(along)
+        }
+        bendChanged()
+    }
+
+    /** The concept's handles and guides, drawn over the bodies. */
+    private fun bendBatches(bd: Bend): List<EditorRenderer.Batch> {
+        val st = bd.st
+        val out = mutableListOf<EditorRenderer.Batch>()
+        val b = bd.dir()
+        val n = Mover.norm(Mover.cross(bd.a, b))
+        val f = bd.front(SsView.position(cam))
+        val T = st.thick()
+        fun fl(vararg ps: DoubleArray) = ps.flatMap { p -> p.map { it.toFloat() } }.toFloatArray()
+        fun box(c: DoubleArray, ha: Double, hb: Double, hn: Double): FloatArray {
+            fun v(sa: Int, sb: Int, sn: Int) = DoubleArray(3) { c[it] + bd.a[it] * ha * sa + b[it] * hb * sb + n[it] * hn * sn }
+            val q = listOf(intArrayOf(-1, -1, -1), intArrayOf(1, -1, -1), intArrayOf(1, 1, -1), intArrayOf(-1, 1, -1),
+                intArrayOf(-1, -1, 1), intArrayOf(1, -1, 1), intArrayOf(1, 1, 1), intArrayOf(-1, 1, 1)).map { v(it[0], it[1], it[2]) }
+            val faces = listOf(0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 5, 4, 3, 2, 6, 7, 0, 3, 7, 4, 1, 2, 6, 5)
+            val tri = ArrayList<DoubleArray>()
+            for (k in 0 until 6) {
+                val i = faces.subList(4 * k, 4 * k + 4)
+                tri.addAll(listOf(q[i[0]], q[i[1]], q[i[2]], q[i[0]], q[i[2]], q[i[3]]))
+            }
+            return fl(*tri.toTypedArray())
+        }
+        // the clamp: the part before the bend start stays put (grey, see-through)
+        out.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, BEND_CLAMP, box(bd.at(st.start - 0.25 * T), 0.25 * T,
+            st.thick() / 2 + 0.3 * T, st.width() / 2 + 0.3 * T), alpha = 0.55f))
+        // the bend start plane (purple, see-through)
+        run {
+            val c = bd.at(st.start)
+            val hb = st.thick() / 2 + 0.6 * T
+            val hn = st.width() / 2 + 0.6 * T
+            fun v(sb: Int, sn: Int) = DoubleArray(3) { c[it] + b[it] * hb * sb + n[it] * hn * sn }
+            out.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, BEND_ACCENT, fl(v(-1, -1), v(1, -1), v(1, 1), v(-1, -1), v(1, 1), v(-1, 1)), alpha = 0.18f))
+        }
+        val centre = bendCentre(bd)
+        val axisPt = DoubleArray(3) { bd.at(st.start)[it] + f[it] }
+        // the bend axis through the centre (orange)
+        val ext = st.width() / 2 + 0.75 * T
+        val c0 = bd.at(st.start, st.r)
+        out.add(EditorRenderer.Batch(GLES30.GL_LINES, BEND_CENTRE, fl(DoubleArray(3) { c0[it] - n[it] * ext }, DoubleArray(3) { c0[it] + n[it] * ext })))
+        // R: dashed from the centre to the axis
+        out.add(EditorRenderer.Batch(GLES30.GL_LINES, BEND_ACCENT, dashedLines(listOf(centre, axisPt), SsView.worldPerPx(cam, centre))))
+        // the angle arc (purple) out to the green knob
+        val g = 0.8 * T
+        val arc = ArrayList<DoubleArray>()
+        val m = 48
+        for (i in 0..m) {
+            val t = -PI / 2 + st.phi * PI / 180 * i / m
+            arc.add(DoubleArray(3) { centre[it] + (st.r + g) * (cos(t) * bd.a[it] + sin(t) * b[it]) })
+        }
+        val seg = ArrayList<Float>()
+        for (i in 1 until arc.size) { arc[i - 1].forEach { seg.add(it.toFloat()) }; arc[i].forEach { seg.add(it.toFloat()) } }
+        if (seg.isNotEmpty()) out.add(EditorRenderer.Batch(GLES30.GL_LINES, BEND_ACCENT, seg.toFloatArray()))
+        // the straight body it came from (dashed grey)
+        out.add(EditorRenderer.Batch(GLES30.GL_LINES, BEND_GHOST, dashedLines(listOf(bd.at(st.start), bd.at(st.len)), SsView.worldPerPx(cam, bd.at(st.start)))))
+        // the start handle: a purple double arrow under the body
+        val sp = bendStartAt(bd)
+        val held = { k: Int -> if (bd.grab == k && bd.grabActive) 1f else 0.96f }
+        out.add(mover.arrow(sp, bd.a, BEND_ACCENT, held(3)))
+        out.add(mover.arrow(sp, DoubleArray(3) { -bd.a[it] }, BEND_ACCENT, held(3)))
+        // the centre (orange) and the angle knob (green)
+        out.add(EditorRenderer.Batch(GLES30.GL_POINTS, BEND_CENTRE, fl(centre), size = 22f))
+        out.add(EditorRenderer.Batch(GLES30.GL_POINTS, BEND_KNOB, fl(bendKnob(bd)), size = 20f))
+        return out
+    }
+
+    /** A dashed line through [pts] (6 dp on, 4 off), as GL_LINES. */
+    private fun dashedLines(pts: List<DoubleArray>, wpp: Double): FloatArray {
+        val dash = ArrayList<Float>()
+        var on = true
+        var left = 6 * wpp
+        for (i in 1 until pts.size) {
+            var a = pts[i - 1]
+            val b = pts[i]
+            var rest = Mover.len(Mover.sub(b, a))
+            val dir = Mover.norm(Mover.sub(b, a))
+            while (rest > 1e-12) {
+                val step = min(left, rest)
+                val e = DoubleArray(3) { a[it] + dir[it] * step }
+                if (on) { a.forEach { dash.add(it.toFloat()) }; e.forEach { dash.add(it.toFloat()) } }
+                a = e
+                rest -= step
+                left -= step
+                if (left <= 1e-12) { on = !on; left = (if (on) 6 else 4) * wpp }
+            }
+        }
+        return dash.toFloatArray()
+    }
+
+    /** The Bend panel (concept #panel): its title, the three typed fields, the sides, Apply and Cancel, the note. */
+    @Composable
+    private fun BendRows(bd: Bend) {
+        version
+        val st = bd.st
+        Text("Bending: ${bd.body.name}", color = Color(0xFFE8590C), fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BendField("Start (mm)", BendRules.f1(st.start), Modifier.weight(1f)) { st.typeStart(it) }
+            BendField("R (mm)", BendRules.f1(st.r), Modifier.weight(1f)) { st.typeR(it) }
+            BendField("Angle (°)", "${st.phi.roundToInt()}", Modifier.weight(1f)) { st.typeAngle(it) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (k in 0..3) ToolButton(BendRules.SIDE_NAMES[k], st.side == k) { st.chooseSide(k); bendChanged() }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToolButton("Apply", true) { bendApply() }
+            ToolButton("Cancel", false) { closeBend() }
+        }
+        Text(st.note(), color = Color(0xFF5B6270), fontSize = 13.sp)
+        Text("On the body: drag the free part round the centre = the angle · drag the orange point towards or away from " +
+            "the body = the radius · drag the purple arrows along the body = the bend position · drag empty space = the camera",
+            color = Color(0xFF5B6270), fontSize = 12.sp)
+    }
+
+    /** A typed bend value: taken when the keyboard's Done is pressed (concept: onchange). */
+    @Composable
+    private fun BendField(label: String, value: String, modifier: Modifier, set: (Double) -> Unit) {
+        var text by remember(value) { mutableStateOf(value) }
+        val take = {
+            text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }?.let { set(it); bendChanged() }
+            Unit
+        }
+        OutlinedTextField(text, { text = it }, modifier, singleLine = true, label = { Text(label, fontSize = 11.sp) },
+            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp, textAlign = TextAlign.Center),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { take() }))
+    }
+
+    /** The concept's tags on the handles: "Bend centre", "R 3.0 mm", "start 7.0 mm", "90° · arc 4.71 mm". */
+    @Composable
+    private fun BendTags() {
+        version
+        val bd = bend ?: return
+        val st = bd.st
+        val centre = bendCentre(bd)
+        val axisPt = bd.at(st.start).let { p -> val f = bd.front(SsView.position(cam)); DoubleArray(3) { p[it] + f[it] } }
+        val mid = DoubleArray(3) { (centre[it] + axisPt[it]) / 2 }
+        @Composable
+        fun tag(p: DoubleArray, text: String, border: Long, bad: Boolean = false, below: Boolean = false) {
+            val sp = SsView.project(cam, p) ?: return
+            At(sp[0], sp[1], 0f, if (below) -0.6f else 1.4f) {
+                Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                    color = if (bad) Color(0xFFC92A2A) else Color(0xFF1C2330),
+                    modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
+                        .border(1.5.dp, Color(if (bad) 0xFFC92A2A else border), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp))
+            }
+        }
+        tag(centre, "Bend centre", 0xFFE8590C)
+        tag(mid, st.rTag(), 0xFF6750A4, bad = !st.valid)
+        tag(bendStartAt(bd), st.startTag(), 0xFF6750A4, below = true)
+        tag(bendKnob(bd), st.angleTag(), 0xFF6750A4, bad = !st.valid)
+    }
+
     /** Duplicate in the body panel (web: duplicateSelected, one step "Duplicate"): a new body "Copy N", moved along X by
      *  the body's width + 1 mm. */
     private fun duplicateSelected() {
@@ -1853,6 +2206,7 @@ class EditorActivity : ComponentActivity() {
 
     /** The status line (web: xtStatusText): "1 face · R · Ø · area", "1 body · area · volume"; for an edge its length. */
     private fun updateStatus() {
+        bend?.let { status = it.st.status(); statusKey = emptyList(); return }  // owner 6.6h: the bend's numbers
         val b = selBody
         val key = listOf(b, selFace, selEdge?.body, selEdge?.index, sketching, offset == null)
         if (key == statusKey) return
@@ -1991,6 +2345,7 @@ class EditorActivity : ComponentActivity() {
         }
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
+        if (bend != null) return  // owner 6.6h: while bending, the handles and the body are dragged; a tap does nothing
         mir?.let { mirTap(it, x, y); return }  // the Mirror panel takes every tap (Face, Line)
         if (tools.tool == SketchTools.MOVE) {
             moveTap(x, y)
@@ -2108,6 +2463,11 @@ class EditorActivity : ComponentActivity() {
                     if (handle != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     mirGrab = mir?.takeIf { extruder.session == null && !moveBusy }?.let { mirHit(it, downX, downY) }
                     if (mirGrab != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
+                    bend?.takeIf { !moveBusy }?.let { bd ->  // owner 6.6h: a bend handle or the free part of the body
+                        bd.grab = bendHit(bd, downX, downY)
+                        bd.grabActive = false
+                    }
+                    if ((bend?.grab ?: 0) != 0) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     onArrow = arrowTarget()?.takeIf { !extruder.busy && extruder.hitArrow(it, cam, downX, downY) }
                     onArrow?.let { s ->
                         if (extruder.session == null) { step("Extrude"); extruder.start(s) }
@@ -2133,6 +2493,7 @@ class EditorActivity : ComponentActivity() {
                     if (mover.session?.drag == true) endMoveDrag()  // web: a second finger ends a gizmo drag
                     handle = null
                     mirGrab = null  // the mirror plane stays where it was moved to
+                    bend?.grab = 0
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
                     if (tools.reshaping) { tools.cancelReshape(); redraw() }    // and a reshape (back to before)
                     reshape = null
@@ -2152,6 +2513,14 @@ class EditorActivity : ComponentActivity() {
                         val x = e.x / d
                         val y = e.y / d
                         if (hypot(x - downX, y - downY) > PRESS_SLOP) endPress()
+                        bend?.takeIf { it.grab != 0 }?.let { bd ->
+                            if (!bd.grabActive) {
+                                if (hypot(x - downX, y - downY) <= 3.0) return true
+                                bd.grabActive = true
+                            }
+                            bendDrag(bd, x, y)
+                            return true
+                        }
                         mirGrab?.let { g ->
                             if (!g.active) {
                                 if (hypot(x - downX, y - downY) <= (if (g.arrow) 3.0 else SLOP)) return true
@@ -2234,6 +2603,7 @@ class EditorActivity : ComponentActivity() {
                     endPress()
                     bodyDrag?.let { g -> bodyDrag = null; endBodyDrag(g); mode = 0; return true }
                     mirGrab?.let { g -> mirGrab = null; if (g.active) { mode = 0; redraw(); return true } }
+                    bend?.takeIf { it.grab != 0 }?.let { bd -> bd.grab = 0; mode = 0; redraw(); return true }
                     if (handle != null) {
                         handle = null
                         if (mover.session?.drag == true) { endMoveDrag(); mode = 0; return true }
@@ -2305,7 +2675,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M7.4)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M6.6h)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2756,6 +3126,7 @@ class EditorActivity : ComponentActivity() {
         version  // the sketch is not Compose state: read the change counter so this part follows every change
         MoveLabel()
         MirLabel()
+        BendTags()
         GizmoButtons()
         TrLabel()
         val p = plane ?: return
@@ -3207,7 +3578,9 @@ class EditorActivity : ComponentActivity() {
                 val f = face
                 val tt = tr
                 val mm = mir
-                if (mm != null) MirRows(mm)
+                val bd = bend
+                if (bd != null) BendRows(bd)
+                else if (mm != null) MirRows(mm)
                 else if (tt != null) TrRows(tt)
                 else if (o != null) OffsetRows(o)
                 else if (tools.tool == SketchTools.MOVE) MoveRows()
@@ -3236,6 +3609,7 @@ class EditorActivity : ComponentActivity() {
                         ToolButton("Move/Rotate", true) { setTool(SketchTools.MOVE) }
                         ToolButton("Mirror", false) { startMirror(b) }
                         ToolButton("Duplicate", false) { duplicateSelected() }
+                        ToolButton("Bend", false) { startBend(b) }  // owner 6.6h
                         ToolButton("Translate", false) { startTranslate(b) }
                         ToolButton("Zoom to", false) { zoomTo(b) }
                         ToolButton("Delete", false) { deleteSelected() }
@@ -3564,6 +3938,13 @@ class EditorActivity : ComponentActivity() {
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
         const val EXPORT_NAME = "solidsketch-model.zip"  // web exportModel
+        // owner 6.6h, Bend: the concept's colours
+        const val BEND_ACCENT = 0x6750a4  // purple: the start plane and arrows, R, the angle arc
+        const val BEND_CENTRE = 0xe8590c  // orange: the bend centre and its axis
+        const val BEND_KNOB = 0x2f9e44    // green: the angle knob
+        const val BEND_CLAMP = 0x7d8796   // grey: the clamp
+        const val BEND_GHOST = 0x8a94a6   // grey dashed: the straight body it came from
+        const val BEND_BAD = 0xd9534f     // red: the body while the bend is refused
         const val SWIPE_DP = 50.0     // web: a three-finger swipe of 50 px within 900 ms is Undo / Redo
         const val SWIPE_MS = 900L
         const val KEY_W = 56   // keypad keys, dp (web: 47 x 40 px; here at least 48 dp for a thumb)

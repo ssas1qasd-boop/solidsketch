@@ -1,7 +1,11 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-12): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Steps 7.1, 7.2 and 7.3 done. Step 7.4 (Export STL + OBJ zip) built (`dist/solidsketch-m7.4-2026-11-12.apk`), waiting for the owner's phone test.** Milestone 6 done.
+**NOW (2026-11-12): step 6.6h Bend (owner, 2026-11-12, added to milestone 6; beyond the web build) built
+(`dist/solidsketch-m6.6h-2026-11-12.apk`), waiting for the owner's phone test; step 7.4 (Export STL + OBJ zip, m7.4)
+waiting for the owner's phone test too. The owner approves each separately; then M7 goes on with 7.5.** Note: 7.4 was
+merged into main at its build (ee7c849), before the owner asked to keep it out of main until the phone test; 6.6h is
+on the branch only, merged after its phone test.
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -978,13 +982,38 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     count), host 99/99 (`logs/host_m7.4.log`). Debug build OK (`logs/m7.4-assembleDebug.log`), release check OK
     (`logs/m7.4-release-check.log`). APK `dist/solidsketch-m7.4-2026-11-12.apk` 40,586,567 bytes. Banner "M7.4".
 
+- **Step 6.6h Bend built 2026-11-12 (owner decision 2026-11-12, `docs/M6-PLAN.md`), waiting for the owner's phone test:**
+  - sscore `ss_mesh_bend_frame` (the extrusion direction: every face across or along it, the longest such, else the
+    box's longest axis; the neutral axis through the section's middle from the body's start; up = nearest world Z; the
+    half thickness on four sides) and `ss_mesh_bend` (the map: before the start unchanged; in the arc a point turns by
+    (t - start) / R round the centre at its own distance R - y; after it the free leg goes on straight at the angle;
+    slab cut into rings of at most 3 degrees (6 live), each face of the body a run of its own so a bent wall stays one
+    face; R not over the bent part's half thickness refused with "invalid · R < half thickness"; the angle stopped at
+    (length - start) / R; only a real self-intersection refused). JNI `SsMove.bendFrame`, `SsMove.bend`.
+  - The app copies the concept: the "Bend" chip after Duplicate; panel "Bending: <body>" (orange), fields Start / R /
+    Angle (taken on the keyboard's Done), Bend up / down / left / right, Apply / Cancel, the concept's note and hint;
+    handles on the body as the concept (grey see-through clamp, purple see-through start plane, orange centre dot and
+    bend axis, dashed purple R, purple angle arc to the green knob, dashed grey straight body, purple double arrow under
+    the body); tags "Bend centre", "R 3.0 mm", "start 7.0 mm", "90° · arc 4.71 mm" (red "invalid · R < half thickness");
+    status line "Bend 90° · R 3.0 · arc 4.71 · length 16.0 mm" or "Operation refused · R must be over 1.0 mm"; the live
+    result drawn in place of the body (red while refused), made on a worker; Apply: the final result (3 degree rings),
+    one undo step "Bend", "Bend applied · Undo takes it back". The concept's starting values on any body: start at 7/16
+    of the length, R three times the half thickness, 90 degrees (the owner's 2 x 2 x 16 bar: 7, 3, 90). The handles are
+    a fixed size on screen (finger-sized), where the concept sizes them with its bar.
+  - Host test "bend: …" (bar 2 x 2 x 16, start 7, R 3, 90: arc 4.71, leg 4.29, the free end face exactly 90 and at the
+    end of the leg, volume 63.991 of 64 (the 3 degree chord), 6 faces, no crossing, the arc's middle section 2 x 2; R 0.6
+    refused; 400 asked stops at 171.89 = (16 - 7) / 3 rad; down mirrors up; a 4 x 4 x 20 tube with a R 1 hole bent at 7
+    round R 5: volume kept, the hole on its 64-sided polygon in the arc's middle section). JVM `BendRulesTest` 5/5 (the
+    concept's start values and texts, the refusal with its 0.05 mm, the angle stop and 180, the drags, the sides' own
+    thickness). Host 100/100 (`logs/host_m6.6h.log`), JVM 26/26 (`logs/m6.6h-unit.log`), release check OK
+    (`logs/m6.6h-release-check.log`). APK `dist/solidsketch-m6.6h-2026-11-12.apk` 40,644,663 bytes. Banner "M6.6h".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Wait for the owner's phone test of m7.4** (`dist/solidsketch-m7.4-2026-11-12.apk`; the checks in the report:
-   export, the zip opened, the STL in a slicer or viewer in mm, hidden bodies inside). Then step 7.5 (parity check +
-   test session).
+0. **Wait for the owner's phone tests of m6.6h (Bend) and m7.4 (Export)**, approved each separately. After 6.6h passes:
+   merge the branch into main. Then step 7.5 (parity check + test session).
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
@@ -1017,6 +1046,14 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-11-12 (Bend, step 6.6h, a deliberate addition beyond the web build v27 like the twist):** a Bend tool in
+  milestone 6 as the agreed concept `docs/solidsketch-bend-concept.html`: a rotary-draw tube bend (the clamp before the
+  start; an arc round the centre at R, the neutral axis's distance from it; the free leg at the angle; length along the
+  neutral axis and every section kept), direct handles (free part / green knob = angle, orange centre = R and side,
+  purple double arrow = start, empty space = camera), Bend up / down / left / right, typed start / R / angle, Apply one
+  undo step "Bend", Cancel. R over half the thickness (red refusal); the angle stops where the free part is used up.
+  Built from the concept; its "play the motion" button is not part of the owner's list and is left out. Merged into
+  main only after the phone test.
 - **Owner, 2026-11-10 (twist extras):** the 3ds Max Bias and Limits options and a separate Twist tool (X / Y / Z): yes,
   but later, in milestone 9 with the other tools (roadmap tab "المرحلة 9"); not built now.
 - **Owner, 2026-11-10 (M7 plan approved with answers 1-14, full text in `docs/M7-PLAN.md`):** document in Kotlin

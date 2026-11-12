@@ -435,14 +435,15 @@ int ss_mesh_face_twist(const ss_mesh *m, int face, double out[2]);
    A rotary-draw tube bend. ss_mesh_bend_frame: the body's bend frame; out[0..2] a point on the neutral axis (the middle
    of the section) at the body's start, out[3..5] the axis (the extrusion direction: every face across or along it, the
    longest such; else the box's longest axis), out[6] the body's length along it, out[7..9] "up" (across the axis, the
-   nearest to world Z). Returns 0 on failure.
+   nearest to world Z), out[10..13] the half thickness from the neutral axis towards up, down, w (= axis x up) and -w.
+   Returns 0 on failure.
    ss_mesh_bend: the part before `start` (mm from the body's start along axis) stays; from there the body wraps round a
    centre at `radius` from the neutral axis towards `toward`, by `deg` degrees: an arc of length radius x angle, then
    the straight free leg at that angle. The neutral axis keeps its length, every section its shape and size. The angle
    stops at the most the free length allows ((length - start) / radius); *applied_deg gets the angle made. Rings at
    most 3 degrees (6 while live). NULL with SS_ERR_INVALID and "invalid · R < half thickness" if radius is not larger
    than the bent part's half thickness towards the centre, or SS_ERR_INVALID for a real self-intersection. */
-int ss_mesh_bend_frame(const ss_mesh *m, double out[10]);
+int ss_mesh_bend_frame(const ss_mesh *m, double out[14]);
 ss_mesh *ss_mesh_bend(const ss_mesh *m, const double origin[3], const double axis[3], const double toward[3], double start,
                       double radius, double deg, int live, double *applied_deg);
 

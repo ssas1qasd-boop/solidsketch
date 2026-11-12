@@ -3322,8 +3322,8 @@ const std::vector<Case> &test_cases() {
         {"bend: a bar 2 x 2 x 16 bent at 7 mm round R 3 by 90 degrees as a tube bender (owner 6.6h, 2026-11-12): arc 4.71, free leg 4.29, the free end turned exactly 90, volume kept, the section in the arc still 2 x 2; R 0.6 refused; the angle stops at (16 - 7) / R; down mirrors up; a tube keeps its hole round", [] {
              Outcome o = checks();
              const P bar = own(ss_box(0, 0, 0, 16, 2, 2));
-             double fr[10] = {};
-             expect(o, ss_mesh_bend_frame(bar.get(), fr) == 1 && near(fr[3], 1, 1e-12) && near(fr[6], 16, 1e-12) &&
+             double fr[14] = {};
+             expect(o, ss_mesh_bend_frame(bar.get(), fr) == 1 && near(fr[10], 1, 1e-12) && near(fr[12], 1, 1e-12) && near(fr[3], 1, 1e-12) && near(fr[6], 16, 1e-12) &&
                            near(fr[1], 1, 1e-12) && near(fr[2], 1, 1e-12) && near(fr[9], 1, 1e-12),
                     "the bend frame: along the 16 mm length, the neutral axis through the section's middle, up = +Z");
              const double R = 3, start = 7, phi = kPi / 2;
@@ -3400,7 +3400,7 @@ const std::vector<Case> &test_cases() {
              // section at the arc's middle
              const P tube = own(ss_boolean(own(ss_box(0, 0, 0, 20, 4, 4)).get(), own(ss_mesh_transform(own(ss_cylinder(0, 0, -1, 1, 22, 64)).get(),
                  std::array<double, 16>{0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, -1, 2, 2, 1}.data())).get(), SS_SUBTRACT));
-             double tf[10] = {};
+             double tf[14] = {};
              ss_mesh_bend_frame(tube.get(), tf);
              const double tup[3] = {tf[7], tf[8], tf[9]};
              const P bt = tube ? own(ss_mesh_bend(tube.get(), tf, tf + 3, tup, 7, 5, 90, 0, &app)) : own(nullptr);

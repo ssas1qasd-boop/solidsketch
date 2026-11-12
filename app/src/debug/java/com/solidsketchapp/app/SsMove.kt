@@ -19,6 +19,11 @@ object SsMove {
     /** Owner 6.6g: flat face [face] turned by [deg] degrees about its own normal: a twist as the 3ds Max Twist modifier
      *  (angles above 360 do not wrap; the same face turned again adds to its twist). Same result layout as [moveFace]. */
     @JvmStatic external fun twistFace(mesh: Long, face: Int, deg: Double, live: Boolean): LongArray
+    /** Owner 6.6h: the body's bend frame (sscore.h ss_mesh_bend_frame, 14 numbers), or null. */
+    @JvmStatic external fun bendFrame(mesh: Long): DoubleArray?
+    /** Owner 6.6h: the body bent (sscore.h ss_mesh_bend): [mesh (0 if refused), error code, the angle made (double bits)]. */
+    @JvmStatic external fun bend(mesh: Long, o: DoubleArray, a: DoubleArray, b: DoubleArray, start: Double, r: Double,
+                                 deg: Double, live: Boolean): LongArray
     /** Owner 6.6g: the twist already on [face] (degrees) and the body's length along its normal (mm), or null. */
     @JvmStatic external fun faceTwist(mesh: Long, face: Int): DoubleArray?
     /** Turn by [deg] degrees about [axis] through [c] (web: rotMat). */

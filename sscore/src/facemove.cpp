@@ -2754,7 +2754,7 @@ ss_mesh *ss_mesh_twist_face(const ss_mesh *m, int face, double deg, int live, in
 }
 
 // owner 6.6h: the bend frame and the bend (sscore.h)
-int ss_mesh_bend_frame(const ss_mesh *m, double out[10]) {
+int ss_mesh_bend_frame(const ss_mesh *m, double out[14]) {
     using namespace ss;
     const Topo *T = m ? topo_of(m) : nullptr;
     if (!T || !out || T->P.empty()) return 0;
@@ -2806,6 +2806,8 @@ int ss_mesh_bend_frame(const ss_mesh *m, double out[10]) {
     const V3 o = add(add(mul(a, lo[0]), mul(up, (lo[1] + hi[1]) / 2)), mul(w, (lo[2] + hi[2]) / 2));
     for (int k = 0; k < 3; ++k) out[k] = o[k], out[3 + k] = a[k], out[7 + k] = up[k];
     out[6] = hi[0] - lo[0];
+    // the half thickness from the neutral axis towards up, down, w (= axis x up) and -w
+    out[10] = (hi[1] - lo[1]) / 2, out[11] = (hi[1] - lo[1]) / 2, out[12] = (hi[2] - lo[2]) / 2, out[13] = (hi[2] - lo[2]) / 2;
     return 1;
 }
 

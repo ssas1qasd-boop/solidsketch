@@ -5,6 +5,7 @@
 
 #include "sscore.h"
 
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -211,4 +212,31 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_pla
     double t[3], p[3], n[3];
     env->GetDoubleArrayRegion(toward, 0, 3, t);
     return plane_out(env, ss_mirror_plane_side(mesh(m), t, index, p, n), p, n);
+}
+
+// ---- owner 6.6h: Bend ----
+// The bend frame (14 numbers, sscore.h ss_mesh_bend_frame), or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_bendFrame(JNIEnv *env, jclass, jlong m) {
+    double out[14];
+    if (!ss_mesh_bend_frame(mesh(m), out)) return nullptr;
+    return make(env, out, 14);
+}
+
+// The bent body: [mesh (0 if refused), error code, the angle made (double bits)].
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_bend(JNIEnv *env, jclass, jlong m, jdoubleArray o,
+                                                                            jdoubleArray a, jdoubleArray b, jdouble start,
+                                                                            jdouble r, jdouble deg, jboolean live) {
+    double ov[3], av[3], bv[3];
+    env->GetDoubleArrayRegion(o, 0, 3, ov);
+    env->GetDoubleArrayRegion(a, 0, 3, av);
+    env->GetDoubleArrayRegion(b, 0, 3, bv);
+    double applied = 0;
+    ss_mesh *res = ss_mesh_bend(mesh(m), ov, av, bv, start, r, deg, live ? 1 : 0, &applied);
+    jlong bits;
+    static_assert(sizeof(bits) == sizeof(applied), "double bits");
+    std::memcpy(&bits, &applied, sizeof bits);
+    const jlong out[3] = {reinterpret_cast<jlong>(res), res ? 0 : ss_last_error_code(), bits};
+    jlongArray arr = env->NewLongArray(3);
+    env->SetLongArrayRegion(arr, 0, 3, out);
+    return arr;
 }
