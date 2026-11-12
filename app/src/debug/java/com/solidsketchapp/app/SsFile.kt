@@ -17,4 +17,9 @@ object SsFile {
     /** A body from a file's points and triangles (Manifold, then the web clean); 0 if it is not a closed solid (the
      *  web build skips such a body and counts it). Release with SsNative.free. */
     @JvmStatic external fun body(vp: DoubleArray, tv: IntArray): Long
+    /** Step 7.4: binary STL of every body in [meshes] (web stlBinary; header "SolidSketch Android binary STL", owner's
+     *  M7 answer 9), or null. */
+    @JvmStatic external fun stl(meshes: LongArray): ByteArray?
+    /** Step 7.4: OBJ text of every body in [meshes] (web objText; "# SolidSketch Android"), UTF-8, or null. */
+    @JvmStatic external fun obj(meshes: LongArray): ByteArray?
 }

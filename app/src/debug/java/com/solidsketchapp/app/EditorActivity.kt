@@ -213,6 +213,10 @@ class EditorActivity : ComponentActivity() {
         if (it != null) saveTo(it)
     }
     private val openPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) openFrom(it) }
+    // step 7.4, Export STL + OBJ (web exportModel; owner's M7 answers 7 and 9): saved where Android's picker says
+    private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+        if (it != null) exportTo(it)
+    }
     // step 7.3, autosave (web save / load; owner's M7 answer 8): the full .ss in the app's own storage
     private val autosave by lazy { Autosave(filesDir) }
     private var restoring = true                       // the start's restore is being read: nothing is saved before it
@@ -2301,7 +2305,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M7.3)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M7.4)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
@@ -2358,6 +2362,11 @@ class EditorActivity : ComponentActivity() {
                 DropdownMenuItem(text = { Text("Save model as .ss…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
                     saveStart()
+                })
+                // step 7.4: the web menu's export (its Import / Paste DXF come in milestone 9)
+                DropdownMenuItem(text = { Text("Export STL + OBJ (zip)") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    exportStart()
                 })
                 DropdownMenuItem(text = { Text("Reset view") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
@@ -2565,6 +2574,41 @@ class EditorActivity : ComponentActivity() {
             if (c.moveToFirst()) c.getString(0) else null
         }
     } catch (e: Exception) { null }
+
+    /** web exportModel: nothing there, "Nothing to export yet"; else Android's save picker for solidsketch-model.zip. */
+    private fun exportStart() {
+        if (!fileReady()) return
+        if (extruder.bodies.isEmpty()) { toast("Nothing to export yet"); return }
+        exportPicker.launch(EXPORT_NAME)
+    }
+
+    /** web exportModel: one zip, files stored, with model.stl (binary) and model.obj of every body, hidden ones too
+     *  (owner's M7 answer 9), made and written on a worker; "Saved solidsketch-model.zip (STL + OBJ inside)". */
+    private fun exportTo(uri: Uri) {
+        if (!fileReady()) return
+        val bodies = extruder.bodies.toList().onEach { SsNative.retain(it.mesh) }  // the worker's own hold
+        val name = displayName(uri) ?: EXPORT_NAME
+        fileBusy = true
+        toast("Exporting $name…")
+        Thread {
+            val result = try {
+                val meshes = LongArray(bodies.size) { bodies[it].mesh }
+                val stl = SsFile.stl(meshes) ?: error("The STL could not be made")
+                val obj = SsFile.obj(meshes) ?: error("The OBJ could not be made")
+                val zip = ZipStore.zip(listOf("model.stl" to stl, "model.obj" to obj))
+                val out = try { contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { contentResolver.openOutputStream(uri) }
+                (out ?: error("The file could not be opened")).use { it.write(zip) }
+                "Saved $name (STL + OBJ inside)"
+            } catch (e: OutOfMemoryError) {
+                "Export failed: the model is too big for this phone's memory"
+            } catch (e: Throwable) {
+                "Export failed: ${e.message ?: e}"
+            } finally {
+                for (b in bodies) SsNative.free(b.mesh)
+            }
+            runOnUiThread { fileBusy = false; toast(result) }
+        }.start()
+    }
 
     /** web m-ss-open: Android's open picker (any file: .ss has no registered type). */
     private fun openStart() {
@@ -3519,6 +3563,7 @@ class EditorActivity : ComponentActivity() {
         const val MIR_ARROW = 0x0891b2     // the mirror plane's arrow (owner, 6.5b), a darker cyan than the plane
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
+        const val EXPORT_NAME = "solidsketch-model.zip"  // web exportModel
         const val SWIPE_DP = 50.0     // web: a three-finger swipe of 50 px within 900 ms is Undo / Redo
         const val SWIPE_MS = 900L
         const val KEY_W = 56   // keypad keys, dp (web: 47 x 40 px; here at least 48 dp for a thumb)

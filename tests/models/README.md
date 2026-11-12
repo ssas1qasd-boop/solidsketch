@@ -346,6 +346,15 @@ Results 2026-11-10: **SsDocTest 8/8, all JVM tests 14/14**; host 98/98 (`logs/ho
 
 Results 2026-11-12: **AutosaveTest 5/5, all JVM tests 19/19**; host 98/98 (`logs/host_m7.3.log`).
 
+### Step 7.4: Export STL + OBJ (zip)
+| Case | Input | Expected |
+|---|---|---|
+| STL volume (host) | a 12.5 x 20 x 7.25 box; a box with a hole and a cylinder (two bodies in one STL) | the triangle count of all bodies; 84 + 50 bytes each; the volume worked out from the STL's float corners equal to the bodies' within 1e-5 |
+| zip read back (JVM) | an STL and an OBJ | Java's zip reader: model.stl then model.obj, stored, sizes, CRC-32 and contents |
+| zip headers (JVM) | one small file | version 20, flags 0, stored, time 0, date 0x21; 30 + name + data + 46 + name + 22 bytes; one entry in the end record (web zipStore) |
+
+Results 2026-11-12: **host 99/99** (`logs/host_m7.4.log`), **all JVM tests 21/21**.
+
 Model files (the owner's failing models, STL/OFF) go in this folder from milestone 4 on, with their expected
 results added to this table.
 

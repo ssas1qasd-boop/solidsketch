@@ -3286,6 +3286,39 @@ const std::vector<Case> &test_cases() {
              golden_crankshaft(o);
              return o;
          }, false},
+        {"files: the exported STL of a box and of a two-body model holds the bodies' volume (step 7.4, web exportModel)", [] {
+             Outcome o = checks();
+             // the volume worked out from the STL itself (float32 corners) against the bodies' exact volume
+             const auto stl_volume = [](const unsigned char *p, int size, int *count) {
+                 const auto f32 = [&](int off) { std::uint32_t u = 0; for (int k = 0; k < 4; ++k) u |= static_cast<std::uint32_t>(p[off + k]) << (8 * k); float f; std::memcpy(&f, &u, 4); return static_cast<double>(f); };
+                 std::uint32_t n = 0;
+                 for (int k = 0; k < 4; ++k) n |= static_cast<std::uint32_t>(p[80 + k]) << (8 * k);
+                 *count = static_cast<int>(n);
+                 double v = 0;
+                 for (std::uint32_t t = 0; t < n && 84 + 50 * (t + 1) <= static_cast<std::uint32_t>(size); ++t) {
+                     const int o = 84 + 50 * static_cast<int>(t) + 12;
+                     const double ax = f32(o), ay = f32(o + 4), az = f32(o + 8), bx = f32(o + 12), by = f32(o + 16), bz = f32(o + 20),
+                                  cx = f32(o + 24), cy = f32(o + 28), cz = f32(o + 32);
+                     v += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+                 }
+                 return v / 6;
+             };
+             const P bx = own(ss_box(0, 0, 0, 12.5, 20, 7.25));
+             const P cyl = own(ss_cylinder(30, 0, 0, 4, 10, 64));
+             const P holed = own(ss_boolean(bx.get(), own(ss_cylinder(6, 10, -1, 2, 10, 48)).get(), SS_SUBTRACT));
+             struct Case { std::string what; std::vector<const ss_mesh *> bodies; };
+             for (const Case &c : {Case{"a box", {bx.get()}}, Case{"a holed box and a cylinder", {holed.get(), cyl.get()}}}) {
+                 int size = 0, count = 0, tris = 0;
+                 double want = 0;
+                 for (const ss_mesh *m : c.bodies) want += ss_mesh_volume(m), tris += ss_mesh_triangle_count(m);
+                 unsigned char *stl = ss_stl_binary(c.bodies.data(), static_cast<int>(c.bodies.size()), nullptr, &size);
+                 const double v = stl ? stl_volume(stl, size, &count) : 0;
+                 expect(o, stl && count == tris && size == 84 + 50 * tris && near(v, want, 1e-5 * want),
+                        c.what + ": " + std::to_string(count) + " triangles, volume from the STL " + std::to_string(v) + " of " + std::to_string(want));
+                 ss_free(stl);
+             }
+             return o;
+         }, false},
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);

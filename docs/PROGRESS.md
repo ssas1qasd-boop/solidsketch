@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-12): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Steps 7.1, 7.2 and 7.3 done (owner phone test of m7.3 passed 2026-11-12). Step 7.4 (Export STL + OBJ zip) in progress.** Milestone 6 done.
+**NOW (2026-11-12): milestone 7 (`docs/M7-PLAN.md`, approved 2026-11-10 with answers 1-14). Steps 7.1, 7.2 and 7.3 done. Step 7.4 (Export STL + OBJ zip) built (`dist/solidsketch-m7.4-2026-11-12.apk`), waiting for the owner's phone test.** Milestone 6 done.
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -963,12 +963,28 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Host 98/98 (`logs/host_m7.3.log`), debug build OK (`logs/m7.3-assembleDebug.log`), release check OK
     (`logs/m7.3-release-check.log`). APK `dist/solidsketch-m7.3-2026-11-12.apk` 40,550,799 bytes. Banner "M7.3".
 
+- **Step 7.4 built 2026-11-12 (Export STL + OBJ zip, `docs/M7-PLAN.md` with the owner's answers 7 and 9), waiting for
+  the owner's phone test:**
+  - ⋮ "Export STL + OBJ (zip)" after Save, as the web menu (its Import / Paste DXF are milestone 9). No bodies: "Nothing
+    to export yet". Otherwise Android's save picker for "solidsketch-model.zip" (answer 7a); made and written on a
+    worker; toast "Saved solidsketch-model.zip (STL + OBJ inside)" (the name the picker gave).
+  - The zip (web zipStore, byte for byte; `ZipStore.kt`): files stored, not compressed, version 20, date 1980-01-01,
+    CRC-32, central directory. Inside: `model.stl`, binary, every body in one file, hidden ones too, header
+    "SolidSketch Android binary STL" (answer 9; sscore `ss_stl_binary`, step 7.1), and `model.obj` ("# SolidSketch
+    Android", `o body_1` …, `v` / `f` lines; `ss_obj_text`). Units mm, as drawn. JNI `SsFile.stl` / `SsFile.obj`.
+  - Tests: JVM `ZipStoreTest` 2/2 (read back by Java's own zip reader: names, stored, sizes, CRC, contents; the header
+    bytes as the web build's), all JVM 21/21; host test "files: the exported STL of a box and of a two-body model holds
+    the bodies' volume" (the volume worked out from the STL's float corners equals the bodies' to 1e-5; the triangle
+    count), host 99/99 (`logs/host_m7.4.log`). Debug build OK (`logs/m7.4-assembleDebug.log`), release check OK
+    (`logs/m7.4-release-check.log`). APK `dist/solidsketch-m7.4-2026-11-12.apk` 40,586,567 bytes. Banner "M7.4".
+
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 7.4 (Export STL + OBJ zip)** as `docs/M7-PLAN.md` with the owner's answers 7 and 9; stop after the m7.4
-   APK for the owner's phone test.
+0. **Wait for the owner's phone test of m7.4** (`dist/solidsketch-m7.4-2026-11-12.apk`; the checks in the report:
+   export, the zip opened, the STL in a slicer or viewer in mm, hidden bodies inside). Then step 7.5 (parity check +
+   test session).
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

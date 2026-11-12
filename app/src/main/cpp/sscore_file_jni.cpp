@@ -47,3 +47,39 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsFile_body(JNIEn
     env->GetIntArrayRegion(tv, 0, nt, reinterpret_cast<jint *>(t.data()));
     return reinterpret_cast<jlong>(ss_mesh_decode(p.data(), nv / 3, t.data(), nt / 3));
 }
+
+// ---- step 7.4: Export STL + OBJ (web stlBinary, objText) ----
+namespace {
+std::vector<const ss_mesh *> meshes_of(JNIEnv *env, jlongArray a) {
+    const jsize n = a ? env->GetArrayLength(a) : 0;
+    std::vector<jlong> h(n);
+    if (n) env->GetLongArrayRegion(a, 0, n, h.data());
+    std::vector<const ss_mesh *> out;
+    for (jlong x : h) out.push_back(mesh(x));
+    return out;
+}
+} // namespace
+
+// Binary STL of every body given (header "SolidSketch Android binary STL"), or null.
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_solidsketchapp_app_SsFile_stl(JNIEnv *env, jclass, jlongArray meshes) {
+    const std::vector<const ss_mesh *> m = meshes_of(env, meshes);
+    int size = 0;
+    unsigned char *p = ss_stl_binary(m.data(), static_cast<int>(m.size()), nullptr, &size);
+    if (!p) return nullptr;
+    jbyteArray a = env->NewByteArray(size);
+    if (a) env->SetByteArrayRegion(a, 0, size, reinterpret_cast<const jbyte *>(p));
+    ss_free(p);
+    return a;
+}
+
+// OBJ text of every body given ("# SolidSketch Android", o body_1 …), as UTF-8 bytes, or null.
+extern "C" JNIEXPORT jbyteArray JNICALL Java_com_solidsketchapp_app_SsFile_obj(JNIEnv *env, jclass, jlongArray meshes) {
+    const std::vector<const ss_mesh *> m = meshes_of(env, meshes);
+    int size = 0;
+    char *p = ss_obj_text(m.data(), static_cast<int>(m.size()), nullptr, &size);
+    if (!p) return nullptr;
+    jbyteArray a = env->NewByteArray(size);
+    if (a) env->SetByteArrayRegion(a, 0, size, reinterpret_cast<const jbyte *>(p));
+    ss_free(p);
+    return a;
+}
