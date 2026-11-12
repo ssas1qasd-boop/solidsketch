@@ -1,11 +1,9 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-12): step 6.6h Bend (owner, 2026-11-12, added to milestone 6; beyond the web build) built
-(`dist/solidsketch-m6.6h-2026-11-12.apk`), waiting for the owner's phone test; step 7.4 (Export STL + OBJ zip, m7.4)
-waiting for the owner's phone test too. The owner approves each separately; then M7 goes on with 7.5.** Note: 7.4 was
-merged into main at its build (ee7c849), before the owner asked to keep it out of main until the phone test; 6.6h is
-on the branch only, merged after its phone test.
+**NOW (2026-11-12): one APK "m7.4" with step 7.4 (Export STL + OBJ zip) and step 6.6h (Bend, with the compact
+panel) built (`dist/solidsketch-m7.4-bend-2026-11-12.apk`, banner "M7.4 + Bend"), waiting for the owner's phone test;
+the owner approves 6.6h and 7.4 together. Not merged into main yet (7.4 itself went into main at its build, ee7c849).**
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -1007,13 +1005,23 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     concept's start values and texts, the refusal with its 0.05 mm, the angle stop and 180, the drags, the sides' own
     thickness). Host 100/100 (`logs/host_m6.6h.log`), JVM 26/26 (`logs/m6.6h-unit.log`), release check OK
     (`logs/m6.6h-release-check.log`). APK `dist/solidsketch-m6.6h-2026-11-12.apk` 40,644,663 bytes. Banner "M6.6h".
+  - Owner's check of m6.6h (2026-11-12): Bend works on Extrusion 4 (section 5.4 x 9, length 103 mm): angle, R and
+    position follow the handles and the typed fields; the length stays 103.0; "Max angle here 133°: the free part is
+    used up" at the limit. One UI fix: the panel was too tall (about half the screen; the body small, labels overlapping
+    at the top). Now compact: the title with ? / Apply / Cancel on one row; the three fields (48 dp, label and unit
+    inside) and the sides Up / Down / Left / Right in one scrolling row; the note on one line (tap it or ? for the full
+    note and the handles' help). About 150 dp instead of about 330.
+- **One APK for 6.6h and 7.4 (owner, 2026-11-12):** the branch already had 6.6h on top of 7.4 (9f54b2f after ee7c849),
+  so nothing to rebase; the panel fix added, banner "M7.4 + Bend". Host 100/100 (`logs/host_m7.4b.log`), JVM 26/26
+  (`logs/m7.4b-assembleDebug.log`), release check OK (`logs/m7.4b-release-check.log`). APK
+  `dist/solidsketch-m7.4-bend-2026-11-12.apk` 40,644,663 bytes.
 
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Wait for the owner's phone tests of m6.6h (Bend) and m7.4 (Export)**, approved each separately. After 6.6h passes:
-   merge the branch into main. Then step 7.5 (parity check + test session).
+0. **Wait for the owner's phone test of the combined m7.4 APK** (`dist/solidsketch-m7.4-bend-2026-11-12.apk`: Export and
+   Bend, approved together). Then merge the branch into main and go on with step 7.5 (parity check + test session).
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

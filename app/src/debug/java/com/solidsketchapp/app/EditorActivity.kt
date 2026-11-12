@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -235,6 +236,7 @@ class EditorActivity : ComponentActivity() {
         }
     }
     private var bend: Bend? = null
+    private var bendHelp by mutableStateOf(false)  // the Bend panel's full note and handle help (owner: collapsible)
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)
@@ -1833,43 +1835,55 @@ class EditorActivity : ComponentActivity() {
         return dash.toFloatArray()
     }
 
-    /** The Bend panel (concept #panel): its title, the three typed fields, the sides, Apply and Cancel, the note. */
+    /** The Bend panel (concept #panel), compact (owner, m6.6h phone test: the body gets most of the screen): the title
+     *  with ? (the full note and the handles' help), Apply and Cancel; the three typed fields and the four sides in one
+     *  scrolling row; the note on one line. */
     @Composable
     private fun BendRows(bd: Bend) {
         version
         val st = bd.st
-        Text("Bending: ${bd.body.name}", color = Color(0xFFE8590C), fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BendField("Start (mm)", BendRules.f1(st.start), Modifier.weight(1f)) { st.typeStart(it) }
-            BendField("R (mm)", BendRules.f1(st.r), Modifier.weight(1f)) { st.typeR(it) }
-            BendField("Angle (°)", "${st.phi.roundToInt()}", Modifier.weight(1f)) { st.typeAngle(it) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (k in 0..3) ToolButton(BendRules.SIDE_NAMES[k], st.side == k) { st.chooseSide(k); bendChanged() }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Bending: ${bd.body.name}", color = Color(0xFFE8590C), fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            TextButton({ bendHelp = !bendHelp }, Modifier.size(48.dp), contentPadding = ButtonDefaults.TextButtonContentPadding) {
+                Text("?", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
             ToolButton("Apply", true) { bendApply() }
             ToolButton("Cancel", false) { closeBend() }
         }
-        Text(st.note(), color = Color(0xFF5B6270), fontSize = 13.sp)
-        Text("On the body: drag the free part round the centre = the angle · drag the orange point towards or away from " +
-            "the body = the radius · drag the purple arrows along the body = the bend position · drag empty space = the camera",
-            color = Color(0xFF5B6270), fontSize = 12.sp)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            BendField("Start", BendRules.f1(st.start), "mm") { st.typeStart(it) }
+            BendField("R", BendRules.f1(st.r), "mm") { st.typeR(it) }
+            BendField("Angle", "${st.phi.roundToInt()}", "°") { st.typeAngle(it) }
+            for (k in 0..3) ToolButton(BendRules.SIDE_SHORT[k], st.side == k) { st.chooseSide(k); bendChanged() }
+        }
+        Text(st.note(), color = if (st.valid) Color(0xFF5B6270) else Color(0xFFC92A2A), fontSize = 12.sp,
+            maxLines = if (bendHelp) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickable { bendHelp = !bendHelp })
+        if (bendHelp) Text("On the body: drag the free part round the centre = the angle · drag the orange point towards or " +
+            "away from the body = the radius · drag the purple arrows along the body = the bend position · drag empty space " +
+            "= the camera", color = Color(0xFF5B6270), fontSize = 12.sp)
     }
 
-    /** A typed bend value: taken when the keyboard's Done is pressed (concept: onchange). */
+    /** A typed bend value, compact (48 dp tall): taken when the keyboard's Done is pressed (concept: onchange). */
     @Composable
-    private fun BendField(label: String, value: String, modifier: Modifier, set: (Double) -> Unit) {
+    private fun BendField(label: String, value: String, unit: String, set: (Double) -> Unit) {
         var text by remember(value) { mutableStateOf(value) }
         val take = {
             text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }?.let { set(it); bendChanged() }
             Unit
         }
-        OutlinedTextField(text, { text = it }, modifier, singleLine = true, label = { Text(label, fontSize = 11.sp) },
-            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp, textAlign = TextAlign.Center),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { take() }))
+        Row(Modifier.heightIn(min = 48.dp).border(1.dp, Color(0xFFD6D0E6), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 11.sp, color = Color(0xFF5D6778))
+            BasicTextField(text, { text = it }, Modifier.width(52.dp).padding(horizontal = 4.dp), singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp, textAlign = TextAlign.Center, color = Color(0xFF1C2330)),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { take() }))
+            Text(unit, fontSize = 11.sp, color = Color(0xFF5D6778))
+        }
     }
 
     /** The concept's tags on the handles: "Bend centre", "R 3.0 mm", "start 7.0 mm", "90° · arc 4.71 mm". */
@@ -2675,7 +2689,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M6.6h)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M7.4 + Bend)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips

@@ -20,6 +20,8 @@ object BendRules {
     const val LEFT = 2
     const val RIGHT = 3
     val SIDE_NAMES = arrayOf("Bend up", "Bend down", "Bend left", "Bend right")
+    /** The compact panel's side chips (owner, m6.6h phone test), after the "Bending:" title. */
+    val SIDE_SHORT = arrayOf("Up", "Down", "Left", "Right")
 
     fun snap(v: Double) = (v * 10).roundToInt() / 10.0   // concept: Math.round(v * 10) / 10
     fun f1(v: Double) = String.format(Locale.US, "%.1f", v)
