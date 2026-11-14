@@ -23,6 +23,33 @@ object BendRules {
     /** The compact panel's side chips (owner, m6.6h phone test), after the "Bending:" title. */
     val SIDE_SHORT = arrayOf("Up", "Down", "Left", "Right")
 
+    /**
+     * Owner (m7.4 + Bend phone test): tags kept apart on screen. [boxes]: x (middle), y (middle), width, height in dp,
+     * in order of importance. Returns each tag's middle y: a tag overlapping one placed before it is moved down (or up,
+     * whichever is nearer) by whole steps until it overlaps none, with 3 dp between tags.
+     */
+    fun unstack(boxes: List<DoubleArray>): List<Double> {
+        val out = ArrayList<Double>()
+        fun hits(x: Double, y: Double, w: Double, h: Double) = boxes.indices.take(out.size).any { j ->
+            val o = boxes[j]
+            abs(x - o[0]) < (w + o[2]) / 2 + 3 && abs(y - out[j]) < (h + o[3]) / 2 + 3
+        }
+        for (b in boxes) {
+            var y = b[1]
+            if (hits(b[0], y, b[2], b[3])) {
+                val step = b[3] + 3
+                var k = 1
+                while (true) {
+                    if (!hits(b[0], b[1] + k * step, b[2], b[3])) { y = b[1] + k * step; break }
+                    if (!hits(b[0], b[1] - k * step, b[2], b[3])) { y = b[1] - k * step; break }
+                    k++
+                }
+            }
+            out.add(y)
+        }
+        return out
+    }
+
     fun snap(v: Double) = (v * 10).roundToInt() / 10.0   // concept: Math.round(v * 10) / 10
     fun f1(v: Double) = String.format(Locale.US, "%.1f", v)
     fun f2(v: Double) = String.format(Locale.US, "%.2f", v)

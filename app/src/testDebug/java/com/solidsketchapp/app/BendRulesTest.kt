@@ -84,4 +84,19 @@ class BendRulesTest {
         assertEquals(4.0, s.thick(), 0.0)
         assertEquals(2.0, s.width(), 0.0)
     }
+
+    @Test
+    fun tagsNeverCoverEachOther() {
+        // owner's m7.4 + Bend phone test: "Bend centre" hidden under "R 65.3 mm" (the two anchors nearly on one spot)
+        val boxes = listOf(doubleArrayOf(200.0, 300.0, 90.0, 20.0), doubleArrayOf(400.0, 100.0, 120.0, 20.0),
+            doubleArrayOf(205.0, 302.0, 80.0, 20.0), doubleArrayOf(203.0, 298.0, 100.0, 20.0))
+        val y = BendRules.unstack(boxes)
+        assertEquals(300.0, y[0], 0.0)  // the centre's tag stays where it is
+        assertEquals(100.0, y[1], 0.0)  // a tag far away does not move
+        for (i in boxes.indices) for (j in 0 until i) {
+            val apart = Math.abs(boxes[i][0] - boxes[j][0]) >= (boxes[i][2] + boxes[j][2]) / 2 + 3 ||
+                Math.abs(y[i] - y[j]) >= (boxes[i][3] + boxes[j][3]) / 2 + 3
+            assertTrue("tags $i and $j apart", apart)
+        }
+    }
 }

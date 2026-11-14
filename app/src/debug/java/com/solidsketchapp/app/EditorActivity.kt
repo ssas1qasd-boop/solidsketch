@@ -1895,21 +1895,25 @@ class EditorActivity : ComponentActivity() {
         val centre = bendCentre(bd)
         val axisPt = bd.at(st.start).let { p -> val f = bd.front(SsView.position(cam)); DoubleArray(3) { p[it] + f[it] } }
         val mid = DoubleArray(3) { (centre[it] + axisPt[it]) / 2 }
-        @Composable
-        fun tag(p: DoubleArray, text: String, border: Long, bad: Boolean = false, below: Boolean = false) {
-            val sp = SsView.project(cam, p) ?: return
-            At(sp[0], sp[1], 0f, if (below) -0.6f else 1.4f) {
-                Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
-                    color = if (bad) Color(0xFFC92A2A) else Color(0xFF1C2330),
+        // owner (m7.4 + Bend phone test): the tags must not cover each other ("Bend centre" was hidden under "R 65.3 mm").
+        // Each tag's box on screen is worked out (monospace 11 sp: about 6.6 dp a character, 7 dp padding each side, 20 dp
+        // tall); in order (the centre first) a tag that would overlap one already placed is moved down, or up, until free.
+        class Tag(val x: Double, var y: Double, val text: String, val border: Long, val bad: Boolean)
+        val wanted = listOfNotNull(
+            SsView.project(cam, centre)?.let { Tag(it[0], it[1] - 24, "Bend centre", 0xFFE8590C, false) },
+            SsView.project(cam, bendKnob(bd))?.let { Tag(it[0], it[1] - 24, st.angleTag(), 0xFF6750A4, !st.valid) },
+            SsView.project(cam, mid)?.let { Tag(it[0], it[1] - 24, st.rTag(), 0xFF6750A4, !st.valid) },
+            SsView.project(cam, bendStartAt(bd))?.let { Tag(it[0], it[1] + 22, st.startTag(), 0xFF6750A4, false) })
+        val placed = BendRules.unstack(wanted.map { doubleArrayOf(it.x, it.y, it.text.length * 6.6 + 17, 20.0) })
+        for ((i, t) in wanted.withIndex()) {
+            At(t.x, placed[i], 0f, 0.5f) {
+                Text(t.text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                    color = if (t.bad) Color(0xFFC92A2A) else Color(0xFF1C2330),
                     modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
-                        .border(1.5.dp, Color(if (bad) 0xFFC92A2A else border), RoundedCornerShape(8.dp))
+                        .border(1.5.dp, Color(if (t.bad) 0xFFC92A2A else t.border), RoundedCornerShape(8.dp))
                         .padding(horizontal = 7.dp, vertical = 3.dp))
             }
         }
-        tag(centre, "Bend centre", 0xFFE8590C)
-        tag(mid, st.rTag(), 0xFF6750A4, bad = !st.valid)
-        tag(bendStartAt(bd), st.startTag(), 0xFF6750A4, below = true)
-        tag(bendKnob(bd), st.angleTag(), 0xFF6750A4, bad = !st.valid)
     }
 
     /** Duplicate in the body panel (web: duplicateSelected, one step "Duplicate"): a new body "Copy N", moved along X by
@@ -2689,7 +2693,7 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                Text("DEBUG – native editor (M7.4 + Bend)", color = Color.White, fontSize = 11.sp,
+                Text("DEBUG – native editor (M7.5)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
                 // tools (web: TOOLS), then the sketch chips
