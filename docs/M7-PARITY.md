@@ -65,4 +65,9 @@ Checked 2026-11-12 on the m7.5 build (host 100/100, JVM 27/27).
    and a kept sketch through Save / Open; Undo of Open; a non-.ss file refused; a face sketch and a kept sketch after
    a restart; a hidden body in the export; "Nothing to export yet".
 
+Two claims checked in the code (2026-11-14): (1) the native app has no "Keep sketch when leaving" (no such option or
+code anywhere in the app); (2) the web build's clearAll empties only S.bodies, the sketch (S.sketch, S.sketchLines,
+S.lineStart) and S.imported; S.kept, S.profiles and S.paths stay, and the plane goes only when it sits on a face of a
+body that is gone (commit) - the native Clear all does the same.
+
 No other M7 behaviour differs except where the owner's answers say so.

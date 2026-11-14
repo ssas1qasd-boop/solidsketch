@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-12): milestone 7, steps 7.1 to 7.4 done; step 6.6h Bend done (milestone 6 done again). Step 7.5 (M7 parity check + test session) in progress.**
+**NOW (2026-11-14): milestone 7, steps 7.1 to 7.4 done; 6.6h done. Step 7.5 (M7 parity check `docs/M7-PARITY.md` + test session, with the Bend label fix) built (`dist/solidsketch-m7.5-2026-11-14.apk`), waiting for the owner's check.**
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -1017,6 +1017,18 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   - Fix for 7.5 (owner): the Bend labels overlap ("Bend centre" hidden under "R 65.3 mm"); keep them apart.
   - Open checks, not phone-tested yet (owner: record, do not block): a hidden body included in the export; "Nothing
     to export yet" with no bodies.
+- **Step 7.5 built 2026-11-14 (`docs/M7-PLAN.md`), waiting for the owner's check:**
+  - `docs/M7-PARITY.md`: every M7 row of FEATURES.md (Save / Open .ss, Autosave, Export) against the web build v27's
+    code, item by item: same, owner (different by the M7 answers), n/a (desktop only: Ctrl+S / Ctrl+O, dropping a
+    file, the desktop Save dialog's file handle). Gaps ranked: (1) phone → web on the PC not checked yet (answer 6);
+    (2) the web ⋮ option "Keep sketch when leaving" is not in the native app (a sketch-tool option, not an M7 row: for
+    the milestone 9 parity pass); (3) the open phone checks. Two claims checked in the code: no "Keep sketch when
+    leaving" in the app; the web Clear all leaves kept sketches, profiles and paths, as the native one.
+  - Bend label fix (owner): the tags are kept apart on screen (`BendRules.unstack`: each tag's box worked out, in
+    order of importance, "Bend centre" first; one that would overlap a tag already placed is moved down or up until
+    free). JVM test: four tags on nearly one spot all apart, the centre's tag unmoved.
+  - Host 100/100 (`logs/host_m7.5.log`), JVM 27/27 (`logs/m7.5-unit.log`), release check OK
+    (`logs/m7.5-release-check.log`). APK `dist/solidsketch-m7.5-2026-11-14.apk`. Banner "M7.5".
 - **One APK for 6.6h and 7.4 (owner, 2026-11-12):** the branch already had 6.6h on top of 7.4 (9f54b2f after ee7c849),
   so nothing to rebase; the panel fix added, banner "M7.4 + Bend". Host 100/100 (`logs/host_m7.4b.log`), JVM 26/26
   (`logs/m7.4b-assembleDebug.log`), release check OK (`logs/m7.4b-release-check.log`). APK
@@ -1026,8 +1038,8 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 7.5** (M7 parity check against the web build + test session, `docs/M7-PLAN.md`), with the Bend label fix;
-   stop after it for the owner's check.
+0. **Wait for the owner's check of step 7.5** (`dist/solidsketch-m7.5-2026-11-14.apk`: the test session, phone → web
+   on the PC, the Bend labels). Then milestone 7 is done; milestone 8 (OpenCASCADE) starts with its plan.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
