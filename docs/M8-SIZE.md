@@ -67,3 +67,14 @@ LGPL plan uses to keep them separate, replaceable files).
 - `libsscore_jni.so` has 28 `DT_NEEDED` entries for the OCCT libraries (dynamic linking verified, none compiled in).
 - On-device check (owner): the self-test dialog shows an "OpenCASCADE:" line, expected
   `OCCT 7.9.3 · box 10x20x30 volume 6000 · STEP writer ok`. I could not run it here (no device, and no host build of OCCT yet).
+
+## Update m8.0b (2026-11-15): install failure on the S25 Ultra
+The first m8.0 APK (`useLegacyPackaging = true`, libraries compressed, `extractNativeLibs=true`) was reported as "App not installed" on a
+Galaxy S25 Ultra. Checked here: `aapt dump badging` fine (package com.solidsketchapp.app, minSdk 24, targetSdk 35, native-code arm64-v8a),
+`apksigner verify` OK (v2), zipalign OK, every OCCT / sscore library has 16 KB ELF segment alignment (LOAD align 0x4000). So no structural
+fault was found; **the exact cause could not be reproduced without the phone.** The only difference from the APK that installed (m7.5) is the
+compressed + extracted native libraries (45.6 MB of OCCT extracted at install), so m8.0b goes back to the default packaging:
+`useLegacyPackaging = false` (libraries stored uncompressed, 16 KB aligned inside the APK, `extractNativeLibs=false`, loaded straight from the APK).
+They are still separate `.so` files (LGPL plan unchanged). Checked: 31 libraries, none compressed, none misaligned, signature v2 OK.
+**Size of m8.0b: 78.2 MB APK file** (libraries stored raw); the Play download is compressed (about the 45 MB measured above) and nothing is extracted
+on the phone, so the installed size is about the same as the APK.

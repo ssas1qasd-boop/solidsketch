@@ -60,8 +60,9 @@ android {
     }
     // the app is one big HTML file: keep it uncompressed in the APK so it loads fast
     androidResources { noCompress += ['html'] }
-    // OpenCASCADE (LGPL): its .so files stay separate, real extractable files (docs/M8-PLAN.md section 3)
-    packaging { jniLibs { useLegacyPackaging = true } }
+    // OpenCASCADE (LGPL): its .so files stay separate files inside the APK (docs/M8-PLAN.md section 3). Default packaging:
+    // stored uncompressed and 16 KB aligned (needed for 16 KB page size phones); extractNativeLibs=false.
+    packaging { jniLibs { useLegacyPackaging = false } }
     // name the APK after the HTML it was built from
     applicationVariants.all { v -> v.outputs.all { outputFileName = "solidsketch_v27${v.buildType.name == 'release' ? '' : '-' + v.buildType.name}.apk" } }
 }

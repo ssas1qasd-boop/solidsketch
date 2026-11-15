@@ -1027,7 +1027,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 
 ## Next step
 0. **Step 8.0 built (2026-11-15), waiting for the owner to approve the APK size** (`docs/M8-SIZE.md`: OCCT = 17.7 MB compressed in an
-   arm64 APK, 45.0 MB total; my plan estimate was too low). APK `dist/solidsketch-m8.0-2026-11-15-arm64.apk` (self-test dialog
+   arm64 APK, 45.0 MB total; my plan estimate was too low). APK `dist/solidsketch-m8.0b-2026-11-15-arm64.apk` (m8.0 failed to install on the S25 Ultra; m8.0b = default packaging, see M8-SIZE.md; self-test dialog
    should show "OpenCASCADE: OCCT 7.9.3 · box 10x20x30 volume 6000 · STEP writer ok"). x86_64 OCCT build may still be running
    (`logs/build_occt_run.log`; rerun `bash scripts/build_occt.sh` if it stopped). Next after approval: 8.1 mesh to B-rep spike.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
