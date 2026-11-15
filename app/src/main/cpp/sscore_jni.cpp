@@ -6,6 +6,9 @@
 #include <vector>
 
 #include "sscore.h"
+#ifdef SS_HAVE_OCCT
+#include "ss_occt.h"
+#endif
 
 namespace {
 
@@ -21,6 +24,20 @@ Java_com_solidsketchapp_app_SsCore_buildInfo(JNIEnv *env, jclass) {
     char buf[256];
     sscore_build_info(buf, sizeof buf);
     return env->NewStringUTF(buf);
+}
+
+// Milestone 8.0: null when this build has no OpenCASCADE, else the self-test line ("FAILED: ..." on a bad result).
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_solidsketchapp_app_SsCore_occtInfo(JNIEnv *env, jclass) {
+#ifdef SS_HAVE_OCCT
+    char buf[256];
+    int rc = ss_occt_selftest(buf, sizeof buf);
+    __android_log_print(rc == 0 ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "sscore", "occt rc=%d %s", rc, buf);
+    if (rc != 0) { char b2[300]; snprintf(b2, sizeof b2, "FAILED: %s", buf); return env->NewStringUTF(b2); }
+    return env->NewStringUTF(buf);
+#else
+    return nullptr;
+#endif
 }
 
 extern "C" JNIEXPORT jint JNICALL

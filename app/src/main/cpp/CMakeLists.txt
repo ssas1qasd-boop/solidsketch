@@ -13,3 +13,24 @@ if(SSCORE_EDITOR)  # debug builds: glue for the debug-only native Editor (SsView
 endif()
 add_library(sscore_jni SHARED ${JNI_SRC})
 target_link_libraries(sscore_jni PRIVATE sscore log)
+
+# OpenCASCADE (milestone 8): prebuilt SHARED libraries from scripts/build_occt.sh, linked dynamically (LGPL-2.1 + exception).
+# AGP packages every IMPORTED shared library the target links into lib/<abi>/. Absent for an ABI: built without OCCT.
+set(OCCT_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/occt-android/${ANDROID_ABI})
+if(EXISTS ${OCCT_ROOT}/.done)
+  file(GLOB OCCT_SO ${OCCT_ROOT}/lib/libTK*.so)
+  set(OCCT_TARGETS "")
+  foreach(so ${OCCT_SO})
+    get_filename_component(n ${so} NAME_WE)
+    add_library(${n} SHARED IMPORTED)
+    set_target_properties(${n} PROPERTIES IMPORTED_LOCATION ${so})
+    list(APPEND OCCT_TARGETS ${n})
+  endforeach()
+  add_library(ss_occt STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/src/occt/ss_occt.cpp)
+  target_include_directories(ss_occt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/include
+                                           ${OCCT_ROOT}/include/opencascade)
+  target_compile_options(ss_occt PRIVATE -O2)
+  target_link_libraries(ss_occt PUBLIC ${OCCT_TARGETS})
+  target_link_libraries(sscore_jni PRIVATE ss_occt)
+  target_compile_definitions(sscore_jni PRIVATE SS_HAVE_OCCT=1)
+endif()

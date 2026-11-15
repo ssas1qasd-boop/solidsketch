@@ -16,7 +16,8 @@ android {
         versionName '25'
 
         // native core (sscore): 64-bit phones and the x86_64 emulator
-        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        // -Pabis=arm64-v8a builds the phone test APK without the emulator ABI (owner, M8 answer 3)
+        ndk { abiFilters(*((project.findProperty('abis') ?: 'arm64-v8a,x86_64').toString().split(','))) }
         // c++_shared: later libraries (GMP, MPFR, OpenCASCADE) are separate .so files and must share one C++ runtime
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared' } }
     }
@@ -59,6 +60,8 @@ android {
     }
     // the app is one big HTML file: keep it uncompressed in the APK so it loads fast
     androidResources { noCompress += ['html'] }
+    // OpenCASCADE (LGPL): its .so files stay separate, real extractable files (docs/M8-PLAN.md section 3)
+    packaging { jniLibs { useLegacyPackaging = true } }
     // name the APK after the HTML it was built from
     applicationVariants.all { v -> v.outputs.all { outputFileName = "solidsketch_v27${v.buildType.name == 'release' ? '' : '-' + v.buildType.name}.apk" } }
 }

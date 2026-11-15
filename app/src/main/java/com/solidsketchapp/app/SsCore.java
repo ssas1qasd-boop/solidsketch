@@ -16,6 +16,8 @@ final class SsCore {
 
     /** One line: version, ABI, compiler, C++ standard. */
     static native String buildInfo();
+    /** Milestone 8.0: the OpenCASCADE self-test line, or null when this build has no OCCT. */
+    static native String occtInfo();
 
     /** 0 if the C++ runtime self-test passed, else the number of the failed check. */
     static native int selfTest();
