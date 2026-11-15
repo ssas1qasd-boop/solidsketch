@@ -129,5 +129,16 @@ local.properties
 third_party/**/build/
 ```
 
+## Token economy (owner, 2026-11-15)
+Save tokens on every task. This never replaces the verification rules above (every bug fix is still checked by replaying the steps).
+- Never read big files whole (the web builds are about 15 MB). Use grep/sed and read only the lines needed.
+- Read this file and `docs/PROGRESS.md` once at the start of a session. Do not re-read a file already read or just edited. Do not scan folders to explore; open only what the task needs.
+- No skills and no subagents unless the owner asks.
+- Edit only the changed lines; do not rewrite whole files. Keep to what was asked: no extra features or refactors.
+- If the request is clear, start working. Ask one short question only when a wrong guess would be costly.
+- Run only the checks and builds that touch the change; do not rebuild or re-test what did not change.
+- Replies: Egyptian Arabic, short, result first. Two or three lines: what changed, where the file is, the next step. No recap of steps, no long logs or code in the reply (send files instead).
+- Keep `docs/PROGRESS.md` short: update in place, do not append long history.
+
 ## Compact Instructions
 When compacting, keep: the current milestone and its acceptance check, the contents of `docs/PROGRESS.md` next-step section, open errors with their exact messages, and decisions about licenses and engines.
