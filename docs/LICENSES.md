@@ -82,7 +82,7 @@ PhysX, and the Sun msun notice. No source disclosure, no linking restrictions.
 |---|---|---|---|
 | GMP | LGPL-3 / GPL-2 dual | deferred (M4 benchmark) | link dynamically (.so) to satisfy LGPL |
 | MPFR | LGPL-3 | deferred (M4 benchmark) | link dynamically (.so) |
-| OpenCASCADE | LGPL-2.1 with exception | 8 | dynamic linking required, see below |
+| OpenCASCADE | LGPL-2.1 with OCCT exception | 8 | **V7_9_3**, git tag, commit a016080bf6738d6aeae020badee4e888ad1540a5, https://github.com/Open-Cascade-SAS/occt ; built unchanged by `scripts/build_occt.sh` as shared libs (`libTK*.so`, `useLegacyPackaging`), dynamic linking, see below |
 | Jetpack Compose | Apache-2.0 | when the first Compose screen is built | |
 | androidx.security:security-crypto (EncryptedSharedPreferences) | Apache-2.0 | license gate | |
 
