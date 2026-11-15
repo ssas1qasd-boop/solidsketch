@@ -1026,11 +1026,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.0 IN PROGRESS (owner approved the M8 plan 2026-11-15, answers in `docs/M8-PLAN.md` section 8: arm64-only test APK, 20 s limit,
-   AP214, visible bodies only, STEP import later, Round first).** `scripts/build_occt.sh` (OCCT V7_9_3, commit a016080, shared libs,
-   arm64-v8a + x86_64) running; log `logs/build_occt_run.log`. If it stopped: rerun `bash scripts/build_occt.sh` (safe). Next: measure
-   sizes into `docs/M8-SIZE.md` (per toolkit, stripped / unstripped / compressed, modeling-only vs + STEP), LICENSES.md row, JNI
-   `ss_occt_version()`, then STOP and wait for the owner to approve the sizes before 8.1.
+0. **Step 8.0 built (2026-11-15), waiting for the owner to approve the APK size** (`docs/M8-SIZE.md`: OCCT = 17.7 MB compressed in an
+   arm64 APK, 45.0 MB total; my plan estimate was too low). APK `dist/solidsketch-m8.0-2026-11-15-arm64.apk` (self-test dialog
+   should show "OpenCASCADE: OCCT 7.9.3 · box 10x20x30 volume 6000 · STEP writer ok"). x86_64 OCCT build may still be running
+   (`logs/build_occt_run.log`; rerun `bash scripts/build_occt.sh` if it stopped). Next after approval: 8.1 mesh to B-rep spike.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
