@@ -15,5 +15,23 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "superpowers@anthropic-plugin-directory": false,
+    "hawkscan@anthropic-plugin-directory": false,
+    "agent-archive@anthropic-plugin-directory": false,
+    "agentkeeper@anthropic-plugin-directory": false,
+    "contextstellar@anthropic-plugin-directory": false,
+    "agentone-token-compression@anthropic-plugin-directory": false,
+    "agentic-sdlc@anthropic-plugin-directory": false,
+    "agentforce-adlc@anthropic-plugin-directory": false,
+    "argot@anthropic-plugin-directory": false,
+    "honeycomb@anthropic-plugin-directory": false,
+    "claude-tab-fix@anthropic-plugin-directory": false,
+    "agent-handoff@anthropic-plugin-directory": false,
+    "assurance@anthropic-plugin-directory": false,
+    "signoz@knowledge-work-plugins": false,
+    "cockroachdb@knowledge-work-plugins": false,
+    "datadog@knowledge-work-plugins": false
   }
 }
