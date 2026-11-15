@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-12): milestone 7, steps 7.1 to 7.4 done; step 6.6h Bend done (milestone 6 done again). Step 7.5 (M7 parity check + test session) in progress.**
+**NOW (2026-11-15): milestone 7 DONE (step 7.5 passed on the owner's phone: Save as .ss and autosave confirmed on video; 7.1 to 7.5 done). Milestone 8 (OpenCASCADE): plan written in `docs/M8-PLAN.md`, waiting for the owner's approval and answers (section 8); no M8 code yet.**
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
 
@@ -1026,10 +1026,8 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 7.5** built 2026-11-15: parity check `docs/M7-PARITY.md` (no M7 gap needs code), Bend tag overlap fixed; debug APK +
-   JVM tests OK (host tests not rerun, sscore unchanged); APK `dist/solidsketch-m7.5-2026-11-15.apk` (40.6 MB). Waiting for the
-   owner's phone session (plate with holes and boss, save, close, restore, open in web, edit, save, open on phone, export STL;
-   Bend tags no longer overlap). Then step 7.5 and milestone 7 done.
+0. **Owner: read `docs/M8-PLAN.md`, answer its 8 questions and say go.** Then step 8.0 (OCCT for Android + APK size
+   report `docs/M8-SIZE.md`; the owner approves the size before 8.1). No M8 code before that.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
