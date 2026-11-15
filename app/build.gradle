@@ -19,7 +19,7 @@ android {
         // -Pabis=arm64-v8a builds the phone test APK without the emulator ABI (owner, M8 answer 3)
         ndk { abiFilters(*((project.findProperty('abis') ?: 'arm64-v8a,x86_64').toString().split(','))) }
         // c++_shared: later libraries (GMP, MPFR, OpenCASCADE) are separate .so files and must share one C++ runtime
-        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared' } }
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared', "-DSSCORE_OCCT=${project.findProperty('occt') == 'off' ? 'OFF' : 'ON'}" } }
     }
 
     ndkVersion '30.0.16248370'
