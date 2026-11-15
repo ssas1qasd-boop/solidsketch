@@ -1026,9 +1026,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 7.5** IN PROGRESS (2026-11-15): `docs/M7-PARITY.md` written (no M7 gap needs code); Bend tag overlap fixed in
-   `EditorActivity.BendTags` but NOT built yet. Next: `bash scripts/gradlew.sh assembleDebug` (cloud SDK + deps set up),
-   host + JVM tests, APK to `dist/solidsketch-m7.5-<date>.apk`, then owner's phone session. Stop after it.
+0. **Step 7.5** built 2026-11-15: parity check `docs/M7-PARITY.md` (no M7 gap needs code), Bend tag overlap fixed; debug APK +
+   JVM tests OK (host tests not rerun, sscore unchanged); APK `dist/solidsketch-m7.5-2026-11-15.apk` (40.6 MB). Waiting for the
+   owner's phone session (plate with holes and boss, save, close, restore, open in web, edit, save, open on phone, export STL;
+   Bend tags no longer overlap). Then step 7.5 and milestone 7 done.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
