@@ -1896,9 +1896,9 @@ class EditorActivity : ComponentActivity() {
         val axisPt = bd.at(st.start).let { p -> val f = bd.front(SsView.position(cam)); DoubleArray(3) { p[it] + f[it] } }
         val mid = DoubleArray(3) { (centre[it] + axisPt[it]) / 2 }
         @Composable
-        fun tag(p: DoubleArray, text: String, border: Long, bad: Boolean = false, below: Boolean = false) {
+        fun tag(p: DoubleArray, text: String, border: Long, bad: Boolean = false, fy: Float = 1.4f) {
             val sp = SsView.project(cam, p) ?: return
-            At(sp[0], sp[1], 0f, if (below) -0.6f else 1.4f) {
+            At(sp[0], sp[1], 0f, fy) {
                 Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
                     color = if (bad) Color(0xFFC92A2A) else Color(0xFF1C2330),
                     modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
@@ -1907,8 +1907,8 @@ class EditorActivity : ComponentActivity() {
             }
         }
         tag(centre, "Bend centre", 0xFFE8590C)
-        tag(mid, st.rTag(), 0xFF6750A4, bad = !st.valid)
-        tag(bendStartAt(bd), st.startTag(), 0xFF6750A4, below = true)
+        tag(mid, st.rTag(), 0xFF6750A4, bad = !st.valid, fy = -0.6f)  // below the point: never over "Bend centre"
+        tag(bendStartAt(bd), st.startTag(), 0xFF6750A4, fy = -1.9f)  // a row lower than the R tag
         tag(bendKnob(bd), st.angleTag(), 0xFF6750A4, bad = !st.valid)
     }
 
