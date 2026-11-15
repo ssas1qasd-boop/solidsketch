@@ -1026,8 +1026,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Owner: read `docs/M8-PLAN.md`, answer its 8 questions and say go.** Then step 8.0 (OCCT for Android + APK size
-   report `docs/M8-SIZE.md`; the owner approves the size before 8.1). No M8 code before that.
+0. **Step 8.0 IN PROGRESS (owner approved the M8 plan 2026-11-15, answers in `docs/M8-PLAN.md` section 8: arm64-only test APK, 20 s limit,
+   AP214, visible bodies only, STEP import later, Round first).** `scripts/build_occt.sh` (OCCT V7_9_3, commit a016080, shared libs,
+   arm64-v8a + x86_64) running; log `logs/build_occt_run.log`. If it stopped: rerun `bash scripts/build_occt.sh` (safe). Next: measure
+   sizes into `docs/M8-SIZE.md` (per toolkit, stripped / unstripped / compressed, modeling-only vs + STEP), LICENSES.md row, JNI
+   `ss_occt_version()`, then STOP and wait for the owner to approve the sizes before 8.1.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
