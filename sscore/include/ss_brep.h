@@ -1,0 +1,38 @@
+// Mesh <-> B-rep bridge on OpenCASCADE (milestone 8, step 8.1). C API; built only where OCCT is available.
+// The app's bodies are triangle meshes; fillet, chamfer and shell need exact faces. ss_brep_from_mesh recovers them:
+// flat faces become planes, round walls (cylinders between two planes) become true cylinders with true circle edges,
+// everything else stays faceted (one planar face per triangle). The result is sewn into a solid and checked.
+#ifndef SS_BREP_H
+#define SS_BREP_H
+#include "sscore.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct ss_brep ss_brep;
+typedef struct ss_brep_report {
+    int mesh_faces;       /* faces of the mesh (ss_mesh_face_count) */
+    int planar;           /* mesh faces made as one planar face each */
+    int cylinders;        /* mesh faces made as true cylinders */
+    int faceted_faces;    /* mesh faces left faceted */
+    int faceted_tris;     /* triangles in those faces (one B-rep face each) */
+    int brep_faces;       /* faces of the B-rep solid */
+    int free_edges;       /* sewing: edges left free (0 for a closed solid) */
+    int multiple_edges;   /* sewing: edges shared by more than two faces */
+    int valid;            /* BRepCheck_Analyzer on the solid */
+    double volume_brep;   /* exact volume of the B-rep (true cylinders: a little above the mesh's n-gons) */
+    double volume_mesh;   /* ss_mesh_volume of the input */
+    double ms_build, ms_sew;
+    char err[200];        /* why it failed, "" if it did not */
+} ss_brep_report;
+/* NULL on failure (rep->err says why). rep may be NULL. */
+ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep);
+void ss_brep_free(ss_brep *b);
+double ss_brep_volume(const ss_brep *b);
+/* Mesh the B-rep (BRepMesh_IncrementalMesh, angular deflection 0.03 as the web build's exact engine; linear deflection
+   by body size) and make a body of it through ss_mesh_decode. The deflection is doubled until the triangles fit
+   tri_budget (150000 on the phone). *tris gets the count. NULL on failure (err gets the reason, may be NULL). */
+ss_mesh *ss_brep_to_mesh(const ss_brep *b, int tri_budget, int *tris, double *ms, char *err, int err_cap);
+#ifdef __cplusplus
+}
+#endif
+#endif
