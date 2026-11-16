@@ -1052,6 +1052,15 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                 BRepGProp::LinearProperties(sew.FreeEdge(i), lp);
                 const gp_Pnt c = lp.CentreOfMass();
                 std::fprintf(stderr, "  free edge %d: length %.3f centre %.2f %.2f %.2f\n", i, lp.Mass(), c.X(), c.Y(), c.Z());
+                std::set<int> near;
+                for (int ff = 0; ff < F; ++ff)
+                    for (const Seg &sg : bnd[ff]) {
+                        const V3 mid = (vp[sg.a] + vp[sg.b]) * 0.5;
+                        if (len(mid - V3{c.X(), c.Y(), c.Z()}) < 3.0) near.insert(ff);
+                    }
+                std::fprintf(stderr, "    mesh faces with boundary within 3 mm:");
+                for (int q : near) std::fprintf(stderr, " %d%s", q, flat[q] ? "p" : (rev[q].kind ? (rev[q].trimmed ? "t" : "r") : (coons.count(q) ? "c" : "?")));
+                std::fprintf(stderr, "\n");
             }
         rep->multiple_edges = sew.NbMultipleEdges();
         TopoDS_Shape sewn = sew.SewedShape();
