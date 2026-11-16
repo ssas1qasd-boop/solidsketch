@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -73,7 +74,42 @@ struct Case {
 
 static M op(const M &a, const M &b, int o) { return own(ss_boolean(a.get(), b.get(), o)); }
 
-int main() {
+// which faces of a body are flat, fit a cylinder, or are neither (the faces that stay faceted)
+static void diagnose(const char *name, const ss_mesh *m) {
+    const int F = ss_mesh_face_count(m), nt = ss_mesh_triangle_count(m);
+    std::vector<int> tf(nt);
+    ss_mesh_tri_faces(m, tf.data(), nt);
+    std::vector<int> cnt(F, 0);
+    for (int t : tf) ++cnt[t];
+    int flat = 0, cylFit = 0, other = 0;
+    long flatT = 0, cylT = 0, otherT = 0;
+    std::vector<std::pair<int, int>> big;
+    for (int f = 0; f < F; ++f) {
+        double i8[8], c8[8];
+        ss_mesh_face_info(m, f, i8);
+        if (i8[7] > 0.5) { ++flat; flatT += cnt[f]; }
+        else if (ss_mesh_face_cylinder(m, f, c8)) { ++cylFit; cylT += cnt[f]; }
+        else { ++other; otherT += cnt[f]; big.push_back({cnt[f], f}); }
+    }
+    std::sort(big.rbegin(), big.rend());
+    std::printf("diagnose %s: %d faces, %d tris: flat %d (%ld tris), cylinder-fit %d (%ld tris), neither %d (%ld tris)\n", name, F, nt, flat, flatT, cylFit, cylT, other, otherT);
+    std::printf("  biggest 'neither' faces (tris, face):");
+    for (size_t i = 0; i < big.size() && i < 12; ++i) std::printf(" %d@%d", big[i].first, big[i].second);
+    std::printf("\n");
+    // what the neither faces are: area / normal spread hints
+    for (size_t i = 0; i < big.size() && i < 6; ++i) {
+        double i8[8];
+        ss_mesh_face_info(m, big[i].second, i8);
+        std::printf("  face %d: tris %d area %.1f centre %.1f %.1f %.1f\n", big[i].second, big[i].first, i8[0], i8[1], i8[2], i8[3]);
+    }
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && std::strcmp(argv[1], "diag") == 0) {
+        M c = load_ss("tests/models/crankshaft.ss");
+        if (c) diagnose("crankshaft.ss", c.get());
+        return 0;
+    }
     char info[256];
     sscore_build_info(info, sizeof info);
     std::printf("%s | OCCT mesh <-> B-rep gate (step 8.1)\n\n", info);
