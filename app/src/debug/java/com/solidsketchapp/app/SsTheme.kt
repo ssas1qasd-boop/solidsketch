@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -105,13 +110,52 @@ fun SsHint(text: String, modifier: Modifier = Modifier) {
 fun SsTopBar(count: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit) {
     SsPanel(modifier, PaddingValues(start = 14.dp, top = 2.dp, bottom = 2.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("SolidSketch", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ss.fg)
-                Text("Manifold", fontSize = 11.sp, color = Ss.muted)
-            }
+            Text("SolidSketch", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ss.fg)
             Text(count, fontSize = 12.sp, color = Ss.muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
             Box(Modifier.weight(1f)) {}
             actions()
         }
     }
+}
+
+/** web foldPanel: folded is the default; folded, a panel keeps its handle (with the hint), its first row with buttons and its
+ *  action row (the last row with buttons); More ▾ opens everything. One setting for all panels, remembered (ss.panelOpen). */
+object SsFold {
+    var open by androidx.compose.runtime.mutableStateOf(false)
+    var save: (Boolean) -> Unit = {}
+    fun toggle() { open = !open; save(open) }
+}
+
+enum class PR { OTHER, FIRST, ACT }
+
+/** One row of a foldable panel: FIRST and ACT rows always show, the others only when the panel is open. */
+@Composable
+fun PRow(role: PR = PR.OTHER, content: @Composable () -> Unit) {
+    if (SsFold.open || role != PR.OTHER) content()
+}
+
+/** The handle row: folded, the hint on the left and "More ▾" on the right; open, a grip and "Less ▴" on the right. */
+@Composable
+fun SsFoldHandle(hint: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { SsFold.toggle() }, verticalAlignment = Alignment.CenterVertically) {
+        if (SsFold.open) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(36.dp).height(4.dp).background(Ss.border, RoundedCornerShape(2.dp)))
+            }
+        } else {
+            Text(hint, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ss.fg.copy(alpha = 0.75f), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        Text(if (SsFold.open) "Less ▴" else "More ▾", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.accent,
+            modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** web range input: accent track, 48 dp tall touch area. */
+@Composable
+fun SsSlider(value: Double, lo: Double, hi: Double, onChange: (Double) -> Unit) {
+    androidx.compose.material3.Slider(value = value.coerceIn(lo, hi).toFloat(), valueRange = lo.toFloat()..hi.toFloat(),
+        modifier = Modifier.heightIn(min = 48.dp), onValueChange = { onChange(it.toDouble()) },
+        colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Ss.accent, activeTrackColor = Ss.accent,
+            inactiveTrackColor = Color(0x33000000)))
 }
