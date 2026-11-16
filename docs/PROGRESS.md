@@ -1223,3 +1223,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - [ ] Signing (owner), R8/ProGuard, crash handling, licenses screen.
 
 - Phase 2 UI theme applied (SsTheme.kt + EditorActivity layout like web). APK dist/solidsketch-m8.2t-theme-2026-11-16-arm64.apk. Next: owner checks look; then 8.2b Fillet/Chamfer UI.
+
+- 8.2b Fillet/Chamfer UI done (build OK, not tried on a phone): session (tap edge of selected body, or body panel Fillet chip), edge/face taps add/remove, blue arrow drag with live preview (live=1), size label + keypad, type pill (tap cycles Auto/Fillet/Chamfer), gear, panel with fold, Options (Circular/Conic + rho, chamfer modes), Apply (one undo step, toast Filleted/Chamfered, body stays selected), Cancel, hints, remembered prefs (in-process). Old OCCT fillet UI removed. APK dist/solidsketch-m8.2b-fillet-2026-11-16-arm64.apk.
+  Known gaps vs web (for 8.2c): no draggable rho handle on a dashed arc (slider + value pill instead); second arrow for two distances not drawn (slider); no 20 s limit on Apply; prefs not saved across app restarts; Auto stroke rule is mine (curve deviation < 12 % = chamfer).
+  Next: owner phone test, measure preview time; then 8.2c screenshots APK vs web.

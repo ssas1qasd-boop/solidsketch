@@ -24,6 +24,11 @@ object SsMove {
     /** Owner 6.6h: the body bent (sscore.h ss_mesh_bend): [mesh (0 if refused), error code, the angle made (double bits)]. */
     @JvmStatic external fun bend(mesh: Long, o: DoubleArray, a: DoubleArray, b: DoubleArray, start: Double, r: Double,
                                  deg: Double, live: Boolean): LongArray
+    /** Step 8.2b: Fillet (chamfer = false) or Chamfer of edge chains [ids] (indexes into Body.chains), sscore.h ss_mesh_fillet_edges:
+     *  [mesh (0 if refused), warn (1: adjoining edge not blended)]; the reason of a refusal: [filletError] on the same thread. */
+    @JvmStatic external fun filletEdges(mesh: Long, ids: IntArray, chamfer: Boolean, r: Double, r2: Double, angle: Double, rho: Double,
+                                        live: Boolean): LongArray
+    @JvmStatic external fun filletError(): String
     /** Owner 6.6g: the twist already on [face] (degrees) and the body's length along its normal (mm), or null. */
     @JvmStatic external fun faceTwist(mesh: Long, face: Int): DoubleArray?
     /** Turn by [deg] degrees about [axis] through [c] (web: rotMat). */

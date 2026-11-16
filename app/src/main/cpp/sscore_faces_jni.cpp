@@ -6,6 +6,7 @@
 #include "sscore.h"
 
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace {
@@ -239,4 +240,27 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_bend(
     jlongArray arr = env->NewLongArray(3);
     env->SetLongArrayRegion(arr, 0, 3, out);
     return arr;
+}
+
+// ---- step 8.2b: Fillet / Chamfer (sscore ss_mesh_fillet_edges, the web's algorithm on Manifold) ----
+static thread_local std::string g_fil_err;
+// [mesh (0 if refused), warn (1: adjoining edge not blended)]; the reason of a refusal: filletError() on the same thread.
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_filletEdges(JNIEnv *env, jclass, jlong m, jintArray ids,
+                                                                                   jboolean chamfer, jdouble r, jdouble r2,
+                                                                                   jdouble angle, jdouble rho, jboolean live) {
+    const jsize n = env->GetArrayLength(ids);
+    std::vector<int> v(n);
+    env->GetIntArrayRegion(ids, 0, n, v.data());
+    char err[256] = "";
+    int warn = 0;
+    ss_mesh *res = ss_mesh_fillet_edges(mesh(m), v.data(), n, chamfer ? 1 : 0, r, r2, angle, rho, live ? 1 : 0, &warn, err, sizeof err);
+    g_fil_err = res ? "" : (err[0] ? err : "Operation failed because the resulting body wouldn't be valid");
+    const jlong out[2] = {reinterpret_cast<jlong>(res), warn};
+    jlongArray arr = env->NewLongArray(2);
+    env->SetLongArrayRegion(arr, 0, 2, out);
+    return arr;
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_filletError(JNIEnv *env, jclass) {
+    return env->NewStringUTF(g_fil_err.c_str());
 }

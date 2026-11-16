@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -389,6 +390,7 @@ class EditorActivity : ComponentActivity() {
             ghost = false
         }
         bend?.let { overlay.addAll(bendBatches(it)) }
+        fil?.let { overlay.addAll(filBatches(it)) }
         mir?.let { m ->
             val pl = m.plane
             if (pl != null && m.body in extruder.bodies) {
@@ -415,9 +417,10 @@ class EditorActivity : ComponentActivity() {
         }
         updateStatus()
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
-            bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } } ?: extruder.shown,
+            bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } }
+                ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } } ?: extruder.shown,
             preview, color, previewThrough = color == Extruder.CUT_RED,
-            selected = if (showSel && selFace < 0 && bend == null) sb else null, shaded = shaded,
+            selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
         glView.requestRender()
         version++
@@ -501,6 +504,7 @@ class EditorActivity : ComponentActivity() {
 
     private fun setTool(t: Int) {
         if (moveBusy || faceWorking) { toast("Still working · wait a moment"); return }
+        filClose()
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -895,6 +899,7 @@ class EditorActivity : ComponentActivity() {
         }
         tools.clearRegion()
         val e = tapEdge(x, y, hit)
+        if (e != null && e.body != null && e.body === selBody && selFace < 0) { filStart(e.body, listOf(e.index)); return }  // web startFil
         if (e != null || hit == null) {
             clearSelection()
             selEdge = e
@@ -1587,67 +1592,375 @@ class EditorActivity : ComponentActivity() {
         }, color = Color(0xFF5B6270), fontSize = 13.sp)
     }
 
-    // ---- milestone 8, step 8.2: Fillet (OpenCASCADE: the body's exact faces recovered from its mesh, sscore ss_mesh_fillet) ----
+    // ---- milestone 8, step 8.2b: Fillet / Chamfer, the web build v27's interface (sscore ss_mesh_fillet_edges = the web's algorithm on Manifold) ----
 
-    private var filletRadiusText by mutableStateOf("1.0")
-    private var filletPanelBody by mutableStateOf<Extruder.Body?>(null)  // the body panel's Fillet chip: the panel stays open
-
-    /** Round the given edge chains of [b] (indexes into b.chains) by the typed radius: one undo step "Fillet", made on a worker
-     *  with the 20 s limit; a refusal says why and leaves the model as it is. */
-    private fun filletRun(b: Extruder.Body, chainIdx: List<Int>) {
-        if (bodyBusy()) return
-        if (!SsOcct.available()) { toast("Fillet needs the exact engine: this build does not have it"); return }
-        val r = filletRadiusText.trim().replace(',', '.').toDoubleOrNull()
-        if (r == null || !(r > 0) || !r.isFinite()) { toast("Type the radius in mm"); return }
-        if (chainIdx.isEmpty()) { toast("Tap an edge first"); return }
-        val pts = ArrayList<Double>()
-        val counts = IntArray(chainIdx.size)
-        for ((k, i) in chainIdx.withIndex()) {
-            val c = b.chains[i]
-            val n = (c.size - 4) / 3
-            for (j in 0 until n) for (q in 0..2) pts.add(c[4 + 3 * j + q])
-            counts[k] = n
-            if (c[2] == 1.0) { for (q in 0..2) pts.add(c[4 + q]); counts[k] = n + 1 }  // a closed chain does not repeat its first point
+    private class Fil(val body: Extruder.Body, p: FilPrefs) {
+        val chains = LinkedHashSet<Int>()
+        var type = p.type            // 0 Auto, 1 Fillet, 2 Chamfer
+        var size = 0.0               // radius, or the first distance (mm)
+        var r2 = p.r2                // chamfer: the second distance
+        var angle = p.angle          // chamfer: distance + angle
+        var conic = p.conic
+        var rho = p.rho
+        var chMode = p.chMode        // chamfer: 0 equal, 1 two distances, 2 distance + angle
+        var options = p.options
+        var folded = false
+        var autoChamfer = false      // Auto: a straight drag stroke makes a chamfer, a curved one a fillet
+        val tinted = body.withColor(FIL_BLUE)
+        var preview: Extruder.Body? = null
+        var working = false
+        var pending = false
+        var warn = false
+        var err = ""
+        var grab = false
+        var grabActive = false
+        val trace = ArrayList<DoubleArray>()
+        val chamfer get() = type == 2 || (type == 0 && autoChamfer)
+        fun typeName() = when (type) { 0 -> "Auto · " + (if (autoChamfer) "Chamfer" else "Fillet"); 1 -> "Fillet"; else -> "Chamfer" }
+        fun length() = chains.sumOf { body.chains[it][3] }
+        fun maxSize(): Double {  // the slider's end: the body's box diagonal, at least 2
+            var lo = DoubleArray(3) { Double.MAX_VALUE }
+            var hi = DoubleArray(3) { -Double.MAX_VALUE }
+            for (c in body.chains) for (k in 0 until (c.size - 4) / 3) for (q in 0..2) {
+                lo[q] = min(lo[q], c[4 + 3 * k + q]); hi[q] = max(hi[q], c[4 + 3 * k + q])
+            }
+            return if (lo[0] > hi[0]) 2.0 else max(2.0, sqrt((0..2).sumOf { (hi[it] - lo[it]) * (hi[it] - lo[it]) }))
         }
-        step("Fillet")
-        moveBusy = true
-        toast("Rounding…")
+    }
+
+    /** What the web remembers for the next session (filPrefs). */
+    private class FilPrefs { var type = 0; var r2 = 0.0; var angle = 45.0; var conic = false; var rho = 0.5; var chMode = 0; var options = false }
+    private val filPrefs = FilPrefs()
+    private var fil by mutableStateOf<Fil?>(null)
+
+    private fun filSavePrefs(f: Fil) {
+        filPrefs.type = f.type; filPrefs.r2 = f.r2; filPrefs.angle = f.angle; filPrefs.conic = f.conic
+        filPrefs.rho = f.rho; filPrefs.chMode = f.chMode; filPrefs.options = f.options
+    }
+
+    /** Start the session on [b] with the edge chains [ids] (web startFil). */
+    private fun filStart(b: Extruder.Body, ids: List<Int>) {
+        if (bodyBusy()) return
+        endMove()
+        tr = null
+        mir = null
+        press = null
+        selEdge = null
+        selBody = b
+        selFace = -1
+        face = null
+        fil = Fil(b, filPrefs).also { it.chains.addAll(ids) }
         redraw()
-        val mesh = SsNative.retain(b.mesh)
-        val pa = pts.toDoubleArray()
+    }
+
+    private fun filClose() {
+        val f = fil ?: return
+        fil = null
+        filSavePrefs(f)
+        setFilPreview(f, null)
+        redraw()
+    }
+
+    private fun setFilPreview(f: Fil, p: Extruder.Body?) {
+        val old = f.preview
+        f.preview = p
+        if (old != null && old !== p && old.mesh != f.body.mesh) SsNative.free(old.mesh)
+    }
+
+    /** After every change: the live result (the web's coarser step) made on a worker; changes that come meanwhile are taken up when it is done. */
+    private fun filChanged() {
+        val f = fil ?: return
+        if (f.body !in extruder.bodies) { filClose(); return }
+        filSavePrefs(f)
+        if (f.chains.isEmpty() || f.size <= 0.0) { setFilPreview(f, null); f.err = ""; f.warn = false; redraw(); return }
+        if (f.working) { f.pending = true; redraw(); return }
+        f.working = true
+        val mesh = SsNative.retain(f.body.mesh)
+        val ids = f.chains.toIntArray()
+        val (ch, r, r2, ang, rho) = filArgs(f)
         Thread {
-            val res = SsOcct.fillet(mesh, pa, counts, r, 20000)
-            val why = if (res == 0L) SsOcct.lastError() else ""
+            val res = SsMove.filletEdges(mesh, ids, ch, r, r2, ang, rho, true)
+            val why = if (res[0] == 0L) SsMove.filletError() else ""
+            SsNative.free(mesh)
+            runOnUiThread {
+                f.working = false
+                if (fil !== f) { if (res[0] != 0L) SsNative.free(res[0]); return@runOnUiThread }
+                setFilPreview(f, if (res[0] != 0L) Extruder.Body(f.body.id, f.body.name, FIL_BLUE, res[0]) else null)
+                f.err = why
+                f.warn = res[0] != 0L && res[1] == 1L
+                if (f.pending) { f.pending = false; filChanged() } else redraw()
+            }
+        }.start()
+    }
+
+    private data class FilArgs(val chamfer: Boolean, val r: Double, val r2: Double, val angle: Double, val rho: Double)
+    private fun filArgs(f: Fil): FilArgs {
+        val ch = f.chamfer
+        return FilArgs(ch, f.size, if (ch && f.chMode == 1) f.r2 else 0.0, if (ch && f.chMode == 2) f.angle else 0.0,
+            if (!ch && f.conic) f.rho else 0.0)
+    }
+
+    /** Apply: the full-detail operation on a worker, then one undo step; the body stays selected (web applyFil). */
+    private fun filApply() {
+        val f = fil ?: return
+        if (f.chains.isEmpty()) { toast("Tap an edge or a face first"); return }
+        if (f.size <= 0.0) { toast("Set a size first: drag the arrow or type a value"); return }
+        if (bodyBusy()) return
+        val b = f.body
+        if (b !in extruder.bodies) { filClose(); return }
+        moveBusy = true
+        val mesh = SsNative.retain(b.mesh)
+        val ids = f.chains.toIntArray()
+        val (ch, r, r2, ang, rho) = filArgs(f)
+        redraw()
+        Thread {
+            val res = SsMove.filletEdges(mesh, ids, ch, r, r2, ang, rho, false)
+            val why = if (res[0] == 0L) SsMove.filletError() else ""
             SsNative.free(mesh)
             runOnUiThread {
                 moveBusy = false
-                if (res == 0L || b !in extruder.bodies) {
-                    if (res != 0L) SsNative.free(res)
-                    toast(if (why.isNotEmpty()) why else "Operation failed because the resulting body wouldn't be valid")
+                if (res[0] == 0L || b !in extruder.bodies || fil !== f) {
+                    if (res[0] != 0L) SsNative.free(res[0])
+                    toast(why.ifEmpty { "Operation failed because the resulting body wouldn't be valid" })
                 } else {
-                    val nb = Extruder.Body(b.id, b.name, b.color, res)
-                    replaceBody(b, nb)
-                    selEdge = null
-                    filletPanelBody = null
-                    toast("Filleted R$r mm · Undo takes it back")
+                    val warn = res[1] == 1L
+                    filClose()
+                    step(if (ch) "Chamfer" else "Fillet")
+                    replaceBody(b, Extruder.Body(b.id, b.name, b.color, res[0]))
+                    toast(if (warn) "Applied · adjoining edge not blended." else if (ch) "Chamfered" else "Filleted")
                 }
                 redraw()
             }
         }.start()
     }
 
-    /** The Fillet rows: the radius field and the buttons. [edge]: the selected edge to round (null: only "All edges"). */
+    /** The arrow's root (middle of the first edge) and its direction (the faces' outward bisector). */
+    private fun filAnchor(f: Fil): Pair<DoubleArray, DoubleArray>? {
+        val i = f.chains.firstOrNull() ?: return null
+        val c = f.body.chains[i]
+        val n = (c.size - 4) / 3
+        if (n < 1) return null
+        val k = n / 2
+        val p = DoubleArray(3) { c[4 + 3 * k + it] }
+        val na = SsFaces.faceInfo(f.body.mesh, c[0].toInt())
+        val nb = SsFaces.faceInfo(f.body.mesh, c[1].toInt())
+        val d = DoubleArray(3) { (na?.get(4 + it) ?: 0.0) + (nb?.get(4 + it) ?: 0.0) }
+        var l = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+        if (l < 1e-6) { val e = na ?: return null; for (q in 0..2) d[q] = e[4 + q]; l = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) }
+        if (l < 1e-9) return null
+        for (q in 0..2) d[q] /= l
+        return Pair(p, d)
+    }
+
+    /** Screen geometry of the arrow: root, unit direction (dp), dp per mm along it, and the tip. */
+    private class FilArrow(val x0: Double, val y0: Double, val ux: Double, val uy: Double, val pxMm: Double, val tx: Double, val ty: Double)
+    private fun filArrow(f: Fil): FilArrow? {
+        val (p, d) = filAnchor(f) ?: return null
+        val s0 = SsView.project(cam, p) ?: return null
+        val s1 = SsView.project(cam, DoubleArray(3) { p[it] + d[it] * 10.0 }) ?: return null
+        val len = hypot(s1[0] - s0[0], s1[1] - s0[1])
+        if (len < 1e-3) return null
+        val ux = (s1[0] - s0[0]) / len
+        val uy = (s1[1] - s0[1]) / len
+        val pxMm = len / 10.0
+        val tip = max(f.size * pxMm, 56.0)
+        return FilArrow(s0[0], s0[1], ux, uy, pxMm, s0[0] + ux * tip, s0[1] + uy * tip)
+    }
+
+    private fun filHit(f: Fil, x: Double, y: Double): Boolean {
+        val a = filArrow(f) ?: return false
+        val vx = x - a.x0
+        val vy = y - a.y0
+        val t = (vx * a.ux + vy * a.uy).coerceIn(0.0, hypot(a.tx - a.x0, a.ty - a.y0))
+        return hypot(vx - a.ux * t, vy - a.uy * t) <= 28.0
+    }
+
+    private fun filDrag(f: Fil, x: Double, y: Double) {
+        val a = filArrow(f) ?: return
+        val s = ((x - a.x0) * a.ux + (y - a.y0) * a.uy) / a.pxMm
+        f.size = (max(0.0, s) / 0.05).roundToInt() * 0.05
+        f.size = min(f.size, f.maxSize())
+        f.trace.add(doubleArrayOf(x, y))
+        filChanged()
+    }
+
+    /** Release of the arrow: in Auto a curved stroke is a fillet and a straight one a chamfer (web: the drag path's bend). */
+    private fun filRelease(f: Fil) {
+        if (f.type == 0 && f.trace.size >= 4) {
+            val a = f.trace.first()
+            val b = f.trace.last()
+            val cl = hypot(b[0] - a[0], b[1] - a[1])
+            if (cl > 30.0) {
+                var dev = 0.0
+                for (p in f.trace) dev = max(dev, abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / cl)
+                f.autoChamfer = dev / cl < 0.12
+            }
+        }
+        f.trace.clear()
+        filChanged()
+    }
+
+    /** A tap in the session: an edge or a face adds / takes out its edges; empty space finishes (Apply, or leave if no size yet). */
+    private fun filTap(f: Fil, x: Double, y: Double) {
+        val hit = pickAt(x, y)
+        val e = tapEdge(x, y, hit)
+        if (e != null && e.body === f.body) {
+            if (!f.chains.remove(e.index)) f.chains.add(e.index)
+            filChanged()
+            return
+        }
+        if (hit != null && hit.body === f.body) {
+            val ids = f.body.chains.indices.filter { f.body.chains[it][0].toInt() == hit.face || f.body.chains[it][1].toInt() == hit.face }
+            if (ids.isNotEmpty()) {
+                if (f.chains.containsAll(ids)) f.chains.removeAll(ids.toSet()) else f.chains.addAll(ids)
+                filChanged()
+            }
+            return
+        }
+        if (f.size > 0.0 && f.chains.isNotEmpty()) filApply() else filClose()
+    }
+
+    private fun filHint(f: Fil): String {
+        val n = f.chains.size
+        if (n == 0) return "Tap edges or faces of the body to select them"
+        val what = "$n edge${if (n == 1) "" else "s"}"
+        if (f.grabActive) {
+            val v = (if (f.chamfer) "" else "R") + SketchTools.fmtDim(f.size)
+            return "$v · release to set" + if (f.type == 0) " · Auto: ${if (f.chamfer) "straight stroke → chamfer" else "curved stroke → fillet"}" else ""
+        }
+        val drag = if (f.type == 0) "drag the arrow (curve it for a fillet, keep it straight for a chamfer)" else "drag the arrow"
+        return "$what · $drag · tap edges or faces to add · tap empty space to finish"
+    }
+
+    private fun filBatches(f: Fil): List<EditorRenderer.Batch> {
+        val out = ArrayList<EditorRenderer.Batch>()
+        for (c in f.chains) out.add(thick(chainSegs(f.body, c), SEL_EDGE, 4.0))
+        val (p, d) = filAnchor(f) ?: return out
+        val eye = SsView.position(cam)
+        val wpp = SsView.worldPerPx(cam, p)
+        val tipLen = max(f.size, 56.0 * wpp / max(1e-9, 1.0))  // at least ~56 dp long
+        val tip = DoubleArray(3) { p[it] + d[it] * tipLen }
+        val v = DoubleArray(3) { eye[it] - p[it] }
+        var px = d[1] * v[2] - d[2] * v[1]; var py = d[2] * v[0] - d[0] * v[2]; var pz = d[0] * v[1] - d[1] * v[0]
+        val pl = sqrt(px * px + py * py + pz * pz)
+        val segs = ArrayList<Float>()
+        fun seg(a: DoubleArray, b: DoubleArray) { for (q in 0..2) segs.add(a[q].toFloat()); for (q in 0..2) segs.add(b[q].toFloat()) }
+        seg(p, tip)
+        if (pl > 1e-9) {
+            px /= pl; py /= pl; pz /= pl
+            val h = 9.0 * wpp
+            val back = DoubleArray(3) { tip[it] - d[it] * h }
+            seg(tip, doubleArrayOf(back[0] + px * h * 0.6, back[1] + py * h * 0.6, back[2] + pz * h * 0.6))
+            seg(tip, doubleArrayOf(back[0] - px * h * 0.6, back[1] - py * h * 0.6, back[2] - pz * h * 0.6))
+            val fwd = DoubleArray(3) { p[it] + d[it] * h }
+            seg(p, doubleArrayOf(fwd[0] + px * h * 0.6, fwd[1] + py * h * 0.6, fwd[2] + pz * h * 0.6))
+            seg(p, doubleArrayOf(fwd[0] - px * h * 0.6, fwd[1] - py * h * 0.6, fwd[2] - pz * h * 0.6))
+        }
+        out.add(thick(segs.toFloatArray(), 0x2f6fed, 4.0))
+        return out
+    }
+
+    /** The labels on the body: the size pill (tap: number pad), the type pill, the gear, the shape value in Conic. */
     @Composable
-    private fun FilletRows(b: Extruder.Body, edge: Pick?) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            BendField("R", filletRadiusText, "mm") { filletRadiusText = it.toString() }
-            if (edge != null) ToolButton("Round edge", true) { filletRun(b, listOf(edge.index)) }
-            ToolButton("All edges", edge == null) { filletRun(b, b.chains.indices.filter { b.chains[it][3] > 0.0 }) }
-            ToolButton(if (edge != null) "Deselect" else "Cancel", false) {
-                filletPanelBody = null
-                if (edge != null) clearSelection()
-                redraw()
+    private fun FilLabels() {
+        version
+        val f = fil ?: return
+        val a = filArrow(f) ?: return
+        val blue = Ss.accent
+        val txt = (if (f.chamfer) "" else "R") + SketchTools.fmtDim(f.size) + " mm"
+        At(a.tx + a.ux * 6, a.ty + a.uy * 6 - 4, 0f, 0.5f) {
+            Box(Modifier.heightIn(min = 48.dp).clickable {
+                keypad = Keypad(if (f.chamfer) "DISTANCE" else "RADIUS", f.size, doubleArrayOf(a.tx, a.ty)) { t ->
+                    val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                    if (v == null) "Type a size in mm, for example 2.5"
+                    else { f.size = min(v, f.maxSize()); filChanged(); null }
+                }
+            }, contentAlignment = Alignment.Center) {
+                Text(txt, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = Ss.fg,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.background(Ss.panel, Ss.rLabel).border(1.5.dp, blue, Ss.rLabel).padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+        }
+        At(a.x0 + a.ux * 28, a.y0 + a.uy * 28 - 40, 0f, 0.5f) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.heightIn(min = 48.dp).clickable { f.type = (f.type + 1) % 3; if (f.type != 0) f.autoChamfer = false; filChanged() },
+                    contentAlignment = Alignment.Center) {
+                    Text(f.typeName() + " ⌄", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = Ss.fg,
+                        modifier = Modifier.background(Ss.panel, Ss.rPill).border(1.dp, Color(0x40000000), Ss.rPill)
+                            .padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+                Box(Modifier.size(48.dp).clickable { f.options = !f.options; filChanged() }, contentAlignment = Alignment.Center) {
+                    Text("⚙", fontSize = 14.sp, color = Ss.fg, textAlign = TextAlign.Center,
+                        modifier = Modifier.size(28.dp).background(Ss.panel, CircleShape).border(1.dp, Color(0x40000000), CircleShape).wrapContentSize())
+                }
+            }
+        }
+        if (!f.chamfer && f.conic) At((a.x0 + a.tx) / 2 + a.uy * 30, (a.y0 + a.ty) / 2 - a.ux * 30, 0f, 0.5f) {
+            Text(String.format(java.util.Locale.US, "%.3f", f.rho), fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Ss.muted,
+                modifier = Modifier.background(Ss.panel, Ss.rLabel).padding(horizontal = 6.dp, vertical = 1.dp))
+        }
+    }
+
+    @Composable
+    private fun FilSlider(label: String, value: Double, lo: Double, hi: Double, step: Double, fmt: String, onChange: (Double) -> Unit) {
+        Column {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label, fontSize = 13.sp, color = Ss.fg)
+                Text(String.format(java.util.Locale.US, fmt, value), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ss.fg,
+                    modifier = Modifier.background(Ss.chip, Ss.rSmall).padding(horizontal = 10.dp, vertical = 2.dp))
+            }
+            Slider(value = value.coerceIn(lo, hi).toFloat(), valueRange = lo.toFloat()..hi.toFloat(), modifier = Modifier.heightIn(min = 48.dp),
+                onValueChange = { onChange((it / step).roundToInt() * step); filChanged() })
+        }
+    }
+
+    /** The panel (web #panel for a fillet session): fold handle, status, Deselect all / Options, type chips, sliders, Apply / Cancel. */
+    @Composable
+    private fun FilRows(f: Fil) {
+        version
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SsTextButton(if (f.folded) "More ▾" else "Less ▴", true, { f.folded = !f.folded; redraw() })
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val n = f.chains.size
+                Text("$n edge${if (n == 1) "" else "s"} · ~${SketchTools.fmtDim(f.length())} mm", fontSize = 13.sp, color = Ss.fg)
+                SsChip("Deselect all", false, { f.chains.clear(); filChanged() })
+                SsChip(if (f.options) "Options ⌃" else "Options ⚙", f.options, { f.options = !f.options; filChanged() })
+            }
+            if (!f.folded) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SsChip("Auto", f.type == 0, { f.type = 0; filChanged() })
+                    SsChip("Fillet", f.type == 1, { f.type = 1; f.autoChamfer = false; filChanged() })
+                    SsChip("Chamfer", f.type == 2, { f.type = 2; f.autoChamfer = false; filChanged() })
+                    if (f.type == 0) Text("curved stroke = fillet · straight = chamfer", fontSize = 12.sp, color = Ss.muted)
+                }
+                val ch = f.chamfer
+                FilSlider(if (!ch) "Radius" else if (f.chMode == 1) "Distance 1" else "Distance", f.size, 0.0, f.maxSize(), 0.05, "%.2f mm") { f.size = it }
+                if (f.options) {
+                    if (!ch) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SsChip("Circular", !f.conic, { f.conic = false; filChanged() })
+                            SsChip("Conic", f.conic, { f.conic = true; filChanged() })
+                            Text("Shape (rho) slider below", fontSize = 12.sp, color = Ss.muted)
+                        }
+                        if (f.conic) FilSlider("Shape (rho)", f.rho, 0.05, 0.95, 0.01, "%.2f") { f.rho = it }
+                    } else {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SsChip("Equal distance", f.chMode == 0, { f.chMode = 0; filChanged() })
+                            SsChip("Two distances", f.chMode == 1, { f.chMode = 1; if (f.r2 <= 0) f.r2 = f.size; filChanged() })
+                            SsChip("Distance + angle", f.chMode == 2, { f.chMode = 2; filChanged() })
+                        }
+                        if (f.chMode == 1) FilSlider("Distance 2", f.r2, 0.0, f.maxSize(), 0.05, "%.2f mm") { f.r2 = it }
+                        if (f.chMode == 2) FilSlider("Angle °", f.angle, 5.0, 85.0, 1.0, "%.0f°") { f.angle = it }
+                    }
+                }
+            }
+            if (f.warn) Text("Adjoining edge not blended: the fillet runs into a neighbouring edge that is not selected.", fontSize = 12.sp, color = Color(0xFFB45309))
+            if (f.err.isNotEmpty()) Text(f.err, fontSize = 12.sp, color = Color(0xFFD9534F))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Apply", true, { filApply() })
+                SsChip("Cancel", false, { filClose() })
             }
         }
     }
@@ -2425,6 +2738,7 @@ class EditorActivity : ComponentActivity() {
         }
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
+        fil?.let { filTap(it, x, y); return }  // step 8.2b: the Fillet session takes every tap
         if (bend != null) return  // owner 6.6h: while bending, the handles and the body are dragged; a tap does nothing
         mir?.let { mirTap(it, x, y); return }  // the Mirror panel takes every tap (Face, Line)
         if (tools.tool == SketchTools.MOVE) {
@@ -2547,6 +2861,8 @@ class EditorActivity : ComponentActivity() {
                         bd.grab = bendHit(bd, downX, downY)
                         bd.grabActive = false
                     }
+                    fil?.takeIf { !moveBusy }?.let { f -> f.grab = filHit(f, downX, downY); f.grabActive = false; f.trace.clear() }
+                    if (fil?.grab == true) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     if ((bend?.grab ?: 0) != 0) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     onArrow = arrowTarget()?.takeIf { !extruder.busy && extruder.hitArrow(it, cam, downX, downY) }
                     onArrow?.let { s ->
@@ -2593,6 +2909,14 @@ class EditorActivity : ComponentActivity() {
                         val x = e.x / d
                         val y = e.y / d
                         if (hypot(x - downX, y - downY) > PRESS_SLOP) endPress()
+                        fil?.takeIf { it.grab }?.let { f ->
+                            if (!f.grabActive) {
+                                if (hypot(x - downX, y - downY) <= 3.0) return true
+                                f.grabActive = true
+                            }
+                            filDrag(f, x, y)
+                            return true
+                        }
                         bend?.takeIf { it.grab != 0 }?.let { bd ->
                             if (!bd.grabActive) {
                                 if (hypot(x - downX, y - downY) <= 3.0) return true
@@ -2683,6 +3007,7 @@ class EditorActivity : ComponentActivity() {
                     endPress()
                     bodyDrag?.let { g -> bodyDrag = null; endBodyDrag(g); mode = 0; return true }
                     mirGrab?.let { g -> mirGrab = null; if (g.active) { mode = 0; redraw(); return true } }
+                    fil?.takeIf { it.grab }?.let { f -> f.grab = false; if (f.grabActive) filRelease(f); f.grabActive = false; mode = 0; redraw(); return true }
                     bend?.takeIf { it.grab != 0 }?.let { bd -> bd.grab = 0; mode = 0; redraw(); return true }
                     if (handle != null) {
                         handle = null
@@ -2774,7 +3099,10 @@ class EditorActivity : ComponentActivity() {
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                 }
                 if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null ||
-                    tools.tool == SketchTools.MOVE || tr != null || mir != null) Panel()
+                    tools.tool == SketchTools.MOVE || tr != null || mir != null) {
+                    fil?.let { f -> Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp), Alignment.Center) { SsHint(filHint(f)) } }
+                    Panel()
+                }
                 // tools (web: TOOLS), then the sketch chips
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3212,6 +3540,7 @@ class EditorActivity : ComponentActivity() {
         MoveLabel()
         MirLabel()
         BendTags()
+        FilLabels()
         GizmoButtons()
         TrLabel()
         val p = plane ?: return
@@ -3663,7 +3992,9 @@ class EditorActivity : ComponentActivity() {
                 val tt = tr
                 val mm = mir
                 val bd = bend
-                if (bd != null) BendRows(bd)
+                val fl = fil
+                if (fl != null) FilRows(fl)
+                else if (bd != null) BendRows(bd)
                 else if (mm != null) MirRows(mm)
                 else if (tt != null) TrRows(tt)
                 else if (o != null) OffsetRows(o)
@@ -3694,19 +4025,16 @@ class EditorActivity : ComponentActivity() {
                         ToolButton("Mirror", false) { startMirror(b) }
                         ToolButton("Duplicate", false) { duplicateSelected() }
                         ToolButton("Bend", false) { startBend(b) }  // owner 6.6h
-                        ToolButton("Fillet", filletPanelBody === b) { filletPanelBody = if (filletPanelBody === b) null else b; redraw() }  // step 8.2
+                        ToolButton("Fillet", false) { filStart(b, emptyList()) }  // step 8.2b
                         ToolButton("Translate", false) { startTranslate(b) }
                         ToolButton("Zoom to", false) { zoomTo(b) }
                         ToolButton("Delete", false) { deleteSelected() }
                     }
-                    if (filletPanelBody === b) {
-                        Text("Fillet: tap an edge of the body for one edge, or round all its edges", color = Color(0xFF5B6270), fontSize = 13.sp)
-                        FilletRows(b, null)
-                    }
                 } else if (!sketching && selEdge != null) {
-                    Text("Edge selected · Fillet: type the radius, then Round edge (Chamfer comes next)", color = Color(0xFF5B6270), fontSize = 13.sp)
+                    Text("Edge selected", color = Ss.muted, fontSize = 13.sp)
                     val eb = selEdge!!.body
-                    if (eb != null) FilletRows(eb, selEdge) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (eb != null) ToolButton("Fillet", true) { filStart(eb, listOf(selEdge!!.index)) }
                         ToolButton("Deselect", false) { clearSelection(); redraw() }
                     }
                 } else if (p == null) {
@@ -3989,6 +4317,7 @@ class EditorActivity : ComponentActivity() {
         const val FACE_BLUE = 0x1ea7d8
         const val MOVE_FACE = 0xff7a00       // owner 6.6c: the face Move/Rotate moves (strong orange)
         const val MOVE_FACE_XRAY = 0xffa040
+        const val FIL_BLUE = 0x3fc9ff   // web: the body while a Fillet session runs
         const val SEL_EDGE = 0x38bdf0   // web: the selection colour
         const val FACE_XRAY = 0x5cc8ee
         const val HOVER = 0xffc53d
