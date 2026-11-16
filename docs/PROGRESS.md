@@ -1221,3 +1221,5 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - [ ] GPL decisions settled (CGAL commercial licence or other; LibreDWG in the web build), see docs/LICENSES.md.
 - [ ] Google Play payment rules vs. the external Lemon Squeezy buy links: report the finding to the owner.
 - [ ] Signing (owner), R8/ProGuard, crash handling, licenses screen.
+
+- Phase 2 UI theme applied (SsTheme.kt + EditorActivity layout like web). APK dist/solidsketch-m8.2t-theme-2026-11-16-arm64.apk. Next: owner checks look; then 8.2b Fillet/Chamfer UI.

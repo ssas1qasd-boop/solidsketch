@@ -63,7 +63,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -301,7 +302,7 @@ class EditorActivity : ComponentActivity() {
         setContent {
             // left to right on every phone language, like the web build (an Arabic phone would mirror rows and the keypad)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                MaterialTheme(colorScheme = lightColorScheme()) {  // light, like the web build in the app
+                SsTheme {  // web v27 tokens (docs/UI-TOKENS.md), light like the web build in the app
                     Screen()
                 }
             }
@@ -2757,14 +2758,29 @@ class EditorActivity : ComponentActivity() {
                 Text("DEBUG – native editor (M7.4 + Bend)", color = Color.White, fontSize = 11.sp,
                     modifier = Modifier.align(Alignment.End).padding(end = 8.dp, top = 4.dp)
                         .background(Color(0xFFC81E1E)).padding(horizontal = 8.dp, vertical = 2.dp))
+                // web top .bar: title, body count, Undo, Redo, delete, menu
+                SsTopBar("${extruder.bodies.size} ${if (extruder.bodies.size == 1) "body" else "bodies"}",
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    SsTextButton("Undo", history.canUndo, { historyMove(back = true) })
+                    SsTextButton("Redo", history.canRedo, { historyMove(back = false) })
+                    SsTextButton("🗑", selBody != null, { deleteSelected() })
+                    Menu()
+                }
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        StatusLine()
+                        Toast()
+                    }
+                    if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
+                }
+                if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null ||
+                    tools.tool == SketchTools.MOVE || tr != null || mir != null) Panel()
                 // tools (web: TOOLS), then the sketch chips
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // web: Undo and Redo at the top left (owner decision E8), with the three-finger swipe
                     // step 6.7 (web xt-items-btn): the Items list button, before Undo
                     ToolButton("◫", itemsOpen) { itemsOpen = !itemsOpen }
-                    HistoryButton("Undo", history.canUndo) { historyMove(back = true) }
-                    HistoryButton("Redo", history.canRedo) { historyMove(back = false) }
                     ToolButton("Select", tools.tool == SketchTools.SELECT) { setTool(SketchTools.SELECT) }
                     ToolButton("Move/Rotate", tools.tool == SketchTools.MOVE) { setTool(SketchTools.MOVE) }  // web: TOOLS
                     ToolButton("Line", tools.tool == SketchTools.LINE) { setTool(SketchTools.LINE) }
@@ -2778,17 +2794,7 @@ class EditorActivity : ComponentActivity() {
                         toast(if (fingerDraws) "One finger draws · two fingers pan and zoom" else "One finger orbits · tap to place points")
                         redraw()
                     }
-                    Menu()
                 }
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        StatusLine()
-                        Toast()
-                    }
-                    if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
-                }
-                if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null ||
-                    tools.tool == SketchTools.MOVE || tr != null || mir != null) Panel()
             }
             if (itemsOpen) Items()
             keypad?.let { KeypadView(it) }
@@ -2801,7 +2807,7 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun Menu() {
         Box {
-            ToolButton("⋮", false) { menu = true }
+            SsTextButton("⋮", true, { menu = true })
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // step 7.2: the web menu's first two items (Android's own pickers: owner's M7 answer 7)
                 DropdownMenuItem(text = { Text("Open model (.ss)…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
@@ -3628,9 +3634,9 @@ class EditorActivity : ComponentActivity() {
     private fun StatusLine() {
         version
         val text = status ?: return
-        Text(text, color = Color(0xFF1A1D24), fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, modifier = Modifier.padding(top = 4.dp).shadow(2.dp, RoundedCornerShape(50))
-                .background(Color.White, RoundedCornerShape(50)).border(1.dp, Color(0x22000000), RoundedCornerShape(50))
+        Text(text, color = Ss.fg, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, modifier = Modifier.padding(top = 4.dp)
+                .background(Ss.panel, Ss.rPill).border(1.dp, Ss.border, Ss.rPill)
                 .padding(horizontal = 12.dp, vertical = 4.dp))
     }
 
@@ -3643,15 +3649,14 @@ class EditorActivity : ComponentActivity() {
         }
         Text(text, color = Color.White, fontSize = 13.5.sp, textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                .background(Color(0xFF1A1D24), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp))
+                .background(Ss.toast, Ss.rMenu).padding(horizontal = 16.dp, vertical = 10.dp))
     }
 
     @Composable
     private fun Panel() {
         version
-        Surface(Modifier.fillMaxWidth().padding(8.dp), shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp,
-            shadowElevation = 3.dp) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SsPanel(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), PaddingValues(0.dp)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val p = plane
                 val o = offset
                 val f = face
@@ -3917,8 +3922,8 @@ class EditorActivity : ComponentActivity() {
         version
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Surface(Modifier.padding(start = 10.dp, top = 104.dp).widthIn(max = minOf(300.dp, maxWidth * 0.82f))
-                .heightIn(max = maxHeight * 0.6f), shape = RoundedCornerShape(16.dp), shadowElevation = 8.dp,
-                color = Color(0xF2FFFFFF)) {
+                .heightIn(max = maxHeight * 0.6f), shape = Ss.rPanel, shadowElevation = 8.dp,
+                color = Ss.panel, border = BorderStroke(1.dp, Ss.border)) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("◈ All Items", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -3965,19 +3970,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun HistoryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-        OutlinedButton(onClick, Modifier.heightIn(min = 48.dp), enabled = enabled, contentPadding = ButtonDefaults.ContentPadding) {
-            Text(label)
-        }
-    }
-
-    @Composable
-    private fun ToolButton(label: String, selected: Boolean, onClick: () -> Unit) {
-        val m = Modifier.heightIn(min = 48.dp)
-        val pad = ButtonDefaults.ContentPadding
-        if (selected) Button(onClick, m, contentPadding = pad) { Text(label) }
-        else OutlinedButton(onClick, m, contentPadding = pad) { Text(label) }
-    }
+    private fun ToolButton(label: String, selected: Boolean, onClick: () -> Unit) = SsChip(label, selected, onClick)
 
     private companion object {
         const val CARD = 6.0          // plane card size (web: sz)

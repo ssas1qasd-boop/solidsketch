@@ -16,3 +16,8 @@
 
 Differences that stay by decision: touch targets at least 48 dp (CLAUDE.md), native file pickers, no Ctrl shortcuts.
 This table is updated after the mockup is approved and again at 8.2c (screenshots APK vs web).
+
+## Applied (phase 2, APK `dist/solidsketch-m8.2t-theme-2026-11-16-arm64.apk`)
+Done: `SsTheme.kt` (tokens, Material colors/shapes/typography from them, so dialogs, menu, slider inherit), `SsChip`, `SsTextButton`, `SsPanel`, `SsHint`, `SsTopBar`.
+Layout now as web: top bar (title, count, Undo, Redo, delete, menu), panel above the tool strip at the bottom. Status readout and toast use the tokens.
+Still different: dark theme (tokens listed, not wired; the GL canvas is light), keypad and fillet UI (8.2b), hint pill not yet used (native shows hints elsewhere), icons are text glyphs (same as web).
