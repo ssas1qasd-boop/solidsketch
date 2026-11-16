@@ -414,9 +414,15 @@ void toolForChain(const Weld &W, const Chain &ch, const Opts &opts, double diag,
     const std::vector<V3> &base = ch.pts;
     const int n0 = static_cast<int>(base.size());
     const int segCount = ch.closed ? n0 : n0 - 1;
-    const double maxStep = flat ? std::numeric_limits<double>::infinity() : std::max(ch.length / 64, o.r * 0.75) / (opts.live ? 1 : 2);
+    double maxStep = flat ? std::numeric_limits<double>::infinity() : std::max(ch.length / 64, o.r * 0.75) / (opts.live ? 1 : 2);
     const double mid = flat ? 0 : 0.02;
     struct Smp { V3 p; bool lean; };
+    // owner 2026-11-16 (test.ss): along a curved, faceted face the line between two sections' tangent points leaves the face by a gap
+    // and the tool is pushed off by 3x that gap. Sections are made denser (up to 3 halvings, at Apply) while that makes the gap clearly
+    // smaller (a twisted wall); where it does not (a faceted cylinder: denser sections only see the facets), the best spacing is kept.
+    double prevGap = std::numeric_limits<double>::infinity();
+    bool lastPass = false;
+    for (int pass = 0;; ++pass) {
     std::vector<Smp> samples;
     if (!ch.closed && mid != 0) samples.push_back({base[0], false});
     for (int i = 0; i < segCount; ++i) {
@@ -560,6 +566,10 @@ void toolForChain(const Weld &W, const Chain &ch, const Opts &opts, double diag,
             }
         const double factor = 3;
         const double gmax = *std::max_element(clearAt.begin(), clearAt.end());
+        if (!lastPass && std::isfinite(maxStep)) {
+            if (pass > 0 && gmax > 0.7 * prevGap) { maxStep *= 2; lastPass = true; continue; }   // denser did not help: back to the last spacing
+            if (gmax > 0.002 * o.r && pass < (opts.live ? 0 : 3) && samples.size() * 2 < 1200) { prevGap = gmax; maxStep /= 2; continue; }
+        }
         std::fill(clearAt.begin(), clearAt.end(), gmax);
         for (size_t k = 0; k < secs.size(); ++k) clearAt[k] = std::min(factor * clearAt[k] + floorv, cap);
     }
@@ -613,10 +623,15 @@ void toolForChain(const Weld &W, const Chain &ch, const Opts &opts, double diag,
         ring.push_back(pushOut(A[mSide], s.CA, sol.side, sol.sA, skin));
         V2 shift{0, 0};
         if (clear > 0 && sol.hasCenter) { const double cl = len(sol.center) != 0 ? len(sol.center) : 1; shift = mul(nrm(mul(sol.center, -1)), clear * cl / o.r); }
+        // owner 2026-11-16 (test.ss): the web pushes the whole profile off by `clear` (3x the gap between neighbouring sections' tangent
+        // lines and a curved or faceted face, up to 5 % of R). That leaves a step at both tangent lines: the fillet starts at ~19 degrees
+        // to its faces and its edges look wavy. Here the push fades to nothing at both ends (sin), so the fillet leaves its faces
+        // tangentially; the middle keeps the web's clearance.
         for (int i = 0; i <= nProf; ++i) {
-            const V2 q = add(sol.profile[i], shift);
-            if (clear == 0 && tip != 0 && i == 0) ring.push_back(pushOut(q, s.CA, sol.side, sol.sA, tip));
-            else if (clear == 0 && tip != 0 && i == nProf) ring.push_back(pushOut(q, s.CB, -sol.side, sol.sB, tip));
+            const double fade = nProf > 0 ? std::sin(kPi * i / nProf) : 0;
+            const V2 q = add(sol.profile[i], mul(shift, fade));
+            if (tip != 0 && i == 0) ring.push_back(pushOut(q, s.CA, sol.side, sol.sA, tip));
+            else if (tip != 0 && i == nProf) ring.push_back(pushOut(q, s.CB, -sol.side, sol.sB, tip));
             else ring.push_back(q);
         }
         ring.push_back(pushOut(B[mSide], s.CB, -sol.side, sol.sB, skin));
@@ -697,6 +712,8 @@ void toolForChain(const Weld &W, const Chain &ch, const Opts &opts, double diag,
     }
     if (vol < 0) for (size_t i = 0; i < tri.size(); i += 3) std::swap(tri[i + 1], tri[i + 2]);
     tool.pos = pos; tool.idx = tri; tool.convex = ch.convex;
+    return;
+    }
 }
 
 } // namespace

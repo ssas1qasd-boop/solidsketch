@@ -398,3 +398,8 @@ engines are compared on their volume instead).
 | 29 | coplanar: overlapping slabs | box(0,0,0, 4,4,1) ∪ box(2,2,0, 4,4,1) | 28 | exact |
 | 30 | subtract leaves edge-touching | 2-cube minus 6 unit octants, keeping (0,0,0) and (1,1,0) | 2 | exact |
 | 31 | subtract leaves corner-touching | 2-cube minus 6 unit octants, keeping (0,0,0) and (1,1,1) | 2 | exact |
+
+## fillet-waves-8.2.ss (owner, 2026-11-16)
+The owner's test.ss: one body with the old fillet (R 0.5) next to a curved, faceted wall. Its fillet starts at about 19 degrees to both
+faces (a 0.025 mm ledge = the old 5 % push) and shows waves. Host test "fillet smoothness: the crease count finds the owner's test.ss" checks
+that the crease measure finds it (127 creases of 6 to 45 degrees); the fixed fillet on the same kind of wall has none.

@@ -1234,3 +1234,4 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 
 - 8.2e (owner 2026-11-16 c): tilt handle from the selection, face panel rows as the web (+Project placeholder), chips 37 dp, leaving a drawing command on an empty tap (web onTap). APK dist/solidsketch-m8.2e-face-sketch-2026-11-16-arm64.apk, not tried on a phone.
 - 8.2f: fix leaving a drawing command (ready shape test). APK dist/solidsketch-m8.2f-sketch-exit-2026-11-16-arm64.apk.
+- 8.2g (owner 2026-11-16, test.ss): fillet waves fixed (ledge from the 5 % push next to curved faces; shading blend). docs/M8-FILLET-SMOOTH.md, 7 new host tests (124/124). APK dist/solidsketch-m8.2g-fillet-smooth-2026-11-16-arm64.apk. Next: 8.3 per M8-PLAN (Chamfer UI already shipped in 8.2b; owner to confirm going on to 8.4 Shell).

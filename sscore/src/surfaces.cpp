@@ -645,46 +645,45 @@ std::vector<Chain> edge_chains(const Topology &tp, const std::vector<int> &surf)
     return out;
 }
 
-// web rebuildShading: one display vertex per (welded vertex, face); its normal is the mean of that face's triangles
-// round it, each weighted by its corner angle; slivers have no say; a vertex with none takes its face's normal
+// web rebuildShading: per corner, the mean of the same face's triangles round that vertex, each weighted by its corner angle; slivers
+// have no say. Owner 2026-11-16 (test.ss): only triangles within 30 degrees of the corner's own triangle count, so a large flat
+// triangle next to a fillet that leaves it tangentially (one face) does not take the fillet's turned normals (bright triangles on the
+// wall). A smooth surface (steps of a few degrees) shades exactly as before.
 std::vector<float> face_shading(const Topology &tp, const std::vector<int> &surf, const std::vector<Surface> &surfs) {
     const int nt = tp.nt;
-    std::unordered_map<uint64_t, int> idx;
-    std::vector<double> acc;
-    std::vector<int> corner(3 * nt), vsurf;
+    const double cosLimit = std::cos(30.0 * 3.14159265358979323846 / 180);
     const auto angle_at = [&](int o, int p, int q) {
         const Vec u = sub(tp.at(p), tp.at(o)), v = sub(tp.at(q), tp.at(o));
         const double l = len(u) * len(v);
         return l > 0 ? std::acos(std::max(-1.0, std::min(1.0, dot(u, v) / l))) : 0.0;
     };
+    std::unordered_map<int, std::vector<int>> around;  // welded vertex -> its triangles
+    for (int t = 0; t < nt; ++t) for (int e = 0; e < 3; ++e) around[tp.I[3 * t + e]].push_back(t);
+    std::vector<float> out(9 * static_cast<size_t>(nt));
     for (int t = 0; t < nt; ++t) {
         const int s = surf.empty() ? 0 : surf[t];
+        const Vec nt0{tp.N[3 * t], tp.N[3 * t + 1], tp.N[3 * t + 2]};
         for (int e = 0; e < 3; ++e) {
-            const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(tp.I[3 * t + e])) << 32) | static_cast<uint32_t>(s);
-            const auto it = idx.emplace(key, static_cast<int>(vsurf.size()));
-            if (it.second) { acc.insert(acc.end(), {0, 0, 0}); vsurf.push_back(s); }
-            corner[3 * t + e] = it.first->second;
-        }
-        if (tp.D[t]) continue;
-        const int a = tp.I[3 * t], b = tp.I[3 * t + 1], c = tp.I[3 * t + 2];
-        const double w[3] = {angle_at(a, b, c), angle_at(b, c, a), angle_at(c, a, b)};
-        for (int e = 0; e < 3; ++e)
-            for (int j = 0; j < 3; ++j) acc[3 * corner[3 * t + e] + j] += w[e] * tp.N[3 * t + j];
-    }
-    std::vector<float> out(9 * static_cast<size_t>(nt));
-    for (int t = 0; t < nt; ++t)
-        for (int e = 0; e < 3; ++e) {
-            const int i = corner[3 * t + e];
-            Vec n{acc[3 * i], acc[3 * i + 1], acc[3 * i + 2]};
+            const int v = tp.I[3 * t + e];
+            Vec n{0, 0, 0};
+            for (int g : around[v]) {
+                if (tp.D[g] || (surf.empty() ? 0 : surf[g]) != s) continue;
+                const Vec ng{tp.N[3 * g], tp.N[3 * g + 1], tp.N[3 * g + 2]};
+                if (!tp.D[t] && dot(ng, nt0) < cosLimit) continue;
+                int k = 0;
+                while (k < 3 && tp.I[3 * g + k] != v) ++k;
+                const double w = angle_at(tp.I[3 * g + k], tp.I[3 * g + (k + 1) % 3], tp.I[3 * g + (k + 2) % 3]);
+                for (int j = 0; j < 3; ++j) n[j] += w * ng[j];
+            }
             double l = len(n);
             if (!(l > 1e-12)) {
-                const int s = vsurf[i];
                 n = s >= 0 && s < static_cast<int>(surfs.size()) ? Vec{surfs[s].n[0], surfs[s].n[1], surfs[s].n[2]} : Vec{0, 0, 1};
                 l = len(n);
                 if (!(l > 1e-9)) n = {0, 0, 1}, l = 1;
             }
             for (int j = 0; j < 3; ++j) out[9 * t + 3 * e + j] = static_cast<float>(n[j] / l);
         }
+    }
     return out;
 }
 

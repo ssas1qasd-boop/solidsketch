@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <map>
 #include <set>
 #include <chrono>
 #include <cstdio>
@@ -563,9 +564,180 @@ Outcome stretch_case(const P &body, const double n[3], double dist, double deg, 
     return measure(r, expected, tol);
 }
 
+
+// ---- owner 2026-11-16 (test.ss): a fillet next to a curved, faceted face must leave both faces tangentially ----
+// Creases between 6 and 45 degrees between neighbouring triangles (slivers under 1e-6 x diag^2 skipped): a fillet built in 4 degree
+// steps has none; the old push of the tool off the faces (up to 5 % of R) left a ledge at ~19 degrees along both tangent lines.
+int creases(const ss_mesh *m, double *maxDeg) {
+    double *vp = nullptr; int *tv = nullptr, nv = 0, nt = 0;
+    if (!ss_mesh_encode(m, &vp, &nv, &tv, &nt)) return -1;
+    double lo[3] = {INFINITY, INFINITY, INFINITY}, hi[3] = {-INFINITY, -INFINITY, -INFINITY};
+    for (int i = 0; i < nv; ++i) for (int k = 0; k < 3; ++k) lo[k] = std::min(lo[k], vp[3 * i + k]), hi[k] = std::max(hi[k], vp[3 * i + k]);
+    const double diag = std::hypot(std::hypot(hi[0] - lo[0], hi[1] - lo[1]), hi[2] - lo[2]);
+    std::vector<std::array<double, 3>> n(nt);
+    std::vector<double> area(nt);
+    for (int t = 0; t < nt; ++t) {
+        const double *a = vp + 3 * tv[3 * t], *b = vp + 3 * tv[3 * t + 1], *c = vp + 3 * tv[3 * t + 2];
+        const double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, w[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        double x[3] = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+        const double l = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+        area[t] = l / 2;
+        n[t] = {x[0] / (l > 0 ? l : 1), x[1] / (l > 0 ? l : 1), x[2] / (l > 0 ? l : 1)};
+    }
+    std::map<std::pair<int, int>, std::vector<int>> edges;
+    for (int t = 0; t < nt; ++t) for (int e = 0; e < 3; ++e) {
+        int a = tv[3 * t + e], b = tv[3 * t + (e + 1) % 3];
+        edges[{std::min(a, b), std::max(a, b)}].push_back(t);
+    }
+    int count = 0;
+    double mx = 0;
+    for (auto &kv : edges) {
+        if (kv.second.size() != 2) continue;
+        const int a = kv.second[0], b = kv.second[1];
+        if (std::min(area[a], area[b]) < 1e-6 * diag * diag) continue;
+        const double d = std::acos(std::max(-1.0, std::min(1.0, n[a][0] * n[b][0] + n[a][1] * n[b][1] + n[a][2] * n[b][2]))) * 180 / kPi;
+        if (d < 45) mx = std::max(mx, d);
+        if (d > 6 && d < 45) ++count;
+    }
+    ss_free(vp); ss_free(tv);
+    if (maxDeg) *maxDeg = mx;
+    return count;
+}
+// A 4 x 8 x 4 box with every face in a 8 x 8 grid, its +Y wall twisted (y += amp (x/4 - 1/2)(z/4)(y/8)): a curved wall made of
+// small flat triangles, one face, like the owner's test.ss (a turned top face bends the side walls).
+P warped_box(double amp) {
+    const int n = 8;
+    const double L[3] = {4, 8, 4};
+    std::vector<double> vp; std::vector<int> tv;
+    std::map<std::array<long long, 3>, int> ids;
+    auto vid = [&](double x, double y, double z) {
+        const std::array<long long, 3> k{std::llround(x * 1e6), std::llround(y * 1e6), std::llround(z * 1e6)};
+        auto it = ids.find(k);
+        if (it != ids.end()) return it->second;
+        const int id = static_cast<int>(vp.size() / 3);
+        ids[k] = id; vp.insert(vp.end(), {x, y, z});
+        return id;
+    };
+    for (int a = 0; a < 3; ++a) for (int side = 0; side < 2; ++side) {
+        const int b = (a + 1) % 3, c = (a + 2) % 3;
+        for (int i = 0; i < n; ++i) for (int j = 0; j < n; ++j) {
+            auto P3 = [&](int ii, int jj) { double p[3]; p[a] = side * L[a]; p[b] = L[b] * ii / n; p[c] = L[c] * jj / n; return vid(p[0], p[1], p[2]); };
+            int q[4] = {P3(i, j), P3(i + 1, j), P3(i + 1, j + 1), P3(i, j + 1)};
+            // outward: (b, c, a) is right-handed, so side 1 keeps the order and side 0 turns it round
+            if (side == 1) tv.insert(tv.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+            else tv.insert(tv.end(), {q[0], q[2], q[1], q[0], q[3], q[2]});
+        }
+    }
+    for (size_t i = 0; i < vp.size(); i += 3) vp[i + 1] += amp * (vp[i] / 4 - 0.5) * (vp[i + 2] / 4) * (vp[i + 1] / 8);
+    return own(ss_mesh_decode(vp.data(), static_cast<int>(vp.size() / 3), tv.data(), static_cast<int>(tv.size() / 3)));
+}
+// The chain between the face whose normal is closest to n1 and the one closest to n2 (largest by area when several), or -1.
+int chain_faces(const P &m, const double n1[3], const double n2[3]) {
+    auto best = [&](const double *nn) {
+        int bf = -1; double bd = -2;
+        for (int f = 0; f < ss_mesh_face_count(m.get()); ++f) { double o[8]; if (!ss_mesh_face_info(m.get(), f, o)) continue;
+            const double d = o[4] * nn[0] + o[5] * nn[1] + o[6] * nn[2]; if (d > bd + 1e-9) { bd = d; bf = f; } }
+        return bf;
+    };
+    const int fa = best(n1), fb = best(n2);
+    for (int i = 0; i < ss_mesh_chain_count(m.get()); ++i) {
+        int info[3]; double len;
+        ss_mesh_chain(m.get(), i, info, &len, nullptr, 0);
+        if ((info[0] == fa && info[1] == fb) || (info[0] == fb && info[1] == fa)) return i;
+    }
+    return -1;
+}
+Outcome smooth_fillet_case(const P &body, std::vector<int> chains, bool chamfer, double r, double rho, bool checkCreases = true) {
+    Outcome o;
+    if (!body) { o.error = "the warped box was not made"; return o; }
+    for (int c : chains) if (c < 0) { o.error = "the edge was not found"; return o; }
+    char err[256] = ""; int warn = 0;
+    ss_mesh *res = ss_mesh_fillet_edges(body.get(), chains.data(), static_cast<int>(chains.size()), chamfer ? 1 : 0, r, 0, 0, rho, 0, &warn, err, sizeof err);
+    if (!res) { o.error = err[0] ? err : "no result"; return o; }
+    P out = own(res);
+    o = measure_any(out);
+    double mx = 0;
+    const int k = creases(out.get(), &mx);
+    {   // the shading: no corner normal turned more than 31 degrees from its own triangle (the old blend lit wall triangles by the fillet)
+        int cnt = 0; float *d = ss_mesh_render_data(out.get(), 40, &cnt);
+        double worst = 0;
+        for (int t = 0; d && t < cnt / 18; ++t) {
+            const float *q = d + 18 * t;
+            const double u[3] = {q[6] - q[0], q[7] - q[1], q[8] - q[2]}, w[3] = {q[12] - q[0], q[13] - q[1], q[14] - q[2]};
+            double nn[3] = {u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]};
+            const double l = std::sqrt(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+            if (!(l > 2e-4)) continue;  // slivers (area under 1e-6 x diag^2 of this 4 x 8 x 4 body) are not seen
+            for (int c = 0; c < 3; ++c) worst = std::max(worst, std::acos(std::max(-1.0, std::min(1.0, (nn[0] * q[6 * c + 3] + nn[1] * q[6 * c + 4] + nn[2] * q[6 * c + 5]) / l))) * 180 / kPi);
+        }
+        ss_free(d);
+        if (!chamfer && checkCreases) expect(o, worst < 31, "shading: largest turn of a corner normal from its triangle " + std::to_string(worst) + " deg");
+    }
+    if (!chamfer && checkCreases) expect(o, k == 0, "no crease of 6 to 45 degrees (a ledge at a tangent line): " + std::to_string(k) + ", largest bend " + std::to_string(mx) + " deg");
+    return o;
+}
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
         // owner 2026-11-16: Stretch body with tilt (web draftMatrix), box 20x30x10, top face: base H = 10, inradius 12
+        {"fillet smoothness: R0.5 between a flat top and a curved faceted wall (owner's test.ss case): tangent, no ledge", [] {
+             const double up[3] = {0, 0, 1}, side[3] = {0, 1, 0};
+             P b = warped_box(0.3);
+             return smooth_fillet_case(b, {chain_faces(b, up, side)}, false, 0.5, 0);
+         }},
+        {"fillet smoothness: a slanted edge (the same body turned 30 deg about X), R0.5", [] {
+             double R[16];
+             const double ax[3] = {1, 0, 0}, c[3] = {0, 0, 0};
+             ss_mat_rotation(ax, 30, c, R);
+             P b = own(ss_mesh_transform(warped_box(0.3).get(), R));
+             const double up[3] = {0, -0.5, 0.8660254}, side[3] = {0, 0.8660254, 0.5};
+             return smooth_fillet_case(b, {chain_faces(b, up, side)}, false, 0.5, 0);
+         }},
+        {"fillet smoothness: the same edge, Conic rho 0.5", [] {
+             const double up[3] = {0, 0, 1}, side[3] = {0, 1, 0};
+             P b = warped_box(0.3);
+             return smooth_fillet_case(b, {chain_faces(b, up, side)}, false, 0.5, 0.5);
+         }},
+        {"fillet smoothness: a short edge (the 4 mm edge between the curved wall and the +X side), R0.3", [] {
+             const double side[3] = {0, 1, 0}, px[3] = {1, 0, 0};
+             P b = warped_box(0.3);
+             return smooth_fillet_case(b, {chain_faces(b, side, px)}, false, 0.3, 0);
+         }},
+        {"fillet: a corner with two edges on the curved wall (top and +X), R0.4: a closed solid (where the two fillets meet they cross at a crease, as in the web; each edge alone is checked above)", [] {
+             const double up[3] = {0, 0, 1}, side[3] = {0, 1, 0}, px[3] = {1, 0, 0};
+             P b = warped_box(0.3);
+             return smooth_fillet_case(b, {chain_faces(b, up, side), chain_faces(b, side, px)}, false, 0.4, 0, false);
+         }},
+        {"chamfer next to the curved wall still works (0.5, equal)", [] {
+             const double up[3] = {0, 0, 1}, side[3] = {0, 1, 0};
+             P b = warped_box(0.3);
+             return smooth_fillet_case(b, {chain_faces(b, up, side)}, true, 0.5, 0);
+         }},
+        {"fillet smoothness: the crease count finds the owner's test.ss (tests/models/fillet-waves-8.2.ss, the old fillet with ledges)", [] {
+             Outcome o;
+             std::FILE *f = std::fopen("tests/models/fillet-waves-8.2.ss", "rb");
+             if (!f) { o.error = "tests/models/fillet-waves-8.2.ss is not there"; return o; }
+             std::string raw; char buf[65536];
+             for (size_t nr; (nr = std::fread(buf, 1, sizeof buf, f)) > 0;) raw.append(buf, nr);
+             std::fclose(f);
+             std::string json;
+#if defined(SS_HOST_TESTS) && defined(SS_HAVE_ZLIB)
+             z_stream z{}; inflateInit2(&z, 16 + MAX_WBITS);
+             z.next_in = reinterpret_cast<Bytef *>(raw.data()); z.avail_in = static_cast<uInt>(raw.size());
+             for (int rc = Z_OK; rc == Z_OK;) { z.next_out = reinterpret_cast<Bytef *>(buf); z.avail_out = sizeof buf; rc = inflate(&z, Z_NO_FLUSH); json.append(buf, sizeof buf - z.avail_out); }
+             inflateEnd(&z);
+#else
+             o.error = "no zlib on this host"; return o;
+#endif
+             const size_t p = json.find("\"vp\":["), q = json.find("\"tv\":[", p);
+             const std::vector<double> vp = json_numbers(json, p + 5), tvd = json_numbers(json, q + 5);
+             std::vector<int> tv(tvd.begin(), tvd.end());
+             P m = own(ss_mesh_decode(vp.data(), static_cast<int>(vp.size() / 3), tv.data(), static_cast<int>(tv.size() / 3)));
+             o = measure_any(m);
+             double mx = 0;
+             const int k = m ? creases(m.get(), &mx) : -1;
+             expect(o, k > 50, "the old ledges are found: " + std::to_string(k) + " creases of 6 to 45 degrees, largest " + std::to_string(mx) + " deg");
+             return o;
+         }},
         {"extrude face: top face +5 mm (straight block, joined)", [] {
              const double up[3] = {0, 0, 1};
              P b = box(0, 0, 0, 20, 30, 10);
