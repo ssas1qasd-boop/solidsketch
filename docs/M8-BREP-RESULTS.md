@@ -8,16 +8,16 @@ B-rep volume.
 
 | # | case | tris | faces | planar | cyl | tori / sph / cones / filled | faceted faces / tris | free edges | valid | V mesh | V brep | dV | round trip tris | V round trip | dV rt | ms build / sew / mesh | result |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | box 10x20x30 | 12 | 6 | 6 | 0 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 6000 | 6000 | +0.00e+00 | 12 | 6000 | +0.00e+00 | 2 / 1 / 1 | PASS |
-| 2 | cylinder r5 h10 n64 | 256 | 3 | 2 | 1 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 784.137 | 785.398 | +1.61e-03 | 1672 | 785.369 | -3.75e-05 | 3 / 0 / 48 | PASS |
-| 3 | sphere r5 48x24 | 2208 | 9 | 0 | 0 | 0 / 0 / 0 / 0 | 9 / 2208 | 0 | 1 | 519.871 | 519.871 | +1.33e-14 | 2208 | 519.871 | -1.33e-14 | 194 / 280 / 158 | PASS |
-| 4 | plate 40x30x5, 2 holes r3 n32 | 276 | 8 | 6 | 2 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 5719.07 | 5717.26 | -3.17e-04 | 3372 | 5717.27 | +1.85e-06 | 5 / 2 / 99 | PASS |
-| 5 | plate + boss r4 h6 n32 | 142 | 8 | 7 | 1 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 6299.66 | 6301.59 | +3.07e-04 | 1688 | 6301.58 | -1.79e-06 | 3 / 1 / 42 | PASS |
+| 1 | box 10x20x30 | 12 | 6 | 6 | 0 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 6000 | 6000 | +0.00e+00 | 12 | 6000 | +0.00e+00 | 3 / 2 / 2 | PASS |
+| 2 | cylinder r5 h10 n64 | 256 | 3 | 2 | 1 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 784.137 | 785.398 | +1.61e-03 | 1672 | 785.369 | -3.75e-05 | 4 / 0 / 53 | PASS |
+| 3 | sphere r5 48x24 | 2208 | 9 | 0 | 0 | 0 / 0 / 0 / 0 | 9 / 2208 | 0 | 1 | 519.871 | 519.871 | +1.33e-14 | 2208 | 519.871 | -1.33e-14 | 187 / 312 / 197 | PASS |
+| 4 | plate 40x30x5, 2 holes r3 n32 | 276 | 8 | 6 | 2 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 5719.07 | 5717.26 | -3.17e-04 | 3372 | 5717.27 | +1.85e-06 | 6 / 1 / 100 | PASS |
+| 5 | plate + boss r4 h6 n32 | 142 | 8 | 7 | 1 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 6299.66 | 6301.59 | +3.07e-04 | 1688 | 6301.58 | -1.79e-06 | 10 / 1 / 43 | PASS |
 | 6 | L shape (box + box) | 28 | 8 | 8 | 0 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 4000 | 4000 | +0.00e+00 | 24 | 4000 | +0.00e+00 | 2 / 1 / 1 | PASS |
-| 7 | plate 80x80x6, 6 holes r3 n32 on a bolt circle | 804 | 12 | 6 | 6 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 37388.7 | 37382.1 | -1.75e-04 | 10092 | 37382.2 | +1.02e-06 | 11 / 2 / 582 | PASS |
-| 8 | quarter disc (box & cylinder n64, partial wall) | 68 | 5 | 4 | 1 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 250.924 | 251.327 | +1.61e-03 | 424 | 251.318 | -3.73e-05 | 2 / 1 / 9 | PASS |
-| 9 | bent bar 2x2x16 at 7, R3, 90 (faceted rings) | 508 | 6 | 4 | 0 | 0 / 0 / 0 / 0 | 2 / 252 | 0 | 1 | 63.9914 | 63.9914 | +1.11e-16 | 384 | 63.9914 | -1.11e-16 | 1450 / 33 / 17 | PASS |
-| 10 | crankshaft.ss (web v27, 1 body) | 258654 | 144 | 44 | 46 | 18 / 0 / 26 / 9 | 1 / 71 | 0 | 1 | 1.11258e+06 | 1.11312e+06 | +4.88e-04 | 114506 | 1.11261e+06 | -4.59e-04 | 7004 / 442 / 33907 | PASS |
+| 7 | plate 80x80x6, 6 holes r3 n32 on a bolt circle | 804 | 12 | 6 | 6 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 37388.7 | 37382.1 | -1.75e-04 | 10092 | 37382.2 | +1.02e-06 | 13 / 2 / 643 | PASS |
+| 8 | quarter disc (box & cylinder n64, partial wall) | 68 | 5 | 4 | 1 | 0 / 0 / 0 / 0 | 0 / 0 | 0 | 1 | 250.924 | 251.327 | +1.61e-03 | 424 | 251.318 | -3.73e-05 | 2 / 1 / 8 | PASS |
+| 9 | bent bar 2x2x16 at 7, R3, 90 (faceted rings) | 508 | 6 | 4 | 0 | 0 / 0 / 0 / 0 | 2 / 252 | 0 | 1 | 63.9914 | 63.9914 | +1.11e-16 | 384 | 63.9914 | -1.11e-16 | 1508 / 30 / 19 | PASS |
+| 10 | crankshaft.ss (web v27, 1 body) | 258654 | 144 | 44 | 46 | 18 / 0 / 26 / 9 | 1 / 71 | 0 | 1 | 1.11258e+06 | 1.11312e+06 | +4.88e-04 | 114506 | 1.11261e+06 | -4.59e-04 | 7571 / 467 / 33305 | PASS |
 
 ## Step 8.1b (the owner's request: recover tori, spheres, cones so the crankshaft passes the gate)
 What was added to `brep.cpp`: faces of revolution of any kind (cylinder, torus = a fillet round a circle, sphere, cone) with true circle edges; the
@@ -52,10 +52,23 @@ then none, and keeps the first closed shell: that is the 143 / 1 result. Droppin
 What would fix it: split that blend at its corner into two patches (a 5-sided patch is not a quadrilateral), or build its boundary curves with the corner kept
 sharp. Not done: it is one face of 144 and an open-ended piece of work.
 
+### Step 8.1d: splitting face 51 (the owner's request): not achieved, why
+I looked at face 51's boundary first. Its 20 mm run (the side along face 53) is not a smooth curve with a corner: it runs 10 mm, reaches a tip at
+(-107.40, 2.75, 110.82) and **turns back 180 degrees along the same line for 7.5 mm** (a hairpin: a zero-width needle of the web mesh, one of its
+triangles is a sliver whose two long edges lie on top of each other), then ends at the corner. That spike, and not a smooth corner, is why a Coons
+patch cannot follow the boundary: a smooth curve cannot make a 180 degree turn, and splitting the patch at a corner would not help.
+Cutting the hairpin off (a shortcut a to b in every loop that has it) made face 51's boundary exact (0.001 mm) but left its neighbours 49, 53 and
+63 inconsistent: four faces meet at the tip, the spike's two sides belong to face 53, and the other three see the tip as a real boundary vertex, so
+two 7.5 mm edges stayed free, and with the needle-aware check the shell then did not close at all and every blend fell back to triangles. Both
+changes are kept in the code behind `SS_BREP_DESPIKE=1` and `SS_BREP_NEEDLES=1` (off), and the default is the 8.1c result again:
+**143 of 144 faces exact, one faceted face (71 triangles)**, host corpus 10 of 10, crankshaft sew 0.47 s, 114,506 triangles, valid, 0 free edges.
+A real fix is a repair of the mesh itself at the oil-hole mouth (remove the needle triangle and re-link the four faces' boundary at the tip), a
+change to the input before recovery; I did not do it because it edits the owner's geometry and I cannot say what the web build meant there.
+
 ## Gate verdict, for the owner
-The crankshaft passes on every number the owner set, except **one faceted face of 144 (71 of 258,654 triangles)**. All ten corpus cases pass. Host only, not
-in the app. Options:
-1. **Accept it** (my recommendation) and start 8.2 (Fillet): the OCCT shape kept for bodies OCCT made, a faceted face refused as a fillet / chamfer / shell
-   target with a clear message, and a limit on faceted triangles (5,000) so the app never freezes.
-2. Split face 51's patch at its corner (8.1d, small but uncertain).
+All ten corpus cases pass, the crankshaft passes every number the owner set, and **one face of 144 (71 of 258,654 triangles) stays faceted**; I could not
+remove it without editing the mesh. Host only, not in the app. Options:
+1. **Accept it** and start 8.2 (Fillet): the OCCT shape kept for bodies OCCT made, a faceted face refused as a fillet / chamfer / shell
+   target with a clear message, and a limit on faceted triangles (5,000) so the app never freezes. This is my recommendation.
+2. Repair the needle at the oil-hole mouth in the mesh before recovery (8.1e: remove the needle triangle, merge the tip into the neighbours' boundary).
 3. Stop here.

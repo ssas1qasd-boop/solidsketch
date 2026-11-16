@@ -1026,10 +1026,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.1c done on the host (2026-11-16), waiting for the owner's decision** (`docs/M8-BREP-RESULTS.md`): the free-form oil-hole blends are now
-   B-spline (Coons) patches: the web crankshaft has 143 of 144 exact faces (44 flat, 46 cylinders, 18 tori, 26 cones, 9 patches) and ONE faceted face
-   (id 51, 71 triangles, 0.03 %); sew 0.44 s, 114,506 triangles, valid, 0 free edges. Host 100/100 and corpus 10/10 pass. Owner decides: accept and
-   start 8.2, or 8.1d (split face 51 at its corner). Host only, not in the app. Run: `bash scripts/host_tests_occt.sh [crank]`.
+0. **Step 8.1d tried (2026-11-16): the last faceted face (id 51) cannot be recovered without editing the mesh; waiting for the owner's decision**
+   (`docs/M8-BREP-RESULTS.md`). Its boundary has a 7.5 mm hairpin (a needle triangle) shared by four faces; cutting it in every loop leaves free
+   edges (code kept behind SS_BREP_DESPIKE / SS_BREP_NEEDLES, off). Default = the 8.1c result: crankshaft 143 of 144 faces exact, 1 faceted (71 tris), sew
+   0.47 s, 114,506 triangles, valid, 0 free edges; corpus 10/10. Owner decides: accept and start 8.2, or 8.1e (repair the needle in the mesh), or stop.
+   Host only. Run: `bash scripts/host_tests_occt.sh [crank]`.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
