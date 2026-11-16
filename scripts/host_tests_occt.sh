@@ -23,4 +23,4 @@ if [ ! -f "$OUT" ] || [ "$newest" -nt "$OUT" ]; then
     || { tail -40 logs/host_occt_build.log; exit 1; }
   mv "$OUT.tmp" "$OUT"
 fi
-"$OUT" 2>&1 | tee logs/host_occt.log
+"$OUT" "$@" 2>&1 | tee logs/host_occt.log

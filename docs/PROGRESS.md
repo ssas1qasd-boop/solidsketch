@@ -1026,12 +1026,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.1 IN PROGRESS (2026-11-15).** Owner approved the OCCT size (+17.7 MB, with STEP) and confirmed m8.0b installs and the OCCT
-   self-test line is right on the S25 Ultra (the earlier failure was an old copy in the Secure Folder). Written: `sscore/src/occt/brep.cpp`
-   (+ `ss_brep.h`: planar faces, true cylinders with true circle edges, faceted fallback, sewing, mesh back), `tests/host/run_occt_tests.cpp`,
-   `scripts/host_tests_occt.sh`, `scripts/build_occt_host.sh` (host OCCT, running: `logs/build_occt_host_run.log`; rerun if it stopped).
-   Next: `bash scripts/host_tests_occt.sh` (needs `bash scripts/host_tests.sh` once for the Manifold objects), fix, put the table in
-   `docs/M8-BREP-RESULTS.md`, then STOP and give the owner the go / no-go. Not yet in the app (host only).
+0. **Step 8.1 done as a host spike (2026-11-16), waiting for the owner's go / no-go** (`docs/M8-BREP-RESULTS.md`): flat faces + true cylinders
+   + faceted rings: 9 of 9 corpus cases pass (valid, 0 free edges, round trip 4e-5); the web crankshaft FAILS the budget (45 curved fillet
+   faces = 231k faceted triangles, sewing 415 s). Recommended: GO for 8.2 with the OCCT shape kept for bodies OCCT made, no sphere / torus /
+   cone recovery yet, a faceted-triangle limit. Not in the app yet (host only). Run: `bash scripts/host_tests_occt.sh [diag]`
+   (needs `scripts/build_occt_host.sh` once; ~1 h).
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
