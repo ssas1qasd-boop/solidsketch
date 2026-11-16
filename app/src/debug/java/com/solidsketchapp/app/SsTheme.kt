@@ -72,11 +72,13 @@ fun SsTheme(content: @Composable () -> Unit) {
  *  Compose widens the touch area of a small clickable to 48 dp (minimum touch target), so the owner rule still holds. */
 @Composable
 fun SsChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    // the web's 1px border sits outside its 9 x 14 padding and the line is CSS "normal" (about 17px for 13.5px Roboto):
+    // 37 dp tall, as measured on the owner's video (97 px at 2.625 px per dp)
     Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (selected) Color.White else Ss.fg,
-        maxLines = 1, softWrap = false, style = SsText.base,
+        maxLines = 1, softWrap = false, style = SsText.base.copy(lineHeight = 17.sp),
         modifier = modifier.alpha(if (enabled) 1f else 0.45f).clip(Ss.rPill).background(if (selected) Ss.accent else Ss.chip, Ss.rPill)
             .border(if (selected) BorderStroke(1.dp, Color.Transparent) else BorderStroke(1.dp, Ss.border), Ss.rPill)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp))
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 15.dp, vertical = 10.dp))
 }
 
 /** web .btn: transparent text button, accent 14/600 (disabled: muted at 50 %). */

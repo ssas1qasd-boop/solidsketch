@@ -75,3 +75,23 @@ runs in a WebView where 1 CSS px = 1 dp, so every web px below is a dp. Web valu
 | Live face area in the status pill | "1 face · 5.118 mm²" while dragging | — | from the preview's moved face | ✅ |
 | Toast after a stretch | none (checked on the video: the only toasts are after the sketch and after the extrusion, 6.5 s and 11.75–14 s) | — | none | ✅ (owner asked for "Exact result"; the web does not show it here) |
 | Move/Rotate gizmo | MVX R 38, L 66, shaft r 2.1, head 6.2 x 14, arcs tube 2.6 over 0.24–1.2 rad, tip cones 5 x 10, centre 5.5; mvFit 0.8 of the object, at least 56 of 172 | same constants (Mover.kt); smaller on a small face because of mvFit, as in the web | unchanged | ✅ sizes equal; not seen in the web video, to compare on the phone |
+
+## Batch 2026-11-16 c (owner's three videos: APK 8.2d face, web sketch, APK sketch)
+Pictures (web left, APK 8.2d right, the APK before this batch): `docs/ui-cmp-face-select.png` (a face selected, no drag),
+`docs/ui-cmp-sketch-exit.png` (web: "Out of the command" after a rectangle; APK: the command still on).
+No phone or emulator here (no KVM), so the new APK is not pictured; the owner's next video is the check.
+
+| Item | Web v27 (video / code) | APK 8.2d (video) | APK now | Status |
+|---|---|---|---|---|
+| Tilt handle on select | small blue double arrow with a white dot on the rim (centre + u x radius), shown as soon as the face is selected (video; the v27 code hides it at distance 0, the video wins) | shown only after a pull | shown from the selection on; draggable at distance 0 (tilt only) | ✅ |
+| Angle label | while tilting | always after a pull | only while the handle is dragged (owner) | ✅ |
+| Face panel rows | handle · [Stretch body][Extrude face] + wrapping note · (More) slider, Apply … Sketch, Cancel · [Project] last | modes, slider, [Apply, Move/Rotate face, Offset plane, Sk…] cut | modes (first) · (More) Push/Pull slider · (More) Apply, Move/Rotate face, Offset plane, Sketch, Cancel wrapping on two lines · [Project] last, so folded = handle + modes + Project like the web | ✅ layout; Project only says "Project is not in the app yet" (feature missing) |
+| 4th cut chip | — | "Sk…" = **Sketch** (sketch on this face) | wraps, shown whole | ✅ |
+| Chip size | 37 x (text + 30) dp: padding 9 x 14 inside a 1px border, line 17 | 35.8 tall, 14.7 side padding | padding 10 x 15 (border inside), line 17 → 37 dp | ✅ |
+| Text size | Stretch body text 213 px wide | 208 px (2 % narrower, not bigger) | same 13.5 sp Roboto 500; the WebView draws Roboto about 2 % wider | 🟡 2 % (renderer) |
+| Note beside the modes | 12px muted, 4 lines | 12 sp, 4 lines | unchanged | ✅ |
+| Fold handle line | "Face selected · drag the blue arrow to push or pull it …  More ▾", 12px 600 | same text, 12 sp | unchanged | ✅ |
+| Bottom tool strip | Select · Move/Rotate · Line · Polyline · Re… (scrolls, cut at the right) | same, chips 2 % smaller | chips as above (37 dp) | ✅ |
+| Leaving a drawing command | a finished shape (Rectangle / Circle / Polyline ready, or Line with its region selected): a tap on empty space (no shape, no body, no arrow) → Select, toast "Out of the command · tap the shape again to extrude or revolve it", shapes stay blue on the plane, panel gone, hint "Tap a body to select · drag to orbit · pinch to zoom"; with Line a tap off the shape lets go of it and a new line starts | the command stayed on | same rule (v27 onTap line 10446); a tap inside a shape or during a shape (second corner) keeps drawing; the panel hides after leaving | ✅ (to check on the phone) |
+| After an extrusion | tap on empty space: Select and "Done · the new body is kept" / "Done · the sketch was pushed through the body and cut it" | "Done · the result is kept" | web texts | ✅ |
+| Polygon | in the web's sketch panel | not in the app | — | ❌ (feature) |

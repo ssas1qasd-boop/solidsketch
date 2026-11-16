@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.solidsketchapp.app
 
 import android.animation.ValueAnimator
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -557,7 +559,7 @@ class EditorActivity : ComponentActivity() {
         if (abs(s.built) > 1e-9) {
             tools.clearAll()  // web: the sketch that made the body is used up
             tools.tool = SketchTools.SELECT
-            toast(if (s.didCut) "Done · the sketch went through the body and cut it" else "Done · the result is kept")
+            toast(if (s.didCut) "Done · the sketch was pushed through the body and cut it" else "Done · the new body is kept")  // web endSession toasts
         }
         redraw()
     }
@@ -2174,7 +2176,7 @@ class EditorActivity : ComponentActivity() {
 
     /** web hitGizmo: 2 the tilt handle (30 dp), 1 the arrow (an arrow seen end-on cannot be grabbed), 0 nothing. */
     private fun stHit(s: St, x: Double, y: Double): Int {
-        if (abs(s.value) > 1e-9) SsView.project(cam, stDraftWorld(s))?.let { if (hypot(it[0] - x, it[1] - y) < 30) return 2 }
+        SsView.project(cam, stDraftWorld(s))?.let { if (hypot(it[0] - x, it[1] - y) < 30) return 2 }  // shown from the selection on (owner's web video)
         val p = stPos(s)
         val w = stWpp(s)
         val a = SsView.project(cam, DoubleArray(3) { p[it] + s.n[it] * (Extruder.GZ_L + 12) * w }) ?: return 0
@@ -2343,7 +2345,7 @@ class EditorActivity : ComponentActivity() {
         head(pos, DoubleArray(3) { -s.n[it] }, sd, Extruder.GZ_L, 12.0, 5.0)
         val white = ArrayList<Float>()
         for (k in 0..2) white.add(pos[k].toFloat())
-        if (abs(s.value) > 1e-9) {
+        run {
             // the tilt handle: a 22 dp shaft with 10 dp heads at 15 dp, along the wall direction, a white dot (web GZ.draft)
             val hw = stDraftWorld(s)
             val dir = if (s.value < 0) -1.0 else 1.0
@@ -2354,6 +2356,7 @@ class EditorActivity : ComponentActivity() {
             head(hw, wd, ws, 10.0, 10.0, 4.5)
             head(hw, DoubleArray(3) { -wd[it] }, ws, 10.0, 10.0, 4.5)
             for (k in 0..2) white.add(hw[k].toFloat())
+            if (abs(s.value) < 1e-9) return@run
             // the arc round the base rim (the pivot), radius |v|, -60 to 60 degrees, dashed blue
             val h = abs(s.value)
             val piv = DoubleArray(3) { s.c[it] + s.u[it] * s.radius }
@@ -2390,10 +2393,10 @@ class EditorActivity : ComponentActivity() {
     private fun StLabels() {
         version
         val s = st ?: return
-        if (abs(s.value) < 1e-9) return
         val pos = stPos(s)
-        SsView.project(cam, DoubleArray(3) { (s.c[it] + pos[it]) / 2 })?.let { m -> AtLeft(m[0] + 34, m[1]) { MonoPill(SketchTools.fmtDim(abs(s.value)), s.drag == 1 && s.active) } }
-        SsView.project(cam, stDraftWorld(s))?.let { m -> AtLeft(m[0] + 22, m[1] - 22) { MonoPill("${s.draft}°", s.drag == 2 && s.active) } }
+        if (abs(s.value) > 1e-9) SsView.project(cam, DoubleArray(3) { (s.c[it] + pos[it]) / 2 })?.let { m -> AtLeft(m[0] + 34, m[1]) { MonoPill(SketchTools.fmtDim(abs(s.value)), s.drag == 1 && s.active) } }
+        // the angle shows while the tilt handle is dragged (owner, 2026-11-16)
+        if (s.drag == 2 && s.active) SsView.project(cam, stDraftWorld(s))?.let { m -> AtLeft(m[0] + 22, m[1] - 22) { MonoPill("${s.draft}°", true) } }
     }
 
     /** A value pill on the model (web .fil-pill / #gizmo-label: 600 12.5px monospace, 1.5px blue border, radius 7, padding 2 x 8). */
@@ -3250,6 +3253,26 @@ class EditorActivity : ComponentActivity() {
             selectTap(x, y)
             return
         }
+        // web onTap (v27 line 10446): a finished shape with its extrude arrows: a tap on empty space (not the shape, not a body,
+        // not the arrow) leaves the command; the shape turns back to blue and stays on the plane, ready to be tapped again.
+        // With Line, a tap off the shape only lets go of it and a new line starts there.
+        if (plane != null && extruder.session == null) {
+            val t = tools.tool
+            val shapeReady = (t == SketchTools.RECT || t == SketchTools.CIRCLE || t == SketchTools.POLYLINE) && !tools.shapeStarted &&
+                (t != SketchTools.POLYLINE || tools.polyPoints().isEmpty() || tools.polyClosed) && tools.regions().isNotEmpty()
+            val lineReady = t == SketchTools.LINE && tools.lineStart == null && tools.selectedRegion() >= 0
+            if (shapeReady || lineReady) {
+                val onShape = regionAt(x, y, null) != null || lineAt(x, y) != null
+                val onArrow = arrowTarget()?.let { extruder.hitArrow(it, cam, x, y) } == true
+                if (!onShape && lineReady && !onArrow) { tools.clearRegion(); redraw() }
+                else if (!onShape && pickAt(x, y) == null && !onArrow) {
+                    tools.clearRegion()
+                    setTool(SketchTools.SELECT)
+                    toast("Out of the command · tap the shape again to extrude or revolve it")
+                    return
+                }
+            }
+        }
         if (tools.tool == SketchTools.EDIT && plane != null) {
             if (!tools.editTap(x, y, planeHit(x, y), projector())) {
                 // web: in Edit sketch a tap on another body face sketches there
@@ -3609,7 +3632,8 @@ class EditorActivity : ComponentActivity() {
                     }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                 }
-                if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null ||
+                if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
+                    face != null || offset != null || selBody != null || selEdge != null ||
                     tools.tool == SketchTools.MOVE || tr != null || mir != null) {
                     fil?.let { f -> if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(filHint(f)) } }
                     Panel()
@@ -4534,8 +4558,8 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                     PRow { FilSlider(if (faceOp == 1) "Extrude distance" else "Push/Pull distance", q?.slider ?: 0.0, -8.0, 8.0, 0.25, "%.2f") { v -> q?.slider = v; redraw() } }
-                    PRow(PR.ACT) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PRow {  // the web's action row (its Shell, Offset Face, Scale face, Offset Edge are not in the app); wraps so nothing is cut
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SsChip("Apply", true, { stApply() })
                             SsChip("Move/Rotate face", false, { setTool(SketchTools.MOVE) })
                             SsChip("Offset plane", false, { startOffset() })
@@ -4543,6 +4567,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Cancel", false, { stDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected
                         }
                     }
+                    PRow(PR.ACT) { Row { SsChip("Project", false, { toast("Project is not in the app yet") }) } }  // web xtPanel: the last row
                 } else if (!sketching && selBody != null && selFace >= 0) {
                     SsFoldHandle("Curved face selected · push/pull works on flat faces")
                     PRow(PR.FIRST) {
