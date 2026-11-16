@@ -940,6 +940,12 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                         // how well the surface follows the mesh patch: the farthest triangle centre from the surface
                         double err = 0;
                         for (int t : faceTris[f]) {
+                            {  // a needle triangle (the spike that was cut off the boundary) says nothing about the surface
+                                const V3 &ta = vp[tv[3 * t]], &tb = vp[tv[3 * t + 1]], &tc = vp[tv[3 * t + 2]];
+                                const double ar = 0.5 * len(cross(tb - ta, tc - ta));
+                                const double le = std::max(len(tb - ta), std::max(len(tc - tb), len(ta - tc)));
+                                if (ar < 1e-3 * le * le) continue;
+                            }
                             const V3 cen = (vp[tv[3 * t]] + vp[tv[3 * t + 1]] + vp[tv[3 * t + 2]]) * (1.0 / 3);
                             GeomAPI_ProjectPointOnSurf proj(P(cen), fit.Surface());
                             err = std::max(err, proj.NbPoints() > 0 ? proj.LowerDistance() : 1e9);
