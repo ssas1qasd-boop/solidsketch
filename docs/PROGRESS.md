@@ -1026,10 +1026,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.2: WAITING FOR THE OWNER'S APPROVAL of the mockup and the engine (2026-11-16).** The owner's spec: the Fillet / Chamfer interface must be the web build's, as it is. The first 8.2 APK
-   (m8.2: radius field + Round edge / All edges) was my own design, made before the spec: **superseded**. Mockup: `docs/m8-fillet-mockup.html` / `.png` (from the video and the web code);
-   full spec, the differences and the ENGINE question in `docs/M8-PLAN.md` (section 'Step 8.2'): the web does not use OCCT for fillets (JS profile sweep + Manifold); OCCT cannot make the Conic
-   (rho) shape. No interface code until approval. Core `ss_mesh_fillet` (OCCT, host 6/6) stays as a starting point.
+0. **Step 8.2 (owner's decision 2026-11-16): option 1.** Fillet / Chamfer = a C++ port of the web's `filletTools` / `filletEdges` on Manifold (Circular + Conic rho, chamfer equal / two distances / distance + angle); OCCT is NOT used
+   for them; the first 8.2 APK (OCCT) is superseded. The web's Shell is mesh-based too (Manifold hull / shellAny), so 8.1b/c/e (B-rep recovery) is not needed for Fillet / Chamfer / Shell, only for STEP (8.5).
+   Mockup v2 fixed (docs/m8-fillet-mockup.*): the fold handle and the Options toggle are separate controls. Order, stopping after each: **8.2a** native tools + host tests (now) -> UI theme (`docs/UI-TOKENS.md`, `docs/UI-PARITY.md`,
+   one Compose theme, mockups first) -> **8.2b** Fillet / Chamfer UI -> **8.2c** screenshots next to the web's. Details in `docs/M8-PLAN.md`.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

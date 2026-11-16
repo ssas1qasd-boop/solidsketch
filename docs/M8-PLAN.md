@@ -165,3 +165,21 @@ tangents meet and weight w = rho / (1 - rho)), and `filletEdges` (6902) adds / s
 ## Build order once the mockup and the engine are approved
 8.2a the native fillet / chamfer tools (the port or OCCT), host tests against analytic volumes and against the web's results on the crankshaft's R2.5 and chamfer 1 mm; 8.2b the session, selection,
 handles, labels, the panel, the number pad and the hints exactly as above (Compose + the GL overlay, debug editor); 8.2c screenshots of the APK next to the web's, with the differences listed; then the owner's phone test.
+
+
+## Owner's decision (2026-11-16): option 1 (the web's algorithm in C++ on Manifold); answers to the open questions
+- **Engine:** Fillet and Chamfer are a C++ port of the web's `filletTools` / `filletEdges` (profile sweep along the edge chain, Circular rolling ball, Conic rational quadratic with weight
+  rho / (1 - rho), chamfer equal / two distances / distance + angle) on Manifold. **OCCT is no longer used for Fillet or Chamfer.** The first 8.2 APK and its `ss_mesh_fillet` (OCCT) are superseded and are not built on.
+- **Is the web's Shell mesh-based too? Yes.** `shell` (web line 6919) takes Manifold's convex hull of the body; if the body is convex (hull volume equals body volume) the cavity is the hull pulled in by t on every side,
+  trimmed plane by plane; otherwise `shellAny` follows every face. Everything is Manifold / mesh, no B-rep. So **Shell can be ported the same way (step 8.4) and OCCT is not needed for it**, and the
+  B-rep recovery of 8.1 / 8.1b / 8.1c / 8.1e is **not needed for Fillet, Chamfer or Shell**: it stays as is, only STEP export (8.5) needs true faces (without it a STEP file holds the triangles). The 8.1 work is kept, not extended.
+- **Maximum radius (the owner's point a):** there is none per edge. The Radius slider runs 0 to max(2, the body's bounding-box diagonal) in steps of 0.05 (`maxV`, code 12097); a size that does not build is refused
+  (`applyFil`: the toast is the error, then `filRevert` goes back to the last size that built, `FL.good`). The number beside the arc is the Shape (rho) value, shown in Conic (and while dragging the handle).
+- **The Options / fold question (the owner's point b), as the video and the code show it:** two separate controls. **Options ⚙ / ⌃** (`FL.showOpts`, default open) only adds or removes the Circular / Conic row
+  (and the Shape slider, or the chamfer-mode rows): with it closed the type row (Auto / Fillet / Chamfer) and the Radius slider stay. **Less ▴ / More ▾** is the web panel's fold handle (`#panel-more`, code 11824 to 11846, the choice is
+  remembered, default folded): folded, the hint moves into the handle bar next to "More ▾" and only the panel's first row (status, Deselect all, Options) and its action row (Apply, Cancel) are shown;
+  opened ("Less ▴") every row is shown. The mockup (v2) now has both: frame G (Options closed, panel open) and frame H (folded). The owner's description ("without Less and without the type and slider rows when Options is closed") matches the
+  *folded* panel, not the Options toggle; the video has the panel open with Options closed in 0:09 to 0:30.
+- **Live preview:** the same operation with a coarser step (the web: 8 degrees while dragging, 4 at Apply; `opts.live`), measured on the phone in 8.2b; Apply: full step, 20 s limit.
+- **Order of work (the owner's):** 8.2a the native tools + host tests; then the UI theme (tokens from the web CSS, `docs/UI-TOKENS.md`, one Compose theme, shared components, `docs/UI-PARITY.md`, a mockup of two or three screens first);
+  then 8.2b the Fillet / Chamfer interface over the new theme; then 8.2c screenshots of the APK next to the web's with the differences. Stop after each and report.
