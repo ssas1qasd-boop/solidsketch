@@ -426,6 +426,10 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
 /* Extrude face (web extrudeFaceBody, no draft): a straight block grown from flat face `face` by v (> 0, joined) or cut into it
    (v < 0); NULL on failure (ss_last_error). */
 ss_mesh *ss_mesh_extrude_face(const ss_mesh *m, int face, double v);
+/* Shell (step 8.4, the web build v27's shell / shellAny on Manifold): the body hollowed to walls of thickness t. open_n / open_p (both NULL:
+   a closed hollow): the normal and a point of a flat outer face left open. NULL on failure with err (may be NULL) holding the web's
+   message: "Set a wall thickness first", "The wall is too thick for this body", "Pick a flat outer face to open". */
+ss_mesh *ss_mesh_shell(const ss_mesh *m, double t, const double open_n[3], const double open_p[3], char *err, int err_cap);
 int ss_mesh_draft_matrix(const ss_mesh *m, int face, double distance, double draft_deg, double out[16], double *base_h);
 /* Owner 6.6g (differs from the web build on purpose): flat face `face` turned by deg degrees about its own normal
    through its centre makes a twist, as the 3ds Max Twist modifier: a point at distance d from the body's far end along

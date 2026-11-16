@@ -676,9 +676,52 @@ Outcome smooth_fillet_case(const P &body, std::vector<int> chains, bool chamfer,
     return o;
 }
 
+
+// ---- step 8.4: Shell (the web's shell / shellAny on Manifold) ----
+Outcome shell_case(const P &body, double t, const double *n, const double *p, double expected, double tol, bool solidOnly = false) {
+    char err[256] = "";
+    ss_mesh *r = ss_mesh_shell(body.get(), t, n, p, err, sizeof err);
+    if (!r) { Outcome o; o.error = err[0] ? err : "no result"; return o; }
+    return solidOnly ? measure_any(own(r)) : measure(own(r), expected, tol);
+}
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
         // owner 2026-11-16: Stretch body with tilt (web draftMatrix), box 20x30x10, top face: base H = 10, inradius 12
+        {"shell: box 20x30x10, top open, wall 1 (convex: hull pulled in plane by plane)", [] {
+             const double n[3] = {0, 0, 1}, p[3] = {10, 15, 10};
+             return shell_case(box(0, 0, 0, 20, 30, 10), 1, n, p, 6000 - 18 * 28 * 9, 1e-9);
+         }},
+        {"shell: box 20x30x10, closed hollow, wall 1", [] {
+             return shell_case(box(0, 0, 0, 20, 30, 10), 1, nullptr, nullptr, 6000 - 18 * 28 * 8, 1e-9);
+         }},
+        {"shell: cylinder r5 h10 (64 sides), top open, wall 0.5", [] {
+             const double n[3] = {0, 0, 1}, p[3] = {0, 0, 10};
+             const double ap = 5 * std::cos(kPi / 64), r2 = (ap - 0.5) / std::cos(kPi / 64);
+             return shell_case(cyl(0, 0, 0, 5, 10, 64), 0.5, n, p, prism(5, 10, 64) - prism(r2, 9.5, 64), 1e-6);
+         }},
+        {"shell: L-shaped body (not convex: level set), top open, wall 1, within 2 %", [] {
+             const double n[3] = {0, 0, 1}, p[3] = {5, 5, 10};
+             P L = own(ss_boolean(box(0, 0, 0, 20, 10, 10).get(), box(0, 0, 0, 10, 20, 10).get(), SS_UNION));
+             // inner L 18 x 8 + 8 x 10, 9 deep; the reflex corner rounds by a quarter circle of r 1 at most
+             return shell_case(L, 1, n, p, 3000 - (18 * 8 + 8 * 10) * 9, 0.02);
+         }},
+        {"shell: a 20x20x10 block with a r3 hole through it, top open, wall 1, within 3 %", [] {
+             const double n[3] = {0, 0, 1}, p[3] = {2, 2, 10};
+             P b = own(ss_boolean(box(-10, -10, 0, 20, 20, 10).get(), cyl(0, 0, -1, 3, 12, 64).get(), SS_SUBTRACT));
+             const double V = ss_mesh_volume(b.get());
+             return shell_case(b, 1, n, p, V - (324 - prism(4, 1, 64)) * 9, 0.03);
+         }},
+        {"shell: a wall too thick for the body is refused with the web's message", [] {
+             Outcome o;
+             char err[256] = "";
+             const double n[3] = {0, 0, 1}, p[3] = {10, 15, 10};
+             ss_mesh *r = ss_mesh_shell(box(0, 0, 0, 20, 30, 10).get(), 12, n, p, err, sizeof err);
+             expect(o, !r && std::string(err) == "The wall is too thick for this body", std::string("refused: ") + err);
+             if (r) ss_mesh_free(r);
+             o.solid = true; o.check = false;
+             return o;
+         }},
         {"fillet smoothness: R0.5 between a flat top and a curved faceted wall (owner's test.ss case): tangent, no ledge", [] {
              const double up[3] = {0, 0, 1}, side[3] = {0, 1, 0};
              P b = warped_box(0.3);
