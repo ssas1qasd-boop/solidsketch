@@ -420,6 +420,13 @@ ss_mesh *ss_mesh_move_face(const ss_mesh *m, int face, const double M[16], int *
 /* The same; live != 0 while the finger is still dragging: the smooth bending of the faces round it is made coarser and
    quicker (web: opts.live), on release (live 0) at full quality. */
 ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], int live, int *new_face);
+/* Stretch body with a tilt (web v27 draftMatrix): the matrix for ss_mesh_move_face that moves flat face `face` out by distance
+   along its normal and scales it about its outline's centre so the walls lean by draft_deg from their base (the nearest rim
+   where the walls start, *base_h, may be NULL). 1 on success, 0 if the face is not flat. */
+/* Extrude face (web extrudeFaceBody, no draft): a straight block grown from flat face `face` by v (> 0, joined) or cut into it
+   (v < 0); NULL on failure (ss_last_error). */
+ss_mesh *ss_mesh_extrude_face(const ss_mesh *m, int face, double v);
+int ss_mesh_draft_matrix(const ss_mesh *m, int face, double distance, double draft_deg, double out[16], double *base_h);
 /* Owner 6.6g (differs from the web build on purpose): flat face `face` turned by deg degrees about its own normal
    through its centre makes a twist, as the 3ds Max Twist modifier: a point at distance d from the body's far end along
    the axis turns by Angle x d / L (L the body's length along it); every cross-section keeps its shape, only turned.

@@ -249,6 +249,35 @@ ss_mesh *ss_extrude_region(const ss_regions *r, int i, const ss_plane *p, double
     });
 }
 
+// web extrudeFaceBody (no draft): a straight block grown from (v > 0) or cut into (v < 0) flat face `face`, joined with the body.
+ss_mesh *ss_mesh_extrude_face(const ss_mesh *m, int face, double v) {
+    if (!m || !(std::fabs(v) > 1e-9)) { fail(SS_ERR_ARGS, "ss_mesh_extrude_face: bad arguments"); return nullptr; }
+    const int nt = ss_mesh_triangle_count(m);
+    std::vector<int> tf(static_cast<std::size_t>(nt));
+    ss_mesh_tri_faces(m, tf.data(), nt);
+    int tri = -1;
+    for (int t = 0; t < nt; ++t) if (tf[t] == face) { tri = t; break; }
+    ss_plane pl;
+    const int need = tri >= 0 ? ss_mesh_flat_face(m, tri, &pl, nullptr, 0) : 0;
+    if (need <= 0) { fail(SS_ERR_ARGS, "Push/pull works on flat faces"); return nullptr; }
+    std::vector<double> d(static_cast<std::size_t>(need));
+    ss_mesh_flat_face(m, tri, &pl, d.data(), need);
+    std::vector<std::vector<double>> loops;
+    std::size_t k = 1;
+    for (int l = 0; l < static_cast<int>(d[0]); ++l) {
+        const std::size_t np = static_cast<std::size_t>(d[k++]);
+        loops.emplace_back(d.begin() + static_cast<long>(k), d.begin() + static_cast<long>(k + 2 * np));
+        k += 2 * np;
+    }
+    const double eps = 1e-4, h = std::fabs(v);
+    ss_mesh *prism = make([&] { return v > 0 ? ss::extrude_loops(loops, pl.origin, pl.u, pl.v, pl.n, -eps, h)
+                                             : ss::extrude_loops(loops, pl.origin, pl.u, pl.v, pl.n, -h, eps); });
+    if (!prism) return nullptr;
+    ss_mesh *r = ss_boolean(m, prism, v > 0 ? SS_UNION : SS_SUBTRACT);
+    ss_mesh_free(prism);
+    return r;
+}
+
 void ss_free(void *p) { std::free(p); }
 
 const char *ss_last_error(void) { return g_error.c_str(); }

@@ -542,8 +542,64 @@ double conic_removed(double R, double rho) {
     return area;
 }
 
+// Stretch body (web draftMatrix): the flat face of m whose normal is n, then the face moved by distance and tilted by deg.
+int face_by_normal(const P &m, const double n[3]) {
+    for (int f = 0; f < ss_mesh_face_count(m.get()); ++f) {
+        double o[8];
+        if (ss_mesh_face_info(m.get(), f, o) && o[7] == 1 && o[4] * n[0] + o[5] * n[1] + o[6] * n[2] > 1 - 1e-6) return f;
+    }
+    return -1;
+}
+Outcome stretch_case(const P &body, const double n[3], double dist, double deg, double expected, double tol) {
+    Outcome o;
+    const int f = face_by_normal(body, n);
+    double M[16];
+    if (f < 0 || !ss_mesh_draft_matrix(body.get(), f, dist, deg, M, nullptr)) { o.error = "no flat face / no matrix"; return o; }
+    int nf = -1;
+    ss_mesh *res = ss_mesh_move_face_ex(body.get(), f, M, 0, &nf);
+    if (!res) { o.error = ss_last_error(); return o; }
+    P r = own(res);
+    if (!ss_mesh_is_solid(r.get())) { o.error = "not a closed solid"; return o; }
+    return measure(r, expected, tol);
+}
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        // owner 2026-11-16: Stretch body with tilt (web draftMatrix), box 20x30x10, top face: base H = 10, inradius 12
+        {"extrude face: top face +5 mm (straight block, joined)", [] {
+             const double up[3] = {0, 0, 1};
+             P b = box(0, 0, 0, 20, 30, 10);
+             return measure(own(ss_mesh_extrude_face(b.get(), face_by_normal(b, up), 5)), 9000, 1e-6);
+         }},
+        {"stretch: top face +5 mm (distance only)", [] {
+             const double up[3] = {0, 0, 1};
+             return stretch_case(box(0, 0, 0, 20, 30, 10), up, 5, 0, 9000, 1e-9);
+         }},
+        {"stretch: top face tilt 10 deg (tilt only, frustum)", [] {
+             const double up[3] = {0, 0, 1};
+             const double sc = 1 - 10 * std::tan(10 * kPi / 180) / 12;
+             return stretch_case(box(0, 0, 0, 20, 30, 10), up, 0, 10, 2000 * (1 + sc + sc * sc), 1e-9);
+         }},
+        {"stretch: top face +5 mm and tilt 10 deg", [] {
+             const double up[3] = {0, 0, 1};
+             const double sc = 1 - 15 * std::tan(10 * kPi / 180) / 12;
+             return stretch_case(box(0, 0, 0, 20, 30, 10), up, 5, 10, 3000 * (1 + sc + sc * sc), 1e-9);
+         }},
+        {"stretch: hexagonal prism (r 10, h 10) top face +3 mm and tilt 5 deg", [] {
+             const double up[3] = {0, 0, 1};
+             const double A = 1.5 * std::sqrt(3.0) * 100, inr = 2 * A / 60;
+             const double sc = 1 - 13 * std::tan(5 * kPi / 180) / inr;
+             return stretch_case(own(ss_cylinder(0, 0, 0, 10, 10, 6)), up, 3, 5, 13.0 / 3 * A * (1 + sc + sc * sc), 1e-9);
+         }},
+        {"stretch: inclined face (box turned 30 deg about X) +5 mm and tilt -8 deg", [] {
+             double R[16];
+             const double ax[3] = {1, 0, 0}, c[3] = {0, 0, 0};
+             ss_mat_rotation(ax, 30, c, R);
+             P b = own(ss_mesh_transform(box(0, 0, 0, 20, 30, 10).get(), R));
+             const double n[3] = {0, -std::sin(30 * kPi / 180), std::cos(30 * kPi / 180)};
+             const double sc = 1 + 15 * std::tan(8 * kPi / 180) / 12;
+             return stretch_case(b, n, 5, -8, 3000 * (1 + sc + sc * sc), 1e-9);
+         }},
         // step 8.2a: Fillet / Chamfer
         {"fillet: box 20x30x10, one edge, circular R2 (web rolling ball)", [] {
              P b = box(0, 0, 0, 20, 30, 10);

@@ -2904,9 +2904,13 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
                     return twist_build(hb, bf, m->twist->deg, live != 0, new_face);
                 }
             }
-            const int pf = move_planar_face(*T, face, M, &r, &fruns);
-            if (pf == 0) throw Refused();
-            done = pf == 1;
+            // owner 2026-11-16, Stretch body with a tilt (web draftMatrix): a face that is also scaled is warped (web pushPull with draft:
+            // the walls lean from their base), not rebuilt from its moved plane, which would drop the scale
+            if (rigid_move(M)) {
+                const int pf = move_planar_face(*T, face, M, &r, &fruns);
+                if (pf == 0) throw Refused();
+                done = pf == 1;
+            }
         }
         manifold::Manifold body;
         bool have_body = false;
@@ -2943,7 +2947,7 @@ ss_mesh *ss_mesh_move_face_ex(const ss_mesh *m, int face, const double M[16], in
             const V3 c2 = xform(M, c), n2 = unit(sub(xform(M, add(c, n)), c2));
             same_plane = dot(n, n2) > 1 - 1e-12 && std::fabs(dot(n2, c2) - dot(n, c)) < 1e-9 * (T->diag > 0 ? T->diag : 1);
         }
-        if (!done && !same_plane) {
+        if (!done && !same_plane && !(S.planar && !rigid_move(M))) {  // a scaled flat face (tilt) is warped, see above
             try {
                 done = transform_surface(*T, face, get_body(), M, &r);  // an outer wall, or a flat face whose walls are not straight
             } catch (const Refused &) {
