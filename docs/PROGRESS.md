@@ -1026,13 +1026,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.2 (Fillet) built 2026-11-16, waiting for the owner's phone test.** Core `ss_mesh_fillet` (`sscore/src/occt/fillet.cpp`: B-rep recovered from the mesh,
-   `BRepFilletAPI_MakeFillet`, 20 s deadline and cancel through a progress indicator, meshed back): host cases 6/6 with analytic volumes (box edge,
-   4 edges, all 12 edges = rounded box, cylinder rim by Pappus; within 2e-7 / 4e-5), the too-large radius refused with a message. Editor (debug, arm64):
-   body panel chip **Fillet** (radius field R, All edges, Cancel) and, for a tapped edge, the edge panel (R field, Round edge, Deselect); one undo step
-   "Fillet"; refusals shown as toasts. APK `dist/solidsketch-m8.2-2026-11-16-arm64.apk` (84.8 MB, libraries stored). Checks: JVM, release check, host 100/100, fillet 6/6
-   (pipefail, exit 0). NOT in this step (next ones): live preview and the radius handle, Conic / Smooth / Sharp styles, tap a face to add its edges, the OCCT
-   shape kept between operations (each operation recovers the B-rep again), crankshaft fillet R2.5 on 18 edges. Next: the owner's phone test, then 8.3 Chamfer.
+0. **Step 8.2: WAITING FOR THE OWNER'S APPROVAL of the mockup and the engine (2026-11-16).** The owner's spec: the Fillet / Chamfer interface must be the web build's, as it is. The first 8.2 APK
+   (m8.2: radius field + Round edge / All edges) was my own design, made before the spec: **superseded**. Mockup: `docs/m8-fillet-mockup.html` / `.png` (from the video and the web code);
+   full spec, the differences and the ENGINE question in `docs/M8-PLAN.md` (section 'Step 8.2'): the web does not use OCCT for fillets (JS profile sweep + Manifold); OCCT cannot make the Conic
+   (rho) shape. No interface code until approval. Core `ss_mesh_fillet` (OCCT, host 6/6) stays as a starting point.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

@@ -104,3 +104,64 @@ triangle meshes with face groups (`SsFaces`). Plan:
 8. Web options Conic / Smooth / Sharp: all in 8.2 / 8.3, or Round only first? (recommended: Round first, the others in the same step only if OCCT makes them cheap)
 
 No code is written until the owner answers these and says go.
+
+
+---
+
+# Step 8.2 (Fillet / Chamfer): the interface must be the web build's, as it is (owner, 2026-11-16)
+
+**Status: a mockup is drawn and waits for the owner's approval. No interface code is written until then.**
+The first 8.2 build (`dist/solidsketch-m8.2-2026-11-16-arm64.apk`: a radius field with "Round edge" / "All edges") was my own simplified design and was made
+before this specification arrived. **It does not follow it and is superseded**: do not use it as the reference; its interface is replaced when the owner approves the
+mockup. (Its native core, `ss_mesh_fillet` on OCCT with 6 host tests, stays as a starting point; see the engine decision below.)
+Mockup: `docs/m8-fillet-mockup.html` (and the picture `docs/m8-fillet-mockup.png`). Source of truth: the owner's web-build video (69 s) and
+`reference/solidsketch_v27.html` (panel 12083 to 12108; handles and labels 9516 to 9750; hint texts 11766 to 11768; Apply toast 12106; engine 5640 to 5750 and 6902).
+
+## What the web build does (read from the video and the code)
+1. **Selection.** Tapping an edge of the selected body starts the session (`startFil`); more edges, or a face (all its edges), are added by tapping; tapping an edge
+   again takes it out; tapping empty space or Apply finishes. Colours: the body turns light blue (#3fc9ff) while a session runs, the selected edge is drawn as a
+   light-blue ribbon (#36c9f2, hover #8fdcf5).
+2. **Bottom panel** (the web `#panel`, light theme: white 92 %, radius 16, padding 12 / 14), top to bottom: the fold handle "Less ▴"; row 1: the status
+   "1 edge · ~6.75 mm" (count and total length), chips **Deselect all** and **Options ⚙ / Options ⌃**; row 2: chips **Auto · Fillet · Chamfer** (+ the note "curved stroke =
+   fillet · straight = chamfer" in Auto); the slider **Radius** (0 to max(2, the body's diagonal), step 0.05, its value at the right; for a chamfer "Distance" or "Distance 1");
+   when Options is open: chips **Circular · Conic** + the note "or drag the small handle on the arc", and, for Conic, the slider **Shape (rho)** 0.05 to 0.95 step 0.01
+   (a Chamfer shows **Equal distance · Two distances · Distance + angle** and the sliders Distance 2 / Angle ° 5 to 85); last row: **Apply** (blue) and **Cancel**.
+   A warning line "Adjoining edge not blended: the fillet runs into a neighbouring edge that is not selected." appears when it applies.
+3. **On the body** (`FLX`): the blue double arrow (#2f6fed) across the edge, dragged to set the size with a live preview; the label **R0.35 mm** (monospace pill with a blue border,
+   dotted underline when it can be tapped; "R" only for a fillet) which opens the number pad; the type pill **Fillet ⌄** / **Auto · Fillet ⌄** / **Chamfer ⌄** (grey border) above
+   the arrow, tapped to change the type; the gear button (28 px, round); for a Conic or while dragging it, the small white handle on a dashed arc with its value pill (e.g. **0.886**).
+   A chamfer with two distances has a second arrow and label.
+4. **Hints** (the pill above the panel): at rest "1 edge · drag the arrow · tap edges or faces to add · tap empty space to finish" (Auto: "... drag the arrow (curve it for a fillet,
+   keep it straight for a chamfer) ..."); while dragging "R0.35 mm · release to set" (Auto adds " · Auto: curved stroke → fillet"); while dragging the shape handle "Shape 0.886 · lower is
+   flatter, higher is sharper · tap the handle for a circular fillet".
+5. **Number pad** (tap the value): the label RADIUS (DISTANCE for a chamfer) and the value in mm, keys 7 8 9 ± / 4 5 6 / 1 2 3 / . 0 C and the tall green ✓.
+6. **Apply**: "Set a size first: drag the arrow or type a value" if nothing is set; otherwise one undo step, the toast **Filleted** (or **Chamfered**; "Applied · adjoining edge not blended."
+   with the warning), and the body stays selected. **Cancel** drops the session and restores the body. **Fit all** (top, centre) is a separate web button, shown only when the model has
+   become a speck or is out of view; it is not part of the fillet panel.
+7. The preferences (type, chamfer mode, shape, distance 2, angle, rho, Options open) are remembered for the next session (`filPrefs`).
+
+## Where the owner's description and the video differ (to confirm)
+- The number next to the dashed arc (0.886, 0.757) is the **Shape (rho)** value, not "the maximum radius allowed": the hint says "Shape 0.886 · lower is flatter...", the slider
+  "Shape (rho)" shows 0.76 and the label appears only in Conic. There is no maximum-radius figure on the edge. The panel keeps the web's limit for the slider (bounding-box diagonal).
+- The toast after Apply is only "Filleted", and the body stays selected: as the owner says.
+- "Fit all" is not in the video's fillet screens (the web shows it only when the view is lost).
+
+## Engine decision needed (this is the one thing that cannot match the web with OCCT alone)
+The web build does **not** use OpenCASCADE for Fillet / Chamfer. `filletTools` (JS, lines 5640 to 5750) builds a cutter / filler solid by sweeping a 2-D profile along the edge chain
+(rolling ball: both faces offset by r, the first crossing is the centre; the circular arc between the feet, or for **Conic** a rational quadratic through the two feet with its shoulder where the
+tangents meet and weight w = rho / (1 - rho)), and `filletEdges` (6902) adds / subtracts it with Manifold. Chamfers are the straight profile (equal, two distances, distance + angle).
+- **OCCT cannot make the Conic shape (rho)**: `BRepFilletAPI_MakeFillet` has the shapes Rational (a true circle), QuasiAngular and Polynomial (`ChFi3d_FilletShape`) and a variable radius law, but
+  no conic with a flatness parameter. `BRepFilletAPI_MakeChamfer` does have equal, two distances and distance + angle. So with OCCT the Circular fillet and the Chamfer match the web, the Conic
+  does not, and the look of the results (cross sections, how an adjoining edge is handled, the "not blended" warning) is OCCT's, not the web's.
+- Options:
+  1. **Port the web's algorithm to C++ (mesh + Manifold, our sscore already has Manifold)** for Fillet and Chamfer, Circular and Conic: the result is the same shape as the web's, the live preview is
+     the real operation (the web previews with the same code at a coarser step: 8 degrees live, 4 at Apply), no B-rep recovery is needed (works on every body, including ones with faceted faces), and
+     it is fast. OCCT stays for Shell and STEP. **My recommendation**, because the owner's rule is the web's behaviour and files opening the same in both apps.
+  2. Hybrid: OCCT for Circular and Chamfer, the port only for Conic: two different looks for one panel; not recommended.
+  3. OCCT only, Conic left out (a deviation from the web the owner has to accept).
+- The owner's rule "a rough mesh while dragging, OCCT only at Apply (20 s limit)" holds for options 2 and 3; with option 1 the preview and the Apply are the same code at different step sizes, and
+  Apply keeps the 20 s limit.
+
+## Build order once the mockup and the engine are approved
+8.2a the native fillet / chamfer tools (the port or OCCT), host tests against analytic volumes and against the web's results on the crankshaft's R2.5 and chamfer 1 mm; 8.2b the session, selection,
+handles, labels, the panel, the number pad and the hints exactly as above (Compose + the GL overlay, debug editor); 8.2c screenshots of the APK next to the web's, with the differences listed; then the owner's phone test.
