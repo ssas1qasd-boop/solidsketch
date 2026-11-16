@@ -25,6 +25,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepCheck_Result.hxx>
 #include <BRepGProp.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Builder.hxx>
@@ -33,11 +34,13 @@
 #include <GC_MakeArcOfCircle.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom_ConicalSurface.hxx>
+#include <Geom_Surface.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_ToroidalSurface.hxx>
 #include <Poly_Triangulation.hxx>
 #include <ShapeFix_Face.hxx>
+#include <ShapeFix_Shape.hxx>
 #include <ShapeFix_Solid.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs.hxx>
@@ -94,6 +97,7 @@ struct Rev {
     double semi = 0, refR = 0, zref = 0;  // cone
     double s0 = 0, s1 = 0;  // profile range (axial for cylinder / cone, tube angle for a torus, latitude for a sphere)
     double span = 2 * M_PI;  // turn about the axis
+    bool trimmed = false;    // a cylinder with holes: the rectangle plus inner polyline wires
 };
 
 V3 canonAxis(V3 a) {
@@ -186,6 +190,36 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         if (w > 0) { fnormal[f] = unit(n); fcentre[f] = c * (1 / w); }
     }
 
+    // the boundary of face f as closed loops of directed segments (empty if it does not close)
+    auto loopsOf = [&](int f) -> std::vector<std::vector<Seg>> {
+        std::multimap<int, Seg> next;
+        for (const Seg &s : bnd[f]) next.insert({s.a, s});
+        std::vector<std::vector<Seg>> loops;
+        std::vector<char> used(bnd[f].size(), 0);
+        std::map<std::pair<int, int>, size_t> idx;
+        for (size_t i = 0; i < bnd[f].size(); ++i) idx[{bnd[f][i].a, bnd[f][i].b}] = i;
+        for (size_t i = 0; i < bnd[f].size(); ++i) {
+            if (used[i]) continue;
+            std::vector<Seg> loop;
+            size_t cur = i;
+            while (!used[cur]) {
+                used[cur] = 1;
+                loop.push_back(bnd[f][cur]);
+                const int b = bnd[f][cur].b;
+                size_t nxt = bnd[f].size();
+                auto range = next.equal_range(b);
+                for (auto it = range.first; it != range.second; ++it) {
+                    size_t j = idx[{it->second.a, it->second.b}];
+                    if (!used[j]) { nxt = j; break; }
+                }
+                if (nxt == bnd[f].size()) break;
+                cur = nxt;
+            }
+            if (loop.size() < 3 || loop.front().a != loop.back().b) return {};
+            loops.push_back(loop);
+        }
+        return loops;
+    };
     // ---- faces of revolution ----
     const bool dbg = std::getenv("SS_BREP_DEBUG") != nullptr;
     std::vector<std::string> why(F);  // debug: why a face of revolution was not recognised
@@ -429,6 +463,31 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         if (!finish(f, rv)) { char b[120]; std::snprintf(b, sizeof b, " %s:boundary(r %.3g R %.3g)", rv.kind == 2 ? "torus" : "sphere", rv.r, rv.R); why[f] += b; return false; }
         out = rv; return true;
     };
+    // a cylinder with holes: two end circles and other closed loops (the holes' edges)
+    auto finishTrimmed = [&](int f, Rev &rv) -> bool {
+        if (rv.kind != 1) return false;
+        const auto loops = loopsOf(f);
+        if (loops.empty()) return false;
+        const double tzr = std::max(1e-3, 0.5 * ftol);
+        std::vector<double> zc;
+        for (const auto &loop : loops) {
+            const V3 d0 = vp[loop[0].a] - rv.c;
+            const double z0 = dot(d0, rv.ax), r0 = len(d0 - rv.ax * z0);
+            bool circ = loop.size() >= 8;
+            for (const Seg &sg : loop) {
+                const V3 d = vp[sg.b] - rv.c;
+                const double z = dot(d, rv.ax);
+                if (std::fabs(z - z0) > tzr || std::fabs(len(d - rv.ax * z) - r0) > tzr) { circ = false; break; }
+            }
+            if (circ) zc.push_back(z0);
+        }
+        if (zc.size() != 2 || std::fabs(zc[0] - zc[1]) < ftol) return false;
+        rv.s0 = std::min(zc[0], zc[1]); rv.s1 = std::max(zc[0], zc[1]);
+        rv.xdir = frameX(rv.ax);
+        rv.span = 2 * M_PI;
+        rv.trimmed = true;
+        return true;
+    };
     // pass 1: cylinders from the API's fit
     for (int f = 0; f < F; ++f) {
         if (flat[f]) continue;
@@ -445,7 +504,9 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             if (std::fabs(len(pr) - rv.r) > 1e-4 * rv.r + ftol) { onSurface = false; break; }
         }
         if (!onSurface) { why[f] += " cyl:not-on-surface"; continue; }
-        if (!finish(f, rv)) { why[f] += " cyl:boundary-not-rectangular"; continue; }
+        if (!finish(f, rv)) {
+            if (!finishTrimmed(f, rv)) { why[f] += " cyl:boundary-not-rectangular"; continue; }
+        }
         rev[f] = rv;
     }
     // pass 2..: the other surfaces of revolution; their axis is a neighbour's axis (a fillet shares its cylinder's axis)
@@ -534,7 +595,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             }
     }
     // a revolved face is only kept if every neighbour is a flat face or a kept revolved face (the circles must match)
-    for (bool changed = !std::getenv("SS_BREP_NODEMOTE"); changed;) {
+    for (bool changed = std::getenv("SS_BREP_DEMOTE") != nullptr; changed;) {  // off by default: sewing matches a true circle to the neighbour's chords
         changed = false;
         for (int f = 0; f < F; ++f) {
             if (!rev[f].kind) continue;
@@ -557,33 +618,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     // build the faces
     std::vector<TopoDS_Shape> faces;
     auto planarFace = [&](int f) -> bool {
-        // loops of the boundary
-        std::multimap<int, Seg> next;
-        for (const Seg &s : bnd[f]) next.insert({s.a, s});
-        std::vector<std::vector<Seg>> loops;
-        std::vector<char> used(bnd[f].size(), 0);
-        std::map<std::pair<int, int>, size_t> idx;
-        for (size_t i = 0; i < bnd[f].size(); ++i) idx[{bnd[f][i].a, bnd[f][i].b}] = i;
-        for (size_t i = 0; i < bnd[f].size(); ++i) {
-            if (used[i]) continue;
-            std::vector<Seg> loop;
-            size_t cur = i;
-            while (!used[cur]) {
-                used[cur] = 1;
-                loop.push_back(bnd[f][cur]);
-                const int b = bnd[f][cur].b;
-                size_t nxt = bnd[f].size();
-                auto range = next.equal_range(b);
-                for (auto it = range.first; it != range.second; ++it) {
-                    size_t j = idx[{it->second.a, it->second.b}];
-                    if (!used[j]) { nxt = j; break; }
-                }
-                if (nxt == bnd[f].size()) break;
-                cur = nxt;
-            }
-            if (loop.size() < 3 || loop.front().a != loop.back().b) return false;
-            loops.push_back(loop);
-        }
+        std::vector<std::vector<Seg>> loops = loopsOf(f);
         if (loops.empty()) return false;
         const V3 n = fnormal[f];
         std::vector<double> area(loops.size(), 0);
@@ -608,17 +643,16 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                 const int nb = loop[i].nbr;
                 const size_t segs = j - i + 1;
                 bool arcRun = false;
-                if (rev[nb].kind && segs >= 2) {
+                if (rev[nb].kind && segs >= 2) {  // an arc only where the run really is a circle about the neighbour's axis
+                    const Rev &cy = rev[nb];
+                    const double tzr = std::max(1e-3, 0.5 * ftol);
+                    const V3 d0 = vp[loop[i].a] - cy.c;
+                    const double z0 = dot(d0, cy.ax), r0 = len(d0 - cy.ax * z0);
                     arcRun = true;
-                    if (segs != L) {  // a straight run (a meridian seam) stays lines
-                        const V3 pa = vp[loop[i].a], pe = vp[loop[j].b];
-                        const V3 ch = pe - pa;
-                        double dev = 0;
-                        for (size_t k = i; k <= j; ++k) {
-                            const V3 q = vp[loop[k].b] - pa;
-                            dev = std::max(dev, len(q - ch * (dot(q, ch) / std::max(1e-30, dot(ch, ch)))));
-                        }
-                        if (dev < ftol) arcRun = false;
+                    for (size_t k = i; k <= j && arcRun; ++k) {
+                        const V3 d = vp[loop[k].b] - cy.c;
+                        const double z = dot(d, cy.ax);
+                        if (std::fabs(z - z0) > tzr || std::fabs(len(d - cy.ax * z) - r0) > tzr) arcRun = false;
                     }
                 }
                 if (arcRun) {
@@ -676,7 +710,32 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             if (rv.kind == 1) {
                 Handle(Geom_CylindricalSurface) surf = new Geom_CylindricalSurface(frame0, rv.r);
                 mf.Init(surf, 0.0, rv.span, rv.s0, rv.s1, 1e-7);
-                if (mf.IsDone()) ++rep->cylinders;
+                if (mf.IsDone() && rv.trimmed) {  // the holes: closed polyline wires on the surface
+                    const double tzr = std::max(1e-3, 0.5 * ftol);
+                    for (const auto &loop : loopsOf(f)) {
+                        const V3 d0 = vp[loop[0].a] - rv.c;
+                        const double z0 = dot(d0, rv.ax), r0 = len(d0 - rv.ax * z0);
+                        bool circ = loop.size() >= 8;
+                        for (const Seg &sg : loop) {
+                            const V3 d = vp[sg.b] - rv.c;
+                            const double z = dot(d, rv.ax);
+                            if (std::fabs(z - z0) > tzr || std::fabs(len(d - rv.ax * z) - r0) > tzr) { circ = false; break; }
+                        }
+                        if (circ) continue;
+                        BRepBuilderAPI_MakeWire mw;
+                        for (const Seg &sg : loop) {
+                            if (len(vp[sg.b] - vp[sg.a]) < 1e-12) continue;
+                            mw.Add(BRepBuilderAPI_MakeEdge(P(vp[sg.a]), P(vp[sg.b])));
+                        }
+                        if (mw.IsDone()) mf.Add(mw.Wire());
+                    }
+                    ShapeFix_Face fix(mf.Face());
+                    fix.Perform();
+                    TopoDS_Face ff = fix.Face();
+                    faces.push_back(ff);
+                    ++rep->cylinders;
+                    done = true;
+                } else if (mf.IsDone()) ++rep->cylinders;
             } else if (rv.kind == 2) {
                 Handle(Geom_ToroidalSurface) surf = new Geom_ToroidalSurface(gp_Ax3(P(rv.c + rv.ax * rv.z0), D(rv.ax), D(rv.xdir)), rv.R, rv.r);
                 mf.Init(surf, 0.0, rv.span, rv.s0, rv.s1, 1e-7);
@@ -691,7 +750,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                 mf.Init(surf, 0.0, rv.span, (rv.s0 - rv.zref) / cs, (rv.s1 - rv.zref) / cs, 1e-7);
                 if (mf.IsDone()) ++rep->cones;
             }
-            if (mf.IsDone()) { faces.push_back(mf.Face()); done = true; }
+            if (!done && mf.IsDone()) { faces.push_back(mf.Face()); done = true; }
         }
         if (!done) {
             ++rep->faceted_faces;
@@ -710,7 +769,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
 
     const auto t1 = Clock::now();
     try {
-        BRepBuilderAPI_Sewing sew(std::max(1e-7, 1.5e-5 * diag));
+        BRepBuilderAPI_Sewing sew(std::max(1e-7, (std::getenv("SS_BREP_SEWTOL") ? std::atof(std::getenv("SS_BREP_SEWTOL")) : 1.5e-5) * diag));
         for (const TopoDS_Shape &f : faces) sew.Add(f);
         sew.Perform();
         rep->free_edges = sew.NbFreeEdges();
@@ -727,8 +786,36 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         ShapeFix_Solid sfs(solid);
         sfs.Perform();
         TopoDS_Shape fixed = sfs.Solid();
+        if (!BRepCheck_Analyzer(fixed).IsValid() && !std::getenv("SS_BREP_NOFIX")) {  // tolerances and pcurves of the sewn edges
+            ShapeFix_Shape sfsh(fixed);
+            sfsh.Perform();
+            fixed = sfsh.Shape();
+        }
         for (TopExp_Explorer ex(fixed, TopAbs_FACE); ex.More(); ex.Next()) ++rep->brep_faces;
         rep->valid = BRepCheck_Analyzer(fixed).IsValid() ? 1 : 0;
+        if (!rep->valid && std::getenv("SS_BREP_DEBUG")) {  // which faces fail the check
+            int bad = 0;
+            for (TopExp_Explorer ex(fixed, TopAbs_FACE); ex.More(); ex.Next()) {
+                BRepCheck_Analyzer one(ex.Current());
+                if (!one.IsValid()) {
+                    ++bad;
+                    if (bad <= 12) {
+                        GProp_GProps g;
+                        BRepGProp::SurfaceProperties(ex.Current(), g);
+                        const gp_Pnt c = g.CentreOfMass();
+                        Handle(Geom_Surface) sf = BRep_Tool::Surface(TopoDS::Face(ex.Current()));
+                        std::fprintf(stderr, "  invalid face: %s area %.2f centre %.1f %.1f %.1f\n", sf.IsNull() ? "?" : sf->DynamicType()->Name(), g.Mass(), c.X(), c.Y(), c.Z());
+                        const Handle(BRepCheck_Result) &res = one.Result(ex.Current());
+                        for (const auto &st : res->Status()) std::fprintf(stderr, "    status %d\n", static_cast<int>(st));
+                        for (TopExp_Explorer ew(ex.Current(), TopAbs_WIRE); ew.More(); ew.Next())
+                            for (const auto &st : one.Result(ew.Current())->Status()) std::fprintf(stderr, "    wire status %d\n", static_cast<int>(st));
+                        for (TopExp_Explorer ee(ex.Current(), TopAbs_EDGE); ee.More(); ee.Next())
+                            for (const auto &st : one.Result(ee.Current())->Status()) if (st != BRepCheck_NoError) std::fprintf(stderr, "    edge status %d\n", static_cast<int>(st));
+                    }
+                }
+            }
+            std::fprintf(stderr, "  %d invalid faces\n", bad);
+        }
         GProp_GProps gp;
         BRepGProp::VolumeProperties(fixed, gp);
         rep->volume_brep = gp.Mass();
