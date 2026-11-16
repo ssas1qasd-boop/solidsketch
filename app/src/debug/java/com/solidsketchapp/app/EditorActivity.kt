@@ -1586,6 +1586,71 @@ class EditorActivity : ComponentActivity() {
         }, color = Color(0xFF5B6270), fontSize = 13.sp)
     }
 
+    // ---- milestone 8, step 8.2: Fillet (OpenCASCADE: the body's exact faces recovered from its mesh, sscore ss_mesh_fillet) ----
+
+    private var filletRadiusText by mutableStateOf("1.0")
+    private var filletPanelBody by mutableStateOf<Extruder.Body?>(null)  // the body panel's Fillet chip: the panel stays open
+
+    /** Round the given edge chains of [b] (indexes into b.chains) by the typed radius: one undo step "Fillet", made on a worker
+     *  with the 20 s limit; a refusal says why and leaves the model as it is. */
+    private fun filletRun(b: Extruder.Body, chainIdx: List<Int>) {
+        if (bodyBusy()) return
+        if (!SsOcct.available()) { toast("Fillet needs the exact engine: this build does not have it"); return }
+        val r = filletRadiusText.trim().replace(',', '.').toDoubleOrNull()
+        if (r == null || !(r > 0) || !r.isFinite()) { toast("Type the radius in mm"); return }
+        if (chainIdx.isEmpty()) { toast("Tap an edge first"); return }
+        val pts = ArrayList<Double>()
+        val counts = IntArray(chainIdx.size)
+        for ((k, i) in chainIdx.withIndex()) {
+            val c = b.chains[i]
+            val n = (c.size - 4) / 3
+            for (j in 0 until n) for (q in 0..2) pts.add(c[4 + 3 * j + q])
+            counts[k] = n
+            if (c[2] == 1.0) { for (q in 0..2) pts.add(c[4 + q]); counts[k] = n + 1 }  // a closed chain does not repeat its first point
+        }
+        step("Fillet")
+        moveBusy = true
+        toast("Rounding…")
+        redraw()
+        val mesh = SsNative.retain(b.mesh)
+        val pa = pts.toDoubleArray()
+        Thread {
+            val res = SsOcct.fillet(mesh, pa, counts, r, 20000)
+            val why = if (res == 0L) SsOcct.lastError() else ""
+            SsNative.free(mesh)
+            runOnUiThread {
+                moveBusy = false
+                if (res == 0L || b !in extruder.bodies) {
+                    if (res != 0L) SsNative.free(res)
+                    toast(if (why.isNotEmpty()) why else "Operation failed because the resulting body wouldn't be valid")
+                } else {
+                    val nb = Extruder.Body(b.id, b.name, b.color, res)
+                    replaceBody(b, nb)
+                    selEdge = null
+                    filletPanelBody = null
+                    toast("Filleted R$r mm · Undo takes it back")
+                }
+                redraw()
+            }
+        }.start()
+    }
+
+    /** The Fillet rows: the radius field and the buttons. [edge]: the selected edge to round (null: only "All edges"). */
+    @Composable
+    private fun FilletRows(b: Extruder.Body, edge: Pick?) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            BendField("R", filletRadiusText, "mm") { filletRadiusText = it.toString() }
+            if (edge != null) ToolButton("Round edge", true) { filletRun(b, listOf(edge.index)) }
+            ToolButton("All edges", edge == null) { filletRun(b, b.chains.indices.filter { b.chains[it][3] > 0.0 }) }
+            ToolButton(if (edge != null) "Deselect" else "Cancel", false) {
+                filletPanelBody = null
+                if (edge != null) clearSelection()
+                redraw()
+            }
+        }
+    }
+
     // ---- owner 6.6h: Bend (the agreed concept solidsketch-bend-concept.html; sscore ss_mesh_bend) ----
 
     /** Bend in the body panel: the body's bend frame, the concept's start values, the live result drawn. */
@@ -3624,13 +3689,19 @@ class EditorActivity : ComponentActivity() {
                         ToolButton("Mirror", false) { startMirror(b) }
                         ToolButton("Duplicate", false) { duplicateSelected() }
                         ToolButton("Bend", false) { startBend(b) }  // owner 6.6h
+                        ToolButton("Fillet", filletPanelBody === b) { filletPanelBody = if (filletPanelBody === b) null else b; redraw() }  // step 8.2
                         ToolButton("Translate", false) { startTranslate(b) }
                         ToolButton("Zoom to", false) { zoomTo(b) }
                         ToolButton("Delete", false) { deleteSelected() }
                     }
+                    if (filletPanelBody === b) {
+                        Text("Fillet: tap an edge of the body for one edge, or round all its edges", color = Color(0xFF5B6270), fontSize = 13.sp)
+                        FilletRows(b, null)
+                    }
                 } else if (!sketching && selEdge != null) {
-                    Text("Edge selected · Chamfer and Fillet on edges come in milestone 8", color = Color(0xFF5B6270), fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Edge selected · Fillet: type the radius, then Round edge (Chamfer comes next)", color = Color(0xFF5B6270), fontSize = 13.sp)
+                    val eb = selEdge!!.body
+                    if (eb != null) FilletRows(eb, selEdge) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ToolButton("Deselect", false) { clearSelection(); redraw() }
                     }
                 } else if (p == null) {
