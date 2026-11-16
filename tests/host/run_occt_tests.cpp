@@ -155,7 +155,7 @@ int main(int argc, char **argv) {
     cases.push_back({"crankshaft.ss (web v27, 1 body)", [] { return load_ss("tests/models/crankshaft.ss"); }, 4e-3});
 
     if (argc > 1 && std::strcmp(argv[1], "crank") == 0) cases.erase(cases.begin(), cases.end() - 1);
-    std::printf("| # | case | tris | faces | planar | cyl | tori / sph / cones | faceted faces / tris | free edges | valid | V mesh | V brep | dV | round trip tris | V round trip | dV rt | ms build / sew / mesh | result |\n");
+    std::printf("| # | case | tris | faces | planar | cyl | tori / sph / cones / filled | faceted faces / tris | free edges | valid | V mesh | V brep | dV | round trip tris | V round trip | dV rt | ms build / sew / mesh | result |\n");
     std::printf("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     int pass = 0, fail = 0, i = 0;
     for (auto &c : cases) {
@@ -188,8 +188,8 @@ int main(int argc, char **argv) {
             ss_brep_free(b);
         }
         (res == "PASS" ? pass : fail)++;
-        std::printf("| %d | %s | %d | %d | %d | %d | %d / %d / %d | %d / %d | %d | %d | %.6g | %.6g | %+.2e | %d | %.6g | %+.2e | %.0f / %.0f / %.0f | %s |\n",
-                    i, c.name.c_str(), tris, rep.mesh_faces, rep.planar, rep.cylinders, rep.tori, rep.spheres, rep.cones, rep.faceted_faces, rep.faceted_tris,
+        std::printf("| %d | %s | %d | %d | %d | %d | %d / %d / %d / %d | %d / %d | %d | %d | %.6g | %.6g | %+.2e | %d | %.6g | %+.2e | %.0f / %.0f / %.0f | %s |\n",
+                    i, c.name.c_str(), tris, rep.mesh_faces, rep.planar, rep.cylinders, rep.tori, rep.spheres, rep.cones, rep.filled, rep.faceted_faces, rep.faceted_tris,
                     rep.free_edges, rep.valid, rep.volume_mesh, rep.volume_brep,
                     rep.volume_mesh > 0 ? (rep.volume_brep - rep.volume_mesh) / rep.volume_mesh : 0.0, rtTris, vrt,
                     rep.volume_brep > 0 ? (vrt - rep.volume_brep) / rep.volume_brep : 0.0, rep.ms_build, rep.ms_sew, ms, res.c_str());

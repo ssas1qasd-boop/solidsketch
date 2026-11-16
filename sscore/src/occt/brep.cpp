@@ -19,6 +19,8 @@
 #include <BRepBndLib.hxx>
 #include <BRepTools.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepFill_Filling.hxx>
+#include <GeomAbs_Shape.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
@@ -594,13 +596,47 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                 std::fprintf(stderr, " |%s\n", why[f].c_str());
             }
     }
-    // a revolved face is only kept if every neighbour is a flat face or a kept revolved face (the circles must match)
-    for (bool changed = std::getenv("SS_BREP_DEMOTE") != nullptr; changed;) {  // off by default: sewing matches a true circle to the neighbour's chords
+    // a recognised surface OCCT cannot build (a pole, a degenerate range) is faceted
+    for (int f = 0; f < F; ++f) {
+        if (!rev[f].kind) continue;
+        const Rev &rv = rev[f];
+        try {
+            const gp_Ax3 fr(P(rv.kind >= 2 && rv.kind <= 3 ? rv.c + rv.ax * rv.z0 : rv.c), D(rv.ax), D(rv.xdir));
+            BRepBuilderAPI_MakeFace mf;
+            if (rv.kind == 1) mf.Init(new Geom_CylindricalSurface(fr, rv.r), 0.0, rv.span, rv.s0, rv.s1, 1e-7);
+            else if (rv.kind == 2) mf.Init(new Geom_ToroidalSurface(fr, rv.R, rv.r), 0.0, rv.span, rv.s0, rv.s1, 1e-7);
+            else if (rv.kind == 3) mf.Init(new Geom_SphericalSurface(fr, rv.r), 0.0, rv.span, rv.s0, rv.s1, 1e-7);
+            else {
+                const double cs = std::cos(rv.semi);
+                mf.Init(new Geom_ConicalSurface(gp_Ax3(P(rv.c + rv.ax * rv.zref), D(rv.ax), D(rv.xdir)), rv.semi, rv.refR), 0.0, rv.span, (rv.s0 - rv.zref) / cs, (rv.s1 - rv.zref) / cs, 1e-7);
+            }
+            if (!mf.IsDone()) rev[f].kind = 0;
+        } catch (const Standard_Failure &e) {
+            if (dbg) std::fprintf(stderr, "  face %d: OCCT cannot build the recognised surface (%s)\n", f, e.GetMessageString());
+            rev[f].kind = 0;
+        }
+    }
+    // A revolved face has true circles on its end edges. Next to a face that stays faceted (chords) the two edges differ
+    // by the chord's sagitta; where that is more than the sewing can close (coarse meshes: a 48-gon, not the web's 419),
+    // the revolved face is faceted too. Flat faces and other revolved faces build arcs and match.
+    const double sewTol = std::max(1e-7, (std::getenv("SS_BREP_SEWTOL") ? std::atof(std::getenv("SS_BREP_SEWTOL")) : 1.5e-5) * diag);
+    const double sagLimit = 0.5 * sewTol;
+    for (bool changed = true; changed;) {
         changed = false;
         for (int f = 0; f < F; ++f) {
             if (!rev[f].kind) continue;
-            for (const Seg &sg : bnd[f])
-                if (!(flat[sg.nbr] || rev[sg.nbr].kind)) { rev[f].kind = 0; changed = true; break; }
+            const Rev &rv = rev[f];
+            const double tzr = std::max(1e-3, 0.5 * ftol);
+            for (const Seg &sg : bnd[f]) {
+                if (flat[sg.nbr] || rev[sg.nbr].kind) continue;
+                const V3 da = vp[sg.a] - rv.c, db = vp[sg.b] - rv.c;
+                const double za = dot(da, rv.ax), zb = dot(db, rv.ax);
+                const double ra = len(da - rv.ax * za), rb = len(db - rv.ax * zb);
+                if (std::fabs(za - zb) > tzr || std::fabs(ra - rb) > tzr) continue;  // not on an end circle
+                const double L = len(vp[sg.b] - vp[sg.a]);
+                const double sag = ra - std::sqrt(std::max(0.0, ra * ra - L * L / 4));
+                if (sag > sagLimit) { rev[f].kind = 0; changed = true; break; }
+            }
         }
     }
     if (dbg) {
@@ -700,6 +736,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     };
     for (int f = 0; f < F; ++f) {
         bool done = false;
+        try {
         if (flat[f]) {
             done = planarFace(f);
             if (done) ++rep->planar;
@@ -752,6 +789,53 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             }
             if (!done && mf.IsDone()) { faces.push_back(mf.Face()); done = true; }
         }
+        if (!done && !flat[f] && std::getenv("SS_BREP_FILL")) {  // experiment, off: a filling surface through a free-form blend's boundary (7 of 10 on the web crankshaft, 1 invalid, 3 wrong side)
+            const auto loops = loopsOf(f);
+            if (loops.size() == 1 && faceTris[f].size() <= 400) {
+                try {
+                    const int nIn = std::getenv("SS_BREP_FILLPTS") ? std::atoi(std::getenv("SS_BREP_FILLPTS")) : 12;
+                    BRepFill_Filling fill(3, 3, 2, false, 1e-5, 1e-4, 1e-2, 1e-1, 8, 9);
+                    int ne = 0;
+                    for (const Seg &sg : loops[0]) {
+                        if (len(vp[sg.b] - vp[sg.a]) < 1e-12) continue;
+                        TopoDS_Edge e = BRepBuilderAPI_MakeEdge(P(vp[sg.a]), P(vp[sg.b]));
+                        fill.Add(e, GeomAbs_C0);
+                        ++ne;
+                    }
+                    // a few interior vertices pin the surface to the mesh
+                    std::set<int> onB;
+                    for (const Seg &sg : bnd[f]) { onB.insert(sg.a); onB.insert(sg.b); }
+                    int added = 0;
+                    const size_t step = std::max<size_t>(1, faceVerts[f].size() / std::max(1, nIn));
+                    for (size_t i = 0; i < faceVerts[f].size() && added < nIn; i += step)
+                        if (!onB.count(faceVerts[f][i])) { fill.Add(P(vp[faceVerts[f][i]])); ++added; }
+                    fill.Build();
+                    if (fill.IsDone()) {
+                        ShapeFix_Face ffix(fill.Face());
+                        ffix.FixOrientation();
+                        ffix.Perform();
+                        TopoDS_Face ff = ffix.Face();
+                        // the filling must cover the same area as the mesh patch (a wrong wire side gives the complement)
+                        double meshArea = 0;
+                        for (int t : faceTris[f]) meshArea += 0.5 * len(cross(vp[tv[3 * t + 1]] - vp[tv[3 * t]], vp[tv[3 * t + 2]] - vp[tv[3 * t]]));
+                        GProp_GProps ag;
+                        BRepGProp::SurfaceProperties(ff, ag);
+                        if (dbg) std::fprintf(stderr, "  filling face %d: mesh area %.3f, surface area %.3f, %d boundary edges\n", f, meshArea, ag.Mass(), ne);
+                        if (ag.Mass() > 0.5 * meshArea && ag.Mass() < 2.0 * meshArea) {
+                            faces.push_back(ff);
+                            ++rep->filled;
+                            done = true;
+                        }
+                    }
+                } catch (const Standard_Failure &e) {
+                    if (dbg) std::fprintf(stderr, "  filling failed on face %d: %s\n", f, e.GetMessageString());
+                }
+            }
+        }
+        } catch (const Standard_Failure &e) {
+            if (dbg) std::fprintf(stderr, "  face %d: OCCT %s, faceted instead\n", f, e.GetMessageString());
+            done = false;
+        }
         if (!done) {
             ++rep->faceted_faces;
             for (int t : faceTris[f]) {
@@ -765,11 +849,11 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     }
     rep->ms_build = msSince(t0);
     // a flat or cylinder face that could not be built broke the neighbours' arcs: report it
-    if (rep->planar + rep->cylinders + rep->tori + rep->spheres + rep->cones + rep->faceted_faces != F) { fail(rep, "a face was not counted"); }
+    if (rep->planar + rep->cylinders + rep->tori + rep->spheres + rep->cones + rep->filled + rep->faceted_faces != F) { fail(rep, "a face was not counted"); }
 
     const auto t1 = Clock::now();
     try {
-        BRepBuilderAPI_Sewing sew(std::max(1e-7, (std::getenv("SS_BREP_SEWTOL") ? std::atof(std::getenv("SS_BREP_SEWTOL")) : 1.5e-5) * diag));
+        BRepBuilderAPI_Sewing sew(sewTol);
         for (const TopoDS_Shape &f : faces) sew.Add(f);
         sew.Perform();
         rep->free_edges = sew.NbFreeEdges();

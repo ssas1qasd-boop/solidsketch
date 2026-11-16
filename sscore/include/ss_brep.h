@@ -17,6 +17,7 @@ typedef struct ss_brep_report {
     int tori;             /* ... as true tori (fillets round a circular edge) */
     int spheres;          /* ... as true spheres */
     int cones;            /* ... as true cones */
+    int filled;           /* ... free-form blends: a filling surface through the face's boundary */
     int faceted_faces;    /* mesh faces left faceted */
     int faceted_tris;     /* triangles in those faces (one B-rep face each) */
     int brep_faces;       /* faces of the B-rep solid */

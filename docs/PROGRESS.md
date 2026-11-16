@@ -1026,11 +1026,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.1 done as a host spike (2026-11-16), waiting for the owner's go / no-go** (`docs/M8-BREP-RESULTS.md`): flat faces + true cylinders
-   + faceted rings: 9 of 9 corpus cases pass (valid, 0 free edges, round trip 4e-5); the web crankshaft FAILS the budget (45 curved fillet
-   faces = 231k faceted triangles, sewing 415 s). Recommended: GO for 8.2 with the OCCT shape kept for bodies OCCT made, no sphere / torus /
-   cone recovery yet, a faceted-triangle limit. Not in the app yet (host only). Run: `bash scripts/host_tests_occt.sh [diag]`
-   (needs `scripts/build_occt_host.sh` once; ~1 h).
+0. **Step 8.1b done on the host (2026-11-16), waiting for the owner's decision** (`docs/M8-BREP-RESULTS.md`): revolution recovery (tori, spheres,
+   cones, cylinders with holes) takes the web crankshaft from 415 s / 231k faceted triangles to sewing 0.4 s, 82k triangles, valid, 0 free edges.
+   NOT met: 10 free-form blend faces round the oil holes (928 triangles, 0.36 %) stay faceted (they are not surfaces of revolution; BRepFill_Filling
+   was tried and is not robust). All 10 corpus cases pass. Owner decides: accept and start 8.2, or fit B-splines to the blends (8.1c). Host only,
+   not in the app. Run: `bash scripts/host_tests_occt.sh [crank]` (needs `scripts/build_occt_host.sh` once; env SS_BREP_DEBUG=1 for diagnostics).
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).
