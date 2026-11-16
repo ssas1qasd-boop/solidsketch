@@ -1026,10 +1026,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.2 (owner's decision 2026-11-16): option 1.** Fillet / Chamfer = a C++ port of the web's `filletTools` / `filletEdges` on Manifold (Circular + Conic rho, chamfer equal / two distances / distance + angle); OCCT is NOT used
-   for them; the first 8.2 APK (OCCT) is superseded. The web's Shell is mesh-based too (Manifold hull / shellAny), so 8.1b/c/e (B-rep recovery) is not needed for Fillet / Chamfer / Shell, only for STEP (8.5).
-   Mockup v2 fixed (docs/m8-fillet-mockup.*): the fold handle and the Options toggle are separate controls. Order, stopping after each: **8.2a** native tools + host tests (now) -> UI theme (`docs/UI-TOKENS.md`, `docs/UI-PARITY.md`,
-   one Compose theme, mockups first) -> **8.2b** Fillet / Chamfer UI -> **8.2c** screenshots next to the web's. Details in `docs/M8-PLAN.md`.
+0. **Step 8.2a DONE (2026-11-16), waiting for the owner's go for the next phase (the UI theme).** The web's Fillet / Chamfer algorithm is ported to C++ on Manifold: `sscore/src/fillet_tools.cpp`, C API `ss_mesh_fillet_edges` (circular rolling ball, conic
+   rho, chamfer equal / two distances / distance + angle, convex = cut, concave = fill, open and closed chains, curved faces with the web's clearance and tangent smoothing, the web's three error messages and the 'not blended' warning). Host tests: 11 new cases
+   in the self-test list (box edge circular and conic, three chamfer modes, four edges, concave L edge, cylinder rim on a faceted wall, six hole rims of a plate, four chamfered plate edges, the refusal), volumes against analytic values within 4e-6 to 3e-4 (the
+   conic against a numeric area of the rational curve); host 111/111 (pipefail), JVM and release check OK. Not done (next): the interface (8.2b), live-preview timing on the phone, refine pass (`opts.refine` is unused by the web), the crankshaft's 18-edge R2.5 session. OCCT is not used.
+   Next phases, one at a time: UI theme (UI-TOKENS.md, UI-PARITY.md, mockups first) -> 8.2b -> 8.2c.
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

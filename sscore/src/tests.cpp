@@ -491,8 +491,131 @@ void golden_crankshaft(Outcome &o) {
     o.v = v, o.expected = 1112.6e3;
 }
 
+
+// ---- step 8.2a: Fillet / Chamfer (the web build's algorithm on Manifold, sscore ss_mesh_fillet_edges) ----
+// The chain of a straight edge from (a) to (b) (either way round), or -1.
+int chain_between(const P &m, const double a[3], const double b[3]) {
+    for (int i = 0; i < ss_mesh_chain_count(m.get()); ++i) {
+        int info[3];
+        const std::vector<double> pts = chain_pts(m, i, info);
+        if (info[2] != 0 || pts.size() < 6) continue;
+        const size_t n = pts.size() / 3;
+        const double *f = &pts[0], *l = &pts[3 * (n - 1)];
+        auto same = [](const double *p, const double *q) { return std::fabs(p[0] - q[0]) + std::fabs(p[1] - q[1]) + std::fabs(p[2] - q[2]) < 1e-6; };
+        if ((same(f, a) && same(l, b)) || (same(f, b) && same(l, a))) return i;
+    }
+    return -1;
+}
+// The closed chain whose points all lie at height z, about the centre (cx, cy) at radius r, or -1.
+int ring_chain(const P &m, double z, double r) {
+    for (int i = 0; i < ss_mesh_chain_count(m.get()); ++i) {
+        int info[3];
+        const std::vector<double> pts = chain_pts(m, i, info);
+        if (info[2] == 0 || pts.size() < 9) continue;
+        bool ok = true;
+        for (size_t k = 0; k < pts.size() / 3 && ok; ++k) ok = std::fabs(pts[3 * k + 2] - z) < 1e-6 && std::fabs(std::hypot(pts[3 * k], pts[3 * k + 1]) - r) < 1e-3;
+        if (ok) return i;
+    }
+    return -1;
+}
+Outcome fillet_case(const P &body, const std::vector<int> &chains, bool chamfer, double r, double r2, double angle, double rho, double expected, double tol) {
+    Outcome o;
+    if (chains.empty() || std::find(chains.begin(), chains.end(), -1) != chains.end()) { o.error = "the edge was not found"; return o; }
+    char err[256] = "";
+    int warn = 0;
+    ss_mesh *res = ss_mesh_fillet_edges(body.get(), chains.data(), static_cast<int>(chains.size()), chamfer ? 1 : 0, r, r2, angle, rho, 0, &warn, err, sizeof err);
+    if (!res) { o.error = err[0] ? err : "no result"; return o; }
+    return measure(own(res), expected, tol);
+}
+// Area between the corner and a conic profile of weight w = rho / (1 - rho) from (R, 0) to (0, R) with the shoulder at the corner (0, 0): the volume the web removes per mm.
+double conic_removed(double R, double rho) {
+    const double w = rho / (1 - rho);
+    const int n = 20000;
+    double area = 0;
+    double px = R, py = 0;  // polygon: corner, tA, curve..., tB
+    for (int i = 1; i <= n; ++i) {
+        const double u = static_cast<double>(i) / n, b0 = (1 - u) * (1 - u), b1 = 2 * u * (1 - u) * w, b2 = u * u, sm = b0 + b1 + b2;
+        const double x = (b0 * R) / sm, y = (b2 * R) / sm;
+        area += 0.5 * (px * y - x * py);
+        px = x; py = y;
+    }
+    return area;
+}
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        // step 8.2a: Fillet / Chamfer
+        {"fillet: box 20x30x10, one edge, circular R2 (web rolling ball)", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             const double a[3] = {0, 0, 0}, c[3] = {0, 0, 10};
+             return fillet_case(b, {chain_between(b, a, c)}, false, 2, 0, 0, 0, 6000 - (1 - kPi / 4) * 4 * 10, 3e-4);
+         }},
+        {"fillet: box 20x30x10, one edge, conic rho 0.45 R2", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             const double a[3] = {0, 0, 0}, c[3] = {0, 0, 10};
+             const double removed = conic_removed(2, 0.45);  // the area between the corner and the conic
+             return fillet_case(b, {chain_between(b, a, c)}, false, 2, 0, 0, 0.45, 6000 - removed * 10, 4e-4);
+         }},
+        {"chamfer: box 20x30x10, one edge, equal distance 1.5", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             const double a[3] = {0, 0, 0}, c[3] = {0, 0, 10};
+             return fillet_case(b, {chain_between(b, a, c)}, true, 1.5, 0, 0, 0, 6000 - 1.5 * 1.5 / 2 * 10, 2e-4);
+         }},
+        {"chamfer: box 20x30x10, one edge, two distances 2 and 1", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             const double a[3] = {0, 0, 0}, c[3] = {0, 0, 10};
+             return fillet_case(b, {chain_between(b, a, c)}, true, 2, 1, 0, 0, 6000 - 2 * 1 / 2 * 10, 2e-4);
+         }},
+        {"chamfer: box 20x30x10, one edge, distance 2 and angle 30", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             const double a[3] = {0, 0, 0}, c[3] = {0, 0, 10};
+             return fillet_case(b, {chain_between(b, a, c)}, true, 2, 0, 30, 0, 6000 - 0.5 * 2 * 2 * std::tan(30 * kPi / 180) * 10, 2e-4);
+         }},
+        {"fillet: four vertical edges of a box R2", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             std::vector<int> ch;
+             for (double x : {0.0, 20.0}) for (double y : {0.0, 30.0}) { const double a[3] = {x, y, 0}, c[3] = {x, y, 10}; ch.push_back(chain_between(b, a, c)); }
+             return fillet_case(b, ch, false, 2, 0, 0, 0, 6000 - 4 * (1 - kPi / 4) * 4 * 10, 4e-4);
+         }},
+        {"fillet: the concave edge of an L-shaped body, R2 (filled in)", [] {
+             P a = box(0, 0, 0, 30, 10, 10), c = box(0, 0, 0, 10, 30, 10);
+             P l = op(a, c, SS_UNION);
+             const double p0[3] = {10, 10, 0}, p1[3] = {10, 10, 10};
+             return fillet_case(l, {chain_between(l, p0, p1)}, false, 2, 0, 0, 0, 5000 + (1 - kPi / 4) * 4 * 10, 3e-4);
+         }},
+        {"fillet: the top rim of a cylinder r5 h10 n64, R1", [] {
+             P c = cyl(0, 0, 0, 5, 10, 64);
+             const double r = 5, h = 10, Rf = 1;
+             const double A = (1 - kPi / 4) * Rf * Rf, xbar = r - Rf + (Rf / 6) / (1 - kPi / 4);
+             return fillet_case(c, {ring_chain(c, 10, 5)}, false, Rf, 0, 0, 0, prism(5, 10, 64) - 2 * kPi * xbar * A, 1.5e-3);
+         }},
+        {"fillet: the six hole rims of an 80x80x6 plate, R1 (circular chains on a faceted bore)", [] {
+             P p = box(0, 0, 0, 80, 80, 6);
+             for (int i = 0; i < 6; ++i) { const double a = i * kPi / 3; P h = cyl(40 + 25 * std::cos(a), 40 + 25 * std::sin(a), -1, 3, 8, 32); p = op(p, h, SS_SUBTRACT); }
+             const double v0 = ss_mesh_volume(p.get());
+             std::vector<int> ch;
+             for (int i = 0; i < ss_mesh_chain_count(p.get()); ++i) {
+                 int info[3];
+                 const std::vector<double> pts = chain_pts(p, i, info);
+                 if (info[2] != 0 && std::fabs(pts[2] - 6) < 1e-6 && pts.size() / 3 >= 16) ch.push_back(i);
+             }
+             const double Rf = 1, rh = 3, A = (1 - kPi / 4) * Rf * Rf, xbar = rh + 0.2234 * Rf;
+             return fillet_case(p, ch, false, Rf, 0, 0, 0, v0 - 6 * 2 * kPi * xbar * A, 2e-4);
+         }},
+        {"chamfer: the four top edges of an 80x80x6 plate, 1 mm", [] {
+             P p = box(0, 0, 0, 80, 80, 6);
+             std::vector<int> ch;
+             const double c[4][2][3] = {{{0, 0, 6}, {80, 0, 6}}, {{80, 0, 6}, {80, 80, 6}}, {{80, 80, 6}, {0, 80, 6}}, {{0, 80, 6}, {0, 0, 6}}};
+             for (auto &e : c) ch.push_back(chain_between(p, e[0], e[1]));
+             return fillet_case(p, ch, true, 1, 0, 0, 0, 38400 - 4 * 0.5 * 80 + 4 * 1.0 / 3, 6e-5);
+         }},
+        {"fillet: a size too big for the faces is refused with the web's message", [] {
+             P b = box(0, 0, 0, 10, 10, 10);
+             const double a[3] = {0, 0, 0}, c[3] = {0, 0, 10};
+             Outcome o = fillet_case(b, {chain_between(b, a, c)}, false, 20, 0, 0, 0, 1000, 1e-3);
+             if (o.error.empty()) o.error = "should have been refused"; else if (o.error.find("too big") != std::string::npos) { o.error.clear(); o.check = false; o.solid = true; o.tris = 0; }
+             return o;
+         }},
         // primitives
         {"box 2x2x2", [] { return measure(box(0, 0, 0, 2, 2, 2), 8); }},
         {"cylinder r1 h2 n64", [] { return measure(cyl(0, 0, 0, 1, 2, 64), prism(1, 2, 64), 1e-9); }},

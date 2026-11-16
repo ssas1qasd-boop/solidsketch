@@ -448,6 +448,16 @@ int ss_mesh_bend_frame(const ss_mesh *m, double out[14]);
 ss_mesh *ss_mesh_bend(const ss_mesh *m, const double origin[3], const double axis[3], const double toward[3], double start,
                       double radius, double deg, int live, double *applied_deg);
 
+/* ---- Fillet and Chamfer (milestone 8, step 8.2a): the web build v27's algorithm on Manifold (filletTools / filletEdges) ----
+   Rounds (chamfer = 0) or chamfers (chamfer = 1) the edge chains chain_ids[0..n) (numbers of ss_mesh_chain) of the body. r: the size in mm
+   (the radius, or the first distance); r2: a chamfer's second distance (0: equal); angle_deg: a chamfer's distance + angle mode (0: off);
+   rho: a conic fillet's shape 0.05 to 0.95 (0: circular); live: the coarser step the web uses while a handle is dragged (8 degrees, not 4).
+   Returns a new body, or NULL with err (may be NULL) holding the web's message: "Could not follow the faces along this edge", "That size is too
+   big for the faces next to this edge", "Operation failed because the resulting body wouldn't be valid". *warn is 1 when the web's
+   "Adjoining edge not blended" applies (the result is still made). */
+ss_mesh *ss_mesh_fillet_edges(const ss_mesh *m, const int *chain_ids, int n, int chamfer, double r, double r2, double angle_deg, double rho,
+                              int live, int *warn, char *err, int err_cap);
+
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:
      [0] passed (1/0)   [1] result closed and bounds a volume (1/0)   [2] triangles   [3] volume
