@@ -861,7 +861,10 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                     for (int t : faceTris[f]) meshArea += 0.5 * len(cross(vp[tv[3 * t + 1]] - vp[tv[3 * t]], vp[tv[3 * t + 2]] - vp[tv[3 * t]]));
                     TopoDS_Face best;
                     double bestErr = 1e300;
-                    for (int variant = 0; variant < 12; ++variant) {
+                    static const int order[12] = {0, 1, 2, 3, 8, 9, 10, 11, 4, 5, 6, 7};  // arc length, then the vertices' union, then the index parametrisation
+                    for (int vi = 0; vi < 12; ++vi) {
+                        const int variant = order[vi];
+                        if (bestErr < 0.05 && vi >= 4) break;  // a good one among the first four: no need for the slower ones
                         const int rot = variant % 4;
                         sampleMode = variant / 4 == 2 ? 0 : variant / 4;
                         const bool unionMode = variant >= 8;
@@ -923,6 +926,21 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                         }
                         if (dbg) std::fprintf(stderr, "  coons face %d variant %d: farthest triangle centre %.4f mm, boundary off by up to %.4f mm\n", f, variant, err, bErr);
                         if (bErr > 0.5 * sewTol) continue;
+                        {  // the surface must stay inside the patch's box (a fit can swing far outside it)
+                            Bnd_Box bb;
+                            BRepBndLib::Add(mfc.Face(), bb);
+                            double x0, y0, z0, x1, y1, z1;
+                            bb.Get(x0, y0, z0, x1, y1, z1);
+                            V3 plo = vp[tv[3 * faceTris[f][0]]], phi = plo;
+                            for (int v : faceVerts[f]) {
+                                plo = {std::min(plo.x, vp[v].x), std::min(plo.y, vp[v].y), std::min(plo.z, vp[v].z)};
+                                phi = {std::max(phi.x, vp[v].x), std::max(phi.y, vp[v].y), std::max(phi.z, vp[v].z)};
+                            }
+                            const double mg = 0.05 * len(phi - plo) + 0.5;
+                            const bool inside = x0 > plo.x - mg && y0 > plo.y - mg && z0 > plo.z - mg && x1 < phi.x + mg && y1 < phi.y + mg && z1 < phi.z + mg;
+                            if (dbg && !inside) std::fprintf(stderr, "  coons face %d variant %d: surface leaves the patch box\n", f, variant);
+                            if (!inside) continue;
+                        }
                         // prefer the arc-length parametrisation (it keeps the boundary shape); the index one only if it is clearly better
                         const double penalty = (variant >= 4 && variant < 8) ? 0.05 : 0.0;
                         if (err + penalty < bestErr) { bestErr = err + penalty; best = mfc.Face(); }
