@@ -21,6 +21,7 @@ typedef struct ss_brep_report {
     int faceted_faces;    /* mesh faces left faceted */
     int faceted_tris;     /* triangles in those faces (one B-rep face each) */
     int brep_faces;       /* faces of the B-rep solid */
+    int needles_fixed;    /* needle triangles removed by splitting the triangle across their longest edge (step 8.1e) */
     int free_edges;       /* sewing: edges left free (0 for a closed solid) */
     int multiple_edges;   /* sewing: edges shared by more than two faces */
     int valid;            /* BRepCheck_Analyzer on the solid */

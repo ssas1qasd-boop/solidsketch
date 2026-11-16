@@ -3,6 +3,7 @@
 #include "ss_brep.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -151,10 +152,87 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     const double diag = len(hi - lo);
     const double eps = std::max(1e-9, 1e-7 * diag);
 
+    auto key = [](int a, int b) { return (static_cast<unsigned long long>(a) << 32) | static_cast<unsigned int>(b); };
+    // Step 8.1e: needle triangles. Where two surfaces meet tangentially the web mesher leaves sliver triangles whose third
+    // vertex lies (within hundredths of a millimetre) on their longest edge; their short edges make the boundaries of the faces
+    // around double back 180 degrees (a hairpin) and no surface can follow that. Each such triangle is removed by splitting the
+    // triangle across its longest edge at that vertex: the shape does not change, the mesh stays closed, the faces keep their ids.
+    if (!std::getenv("SS_BREP_NOFIXNEEDLES")) {
+        std::vector<std::array<int, 3>> tri(nt);
+        std::vector<int> tface(triFace);
+        std::vector<char> alive(nt, 1);
+        std::unordered_map<unsigned long long, int> et;
+        et.reserve(nt * 3);
+        for (int t = 0; t < nt; ++t) {
+            tri[t] = {tv[3 * t], tv[3 * t + 1], tv[3 * t + 2]};
+            for (int k = 0; k < 3; ++k) et[key(tri[t][k], tri[t][(k + 1) % 3])] = t;
+        }
+        auto isNeedle = [&](int t, int &k, double &h) {
+            const V3 &a = vp[tri[t][0]], &b = vp[tri[t][1]], &c = vp[tri[t][2]];
+            const double l[3] = {len(b - a), len(c - b), len(a - c)};
+            k = 0;
+            for (int i = 1; i < 3; ++i) if (l[i] > l[k]) k = i;
+            const double ar = 0.5 * len(cross(b - a, c - a));
+            h = l[k] > 0 ? 2 * ar / l[k] : 0;
+            return ar < 1e-3 * l[k] * l[k] && l[k] > 1e-6;
+        };
+        int fixedCount = 0;
+        for (int pass = 0; pass < 8; ++pass) {
+            int fixedThis = 0;
+            const int n0 = static_cast<int>(tri.size());
+            for (int t = 0; t < n0; ++t) {
+                if (!alive[t]) continue;
+                int k;
+                double h;
+                if (!isNeedle(t, k, h) || h > 0.05) continue;
+                const int p = tri[t][k], q = tri[t][(k + 1) % 3], r = tri[t][(k + 2) % 3];
+                const V3 pq = vp[q] - vp[p];
+                const double par = dot(vp[r] - vp[p], pq) / dot(pq, pq);
+                if (par < 1e-3 || par > 1 - 1e-3) continue;  // r not between p and q
+                auto it = et.find(key(q, p));
+                if (it == et.end()) continue;
+                const int w = it->second;
+                if (w == t || !alive[w]) continue;
+                int m = -1;
+                for (int i = 0; i < 3; ++i) if (tri[w][i] == q && tri[w][(i + 1) % 3] == p) m = i;
+                if (m < 0) continue;
+                const int apex = tri[w][(m + 2) % 3];
+                if (apex == r) continue;
+                // remove t and w, add (q, r, apex) and (r, p, apex), both in w's face
+                for (int tt : {t, w}) for (int i = 0; i < 3; ++i) et.erase(key(tri[tt][i], tri[tt][(i + 1) % 3]));
+                alive[t] = 0;
+                alive[w] = 0;
+                const int fw = tface[w];
+                const std::array<int, 3> n1 = {q, r, apex}, n2 = {r, p, apex};
+                for (const auto &nn : {n1, n2}) {
+                    tri.push_back(nn);
+                    tface.push_back(fw);
+                    alive.push_back(1);
+                    const int id = static_cast<int>(tri.size()) - 1;
+                    for (int i = 0; i < 3; ++i) et[key(nn[i], nn[(i + 1) % 3])] = id;
+                }
+                ++fixedThis;
+            }
+            fixedCount += fixedThis;
+            if (!fixedThis) break;
+        }
+        if (fixedCount) {
+            std::vector<int> ntv, ntf;
+            for (size_t t = 0; t < tri.size(); ++t) {
+                if (!alive[t]) continue;
+                ntv.push_back(tri[t][0]); ntv.push_back(tri[t][1]); ntv.push_back(tri[t][2]);
+                ntf.push_back(tface[t]);
+            }
+            tv = ntv;
+            triFace = ntf;
+            nt = static_cast<int>(triFace.size());
+        }
+        rep->needles_fixed = fixedCount;
+        if (std::getenv("SS_BREP_DEBUG")) std::fprintf(stderr, "needles fixed: %d (triangles %d)\n", fixedCount, nt);
+    }
     // directed edge -> triangle
     std::unordered_map<unsigned long long, int> edgeTri;
     edgeTri.reserve(nt * 3);
-    auto key = [](int a, int b) { return (static_cast<unsigned long long>(a) << 32) | static_cast<unsigned int>(b); };
     for (int t = 0; t < nt; ++t)
         for (int k = 0; k < 3; ++k) edgeTri[key(tv[3 * t + k], tv[3 * t + (k + 1) % 3])] = t;
     std::vector<std::vector<int>> faceTris(F);
@@ -172,6 +250,29 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             if (nf != triFace[t]) bnd[triFace[t]].push_back({a, b, nf});
         }
 
+    if (std::getenv("SS_BREP_NEEDLE_ONLY")) {  // diagnostics: the needle triangles of the mesh
+        const V3 T{-107.40, 2.75, 110.82};
+        int count = 0;
+        for (int t = 0; t < nt; ++t) {
+            const V3 &a = vp[tv[3 * t]], &b = vp[tv[3 * t + 1]], &c = vp[tv[3 * t + 2]];
+            const double ar = 0.5 * len(cross(b - a, c - a));
+            const double le = std::max(len(b - a), std::max(len(c - b), len(a - c)));
+            if (ar < 1e-3 * le * le) {
+                ++count;
+                if (len((a + b + c) * (1.0 / 3) - T) < 12) {
+                    std::fprintf(stderr, "needle tri %d (face %d): area %.2e, longest edge %.3f; vertices %d (%.3f %.3f %.3f) %d (%.3f %.3f %.3f) %d (%.3f %.3f %.3f)\n", t, triFace[t], ar, le,
+                                 tv[3 * t], a.x, a.y, a.z, tv[3 * t + 1], b.x, b.y, b.z, tv[3 * t + 2], c.x, c.y, c.z);
+                    for (int k = 0; k < 3; ++k) {
+                        auto it = edgeTri.find(key(tv[3 * t + (k + 1) % 3], tv[3 * t + k]));
+                        std::fprintf(stderr, "    edge %d->%d: twin tri %d in face %d\n", tv[3 * t + k], tv[3 * t + (k + 1) % 3], it == edgeTri.end() ? -1 : it->second, it == edgeTri.end() ? -1 : triFace[it->second]);
+                    }
+                }
+            }
+        }
+        std::fprintf(stderr, "%d needle triangles in %d\n", count, nt);
+        fail(rep, "needle diagnostics only");
+        return nullptr;
+    }
     // face kinds
     std::vector<char> flat(F, 0);
     std::vector<V3> fnormal(F, V3{0, 0, 1}), fcentre(F, V3{0, 0, 0});
