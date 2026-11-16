@@ -659,6 +659,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     if (std::getenv("SS_BREP_STOP")) { fail(rep, "stopped after recognition (SS_BREP_STOP)"); return nullptr; }
     // build the faces
     std::vector<TopoDS_Shape> faces;
+    std::map<int, std::pair<TopoDS_Face, bool>> coons;  // free-form blends as B-spline patches (face, weak)
     auto planarFace = [&](int f) -> bool {
         std::vector<std::vector<Seg>> loops = loopsOf(f);
         if (loops.empty()) return false;
@@ -946,8 +947,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                         if (err + penalty < bestErr) { bestErr = err + penalty; best = mfc.Face(); }
                     }
                     if (!best.IsNull() && bestErr < 1.0) {  // a patch with no interior vertices is a coarse fan: the exact boundary matters more (checked above), the centres only within a millimetre
-                        faces.push_back(best);
-                        ++rep->filled;
+                        coons[f] = {best, bestErr > 0.05};  // weak: it follows the mesh's triangle centres only loosely
                         done = true;
                     }
                 }
@@ -970,12 +970,39 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     }
     rep->ms_build = msSince(t0);
     // a flat or cylinder face that could not be built broke the neighbours' arcs: report it
-    if (rep->planar + rep->cylinders + rep->tori + rep->spheres + rep->cones + rep->filled + rep->faceted_faces != F) { fail(rep, "a face was not counted"); }
+    if (rep->planar + rep->cylinders + rep->tori + rep->spheres + rep->cones + static_cast<int>(coons.size()) + rep->faceted_faces != F) { fail(rep, "a face was not counted"); }
 
+    // the blends as B-spline patches; if the shell does not close with them, the weak ones, then all of them, go back to triangles
+    auto trianglesOf = [&](int f, std::vector<TopoDS_Shape> &out) {
+        for (int t : faceTris[f]) {
+            const V3 &a = vp[tv[3 * t]], &b = vp[tv[3 * t + 1]], &c = vp[tv[3 * t + 2]];
+            if (len(cross(b - a, c - a)) < 1e-14) continue;
+            BRepBuilderAPI_MakePolygon poly(P(a), P(b), P(c), true);
+            BRepBuilderAPI_MakeFace mf(poly.Wire(), true);
+            if (mf.IsDone()) out.push_back(mf.Face());
+        }
+    };
+    const int nCoons = static_cast<int>(coons.size());
+    bool anyWeak = false;
+    for (auto &kv : coons) anyWeak = anyWeak || kv.second.second;
+    ss_brep *result = nullptr;
+    for (int mode = 0; mode < 3 && !result; ++mode) {
+        if (mode == 1 && !anyWeak) continue;
+        if (mode == 2 && coons.empty()) break;
     const auto t1 = Clock::now();
     try {
+        std::vector<TopoDS_Shape> all = faces;
+        int used = 0, fallback = 0, fallbackTris = 0;
+        for (auto &kv : coons) {
+            if (mode == 0 || (mode == 1 && !kv.second.second)) { all.push_back(kv.second.first); ++used; }
+            else { const size_t before = all.size(); trianglesOf(kv.first, all); ++fallback; fallbackTris += static_cast<int>(all.size() - before); }
+        }
+        rep->filled = used;
+        rep->faceted_faces = (rep->faceted_faces - (mode == 0 ? 0 : 0));
+        rep->brep_faces = 0;
+        std::snprintf(rep->err, sizeof rep->err, "%s", "");
         BRepBuilderAPI_Sewing sew(sewTol);
-        for (const TopoDS_Shape &f : faces) sew.Add(f);
+        for (const TopoDS_Shape &f : all) sew.Add(f);
         sew.Perform();
         rep->free_edges = sew.NbFreeEdges();
         if (std::getenv("SS_BREP_DEBUG"))
@@ -992,7 +1019,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         int shells = 0;
         if (sewn.ShapeType() == TopAbs_SHELL) { shell = TopoDS::Shell(sewn); shells = 1; }
         else for (TopExp_Explorer ex(sewn, TopAbs_SHELL); ex.More(); ex.Next()) { shell = TopoDS::Shell(ex.Current()); ++shells; }
-        if (shells != 1) { std::snprintf(rep->err, sizeof rep->err, "sewing gave %d shells (free edges %d)", shells, rep->free_edges); return nullptr; }
+        if (shells != 1) { std::snprintf(rep->err, sizeof rep->err, "sewing gave %d shells (free edges %d)", shells, rep->free_edges); continue; }
         BRepBuilderAPI_MakeSolid ms(shell);
         TopoDS_Solid solid = ms.Solid();
         ShapeFix_Solid sfs(solid);
@@ -1032,14 +1059,20 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         BRepGProp::VolumeProperties(fixed, gp);
         rep->volume_brep = gp.Mass();
         if (rep->volume_brep < 0) { fixed.Reverse(); rep->volume_brep = -rep->volume_brep; }
+        if (rep->free_edges != 0 && mode < 2 && nCoons > 0) continue;  // try again with fewer B-spline patches
+        rep->faceted_faces += fallback;
+        rep->faceted_tris += fallbackTris;
         ss_brep *b = new ss_brep;
         b->solid = fixed;
         b->diag = diag;
-        return b;
+        result = b;
     } catch (const Standard_Failure &e) {
         std::snprintf(rep->err, sizeof rep->err, "OCCT: %s", e.GetMessageString());
-        return nullptr;
+        continue;
     }
+    }
+    (void)nCoons;
+    return result;
 }
 
 extern "C" void ss_brep_free(ss_brep *b) { delete b; }
