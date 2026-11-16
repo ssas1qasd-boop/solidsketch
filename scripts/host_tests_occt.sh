@@ -12,15 +12,30 @@ MF_OBJS=(build/host/manifold/*.o)
 O=third_party/occt-host
 LIBS=(); for l in $O/lib/libTK*.so; do n=$(basename $l .so); LIBS+=(-l${n#lib}); done
 OUT=build/host/sscore_occt_tests.exe
-mkdir -p build/host logs
-SRC=(sscore/src/*.cpp sscore/src/occt/brep.cpp tests/host/run_occt_tests.cpp)
-newest=$(ls -t "${SRC[@]}" sscore/include/*.h sscore/src/*.hpp | head -1)
-if [ ! -f "$OUT" ] || [ "$newest" -nt "$OUT" ]; then
-  echo "compiling..."
-  clang++ -std=c++17 -O2 -DCGAL_DISABLE_GMP=1 -DSS_HOST_TESTS "${MF_DEFS[@]}" -Isscore/include -isystem third_party/cgal/include \
-    -isystem third_party/boost -isystem third_party/manifold/include -isystem $O/include/opencascade \
-    "${SRC[@]}" "${MF_OBJS[@]}" "${ZLIB[@]}" -L$O/lib "${LIBS[@]}" -Wl,-rpath,$PWD/$O/lib -o "$OUT.tmp" > logs/host_occt_build.log 2>&1 \
-    || { tail -40 logs/host_occt_build.log; exit 1; }
-  mv "$OUT.tmp" "$OUT"
-fi
+mkdir -p build/host/ss logs
+FLAGS=(-std=c++17 -O2 -DCGAL_DISABLE_GMP=1 -DSS_HOST_TESTS "${MF_DEFS[@]}" -Isscore/include -isystem third_party/cgal/include
+       -isystem third_party/boost -isystem third_party/manifold/include)
+# sscore objects are cached (a header change rebuilds them all); only brep.cpp and the runner are rebuilt on each edit
+SS_OBJS=()
+hdr=$(ls -t sscore/include/sscore.h sscore/src/*.hpp | head -1)
+for src in sscore/src/*.cpp; do
+  obj=build/host/ss/$(basename "${src%.cpp}").o
+  if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ] || [ "$hdr" -nt "$obj" ]; then
+    echo "compiling $src"
+    clang++ "${FLAGS[@]}" -w -c "$src" -o "$obj.tmp" || { echo "PROBLEM: $src"; exit 1; }
+    mv "$obj.tmp" "$obj"
+  fi
+  SS_OBJS+=("$obj")
+done
+OCC=(-isystem $O/include/opencascade)
+for src in sscore/src/occt/brep.cpp tests/host/run_occt_tests.cpp; do
+  obj=build/host/ss/occt_$(basename "${src%.cpp}").o
+  if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ] || [ sscore/include/ss_brep.h -nt "$obj" ]; then
+    echo "compiling $src"
+    clang++ "${FLAGS[@]}" "${OCC[@]}" "${ZLIB[@]:0:1}" -c "$src" -o "$obj.tmp" > logs/host_occt_build.log 2>&1 || { head -40 logs/host_occt_build.log; exit 1; }
+    mv "$obj.tmp" "$obj"
+  fi
+  SS_OBJS+=("$obj")
+done
+clang++ "${SS_OBJS[@]}" "${MF_OBJS[@]}" "${ZLIB[@]:1}" -L$O/lib "${LIBS[@]}" -Wl,-rpath,$PWD/$O/lib -o "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
 "$OUT" "$@" 2>&1 | tee logs/host_occt.log

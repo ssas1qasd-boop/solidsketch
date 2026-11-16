@@ -1,6 +1,7 @@
 // Mesh <-> B-rep bridge on OpenCASCADE (milestone 8, step 8.1). C API; built only where OCCT is available.
 // The app's bodies are triangle meshes; fillet, chamfer and shell need exact faces. ss_brep_from_mesh recovers them:
-// flat faces become planes, round walls (cylinders between two planes) become true cylinders with true circle edges,
+// flat faces become planes, faces of revolution (cylinders, tori = fillets round a circle, spheres, cones) become true surfaces
+// with true circle edges,
 // everything else stays faceted (one planar face per triangle). The result is sewn into a solid and checked.
 #ifndef SS_BREP_H
 #define SS_BREP_H
@@ -13,6 +14,9 @@ typedef struct ss_brep_report {
     int mesh_faces;       /* faces of the mesh (ss_mesh_face_count) */
     int planar;           /* mesh faces made as one planar face each */
     int cylinders;        /* mesh faces made as true cylinders */
+    int tori;             /* ... as true tori (fillets round a circular edge) */
+    int spheres;          /* ... as true spheres */
+    int cones;            /* ... as true cones */
     int faceted_faces;    /* mesh faces left faceted */
     int faceted_tris;     /* triangles in those faces (one B-rep face each) */
     int brep_faces;       /* faces of the B-rep solid */

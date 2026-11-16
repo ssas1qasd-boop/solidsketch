@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
     std::vector<Case> cases;
     cases.push_back({"box 10x20x30", [] { return own(ss_box(0, 0, 0, 10, 20, 30)); }, 1e-9});
     cases.push_back({"cylinder r5 h10 n64", [] { return own(ss_cylinder(0, 0, 0, 5, 10, 64)); }, 2.5e-3});
-    cases.push_back({"sphere r5 48x24 (faceted)", [] { return own(ss_sphere(0, 0, 0, 5, 48, 24)); }, 1e-6});
+    cases.push_back({"sphere r5 48x24", [] { return own(ss_sphere(0, 0, 0, 5, 48, 24)); }, 2.5e-2});
     cases.push_back({"plate 40x30x5, 2 holes r3 n32", [] {
         M p = own(ss_box(0, 0, 0, 40, 30, 5));
         M h1 = own(ss_cylinder(10, 15, -1, 3, 7, 32)), h2 = own(ss_cylinder(30, 15, -1, 3, 7, 32));
@@ -154,13 +154,14 @@ int main(int argc, char **argv) {
     }, 1e-6});
     cases.push_back({"crankshaft.ss (web v27, 1 body)", [] { return load_ss("tests/models/crankshaft.ss"); }, 4e-3});
 
-    std::printf("| # | case | tris | faces | planar | cyl | faceted faces / tris | free edges | valid | V mesh | V brep | dV | round trip tris | V round trip | dV rt | ms build / sew / mesh | result |\n");
-    std::printf("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    if (argc > 1 && std::strcmp(argv[1], "crank") == 0) cases.erase(cases.begin(), cases.end() - 1);
+    std::printf("| # | case | tris | faces | planar | cyl | tori / sph / cones | faceted faces / tris | free edges | valid | V mesh | V brep | dV | round trip tris | V round trip | dV rt | ms build / sew / mesh | result |\n");
+    std::printf("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     int pass = 0, fail = 0, i = 0;
     for (auto &c : cases) {
         ++i;
         M m = c.make();
-        if (!m) { std::printf("| %d | %s | - | - | - | - | - | - | - | - | - | - | - | - | - | - | SKIPPED (no body) |\n", i, c.name.c_str()); continue; }
+        if (!m) { std::printf("| %d | %s | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | SKIPPED (no body) |\n", i, c.name.c_str()); continue; }
         ss_brep_report rep;
         ss_brep *b = ss_brep_from_mesh(m.get(), &rep);
         const int tris = ss_mesh_triangle_count(m.get());
@@ -187,8 +188,8 @@ int main(int argc, char **argv) {
             ss_brep_free(b);
         }
         (res == "PASS" ? pass : fail)++;
-        std::printf("| %d | %s | %d | %d | %d | %d | %d / %d | %d | %d | %.6g | %.6g | %+.2e | %d | %.6g | %+.2e | %.0f / %.0f / %.0f | %s |\n",
-                    i, c.name.c_str(), tris, rep.mesh_faces, rep.planar, rep.cylinders, rep.faceted_faces, rep.faceted_tris,
+        std::printf("| %d | %s | %d | %d | %d | %d | %d / %d / %d | %d / %d | %d | %d | %.6g | %.6g | %+.2e | %d | %.6g | %+.2e | %.0f / %.0f / %.0f | %s |\n",
+                    i, c.name.c_str(), tris, rep.mesh_faces, rep.planar, rep.cylinders, rep.tori, rep.spheres, rep.cones, rep.faceted_faces, rep.faceted_tris,
                     rep.free_edges, rep.valid, rep.volume_mesh, rep.volume_brep,
                     rep.volume_mesh > 0 ? (rep.volume_brep - rep.volume_mesh) / rep.volume_mesh : 0.0, rtTris, vrt,
                     rep.volume_brep > 0 ? (vrt - rep.volume_brep) / rep.volume_brep : 0.0, rep.ms_build, rep.ms_sew, ms, res.c_str());
