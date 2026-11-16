@@ -15,5 +15,23 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "superpowers@synced": false,
+    "hawkscan@synced": false,
+    "agent-archive@synced": false,
+    "agentkeeper@synced": false,
+    "contextstellar@synced": false,
+    "agentone-token-compression@synced": false,
+    "agentic-sdlc@synced": false,
+    "agentforce-adlc@synced": false,
+    "argot@synced": false,
+    "signoz@synced": false,
+    "honeycomb@synced": false,
+    "cockroachdb@synced": false,
+    "datadog@synced": false,
+    "claude-tab-fix@synced": false,
+    "agent-handoff@synced": false,
+    "assurance@synced": false
   }
 }
