@@ -249,6 +249,14 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                 }
             }
             if (loop.size() < 3) continue;
+            if (std::getenv("SS_BREP_SPIKE") && (f == 49 || f == 51 || f == 53 || f == 63)) {
+                const V3 T{-107.40, 2.75, 110.82};
+                std::fprintf(stderr, "  loop of face %d (%zu segs) near the spike tip:", f, loop.size());
+                for (const Seg &sg : loop)
+                    if (len(vp[sg.a] - T) < 8.0 && len(vp[sg.b] - T) < 8.0)
+                        std::fprintf(stderr, " [%d->%d (%.2f %.2f %.2f)->(%.2f %.2f %.2f) nbr %d]", sg.a, sg.b, vp[sg.a].x, vp[sg.a].y, vp[sg.a].z, vp[sg.b].x, vp[sg.b].y, vp[sg.b].z, sg.nbr);
+                std::fprintf(stderr, "\n");
+            }
             loops.push_back(loop);
         }
         return loops;
