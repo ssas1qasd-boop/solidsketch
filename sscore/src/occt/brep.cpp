@@ -8,7 +8,10 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <functional>
+#include <string>
 #include <map>
+#include <set>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -185,7 +188,10 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
 
     // ---- faces of revolution ----
     const bool dbg = std::getenv("SS_BREP_DEBUG") != nullptr;
-    const double ftol = std::max(1e-6, 2e-5 * diag);  // vertices of a recovered surface lie on it within this
+    std::vector<std::string> why(F);  // debug: why a face of revolution was not recognised
+    const double ftolScale = std::getenv("SS_BREP_FTOL") ? std::atof(std::getenv("SS_BREP_FTOL")) : 2e-5;
+    const bool noRefine = std::getenv("SS_BREP_REFINE") == nullptr;  // refining each face's axis made things worse on the web crankshaft
+    const double ftol = std::max(1e-6, ftolScale * diag);  // vertices of a recovered surface lie on it within this
     std::vector<Rev> rev(F);
     std::vector<std::vector<int>> faceVerts(F);
     for (int f = 0; f < F; ++f) {
@@ -196,6 +202,8 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     }
     // finish a candidate (kind, axis, profile numbers set): the profile range, the turn, and the check that the boundary is
     // exactly the parameter rectangle. False if the face is not such a patch.
+    int dbgFinish = dbg ? 1 : 0;
+    const int dbgFace = std::getenv("SS_BREP_FACE") ? std::atoi(std::getenv("SS_BREP_FACE")) : -1;
     auto finish = [&](int f, Rev &rv) -> bool {
         const std::vector<int> &vs = faceVerts[f];
         const V3 e1 = frameX(rv.ax), e2 = cross(rv.ax, e1);
@@ -229,23 +237,21 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             sSpan = rv.s1 - rv.s0;
             if (sSpan < 1e-9) return false;
         }
-        const double stol = rv.kind == 2 || rv.kind == 3 ? 1e-5 : ftol;
-        auto atEnd = [&](int v) {
-            double x = sOf(v);
-            if (rv.kind == 2) x = rv.s0 + std::fmod(std::fmod(x - rv.s0, 2 * M_PI) + 2 * M_PI, 2 * M_PI);
-            return std::fabs(x - rv.s0) < stol || std::fabs(x - rv.s1) < stol;
-        };
+        // the web file's vertices are simplified at 2e-6 x diagonal, so they sit that far from the true surface: compare in mm
+        // a boundary segment on an end circle keeps its distance from the axis and its height: compare in mm (the web file's
+        // vertices sit up to its simplify tolerance, 2e-6 x diagonal, off the true surface)
+        const double tz = std::max(1e-3, 0.5 * ftol);
+        auto circleSeg = [&](int a, int b) { return std::fabs(zOf(a) - zOf(b)) < tz && std::fabs(rhoOf(a) - rhoOf(b)) < tz; };
         bool seams = false;
+        int notEnd = 0;
         std::vector<double> seamAng;
         for (const Seg &sg : bnd[f]) {
-            const bool endA = atEnd(sg.a), endB = atEnd(sg.b);
-            double sa = sOf(sg.a), sb = sOf(sg.b);
-            bool same = std::fabs(sa - sb) < stol;
-            if (rv.kind == 2) same = std::fabs(std::remainder(sa - sb, 2 * M_PI)) < stol;
-            if (endA && endB && same) continue;
+            if (circleSeg(sg.a, sg.b)) continue;
             seams = true;
+            ++notEnd;
             for (int v : {sg.a, sg.b}) { V3 d = vp[v] - rv.c; seamAng.push_back(std::atan2(dot(d, e2), dot(d, e1))); }
         }
+        if (dbgFace == f) std::fprintf(stderr, "  finish face %d kind %d: s0 %.6f s1 %.6f span %.6f bnd %zu notEnd %d seams %d ax %.6f %.6f %.6f c %.4f %.4f %.4f r %.5f R %.5f z0 %.5f\n", f, rv.kind, rv.s0, rv.s1, sSpan, bnd[f].size(), notEnd, seams, rv.ax.x, rv.ax.y, rv.ax.z, rv.c.x, rv.c.y, rv.c.z, rv.r, rv.R, rv.z0);
         if (!seams) {
             rv.xdir = e1;
             rv.span = 2 * M_PI;
@@ -270,8 +276,88 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         }
         return true;
     };
+    // RMS residual of the profile (rho, z) of the vertices of face f about the axis (c, a) as a line (circle = false) or a
+    // circle (circle = true); used to refine an axis that came from a neighbour's mesh fit
+    auto profileRms = [&](int f, V3 c, V3 a, bool circle, const std::vector<int> &sub) -> double {
+        a = unit(a);
+        const int n = static_cast<int>(sub.size());
+        std::vector<double> rho(n), z(n);
+        double mr = 0, mz = 0;
+        for (int i = 0; i < n; ++i) {
+            V3 d = vp[sub[i]] - c;
+            z[i] = dot(d, a);
+            rho[i] = len(d - a * z[i]);
+            mr += rho[i]; mz += z[i];
+        }
+        mr /= n; mz /= n;
+        if (!circle) {
+            double szz = 0, srr = 0, srz = 0;
+            for (int i = 0; i < n; ++i) { szz += (z[i] - mz) * (z[i] - mz); srr += (rho[i] - mr) * (rho[i] - mr); srz += (z[i] - mz) * (rho[i] - mr); }
+            const double tr = szz + srr, det = szz * srr - srz * srz;
+            return std::sqrt(std::max(0.0, tr / 2 - std::sqrt(std::max(0.0, tr * tr / 4 - det))) / n);
+        }
+        double a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
+        for (int i = 0; i < n; ++i) {
+            const double x = rho[i] - mr, y = z[i] - mz, q = x * x + y * y;
+            a11 += x * x; a12 += x * y; a22 += y * y; b1 += x * q; b2 += y * q;
+        }
+        const double dt = a11 * a22 - a12 * a12;
+        if (std::fabs(dt) < 1e-18) return 1e30;
+        const double cx = (b1 * a22 - b2 * a12) / dt / -2, cy = (a11 * b2 - a12 * b1) / dt / -2;
+        double rr = 0;
+        for (int i = 0; i < n; ++i) rr += std::hypot(rho[i] - mr - cx, z[i] - mz - cy);
+        rr /= n;
+        double sq = 0;
+        for (int i = 0; i < n; ++i) { const double e = std::hypot(rho[i] - mr - cx, z[i] - mz - cy) - rr; sq += e * e; }
+        return std::sqrt(sq / n);
+    };
+    // Nelder-Mead over (tilt1, tilt2, offset1, offset2) of the axis; returns the refined axis in c, a
+    auto refineAxis = [&](int f, V3 &c, V3 &a, bool circle) {
+        a = unit(a);
+        if (noRefine) return;
+        const V3 u = unit(cross(a, std::fabs(a.z) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0})), w = cross(a, u);
+        std::vector<int> sub;
+        const std::vector<int> &vs = faceVerts[f];
+        const size_t step = std::max<size_t>(1, vs.size() / 1500);
+        for (size_t i = 0; i < vs.size(); i += step) sub.push_back(vs[i]);
+        if (sub.size() < 8) return;
+        auto cost = [&](const double *x) {
+            const V3 an = unit(a + u * x[0] + w * x[1]);
+            return profileRms(f, c + u * x[2] + w * x[3], an, circle, sub);
+        };
+        double sp[5][4] = {{0, 0, 0, 0}, {2e-3, 0, 0, 0}, {0, 2e-3, 0, 0}, {0, 0, 0.1, 0}, {0, 0, 0, 0.1}};
+        double fv[5];
+        for (int i = 0; i < 5; ++i) fv[i] = cost(sp[i]);
+        for (int it = 0; it < 300; ++it) {
+            int lo = 0, hi = 0;
+            for (int i = 1; i < 5; ++i) { if (fv[i] < fv[lo]) lo = i; if (fv[i] > fv[hi]) hi = i; }
+            if (fv[hi] - fv[lo] < 1e-13 || fv[hi] < 1e-9) break;
+            double cen[4] = {0, 0, 0, 0};
+            for (int i = 0; i < 5; ++i) if (i != hi) for (int k = 0; k < 4; ++k) cen[k] += sp[i][k] / 4;
+            double xr[4], xe[4], xc[4];
+            for (int k = 0; k < 4; ++k) xr[k] = cen[k] + (cen[k] - sp[hi][k]);
+            const double fr = cost(xr);
+            if (fr < fv[lo]) {
+                for (int k = 0; k < 4; ++k) xe[k] = cen[k] + 2 * (cen[k] - sp[hi][k]);
+                const double fe = cost(xe);
+                if (fe < fr) { std::copy(xe, xe + 4, sp[hi]); fv[hi] = fe; } else { std::copy(xr, xr + 4, sp[hi]); fv[hi] = fr; }
+            } else if (fr < fv[hi]) { std::copy(xr, xr + 4, sp[hi]); fv[hi] = fr; }
+            else {
+                for (int k = 0; k < 4; ++k) xc[k] = cen[k] + 0.5 * (sp[hi][k] - cen[k]);
+                const double fc = cost(xc);
+                if (fc < fv[hi]) { std::copy(xc, xc + 4, sp[hi]); fv[hi] = fc; }
+                else for (int i = 0; i < 5; ++i) if (i != lo) { for (int k = 0; k < 4; ++k) sp[i][k] = sp[lo][k] + 0.5 * (sp[i][k] - sp[lo][k]); fv[i] = cost(sp[i]); }
+            }
+        }
+        int lo = 0;
+        for (int i = 1; i < 5; ++i) if (fv[i] < fv[lo]) lo = i;
+        c = c + u * sp[lo][2] + w * sp[lo][3];
+        a = unit(a + u * sp[lo][0] + w * sp[lo][1]);
+    };
     // fit a profile (rho, z) of the face's vertices about the axis (c, a) as a line (cone, cylinder) or a circle (torus, sphere)
-    auto tryAxis = [&](int f, V3 c, V3 a, Rev &out) -> bool {
+    std::function<bool(int, V3, V3, Rev &, int)> tryAxisR;
+    auto tryAxis = [&](int f, V3 c, V3 a, Rev &out) -> bool { return tryAxisR(f, c, a, out, 0); };
+    tryAxisR = [&](int f, V3 c, V3 a, Rev &out, int refined) -> bool {
         a = canonAxis(a);
         const std::vector<int> &vs = faceVerts[f];
         const int n = static_cast<int>(vs.size());
@@ -293,16 +379,25 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         const double lineRes = std::sqrt(std::max(0.0, lmin) / n);
         Rev rv;
         rv.c = c; rv.ax = a;
-        if (lineRes < ftol && szz > 1e-12) {
+        if ((lineRes < ftol || (!refined && lineRes < 30 * ftol)) && szz > 1e-12) {
+            if (!refined) { V3 c2 = c, a2 = a; refineAxis(f, c2, a2, false); return tryAxisR(f, c2, a2, out, 1); }
+            if (lineRes >= ftol) { why[f] += " line-res"; return false; }
             const double k = srz / szz, b = mr - k * mz;
-            if (std::fabs(k) < 1e-6) return false;  // a cylinder: handled by the API fit
+            if (std::fabs(k) < 1e-6) {  // a cylinder (a ring strip the API could not fit)
+                rv.kind = 1; rv.r = mr;
+                double zmin = 1e300, zmax = -1e300;
+                for (double v : z) { zmin = std::min(zmin, v); zmax = std::max(zmax, v); }
+                if (mr < 1e-6) return false;
+                if (!finish(f, rv)) { why[f] += " cyl-strip:boundary"; return false; }
+                out = rv; return true;
+            }
             rv.kind = 4;
             rv.semi = std::atan(k);
             double zmin = 1e300;
             for (double v : z) zmin = std::min(zmin, v);
             rv.zref = zmin; rv.refR = b + k * zmin;
             if (rv.refR < -ftol) return false;
-            if (!finish(f, rv)) return false;
+            if (!finish(f, rv)) { why[f] += " cone:boundary"; return false; }
             out = rv; return true;
         }
         // circle (Kasa fit, centred on the means)
@@ -321,13 +416,17 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         rr /= n;
         double res = 0;
         for (int i = 0; i < n; ++i) res = std::max(res, std::fabs(std::hypot(rho[i] - mr - cx, z[i] - mz - cy) - rr));
-        if (res > ftol || rr < 1e-6 || rr > 20 * diag) return false;
+        if (!refined && res < 0.2 * rr && rr > 1e-6 && rr < 20 * diag) { V3 c2 = c, a2 = a; refineAxis(f, c2, a2, true); return tryAxisR(f, c2, a2, out, 1); }
+        if (res > ftol || rr < 1e-6 || rr > 20 * diag) {
+            char b[120]; std::snprintf(b, sizeof b, " axis:line %.2g circle res %.2g r %.3g", lineRes, res, rr); why[f] += b; return false;
+        }
+        if (!refined) { V3 c2 = c, a2 = a; refineAxis(f, c2, a2, true); return tryAxisR(f, c2, a2, out, 1); }
         const double R0 = mr + cx, Z0 = mz + cy;
         rv.r = rr; rv.z0 = Z0;
         if (std::fabs(R0) < std::max(ftol, 1e-4 * rr)) { rv.kind = 3; rv.R = 0; }
         else if (R0 > 0) { rv.kind = 2; rv.R = R0; }
-        else return false;
-        if (!finish(f, rv)) return false;
+        else { why[f] += " torus:R<0"; return false; }
+        if (!finish(f, rv)) { char b[120]; std::snprintf(b, sizeof b, " %s:boundary(r %.3g R %.3g)", rv.kind == 2 ? "torus" : "sphere", rv.r, rv.R); why[f] += b; return false; }
         out = rv; return true;
     };
     // pass 1: cylinders from the API's fit
@@ -345,7 +444,8 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             V3 pr = d - rv.ax * dot(d, rv.ax);
             if (std::fabs(len(pr) - rv.r) > 1e-4 * rv.r + ftol) { onSurface = false; break; }
         }
-        if (!onSurface || !finish(f, rv)) continue;
+        if (!onSurface) { why[f] += " cyl:not-on-surface"; continue; }
+        if (!finish(f, rv)) { why[f] += " cyl:boundary-not-rectangular"; continue; }
         rev[f] = rv;
     }
     // pass 2..: the other surfaces of revolution; their axis is a neighbour's axis (a fillet shares its cylinder's axis)
@@ -356,17 +456,39 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             std::vector<int> nbrs;
             for (const Seg &sg : bnd[f]) if (std::find(nbrs.begin(), nbrs.end(), sg.nbr) == nbrs.end()) nbrs.push_back(sg.nbr);
             bool found = false;
-            for (int nb : nbrs) {
-                if (flat[nb]) continue;
-                V3 c{}, a{};
-                if (rev[nb].kind) { c = rev[nb].c; a = rev[nb].ax; }
-                else {
-                    double ci[8];
-                    if (!ss_mesh_face_cylinder(m, nb, ci)) continue;
-                    c = {ci[1], ci[2], ci[3]}; a = {ci[4], ci[5], ci[6]};
+            std::vector<std::pair<V3, V3>> cands;  // (point on the axis, axis direction)
+            for (int nb : nbrs) if (rev[nb].kind) cands.push_back({rev[nb].c, rev[nb].ax});
+            for (int nb : nbrs) {  // a flat neighbour: the axis is its normal, the ring centre from the shared boundary
+                if (!flat[nb]) continue;
+                std::vector<int> ring;
+                for (const Seg &sg : bnd[f]) if (sg.nbr == nb) { ring.push_back(sg.a); ring.push_back(sg.b); }
+                std::sort(ring.begin(), ring.end());
+                ring.erase(std::unique(ring.begin(), ring.end()), ring.end());
+                if (ring.size() < 6) continue;
+                const V3 nrm = unit(fnormal[nb]);
+                const V3 u = unit(cross(nrm, std::fabs(nrm.z) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0})), w = cross(nrm, u);
+                V3 mean{0, 0, 0};
+                for (int v : ring) mean = mean + vp[v];
+                mean = mean * (1.0 / ring.size());
+                double a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
+                for (int v : ring) {
+                    const double x = dot(vp[v] - mean, u), y = dot(vp[v] - mean, w), q = x * x + y * y;
+                    a11 += x * x; a12 += x * y; a22 += y * y; b1 += x * q; b2 += y * q;
                 }
+                const double dt = a11 * a22 - a12 * a12;
+                if (std::fabs(dt) < 1e-18) continue;
+                const double cx = (b1 * a22 - b2 * a12) / dt / -2, cy = (a11 * b2 - a12 * b1) / dt / -2;
+                double rr = 0;
+                for (int v : ring) rr += std::hypot(dot(vp[v] - mean, u) - cx, dot(vp[v] - mean, w) - cy);
+                rr /= ring.size();
+                double res = 0;
+                for (int v : ring) res = std::max(res, std::fabs(std::hypot(dot(vp[v] - mean, u) - cx, dot(vp[v] - mean, w) - cy) - rr));
+                if (res > ftol || rr < 1e-6) continue;  // not a circle
+                cands.push_back({mean + u * cx + w * cy, nrm});
+            }
+            for (auto &cd : cands) {
                 Rev rv;
-                if (tryAxis(f, c, a, rv)) { rev[f] = rv; found = true; break; }
+                if (tryAxis(f, cd.first, cd.second, rv)) { rev[f] = rv; found = true; break; }
             }
             if (!found) {  // a lone sphere: centre from an algebraic fit, axis z
                 Rev rv;
@@ -394,7 +516,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                         rr /= vs.size();
                         double res = 0;
                         for (int v : vs) res = std::max(res, std::fabs(len(vp[v] - ctr) - rr));
-                        if (res <= ftol && rr > 1e-6 && rr < 20 * diag && tryAxis(f, ctr, V3{0, 0, 1}, rv) && rv.kind == 3) { rev[f] = rv; found = true; }
+                        if (res <= ftol && rr > 1e-6 && rr < 20 * diag && len(ctr - mean) < 20 * diag && tryAxis(f, ctr, V3{0, 0, 1}, rv) && rv.kind == 3) { rev[f] = rv; found = true; }
                     }
                 }
             }
@@ -402,8 +524,17 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         }
         if (!changed) break;
     }
+    if (dbg) {
+        for (int f = 0; f < F; ++f)
+            if (!flat[f] && !rev[f].kind) {
+                std::set<int> nb; for (const Seg &sg : bnd[f]) nb.insert(sg.nbr);
+                std::fprintf(stderr, "  no surface: face %d, %zu tris, %zu bnd segs, %zu nbrs:", f, faceTris[f].size(), bnd[f].size(), nb.size());
+                for (int q : nb) std::fprintf(stderr, " %d%s", q, flat[q] ? "p" : (rev[q].kind ? "r" : "?"));
+                std::fprintf(stderr, " |%s\n", why[f].c_str());
+            }
+    }
     // a revolved face is only kept if every neighbour is a flat face or a kept revolved face (the circles must match)
-    for (bool changed = true; changed;) {
+    for (bool changed = !std::getenv("SS_BREP_NODEMOTE"); changed;) {
         changed = false;
         for (int f = 0; f < F; ++f) {
             if (!rev[f].kind) continue;
@@ -422,6 +553,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         std::fprintf(stderr, "\n");
     }
 
+    if (std::getenv("SS_BREP_STOP")) { fail(rep, "stopped after recognition (SS_BREP_STOP)"); return nullptr; }
     // build the faces
     std::vector<TopoDS_Shape> faces;
     auto planarFace = [&](int f) -> bool {
@@ -578,7 +710,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
 
     const auto t1 = Clock::now();
     try {
-        BRepBuilderAPI_Sewing sew(std::max(1e-7, 2e-6 * diag));
+        BRepBuilderAPI_Sewing sew(std::max(1e-7, 1.5e-5 * diag));
         for (const TopoDS_Shape &f : faces) sew.Add(f);
         sew.Perform();
         rep->free_edges = sew.NbFreeEdges();
