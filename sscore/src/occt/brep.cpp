@@ -821,6 +821,16 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                     std::fprintf(stderr, "  blend face %d: %zu runs, %zu tris; run lengths (points):", f, runs.size(), faceTris[f].size());
                     for (auto &r : runs) { double ln = 0; for (size_t i = 1; i < r.size(); ++i) ln += len(r[i] - r[i - 1]); std::fprintf(stderr, " %.2f(%zu)", ln, r.size()); }
                     std::fprintf(stderr, "\n");
+                    for (size_t ri = 0; ri < runs.size(); ++ri) {
+                        const auto &r = runs[ri];
+                        std::fprintf(stderr, "    run %zu (nbr %d): from %.2f %.2f %.2f to %.2f %.2f %.2f; sharp corners:", ri, runNbr[ri], r.front().x, r.front().y, r.front().z, r.back().x, r.back().y, r.back().z);
+                        for (size_t i = 1; i + 1 < r.size(); ++i) {
+                            const V3 d1 = unit(r[i] - r[i - 1]), d2 = unit(r[i + 1] - r[i]);
+                            const double ang = std::acos(std::max(-1.0, std::min(1.0, dot(d1, d2)))) * 180 / M_PI;
+                            if (ang > 12) std::fprintf(stderr, " [%zu: %.0f deg at %.2f %.2f %.2f]", i, ang, r[i].x, r[i].y, r[i].z);
+                        }
+                        std::fprintf(stderr, "\n");
+                    }
                 }
                 if (runs.size() == 4) {
                     // transfinite (Coons) grid from the four sides resampled by arc length, then a B-spline surface through the grid.
