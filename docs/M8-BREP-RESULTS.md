@@ -22,10 +22,11 @@ B-rep volume.
 ## What it shows
 - **Flat faces, true cylinders (full walls, holes, bosses, a partial wall) and faceted rings/spheres all work**: cases 1 to 9 pass: closed,
   valid, 0 free edges, face counts equal, round trip within 4e-5 (a few ms to 0.7 s on the host).
-- **True cylinders change the volume a little, by design**: a 64-gon becomes a true circle (+0.16 %), a 32-gon hole (-0.03 %, a hole gets
-  smaller... the polygon is inscribed, the circle is bigger, so material is removed: plate dV -3e-4). After a fillet or shell the whole body is
-  re-meshed finer (angular 0.03 = about 209 sides), so volumes of round parts move by up to about 0.16 % towards the true value. The owner's
-  0.1 % crankshaft rule (about 1113 cm3) is met by the web file itself (case 10: B-rep +0.045 %).
+- **True cylinders change the volume a little, by design**: the mesh's n-gon is inscribed in the true circle. A solid 64-gon becomes a true
+  cylinder with +0.16 % volume (cases 2, 8); a 32-gon hole becomes a true round hole, which removes a little more material (plate -3e-4, bolt
+  plate -1.8e-4); a boss adds (+3e-4). After a fillet or shell the whole body is re-meshed finer (angular 0.03, about 209 sides), so round
+  parts move by up to about 0.16 % towards the true value. The owner's 0.1 % crankshaft rule (about 1113 cm3) is met by the web file itself
+  (case 10: B-rep +0.045 %).
 - **Faceted fallback does not scale.** Case 10 (the web's crankshaft): 258,654 triangles, 144 faces: 44 flat and 35 cylinders recovered, **45
   faces stay faceted and carry 230,877 triangles** (about 11,900 each, area 315.9 mm2: these are the R2.5 fillets, torus patches the web's
   exact engine meshed finely). One B-rep face per triangle: sewing took **415 to 442 s**, and the result is over the 150,000-triangle phone
