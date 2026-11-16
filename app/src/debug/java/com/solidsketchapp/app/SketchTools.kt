@@ -172,6 +172,10 @@ class SketchTools(private val toast: (String) -> Unit) {
 
     /** Undo point and Cancel apply (web: the Rectangle and Circle panel shows them while S.sketch has points). */
     val shapeStarted get() = pending != null || current != null
+    /** A first corner (or a circle's centre) is down and the shape is not made yet (web: !S.sketchClosed while drawing a shape). */
+    val shapePending get() = pending != null
+    /** A rectangle or circle just made and nothing new started (web: S.sketchClosed with its points). */
+    val shapeReady get() = pending == null && current != null
 
     /** The Line tool's lines (shape 0), in order: id, ax, ay, bx, by. */
     private fun loose(): List<DoubleArray> {

@@ -1233,3 +1233,4 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - 8.2d (owner 2026-11-16 b): Stretch body with tilt + Extrude face (sscore, 6 host tests, 117/117 pass), web phone CSS sizes in SsTheme (bar, chips, handle, pills, fonts), ◫ in the bar. APK dist/solidsketch-m8.2d-stretch-2026-11-16-arm64.apk, not tried on a phone. Table: docs/UI-PARITY.md.
 
 - 8.2e (owner 2026-11-16 c): tilt handle from the selection, face panel rows as the web (+Project placeholder), chips 37 dp, leaving a drawing command on an empty tap (web onTap). APK dist/solidsketch-m8.2e-face-sketch-2026-11-16-arm64.apk, not tried on a phone.
+- 8.2f: fix leaving a drawing command (ready shape test). APK dist/solidsketch-m8.2f-sketch-exit-2026-11-16-arm64.apk.

@@ -3258,8 +3258,9 @@ class EditorActivity : ComponentActivity() {
         // With Line, a tap off the shape only lets go of it and a new line starts there.
         if (plane != null && extruder.session == null) {
             val t = tools.tool
-            val shapeReady = (t == SketchTools.RECT || t == SketchTools.CIRCLE || t == SketchTools.POLYLINE) && !tools.shapeStarted &&
-                (t != SketchTools.POLYLINE || tools.polyPoints().isEmpty() || tools.polyClosed) && tools.regions().isNotEmpty()
+            // web: S.sketchClosed && S.sketch.length >= 3, i.e. the shape just made (a new tool starts with nothing ready)
+            val shapeReady = ((t == SketchTools.RECT || t == SketchTools.CIRCLE) && tools.shapeReady) ||
+                (t == SketchTools.POLYLINE && tools.polyClosed && tools.polyPoints().size >= 3)
             val lineReady = t == SketchTools.LINE && tools.lineStart == null && tools.selectedRegion() >= 0
             if (shapeReady || lineReady) {
                 val onShape = regionAt(x, y, null) != null || lineAt(x, y) != null
