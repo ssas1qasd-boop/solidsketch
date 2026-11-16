@@ -19,8 +19,14 @@
 #include <BRepBndLib.hxx>
 #include <BRepTools.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
-#include <BRepFill_Filling.hxx>
 #include <GeomAbs_Shape.hxx>
+#include <GeomAPI_PointsToBSplineSurface.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <TColgp_Array2OfPnt.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
@@ -789,46 +795,143 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             }
             if (!done && mf.IsDone()) { faces.push_back(mf.Face()); done = true; }
         }
-        if (!done && !flat[f] && std::getenv("SS_BREP_FILL")) {  // experiment, off: a filling surface through a free-form blend's boundary (7 of 10 on the web crankshaft, 1 invalid, 3 wrong side)
-            const auto loops = loopsOf(f);
-            if (loops.size() == 1 && faceTris[f].size() <= 400) {
-                try {
-                    const int nIn = std::getenv("SS_BREP_FILLPTS") ? std::atoi(std::getenv("SS_BREP_FILLPTS")) : 12;
-                    BRepFill_Filling fill(3, 3, 2, false, 1e-5, 1e-4, 1e-2, 1e-1, 8, 9);
-                    int ne = 0;
-                    for (const Seg &sg : loops[0]) {
-                        if (len(vp[sg.b] - vp[sg.a]) < 1e-12) continue;
-                        TopoDS_Edge e = BRepBuilderAPI_MakeEdge(P(vp[sg.a]), P(vp[sg.b]));
-                        fill.Add(e, GeomAbs_C0);
-                        ++ne;
-                    }
-                    // a few interior vertices pin the surface to the mesh
-                    std::set<int> onB;
-                    for (const Seg &sg : bnd[f]) { onB.insert(sg.a); onB.insert(sg.b); }
-                    int added = 0;
-                    const size_t step = std::max<size_t>(1, faceVerts[f].size() / std::max(1, nIn));
-                    for (size_t i = 0; i < faceVerts[f].size() && added < nIn; i += step)
-                        if (!onB.count(faceVerts[f][i])) { fill.Add(P(vp[faceVerts[f][i]])); ++added; }
-                    fill.Build();
-                    if (fill.IsDone()) {
-                        ShapeFix_Face ffix(fill.Face());
-                        ffix.FixOrientation();
-                        ffix.Perform();
-                        TopoDS_Face ff = ffix.Face();
-                        // the filling must cover the same area as the mesh patch (a wrong wire side gives the complement)
-                        double meshArea = 0;
-                        for (int t : faceTris[f]) meshArea += 0.5 * len(cross(vp[tv[3 * t + 1]] - vp[tv[3 * t]], vp[tv[3 * t + 2]] - vp[tv[3 * t]]));
-                        GProp_GProps ag;
-                        BRepGProp::SurfaceProperties(ff, ag);
-                        if (dbg) std::fprintf(stderr, "  filling face %d: mesh area %.3f, surface area %.3f, %d boundary edges\n", f, meshArea, ag.Mass(), ne);
-                        if (ag.Mass() > 0.5 * meshArea && ag.Mass() < 2.0 * meshArea) {
-                            faces.push_back(ff);
-                            ++rep->filled;
-                            done = true;
+        if (!done && !flat[f] && !std::getenv("SS_BREP_NOCOONS")) {
+            // a free-form blend of 3 or 4 sides (a side = the run along one neighbour): a Coons patch between its boundary curves
+            auto loops = loopsOf(f);
+            if (loops.size() == 1 && faceTris[f].size() <= 600) {
+                std::vector<Seg> &loop = loops[0];
+                const size_t L = loop.size();
+                size_t start = 0;
+                for (size_t i = 0; i < L; ++i) if (loop[i].nbr != loop[(i + L - 1) % L].nbr) { start = i; break; }
+                std::rotate(loop.begin(), loop.begin() + start, loop.end());
+                std::vector<std::vector<V3>> runs;
+                std::vector<int> runNbr;
+                for (size_t i = 0; i < L;) {
+                    size_t j = i;
+                    while (j + 1 < L && loop[j + 1].nbr == loop[i].nbr) ++j;
+                    std::vector<V3> pts;
+                    pts.push_back(vp[loop[i].a]);
+                    for (size_t k = i; k <= j; ++k) pts.push_back(vp[loop[k].b]);
+                    runs.push_back(pts);
+                    runNbr.push_back(loop[i].nbr);
+                    i = j + 1;
+                }
+                if (dbg) {
+                    std::fprintf(stderr, "  blend face %d: %zu runs, %zu tris; run lengths (points):", f, runs.size(), faceTris[f].size());
+                    for (auto &r : runs) { double ln = 0; for (size_t i = 1; i < r.size(); ++i) ln += len(r[i] - r[i - 1]); std::fprintf(stderr, " %.2f(%zu)", ln, r.size()); }
+                    std::fprintf(stderr, "\n");
+                }
+                if (runs.size() == 4) {
+                    // transfinite (Coons) grid from the four sides resampled by arc length, then a B-spline surface through the grid.
+                    // The corner the grid starts at is tried four ways; the one whose surface area matches the mesh patch best is kept.
+                    const int N = 64;
+                    int sampleMode = 0;  // 0: by arc length, 1: by vertex index
+                    std::vector<double> fracU, fracV;  // mode 2: the grid lines are the union of the vertices' arc-length fractions
+                    auto cleaned = [&](const std::vector<V3> &pts, bool reverse) {
+                        std::vector<V3> q;
+                        for (const V3 &p : pts) if (q.empty() || len(p - q.back()) > 1e-9) q.push_back(p);
+                        if (reverse) std::reverse(q.begin(), q.end());
+                        return q;
+                    };
+                    auto fractionsOf = [&](const std::vector<V3> &q) {
+                        std::vector<double> fr(q.size(), 0.0);
+                        for (size_t i = 1; i < q.size(); ++i) fr[i] = fr[i - 1] + len(q[i] - q[i - 1]);
+                        for (double &x : fr) x /= std::max(1e-30, fr.back());
+                        return fr;
+                    };
+                    auto sample = [&](const std::vector<V3> &pts, bool reverse, const std::vector<double> *fr = nullptr) {
+                        std::vector<V3> q;
+                        for (const V3 &p : pts) if (q.empty() || len(p - q.back()) > 1e-9) q.push_back(p);
+                        if (reverse) std::reverse(q.begin(), q.end());
+                        std::vector<double> cum(q.size(), 0.0);
+                        for (size_t i = 1; i < q.size(); ++i) cum[i] = cum[i - 1] + (sampleMode == 0 ? len(q[i] - q[i - 1]) : 1.0);
+                        const int cnt = fr ? static_cast<int>(fr->size()) : N;
+                        std::vector<V3> out(cnt);
+                        for (int k = 0; k < cnt; ++k) {
+                            const double target = cum.back() * (fr ? (*fr)[k] : static_cast<double>(k) / (N - 1));
+                            size_t i = 1;
+                            while (i + 1 < q.size() && cum[i] < target) ++i;
+                            const double seg = cum[i] - cum[i - 1];
+                            const double t = seg > 0 ? (target - cum[i - 1]) / seg : 0;
+                            out[k] = q[i - 1] + (q[i] - q[i - 1]) * std::min(1.0, std::max(0.0, t));
                         }
+                        return out;
+                    };
+                    double meshArea = 0;
+                    for (int t : faceTris[f]) meshArea += 0.5 * len(cross(vp[tv[3 * t + 1]] - vp[tv[3 * t]], vp[tv[3 * t + 2]] - vp[tv[3 * t]]));
+                    TopoDS_Face best;
+                    double bestErr = 1e300;
+                    for (int variant = 0; variant < 12; ++variant) {
+                        const int rot = variant % 4;
+                        sampleMode = variant / 4 == 2 ? 0 : variant / 4;
+                        const bool unionMode = variant >= 8;
+                        const auto &r0 = runs[rot], &r1 = runs[(rot + 1) % 4], &r2 = runs[(rot + 2) % 4], &r3 = runs[(rot + 3) % 4];
+                        std::vector<double> fu, fv;
+                        if (unionMode) {
+                            std::vector<double> a = fractionsOf(cleaned(r0, false)), b = fractionsOf(cleaned(r2, true));
+                            fu = a; fu.insert(fu.end(), b.begin(), b.end());
+                            std::vector<double> c = fractionsOf(cleaned(r1, false)), d = fractionsOf(cleaned(r3, true));
+                            fv = c; fv.insert(fv.end(), d.begin(), d.end());
+                            for (int k = 1; k < 10; ++k) fv.push_back(k / 10.0);
+                            for (auto *v : {&fu, &fv}) {
+                                std::sort(v->begin(), v->end());
+                                std::vector<double> u2;
+                                for (double x : *v) if (u2.empty() || x - u2.back() > 1e-6) u2.push_back(x);
+                                *v = u2;
+                            }
+                        }
+                        const std::vector<V3> B = sample(r0, false, unionMode ? &fu : nullptr), R = sample(r1, false, unionMode ? &fv : nullptr), T = sample(r2, true, unionMode ? &fu : nullptr), Lf = sample(r3, true, unionMode ? &fv : nullptr);
+                        const int NU = static_cast<int>(B.size()), NV = static_cast<int>(R.size());
+                        const V3 P0 = B[0], P1 = B[NU - 1], P2 = T[NU - 1], P3 = T[0];
+                        const double cornerErr = std::max(std::max(len(R[0] - P1), len(R[NV - 1] - P2)), std::max(len(Lf[0] - P0), len(Lf[NV - 1] - P3)));
+                        if (cornerErr >= 1e-6) continue;
+                        TColgp_Array2OfPnt grid(1, NU, 1, NV);
+                        const std::vector<double> uf = unionMode ? fu : std::vector<double>(), vf = unionMode ? fv : std::vector<double>();
+                        for (int i = 0; i < NU; ++i)
+                            for (int j = 0; j < NV; ++j) {
+                                const double u = unionMode ? uf[i] : static_cast<double>(i) / (NU - 1), v = unionMode ? vf[j] : static_cast<double>(j) / (NV - 1);
+                                const V3 pt = B[i] * (1 - v) + T[i] * v + Lf[j] * (1 - u) + R[j] * u
+                                              - (P0 * ((1 - u) * (1 - v)) + P1 * (u * (1 - v)) + P2 * (u * v) + P3 * ((1 - u) * v));
+                                grid.SetValue(i + 1, j + 1, P(pt));
+                            }
+                        GeomAPI_PointsToBSplineSurface fit(grid, 3, 8, GeomAbs_C2, 1e-3);
+                        if (!fit.IsDone()) continue;
+                        BRepBuilderAPI_MakeFace mfc(fit.Surface(), 1e-7);
+                        if (!mfc.IsDone()) continue;
+                        // how well the surface follows the mesh patch: the farthest triangle centre from the surface
+                        double err = 0;
+                        for (int t : faceTris[f]) {
+                            const V3 cen = (vp[tv[3 * t]] + vp[tv[3 * t + 1]] + vp[tv[3 * t + 2]]) * (1.0 / 3);
+                            GeomAPI_ProjectPointOnSurf proj(P(cen), fit.Surface());
+                            err = std::max(err, proj.NbPoints() > 0 ? proj.LowerDistance() : 1e9);
+                        }
+                        // and how well its four boundary curves follow the mesh boundary (they must sew to the neighbours' edges)
+                        double bErr = 0;
+                        {
+                            Handle(Geom_BSplineSurface) bs = fit.Surface();
+                            Standard_Real u0, u1, v0, v1;
+                            bs->Bounds(u0, u1, v0, v1);
+                            Handle(Geom_Curve) iso[4] = {bs->UIso(u0), bs->UIso(u1), bs->VIso(v0), bs->VIso(v1)};
+                            for (const Seg &sg : loop) {
+                                double dmin = 1e9;
+                                for (auto &c : iso) {
+                                    GeomAPI_ProjectPointOnCurve pc(P(vp[sg.a]), c);
+                                    if (pc.NbPoints() > 0) dmin = std::min(dmin, pc.LowerDistance());
+                                }
+                                bErr = std::max(bErr, dmin);
+                            }
+                        }
+                        if (dbg) std::fprintf(stderr, "  coons face %d variant %d: farthest triangle centre %.4f mm, boundary off by up to %.4f mm\n", f, variant, err, bErr);
+                        if (bErr > 0.5 * sewTol) continue;
+                        // prefer the arc-length parametrisation (it keeps the boundary shape); the index one only if it is clearly better
+                        const double penalty = (variant >= 4 && variant < 8) ? 0.05 : 0.0;
+                        if (err + penalty < bestErr) { bestErr = err + penalty; best = mfc.Face(); }
                     }
-                } catch (const Standard_Failure &e) {
-                    if (dbg) std::fprintf(stderr, "  filling failed on face %d: %s\n", f, e.GetMessageString());
+                    if (!best.IsNull() && bestErr < 1.0) {  // a patch with no interior vertices is a coarse fan: the exact boundary matters more (checked above), the centres only within a millimetre
+                        faces.push_back(best);
+                        ++rep->filled;
+                        done = true;
+                    }
                 }
             }
         }
@@ -857,6 +960,13 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         for (const TopoDS_Shape &f : faces) sew.Add(f);
         sew.Perform();
         rep->free_edges = sew.NbFreeEdges();
+        if (std::getenv("SS_BREP_DEBUG"))
+            for (int i = 1; i <= std::min(12, sew.NbFreeEdges()); ++i) {
+                GProp_GProps lp;
+                BRepGProp::LinearProperties(sew.FreeEdge(i), lp);
+                const gp_Pnt c = lp.CentreOfMass();
+                std::fprintf(stderr, "  free edge %d: length %.3f centre %.2f %.2f %.2f\n", i, lp.Mass(), c.X(), c.Y(), c.Z());
+            }
         rep->multiple_edges = sew.NbMultipleEdges();
         TopoDS_Shape sewn = sew.SewedShape();
         rep->ms_sew = msSince(t1);
