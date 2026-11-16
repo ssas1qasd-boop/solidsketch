@@ -28,9 +28,9 @@ for src in sscore/src/*.cpp; do
   SS_OBJS+=("$obj")
 done
 OCC=(-isystem $O/include/opencascade)
-for src in sscore/src/occt/brep.cpp tests/host/run_occt_tests.cpp; do
+for src in sscore/src/occt/brep.cpp sscore/src/occt/fillet.cpp tests/host/run_occt_tests.cpp; do
   obj=build/host/ss/occt_$(basename "${src%.cpp}").o
-  if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ] || [ sscore/include/ss_brep.h -nt "$obj" ]; then
+  if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ] || [ sscore/include/ss_brep.h -nt "$obj" ] || [ sscore/src/occt/brep_internal.hpp -nt "$obj" ]; then
     echo "compiling $src"
     clang++ "${FLAGS[@]}" "${OCC[@]}" "${ZLIB[@]:0:1}" -c "$src" -o "$obj.tmp" > logs/host_occt_build.log 2>&1 || { head -40 logs/host_occt_build.log; exit 1; }
     mv "$obj.tmp" "$obj"

@@ -3,6 +3,7 @@
 #include "ss_brep.h"
 #include "sscore.h"
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
@@ -104,7 +105,101 @@ static void diagnose(const char *name, const ss_mesh *m) {
     }
 }
 
+
+// ---- step 8.2: Fillet ----
+struct Chain { std::vector<double> pts; };
+static Chain line(double x0, double y0, double z0, double x1, double y1, double z1, int n = 11) {
+    Chain c;
+    for (int i = 0; i < n; ++i) {
+        const double t = static_cast<double>(i) / (n - 1);
+        c.pts.push_back(x0 + (x1 - x0) * t); c.pts.push_back(y0 + (y1 - y0) * t); c.pts.push_back(z0 + (z1 - z0) * t);
+    }
+    return c;
+}
+static Chain circle(double cx, double cy, double z, double r, int n = 64) {
+    Chain c;
+    for (int i = 0; i < n; ++i) {
+        const double a = 2 * M_PI * i / n;
+        c.pts.push_back(cx + r * std::cos(a)); c.pts.push_back(cy + r * std::sin(a)); c.pts.push_back(z);
+    }
+    return c;
+}
+struct FilletCase {
+    std::string name;
+    std::function<M()> make;
+    std::vector<Chain> chains;
+    double radius;
+    double expected;   // exact volume after, or a negative number to expect a refusal
+    double tol;        // relative to the volume
+};
+static int run_fillet_cases() {
+    char info[256];
+    sscore_build_info(info, sizeof info);
+    std::printf("%s | OCCT fillet (step 8.2)\n\n", info);
+    const double R = 2, L = 10;
+    const double quarter = (1 - M_PI / 4) * R * R;
+    auto rounded = [](double a, double b, double c, double r) {
+        const double A = a - 2 * r, B = b - 2 * r, C = c - 2 * r;
+        return A * B * C + 2 * r * (A * B + B * C + A * C) + M_PI * r * r * (A + B + C) + 4.0 / 3 * M_PI * r * r * r;
+    };
+    std::vector<FilletCase> cases;
+    cases.push_back({"box 20x30x10, one vertical edge R2", [] { return own(ss_box(0, 0, 0, 20, 30, 10)); }, {line(0, 0, 0, 0, 0, 10)}, R, 6000 - quarter * L, 2e-4});
+    cases.push_back({"box 20x30x10, four vertical edges R2", [] { return own(ss_box(0, 0, 0, 20, 30, 10)); },
+                     {line(0, 0, 0, 0, 0, 10), line(20, 0, 0, 20, 0, 10), line(20, 30, 0, 20, 30, 10), line(0, 30, 0, 0, 30, 10)}, R, 6000 - 4 * quarter * L, 2e-4});
+    cases.push_back({"box 20x30x10, a top edge R1.5", [] { return own(ss_box(0, 0, 0, 20, 30, 10)); }, {line(0, 0, 10, 20, 0, 10)}, 1.5, 6000 - (1 - M_PI / 4) * 1.5 * 1.5 * 20, 2e-4});
+    {
+        // every edge of a box (12 chains), R1: a rounded box
+        std::vector<Chain> ch;
+        const double a = 20, b = 30, c = 10;
+        for (double y : {0.0, b}) for (double z : {0.0, c}) ch.push_back(line(0, y, z, a, y, z));
+        for (double x : {0.0, a}) for (double z : {0.0, c}) ch.push_back(line(x, 0, z, x, b, z));
+        for (double x : {0.0, a}) for (double y : {0.0, b}) ch.push_back(line(x, y, 0, x, y, c));
+        cases.push_back({"box 20x30x10, all 12 edges R1 (a rounded box)", [] { return own(ss_box(0, 0, 0, 20, 30, 10)); }, ch, 1.0, rounded(20, 30, 10, 1.0), 5e-4});
+    }
+    {
+        // the top rim of a cylinder r5 h10: a torus; Pappus' volume of the removed ring
+        const double r = 5, h = 10, Rf = 1;
+        const double A = (1 - M_PI / 4) * Rf * Rf, xbar = r - Rf + (Rf / 6) / (1 - M_PI / 4);
+        cases.push_back({"cylinder r5 h10 n64, top rim R1", [] { return own(ss_cylinder(0, 0, 0, 5, 10, 64)); }, {circle(0, 0, 10, 5)}, Rf, M_PI * r * r * h - 2 * M_PI * xbar * A, 2e-3});
+    }
+    cases.push_back({"box 10x10x10, one edge R20 (does not fit: refused)", [] { return own(ss_box(0, 0, 0, 10, 10, 10)); }, {line(0, 0, 0, 0, 0, 10)}, 20.0, -1, 0});
+    int pass = 0, fail = 0, i = 0;
+    std::printf("| # | case | V before | V after | V expected | dV | edges rounded | tris | ms | result |\n|---|---|---|---|---|---|---|---|---|---|\n");
+    for (auto &c : cases) {
+        ++i;
+        M m = c.make();
+        std::vector<double> pts;
+        std::vector<int> counts;
+        for (auto &ch : c.chains) { pts.insert(pts.end(), ch.pts.begin(), ch.pts.end()); counts.push_back(static_cast<int>(ch.pts.size() / 3)); }
+        char err[200] = "";
+        int n = 0;
+        const auto t0 = std::chrono::steady_clock::now();
+        ss_mesh *out = ss_mesh_fillet(m.get(), pts.data(), counts.data(), static_cast<int>(counts.size()), c.radius, 0, nullptr, &n, err, sizeof err);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::string res;
+        double v1 = 0;
+        if (c.expected < 0) {
+            res = out ? "FAIL: should have been refused" : (std::strlen(err) ? "PASS (refused: " + std::string(err) + ")" : "FAIL: refused without a message");
+        } else if (!out) {
+            res = std::string("FAIL: ") + err;
+        } else {
+            v1 = ss_mesh_volume(out);
+            const double dv = (v1 - c.expected) / c.expected;
+            res = !ss_mesh_is_solid(out) ? "FAIL: not closed" : (std::fabs(dv) > c.tol ? "FAIL: volume" : "PASS");
+        }
+        const int tris = out ? ss_mesh_triangle_count(out) : 0;
+        std::printf("| %d | %s | %.6g | %.6g | %.6g | %+.2e | %d | %d | %.0f | %s |\n", i, c.name.c_str(), ss_mesh_volume(m.get()), v1, c.expected,
+                    c.expected > 0 && out ? (v1 - c.expected) / c.expected : 0.0, n, tris, ms, res.c_str());
+        if (out) ss_mesh_free(out);
+        (res.rfind("PASS", 0) == 0 ? pass : fail)++;
+        std::fflush(stdout);
+    }
+    std::printf("\n%d passed, %d failed\n", pass, fail);
+    return fail ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 1 && std::strcmp(argv[1], "fillet") == 0) return run_fillet_cases();
     if (argc > 1 && std::strcmp(argv[1], "diag") == 0) {
         M c = load_ss("tests/models/crankshaft.ss");
         if (c) diagnose("crankshaft.ss", c.get());

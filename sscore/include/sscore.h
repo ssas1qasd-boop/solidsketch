@@ -52,6 +52,7 @@ typedef struct ss_cancel ss_cancel;
 ss_cancel *ss_cancel_new(void);
 void ss_cancel_request(ss_cancel *c);
 void ss_cancel_free(ss_cancel *c);
+int ss_cancel_requested(const ss_cancel *c);  /* 1 once ss_cancel_request was called (OCCT operations poll it) */
 
 /* ss_boolean with the CGAL fallback's time limit in ms (<= 0: none), an optional cancel token (NULL: none) and the
    device's free memory in bytes (<= 0: unknown) for the memory guard: each engine's need is estimated from the

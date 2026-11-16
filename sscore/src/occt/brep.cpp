@@ -1,6 +1,7 @@
 // Step 8.1: mesh to B-rep recovery and back (see ss_brep.h). Works only through the public C API (encode, faces,
 // cylinders), so it does not depend on the mesh internals.
 #include "ss_brep.h"
+#include "brep_internal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -68,10 +69,6 @@
 #include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 
-struct ss_brep {
-    TopoDS_Shape solid;
-    double diag = 1;
-};
 
 namespace {
 

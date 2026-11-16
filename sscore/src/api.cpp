@@ -134,6 +134,8 @@ void ss_cancel_request(ss_cancel *c) {
 }
 void ss_cancel_free(ss_cancel *c) { delete c; }
 
+extern "C" int ss_cancel_requested(const ss_cancel *c) { return c && c->flag.load() ? 1 : 0; }
+
 void ss_mesh_free(ss_mesh *m) {
     if (m && m->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) delete m;
 }
