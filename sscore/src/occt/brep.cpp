@@ -226,7 +226,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
             if (loop.size() < 3 || loop.front().a != loop.back().b) return {};
             // a spike (the boundary runs out along a line and straight back, 180 degrees at the tip: a needle triangle of the web
             // mesh) is cut off; every face sharing it sees the same hairpin the other way round, so they stay consistent
-            for (bool changed = true; changed && loop.size() > 3;) {
+            for (bool changed = std::getenv("SS_BREP_DESPIKE") != nullptr; changed && loop.size() > 3;) {  // off: cutting it in one face and not the others left free edges
                 changed = false;
                 for (size_t i = 0; i < loop.size(); ++i) {
                     const size_t j = (i + 1) % loop.size();
@@ -952,7 +952,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                                 const V3 &ta = vp[tv[3 * t]], &tb = vp[tv[3 * t + 1]], &tc = vp[tv[3 * t + 2]];
                                 const double ar = 0.5 * len(cross(tb - ta, tc - ta));
                                 const double le = std::max(len(tb - ta), std::max(len(tc - tb), len(ta - tc)));
-                                if (ar < 1e-3 * le * le) continue;
+                                if (std::getenv("SS_BREP_NEEDLES") && ar < 1e-3 * le * le) continue;  // off: it made face 51 look good and the shell then did not close
                             }
                             const V3 cen = (vp[tv[3 * t]] + vp[tv[3 * t + 1]] + vp[tv[3 * t + 2]]) * (1.0 / 3);
                             GeomAPI_ProjectPointOnSurf proj(P(cen), fit.Surface());
