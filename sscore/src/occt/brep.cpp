@@ -224,6 +224,31 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
                 cur = nxt;
             }
             if (loop.size() < 3 || loop.front().a != loop.back().b) return {};
+            // a spike (the boundary runs out along a line and straight back, 180 degrees at the tip: a needle triangle of the web
+            // mesh) is cut off; every face sharing it sees the same hairpin the other way round, so they stay consistent
+            for (bool changed = true; changed && loop.size() > 3;) {
+                changed = false;
+                for (size_t i = 0; i < loop.size(); ++i) {
+                    const size_t j = (i + 1) % loop.size();
+                    const V3 a = vp[loop[i].a], tip = vp[loop[i].b], b = vp[loop[j].b];
+                    const V3 d1 = tip - a, d2 = b - tip;
+                    const double l1 = len(d1), l2 = len(d2);
+                    if (l1 < 1e-9 || l2 < 1e-9 || dot(d1, d2) / (l1 * l2) > -0.9999) continue;
+                    const double t = dot(b - a, d1) / (l1 * l1);
+                    if (t < -1e-6 || t > 1.0 || len(b - (a + d1 * t)) > 1e-3) continue;  // the way back must run along the way out
+                    if (loop[j].b == loop[i].a) {  // out and back to the same vertex: both segments go
+                        const size_t hi = std::max(i, j), lo = std::min(i, j);
+                        loop.erase(loop.begin() + hi);
+                        loop.erase(loop.begin() + lo);
+                    } else {
+                        loop[i].b = loop[j].b;
+                        loop.erase(loop.begin() + j);
+                    }
+                    changed = true;
+                    break;
+                }
+            }
+            if (loop.size() < 3) continue;
             loops.push_back(loop);
         }
         return loops;
