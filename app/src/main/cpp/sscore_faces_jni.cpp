@@ -264,3 +264,15 @@ extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_fille
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_filletError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_fil_err.c_str());
 }
+
+// ---- owner 2026-11-16: Stretch body with tilt (web draftMatrix) and Extrude face ----
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_draftMatrix(JNIEnv *env, jclass, jlong m, jint face,
+                                                                                     jdouble dist, jdouble deg) {
+    double out[16];
+    if (!ss_mesh_draft_matrix(mesh(m), face, dist, deg, out, nullptr)) return nullptr;
+    return make(env, out, 16);
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_extrudeFace(JNIEnv *, jclass, jlong m, jint face, jdouble v) {
+    return reinterpret_cast<jlong>(ss_mesh_extrude_face(mesh(m), face, v));
+}

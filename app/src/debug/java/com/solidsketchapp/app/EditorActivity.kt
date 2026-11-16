@@ -337,6 +337,7 @@ class EditorActivity : ComponentActivity() {
     private val sketching get() = tools.onSketch  // a drawing tool or Edit sketch: the grid lies on the plane
 
     private fun redraw() {
+        syncSt()  // the face tool's session follows the selection (web gizmoTarget 'face')
         val p = plane
         // the grid lies on the sketch plane only while sketching
         val grid = if (sketching && p != null) p.basis else SsView.planeBasis(SsView.TOP)
@@ -394,6 +395,7 @@ class EditorActivity : ComponentActivity() {
         }
         bend?.let { overlay.addAll(bendBatches(it)) }
         fil?.let { overlay.addAll(filBatches(it)) }
+        st?.let { overlay.addAll(stBatches(it)) }
         mir?.let { m ->
             val pl = m.plane
             if (pl != null && m.body in extruder.bodies) {
@@ -422,7 +424,7 @@ class EditorActivity : ComponentActivity() {
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
             bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } }
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
-                ?: pp?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: extruder.shown,
+                ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } } ?: extruder.shown,
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -932,7 +934,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     private fun clearSelection() {
-        ppDrop()
+        stDrop()
         ub = null
         selBody = null
         moveSurf = null
@@ -1966,7 +1968,7 @@ class EditorActivity : ComponentActivity() {
             val xx = x.coerceIn(36.0, (resources.displayMetrics.widthPixels / resources.displayMetrics.density - 36).toDouble())
             At(xx, y.coerceAtLeast(110.0), 0f, 0.5f) {
                 Box(Modifier.heightIn(min = 48.dp).let { if (onTap != null) it.clickable { onTap() } else it }, contentAlignment = Alignment.Center) {
-                    Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = Ss.fg,
+                    Text(text, style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, color = Ss.fg,
                         maxLines = 1, softWrap = false, textDecoration = if (onTap != null) TextDecoration.Underline else null,
                         modifier = Modifier.background(Ss.panel, Ss.rLabel).border(1.5.dp, blue, Ss.rLabel).padding(horizontal = 8.dp, vertical = 2.dp))
                 }
@@ -2003,7 +2005,7 @@ class EditorActivity : ComponentActivity() {
         filRho(f, fr)?.let { r ->
             if (f.conic || (f.grabKind == 3 && f.grabActive)) SsView.project(cam, r.on(r.angle))?.let { s ->
                 At((s[0] - 58).coerceAtLeast(30.0), s[1] - 16, 0f, 0.5f) {
-                    Text(((r.value * 1000).roundToInt() / 1000.0).toString(), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                    Text(((r.value * 1000).roundToInt() / 1000.0).toString(), style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp, color = Ss.fg, maxLines = 1, softWrap = false,
                         modifier = Modifier.background(Ss.panel, Ss.rLabel).border(1.5.dp, Color(0xFF8A93A3), Ss.rLabel).padding(horizontal = 6.dp, vertical = 2.dp))
                 }
@@ -2080,84 +2082,338 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    // ---- web face panel: Push/Pull (Stretch body: the face moves and the walls bend with it) ----
+    // ---- web face tool (owner 2026-11-16): Stretch body / Extrude face on a flat face, the session of kind 'face' ----
+    // web: a flat face selected shows the blue double arrow on it; dragging it pushes or pulls the face (Stretch: the face
+    // moves and the walls bend with it; Extrude face: a straight block grows from it or cuts into it); once pulled, the small
+    // tilted arrow on the rim tilts the walls (draftMatrix). The result is kept on release, the face stays selected, a tap
+    // elsewhere finishes. One undo step per session (web record at beginGizmo).
 
-    private class PP(val body: Extruder.Body, val face: Int) {
+    private var faceOp = 0  // web S.faceOp: 0 Stretch body (default), 1 Extrude face
+
+    private class St(val base: Extruder.Body, val face: Int, val c: DoubleArray, val u: DoubleArray, val n: DoubleArray, val radius: Double) {
+        var cur: Extruder.Body = base
+        var curFace = face
         var value = 0.0
+        var draft = 0
+        var drag = 0        // 1 the arrow, 2 the tilt handle
+        var active = false  // the finger moved past the slop
+        var t0 = 0.0
         var preview: Extruder.Body? = null
+        var previewFace = -1
         var working = false
         var pending = false
+        var recorded = false
+        var slider = 0.0    // web S.value: the panel's Push/Pull distance
     }
-    private var pp by mutableStateOf<PP?>(null)
+    private var st: St? = null
 
-    private fun ppFor(): PP? {
-        val b = selBody ?: return null
-        if (selFace < 0) return null
-        val q = pp
-        if (q != null && q.body === b && q.face == selFace) return q
-        ppDrop()
-        return PP(b, selFace).also { pp = it }
+    /** Keeps the face session in step with the selection (called on every redraw). */
+    private fun syncSt() {
+        val b = selBody
+        val f = face
+        if (b == null || selFace < 0 || f == null || f.bodyId != b.id || tools.tool != SketchTools.SELECT || sketching || fil != null ||
+            bend != null || mir != null || tr != null || ub != null || offset != null) { stDrop(); return }
+        val s = st
+        if (s != null && s.cur === b && s.curFace == selFace) return
+        stDrop()
+        // web gizmoTarget 'face': the centre of the largest loop, the frame's normal, radius = how far the loop reaches along u
+        val bs = f.basis
+        val loops = f.loopList()
+        var best: DoubleArray? = null
+        var bestA = -1.0
+        for (l in loops) {
+            var a = 0.0
+            for (i in 0 until l.size / 2) { val j = (i + 1) % (l.size / 2); a += l[2 * i] * l[2 * j + 1] - l[2 * j] * l[2 * i + 1] }
+            if (abs(a) > bestA) { bestA = abs(a); best = l }
+        }
+        val l = best ?: return
+        var a = 0.0; var cx = 0.0; var cy = 0.0
+        for (i in 0 until l.size / 2) {
+            val j = (i + 1) % (l.size / 2)
+            val cr = l[2 * i] * l[2 * j + 1] - l[2 * j] * l[2 * i + 1]
+            a += cr; cx += (l[2 * i] + l[2 * j]) * cr; cy += (l[2 * i + 1] + l[2 * j + 1]) * cr
+        }
+        a /= 2
+        if (abs(a) > 1e-12) { cx /= 6 * a; cy /= 6 * a } else { cx = l[0]; cy = l[1] }
+        var r = 0.05
+        for (i in 0 until l.size / 2) r = max(r, l[2 * i] - cx)
+        val u = bs.copyOfRange(3, 6)
+        val v = bs.copyOfRange(6, 9)
+        val n = bs.copyOfRange(9, 12)
+        val c = DoubleArray(3) { bs[it] + cx * u[it] + cy * v[it] }
+        st = St(b, selFace, c, u, n, r)
     }
 
-    private fun ppDrop() {
-        val q = pp ?: return
-        pp = null
-        q.preview?.let { if (it.mesh != q.body.mesh) SsNative.free(it.mesh) }
-        q.preview = null
+    private fun stDrop() {
+        val s = st ?: return
+        st = null
+        s.preview?.let { SsNative.free(it.mesh) }
+        s.preview = null
     }
 
-    private fun ppMove(q: PP, live: Boolean, done: (LongArray) -> Unit) {
-        val info = SsFaces.faceInfo(q.body.mesh, q.face) ?: return
-        val m = SsMove.translation(doubleArrayOf(info[4] * q.value, info[5] * q.value, info[6] * q.value))
-        val mesh = SsNative.retain(q.body.mesh)
-        val face = q.face
-        Thread {
-            val res = SsMove.moveFace(mesh, face, m, live)
-            SsNative.free(mesh)
-            runOnUiThread { done(res) }
-        }.start()
+    /** Where the arrow sits: the face's centre moved by the value along its normal. */
+    private fun stPos(s: St) = DoubleArray(3) { s.c[it] + s.n[it] * s.value }
+
+    /** web draftHandleWorld: on the arc of radius |v| round the base rim, at the wall angle. */
+    private fun stDraftWorld(s: St): DoubleArray {
+        val h = abs(s.value)
+        val dir = if (s.value < 0) -1.0 else 1.0
+        val th = s.draft * PI / 180
+        val x = s.radius - sin(th) * h
+        val z = cos(th) * h * dir
+        return DoubleArray(3) { s.c[it] + s.u[it] * x + s.n[it] * z }
     }
 
-    private fun ppChanged(q: PP) {
-        if (abs(q.value) < 1e-9) {
-            q.preview?.let { if (it.mesh != q.body.mesh) SsNative.free(it.mesh) }
-            q.preview = null
+    /** web gzFit: the arrow shrinks with a small face (down to 64 of its 116 dp). */
+    private fun stWpp(s: St): Double {
+        val wpp = SsView.worldPerPx(cam, s.c)
+        val reach = 2.0 * (Extruder.GZ_L + 12)
+        val objPx = max(2 * s.radius, 1e-6) / wpp
+        return wpp * max(min(1.0, 64.0 / reach), min(1.0, 0.8 * objPx / reach))
+    }
+
+    /** web hitGizmo: 2 the tilt handle (30 dp), 1 the arrow (an arrow seen end-on cannot be grabbed), 0 nothing. */
+    private fun stHit(s: St, x: Double, y: Double): Int {
+        if (abs(s.value) > 1e-9) SsView.project(cam, stDraftWorld(s))?.let { if (hypot(it[0] - x, it[1] - y) < 30) return 2 }
+        val p = stPos(s)
+        val w = stWpp(s)
+        val a = SsView.project(cam, DoubleArray(3) { p[it] + s.n[it] * (Extruder.GZ_L + 12) * w }) ?: return 0
+        val b = SsView.project(cam, DoubleArray(3) { p[it] - s.n[it] * (Extruder.GZ_L + 12) * w }) ?: return 0
+        val len = hypot(b[0] - a[0], b[1] - a[1])
+        if (len < 12 || len > 2.5 * (Extruder.GZ_L + 12)) return 0
+        val t = (((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / (len * len)).coerceIn(0.0, 1.0)
+        return if (hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - y) < 22) 1 else 0
+    }
+
+    /** web axisParam: the parameter along the axis (c, n) of its point nearest the finger's ray. */
+    private fun axisParam(ray: DoubleArray, c: DoubleArray, n: DoubleArray): Double {
+        val w0 = DoubleArray(3) { ray[it] - c[it] }
+        val b = ray[3] * n[0] + ray[4] * n[1] + ray[5] * n[2]
+        val d = w0[0] * ray[3] + w0[1] * ray[4] + w0[2] * ray[5]
+        val e = w0[0] * n[0] + w0[1] * n[1] + w0[2] * n[2]
+        val den = 1 - b * b
+        return if (abs(den) < 1e-9) e else (e - b * d) / den
+    }
+
+    private fun stBegin(s: St, kind: Int, x: Double, y: Double) {
+        s.drag = kind
+        s.active = false
+        s.t0 = axisParam(SsView.ray(cam, x, y), s.c, s.n) - s.value
+    }
+
+    /** web moveGizmo: the arrow sets the distance (0.1 mm steps); the tilt handle the wall angle (whole degrees, -60 to 60). */
+    private fun stMove(s: St, x: Double, y: Double) {
+        val ray = SsView.ray(cam, x, y)
+        if (s.drag == 1) s.value = Math.round((axisParam(ray, s.c, s.n) - s.t0) * 10) / 10.0
+        else if (s.drag == 2) {
+            // the plane through the centre spanned by u and n: the finger in (radial, height) coordinates
+            val pn = Mover.norm(Mover.cross(s.u, s.n))
+            val den = ray[3] * pn[0] + ray[4] * pn[1] + ray[5] * pn[2]
+            if (abs(den) < 1e-9) return
+            val t = ((s.c[0] - ray[0]) * pn[0] + (s.c[1] - ray[1]) * pn[1] + (s.c[2] - ray[2]) * pn[2]) / den
+            val q = DoubleArray(3) { ray[it] + ray[3 + it] * t - s.c[it] }
+            val px = q[0] * s.u[0] + q[1] * s.u[1] + q[2] * s.u[2]
+            val pz = (q[0] * s.n[0] + q[1] * s.n[1] + q[2] * s.n[2]) * (if (s.value < 0) -1 else 1)
+            s.draft = Math.round(atan2(s.radius - px, max(pz, 0.02)) * 180 / PI).toInt().coerceIn(-60, 60)
+        }
+        stPreview(s, true)
+    }
+
+    /** The body for the session's value and tilt, made from the body as it was when the session started. */
+    private fun stMake(s: St, v: Double, draft: Int, live: Boolean): LongArray {
+        if (faceOp == 1) {
+            val m = SsMove.extrudeFace(s.base.mesh, s.face, v)
+            return longArrayOf(m, -1)
+        }
+        val mm = SsMove.draftMatrix(s.base.mesh, s.face, v, draft.toDouble()) ?: return longArrayOf(0, -1)
+        val r = SsMove.moveFace(s.base.mesh, s.face, mm, live)
+        return longArrayOf(r[0], r[1])
+    }
+
+    /** The live result while dragging (the coarser bending), on a worker; values that come meanwhile are taken up after. */
+    private fun stPreview(s: St, live: Boolean) {
+        if (abs(s.value) < 1e-9 && s.draft == 0) {
+            s.preview?.let { SsNative.free(it.mesh) }
+            s.preview = null
             redraw()
             return
         }
-        if (q.working) { q.pending = true; redraw(); return }
-        q.working = true
-        ppMove(q, true) { res ->
-            q.working = false
-            val old = q.preview
-            q.preview = if (res[0] != 0L && pp === q) Extruder.Body(q.body.id, q.body.name, q.body.color, res[0]) else { if (res[0] != 0L) SsNative.free(res[0]); null }
-            old?.let { if (it.mesh != q.body.mesh) SsNative.free(it.mesh) }
-            if (q.pending) { q.pending = false; ppChanged(q) } else redraw()
+        if (s.working) { s.pending = true; redraw(); return }
+        s.working = true
+        SsNative.retain(s.base.mesh)
+        val v = s.value
+        val dr = s.draft
+        Thread {
+            val res = stMake(s, v, dr, live)
+            SsNative.free(s.base.mesh)
+            runOnUiThread {
+                s.working = false
+                if (st !== s || res[0] == 0L) { if (res[0] != 0L) SsNative.free(res[0]) }
+                else {
+                    s.preview?.let { SsNative.free(it.mesh) }
+                    s.preview = Extruder.Body(s.base.id, s.base.name, s.base.color, res[0])
+                    s.previewFace = res[1].toInt()
+                }
+                if (s.pending) { s.pending = false; stPreview(s, s.drag != 0) } else redraw()
+            }
+        }.start()
+    }
+
+    /** Release (web endGizmoDrag): the result at full quality is kept; the face stays selected for the next drag. */
+    private fun stRelease(s: St) {
+        s.drag = 0
+        if (abs(s.value) < 1e-9 && s.draft == 0) { redraw(); return }
+        stCommit(s, s.value, s.draft) {}
+    }
+
+    private fun stCommit(s: St, v: Double, dr: Int, after: () -> Unit) {
+        if (bodyBusy()) return
+        moveBusy = true
+        SsNative.retain(s.base.mesh)
+        Thread {
+            val res = stMake(s, v, dr, false)
+            val why = if (res[0] == 0L) SsNative.lastError() else ""
+            SsNative.free(s.base.mesh)
+            runOnUiThread {
+                moveBusy = false
+                if (res[0] == 0L || s.cur !in extruder.bodies) {
+                    if (res[0] != 0L) SsNative.free(res[0])
+                    toast(if (why.contains("valid") || why.isEmpty()) "Operation failed because the resulting body wouldn't be valid" else why)
+                } else {
+                    if (!s.recorded) { step("${if (faceOp == 1) "Extrude face" else "Push/Pull face"} of ${s.base.name}"); s.recorded = true }
+                    val nb = Extruder.Body(s.cur.id, s.cur.name, s.cur.color, res[0])
+                    val nf = if (res[1] >= 0) res[1].toInt() else -1
+                    val old = s.cur
+                    s.cur = nb
+                    s.curFace = nf
+                    selFace = nf
+                    replaceBody(old, nb)
+                    s.preview?.let { SsNative.free(it.mesh) }
+                    s.preview = null
+                    if (nf < 0) { selFace = -1; face = null }
+                    after()
+                }
+                redraw()
+            }
+        }.start()
+    }
+
+    /** web applyPushPull: the panel's distance applied in one go (the session's tilt is not used). */
+    private fun stApply() {
+        val s = st ?: return
+        if (abs(s.slider) < 1e-9) { toast("Set a distance first: drag the arrow or the slider"); return }
+        stCommit(s, s.slider, 0) {
+            toast(if (faceOp == 1) (if (s.slider > 0) "Extruded face" else "Cut into face") else (if (s.slider > 0) "Pulled face" else "Pushed face"))
+            st = null
         }
     }
 
-    private fun ppApply() {
-        val q = pp?.takeIf { it.body === selBody && it.face == selFace } ?: run { toast("Set a distance first: drag the slider or type a value"); return }
-        if (abs(q.value) < 1e-9) { toast("Set a distance first: drag the slider or type a value"); return }
-        if (bodyBusy() || faceWorking) return
-        val b = q.body
-        moveBusy = true
-        ppMove(q, false) { res ->
-            moveBusy = false
-            if (res[0] == 0L || b !in extruder.bodies) {
-                if (res[0] != 0L) SsNative.free(res[0])
-                toast("Operation failed because the resulting body wouldn't be valid")
-            } else {
-                ppDrop()
-                step("Push/Pull")
-                replaceBody(b, Extruder.Body(b.id, b.name, b.color, res[0]))
-                val nf = res[1].toInt()
-                selFace = nf
-                face = if (nf >= 0) facePlane(selBody ?: b, nf) else null
-                toast("Applied · Undo takes it back")
-            }
-            redraw()
+    private fun stHint(s: St?): String = when {
+        s != null && s.drag == 2 && s.active -> "${s.draft}° · rotate on the arc: shrink or grow the pulled face"
+        s != null && s.drag == 1 && s.active -> "${SketchTools.fmtDim(abs(s.value))} · ${if (s.value < 0) "pushing in" else "pulling out"} · release, then tap elsewhere to finish"
+        s != null && (abs(s.value) > 1e-9 || s.recorded) -> "Drag the arrow to adjust the distance · drag the small arrow along the arc to tilt the wall · tap elsewhere to finish"
+        faceOp == 1 -> "Face selected · drag the blue arrow to extrude a straight block (or set a distance and Apply)"
+        else -> "Face selected · drag the blue arrow to push or pull it (or set a distance and Apply) · Extrude face keeps the body's shape"
+    }
+
+    /** web GZ: the blue double arrow (46 dp shaft each way, 12 dp heads, white handle), the dashed axis, the tilt handle and its arc. */
+    private fun stBatches(s: St): List<EditorRenderer.Batch> {
+        val out = ArrayList<EditorRenderer.Batch>()
+        val pos = stPos(s)
+        val w = stWpp(s)
+        val eye = SsView.position(cam)
+        fun side(d: DoubleArray, at: DoubleArray): DoubleArray {
+            var q = Mover.cross(d, DoubleArray(3) { eye[it] - at[it] })
+            if (Mover.len(q) < 1e-12) q = s.u
+            return Mover.norm(q)
         }
+        val sd = side(s.n, pos)
+        val tri = ArrayList<Float>()
+        fun put(p: DoubleArray) { for (k in 0..2) tri.add(p[k].toFloat()) }
+        fun at(o: DoubleArray, d: DoubleArray, sv: DoubleArray, along: Double, across: Double) = DoubleArray(3) { o[it] + (d[it] * along + sv[it] * across) * w }
+        fun shaft(o: DoubleArray, d: DoubleArray, sv: DoubleArray, a0: Double, a1: Double, h: Double) {
+            put(at(o, d, sv, a0, -h)); put(at(o, d, sv, a1, -h)); put(at(o, d, sv, a1, h))
+            put(at(o, d, sv, a0, -h)); put(at(o, d, sv, a1, h)); put(at(o, d, sv, a0, h))
+        }
+        fun head(o: DoubleArray, d: DoubleArray, sv: DoubleArray, base: Double, len: Double, r: Double) {
+            put(at(o, d, sv, base, -r)); put(at(o, d, sv, base, r)); put(at(o, d, sv, base + len, 0.0))
+        }
+        shaft(pos, s.n, sd, -Extruder.GZ_L, Extruder.GZ_L, 1.4)
+        head(pos, s.n, sd, Extruder.GZ_L, 12.0, 5.0)
+        head(pos, DoubleArray(3) { -s.n[it] }, sd, Extruder.GZ_L, 12.0, 5.0)
+        val white = ArrayList<Float>()
+        for (k in 0..2) white.add(pos[k].toFloat())
+        if (abs(s.value) > 1e-9) {
+            // the tilt handle: a 22 dp shaft with 10 dp heads at 15 dp, along the wall direction, a white dot (web GZ.draft)
+            val hw = stDraftWorld(s)
+            val dir = if (s.value < 0) -1.0 else 1.0
+            val th = s.draft * PI / 180
+            val wd = DoubleArray(3) { s.u[it] * cos(th) + s.n[it] * dir * sin(th) }
+            val ws = side(wd, hw)
+            shaft(hw, wd, ws, -11.0, 11.0, 1.5)
+            head(hw, wd, ws, 10.0, 10.0, 4.5)
+            head(hw, DoubleArray(3) { -wd[it] }, ws, 10.0, 10.0, 4.5)
+            for (k in 0..2) white.add(hw[k].toFloat())
+            // the arc round the base rim (the pivot), radius |v|, -60 to 60 degrees, dashed blue
+            val h = abs(s.value)
+            val piv = DoubleArray(3) { s.c[it] + s.u[it] * s.radius }
+            val arc = ArrayList<Float>()
+            var k = -60
+            while (k < 60) {
+                for (deg in intArrayOf(k, k + 2)) {
+                    val a = deg * PI / 180
+                    val x = -sin(a) * h
+                    val z = cos(a) * h * dir
+                    for (q in 0..2) arc.add((piv[q] + s.u[q] * x + s.n[q] * z).toFloat())
+                }
+                k += 4
+            }
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, 0x2f6fed, arc.toFloatArray(), alpha = if (s.drag == 2) 1f else 0.7f))
+            // the dashed axis from the face's first place to the arrow
+            val dash = ArrayList<Float>()
+            val step = 6 * SsView.worldPerPx(cam, pos)
+            var t = 0.0
+            while (t < h) {
+                val t1 = min(h, t + step * 0.6)
+                for (q in doubleArrayOf(t, t1)) for (j in 0..2) dash.add((s.c[j] + s.n[j] * q * dir).toFloat())
+                t += step
+            }
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, 0x3a3f4a, dash.toFloatArray()))
+        }
+        out.add(EditorRenderer.Batch(GLES30.GL_TRIANGLES, 0x2f6fed, tri.toFloatArray(), alpha = 0.95f))
+        out.add(EditorRenderer.Batch(GLES30.GL_POINTS, 0xffffff, white.toFloatArray(), size = 9f))
+        return out
+    }
+
+    /** web #gizmo-label and #draft-label: the distance by the axis's middle (34 dp right), the angle by the tilt handle. */
+    @Composable
+    private fun StLabels() {
+        version
+        val s = st ?: return
+        if (abs(s.value) < 1e-9) return
+        val pos = stPos(s)
+        SsView.project(cam, DoubleArray(3) { (s.c[it] + pos[it]) / 2 })?.let { m -> AtLeft(m[0] + 34, m[1]) { MonoPill(SketchTools.fmtDim(abs(s.value)), s.drag == 1 && s.active) } }
+        SsView.project(cam, stDraftWorld(s))?.let { m -> AtLeft(m[0] + 22, m[1] - 22) { MonoPill("${s.draft}°", s.drag == 2 && s.active) } }
+    }
+
+    /** A value pill on the model (web .fil-pill / #gizmo-label: 600 12.5px monospace, 1.5px blue border, radius 7, padding 2 x 8). */
+    @Composable
+    private fun MonoPill(text: String, live: Boolean) {
+        Text(text, style = SsText.mono, color = Ss.fg, maxLines = 1, softWrap = false,
+            modifier = Modifier.background(Ss.panel, Ss.rLabel).border(1.5.dp, Ss.accent, Ss.rLabel)
+                .let { if (live) it.border(2.5.dp, Ss.accent, Ss.rLabel) else it }.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+
+    /** Places [content] with its left edge at x and its middle at y (web: transform: translate(0, -50%)), kept on screen. */
+    @Composable
+    private fun AtLeft(x: Double, y: Double, content: @Composable () -> Unit) {
+        Box(Modifier.layout { measurable, constraints ->
+            val pl = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                val px = x.dp.toPx().roundToInt().coerceIn(6, max(6, constraints.maxWidth - pl.width - 6))
+                pl.place(px, (y.dp.toPx() - pl.height / 2f).roundToInt())
+            }
+        }) { content() }
     }
 
     // ---- web Union / Subtract / Intersect: tap the other body ----
@@ -2521,7 +2777,7 @@ class EditorActivity : ComponentActivity() {
         fun tag(p: DoubleArray, text: String, border: Long, bad: Boolean = false, fy: Float = 1.4f) {
             val sp = SsView.project(cam, p) ?: return
             At(sp[0], sp[1], 0f, fy) {
-                Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                Text(text, style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
                     color = if (bad) Color(0xFFC92A2A) else Color(0xFF1C2330),
                     modifier = Modifier.background(Color.White, RoundedCornerShape(8.dp))
                         .border(1.5.dp, Color(if (bad) 0xFFC92A2A else border), RoundedCornerShape(8.dp))
@@ -2700,7 +2956,7 @@ class EditorActivity : ComponentActivity() {
         val d = Math.round(hypot(hypot(to[0] - a[0], to[1] - a[1]), to[2] - a[2]) * 1000) / 1000.0
         val m = SsView.project(cam, DoubleArray(3) { (a[it] + to[it]) / 2 }) ?: return
         At(m[0], m[1], 0f, 0.5f) {
-            Text("${Mover.num(d)} mm", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+            Text("${Mover.num(d)} mm", style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
                 color = Color(0xFF1A1D24), modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(10.dp))
                     .border(1.dp, Color(0x14000000), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
         }
@@ -2843,6 +3099,7 @@ class EditorActivity : ComponentActivity() {
     /** The status line (web: xtStatusText): "1 face · R · Ø · area", "1 body · area · volume"; for an edge its length. */
     private fun updateStatus() {
         bend?.let { status = it.st.status(); statusKey = emptyList(); return }  // owner 6.6h: the bend's numbers
+        st?.let { q -> val pv = q.preview; if (pv != null && q.previewFace >= 0) { status = "1 face · ${xtNum(SsFaces.faceInfo(pv.mesh, q.previewFace)?.get(0) ?: 0.0)} mm²"; statusKey = emptyList(); return } }
         val b = selBody
         val key = listOf(b, selFace, selEdge?.body, selEdge?.index, sketching, offset == null)
         if (key == statusKey) return
@@ -3105,6 +3362,8 @@ class EditorActivity : ComponentActivity() {
                         bd.grab = bendHit(bd, downX, downY)
                         bd.grabActive = false
                     }
+                    st?.takeIf { !moveBusy && extruder.session == null }?.let { s -> val k = stHit(s, downX, downY); if (k != 0) stBegin(s, k, downX, downY) }
+                    if ((st?.drag ?: 0) != 0) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     fil?.takeIf { !moveBusy }?.let { f -> f.grabKind = filHit(f, downX, downY); f.grabActive = false; f.trace.clear() }
                     if ((fil?.grabKind ?: 0) != 0) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     if ((bend?.grab ?: 0) != 0) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
@@ -3153,6 +3412,14 @@ class EditorActivity : ComponentActivity() {
                         val x = e.x / d
                         val y = e.y / d
                         if (hypot(x - downX, y - downY) > PRESS_SLOP) endPress()
+                        st?.takeIf { it.drag != 0 }?.let { s ->
+                            if (!s.active) {
+                                if (hypot(x - downX, y - downY) <= 3.0) return true
+                                s.active = true
+                            }
+                            stMove(s, x, y)
+                            return true
+                        }
                         fil?.takeIf { it.grabKind != 0 }?.let { f ->
                             if (!f.grabActive) {
                                 if (hypot(x - downX, y - downY) <= 3.0) return true
@@ -3251,6 +3518,7 @@ class EditorActivity : ComponentActivity() {
                     endPress()
                     bodyDrag?.let { g -> bodyDrag = null; endBodyDrag(g); mode = 0; return true }
                     mirGrab?.let { g -> mirGrab = null; if (g.active) { mode = 0; redraw(); return true } }
+                    st?.takeIf { it.drag != 0 }?.let { s -> val moved = s.active; s.active = false; if (moved) stRelease(s) else { s.drag = 0; redraw() }; mode = 0; return true }
                     fil?.takeIf { it.grabKind != 0 }?.let { f -> filRelease(f, f.grabActive); f.grabActive = false; mode = 0; redraw(); return true }
                     bend?.takeIf { it.grab != 0 }?.let { bd -> bd.grab = 0; mode = 0; redraw(); return true }
                     if (handle != null) {
@@ -3327,10 +3595,11 @@ class EditorActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // web top .bar: title, body count, Undo, Redo, delete, menu
                 SsTopBar("${extruder.bodies.size} ${if (extruder.bodies.size == 1) "body" else "bodies"}",
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
+                    SsIconButton("◫", true) { itemsOpen = !itemsOpen }  // web xt-items-btn, before Undo
                     SsTextButton("Undo", history.canUndo, { historyMove(back = true) })
                     SsTextButton("Redo", history.canRedo, { historyMove(back = false) })
-                    SsTextButton("🗑", selBody != null, { deleteSelected() })
+                    SsIconButton("🗑", selBody != null) { deleteSelected() }
                     Menu()
                 }
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
@@ -3342,15 +3611,16 @@ class EditorActivity : ComponentActivity() {
                 }
                 if (sketching || plane != null || face != null || offset != null || selBody != null || selEdge != null ||
                     tools.tool == SketchTools.MOVE || tr != null || mir != null) {
-                    fil?.let { f -> if (SsFold.open) Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp), Alignment.Center) { SsHint(filHint(f)) } }
+                    fil?.let { f -> if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(filHint(f)) } }
                     Panel()
+                } else Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) {
+                    SsHint("Tap a body to select · drag to orbit · pinch to zoom")  // web hint() with nothing selected
                 }
                 // tools (web: TOOLS), then the sketch chips
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp),
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // web: Undo and Redo at the top left (owner decision E8), with the three-finger swipe
                     // step 6.7 (web xt-items-btn): the Items list button, before Undo
-                    ToolButton("◫", itemsOpen) { itemsOpen = !itemsOpen }
                     ToolButton("Select", tools.tool == SketchTools.SELECT) { setTool(SketchTools.SELECT) }
                     ToolButton("Move/Rotate", tools.tool == SketchTools.MOVE) { setTool(SketchTools.MOVE) }  // web: TOOLS
                     ToolButton("Line", tools.tool == SketchTools.LINE) { setTool(SketchTools.LINE) }
@@ -3376,7 +3646,7 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun Menu() {
         Box {
-            SsTextButton("⋮", true, { menu = true })
+            SsIconButton("⋮", true) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // step 7.2: the web menu's first two items (Android's own pickers: owner's M7 answer 7)
                 DropdownMenuItem(text = { Text("Open model (.ss)…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
@@ -3770,7 +4040,7 @@ class EditorActivity : ComponentActivity() {
             Box(Modifier.then(if (edit != null) Modifier.clickable { keypad = sizeKeypad(dim, doubleArrayOf(sc[0] + 30, sc[1])) }
                               else Modifier)
                 .heightIn(min = if (edit != null) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
-                Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                Text(text, style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
                     color = Color(0xFF1A1D24), textDecoration = if (edit != null) TextDecoration.Underline else null,
                     modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
                         .border(if (marked) 1.5.dp else 1.dp, if (marked) blue else Color(0x14000000), RoundedCornerShape(6.dp))
@@ -3787,6 +4057,7 @@ class EditorActivity : ComponentActivity() {
         MirLabel()
         BendTags()
         FilLabels()
+        StLabels()
         GizmoButtons()
         TrLabel()
         val p = plane ?: return
@@ -3825,7 +4096,7 @@ class EditorActivity : ComponentActivity() {
                     else { step("Angle"); toast(tools.setLastAngle(v)); null }
                 }
             }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                Text("${SketchTools.fmtNum(abs(a))}°", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                Text("${SketchTools.fmtNum(abs(a))}°", style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
                     fontSize = 12.5.sp, color = Color(0xFF1A1D24), textDecoration = TextDecoration.Underline,
                     modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
                         .border(1.dp, Color(0x14000000), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
@@ -3860,7 +4131,7 @@ class EditorActivity : ComponentActivity() {
                     }
                 }
             } else Modifier).heightIn(min = if (tappable) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
-                Text(SketchTools.fmtDim(abs(s.value)), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                Text(SketchTools.fmtDim(abs(s.value)), style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
                     fontSize = 12.5.sp, color = Color(0xFF1A1D24),
                     textDecoration = if (tappable) TextDecoration.Underline else null,
                     modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(7.dp))
@@ -3944,16 +4215,16 @@ class EditorActivity : ComponentActivity() {
             Column(Modifier.offset(x.dp, y.dp).width(w.dp).shadow(14.dp, RoundedCornerShape(10.dp))
                 .background(Color(0xFFFFFAF0), RoundedCornerShape(10.dp))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { }) {  // taps on the pad stay on it
-                Text(k.title, fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 0.66.sp,
+                Text(k.title, style = SsText.mono, fontFamily = FontFamily.Monospace, fontSize = 11.sp, letterSpacing = 0.66.sp,
                     color = Color(0xFF5B6270), modifier = Modifier.padding(start = 10.dp, top = 8.dp, end = 10.dp))
-                Text(k.shown, fontFamily = FontFamily.Monospace, fontSize = 22.sp, color = Color(0xFF1A1D24),
+                Text(k.shown, style = SsText.mono, fontFamily = FontFamily.Monospace, fontSize = 22.sp, color = Color(0xFF1A1D24),
                     maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp).padding(bottom = 6.dp).heightIn(min = 30.dp))
                 @Composable
                 fun Key(label: String, modifier: Modifier, bg: Color = Color.Transparent, fg: Color = Color(0xFF1A1D24),
                         size: Int = 16, onClick: () -> Unit = { k.key(label) }) {
                     Box(modifier.background(bg).border(0.5.dp, line).clickable(onClick = onClick),
                         contentAlignment = Alignment.Center) {
-                        Text(label, fontFamily = FontFamily.Monospace, fontSize = size.sp, color = fg)
+                        Text(label, style = SsText.mono, fontFamily = FontFamily.Monospace, fontSize = size.sp, color = fg)
                     }
                 }
                 Row {
@@ -4011,7 +4282,7 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                 } else Modifier).heightIn(min = if (editable) 48.dp else 0.dp), contentAlignment = Alignment.Center) {
-                Text(text, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                Text(text, style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
                     color = Color(0xFF1A1D24), textDecoration = if (editable) TextDecoration.Underline else null,
                     modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
                         .border(1.dp, if (editable) Color(0xFF2F6FED) else Color(0x14000000), RoundedCornerShape(6.dp))
@@ -4042,7 +4313,7 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                 }.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                Text(signedMm(m.offset), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                Text(signedMm(m.offset), style = SsText.mono, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
                     color = Color(0xFF1A1D24), textDecoration = TextDecoration.Underline,
                     modifier = Modifier.background(Color(0xEBFFFFFF), RoundedCornerShape(6.dp))
                         .border(1.dp, Color(0xFF0891B2), RoundedCornerShape(6.dp))
@@ -4209,8 +4480,8 @@ class EditorActivity : ComponentActivity() {
     private fun StatusLine() {
         version
         val text = status ?: return
-        Text(text, color = Ss.fg, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-            maxLines = 1, modifier = Modifier.padding(top = 4.dp)
+        Text(text, color = Ss.fg, style = SsText.mono.copy(fontSize = 12.sp),
+            maxLines = 1, modifier = Modifier.padding(top = 6.dp).shadow(2.dp, Ss.rPill)
                 .background(Ss.panel, Ss.rPill).border(1.dp, Ss.border, Ss.rPill)
                 .padding(horizontal = 12.dp, vertical = 4.dp))
     }
@@ -4230,7 +4501,7 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun Panel() {
         version
-        SsPanel(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), PaddingValues(0.dp)) {
+        SsPanel(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), PaddingValues(0.dp)) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val p = plane
                 val o = offset
@@ -4251,22 +4522,25 @@ class EditorActivity : ComponentActivity() {
                     PRow(PR.FIRST) { Text("${UB_NAMES[u.op]} · ${u.body.name} with … · tap the other body", color = Ss.muted, fontSize = 13.sp) }
                     PRow(PR.ACT) { Row { SsChip("Cancel", false, { ub = null; redraw() }) } }
                 } else if (f != null && !sketching) {
-                    val q = pp?.takeIf { it.body === selBody && it.face == selFace }
-                    SsFoldHandle("${f.name} · drag the arrow or use Push/Pull, then Apply")
-                    PRow(PR.FIRST) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            SsChip("Stretch body", true, { })
-                            Text("the face moves and the walls bend with it", fontSize = 12.sp, color = Ss.muted, maxLines = 1, softWrap = false)
+                    val q = st
+                    SsFoldHandle(stHint(q))
+                    PRow(PR.FIRST) {  // web: the modes row with its note beside the chips (the note wraps)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SsChip("Stretch body", faceOp == 0, { faceOp = 0; q?.let { stPreview(it, false) }; redraw() })
+                            SsChip("Extrude face", faceOp == 1, { faceOp = 1; q?.let { stPreview(it, false) }; redraw() })
+                            Text(if (faceOp == 1) "a straight block grows from the face (a push cuts one in); the body keeps its shape"
+                                 else "the face moves and the walls bend with it; tilting leans the walls from the base",
+                                fontSize = 12.sp, color = Ss.muted, style = SsText.base, modifier = Modifier.weight(1f))
                         }
                     }
-                    PRow { FilSlider("Push/Pull distance", q?.value ?: 0.0, -8.0, 8.0, 0.25, "%.2f") { v -> ppFor()?.let { it.value = v; ppChanged(it) } } }
+                    PRow { FilSlider(if (faceOp == 1) "Extrude distance" else "Push/Pull distance", q?.slider ?: 0.0, -8.0, 8.0, 0.25, "%.2f") { v -> q?.slider = v; redraw() } }
                     PRow(PR.ACT) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SsChip("Apply", true, { ppApply() })
+                            SsChip("Apply", true, { stApply() })
                             SsChip("Move/Rotate face", false, { setTool(SketchTools.MOVE) })
                             SsChip("Offset plane", false, { startOffset() })
                             SsChip("Sketch", false, { sketchOnFace(f) })
-                            SsChip("Cancel", false, { ppDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected
+                            SsChip("Cancel", false, { stDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected
                         }
                     }
                 } else if (!sketching && selBody != null && selFace >= 0) {

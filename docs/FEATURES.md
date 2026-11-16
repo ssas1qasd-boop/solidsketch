@@ -57,7 +57,7 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 | Box, Cylinder, Sphere primitives | | 3 |
 | Extrude (gizmo) | live drag, 0.1 snap, add/cut/new body, push through body, taper ±60° | 5 |
 | Extrude all | | 5 |
-| Push/pull face, Extrude face, Stretch body | | 9 |
+| Push/pull face, Extrude face, Stretch body | flat face selected: blue double arrow (push/pull, 0.1 mm), tilt handle on the rim arc (whole degrees, -60..60, web draftMatrix: the face scales about its centre so the walls lean from their base), Stretch body / Extrude face chips, Push/Pull distance slider + Apply; one undo step per session; live preview coarse, release full | done 2026-11-16 (sscore ss_mesh_draft_matrix + ss_mesh_extrude_face, 6 host tests); Extrude face without tilt |
 | Revolve (vertical axis or a line, angle) | | 9 |
 | Sweep (Make path + Make profile) | | 9 |
 | Loft (profiles) | | 9 |

@@ -29,6 +29,10 @@ object SsMove {
     @JvmStatic external fun filletEdges(mesh: Long, ids: IntArray, chamfer: Boolean, r: Double, r2: Double, angle: Double, rho: Double,
                                         live: Boolean): LongArray
     @JvmStatic external fun filletError(): String
+    /** Stretch body with a tilt (sscore ss_mesh_draft_matrix, web draftMatrix): the matrix for [moveFace], or null if the face is not flat. */
+    @JvmStatic external fun draftMatrix(mesh: Long, face: Int, dist: Double, deg: Double): DoubleArray?
+    /** Extrude face (sscore ss_mesh_extrude_face, web extrudeFaceBody): the new body handle, or 0. */
+    @JvmStatic external fun extrudeFace(mesh: Long, face: Int, v: Double): Long
     /** Owner 6.6g: the twist already on [face] (degrees) and the body's length along its normal (mm), or null. */
     @JvmStatic external fun faceTwist(mesh: Long, face: Int): DoubleArray?
     /** Turn by [deg] degrees about [axis] through [c] (web: rotMat). */

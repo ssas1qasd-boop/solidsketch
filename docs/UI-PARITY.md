@@ -46,3 +46,32 @@ Status: ✅ done (build OK, not yet tried on a phone) · 🟡 partly · ❌ not 
 | Fit all | button at the top, shown when the model is lost (nothing on screen, or under 2 % of the screen) | same rule, same place | ✅ |
 | Top bar | title, count, Undo, Redo, delete, ⋮; Grid snap is a chip in the web tools row | no "Manifold", no debug banner; Grid snap moved into the ⋮ menu (owner's order) | ✅ |
 | Remaining Material look | n/a | all chips, buttons, sliders, dialogs use SsTheme colours (accent #2F6FED) | ✅ (to confirm on the phone) |
+
+## Batch 2026-11-16 b: look measured against the owner's two videos, and Stretch body
+Pictures: `docs/ui-cmp-face-panel.png` (face selected: web left, APK before this batch right) and `docs/ui-cmp-stretch-drag.png`
+(web tilting the wall, left; APK Move/Rotate face, right). Phone in both videos: 1080 px wide = 411 dp, 2.625 px per dp; the web build
+runs in a WebView where 1 CSS px = 1 dp, so every web px below is a dp. Web values are read from its CSS (grep), checked on the frames.
+
+| Element | Web v27 (CSS, phone width ≤ 420) | APK before (video) | APK now | Status |
+|---|---|---|---|---|
+| Top bar | padding 6 4 6 10, gap 0, 56 tall (148 px measured), radius 16 | 55 tall, padding 6 14 | padding 6 4 6 10, 40 dp content | ✅ |
+| Title | 14px bold (phone rule) | 15sp bold | 14sp bold | ✅ |
+| Body count | 11px muted, 6px left, wraps to two lines ("1 / body") | 12sp one line | 11sp, 40 dp wide (wraps like the web) | ✅ |
+| Undo / Redo | 13px 600 accent, padding 8 x 5 | 14sp, padding 10 | 13sp 600, padding 8 x 5 | ✅ |
+| Icons ◫ 🗑 ⋮ | 34 x 40, 18px glyph, colour fg | ◫ in the tool strip; 🗑 14sp; ⋮ accent | ◫ in the bar before Undo, all 34 x 40 / 18sp / fg | ✅ |
+| Web-only bar icons ◧ (theme), History clock | present | absent | absent: the features do not exist in the app | ❌ (feature) |
+| Status pill | 600 12px monospace, padding 4 x 12, shadow | 12.5sp | 12sp mono 600, padding 4 x 12, shadow | ✅ |
+| Chips | 13.5px 500, padding 9 x 14, 37.5 tall (98 px) | 36 tall + 48 dp box (rows 10 dp further apart) | 38 dp layout (the touch area still widens to 48 dp: Compose minimum touch target) | ✅ |
+| Fold handle | 12px 600, More ▾ accent, hint 500 at 75 %, min-height 22 | 48 dp tall | 22 dp | ✅ |
+| Panel | padding 12 x 14, gap 8, radius 16, 10 from the sides, 8 above the tools | same, 4 dp gaps | same, 8 dp gap to the tools | ✅ |
+| Tool strip | chips as above, gap 6, padding 2 2 4 | ◫ first | ◫ moved to the bar | ✅ |
+| Idle hint | "Tap a body to select · drag to orbit · pinch to zoom" pill | none | same pill | ✅ |
+| Text | font stack -apple-system, "Segoe UI", Roboto… = Roboto on Android; no letter spacing; labels ui-monospace 600 12.5 | Material typography (0.5 sp letter spacing on some text) | `SsText.base` (SansSerif = Roboto, 0 letter spacing, no font padding) and `SsText.mono` | ✅ (to confirm on the phone) |
+| Value pills (mm, °) | 600 12.5px monospace, 1.5px #2f6fed border, radius 7, padding 2 x 8, left edge 34 px right of the axis middle (distance), 22 px right / 22 px up of the tilt handle (angle) | label text cut ("0.5") | `MonoPill` + `AtLeft` kept inside the screen | ✅ |
+| Face panel | handle (hint) · [Stretch body][Extrude face] + note (wraps beside the chips) · slider · [Apply, Move/Rotate face, Shell, Offset Face, Scale face, Offset plane, Offset Edge, Sketch, Cancel] · [Project] | Stretch body only, no arrow | modes row with the wrapping note; slider; Apply, Move/Rotate face, Offset plane, Sketch, Cancel | 🟡 Shell, Offset Face, Scale face, Offset Edge, Project missing (features) |
+| Stretch arrow | GZ: shaft 1.4 x 46 each way, heads 5 x 12, white handle 4.5, gzFit (0.8 of the face, at least 64 of 116 dp) | none | same sizes and fit | ✅ |
+| Tilt handle | shaft 1.5 x 22, heads 4.5 x 10 at 15, white dot 3.2; dashed blue arc round the base rim, -60..60°, radius = distance | none | same | ✅ |
+| Hints while stretching | "Face selected · drag the blue arrow to push or pull it (or set a distance and Apply) · …", "Drag the arrow to adjust the distance · drag the small arrow along the arc to tilt the wall · tap elsewhere to finish", "x mm · pulling out · release, then tap elsewhere to finish", "x° · rotate on the arc: shrink or grow the pulled face" | none | same texts | ✅ |
+| Live face area in the status pill | "1 face · 5.118 mm²" while dragging | — | from the preview's moved face | ✅ |
+| Toast after a stretch | none (checked on the video: the only toasts are after the sketch and after the extrusion, 6.5 s and 11.75–14 s) | — | none | ✅ (owner asked for "Exact result"; the web does not show it here) |
+| Move/Rotate gizmo | MVX R 38, L 66, shaft r 2.1, head 6.2 x 14, arcs tube 2.6 over 0.24–1.2 rad, tip cones 5 x 10, centre 5.5; mvFit 0.8 of the object, at least 56 of 172 | same constants (Mover.kt); smaller on a small face because of mvFit, as in the web | unchanged | ✅ sizes equal; not seen in the web video, to compare on the phone |

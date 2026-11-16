@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -57,7 +58,7 @@ fun SsTheme(content: @Composable () -> Unit) {
         primary = Ss.accent, onPrimary = Color.White, background = Ss.bg, onBackground = Ss.fg,
         surface = Color.White, onSurface = Ss.fg, surfaceVariant = Ss.chip, onSurfaceVariant = Ss.muted,
         outline = Ss.border, secondaryContainer = Ss.chip, onSecondaryContainer = Ss.fg)
-    val base = TextStyle(color = Ss.fg)
+    val base = SsText.base.copy(color = Ss.fg)
     val ty = Typography(
         bodyLarge = base.copy(fontSize = 14.sp), bodyMedium = base.copy(fontSize = 13.5.sp),
         labelLarge = base.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
@@ -67,27 +68,24 @@ fun SsTheme(content: @Composable () -> Unit) {
         typography = ty, content = content)
 }
 
-/** web .chip: 999 radius, 13.5/500, border, selected = accent fill. Tap area 48 dp (CLAUDE.md), look 38 dp. */
+/** web .chip: 999 radius, 13.5/500, padding 9 x 14 (38 dp tall), border, selected = accent fill. The layout is the web size;
+ *  Compose widens the touch area of a small clickable to 48 dp (minimum touch target), so the owner rule still holds. */
 @Composable
 fun SsChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Box(modifier.heightIn(min = 48.dp).alpha(if (enabled) 1f else 0.45f).clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (selected) Color.White else Ss.fg,
-            maxLines = 1, softWrap = false,
-            modifier = Modifier.background(if (selected) Ss.accent else Ss.chip, Ss.rPill)
-                .border(if (selected) BorderStroke(0.dp, Color.Transparent) else BorderStroke(1.dp, Ss.border), Ss.rPill)
-                .padding(horizontal = 14.dp, vertical = 9.dp))
-    }
+    Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = if (selected) Color.White else Ss.fg,
+        maxLines = 1, softWrap = false, style = SsText.base,
+        modifier = modifier.alpha(if (enabled) 1f else 0.45f).clip(Ss.rPill).background(if (selected) Ss.accent else Ss.chip, Ss.rPill)
+            .border(if (selected) BorderStroke(1.dp, Color.Transparent) else BorderStroke(1.dp, Ss.border), Ss.rPill)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp))
 }
 
 /** web .btn: transparent text button, accent 14/600 (disabled: muted at 50 %). */
 @Composable
 fun SsTextButton(label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Ss.accent else Ss.muted.copy(alpha = 0.5f),
-            maxLines = 1, softWrap = false)
-    }
+    // web .btn on a phone (max-width 420px): 13px / 600, padding 8 x 5
+    Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Ss.accent else Ss.muted.copy(alpha = 0.5f),
+        maxLines = 1, softWrap = false, style = SsText.base,
+        modifier = modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 5.dp, vertical = 8.dp))
 }
 
 /** web #panel and .bar: translucent, radius 16, 1 px border, shadow 0 4 18. */
@@ -101,17 +99,18 @@ fun SsPanel(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValue
 /** web #hint pill. */
 @Composable
 fun SsHint(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontSize = 12.5.sp, color = Ss.fg, textAlign = TextAlign.Center,
+    Text(text, fontSize = 12.5.sp, color = Ss.fg, textAlign = TextAlign.Center, style = SsText.base,
         modifier = modifier.background(Ss.panel2, Ss.rPill).border(1.dp, Ss.border, Ss.rPill).padding(horizontal = 14.dp, vertical = 6.dp))
 }
 
 /** web top .bar: title and engine, body count, then the actions passed in. */
 @Composable
 fun SsTopBar(count: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit) {
-    SsPanel(modifier, PaddingValues(start = 14.dp, top = 2.dp, bottom = 2.dp, end = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("SolidSketch", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ss.fg)
-            Text(count, fontSize = 12.sp, color = Ss.muted, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 10.dp))
+    // web .bar on a phone (max-width 420px): padding 6 4 6 10, gap 0; title 14px bold; #count 11px muted, 6px left
+    SsPanel(modifier, PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)) {
+        Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("SolidSketch", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ss.fg, style = SsText.base)
+            Text(count, fontSize = 11.sp, color = Ss.muted, maxLines = 2, style = SsText.base, modifier = Modifier.padding(start = 6.dp).width(40.dp))
             Box(Modifier.weight(1f)) {}
             actions()
         }
@@ -137,16 +136,17 @@ fun PRow(role: PR = PR.OTHER, content: @Composable () -> Unit) {
 /** The handle row: folded, the hint on the left and "More ▾" on the right; open, a grip and "Less ▴" on the right. */
 @Composable
 fun SsFoldHandle(hint: String) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { SsFold.toggle() }, verticalAlignment = Alignment.CenterVertically) {
+    // web #panel-more: 12px / 600, min-height 22, margin -6 0 -2; folded: the hint (500, 75 %) on the left
+    Row(Modifier.fillMaxWidth().heightIn(min = 22.dp).clickable { SsFold.toggle() }, verticalAlignment = Alignment.CenterVertically) {
         if (SsFold.open) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.width(36.dp).height(4.dp).background(Ss.border, RoundedCornerShape(2.dp)))
             }
         } else {
-            Text(hint, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ss.fg.copy(alpha = 0.75f), maxLines = 1,
+            Text(hint, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ss.fg.copy(alpha = 0.75f), maxLines = 1, style = SsText.base,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
-        Text(if (SsFold.open) "Less ▴" else "More ▾", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.accent,
+        Text(if (SsFold.open) "Less ▴" else "More ▾", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.accent, style = SsText.base,
             modifier = Modifier.padding(start = 8.dp))
     }
 }
@@ -158,4 +158,23 @@ fun SsSlider(value: Double, lo: Double, hi: Double, onChange: (Double) -> Unit) 
         modifier = Modifier.heightIn(min = 48.dp), onValueChange = { onChange(it.toDouble()) },
         colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Ss.accent, activeTrackColor = Ss.accent,
             inactiveTrackColor = Color(0x33000000)))
+}
+
+
+/** Text without Material's typography: the web's font stack (-apple-system, "Segoe UI", Roboto, …) is Roboto on Android;
+ *  no extra line height or letter spacing (CSS normal). Labels on the model: ui-monospace, Menlo, Consolas, monospace. */
+object SsText {
+    val base = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, letterSpacing = 0.sp,
+        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+    val mono = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+        letterSpacing = 0.sp, platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
+}
+
+/** web .btn.icon: a 34 x 40 glyph button on a phone (18px glyph, colour fg; disabled: 50 %). */
+@Composable
+fun SsIconButton(glyph: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.width(34.dp).height(40.dp).alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center) {
+        Text(glyph, fontSize = 18.sp, color = Ss.fg, style = SsText.base)
+    }
 }

@@ -1229,3 +1229,5 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   Next: owner phone test, measure preview time; then 8.2c screenshots APK vs web.
 
 - 8.2c batch (owner list): fold on all panels, edge->fillet direct, rho handle, chamfer 2nd arrow, face Push/Pull, body Union/Subtract/Intersect, Extrude slider, Fit all, cosmetics. APK dist/solidsketch-m8.2c-web-parity-2026-11-16-arm64.apk. Gaps in docs/UI-PARITY.md (Extrude face, Shell, Offset Face, Scale, Material, Revolve, taper, Exact result, Loft/Sweep). Not tried on a phone.
+
+- 8.2d (owner 2026-11-16 b): Stretch body with tilt + Extrude face (sscore, 6 host tests, 117/117 pass), web phone CSS sizes in SsTheme (bar, chips, handle, pills, fonts), ◫ in the bar. APK dist/solidsketch-m8.2d-stretch-2026-11-16-arm64.apk, not tried on a phone. Table: docs/UI-PARITY.md.
