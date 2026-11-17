@@ -102,3 +102,58 @@ three.js (MIT), Manifold (Apache-2.0), OpenCascade.js (LGPL-2.1 with exception),
 | Exact-engine meshing | `BRepMesh_IncrementalMesh` angle 0.03, triangle budget 150,000 | 8 (OCCT starting values) |
 | Face and edge detection | thin slivers along an edge are not split into own faces; edge picking also tests the triangle's box | 6 (5.7 for tapping a face) |
 | Crankshaft walkthrough (owner video) | 27 steps, one body, 350 long, Ø110, 1113 cm³ | 9 final parity test |
+
+## Web v27 vs APK: buttons, panels and messages (2026-11-17, bolt/nut M12 task)
+Method: `grep -o "chip('…'"`, `toast('…'` and `<button>` in `reference/solidsketch_v27.html` (102 chip labels, 13 menu buttons, ~130 toasts), compared with the string literals in `app/src/debug/.../*.kt`. Bolt column: needed by the M12 bolt + nut scenario (owner videos `bolt.mp4`, `solidsketch_bolt_replay.mp4`, 25 steps). Status: ✅ present · ❌ missing · ≠ different.
+
+### Top bar and ⋮ menu
+| Web | APK | Bolt | Note |
+|---|---|---|---|
+| Title + "N bodies" count | ✅ | | |
+| Items ◫, Section View ◧ | ◫ ✅, ◧ ≠ (toast "not in the app yet") | ✔ | web: Section View ON / OFF toasts, X/Y/Z/flip/× bar |
+| Undo, Redo, History, 🗑, ⋮ | ✅ | | |
+| Status line "1 body · V mm³ · A mm²" | ≠ | ✔ | APK: area before volume, no thousands commas |
+| Menu: Save model as .ss…, Open model (.ss)…, Export STL + OBJ (zip), Reset view, Gestures & help, Clear all | ✅ | | |
+| Menu: Import DXF / DWG…, Paste DXF text…, Export DXF drawing (zip) | ≠ (Paste DXF only) | | |
+| Menu: Exact engine (beta) | ❌ | | M8 decision |
+
+### Sketch panel
+| Web chip | APK | Bolt | Note |
+|---|---|---|---|
+| View plane, Change plane, Edit sketch, Line, Polyline, Rectangle, Circle, Move/Rotate | ✅ | ✔ | |
+| Horizontal, Vertical (constraints) | ✅ | ✔ | |
+| Undo line, Clear lines, Finish line, Undo point, Close profile, Clear sketch | ✅ | ✔ | |
+| ⬡ Polygon (N Sides, Lock center, Done, size label) | ❌ | ✔ | steps 1 and 14 |
+| Symmetry | ❌ | ✔ | step 11 ("Symmetry constraint applied") |
+| Arc | ❌ | ✔ | panel row only in the videos |
+| Trim | ❌ | ✔ | |
+| Lock (point / line) | ❌ | | |
+| Mirror (sketch: Select mirror line, Keep Originals) | ❌ | ✔ | step 19 ("Mirrored 3 lines") |
+| Revolve (X axis / Y axis / Z axis / Vertical axis, Angle, Height, thread note) | ❌ | ✔ | steps 8, 12, 20 |
+| Line Type ▾ (Straight/…) | ❌ | | |
+| Image, Remove image, 1 : 1, Fit to 20 | ❌ | | |
+| Offset Edge | ❌ | | |
+| Typed angle on a line (ANGLE keypad) | ≠ | ✔ | APK types length only |
+| Extrude, Direction, Extrude all, Cut into body, Add to body, New body | ✅ | ✔ | |
+| Use as sketch, Make profile, Make path, Whole path | ❌ | | Loft/Sweep |
+
+### Body / face / edge panels
+| Web chip | APK | Bolt | Note |
+|---|---|---|---|
+| Move/Rotate, Copy, Translate, Delete, Zoom to, Duplicate, Mirror | ✅ | ✔ | |
+| Union / Subtract / Intersect (multi-body: red cut, blue kept, Keep Originals: Off/On, Select all, Done, Cancel) | ≠ | ✔ | APK: one other body, no Keep Originals, no Select all |
+| Fillet / Chamfer, Auto, Circular, Conic, Equal distance, Two distances, Distance + angle, Deselect all | ✅ | ✔ | |
+| Stretch body, Extrude face, Move/Rotate face, Shell, Offset plane, Sketch | ✅ | ✔ | |
+| Project (Imprinted Body Edges, Sketches) | ≠ placeholder | | |
+| Offset Face, Scale face (Uniform/Non-uniform), Scale, Pivot → centre, Rotate axis | ❌ | | |
+| Material, Pattern, Split, Loft, Sweep, Rebuild, Remove imprint | ❌ | | |
+| Smooth / Sharp / Round / Default / Automatic (mesh tools) | ❌ | | |
+| mm → cm (0.1) (import scale) | ❌ | | |
+
+### Items list (◫)
+| Web | APK | Bolt | Note |
+|---|---|---|---|
+| Sketch rows "Sketch plane 01 · N lines", body rows "Extrusion 1 · solid", eye, trash | ✅ | ✔ | |
+
+### Messages missing in the APK (toasts the scenario shows)
+"Section View ON" / "Section View OFF", "Polygon · tap the centre, then a corner", "Symmetry constraint applied", "Mirrored across the green axis", "Tap the line to revolve around", "Revolved around the line", "Right-hand Thread" / "Left-hand Thread", "Subtract N bodies (keep originals)", "Tap at least one body to subtract", "Result is empty", "Tap the piece of a line to cut away", "Arc added · tap the next start point, or Done".
