@@ -1,6 +1,8 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-11-17): M8 steps 8.1 to 8.4 done; bolt / nut task built (see Next step 0), waiting for the owner.**
+
 **NOW (2026-11-15): milestone 7 DONE (step 7.5 passed on the owner's phone: Save as .ss and autosave confirmed on video; 7.1 to 7.5 done). Milestone 8 (OpenCASCADE): plan written in `docs/M8-PLAN.md`, waiting for the owner's approval and answers (section 8); no M8 code yet.**
 
 **Milestone 6 (2026-10-27 to 2026-11-06), `docs/M6-PLAN.md`:** (followed exactly; owner correction 2026-10-27: nothing of the original M6 is postponed). Steps 6.1, 6.2, 6.3 and 6.4 done (owner phone test of m6.4 passed 2026-10-28). Step 6.5 done (owner phone test of m6.5 passed 2026-10-30). Step 6.5b done (owner phone test of m6.5b passed 2026-10-30). Step 6.6 built 2026-10-30; owner phone test 2026-11-03 found the in-plane face slide bug; step 6.6b (that fix, the web hole lift, smooth bending) built 2026-11-03; owner phone test of m6.6b: the lift works, four owner items → step 6.6c built 2026-11-04; owner phone test of m6.6c: the Select face is kept and highlighted, the lift works, four lift bugs → step 6.6d built 2026-11-04; owner phone test of m6.6d: selection, title and re-lifts work, five rendering / data items → step 6.6e built 2026-11-05; owner phone test of m6.6e: hole data, bottom edge and side walls fixed, one item left (a dark band below the lifted rim) → step 6.6f built 2026-11-05; **owner phone test of m6.6f passed 2026-11-05: step 6.6 (6.6 to 6.6f) done.** Step 6.7 (Items list) built 2026-11-05; **owner phone test of m6.7 passed 2026-11-06: step 6.7 done, milestone 6 done.** Step 6.8 (parity check `docs/M6-PARITY.md` + test session) was not built: the owner declared milestone 6 done after 6.7.**
@@ -1026,11 +1028,14 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-0. **Step 8.2a DONE (2026-11-16), waiting for the owner's go for the next phase (the UI theme).** The web's Fillet / Chamfer algorithm is ported to C++ on Manifold: `sscore/src/fillet_tools.cpp`, C API `ss_mesh_fillet_edges` (circular rolling ball, conic
-   rho, chamfer equal / two distances / distance + angle, convex = cut, concave = fill, open and closed chains, curved faces with the web's clearance and tangent smoothing, the web's three error messages and the 'not blended' warning). Host tests: 11 new cases
-   in the self-test list (box edge circular and conic, three chamfer modes, four edges, concave L edge, cylinder rim on a faceted wall, six hole rims of a plate, four chamfered plate edges, the refusal), volumes against analytic values within 4e-6 to 3e-4 (the
-   conic against a numeric area of the rational curve); host 111/111 (pipefail), JVM and release check OK. Not done (next): the interface (8.2b), live-preview timing on the phone, refine pass (`opts.refine` is unused by the web), the crankshaft's 18-edge R2.5 session. OCCT is not used.
-   Next phases, one at a time: UI theme (UI-TOKENS.md, UI-PARITY.md, mockups first) -> 8.2b -> 8.2c.
+0. **Bolt / nut M12 task (2026-11-17) built: APK `dist/solidsketch-m8.4c-bolt-2026-11-17.apk`, waiting for the owner's phone test and approval; 8.5 (STEP export) only after that.**
+   Done: comparison table (`docs/FEATURES.md`, last section); web Boolean panel (UbRules: red cut / blue kept, Keep Originals Off/On, Select all, Done, Cancel, "N bodies" status);
+   Revolve about a sketch line / X / Y / Z / Vertical axis with Angle and Height (helix, note "Right-hand Thread · 34.3 turns · pitch 1.749 mm"; sscore `ss_revolve`);
+   Section View ON/OFF (pill X Y Z ⇄ ✕, yellow cut faces; `ss_mesh_trim_plane`); Polygon (8 Sides default, sides and across-flats labels typed, Lock center chip, Done).
+   Already there: Items eye/trash, typed line angle, Chamfer typed value, Offset plane from a face, Move/Rotate Copy/Translate/Delete/Zoom to, status "1 body · area · volume".
+   Tests: host 139/139 (helix -12348°/-60: 13,178 triangles, 178 ms on the PC; bolt shank minus helix: closed, 31,002 triangles, subtract 105 ms, volume within 0.03 % of Pappus; scenario bolt 10,789.5 mm³ vs web 10,616.1, nut 1,464.6 vs web 1,481.3, 2 closed bodies);
+   JVM UbRules 6, RevolveRules 5, PolygonRules 2.
+   Not done (gaps for the scenario): sketch Symmetry, Mirror (sketch lines), Arc, Trim, Lock of points in Edit sketch (Lock center only marks the chip); phone timings not measured by me (no device here: the owner's run logs `SsRevolve` / `SsUB` in debug).
 1. Open from M6, for the owner: step 6.8 (`docs/M6-PARITY.md` parity check + test session) was not built (milestone
    declared done after 6.7); sketch circles have 32 sides (sagitta 0.01 mm, step 5 rule) and the web build 96 (a lifted
    hole is re-made round, so the volume drops a little: 6.6e).

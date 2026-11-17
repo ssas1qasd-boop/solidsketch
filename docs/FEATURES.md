@@ -157,3 +157,6 @@ Method: `grep -o "chip('…'"`, `toast('…'` and `<button>` in `reference/solid
 
 ### Messages missing in the APK (toasts the scenario shows)
 "Section View ON" / "Section View OFF", "Polygon · tap the centre, then a corner", "Symmetry constraint applied", "Mirrored across the green axis", "Tap the line to revolve around", "Revolved around the line", "Right-hand Thread" / "Left-hand Thread", "Subtract N bodies (keep originals)", "Tap at least one body to subtract", "Result is empty", "Tap the piece of a line to cut away", "Arc added · tap the next start point, or Done".
+
+### Status after the bolt task build (2026-11-17)
+Done in the APK: multi-body Boolean panel, Revolve (axes, Angle, Height, helix note), Section View, ⬡ Polygon. Still missing for the scenario: Symmetry, sketch Mirror, Arc, Trim, point Lock (Lock center chip only). Look: the new pill, panel and label sizes come from the web CSS (`#x24-sec`, `.x24-pill.big`, chip); not compared on a phone screen yet (no device here).

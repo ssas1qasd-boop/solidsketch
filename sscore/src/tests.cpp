@@ -751,6 +751,36 @@ const std::vector<Case> &test_cases() {
              const double n[3] = {0, 0, 1};
              return measure(own(ss_mesh_trim_plane(box(0, 0, 0, 10, 10, 10).get(), n, 4)), 600, 1e-9);
          }},
+        // bolt task (3): the owner's M12 bolt + nut scenario (videos bolt.mp4 / bolt_replay.mp4) with the APK's calls:
+        // hexagon 19 AF x 8 head, Ø12 x 80 shank, 1.5 chamfer, 30° head chamfer (revolve + subtract), thread helix
+        // -12348° / -60 subtracted, nut hexagon 19 AF x 7 with a Ø10.1 hole, both chamfers, tapped by Subtract with
+        // Keep Originals. Web result (video): bolt 10,616.134 mm³, nut 1,481.348 mm³, 2 bodies.
+        {"bolt + nut M12 scenario: 2 closed bodies, volumes logged against the web's", [] {
+             const double o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+             char err[200];
+             const double R6 = 19 / std::sqrt(3.0);
+             auto rev = [&](std::vector<double> L, double a, double h) { return own(ss_revolve(L.data(), (int)L.size() / 2, a, h, o, U, V, N, err, 200)); };
+             const auto t0 = std::chrono::steady_clock::now();
+             P head = cyl(0, 0, -8, R6, 8, 6);
+             P bolt = own(ss_boolean(head.get(), cyl(0, 0, 0, 6, 80, 64).get(), SS_UNION));
+             bolt = own(ss_boolean(bolt.get(), rev({4.5, 80, 6, 78.5, 7, 78.5, 7, 81, 4.5, 81}, 360, 0).get(), SS_SUBTRACT));     // chamfer 1.5
+             const double t30 = std::tan(kPi / 6);
+             bolt = own(ss_boolean(bolt.get(), rev({9.5, -8, 12, -8, 12, -8 + 2.5 * t30}, 360, 0).get(), SS_SUBTRACT));          // head chamfer
+             const double d = 0.75 * std::tan(kPi / 3);
+             P thread = rev({6.3, 78.25, 6.3 - d, 79.0, 6.3, 79.75}, -12348, -60);
+             bolt = own(ss_boolean(bolt.get(), thread.get(), SS_SUBTRACT));
+             P nut = own(ss_boolean(cyl(0, 0, 40, R6, 7, 6).get(), cyl(0, 0, 39, 5.05, 9, 64).get(), SS_SUBTRACT));
+             nut = own(ss_boolean(nut.get(), rev({9.5, 40, 12, 40, 12, 40 + 2.5 * t30}, 360, 0).get(), SS_SUBTRACT));
+             nut = own(ss_boolean(nut.get(), rev({9.5, 47, 12, 47, 12, 47 - 2.5 * t30}, 360, 0).get(), SS_SUBTRACT));
+             P tapped = own(ss_boolean(nut.get(), bolt.get(), SS_SUBTRACT));                                                       // Keep Originals: the bolt stays
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             Outcome r = measure_any(tapped);
+             Outcome b = measure_any(bolt);
+             std::fprintf(stderr, "    scenario: bodies 2 · bolt %.3f mm3 (%d tris, %s) · nut %.3f mm3 (%d tris, %s) · %.0f ms · web bolt 10616.134, nut 1481.348\n",
+                          b.v, b.tris, b.solid ? "closed" : "OPEN", r.v, r.tris, r.solid ? "closed" : "OPEN", ms);
+             if (!b.solid) r.error = "bolt not closed";
+             return r;
+         }},
         // bolt task (a): web multi-body Subtract, Keep Originals off: the red bodies are united first, then cut away
         {"booleans: plate 40x10x10 minus the union of two r3 pins (web Subtract 3 bodies)", [] {
              P pins = own(ss_boolean(cyl(10, 5, -1, 3, 12, 64).get(), cyl(30, 5, -1, 3, 12, 64).get(), SS_UNION));
