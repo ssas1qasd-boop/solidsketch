@@ -687,6 +687,76 @@ Outcome shell_case(const P &body, double t, const double *n, const double *p, do
 
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        // bolt task (b): Revolve about an axis (web x24Rev), a full turn and 90 degrees, exact against the faceted ring
+        {"revolve: rectangle r 4..6, z 0..10, 360 deg (ring of ss_revolve_segments steps)", [] {
+             const double loop[8] = {4, 0, 6, 0, 6, 10, 4, 10}, o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+             char err[200];
+             const int n = ss_revolve_segments(360, 0, 6);
+             return measure(own(ss_revolve(loop, 4, 360, 0, o, U, V, N, err, 200)), 0.5 * n * std::sin(2 * kPi / n) * 20 * 10, 1e-9);
+         }},
+        {"revolve: rectangle r 4..6 touching nothing, -90 deg (mirrored side)", [] {
+             const double loop[8] = {4, 0, 6, 0, 6, 10, 4, 10}, o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+             char err[200];
+             const int n = ss_revolve_segments(-90, 0, 6);
+             return measure(own(ss_revolve(loop, 4, -90, 0, o, U, V, N, err, 200)), n * 0.5 * std::sin(kPi / 2 / n) * 20 * 10, 1e-9);
+         }},
+        {"revolve: triangle touching the axis, 360 deg (a cone, axis points shared)", [] {
+             const double loop[6] = {0, 0, 5, 0, 0, 10}, o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+             char err[200];
+             const int n = ss_revolve_segments(360, 0, 5);
+             return measure(own(ss_revolve(loop, 3, 360, 0, o, U, V, N, err, 200)), 0.5 * n * std::sin(2 * kPi / n) * 25 * 10 / 3, 1e-9);
+         }},
+        // bolt task (b): the M12 thread helix: angle -12348, height -60 (34.3 turns, pitch 1.749), 60 deg V 1.5 wide
+        {"helix: M12 thread V, -12348 deg, height -60: closed, Pappus volume, under the 150k triangle budget", [] {
+             const double d = 0.75 * std::tan(kPi / 3);
+             const double loop[6] = {6.3, 78.25, 6.3 - d, 79.0, 6.3, 79.75}, o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+             char err[200];
+             const auto t0 = std::chrono::steady_clock::now();
+             P h = own(ss_revolve(loop, 3, -12348, -60, o, U, V, N, err, 200));
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             const double area = 0.5 * 1.5 * d, rbar = 6.3 - d / 3, turns = 12348.0 / 360;
+             // 64 straight steps per turn (web SEGS_TURN) make the facetted helix 0.3 % smaller than the smooth one
+             Outcome r = measure(h, area * 2 * kPi * rbar * turns, 5e-3);
+             std::fprintf(stderr, "    helix: %d triangles, %.1f ms, %.3f mm3 (Pappus %.3f)\n", r.tris, ms, r.v, r.expected);
+             if (r.tris > 150000) r.error = "over the 150,000 triangle budget";
+             return r;
+         }},
+        {"helix: a profile taller than the pitch is refused with the web's message", [] {
+             const double loop[6] = {6, 0, 5, 1, 6, 2}, o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+             char err[200];
+             P h = own(ss_revolve(loop, 3, 720, 3.5, o, U, V, N, err, 200));
+             Outcome r; r.check = false; r.solid = true;
+             if (h || std::string(err) != "The profile is 2 tall but the pitch is 1.75: the turns would overlap") r.error = std::string("got: ") + err;
+             return r;
+         }},
+        // bolt task (c): shank r6 h80 minus the thread helix: a closed solid, the volume Pappus gives, timed
+        {"bolt: shank r6 h80 (64 sides) minus the M12 thread helix (34.3 turns): closed, volume within 1 %", [] {
+             const double d = 0.75 * std::tan(kPi / 3);
+             const double loop[6] = {6.3, 78.25, 6.3 - d, 79.0, 6.3, 79.75}, o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+             char err[200];
+             P h = own(ss_revolve(loop, 3, -12348, -60, o, U, V, N, err, 200));
+             P s = cyl(0, 0, 0, 6, 80, 64);
+             const auto t0 = std::chrono::steady_clock::now();
+             P b = own(h ? ss_boolean(s.get(), h.get(), SS_SUBTRACT) : nullptr);
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             // the part of the V inside r 6: depth 6 - (6.3 - d), similar triangle, centroid a third in from r 6
+             const double dep = 6 - (6.3 - d), a = 0.5 * dep * dep / d * 1.5, rbar = 6 - dep / 3, turns = 12348.0 / 360;
+             Outcome r = measure(b, prism(6, 80, 64) - a * 2 * kPi * rbar * turns, 1e-2);
+             std::fprintf(stderr, "    bolt: %d triangles, subtract %.1f ms, %.3f mm3 (expected about %.3f)\n", r.tris, ms, r.v, r.expected);
+             if (r.tris > 150000) r.error = "over the 150,000 triangle budget";
+             return r;
+         }},
+        // bolt task (d): Section View keeps the half n points to (web trimByPlane), the cap is closed
+        {"section view: box 10x10x10 cut at z = 4 keeping +z: a closed 10x10x6", [] {
+             const double n[3] = {0, 0, 1};
+             return measure(own(ss_mesh_trim_plane(box(0, 0, 0, 10, 10, 10).get(), n, 4)), 600, 1e-9);
+         }},
+        // bolt task (a): web multi-body Subtract, Keep Originals off: the red bodies are united first, then cut away
+        {"booleans: plate 40x10x10 minus the union of two r3 pins (web Subtract 3 bodies)", [] {
+             P pins = own(ss_boolean(cyl(10, 5, -1, 3, 12, 64).get(), cyl(30, 5, -1, 3, 12, 64).get(), SS_UNION));
+             const double hole = 0.5 * 64 * 9 * std::sin(2 * kPi / 64) * 10;
+             return measure(own(ss_boolean(box(0, 0, 0, 40, 10, 10).get(), pins.get(), SS_SUBTRACT)), 4000 - 2 * hole, 1e-6);
+         }},
         // owner 2026-11-16: Stretch body with tilt (web draftMatrix), box 20x30x10, top face: base H = 10, inradius 12
         {"shell: box 20x30x10, top open, wall 1 (convex: hull pulled in plane by plane)", [] {
              const double n[3] = {0, 0, 1}, p[3] = {10, 15, 10};

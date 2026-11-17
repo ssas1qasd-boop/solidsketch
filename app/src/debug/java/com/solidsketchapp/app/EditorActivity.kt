@@ -428,7 +428,7 @@ class EditorActivity : ComponentActivity() {
             bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } }
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
                 ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } }
-                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: extruder.shown,
+                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList())),
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -516,6 +516,8 @@ class EditorActivity : ComponentActivity() {
         if (moveBusy || faceWorking) { toast("Still working · wait a moment"); return }
         filClose()
         shDrop()  // web setTool: shellCancel
+        rvDrop()
+        pg = null
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -2531,50 +2533,452 @@ class EditorActivity : ComponentActivity() {
 
     // ---- web Union / Subtract / Intersect: tap the other body ----
 
-    private class UB(val op: Int, val body: Extruder.Body)
-    private var ub by mutableStateOf<UB?>(null)
+    private var ub by mutableStateOf<UbRules?>(null)
 
+    /** web startUB: the selected body is the first (kept) one; taps add or remove the others. */
     private fun startUB(op: Int, b: Extruder.Body) {
         if (bodyBusy()) return
         if (extruder.bodies.size < 2) { toast("Draw a second body first"); return }
         endMove()
-        ub = UB(op, b)
+        ub = UbRules(op, b.id)
+        selFace = -1
+        face = null
+        toast(UbRules.startToast(op))
         redraw()
     }
 
-    private fun ubTap(u: UB, x: Double, y: Double) {
-        val other = pickAt(x, y)?.body
-        if (other == null) { ub = null; redraw(); return }
-        if (other === u.body) { toast("Tap a different body"); return }
+    /** web xtUBTap: a tap on a body adds or removes it; a tap on nothing does nothing. */
+    private fun ubTap(u: UbRules, x: Double, y: Double) {
+        val h = pickAt(x, y)?.body ?: return
+        u.tap(h.id)
+        ub = null; ub = u  // the panel texts follow
+        redraw()
+    }
+
+    /** The bodies drawn red / blue while the session runs (web syncScene for UB). */
+    private fun ubTint(list: List<Extruder.Body>): List<Extruder.Body> {
+        val u = ub ?: return list
+        return list.map { when (u.role(it.id)) { 1 -> it.withColor(UbRules.CUT_RED); 0 -> it.withColor(UbRules.KEPT_BLUE); else -> it } }
+    }
+
+    /** web xtUBDone: union / intersect all, or subtract the union of the red bodies from the blue one. */
+    private fun ubDone(u: UbRules) {
+        u.keepOnly(extruder.bodies.map { it.id })
+        u.refusal()?.let { toast(it); return }
         if (bodyBusy()) return
-        val a = SsNative.retain(u.body.mesh)
-        val c = SsNative.retain(other.mesh)
+        val byId = extruder.bodies.associateBy { it.id }
+        val bs = u.ids.mapNotNull { byId[it] }
+        val ts = u.tools.mapNotNull { byId[it] }
+        val a = bs.map { SsNative.retain(it.mesh) }
+        val t = ts.map { SsNative.retain(it.mesh) }
         moveBusy = true
-        toast("${UB_NAMES[u.op]}…")
+        toast(if (u.count > 3) u.busy() else "${u.name}…")
         redraw()
         Thread {
-            val res = SsNative.booleanOp(a, c, u.op)
-            SsNative.free(a)
-            SsNative.free(c)
+            val t0 = System.nanoTime()
+            val res = UbGeom.run(u.op, a, t)
+            a.forEach { SsNative.free(it) }
+            t.forEach { SsNative.free(it) }
+            val empty = res != 0L && kotlin.math.abs(SsNative.volume(res)) < 1e-9
+            if (BuildConfig.DEBUG) android.util.Log.d("SsUB", "${u.label()} ${(System.nanoTime() - t0) / 1e6} ms")
             runOnUiThread {
                 moveBusy = false
-                if (res == 0L || u.body !in extruder.bodies || other !in extruder.bodies) {
+                if (res == 0L || empty || bs.any { it !in extruder.bodies } || ts.any { it !in extruder.bodies }) {
                     if (res != 0L) SsNative.free(res)
-                    toast("Operation failed because the resulting body wouldn't be valid")
+                    toast(if (empty) (if (u.op == UbRules.INTERSECT) "Result is empty: the bodies do not overlap" else "Result is empty")
+                          else "Operation failed because the resulting body wouldn't be valid")
                 } else {
-                    step(UB_NAMES[u.op])
-                    val nb = Extruder.Body(u.body.id, u.body.name, u.body.color, res)
-                    extruder.setBodies(extruder.bodies.filter { it !== other }.map { if (it === u.body) nb else it })
+                    val label = u.label()
+                    step(label)
+                    val out = u.outcome()
+                    val first = bs.first()
+                    val nb = if (out.replaced != null) Extruder.Body(first.id, first.name, first.color, res)
+                             else extruder.namedBody(res, u.name)
+                    val kept = extruder.bodies.filter { it.id !in out.removed }
+                    extruder.setBodies(if (out.replaced != null) kept.map { if (it.id == out.replaced) nb else it } else kept + nb)
                     SsNative.free(res)
                     selBody = extruder.bodies.firstOrNull { it.id == nb.id }
                     selFace = -1
                     face = null
                     ub = null
-                    toast("${UB_NAMES[u.op]} done · Undo takes it back")
+                    toast(label)
                 }
                 redraw()
             }
         }.start()
+    }
+
+    /** The web UB panel: note, then Done · Keep Originals: Off/On · Select all · Cancel. */
+    @Composable
+    private fun UbRows(u: UbRules) {
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { Text(u.note(), color = Ss.muted, fontSize = 13.sp) }
+        PRow(PR.ACT) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Done", true, { ubDone(u) })
+                SsChip("Keep Originals: ${if (u.keep) "On" else "Off"}", u.keep, { u.keep = !u.keep; ub = null; ub = u; redraw() })
+                SsChip("Select all", false, { u.selectAll(extruder.bodies.filter { !it.hidden }.map { it.id }); ub = null; ub = u; redraw() })
+                SsChip("Cancel", false, { ub = null; redraw() })
+            }
+        }
+    }
+
+    // ---- bolt task: Revolve about a sketch line or the X / Y / Z axis, angle + height (a height makes a helix) ----
+
+    private class Rv(val only: List<Int>?) {
+        var angle by mutableStateOf(360.0)
+        var height by mutableStateOf(0.0)
+        var axis by mutableStateOf<DoubleArray?>(null)
+        var preview: List<Extruder.Body> = emptyList()
+        var gen = 0
+        var working = false
+    }
+    private var rv by mutableStateOf<Rv?>(null)
+    private var rvAngleAt: DoubleArray? = null
+    private var rvHeightAt: DoubleArray? = null
+
+    /** web startRevolvePick: the selected shape (or every closed shape), then an axis. */
+    private fun startRevolve() {
+        if (plane == null || tools.regions().isEmpty()) { toast("Draw a closed shape first"); return }
+        val sel = tools.selectedRegion()
+        rv = Rv(if (sel >= 0) listOf(sel) else null)
+        toast("Tap the line to revolve around")
+        redraw()
+    }
+
+    private fun rvDrop() {
+        val r = rv ?: return
+        r.gen++
+        r.preview.forEach { SsNative.free(it.mesh) }
+        r.preview = emptyList()
+        rv = null
+    }
+
+    private fun rvAxis(r: Rv, ax: DoubleArray) { r.axis = ax; rvPreview(r) }
+
+    /** The regions' loops (outline, holes) on the sketch plane. */
+    private fun rvRegions(r: Rv): List<List<DoubleArray>> {
+        val regs = tools.regions()
+        return (r.only ?: regs.indices.toList()).mapNotNull { regs.getOrNull(it)?.loops }
+    }
+
+    /** The solids for the current angle / height (worker thread): handles, or the web's message. */
+    private fun rvBuild(plan: RevolveRules.Plan, ang: Double, h: Double): Any {
+        val out = ArrayList<Long>()
+        for (loops in plan.loops) {
+            var m = SsMove.revolve(loops[0], ang, h, plan.frame)
+            if (m == 0L) { out.forEach { SsNative.free(it) }; return SsMove.revolveError() }
+            for (hole in loops.drop(1)) {
+                val c = SsMove.revolve(hole, ang, h, plan.frame)
+                if (c == 0L) continue
+                val n = SsNative.booleanOp(m, c, UbRules.SUBTRACT)
+                SsNative.free(c)
+                if (n != 0L) { SsNative.free(m); m = n }
+            }
+            out.add(m)
+        }
+        return out
+    }
+
+    /** web rvPreview: the result drawn green while the angle and height are set (worked out off the UI thread). */
+    private fun rvPreview(r: Rv) {
+        val ax = r.axis ?: return
+        val p = plane ?: return
+        val plan = RevolveRules.plan(ax, rvRegions(r), p.basis)
+        if (plan is String) { toast(plan); redraw(); return }
+        plan as RevolveRules.Plan
+        val g = ++r.gen
+        val ang = r.angle; val h = r.height
+        r.working = true
+        redraw()
+        Thread {
+            val t0 = System.nanoTime()
+            val res = rvBuild(plan, ang, h)
+            val bodies = (res as? List<*>)?.map { Extruder.Body(-1, "Revolve", RV_GREEN, it as Long) }
+            if (BuildConfig.DEBUG && bodies != null)
+                android.util.Log.d("SsRevolve", "${bodies.sumOf { SsNative.triangleCount(it.mesh) }} triangles, ${(System.nanoTime() - t0) / 1e6} ms")
+            runOnUiThread {
+                if (rv !== r || r.gen != g) { bodies?.forEach { SsNative.free(it.mesh) }; return@runOnUiThread }
+                r.working = false
+                r.preview.forEach { SsNative.free(it.mesh) }
+                r.preview = bodies ?: emptyList()
+                if (res is String) toast(res)
+                redraw()
+            }
+        }.start()
+    }
+
+    /** web rvSet. */
+    private fun rvSet(r: Rv, angle: Double = r.angle, height: Double = r.height) {
+        r.height = height
+        r.angle = RevolveRules.clampAngle(angle, height)
+        rvPreview(r)
+    }
+
+    /** web revolveDone: the bodies join the model (one undo step), the sketch stays. */
+    private fun rvDone(r: Rv) {
+        if (r.axis == null) return
+        if (r.working) { toast("Still working · wait a moment"); return }
+        if (r.preview.isEmpty()) { rvPreview(r); return }
+        val hand = RevolveRules.hand(r.angle, r.height)
+        step("Revolve")
+        val made = r.preview.map { extruder.namedBody(SsNative.retain(it.mesh), "Revolve") }
+        extruder.setBodies(extruder.bodies + made)
+        made.forEach { SsNative.free(it.mesh) }
+        rvDrop()
+        tools.clearRegion()
+        toast(if (hand.isNotEmpty()) hand else if (made.size == 1) "Revolved around the line" else "Revolved ${made.size} shapes around the line")
+        redraw()
+    }
+
+    /** The web RV panel. */
+    @Composable
+    private fun RvRows(r: Rv) {
+        SsFoldHandle(panelHint())
+        val ax = r.axis
+        if (ax == null) {
+            PRow(PR.FIRST) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    plane?.let { p -> for ((name, seg) in RevolveRules.axes(p.basis)) SsChip(name, false, { rvAxis(r, seg) }) }
+                    SsChip("Vertical axis", false, { rvAxis(r, doubleArrayOf(0.0, 0.0, 0.0, 1.0)) })
+                    SsChip("Cancel", false, { rvDrop(); redraw() })
+                }
+            }
+            return
+        }
+        PRow(PR.FIRST) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.onGloballyPositioned { rvAngleAt = anchorOf(it) }) {
+                    SsChip("Angle ${RevolveRules.num(r.angle)}°", false, {
+                        keypad = Keypad("ANGLE", r.angle, rvAngleAt, unit = "°") { t ->
+                            val v = t.trim().removeSuffix("°").toDoubleOrNull()
+                            if (v == null || v == 0.0) "Type an angle in degrees, for example 360" else { rvSet(r, angle = v); null }
+                        }
+                    })
+                }
+                Box(Modifier.onGloballyPositioned { rvHeightAt = anchorOf(it) }) {
+                    SsChip("Height ${RevolveRules.num(r.height)} mm", false, {
+                        keypad = Keypad("HEIGHT", r.height, rvHeightAt) { t ->
+                            val v = t.trim().removeSuffix("mm").trim().toDoubleOrNull()
+                            if (v == null) "Type a height in mm, for example -60" else { rvSet(r, height = v); null }
+                        }
+                    })
+                }
+            }
+        }
+        RevolveRules.note(r.angle, r.height)?.let { n -> PRow { Text(n, color = Ss.muted, fontSize = 13.sp) } }
+        PRow { FilSlider("Angle °", max(-360.0, min(360.0, r.angle)), -360.0, 360.0, 5.0, "%.0f") { v -> r.angle = if (v == 0.0) 1.0 else v; rvPreview(r) } }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Done", true, { rvDone(r) })
+                SsChip("Cancel", false, { rvDrop(); redraw() })
+            }
+        }
+    }
+
+    // ---- bolt task: Section View (web x24Section / secSync / secPill): the half away from the eye, cut faces yellow ----
+
+    private class Sec(val axis: Int, val n: DoubleArray, val d: Double = 0.0) { val key get() = "${n.toList()}|$d" }
+    private var sec by mutableStateOf<Sec?>(null)
+    /** Per body id: the mesh and key it was cut for, and the cut half + the yellow cap (a thin slab on the cut face). */
+    private class SecCut(val mesh: Long, val key: String, val shown: List<Extruder.Body>)
+    private val secCuts = HashMap<Int, SecCut>()
+    private var secGen = 0
+    private var secRunning = false
+    private var secAgain = false
+
+    /** web x24Section: on with the axis most along the view (or [axis]), keeping the half away from the eye. */
+    private fun section(on: Boolean, axis: Int? = null) {
+        if (on) {
+            val eye = SsView.position(cam)
+            val dir = DoubleArray(3) { cam[it] - eye[it] }
+            val k = axis ?: (0..2).maxByOrNull { abs(dir[it]) }!!
+            val n = DoubleArray(3); n[k] = if (dir[k] > 0) 1.0 else -1.0
+            sec = Sec(k, n)
+            clearSelection()
+            toast("Section View ON")
+        } else { sec = null; toast("Section View OFF") }
+        secSync()
+    }
+
+    private fun secFlip() { val s = sec ?: return; sec = Sec(s.axis, DoubleArray(3) { -s.n[it] }, -s.d); secSync() }
+
+    /** web secSync: cut every shown body that has no cut for its mesh and the plane yet (on a worker). */
+    private fun secSync() {
+        val s = sec
+        if (s == null) { secCuts.values.forEach { c -> c.shown.forEach { SsNative.free(it.mesh) } }; secCuts.clear(); redraw(); return }
+        val todo = extruder.shown.filter { b -> secCuts[b.id]?.let { it.mesh != b.mesh || it.key != s.key } ?: true }
+        val alive = extruder.shown.map { it.id }.toSet()
+        for (id in secCuts.keys.filter { it !in alive }) secCuts.remove(id)?.shown?.forEach { SsNative.free(it.mesh) }
+        if (todo.isEmpty()) { redraw(); return }
+        if (secRunning) { secAgain = true; return }
+        secRunning = true
+        val g = ++secGen
+        val jobs = todo.map { Triple(it, SsNative.retain(it.mesh), it.bounds) }
+        Thread {
+            val out = jobs.map { (b, m, bb) ->
+                val size = max(1.0, hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]))
+                val half = SsMove.trimPlane(m, s.n, s.d)
+                val eps = 2e-3 * size  // the cap: the body between d - eps and d, drawn yellow in front of the cut
+                val a = SsMove.trimPlane(m, s.n, s.d - eps)
+                val cap = if (a != 0L) SsMove.trimPlane(a, DoubleArray(3) { -s.n[it] }, -s.d).also { SsNative.free(a) } else 0L
+                SsNative.free(m)
+                val shown = listOfNotNull(
+                    if (half != 0L) Extruder.Body(b.id, b.name, b.color, half) else null,
+                    if (cap != 0L) Extruder.Body(b.id, b.name, SEC_YELLOW, cap) else null)
+                Triple(b, s.key, shown)
+            }
+            runOnUiThread {
+                secRunning = false
+                if (g != secGen || sec?.key != s.key) out.forEach { o -> o.third.forEach { SsNative.free(it.mesh) } }
+                else for ((b, key, shown) in out) { secCuts.remove(b.id)?.shown?.forEach { SsNative.free(it.mesh) }; secCuts[b.id] = SecCut(b.mesh, key, shown) }
+                if (secAgain || sec?.key != s.key) { secAgain = false; secSync() } else redraw()
+            }
+        }.start()
+    }
+
+    /** The bodies drawn while Section View is on: each body's cut half and cap (the whole body until its cut is ready). */
+    private fun secShown(list: List<Extruder.Body>): List<Extruder.Body> {
+        val s = sec ?: return list
+        if (list.any { b -> secCuts[b.id]?.let { it.mesh != b.mesh || it.key != s.key } ?: true }) secSyncIfStale()
+        return list.flatMap { b -> secCuts[b.id]?.takeIf { it.mesh == b.mesh && it.key == s.key }?.shown ?: listOf(b) }
+    }
+
+    private var secPending = false
+    private fun secSyncIfStale() { if (secPending) return; secPending = true; glView.post { secPending = false; if (sec != null) secSync() } }
+
+    /** web #x24-sec: the dark pill under the top bar: "Section View ON", X Y Z, ⇄, ✕. */
+    @Composable
+    private fun SecPill() {
+        val s = sec ?: return
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
+            Row(Modifier.padding(top = 66.dp).ssShadow(10.dp, 2.dp, 10.dp, 0x4D000000).background(Color(0xFF2B2F38), RoundedCornerShape(16.dp))
+                .padding(start = 14.dp, end = 8.dp, top = 5.dp, bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Section View ON", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                @Composable fun B(t: String, on: Boolean, f: () -> Unit) = Text(t, color = if (on) Color(0xFF222222) else Color.White,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.background(if (on) Color(0xFFF2C94C) else Color(0xFF4A5060), RoundedCornerShape(10.dp))
+                        .clickable(onClick = f).padding(horizontal = 8.dp, vertical = 3.dp))
+                for (a in 0..2) B("XYZ"[a].toString(), a == s.axis) { section(true, a) }
+                B("⇄", false) { secFlip() }
+                B("✕", false) { section(false) }
+            }
+        }
+    }
+
+    // ---- bolt task: Polygon (web v27 PG: tap the centre, then a corner; the sides and across-flats labels type them) ----
+
+    private class Pg(n: Int) {
+        var n by mutableStateOf(n)
+        var c by mutableStateOf<DoubleArray?>(null)
+        var v by mutableStateOf<DoubleArray?>(null)
+        var ids by mutableStateOf<List<Int>>(emptyList())
+        var lock by mutableStateOf(false)
+    }
+    private var pg by mutableStateOf<Pg?>(null)
+    private var pgSides = 8
+
+    /** web startPolygon. */
+    private fun startPolygon() {
+        if (plane == null) { toast("Pick a sketch plane first"); return }
+        if (tools.tool != SketchTools.LINE) setTool(SketchTools.LINE)
+        pg = Pg(pgSides)
+        toast("Polygon · tap the centre, then a corner")
+        redraw()
+    }
+
+    /** web pgPlace: the polygon's lines in the sketch, replacing the previous version of it (one undo step). */
+    private fun pgPlace(g: Pg, c: DoubleArray, v: DoubleArray, n: Int, name: String = "Polygon") {
+        step(name)
+        for (id in g.ids) SsSketch.removeLine(tools.sketch, id)
+        val shape = SsSketch.newShape(tools.sketch)
+        val pts = PolygonRules.points(c, v, n)
+        g.ids = List(n) { i -> val a = pts[i]; val b = pts[(i + 1) % n]; SsSketch.addLine(tools.sketch, a[0], a[1], b[0], b[1], shape) }
+        g.c = c; g.v = v; g.n = n; pgSides = n
+        tools.clearRegion()
+        redraw()
+    }
+
+    /** web pgTap: centre, then a corner; a tap after a placed polygon starts a new one. */
+    private fun pgTap(g: Pg, x: Double, y: Double) {
+        val p = plane ?: return
+        val h = SsView.planeRayHit(p.basis, SsView.ray(cam, x, y)) ?: return
+        val q = tools.snap(doubleArrayOf(h[0], h[1]))
+        var cur = g
+        if (cur.ids.isNotEmpty()) { cur = Pg(cur.n); pg = cur }
+        val c = cur.c
+        if (c == null) { cur.c = q; toast("Polygon · ${cur.n} sides · tap a corner"); redraw(); return }
+        if (hypot(q[0] - c[0], q[1] - c[1]) < 1e-9) return
+        pgPlace(cur, c, q, cur.n)
+        toast("Tap \"${cur.n} Sides\" or the size to type them")
+    }
+
+    /** web pgOverlay: "N Sides" above the polygon (or the centre) and its across-flats size below; tap to type. */
+    @Composable
+    private fun PgLabels(p: SketchPlane, wpp: Double) {
+        val g = pg ?: return
+        val c = g.c ?: return
+        val v = g.v
+        val pts = v?.let { PolygonRules.points(c, it, g.n) }
+        val topY = pts?.maxOf { it[1] }?.plus(22 * wpp) ?: (c[1] + 30 * wpp)
+        SsView.project(cam, worldOf(p, c[0], topY))?.let { sp ->
+            At(sp[0], sp[1], 0f, 0.5f) {
+                PgPill("${g.n} Sides") {
+                    keypad = Keypad("SIDES", g.n.toDouble(), doubleArrayOf(sp[0] + 40, sp[1]), unit = " Sides") { t ->
+                        val k = t.trim().removeSuffix("Sides").trim().toDoubleOrNull() ?: return@Keypad "Type a number of sides, 3 to 64"
+                        val n = PolygonRules.sides(k)
+                        val vv = g.v
+                        if (vv != null && g.ids.isNotEmpty()) pgPlace(g, c, vv, n, "$n Sides") else { g.n = n; pgSides = n; redraw() }
+                        null
+                    }
+                }
+            }
+        }
+        if (v == null || pts == null) return
+        val r = hypot(v[0] - c[0], v[1] - c[1])
+        val botY = pts.minOf { it[1] } - 24 * wpp
+        SsView.project(cam, worldOf(p, c[0], botY))?.let { sp ->
+            At(sp[0], sp[1], 0f, 0.5f) {
+                PgPill(xtNum(PolygonRules.af(r, g.n))) {
+                    keypad = Keypad("DISTANCE", PolygonRules.af(r, g.n), doubleArrayOf(sp[0] + 40, sp[1])) { t ->
+                        val af = SsSketch.parseLength(t)
+                        if (af.isNaN() || af <= 0) "Type a size in mm, for example 19" else { pgPlace(g, c, PolygonRules.cornerFor(c, v, g.n, af), g.n, "Polygon size"); null }
+                    }
+                }
+            }
+        }
+    }
+
+    /** web .x24-pill.big: white, 1 px #c8cfdb border, radius 12, mono 600 13 px, padding 4 x 11; 48 dp to tap. */
+    @Composable
+    private fun PgPill(text: String, onTap: () -> Unit) {
+        Box(Modifier.clickable(onClick = onTap).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+            Text(text, style = SsText.mono, fontSize = 13.sp, color = Color(0xFF1A1D24),
+                modifier = Modifier.ssShadow(4.dp, 1.dp, 4.dp, 0x2E000000).background(Color.White, RoundedCornerShape(12.dp))
+                    .border(1.dp, Color(0xFFC8CFDB), RoundedCornerShape(12.dp)).padding(horizontal = 11.dp, vertical = 4.dp))
+        }
+    }
+
+    /** The web PG panel: "N Sides", Lock center (once there is a centre), Done. */
+    @Composable
+    private fun PgRows(g: Pg) {
+        SsFoldHandle(panelHint())
+        PRow(PR.ACT) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("${g.n} Sides", false, {
+                    keypad = Keypad("SIDES", g.n.toDouble(), null, unit = " Sides") { t ->
+                        val k = t.trim().removeSuffix("Sides").trim().toDoubleOrNull() ?: return@Keypad "Type a number of sides, 3 to 64"
+                        val n = PolygonRules.sides(k)
+                        val c = g.c; val v = g.v
+                        if (c != null && v != null && g.ids.isNotEmpty()) pgPlace(g, c, v, n, "$n Sides") else { g.n = n; pgSides = n; redraw() }
+                        null
+                    }
+                })
+                if (g.c != null) SsChip(if (g.lock) "🔒 Center locked" else "Lock center", g.lock, { g.lock = !g.lock; redraw() })
+                SsChip("Done", true, { pg = null; redraw() })
+            }
+        }
     }
 
     // ---- owner 6.6h: Bend (the agreed concept solidsketch-bend-concept.html; sscore ss_mesh_bend) ----
@@ -3213,6 +3617,7 @@ class EditorActivity : ComponentActivity() {
     private fun updateStatus() {
         bend?.let { status = it.st.status(); statusKey = emptyList(); return }  // owner 6.6h: the bend's numbers
         st?.let { q -> val pv = q.preview; if (pv != null && q.previewFace >= 0) { status = "1 face · ${xtNum(SsFaces.faceInfo(pv.mesh, q.previewFace)?.get(0) ?: 0.0)} mm²"; statusKey = emptyList(); return } }
+        ub?.let { u -> val n = u.count; status = if (n > 0) "$n bod${if (n == 1) "y" else "ies"}" else null; statusKey = emptyList(); return }  // web xtStatusText for UB
         val b = selBody
         val key = listOf(b, selFace, selEdge?.body, selEdge?.index, sketching, offset == null)
         if (key == statusKey) return
@@ -3352,6 +3757,8 @@ class EditorActivity : ComponentActivity() {
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
         if (sh != null) return  // Shell: Apply or Cancel in the panel
+        pg?.let { pgTap(it, x, y); return }
+        rv?.let { r -> if (r.axis == null) lineAt(x, y)?.uv?.let { rvAxis(r, it) }; return }
         ub?.let { ubTap(it, x, y); return }
         fil?.let { filTap(it, x, y); return }  // step 8.2b: the Fillet session takes every tap
         if (bend != null) return  // owner 6.6h: while bending, the handles and the body are dragged; a tap does nothing
@@ -3727,12 +4134,13 @@ class EditorActivity : ComponentActivity() {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
             Labels()
             FitAll()
+            SecPill()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // web top .bar: title, body count, Undo, Redo, delete, menu
                 SsTopBar("${extruder.bodies.size} ${if (extruder.bodies.size == 1) "body" else "bodies"}",
                     Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
                     SsIconButton("◫", true) { itemsOpen = !itemsOpen }  // web xt-items-btn, before Undo
-                    SsIconButton("◧", true) { toast("Section View is not in the app yet") }  // web x24-sec-btn (Section View)
+                    SsIconButton("◧", true) { section(sec == null) }  // web x24-sec-btn (Section View)
                     SsTextButton("Undo", history.canUndo, { historyMove(back = true) })
                     SsTextButton("Redo", history.canRedo, { historyMove(back = false) })
                     SsHistoryIcon { if (!histOpen) { endMove(); if (extruder.session != null) finishExtrude() }; histOpen = !histOpen }  // web #hist after Redo
@@ -3748,7 +4156,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||
-                    tools.tool == SketchTools.MOVE || tr != null || mir != null) {
+                    tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null) {
                     if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(panelHint()) }  // web #hint: above the panel unless folded into the handle
                     Panel()
                 } else Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) {
@@ -4250,6 +4658,7 @@ class EditorActivity : ComponentActivity() {
         val wpp = SsView.worldPerPx(cam, null)
         for (dim in tools.dimensions()) DimLabel(p, wpp, dim)
         AngleLabel(p, wpp)
+        PgLabels(p, wpp)
         HeightLabel()
         tools.snapTip?.let { tip ->
             tip.untilMs?.let { until ->
@@ -4704,12 +5113,10 @@ class EditorActivity : ComponentActivity() {
                 else if (tt != null) TrRows(tt)
                 else if (o != null) OffsetRows(o)
                 else if (tools.tool == SketchTools.MOVE) MoveRows()
-                else if (ub != null) {
-                    val u = ub!!
-                    SsFoldHandle(panelHint())
-                    PRow(PR.FIRST) { Text("${UB_NAMES[u.op]} · ${u.body.name} with … · tap the other body", color = Ss.muted, fontSize = 13.sp) }
-                    PRow(PR.ACT) { Row { SsChip("Cancel", false, { ub = null; redraw() }) } }
-                } else if (f != null && !sketching) {
+                else if (pg != null) PgRows(pg!!)
+                else if (rv != null) RvRows(rv!!)
+                else if (ub != null) UbRows(ub!!)
+                else if (f != null && !sketching) {
                     val q = st
                     SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {  // web: the modes row with its note beside the chips (the note wraps)
@@ -4751,9 +5158,9 @@ class EditorActivity : ComponentActivity() {
                     PRow(PR.FIRST) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SsChip("Move/Rotate", true, { setTool(SketchTools.MOVE) })
-                            SsChip("Union", false, { startUB(SS_UNION, b) })
-                            SsChip("Subtract", false, { startUB(SS_SUBTRACT, b) })
-                            SsChip("Intersect", false, { startUB(SS_INTERSECT, b) })
+                            SsChip("Union", false, { startUB(UbRules.UNION, b) })
+                            SsChip("Subtract", false, { startUB(UbRules.SUBTRACT, b) })
+                            SsChip("Intersect", false, { startUB(UbRules.INTERSECT, b) })
                         }
                     }
                     PRow {
@@ -4788,6 +5195,12 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                     PRow(if (extra) PR.OTHER else PR.ACT) { ToolRow() }
+                    if (sketching && tools.drawing == null && extruder.session == null) PRow {  // web: Polygon · Mirror · Revolve · Line Type
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SsChip("⬡ Polygon", false, { startPolygon() })
+                            SsChip("Revolve", false, { startRevolve() })
+                        }
+                    }
                     if (sketching && tools.drawing == null && extruder.session == null) PRow { ConstraintRow() }
                     ExtrudeRows()
                     PRow { Text(extrudeHint() ?: tools.hint(fingerDraws), color = Ss.muted, fontSize = 12.sp) }
@@ -4822,7 +5235,9 @@ class EditorActivity : ComponentActivity() {
         sh?.let { return "${it.body.name} selected · tap a face to push/pull · drag to move" }  // web: the body stays selected while shelling
         offset?.let { return "Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch" }
         if (tools.tool == SketchTools.MOVE) selBody?.let { return moveHint(it) }
-        ub?.let { return "${UB_NAMES[it.op]} · tap the other body" }
+        pg?.let { return PolygonRules.hint(it.c != null, it.ids.isNotEmpty(), it.n) }
+        rv?.let { return RevolveRules.hint(it.axis != null) }
+        ub?.let { return it.hint() }
         val b = selBody
         if (!sketching && face != null) return stHint(st)
         if (!sketching && b != null && selFace >= 0) return "Curved face selected · Move/Rotate can move or turn it · tap elsewhere to deselect"
@@ -4879,6 +5294,7 @@ class EditorActivity : ComponentActivity() {
                         extruder.direction = (extruder.direction + 1) % 3
                         redraw()
                     }
+                    ToolButton("Revolve", false) { startRevolve() }
                 }
             }
         }
@@ -5115,6 +5531,8 @@ class EditorActivity : ComponentActivity() {
         const val SS_SUBTRACT = 1
         const val SS_INTERSECT = 2
         val UB_NAMES = listOf("Union", "Subtract", "Intersect")
+        const val SEC_YELLOW = 0xf5cf4a  // web: the Section View cut faces
+        const val RV_GREEN = 0x3fb950   // web: the revolve preview
         const val FIL_BLUE = 0x3fc9ff   // web: the body while a Fillet session runs
         const val SEL_EDGE = 0x38bdf0   // web: the selection colour
         const val FACE_XRAY = 0x5cc8ee

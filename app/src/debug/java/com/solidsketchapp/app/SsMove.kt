@@ -32,6 +32,12 @@ object SsMove {
     /** Step 8.4: Shell (sscore ss_mesh_shell): the body hollowed to [t], the face (normal [n], point [p]) open; null n / p: closed. 0 if refused ([shellError]). */
     @JvmStatic external fun shell(mesh: Long, t: Double, n: DoubleArray?, p: DoubleArray?): Long
     @JvmStatic external fun shellError(): String
+    /** Bolt task: Revolve (sscore ss_revolve): loop [r, z, ...] about the frame's N axis by [deg]; [h] != 0 a helix.
+     *  frame = origin, U, V, N. 0 if refused ([revolveError]). */
+    @JvmStatic external fun revolve(loop: DoubleArray, deg: Double, h: Double, frame: DoubleArray): Long
+    @JvmStatic external fun revolveError(): String
+    /** Bolt task: Section View: the part of the body where n . x >= d (web trimByPlane). 0 on failure. */
+    @JvmStatic external fun trimPlane(mesh: Long, n: DoubleArray, d: Double): Long
     /** Stretch body with a tilt (sscore ss_mesh_draft_matrix, web draftMatrix): the matrix for [moveFace], or null if the face is not flat. */
     @JvmStatic external fun draftMatrix(mesh: Long, face: Int, dist: Double, deg: Double): DoubleArray?
     /** Extrude face (sscore ss_mesh_extrude_face, web extrudeFaceBody): the new body handle, or 0. */

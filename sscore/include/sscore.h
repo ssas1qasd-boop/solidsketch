@@ -430,6 +430,14 @@ ss_mesh *ss_mesh_extrude_face(const ss_mesh *m, int face, double v);
    a closed hollow): the normal and a point of a flat outer face left open. NULL on failure with err (may be NULL) holding the web's
    message: "Set a wall thickness first", "The wall is too thick for this body", "Pick a flat outer face to open". */
 ss_mesh *ss_mesh_shell(const ss_mesh *m, double t, const double open_n[3], const double open_p[3], char *err, int err_cap);
+/* Revolve (web x24Rev / x24Helix): the closed loop [r0, z0, r1, z1, ...] (n points; r = distance from the axis, z = along
+   it) turned angle_deg about the axis; height != 0 makes a helix rising height over the turn (any angle, a thread).
+   Point = origin + r cos t U + r sin t V + z N. NULL with the web's message in err on failure. */
+ss_mesh *ss_revolve(const double *loop, int n, double angle_deg, double height, const double origin[3], const double U[3],
+                    const double V[3], const double N[3], char *err, int err_cap);
+/* Section View (web trimByPlane): the part of m where n . x >= d (n unit). May be empty. NULL on failure. */
+ss_mesh *ss_mesh_trim_plane(const ss_mesh *m, const double n[3], double d);
+int ss_revolve_segments(double angle_deg, double height, double r_max);  /* steps along the turn */
 int ss_mesh_draft_matrix(const ss_mesh *m, int face, double distance, double draft_deg, double out[16], double *base_h);
 /* Owner 6.6g (differs from the web build on purpose): flat face `face` turned by deg degrees about its own normal
    through its centre makes a twist, as the 3ds Max Twist modifier: a point at distance d from the body's far end along

@@ -293,3 +293,29 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_shell(JNIE
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_shellError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_shell_err.c_str());
 }
+
+// ---- bolt task: Revolve / helical revolve (sscore ss_revolve, web x24Rev / x24Helix) ----
+static thread_local std::string g_rev_err;
+// loop [r, z, ...]; frame [origin, U, V, N] (12 numbers). 0 if refused (revolveError() says why on the same thread).
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_revolve(JNIEnv *env, jclass, jdoubleArray loop, jdouble ang, jdouble h, jdoubleArray frame) {
+    const jsize n = env->GetArrayLength(loop) / 2;
+    std::vector<double> L(2 * static_cast<std::size_t>(n));
+    env->GetDoubleArrayRegion(loop, 0, 2 * n, L.data());
+    double f[12];
+    env->GetDoubleArrayRegion(frame, 0, 12, f);
+    char err[256] = "";
+    ss_mesh *res = ss_revolve(L.data(), static_cast<int>(n), ang, h, f, f + 3, f + 6, f + 9, err, sizeof err);
+    g_rev_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
+    return reinterpret_cast<jlong>(res);
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_revolveError(JNIEnv *env, jclass) {
+    return env->NewStringUTF(g_rev_err.c_str());
+}
+
+// ---- bolt task: Section View (sscore ss_mesh_trim_plane) ----
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_trimPlane(JNIEnv *env, jclass, jlong m, jdoubleArray n, jdouble d) {
+    double nv[3];
+    env->GetDoubleArrayRegion(n, 0, 3, nv);
+    return reinterpret_cast<jlong>(ss_mesh_trim_plane(mesh(m), nv, d));
+}
