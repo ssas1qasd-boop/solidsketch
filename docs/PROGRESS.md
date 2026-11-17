@@ -1028,6 +1028,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+0b. **Change view (owner 2026-11-17, not in the web build) built: `dist/solidsketch-m8.4e-change-view-2026-11-17.apk`, waiting for the owner's phone test.**
+   Round 52 dp "VIEW" button (cube icon, the 2D button's style) at the bottom right of the view, always there (64 dp above 2D when that shows); menu as the web ⋮ menu: Isometric (default), Top, Front, Right (Side), Back, Left, Bottom.
+   Turns the camera only (420 ms ease, slerp) to look straight at the middle of the shown bodies, same distance; toast "Viewing from Front" / "Isometric view"; sketch, its plane, selection and tool unchanged; the view stays free. In a sketch the menu says "Turns the view only. Change plane picks the sketch plane."
+   Host 143/143 (every view from a free start: looks from its side at the centre, centre mid-screen, picks the bolt shank and projects back, an orbit after it turns evenly).
 0a. **Viewport fix (owner 2026-11-17, not web parity) built: `dist/solidsketch-m8.4d-viewport-2026-11-17.apk`, waiting for the owner's phone test.**
    Free orbit with a quaternion (`ss_camera.q`, camera array now 13 numbers): sideways drag about the screen's up axis, up/down about its right axis, no pitch stop, no jump or flip, any number of turns; View plane / 2D eases the turn (slerp).
    Lighting: headlight with the camera + soft ambient (0.38 + 0.62 |n·v|), no black underside. Near plane 1/1000 of the distance (was 1/500), far 1500 x.

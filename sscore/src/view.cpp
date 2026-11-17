@@ -287,6 +287,27 @@ void ss_camera_look_at_plane(const ss_camera *c, const ss_plane *p, const double
     setq(out, qfrom(b[0], b[1], b[2]));
 }
 
+int ss_camera_standard_view(const ss_camera *c, int which, const double center[3], ss_camera *out) {
+    // right, up, back of each view; Front / Right / Top as the Front / Side / Top sketch planes show them
+    const double r3 = 1 / std::sqrt(3.0);
+    V r, u, b;
+    switch (which) {
+    case SS_VIEW_ISO: b = {r3, -r3, r3}; r = norm(cross({0, 0, 1}, b)); u = cross(b, r); break;
+    case SS_VIEW_TOP: r = {1, 0, 0}; u = {0, 1, 0}; b = {0, 0, 1}; break;
+    case SS_VIEW_FRONT: r = {1, 0, 0}; u = {0, 0, 1}; b = {0, -1, 0}; break;
+    case SS_VIEW_RIGHT: r = {0, 1, 0}; u = {0, 0, 1}; b = {1, 0, 0}; break;
+    case SS_VIEW_BACK: r = {-1, 0, 0}; u = {0, 0, 1}; b = {0, 1, 0}; break;
+    case SS_VIEW_LEFT: r = {0, -1, 0}; u = {0, 0, 1}; b = {-1, 0, 0}; break;
+    case SS_VIEW_BOTTOM: r = {1, 0, 0}; u = {0, -1, 0}; b = {0, 0, -1}; break;
+    default: return 0;
+    }
+    *out = *c;
+    if (center) std::copy(center, center + 3, out->target);
+    setq(out, qfrom(r, u, b));
+    sync_angles(out);
+    return 1;
+}
+
 double ss_grid_step(const ss_camera *c) { return std::pow(10.0, std::floor(std::log10(std::max(1e-6, c->dist / 20)))); }
 
 } // extern "C"

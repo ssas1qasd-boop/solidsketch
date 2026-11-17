@@ -52,6 +52,11 @@ object SsView {
     @JvmStatic external fun pan(cam: DoubleArray, dx: Double, dy: Double, at: DoubleArray?)
     /** The camera looking straight at a plane (12 doubles: origin, u, v, n); extent u0, v0, u1, v1 of the drawing, or null. */
     @JvmStatic external fun lookAtPlane(cam: DoubleArray, basis: DoubleArray, extent: DoubleArray?): DoubleArray
+    /** Owner 2026-11-17 "Change view": [cam] looking straight from one side ([VIEW_NAMES] index) at [center], same
+     *  distance; the view stays free afterwards. */
+    @JvmStatic external fun standardView(cam: DoubleArray, which: Int, center: DoubleArray): DoubleArray?
+    /** In ss_camera_standard_view's order (SS_VIEW_ISO, TOP, FRONT, RIGHT, BACK, LEFT, BOTTOM). */
+    val VIEW_NAMES = listOf("Isometric", "Top", "Front", "Right", "Back", "Left", "Bottom")
     @JvmStatic external fun gridStep(cam: DoubleArray): Double
     /** Principal plane: origin, u, v, n (12 doubles). */
     @JvmStatic external fun planeBasis(plane: Int): DoubleArray

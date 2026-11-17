@@ -160,3 +160,10 @@ Method: `grep -o "chip('…'"`, `toast('…'` and `<button>` in `reference/solid
 
 ### Status after the bolt task build (2026-11-17)
 Done in the APK: multi-body Boolean panel, Revolve (axes, Angle, Height, helix note), Section View, ⬡ Polygon. Still missing for the scenario: Symmetry, sketch Mirror, Arc, Trim, point Lock (Lock center chip only). Look: the new pill, panel and label sizes come from the web CSS (`#x24-sec`, `.x24-pill.big`, chip); not compared on a phone screen yet (no device here).
+
+### Change view (owner 2026-11-17; not in the web build)
+| Item | APK | Note |
+|---|---|---|
+| "VIEW" button, always on screen (any tool) | ✅ | round 52 dp like web #cam-2d; above 2D when that shows |
+| Isometric, Top, Front, Right (Side), Back, Left, Bottom | ✅ | menu styled as web #menu (14 px items, 12 px radius) |
+| Camera only, eased, free afterwards | ✅ | toast "Viewing from <side>" / "Isometric view"; Change plane still changes the sketch plane |

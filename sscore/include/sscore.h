@@ -142,6 +142,10 @@ int ss_camera_zoom_at(ss_camera *c, double x, double y, double k, const double *
 void ss_camera_pan(ss_camera *c, double dx, double dy, const double *at);
 /* The camera looking straight at the plane: at the middle of extent (u0, v0, u1, v1; NULL: the plane origin, from 20). */
 void ss_camera_look_at_plane(const ss_camera *c, const ss_plane *p, const double *extent, ss_camera *out);
+/* Standard views (owner 2026-11-17, "Change view"): the camera looking straight from one side at center, same
+   distance, turn set in q (the view stays free afterwards). which: SS_VIEW_*. Returns 0 for an unknown which. */
+enum { SS_VIEW_ISO = 0, SS_VIEW_TOP, SS_VIEW_FRONT, SS_VIEW_RIGHT, SS_VIEW_BACK, SS_VIEW_LEFT, SS_VIEW_BOTTOM };
+int ss_camera_standard_view(const ss_camera *c, int which, const double center[3], ss_camera *out);
 /* Grid line spacing for this view: 1 at the start view, a power of 10 that follows the zoom. */
 double ss_grid_step(const ss_camera *c);
 

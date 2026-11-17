@@ -258,3 +258,28 @@ fun SsCam2D(modifier: Modifier, onClick: () -> Unit) {
             modifier = Modifier.offset(y = (-2).dp))
     }
 }
+
+/** Owner 2026-11-17 "Change view": the same round 52 dp button as the web's 2D button (#cam-2d: panel, border, shadow
+ *  0 4 14 .18, accent), with a cube and "VIEW" (700 10 px). */
+@Composable
+fun SsViewsButton(onClick: () -> Unit) {
+    Column(Modifier.size(52.dp).ssShadow(26.dp, 4.dp, 14.dp, 0x2E000000).background(Ss.panel, androidx.compose.foundation.shape.CircleShape)
+        .border(1.dp, Ss.border, androidx.compose.foundation.shape.CircleShape).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        androidx.compose.foundation.Canvas(Modifier.width(22.dp).height(22.dp)) {
+            val k = size.width / 24f
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.7f * k, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * k, y * k)
+            val cube = androidx.compose.ui.graphics.Path().apply {
+                moveTo(12 * k, 3 * k); lineTo(20 * k, 7.5f * k); lineTo(20 * k, 16.5f * k); lineTo(12 * k, 21 * k)
+                lineTo(4 * k, 16.5f * k); lineTo(4 * k, 7.5f * k); close()
+            }
+            drawPath(cube, Ss.accent, style = st)
+            drawLine(Ss.accent, p(4f, 7.5f), p(12f, 12f), 1.7f * k)
+            drawLine(Ss.accent, p(20f, 7.5f), p(12f, 12f), 1.7f * k)
+            drawLine(Ss.accent, p(12f, 12f), p(12f, 21f), 1.7f * k)
+        }
+        Text("VIEW", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ss.accent, letterSpacing = 0.4.sp, style = SsText.base,
+            modifier = Modifier.offset(y = (-2).dp))
+    }
+}

@@ -3726,6 +3726,11 @@ class EditorActivity : ComponentActivity() {
             for (k in 0..2) to[k] = t[k]
             to[SsView.DIST] = cam[SsView.DIST]
         }
+        animateCam(from, to)
+    }
+
+    /** Eases the camera from [from] to [to] in 420 ms (web animateCamera: ease-out cubic; the turn by slerp). */
+    private fun animateCam(from: DoubleArray, to: DoubleArray) {
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 420
@@ -3737,6 +3742,44 @@ class EditorActivity : ComponentActivity() {
                 redraw()
             }
             start()
+        }
+    }
+
+    // ---- owner 2026-11-17: Change view (not in the web build): Isometric, Top, Front, Right, Back, Left, Bottom ----
+    private var viewsOpen by mutableStateOf(false)
+
+    /** The camera turns to look straight from that side at the middle of the shown bodies (or where it looks now);
+     *  nothing else changes: bodies, selection, sketch and its plane stay as they are, and the view stays free. */
+    private fun changeView(which: Int) {
+        viewsOpen = false
+        val list = extruder.shown
+        val center = if (list.isNotEmpty()) {
+            val lo = DoubleArray(3) { k -> list.minOf { it.bounds[k] } }
+            val hi = DoubleArray(3) { k -> list.maxOf { it.bounds[3 + k] } }
+            DoubleArray(3) { (lo[it] + hi[it]) / 2 }
+        } else doubleArrayOf(cam[0], cam[1], cam[2])
+        val to = SsView.standardView(cam, which, center) ?: return
+        animateCam(cam.copyOf(), to)
+        toast(if (which == 0) "Isometric view" else "Viewing from ${SsView.VIEW_NAMES[which]}")
+    }
+
+    /** The Change view button: a round 52 dp button like the web's 2D button (#cam-2d), always there, above the 2D
+     *  button when that shows; it opens a small menu styled as the web's ⋮ menu (#menu). */
+    @Composable
+    private fun ViewsButton(modifier: Modifier, lifted: Boolean) {
+        Box(modifier.padding(end = 12.dp, bottom = if (lifted) 76.dp else 12.dp), contentAlignment = Alignment.BottomEnd) {
+            if (viewsOpen) {
+                Column(Modifier.padding(bottom = 60.dp).widthIn(min = 190.dp).ssShadow(30.dp, 8.dp, 30.dp, 0x40000000)
+                    .background(Ss.panel, Ss.rMenu).border(1.dp, Ss.border, Ss.rMenu).verticalScroll(rememberScrollState()).padding(6.dp)) {
+                    Text("Change view", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.muted, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
+                    for ((i, name) in listOf("Isometric (default)", "Top", "Front", "Right (Side)", "Back", "Left", "Bottom").withIndex())
+                        Text(name, fontSize = 14.sp, color = Ss.fg, modifier = Modifier.widthIn(min = 178.dp).heightIn(min = 48.dp)
+                            .clip(Ss.rSmall).clickable { changeView(i) }.padding(horizontal = 12.dp, vertical = 14.dp))
+                    if (plane != null) Text("Turns the view only. Change plane picks the sketch plane.", fontSize = 12.sp, color = Ss.muted,
+                        modifier = Modifier.widthIn(max = 200.dp).padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            }
+            SsViewsButton { viewsOpen = !viewsOpen }
         }
     }
 
@@ -3758,6 +3801,7 @@ class EditorActivity : ComponentActivity() {
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
         if (sh != null) return  // Shell: Apply or Cancel in the panel
+        if (viewsOpen) { viewsOpen = false; return }  // a tap outside the Change view menu closes it
         pg?.let { pgTap(it, x, y); return }
         rv?.let { r -> if (r.axis == null) lineAt(x, y)?.uv?.let { rvAxis(r, it) }; return }
         ub?.let { ubTap(it, x, y); return }
@@ -4154,6 +4198,7 @@ class EditorActivity : ComponentActivity() {
                         Toast()
                     }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
+                    ViewsButton(Modifier.align(Alignment.BottomEnd), lifted = plane != null && offset == null)
                 }
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||

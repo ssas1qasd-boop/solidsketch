@@ -177,3 +177,16 @@ Java_com_solidsketchapp_app_SsView_planeRayHit(JNIEnv *env, jclass, jdoubleArray
     double hit[3];
     return ss_plane_ray_hit(&p, r, r + 3, hit, hit + 2) ? make(env, hit, 3) : nullptr;
 }
+
+// owner 2026-11-17 "Change view": a standard view of the scene centre (SS_VIEW_*), or null for an unknown view.
+extern "C" JNIEXPORT jdoubleArray JNICALL
+Java_com_solidsketchapp_app_SsView_standardView(JNIEnv *env, jclass, jdoubleArray cam, jint which, jdoubleArray center) {
+    const ss_camera c = get_cam(env, cam);
+    double ctr[3];
+    env->GetDoubleArrayRegion(center, 0, 3, ctr);
+    ss_camera out;
+    if (!ss_camera_standard_view(&c, which, ctr, &out)) return nullptr;
+    jdoubleArray a = env->NewDoubleArray(kCam);
+    if (a) put_cam(env, a, out);
+    return a;
+}

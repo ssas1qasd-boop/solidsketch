@@ -1291,6 +1291,42 @@ const std::vector<Case> &test_cases() {
              }
              return o;
          }, false},
+        // owner 2026-11-17 "Change view": each standard view looks straight from its side at the centre, keeps the
+        // distance, and stays free (an orbit right after it turns evenly); from any start (after a turn from below too)
+        {"view: Change view (Iso, Top, Front, Right, Back, Left, Bottom) looks straight at the centre and stays free", [] {
+             Outcome o = checks();
+             const double C[3] = {0, 0, 36};
+             const double want[7][3] = {{1, -1, 1}, {0, 0, 1}, {0, -1, 0}, {1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, 0, -1}};
+             ss_camera from = start_view();
+             for (int i = 0; i < 60; ++i) ss_camera_orbit(&from, 7, 13, C);  // some free turn first
+             for (int w = SS_VIEW_ISO; w <= SS_VIEW_BOTTOM; ++w) {
+                 ss_camera v;
+                 expect(o, ss_camera_standard_view(&from, w, C, &v) == 1, "known view");
+                 double e[3]; ss_camera_position(&v, e);
+                 const double l = std::sqrt(want[w][0] * want[w][0] + want[w][1] * want[w][1] + want[w][2] * want[w][2]);
+                 double err = 0;
+                 for (int k = 0; k < 3; ++k) err = std::max(err, std::fabs((e[k] - C[k]) / v.dist - want[w][k] / l));
+                 expect(o, err < 1e-12 && v.dist == from.dist, "looks from its side at the centre, same distance");
+                 double sp[2];
+                 expect(o, ss_camera_project(&v, C, sp) == 1 && near(sp[0], 200, 1e-6) && near(sp[1], 400, 1e-6), "the centre is in the middle of the screen");
+                 {   // selection and the gizmo after the view: a tap in the middle picks the shank and projects back
+                     P shank = cyl(0, 0, 0, 6, 80, 64);
+                     double ro[3], rd[3], t = 0;
+                     ss_camera_ray(&v, 200, 400, ro, rd);
+                     expect(o, ss_mesh_pick(shank.get(), ro, rd, &t) >= 0, "a tap in the middle picks the bolt's shank");
+                     double hit[3] = {ro[0] + rd[0] * t, ro[1] + rd[1] * t, ro[2] + rd[2] * t}, q[2];
+                     expect(o, ss_camera_project(&v, hit, q) == 1 && near(q[0], 200, 1e-6) && near(q[1], 400, 1e-6), "the hit projects back under the finger");
+                 }
+                 double a[3]; ss_camera_position(&v, a);
+                 ss_camera_orbit(&v, 30, 0, C);
+                 double b[3]; ss_camera_position(&v, b);
+                 double cs = 0; for (int k = 0; k < 3; ++k) cs += (a[k] - C[k]) * (b[k] - C[k]) / (v.dist * v.dist);
+                 expect(o, near(std::acos(std::min(1.0, cs)), 30 * 0.006, 1e-9), "the view stays free: an orbit after it turns evenly");
+             }
+             ss_camera v;
+             expect(o, ss_camera_standard_view(&from, 99, C, &v) == 0, "unknown view refused");
+             return o;
+         }, false},
         {"view: zoom and pan hold the point under the fingers", [] {
              Outcome o = checks();
              ss_camera c = start_view();
