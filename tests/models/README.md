@@ -403,3 +403,4 @@ engines are compared on their volume instead).
 The owner's test.ss: one body with the old fillet (R 0.5) next to a curved, faceted wall. Its fillet starts at about 19 degrees to both
 faces (a 0.025 mm ledge = the old 5 % push) and shows waves. Host test "fillet smoothness: the crease count finds the owner's test.ss" checks
 that the crease measure finds it (127 creases of 6 to 45 degrees); the fixed fillet on the same kind of wall has none.
+- `bolt-m12.ss` (2026-11-17): M12 bolt + tapped nut from the bolt task's host scenario (same sscore calls as the APK): 2 bodies, bolt 10,789.497 mm³ (31,502 triangles), nut 1,464.591 mm³ (7,220 triangles), both closed. Made by `build/diag/bolt_ss.cpp`.
