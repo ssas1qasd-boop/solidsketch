@@ -97,3 +97,23 @@ No phone or emulator here (no KVM), so the new APK is not pictured; the owner's 
 | Polygon | in the web's sketch panel | not in the app | — | ❌ (feature) |
 
 | Shell (8.4) | face panel chip Shell; note, Wall thickness slider 0.1–3, Apply / Cancel, toast "Shelled <name>" | same | ✅ (to check on the phone) |
+
+## Batch 2026-11-17 (owner's Shell videos: web vs APK 8.4)
+Pictures: `docs/ui-cmp-shell-panel.png` and `docs/ui-cmp-topbar.png` (web left, APK 8.4 right, the state before this batch).
+No phone or emulator here, so the new APK is not pictured.
+
+| Element | Web v27 | APK 8.4 | APK now | Status |
+|---|---|---|---|---|
+| Hint line above the panel | always above the panel unless the panel is folded (then it is in the handle); Shell: "Extrusion 1 selected · tap a face to push/pull · drag to move" | only for Fillet | every panel, the web's hint() text per state (body, face, curved face, Shell, Fillet, Move, sketch, plane choice, Offset plane) | ✅ |
+| Slider label | "Wall thickness: " (name + ": ") | "Wall thickness" | name + ": " on every slider | ✅ |
+| Slider value | web fmt: Math.round(v·100)/100 → 0.5, 1, 0.25; tap to type | "0.50" fixed decimals | `fmtWeb`; tap the value: number pad | ✅ |
+| Slider | 4 dp track, blue part up to a 16 dp round thumb, grey rest, no end dot, no bar thumb | Material 3 slider | `SsSlider` (drawn): Shell, Push/Pull, Extrude height, Fillet radius / distances / angle / rho, Offset plane distance | ✅ |
+| Less ▴ / More ▾ | centred with the grip (gap 8); folded: the hint on the left, More ▾ right after it | at the far right | centred group / hint + More | ✅ |
+| Panel shadow | box-shadow 0 4 18 rgba(0,0,0,.12) outside, radius 16, translucent white, 1 px border | Compose elevation shadow showing through the translucent panel (the light halo) | outer-only blurred shadow (`ssShadow`), radius 16, same colours | ✅ |
+| Panel spacing | padding 12 x 14, gap 8 | same values; the slider was 48 dp tall | slider 20 dp tall, so the rows sit as close as the web's | ✅ |
+| Top bar icons | ◫ (Items), ◧ (Section View), Undo, Redo, History (clock with arrow), 🗑, ⋮ | ◫, Undo, Redo, 🗑, ⋮ | same order; History opens the web's History sheet (every step, tap one to go back or forward); ◧ shows "Section View is not in the app yet" | ✅ icons / ❌ Section View feature |
+| "1 body" | 11px muted, wraps: "1" over "body" | one line | at most 34 dp wide: wraps like the web | ✅ |
+| 2D button | 52 px round, camera icon (22 px) over "2D" (700 10px), accent, shadow 0 4 14 .18 | "2D" text only | camera + "2D", same sizes and colours | ✅ |
+| Curved face panel | "Curved face selected", Move/Rotate face, Scale face, Offset Face, Whole body, Deselect; note "Push/pull works on flat faces. …"; Project | no note, no Project | note and Project row added | 🟡 Scale face, Offset Face missing (features) |
+| Body panel | … ; Project row | no Project | Project row added | 🟡 Project is a placeholder (feature) |
+| Sketch panel | Sketch plane label, View plane, Change plane, Image; Polygon, Mirror, Line Type; Constraints: Horizontal, Vertical, Symmetry | no Image, Polygon, Mirror, Line Type, Symmetry | unchanged | ❌ (features not in the app) |

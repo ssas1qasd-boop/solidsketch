@@ -24,6 +24,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -94,7 +104,7 @@ fun SsTextButton(label: String, enabled: Boolean, onClick: () -> Unit, modifier:
 @Composable
 fun SsPanel(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             content: @Composable () -> Unit) {
-    Column(modifier.shadow(6.dp, Ss.rPanel, clip = false).background(Ss.panel, Ss.rPanel).border(1.dp, Ss.border, Ss.rPanel)
+    Column(modifier.ssShadow(16.dp, 4.dp, 18.dp, 0x1F000000).background(Ss.panel, Ss.rPanel).border(1.dp, Ss.border, Ss.rPanel)
         .padding(padding)) { content() }
 }
 
@@ -112,7 +122,7 @@ fun SsTopBar(count: String, modifier: Modifier = Modifier, actions: @Composable 
     SsPanel(modifier, PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)) {
         Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SolidSketch", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ss.fg, style = SsText.base)
-            Text(count, fontSize = 11.sp, color = Ss.muted, maxLines = 2, style = SsText.base, modifier = Modifier.padding(start = 6.dp).width(40.dp))
+            Text(count, fontSize = 11.sp, color = Ss.muted, maxLines = 2, style = SsText.base, modifier = Modifier.padding(start = 6.dp).widthIn(max = 34.dp))  // the web's #count shrinks and wraps: "1" over "body"
             Box(Modifier.weight(1f)) {}
             actions()
         }
@@ -138,33 +148,58 @@ fun PRow(role: PR = PR.OTHER, content: @Composable () -> Unit) {
 /** The handle row: folded, the hint on the left and "More ▾" on the right; open, a grip and "Less ▴" on the right. */
 @Composable
 fun SsFoldHandle(hint: String) {
-    // web #panel-more: 12px / 600, min-height 22, margin -6 0 -2; folded: the hint (500, 75 %) on the left
-    Row(Modifier.fillMaxWidth().heightIn(min = 22.dp).clickable { SsFold.toggle() }, verticalAlignment = Alignment.CenterVertically) {
-        if (SsFold.open) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Box(Modifier.width(36.dp).height(4.dp).background(Ss.border, RoundedCornerShape(2.dp)))
-            }
-        } else {
-            Text(hint, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ss.fg.copy(alpha = 0.75f), maxLines = 1, style = SsText.base,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
-        Text(if (SsFold.open) "Less ▴" else "More ▾", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.accent, style = SsText.base,
-            modifier = Modifier.padding(start = 8.dp))
+    // web #panel-more: centred, gap 8, 12px / 600 muted, min-height 22, margin -6 0 -2. Open: a 36 x 4 grip and "Less ▴" side by side in
+    // the middle; folded: the hint (500, fg at 75 %) takes the free width on the left and "More ▾" sits after it.
+    Row(Modifier.fillMaxWidth().offset(y = (-2).dp).heightIn(min = 22.dp).clickable { SsFold.toggle() },
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        if (SsFold.open) Box(Modifier.width(36.dp).height(4.dp).background(Ss.border, RoundedCornerShape(2.dp)))
+        else Text(hint, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Ss.fg.copy(alpha = 0.75f), maxLines = 1, style = SsText.base,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(if (SsFold.open) "Less ▴" else "More ▾", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.accent, style = SsText.base)
     }
 }
 
-/** web range input: accent track, 48 dp tall touch area. */
+/** web input[type=range] (accent-color #2f6fed) as Chrome on Android draws it: a 4 dp track, the filled part in the accent colour
+ *  up to a 16 dp round thumb, the rest light grey; no end dot, no bar thumb. 20 dp tall (Compose widens the touch area to 48 dp). */
 @Composable
 fun SsSlider(value: Double, lo: Double, hi: Double, onChange: (Double) -> Unit) {
-    androidx.compose.material3.Slider(value = value.coerceIn(lo, hi).toFloat(), valueRange = lo.toFloat()..hi.toFloat(),
-        modifier = Modifier.heightIn(min = 48.dp), onValueChange = { onChange(it.toDouble()) },
-        colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Ss.accent, activeTrackColor = Ss.accent,
-            inactiveTrackColor = Color(0x33000000)))
+    val frac = if (hi > lo) ((value - lo) / (hi - lo)).coerceIn(0.0, 1.0).toFloat() else 0f
+    val thumb = 16.dp
+    fun pick(x: Float, w: Float, th: Float) = lo + (hi - lo) * ((x - th / 2) / (w - th).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(20.dp)
+        .pointerInput(lo, hi) { detectTapGestures { o -> onChange(pick(o.x, size.width.toFloat(), thumb.toPx())) } }
+        .pointerInput(lo, hi) { detectHorizontalDragGestures { ch, _ -> onChange(pick(ch.position.x, size.width.toFloat(), thumb.toPx())) } }) {
+        val th = thumb.toPx()
+        val tr = 4.dp.toPx()
+        val cy = size.height / 2
+        val x = th / 2 + (size.width - th) * frac
+        drawRoundRect(Color(0xFFDDE0E5), topLeft = androidx.compose.ui.geometry.Offset(0f, cy - tr / 2),
+            size = androidx.compose.ui.geometry.Size(size.width, tr), cornerRadius = androidx.compose.ui.geometry.CornerRadius(tr / 2))
+        drawRoundRect(Ss.accent, topLeft = androidx.compose.ui.geometry.Offset(0f, cy - tr / 2),
+            size = androidx.compose.ui.geometry.Size(x, tr), cornerRadius = androidx.compose.ui.geometry.CornerRadius(tr / 2))
+        drawCircle(Ss.accent, th / 2, androidx.compose.ui.geometry.Offset(x, cy))
+    }
 }
 
+/** A value as the web prints it in a slider (fmt: Math.round(v * 100) / 100, no trailing zeros): 0.5, 1, 0.25. */
+fun fmtWeb(v: Double): String {
+    val r = Math.round(v * 100) / 100.0
+    return if (r == Math.floor(r) && kotlin.math.abs(r) < 1e15) r.toLong().toString() else r.toString()
+}
 
-/** Text without Material's typography: the web's font stack (-apple-system, "Segoe UI", Roboto, …) is Roboto on Android;
- *  no extra line height or letter spacing (CSS normal). Labels on the model: ui-monospace, Menlo, Consolas, monospace. */
+/** A CSS box-shadow (0, dy, blur, colour) drawn only outside the shape (BlurMaskFilter OUTER), so a see-through panel shows no
+ *  shadow through itself (the "halo" of Compose's elevation shadow under a translucent surface). */
+fun Modifier.ssShadow(radius: androidx.compose.ui.unit.Dp, dy: androidx.compose.ui.unit.Dp, blur: androidx.compose.ui.unit.Dp, argb: Long): Modifier =
+    this.drawBehind {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = argb.toInt()
+            maskFilter = android.graphics.BlurMaskFilter(blur.toPx() / 2, android.graphics.BlurMaskFilter.Blur.OUTER)
+        }
+        drawIntoCanvas { c ->
+            c.nativeCanvas.drawRoundRect(0f, dy.toPx(), size.width, size.height + dy.toPx(), radius.toPx(), radius.toPx(), paint)
+        }
+    }
+
 object SsText {
     val base = TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif, letterSpacing = 0.sp,
         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false))
@@ -178,5 +213,48 @@ fun SsIconButton(glyph: String, enabled: Boolean, onClick: () -> Unit) {
     Box(Modifier.width(34.dp).height(40.dp).alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center) {
         Text(glyph, fontSize = 18.sp, color = Ss.fg, style = SsText.base)
+    }
+}
+
+
+/** web #hist (.btn, accent): the history icon, a clock with a back arrow (its SVG: M3 12a9 9 0 1 0 3-6.7, M3 4v4h4, M12 7v5l3 2), 20 px, stroke 2. */
+@Composable
+fun SsHistoryIcon(onClick: () -> Unit) {
+    Box(Modifier.width(34.dp).height(40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.width(20.dp).height(20.dp)) {
+            val k = size.width / 24f
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(width = 2 * k, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            // the arc from (3, 12) round the clock to where the arrow starts (6, 5.3): a 9 radius circle about (12, 12)
+            val start = 180f
+            val end = Math.toDegrees(kotlin.math.atan2((5.3 - 12).toDouble(), (6 - 12).toDouble())).toFloat() + 360f
+            drawArc(Ss.accent, start, -(start - (end - 360f)).let { if (it > 0) it - 360f else it }, false,
+                topLeft = androidx.compose.ui.geometry.Offset(3 * k, 3 * k), size = androidx.compose.ui.geometry.Size(18 * k, 18 * k), style = st)
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(3 * k, 4 * k); lineTo(3 * k, 8 * k); lineTo(7 * k, 8 * k) }
+            drawPath(p, Ss.accent, style = st)
+            val h = androidx.compose.ui.graphics.Path().apply { moveTo(12 * k, 7 * k); lineTo(12 * k, 12 * k); lineTo(15 * k, 14 * k) }
+            drawPath(h, Ss.accent, style = st)
+        }
+    }
+}
+
+/** web #cam-2d: 52 px round, panel colour, 1 px border, shadow 0 4 14 rgba(0,0,0,.18), accent: a camera (its SVG, 22 px, stroke 1.7) over "2D" (700 10px). */
+@Composable
+fun SsCam2D(modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.size(52.dp).ssShadow(26.dp, 4.dp, 14.dp, 0x2E000000).background(Ss.panel, androidx.compose.foundation.shape.CircleShape)
+        .border(1.dp, Ss.border, androidx.compose.foundation.shape.CircleShape).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        androidx.compose.foundation.Canvas(Modifier.width(22.dp).height(22.dp)) {
+            val k = size.width / 24f
+            val st = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.7f * k, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+            val body = androidx.compose.ui.graphics.Path().apply {
+                moveTo(4 * k, 8.5f * k); lineTo(7 * k, 8.5f * k); lineTo(8.6f * k, 6.3f * k); lineTo(15.4f * k, 6.3f * k); lineTo(17 * k, 8.5f * k)
+                lineTo(20 * k, 8.5f * k); lineTo(20 * k, 18.5f * k); lineTo(4 * k, 18.5f * k); close()
+            }
+            drawPath(body, Ss.accent, style = st)
+            drawCircle(Ss.accent, 3.2f * k, androidx.compose.ui.geometry.Offset(12 * k, 13.3f * k), style = st)
+        }
+        Text("2D", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ss.accent, letterSpacing = 0.4.sp, style = SsText.base,
+            modifier = Modifier.offset(y = (-2).dp))
     }
 }

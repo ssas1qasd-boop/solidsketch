@@ -79,6 +79,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -2019,11 +2020,18 @@ class EditorActivity : ComponentActivity() {
 
     @Composable
     private fun FilSlider(label: String, value: Double, lo: Double, hi: Double, step: Double, fmt: String, onChange: (Double) -> Unit) {
+        // web slider(): .lab (13px, space-between) "Name: " and the value button (.val: chip, 600, padding 2 x 10, radius 8, the web's fmt);
+        // tap the value to type it (web: val.onclick); then the range input
         Column {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(label, fontSize = 13.sp, color = Ss.fg)
-                Text(String.format(java.util.Locale.US, fmt, value), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ss.fg,
-                    modifier = Modifier.background(Ss.chip, Ss.rSmall).padding(horizontal = 10.dp, vertical = 2.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("$label: ", fontSize = 13.sp, color = Ss.fg, style = SsText.base)
+                Text(fmtWeb(value), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ss.fg, style = SsText.base,
+                    modifier = Modifier.clip(Ss.rSmall).background(Ss.chip, Ss.rSmall).clickable {
+                        keypad = Keypad(label.uppercase(), value, null, unit = "") { t ->
+                            val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                            if (v == null) "Type a number" else { onChange(v); filChanged(); redraw(); null }
+                        }
+                    }.padding(horizontal = 10.dp, vertical = 2.dp))
             }
             SsSlider(value, lo, hi) { onChange((it / step).roundToInt() * step); filChanged() }
         }
@@ -2034,7 +2042,7 @@ class EditorActivity : ComponentActivity() {
     private fun FilRows(f: Fil) {
         version
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SsFoldHandle(filHint(f))
+            SsFoldHandle(panelHint())
             PRow(PR.FIRST) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val n = f.chains.size
@@ -2509,7 +2517,7 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun ShRows(s: Sh) {
         version
-        SsFoldHandle("Shell · the tapped face is opened and the body is hollowed to the wall thickness")
+        SsFoldHandle(panelHint())
         PRow { Text("Shell · the tapped face is opened and the body is hollowed to the wall thickness", fontSize = 12.sp, color = Ss.muted, style = SsText.base) }
         PRow { FilSlider("Wall thickness", s.t, 0.1, 3.0, 0.05, "%.2f") { v -> s.t = max(0.05, v); shPreview() } }
         if (s.err.isNotEmpty()) Text(s.err, fontSize = 12.sp, color = Color(0xFFD9534F), style = SsText.base)
@@ -3724,8 +3732,10 @@ class EditorActivity : ComponentActivity() {
                 SsTopBar("${extruder.bodies.size} ${if (extruder.bodies.size == 1) "body" else "bodies"}",
                     Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
                     SsIconButton("◫", true) { itemsOpen = !itemsOpen }  // web xt-items-btn, before Undo
+                    SsIconButton("◧", true) { toast("Section View is not in the app yet") }  // web x24-sec-btn (Section View)
                     SsTextButton("Undo", history.canUndo, { historyMove(back = true) })
                     SsTextButton("Redo", history.canRedo, { historyMove(back = false) })
+                    SsHistoryIcon { if (!histOpen) { endMove(); if (extruder.session != null) finishExtrude() }; histOpen = !histOpen }  // web #hist after Redo
                     SsIconButton("🗑", selBody != null) { deleteSelected() }
                     Menu()
                 }
@@ -3739,7 +3749,7 @@ class EditorActivity : ComponentActivity() {
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||
                     tools.tool == SketchTools.MOVE || tr != null || mir != null) {
-                    fil?.let { f -> if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(filHint(f)) } }
+                    if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(panelHint()) }  // web #hint: above the panel unless folded into the handle
                     Panel()
                 } else Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) {
                     SsHint("Tap a body to select · drag to orbit · pinch to zoom")  // web hint() with nothing selected
@@ -3764,6 +3774,7 @@ class EditorActivity : ComponentActivity() {
                 }
             }
             if (itemsOpen) Items()
+            if (histOpen) HistorySheet()
             keypad?.let { KeypadView(it) }
             if (circleEdit) CircleDialog()
             if (saveName != null) SaveDialog()
@@ -4138,15 +4149,62 @@ class EditorActivity : ComponentActivity() {
     /** The round 2D button (web: 52 px, right, above the panel, while a plane is set): look straight at the plane. */
     @Composable
     private fun TwoD(modifier: Modifier) {
-        Box(modifier.padding(end = 12.dp, bottom = 12.dp).size(52.dp)
-            .background(Color.White, CircleShape).border(1.dp, Color(0x22000000), CircleShape)
-            .clickable {
-                val s = extruder.session
-                if (s != null && !s.dragging) finishExtrude()
-                viewPlane()
-                plane?.let { toast("2D view · ${it.name}") }
-            }, contentAlignment = Alignment.Center) {
-            Text("2D", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF1A1D24))
+        SsCam2D(modifier.padding(end = 12.dp, bottom = 12.dp)) {
+            val s = extruder.session
+            if (s != null && !s.dragging) finishExtrude()
+            viewPlane()
+            plane?.let { toast("2D view · ${it.name}") }
+        }
+    }
+
+    // ---- web History sheet (#hist-sheet): every step, tap one to go back (or forward) to right after it ----
+    private var histOpen by mutableStateOf(false)
+
+    /** web gotoStep: undoes or redoes as many steps as needed. */
+    private fun historyGoto(k: Int) {
+        if (extruder.busy || moveBusy || faceWorking) { toast("Still working · wait a moment"); return }
+        endMove()
+        if (extruder.session != null) extruder.end()
+        closeBend()
+        while (history.doneCount > k && history.undo() != null) {}
+        while (history.doneCount < k && history.redo() != null) {}
+        autosaveForce = true
+        redraw()
+    }
+
+    @Composable
+    private fun HistorySheet() {
+        version
+        val steps = history.steps()
+        val cur = history.doneCount
+        // web: left 8, right 8, top 64, bottom 150; panel colour over white, 1 px #2c3240 border, radius 16, shadow 0 8 30 rgba(0,0,0,.45)
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 8.dp, end = 8.dp, top = 64.dp, bottom = 150.dp)) {
+            Column(Modifier.fillMaxSize().ssShadow(16.dp, 8.dp, 30.dp, 0x73000000).background(Color.White, Ss.rPanel).background(Ss.panel, Ss.rPanel)
+                .border(1.dp, Color(0xFF2C3240), Ss.rPanel)) {
+                Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("History", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ss.fg, style = SsText.base)
+                    Text("${steps.size} step${if (steps.size == 1) "" else "s"}", fontSize = 13.sp, color = Ss.fg.copy(alpha = 0.6f), style = SsText.base,
+                        modifier = Modifier.weight(1f))
+                    SsTextButton("×", true, { histOpen = false })
+                }
+                Text("Tap a step to go back (or forward) to right after it. Greyed steps were undone: a new command replaces them.",
+                    fontSize = 12.sp, color = Ss.fg.copy(alpha = 0.6f), style = SsText.base, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 10.dp)) {
+                    @Composable fun row(n: String, label: String, k: Int) {
+                        val current = k == cur
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (current) Ss.accent else Color.Transparent)
+                            .clickable { historyGoto(k) }.padding(10.dp).alpha(if (!current && k > cur) 0.38f else 1f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(n, fontSize = 15.sp, color = if (current) Color.White.copy(alpha = 0.85f) else Ss.fg.copy(alpha = 0.5f), textAlign = TextAlign.End,
+                                style = SsText.base, modifier = Modifier.widthIn(min = 28.dp))
+                            Text(label, fontSize = 15.sp, color = if (current) Color.White else Ss.fg, style = SsText.base)
+                        }
+                    }
+                    row("·", "Start", 0)
+                    steps.forEachIndexed { i, l -> row("${i + 1}", l, i + 1) }
+                }
+            }
         }
     }
 
@@ -4553,7 +4611,7 @@ class EditorActivity : ComponentActivity() {
             return
         }
         val ft = moveTarget()?.takeIf { it.kind == Mover.FACE }  // step 6.6: one face of the body (web: S.moveSurf)
-        SsFoldHandle(moveHint(b))
+        SsFoldHandle(panelHint())
         PRow(PR.FIRST) { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             // owner 6.6c: what will move, clear and bold
@@ -4648,12 +4706,12 @@ class EditorActivity : ComponentActivity() {
                 else if (tools.tool == SketchTools.MOVE) MoveRows()
                 else if (ub != null) {
                     val u = ub!!
-                    SsFoldHandle("${UB_NAMES[u.op]} · tap the other body")
+                    SsFoldHandle(panelHint())
                     PRow(PR.FIRST) { Text("${UB_NAMES[u.op]} · ${u.body.name} with … · tap the other body", color = Ss.muted, fontSize = 13.sp) }
                     PRow(PR.ACT) { Row { SsChip("Cancel", false, { ub = null; redraw() }) } }
                 } else if (f != null && !sketching) {
                     val q = st
-                    SsFoldHandle(stHint(q))
+                    SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {  // web: the modes row with its note beside the chips (the note wraps)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             SsChip("Stretch body", faceOp == 0, { faceOp = 0; q?.let { stPreview(it, false) }; redraw() })
@@ -4676,18 +4734,20 @@ class EditorActivity : ComponentActivity() {
                     }
                     PRow(PR.ACT) { Row { SsChip("Project", false, { toast("Project is not in the app yet") }) } }  // web xtPanel: the last row
                 } else if (!sketching && selBody != null && selFace >= 0) {
-                    SsFoldHandle("Curved face selected · push/pull works on flat faces")
+                    SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Curved face selected", color = Ss.muted, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            Text("Curved face selected", color = Ss.muted, fontSize = 12.sp, maxLines = 2, style = SsText.base, modifier = Modifier.widthIn(max = 60.dp))
                             SsChip("Move/Rotate face", true, { setTool(SketchTools.MOVE) })
                             SsChip("Whole body", false, { selFace = -1; face = null; redraw() })
                             SsChip("Deselect", false, { clearSelection(); redraw() })
                         }
                     }
+                    PRow { Text("Push/pull works on flat faces. Move/Rotate can move or turn this surface, or the whole body.", fontSize = 12.sp, color = Ss.muted, style = SsText.base) }
+                    PRow(PR.ACT) { Row { SsChip("Project", false, { toast("Project is not in the app yet") }) } }  // web xtPanel: the last row
                 } else if (!sketching && selBody != null) {
                     val b = selBody!!
-                    SsFoldHandle("${b.name} · tap an edge to round it, a face to push or pull it")
+                    SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SsChip("Move/Rotate", true, { setTool(SketchTools.MOVE) })
@@ -4706,8 +4766,9 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Delete", false, { deleteSelected() })
                         }
                     }
+                    PRow(PR.ACT) { Row { SsChip("Project", false, { toast("Project is not in the app yet") }) } }  // web xtPanel: the last row
                 } else if (p == null) {
-                    SsFoldHandle("Choose the sketch plane: Top, Front or Side, or a flat face of a body")
+                    SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for ((k, label) in listOf("Top (horizontal)", "Front (elevation)", "Side (elevation)").withIndex())
@@ -4717,7 +4778,7 @@ class EditorActivity : ComponentActivity() {
                     PRow { Text("The grid moves onto it; extrusions go perpendicular to it. Or tap any face of a body to sketch on that face.", color = Ss.muted, fontSize = 12.sp) }
                 } else {
                     val extra = extrudeRowsShown()
-                    SsFoldHandle(extrudeHint() ?: tools.hint(fingerDraws))
+                    SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Sketch plane: ${p.name}", color = Ss.muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
@@ -4741,25 +4802,33 @@ class EditorActivity : ComponentActivity() {
      */
     @Composable
     private fun OffsetRows(o: Offset) {
-        version  // o.d is not Compose state: without this the Distance label and Type offset (d) did not follow the slider
-        Text("Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch",
-            color = Color(0xFF5B6270), fontSize = 13.sp)
-        Text("Distance ${if (o.d < 0) "-" else ""}${SketchTools.fmtDim(abs(o.d))}")
-        Slider(value = o.d.coerceIn(-50.0, 50.0).toFloat(), valueRange = -50f..50f, modifier = Modifier.heightIn(min = 48.dp),
-            onValueChange = { o.d = (it * 10.0).roundToInt() / 10.0; redraw() })
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.onGloballyPositioned { offsetAt = anchorOf(it) }) {
-                ToolButton("Type offset (${keyNum(o.d)})", false) {
-                    keypad = Keypad("OFFSET", o.d, offsetAt) { t ->
-                        val v = t.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
-                        if (v == null) "Type a distance in mm, for example 22 or -143"
-                        else { if (offset === o) o.d = v; null }
-                    }
-                }
+        version  // o.d is not Compose state: without this the Distance label did not follow the slider
+        // web OP panel: the note, the slider "Distance" -50 to 50 in 0.1 steps (tap its value to type it), Sketch and Cancel
+        val note = "Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch"
+        SsFoldHandle(panelHint())
+        PRow { Text(note, color = Ss.muted, fontSize = 12.sp, style = SsText.base) }
+        PRow { FilSlider("Distance", o.d, -50.0, 50.0, 0.1, "") { v -> o.d = (v * 10).roundToInt() / 10.0; redraw() } }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Sketch", true, { sketchOnOffset() })
+                SsChip("Cancel", false, { offset = null; redraw() })
             }
-            ToolButton("Sketch", true) { sketchOnOffset() }
-            ToolButton("Cancel", false) { offset = null; redraw() }
         }
+    }
+
+    /** web hint(): the line above the panel (and in its handle while it is folded) for what is on now. */
+    private fun panelHint(): String {
+        fil?.let { return filHint(it) }
+        sh?.let { return "${it.body.name} selected · tap a face to push/pull · drag to move" }  // web: the body stays selected while shelling
+        offset?.let { return "Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch" }
+        if (tools.tool == SketchTools.MOVE) selBody?.let { return moveHint(it) }
+        ub?.let { return "${UB_NAMES[it.op]} · tap the other body" }
+        val b = selBody
+        if (!sketching && face != null) return stHint(st)
+        if (!sketching && b != null && selFace >= 0) return "Curved face selected · Move/Rotate can move or turn it · tap elsewhere to deselect"
+        if (!sketching && b != null) return "${b.name} selected · tap a face to push/pull · drag to move"
+        if (plane == null) return "Choose a sketch plane: tap Top, Front or Side at the origin (or the chips below), or tap a body face"
+        return extrudeHint() ?: tools.hint(fingerDraws)
     }
 
     /** The status line while extruding, or null (the tool's own hint then). */

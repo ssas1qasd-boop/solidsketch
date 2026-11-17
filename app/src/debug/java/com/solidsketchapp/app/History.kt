@@ -98,6 +98,10 @@ class History(private val model: Model, private val maxSteps: Int = 200, private
         return fwd.label
     }
 
+    /** web historySteps: every step's name, the done ones first; [doneCount] of them are done (web H.past.length). */
+    fun steps(): List<String> = past.map { it.label } + future.reversed().map { it.label }
+    val doneCount get() = past.size
+
     fun clear() {
         for (s in past) drop(s)
         for (s in future) drop(s)
