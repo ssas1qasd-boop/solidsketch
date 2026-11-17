@@ -4211,7 +4211,7 @@ class EditorActivity : ComponentActivity() {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // web top .bar: title, body count, Undo, Redo, delete, menu
                 SsTopBar("${extruder.bodies.size} ${if (extruder.bodies.size == 1) "body" else "bodies"}",
-                    Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
+                    Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp)) {  // owner 2026-11-17: room for the whole "SolidSketch"
                     SsIconButton("◫", true) { itemsOpen = !itemsOpen }  // web xt-items-btn, before Undo
                     SsIconButton("◧", true) { section(sec == null) }  // web x24-sec-btn (Section View)
                     SsTextButton("Undo", history.canUndo, { historyMove(back = true) })

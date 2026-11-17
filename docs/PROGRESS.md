@@ -1028,6 +1028,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+0d. **Ortho colour fix (owner 2026-11-17) built: `dist/solidsketch-m8.4g-ortho-colour-2026-11-17.apk`, waiting for the owner's phone test.**
+   Cause of the white bodies in Top/Front/Side: the eye is 1000 x dist away in the orthographic views and `uEye - position` overflowed the fragment shader's mediump float (NaN colour); the direction to the eye is now worked out in the vertex shader (highp).
+   Light: 0.45 ambient + 0.55 headlight, capped at 1 (the body colour shows full on a face turned to the eye; no face black). Edge lines fade (alpha 1 down to 0.2) when a body's edges lie under about 8 screen units apart (the thread seen whole); zooming in brings them back.
+   Top bar: icon buttons 30 dp wide, Undo/Redo padding 3, bar margin 8, so "SolidSketch" fits whole on a 411 dp phone (the title still gives way rather than squeezing buttons on narrower screens).
+   Check: `docs/ortho-colour-after.png` (offline render of `tests/models/bolt-m12.ss` with the same light and edge-fade formulas, `scripts/render_ortho_check.py`); no phone screenshot here.
 0c. **Orthographic sides, grid plane button, History button (owner 2026-11-17) built: `dist/solidsketch-m8.4f-ortho-grid-history-2026-11-17.apk`, waiting for the owner's phone test.**
    Change view Top/Front/Right/Back/Left/Bottom land orthographic (`ss_camera.ortho`, camera array 14 numbers): parallel rays, frustum half height dist·tan(fov/2) (same size as perspective at the target), eye 1000·dist back, depth covers ±999·dist; pinch zoom scales the frustum; an orbit returns to perspective; Isometric is perspective.
    Grid button (round 52 dp, above VIEW, label TOP/FRONT/SIDE): moves grid + axes only (axes in the plane both ways); toast "<plane> — the grid now lies on it"; a drawing tool with no sketch plane then starts on it. Menus open to the left of the buttons.

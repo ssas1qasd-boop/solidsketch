@@ -36,6 +36,12 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         // new result), so a tap finds them ready
         val faces: IntArray = src?.faces ?: SsFaces.triFaces(mesh)
         val edges: FloatArray = src?.edges ?: SsFaces.featureEdges(mesh)
+        /** Total length of [edges] (owner 2026-11-17: the renderer fades crowded edge lines). */
+        val edgeLength: Double by lazy {
+            var l = 0.0
+            for (i in 0 until edges.size / 6) l += Math.sqrt(((0..2).sumOf { val q = (edges[i * 6 + 3 + it] - edges[i * 6 + it]).toDouble(); q * q }))
+            l
+        }
         /** The same body hidden or shown (web: { ...b, hidden }): a new record sharing the mesh, so an undo step taken
          *  before keeps the body as it was then. */
         fun withHidden(h: Boolean) = Body(id, name, color, mesh, h, this)

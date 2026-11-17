@@ -191,8 +191,12 @@ class EditorRenderer : GLSurfaceView.Renderer {
             uniformMatrix(flatProgram, "uViewProj", viewProj)
             GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
             GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), 1f)
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             for (body in s.bodies) {
                 val edges = bodyBuffers[body]?.second ?: continue
+                // owner 2026-11-17: dense edges (a thread's teeth seen whole) fade so the faces' colour shows
+                GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), edgeAlpha(body, cam))
                 val shift = moved != null && body === s.moving
                 if (shift && s.ghost) draw(edges, 3, GLES30.GL_LINES, body.edges.size / 3)
                 if (shift && s.ghost && s.ghostAlpha < 1f) continue  // a see-through ghost has no edges
@@ -242,6 +246,18 @@ class EditorRenderer : GLSurfaceView.Renderer {
             }
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         }
+    }
+
+    /** How strongly a body's edge lines are drawn: 1 when they lie 8 screen units or more apart on average (the body's
+     *  two largest box sides over its edge length), down to 0.2 when they crowd (a thread seen whole). */
+    private fun edgeAlpha(body: Extruder.Body, cam: DoubleArray): Float {
+        val len = body.edgeLength
+        if (len <= 0) return 1f
+        val b = body.bounds
+        val d = doubleArrayOf(b[3] - b[0], b[4] - b[1], b[5] - b[2]).sortedDescending()
+        val wpp = SsView.worldPerPx(cam, DoubleArray(3) { (b[it] + b[3 + it]) / 2 })
+        val px = d[0] * d[1] / len / max(wpp, 1e-12)
+        return ((px - 1.5) / 6.5).coerceIn(0.2, 1.0).toFloat()
     }
 
     private fun draw(buf: FloatBuffer, components: Int, mode: Int, count: Int, first: Int = 0) {
@@ -379,12 +395,15 @@ uniform mat4 uViewProj;
 uniform mat4 uModel;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
+uniform vec3 uEye;
 out vec3 vNor;
-out vec3 vWorld;
+out vec3 vToEye;
 void main() {
     vNor = mat3(uModel) * aNor;
     vec4 w = uModel * vec4(aPos, 1.0);
-    vWorld = w.xyz;
+    // owner 2026-11-17: the direction to the eye is worked out here, at full precision: in the orthographic views the
+    // eye is 1000 x the distance away, and uEye - position overflowed the fragment shader's mediump (white bodies)
+    vToEye = normalize(uEye - w.xyz);
     gl_Position = uViewProj * w;
 }"""
 
@@ -392,15 +411,14 @@ void main() {
 precision mediump float;
 uniform vec4 uColor;
 uniform vec3 uEmissive;
-uniform vec3 uEye;
 in vec3 vNor;
-in vec3 vWorld;
+in vec3 vToEye;
 out vec4 color;
 void main() {
     vec3 n = normalize(vNor);
-    vec3 v = normalize(uEye - vWorld);
-    float head = abs(dot(n, v));          // headlight: with the camera, both sides (previews are double-sided)
-    float light = 0.38 + 0.62 * head;     // soft ambient + headlight: no face goes black
+    vec3 v = normalize(vToEye);
+    float head = abs(dot(n, v));                    // headlight: with the camera, both sides (previews are double-sided)
+    float light = min(0.45 + 0.55 * head, 1.0);     // ambient 0.45 + headlight 0.55: never above 1, no face goes black
     color = vec4(uColor.rgb * light + uEmissive, uColor.a);
 }"""
 

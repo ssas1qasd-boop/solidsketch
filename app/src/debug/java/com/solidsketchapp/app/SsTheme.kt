@@ -97,7 +97,7 @@ fun SsTextButton(label: String, enabled: Boolean, onClick: () -> Unit, modifier:
     // web .btn on a phone (max-width 420px): 13px / 600, padding 8 x 5
     Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Ss.accent else Ss.muted.copy(alpha = 0.5f),
         maxLines = 1, softWrap = false, style = SsText.base,
-        modifier = modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 5.dp, vertical = 8.dp))
+        modifier = modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 3.dp, vertical = 8.dp))
 }
 
 /** web #panel and .bar: translucent, radius 16, 1 px border, shadow 0 4 18. */
@@ -214,7 +214,7 @@ object SsText {
 /** web .btn.icon: a 34 x 40 glyph button on a phone (18px glyph, colour fg; disabled: 50 %). */
 @Composable
 fun SsIconButton(glyph: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(Modifier.width(34.dp).height(40.dp).alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
+    Box(Modifier.width(30.dp).height(40.dp).alpha(if (enabled) 1f else 0.5f).clip(RoundedCornerShape(10.dp)).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center) {
         Text(glyph, fontSize = 18.sp, color = Ss.fg, style = SsText.base)
     }
@@ -226,7 +226,7 @@ fun SsIconButton(glyph: String, enabled: Boolean, onClick: () -> Unit) {
 fun SsHistoryIcon(onClick: () -> Unit) {
     // owner 2026-11-17: a vector (ImageVector) from the web's own SVG (#hist: viewBox 24, 20 px, stroke 2, round caps),
     // so it never gets cut; 48 dp to touch (the minimum touch target), 34 x 40 laid out like the other top bar buttons
-    Box(Modifier.width(34.dp).height(40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.width(30.dp).height(40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(HistoryVector), contentDescription = "History",
             modifier = Modifier.size(20.dp))
     }
