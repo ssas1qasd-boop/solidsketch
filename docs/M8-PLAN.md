@@ -183,3 +183,20 @@ handles, labels, the panel, the number pad and the hints exactly as above (Compo
 - **Live preview:** the same operation with a coarser step (the web: 8 degrees while dragging, 4 at Apply; `opts.live`), measured on the phone in 8.2b; Apply: full step, 20 s limit.
 - **Order of work (the owner's):** 8.2a the native tools + host tests; then the UI theme (tokens from the web CSS, `docs/UI-TOKENS.md`, one Compose theme, shared components, `docs/UI-PARITY.md`, a mockup of two or three screens first);
   then 8.2b the Fillet / Chamfer interface over the new theme; then 8.2c screenshots of the APK next to the web's with the differences. Stop after each and report.
+
+## 8.4 Shell: done (2026-11-16)
+Port of the web's `shell` / `shellAny` (line 6919) to `sscore/src/shell.cpp` on Manifold (no OCCT): a convex body's cavity is the hull
+pulled in plane by plane (exact); any other body uses the level set of the distance to the surface (voxel inside test, Euclidean distance
+transform, exact distance to the nearest triangle near the wall depth). UI as the web: face panel chip "Shell" (after Move/Rotate face),
+panel note, "Wall thickness" slider 0.1 to 3 (step 0.05, start 0.5, last value kept), live preview on a worker, Apply (one undo step,
+toast "Shelled <name>"), Cancel. Messages: "Set a wall thickness first", "The wall is too thick for this body", "Pick a flat outer face to open".
+
+| Host test | Expected | Result |
+|---|---|---|
+| box 20x30x10, top open, wall 1 | 1464 mm3 | 1464 (exact) |
+| box 20x30x10, closed hollow, wall 1 | 1968 mm3 | 1968 (exact) |
+| cylinder r5 h10 (64 sides), top open, wall 0.5 | 180.905 mm3 | 180.905 (exact) |
+| L-shaped body (not convex), top open, wall 1 | 984 mm3, 2 % | 982.1 (0.2 %) |
+| block with a r3 hole, top open, wall 1 | 1253.4 mm3, 3 % | 1256.5 (0.25 %) |
+| wall too thick | refused, web message | refused |
+Not in the web either: several faces open at once, outward walls (the plan's first idea); the web opens one face.

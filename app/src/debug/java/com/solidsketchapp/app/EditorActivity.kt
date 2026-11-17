@@ -426,7 +426,8 @@ class EditorActivity : ComponentActivity() {
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
             bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } }
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
-                ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } } ?: extruder.shown,
+                ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } }
+                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: extruder.shown,
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -513,6 +514,7 @@ class EditorActivity : ComponentActivity() {
     private fun setTool(t: Int) {
         if (moveBusy || faceWorking) { toast("Still working · wait a moment"); return }
         filClose()
+        shDrop()  // web setTool: shellCancel
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -2114,7 +2116,7 @@ class EditorActivity : ComponentActivity() {
         val b = selBody
         val f = face
         if (b == null || selFace < 0 || f == null || f.bodyId != b.id || tools.tool != SketchTools.SELECT || sketching || fil != null ||
-            bend != null || mir != null || tr != null || ub != null || offset != null) { stDrop(); return }
+            bend != null || mir != null || tr != null || ub != null || offset != null || sh != null) { stDrop(); return }
         val s = st
         if (s != null && s.cur === b && s.curFace == selFace) return
         stDrop()
@@ -2417,6 +2419,106 @@ class EditorActivity : ComponentActivity() {
                 pl.place(px, (y.dp.toPx() - pl.height / 2f).roundToInt())
             }
         }) { content() }
+    }
+
+    // ---- step 8.4: Shell (web startShell / shellPreview / shellApply; sscore ss_mesh_shell, the web's shell / shellAny on Manifold) ----
+
+    private class Sh(val body: Extruder.Body, val n: DoubleArray, val p: DoubleArray) {
+        var t = 0.5
+        var preview: Extruder.Body? = null
+        var working = false
+        var pending = false
+        var err = ""
+    }
+    private var sh by mutableStateOf<Sh?>(null)
+    private var shLastT = 0.5  // web: SH && SH.t || 0.5 (the last thickness is kept while the app runs)
+
+    /** web startShell: the tapped flat face is opened; the face is let go, the preview made. */
+    private fun startShell(b: Extruder.Body, faceId: Int) {
+        if (bodyBusy()) return
+        val info = SsFaces.faceInfo(b.mesh, faceId)
+        if (info == null || info[7] != 1.0) { toast("Tap a flat face to open first"); return }
+        stDrop()
+        sh = Sh(b, doubleArrayOf(info[4], info[5], info[6]), doubleArrayOf(info[1], info[2], info[3])).also { it.t = shLastT }
+        selFace = -1
+        face = null
+        shPreview()
+    }
+
+    private fun shDrop() {
+        val s = sh ?: return
+        sh = null
+        s.preview?.let { SsNative.free(it.mesh) }
+        s.preview = null
+    }
+
+    /** web shellPreviewNow, on a worker; a change that comes meanwhile is taken up when it is done. */
+    private fun shPreview() {
+        val s = sh ?: return
+        if (s.body !in extruder.bodies) { shDrop(); redraw(); return }
+        if (s.working) { s.pending = true; redraw(); return }
+        s.working = true
+        val mesh = SsNative.retain(s.body.mesh)
+        val t = s.t
+        Thread {
+            val res = SsMove.shell(mesh, t, s.n, s.p)
+            val why = if (res == 0L) SsMove.shellError() else ""
+            SsNative.free(mesh)
+            runOnUiThread {
+                s.working = false
+                if (sh !== s) { if (res != 0L) SsNative.free(res); return@runOnUiThread }
+                s.preview?.let { SsNative.free(it.mesh) }
+                s.preview = if (res != 0L) Extruder.Body(s.body.id, s.body.name, s.body.color, res) else null
+                s.err = why
+                if (s.pending) { s.pending = false; shPreview() } else redraw()
+            }
+        }.start()
+    }
+
+    /** web shellApply: one undo step "Shell", toast "Shelled <name>". */
+    private fun shApply() {
+        val s = sh ?: return
+        if (bodyBusy()) return
+        val b = s.body
+        moveBusy = true
+        val mesh = SsNative.retain(b.mesh)
+        val t = s.t
+        redraw()
+        Thread {
+            val res = SsMove.shell(mesh, t, s.n, s.p)
+            val why = if (res == 0L) SsMove.shellError() else ""
+            SsNative.free(mesh)
+            runOnUiThread {
+                moveBusy = false
+                if (res == 0L || b !in extruder.bodies || sh !== s) {
+                    if (res != 0L) SsNative.free(res)
+                    toast(why.ifEmpty { "Operation failed because the resulting body wouldn't be valid" })
+                } else {
+                    shLastT = t
+                    shDrop()
+                    step("Shell")
+                    replaceBody(b, Extruder.Body(b.id, b.name, b.color, res))
+                    toast("Shelled ${b.name}")
+                }
+                redraw()
+            }
+        }.start()
+    }
+
+    /** web panel for SH: the note, the Wall thickness slider (0.1 to 3, step 0.05), Apply and Cancel. */
+    @Composable
+    private fun ShRows(s: Sh) {
+        version
+        SsFoldHandle("Shell · the tapped face is opened and the body is hollowed to the wall thickness")
+        PRow { Text("Shell · the tapped face is opened and the body is hollowed to the wall thickness", fontSize = 12.sp, color = Ss.muted, style = SsText.base) }
+        PRow { FilSlider("Wall thickness", s.t, 0.1, 3.0, 0.05, "%.2f") { v -> s.t = max(0.05, v); shPreview() } }
+        if (s.err.isNotEmpty()) Text(s.err, fontSize = 12.sp, color = Color(0xFFD9534F), style = SsText.base)
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Apply", true, { shApply() })
+                SsChip("Cancel", false, { shDrop(); redraw() })
+            }
+        }
     }
 
     // ---- web Union / Subtract / Intersect: tap the other body ----
@@ -3241,6 +3343,7 @@ class EditorActivity : ComponentActivity() {
         }
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
+        if (sh != null) return  // Shell: Apply or Cancel in the panel
         ub?.let { ubTap(it, x, y); return }
         fil?.let { filTap(it, x, y); return }  // step 8.2b: the Fillet session takes every tap
         if (bend != null) return  // owner 6.6h: while bending, the handles and the body are dragged; a tap does nothing
@@ -3634,7 +3737,7 @@ class EditorActivity : ComponentActivity() {
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                 }
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
-                    face != null || offset != null || selBody != null || selEdge != null ||
+                    face != null || offset != null || selBody != null || selEdge != null || sh != null ||
                     tools.tool == SketchTools.MOVE || tr != null || mir != null) {
                     fil?.let { f -> if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(filHint(f)) } }
                     Panel()
@@ -4535,7 +4638,9 @@ class EditorActivity : ComponentActivity() {
                 val mm = mir
                 val bd = bend
                 val fl = fil
+                val shs = sh
                 if (fl != null) FilRows(fl)
+                else if (shs != null) ShRows(shs)
                 else if (bd != null) BendRows(bd)
                 else if (mm != null) MirRows(mm)
                 else if (tt != null) TrRows(tt)
@@ -4563,6 +4668,7 @@ class EditorActivity : ComponentActivity() {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SsChip("Apply", true, { stApply() })
                             SsChip("Move/Rotate face", false, { setTool(SketchTools.MOVE) })
+                            SsChip("Shell", false, { selBody?.let { b -> startShell(b, selFace) } })  // web: Shell after Move/Rotate face
                             SsChip("Offset plane", false, { startOffset() })
                             SsChip("Sketch", false, { sketchOnFace(f) })
                             SsChip("Cancel", false, { stDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected

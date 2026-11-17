@@ -29,6 +29,9 @@ object SsMove {
     @JvmStatic external fun filletEdges(mesh: Long, ids: IntArray, chamfer: Boolean, r: Double, r2: Double, angle: Double, rho: Double,
                                         live: Boolean): LongArray
     @JvmStatic external fun filletError(): String
+    /** Step 8.4: Shell (sscore ss_mesh_shell): the body hollowed to [t], the face (normal [n], point [p]) open; null n / p: closed. 0 if refused ([shellError]). */
+    @JvmStatic external fun shell(mesh: Long, t: Double, n: DoubleArray?, p: DoubleArray?): Long
+    @JvmStatic external fun shellError(): String
     /** Stretch body with a tilt (sscore ss_mesh_draft_matrix, web draftMatrix): the matrix for [moveFace], or null if the face is not flat. */
     @JvmStatic external fun draftMatrix(mesh: Long, face: Int, dist: Double, deg: Double): DoubleArray?
     /** Extrude face (sscore ss_mesh_extrude_face, web extrudeFaceBody): the new body handle, or 0. */

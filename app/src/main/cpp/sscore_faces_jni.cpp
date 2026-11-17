@@ -276,3 +276,20 @@ extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_dra
 extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_extrudeFace(JNIEnv *, jclass, jlong m, jint face, jdouble v) {
     return reinterpret_cast<jlong>(ss_mesh_extrude_face(mesh(m), face, v));
 }
+
+// ---- step 8.4: Shell (sscore ss_mesh_shell, the web's shell / shellAny on Manifold) ----
+static thread_local std::string g_shell_err;
+// The shelled body (0 if refused; shellError() says why on the same thread). n, p: the open face's normal and a point (null: closed hollow).
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_shell(JNIEnv *env, jclass, jlong m, jdouble t, jdoubleArray n, jdoubleArray p) {
+    double nv[3], pv[3];
+    const bool open = n && p;
+    if (open) { env->GetDoubleArrayRegion(n, 0, 3, nv); env->GetDoubleArrayRegion(p, 0, 3, pv); }
+    char err[256] = "";
+    ss_mesh *res = ss_mesh_shell(mesh(m), t, open ? nv : nullptr, open ? pv : nullptr, err, sizeof err);
+    g_shell_err = res ? "" : (err[0] ? err : "Operation failed because the resulting body wouldn't be valid");
+    return reinterpret_cast<jlong>(res);
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_shellError(JNIEnv *env, jclass) {
+    return env->NewStringUTF(g_shell_err.c_str());
+}
