@@ -3733,6 +3733,7 @@ class EditorActivity : ComponentActivity() {
             addUpdateListener {
                 val k = 1 - (1 - it.animatedFraction.toDouble()).pow(3)
                 for (i in 0..SsView.PITCH) cam[i] = from[i] + (to[i] - from[i]) * k
+                SsView.slerp(from, to, k).copyInto(cam, SsView.Q)  // owner 2026-11-17: the free turn eases over too
                 redraw()
             }
             start()

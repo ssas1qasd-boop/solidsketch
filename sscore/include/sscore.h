@@ -114,11 +114,14 @@ void ss_plane_to_world(const ss_plane *p, double u, double v, double offset, dou
 /* Where the ray o + t d (t > 0) meets the plane: plane coordinates uv and t. Returns 0 if it does not. */
 int ss_plane_ray_hit(const ss_plane *p, const double o[3], const double d[3], double uv[2], double *t);
 
-/* The camera circles target at dist; yaw and pitch in radians; fov_deg vertical; width x height of the view. */
+/* The camera circles target at dist; fov_deg vertical; width x height of the view. Its turn is q (w, x, y, z: the
+   camera's right, up and back axes in world space, owner 2026-11-17: free orbit, no pitch limit, no gimbal lock); a q
+   of all zeros means the turn given by yaw and pitch in radians (Z up). yaw / pitch follow q's view direction. */
 typedef struct {
     double target[3];
     double dist, yaw, pitch, fov_deg;
     double width, height;
+    double q[4];
 } ss_camera;
 void ss_camera_default(ss_camera *c, double width, double height);  /* the web build's start view */
 void ss_camera_position(const ss_camera *c, double out[3]);

@@ -1203,12 +1203,92 @@ const std::vector<Case> &test_cases() {
              ss_plane_principal(SS_PLANE_TOP, &top);
              expect(o, ss_plane_ray_hit(&top, ro, rd, uv, &t) == 1, "the finger must be over the ground");
              ss_plane_to_world(&top, uv[0], uv[1], 0, pivot);
-             const double yaw0 = c.yaw;
              ss_camera_orbit(&c, 40, -25, pivot);
              expect_on_screen(o, c, pivot, 120, 520, 1e-6, "the pivot after the orbit");
-             expect(o, near(c.yaw, yaw0 - 40 * 0.006, 1e-12), "yaw turns 0.006 per screen unit");
-             for (int i = 0; i < 400; ++i) ss_camera_orbit(&c, 0, 10, nullptr);
-             expect(o, c.pitch == 1.5, "pitch stops at 1.5 rad");
+             // owner 2026-11-17: free orbit: 0.006 rad per screen unit about the screen's axes, no pitch stop
+             double a0[3], a1[3];
+             ss_camera_position(&c, a0);
+             for (int k = 0; k < 3; ++k) a0[k] = (a0[k] - c.target[k]) / c.dist;
+             ss_camera_orbit(&c, 40, 0, nullptr);
+             ss_camera_position(&c, a1);
+             for (int k = 0; k < 3; ++k) a1[k] = (a1[k] - c.target[k]) / c.dist;
+             expect(o, near(std::acos(a0[0] * a1[0] + a0[1] * a1[1] + a0[2] * a1[2]), 40 * 0.006, 1e-9), "turns 0.006 per screen unit");
+             return o;
+         }, false},
+        // owner 2026-11-17 viewport: free orbit on the bolt + nut (pivot at the model's centre). 3 full turns sideways
+        // and 2 full turns up / down in 5.236-unit steps (200 steps a turn): every step turns the same angle the same way
+        // (no stop, no jump, no flip at 90 / 180 degrees), and each full turn comes back to the start view.
+        {"view: free orbit, 3 turns sideways and 2 up / down about the bolt's centre: even steps, same way, back to start", [] {
+             Outcome o = checks();
+             ss_camera c = start_view();
+             const double pivot[3] = {0, 0, 36};
+             const double step = 2 * kPi / 200 / 0.006;
+             auto axes = [](const ss_camera &v, double b[3][3]) {  // right, up, back
+                 double e[3]; ss_camera_position(&v, e);
+                 for (int k = 0; k < 3; ++k) b[2][k] = (e[k] - v.target[k]) / v.dist;
+                 double o2[3], d[3]; ss_camera_ray(&v, v.width, v.height / 2, o2, d);  // ray to the right edge
+                 const double db = d[0] * b[2][0] + d[1] * b[2][1] + d[2] * b[2][2];
+                 for (int k = 0; k < 3; ++k) b[0][k] = d[k] - db * b[2][k];  // the ray's part across the view
+                 double l = std::sqrt(b[0][0] * b[0][0] + b[0][1] * b[0][1] + b[0][2] * b[0][2]);
+                 for (int k = 0; k < 3; ++k) b[0][k] /= l;
+                 b[1][0] = b[2][1] * b[0][2] - b[2][2] * b[0][1]; b[1][1] = b[2][2] * b[0][0] - b[2][0] * b[0][2]; b[1][2] = b[2][0] * b[0][1] - b[2][1] * b[0][0];
+             };
+             const ss_camera start = c;
+             for (int dir = 0; dir < 2; ++dir) {
+                 const int turns = dir == 0 ? 3 : 2;
+                 double worst = 0, wrong = 0;
+                 for (int i = 0; i < turns * 200; ++i) {
+                     double b0[3][3], b1[3][3];
+                     axes(c, b0);
+                     double sp0[2], sp1[2]; const int vis0 = ss_camera_project(&c, pivot, sp0);
+                     if (dir == 0) ss_camera_orbit(&c, step, 0, pivot); else ss_camera_orbit(&c, 0, step, pivot);
+                     axes(c, b1);
+                     ss_camera_project(&c, pivot, sp1);
+                     if (vis0) worst = std::max(worst, std::hypot(sp1[0] - sp0[0], sp1[1] - sp0[1]));  // the pivot stays put
+                     // the back axis turns by exactly one step, toward -right (sideways drag right) or +up (drag down)
+                     const double cs = b0[2][0] * b1[2][0] + b0[2][1] * b1[2][1] + b0[2][2] * b1[2][2];
+                     const int k = dir == 0 ? 0 : 1;
+                     const double toward = b1[2][0] * b0[k][0] + b1[2][1] * b0[k][1] + b1[2][2] * b0[k][2];
+                     wrong = std::max(wrong, std::fabs(std::acos(std::min(1.0, cs)) - 2 * kPi / 200));
+                     // drag right: the camera goes left (the model follows the finger); drag down: the camera goes up
+                     if (dir == 0 ? !(toward < 0) : !(toward > 0)) wrong = 1;
+                 }
+                 expect(o, wrong < 1e-9, dir == 0 ? "every sideways step turns 1/200 turn the same way" : "every up / down step turns 1/200 turn the same way");
+                 expect(o, worst < 1e-6, "the pivot keeps its place on screen");
+                 double a[3][3], b[3][3]; axes(c, a); axes(start, b);
+                 double diff = 0;
+                 for (int r = 0; r < 3; ++r) for (int k = 0; k < 3; ++k) diff = std::max(diff, std::fabs(a[r][k] - b[r][k]));
+                 for (int k = 0; k < 3; ++k) diff = std::max(diff, std::fabs(c.target[k] - start.target[k]));
+                 expect(o, diff < 1e-9, dir == 0 ? "3 full turns sideways come back to the start view" : "2 full turns up / down come back to the start view");
+             }
+             return o;
+         }, false},
+        {"view: after turning to look from below, a tap still picks the body and projects back (selection, gizmo)", [] {
+             Outcome o = checks();
+             ss_camera c = start_view();
+             const double pivot[3] = {0, 0, 1.5};
+             for (int i = 0; i < 100; ++i) ss_camera_orbit(&c, 0, -2 * kPi / 200 / 0.006 * 0.6, pivot);  // 108 degrees: under the ground
+             double e[3]; ss_camera_position(&c, e);
+             expect(o, e[2] < c.target[2], "the camera is below the model");
+             P b = cyl(0, 0, -8, 9.5, 8, 6);
+             double ro[3], rd[3], t = 0;
+             ss_camera_ray(&c, 200, 400, ro, rd);
+             const int f = ss_mesh_pick(b.get(), ro, rd, &t);
+             expect(o, f >= 0, "the tap at the centre picks the head from below");
+             double hit[3] = {ro[0] + rd[0] * t, ro[1] + rd[1] * t, ro[2] + rd[2] * t}, sp[2];
+             expect(o, ss_camera_project(&c, hit, sp) == 1 && near(sp[0], 200, 1e-6) && near(sp[1], 400, 1e-6), "the hit projects back under the finger");
+             return o;
+         }, false},
+        {"view: the near plane follows the zoom (a pinch onto the thread never cuts the body)", [] {
+             Outcome o = checks();
+             ss_camera c = start_view();
+             for (double d : {28.0, 0.5, 0.004}) {
+                 c.dist = d;
+                 float v[16], pr[16];
+                 ss_camera_matrices(&c, v, pr);
+                 const double n = pr[14] / (pr[10] - 1);
+                 expect(o, near(n, d * 0.001, d * 1e-5), "near is 1/1000 of the distance");
+             }
              return o;
          }, false},
         {"view: zoom and pan hold the point under the fingers", [] {
@@ -1271,9 +1351,11 @@ const std::vector<Case> &test_cases() {
              ss_camera c = start_view();
              c.yaw = 37.3;  // after many turns one way
              c.pitch = -1.2;
+             c.q[0] = c.q[1] = c.q[2] = c.q[3] = 0;  // the turn from yaw / pitch
              starts.push_back(c);
              c = start_view();
              c.yaw = -51.9;  // after many turns the other way
+             c.q[0] = c.q[1] = c.q[2] = c.q[3] = 0;
              c.target[0] = 100, c.target[1] = -50, c.target[2] = 20;
              c.dist = 500;
              starts.push_back(c);
@@ -1284,6 +1366,7 @@ const std::vector<Case> &test_cases() {
                  ss_camera_look_at_plane(&behind, &p, nullptr, &behind);
                  behind.yaw += kPi;
                  behind.pitch = -behind.pitch;
+                 behind.q[0] = behind.q[1] = behind.q[2] = behind.q[3] = 0;
                  std::vector<ss_camera> all = starts;
                  all.push_back(behind);
                  for (const ss_camera &from : all) {

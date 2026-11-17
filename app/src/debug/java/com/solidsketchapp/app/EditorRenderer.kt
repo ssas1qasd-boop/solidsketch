@@ -126,6 +126,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         if (s.bodies.isNotEmpty() || s.preview.isNotEmpty()) {
             GLES30.glUseProgram(meshProgram)
             uniformMatrix(meshProgram, "uViewProj", viewProj)
+            GLES30.glUniform3f(loc(meshProgram, "uEye"), camPos[0].toFloat(), camPos[1].toFloat(), camPos[2].toFloat())
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(1f, 1f)
             // owner 6.6f: bodies show their front faces only (web bodyMaterial: three.js FrontSide); a body's back faces
@@ -364,33 +365,35 @@ void main() {
     color = vec4(col, a);
 }"""
 
-        // bodies: the web build lights them with a hemisphere light (sky white, ground 0x3a4250) and a key light from
-        // above-front; this is a plain diffuse version of that
+        // bodies (owner 2026-11-17, not the web's lights): a headlight that goes with the camera plus a soft ambient, so
+        // every face is lit from any side (the underside is never black after a free orbit)
         const val MESH_VS = """#version 300 es
 uniform mat4 uViewProj;
 uniform mat4 uModel;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
 out vec3 vNor;
+out vec3 vWorld;
 void main() {
     vNor = mat3(uModel) * aNor;
-    gl_Position = uViewProj * uModel * vec4(aPos, 1.0);
+    vec4 w = uModel * vec4(aPos, 1.0);
+    vWorld = w.xyz;
+    gl_Position = uViewProj * w;
 }"""
 
         const val MESH_FS = """#version 300 es
 precision mediump float;
 uniform vec4 uColor;
 uniform vec3 uEmissive;
+uniform vec3 uEye;
 in vec3 vNor;
+in vec3 vWorld;
 out vec4 color;
 void main() {
     vec3 n = normalize(vNor);
-    vec3 sky = vec3(1.0);
-    vec3 ground = vec3(0.227, 0.259, 0.314);
-    vec3 hemi = mix(ground, sky, n.z * 0.5 + 0.5);
-    float key = max(dot(n, normalize(vec3(0.45, -0.6, 0.85))), 0.0);
-    float fill = max(dot(n, normalize(vec3(-0.6, 0.5, 0.3))), 0.0);
-    vec3 light = hemi * 0.55 + vec3(key * 0.5 + fill * 0.18);
+    vec3 v = normalize(uEye - vWorld);
+    float head = abs(dot(n, v));          // headlight: with the camera, both sides (previews are double-sided)
+    float light = 0.38 + 0.62 * head;     // soft ambient + headlight: no face goes black
     color = vec4(uColor.rgb * light + uEmissive, uColor.a);
 }"""
 

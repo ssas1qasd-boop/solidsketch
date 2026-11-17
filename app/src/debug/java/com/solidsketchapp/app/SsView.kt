@@ -3,7 +3,8 @@ package com.solidsketchapp.app
 /**
  * Debug-only Kotlin binding of sscore's sketch planes and 3D view camera (sscore.h, milestone 5; native glue in
  * app/src/main/cpp/sscore_view_jni.cpp, compiled into debug builds only).
- * A camera is a DoubleArray(9): target x, y, z, dist, yaw, pitch, fov (degrees), width, height. Screen coordinates are
+ * A camera is a DoubleArray(13): target x, y, z, dist, yaw, pitch, fov (degrees), width, height, then its turn q (w, x, y,
+ * z; owner 2026-11-17: free orbit without limits). Screen coordinates are
  * dp from the view's top-left corner. Functions that change a camera change the array in place.
  */
 object SsView {
@@ -20,6 +21,21 @@ object SsView {
     const val PITCH = 5
     const val WIDTH = 7
     const val HEIGHT = 8
+    const val Q = 9
+
+    /** The turn q of camera [a] eased toward [b]'s by [k] (spherical, the short way round). */
+    fun slerp(a: DoubleArray, b: DoubleArray, k: Double): DoubleArray {
+        val p = DoubleArray(4) { a[Q + it] }; val q = DoubleArray(4) { b[Q + it] }
+        var d = (0..3).sumOf { p[it] * q[it] }
+        if (d < 0) { for (i in 0..3) q[i] = -q[i]; d = -d }
+        val out = if (d > 0.9995) DoubleArray(4) { p[it] + (q[it] - p[it]) * k } else {
+            val th = kotlin.math.acos(d.coerceIn(-1.0, 1.0)); val s = kotlin.math.sin(th)
+            val wa = kotlin.math.sin((1 - k) * th) / s; val wb = kotlin.math.sin(k * th) / s
+            DoubleArray(4) { p[it] * wa + q[it] * wb }
+        }
+        val l = kotlin.math.sqrt(out.sumOf { it * it })
+        return if (l > 0) DoubleArray(4) { out[it] / l } else doubleArrayOf(1.0, 0.0, 0.0, 0.0)
+    }
 
     @JvmStatic external fun cameraDefault(width: Double, height: Double): DoubleArray
     @JvmStatic external fun matrices(cam: DoubleArray, view: FloatArray, proj: FloatArray)

@@ -1,22 +1,23 @@
 // JNI glue for com.solidsketchapp.app.SsView (debug-only native Editor, milestone 5): sketch planes and the 3D view
-// camera from sscore.h. Compiled only into debug builds (SSCORE_EDITOR). A camera crosses JNI as a double[9]:
-// target x, y, z, dist, yaw, pitch, fov_deg, width, height.
+// camera from sscore.h. Compiled only into debug builds (SSCORE_EDITOR). A camera crosses JNI as a double[13]:
+// target x, y, z, dist, yaw, pitch, fov_deg, width, height, q w, x, y, z.
 #include <jni.h>
 
 #include "sscore.h"
 
 namespace {
 
-constexpr int kCam = 9;
+constexpr int kCam = 13;  // + the turn q (w, x, y, z), owner 2026-11-17
 
 ss_camera get_cam(JNIEnv *env, jdoubleArray a) {
     double v[kCam] = {};
     env->GetDoubleArrayRegion(a, 0, kCam, v);
-    return ss_camera{{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], v[7], v[8]};
+    return ss_camera{{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], v[7], v[8], {v[9], v[10], v[11], v[12]}};
 }
 
 void put_cam(JNIEnv *env, jdoubleArray a, const ss_camera &c) {
-    const double v[kCam] = {c.target[0], c.target[1], c.target[2], c.dist, c.yaw, c.pitch, c.fov_deg, c.width, c.height};
+    const double v[kCam] = {c.target[0], c.target[1], c.target[2], c.dist, c.yaw, c.pitch, c.fov_deg, c.width, c.height,
+                            c.q[0], c.q[1], c.q[2], c.q[3]};
     env->SetDoubleArrayRegion(a, 0, kCam, v);
 }
 

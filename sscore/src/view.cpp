@@ -41,16 +41,81 @@ void basis(double yaw, double pitch, V b[3]) {
     b[1] = cross(b[2], b[0]);
 }
 
-V position(const ss_camera *c) {
-    const double cp = std::cos(c->pitch);
-    return load(c->target) + V{cp * std::cos(c->yaw), cp * std::sin(c->yaw), std::sin(c->pitch)} * c->dist;
+// quaternion (w, x, y, z) helpers
+struct Q {
+    double w, x, y, z;
+};
+Q qmul(Q a, Q b) {
+    return {a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z, a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+            a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w};
+}
+Q qnorm(Q a) {
+    const double l = std::sqrt(a.w * a.w + a.x * a.x + a.y * a.y + a.z * a.z);
+    return l > 0 ? Q{a.w / l, a.x / l, a.y / l, a.z / l} : Q{1, 0, 0, 0};
+}
+Q qaxis(V axis, double ang) {
+    const V a = norm(axis);
+    const double s = std::sin(ang / 2);
+    return {std::cos(ang / 2), a.x * s, a.y * s, a.z * s};
+}
+V qrot(Q q, V v) {  // q v q*
+    const V u{q.x, q.y, q.z};
+    const V t = cross(u, v) * 2;
+    return v + t * q.w + cross(u, t);
+}
+// the turn whose columns are the orthonormal axes r, u, b
+Q qfrom(V r, V u, V b) {
+    const double m00 = r.x, m11 = u.y, m22 = b.z, tr = m00 + m11 + m22;
+    Q q;
+    if (tr > 0) {
+        const double s = std::sqrt(tr + 1) * 2;
+        q = {s / 4, (u.z - b.y) / s, (b.x - r.z) / s, (r.y - u.x) / s};
+    } else if (m00 > m11 && m00 > m22) {
+        const double s = std::sqrt(1 + m00 - m11 - m22) * 2;
+        q = {(u.z - b.y) / s, s / 4, (u.x + r.y) / s, (b.x + r.z) / s};
+    } else if (m11 > m22) {
+        const double s = std::sqrt(1 + m11 - m00 - m22) * 2;
+        q = {(b.x - r.z) / s, (u.x + r.y) / s, s / 4, (b.y + u.z) / s};
+    } else {
+        const double s = std::sqrt(1 + m22 - m00 - m11) * 2;
+        q = {(r.y - u.x) / s, (b.x + r.z) / s, (b.y + u.z) / s, s / 4};
+    }
+    return qnorm(q);
+}
+bool has_q(const ss_camera *c) { return c->q[0] * c->q[0] + c->q[1] * c->q[1] + c->q[2] * c->q[2] + c->q[3] * c->q[3] > 1e-12; }
+Q getq(const ss_camera *c) { return qnorm({c->q[0], c->q[1], c->q[2], c->q[3]}); }
+void setq(ss_camera *c, Q q) { q = qnorm(q); c->q[0] = q.w; c->q[1] = q.x; c->q[2] = q.y; c->q[3] = q.z; }
+
+// the camera's right, up and back (target toward the camera) axes: from q, or from yaw / pitch with Z up
+void frame(const ss_camera *c, V b[3]) {
+    if (!has_q(c)) { basis(c->yaw, c->pitch, b); return; }
+    const Q q = getq(c);
+    b[0] = norm(qrot(q, {1, 0, 0}));
+    b[1] = norm(qrot(q, {0, 1, 0}));
+    b[2] = norm(qrot(q, {0, 0, 1}));
 }
 
-// three.js camera.lookAt(target) with up = +Z: forward, right, up
+// yaw / pitch that follow the view direction (for callers that read them)
+void sync_angles(ss_camera *c) {
+    V b[3];
+    frame(c, b);
+    c->pitch = std::asin(std::max(-1.0, std::min(1.0, b[2].z)));
+    if (std::hypot(b[2].x, b[2].y) > 1e-9) c->yaw = std::atan2(b[2].y, b[2].x);
+}
+
+V position(const ss_camera *c) {
+    V b[3];
+    frame(c, b);
+    return load(c->target) + b[2] * c->dist;
+}
+
+// forward, right, up of the view
 void look(const ss_camera *c, V &fwd, V &right, V &up) {
-    fwd = norm(load(c->target) - position(c));
-    right = norm(cross(fwd, {0, 0, 1}));
-    up = cross(right, fwd);
+    V b[3];
+    frame(c, b);
+    fwd = b[2] * -1;
+    right = b[0];
+    up = b[1];
 }
 
 double tan_half_fov(const ss_camera *c) { return std::tan(c->fov_deg * kPi / 360); }
@@ -91,7 +156,10 @@ int ss_plane_ray_hit(const ss_plane *p, const double o[3], const double d[3], do
 }
 
 void ss_camera_default(ss_camera *c, double width, double height) {
-    *c = ss_camera{{0, 0, 1.5}, 28, -0.9, 0.5, 45, width, height};
+    *c = ss_camera{{0, 0, 1.5}, 28, -0.9, 0.5, 45, width, height, {0, 0, 0, 0}};
+    V b[3];
+    basis(c->yaw, c->pitch, b);
+    setq(c, qfrom(b[0], b[1], b[2]));
 }
 
 void ss_camera_position(const ss_camera *c, double out[3]) { store(position(c), out); }
@@ -104,7 +172,8 @@ void ss_camera_matrices(const ss_camera *c, float view[16], float proj[16]) {
                          float(r.z), float(u.z), float(-f.z), 0, float(-dot(r, e)), float(-dot(u, e)), float(dot(f, e)), 1};
     std::copy(m, m + 16, view);
     // near follows the zoom, far reaches far beyond (web: updateCamera, without a scene)
-    const double n = std::max(1e-12, c->dist * 0.002), fa = std::max(c->dist * 3000, 1e-6);
+    // owner 2026-11-17: near is 1/1000 of the distance, so a pinch close up (the thread's teeth) never cuts the body
+    const double n = std::max(1e-12, c->dist * 0.001), fa = std::max(c->dist * 1500, 1e-6);
     const double ty = 1 / tan_half_fov(c), tx = ty / aspect(c);
     const float p[16] = {float(tx), 0, 0, 0, 0, float(ty), 0, 0, 0, 0, float(-(fa + n) / (fa - n)), -1,
                          0, 0, float(-2 * fa * n / (fa - n)), 0};
@@ -144,19 +213,20 @@ double ss_camera_world_per_px(const ss_camera *c, const double *at) {
     return 2 * d * tan_half_fov(c) / std::max(1.0, c->height);
 }
 
+// owner 2026-11-17: a free turn (trackball on the screen axes): a sideways drag turns about the screen's up axis, an
+// up / down drag about its right axis; no pitch limit, any number of turns, no jump at 90 or 180 degrees. The same
+// signs as the old yaw / pitch orbit, so a drag to the right always turns the model to the right.
 void ss_camera_orbit(ss_camera *c, double dx, double dy, const double *pivot) {
-    const double y0 = c->yaw, p0 = c->pitch;
-    const double y1 = y0 - dx * kOrbitPerPx, p1 = std::min(kMaxPitch, std::max(-kMaxPitch, p0 + dy * kOrbitPerPx));
+    V b[3];
+    frame(c, b);
+    if (!has_q(c)) setq(c, qfrom(b[0], b[1], b[2]));
+    const Q d = qmul(qaxis(b[1], -dx * kOrbitPerPx), qaxis(b[0], -dy * kOrbitPerPx));
     if (pivot) {  // the target turns with the camera about the pivot, so the pivot keeps its place on screen
-        V b1[3], b2[3];
-        basis(y0, p0, b1);
-        basis(y1, p1, b2);
         const V t = load(c->target) - load(pivot);
-        const double loc[3] = {dot(b1[0], t), dot(b1[1], t), dot(b1[2], t)};
-        store(load(pivot) + b2[0] * loc[0] + b2[1] * loc[1] + b2[2] * loc[2], c->target);
+        store(load(pivot) + qrot(d, t), c->target);
     }
-    c->yaw = y1;
-    c->pitch = p1;
+    setq(c, qmul(d, getq(c)));
+    sync_angles(c);
 }
 
 int ss_camera_point_under(const ss_camera *c, double x, double y, double out[3]) {
@@ -164,7 +234,7 @@ int ss_camera_point_under(const ss_camera *c, double x, double y, double out[3])
     double o[3], d[3];
     ss_camera_ray(c, x, y, o, d);
     V b[3];
-    basis(c->yaw, c->pitch, b);
+    frame(c, b);
     const double den = dot(load(d), b[2]);
     if (std::fabs(den) < 1e-9) return 0;
     const double t = dot(load(c->target) - load(o), b[2]) / den;
@@ -212,6 +282,9 @@ void ss_camera_look_at_plane(const ss_camera *c, const ss_plane *p, const double
     // turn the short way round (web: animateCamera)
     while (out->yaw - c->yaw > kPi) out->yaw -= 2 * kPi;
     while (out->yaw - c->yaw < -kPi) out->yaw += 2 * kPi;
+    V b[3];
+    basis(out->yaw, out->pitch, b);  // Z up, as the plane's 2D view shows it
+    setq(out, qfrom(b[0], b[1], b[2]));
 }
 
 double ss_grid_step(const ss_camera *c) { return std::pow(10.0, std::floor(std::log10(std::max(1e-6, c->dist / 20)))); }

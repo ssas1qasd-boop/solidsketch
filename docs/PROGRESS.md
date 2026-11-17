@@ -1028,6 +1028,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+0a. **Viewport fix (owner 2026-11-17, not web parity) built: `dist/solidsketch-m8.4d-viewport-2026-11-17.apk`, waiting for the owner's phone test.**
+   Free orbit with a quaternion (`ss_camera.q`, camera array now 13 numbers): sideways drag about the screen's up axis, up/down about its right axis, no pitch stop, no jump or flip, any number of turns; View plane / 2D eases the turn (slerp).
+   Lighting: headlight with the camera + soft ambient (0.38 + 0.62 |n·v|), no black underside. Near plane 1/1000 of the distance (was 1/500), far 1500 x.
+   Host 142/142: 3 sideways + 2 up/down turns about the bolt's centre (every step 1/200 turn, same direction, pivot fixed, back to the start view), pick + project back after looking from below, near plane.
 0. **Bolt / nut M12 task (2026-11-17) built: APK `dist/solidsketch-m8.4c-bolt-2026-11-17.apk`, waiting for the owner's phone test and approval; 8.5 (STEP export) only after that.**
    Done: comparison table (`docs/FEATURES.md`, last section); web Boolean panel (UbRules: red cut / blue kept, Keep Originals Off/On, Select all, Done, Cancel, "N bodies" status);
    Revolve about a sketch line / X / Y / Z / Vertical axis with Angle and Height (helix, note "Right-hand Thread · 34.3 turns · pitch 1.749 mm"; sscore `ss_revolve`);
