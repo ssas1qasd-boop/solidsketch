@@ -122,7 +122,12 @@ typedef struct {
     double dist, yaw, pitch, fov_deg;
     double width, height;
     double q[4];
+    /* owner 2026-11-17: 1 = orthographic (Change view Top / Front / Right / Back / Left / Bottom): parallel rays, the
+       frustum's half height is dist * tan(fov / 2) (the size at the target stays as in perspective), the eye sits
+       SS_ORTHO_BACK x dist behind the target so nothing near is cut; an orbit goes back to perspective. 0 = perspective. */
+    double ortho;
 } ss_camera;
+#define SS_ORTHO_BACK 1000.0
 void ss_camera_default(ss_camera *c, double width, double height);  /* the web build's start view */
 void ss_camera_position(const ss_camera *c, double out[3]);
 /* OpenGL matrices, column-major. */

@@ -80,14 +80,31 @@ public class MainActivity extends Activity {
             viewer.setMinHeight((int) (48 * dp));
             viewer.setMinimumHeight((int) (48 * dp));
             viewer.setOnClickListener(v -> startActivity(new Intent(this, ViewerActivity.class)));
+            // owner 2026-11-17: the debug buttons no longer sit over the web build's tool strip: one 48 dp "DBG" button at
+            // the left edge, halfway down, opens them as a column beside it (debug builds only; release has none)
             LinearLayout tools = new LinearLayout(this);
-            tools.setOrientation(LinearLayout.HORIZONTAL);
+            tools.setOrientation(LinearLayout.VERTICAL);
             BenchmarkLauncher.addButton(this, tools);  // debug: "Benchmark"; release: nothing
             EditorLauncher.addButton(this, tools);     // debug: "Editor" (milestone 5); release: nothing
             tools.addView(viewer);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-            lp.setMargins(0, 0, (int) (8 * dp), (int) (24 * dp));
-            root.addView(tools, lp);
+            tools.setVisibility(View.GONE);
+            LinearLayout dbg = new LinearLayout(this);
+            dbg.setOrientation(LinearLayout.HORIZONTAL);
+            dbg.setGravity(Gravity.CENTER_VERTICAL);
+            Button toggle = new Button(this);
+            toggle.setText("DBG");
+            toggle.setAllCaps(false);
+            toggle.setTextSize(11);
+            toggle.setAlpha(0.7f);
+            toggle.setMinWidth((int) (48 * dp));
+            toggle.setMinimumWidth((int) (48 * dp));
+            toggle.setMinHeight((int) (48 * dp));
+            toggle.setMinimumHeight((int) (48 * dp));
+            toggle.setOnClickListener(v -> tools.setVisibility(tools.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+            dbg.addView(toggle);
+            dbg.addView(tools);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.START);
+            root.addView(dbg, lp);
             NativeSelfTestDialog.show(this, bypassBanner == null ? null : () -> {
                 // run the real gate (real key, real server) until the app is restarted
                 bypassBanner.setVisibility(View.GONE);

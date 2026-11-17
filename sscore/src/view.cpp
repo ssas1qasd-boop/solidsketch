@@ -106,7 +106,7 @@ void sync_angles(ss_camera *c) {
 V position(const ss_camera *c) {
     V b[3];
     frame(c, b);
-    return load(c->target) + b[2] * c->dist;
+    return load(c->target) + b[2] * (c->ortho > 0.5 ? c->dist * SS_ORTHO_BACK : c->dist);
 }
 
 // forward, right, up of the view
@@ -156,7 +156,7 @@ int ss_plane_ray_hit(const ss_plane *p, const double o[3], const double d[3], do
 }
 
 void ss_camera_default(ss_camera *c, double width, double height) {
-    *c = ss_camera{{0, 0, 1.5}, 28, -0.9, 0.5, 45, width, height, {0, 0, 0, 0}};
+    *c = ss_camera{{0, 0, 1.5}, 28, -0.9, 0.5, 45, width, height, {0, 0, 0, 0}, 0};
     V b[3];
     basis(c->yaw, c->pitch, b);
     setq(c, qfrom(b[0], b[1], b[2]));
@@ -173,6 +173,14 @@ void ss_camera_matrices(const ss_camera *c, float view[16], float proj[16]) {
     std::copy(m, m + 16, view);
     // near follows the zoom, far reaches far beyond (web: updateCamera, without a scene)
     // owner 2026-11-17: near is 1/1000 of the distance, so a pinch close up (the thread's teeth) never cuts the body
+    if (c->ortho > 0.5) {  // parallel: covers 999 x dist in front of the target and 1000 x dist behind it
+        const double h = c->dist * tan_half_fov(c), w = h * aspect(c);
+        const double n = c->dist, fa = c->dist * (2 * SS_ORTHO_BACK);
+        const float p[16] = {float(1 / w), 0, 0, 0, 0, float(1 / h), 0, 0, 0, 0, float(-2 / (fa - n)), 0,
+                             0, 0, float(-(fa + n) / (fa - n)), 1};
+        std::copy(p, p + 16, proj);
+        return;
+    }
     const double n = std::max(1e-12, c->dist * 0.001), fa = std::max(c->dist * 1500, 1e-6);
     const double ty = 1 / tan_half_fov(c), tx = ty / aspect(c);
     const float p[16] = {float(tx), 0, 0, 0, 0, float(ty), 0, 0, 0, 0, float(-(fa + n) / (fa - n)), -1,
@@ -185,6 +193,11 @@ void ss_camera_ray(const ss_camera *c, double x, double y, double o[3], double d
     look(c, f, r, u);
     const double nx = x / std::max(1.0, c->width) * 2 - 1, ny = 1 - y / std::max(1.0, c->height) * 2;
     const double th = tan_half_fov(c);
+    if (c->ortho > 0.5) {  // parallel rays from the eye plane far behind the target
+        store(position(c) + r * (nx * th * aspect(c) * c->dist) + u * (ny * th * c->dist), o);
+        store(f, d);
+        return;
+    }
     store(position(c), o);
     store(norm(f + r * (nx * th * aspect(c)) + u * (ny * th)), d);
 }
@@ -196,6 +209,11 @@ int ss_camera_project(const ss_camera *c, const double w[3], double xy[2]) {
     const double z = dot(q, f);
     if (!(z > 0)) return 0;
     const double th = tan_half_fov(c);
+    if (c->ortho > 0.5) {
+        xy[0] = (dot(q, r) / (c->dist * th * aspect(c)) + 1) / 2 * c->width;
+        xy[1] = (1 - dot(q, u) / (c->dist * th)) / 2 * c->height;
+        return 1;
+    }
     const double nx = dot(q, r) / (z * th * aspect(c)), ny = dot(q, u) / (z * th);
     xy[0] = (nx + 1) / 2 * c->width;
     xy[1] = (1 - ny) / 2 * c->height;
@@ -204,7 +222,7 @@ int ss_camera_project(const ss_camera *c, const double w[3], double xy[2]) {
 
 double ss_camera_world_per_px(const ss_camera *c, const double *at) {
     double d = c->dist;
-    if (at) {
+    if (at && !(c->ortho > 0.5)) {  // orthographic: the same everywhere
         V f, r, u;
         look(c, f, r, u);
         const double dd = dot(load(at) - position(c), f);
@@ -217,6 +235,7 @@ double ss_camera_world_per_px(const ss_camera *c, const double *at) {
 // up / down drag about its right axis; no pitch limit, any number of turns, no jump at 90 or 180 degrees. The same
 // signs as the old yaw / pitch orbit, so a drag to the right always turns the model to the right.
 void ss_camera_orbit(ss_camera *c, double dx, double dy, const double *pivot) {
+    c->ortho = 0;  // owner 2026-11-17: an orbit goes back to perspective
     V b[3];
     frame(c, b);
     if (!has_q(c)) setq(c, qfrom(b[0], b[1], b[2]));
@@ -282,6 +301,7 @@ void ss_camera_look_at_plane(const ss_camera *c, const ss_plane *p, const double
     // turn the short way round (web: animateCamera)
     while (out->yaw - c->yaw > kPi) out->yaw -= 2 * kPi;
     while (out->yaw - c->yaw < -kPi) out->yaw += 2 * kPi;
+    out->ortho = 0;  // the 2D button keeps perspective
     V b[3];
     basis(out->yaw, out->pitch, b);  // Z up, as the plane's 2D view shows it
     setq(out, qfrom(b[0], b[1], b[2]));
@@ -305,6 +325,7 @@ int ss_camera_standard_view(const ss_camera *c, int which, const double center[3
     if (center) std::copy(center, center + 3, out->target);
     setq(out, qfrom(r, u, b));
     sync_angles(out);
+    out->ortho = which == SS_VIEW_ISO ? 0 : 1;  // owner 2026-11-17: the six sides are flat (orthographic) projections
     return 1;
 }
 

@@ -14,9 +14,9 @@ namespace {
 const ss_mesh *mesh(jlong m) { return reinterpret_cast<const ss_mesh *>(m); }
 
 ss_camera get_cam(JNIEnv *env, jdoubleArray a) {
-    double v[13] = {};
-    env->GetDoubleArrayRegion(a, 0, 13, v);
-    return ss_camera{{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], v[7], v[8], {v[9], v[10], v[11], v[12]}};
+    double v[14] = {};
+    env->GetDoubleArrayRegion(a, 0, 14, v);
+    return ss_camera{{v[0], v[1], v[2]}, v[3], v[4], v[5], v[6], v[7], v[8], {v[9], v[10], v[11], v[12]}, v[13]};
 }
 
 jdoubleArray make(JNIEnv *env, const double *v, int n) {

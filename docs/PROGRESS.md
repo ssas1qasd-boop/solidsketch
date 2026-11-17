@@ -1028,6 +1028,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+0c. **Orthographic sides, grid plane button, History button (owner 2026-11-17) built: `dist/solidsketch-m8.4f-ortho-grid-history-2026-11-17.apk`, waiting for the owner's phone test.**
+   Change view Top/Front/Right/Back/Left/Bottom land orthographic (`ss_camera.ortho`, camera array 14 numbers): parallel rays, frustum half height dist·tan(fov/2) (same size as perspective at the target), eye 1000·dist back, depth covers ±999·dist; pinch zoom scales the frustum; an orbit returns to perspective; Isometric is perspective.
+   Grid button (round 52 dp, above VIEW, label TOP/FRONT/SIDE): moves grid + axes only (axes in the plane both ways); toast "<plane> — the grid now lies on it"; a drawing tool with no sketch plane then starts on it. Menus open to the left of the buttons.
+   History: icon is an ImageVector from the web's SVG; the top bar's buttons keep their size (title gives way). Debug-only "3D viewer / Editor / Benchmark" row folded into one "DBG" button at the left edge (release has none).
+   Host 144/144 (ortho: no side face, GL matrices = picking, ±500·dist not clipped, pick + project back, zoom about fingers halves the frustum, size = perspective). Not tested here: History jump + Undo/Redo (needs native sketch in JVM tests), the owner's video/images were not in this session.
 0b. **Change view (owner 2026-11-17, not in the web build) built: `dist/solidsketch-m8.4e-change-view-2026-11-17.apk`, waiting for the owner's phone test.**
    Round 52 dp "VIEW" button (cube icon, the 2D button's style) at the bottom right of the view, always there (64 dp above 2D when that shows); menu as the web ⋮ menu: Isometric (default), Top, Front, Right (Side), Back, Left, Bottom.
    Turns the camera only (420 ms ease, slerp) to look straight at the middle of the shown bodies, same distance; toast "Viewing from Front" / "Isometric view"; sketch, its plane, selection and tool unchanged; the view stays free. In a sketch the menu says "Turns the view only. Change plane picks the sketch plane."

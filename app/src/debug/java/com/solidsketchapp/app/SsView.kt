@@ -3,8 +3,8 @@ package com.solidsketchapp.app
 /**
  * Debug-only Kotlin binding of sscore's sketch planes and 3D view camera (sscore.h, milestone 5; native glue in
  * app/src/main/cpp/sscore_view_jni.cpp, compiled into debug builds only).
- * A camera is a DoubleArray(13): target x, y, z, dist, yaw, pitch, fov (degrees), width, height, then its turn q (w, x, y,
- * z; owner 2026-11-17: free orbit without limits). Screen coordinates are
+ * A camera is a DoubleArray(14): target x, y, z, dist, yaw, pitch, fov (degrees), width, height, then its turn q (w, x, y,
+ * z; owner 2026-11-17: free orbit without limits), then ortho (1 orthographic, 0 perspective). Screen coordinates are
  * dp from the view's top-left corner. Functions that change a camera change the array in place.
  */
 object SsView {
@@ -22,6 +22,9 @@ object SsView {
     const val WIDTH = 7
     const val HEIGHT = 8
     const val Q = 9
+    /** 1: orthographic (Change view sides; owner 2026-11-17), 0: perspective. The eye then sits ORTHO_BACK x dist back. */
+    const val ORTHO = 13
+    const val ORTHO_BACK = 1000.0
 
     /** The turn q of camera [a] eased toward [b]'s by [k] (spherical, the short way round). */
     fun slerp(a: DoubleArray, b: DoubleArray, k: Double): DoubleArray {

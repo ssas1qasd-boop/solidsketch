@@ -121,9 +121,13 @@ fun SsTopBar(count: String, modifier: Modifier = Modifier, actions: @Composable 
     // web .bar on a phone (max-width 420px): padding 6 4 6 10, gap 0; title 14px bold; #count 11px muted, 6px left
     SsPanel(modifier, PaddingValues(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)) {
         Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("SolidSketch", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ss.fg, style = SsText.base)
-            Text(count, fontSize = 11.sp, color = Ss.muted, maxLines = 2, style = SsText.base, modifier = Modifier.padding(start = 6.dp).widthIn(max = 34.dp))  // the web's #count shrinks and wraps: "1" over "body"
-            Box(Modifier.weight(1f)) {}
+            // owner 2026-11-17: the buttons are measured first and keep their size (the History icon was squeezed and
+            // cut on a 411 dp phone); the title and count give way instead
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text("SolidSketch", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ss.fg, style = SsText.base, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(count, fontSize = 11.sp, color = Ss.muted, maxLines = 2, style = SsText.base, modifier = Modifier.padding(start = 6.dp).widthIn(max = 34.dp))  // the web's #count shrinks and wraps: "1" over "body"
+            }
             actions()
         }
     }
@@ -220,22 +224,22 @@ fun SsIconButton(glyph: String, enabled: Boolean, onClick: () -> Unit) {
 /** web #hist (.btn, accent): the history icon, a clock with a back arrow (its SVG: M3 12a9 9 0 1 0 3-6.7, M3 4v4h4, M12 7v5l3 2), 20 px, stroke 2. */
 @Composable
 fun SsHistoryIcon(onClick: () -> Unit) {
+    // owner 2026-11-17: a vector (ImageVector) from the web's own SVG (#hist: viewBox 24, 20 px, stroke 2, round caps),
+    // so it never gets cut; 48 dp to touch (the minimum touch target), 34 x 40 laid out like the other top bar buttons
     Box(Modifier.width(34.dp).height(40.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.width(20.dp).height(20.dp)) {
-            val k = size.width / 24f
-            val st = androidx.compose.ui.graphics.drawscope.Stroke(width = 2 * k, cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                join = androidx.compose.ui.graphics.StrokeJoin.Round)
-            // the arc from (3, 12) round the clock to where the arrow starts (6, 5.3): a 9 radius circle about (12, 12)
-            val start = 180f
-            val end = Math.toDegrees(kotlin.math.atan2((5.3 - 12).toDouble(), (6 - 12).toDouble())).toFloat() + 360f
-            drawArc(Ss.accent, start, -(start - (end - 360f)).let { if (it > 0) it - 360f else it }, false,
-                topLeft = androidx.compose.ui.geometry.Offset(3 * k, 3 * k), size = androidx.compose.ui.geometry.Size(18 * k, 18 * k), style = st)
-            val p = androidx.compose.ui.graphics.Path().apply { moveTo(3 * k, 4 * k); lineTo(3 * k, 8 * k); lineTo(7 * k, 8 * k) }
-            drawPath(p, Ss.accent, style = st)
-            val h = androidx.compose.ui.graphics.Path().apply { moveTo(12 * k, 7 * k); lineTo(12 * k, 12 * k); lineTo(15 * k, 14 * k) }
-            drawPath(h, Ss.accent, style = st)
-        }
+        androidx.compose.foundation.Image(androidx.compose.ui.graphics.vector.rememberVectorPainter(HistoryVector), contentDescription = "History",
+            modifier = Modifier.size(20.dp))
     }
+}
+
+/** web #hist's SVG: M3 12a9 9 0 1 0 3-6.7 · M3 4v4h4 · M12 7v5l3 2, stroked in the accent colour. */
+val HistoryVector: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    val b = androidx.compose.ui.graphics.vector.ImageVector.Builder("history", 20.dp, 20.dp, 24f, 24f)
+    for (d in listOf("M3 12a9 9 0 1 0 3-6.7", "M3 4v4h4", "M12 7v5l3 2"))
+        b.addPath(androidx.compose.ui.graphics.vector.PathParser().parsePathString(d).toNodes(), fill = null,
+            stroke = androidx.compose.ui.graphics.SolidColor(Ss.accent), strokeLineWidth = 2f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round, strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round)
+    b.build()
 }
 
 /** web #cam-2d: 52 px round, panel colour, 1 px border, shadow 0 4 14 rgba(0,0,0,.18), accent: a camera (its SVG, 22 px, stroke 1.7) over "2D" (700 10px). */
@@ -281,5 +285,27 @@ fun SsViewsButton(onClick: () -> Unit) {
         }
         Text("VIEW", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Ss.accent, letterSpacing = 0.4.sp, style = SsText.base,
             modifier = Modifier.offset(y = (-2).dp))
+    }
+}
+
+/** Owner 2026-11-17 grid plane button: the same round 52 dp button as VIEW / 2D, a grid glyph over the plane's name. */
+@Composable
+fun SsGridButton(label: String, onClick: () -> Unit) {
+    Column(Modifier.size(52.dp).ssShadow(26.dp, 4.dp, 14.dp, 0x2E000000).background(Ss.panel, androidx.compose.foundation.shape.CircleShape)
+        .border(1.dp, Ss.border, androidx.compose.foundation.shape.CircleShape).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        androidx.compose.foundation.Canvas(Modifier.width(22.dp).height(22.dp)) {
+            val k = size.width / 24f
+            fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x * k, y * k)
+            val w = 1.5f * k
+            // a grid in perspective (a floor) with an upright axis
+            drawLine(Ss.accent, p(2f, 20f), p(22f, 20f), w); drawLine(Ss.accent, p(5f, 14f), p(19f, 14f), w)
+            drawLine(Ss.accent, p(2f, 20f), p(5f, 14f), w); drawLine(Ss.accent, p(22f, 20f), p(19f, 14f), w)
+            drawLine(Ss.accent, p(12f, 20f), p(12f, 14f), w); drawLine(Ss.accent, p(3.5f, 17f), p(20.5f, 17f), w)
+            drawLine(Ss.accent, p(12f, 12f), p(12f, 3f), 1.7f * k)
+            drawLine(Ss.accent, p(12f, 3f), p(10f, 5.5f), 1.7f * k); drawLine(Ss.accent, p(12f, 3f), p(14f, 5.5f), 1.7f * k)
+        }
+        Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Ss.accent, letterSpacing = 0.2.sp, style = SsText.base, maxLines = 1,
+            modifier = Modifier.offset(y = (-1).dp))
     }
 }

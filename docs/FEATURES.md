@@ -167,3 +167,6 @@ Done in the APK: multi-body Boolean panel, Revolve (axes, Angle, Height, helix n
 | "VIEW" button, always on screen (any tool) | ✅ | round 52 dp like web #cam-2d; above 2D when that shows |
 | Isometric, Top, Front, Right (Side), Back, Left, Bottom | ✅ | menu styled as web #menu (14 px items, 12 px radius) |
 | Camera only, eased, free afterwards | ✅ | toast "Viewing from <side>" / "Isometric view"; Change plane still changes the sketch plane |
+| Side views flat (orthographic), Isometric perspective | ✅ | orbit returns to perspective; pinch scales the frustum |
+| Grid plane button (Top / Front / Side), always on screen | ✅ | grid + axes only; new sketches start on it; toast as web "the grid now lies on it" |
+| History button (top bar) | ✅ | vector icon from web #hist SVG; buttons never squeezed |

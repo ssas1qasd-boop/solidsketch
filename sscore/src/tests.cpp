@@ -1304,8 +1304,10 @@ const std::vector<Case> &test_cases() {
                  expect(o, ss_camera_standard_view(&from, w, C, &v) == 1, "known view");
                  double e[3]; ss_camera_position(&v, e);
                  const double l = std::sqrt(want[w][0] * want[w][0] + want[w][1] * want[w][1] + want[w][2] * want[w][2]);
+                 const double el = std::sqrt((e[0] - C[0]) * (e[0] - C[0]) + (e[1] - C[1]) * (e[1] - C[1]) + (e[2] - C[2]) * (e[2] - C[2]));
                  double err = 0;
-                 for (int k = 0; k < 3; ++k) err = std::max(err, std::fabs((e[k] - C[k]) / v.dist - want[w][k] / l));
+                 for (int k = 0; k < 3; ++k) err = std::max(err, std::fabs((e[k] - C[k]) / el - want[w][k] / l));
+                 expect(o, (v.ortho > 0.5) == (w != SS_VIEW_ISO), "the six sides are orthographic, Isometric perspective");
                  expect(o, err < 1e-12 && v.dist == from.dist, "looks from its side at the centre, same distance");
                  double sp[2];
                  expect(o, ss_camera_project(&v, C, sp) == 1 && near(sp[0], 200, 1e-6) && near(sp[1], 400, 1e-6), "the centre is in the middle of the screen");
@@ -1319,12 +1321,64 @@ const std::vector<Case> &test_cases() {
                  }
                  double a[3]; ss_camera_position(&v, a);
                  ss_camera_orbit(&v, 30, 0, C);
+                 expect(o, v.ortho == 0, "an orbit goes back to perspective");
                  double b[3]; ss_camera_position(&v, b);
-                 double cs = 0; for (int k = 0; k < 3; ++k) cs += (a[k] - C[k]) * (b[k] - C[k]) / (v.dist * v.dist);
+                 const double la = std::sqrt((a[0] - C[0]) * (a[0] - C[0]) + (a[1] - C[1]) * (a[1] - C[1]) + (a[2] - C[2]) * (a[2] - C[2]));
+                 double cs = 0; for (int k = 0; k < 3; ++k) cs += (a[k] - C[k]) * (b[k] - C[k]) / (la * v.dist);
                  expect(o, near(std::acos(std::min(1.0, cs)), 30 * 0.006, 1e-9), "the view stays free: an orbit after it turns evenly");
              }
              ss_camera v;
              expect(o, ss_camera_standard_view(&from, 99, C, &v) == 0, "unknown view refused");
+             return o;
+         }, false},
+        // owner 2026-11-17: the six Change view sides are orthographic: no side face shows (a body's points one behind the
+        // other along the view land on the same screen point), the GL matrices agree with picking, pinch zoom scales the
+        // frustum about the fingers, nothing within 999 x dist in front or behind is clipped, and the size at the target
+        // matches perspective (no jump when switching)
+        {"view: orthographic sides (Top, Front, Right, Bottom): flat, picking = matrices, zoom, no clipping, same size", [] {
+             Outcome o = checks();
+             const double C[3] = {20, -5, 10};
+             ss_camera from = start_view();
+             for (int w : {SS_VIEW_TOP, SS_VIEW_FRONT, SS_VIEW_RIGHT, SS_VIEW_BOTTOM}) {
+                 ss_camera v;
+                 ss_camera_standard_view(&from, w, C, &v);
+                 double e[3]; ss_camera_position(&v, e);
+                 double dir[3]; for (int k = 0; k < 3; ++k) dir[k] = (e[k] - C[k]) / (v.dist * SS_ORTHO_BACK);
+                 // a big box's near and far corners along the view: the same screen point (no side face)
+                 const double p0[3] = {C[0] + 17, C[1] + 9, C[2] - 4};
+                 double p1[3]; for (int k = 0; k < 3; ++k) p1[k] = p0[k] - dir[k] * 30;
+                 double s0[2], s1[2];
+                 expect(o, ss_camera_project(&v, p0, s0) && ss_camera_project(&v, p1, s1) && near(s0[0], s1[0], 1e-9) && near(s0[1], s1[1], 1e-9),
+                        "points one behind the other along the view project to the same place");
+                 // the GL matrices give the same screen point and depth within (-1, 1) for 500 x dist in front and behind
+                 float V[16], Pm[16];
+                 ss_camera_matrices(&v, V, Pm);
+                 for (double off : {-500.0, 0.0, 500.0}) {
+                     double w3[3]; for (int k = 0; k < 3; ++k) w3[k] = p0[k] + dir[k] * off * v.dist;
+                     double eye[4] = {0, 0, 0, 0}, clip[4] = {0, 0, 0, 0};
+                     for (int r = 0; r < 4; ++r) eye[r] = V[r] * w3[0] + V[4 + r] * w3[1] + V[8 + r] * w3[2] + V[12 + r];
+                     for (int r = 0; r < 4; ++r) clip[r] = Pm[r] * eye[0] + Pm[4 + r] * eye[1] + Pm[8 + r] * eye[2] + Pm[12 + r] * eye[3];
+                     const double sx = (clip[0] / clip[3] + 1) / 2 * v.width, sy = (1 - clip[1] / clip[3]) / 2 * v.height, z = clip[2] / clip[3];
+                     expect(o, near(sx, s0[0], 1e-3) && near(sy, s0[1], 1e-3), "the GL matrices put it where picking does");
+                     expect(o, z > -1 && z < 1, "not clipped 500 x dist in front of or behind the target");
+                 }
+                 // a tap picks the box under the finger and the hit projects back
+                 P box = ss::suite::box(C[0] - 5, C[1] - 5, C[2] - 5, 10, 10, 10);
+                 double ro[3], rd[3], t = 0;
+                 ss_camera_ray(&v, 200, 400, ro, rd);
+                 expect(o, ss_mesh_pick(box.get(), ro, rd, &t) >= 0, "a tap in the middle picks the box");
+                 double hit[3] = {ro[0] + rd[0] * t, ro[1] + rd[1] * t, ro[2] + rd[2] * t}, q[2];
+                 expect(o, ss_camera_project(&v, hit, q) && near(q[0], 200, 1e-6) && near(q[1], 400, 1e-6), "the hit projects back under the finger");
+                 // the size at the target is the perspective one
+                 expect(o, near(ss_camera_world_per_px(&v, p1), ss_camera_world_per_px(&from, nullptr), 1e-12), "same size as perspective at the target, everywhere");
+                 // pinch zoom about the fingers scales the frustum and keeps the point under them
+                 double held[3];
+                 ss_camera z2 = v;
+                 ss_camera_zoom_at(&z2, 120, 300, 0.5, nullptr, held);
+                 double hs[2];
+                 expect(o, z2.ortho > 0.5 && ss_camera_project(&z2, held, hs) && near(hs[0], 120, 1e-6) && near(hs[1], 300, 1e-6), "zoom keeps the point under the fingers");
+                 expect(o, near(ss_camera_world_per_px(&z2, nullptr), ss_camera_world_per_px(&v, nullptr) * 0.5, 1e-12), "zoom halves the frustum");
+             }
              return o;
          }, false},
         {"view: zoom and pan hold the point under the fingers", [] {

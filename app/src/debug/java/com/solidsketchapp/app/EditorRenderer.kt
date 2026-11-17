@@ -64,6 +64,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
     private val cardFill = Array(3) { buffer(cardCorners(it, false)) }
     private val cardEdge = Array(3) { buffer(cardCorners(it, true)) }
     private val axes = buffer(floatArrayOf(-1f, 0f, 0f, 1f, 0f, 0f, 0f, -1f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f))
+    // owner 2026-11-17 (grid plane button): the two axes in the grid's plane both ways, the third one way only
+    private val axesFront = buffer(floatArrayOf(-1f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, -1f, 0f, 0f, 1f))
+    private val axesSide = buffer(floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, -1f, 0f, 0f, 1f, 0f, 0f, 0f, -1f, 0f, 0f, 1f))
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glClearColor(r(BACKGROUND), g(BACKGROUND), b(BACKGROUND), 1f)
@@ -100,7 +103,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
         uniform3(gridProgram, "uU", p[3], p[4], p[5])
         uniform3(gridProgram, "uV", p[6], p[7], p[8])
         GLES30.glUniform1f(loc(gridProgram, "uSize"), size)
-        uniform3(gridProgram, "uCamPos", camPos[0], camPos[1], camPos[2])
+        // orthographic: the eye sits ORTHO_BACK x dist back; the grid fades from where a perspective eye would be
+        val fadeEye = if (cam[SsView.ORTHO] > 0.5) DoubleArray(3) { cam[it] + (camPos[it] - cam[it]) / SsView.ORTHO_BACK } else camPos
+        uniform3(gridProgram, "uCamPos", fadeEye[0], fadeEye[1], fadeEye[2])
         GLES30.glUniform1f(loc(gridProgram, "uFade"), max(0.01, dist * 14).toFloat())
         GLES30.glUniform1f(loc(gridProgram, "uStep"), SsView.gridStep(cam).toFloat())
         GLES30.glUniform3f(loc(gridProgram, "uMinor"), r(GRID_MINOR), g(GRID_MINOR), b(GRID_MINOR))
@@ -118,7 +123,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(loc(flatProgram, "uScale"), size)
         for ((i, c) in AXES.withIndex()) {
             GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 1f)
-            draw(axes, 3, GLES30.GL_LINES, 2, i * 2)
+            val n = s.gridPlane
+            val ax = if (kotlin.math.abs(n[10]) > 0.9) axesFront else if (kotlin.math.abs(n[9]) > 0.9) axesSide else axes
+            draw(ax, 3, GLES30.GL_LINES, 2, i * 2)
         }
 
         // bodies: lit faces pushed back a little so their edge lines show on top

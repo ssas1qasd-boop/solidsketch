@@ -343,7 +343,7 @@ class EditorActivity : ComponentActivity() {
         syncSt()  // the face tool's session follows the selection (web gizmoTarget 'face')
         val p = plane
         // the grid lies on the sketch plane only while sketching
-        val grid = if (sketching && p != null) p.basis else SsView.planeBasis(SsView.TOP)
+        val grid = if (sketching && p != null) p.basis else SsView.planeBasis(gridPick)  // owner 2026-11-17: the grid plane button
         val overlay = mutableListOf<EditorRenderer.Batch>()
         offset?.let { overlay.addAll(it.batches()) }
         face?.let { overlay.add(faceOutline(it)) }
@@ -544,6 +544,8 @@ class EditorActivity : ComponentActivity() {
             moveSurf = if (sb != null && selFace >= 0 && sb in extruder.bodies) selFace else null
         }
         tools.tool = t
+        // owner 2026-11-17: a grid plane picked with the grid button is where a drawing tool starts when no plane is set
+        if (drawing && plane == null && gridChosen) pickPlane(gridPick)
         redraw()
     }
 
@@ -3739,6 +3741,8 @@ class EditorActivity : ComponentActivity() {
                 val k = 1 - (1 - it.animatedFraction.toDouble()).pow(3)
                 for (i in 0..SsView.PITCH) cam[i] = from[i] + (to[i] - from[i]) * k
                 SsView.slerp(from, to, k).copyInto(cam, SsView.Q)  // owner 2026-11-17: the free turn eases over too
+                // turns in perspective, then lands flat (orthographic) on a side view: the size at the target matches
+                cam[SsView.ORTHO] = if (it.animatedFraction >= 1f) to[SsView.ORTHO] else 0.0
                 redraw()
             }
             start()
@@ -3763,23 +3767,47 @@ class EditorActivity : ComponentActivity() {
         toast(if (which == 0) "Isometric view" else "Viewing from ${SsView.VIEW_NAMES[which]}")
     }
 
-    /** The Change view button: a round 52 dp button like the web's 2D button (#cam-2d), always there, above the 2D
-     *  button when that shows; it opens a small menu styled as the web's ⋮ menu (#menu). */
+    // ---- owner 2026-11-17: grid plane button: moves the grid and axes only (no camera turn, no drawing command) ----
+    private var gridOpen by mutableStateOf(false)
+    private var gridPick by mutableStateOf(SsView.TOP)
+    private var gridChosen = false  // once picked here, a drawing tool with no sketch plane starts on it
+
+    private fun pickGrid(which: Int) {
+        gridOpen = false
+        gridPick = which
+        gridChosen = true
+        val name = SketchPlane.PRINCIPAL_NAMES[which]
+        toast(if (sketching && plane != null) "$name plane — the grid lies on it after this sketch; new sketches start on it"
+              else "$name plane — the grid now lies on it")
+        redraw()
+    }
+
+    /** The round buttons at the bottom right (owner 2026-11-17): grid plane, Change view, then the web's 2D button
+     *  when a sketch plane is set. Their menus open to the left, styled as the web's ⋮ menu (#menu). */
     @Composable
-    private fun ViewsButton(modifier: Modifier, lifted: Boolean) {
-        Box(modifier.padding(end = 12.dp, bottom = if (lifted) 76.dp else 12.dp), contentAlignment = Alignment.BottomEnd) {
-            if (viewsOpen) {
-                Column(Modifier.padding(bottom = 60.dp).widthIn(min = 190.dp).ssShadow(30.dp, 8.dp, 30.dp, 0x40000000)
-                    .background(Ss.panel, Ss.rMenu).border(1.dp, Ss.border, Ss.rMenu).verticalScroll(rememberScrollState()).padding(6.dp)) {
-                    Text("Change view", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.muted, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
-                    for ((i, name) in listOf("Isometric (default)", "Top", "Front", "Right (Side)", "Back", "Left", "Bottom").withIndex())
-                        Text(name, fontSize = 14.sp, color = Ss.fg, modifier = Modifier.widthIn(min = 178.dp).heightIn(min = 48.dp)
-                            .clip(Ss.rSmall).clickable { changeView(i) }.padding(horizontal = 12.dp, vertical = 14.dp))
-                    if (plane != null) Text("Turns the view only. Change plane picks the sketch plane.", fontSize = 12.sp, color = Ss.muted,
-                        modifier = Modifier.widthIn(max = 200.dp).padding(horizontal = 12.dp, vertical = 6.dp))
-                }
+    private fun FloatButtons(modifier: Modifier, lifted: Boolean) {
+        @Composable
+        fun MenuCard(title: String, items: List<String>, current: Int, note: String, pick: (Int) -> Unit) {
+            Column(Modifier.padding(end = 72.dp, bottom = 4.dp).widthIn(min = 190.dp).ssShadow(30.dp, 8.dp, 30.dp, 0x40000000)
+                .background(Ss.panel, Ss.rMenu).border(1.dp, Ss.border, Ss.rMenu).verticalScroll(rememberScrollState()).padding(6.dp)) {
+                Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ss.muted, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
+                for ((i, name) in items.withIndex())
+                    Text(name, fontSize = 14.sp, color = if (i == current) Ss.accent else Ss.fg, fontWeight = if (i == current) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier.widthIn(min = 178.dp).heightIn(min = 48.dp).clip(Ss.rSmall).clickable { pick(i) }.padding(horizontal = 12.dp, vertical = 14.dp))
+                Text(note, fontSize = 12.sp, color = Ss.muted, modifier = Modifier.widthIn(max = 200.dp).padding(horizontal = 12.dp, vertical = 6.dp))
             }
-            SsViewsButton { viewsOpen = !viewsOpen }
+        }
+        Box(modifier.padding(end = 12.dp, bottom = if (lifted) 76.dp else 12.dp), contentAlignment = Alignment.BottomEnd) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SsGridButton(listOf("TOP", "FRONT", "SIDE")[gridPick]) { viewsOpen = false; gridOpen = !gridOpen }
+                SsViewsButton { gridOpen = false; viewsOpen = !viewsOpen }
+            }
+            if (viewsOpen) MenuCard("Change view", listOf("Isometric (default)", "Top", "Front", "Right (Side)", "Back", "Left", "Bottom"), -1,
+                "Turns the camera only; the six sides are flat (no perspective). The grid button moves the grid.") { changeView(it) }
+            if (gridOpen) Box(Modifier.padding(bottom = 64.dp)) {
+                MenuCard("Grid plane", listOf("Top (horizontal)", "Front (elevation)", "Side (elevation)"), gridPick,
+                    "Moves the grid and axes only; new sketches start on it. VIEW turns the camera; Change plane moves a sketch.") { pickGrid(it) }
+            }
         }
     }
 
@@ -3801,7 +3829,7 @@ class EditorActivity : ComponentActivity() {
         if (offset != null) return  // the offset plane's panel is open: Sketch or Cancel there
         tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
         if (sh != null) return  // Shell: Apply or Cancel in the panel
-        if (viewsOpen) { viewsOpen = false; return }  // a tap outside the Change view menu closes it
+        if (viewsOpen || gridOpen) { viewsOpen = false; gridOpen = false; return }  // a tap outside the menus closes them
         pg?.let { pgTap(it, x, y); return }
         rv?.let { r -> if (r.axis == null) lineAt(x, y)?.uv?.let { rvAxis(r, it) }; return }
         ub?.let { ubTap(it, x, y); return }
@@ -4198,7 +4226,7 @@ class EditorActivity : ComponentActivity() {
                         Toast()
                     }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
-                    ViewsButton(Modifier.align(Alignment.BottomEnd), lifted = plane != null && offset == null)
+                    FloatButtons(Modifier.align(Alignment.BottomEnd), lifted = plane != null && offset == null)
                 }
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||
