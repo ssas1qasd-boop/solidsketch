@@ -170,3 +170,22 @@ Done in the APK: multi-body Boolean panel, Revolve (axes, Angle, Height, helix n
 | Side views flat (orthographic), Isometric perspective | ✅ | orbit returns to perspective; pinch scales the frustum |
 | Grid plane button (Top / Front / Side), always on screen | ✅ | grid + axes only; new sketches start on it; toast as web "the grid now lies on it" |
 | History button (top bar) | ✅ | vector icon from web #hist SVG; buttons never squeezed |
+
+## Lattice deform (FFD) — owner 2026-11-18, from the 3ds Max FFD tutorial (`ffd_29mb.mp4`, 26 min; looked at through one contact sheet, a frame every 45 s: `docs/ffd-video-sheet.png`)
+Not in the web build (grep: no lattice / FFD / deform tool). Panel layout as the native Bend / Shell panels (chips, slider rows, Apply / Cancel).
+
+| In the video | Will do | Will not do (and why) |
+|---|---|---|
+| FFD 2x2x2, 3x3x3, 4x4x4 box round a selected object | ✅ Box 2x2x2, 3x3x3, 4x4x4 and custom (2..8 a side) | — |
+| FFD (cyl) round a cylinder | ✅ Cylinder: 2 rings (axis, rim) x 8 round x 4 levels; custom levels | user-set rings > 2 (later if wanted) |
+| Sub-object "Control Points": pick one or many, move them | ✅ tap a point, box select (frame), Select all; move / rotate with the Move/Rotate gizmo; Scale % of the selection about its centre | — |
+| Interpolation inside the lattice | ✅ Bernstein (degree = points - 1; 4x4x4 is cubic); cylinder round: periodic cubic B-spline | Max's "All vertices / Only in volume", falloff, tension / continuity |
+| Dense mesh first (box with many segments) | ✅ refine long edges on Manifold (flat, no shape change), cap 150,000 triangles with a warning | turbosmooth / mesh smoothing |
+| Examples: bulge on a box, ball to a drop, waisted vase, sofa arm and cushion | ✅ host tests: refined cube, ball bulge, waisted bottle, sofa cushion | modelling the whole sofa in the test |
+| Lattice / Set Volume mode (move the lattice without deforming) | ❌ | the lattice is set from the body's box; Reset puts it back |
+| Animating control points | ❌ | no animation in SolidSketch |
+| Result stays a live modifier | ❌ | Apply bakes it into a plain mesh body (one undo step); Undo / Redo as every tool |
+
+**Result type:** a plain triangle-mesh body, not B-rep. A STEP export (8.5) of a deformed body is faceted (its triangles), not smooth surfaces.
+
+**Size and phone estimate:** code only (no new library): about 200 lines C++ (`sscore/src/lattice.cpp`), 600 lines Kotlin; APK + under 50 KB. Speed measured on the host (x86 PC): ball 7,680 triangles deformed in about 30 ms, refine of a 40x20x6 box to 1 mm edges 5,700 triangles. A mid-range phone is about 3 to 5 times slower: a 30,000-triangle body about 0.3 to 0.6 s per update, so the preview is worked out on a worker after each drag (not every frame); 150,000 triangles about 2 to 3 s (warned).
