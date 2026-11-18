@@ -1028,6 +1028,14 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **Queued (owner 2026-11-18): Lattice deform (FFD), after 8.5 and 8.6, not before (unless the owner says so).** Source: the 3ds Max FFD tutorial video
+  `ffd_29mb.mp4` (26 min, 854x462; look at it only through one ffmpeg contact sheet, a frame every 30-60 s). Items in order: (1) FEATURES.md table
+  (in the video / will do / will not do) + size and phone performance estimate before code; (2) select a body → Lattice deform: Box 2x2x2, 3x3x3,
+  4x4x4, custom, and Cylinder; (3) pick control points (tap, box select, Select all), move / scale / rotate them with the Move/Rotate gizmo, cubic
+  Bernstein interpolation; (4) refine long triangles on Manifold first, cap 150,000 triangles with a warning; (5) Apply / Cancel, Undo / Redo, Reset;
+  the result is a plain mesh body, not B-rep (a STEP export of it is faceted: say so in docs); (6) look as the rest of the UI (grep the web for a similar
+  tool); (7) host tests: refined cube with a moved point (volume sensible, closed solid), ball bulge, waisted bottle, sofa cushion; (8) PROGRESS, APK,
+  stop and wait.
 0d. **Ortho colour fix (owner 2026-11-17) built: `dist/solidsketch-m8.4g-ortho-colour-2026-11-17.apk`, waiting for the owner's phone test.**
    Cause of the white bodies in Top/Front/Side: the eye is 1000 x dist away in the orthographic views and `uEye - position` overflowed the fragment shader's mediump float (NaN colour); the direction to the eye is now worked out in the vertex shader (highp).
    Light: 0.45 ambient + 0.55 headlight, capped at 1 (the body colour shows full on a face turned to the eye; no face black). Edge lines fade (alpha 1 down to 0.2) when a body's edges lie under about 8 screen units apart (the thread seen whole); zooming in brings them back.
