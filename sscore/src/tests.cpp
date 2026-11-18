@@ -781,6 +781,112 @@ const std::vector<Case> &test_cases() {
              if (!b.solid) r.error = "bolt not closed";
              return r;
          }},
+        // owner 2026-11-18 Lattice deform (3ds Max FFD): refined cube, a ball, a bottle and a sofa cushion
+        {"lattice: box 10, refined, 2x2x2: untouched = same; top 4 points up 5 = exact 10x10x15; one corner out 5 = +125", [] {
+             Outcome o = checks();
+             int capped = 0;
+             P cube = own(ss_mesh_refine_to(box(0, 0, 0, 10, 10, 10).get(), 1.0, 150000, &capped));
+             expect(o, cube && !capped && ss_mesh_triangle_count(cube.get()) > 1000, "refined (edges up to 1 mm)");
+             const int n[3] = {2, 2, 2};
+             const double fr[12] = {0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10};
+             double rest[24], mv[24];
+             for (int k = 0; k < 2; ++k) for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) {
+                 const int c = i + 2 * (j + 2 * k); rest[3 * c] = 10 * i; rest[3 * c + 1] = 10 * j; rest[3 * c + 2] = 10 * k; }
+             char err[200];
+             std::copy(rest, rest + 24, mv);
+             P same = own(ss_mesh_lattice(cube.get(), SS_LATTICE_BOX, n, fr, rest, mv, err, 200));
+             expect(o, same && ss_mesh_is_solid(same.get()) && near(ss_mesh_volume(same.get()), 1000, 1e-9), "an untouched lattice changes nothing");
+             for (int c = 4; c < 8; ++c) mv[3 * c + 2] += 5;
+             P up = own(ss_mesh_lattice(cube.get(), SS_LATTICE_BOX, n, fr, rest, mv, err, 200));
+             expect(o, up && ss_mesh_is_solid(up.get()) && near(ss_mesh_volume(up.get()), 1500, 1e-6), "the top up 5: 10 x 10 x 15");
+             std::copy(rest, rest + 24, mv);
+             mv[3 * 7] += 5;  // corner (1, 1, 1) out along X: volume + 5 * 1/10 * 1000/4 = 125 (Jacobian 1 + t u / 2)
+             P corner = own(ss_mesh_lattice(cube.get(), SS_LATTICE_BOX, n, fr, rest, mv, err, 200));
+             expect(o, corner && ss_mesh_is_solid(corner.get()), "one corner pulled: still a closed solid");
+             if (corner) std::fprintf(stderr, "    lattice corner: %.3f mm3 (exact 1125), %d triangles\n", ss_mesh_volume(corner.get()), ss_mesh_triangle_count(corner.get()));
+             expect(o, corner && near(ss_mesh_volume(corner.get()), 1125, 1125 * 2e-3), "one corner pulled: +125 within 0.2 %");
+             double w[8]; const double mid[3] = {5, 5, 5}; ss_lattice_weights(SS_LATTICE_BOX, n, fr, mid, w);
+             double sum = 0; for (double x : w) sum += x;
+             expect(o, near(sum, 1, 1e-12) && near(w[0], 0.125, 1e-12), "weights: partition of unity, 1/8 each at the centre");
+             return o;
+         }, false},
+        {"lattice: ball r10 in a 4x4x4 box, the two middle +X points out 6 (a drop / bulge): closed, bigger, reaches further", [] {
+             Outcome o = checks();
+             int capped = 0;
+             P ball = own(ss_mesh_refine_to(sph(0, 0, 0, 10, 48, 24).get(), 1.0, 150000, &capped));
+             const int n[3] = {4, 4, 4};
+             const double fr[12] = {-10.5, -10.5, -10.5, 21, 0, 0, 0, 21, 0, 0, 0, 21};
+             std::vector<double> rest(3 * 64), mv;
+             for (int k = 0; k < 4; ++k) for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i) {
+                 const int c = i + 4 * (j + 4 * k); rest[3 * c] = -10.5 + 7 * i; rest[3 * c + 1] = -10.5 + 7 * j; rest[3 * c + 2] = -10.5 + 7 * k; }
+             mv = rest;
+             for (int k = 1; k <= 2; ++k) for (int j = 1; j <= 2; ++j) mv[3 * (3 + 4 * (j + 4 * k))] += 6;
+             char err[200];
+             const auto t0 = std::chrono::steady_clock::now();
+             P out = own(ss_mesh_lattice(ball.get(), SS_LATTICE_BOX, n, fr, rest.data(), mv.data(), err, 200));
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+             expect(o, out && ss_mesh_is_solid(out.get()), "a closed solid");
+             const double v0 = ss_mesh_volume(ball.get()), v1 = out ? ss_mesh_volume(out.get()) : 0;
+             double *vp = nullptr; int nv = 0; int *tv = nullptr; int nt = 0; double xmax = -1e9;
+             if (out && ss_mesh_encode(out.get(), &vp, &nv, &tv, &nt)) { for (int i = 0; i < nv; ++i) xmax = std::max(xmax, vp[3 * i]); ss_free(vp); ss_free(tv); }
+             std::fprintf(stderr, "    lattice ball: %d triangles, deform %.1f ms, volume %.1f -> %.1f, reach +X %.2f\n", ss_mesh_triangle_count(ball.get()), ms, v0, v1, xmax);
+             expect(o, v1 > v0 * 1.05 && xmax > 11.5, "bigger and reaching further along +X");
+             return o;
+         }, false},
+        {"lattice: bottle (cylinder r5 h20) in a cylinder lattice 2 x 8 x 4, the middle levels' outer ring in to 50 %: a waist", [] {
+             Outcome o = checks();
+             int capped = 0;
+             P bottle = own(ss_mesh_refine_to(cyl(0, 0, 0, 5, 20, 64).get(), 1.0, 150000, &capped));
+             const int n[3] = {2, 8, 4};
+             const double R = 5.2, fr[12] = {0, 0, -0.1, R, 0, 0, 0, R, 0, 0, 0, 20.2};
+             std::vector<double> rest(3 * 64), mv;
+             for (int k = 0; k < 4; ++k) for (int j = 0; j < 8; ++j) for (int i = 0; i < 2; ++i) {
+                 const int c = i + 2 * (j + 8 * k); const double a = 2 * kPi * j / 8, r = R * i;
+                 rest[3 * c] = r * std::cos(a); rest[3 * c + 1] = r * std::sin(a); rest[3 * c + 2] = -0.1 + 20.2 * k / 3; }
+             mv = rest;
+             for (int k = 1; k <= 2; ++k) for (int j = 0; j < 8; ++j) { const int c = 1 + 2 * (j + 8 * k); mv[3 * c] *= 0.5; mv[3 * c + 1] *= 0.5; }
+             char err[200];
+             P out = own(ss_mesh_lattice(bottle.get(), SS_LATTICE_CYLINDER, n, fr, rest.data(), mv.data(), err, 200));
+             expect(o, out && ss_mesh_is_solid(out.get()), "a closed solid");
+             double *vp = nullptr; int nv = 0; int *tv = nullptr; int nt = 0; double rmid = 0, rend = 0;
+             if (out && ss_mesh_encode(out.get(), &vp, &nv, &tv, &nt)) {
+                 for (int i = 0; i < nv; ++i) { const double r = std::hypot(vp[3 * i], vp[3 * i + 1]);
+                     if (std::fabs(vp[3 * i + 2] - 10) < 0.6) rmid = std::max(rmid, r);
+                     if (vp[3 * i + 2] < 0.01) rend = std::max(rend, r); }
+                 ss_free(vp); ss_free(tv); }
+             std::fprintf(stderr, "    lattice bottle: waist radius %.3f, base radius %.3f, volume %.1f -> %.1f\n", rmid, rend,
+                          ss_mesh_volume(bottle.get()), out ? ss_mesh_volume(out.get()) : 0.0);
+             expect(o, rmid < 4.0 && rend > 4.5 && out && ss_mesh_volume(out.get()) < ss_mesh_volume(bottle.get()), "narrower in the middle, the base as before, less volume");
+             return o;
+         }, false},
+        {"lattice: sofa cushion 40x20x6 in a 4x4x2 box, the 4 inner top points up 3 (puffed): closed, more volume, the edges stay", [] {
+             Outcome o = checks();
+             int capped = 0;
+             P cushion = own(ss_mesh_refine_to(box(0, 0, 0, 40, 20, 6).get(), 1.0, 150000, &capped));
+             const int n[3] = {4, 4, 2};
+             const double fr[12] = {0, 0, 0, 40, 0, 0, 0, 20, 0, 0, 0, 6};
+             std::vector<double> rest(3 * 32), mv;
+             for (int k = 0; k < 2; ++k) for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i) {
+                 const int c = i + 4 * (j + 4 * k); rest[3 * c] = 40.0 * i / 3; rest[3 * c + 1] = 20.0 * j / 3; rest[3 * c + 2] = 6.0 * k; }
+             mv = rest;
+             for (int j = 1; j <= 2; ++j) for (int i = 1; i <= 2; ++i) mv[3 * (i + 4 * (j + 4)) + 2] += 3;
+             char err[200];
+             P out = own(ss_mesh_lattice(cushion.get(), SS_LATTICE_BOX, n, fr, rest.data(), mv.data(), err, 200));
+             expect(o, out && ss_mesh_is_solid(out.get()), "a closed solid");
+             // dz = 3 (B1(s) + B2(s)) (B1(t) + B2(t)) u: each cubic Bernstein averages 1/4, so the gain is 3 x 800 x (1/2)^2 = 600
+             const double gain = 3 * 0.5 * 0.5 * 800;
+             std::fprintf(stderr, "    lattice cushion: %d triangles, volume %.2f (exact %.2f)\n", out ? ss_mesh_triangle_count(out.get()) : 0,
+                          out ? ss_mesh_volume(out.get()) : 0.0, 4800 + gain);
+             expect(o, out && near(ss_mesh_volume(out.get()), 4800 + gain, (4800 + gain) * 2e-3), "volume as the Bernstein means give, within 0.2 %");
+             return o;
+         }, false},
+        {"lattice: refine keeps under the 150,000 triangle budget (a longer edge, flagged)", [] {
+             Outcome o = checks();
+             int capped = 0;
+             P big = own(ss_mesh_refine_to(box(0, 0, 0, 100, 100, 100).get(), 0.1, 150000, &capped));
+             expect(o, big && capped == 1 && ss_mesh_triangle_count(big.get()) <= 150000 && ss_mesh_is_solid(big.get()), "capped at 150,000, flagged, closed");
+             return o;
+         }, false},
         // bolt task (a): web multi-body Subtract, Keep Originals off: the red bodies are united first, then cut away
         {"booleans: plate 40x10x10 minus the union of two r3 pins (web Subtract 3 bodies)", [] {
              P pins = own(ss_boolean(cyl(10, 5, -1, 3, 12, 64).get(), cyl(30, 5, -1, 3, 12, 64).get(), SS_UNION));

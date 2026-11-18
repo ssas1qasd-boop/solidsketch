@@ -24,7 +24,7 @@ target_compile_features(manifold_core PUBLIC cxx_std_17)
 target_compile_options(manifold_core PRIVATE -O2 -w)
 set_target_properties(manifold_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-set(SS_SRC src/sscore.cpp src/api.cpp src/primitives.cpp src/boolean.cpp src/manifold_engine.cpp src/auto_boolean.cpp src/view.cpp src/sketch.cpp src/regions.cpp src/sketch_edit.cpp src/face.cpp src/surfaces.cpp src/transform.cpp src/facemove.cpp src/encode.cpp src/render.cpp src/fillet_tools.cpp src/draft.cpp src/shell.cpp src/revolve.cpp
+set(SS_SRC src/sscore.cpp src/api.cpp src/primitives.cpp src/boolean.cpp src/manifold_engine.cpp src/auto_boolean.cpp src/view.cpp src/sketch.cpp src/regions.cpp src/sketch_edit.cpp src/face.cpp src/surfaces.cpp src/transform.cpp src/facemove.cpp src/encode.cpp src/render.cpp src/fillet_tools.cpp src/draft.cpp src/shell.cpp src/revolve.cpp src/lattice.cpp
     src/tests.cpp)
 if(SSCORE_BENCH)
   list(APPEND SS_SRC src/bench.cpp)

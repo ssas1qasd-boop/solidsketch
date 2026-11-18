@@ -449,6 +449,20 @@ ss_mesh *ss_revolve(const double *loop, int n, double angle_deg, double height, 
                     const double V[3], const double N[3], char *err, int err_cap);
 /* Section View (web trimByPlane): the part of m where n . x >= d (n unit). May be empty. NULL on failure. */
 ss_mesh *ss_mesh_trim_plane(const ss_mesh *m, const double n[3], double d);
+/* Lattice deform (owner 2026-11-18, 3ds Max FFD). frame: origin then three vectors X, Y, Z (12 numbers).
+   SS_LATTICE_BOX: origin = the box's min corner, X / Y / Z its edges; n = points along X, Y, Z (2..64; degree n - 1
+   Bernstein). SS_LATTICE_CYLINDER: origin = the base centre, Z = the axis (its height), X / Y = two radius vectors at
+   right angles; n = rings across the radius (centre first, >= 2), points round (>= 3, periodic cubic B-spline),
+   levels along Z (>= 2). Control point (i, j, k) is number i + n0 (j + n1 k); rest and moved hold x, y, z for each.
+   x' = x + sum w_ijk(x) (moved - rest): an untouched lattice changes nothing. NULL with a message on failure. */
+enum { SS_LATTICE_BOX = 0, SS_LATTICE_CYLINDER = 1 };
+ss_mesh *ss_mesh_lattice(const ss_mesh *m, int kind, const int n[3], const double frame[12], const double *rest,
+                         const double *moved, char *err, int err_cap);
+/* The weights of every control point at p (n0 n1 n2 values into w); returns their count, 0 for bad sizes. */
+int ss_lattice_weights(int kind, const int n[3], const double frame[12], const double p[3], double *w);
+/* m refined so no edge is longer than max_edge (Manifold RefineToLength, flat: the shape does not change), within
+   max_tris triangles (a longer edge is used, *capped = 1, if it would be over; m itself if m is already over). */
+ss_mesh *ss_mesh_refine_to(const ss_mesh *m, double max_edge, int max_tris, int *capped);
 int ss_revolve_segments(double angle_deg, double height, double r_max);  /* steps along the turn */
 int ss_mesh_draft_matrix(const ss_mesh *m, int face, double distance, double draft_deg, double out[16], double *base_h);
 /* Owner 6.6g (differs from the web build on purpose): flat face `face` turned by deg degrees about its own normal
