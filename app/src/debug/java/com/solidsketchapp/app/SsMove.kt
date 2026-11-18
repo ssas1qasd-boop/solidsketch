@@ -38,6 +38,12 @@ object SsMove {
     @JvmStatic external fun revolveError(): String
     /** Bolt task: Section View: the part of the body where n . x >= d (web trimByPlane). 0 on failure. */
     @JvmStatic external fun trimPlane(mesh: Long, n: DoubleArray, d: Double): Long
+    /** Owner 2026-11-18 Lattice deform: [mesh] refined to edges up to [maxEdge] within [maxTris] ([latticeCapped]). */
+    @JvmStatic external fun latticeRefine(mesh: Long, maxEdge: Double, maxTris: Int): Long
+    @JvmStatic external fun latticeCapped(): Boolean
+    /** sscore ss_mesh_lattice: kind 0 box, 1 cylinder; 0 if refused ([latticeError]). */
+    @JvmStatic external fun lattice(mesh: Long, kind: Int, n: IntArray, frame: DoubleArray, rest: DoubleArray, moved: DoubleArray): Long
+    @JvmStatic external fun latticeError(): String
     /** Stretch body with a tilt (sscore ss_mesh_draft_matrix, web draftMatrix): the matrix for [moveFace], or null if the face is not flat. */
     @JvmStatic external fun draftMatrix(mesh: Long, face: Int, dist: Double, deg: Double): DoubleArray?
     /** Extrude face (sscore ss_mesh_extrude_face, web extrudeFaceBody): the new body handle, or 0. */

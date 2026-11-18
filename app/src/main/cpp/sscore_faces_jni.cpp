@@ -319,3 +319,31 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_trimPlane(
     env->GetDoubleArrayRegion(n, 0, 3, nv);
     return reinterpret_cast<jlong>(ss_mesh_trim_plane(mesh(m), nv, d));
 }
+
+// ---- owner 2026-11-18: Lattice deform (sscore ss_mesh_lattice / ss_mesh_refine_to) ----
+static thread_local std::string g_lat_err;
+static thread_local bool g_lat_capped = false;
+// m refined to edges of at most maxEdge, within maxTris (latticeCapped() says whether a longer edge had to be used).
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_latticeRefine(JNIEnv *, jclass, jlong m, jdouble maxEdge, jint maxTris) {
+    int capped = 0;
+    ss_mesh *r = ss_mesh_refine_to(mesh(m), maxEdge, maxTris, &capped);
+    g_lat_capped = capped != 0;
+    return reinterpret_cast<jlong>(r);
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsMove_latticeCapped(JNIEnv *, jclass) { return g_lat_capped; }
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_lattice(JNIEnv *env, jclass, jlong m, jint kind, jintArray n,
+                                                                               jdoubleArray frame, jdoubleArray rest, jdoubleArray moved) {
+    int nn[3];
+    env->GetIntArrayRegion(n, 0, 3, nn);
+    double f[12];
+    env->GetDoubleArrayRegion(frame, 0, 12, f);
+    const jsize c = env->GetArrayLength(rest);
+    std::vector<double> r(c), mv(c);
+    env->GetDoubleArrayRegion(rest, 0, c, r.data());
+    env->GetDoubleArrayRegion(moved, 0, c, mv.data());
+    char err[256] = "";
+    ss_mesh *res = (c == 3 * nn[0] * nn[1] * nn[2]) ? ss_mesh_lattice(mesh(m), kind, nn, f, r.data(), mv.data(), err, sizeof err) : nullptr;
+    g_lat_err = res ? "" : (err[0] ? err : "Operation failed because the resulting body wouldn't be valid");
+    return reinterpret_cast<jlong>(res);
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_latticeError(JNIEnv *env, jclass) { return env->NewStringUTF(g_lat_err.c_str()); }

@@ -1028,14 +1028,12 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-- **Queued (owner 2026-11-18): Lattice deform (FFD), after 8.5 and 8.6, not before (unless the owner says so).** Source: the 3ds Max FFD tutorial video
-  `ffd_29mb.mp4` (26 min, 854x462; look at it only through one ffmpeg contact sheet, a frame every 30-60 s). Items in order: (1) FEATURES.md table
-  (in the video / will do / will not do) + size and phone performance estimate before code; (2) select a body → Lattice deform: Box 2x2x2, 3x3x3,
-  4x4x4, custom, and Cylinder; (3) pick control points (tap, box select, Select all), move / scale / rotate them with the Move/Rotate gizmo, cubic
-  Bernstein interpolation; (4) refine long triangles on Manifold first, cap 150,000 triangles with a warning; (5) Apply / Cancel, Undo / Redo, Reset;
-  the result is a plain mesh body, not B-rep (a STEP export of it is faceted: say so in docs); (6) look as the rest of the UI (grep the web for a similar
-  tool); (7) host tests: refined cube with a moved point (volume sensible, closed solid), ball bulge, waisted bottle, sofa cushion; (8) PROGRESS, APK,
-  stop and wait.
+- **Lattice deform (FFD) built 2026-11-18 (owner moved it before 8.5): `dist/solidsketch-m8.4h-lattice-2026-11-18.apk`, waiting for the owner's phone test and approval; then 8.5 STEP export.**
+  Body panel (More) → Lattice deform: the body refined on a worker (edges up to 1/60 of its size, ≤ 150,000 triangles, toast when capped), 4x4x4 box lattice.
+  Chips 2×2×2 / 3×3×3 / 4×4×4 / Custom (keypad "5" or "5 4 3", 2..8) / Cylinder (2 rings x 8 round x 4 levels, on the roundest axis); Select all, Frame select (drag a frame), Deselect, Reset; Scale % slider for the picked points; Apply / Cancel.
+  Tap a point to pick / unpick (24 dp); the Move/Rotate gizmo moves or turns the picked points; the body updates on a worker after each change. Apply = one undo step (Undo / Redo as usual). Result is a mesh body, not B-rep (STEP of it is faceted; said in the panel and FEATURES).
+  sscore `lattice.cpp` (Bernstein box, cylinder with periodic cubic B-spline round, displacement form; `ss_mesh_refine_to`). Host 149/149: cube stretch exact 1500, one corner +125 (1125.3), untouched = same, ball bulge (7,680 tris, 30 ms), waisted bottle (waist r 3.31, base 4.97), sofa cushion (5398.7 vs 5400), refine cap. JVM LatticeRules 4.
+  Not done: the table in FEATURES.md was committed after the native code (should have been first); phone timing not measured; no in-session Undo of single point moves (Reset / Cancel instead).
 0d. **Ortho colour fix (owner 2026-11-17) built: `dist/solidsketch-m8.4g-ortho-colour-2026-11-17.apk`, waiting for the owner's phone test.**
    Cause of the white bodies in Top/Front/Side: the eye is 1000 x dist away in the orthographic views and `uEye - position` overflowed the fragment shader's mediump float (NaN colour); the direction to the eye is now worked out in the vertex shader (highp).
    Light: 0.45 ambient + 0.55 headlight, capped at 1 (the body colour shows full on a face turned to the eye; no face black). Edge lines fade (alpha 1 down to 0.2) when a body's edges lie under about 8 screen units apart (the thread seen whole); zooming in brings them back.
