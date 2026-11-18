@@ -458,6 +458,15 @@ ss_mesh *ss_mesh_trim_plane(const ss_mesh *m, const double n[3], double d);
 enum { SS_LATTICE_BOX = 0, SS_LATTICE_CYLINDER = 1 };
 ss_mesh *ss_mesh_lattice(const ss_mesh *m, int kind, const int n[3], const double frame[12], const double *rest,
                          const double *moved, char *err, int err_cap);
+/* Options (owner 2026-11-18, 3ds Max): flags SS_LATTICE_ALL_VERTICES moves points outside the lattice too (Bernstein
+   carried on; default: Only In Volume, points outside stay); tension 0..1 pulls the deformation tight to straight
+   lines between the control points, continuity 0..1 makes it more local (clamped cubic B-spline). 0, 0: Bernstein. */
+#define SS_LATTICE_ALL_VERTICES 1
+ss_mesh *ss_mesh_lattice_ex(const ss_mesh *m, int kind, const int n[3], const double frame[12], const double *rest,
+                            const double *moved, int flags, double tension, double continuity, char *err, int err_cap);
+/* Weights with the options; returns the count, minus the count for a point outside (Only In Volume: all 0), 0 for bad sizes. */
+int ss_lattice_weights_ex(int kind, const int n[3], const double frame[12], const double p[3], int flags, double tension,
+                          double continuity, double *w);
 /* The weights of every control point at p (n0 n1 n2 values into w); returns their count, 0 for bad sizes. */
 int ss_lattice_weights(int kind, const int n[3], const double frame[12], const double p[3], double *w);
 /* m refined so no edge is longer than max_edge (Manifold RefineToLength, flat: the shape does not change), within

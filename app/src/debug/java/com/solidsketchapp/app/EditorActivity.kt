@@ -3000,6 +3000,15 @@ class EditorActivity : ComponentActivity() {
         var typeName by mutableStateOf("4×4×4")
         var scalePct by mutableStateOf(100.0)
         var rev by mutableStateOf(0)       // bumped on every change, so the panel follows
+        // owner 2026-11-18 review: per-axis scale, the whole lattice, Only In Volume / All Vertices, Tension / Continuity
+        var uniform by mutableStateOf(true)
+        val axisPct = doubleArrayOf(100.0, 100.0, 100.0)
+        var whole by mutableStateOf(false)
+        var allVertices by mutableStateOf(false)
+        var tension by mutableStateOf(0.0)
+        var continuity by mutableStateOf(0.0)
+        /** The points the gizmo and Scale work on: all of them in Lattice mode, else the picked ones. */
+        fun eff(): Collection<Int> = if (whole) (0 until lat.count).toList() else sel
     }
     private var lat by mutableStateOf<Lat?>(null)
     private val latMover by lazy { Mover(cam) }
@@ -3042,7 +3051,7 @@ class EditorActivity : ComponentActivity() {
 
     /** A new lattice (type change or Reset): the points back at rest, nothing picked, the body as it was. */
     private fun latSet(l: Lat, nl: LatticeRules.Lattice, name: String) {
-        l.lat = nl; l.moved = nl.rest.copyOf(); l.sel.clear(); l.typeName = name; l.scalePct = 100.0
+        l.lat = nl; l.moved = nl.rest.copyOf(); l.sel.clear(); l.typeName = name; l.scalePct = 100.0; l.axisPct.fill(100.0)
         l.preview?.let { SsNative.free(it.mesh) }; l.preview = null
         l.rev++
         redraw()
@@ -3054,10 +3063,11 @@ class EditorActivity : ComponentActivity() {
         if (l.working) { l.pending = true; redraw(); return }
         l.working = true
         val ll = l.lat; val mv = l.moved.copyOf()
+        val flags = if (l.allVertices) 1 else 0; val ten = l.tension / 100; val con = l.continuity / 100
         val m = SsNative.retain(l.base)
         Thread {
             val t0 = System.nanoTime()
-            val r = SsMove.lattice(m, ll.kind, ll.n, ll.frame, ll.rest, mv)
+            val r = SsMove.lattice(m, ll.kind, ll.n, ll.frame, ll.rest, mv, flags, ten, con)
             val nb = if (r != 0L) Extruder.Body(l.body.id, l.body.name, l.body.color, r) else null
             val err = if (r == 0L) SsMove.latticeError() else null
             if (BuildConfig.DEBUG) android.util.Log.d("SsLattice", "${SsNative.triangleCount(m)} triangles, ${(System.nanoTime() - t0) / 1e6} ms")
@@ -3097,15 +3107,17 @@ class EditorActivity : ComponentActivity() {
 
     /** The gizmo on the picked points: their centre, the world axes. */
     private fun latTarget(l: Lat): Mover.Target? {
-        if (l.sel.isEmpty()) return null
+        val e = l.eff()
+        if (e.isEmpty()) return null
         val f = l.lat.frame
         val diag = sqrt((0..2).sumOf { d -> (f[3 + d] + f[6 + d] + f[9 + d]).let { it * it } })
         val axes = arrayOf(doubleArrayOf(1.0, 0.0, 0.0), doubleArrayOf(0.0, 1.0, 0.0), doubleArrayOf(0.0, 0.0, 1.0))
-        return Mover.Target(null, LatticeRules.centre(l.moved, l.sel), axes, diag / 2, diag, false)
+        return Mover.Target(null, LatticeRules.centre(l.moved, e), axes, diag / 2, diag, false)
     }
 
     /** A tap: the nearest control point (24 dp) is picked or unpicked; a tap on nothing unpicks all. */
     private fun latTap(l: Lat, x: Double, y: Double) {
+        if (l.whole) return  // Lattice mode: the gizmo works on the whole lattice
         val c = LatticeRules.nearest(latScreen(l), x, y, 24.0)
         if (c < 0) l.sel.clear() else if (!l.sel.remove(c)) l.sel.add(c)
         l.rev++
@@ -3118,12 +3130,14 @@ class EditorActivity : ComponentActivity() {
         val lines = l.lat.lines()
         val v = FloatArray(lines.size * 6)
         for ((n, p) in lines.withIndex()) for (e in 0..1) for (d in 0..2) v[n * 6 + e * 3 + d] = l.moved[3 * p[e] + d].toFloat()
-        out.add(EditorRenderer.Batch(GLES30.GL_LINES, LAT_ORANGE, v, depth = false))
-        val free = (0 until l.lat.count).filter { it !in l.sel }
-        out.add(EditorRenderer.Batch(GLES30.GL_POINTS, LAT_POINT, FloatArray(free.size * 3) { l.moved[3 * free[it / 3] + it % 3].toFloat() }, size = 9f))
-        if (l.sel.isNotEmpty()) {
-            val s = l.sel.toList()
-            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, LAT_PICKED, FloatArray(s.size * 3) { l.moved[3 * s[it / 3] + it % 3].toFloat() }, size = 12f))
+        // owner 2026-11-18 review: clear orange lines (2 dp) and points (radius 6 dp), the picked ones red (radius 7 dp)
+        out.add(EditorRenderer.Batch(GLES30.GL_LINES, LAT_ORANGE, v, size = 2f, depth = false))
+        val picked = l.eff().toSet()
+        val free = (0 until l.lat.count).filter { it !in picked }
+        out.add(EditorRenderer.Batch(GLES30.GL_POINTS, LAT_ORANGE, FloatArray(free.size * 3) { l.moved[3 * free[it / 3] + it % 3].toFloat() }, size = 12f))
+        if (picked.isNotEmpty()) {
+            val s = picked.toList()
+            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, LAT_PICKED, FloatArray(s.size * 3) { l.moved[3 * s[it / 3] + it % 3].toFloat() }, size = 14f))
             latTarget(l)?.let { t -> out.addAll(latMover.batches(latMover.live(t))) }
         }
         return out
@@ -3141,14 +3155,15 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** The Lattice deform panel (the native Bend / Shell layout): type, picking, Scale %, Reset, Apply / Cancel. */
+    /** The Lattice deform panel (the native Bend / Shell layout): type, picking, the whole lattice, scale (uniform or per
+     *  axis), Only In Volume / All Vertices, Tension / Continuity, Reset, Apply / Cancel. Chip rows wrap to more lines. */
     @Composable
     private fun LatRows(l: Lat) {
         l.rev
         SsFoldHandle(panelHint())
+        val bb = l.body.bounds
         PRow(PR.FIRST) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val bb = l.body.bounds
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((name, k) in listOf("2×2×2" to 2, "3×3×3" to 3, "4×4×4" to 4))
                     SsChip(name, l.typeName == name, { latSet(l, LatticeRules.box(bb, k, k, k), name) })
                 SsChip(if (l.typeName.startsWith("Custom")) l.typeName else "Custom", l.typeName.startsWith("Custom"), {
@@ -3161,20 +3176,45 @@ class EditorActivity : ComponentActivity() {
             }
         }
         PRow {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SsChip("Select all", false, { l.sel.clear(); l.sel.addAll(0 until l.lat.count); l.rev++; redraw() })
-                SsChip("Frame select", l.boxSelect, { l.boxSelect = !l.boxSelect; redraw() })
-                if (l.sel.isNotEmpty()) SsChip("Deselect", false, { l.sel.clear(); l.rev++; redraw() })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Control points", !l.whole, { l.whole = false; l.rev++; redraw() })
+                SsChip("Lattice", l.whole, { l.whole = true; l.boxSelect = false; l.rev++; redraw() })
+                if (!l.whole) {
+                    SsChip("Select all", false, { l.sel.clear(); l.sel.addAll(0 until l.lat.count); l.rev++; redraw() })
+                    SsChip("Frame select", l.boxSelect, { l.boxSelect = !l.boxSelect; redraw() })
+                    if (l.sel.isNotEmpty()) SsChip("Deselect", false, { l.sel.clear(); l.rev++; redraw() })
+                }
                 SsChip("Reset", false, { latSet(l, l.lat.let { LatticeRules.Lattice(it.kind, it.n, it.frame, it.rest) }, l.typeName) })
             }
         }
-        if (l.sel.isNotEmpty()) PRow {
-            FilSlider("Scale %", l.scalePct, 10.0, 300.0, 5.0, "%.0f") { v ->
-                val k = v / l.scalePct
-                l.moved = LatticeRules.scale(l.moved, l.sel, k); l.scalePct = v
-                latChanged(l); redraw()
+        if (l.eff().isNotEmpty()) {
+            PRow {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SsChip("Uniform", l.uniform, { l.uniform = !l.uniform; l.rev++; redraw() })
+                }
+            }
+            if (l.uniform) PRow {
+                FilSlider("Scale %", l.scalePct, 10.0, 300.0, 5.0, "%.0f") { v ->
+                    val k = v / l.scalePct
+                    l.moved = LatticeRules.scale(l.moved, l.eff(), k); l.scalePct = v
+                    latChanged(l); redraw()
+                }
+            } else for ((a, name) in listOf("Scale X %", "Scale Y %", "Scale Z %").withIndex()) PRow {
+                FilSlider(name, l.axisPct[a], 10.0, 300.0, 5.0, "%.0f") { v ->
+                    val k = DoubleArray(3) { 1.0 }; k[a] = v / l.axisPct[a]
+                    l.moved = LatticeRules.scaleAxes(l.moved, l.eff(), k[0], k[1], k[2]); l.axisPct[a] = v
+                    latChanged(l); redraw()
+                }
             }
         }
+        PRow {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Only In Volume", !l.allVertices, { l.allVertices = false; latChanged(l); redraw() })
+                SsChip("All Vertices", l.allVertices, { l.allVertices = true; latChanged(l); redraw() })
+            }
+        }
+        PRow { FilSlider("Tension", l.tension, 0.0, 100.0, 5.0, "%.0f") { v -> l.tension = v; latChanged(l); redraw() } }
+        PRow { FilSlider("Continuity", l.continuity, 0.0, 100.0, 5.0, "%.0f") { v -> l.continuity = v; latChanged(l); redraw() } }
         PRow { Text("The result is a mesh body (not B-rep): a STEP export of it is faceted.", color = Ss.muted, fontSize = 12.sp) }
         PRow(PR.ACT) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -4248,7 +4288,7 @@ class EditorActivity : ComponentActivity() {
                                 }
                                 latMover.session?.let { s ->
                                     latMover.drag(s, x, y, emptyList())
-                                    l.moved = LatticeRules.transform(l.dragFrom!!, l.sel, latMover.matrix(s))
+                                    l.moved = LatticeRules.transform(l.dragFrom!!, l.eff(), latMover.matrix(s))
                                     latChanged(l)
                                 }
                                 redraw()
@@ -5557,7 +5597,7 @@ class EditorActivity : ComponentActivity() {
         sh?.let { return "${it.body.name} selected · tap a face to push/pull · drag to move" }  // web: the body stays selected while shelling
         offset?.let { return "Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch" }
         if (tools.tool == SketchTools.MOVE) selBody?.let { return moveHint(it) }
-        lat?.let { return LatticeRules.hint(it.sel.size, it.lat.count, it.boxSelect) }
+        lat?.let { return LatticeRules.hint(it.sel.size, it.lat.count, it.boxSelect, it.whole) }
         pg?.let { return PolygonRules.hint(it.c != null, it.ids.isNotEmpty(), it.n) }
         rv?.let { return RevolveRules.hint(it.axis != null) }
         ub?.let { return it.hint() }
@@ -5854,7 +5894,7 @@ class EditorActivity : ComponentActivity() {
         const val SS_SUBTRACT = 1
         const val SS_INTERSECT = 2
         val UB_NAMES = listOf("Union", "Subtract", "Intersect")
-        const val LAT_ORANGE = 0xff8a1f  // owner 2026-11-18: the lattice lines (3ds Max FFD orange)
+        const val LAT_ORANGE = 0xff9a00  // owner 2026-11-18: the lattice lines and points (3ds Max FFD orange)
         const val LAT_POINT = 0x1a1d24
         const val LAT_PICKED = 0xe5484d
         const val SEC_YELLOW = 0xf5cf4a  // web: the Section View cut faces

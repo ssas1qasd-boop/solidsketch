@@ -42,7 +42,8 @@ object SsMove {
     @JvmStatic external fun latticeRefine(mesh: Long, maxEdge: Double, maxTris: Int): Long
     @JvmStatic external fun latticeCapped(): Boolean
     /** sscore ss_mesh_lattice: kind 0 box, 1 cylinder; 0 if refused ([latticeError]). */
-    @JvmStatic external fun lattice(mesh: Long, kind: Int, n: IntArray, frame: DoubleArray, rest: DoubleArray, moved: DoubleArray): Long
+    @JvmStatic external fun lattice(mesh: Long, kind: Int, n: IntArray, frame: DoubleArray, rest: DoubleArray, moved: DoubleArray,
+                                    flags: Int, tension: Double, continuity: Double): Long
     @JvmStatic external fun latticeError(): String
     /** Stretch body with a tilt (sscore ss_mesh_draft_matrix, web draftMatrix): the matrix for [moveFace], or null if the face is not flat. */
     @JvmStatic external fun draftMatrix(mesh: Long, face: Int, dist: Double, deg: Double): DoubleArray?

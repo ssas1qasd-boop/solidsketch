@@ -1028,6 +1028,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **Lattice deform review fixes built 2026-11-18: `dist/solidsketch-m8.4i-lattice-review-2026-11-18.apk`, waiting for the owner's phone test and approval; then 8.5.**
+  Scale: "Uniform" chip; off = Scale X % / Y % / Z % sliders (about the picked points' centre). "Control points" / "Lattice" chips: Lattice = the gizmo and Scale work on the whole lattice.
+  "Only In Volume" (default: points outside the lattice stay) / "All Vertices" (Bernstein carried on outside). Tension and Continuity sliders 0..100 (sscore `ss_mesh_lattice_ex`: Bernstein mixed toward a clamped cubic B-spline by Continuity and toward straight lines between the points by Tension; weights always sum to 1).
+  Look: lattice lines and points 3ds Max orange 0xff9a00, lines 2 dp, points radius 6 dp, picked red radius 7 dp; tap picks the nearest point within 24 dp (48 dp target). Chip rows wrap (FlowRow) instead of being cut.
+  Host 151/151 (+2: Tension / Continuity weights sum to 1, tension 1 follows a point exactly; half-cube lattice: Only In Volume moves that half only, All Vertices the whole cube, both closed). JVM LatticeRules 4 (per-axis scale checked).
 - **Lattice deform (FFD) built 2026-11-18 (owner moved it before 8.5): `dist/solidsketch-m8.4h-lattice-2026-11-18.apk`, waiting for the owner's phone test and approval; then 8.5 STEP export.**
   Body panel (More) → Lattice deform: the body refined on a worker (edges up to 1/60 of its size, ≤ 150,000 triangles, toast when capped), 4x4x4 box lattice.
   Chips 2×2×2 / 3×3×3 / 4×4×4 / Custom (keypad "5" or "5 4 3", 2..8) / Cylinder (2 rings x 8 round x 4 levels, on the roundest axis); Select all, Frame select (drag a frame), Deselect, Reset; Scale % slider for the picked points; Apply / Cancel.

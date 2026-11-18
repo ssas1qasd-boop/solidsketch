@@ -45,6 +45,10 @@ class LatticeRulesTest {
         val t = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 5.0, 1.0)  // up 5
         assertArrayEquals(doubleArrayOf(0.0, 0.0, 5.0, 2.0, 0.0, 5.0, 9.0, 9.0, 9.0), LatticeRules.transform(pts, listOf(0, 1), t), 1e-12)
         assertArrayEquals(doubleArrayOf(-1.0, 0.0, 0.0, 3.0, 0.0, 0.0, 9.0, 9.0, 9.0), LatticeRules.scale(pts, listOf(0, 1), 2.0), 1e-12)
+        assertArrayEquals(doubleArrayOf(-1.0, 0.0, 0.0, 3.0, 0.0, 0.0, 9.0, 9.0, 9.0), LatticeRules.scaleAxes(pts, listOf(0, 1), 2.0, 5.0, 5.0), 1e-12)
+        // Y only: two points 4 apart in Y and 2 in X, Y x 1.5 → 6 apart in Y, X unchanged
+        assertArrayEquals(doubleArrayOf(0.0, -3.0, 1.0, 2.0, 3.0, 1.0),
+            LatticeRules.scaleAxes(doubleArrayOf(0.0, -2.0, 1.0, 2.0, 2.0, 1.0), listOf(0, 1), 1.0, 1.5, 1.0), 1e-12)
         assertEquals("Lattice deform · 2 of 64 points · drag the gizmo to move or turn them", LatticeRules.hint(2, 64, false))
     }
 }

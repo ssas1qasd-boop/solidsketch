@@ -242,7 +242,10 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val c = batch.color
                 GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), batch.alpha)
                 GLES30.glUniform1f(loc(flatProgram, "uPointSize"), batch.size * s.pxPerDp)
+                val wide = batch.mode == GLES30.GL_LINES && batch.size > 1f  // owner 2026-11-18: thick lattice lines
+                if (wide) GLES30.glLineWidth(batch.size * s.pxPerDp)
                 draw(buffer(batch.verts), 3, batch.mode, batch.verts.size / 3)
+                if (wide) GLES30.glLineWidth(1f)
             }
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         }

@@ -123,6 +123,15 @@ object LatticeRules {
         return out
     }
 
+    /** [from] with the picked points scaled by kx, ky, kz along X, Y, Z about their centre (owner 2026-11-18: per axis). */
+    fun scaleAxes(from: DoubleArray, sel: Collection<Int>, kx: Double, ky: Double, kz: Double): DoubleArray {
+        val c = centre(from, sel)
+        val k = doubleArrayOf(kx, ky, kz)
+        val out = from.copyOf()
+        for (i in sel) for (d in 0..2) out[3 * i + d] = c[d] + (from[3 * i + d] - c[d]) * k[d]
+        return out
+    }
+
     /** [from] with the picked points scaled by [k] about their centre. */
     fun scale(from: DoubleArray, sel: Collection<Int>, k: Double): DoubleArray {
         val c = centre(from, sel)
@@ -131,7 +140,8 @@ object LatticeRules {
         return out
     }
 
-    fun hint(picked: Int, total: Int, boxSelect: Boolean) = when {
+    fun hint(picked: Int, total: Int, boxSelect: Boolean, whole: Boolean = false) = when {
+        whole -> "Lattice · the gizmo moves or turns the whole lattice; the body inside follows"
         boxSelect -> "Lattice deform · drag a frame round the control points to pick them"
         picked == 0 -> "Lattice deform · tap control points to pick them (or Select all), then drag the gizmo"
         else -> "Lattice deform · $picked of $total points · drag the gizmo to move or turn them"

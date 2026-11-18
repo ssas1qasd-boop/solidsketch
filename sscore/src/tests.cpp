@@ -880,6 +880,50 @@ const std::vector<Case> &test_cases() {
              expect(o, out && near(ss_mesh_volume(out.get()), 4800 + gain, (4800 + gain) * 2e-3), "volume as the Bernstein means give, within 0.2 %");
              return o;
          }, false},
+        {"lattice options: Tension / Continuity weights sum to 1 (box, cylinder); tension 1 follows a point exactly", [] {
+             Outcome o = checks();
+             const int nb[3] = {4, 4, 4}, nc[3] = {2, 8, 4};
+             const double fb[12] = {0, 0, 0, 10, 0, 0, 0, 10, 0, 0, 0, 10}, fc[12] = {0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 10};
+             const double pts[3][3] = {{1.3, 7.7, 4.2}, {9.9, 0.1, 5.5}, {2.0, -1.5, 8.0}};
+             double w[64];
+             for (double T : {0.0, 0.3, 1.0}) for (double C : {0.0, 0.6, 1.0}) for (const auto &p : pts) {
+                 const double pb[3] = {std::fabs(p[0]), std::fabs(p[1]), p[2]};
+                 ss_lattice_weights_ex(SS_LATTICE_BOX, nb, fb, pb, 0, T, C, w);
+                 double sb = 0; for (int i = 0; i < 64; ++i) sb += w[i];
+                 ss_lattice_weights_ex(SS_LATTICE_CYLINDER, nc, fc, p, SS_LATTICE_ALL_VERTICES, T, C, w);  // one point is outside the rim
+                 double sc = 0; for (int i = 0; i < 64; ++i) sc += w[i];
+                 expect(o, near(sb, 1, 1e-12) && near(sc, 1, 1e-12), "the weights sum to 1 for every tension and continuity");
+             }
+             const double node[3] = {10.0 / 3, 20.0 / 3, 10};  // control point (1, 2, 3)
+             ss_lattice_weights_ex(SS_LATTICE_BOX, nb, fb, node, 0, 1, 0, w);
+             expect(o, near(w[1 + 4 * (2 + 4 * 3)], 1, 1e-12), "tension 1: a point on a control point moves exactly with it");
+             return o;
+         }, false},
+        {"lattice options: a lattice over half a cube moved 3 along Y: Only In Volume moves that half, All Vertices the whole cube", [] {
+             Outcome o = checks();
+             int capped = 0;
+             P cube = own(ss_mesh_refine_to(box(0, 0, 0, 10, 10, 10).get(), 1.0, 150000, &capped));
+             const int n[3] = {2, 2, 2};
+             const double fr[12] = {-0.5, -0.5, -0.5, 6, 0, 0, 0, 11, 0, 0, 0, 11};
+             double rest[24], mv[24];
+             for (int k = 0; k < 2; ++k) for (int j = 0; j < 2; ++j) for (int i = 0; i < 2; ++i) {
+                 const int c = i + 2 * (j + 2 * k); rest[3 * c] = -0.5 + 6 * i; rest[3 * c + 1] = -0.5 + 11 * j; rest[3 * c + 2] = -0.5 + 11 * k;
+                 mv[3 * c] = rest[3 * c]; mv[3 * c + 1] = rest[3 * c + 1] + 3; mv[3 * c + 2] = rest[3 * c + 2]; }
+             char err[200];
+             P all = own(ss_mesh_lattice_ex(cube.get(), SS_LATTICE_BOX, n, fr, rest, mv, SS_LATTICE_ALL_VERTICES, 0, 0, err, 200));
+             expect(o, all && ss_mesh_is_solid(all.get()) && near(ss_mesh_volume(all.get()), 1000, 1e-6), "All Vertices: the whole cube moves 3 (volume kept)");
+             double *vp = nullptr; int nv = 0; int *tv = nullptr; int nt = 0; double ymin_far = 1e9, ymin_near = 1e9;
+             if (all && ss_mesh_encode(all.get(), &vp, &nv, &tv, &nt)) { for (int i = 0; i < nv; ++i) ymin_far = std::min(ymin_far, vp[3 * i + 1]); ss_free(vp); ss_free(tv); }
+             expect(o, near(ymin_far, 3, 1e-9), "All Vertices: every point moved");
+             P vol = own(ss_mesh_lattice_ex(cube.get(), SS_LATTICE_BOX, n, fr, rest, mv, 0, 0, 0, err, 200));
+             expect(o, vol && ss_mesh_is_solid(vol.get()), "Only In Volume: still a closed solid");
+             if (vol && ss_mesh_encode(vol.get(), &vp, &nv, &tv, &nt)) {
+                 double yf = 1e9, yn = 1e9;
+                 for (int i = 0; i < nv; ++i) { if (vp[3 * i] > 5.6) yf = std::min(yf, vp[3 * i + 1]); else if (vp[3 * i] < 5.4) yn = std::min(yn, vp[3 * i + 1]); }  // the lattice ends at x 5.5
+                 ymin_far = yf; ymin_near = yn; ss_free(vp); ss_free(tv); }
+             expect(o, near(ymin_far, 0, 1e-9) && near(ymin_near, 3, 1e-9), "Only In Volume: the half inside moved 3, the half outside stayed");
+             return o;
+         }, false},
         {"lattice: refine keeps under the 150,000 triangle budget (a longer edge, flagged)", [] {
              Outcome o = checks();
              int capped = 0;

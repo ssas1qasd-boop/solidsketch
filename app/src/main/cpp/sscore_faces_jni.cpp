@@ -332,7 +332,8 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_latticeRef
 }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsMove_latticeCapped(JNIEnv *, jclass) { return g_lat_capped; }
 extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_lattice(JNIEnv *env, jclass, jlong m, jint kind, jintArray n,
-                                                                               jdoubleArray frame, jdoubleArray rest, jdoubleArray moved) {
+                                                                               jdoubleArray frame, jdoubleArray rest, jdoubleArray moved,
+                                                                               jint flags, jdouble tension, jdouble continuity) {
     int nn[3];
     env->GetIntArrayRegion(n, 0, 3, nn);
     double f[12];
@@ -342,7 +343,7 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_lattice(JN
     env->GetDoubleArrayRegion(rest, 0, c, r.data());
     env->GetDoubleArrayRegion(moved, 0, c, mv.data());
     char err[256] = "";
-    ss_mesh *res = (c == 3 * nn[0] * nn[1] * nn[2]) ? ss_mesh_lattice(mesh(m), kind, nn, f, r.data(), mv.data(), err, sizeof err) : nullptr;
+    ss_mesh *res = (c == 3 * nn[0] * nn[1] * nn[2]) ? ss_mesh_lattice_ex(mesh(m), kind, nn, f, r.data(), mv.data(), flags, tension, continuity, err, sizeof err) : nullptr;
     g_lat_err = res ? "" : (err[0] ? err : "Operation failed because the resulting body wouldn't be valid");
     return reinterpret_cast<jlong>(res);
 }
