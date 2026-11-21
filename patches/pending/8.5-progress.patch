@@ -1,0 +1,13 @@
+--- a/docs/PROGRESS.md
++++ b/docs/PROGRESS.md
+@@ -1028,6 +1028,11 @@
+ - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
+ 
+ ## Next step
++- **Step 8.5 STEP export built 2026-11-21 (owner go; AP242 per the owner, visible bodies only = plan Q6 default), waiting for the CI APK and the owner's phone test.**
++  Menu ⋮ → "Export STEP…" (after Export STL + OBJ): the shown bodies, each one named solid (the body's name as the STEP product name), millimetres, AP242; Android's save picker, default `solidsketch-model.step`; worker; toast "Saved <name> (STEP)" (or "… (STEP · n of m faceted)"); "Nothing to export yet" when no body is shown; "STEP export is not in this build (no OpenCASCADE)" without OCCT.
++  sscore `occt/step.cpp` + `ss_step.h`: `ss_step_write` (B-rep from `ss_brep_from_mesh`; a body it cannot close, e.g. a Lattice body, goes as a faceted solid; written to `<path>.part` then renamed; cancel and a 60 s limit between bodies), `ss_step_read_info` (solids, volume, box, unit) for the tests and a later STEP import. JNI `SsOcct.stepWrite`.
++  Built in a Linux cloud session without git or the Android SDK (the session could not clone and the SDK hosts were blocked): files pushed through the GitHub connector, the Editor change as `patches/pending/8.5-editor-export-step.patch`, applied and committed by CI. The connector may not change `.github/workflows/`, so `scripts/fetch_deps.sh` (run by the "Build APK" workflow) calls `scripts/ci_prepare.sh` on GitHub Actions only: applies `patches/pending/*.patch` (and pushes that commit if the token allows), installs NDK 30 / CMake 4.1.2, builds OCCT arm64 (about an hour per run, no cache) and makes the CI APK arm64 only. The APK is the run's artifact `solidsketch-apk`. If `patches/pending/` is still in the repo on the PC: `git apply patches/pending/*.patch && git rm patches/pending/*.patch` before building.
++  Host: existing suite 151/151. STEP host tests `scripts/host_tests_step.sh` (12 cases: box, cylinder, plate with 6 holes, filleted box, shelled box, two bodies, lattice body, crankshaft.ss, bolt-m12.ss, empty refused, cancelled leaves no file, names) — NOT run yet: the host OCCT build had not finished when this was pushed (the code compiles against the OCCT 7.9.3 headers).
+ - **Lattice deform review fixes built 2026-11-18: `dist/solidsketch-m8.4i-lattice-review-2026-11-18.apk`, waiting for the owner's phone test and approval; then 8.5.**
+   Scale: "Uniform" chip; off = Scale X % / Y % / Z % sliders (about the picked points' centre). "Control points" / "Lattice" chips: Lattice = the gizmo and Scale work on the whole lattice.

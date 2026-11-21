@@ -1,0 +1,78 @@
+--- a/app/src/debug/java/com/solidsketchapp/app/EditorActivity.kt
++++ b/app/src/debug/java/com/solidsketchapp/app/EditorActivity.kt
+@@ -261,6 +261,10 @@
+     private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
+         if (it != null) exportTo(it)
+     }
++    // step 8.5, Export STEP (owner: AP242, visible bodies only): saved where Android's picker says
++    private val stepPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
++        if (it != null) exportStepTo(it)
++    }
+     // step 7.3, autosave (web save / load; owner's M7 answer 8): the full .ss in the app's own storage
+     private val autosave by lazy { Autosave(filesDir) }
+     private var restoring = true                       // the start's restore is being read: nothing is saved before it
+@@ -4569,6 +4573,11 @@
+                     menu = false
+                     exportStart()
+                 })
++                // step 8.5: STEP (AP242, mm) of the shown bodies, on OpenCASCADE
++                DropdownMenuItem(text = { Text("Export STEP…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
++                    menu = false
++                    exportStepStart()
++                })
+                 DropdownMenuItem(text = { Text("Reset view") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                     menu = false
+                     zoomTo(null)  // web: m-reset
+@@ -4816,6 +4825,43 @@
+         }.start()
+     }
+ 
++    /** Step 8.5: "Export STEP…" (not in the web build v27). The shown bodies only (owner: hidden ones are hidden for a reason). */
++    private fun exportStepStart() {
++        if (!fileReady()) return
++        if (extruder.bodies.none { !it.hidden }) { toast("Nothing to export yet"); return }
++        if (!SsOcct.available()) { toast("STEP export is not in this build (no OpenCASCADE)"); return }
++        stepPicker.launch(STEP_NAME)
++    }
++
++    /** Step 8.5: every shown body as one solid (true faces where recovered, else faceted), AP242, millimetres; written by
++     *  OpenCASCADE to a cache file on a worker, then copied to the picked file. "Saved <name> (STEP)". */
++    private fun exportStepTo(uri: Uri) {
++        if (!fileReady()) return
++        val bodies = extruder.bodies.filter { !it.hidden }.onEach { SsNative.retain(it.mesh) }  // the worker's own hold
++        val name = displayName(uri) ?: STEP_NAME
++        fileBusy = true
++        toast("Exporting $name…")
++        Thread {
++            val tmp = java.io.File(cacheDir, "export.step")
++            val result = try {
++                val meshes = LongArray(bodies.size) { bodies[it].mesh }
++                val names = Array(bodies.size) { bodies[it].name }
++                val counts = SsOcct.stepWrite(meshes, names, tmp.absolutePath, STEP_TIME_MS) ?: error(SsOcct.lastError())
++                val out = try { contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { contentResolver.openOutputStream(uri) }
++                (out ?: error("The file could not be opened")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
++                if (counts[1] > 0) "Saved $name (STEP · ${counts[1]} of ${bodies.size} faceted)" else "Saved $name (STEP)"
++            } catch (e: OutOfMemoryError) {
++                "Export failed: the model is too big for this phone's memory"
++            } catch (e: Throwable) {
++                "Export failed: ${e.message ?: e}"
++            } finally {
++                tmp.delete()
++                for (b in bodies) SsNative.free(b.mesh)
++            }
++            runOnUiThread { fileBusy = false; toast(result) }
++        }.start()
++    }
++
+     /** web m-ss-open: Android's open picker (any file: .ss has no registered type). */
+     private fun openStart() {
+         if (!fileReady()) return
+@@ -5927,6 +5973,8 @@
+         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
+         const val AUTO_TURN = "autoTurn"
+         const val EXPORT_NAME = "solidsketch-model.zip"  // web exportModel
++        const val STEP_NAME = "solidsketch-model.step"  // step 8.5
++        const val STEP_TIME_MS = 60000                   // step 8.5: a limit for the whole export (checked between bodies)
+         // owner 6.6h, Bend: the concept's colours
+         const val BEND_ACCENT = 0x6750a4  // purple: the start plane and arrows, R, the angle arc
+         const val BEND_CENTRE = 0xe8590c  // orange: the bend centre and its axis

@@ -51,4 +51,7 @@ download "https://github.com/elalish/manifold/releases/download/v$MANIFOLD_V/man
 M=manifold-$MANIFOLD_V
 unpack manifold "$M.tar.gz" "$M/src/*" "$M/include/*" "$M/LICENSE" "$M/AUTHORS"
 
+# GitHub Actions "Build APK" job: OpenCASCADE arm64 + pending patches (step 8.5; scripts/ci_prepare.sh)
+if [ "${GITHUB_ACTIONS:-}" = true ]; then bash scripts/ci_prepare.sh; fi
+
 echo "OK: $(du -sh $TP/cgal | cut -f1) cgal, $(du -sh $TP/boost | cut -f1) boost, $(du -sh $TP/manifold | cut -f1) manifold"

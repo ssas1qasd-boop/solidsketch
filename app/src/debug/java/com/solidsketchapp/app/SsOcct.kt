@@ -9,5 +9,9 @@ object SsOcct {
      *  for the calling thread). [pts] x, y, z of every chain one after the other, [counts] the points of each chain. */
     @JvmStatic external fun fillet(mesh: Long, pts: DoubleArray, counts: IntArray, radius: Double, timeMs: Int): Long
 
+    /** Step 8.5: [meshes] written to [path] as one STEP file (AP242, mm), one solid named after [names] each. Returns
+     *  [exact, faceted] counts, or null ([lastError] says why). */
+    @JvmStatic external fun stepWrite(meshes: LongArray, names: Array<String>, path: String, timeMs: Int): IntArray?
+
     @JvmStatic external fun lastError(): String
 }

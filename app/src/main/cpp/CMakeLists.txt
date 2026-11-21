@@ -28,7 +28,8 @@ if(EXISTS ${OCCT_ROOT}/.done AND NOT "${SSCORE_OCCT}" STREQUAL "OFF")  # -Pocct=
   endforeach()
   add_library(ss_occt STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/src/occt/ss_occt.cpp
                              ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/src/occt/brep.cpp
-                             ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/src/occt/fillet.cpp)
+                             ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/src/occt/fillet.cpp
+                             ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/src/occt/step.cpp)
   target_include_directories(ss_occt PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/include
                                            ${CMAKE_CURRENT_SOURCE_DIR}/../../../../sscore/src/occt
                                            ${OCCT_ROOT}/include/opencascade)
