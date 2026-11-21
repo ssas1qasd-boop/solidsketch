@@ -19,6 +19,10 @@ if [ -d third_party ]; then
   fi; done
 fi
 
+# patches pushed from a session that could not use git (step 8.5, 2026-11-21): apply them before any other work
+pend=$(ls patches/pending/*.patch 2>/dev/null)
+[ -n "$pend" ] && problem "pending patches (step 8.5 is written: STEP export AP242, shown bodies only; these hold the Editor menu 'Export STEP…' and its PROGRESS note): run  git apply patches/pending/*.patch && git rm -q patches/pending/*.patch && git commit -m 'Apply pending patches'  then read docs/PROGRESS.md 'Next step' again"
+
 small=$(find app sscore scripts docs CLAUDE.md build.gradle settings.gradle \
   \( -name build -o -name .cxx -o -name .gradle \) -prune -o -type f \
   \( -name '*.kt' -o -name '*.java' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name '*.c' -o -name '*.gradle' \
