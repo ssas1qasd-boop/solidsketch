@@ -1,6 +1,6 @@
 --- a/docs/PROGRESS.md
 +++ b/docs/PROGRESS.md
-@@ -1028,6 +1028,11 @@
+@@ -1028,5 +1028,10 @@
  - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
  
  ## Next step
