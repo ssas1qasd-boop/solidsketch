@@ -1028,6 +1028,9 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **8.6 parity check done on the host 2026-11-22 (branch `step-8.5-restart`): `docs/M8-PARITY.md`. APK `dist/solidsketch-m8.6-parity-2026-11-22.apk` (78,832,091 bytes, same as 8.5). Waiting for the owner's phone session (M8-PARITY.md section 8), then milestone 8 is done.**
+  Suites: sscore 151/151, OCCT corpus 10/10, OCCT fillet 6/6, STEP 7/7, JVM 44/44, release check OK. Release APK 124,098,670 bytes (unused OCCT + sscore for 2 ABIs: gap 5, milestone 10).
+  Ranked gaps in M8-PARITY.md §7: phone session, phone timings, huge STEP for faceted bodies (bolt 96 MB), no Cancel for long jobs, release size, Auto stroke rule.
 - **8.5 STEP export built 2026-11-22 on branch `step-8.5-restart` (new, from e867f07; owner's order). The earlier 8.5 attempt from another account on `ccr-b8a8a78b-vy5ei1` (727cd19, 5d4982f, d93da7d, ff9eef2) is abandoned: not used, not merged, nothing copied (those commits are not even in this clone). APK `dist/solidsketch-m8.5-step-2026-11-22.apk`; waiting for the owner's check and approval; stop after 8.5.**
   Pushed to `origin/step-8.5-restart` on 2026-11-22 (b46f88a); a 403 earlier that day was fixed by the owner (GitHub access).
   **8.5 approved by the owner (2026-11-22).** Read with a separate OCCT STEPControl_Reader program: plate-with-holes.step: 1 valid solid,

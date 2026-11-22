@@ -70,7 +70,7 @@ Select, Move/Rotate, Line, Polyline, Rectangle, Circle, Edit sketch, Box, Cylind
 | Rotate axis | | 9 |
 | Split (plane across X/Y/Z) | | 9 |
 | Shell | web: exact only on convex bodies | 8 (OCCT) |
-| Fillet / Chamfer (Auto, Conic, Round/Sharp/Smooth) | | 8 (OCCT) |
+| Fillet / Chamfer (Auto, Circular, Conic; chamfer Equal / Two distances / Distance + angle) | | 8 (done 8.2, on Manifold; see docs/M8-PARITY.md). Round / Sharp are Sweep chips, Smooth is Loft (9) |
 | Offset Face (multiple faces, cylinder radius) | | 9 |
 | Project (Imprinted Body Edges / Sketches), Remove imprint | | 9 |
 | Material (Chrome, Brushed steel, Gold, Matte black, Red, White plastic, Default) | | 9 |
