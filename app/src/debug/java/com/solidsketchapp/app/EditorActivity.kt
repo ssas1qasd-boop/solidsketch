@@ -261,6 +261,12 @@ class EditorActivity : ComponentActivity() {
     private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
         if (it != null) exportTo(it)
     }
+    // step 8.5, Export STEP… (AP214, mm; visible bodies only, owner's decision): saved where Android's picker says
+    private val stepPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/step")) {
+        if (it != null) exportStepTo(it)
+    }
+    /** What a long job on a worker is doing (a STEP export), shown in a small pill without blocking the view; null: nothing. */
+    private var busyText by mutableStateOf<String?>(null)
     // step 7.3, autosave (web save / load; owner's M7 answer 8): the full .ss in the app's own storage
     private val autosave by lazy { Autosave(filesDir) }
     private var restoring = true                       // the start's restore is being read: nothing is saved before it
@@ -4494,6 +4500,7 @@ class EditorActivity : ComponentActivity() {
             FitAll()
             SecPill()
             LatRect()
+            BusyPill()
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 // web top .bar: title, body count, Undo, Redo, delete, menu
                 SsTopBar("${extruder.bodies.size} ${if (extruder.bodies.size == 1) "body" else "bodies"}",
@@ -4568,6 +4575,11 @@ class EditorActivity : ComponentActivity() {
                 DropdownMenuItem(text = { Text("Export STL + OBJ (zip)") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
                     exportStart()
+                })
+                // step 8.5 (not in the web build v27 yet; its pattern: Export …, "Saved … (… inside)", "Nothing to export yet")
+                DropdownMenuItem(text = { Text("Export STEP…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    exportStepStart()
                 })
                 DropdownMenuItem(text = { Text("Reset view") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
@@ -4814,6 +4826,69 @@ class EditorActivity : ComponentActivity() {
             }
             runOnUiThread { fileBusy = false; toast(result) }
         }.start()
+    }
+
+    /** Step 8.5: the visible bodies (hidden ones are not exported: owner's decision); none: "Nothing to export yet". */
+    private fun exportStepStart() {
+        if (!fileReady()) return
+        if (extruder.bodies.none { !it.hidden }) { toast("Nothing to export yet"); return }
+        if (!SsOcct.available()) { toast("STEP export needs the exact engine (OpenCASCADE), which this build does not have"); return }
+        stepPicker.launch(STEP_NAME)
+    }
+
+    /** Step 8.5: one solid per visible body, AP214, millimetres, made on a worker body by body ("Exporting STEP · body 2 of 5…"),
+     *  written to a temporary file and copied where the picker said. True surfaces where the body has them (planes, cylinders,
+     *  spheres, cones, tori: the 8.1 recovery); every other face faceted (its triangles), and the toast says so. */
+    private fun exportStepTo(uri: Uri) {
+        if (!fileReady()) return
+        val bodies = extruder.bodies.filter { !it.hidden }.onEach { SsNative.retain(it.mesh) }  // the worker's own hold
+        if (bodies.isEmpty()) { toast("Nothing to export yet"); return }
+        val name = displayName(uri) ?: STEP_NAME
+        fileBusy = true
+        busyText = "Exporting STEP · body 1 of ${bodies.size}…"
+        Thread {
+            val tmp = java.io.File(cacheDir, "export-${System.nanoTime()}.step")
+            val h = SsOcct.stepNew()
+            var faceted = 0
+            var tris = 0
+            val result = try {
+                if (h == 0L) error(SsOcct.lastError().ifEmpty { "The STEP writer could not start" })
+                for ((i, b) in bodies.withIndex()) {
+                    runOnUiThread { busyText = "Exporting STEP · body ${i + 1} of ${bodies.size}…" }
+                    val r = SsOcct.stepAdd(h, b.mesh)
+                    if (r[0] == 0.0) error("${b.name}: ${SsOcct.lastError()}")
+                    if (r[1] == 0.0) { faceted++; tris += r[4].toInt() }
+                }
+                runOnUiThread { busyText = "Writing $name…" }
+                if (!SsOcct.stepWrite(h, tmp.path)) error(SsOcct.lastError())
+                val out = try { contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { contentResolver.openOutputStream(uri) }
+                (out ?: error("The file could not be opened")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
+                "Saved $name (STEP)" + StepRules.facetNote(faceted, bodies.size, tris)
+            } catch (e: OutOfMemoryError) {
+                "Export failed: the model is too big for this phone's memory"
+            } catch (e: Throwable) {
+                "Export failed: ${e.message ?: e}"
+            } finally {
+                if (h != 0L) SsOcct.stepFree(h)
+                tmp.delete()
+                for (b in bodies) SsNative.free(b.mesh)
+            }
+            runOnUiThread { fileBusy = false; busyText = null; toast(result) }
+        }.start()
+    }
+
+    /** web #xt-busy's panel (panel colour, radius 14, padding 14 x 18, gap 12, 14 px, shadow 0 8 30 .25, a 22 px accent
+     *  spinner), as a pill under the top bar that does not block the view (the export runs on a worker). */
+    @Composable
+    private fun BusyPill() {
+        val t = busyText ?: return
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
+            Row(Modifier.padding(top = 104.dp).ssShadow(14.dp, 8.dp, 30.dp, 0x40000000).background(Ss.panel, RoundedCornerShape(14.dp))
+                .padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Ss.accent, strokeWidth = 3.dp, trackColor = Ss.chip)
+                Text(t, fontSize = 14.sp, color = Ss.fg)
+            }
+        }
     }
 
     /** web m-ss-open: Android's open picker (any file: .ss has no registered type). */
@@ -5927,6 +6002,7 @@ class EditorActivity : ComponentActivity() {
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
         const val EXPORT_NAME = "solidsketch-model.zip"  // web exportModel
+        const val STEP_NAME = "solidsketch-model.step"  // step 8.5
         // owner 6.6h, Bend: the concept's colours
         const val BEND_ACCENT = 0x6750a4  // purple: the start plane and arrows, R, the angle arc
         const val BEND_CENTRE = 0xe8590c  // orange: the bend centre and its axis

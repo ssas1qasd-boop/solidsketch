@@ -7,6 +7,7 @@
 #include "sscore.h"
 #ifdef SS_HAVE_OCCT
 #include "ss_brep.h"
+#include "ss_step.h"
 #endif
 
 namespace {
@@ -44,4 +45,51 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsOcct_fillet(JNI
 
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsOcct_lastError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_err.c_str());
+}
+
+// ---- Step 8.5: STEP export (AP214, mm), one body at a time so the app can show "body i of n" ----
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsOcct_stepNew(JNIEnv *, jclass) {
+#ifdef SS_HAVE_OCCT
+    return reinterpret_cast<jlong>(ss_step_new());
+#else
+    g_err = "The exact engine is not in this build";
+    return 0;
+#endif
+}
+// [ok, exact, true faces, faceted faces, faceted triangles, fallback, volume written, volume of the mesh]; lastError() if ok is 0
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsOcct_stepAdd(JNIEnv *env, jclass, jlong h, jlong m) {
+    double v[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+#ifdef SS_HAVE_OCCT
+    ss_step_body b;
+    v[0] = ss_step_add(reinterpret_cast<ss_step *>(h), reinterpret_cast<ss_mesh *>(m), &b);
+    v[1] = b.exact; v[2] = b.true_faces; v[3] = b.faceted_faces; v[4] = b.faceted_tris; v[5] = b.fallback; v[6] = b.volume; v[7] = b.volume_mesh;
+    g_err = v[0] != 0 ? "" : b.err;
+#else
+    (void)h; (void)m;
+    g_err = "The exact engine is not in this build";
+#endif
+    jdoubleArray out = env->NewDoubleArray(8);
+    if (out) env->SetDoubleArrayRegion(out, 0, 8, v);
+    return out;
+}
+extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsOcct_stepWrite(JNIEnv *env, jclass, jlong h, jstring path) {
+#ifdef SS_HAVE_OCCT
+    const char *p = env->GetStringUTFChars(path, nullptr);
+    char err[200] = "";
+    const int ok = ss_step_write(reinterpret_cast<ss_step *>(h), p, err, sizeof err);
+    env->ReleaseStringUTFChars(path, p);
+    g_err = ok ? "" : err;
+    return ok ? JNI_TRUE : JNI_FALSE;
+#else
+    (void)env; (void)h; (void)path;
+    g_err = "The exact engine is not in this build";
+    return JNI_FALSE;
+#endif
+}
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsOcct_stepFree(JNIEnv *, jclass, jlong h) {
+#ifdef SS_HAVE_OCCT
+    ss_step_free(reinterpret_cast<ss_step *>(h));
+#else
+    (void)h;
+#endif
 }
