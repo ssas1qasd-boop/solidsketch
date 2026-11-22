@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
     cases.push_back({"crankshaft (tests/models/crankshaft.ss)", [] { return load_ss("tests/models/crankshaft.ss"); }, N, {N, N, N, N, N, N}});
     const bool only_crank = argc > 1 && std::strcmp(argv[1], "crank") == 0;
 
-    std::printf("| Body | Solids written / read | Faces true / faceted (triangles) | Volume mesh → STEP (Δ vs written) | Δ vs true solid | Bounding box | File | ms | Result |\n");
+    std::printf("| Body | Solids written / read | Faces true (of them filling) / faceted (triangles) | Volume mesh → STEP (Δ vs written) | Δ vs true solid | Bounding box | File | ms | Result |\n");
     std::printf("|---|---|---|---|---|---|---|---|---|\n");
     int failed = 0;
     for (const Case &c : cases) {
@@ -115,13 +115,13 @@ int main(int argc, char **argv) {
         std::string why;
         if (bodies.empty() || std::any_of(bodies.begin(), bodies.end(), [](const M &m) { return !m; })) why = "body not made";
         ss_step *s = ss_step_new();
-        double vmesh = 0, vwritten = 0; int truef = 0, facf = 0, factri = 0, exact = 1, fallback = 0, tris = 0;
+        double vmesh = 0, vwritten = 0; int truef = 0, filled = 0, facf = 0, factri = 0, exact = 1, fallback = 0, tris = 0;
         for (const M &m : bodies) {
             if (!m) continue;
             ss_step_body b;
             tris += ss_mesh_triangle_count(m.get());
             if (!ss_step_add(s, m.get(), &b)) { why = std::string("add: ") + b.err; continue; }
-            vmesh += b.volume_mesh; vwritten += b.volume; truef += b.true_faces; facf += b.faceted_faces; factri += b.faceted_tris;
+            vmesh += b.volume_mesh; vwritten += b.volume; truef += b.true_faces; filled += b.filled_faces; facf += b.faceted_faces; factri += b.faceted_tris;
             exact &= b.exact; fallback |= b.fallback;
         }
         const std::string path = std::string("build/host/step_") + std::to_string(&c - cases.data()) + ".step";
@@ -145,9 +145,9 @@ int main(int argc, char **argv) {
         const double dw = vwritten != 0 ? (vread - vwritten) / vwritten * 100 : 0;
         char dtrue[32] = "—";
         if (!std::isnan(c.true_volume)) std::snprintf(dtrue, sizeof dtrue, "%+.4f %%", (vread - c.true_volume) / c.true_volume * 100);
-        std::printf("| %s | %zu / %d | %d / %d (%d) | %.3f → %.3f (%+.5f %%) | %s | %.2f %.2f %.2f – %.2f %.2f %.2f | %.1f KB | %.0f | %s%s |\n",
-                    c.name, bodies.size(), solids, truef, facf, factri, vmesh, vread, dw, dtrue, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5],
-                    bytes / 1024.0, ms, why.empty() ? (exact ? "OK · true surfaces" : fallback ? "OK · faceted (triangles)" : "OK · partly faceted") : "FAIL: ",
+        std::printf("| %s | %zu / %d | %d (%d) / %d (%d) | %.3f → %.3f (%+.5f %%) | %s | %.2f %.2f %.2f – %.2f %.2f %.2f | %.1f KB | %.0f | %s%s |\n",
+                    c.name, bodies.size(), solids, truef, filled, facf, factri, vmesh, vread, dw, dtrue, bb[0], bb[1], bb[2], bb[3], bb[4], bb[5],
+                    bytes / 1024.0, ms, why.empty() ? (exact ? "OK · true surfaces" : fallback ? "OK · faceted (triangles)" : factri == 0 ? "OK · true + filling surfaces, no triangles" : "OK · partly faceted (triangles)") : "FAIL: ",
                     why.c_str());
         std::fprintf(stderr, "    %s: %d mesh triangles\n", c.name, tris);
         if (!why.empty()) ++failed;

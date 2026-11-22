@@ -4857,7 +4857,7 @@ class EditorActivity : ComponentActivity() {
                     runOnUiThread { busyText = "Exporting STEP · body ${i + 1} of ${bodies.size}…" }
                     val r = SsOcct.stepAdd(h, b.mesh)
                     if (r[0] == 0.0) error("${b.name}: ${SsOcct.lastError()}")
-                    if (r[1] == 0.0) { faceted++; tris += r[4].toInt() }
+                    if (r[4] > 0) { faceted++; tris += r[4].toInt() }  // triangles written (filling surfaces are true surfaces)
                 }
                 runOnUiThread { busyText = "Writing $name…" }
                 if (!SsOcct.stepWrite(h, tmp.path)) error(SsOcct.lastError())

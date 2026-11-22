@@ -1028,6 +1028,22 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **8.5 STEP export built 2026-11-22 on branch `step-8.5-restart` (new, from e867f07; owner's order). The earlier 8.5 attempt from another account on `ccr-b8a8a78b-vy5ei1` (727cd19, 5d4982f, d93da7d, ff9eef2) is abandoned: not used, not merged, nothing copied (those commits are not even in this clone). APK `dist/solidsketch-m8.5-step-2026-11-22.apk`; waiting for the owner's check and approval; stop after 8.5.**
+  **Push blocked:** GitHub refuses this session (403, "Claude doesn't have GitHub access to ssas1qasd-boop/solidsketch"); the branch and its commits are local only until access is fixed, then `git push -u origin step-8.5-restart`.
+  Menu "Export STEP…" (the web build v27 has no STEP export; its export pattern is followed: picker, "Nothing to export yet", "Saved <name> (STEP)"). Visible bodies only; AP214 (AUTOMOTIVE_DESIGN), mm; one solid per body; worker body by body with a progress pill ("Exporting STEP · body 2 of 5…", web #xt-busy panel look, does not block the view); STEP import postponed.
+  Content: the 8.1 recovery (ss_brep_from_mesh) gives true planes / cylinders / spheres / cones / tori, free-form blends as filling surfaces; anything else stays faceted (triangles), and the toast says how many. Fallback: if recovery fails the body goes out fully faceted.
+  Host `bash scripts/host_tests_step.sh` (host OCCT rebuilt with the STEP toolkits: `scripts/build_occt_host.sh step`): 7/7, each file starts with ISO-10303-21, read back with STEPControl_Reader (solid count, volume within 0.1 % of what was written, bounding box):
+| Body | Solids written / read | Faces true (of them filling) / faceted (triangles) | Volume mesh → STEP (Δ vs written) | Δ vs true solid | Bounding box | File | ms | Result |
+|---|---|---|---|---|---|---|---|---|
+| box 20x30x10 | 1 / 1 | 6 (0) / 0 (0) | 6000.000 → 6000.000 (+0.00000 %) | +0.0000 % | 0.00 0.00 0.00 – 20.00 30.00 10.00 | 15.9 KB | 12 | OK · true surfaces |
+| cylinder r10 h20 (64-gon mesh) | 1 / 1 | 3 (0) / 0 (0) | 6273.097 → 6283.185 (+0.00000 %) | +0.0000 % | -10.00 -10.00 0.00 – 10.00 10.00 20.00 | 6.3 KB | 8 | OK · true surfaces |
+| plate 60x40x5 with 4 holes r3 | 1 / 1 | 10 (0) / 0 (0) | 11435.421 → 11434.513 (-0.00000 %) | -0.0000 % | 0.00 0.00 0.00 – 60.00 40.00 5.00 | 33.0 KB | 51 | OK · true surfaces |
+| box 20x20x10, top 4 edges filleted R3 (mesh fillet, 8.2) | 1 / 1 | 10 (4) / 0 (0) | 3855.450 → 3855.844 (+0.00000 %) | — | -0.00 -0.00 0.00 – 20.00 20.00 10.00 | 36.9 KB | 1109 | OK · true + filling surfaces, no triangles |
+| box 20x30x10 shelled 1 mm, top open (8.4) | 1 / 1 | 11 (0) / 0 (0) | 1464.000 → 1464.000 (+0.00000 %) | +0.0000 % | 0.00 0.00 0.00 – 20.00 30.00 10.00 | 30.2 KB | 13 | OK · true surfaces |
+| bolt + nut M12 (tests/models/bolt-m12.ss, 2 bodies) | 2 / 2 | 17 (0) / 12 (37943) | 12254.087 → 12254.087 (-0.00000 %) | — | -10.97 -9.50 -8.00 – 10.97 9.50 80.00 | 96105.6 KB | 51272 | OK · partly faceted (triangles) |
+| crankshaft (tests/models/crankshaft.ss) | 1 / 1 | 144 (10) / 0 (0) | 1112579.052 → 1113091.589 (-0.00227 %) | — | -193.00 -50.00 5.00 – 157.00 50.00 115.00 | 3517.0 KB | 13925 | OK · true + filling surfaces, no triangles |
+  Host sscore 151/151; JVM StepRules 1. APK 78,832,091 bytes (+11,944 vs 8.4i: libsscore_jni; the STEP toolkits were packaged since 8.0). Release check OK.
+  Known: the bolt's threads are free-form → 37,943 triangles → a 96 MB STEP in 51 s on the host (minutes on a phone). The crankshaft: 144 true faces (10 filling), no triangles, 3.5 MB, 13.9 s.
 - **Lattice deform review fixes built 2026-11-18: `dist/solidsketch-m8.4i-lattice-review-2026-11-18.apk`, waiting for the owner's phone test and approval; then 8.5.**
   Scale: "Uniform" chip; off = Scale X % / Y % / Z % sliders (about the picked points' centre). "Control points" / "Lattice" chips: Lattice = the gizmo and Scale work on the whole lattice.
   "Only In Volume" (default: points outside the lattice stay) / "All Vertices" (Bernstein carried on outside). Tension and Continuity sliders 0..100 (sscore `ss_mesh_lattice_ex`: Bernstein mixed toward a clamped cubic B-spline by Continuity and toward straight lines between the points by Tension; weights always sum to 1).

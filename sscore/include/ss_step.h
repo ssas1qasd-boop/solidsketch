@@ -12,7 +12,8 @@ extern "C" {
 typedef struct ss_step ss_step;
 typedef struct ss_step_body {
     int exact;           /* 1: every face a true surface (plane, cylinder, sphere, cone, torus) */
-    int true_faces;      /* faces written as true surfaces */
+    int true_faces;      /* faces written as true surfaces (filling surfaces included) */
+    int filled_faces;    /* of those, free-form blends written as a filling surface through the face's edges (not triangles) */
     int faceted_faces;   /* mesh faces left faceted */
     int faceted_tris;    /* triangles written as planar faces */
     int fallback;        /* 1: the recovery failed, the whole body was written as its triangles */

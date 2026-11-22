@@ -189,3 +189,24 @@ Not in the web build (grep: no lattice / FFD / deform tool). Panel layout as the
 **Result type:** a plain triangle-mesh body, not B-rep. A STEP export (8.5) of a deformed body is faceted (its triangles), not smooth surfaces.
 
 **Size and phone estimate:** code only (no new library): about 200 lines C++ (`sscore/src/lattice.cpp`), 600 lines Kotlin; APK: estimated under 50 KB, measured +620 KB (m8.4g 78.75 MB → m8.4h 79.39 MB, arm64; most of it Manifold's refine code now linked in). Speed measured on the host (x86 PC): ball 7,680 triangles deformed in about 30 ms, refine of a 40x20x6 box to 1 mm edges 5,700 triangles. A mid-range phone is about 3 to 5 times slower: a 30,000-triangle body about 0.3 to 0.6 s per update, so the preview is worked out on a worker after each drag (not every frame); 150,000 triangles about 2 to 3 s (warned).
+
+## STEP export (step 8.5, 2026-11-22, branch `step-8.5-restart`; the earlier attempt on `ccr-b8a8a78b-vy5ei1` is abandoned)
+| Item | APK | Note |
+|---|---|---|
+| ⋮ menu "Export STEP…" | ✅ | not in the web build v27 (it only announces STEP); follows its export texts |
+| Visible bodies only, one solid each, AP214, mm | ✅ | owner's decisions; hidden bodies are left out |
+| True surfaces | ✅ planes, cylinders, spheres, cones, tori (8.1 recovery); free-form blends as filling surfaces | |
+| Faceted (triangles) | free-form faces the recovery cannot fit: threads, lattice-deformed bodies, other free-form | the toast says how many triangles |
+| Progress, no freeze | ✅ worker, body by body, pill "Exporting STEP · body i of n…" | |
+| STEP import | ❌ postponed (owner) | |
+
+Host results (`scripts/host_tests_step.sh`):
+| Body | Solids written / read | Faces true (of them filling) / faceted (triangles) | Volume mesh → STEP (Δ vs written) | Δ vs true solid | Bounding box | File | ms | Result |
+|---|---|---|---|---|---|---|---|---|
+| box 20x30x10 | 1 / 1 | 6 (0) / 0 (0) | 6000.000 → 6000.000 (+0.00000 %) | +0.0000 % | 0.00 0.00 0.00 – 20.00 30.00 10.00 | 15.9 KB | 12 | OK · true surfaces |
+| cylinder r10 h20 (64-gon mesh) | 1 / 1 | 3 (0) / 0 (0) | 6273.097 → 6283.185 (+0.00000 %) | +0.0000 % | -10.00 -10.00 0.00 – 10.00 10.00 20.00 | 6.3 KB | 8 | OK · true surfaces |
+| plate 60x40x5 with 4 holes r3 | 1 / 1 | 10 (0) / 0 (0) | 11435.421 → 11434.513 (-0.00000 %) | -0.0000 % | 0.00 0.00 0.00 – 60.00 40.00 5.00 | 33.0 KB | 51 | OK · true surfaces |
+| box 20x20x10, top 4 edges filleted R3 (mesh fillet, 8.2) | 1 / 1 | 10 (4) / 0 (0) | 3855.450 → 3855.844 (+0.00000 %) | — | -0.00 -0.00 0.00 – 20.00 20.00 10.00 | 36.9 KB | 1109 | OK · true + filling surfaces, no triangles |
+| box 20x30x10 shelled 1 mm, top open (8.4) | 1 / 1 | 11 (0) / 0 (0) | 1464.000 → 1464.000 (+0.00000 %) | +0.0000 % | 0.00 0.00 0.00 – 20.00 30.00 10.00 | 30.2 KB | 13 | OK · true surfaces |
+| bolt + nut M12 (tests/models/bolt-m12.ss, 2 bodies) | 2 / 2 | 17 (0) / 12 (37943) | 12254.087 → 12254.087 (-0.00000 %) | — | -10.97 -9.50 -8.00 – 10.97 9.50 80.00 | 96105.6 KB | 51272 | OK · partly faceted (triangles) |
+| crankshaft (tests/models/crankshaft.ss) | 1 / 1 | 144 (10) / 0 (0) | 1112579.052 → 1113091.589 (-0.00227 %) | — | -193.00 -50.00 5.00 – 157.00 50.00 115.00 | 3517.0 KB | 13925 | OK · true + filling surfaces, no triangles |

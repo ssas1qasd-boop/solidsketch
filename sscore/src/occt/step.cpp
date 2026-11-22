@@ -100,6 +100,7 @@ extern "C" int ss_step_add(ss_step *s, const ss_mesh *m, ss_step_body *b) {
         if (br && rep.valid && rep.free_edges == 0) {
             solid = br->solid;
             b->true_faces = rep.planar + rep.cylinders + rep.tori + rep.spheres + rep.cones + rep.filled;
+            b->filled_faces = rep.filled;
             b->faceted_faces = rep.faceted_faces;
             b->faceted_tris = rep.faceted_tris;
             b->exact = rep.faceted_faces == 0 && rep.filled == 0;
