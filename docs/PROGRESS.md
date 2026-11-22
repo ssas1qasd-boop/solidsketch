@@ -1029,7 +1029,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 
 ## Next step
 - **8.5 STEP export built 2026-11-22 on branch `step-8.5-restart` (new, from e867f07; owner's order). The earlier 8.5 attempt from another account on `ccr-b8a8a78b-vy5ei1` (727cd19, 5d4982f, d93da7d, ff9eef2) is abandoned: not used, not merged, nothing copied (those commits are not even in this clone). APK `dist/solidsketch-m8.5-step-2026-11-22.apk`; waiting for the owner's check and approval; stop after 8.5.**
-  **Push blocked:** GitHub refuses this session (403, "Claude doesn't have GitHub access to ssas1qasd-boop/solidsketch"); the branch and its commits are local only until access is fixed, then `git push -u origin step-8.5-restart`.
+  Pushed to `origin/step-8.5-restart` on 2026-11-22 (b46f88a); a 403 earlier that day was fixed by the owner (GitHub access).
+  **8.5 approved by the owner (2026-11-22).** Read with a separate OCCT STEPControl_Reader program: plate-with-holes.step: 1 valid solid,
+  6 planes + 4 cylinders, 60 x 40 x 5 mm, 11,434.513 mm³ (= 60·40·5 − 4·π·3²·5); crankshaft.step: 1 valid solid, 144 faces (44 planes,
+  46 cylinders, 26 cones, 18 tori, 10 B-spline), 350 x 100 x 110 mm, 1,113,091.6 mm³. Not opened in FreeCAD (not installed here).
+  Next: 8.6 parity check + test session (docs/M8-PLAN.md).
   Menu "Export STEP…" (the web build v27 has no STEP export; its export pattern is followed: picker, "Nothing to export yet", "Saved <name> (STEP)"). Visible bodies only; AP214 (AUTOMOTIVE_DESIGN), mm; one solid per body; worker body by body with a progress pill ("Exporting STEP · body 2 of 5…", web #xt-busy panel look, does not block the view); STEP import postponed.
   Content: the 8.1 recovery (ss_brep_from_mesh) gives true planes / cylinders / spheres / cones / tori, free-form blends as filling surfaces; anything else stays faceted (triangles), and the toast says how many. Fallback: if recovery fails the body goes out fully faceted.
   Host `bash scripts/host_tests_step.sh` (host OCCT rebuilt with the STEP toolkits: `scripts/build_occt_host.sh step`): 7/7, each file starts with ISO-10303-21, read back with STEPControl_Reader (solid count, volume within 0.1 % of what was written, bounding box):
