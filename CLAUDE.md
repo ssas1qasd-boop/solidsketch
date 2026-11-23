@@ -51,7 +51,8 @@ Read the real code in `reference/solidsketch_v25.html` (`<script id="ss-license-
 
 ## Working rules
 - One milestone at a time. After each: build the debug APK, copy it to `dist/solidsketch-m<N>-<date>.apk`, tell me the full path and exactly how to check it, update `docs/PROGRESS.md`, commit. Never continue on a broken build.
-- **No cable and no adb.** Do NOT run `adb install`, `adb devices` or anything that needs my phone connected. I copy the APK to my phone and install it myself. Never wait for a device.
+- **No cable and no adb on my phone.** Do NOT run `adb install`, `adb devices` or anything that needs my phone connected. I copy the APK to my phone and install it myself. Never wait for my device.
+- **adb on an emulator is allowed (owner, 2026-11-23).** Test every M9 feature or fix with `scripts/emulator_check.sh` (local emulator, or the GitHub Actions workflow `.github/workflows/emulator.yml` when this machine has no KVM), look at the screenshots and the video yourself, and only then say it works.
 - If a build fails, fix the cause. If stuck after three honest attempts on one problem, stop, write what you tried and what you need from me.
 - Prefer the simplest thing that works. No new framework unless a milestone needs it.
 - Never commit keystores, passwords or API keys. APKs go in `dist/`, which stays out of git (`*.apk` is ignored). Release signing is done by me.

@@ -12,9 +12,10 @@
             android:name=".BenchService"
             android:exported="false"
             android:process=":bench" />
+        <!-- exported in debug builds only, so scripts/emulator_check.sh can start it with adb (owner 2026-11-23) -->
         <activity
             android:name=".EditorActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="Editor"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density" />

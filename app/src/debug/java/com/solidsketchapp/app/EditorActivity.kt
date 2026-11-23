@@ -326,12 +326,79 @@ class EditorActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         glView.onResume()
+        EmulatorHooks.register(this, ::testCommand)
     }
 
     override fun onPause() {
         anim?.cancel()
         glView.onPause()
+        EmulatorHooks.unregister(this)
         super.onPause()
+    }
+
+    // ---- owner 2026-11-23: emulator check (scripts/emulator_check.sh, debug builds only). Each command calls what the
+    // buttons call, waits until the workers are idle, then logs "SSTEST <cmd> ok|fail <ms> <detail>" (tag SSTEST). ----
+
+    private fun testCommand(cmd: String, args: List<String>) {
+        val t0 = SystemClock.uptimeMillis()
+        fun done(ok: Boolean, detail: String) = testWaitIdle {
+            val vols = extruder.bodies.joinToString(";") { b -> "${b.name}${if (b.hidden) "(hidden)" else ""}=${"%.3f".format(java.util.Locale.US, abs(SsNative.volume(b.mesh)))}" }
+            android.util.Log.i("SSTEST", "$cmd ${if (ok) "ok" else "fail"} ${SystemClock.uptimeMillis() - t0} $detail | status=${status ?: ""} | toast=${toastText ?: ""} | bodies=$vols")
+        }
+        try {
+            when (cmd) {
+                "open" -> { openFrom(Uri.fromFile(java.io.File(filesDir, args[0]))); done(true, args[0]) }
+                "view" -> { changeView(listOf("iso", "top", "front", "side", "back", "left", "bottom").indexOf(args[0]).coerceAtLeast(0)); glView.postDelayed({ done(true, args[0]) }, 700) }
+                "fillet", "chamfer" -> {
+                    val b = selBody ?: extruder.bodies.lastOrNull { !it.hidden } ?: return done(false, "no body")
+                    val all = (0 until SsFaces.chainCount(b.mesh)).toList()
+                    val open = all.filter { SsFaces.chain(b.mesh, it)!![2] == 0.0 }  // a straight / open edge when there is one
+                    val k = args.getOrNull(1)?.toInt() ?: (open.ifEmpty { all }).maxByOrNull { SsFaces.chain(b.mesh, it)!![3] } ?: return done(false, "no edge")
+                    filStart(b, listOf(k))
+                    val f = fil ?: return done(false, "no fillet session")
+                    f.type = if (cmd == "fillet") 1 else 2
+                    f.chMode = 0
+                    f.size = args[0].toDouble()
+                    redraw()
+                    glView.postDelayed({ filApply(); done(true, "edge $k length ${"%.2f".format(java.util.Locale.US, SsFaces.chain(b.mesh, k)!![3])} size ${args[0]}") }, 800)
+                }
+                "box" -> {  // Top plane, a w x d rectangle at the origin, extruded h (the Rectangle tool + Extrude)
+                    val (w, d, h) = args.map { it.toDouble() }
+                    pickPlane(SsView.TOP)
+                    step("Rectangle")
+                    SsSketch.addRect(tools.sketch, 0.0, 0.0, w, d)
+                    extruder.height = h
+                    val regs = tools.regions()
+                    val i = regs.indices.minByOrNull { abs(regs[it].area - w * d) } ?: return done(false, "no region")
+                    extrudeNow(listOf(i))
+                    testWaitIdle { setTool(SketchTools.SELECT); done(true, "${w}x${d}x$h") }
+                }
+                "shell" -> {
+                    val b = extruder.bodies.lastOrNull { !it.hidden } ?: return done(false, "no body")
+                    var top = -1; var topZ = -1e300
+                    for (fi in 0 until (b.faces.maxOrNull() ?: -1) + 1) {
+                        val info = SsFaces.faceInfo(b.mesh, fi) ?: continue
+                        if (info[7] == 1.0 && info[6] > 0.99 && info[3] > topZ) { topZ = info[3]; top = fi }
+                    }
+                    if (top < 0) return done(false, "no top face")
+                    shLastT = args[0].toDouble()
+                    startShell(b, top)
+                    glView.postDelayed({ testWaitIdle { shApply(); done(true, "top face $top wall ${args[0]}") } }, 800)
+                }
+                "only-last" -> { val last = extruder.bodies.lastOrNull(); extruder.setBodies(extruder.bodies.map { it.withHidden(it !== last) }); redraw(); done(true, "") }
+                "only-first" -> { val first = extruder.bodies.firstOrNull(); extruder.setBodies(extruder.bodies.map { it.withHidden(it !== first) }); redraw(); done(true, "") }
+                "step" -> { exportStepRun(args[0]) { java.io.FileOutputStream(java.io.File(filesDir, args[0])) }; done(true, args[0]) }
+                "fit" -> { fitAll(); done(true, "") }
+                "status" -> done(true, "")
+                else -> done(false, "unknown command")
+            }
+        } catch (e: Throwable) { done(false, e.toString()) }
+    }
+
+    /** Runs [then] once no worker is busy (extrude, move / fillet / shell, file), checking every 200 ms. */
+    private fun testWaitIdle(then: () -> Unit) {
+        if (extruder.busy || moveBusy || fileBusy || faceWorking || extruder.session != null || (sh?.let { it.working } == true)) glView.postDelayed({ testWaitIdle(then) }, 200)
+        else glView.postDelayed(then, 300)
     }
 
     override fun onDestroy() {
@@ -4840,10 +4907,16 @@ class EditorActivity : ComponentActivity() {
      *  written to a temporary file and copied where the picker said. True surfaces where the body has them (planes, cylinders,
      *  spheres, cones, tori: the 8.1 recovery); every other face faceted (its triangles), and the toast says so. */
     private fun exportStepTo(uri: Uri) {
+        exportStepRun(displayName(uri) ?: STEP_NAME) {
+            try { contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { contentResolver.openOutputStream(uri) }
+        }
+    }
+
+    /** The STEP export proper: [open] gives where the file goes (the picker's Uri, or a file for the emulator check). */
+    private fun exportStepRun(name: String, open: () -> java.io.OutputStream?) {
         if (!fileReady()) return
         val bodies = extruder.bodies.filter { !it.hidden }.onEach { SsNative.retain(it.mesh) }  // the worker's own hold
         if (bodies.isEmpty()) { toast("Nothing to export yet"); return }
-        val name = displayName(uri) ?: STEP_NAME
         fileBusy = true
         busyText = "Exporting STEP · body 1 of ${bodies.size}…"
         Thread {
@@ -4861,8 +4934,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 runOnUiThread { busyText = "Writing $name…" }
                 if (!SsOcct.stepWrite(h, tmp.path)) error(SsOcct.lastError())
-                val out = try { contentResolver.openOutputStream(uri, "wt") } catch (e: Exception) { contentResolver.openOutputStream(uri) }
-                (out ?: error("The file could not be opened")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
+                (open() ?: error("The file could not be opened")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
                 "Saved $name (STEP)" + StepRules.facetNote(faceted, bodies.size, tris)
             } catch (e: OutOfMemoryError) {
                 "Export failed: the model is too big for this phone's memory"
