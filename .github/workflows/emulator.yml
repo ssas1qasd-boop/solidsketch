@@ -1,0 +1,47 @@
+# Owner 2026-11-23: the emulator check on GitHub's runners (this build machine has no KVM).
+# Manual only: gh workflow run emulator.yml --ref <branch>; artifacts: emulator-out (summary.md, shots, video, logcat).
+name: Emulator check
+on: workflow_dispatch
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - name: SDK packages (the versions CLAUDE.md names)
+        run: sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+      - name: local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+      - run: bash scripts/fetch_deps.sh
+      - name: OpenCASCADE x86_64 from the cache
+        id: occt
+        uses: actions/cache@v4
+        with:
+          path: third_party/occt-android/x86_64
+          key: occt-android-x86_64-${{ hashFiles('scripts/build_occt.sh') }}
+      - name: OpenCASCADE x86_64 (built once, about 20 to 40 min)
+        if: steps.occt.outputs.cache-hit != 'true'
+        run: bash scripts/build_occt.sh x86_64
+      - name: Debug APK for the emulator (x86_64)
+        run: ./gradlew assembleDebug -Pabis=x86_64
+      - name: Emulator check
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash scripts/emulator_check.sh app/build/outputs/apk/debug/solidsketch_v27-debug.apk emulator-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: emulator-out, path: emulator-out }
