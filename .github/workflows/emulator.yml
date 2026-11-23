@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
+        with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: SDK packages (the versions CLAUDE.md names)
         run: sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
       - name: local.properties
