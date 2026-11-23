@@ -24,15 +24,21 @@ jobs:
       - run: bash scripts/fetch_deps.sh
       - name: OpenCASCADE x86_64 from the cache
         id: occt
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: third_party/occt-android/x86_64
           key: occt-android-x86_64-${{ hashFiles('scripts/build_occt.sh') }}
       - name: OpenCASCADE x86_64 (built once, about 20 to 40 min)
         if: steps.occt.outputs.cache-hit != 'true'
         run: bash scripts/build_occt.sh x86_64
+      - name: Save OpenCASCADE to the cache (right away, so a later failure does not lose it)
+        if: steps.occt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: third_party/occt-android/x86_64
+          key: occt-android-x86_64-${{ hashFiles('scripts/build_occt.sh') }}
       - name: Debug APK for the emulator (x86_64)
-        run: ./gradlew assembleDebug -Pabis=x86_64
+        run: bash ./gradlew assembleDebug -Pabis=x86_64
       - name: Emulator check
         uses: reactivecircus/android-emulator-runner@v2
         with:
