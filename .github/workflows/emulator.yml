@@ -39,6 +39,12 @@ jobs:
           key: occt-android-x86_64-${{ hashFiles('scripts/build_occt.sh') }}
       - name: Debug APK for the emulator (x86_64)
         run: bash ./gradlew assembleDebug -Pabis=x86_64
+      - name: Free disk space for the emulator (it needs about 7.5 GB)
+        run: |
+          bash ./gradlew --stop || true
+          rm -rf third_party/occt-build* third_party/*/build ~/.gradle/caches/build-cache-* || true
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
+          df -h /home/runner
       - name: Emulator check
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -46,6 +52,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
+          disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash scripts/emulator_check.sh app/build/outputs/apk/debug/solidsketch_v27-debug.apk emulator-out
