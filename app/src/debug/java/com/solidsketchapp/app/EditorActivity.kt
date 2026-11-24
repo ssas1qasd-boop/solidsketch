@@ -457,7 +457,19 @@ class EditorActivity : ComponentActivity() {
                 "ui-menu" -> { menu = true; done(true, "") }
                 "ui-history" -> { histOpen = true; done(true, "") }
                 "ui-fold" -> { SsFold.open = args.getOrNull(0) != "0"; done(true, "") }
-                "ui-close" -> { menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
+                // AI-0: the assistant panel, the service's state (waits while loading, 60 s), the createBox tool's undo step
+                "ui-ai" -> { aiOpen = true; aiAccess = aiFileAccess(); done(true, "") }
+                "ai-state" -> {
+                    val until = SystemClock.uptimeMillis() + 60_000
+                    fun poll() {
+                        if ((aiState == "loading" || aiState == "idle") && SystemClock.uptimeMillis() < until) glView.postDelayed({ poll() }, 500)
+                        else done(aiState != "loading", "state=$aiState access=$aiAccess error=${aiError.replace('\n', ' ')}")
+                    }
+                    poll()
+                }
+                "undo" -> { historyMove(true); done(true, "") }
+                "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
+                "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
                 "ui-body" -> { val b = extruder.bodies.firstOrNull { !it.hidden } ?: return done(false, "no body"); selectWholeBody(b); done(true, b.name) }
                 "ui-face" -> { selectTap(cam[SsView.WIDTH] / 2, cam[SsView.HEIGHT] / 2); done(selFace >= 0, "face $selFace") }
                 "ui-line" -> {  // Top plane, two lines of the Line tool: the sketch panel as while drawing

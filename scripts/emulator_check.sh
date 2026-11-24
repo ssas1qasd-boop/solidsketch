@@ -162,6 +162,16 @@ elif [ "$PLAN" = m9mid ]; then
   ui history ui-history
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
+elif [ "$PLAN" = ai0 ]; then  # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model
+  STEP_FILES=""
+  quick "AI panel opens" ui-ai; sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel.png"
+  WAIT=120; quick "AI service state without the model (no crash)" ai-state; WAIT=300
+  sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel-state.png"
+  cmd ui-close ui-close > /dev/null
+  step "AI tool createBox 40x30x20 (one undo step)" ai-box 40 30 20
+  step "Undo the AI box" undo
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running: OK" || log "PROBLEM: the app is not running"
+  adb shell pidof $PKG:ai > /dev/null && log ":ai process running" || log ":ai process not running (no model: expected only if it was never bound)"
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
