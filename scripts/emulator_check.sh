@@ -109,7 +109,24 @@ log "plan: $PLAN"
 shot 00-start
 step "Open crankshaft.ss" open crankshaft.ss
 cmd fit fit > /dev/null
-if [ "$PLAN" = m9a ]; then  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
+if [ "$PLAN" = m9mid ]; then  # M9 mid-work check: the high items (owner 2026-11-24), no crankshaft STEP
+  cmd only-first only-first > /dev/null
+  step "Box 40x30x20 (new body)" box 40 30 20
+  cmd only-last only-last > /dev/null
+  step "Pattern (X, 3 copies)" pattern
+  step "History: edit Pattern to 5 + Rebuild" edit-step
+  step "Material Gold" material
+  cmd show-all show-all > /dev/null
+  step "Sweep (square, L path, Round 4)" sweep
+  step "Loft (square 10 to square 20)" loft
+  step "Arc (3 points)" arc
+  step "Trim" trim
+  cmd ui-close ui-close > /dev/null
+  ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
+  ui history ui-history
+  ui body-panel ui-body "ui-fold 1"
+  ui sketch-panel ui-line "ui-fold 1"
+elif [ "$PLAN" = m9a ]; then  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
   ui menu ui-menu
   ui history ui-history

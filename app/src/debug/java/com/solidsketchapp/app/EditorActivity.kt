@@ -440,6 +440,49 @@ class EditorActivity : ComponentActivity() {
                     SsSketch.addLine(tools.sketch, 0.0, 0.0, 60.0, 0.0, -1); SsSketch.addLine(tools.sketch, 60.0, 0.0, 60.0, 40.0, -1)
                     setTool(SketchTools.LINE); redraw(); done(true, "")
                 }
+                // M9 features (emulator plan m9mid / m9): each runs what its buttons run
+                "arc" -> {  // Top plane: Line Type Arc, three taps (a half circle r 20 at y 300)
+                    pickPlane(SsView.TOP); setTool(SketchTools.LINE); tools.startArc()
+                    val before = tools.segments().size
+                    step("Arc")
+                    for (q in listOf(doubleArrayOf(-20.0, 300.0), doubleArrayOf(20.0, 300.0), doubleArrayOf(0.0, 320.0))) tools.arcTap(q)
+                    tools.endModes(); redraw()
+                    done(tools.segments().size - before == 36, "${tools.segments().size - before} arc pieces")
+                }
+                "trim" -> {  // a cross of two lines, the right arm of the first trimmed away
+                    step("Line")
+                    SsSketch.addLine(tools.sketch, -60.0, 260.0, -20.0, 260.0, 0); SsSketch.addLine(tools.sketch, -40.0, 240.0, -40.0, 280.0, 0)
+                    step("Trim")
+                    val msg = tools.trimAt(doubleArrayOf(-25.0, 260.0), 1.0)
+                    redraw()
+                    done(msg == "Trimmed back to the crossing", msg ?: "no line")
+                }
+                "sweep", "loft" -> {  // a 10 mm square on Top at y 400 swept 30 up and 20 along X (Round 4), or lofted to a 20 mm square 30 up
+                    fun sq(cx: Double, cy: Double, z: Double, a: Double) = doubleArrayOf(cx - a / 2, cy - a / 2, z, cx + a / 2, cy - a / 2, z, cx + a / 2, cy + a / 2, z, cx - a / 2, cy + a / 2, z)
+                    setTool(SketchTools.SELECT)
+                    profs.add(sq(0.0, 400.0, 0.0, 10.0)); selProfs.clear(); selProfs.add(profs.size - 1)
+                    if (cmd == "sweep") { paths.add(doubleArrayOf(0.0, 400.0, 0.0, 0.0, 400.0, 30.0, 20.0, 400.0, 30.0)); selPath = paths.size - 1 }
+                    else { profs.add(sq(0.0, 400.0, 30.0, 20.0)); selProfs.add(profs.size - 1); selPath = -1 }
+                    startSw(cmd == "loft")
+                    sw?.let { if (cmd == "sweep") { it.rounded = true; it.round = 4.0; swBuild(it) } }
+                    glView.postDelayed({ testWaitIdle { val n = extruder.bodies.size; sw?.let { swApply(it) }; done(extruder.bodies.size == n + 1, "${extruder.bodies.lastOrNull()?.name}") } }, 1500)
+                }
+                "pattern", "split" -> {
+                    val b = extruder.bodies.lastOrNull { !it.hidden } ?: return done(false, "no body")
+                    startXf(if (cmd == "pattern") XfRules.PATTERN else XfRules.SPLIT, b)
+                    glView.postDelayed({ testWaitIdle { val n = extruder.bodies.size; xf?.let { xfApply(it) }; done(extruder.bodies.size > n, "${extruder.bodies.size - n} more bodies") } }, 1500)
+                }
+                "material" -> { val b = extruder.bodies.lastOrNull { !it.hidden } ?: return done(false, "no body"); setMaterial(b, 2); done(feats.lastOrNull()?.name == "Material", "Gold") }
+                "edit-step" -> {  // History: the first editable step that is a Pattern gets 5 copies; else the last step is rebuilt as it is
+                    val i = feats.indexOfFirst { (it.p as? FeatP.Xf)?.kind == XfRules.PATTERN }.takeIf { it >= 0 } ?: (feats.size - 1)
+                    if (i < 0) return done(false, "no step")
+                    openFeat(i)
+                    val e = fe ?: return done(false, "not editable: ${lastToast}")
+                    (e.p as? FeatP.Xf)?.let { e.p = it.copy(count = 5) }
+                    val n = extruder.bodies.size
+                    feRebuild(e)
+                    testWaitIdle { done(lastToast.startsWith("Rebuilt") || lastToast == "Step updated", "${feats[i].name}: bodies $n -> ${extruder.bodies.size}") }
+                }
                 // M8 gaps 3 and 4
                 "step-warn" -> { exportStepStart(); val w = stepWarn; done(w != null, if (w != null) "warning: ${w[0]} triangles, ${w[1]} bodies" else "no warning") }
                 "step-warn-cancel" -> { val open = stepWarn != null; stepWarn = null; done(open, "warning closed with Cancel") }
