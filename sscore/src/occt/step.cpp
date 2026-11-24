@@ -30,6 +30,7 @@
 struct ss_step {
     STEPControl_Writer writer;
     int bodies = 0;
+    ss_cancel *cancel = nullptr;  // M8 gap 4 (ss_step_set_cancel)
 };
 
 namespace {
@@ -48,6 +49,7 @@ TopoDS_Shape faceted_solid(const ss_mesh *m, int *tris) {
     if (!ss_mesh_encode(m, &vp, &nv, &tv, &nt)) return {};
     BRepBuilderAPI_Sewing sew(1e-6);
     for (int t = 0; t < nt; ++t) {
+        if ((t & 255) == 0 && ss_brep_cancelled()) break;
         const int *f = tv + 3 * t;
         gp_Pnt a(vp[3 * f[0]], vp[3 * f[0] + 1], vp[3 * f[0] + 2]), b(vp[3 * f[1]], vp[3 * f[1] + 1], vp[3 * f[1] + 2]),
             c(vp[3 * f[2]], vp[3 * f[2] + 1], vp[3 * f[2] + 2]);
@@ -60,7 +62,8 @@ TopoDS_Shape faceted_solid(const ss_mesh *m, int *tris) {
     ss_free(vp);
     ss_free(tv);
     if (tris) *tris = nt;
-    sew.Perform();
+    { Handle(SsCancelWatch) w = new SsCancelWatch; sew.Perform(w->Start()); }
+    if (ss_brep_cancelled()) return {};
     TopoDS_Shape sewed = sew.SewedShape();
     for (TopExp_Explorer e(sewed, TopAbs_SHELL); e.More(); e.Next()) {
         BRepBuilderAPI_MakeSolid ms(TopoDS::Shell(e.Current()));
@@ -87,12 +90,16 @@ extern "C" ss_step *ss_step_new(void) {
 
 extern "C" void ss_step_free(ss_step *s) { delete s; }
 
+extern "C" void ss_step_set_cancel(ss_step *s, ss_cancel *c) { if (s) s->cancel = c; }
+
 extern "C" int ss_step_add(ss_step *s, const ss_mesh *m, ss_step_body *b) {
     ss_step_body local;
     if (!b) b = &local;
     std::memset(b, 0, sizeof *b);
     if (!s || !m) { say(b->err, sizeof b->err, "No body"); return 0; }
     b->volume_mesh = ss_mesh_volume(m);
+    SsCancelScope scope(s->cancel);
+    if (ss_brep_cancelled()) { say(b->err, sizeof b->err, "Cancelled"); return 0; }
     try {
         TopoDS_Shape solid;
         ss_brep_report rep;
@@ -106,16 +113,21 @@ extern "C" int ss_step_add(ss_step *s, const ss_mesh *m, ss_step_body *b) {
             b->exact = rep.faceted_faces == 0 && rep.filled == 0;
         }
         if (br) ss_brep_free(br);
+        if (ss_brep_cancelled()) { say(b->err, sizeof b->err, "Cancelled"); return 0; }
         if (solid.IsNull()) {  // the recovery failed: the triangles as they are
             int tris = 0;
             solid = faceted_solid(m, &tris);
+            if (ss_brep_cancelled()) { say(b->err, sizeof b->err, "Cancelled"); return 0; }
             if (solid.IsNull()) { say(b->err, sizeof b->err, rep.err[0] ? rep.err : "This body could not be made a solid"); return 0; }
             b->fallback = 1;
             b->faceted_tris = tris;
             b->faceted_faces = tris;
         }
         b->volume = volume_of(solid);
-        if (s->writer.Transfer(solid, STEPControl_ManifoldSolidBrep) != IFSelect_RetDone) {
+        Handle(SsCancelWatch) w = new SsCancelWatch;
+        const IFSelect_ReturnStatus st = s->writer.Transfer(solid, STEPControl_ManifoldSolidBrep, Standard_True, w->Start());
+        if (ss_brep_cancelled()) { say(b->err, sizeof b->err, "Cancelled"); return 0; }
+        if (st != IFSelect_RetDone) {
             say(b->err, sizeof b->err, "The STEP writer refused this body");
             return 0;
         }

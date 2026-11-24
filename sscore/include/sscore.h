@@ -442,6 +442,9 @@ ss_mesh *ss_mesh_extrude_face(const ss_mesh *m, int face, double v);
    a closed hollow): the normal and a point of a flat outer face left open. NULL on failure with err (may be NULL) holding the web's
    message: "Set a wall thickness first", "The wall is too thick for this body", "Pick a flat outer face to open". */
 ss_mesh *ss_mesh_shell(const ss_mesh *m, double t, const double open_n[3], const double open_p[3], char *err, int err_cap);
+/* M8 gap 4: the same with a cancel token (may be NULL), polled between stages; NULL and err "Cancelled" once requested. */
+ss_mesh *ss_mesh_shell_ex(const ss_mesh *m, double t, const double open_n[3], const double open_p[3], ss_cancel *cancel,
+                          char *err, int err_cap);
 /* Revolve (web x24Rev / x24Helix): the closed loop [r0, z0, r1, z1, ...] (n points; r = distance from the axis, z = along
    it) turned angle_deg about the axis; height != 0 makes a helix rising height over the turn (any angle, a thread).
    Point = origin + r cos t U + r sin t V + z N. NULL with the web's message in err on failure. */
@@ -511,6 +514,10 @@ ss_mesh *ss_mesh_bend(const ss_mesh *m, const double origin[3], const double axi
    "Adjoining edge not blended" applies (the result is still made). */
 ss_mesh *ss_mesh_fillet_edges(const ss_mesh *m, const int *chain_ids, int n, int chamfer, double r, double r2, double angle_deg, double rho,
                               int live, int *warn, char *err, int err_cap);
+/* M8 gap 4: the same with a cancel token (may be NULL), polled per section and between the booleans: NULL and err "Cancelled"
+   once requested; the body is unchanged. */
+ss_mesh *ss_mesh_fillet_edges_ex(const ss_mesh *m, const int *chain_ids, int n, int chamfer, double r, double r2, double angle_deg,
+                                 double rho, int live, ss_cancel *cancel, int *warn, char *err, int err_cap);
 
 /* ---- engine benchmark (milestone 4; compiled only with SSCORE_BENCH, i.e. debug builds and host runs) ----
    Every case runs on one engine at a time. sscore_bench_run fills out[SS_BENCH_FIELDS]:

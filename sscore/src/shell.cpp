@@ -18,6 +18,9 @@
 namespace {
 using V = std::array<double, 3>;
 struct ShellFail : std::runtime_error { using std::runtime_error::runtime_error; };
+// M8 gap 4: Cancel polls this token (set by ss_mesh_shell_ex) between the stages and in the level-set's distance function.
+struct ShellCancel : ShellFail { ShellCancel() : ShellFail("Cancelled") {} };
+bool cancelled(const ss_cancel *c) { return ss_cancel_requested(c) != 0; }
 
 double ptTri(const V &p, const V &a, const V &b, const V &c) {  // distance from p to triangle abc (Ericson), web ptTri
     auto sub = [](const V &x, const V &y) { return V{x[0] - y[0], x[1] - y[1], x[2] - y[2]}; };
@@ -65,7 +68,7 @@ void edt1(const std::vector<double> &f, std::vector<double> &d, std::vector<int>
     for (int q = 0; q < n; ++q) { while (z[k + 1] < q) ++k; const int r = v[k]; d[q] = double(q - r) * (q - r) + f[r]; }
 }
 
-manifold::Manifold shellAny(const manifold::Manifold &body, double t, const double *on, const double *op) {
+manifold::Manifold shellAny(const manifold::Manifold &body, double t, const double *on, const double *op, const ss_cancel *cancel) {
     const manifold::MeshGL64 g = body.GetMeshGL64();
     const int np = static_cast<int>(g.numProp), nt = static_cast<int>(g.triVerts.size() / 3);
     const manifold::Box bb = body.BoundingBox();
@@ -97,6 +100,7 @@ manifold::Manifold shellAny(const manifold::Manifold &body, double t, const doub
     std::vector<char> inside(static_cast<size_t>(nx) * ny * nz, 0);
     std::unordered_map<long long, std::vector<int>> cols;
     for (int f = 0; f < nt; ++f) {
+        if ((f & 1023) == 0 && cancelled(cancel)) throw ShellCancel();
         const V &a = tri[f][0], &b = tri[f][1], &c = tri[f][2];
         const int i0 = std::max(0, int(std::floor((std::min({a[0], b[0], c[0]}) - o[0]) / e))), i1 = std::min(nx - 1, int(std::ceil((std::max({a[0], b[0], c[0]}) - o[0]) / e)));
         const int j0 = std::max(0, int(std::floor((std::min({a[1], b[1], c[1]}) - o[1]) / e))), j1 = std::min(ny - 1, int(std::ceil((std::max({a[1], b[1], c[1]}) - o[1]) / e)));
@@ -130,6 +134,7 @@ manifold::Manifold shellAny(const manifold::Manifold &body, double t, const doub
         auto pass = [&](int n, int count, const std::function<size_t(int, int)> &at) {
             f.resize(n); d.resize(n);
             for (int c = 0; c < count; ++c) {
+                if ((c & 1023) == 0 && cancelled(cancel)) throw ShellCancel();
                 for (int q = 0; q < n; ++q) f[q] = D[at(c, q)];
                 edt1(f, d, v, z);
                 for (int q = 0; q < n; ++q) D[at(c, q)] = d[q];
@@ -174,6 +179,7 @@ manifold::Manifold shellAny(const manifold::Manifold &body, double t, const doub
         return std::sqrt(D[idx(i, j, k)]) * e;
     };
     auto sdf = [&](manifold::vec3 pp) -> double {   // positive inside: the distance to the nearest wall (the open face does not count)
+        if (cancelled(cancel)) return -e;  // outside everywhere: the level set ends quickly, then the cancel is thrown
         V p{pp.x, pp.y, pp.z}, q = p;
         bool above = false;
         if (on) {
@@ -192,14 +198,15 @@ manifold::Manifold shellAny(const manifold::Manifold &body, double t, const doub
         if (on[2] > 0.5) box.max.z += 3 * e + t; if (on[2] < -0.5) box.min.z -= 3 * e + t;
     }
     const manifold::Manifold cav = manifold::Manifold::LevelSet(sdf, box, e, t, -1, false);
+    if (cancelled(cancel)) throw ShellCancel();
     if (!(cav.Volume() > 1e-9)) throw ShellFail("The wall is too thick for this body");
     return cav;
 }
 
-manifold::Manifold shellCavity(const manifold::Manifold &body, double t, const double *on, const double *op, bool *convex) {
+manifold::Manifold shellCavity(const manifold::Manifold &body, double t, const double *on, const double *op, bool *convex, const ss_cancel *cancel) {
     const manifold::Manifold hull = body.Hull();
     *convex = !(hull.Volume() - body.Volume() > 1e-4 * std::max(1.0, body.Volume()));
-    if (!*convex) return shellAny(body, t, on, op);
+    if (!*convex) return shellAny(body, t, on, op, cancel);
     const manifold::MeshGL64 g = hull.GetMeshGL64();
     const int np = static_cast<int>(g.numProp);
     const manifold::Box bb = body.BoundingBox();
@@ -233,6 +240,11 @@ manifold::Manifold shellCavity(const manifold::Manifold &body, double t, const d
 } // namespace
 
 extern "C" ss_mesh *ss_mesh_shell(const ss_mesh *m, double t, const double open_n[3], const double open_p[3], char *err, int err_cap) {
+    return ss_mesh_shell_ex(m, t, open_n, open_p, nullptr, err, err_cap);
+}
+
+extern "C" ss_mesh *ss_mesh_shell_ex(const ss_mesh *m, double t, const double open_n[3], const double open_p[3], ss_cancel *cancel,
+                                     char *err, int err_cap) {
     auto say = [&](const char *s) { if (err && err_cap > 0) std::snprintf(err, err_cap, "%s", s); };
     if (err && err_cap > 0) err[0] = 0;
     if (!m) { say("No body"); return nullptr; }
@@ -240,8 +252,11 @@ extern "C" ss_mesh *ss_mesh_shell(const ss_mesh *m, double t, const double open_
     try {
         const manifold::Manifold body = ss::to_manifold(m->mesh);
         bool convex = true;
-        const manifold::Manifold cav = shellCavity(body, t, open_n, open_n ? open_p : nullptr, &convex);
+        const manifold::Manifold cav = shellCavity(body, t, open_n, open_n ? open_p : nullptr, &convex, cancel);
+        if (cancelled(cancel)) throw ShellCancel();
         const manifold::Manifold out = body - cav;
+        out.NumTri();  // evaluate the difference here, then look at the token once more
+        if (cancelled(cancel)) throw ShellCancel();
         if (out.Status() != manifold::Manifold::Error::NoError || !(out.Volume() > 1e-9) || out.Volume() > body.Volume() * (1 - 1e-6))
             throw ShellFail("The wall is too thick for this body");
         return new ss_mesh{ss::from_manifold(out)};

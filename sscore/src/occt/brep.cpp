@@ -123,6 +123,8 @@ void fail(ss_brep_report *rep, const char *why) {
 
 } // namespace
 
+thread_local const ss_cancel *ss_brep_cancel_token = nullptr;
+
 extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     ss_brep_report local;
     if (!rep) rep = &local;
@@ -274,6 +276,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     std::vector<char> flat(F, 0);
     std::vector<V3> fnormal(F, V3{0, 0, 1}), fcentre(F, V3{0, 0, 0});
     for (int f = 0; f < F; ++f) {
+        if (ss_brep_cancelled()) { fail(rep, "Cancelled"); return nullptr; }
         double info[8];
         if (!ss_mesh_face_info(m, f, info)) continue;
         flat[f] = info[7] > 0.5;
@@ -282,6 +285,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     }
     // flat faces: refine the plane from the triangles (area weighted normal, centroid of the corners)
     for (int f = 0; f < F; ++f) {
+        if (ss_brep_cancelled()) { fail(rep, "Cancelled"); return nullptr; }
         if (!flat[f]) continue;
         V3 n{0, 0, 0}, c{0, 0, 0};
         double w = 0;
@@ -368,6 +372,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     std::vector<Rev> rev(F);
     std::vector<std::vector<int>> faceVerts(F);
     for (int f = 0; f < F; ++f) {
+        if (ss_brep_cancelled()) { fail(rep, "Cancelled"); return nullptr; }
         std::vector<int> &vs = faceVerts[f];
         for (int t : faceTris[f]) for (int k = 0; k < 3; ++k) vs.push_back(tv[3 * t + k]);
         std::sort(vs.begin(), vs.end());
@@ -629,6 +634,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     };
     // pass 1: cylinders from the API's fit
     for (int f = 0; f < F; ++f) {
+        if (ss_brep_cancelled()) { fail(rep, "Cancelled"); return nullptr; }
         if (flat[f]) continue;
         double ci[8];
         if (!ss_mesh_face_cylinder(m, f, ci) || !(ci[0] > 0)) continue;
@@ -735,6 +741,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
     }
     // a recognised surface OCCT cannot build (a pole, a degenerate range) is faceted
     for (int f = 0; f < F; ++f) {
+        if (ss_brep_cancelled()) { fail(rep, "Cancelled"); return nullptr; }
         if (!rev[f].kind) continue;
         const Rev &rv = rev[f];
         try {
@@ -873,6 +880,7 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         return true;
     };
     for (int f = 0; f < F; ++f) {
+        if (ss_brep_cancelled()) { fail(rep, "Cancelled"); return nullptr; }
         bool done = false;
         try {
         if (flat[f]) {
@@ -1150,7 +1158,8 @@ extern "C" ss_brep *ss_brep_from_mesh(const ss_mesh *m, ss_brep_report *rep) {
         std::snprintf(rep->err, sizeof rep->err, "%s", "");
         BRepBuilderAPI_Sewing sew(sewTol);
         for (const TopoDS_Shape &f : all) sew.Add(f);
-        sew.Perform();
+        { Handle(SsCancelWatch) w = new SsCancelWatch; sew.Perform(w->Start()); }
+        if (ss_brep_cancelled()) { fail(rep, "Cancelled"); return nullptr; }
         rep->free_edges = sew.NbFreeEdges();
         if (std::getenv("SS_BREP_DEBUG"))
             for (int i = 1; i <= std::min(12, sew.NbFreeEdges()); ++i) {

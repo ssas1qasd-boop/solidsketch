@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <string>
 #include <thread>
+#include <functional>
 #include <tuple>
 #include <cstring>
 #include <cstdint>
@@ -685,8 +686,64 @@ Outcome shell_case(const P &body, double t, const double *n, const double *p, do
     return solidOnly ? measure_any(own(r)) : measure(own(r), expected, tol);
 }
 
+// M8 gap 4: [fn] run once to time it, then again with a token cancelled at a third of that time: no result, "Cancelled",
+// stopped well before the full time, the body unchanged.
+Outcome cancel_mid(const P &body, const std::function<ss_mesh *(ss_cancel *, char *, int)> &fn) {
+    using Clk = std::chrono::steady_clock;
+    Outcome o = checks();
+    if (!body) { o.error = "the body was not made"; return o; }
+    const double v0 = ss_mesh_volume(body.get());
+    const int n0 = ss_mesh_triangle_count(body.get());
+    char err[256] = "";
+    auto t0 = Clk::now();
+    ss_mesh *full = fn(nullptr, err, sizeof err);
+    const double msFull = std::chrono::duration<double, std::milli>(Clk::now() - t0).count();
+    if (!full) { o.error = std::string("the run without Cancel failed: ") + err; return o; }
+    ss_mesh_free(full);
+    if (msFull < 20) { o.error = "too quick to cancel midway (" + std::to_string(msFull) + " ms)"; return o; }
+    ss_cancel *c = ss_cancel_new();
+    const int delay = static_cast<int>(msFull / 3);
+    std::thread th([c, delay] { std::this_thread::sleep_for(std::chrono::milliseconds(delay)); ss_cancel_request(c); });
+    err[0] = 0;
+    t0 = Clk::now();
+    ss_mesh *r = fn(c, err, sizeof err);
+    const double ms = std::chrono::duration<double, std::milli>(Clk::now() - t0).count();
+    th.join();
+    ss_cancel_free(c);
+    expect(o, r == nullptr, "the operation was not stopped");
+    if (r) ss_mesh_free(r);
+    expect(o, std::string(err) == "Cancelled", std::string("the reason is \"Cancelled\" (got \"") + err + "\")");
+    expect(o, ms < 0.8 * msFull, "stopped early: " + std::to_string(static_cast<int>(ms)) + " ms after a cancel at " + std::to_string(delay) +
+                                       " ms (full run " + std::to_string(static_cast<int>(msFull)) + " ms)");
+    expect(o, ss_mesh_volume(body.get()) == v0 && ss_mesh_triangle_count(body.get()) == n0, "the body is unchanged");
+    return o;
+}
+P plate6() {
+    P p = box(0, 0, 0, 80, 80, 6);
+    for (int i = 0; i < 6; ++i) { const double a = i * kPi / 3; P h = cyl(40 + 25 * std::cos(a), 40 + 25 * std::sin(a), -1, 3, 8, 32); p = op(p, h, SS_SUBTRACT); }
+    return p;
+}
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        {"cancel: Fillet R1 of the six hole rims of an 80x80x6 plate, cancelled midway (M8 gap 4)", [] {
+             const P p = plate6();
+             std::vector<int> ch;
+             for (int i = 0; i < ss_mesh_chain_count(p.get()); ++i) {
+                 int info[3];
+                 const std::vector<double> pts = chain_pts(p, i, info);
+                 if (info[2] != 0 && std::fabs(pts[2] - 6) < 1e-6 && pts.size() / 3 >= 16) ch.push_back(i);
+             }
+             return cancel_mid(p, [&](ss_cancel *c, char *err, int cap) {
+                 int warn = 0;
+                 return ss_mesh_fillet_edges_ex(p.get(), ch.data(), static_cast<int>(ch.size()), 0, 1, 0, 0, 0, 0, c, &warn, err, cap);
+             });
+         }},
+        {"cancel: Shell 1 mm of the plate with six holes (level set), cancelled midway (M8 gap 4)", [] {
+             const P p = plate6();
+             const double n[3] = {0, 0, 1}, q[3] = {2, 2, 6};
+             return cancel_mid(p, [&](ss_cancel *c, char *err, int cap) { return ss_mesh_shell_ex(p.get(), 1, n, q, c, err, cap); });
+         }},
         // bolt task (b): Revolve about an axis (web x24Rev), a full turn and 90 degrees, exact against the faceted ring
         {"revolve: rectangle r 4..6, z 0..10, 360 deg (ring of ss_revolve_segments steps)", [] {
              const double loop[8] = {4, 0, 6, 0, 6, 10, 4, 10}, o[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};

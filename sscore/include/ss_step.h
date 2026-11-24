@@ -23,6 +23,9 @@ typedef struct ss_step_body {
 } ss_step_body;
 ss_step *ss_step_new(void);
 void ss_step_free(ss_step *s);
+/* M8 gap 4: a cancel token (may be NULL) that ss_step_add polls; once requested, ss_step_add stops and returns 0 with
+   err "Cancelled". A cancelled writer must not be written: free it. */
+void ss_step_set_cancel(ss_step *s, ss_cancel *c);
 /* Adds one body as one solid. 1 on success (b filled; may be NULL), 0 if even the faceted fallback failed. */
 int ss_step_add(ss_step *s, const ss_mesh *m, ss_step_body *b);
 /* Writes the file: AP214 (AP214IS), unit mm. 1 on success; err (may be NULL) gets the reason otherwise. */

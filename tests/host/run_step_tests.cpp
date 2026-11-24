@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <thread>
 #ifdef SS_HAVE_ZLIB
 #include <zlib.h>
 #endif
@@ -150,6 +151,45 @@ int main(int argc, char **argv) {
                     bytes / 1024.0, ms, why.empty() ? (exact ? "OK · true surfaces" : fallback ? "OK · faceted (triangles)" : factri == 0 ? "OK · true + filling surfaces, no triangles" : "OK · partly faceted (triangles)") : "FAIL: ",
                     why.c_str());
         std::fprintf(stderr, "    %s: %d mesh triangles\n", c.name, tris);
+        if (!why.empty()) ++failed;
+    }
+    // M8 gap 4: Cancel midway. The fillet-box body added once to time it, then again with a token cancelled at a third of that time.
+    if (!only_crank) {
+        using Clk = std::chrono::steady_clock;
+        M b = own(ss_box(0, 0, 0, 20, 20, 10));
+        const std::vector<int> ch = chains_at_z(b.get(), 10);
+        int warn = 0; char e2[256] = "";
+        M f = own(ss_mesh_fillet_edges(b.get(), ch.data(), static_cast<int>(ch.size()), 0, 3, 0, 0, 0, 0, &warn, e2, sizeof e2));
+        std::string why;
+        double msFull = 0, ms = 0; int delay = 0;
+        if (!f) why = "body not made";
+        else {
+            ss_step *s1 = ss_step_new(); ss_step_body sb;
+            auto t0 = Clk::now();
+            const int ok1 = ss_step_add(s1, f.get(), &sb);
+            msFull = std::chrono::duration<double, std::milli>(Clk::now() - t0).count();
+            ss_step_free(s1);
+            if (!ok1) why = std::string("uncancelled add failed: ") + sb.err;
+            else if (msFull < 20) why = "too quick to cancel midway";
+            else {
+                ss_cancel *c = ss_cancel_new();
+                ss_step *s2 = ss_step_new();
+                ss_step_set_cancel(s2, c);
+                delay = static_cast<int>(msFull / 3);
+                std::thread th([c, delay] { std::this_thread::sleep_for(std::chrono::milliseconds(delay)); ss_cancel_request(c); });
+                t0 = Clk::now();
+                const int ok2 = ss_step_add(s2, f.get(), &sb);
+                ms = std::chrono::duration<double, std::milli>(Clk::now() - t0).count();
+                th.join();
+                ss_step_free(s2);
+                ss_cancel_free(c);
+                if (ok2) why = "not stopped";
+                else if (std::strcmp(sb.err, "Cancelled") != 0) why = std::string("reason: ") + sb.err;
+                else if (ms > 0.8 * msFull) why = "stopped too late";
+            }
+        }
+        std::printf("\n| Cancel midway (M8 gap 4) | full add %.0f ms | cancel at %d ms | stopped after %.0f ms | %s%s |\n", msFull, delay, ms,
+                    why.empty() ? "OK" : "FAIL: ", why.c_str());
         if (!why.empty()) ++failed;
     }
     std::printf("\n%d failed\n", failed);

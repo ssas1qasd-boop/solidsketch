@@ -44,6 +44,9 @@ V3 nrm3(const V3 &a) { double l = len3(a); if (l == 0) l = 1; return {a[0] / l, 
 double dist3(const V3 &a, const V3 &b) { return len3(sub3(a, b)); }
 
 struct Fail : std::runtime_error { using std::runtime_error::runtime_error; };
+// M8 gap 4: Cancel. The token of the running call (this thread), polled per section and between the booleans.
+thread_local const ss_cancel *g_cancel = nullptr;
+void pollCancel() { if (ss_cancel_requested(g_cancel)) throw Fail("Cancelled"); }
 
 // ---- the welded mesh (W in the web code): positions, triangles, the surface (face) of every triangle, edge -> triangles
 struct Weld {
@@ -459,6 +462,7 @@ void toolForChain(const Weld &W, const Chain &ch, const Opts &opts, double diag,
     std::vector<Section> secs;
     std::vector<size_t> weak;
     for (size_t k = 0; k < samples.size(); ++k) {
+        pollCancel();
         const V3 p = samples[k].p;
         const V3 t = tanAt(k);
         std::vector<V3> A3, B3;
@@ -720,6 +724,13 @@ void toolForChain(const Weld &W, const Chain &ch, const Opts &opts, double diag,
 
 extern "C" ss_mesh *ss_mesh_fillet_edges(const ss_mesh *m, const int *chain_ids, int n, int chamfer, double r, double r2, double angle_deg, double rho,
                                           int live, int *warn_out, char *err, int err_cap) {
+    return ss_mesh_fillet_edges_ex(m, chain_ids, n, chamfer, r, r2, angle_deg, rho, live, nullptr, warn_out, err, err_cap);
+}
+
+extern "C" ss_mesh *ss_mesh_fillet_edges_ex(const ss_mesh *m, const int *chain_ids, int n, int chamfer, double r, double r2, double angle_deg,
+                                             double rho, int live, ss_cancel *cancel, int *warn_out, char *err, int err_cap) {
+    struct Scope { const ss_cancel *prev; ~Scope() { g_cancel = prev; } } scope{g_cancel};
+    g_cancel = cancel;
     auto say = [&](const char *t) { if (err && err_cap > 0) std::snprintf(err, err_cap, "%s", t); };
     if (warn_out) *warn_out = 0;
     if (!m || !chain_ids || n <= 0 || !(r > 0)) { say("Set a size first"); return nullptr; }
@@ -762,6 +773,7 @@ extern "C" ss_mesh *ss_mesh_fillet_edges(const ss_mesh *m, const int *chain_ids,
         std::vector<Tool> cut, fill;
         bool warn = false;
         for (int c = 0; c < n; ++c) {
+            pollCancel();
             const int ci = chain_ids[c];
             if (ci < 0 || ci >= nChains) continue;
             int info[3];
@@ -801,6 +813,7 @@ extern "C" ss_mesh *ss_mesh_fillet_edges(const ss_mesh *m, const int *chain_ids,
         auto unite = [&](const std::vector<Tool> &tools) -> ss_mesh * {
             ss_mesh *acc = nullptr;
             for (auto &t : tools) {
+                if (ss_cancel_requested(g_cancel)) { if (acc) ss_mesh_free(acc); throw Fail("Cancelled"); }
                 ss_mesh *mm = meshOf(t);
                 if (!acc) { acc = mm; continue; }
                 ss_mesh *u = ss_boolean_engine(SS_ENGINE_MANIFOLD, acc, mm, SS_UNION);
@@ -810,11 +823,16 @@ extern "C" ss_mesh *ss_mesh_fillet_edges(const ss_mesh *m, const int *chain_ids,
             }
             return acc;
         };
-        ss_mesh *cutAll = unite(cut), *fillAll = unite(fill);
+        ss_mesh *cutAll = unite(cut);
+        ss_mesh *fillAll = nullptr;
+        try { fillAll = unite(fill); } catch (...) { if (cutAll) ss_mesh_free(cutAll); throw; }
+        if (ss_cancel_requested(g_cancel)) { if (cutAll) ss_mesh_free(cutAll); if (fillAll) ss_mesh_free(fillAll); throw Fail("Cancelled"); }
         ss_mesh *cur = ss_mesh_retain(const_cast<ss_mesh *>(m));
         if (cutAll) { ss_mesh *r1 = ss_boolean_engine(SS_ENGINE_MANIFOLD, cur, cutAll, SS_SUBTRACT); ss_mesh_free(cur); ss_mesh_free(cutAll); cur = r1; if (!cur) { if (fillAll) ss_mesh_free(fillAll); throw Fail("Operation failed because the resulting body wouldn't be valid"); } }
+        if (ss_cancel_requested(g_cancel)) { ss_mesh_free(cur); if (fillAll) ss_mesh_free(fillAll); throw Fail("Cancelled"); }
         if (fillAll) { ss_mesh *r2m = ss_boolean_engine(SS_ENGINE_MANIFOLD, cur, fillAll, SS_UNION); ss_mesh_free(cur); ss_mesh_free(fillAll); cur = r2m; if (!cur) throw Fail("Operation failed because the resulting body wouldn't be valid"); }
         result = cur;
+        if (ss_cancel_requested(g_cancel)) { ss_mesh_free(result); throw Fail("Cancelled"); }
         if (!(ss_mesh_volume(result) > 1e-9)) { ss_mesh_free(result); throw Fail("Operation failed because the resulting body wouldn't be valid"); }
         if (warn_out) *warn_out = warn ? 1 : 0;
         return result;
