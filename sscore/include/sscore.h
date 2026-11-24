@@ -545,6 +545,12 @@ int ss_mesh_encode(const ss_mesh *m, double **vp, int *nv, int **tv, int *nt);
    1e-12 stays). NULL with SS_ERR_INVALID if it is not a closed solid with a positive volume (the web build skips such a
    body and counts it). The new body has no face runs, lift or twist memory (as after the web build's Open). */
 ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt);
+/* M9 items 9-10 (sweep.cpp). Sweep: the closed planar profile (n points x, y, z) carried along the path (m points) with
+   mitred corners, or each corner first replaced by an arc of radius round_r (> 0: web "Round"). Loft: k closed profiles one
+   after the other in pts (counts[i] points each), in the loft's order; smooth 1 = a Catmull-Rom skin through them, 0 = ruled.
+   Both capped; NULL with err (the web's words) when refused. */
+ss_mesh *ss_sweep(const double *profile, int n, const double *path, int m, double round_r, char *err, int err_cap);
+ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap);
 /* Binary STL of n bodies in one file (web stlBinary): an 80-byte header (header, or "SolidSketch Android binary STL" for
    NULL; zero padded), the triangle count, then per triangle its unit normal from its corners, its three corners
    (float32, little-endian) and a 0 attribute word. Every body given, hidden ones too (owner's M7 answer 9). Returns

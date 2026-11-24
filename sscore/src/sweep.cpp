@@ -1,0 +1,234 @@
+// M9 items 9 and 10: Sweep and Loft (web v27 startSweep / swBuild, startLoft; reference/solidsketch_v27.html ~12050).
+// Sweep: a closed profile carried along a path of straight edges; at each corner the profile is cut by the mitre plane
+// (Sharp) or the corner is first replaced by an arc of the given radius (Round). Loft: a skin through two or more closed
+// profiles in order, ruled between neighbours (Straight) or a Catmull-Rom curve through them (Smooth). Both are capped
+// at the ends and built as one closed mesh through ss_mesh_decode (Manifold), wound outward.
+#include "sscore.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include <manifold/polygon.h>
+
+namespace {
+using V = std::array<double, 3>;
+constexpr double kPi = 3.14159265358979323846;
+
+V add(const V &a, const V &b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
+V sub(const V &a, const V &b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+V mul(const V &a, double s) { return {a[0] * s, a[1] * s, a[2] * s}; }
+double dot(const V &a, const V &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+V cross(const V &a, const V &b) { return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; }
+double len(const V &a) { return std::sqrt(dot(a, a)); }
+V unit(const V &a) { const double l = len(a); return l > 0 ? mul(a, 1 / l) : V{0, 0, 0}; }
+
+void put(char *err, int cap, const char *s) { if (err && cap > 0) std::snprintf(err, static_cast<std::size_t>(cap), "%s", s); }
+
+std::vector<V> points(const double *p, int n) {
+    std::vector<V> out;
+    for (int i = 0; i < n; ++i) {
+        const V q{p[3 * i], p[3 * i + 1], p[3 * i + 2]};
+        if (out.empty() || len(sub(q, out.back())) > 1e-9) out.push_back(q);
+    }
+    return out;
+}
+
+// a closed loop without the repeated last point
+std::vector<V> loop(const double *p, int n) {
+    std::vector<V> l = points(p, n);
+    while (l.size() > 1 && len(sub(l.front(), l.back())) < 1e-9) l.pop_back();
+    return l;
+}
+
+V newell(const std::vector<V> &l) {
+    V n{0, 0, 0};
+    for (std::size_t i = 0; i < l.size(); ++i) {
+        const V &a = l[i], &b = l[(i + 1) % l.size()];
+        n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    return n;
+}
+
+V centroid(const std::vector<V> &l) {
+    V c{0, 0, 0};
+    for (const V &p : l) c = add(c, p);
+    return mul(c, 1.0 / static_cast<double>(l.size()));
+}
+
+// rotate v about the unit axis k by angle t (Rodrigues)
+V rotate(const V &v, const V &k, double t) {
+    const double c = std::cos(t), s = std::sin(t);
+    return add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c)));
+}
+
+// the triangles of a planar loop (indices into it), from its plane
+std::vector<std::array<int, 3>> capTris(const std::vector<V> &l) {
+    const V n = unit(newell(l));
+    const V ref = std::fabs(n[2]) < 0.9 ? V{0, 0, 1} : V{1, 0, 0};
+    const V u = unit(cross(n, ref)), w = cross(n, u);
+    manifold::Polygons polys(1);
+    for (const V &p : l) polys[0].push_back(manifold::vec2(dot(p, u), dot(p, w)));
+    std::vector<std::array<int, 3>> out;
+    for (const manifold::ivec3 &t : manifold::Triangulate(polys)) out.push_back({t[0], t[1], t[2]});
+    return out;
+}
+
+// rings (each the same number of points, in the same order) skinned, both ends capped, wound outward, made a body
+ss_mesh *skin(const std::vector<std::vector<V>> &rings, char *err, int cap) {
+    const int m = static_cast<int>(rings[0].size());
+    std::vector<double> pos;
+    for (const auto &r : rings) for (const V &p : r) { pos.push_back(p[0]); pos.push_back(p[1]); pos.push_back(p[2]); }
+    std::vector<int> tri;
+    auto addT = [&](int a, int b, int c) { tri.push_back(a); tri.push_back(b); tri.push_back(c); };
+    const int k = static_cast<int>(rings.size());
+    for (int i = 0; i + 1 < k; ++i)
+        for (int j = 0; j < m; ++j) {
+            const int a = i * m + j, b = i * m + (j + 1) % m, a2 = (i + 1) * m + j, b2 = (i + 1) * m + (j + 1) % m;
+            addT(a, a2, b2);
+            addT(a, b2, b);
+        }
+    const auto caps = capTris(rings[0]);
+    if (caps.empty()) { put(err, cap, "The profile could not be filled (it crosses itself?)"); return nullptr; }
+    // the sides face inward when the rings advance along the first ring's (Newell) normal; the caps must match them before
+    // the one flip below: the start cap then faces along that normal, the end cap against it
+    const bool along = dot(newell(rings[0]), sub(centroid(rings[1]), centroid(rings[0]))) > 0;
+    for (const auto &t : caps) {
+        if (along) { addT(t[0], t[1], t[2]); addT((k - 1) * m + t[0], (k - 1) * m + t[2], (k - 1) * m + t[1]); }
+        else { addT(t[0], t[2], t[1]); addT((k - 1) * m + t[0], (k - 1) * m + t[1], (k - 1) * m + t[2]); }
+    }
+    double vol = 0;
+    for (std::size_t t = 0; t < tri.size(); t += 3) {
+        const double *A = &pos[3 * tri[t]], *B = &pos[3 * tri[t + 1]], *C = &pos[3 * tri[t + 2]];
+        vol += A[0] * (B[1] * C[2] - B[2] * C[1]) - A[1] * (B[0] * C[2] - B[2] * C[0]) + A[2] * (B[0] * C[1] - B[1] * C[0]);
+    }
+    if (vol < 0) for (std::size_t t = 0; t < tri.size(); t += 3) std::swap(tri[t + 1], tri[t + 2]);
+    ss_mesh *out = ss_mesh_decode(pos.data(), static_cast<int>(pos.size() / 3), tri.data(), static_cast<int>(tri.size() / 3));
+    if (!out) put(err, cap, "Operation produced invalid geometry");
+    return out;
+}
+
+// the path with each corner replaced by an arc of radius r (smaller where the edges are short), web "Round corners"
+std::vector<V> roundPath(const std::vector<V> &P, double r) {
+    if (r <= 0 || P.size() < 3) return P;
+    std::vector<V> out{P.front()};
+    for (std::size_t i = 1; i + 1 < P.size(); ++i) {
+        const V d1 = unit(sub(P[i], P[i - 1])), d2 = unit(sub(P[i + 1], P[i]));
+        const double th = std::acos(std::max(-1.0, std::min(1.0, dot(d1, d2))));  // the turn
+        if (th < 1e-6 || th > kPi - 1e-6) { out.push_back(P[i]); continue; }
+        const double l1 = len(sub(P[i], P[i - 1])), l2 = len(sub(P[i + 1], P[i]));
+        double t = r * std::tan(th / 2);
+        t = std::min({t, 0.49 * l1, 0.49 * l2});
+        const double rr = t / std::tan(th / 2);
+        const V A = sub(P[i], mul(d1, t));
+        const V axis = unit(cross(d1, d2));
+        const V C = add(A, mul(unit(cross(axis, d1)), rr));  // the centre, on the inside of the turn
+        const int k = std::max(2, static_cast<int>(std::ceil(th / (2 * kPi / 48))));
+        for (int j = 0; j <= k; ++j) out.push_back(add(C, rotate(sub(A, C), axis, th * j / k)));
+    }
+    out.push_back(P.back());
+    return out;
+}
+
+// the loop resampled to n points evenly by length, starting at its first point
+std::vector<V> resample(const std::vector<V> &l, int n) {
+    std::vector<double> at{0};
+    for (std::size_t i = 0; i < l.size(); ++i) at.push_back(at.back() + len(sub(l[(i + 1) % l.size()], l[i])));
+    const double total = at.back();
+    std::vector<V> out;
+    std::size_t seg = 0;
+    for (int k = 0; k < n; ++k) {
+        const double s = total * k / n;
+        while (seg + 1 < at.size() - 1 && at[seg + 1] < s) ++seg;
+        const double f = at[seg + 1] > at[seg] ? (s - at[seg]) / (at[seg + 1] - at[seg]) : 0;
+        out.push_back(add(l[seg], mul(sub(l[(seg + 1) % l.size()], l[seg]), f)));
+    }
+    return out;
+}
+}  // namespace
+
+extern "C" ss_mesh *ss_sweep(const double *profile, int n, const double *path, int m, double round_r, char *err, int err_cap) {
+    if (err && err_cap > 0) err[0] = 0;
+    if (!profile || !path || n < 3 || m < 2) { put(err, err_cap, "Tap one profile and the path edges to sweep it along"); return nullptr; }
+    const std::vector<V> prof = loop(profile, n);
+    std::vector<V> P = points(path, m);
+    if (prof.size() < 3 || P.size() < 2) { put(err, err_cap, "Tap one profile and the path edges to sweep it along"); return nullptr; }
+    P = roundPath(P, round_r);
+    std::vector<std::vector<V>> rings{prof};
+    const V n0 = unit(newell(prof));
+    if (std::fabs(dot(n0, unit(sub(P[1], P[0])))) < 1e-6) { put(err, err_cap, "The path runs along the profile's plane — start it across the profile"); return nullptr; }
+    for (std::size_t i = 1; i < P.size(); ++i) {
+        const V din = unit(sub(P[i], P[i - 1]));
+        V nm = din;
+        if (i + 1 < P.size()) {
+            const V dout = unit(sub(P[i + 1], P[i]));
+            const V s = add(din, dout);
+            if (len(s) < 1e-9) { put(err, err_cap, "The path turns back on itself"); return nullptr; }
+            nm = unit(s);  // the mitre plane
+        }
+        const double dn = dot(din, nm);
+        std::vector<V> r;
+        for (const V &x : rings.back()) r.push_back(add(x, mul(din, dot(sub(P[i], x), nm) / dn)));
+        rings.push_back(r);
+    }
+    return skin(rings, err, err_cap);
+}
+
+extern "C" ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap) {
+    if (err && err_cap > 0) err[0] = 0;
+    if (!pts || !counts || k < 2) { put(err, err_cap, "Tap at least two profiles, in the order the loft passes through them"); return nullptr; }
+    std::vector<std::vector<V>> L;
+    int at = 0, nmax = 0;
+    bool same = true;
+    for (int i = 0; i < k; ++i) {
+        L.push_back(loop(pts + 3 * at, counts[i]));
+        at += counts[i];
+        if (L.back().size() < 3) { put(err, err_cap, "A profile needs at least 3 points"); return nullptr; }
+        if (i && L.back().size() != L[0].size()) same = false;
+        nmax = std::max(nmax, static_cast<int>(L.back().size()));
+    }
+    const int N = same ? static_cast<int>(L[0].size()) : std::min(256, std::max(64, 4 * nmax));
+    for (int i = 0; i < k; ++i) {
+        // every loop turns the same way about the loft direction, then starts at the point nearest the previous loop's start
+        const V dir = i + 1 < k ? sub(centroid(L[i + 1]), centroid(L[i])) : sub(centroid(L[i]), centroid(L[i - 1]));
+        if (dot(newell(L[i]), dir) < 0) std::reverse(L[i].begin(), L[i].end());
+        if (!same) L[i] = resample(L[i], N);
+        if (i) {
+            const V c0 = centroid(L[i - 1]), c1 = centroid(L[i]);
+            int best = 0;
+            double bd = 1e300;
+            for (int s = 0; s < N; ++s) {
+                double d = 0;
+                for (int j = 0; j < N; ++j) d += len(sub(sub(L[i][(j + s) % N], c1), sub(L[i - 1][j], c0)));
+                if (d < bd) { bd = d; best = s; }
+            }
+            std::rotate(L[i].begin(), L[i].begin() + best, L[i].end());
+        }
+    }
+    std::vector<std::vector<V>> rings;
+    if (!smooth || k == 2) rings = L;
+    else {
+        const int S = 8;  // rings per span
+        for (int i = 0; i + 1 < k; ++i)
+            for (int s = 0; s < S; ++s) {
+                const double t = static_cast<double>(s) / S, t2 = t * t, t3 = t2 * t;
+                std::vector<V> r;
+                for (int j = 0; j < N; ++j) {
+                    const V &p0 = L[std::max(0, i - 1)][j], &p1 = L[i][j], &p2 = L[i + 1][j], &p3 = L[std::min(k - 1, i + 2)][j];
+                    V q{0, 0, 0};
+                    for (int a = 0; a < 3; ++a)
+                        q[a] = 0.5 * (2 * p1[a] + (-p0[a] + p2[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 +
+                                      (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * t3);
+                    r.push_back(q);
+                }
+                rings.push_back(r);
+            }
+        rings.push_back(L.back());
+    }
+    return skin(rings, err, err_cap);
+}

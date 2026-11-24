@@ -731,8 +731,50 @@ P plate6() {
     return p;
 }
 
+// ---- M9 items 9-10: Sweep and Loft ----
+std::vector<double> square(double cx, double cy, double z, double a) {  // a x a square in the plane z, centred
+    return {cx - a / 2, cy - a / 2, z, cx + a / 2, cy - a / 2, z, cx + a / 2, cy + a / 2, z, cx - a / 2, cy + a / 2, z};
+}
+Outcome sweep_case(const std::vector<double> &prof, const std::vector<double> &path, double round_r, double expected, double tol) {
+    char err[256] = "";
+    ss_mesh *r = ss_sweep(prof.data(), static_cast<int>(prof.size() / 3), path.data(), static_cast<int>(path.size() / 3), round_r, err, sizeof err);
+    if (!r) { Outcome o; o.error = err[0] ? err : "no result"; return o; }
+    return measure(own(r), expected, tol);
+}
+Outcome loft_case(const std::vector<std::vector<double>> &profs, int smooth, double expected, double tol) {
+    std::vector<double> pts; std::vector<int> counts;
+    for (const auto &p : profs) { pts.insert(pts.end(), p.begin(), p.end()); counts.push_back(static_cast<int>(p.size() / 3)); }
+    char err[256] = "";
+    ss_mesh *r = ss_loft(pts.data(), counts.data(), static_cast<int>(counts.size()), smooth, err, sizeof err);
+    if (!r) { Outcome o; o.error = err[0] ? err : "no result"; return o; }
+    return measure(own(r), expected, tol);
+}
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        {"sweep: square 10 along a straight path 20 (Sharp) = 2000", [] {
+             return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 20}, 0, 2000, 1e-9); }},
+        {"sweep: square 10 along an L path 20 + 30 (Sharp, mitred corner) = 100 x 50", [] {
+             return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 20, 30, 0, 20}, 0, 5000, 1e-9); }},
+        {"sweep: the same L path with Round corners r 8: area x rounded centre-line length (Pappus), within 0.1 %", [] {
+             const double r = 8, Lc = (20 - r) + (30 - r) + kPi / 2 * r;  // the arc's polygon is a little shorter
+             return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 20, 30, 0, 20}, r, 100 * Lc, 1e-3); }},
+        {"sweep: a path along the profile's plane is refused", [] {
+             Outcome o = checks(); char err[256] = "";
+             const std::vector<double> pr = square(0, 0, 0, 10), pa = {0, 0, 0, 10, 0, 0};
+             ss_mesh *r = ss_sweep(pr.data(), 4, pa.data(), 2, 0, err, sizeof err);
+             expect(o, !r && std::string(err).find("plane") != std::string::npos, std::string("refused: ") + err);
+             ss_mesh_free(r); return o; }},
+        {"loft: square 10 at z 0 to square 10 at z 10 (Straight) = 1000", [] {
+             return loft_case({square(0, 0, 0, 10), square(0, 0, 10, 10)}, 0, 1000, 1e-9); }},
+        {"loft: square 10 to square 20, 10 apart (Straight, a frustum) = 10/3 (100 + 400 + 200)", [] {
+             return loft_case({square(0, 0, 0, 10), square(0, 0, 10, 20)}, 0, 10.0 / 3 * 700, 1e-9); }},
+        {"loft: three equal squares on a line (Smooth) stays a prism = 2000", [] {
+             return loft_case({square(0, 0, 0, 10), square(0, 0, 10, 10), square(0, 0, 20, 10)}, 1, 2000, 1e-9); }},
+        {"loft: square 20 to a circle r 10 (64 points, resampled), Straight: closed, within 2 % of the ruled estimate", [] {
+             std::vector<double> c;
+             for (int i = 0; i < 64; ++i) { const double t = 2 * kPi * i / 64; c.insert(c.end(), {10 * std::cos(t), 10 * std::sin(t), 10}); }
+             return loft_case({square(0, 0, 0, 20), c}, 0, 10.0 / 3 * (400 + kPi * 100 + std::sqrt(400 * kPi * 100)), 0.02); }},
         {"cancel: Fillet R1 of the six hole rims of an 80x80x6 plate, cancelled midway (M8 gap 4)", [] {
              const P p = plate6();
              std::vector<int> ch;
