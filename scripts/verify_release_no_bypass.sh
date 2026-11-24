@@ -72,6 +72,18 @@ if [ -n "$AAPT2" ]; then
 else
   echo "PROBLEM: aapt2 not found, manifest not checked"; fail=1
 fi
+# AI-0 (owner 2026-11-24): the NPU/LLM code and libraries are debug-only
+for lib in liblitertlm_jni.so libLiteRtDispatch_Qualcomm.so libQnnHtp.so libQnnSystem.so; do
+  d=$(unzip -l "$DEBUG_APK" | grep -c "lib/arm64-v8a/$lib")
+  r=$(unzip -l "$RELEASE_APK" | grep -c "/$lib")
+  printf '%-45s debug=%s release=%s\n' "AI library $lib" "$d" "$r"
+  [ "$d" -gt 0 ] || { echo "PROBLEM: $lib missing from the debug APK, the check itself is broken"; fail=1; }
+  [ "$r" -eq 0 ] || { echo "PROBLEM: AI library $lib found in the RELEASE APK"; fail=1; }
+done
+if [ -n "$AAPT2" ]; then
+  r=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$RELEASE_APK" | grep -c 'AiService\|MANAGE_EXTERNAL_STORAGE')
+  [ "$r" -eq 0 ] || { echo "PROBLEM: AI service or all-files permission in the RELEASE manifest"; fail=1; }
+fi
 grep -q 'static void addButton(Activity activity, LinearLayout row) {}' app/src/release/java/com/solidsketchapp/app/BenchmarkLauncher.java \
   || { echo "PROBLEM: release BenchmarkLauncher stub no longer empty"; fail=1; }
 
@@ -109,5 +121,5 @@ grep -q 'static void addButton(Activity activity, LinearLayout row) {}' app/src/
 rm -rf "$tmp"
 
 echo "release APK: $RELEASE_APK"
-[ $fail = 0 ] && echo "OK: release APK has no license bypass, no benchmark and no native editor" || echo "PROBLEM: see above"
+[ $fail = 0 ] && echo "OK: release APK has no license bypass, no benchmark, no native editor and no AI" || echo "PROBLEM: see above"
 exit $fail

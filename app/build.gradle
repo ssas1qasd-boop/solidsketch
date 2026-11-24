@@ -53,7 +53,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = '17' }
+    kotlinOptions {
+        jvmTarget = '17'
+        // AI-0: litertlm-android 0.20.0 is built with Kotlin 2.4 (as Google's own sample does)
+        freeCompilerArgs += ['-Xskip-metadata-version-check']
+    }
     buildFeatures {
         buildConfig true  // BuildConfig.DEBUG gates the debug-only license bypass
         compose true      // the debug-only native Editor (milestone 5)
@@ -64,6 +68,9 @@ android {
     // stored uncompressed and 16 KB aligned (needed for 16 KB page size phones); extractNativeLibs=false.
     packaging { jniLibs { useLegacyPackaging = false } }
     // name the APK after the HTML it was built from
+    // AI-0 (owner 2026-11-24): the QNN runtime must be extracted to nativeLibraryDir (ADSP_LIBRARY_PATH): legacy packaging,
+    // debug builds only (the release keeps the M8 packaging; it has no AI code)
+    // (set per variant in androidComponents below)
     applicationVariants.all { v -> v.outputs.all { outputFileName = "solidsketch_v27${v.buildType.name == 'release' ? '' : '-' + v.buildType.name}.apk" } }
 }
 
@@ -82,6 +89,19 @@ dependencies {
     releaseCompileOnly 'androidx.compose.runtime:runtime'
 
     // JVM unit tests of the Editor's pure rules (step 6.7; docs/LICENSES.md: JUnit 4 EPL-1.0, test only, not shipped)
+    // AI-0 (owner 2026-11-24; docs/LICENSES.md): Gemma 4 E2B on the Qualcomm NPU, debug builds only. litertlm-android
+    // (Apache-2.0) with LiteRT 2.4.0; the Qualcomm Dispatch library from Maven (Apache-2.0); the QNN 2.44.0 runtime itself
+    // comes from scripts/fetch_qnn_libs.sh (Qualcomm's licence: owner decides before any release)
+    debugImplementation 'com.google.ai.edge.litertlm:litertlm-android:0.20.0'
+    debugImplementation 'com.google.ai.edge.litert:litert-npu-runtime-qualcomm:2.4.0'
+
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'  // step 7.2: the .ss document's JVM tests (Android has org.json built in)
+}
+
+// AI-0: debug only, the native libraries extracted to nativeLibraryDir (QNN's DSP side reads them from there)
+androidComponents {
+    onVariants(selector().withBuildType('debug')) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+    }
 }

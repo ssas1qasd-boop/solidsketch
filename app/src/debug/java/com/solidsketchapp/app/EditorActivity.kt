@@ -81,6 +81,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.solidsketchapp.app.ai.AiClient
+import com.solidsketchapp.app.ai.AiTool
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontFamily
@@ -343,6 +345,7 @@ class EditorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         renderer = EditorRenderer()
+        aiStart()  // AI-0: the model loads in the background (process :ai)
         autoTurn = prefs.getBoolean(AUTO_TURN, true)
         debugOverlay = prefs.getBoolean(DEBUG_OVERLAY, true)  // M9-C
         glView = GLSurfaceView(this).apply {
@@ -378,6 +381,8 @@ class EditorActivity : ComponentActivity() {
     }
 
     override fun onResume() {
+        aiAccess = aiFileAccess()
+        if (aiAccess && aiState == "failed") aiClient?.load()  // after "All files access" was allowed (the service retries file problems only)
         super.onResume()
         glView.onResume()
         EmulatorHooks.register(this, ::testCommand)
@@ -534,6 +539,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        aiClient?.stop()
         endMove()
         for (k in keptPool) SsSketch.free(k)
         history.clear()
@@ -3720,6 +3726,101 @@ class EditorActivity : ComponentActivity() {
             dismissButton = { TextButton(onClick = { pasteDxf = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
+    // ---- AI-0 (owner 2026-11-24): Gemma 4 E2B on the Qualcomm NPU, one tool createBox. Debug builds only. ----
+    private var aiOpen by mutableStateOf(false)
+    private var aiState by mutableStateOf("idle")
+    private var aiError by mutableStateOf("")
+    private var aiBusy by mutableStateOf(false)
+    private var aiAccess by mutableStateOf(false)
+    private var aiLog by mutableStateOf(listOf<String>())
+    private var aiInput by mutableStateOf("Make a box 40 mm wide, 30 mm deep and 20 mm high")
+    private var aiClient: AiClient? = null
+
+    private fun aiStart() {
+        if (!AiTool.ENABLED) return
+        val c = aiClient ?: AiClient(this) { b -> aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: "" }.also { aiClient = it }
+        c.start()
+    }
+
+    private fun aiFileAccess(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 30) android.os.Environment.isExternalStorageManager()
+        else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun aiAskAccess() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            try { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) }
+            catch (e: Exception) { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+        } else requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), 77)
+    }
+
+    /** The tool: a box w × d × h mm, standing on the ground plane, centred; one undo step. */
+    private fun aiCreateBox(w: Double, d: Double, h: Double): String {
+        if (extruder.busy) return "not added: the editor is busy"
+        step("AI: Box")
+        val made = extruder.namedBody(SsNative.box(-w / 2, -d / 2, 0.0, w, d, h), "Box")
+        extruder.setBodies(extruder.bodies + made)
+        SsNative.free(made.mesh)
+        redraw()
+        return "added ${made.name} (one undo step)"
+    }
+
+    private fun aiSend() {
+        val c = aiClient ?: return
+        val text = aiInput.trim()
+        if (text.isEmpty() || aiBusy) return
+        aiBusy = true
+        aiLog = aiLog + "You: $text"
+        Thread {
+            val out = try { AiTool.run(text) { c.ask(it) } } catch (e: Throwable) { AiTool.Outcome.Failed(e.message ?: e.toString(), 0) }
+            runOnUiThread {
+                aiBusy = false
+                val st = c.last
+                val s = c.stats
+                val head = AiTool.statsText("NPU", st.getLong("loadMs"), s?.ttft ?: -1.0, s?.tps ?: -1.0,
+                    st.getString("delegate")?.toBooleanStrictOrNull())
+                aiLog = aiLog + (head + "\n" + when (out) {
+                    is AiTool.Outcome.Box -> "createBox(${out.w}, ${out.d}, ${out.h}) mm, try ${out.tries}: " + aiCreateBox(out.w, out.d, out.h)
+                    is AiTool.Outcome.Text -> "Model: ${out.text}"
+                    is AiTool.Outcome.Failed -> "Error after ${out.tries} tries: ${out.error}"
+                })
+            }
+        }.start()
+    }
+
+    @Composable
+    private fun AiDialog() {
+        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(onDismissRequest = { aiOpen = false },
+            title = { Text("AI assistant · Gemma 4 E2B · NPU") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(when (aiState) {
+                        "loading" -> "Loading the model on the NPU…"
+                        "ready" -> "Model ready (NPU)"
+                        "failed" -> "The model did not load:"
+                        else -> "Not loaded"
+                    }, fontSize = 13.sp)
+                    if (aiError.isNotEmpty()) Text(aiError, fontSize = 11.sp, color = Color(0xFFD32F2F))
+                    if (!aiAccess) TextButton(onClick = { aiAskAccess() }, Modifier.heightIn(min = 48.dp)) { Text("Allow file access (to read the model)") }
+                    OutlinedTextField(aiInput, { aiInput = it }, Modifier.fillMaxWidth(), label = { Text("Ask") })
+                    for (l in aiLog.takeLast(12)) Text(l, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = {
+                        clip.setText(androidx.compose.ui.text.AnnotatedString(
+                            (listOf("state: $aiState", aiError) + aiLog).filter { it.isNotEmpty() }.joinToString("\n\n")))
+                        toast("Copied")
+                    }, Modifier.heightIn(min = 48.dp)) { Text("Copy") }
+                    TextButton(onClick = { aiSend() }, Modifier.heightIn(min = 48.dp), enabled = !aiBusy && aiState == "ready") {
+                        Text(if (aiBusy) "Working…" else "Send")
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { aiOpen = false }, Modifier.heightIn(min = 48.dp)) { Text("Close") } })
+    }
+
     /** web m-help, in the app's words. */
     @Composable
     private fun HelpDialog() {
@@ -6030,6 +6131,7 @@ class EditorActivity : ComponentActivity() {
             if (debugOverlay) DebugOverlay()  // M9-C
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
+            if (aiOpen) AiDialog()
         }
     }
 
@@ -6082,6 +6184,7 @@ class EditorActivity : ComponentActivity() {
                     menu = false
                 })
                 // M9 items 22-23
+                if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiOpen = true; aiAccess = aiFileAccess() })
                 DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
                 DropdownMenuItem(text = { Text("Keep sketch when leaving: ${if (keepSketch) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     keepSketch = !keepSketch

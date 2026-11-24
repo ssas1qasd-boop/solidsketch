@@ -77,6 +77,14 @@ What Apache-2.0 / MIT / BSD-3 / the Sun notice require of us (for the licenses s
 Apache-2.0 license text and Manifold's copyright/NOTICE lines, the MIT notice of `svd.h`, the BSD-3 notice of
 PhysX, and the Sun msun notice. No source disclosure, no linking restrictions.
 
+## AI-0, debug builds only (owner 2026-11-24): Gemma 4 E2B on the Qualcomm NPU
+| Dependency | Version | License | How it is used |
+|---|---|---|---|
+| com.google.ai.edge.litertlm:litertlm-android (+ litert, litert-gpu 2.4.0, gson 2.14.0, kotlin-reflect, kotlinx-coroutines) | 0.20.0 | Apache-2.0 | `debugImplementation`: runs the model in process `:ai` |
+| com.google.ai.edge.litert:litert-npu-runtime-qualcomm (`libLiteRtDispatch_Qualcomm.so`, `libLiteRtCompilerPlugin_Qualcomm.so`) | 2.4.0 | Apache-2.0 (Maven POM) | `debugImplementation`: the NPU dispatch for LiteRT |
+| Gemma 4 E2B model `gemma-4-E2B-it_qualcomm_sm8750.litertlm` | commit 6b78abd0 of litert-community/gemma-4-E2B-it-litert-lm | Apache-2.0 | NOT in the APK: read from the phone's Download folder |
+| Qualcomm QNN 2.44.0 runtime (`libQnnHtp.so`, `libQnnHtpV79Skel.so`, `libQnnHtpV79Stub.so`, `libQnnSystem.so`) + `libGemmaModelConstraintProvider.so`, from google-ai-edge/litert-samples commit 895b13b (PR #407) | QNN 2.44.0 | **Qualcomm AI Engine Direct SDK licence, redistribution terms unclear: OWNER DECISION before any release** | debug `jniLibs` only (`scripts/fetch_qnn_libs.sh`, git-ignored); release builds contain none of it |
+
 ## Planned (not added yet)
 | Dependency | License | Milestone | Notes |
 |---|---|---|---|

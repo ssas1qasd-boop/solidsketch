@@ -22,3 +22,6 @@ build/host/
 .anchor/
 Claude outputs/
 .kotlin/
+
+# AI-0: Qualcomm QNN runtime (scripts/fetch_qnn_libs.sh), not committed
+app/src/debug/jniLibs/

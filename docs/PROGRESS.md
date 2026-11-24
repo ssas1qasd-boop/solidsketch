@@ -1,6 +1,8 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
+APK `dist/solidsketch-ai0-2026-11-24.apk` built and sent; waiting for the owner's phone result. Details under Next step.**
 **NOW (2026-11-24): M8 part 1 (owner's order 2026-11-24) built on `step-8.5-restart`: gap 3 STEP warning above 5,000 triangles
 (Export / Cancel), gap 4 Cancel on the busy pill for Fillet / Shell Apply and STEP (native tokens, model unchanged), gap 2 SSTIME
 timing logs, gap 6 web Auto rule written in FEATURES.md (not changed). Emulator run 11 passed 12/12. Then M9 on a new branch
@@ -1032,6 +1034,21 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **AI-0 (branch `ai-npu`, tags ai-s1…): built, waiting for the owner's phone result. NPU problems are solved from that result.**
+  - Done: litertlm-android 0.20.0 + litert-npu-runtime-qualcomm 2.4.0 (debugImplementation; Dispatch + CompilerPlugin from Maven),
+    QNN 2.44.0 libs from litert-samples 895b13b / PR #407 via `bash scripts/fetch_qnn_libs.sh` (git-ignored, sha256-checked,
+    `.done` marker) into `app/src/debug/jniLibs/arm64-v8a`; R8/D8 8.13.25 on the build classpath (litertlm has Java 25 class
+    files); debug-only legacy packaging; debug `SolidSketchApp` sets ADSP_LIBRARY_PATH / LD_LIBRARY_PATH (nativeLibraryDir +
+    /vendor/lib64/rfs/dsp/snap); `ai/AiService` in process `:ai` (NPU only, vision/audio CPU, sampler null, constrained decoding
+    off, benchmark on, exact error back, no GPU fallback, logcat check for the DispatchDelegate line); `ai/AiClient`; Editor menu
+    "AI assistant" (file-access button, stats line, Send, Copy); `ai/AiTool` = ToolValidator + 3-try loop + createBox (one undo
+    step "AI: Box"); JVM AiToolTest 5/5; verify_release_no_bypass OK (no AI in release).
+  - Owner test: copy the model to Download, install the APK, Editor → ⋮ → AI assistant → Allow file access → wait for "Model
+    ready (NPU)" → Send → Copy → send the text.
+  - Next exact step: read the owner's copied text. If OK → AI-1 (all tools + AgentLoop) and integration. If the load fails →
+    fix from the exact error (QAIRT / Dispatch version first, issue LiteRT-LM #2226).
+  - M9 notes, postponed (owner 2026-11-24): save profiles, paths, imprints and the reference image in .ss and Undo; the STEP
+    size figure in the warning; Material; the curved Fillet; Project on curved faces.
 - **M9 DONE on branch `m9` (2026-11-24), waiting for the owner; M10 not started.** APK `dist/solidsketch-m9-2026-11-24.apk`
   (142,174,257 bytes debug, arm64 + x86_64; release 124,282,086). Items 1–23 + D1 built (docs/M9-GAPS.md), M9-C debug overlay,
   M9-D crankshaft in 27 steps, phone checks in docs/M9-CHECK.md.

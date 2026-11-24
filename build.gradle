@@ -1,3 +1,10 @@
+// AI-0 (owner 2026-11-24): litertlm-android 0.20.0 ships Java 25 class files (major 69), which the D8 inside AGP 8.7.3
+// cannot read. A newer R8/D8 on the build classpath replaces the bundled one (build only, Apache-2.0).
+buildscript {
+    repositories { google() }
+    dependencies { classpath 'com.android.tools:r8:8.13.25' }
+}
+
 plugins {
     id 'com.android.application' version '8.7.3' apply false
     id 'org.jetbrains.kotlin.android' version '2.0.21' apply false

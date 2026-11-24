@@ -1,0 +1,84 @@
+package com.solidsketchapp.app.ai
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/** AI-0: the Editor's side of [AiService] (process :ai). [onState] runs on the main thread. [ask] blocks: call it from a
+ *  worker. If the :ai process dies (a native abort in the NPU set-up), the pending call fails with the log lines. */
+class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) {
+    class Stats(val ttft: Double, val tps: Double)
+
+    @Volatile var last: Bundle = Bundle().apply { putString("state", "idle") }; private set
+    @Volatile var stats: Stats? = null; private set
+    private var service: Messenger? = null
+    private var bound = false
+    @Volatile private var pending: CountDownLatch? = null
+    @Volatile private var answer: String? = null
+    @Volatile private var failure: String? = null
+
+    private val incoming = Messenger(Handler(Looper.getMainLooper()) { m ->
+        when (m.what) {
+            AiService.STATE -> { last = m.data; onState(m.data) }
+            AiService.DONE -> {
+                stats = Stats(m.data.getDouble("ttft"), m.data.getDouble("tps"))
+                answer = m.data.getString("text") ?: ""; pending?.countDown()
+            }
+            AiService.ERROR -> { failure = m.data.getString("error") ?: "unknown error"; pending?.countDown() }
+        }
+        true
+    })
+
+    private val conn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, b: IBinder?) { service = Messenger(b); load() }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            service = null
+            val why = "The AI process stopped (native crash in the NPU set-up?).\n" + crashLog()
+            last = Bundle().apply { putString("state", "failed"); putString("error", why) }
+            onState(last)
+            failure = why; pending?.countDown()
+        }
+    }
+
+    /** Starts the service (and the model load in the background). */
+    fun start() {
+        if (!bound) bound = ctx.bindService(Intent(ctx, AiService::class.java), conn, Context.BIND_AUTO_CREATE)
+        else load()
+    }
+
+    fun load() { send(AiService.LOAD, Bundle()) }
+
+    fun stop() { if (bound) { try { ctx.unbindService(conn) } catch (e: Exception) { }; bound = false } }
+
+    private fun send(what: Int, b: Bundle) {
+        try { service?.send(Message.obtain(null, what).also { it.data = b; it.replyTo = incoming }) } catch (e: Exception) { }
+    }
+
+    /** One turn of the conversation; throws with the exact error text. */
+    fun ask(text: String): String {
+        if (service == null) error((last.getString("error") ?: "").ifEmpty { "The AI service is not connected" })
+        val l = CountDownLatch(1)
+        answer = null; failure = null; pending = l
+        send(AiService.SEND, Bundle().apply { putString("text", text) })
+        if (!l.await(180, TimeUnit.SECONDS)) error("No answer from the model in 180 s")
+        failure?.let { error(it) }
+        return answer ?: ""
+    }
+
+    /** The last lines of this app's log that tell why the :ai process ended (same app, so readable). */
+    private fun crashLog(): String = try {
+        val keys = listOf("SsAi", "LiteRt", "litert", "Qnn", "QNN", "Dispatch", "Abort", "abort", "F libc", "F DEBUG", "FATAL")
+        val lines = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "-t", "2000")).inputStream.bufferedReader()
+            .readLines().filter { l -> keys.any { l.contains(it) } }
+        lines.takeLast(20).joinToString("\n").ifEmpty { "(no log lines found)" }
+    } catch (e: Exception) { "(could not read the log: $e)" }
+}
