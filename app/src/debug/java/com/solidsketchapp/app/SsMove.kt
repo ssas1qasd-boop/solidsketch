@@ -37,6 +37,12 @@ object SsMove {
      *  frame = origin, U, V, N. 0 if refused ([revolveError]). */
     @JvmStatic external fun revolve(loop: DoubleArray, deg: Double, h: Double, frame: DoubleArray): Long
     @JvmStatic external fun revolveError(): String
+    /** M9 items 9-10 (sscore sweep.cpp): Sweep a closed profile (x, y, z per point) along a path; [round] > 0 rounds the
+     *  corners (web Round). Loft through the profiles in order (all points one after the other, [counts] per profile);
+     *  [smooth] a curve through them, else ruled. 0 if refused ([sweepError], the web's words). */
+    @JvmStatic external fun sweep(profile: DoubleArray, path: DoubleArray, round: Double): Long
+    @JvmStatic external fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long
+    @JvmStatic external fun sweepError(): String
     /** Bolt task: Section View: the part of the body where n . x >= d (web trimByPlane). 0 on failure. */
     @JvmStatic external fun trimPlane(mesh: Long, n: DoubleArray, d: Double): Long
     /** Owner 2026-11-18 Lattice deform: [mesh] refined to edges up to [maxEdge] within [maxTris] ([latticeCapped]). */

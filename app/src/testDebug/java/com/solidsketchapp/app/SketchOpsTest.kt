@@ -37,3 +37,17 @@ class SketchOpsTest {
         assertEquals(-1, SketchOps.nearest(lines, doubleArrayOf(5.0, 3.0), 0.5))
     }
 }
+
+class SketchOpsChainTest {
+    @Test fun chainThroughJoinedLines() {
+        // an L of two lines, a separate line, and a closed triangle
+        val segs = listOf(doubleArrayOf(0.0, 0.0, 10.0, 0.0), doubleArrayOf(10.0, 0.0, 10.0, 5.0), doubleArrayOf(20.0, 0.0, 30.0, 0.0),
+            doubleArrayOf(0.0, 20.0, 5.0, 20.0), doubleArrayOf(5.0, 20.0, 0.0, 25.0), doubleArrayOf(0.0, 25.0, 0.0, 20.0))
+        val l = SketchOps.chain(segs, 1)
+        assertEquals(setOf(0, 1), l.used); assertEquals(3, l.pts.size); assertEquals(false, l.closed)
+        assertEquals(0.0, l.pts[0][0], 0.0); assertEquals(5.0, l.pts[2][1], 0.0)
+        assertEquals(setOf(2), SketchOps.chain(segs, 2).used)
+        val t = SketchOps.chain(segs, 3)
+        assertEquals(true, t.closed); assertEquals(3, t.pts.size); assertEquals(setOf(3, 4, 5), t.used)
+    }
+}

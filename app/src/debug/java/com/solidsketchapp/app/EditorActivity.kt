@@ -489,6 +489,7 @@ class EditorActivity : ComponentActivity() {
         val overlay = mutableListOf<EditorRenderer.Batch>()
         offset?.let { overlay.addAll(it.batches()) }
         lat?.let { overlay.addAll(latBatches(it)) }
+        if (profs.isNotEmpty() || paths.isNotEmpty()) overlay.addAll(swBatches())  // M9 items 9-10
         face?.let { overlay.add(faceOutline(it)) }
         val shownKept = kept.filter { !it.hidden }  // step 6.7: a sketch hidden in the Items list is not drawn (web syncKept)
         if (shownKept.isNotEmpty()) {  // web keptLines and keptPts
@@ -572,7 +573,7 @@ class EditorActivity : ComponentActivity() {
                 ?: lat?.let { l -> extruder.shown.map { if (it === l.body) l.preview ?: it else it } }
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
                 ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } }
-                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList())),
+                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview)),
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -664,6 +665,7 @@ class EditorActivity : ComponentActivity() {
         pg = null
         latDrop()
         tools.endModes()  // M9: a tool change ends Arc / Trim (web setTool: endModes)
+        swDrop()
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -1037,6 +1039,7 @@ class EditorActivity : ComponentActivity() {
      * tap on empty space clears the selection. A double tap selects the whole body (see Gestures).
      */
     private fun selectTap(x: Double, y: Double) {
+        if (swPick(x, y)) return  // M9: a profile or path
         val hit = pickAt(x, y)
         // step 6.5 (web): a kept sketch's line, or a tap inside one of its shapes (in front of the bodies, not on the
         // active sketch), opens that sketch again; the shape is then selected
@@ -2796,6 +2799,210 @@ class EditorActivity : ComponentActivity() {
     private var rv by mutableStateOf<Rv?>(null)
     private var rvAngleAt: DoubleArray? = null
     private var rvHeightAt: DoubleArray? = null
+
+    // ---- M9 items 9-10: profiles, paths, Sweep and Loft (web S.profiles / S.paths, startSweep / swBuild, startLoft) ----
+    // Profiles and paths live with the session (not in Undo or the .ss file yet); taps with Select pick them.
+    private val profs = mutableListOf<DoubleArray>()  // closed loops, world x, y, z
+    private val paths = mutableListOf<DoubleArray>()  // polylines, world x, y, z
+    private val selProfs = mutableListOf<Int>()       // in tap order: the loft's order
+    private var selPath = -1
+    private class Sw(val loft: Boolean) {
+        var rounded = false; var round = 0.0; var smooth = true
+        var preview: Extruder.Body? = null; var working = false; var pending = false; var err = ""
+    }
+    private var sw by mutableStateOf<Sw?>(null)
+
+    /** web makeProfileFromSketch: the selected region's outline becomes a profile; its lines leave the sketch. */
+    private fun makeProfile() {
+        val p = plane ?: return
+        val r = tools.regions().getOrNull(tools.selectedRegion()) ?: run { toast("Close a shape first, or tap one"); return }
+        val o = r.loops[0]
+        val w = DoubleArray(o.size / 2 * 3)
+        for (k in 0 until o.size / 2) p.toWorld(o[2 * k], o[2 * k + 1]).copyInto(w, 3 * k)
+        step("Profile ${profs.size + 1}")
+        profs.add(w)
+        tools.deleteShape()
+        setTool(SketchTools.SELECT)
+        toast("Profile ${profs.size} made · tap it, then a path (Sweep) or more profiles (Loft)")
+        redraw()
+    }
+
+    /** web makePathFromSketch: the chain of lines through the selected line becomes a path. */
+    private fun makePath() {
+        val p = plane ?: return
+        step("Path ${paths.size + 1}")
+        val ch = tools.takePath() ?: run { toast("Draw a chain of lines first"); return }
+        val pts = if (ch.closed) ch.pts + listOf(ch.pts[0]) else ch.pts
+        val w = DoubleArray(pts.size * 3)
+        for ((k, q) in pts.withIndex()) p.toWorld(q[0], q[1]).copyInto(w, 3 * k)
+        paths.add(w)
+        setTool(SketchTools.SELECT)
+        toast("Path ${paths.size} made · tap a profile and the path, then Sweep")
+        redraw()
+    }
+
+    /** A tap near a profile or path (24 dp) picks or unpicks it. */
+    private fun swPick(x: Double, y: Double): Boolean {
+        if (profs.isEmpty() && paths.isEmpty()) return false
+        fun dist(w: DoubleArray, closed: Boolean): Double {
+            val n = w.size / 3
+            var best = Double.MAX_VALUE
+            for (j in 0 until (if (closed) n else n - 1)) {
+                val a = SsView.project(cam, DoubleArray(3) { w[3 * j + it] }) ?: continue
+                val b = SsView.project(cam, DoubleArray(3) { w[3 * ((j + 1) % n) + it] }) ?: continue
+                best = min(best, SketchOps.distToSeg(doubleArrayOf(a[0], a[1], b[0], b[1]), doubleArrayOf(x, y)))
+            }
+            return best
+        }
+        var best = 24.0; var kind = 0; var idx = -1
+        profs.forEachIndexed { i, w -> val d = dist(w, true); if (d < best) { best = d; kind = 1; idx = i } }
+        paths.forEachIndexed { i, w -> val d = dist(w, false); if (d < best) { best = d; kind = 2; idx = i } }
+        if (idx < 0) return false
+        clearSelection()
+        if (kind == 1) { if (idx in selProfs) selProfs.remove(idx) else selProfs.add(idx) } else selPath = if (selPath == idx) -1 else idx
+        redraw()
+        return true
+    }
+
+    private fun swDeselect() { selProfs.clear(); selPath = -1 }
+
+    private fun swDelete() {
+        for (i in selProfs.sortedDescending()) profs.removeAt(i)
+        if (selPath >= 0) paths.removeAt(selPath)
+        swDeselect()
+        toast("Deleted")
+        redraw()
+    }
+
+    private fun startSw(loft: Boolean) {
+        val s = Sw(loft)
+        sw = s
+        swBuild(s)
+    }
+
+    private fun swDrop() {
+        val s = sw ?: return
+        sw = null
+        s.preview?.let { SsNative.free(it.mesh) }
+        s.preview = null
+    }
+
+    /** web swBuild / the loft preview, on a worker (green); a change meanwhile is taken up when it is done. */
+    private fun swBuild(s: Sw) {
+        if (s.working) { s.pending = true; redraw(); return }
+        val prof = selProfs.map { profs[it] }
+        val path = paths.getOrNull(selPath)
+        if (prof.isEmpty() || (!s.loft && path == null)) return
+        s.working = true
+        val loft = s.loft; val smooth = s.smooth; val round = if (s.rounded) s.round else 0.0
+        redraw()
+        val t0 = SystemClock.uptimeMillis()
+        Thread {
+            val m = if (loft) SsMove.loft(prof.fold(DoubleArray(0)) { a, b -> a + b }, IntArray(prof.size) { prof[it].size / 3 }, smooth)
+                    else SsMove.sweep(prof[0], path!!, round)
+            val why = if (m == 0L) SsMove.sweepError() else ""
+            timeLog(if (loft) "Loft preview" else "Sweep preview", t0)
+            runOnUiThread {
+                s.working = false
+                if (sw !== s) { if (m != 0L) SsNative.free(m); return@runOnUiThread }
+                s.preview?.let { SsNative.free(it.mesh) }
+                s.preview = if (m != 0L) Extruder.Body(-1, if (loft) "Loft" else "Sweep", RV_GREEN, m) else null
+                s.err = why
+                if (s.pending) { s.pending = false; swBuild(s) } else redraw()
+            }
+        }.start()
+    }
+
+    /** web applySweep / the loft's Apply: the body joins the model (one undo step); the profiles and path stay. */
+    private fun swApply(s: Sw) {
+        val pv = s.preview ?: return
+        if (s.working) { toast("Still working · wait a moment"); return }
+        val name = if (s.loft) "Loft" else "Sweep"
+        step(name)
+        val made = extruder.namedBody(SsNative.retain(pv.mesh), name)
+        extruder.setBodies(extruder.bodies + made)
+        SsNative.free(made.mesh)
+        swDrop()
+        swDeselect()
+        toast(if (s.loft) "Lofted" else "Swept")
+        redraw()
+    }
+
+    /** The profiles (orange, picked blue) and paths (green, picked blue) as lines. */
+    private fun swBatches(): List<EditorRenderer.Batch> {
+        val out = ArrayList<EditorRenderer.Batch>()
+        fun lines(w: DoubleArray, closed: Boolean, color: Int) {
+            val n = w.size / 3
+            val segs = if (closed) n else n - 1
+            val v = FloatArray(segs * 6)
+            for (j in 0 until segs) for (e in 0..1) for (d in 0..2) v[j * 6 + e * 3 + d] = w[3 * ((j + e) % n) + d].toFloat()
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, color, v, size = 2f, depth = false))
+        }
+        profs.forEachIndexed { i, w -> lines(w, true, if (i in selProfs) SW_PICKED else LAT_ORANGE) }
+        paths.forEachIndexed { i, w -> lines(w, false, if (i == selPath) SW_PICKED else RV_GREEN) }
+        return out
+    }
+
+    /** web: the panel while profiles / a path are picked. */
+    @Composable
+    private fun SwPickRows() {
+        version
+        SsFoldHandle(panelHint())
+        val n = selProfs.size
+        val k = paths.getOrNull(selPath)?.let { it.size / 3 - 1 } ?: 0
+        PRow(PR.FIRST) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(listOfNotNull(if (k > 0) "$k edge${if (k == 1) "" else "s"}" else null, if (n > 0) "$n profile${if (n == 1) "" else "s"}" else null)
+                    .joinToString(" & "), color = Ss.fg, fontSize = 13.sp)
+                if (n == 1 && k > 0) SsChip("Sweep", true, { startSw(false) })
+                if (n >= 2 && k == 0) SsChip("Loft", true, { startSw(true) })
+                SsChip("Delete", false, { swDelete() })
+                SsChip("Deselect", false, { swDeselect(); redraw() })
+            }
+        }
+        PRow { Text("Tap a path to sweep this profile along it, or more profiles to loft through them (in order).", color = Ss.muted, fontSize = 12.sp) }
+    }
+
+    /** web SW / LF panels: Sharp / Round + Round corners, or Smooth / Straight; Apply, Cancel. */
+    @Composable
+    private fun SwRows(s: Sw) {
+        version
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (s.loft) "Loft · ${selProfs.size} profiles" else "Sweep", color = Ss.fg, fontSize = 13.sp)
+                if (s.loft) {
+                    SsChip("Smooth", s.smooth, { s.smooth = true; swBuild(s) })
+                    SsChip("Straight", !s.smooth, { s.smooth = false; swBuild(s) })
+                } else {
+                    SsChip("Sharp", !s.rounded, { s.rounded = false; swBuild(s) })
+                    SsChip("Round", s.rounded, { s.rounded = true; if (s.round <= 0) s.round = swAutoRound(); swBuild(s) })
+                }
+            }
+        }
+        if (!s.loft && s.rounded) PRow { FilSlider("Round corners", s.round, 0.0, 10.0, 0.1, "%.1f") { s.round = it; swBuild(s) } }
+        PRow {
+            Text(s.err.ifEmpty {
+                if (s.loft) "The loft passes through the profiles in the order they were tapped."
+                else "The profile travels along the path and keeps its place relative to the path start. Round corners turns sharp corners into arcs (0 = sharp, mitred)."
+            }, color = if (s.err.isEmpty()) Ss.muted else Color(0xFFD32F2F), fontSize = 12.sp)
+        }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Apply", true, { swApply(s) }, enabled = s.preview != null && !s.working)
+                SsChip("Cancel", false, { swDrop(); redraw() })
+            }
+        }
+    }
+
+    /** web: Round picks a bend that suits the profile (2.5 x its radius), at most the slider's 10. */
+    private fun swAutoRound(): Double {
+        val w = profs.getOrNull(selProfs.firstOrNull() ?: -1) ?: return 2.0
+        val n = w.size / 3
+        val c = DoubleArray(3) { d -> (0 until n).sumOf { w[3 * it + d] } / n }
+        val r = (0 until n).maxOf { i -> sqrt((0..2).sumOf { d -> (w[3 * i + d] - c[d]).let { it * it } }) }
+        return min(10.0, (2.5 * r * 10).roundToInt() / 10.0)
+    }
 
     /** web startRevolvePick: the selected shape (or every closed shape), then an axis. */
     private fun startRevolve() {
@@ -5744,6 +5951,8 @@ class EditorActivity : ComponentActivity() {
                 else if (tools.tool == SketchTools.MOVE) MoveRows()
                 else if (pg != null) PgRows(pg!!)
                 else if (rv != null) RvRows(rv!!)
+                else if (sw != null) SwRows(sw!!)
+                else if (selProfs.isNotEmpty() || selPath >= 0) SwPickRows()
                 else if (ub != null) UbRows(ub!!)
                 else if (f != null && !sketching) {
                     val q = st
@@ -6050,12 +6259,18 @@ class EditorActivity : ComponentActivity() {
         fun del(f: () -> String?): () -> Unit = { step("Delete"); f()?.let { toast(it) }; redraw() }
         when {
             tools.selPoint != null -> ToolButton("Delete point", false, del(tools::deletePoint))
-            tools.selLine != 0 -> ToolButton("Delete line", false, del(tools::deleteLine))
+            tools.selLine != 0 -> {
+                ToolButton("Make path", false) { makePath() }  // M9 item 9 (web: Make path)
+                ToolButton("Delete line", false, del(tools::deleteLine))
+            }
             tools.selCircle != 0 -> {
                 ToolButton("X, Y, radius", true) { circleEdit = true }
                 ToolButton("Delete circle", false, del(tools::deleteCircle))
             }
-            tools.hasEditSelection || tools.selectedRegion() >= 0 -> ToolButton("Delete shape", false, del(tools::deleteShape))
+            tools.hasEditSelection || tools.selectedRegion() >= 0 -> {
+                if (tools.selectedRegion() >= 0) ToolButton("Make profile", false) { makeProfile() }  // M9 items 9-10
+                ToolButton("Delete shape", false, del(tools::deleteShape))
+            }
         }
         if (tools.hasEditSelection) ToolButton("Deselect", false) { tools.clearEditSelection(); redraw() }
         if (tools.segments().isNotEmpty()) ToolButton("Clear sketch", false) { step("Clear sketch"); tools.clearAll(); redraw() }
@@ -6180,6 +6395,7 @@ class EditorActivity : ComponentActivity() {
         const val LAT_PICKED = 0xe5484d
         const val SEC_YELLOW = 0xf5cf4a  // web: the Section View cut faces
         const val RV_GREEN = 0x3fb950   // web: the revolve preview
+        const val SW_PICKED = 0x2f6fed  // M9: a picked profile or path
         const val FIL_BLUE = 0x3fc9ff   // web: the body while a Fillet session runs
         const val SEL_EDGE = 0x38bdf0   // web: the selection colour
         const val FACE_XRAY = 0x5cc8ee

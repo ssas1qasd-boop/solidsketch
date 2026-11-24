@@ -233,6 +233,20 @@ class SketchTools(private val toast: (String) -> Unit) {
         return if (keep.isNotEmpty()) "Trimmed back to the crossing" else "Line removed"
     }
 
+    /** M9 item 9: web makePathFromSketch: the chain of lines through the selected line (or the longest chain) as a path,
+     *  in plane mm; those lines leave the sketch. Null: no line. */
+    fun takePath(): SketchOps.Chain? {
+        val ls = lineList()
+        if (ls.isEmpty()) return null
+        val segs = ls.map { doubleArrayOf(it[1], it[2], it[3], it[4]) }
+        val seed = ls.indexOfFirst { it[0].toInt() == selLine }
+        val ch = if (seed >= 0) SketchOps.chain(segs, seed) else segs.indices.map { SketchOps.chain(segs, it) }.maxByOrNull { it.pts.size }!!
+        for (i in ch.used) SsSketch.removeLine(sketch, ls[i][0].toInt())
+        selLine = 0
+        lastLine = 0
+        return ch
+    }
+
     /** A tap on the plane at p (unsnapped). */
     fun tap(p: DoubleArray) {
         val sp = snap(p)

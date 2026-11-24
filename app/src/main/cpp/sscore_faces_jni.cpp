@@ -349,3 +349,32 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_lattice(JN
     return reinterpret_cast<jlong>(res);
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_latticeError(JNIEnv *env, jclass) { return env->NewStringUTF(g_lat_err.c_str()); }
+
+// ---- M9 items 9-10: Sweep and Loft (sscore sweep.cpp) ----
+static thread_local std::string g_sw_err;
+// profile: x, y, z per point (a closed loop); path: x, y, z per point. 0 if refused (sweepError() on the same thread).
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_sweep(JNIEnv *env, jclass, jdoubleArray prof, jdoubleArray path, jdouble round) {
+    const jsize n = env->GetArrayLength(prof), m = env->GetArrayLength(path);
+    std::vector<double> P(n), Q(m);
+    env->GetDoubleArrayRegion(prof, 0, n, P.data());
+    env->GetDoubleArrayRegion(path, 0, m, Q.data());
+    char err[256] = "";
+    ss_mesh *res = ss_sweep(P.data(), static_cast<int>(n / 3), Q.data(), static_cast<int>(m / 3), round, err, sizeof err);
+    g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
+    return reinterpret_cast<jlong>(res);
+}
+// pts: every profile's points one after the other (x, y, z); counts: points per profile, in the loft's order.
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loft(JNIEnv *env, jclass, jdoubleArray pts, jintArray counts, jboolean smooth) {
+    const jsize n = env->GetArrayLength(pts), k = env->GetArrayLength(counts);
+    std::vector<double> P(n);
+    std::vector<int> C(k);
+    env->GetDoubleArrayRegion(pts, 0, n, P.data());
+    env->GetIntArrayRegion(counts, 0, k, C.data());
+    char err[256] = "";
+    ss_mesh *res = ss_loft(P.data(), C.data(), static_cast<int>(k), smooth ? 1 : 0, err, sizeof err);
+    g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
+    return reinterpret_cast<jlong>(res);
+}
+extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_sweepError(JNIEnv *env, jclass) {
+    return env->NewStringUTF(g_sw_err.c_str());
+}

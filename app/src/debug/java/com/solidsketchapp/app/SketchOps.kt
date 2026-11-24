@@ -92,4 +92,36 @@ object SketchOps {
         return best
     }
 
+
+    /** web chainThrough: the run of lines joined end to end through segment [seed] (only through points where exactly two
+     *  lines meet). Returns the points in order, the used segment indexes, and whether the run closes on itself. */
+    class Chain(val pts: List<DoubleArray>, val used: Set<Int>, val closed: Boolean)
+    fun chain(segs: List<DoubleArray>, seed: Int): Chain {
+        fun key(x: Double, y: Double) = Math.round(x * 1e6) to Math.round(y * 1e6)
+        val at = HashMap<Pair<Long, Long>, MutableList<Int>>()
+        for ((i, l) in segs.withIndex()) { at.getOrPut(key(l[0], l[1])) { mutableListOf() }.add(i); at.getOrPut(key(l[2], l[3])) { mutableListOf() }.add(i) }
+        val used = linkedSetOf(seed)
+        // walk from the seed's end b forward, then from its end a backward
+        fun walk(x0: Double, y0: Double): MutableList<DoubleArray> {
+            val out = mutableListOf<DoubleArray>()
+            var x = x0; var y = y0
+            while (true) {
+                val nb = at[key(x, y)] ?: break
+                if (nb.size != 2) break
+                val next = nb.firstOrNull { it !in used } ?: break
+                used.add(next)
+                val l = segs[next]
+                val fwd = key(l[0], l[1]) == key(x, y)
+                x = if (fwd) l[2] else l[0]; y = if (fwd) l[3] else l[1]
+                out.add(doubleArrayOf(x, y))
+            }
+            return out
+        }
+        val s = segs[seed]
+        val ahead = walk(s[2], s[3])
+        val closed = ahead.isNotEmpty() && key(ahead.last()[0], ahead.last()[1]) == key(s[0], s[1])
+        val behind = if (closed) mutableListOf() else walk(s[0], s[1])
+        val pts = behind.reversed() + listOf(doubleArrayOf(s[0], s[1]), doubleArrayOf(s[2], s[3])) + (if (closed) ahead.dropLast(1) else ahead)
+        return Chain(pts, used, closed)
+    }
 }
