@@ -1043,6 +1043,9 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     off, benchmark on, exact error back, no GPU fallback, logcat check for the DispatchDelegate line); `ai/AiClient`; Editor menu
     "AI assistant" (file-access button, stats line, Send, Copy); `ai/AiTool` = ToolValidator + 3-try loop + createBox (one undo
     step "AI: Box"); JVM AiToolTest 5/5; verify_release_no_bypass OK (no AI in release).
+  - Emulator run 45457181658 (plan ai0, `docs/emulator-ai0/`): 5/5 ok, no crash or ANR. Without the model the panel shows
+    "Model not found: …" in red; createBox 40×30×20 added Box (24,000 mm³), one Undo removed it. JVM tests 70/70.
+  - Tag `ai-s1` (cc156fd) is local only: this cloud proxy refuses tag pushes. From the PC: `git push origin --tags`.
   - Owner test: copy the model to Download, install the APK, Editor → ⋮ → AI assistant → Allow file access → wait for "Model
     ready (NPU)" → Send → Copy → send the text.
   - Next exact step: read the owner's copied text. If OK → AI-1 (all tools + AgentLoop) and integration. If the load fails →
