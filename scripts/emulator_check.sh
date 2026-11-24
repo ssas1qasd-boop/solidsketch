@@ -55,9 +55,12 @@ cmd() {
   local t0; t0=$(date +%s.%N)
   adb shell am broadcast -a $PKG.TEST -p $PKG --es cmd "$c" --es args "'$*'" > /dev/null
   local line=""
+  if [ -n "${DEAD:-}" ]; then LAST_LINE="(skipped: the app is not running)"; LAST_RES=fail; LAST_DT=0; echo fail; return; fi
   for i in $(seq 1 $WAIT); do
     line=$(grep "SSTEST" "$OUT/logcat.txt" | sed -n "$((before + 1)),\$p" | grep "SSTEST.*: $c " | tail -1)
     [ -n "$line" ] && break; sleep 1
+    # the app died: stop waiting (run 6 lost hours waiting 300 s on every command); every later command is skipped
+    if [ $((i % 15)) = 0 ] && [ -z "$(adb shell pidof $PKG | tr -d '\r')" ]; then DEAD=1; log "PROBLEM: the app is not running"; break; fi
   done
   local dt; dt=$(awk -v a="$t0" -v b="$(date +%s.%N)" 'BEGIN{printf "%.1f", b-a}')
   [ -n "$line" ] || line="(no answer in $WAIT s)"
@@ -79,18 +82,60 @@ step() {
   log "  -> $res in ${dt}s"
 }
 
+# One shot while a job runs (the busy pill with Cancel), [2] seconds from now
+MIDPIDS=()
+midshot() { ( sleep "$2"; adb exec-out screencap -p > "$OUT/shots/$1.png" ) & MIDPIDS+=($!); }
+# A step with one iso view only (the cancel steps: the model must look as before)
+quick() {
+  local label=$1; shift
+  N=$((N + 1))
+  log "step $N: $label ($*)"
+  cmd "$label" "$@" > /dev/null
+  local res=$LAST_RES line=$LAST_LINE dt=$LAST_DT
+  printf '| %d | %s | %s | %.1f | %s |\n' $N "$label" "$res" "$dt" "$(echo "$line" | sed 's/.*SSTEST[^:]*: //; s/|/·/g' | cut -c1-400)" >> "$OUT/steps.md"
+  log "  -> $res in ${dt}s"
+}
+# PLAN (scripts/emulator_plan, one word): m8 = the M8 part 1 checks (STEP warning, Cancel; no crankshaft STEP, owner 2026-11-24);
+# full = every step, the crankshaft STEP included (the final run of a milestone)
+PLAN=${PLAN:-$(cat scripts/emulator_plan 2>/dev/null || echo full)}
+STEP_FILES="box-shell.step"
+log "plan: $PLAN"
 shot 00-start
 step "Open crankshaft.ss" open crankshaft.ss
 cmd fit fit > /dev/null
-step "Fillet 2.5" fillet 2.5
-step "Chamfer 1" chamfer 1
-# STEP of the crankshaft before the box exists (one body visible); exports get 15 min on the slow emulator
-WAIT=900; step "Export STEP (crankshaft)" step crankshaft.step; WAIT=300
-step "Box 40x30x20 (new body)" box 40 30 20
-cmd only-last only-last > /dev/null
-step "Shell 2 (top open)" shell 2
-WAIT=900; step "Export STEP (box)" step box-shell.step; WAIT=300
-cmd show-all show-all > /dev/null
+if [ "$PLAN" = m8 ]; then
+  quick "STEP warning (crankshaft, over 5,000 triangles)" step-warn
+  adb exec-out screencap -p > "$OUT/shots/02-step-warning.png"
+  quick "STEP warning: Cancel" step-warn-cancel
+  cmd cancel-next cancel-next 6000 > /dev/null
+  midshot 04-fillet-busy-cancel 4
+  quick "Fillet 2.5, Cancel after 6 s" fillet 2.5
+  quick "  model unchanged after Cancel" cancel-check; shot 05-after-fillet-cancel
+  cmd cancel-next cancel-next 4000 > /dev/null
+  midshot 06-shell-busy-cancel 3
+  quick "Shell 2 (crankshaft), Cancel after 4 s" shell 2
+  quick "  model unchanged after Cancel" cancel-check; shot 07-after-shell-cancel
+  cmd cancel-next cancel-next 8000 > /dev/null
+  midshot 08-step-busy-cancel 5
+  WAIT=900; quick "Export STEP (crankshaft), Cancel after 8 s" step crank-cancel.step; WAIT=300
+  quick "  no file, model unchanged after Cancel" cancel-check crank-cancel.step
+  step "Box 40x30x20 (new body)" box 40 30 20
+  cmd only-last only-last > /dev/null
+  step "Shell 2 (top open)" shell 2
+  WAIT=900; step "Export STEP (box)" step box-shell.step; WAIT=300
+  cmd show-all show-all > /dev/null
+else
+  STEP_FILES="box-shell.step crankshaft.step"
+  step "Fillet 2.5" fillet 2.5
+  step "Chamfer 1" chamfer 1
+  WAIT=900; step "Export STEP (crankshaft)" step crankshaft.step; WAIT=300
+  step "Box 40x30x20 (new body)" box 40 30 20
+  cmd only-last only-last > /dev/null
+  step "Shell 2 (top open)" shell 2
+  WAIT=900; step "Export STEP (box)" step box-shell.step; WAIT=300
+  cmd show-all show-all > /dev/null
+fi
+for p in "${MIDPIDS[@]}"; do wait "$p"; done  # the mid-job shots only (not the recorder or logcat)
 
 rm -f "$OUT/.recording"
 sleep 3
@@ -98,7 +143,7 @@ adb shell pkill -INT screenrecord || true
 sleep 4
 kill $LOGCAT 2>/dev/null || true
 for f in $(adb shell ls /sdcard/ | tr -d '\r' | grep '^ss-rec-.*\.mp4$'); do adb pull /sdcard/$f "$OUT/$f" > /dev/null 2>&1; done
-for f in box-shell.step crankshaft.step; do adb shell "run-as $PKG cat files/$f" > "$OUT/$f" 2>/dev/null; done
+for f in $STEP_FILES; do adb shell "run-as $PKG cat files/$f" > "$OUT/$f" 2>/dev/null; done
 
 CRASH=$(grep -E "FATAL EXCEPTION|ANR in $PKG|Fatal signal" "$OUT/logcat.txt" | head -5)
 ALIVE=$(adb shell pidof $PKG | tr -d '\r')
@@ -111,9 +156,10 @@ ALIVE=$(adb shell pidof $PKG | tr -d '\r')
   echo
   echo "Crash / ANR: ${CRASH:-none}"
   echo "App still running at the end: ${ALIVE:-NO}"
-  for f in box-shell.step crankshaft.step; do echo "STEP $f: $(stat -c %s "$OUT/$f" 2>/dev/null || echo 0) bytes, starts with: $(head -c 13 "$OUT/$f" 2>/dev/null)"; done
+  echo; echo "Timings (SSTIME, M8 gap 2):"; grep -o "SSTIME.*" "$OUT/logcat.txt" | sed 's/^SSTIME[^:]*: /- /' | head -40
+  for f in $STEP_FILES; do echo "STEP $f: $(stat -c %s "$OUT/$f" 2>/dev/null || echo 0) bytes, starts with: $(head -c 13 "$OUT/$f" 2>/dev/null)"; done
 } > "$OUT/summary.md"
 cat "$OUT/summary.md"
-STEP_OK=1; for f in box-shell.step crankshaft.step; do [ "$(stat -c %s "$OUT/$f" 2>/dev/null || echo 0)" -gt 1000 ] || STEP_OK=0; done
+STEP_OK=1; for f in $STEP_FILES; do [ "$(stat -c %s "$OUT/$f" 2>/dev/null || echo 0)" -gt 1000 ] || STEP_OK=0; done
 VIDEO=$(ls "$OUT"/ss-rec-*.mp4 2>/dev/null | wc -l); echo "Video pieces: $VIDEO" | tee -a "$OUT/summary.md"
 [ -z "$CRASH" ] && [ -n "$ALIVE" ] && [ $STEP_OK = 1 ] && ! grep -q "| fail |" "$OUT/steps.md"

@@ -440,6 +440,9 @@ class EditorActivity : ComponentActivity() {
                     val now = extruder.bodies.joinToString(";") { "%.3f".format(java.util.Locale.US, abs(SsNative.volume(it.mesh))) }
                     val f = args.getOrNull(0)?.let { java.io.File(filesDir, it) }
                     val ok = lastToast == "Cancelled" && now == testVolumes && (f == null || !f.exists() || f.length() == 0L)
+                    if (sh != null) shDrop()  // the session stays open after a Cancel (as for the user); the check closes it
+                    if (fil != null) filClose()
+                    redraw()
                     done(ok, "toast $lastToast; model ${if (now == testVolumes) "unchanged" else "CHANGED $testVolumes -> $now"}" +
                         (f?.let { "; ${it.name} ${if (it.exists()) "${it.length()} bytes" else "not written"}" } ?: ""))
                 }
