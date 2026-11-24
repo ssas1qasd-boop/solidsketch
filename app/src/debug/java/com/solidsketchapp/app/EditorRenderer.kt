@@ -89,7 +89,21 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glViewport(0, 0, width, height)
     }
 
+    // M9-C (debug overlay): how long the last frame took to draw, and the time between frames
+    @Volatile var drawMs = 0.0
+    @Volatile var frameGapMs = 0.0
+    private var lastFrameNs = 0L
+
     override fun onDrawFrame(gl: GL10?) {
+        val t0 = System.nanoTime()
+        if (lastFrameNs != 0L) frameGapMs = (t0 - lastFrameNs) / 1e6
+        lastFrameNs = t0
+        drawFrame()
+        GLES30.glFinish()
+        drawMs = (System.nanoTime() - t0) / 1e6
+    }
+
+    private fun drawFrame() {
         val s = state
         val cam = s.cam
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)

@@ -344,6 +344,7 @@ class EditorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         renderer = EditorRenderer()
         autoTurn = prefs.getBoolean(AUTO_TURN, true)
+        debugOverlay = prefs.getBoolean(DEBUG_OVERLAY, true)  // M9-C
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(3)
             setEGLConfigChooser(Antialiased())
@@ -2816,6 +2817,7 @@ class EditorActivity : ComponentActivity() {
             t.forEach { SsNative.free(it) }
             val empty = res != 0L && kotlin.math.abs(SsNative.volume(res)) < 1e-9
             if (BuildConfig.DEBUG) android.util.Log.d("SsUB", "${u.label()} ${(System.nanoTime() - t0) / 1e6} ms")
+            timeLog(u.name, SystemClock.uptimeMillis() - ((System.nanoTime() - t0) / 1_000_000))  // M9-C
             runOnUiThread {
                 moveBusy = false
                 if (res == 0L || empty || bs.any { it !in extruder.bodies } || ts.any { it !in extruder.bodies }) {
@@ -3574,6 +3576,31 @@ class EditorActivity : ComponentActivity() {
                 SsChip("Apply", true, { scApply(s) }, enabled = s.preview != null && !s.working)
                 SsChip("Cancel", false, { scDrop(); redraw() })
             }
+        }
+    }
+
+    // ---- M9-C: debug overlay (debug builds only: the native editor is not in the release APK): frame time (the last
+    // frame's draw, and the time between frames when the view moves), memory (Java heap, native heap, the system's free
+    // memory) and the last SSTIME timing, refreshed twice a second ----
+    private var debugOverlay by mutableStateOf(true)
+    private var overlayText by mutableStateOf("")
+
+    @Composable
+    private fun DebugOverlay() {
+        LaunchedEffect(Unit) {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = android.app.ActivityManager.MemoryInfo()
+            while (true) {
+                val rt = Runtime.getRuntime()
+                am.getMemoryInfo(mi)
+                overlayText = DebugRules.text(renderer.drawMs, renderer.frameGapMs, (rt.totalMemory() - rt.freeMemory()) / 1048576.0,
+                    android.os.Debug.getNativeHeapAllocatedSize() / 1048576.0, mi.availMem / 1048576.0, lastTiming)
+                kotlinx.coroutines.delay(500)
+            }
+        }
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopStart) {
+            Text(overlayText, fontSize = 11.sp, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                modifier = Modifier.padding(start = 8.dp, top = 70.dp).background(Color(0xB0000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp))
         }
     }
 
@@ -5992,6 +6019,7 @@ class EditorActivity : ComponentActivity() {
             if (circleEdit) CircleDialog()
             if (saveName != null) SaveDialog()
             if (stepWarn != null) StepWarnDialog()
+            if (debugOverlay) DebugOverlay()  // M9-C
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
         }
@@ -6038,6 +6066,12 @@ class EditorActivity : ComponentActivity() {
                 DropdownMenuItem(text = { Text("Reset view") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
                     zoomTo(null)  // web: m-reset
+                })
+                // M9-C: the debug overlay (this editor exists only in debug builds)
+                DropdownMenuItem(text = { Text("Debug overlay: ${if (debugOverlay) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    debugOverlay = !debugOverlay
+                    prefs.edit().putBoolean(DEBUG_OVERLAY, debugOverlay).apply()
+                    menu = false
                 })
                 // M9 items 22-23
                 DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
@@ -6271,6 +6305,7 @@ class EditorActivity : ComponentActivity() {
         val name = displayName(uri) ?: EXPORT_NAME
         fileBusy = true
         toast("Exporting $name…")
+        val t0 = SystemClock.uptimeMillis()
         Thread {
             val result = try {
                 val meshes = LongArray(bodies.size) { bodies[it].mesh }
@@ -6287,6 +6322,7 @@ class EditorActivity : ComponentActivity() {
             } finally {
                 for (b in bodies) SsNative.free(b.mesh)
             }
+            timeLog("Export STL + OBJ", t0)  // M9-C
             runOnUiThread { fileBusy = false; toast(result) }
         }.start()
     }
@@ -6395,6 +6431,7 @@ class EditorActivity : ComponentActivity() {
         val name = displayName(uri) ?: "model.ss"
         fileBusy = true
         toast("Opening $name…")
+        val t0 = SystemClock.uptimeMillis()
         Thread {
             var made: List<Extruder.Body> = emptyList()
             val result: Any = try {
@@ -6410,6 +6447,7 @@ class EditorActivity : ComponentActivity() {
             } catch (e: Throwable) {
                 e.message ?: e.toString()
             }
+            timeLog("Open $name", t0)  // M9-C
             runOnUiThread {
                 fileBusy = false
                 @Suppress("UNCHECKED_CAST")
@@ -7562,6 +7600,7 @@ class EditorActivity : ComponentActivity() {
         const val EXPORT_NAME = "solidsketch-model.zip"  // web exportModel
         const val DXF_ZIP = "solidsketch-drawing.zip"    // web exportDxfDrawing
         const val KEEP_SKETCH = "keepSketch"
+        const val DEBUG_OVERLAY = "debugOverlay"
         const val STEP_NAME = "solidsketch-model.step"  // step 8.5
         // owner 6.6h, Bend: the concept's colours
         const val BEND_ACCENT = 0x6750a4  // purple: the start plane and arrows, R, the angle arc
