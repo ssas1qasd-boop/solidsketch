@@ -1,6 +1,10 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-11-24): M8 part 1 (owner's order 2026-11-24) built on `step-8.5-restart`: gap 3 STEP warning above 5,000 triangles
+(Export / Cancel), gap 4 Cancel on the busy pill for Fillet / Shell Apply and STEP (native tokens, model unchanged), gap 2 SSTIME
+timing logs, gap 6 web Auto rule written in FEATURES.md (not changed). Emulator run 7 (plan m8) running. Then M9 on a new branch
+`m9` from it: M9-A gap report first, then stop for the owner's per-item decision. Gap 5 → M10; gap 1 = owner's phone session.**
 **NOW (2026-11-17): M8 steps 8.1 to 8.4 done; bolt / nut task built (see Next step 0), waiting for the owner.**
 
 **NOW (2026-11-15): milestone 7 DONE (step 7.5 passed on the owner's phone: Save as .ss and autosave confirmed on video; 7.1 to 7.5 done). Milestone 8 (OpenCASCADE): plan written in `docs/M8-PLAN.md`, waiting for the owner's approval and answers (section 8); no M8 code yet.**
@@ -1028,6 +1032,12 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **M8 part 1 (2026-11-24):** APK `dist/solidsketch-m8-final-2026-11-24.apk`. Host: cancel Fillet / Shell midway 2/2, STEP 7/7 + cancel
+  midway (cancel at 233 ms, stopped at 349 ms of a 701 ms add); JVM StepRules OK; release check OK. Emulator: run 7
+  (https://github.com/ssas1qasd-boop/solidsketch/actions/runs/45318582443, plan `scripts/emulator_plan` = m8: warning, 3 cancels, box shell + STEP).
+  Next: run 7 result → send the APK and the table; branch `m9`; M9-A `docs/M9-GAPS.md` + side-by-side shots, then STOP for the owner.
+- **Next (later, do not start):** M10 = Sky mode (Bend, Twist, Neck, Taper, SkyGesture with its rules) + release preparation (gap 5:
+  leave sscore / OCCT out of the release or split per ABI). After M10: on-device AI (Gemma 4 on the NPU).
 - **8.6 parity check done on the host 2026-11-22 (branch `step-8.5-restart`): `docs/M8-PARITY.md`. APK `dist/solidsketch-m8.6-parity-2026-11-22.apk` (78,832,091 bytes, same as 8.5). Waiting for the owner's phone session (M8-PARITY.md section 8), then milestone 8 is done.**
   Suites: sscore 151/151, OCCT corpus 10/10, OCCT fillet 6/6, STEP 7/7, JVM 44/44, release check OK. Release APK 124,098,670 bytes (unused OCCT + sscore for 2 ABIs: gap 5, milestone 10).
   Ranked gaps in M8-PARITY.md §7: phone session, phone timings, huge STEP for faceted bodies (bolt 96 MB), no Cancel for long jobs, release size, Auto stroke rule.
