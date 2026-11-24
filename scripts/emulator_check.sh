@@ -16,6 +16,7 @@ log() { echo "[$(date -u +%T)] $*" | tee -a "$OUT/run.log"; }
 adb wait-for-device
 [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] || { log "PROBLEM: the device is not an emulator; this script never runs on a phone"; exit 2; }
 for i in $(seq 1 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 5; done
+sleep 60  # let the system finish starting (runs 6-9: ANRs while it was still busy)
 log "emulator: $(adb shell getprop ro.product.model | tr -d '\r'), Android $(adb shell getprop ro.build.version.release | tr -d '\r'), abi $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82 || true
