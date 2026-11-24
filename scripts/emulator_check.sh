@@ -23,6 +23,8 @@ adb shell input keyevent 82 || true
 log "install $APK ($(stat -c %s "$APK") bytes)"
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { log "PROBLEM: install failed: $(tail -2 "$OUT/install.txt")"; exit 1; }
 
+adb root > /dev/null 2>&1 || true  # run 7: an ANR killed the app; root lets the script pull /data/anr (before logcat: adbd restarts)
+sleep 3; adb wait-for-device
 adb logcat -c
 adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
 LOGCAT=$!
@@ -104,9 +106,6 @@ shot 00-start
 step "Open crankshaft.ss" open crankshaft.ss
 cmd fit fit > /dev/null
 if [ "$PLAN" = m8 ]; then
-  quick "STEP warning (crankshaft, over 5,000 triangles)" step-warn
-  adb exec-out screencap -p > "$OUT/shots/02-step-warning.png"
-  quick "STEP warning: Cancel" step-warn-cancel
   cmd cancel-next cancel-next 6000 > /dev/null
   midshot 04-fillet-busy-cancel 4
   quick "Fillet 2.5, Cancel after 6 s" fillet 2.5
@@ -124,6 +123,9 @@ if [ "$PLAN" = m8 ]; then
   step "Shell 2 (top open)" shell 2
   WAIT=900; step "Export STEP (box)" step box-shell.step; WAIT=300
   cmd show-all show-all > /dev/null
+  quick "STEP warning (crankshaft, over 5,000 triangles)" step-warn
+  adb exec-out screencap -p > "$OUT/shots/02-step-warning.png"
+  quick "STEP warning: Cancel" step-warn-cancel
 else
   STEP_FILES="box-shell.step crankshaft.step"
   step "Fillet 2.5" fillet 2.5
@@ -145,6 +147,8 @@ kill $LOGCAT 2>/dev/null || true
 for f in $(adb shell ls /sdcard/ | tr -d '\r' | grep '^ss-rec-.*\.mp4$'); do adb pull /sdcard/$f "$OUT/$f" > /dev/null 2>&1; done
 for f in $STEP_FILES; do adb shell "run-as $PKG cat files/$f" > "$OUT/$f" 2>/dev/null; done
 
+mkdir -p "$OUT/anr"; adb pull /data/anr "$OUT/anr" > /dev/null 2>&1 || true
+for f in $(ls "$OUT"/anr/anr/* "$OUT"/anr/* 2>/dev/null | grep -v "/anr$"); do [ -f "$f" ] && { log "ANR trace $f (main thread):"; grep -A40 '^"main"' "$f" | head -45 | tee -a "$OUT/run.log"; }; done
 CRASH=$(grep -E "FATAL EXCEPTION|ANR in $PKG|Fatal signal" "$OUT/logcat.txt" | head -5)
 ALIVE=$(adb shell pidof $PKG | tr -d '\r')
 {
