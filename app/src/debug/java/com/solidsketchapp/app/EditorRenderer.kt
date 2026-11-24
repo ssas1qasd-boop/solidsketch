@@ -44,7 +44,11 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val previewColor: Int = 0x5c9eed, val previewThrough: Boolean = false,
                 val selected: Extruder.Body? = null, val shaded: List<Batch> = emptyList(),
                 val moving: Extruder.Body? = null, val movingMatrix: FloatArray? = null, val ghost: Boolean = false,
-                val ghostColor: Int? = null, val ghostAlpha: Float = 1f)
+                val ghostColor: Int? = null, val ghostAlpha: Float = 1f, val refImage: RefImage? = null)
+
+    /** M9 item 8: a reference image on the sketch plane: its picture and its four corners (world, in strip order:
+     *  bottom-left, bottom-right, top-left, top-right), drawn behind the bodies at [opacity] (web: refImgs, renderOrder -1). */
+    class RefImage(val bitmap: android.graphics.Bitmap, val corners: FloatArray, val opacity: Float)
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.planeBasis(SsView.TOP), false)
 
@@ -54,6 +58,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
 
     private var gridProgram = 0
     private var flatProgram = 0
+    private var texProgram = 0
+    private var tex = 0
+    private var texOf: android.graphics.Bitmap? = null
     private var meshProgram = 0
     // GPU-side copies of the bodies (direct buffers), made on the GL thread when a body first shows
     private val bodyBuffers = HashMap<Extruder.Body, Pair<FloatBuffer, FloatBuffer>>()
@@ -73,6 +80,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         gridProgram = link(GRID_VS, GRID_FS)
         flatProgram = link(FLAT_VS, FLAT_FS)
         meshProgram = link(MESH_VS, MESH_FS)
+        texProgram = link(TEX_VS, TEX_FS)
+        tex = 0; texOf = null
         bodyBuffers.clear()
     }
 
@@ -111,6 +120,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform3f(loc(gridProgram, "uMinor"), r(GRID_MINOR), g(GRID_MINOR), b(GRID_MINOR))
         GLES30.glUniform3f(loc(gridProgram, "uMajor"), r(GRID_MAJOR), g(GRID_MAJOR), b(GRID_MAJOR))
         draw(quad, 2, GLES30.GL_TRIANGLE_STRIP, 4)
+        s.refImage?.let { drawImage(it) }  // M9 item 8: behind everything else, no depth
         GLES30.glDepthMask(true)
 
         // world axes: X and Y through the origin both ways, Z upward
@@ -263,6 +273,34 @@ class EditorRenderer : GLSurfaceView.Renderer {
         return ((px - 1.5) / 6.5).coerceIn(0.2, 1.0).toFloat()
     }
 
+    private fun drawImage(im: RefImage) {
+        if (texOf !== im.bitmap) {
+            if (tex == 0) { val t = IntArray(1); GLES30.glGenTextures(1, t, 0); tex = t[0] }
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            android.opengl.GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, im.bitmap, 0)
+            texOf = im.bitmap
+        }
+        GLES30.glUseProgram(texProgram)
+        uniformMatrix(texProgram, "uViewProj", viewProj)
+        GLES30.glUniform1f(loc(texProgram, "uOpacity"), im.opacity)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+        GLES30.glUniform1i(loc(texProgram, "uTex"), 0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+        val pos = buffer(im.corners)
+        GLES30.glEnableVertexAttribArray(0)
+        GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 0, pos)
+        GLES30.glEnableVertexAttribArray(1)
+        GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, 0, uvs)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        GLES30.glDisableVertexAttribArray(1)
+    }
+    private val uvs = buffer(floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f))
+
     private fun draw(buf: FloatBuffer, components: Int, mode: Int, count: Int, first: Int = 0) {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         GLES30.glEnableVertexAttribArray(0)
@@ -343,6 +381,21 @@ class EditorRenderer : GLSurfaceView.Renderer {
             return uv.flatMap { (u, v) -> (0..2).map { k -> (p[k] + p[3 + k] * u + p[6 + k] * v).toFloat() } }.toFloatArray()
         }
 
+        const val TEX_VS = """#version 300 es
+uniform mat4 uViewProj;
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUv;
+out vec2 vUv;
+void main() { vUv = aUv; gl_Position = uViewProj * vec4(aPos, 1.0); }
+"""
+        const val TEX_FS = """#version 300 es
+precision mediump float;
+uniform sampler2D uTex;
+uniform float uOpacity;
+in vec2 vUv;
+out vec4 frag;
+void main() { vec4 c = texture(uTex, vUv); frag = vec4(c.rgb, c.a * uOpacity); }
+"""
         const val GRID_VS = """#version 300 es
 uniform mat4 uViewProj;
 uniform vec3 uOrigin;

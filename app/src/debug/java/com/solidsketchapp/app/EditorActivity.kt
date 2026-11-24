@@ -265,6 +265,16 @@ class EditorActivity : ComponentActivity() {
             else importDxf(t)
         } catch (e: Exception) { toast("Import failed: ${e.message ?: e}") }
     }
+    // M9 item 8: a reference image on the sketch plane (web: Image, then size, move, opacity, Hide image, Remove image)
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        if (u != null) try {
+            val bm = contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("not an image")
+            val max = 2048
+            val k = minOf(1.0, max.toDouble() / maxOf(bm.width, bm.height))
+            val b2 = if (k < 1) android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * k).toInt(), (bm.height * k).toInt(), true) else bm
+            placeImage(b2)
+        } catch (e: Exception) { toast("Import failed: ${e.message ?: e}") }
+    }
     private val dxfOutPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { if (it != null) exportDxfTo(it) }
     // step 7.4, Export STL + OBJ (web exportModel; owner's M7 answers 7 and 9): saved where Android's picker says
     private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
@@ -633,7 +643,8 @@ class EditorActivity : ComponentActivity() {
                 ?: impOp?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it.id == q.imp.bodyId) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
-            moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
+            moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha,
+            refImage = refImg?.takeIf { !it.hidden }?.let { ri -> EditorRenderer.RefImage(ri.bitmap, imgCorners(ri), ri.opacity.toFloat()) }))
         glView.requestRender()
         version++
         autosaveCheck()
@@ -3562,6 +3573,46 @@ class EditorActivity : ComponentActivity() {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SsChip("Apply", true, { scApply(s) }, enabled = s.preview != null && !s.working)
                 SsChip("Cancel", false, { scDrop(); redraw() })
+            }
+        }
+    }
+
+    // ---- M9 item 8: reference image (one at a time, on the plane it was placed on; not in Undo or the .ss file) ----
+    private class RefImg(val bitmap: android.graphics.Bitmap, val plane: SketchPlane) {
+        var size = 100.0; var du = 0.0; var dv = 0.0; var opacity = 0.6; var hidden = false
+    }
+    private var refImg by mutableStateOf<RefImg?>(null)
+    private var imgPanel by mutableStateOf(false)
+
+    private fun placeImage(bm: android.graphics.Bitmap) {
+        val p = plane ?: run { toast("Pick a sketch plane first"); return }
+        refImg = RefImg(bm, p)
+        imgPanel = true
+        toast("Reference image placed on the sketch plane · set its size and position")
+        redraw()
+    }
+
+    /** The picture's corners on its plane, centred at (du, dv), [size] mm wide, its height by the picture's shape. */
+    private fun imgCorners(r: RefImg): FloatArray {
+        val out = FloatArray(12)
+        for ((k, uv) in RefImageRules.cornersUv(r.bitmap.width, r.bitmap.height, r.size, r.du, r.dv).withIndex())
+            r.plane.toWorld(uv[0], uv[1], -0.01).let { for (d in 0..2) out[3 * k + d] = it[d].toFloat() }
+        return out
+    }
+
+    @Composable
+    private fun ImgRows(r: RefImg) {
+        version
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { FilSlider("Size", r.size, 1.0, 1000.0, 1.0, "%.0f") { r.size = it; redraw() } }
+        PRow { FilSlider("Move across", r.du, -500.0, 500.0, 0.5, "%.1f") { r.du = it; redraw() } }
+        PRow { FilSlider("Move up", r.dv, -500.0, 500.0, 0.5, "%.1f") { r.dv = it; redraw() } }
+        PRow { FilSlider("Opacity", r.opacity, 0.05, 1.0, 0.05, "%.2f") { r.opacity = it; redraw() } }
+        PRow(PR.ACT) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Done", true, { imgPanel = false; redraw() })
+                SsChip(if (r.hidden) "Show image" else "Hide image", false, { r.hidden = !r.hidden; redraw() })
+                SsChip("Remove image", false, { refImg = null; imgPanel = false; toast("Image removed"); redraw() })
             }
         }
     }
@@ -7011,6 +7062,7 @@ class EditorActivity : ComponentActivity() {
                 else if (pj != null) PjRows(pj!!)
                 else if (xi != null) ImpRows(xi!!)
                 else if (dx != null) DxRows(dx!!)
+                else if (imgPanel && refImg != null) ImgRows(refImg!!)
                 else if (sc != null) ScRows(sc!!)
                 else if (of != null) OfRows(of!!)
                 else if (matFor != null) MatRows(matFor!!)
@@ -7103,6 +7155,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("View plane", false, { viewPlane() })
                             SsChip("Change plane", false, { changePlane() })
                             SsChip("Offset plane", false, { startOffset() })
+                            SsChip(if (refImg != null) "Image ✓" else "Image", refImg != null, { if (refImg != null) { imgPanel = true; redraw() } else imagePicker.launch("image/*") })  // M9 item 8
                         }
                     }
                     PRow(if (extra) PR.OTHER else PR.ACT) { ToolRow() }
