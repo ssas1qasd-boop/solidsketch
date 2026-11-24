@@ -15,6 +15,8 @@ object SsOcct {
     @JvmStatic external fun stepAdd(step: Long, mesh: Long): DoubleArray
     @JvmStatic external fun stepWrite(step: Long, path: String): Boolean
     @JvmStatic external fun stepFree(step: Long)
+    /** M8 gap 4: a cancel token (SsNative.cancelNew; 0: none) that stepAdd polls (then it fails with "Cancelled"). */
+    @JvmStatic external fun stepSetCancel(step: Long, cancel: Long)
 
     @JvmStatic external fun lastError(): String
 }

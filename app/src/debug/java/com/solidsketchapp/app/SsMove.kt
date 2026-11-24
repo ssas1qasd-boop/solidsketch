@@ -24,13 +24,14 @@ object SsMove {
     /** Owner 6.6h: the body bent (sscore.h ss_mesh_bend): [mesh (0 if refused), error code, the angle made (double bits)]. */
     @JvmStatic external fun bend(mesh: Long, o: DoubleArray, a: DoubleArray, b: DoubleArray, start: Double, r: Double,
                                  deg: Double, live: Boolean): LongArray
-    /** Step 8.2b: Fillet (chamfer = false) or Chamfer of edge chains [ids] (indexes into Body.chains), sscore.h ss_mesh_fillet_edges:
+    /** M8 gap 4: [cancel] a token from SsNative.cancelNew (0: none); once requested the call returns 0 / "Cancelled".
+     *  Step 8.2b: Fillet (chamfer = false) or Chamfer of edge chains [ids] (indexes into Body.chains), sscore.h ss_mesh_fillet_edges:
      *  [mesh (0 if refused), warn (1: adjoining edge not blended)]; the reason of a refusal: [filletError] on the same thread. */
     @JvmStatic external fun filletEdges(mesh: Long, ids: IntArray, chamfer: Boolean, r: Double, r2: Double, angle: Double, rho: Double,
-                                        live: Boolean): LongArray
+                                        live: Boolean, cancel: Long = 0L): LongArray
     @JvmStatic external fun filletError(): String
     /** Step 8.4: Shell (sscore ss_mesh_shell): the body hollowed to [t], the face (normal [n], point [p]) open; null n / p: closed. 0 if refused ([shellError]). */
-    @JvmStatic external fun shell(mesh: Long, t: Double, n: DoubleArray?, p: DoubleArray?): Long
+    @JvmStatic external fun shell(mesh: Long, t: Double, n: DoubleArray?, p: DoubleArray?, cancel: Long = 0L): Long
     @JvmStatic external fun shellError(): String
     /** Bolt task: Revolve (sscore ss_revolve): loop [r, z, ...] about the frame's N axis by [deg]; [h] != 0 a helix.
      *  frame = origin, U, V, N. 0 if refused ([revolveError]). */

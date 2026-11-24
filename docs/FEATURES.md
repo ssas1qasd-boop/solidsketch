@@ -210,3 +210,11 @@ Host results (`scripts/host_tests_step.sh`):
 | box 20x30x10 shelled 1 mm, top open (8.4) | 1 / 1 | 11 (0) / 0 (0) | 1464.000 → 1464.000 (+0.00000 %) | +0.0000 % | 0.00 0.00 0.00 – 20.00 30.00 10.00 | 30.2 KB | 13 | OK · true surfaces |
 | bolt + nut M12 (tests/models/bolt-m12.ss, 2 bodies) | 2 / 2 | 17 (0) / 12 (37943) | 12254.087 → 12254.087 (-0.00000 %) | — | -10.97 -9.50 -8.00 – 10.97 9.50 80.00 | 96105.6 KB | 51272 | OK · partly faceted (triangles) |
 | crankshaft (tests/models/crankshaft.ss) | 1 / 1 | 144 (10) / 0 (0) | 1112579.052 → 1113091.589 (-0.00227 %) | — | -193.00 -50.00 5.00 – 157.00 50.00 115.00 | 3517.0 KB | 13925 | OK · true + filling surfaces, no triangles |
+
+## Differences noted, not changed (owner: write them down, change nothing)
+- **Fillet Auto: fillet or chamfer from the size stroke (M8 gap 6, 2026-11-24).** Web v27 `classifyStroke` (reference/solidsketch_v27.html
+  line 9550): needs 3 points or more and a chord of 12 px or more; **fillet** when the largest distance of the stroke from its chord
+  is over max(10 px, 0.15 × chord), else **chamfer**. APK `filRelease` (EditorActivity.kt): needs 4 points or more and a chord over
+  30 dp; **chamfer** when that distance is under 0.12 × chord, else fillet (no 10 px floor). So a short stroke (chord 12 to 30) keeps
+  the last choice in the APK but decides in the web, and a stroke bent by 12 to 15 % of its chord (or by less than 10 px) is a fillet in
+  the APK and a chamfer in the web. Both start as Fillet and keep the last choice when the stroke is too short. Owner decides.

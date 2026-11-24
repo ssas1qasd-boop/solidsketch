@@ -247,13 +247,14 @@ static thread_local std::string g_fil_err;
 // [mesh (0 if refused), warn (1: adjoining edge not blended)]; the reason of a refusal: filletError() on the same thread.
 extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsMove_filletEdges(JNIEnv *env, jclass, jlong m, jintArray ids,
                                                                                    jboolean chamfer, jdouble r, jdouble r2,
-                                                                                   jdouble angle, jdouble rho, jboolean live) {
+                                                                                   jdouble angle, jdouble rho, jboolean live, jlong cancel) {
     const jsize n = env->GetArrayLength(ids);
     std::vector<int> v(n);
     env->GetIntArrayRegion(ids, 0, n, v.data());
     char err[256] = "";
     int warn = 0;
-    ss_mesh *res = ss_mesh_fillet_edges(mesh(m), v.data(), n, chamfer ? 1 : 0, r, r2, angle, rho, live ? 1 : 0, &warn, err, sizeof err);
+    ss_mesh *res = ss_mesh_fillet_edges_ex(mesh(m), v.data(), n, chamfer ? 1 : 0, r, r2, angle, rho, live ? 1 : 0,
+                                           reinterpret_cast<ss_cancel *>(cancel), &warn, err, sizeof err);
     g_fil_err = res ? "" : (err[0] ? err : "Operation failed because the resulting body wouldn't be valid");
     const jlong out[2] = {reinterpret_cast<jlong>(res), warn};
     jlongArray arr = env->NewLongArray(2);
@@ -280,12 +281,12 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_extrudeFac
 // ---- step 8.4: Shell (sscore ss_mesh_shell, the web's shell / shellAny on Manifold) ----
 static thread_local std::string g_shell_err;
 // The shelled body (0 if refused; shellError() says why on the same thread). n, p: the open face's normal and a point (null: closed hollow).
-extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_shell(JNIEnv *env, jclass, jlong m, jdouble t, jdoubleArray n, jdoubleArray p) {
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_shell(JNIEnv *env, jclass, jlong m, jdouble t, jdoubleArray n, jdoubleArray p, jlong cancel) {
     double nv[3], pv[3];
     const bool open = n && p;
     if (open) { env->GetDoubleArrayRegion(n, 0, 3, nv); env->GetDoubleArrayRegion(p, 0, 3, pv); }
     char err[256] = "";
-    ss_mesh *res = ss_mesh_shell(mesh(m), t, open ? nv : nullptr, open ? pv : nullptr, err, sizeof err);
+    ss_mesh *res = ss_mesh_shell_ex(mesh(m), t, open ? nv : nullptr, open ? pv : nullptr, reinterpret_cast<ss_cancel *>(cancel), err, sizeof err);
     g_shell_err = res ? "" : (err[0] ? err : "Operation failed because the resulting body wouldn't be valid");
     return reinterpret_cast<jlong>(res);
 }

@@ -86,6 +86,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_SsOcct_stepWri
     return JNI_FALSE;
 #endif
 }
+// M8 gap 4: the cancel token (SsNative.cancelNew; 0: none) stepAdd polls; a cancelled writer is freed, not written.
+extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsOcct_stepSetCancel(JNIEnv *, jclass, jlong h, jlong c) {
+#ifdef SS_HAVE_OCCT
+    ss_step_set_cancel(reinterpret_cast<ss_step *>(h), reinterpret_cast<ss_cancel *>(c));
+#else
+    (void)h; (void)c;
+#endif
+}
 extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsOcct_stepFree(JNIEnv *, jclass, jlong h) {
 #ifdef SS_HAVE_OCCT
     ss_step_free(reinterpret_cast<ss_step *>(h));

@@ -267,6 +267,39 @@ class EditorActivity : ComponentActivity() {
     }
     /** What a long job on a worker is doing (a STEP export), shown in a small pill without blocking the view; null: nothing. */
     private var busyText by mutableStateOf<String?>(null)
+    // M8 gap 4: the long job's cancel token (Fillet / Shell Apply, STEP export; 0: none). The pill shows Cancel while it is set;
+    // the worker's native call then stops with "Cancelled" and the model is left as it was.
+    private var jobToken by mutableStateOf(0L)
+    @Volatile private var jobCancelled = false
+    private var testCancelMs = 0L  // emulator check: cancel the next job this long after it starts
+    private var testVolumes = ""
+    private fun jobStart(text: String): Long {
+        val c = SsNative.cancelNew()
+        jobToken = c
+        jobCancelled = false
+        busyText = text
+        if (testCancelMs > 0) { val ms = testCancelMs; testCancelMs = 0; glView.postDelayed({ if (jobToken == c) jobCancel() }, ms) }
+        return c
+    }
+    private fun jobEnd(c: Long) {
+        if (jobToken == c) { jobToken = 0L; busyText = null }
+        if (c != 0L) SsNative.cancelFree(c)
+    }
+    private fun jobCancel() {
+        val c = jobToken
+        if (c == 0L || jobCancelled) return
+        jobCancelled = true
+        SsNative.cancelRequest(c)
+        busyText = "Cancelling…"
+    }
+    /** M8 gap 2 / M9: how long a heavy step took, in the log (tag SSTIME) and on the debug overlay. */
+    private fun timeLog(what: String, t0: Long) {
+        val ms = SystemClock.uptimeMillis() - t0
+        android.util.Log.i("SSTIME", "$what $ms ms")
+        lastTiming = "$what $ms ms"
+    }
+    private var lastTiming by mutableStateOf("")
+    private var stepWarn by mutableStateOf<IntArray?>(null)  // M8 gap 3: [triangles, bodies] while the warning is open
     // step 7.3, autosave (web save / load; owner's M7 answer 8): the full .ss in the app's own storage
     private val autosave by lazy { Autosave(filesDir) }
     private var restoring = true                       // the start's restore is being read: nothing is saved before it
@@ -283,6 +316,7 @@ class EditorActivity : ComponentActivity() {
     private var kept: List<KeptSketch> = emptyList() // sketches left behind on their planes (web: S.kept), step 6.5 records
     private val keptPool = ArrayList<Long>()          // their sketch copies, released when the Editor closes
     private var toastText by mutableStateOf<String?>(null)
+    private var lastToast = ""  // emulator check: the last toast, kept after it fades
     private var toastId by mutableStateOf(0)
     private var anim: ValueAnimator? = null
 
@@ -335,6 +369,8 @@ class EditorActivity : ComponentActivity() {
         EmulatorHooks.unregister(this)
         super.onPause()
     }
+
+    private class CancelledJob : Exception("Cancelled")
 
     // ---- owner 2026-11-23: emulator check (scripts/emulator_check.sh, debug builds only). Each command calls what the
     // buttons call, waits until the workers are idle, then logs "SSTEST <cmd> ok|fail <ms> <detail>" (tag SSTEST). ----
@@ -392,6 +428,21 @@ class EditorActivity : ComponentActivity() {
                 "show-all" -> { extruder.setBodies(extruder.bodies.map { it.withHidden(false) }); redraw(); done(true, "") }
                 "step" -> { exportStepRun(args[0]) { java.io.FileOutputStream(java.io.File(filesDir, args[0])) }; done(true, args[0]) }
                 "fit" -> { fitAll(); done(true, "") }
+                // M8 gaps 3 and 4
+                "step-warn" -> { exportStepStart(); val w = stepWarn; done(w != null, if (w != null) "warning: ${w[0]} triangles, ${w[1]} bodies" else "no warning") }
+                "step-warn-cancel" -> { val open = stepWarn != null; stepWarn = null; done(open, "warning closed with Cancel") }
+                "cancel-next" -> {
+                    testCancelMs = args[0].toLong()
+                    testVolumes = extruder.bodies.joinToString(";") { "%.3f".format(java.util.Locale.US, abs(SsNative.volume(it.mesh))) }
+                    done(true, "the next job is cancelled ${args[0]} ms after it starts")
+                }
+                "cancel-check" -> {
+                    val now = extruder.bodies.joinToString(";") { "%.3f".format(java.util.Locale.US, abs(SsNative.volume(it.mesh))) }
+                    val f = args.getOrNull(0)?.let { java.io.File(filesDir, it) }
+                    val ok = lastToast == "Cancelled" && now == testVolumes && (f == null || !f.exists() || f.length() == 0L)
+                    done(ok, "toast $lastToast; model ${if (now == testVolumes) "unchanged" else "CHANGED $testVolumes -> $now"}" +
+                        (f?.let { "; ${it.name} ${if (it.exists()) "${it.length()} bytes" else "not written"}" } ?: ""))
+                }
                 "status" -> done(true, "")
                 else -> done(false, "unknown command")
             }
@@ -1774,8 +1825,10 @@ class EditorActivity : ComponentActivity() {
         val mesh = SsNative.retain(f.body.mesh)
         val ids = f.chains.toIntArray()
         val (ch, r, r2, ang, rho) = filArgs(f)
+        val t0 = SystemClock.uptimeMillis()
         Thread {
             val res = SsMove.filletEdges(mesh, ids, ch, r, r2, ang, rho, true)
+            timeLog("${if (ch) "Chamfer" else "Fillet"} preview", t0)
             val why = if (res[0] == 0L) SsMove.filletError() else ""
             SsNative.free(mesh)
             runOnUiThread {
@@ -1809,11 +1862,15 @@ class EditorActivity : ComponentActivity() {
         val ids = f.chains.toIntArray()
         val (ch, r, r2, ang, rho) = filArgs(f)
         redraw()
+        val tok = jobStart(if (ch) "Chamfering…" else "Filleting…")
+        val t0 = SystemClock.uptimeMillis()
         Thread {
-            val res = SsMove.filletEdges(mesh, ids, ch, r, r2, ang, rho, false)
+            val res = SsMove.filletEdges(mesh, ids, ch, r, r2, ang, rho, false, tok)
             val why = if (res[0] == 0L) SsMove.filletError() else ""
+            timeLog("${if (ch) "Chamfer" else "Fillet"} apply${if (why == "Cancelled") " (cancelled)" else ""}", t0)
             SsNative.free(mesh)
             runOnUiThread {
+                jobEnd(tok)
                 moveBusy = false
                 if (res[0] == 0L || b !in extruder.bodies || fil !== f) {
                     if (res[0] != 0L) SsNative.free(res[0])
@@ -2551,9 +2608,11 @@ class EditorActivity : ComponentActivity() {
         s.working = true
         val mesh = SsNative.retain(s.body.mesh)
         val t = s.t
+        val t0 = SystemClock.uptimeMillis()
         Thread {
             val res = SsMove.shell(mesh, t, s.n, s.p)
             val why = if (res == 0L) SsMove.shellError() else ""
+            timeLog("Shell preview", t0)
             SsNative.free(mesh)
             runOnUiThread {
                 s.working = false
@@ -2575,11 +2634,15 @@ class EditorActivity : ComponentActivity() {
         val mesh = SsNative.retain(b.mesh)
         val t = s.t
         redraw()
+        val tok = jobStart("Shelling…")
+        val t0 = SystemClock.uptimeMillis()
         Thread {
-            val res = SsMove.shell(mesh, t, s.n, s.p)
+            val res = SsMove.shell(mesh, t, s.n, s.p, tok)
             val why = if (res == 0L) SsMove.shellError() else ""
+            timeLog("Shell apply${if (why == "Cancelled") " (cancelled)" else ""}", t0)
             SsNative.free(mesh)
             runOnUiThread {
+                jobEnd(tok)
                 moveBusy = false
                 if (res == 0L || b !in extruder.bodies || sh !== s) {
                     if (res != 0L) SsNative.free(res)
@@ -4131,6 +4194,7 @@ class EditorActivity : ComponentActivity() {
     /** A short message near the top of the screen, as in the web build (#toast), clear of the bottom panel. */
     private fun toast(text: String) {
         toastText = text
+        lastToast = text
         toastId++
     }
 
@@ -4623,6 +4687,7 @@ class EditorActivity : ComponentActivity() {
             keypad?.let { KeypadView(it) }
             if (circleEdit) CircleDialog()
             if (saveName != null) SaveDialog()
+            if (stepWarn != null) StepWarnDialog()
         }
     }
 
@@ -4903,7 +4968,21 @@ class EditorActivity : ComponentActivity() {
         if (!fileReady()) return
         if (extruder.bodies.none { !it.hidden }) { toast("Nothing to export yet"); return }
         if (!SsOcct.available()) { toast("STEP export needs the exact engine (OpenCASCADE), which this build does not have"); return }
+        val vis = extruder.bodies.filter { !it.hidden }
+        val tris = vis.sumOf { SsNative.triangleCount(it.mesh) }
+        if (StepRules.warns(tris)) { stepWarn = intArrayOf(tris, vis.size); return }  // M8 gap 3: Export or Cancel first
         stepPicker.launch(STEP_NAME)
+    }
+
+    /** M8 gap 3: before a heavy STEP export, the triangle count and the largest file size; Export goes on, Cancel stops. */
+    @Composable
+    private fun StepWarnDialog() {
+        val w = stepWarn ?: return
+        AlertDialog(onDismissRequest = { stepWarn = null },
+            title = { Text("Large STEP export") },
+            text = { Text(StepRules.warnText(w[0], w[1]), fontSize = 14.sp) },
+            confirmButton = { TextButton(onClick = { stepWarn = null; stepPicker.launch(STEP_NAME) }, Modifier.heightIn(min = 48.dp)) { Text("Export") } },
+            dismissButton = { TextButton(onClick = { stepWarn = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
     /** Step 8.5: one solid per visible body, AP214, millimetres, made on a worker body by body ("Exporting STEP · body 2 of 5…"),
@@ -4921,7 +5000,8 @@ class EditorActivity : ComponentActivity() {
         val bodies = extruder.bodies.filter { !it.hidden }.onEach { SsNative.retain(it.mesh) }  // the worker's own hold
         if (bodies.isEmpty()) { toast("Nothing to export yet"); return }
         fileBusy = true
-        busyText = "Exporting STEP · body 1 of ${bodies.size}…"
+        val tok = jobStart("Exporting STEP · body 1 of ${bodies.size}…")
+        val t0 = SystemClock.uptimeMillis()
         Thread {
             val tmp = java.io.File(cacheDir, "export-${System.nanoTime()}.step")
             val h = SsOcct.stepNew()
@@ -4929,16 +5009,22 @@ class EditorActivity : ComponentActivity() {
             var tris = 0
             val result = try {
                 if (h == 0L) error(SsOcct.lastError().ifEmpty { "The STEP writer could not start" })
+                SsOcct.stepSetCancel(h, tok)
                 for ((i, b) in bodies.withIndex()) {
-                    runOnUiThread { busyText = "Exporting STEP · body ${i + 1} of ${bodies.size}…" }
+                    if (jobCancelled) throw CancelledJob()
+                    runOnUiThread { if (!jobCancelled) busyText = "Exporting STEP · body ${i + 1} of ${bodies.size}…" }
                     val r = SsOcct.stepAdd(h, b.mesh)
+                    if (jobCancelled) throw CancelledJob()
                     if (r[0] == 0.0) error("${b.name}: ${SsOcct.lastError()}")
                     if (r[4] > 0) { faceted++; tris += r[4].toInt() }  // triangles written (filling surfaces are true surfaces)
                 }
-                runOnUiThread { busyText = "Writing $name…" }
+                runOnUiThread { if (!jobCancelled) busyText = "Writing $name…" }
                 if (!SsOcct.stepWrite(h, tmp.path)) error(SsOcct.lastError())
+                if (jobCancelled) throw CancelledJob()  // the file is not written where the picker said
                 (open() ?: error("The file could not be opened")).use { o -> tmp.inputStream().use { it.copyTo(o) } }
                 "Saved $name (STEP)" + StepRules.facetNote(faceted, bodies.size, tris)
+            } catch (e: CancelledJob) {
+                "Cancelled"
             } catch (e: OutOfMemoryError) {
                 "Export failed: the model is too big for this phone's memory"
             } catch (e: Throwable) {
@@ -4948,7 +5034,8 @@ class EditorActivity : ComponentActivity() {
                 tmp.delete()
                 for (b in bodies) SsNative.free(b.mesh)
             }
-            runOnUiThread { fileBusy = false; busyText = null; toast(result) }
+            timeLog("STEP export ${bodies.size} bodies${if (result == "Cancelled") " (cancelled)" else ""}", t0)
+            runOnUiThread { fileBusy = false; jobEnd(tok); toast(result) }
         }.start()
     }
 
@@ -4962,6 +5049,7 @@ class EditorActivity : ComponentActivity() {
                 .padding(horizontal = 18.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Ss.accent, strokeWidth = 3.dp, trackColor = Ss.chip)
                 Text(t, fontSize = 14.sp, color = Ss.fg)
+                if (jobToken != 0L && !jobCancelled) SsChip("Cancel", false, { jobCancel() }, Modifier.heightIn(min = 48.dp))  // M8 gap 4
             }
         }
     }
