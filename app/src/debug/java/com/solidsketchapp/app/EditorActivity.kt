@@ -366,12 +366,14 @@ class EditorActivity : ComponentActivity() {
                     val (w, d, h) = args.map { it.toDouble() }
                     pickPlane(SsView.TOP)
                     step("Rectangle")
-                    SsSketch.addRect(tools.sketch, 0.0, 0.0, w, d)
+                    SsSketch.addRect(tools.sketch, 0.0, 200.0, w, 200.0 + d)  // clear of the crankshaft (about 110 wide)
                     extruder.height = h
+                    val keepMode = extruder.mode
+                    extruder.mode = Extruder.NEW  // the box is its own body, never a cut
                     val regs = tools.regions()
                     val i = regs.indices.minByOrNull { abs(regs[it].area - w * d) } ?: return done(false, "no region")
                     extrudeNow(listOf(i))
-                    testWaitIdle { setTool(SketchTools.SELECT); done(true, "${w}x${d}x$h") }
+                    testWaitIdle { extruder.mode = keepMode; setTool(SketchTools.SELECT); done(true, "${w}x${d}x$h") }
                 }
                 "shell" -> {
                     val b = extruder.bodies.lastOrNull { !it.hidden } ?: return done(false, "no body")
@@ -387,6 +389,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 "only-last" -> { val last = extruder.bodies.lastOrNull(); extruder.setBodies(extruder.bodies.map { it.withHidden(it !== last) }); redraw(); done(true, "") }
                 "only-first" -> { val first = extruder.bodies.firstOrNull(); extruder.setBodies(extruder.bodies.map { it.withHidden(it !== first) }); redraw(); done(true, "") }
+                "show-all" -> { extruder.setBodies(extruder.bodies.map { it.withHidden(false) }); redraw(); done(true, "") }
                 "step" -> { exportStepRun(args[0]) { java.io.FileOutputStream(java.io.File(filesDir, args[0])) }; done(true, args[0]) }
                 "fit" -> { fitAll(); done(true, "") }
                 "status" -> done(true, "")
