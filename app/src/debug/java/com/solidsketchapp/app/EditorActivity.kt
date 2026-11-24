@@ -663,6 +663,7 @@ class EditorActivity : ComponentActivity() {
         rvDrop()
         pg = null
         latDrop()
+        tools.endModes()  // M9: a tool change ends Arc / Trim (web setTool: endModes)
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -4274,6 +4275,19 @@ class EditorActivity : ComponentActivity() {
             redraw()
             return
         }
+        if (plane != null && tools.mode != 0) {  // M9 items 1-2: Arc / Trim taps
+            val p = planeHit(x, y) ?: return
+            updateSnap()
+            if (tools.mode == SketchTools.MODE_ARC) {
+                if (tools.arcPts.size == 2) step("Arc")
+                toast(tools.arcTap(p))
+            } else {
+                step("Trim")
+                toast(tools.trimAt(p, 24 * SsView.worldPerPx(cam, null)) ?: "Tap the piece of a line to cut away")
+            }
+            redraw()
+            return
+        }
         if (plane != null) {
             val p = planeHit(x, y) ?: return
             updateSnap()
@@ -5180,6 +5194,7 @@ class EditorActivity : ComponentActivity() {
 
     // ---- web History sheet (#hist-sheet): every step, tap one to go back (or forward) to right after it ----
     private var histOpen by mutableStateOf(false)
+    private var lineTypeOpen by mutableStateOf(false)  // M9 item 3: the web's Line Type ▾ row
 
     /** web gotoStep: undoes or redoes as many steps as needed. */
     private fun historyGoto(k: Int) {
@@ -5812,8 +5827,21 @@ class EditorActivity : ComponentActivity() {
                     PRow(if (extra) PR.OTHER else PR.ACT) { ToolRow() }
                     if (sketching && tools.drawing == null && extruder.session == null) PRow {  // web: Polygon · Mirror · Revolve · Line Type
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (tools.mode != 0) SsChip("Done", true, { tools.endModes(); redraw() })
+                            if (tools.tool == SketchTools.LINE) {  // web: Arc and Trim sit with the Line tool's buttons
+                                SsChip("Arc", tools.mode == SketchTools.MODE_ARC, { tools.startArc(); redraw() })
+                                SsChip("Trim", tools.mode == SketchTools.MODE_TRIM, { tools.startTrim(); redraw() })
+                            }
                             SsChip("⬡ Polygon", false, { startPolygon() })
                             SsChip("Revolve", false, { startRevolve() })
+                            SsChip(if (lineTypeOpen) "Line Type ▴" else "Line Type ▾", lineTypeOpen, { lineTypeOpen = !lineTypeOpen })
+                        }
+                    }
+                    if (sketching && lineTypeOpen && tools.drawing == null && extruder.session == null) PRow {  // web LT row (item 3)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SsChip("Automatic", tools.tool == SketchTools.LINE && tools.mode == 0, { lineTypeOpen = false; tools.endModes(); setTool(SketchTools.LINE) })
+                            SsChip("Line", false, { lineTypeOpen = false; tools.endModes(); setTool(SketchTools.LINE) })
+                            SsChip("Arc", tools.mode == SketchTools.MODE_ARC, { lineTypeOpen = false; setTool(SketchTools.LINE); tools.startArc(); redraw() })
                         }
                     }
                     if (sketching && tools.drawing == null && extruder.session == null) PRow { ConstraintRow() }

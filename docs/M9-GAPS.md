@@ -66,30 +66,35 @@ keeps the APK's places and only adds the missing items (the web's chip row is no
 
 | # | Item | Importance | Decision (موافق / مرفوض / بعدين) |
 |---|---|---|---|
-| 1 | Arc | High | |
-| 2 | Trim | High | |
-| 3 | Line Type ▾ | Low | |
-| 4 | Symmetry | Medium | |
-| 5 | Lock | Medium | |
-| 6 | Mirror sketch lines | Medium | |
-| 7 | Offset Edge | Medium | |
-| 8 | Reference image | Low | |
-| 9 | Sweep (Round / Sharp) | High | |
-| 10 | Loft (Smooth / Straight) | High | |
-| 11 | Offset Face | Medium | |
-| 12 | Scale face | Medium | |
-| 13 | Scale body | Medium | |
-| 14 | Pattern | High | |
-| 15 | Rotate axis | Low | |
-| 16 | Split | Medium | |
-| 17 | Material | Low | |
-| 18 | Project + Remove imprint | Low | |
-| 19 | History edit + Rebuild | High | |
-| 20 | DXF import (DXF only; DWG = GPL-3 question) | Medium | |
-| 21 | Export DXF drawing | Low | |
-| 22 | Gestures & help | Low | |
-| 23 | Keep sketch when leaving | Low | |
-| 24 | Exact engine toggle (not proposed) | — | |
-| D1 | Auto stroke rule: web's or keep APK's | — | |
-| D2 | Grid snap: keep in menu (proposed) | — | |
-| D5 | Project chip (follows item 18) | — | |
+| 1 | Arc | High | موافق |
+| 2 | Trim | High | موافق |
+| 3 | Line Type ▾ | Low | موافق |
+| 4 | Symmetry | Medium | موافق |
+| 5 | Lock | Medium | موافق |
+| 6 | Mirror sketch lines | Medium | موافق |
+| 7 | Offset Edge | Medium | موافق |
+| 8 | Reference image | Low | موافق |
+| 9 | Sweep (Round / Sharp) | High | موافق |
+| 10 | Loft (Smooth / Straight) | High | موافق |
+| 11 | Offset Face | Medium | موافق |
+| 12 | Scale face | Medium | موافق |
+| 13 | Scale body | Medium | موافق |
+| 14 | Pattern | High | موافق |
+| 15 | Rotate axis | Low | موافق |
+| 16 | Split | Medium | موافق |
+| 17 | Material | Low | موافق |
+| 18 | Project + Remove imprint | Low | موافق |
+| 19 | History edit + Rebuild | High | موافق |
+| 20 | DXF import (DXF only; DWG = GPL-3 question) | Medium | موافق |
+| 21 | Export DXF drawing | Low | موافق |
+| 22 | Gestures & help | Low | موافق |
+| 23 | Keep sketch when leaving | Low | موافق |
+| 24 | Exact engine toggle (not proposed) | — | مرفوض |
+| D1 | Auto stroke rule: web's or keep APK's | — | موافق: web rule |
+| D2 | Grid snap: keep in menu (proposed) | — | keep in menu |
+| D5 | Project chip (follows item 18) | — | with item 18 |
+
+**Owner's decision (2026-11-24):** items 1–23 approved, order: high (1, 2, 9, 10, 14, 19), then medium, then low. 20 = DXF only
+(LINE, LWPOLYLINE, ARC, CIRCLE) + Paste DXF, no DWG (GPL-3). 7 = own code, no Clipper2 unless very hard (ask first). 24 rejected.
+D1 take the web's Auto rule. D2 Grid snap stays in the menu. D3 Extrude mode stays (2026-10-20). D4 add the missing menu items only,
+keep the order. D5 Project chip works with item 18.

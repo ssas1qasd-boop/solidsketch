@@ -200,6 +200,39 @@ class SketchTools(private val toast: (String) -> Unit) {
                   else SnapTip(p, lastSnap, ms?.let { android.os.SystemClock.uptimeMillis() + it })
     }
 
+    // ---- M9 items 1-3: Arc and Trim (web startArc / arcTap / startTrim / trimAt); Line Type ▾ switches Line and Arc ----
+    var mode = 0  // 0 none, MODE_ARC, MODE_TRIM
+    val arcPts = mutableListOf<DoubleArray>()
+    fun startArc() { mode = MODE_ARC; arcPts.clear(); lineStart = null; toast("Tap the arc start point") }
+    fun startTrim() { mode = MODE_TRIM; arcPts.clear(); lineStart = null; toast("Tap the piece of a line to cut away") }
+    fun endModes() { mode = 0; arcPts.clear() }
+
+    /** web arcTap: start, end, then a point the arc passes through; the arc is added as straight lines (one undo step). */
+    fun arcTap(p: DoubleArray): String {
+        val q = snap(p)
+        arcPts.add(q)
+        if (arcPts.size < 3) return if (arcPts.size == 1) "Tap the arc end point" else "Tap a point the arc passes through"
+        val segs = SketchOps.arcSegs(arcPts[0], arcPts[1], arcPts[2])
+        arcPts.clear()
+        if (segs == null) return "Those points are in a line — tap a point off the line for the curve"
+        for (g in segs) SsSketch.addLine(sketch, g[0], g[1], g[2], g[3], 0)
+        lastLine = 0
+        return "Arc added · tap the next start point, or Done"
+    }
+
+    /** web trimAt: the tapped piece of a line is cut back to the nearest crossings; [tol] in plane mm. Null: no line there. */
+    fun trimAt(q: DoubleArray, tol: Double): String? {
+        val ls = lineList()
+        val segs = ls.map { doubleArrayOf(it[1], it[2], it[3], it[4]) }
+        val i = SketchOps.nearest(segs, q, tol)
+        if (i < 0) return null
+        val keep = SketchOps.trimPieces(segs, i, q)
+        SsSketch.removeLine(sketch, ls[i][0].toInt())
+        for (g in keep) SsSketch.addLine(sketch, g[0], g[1], g[2], g[3], 0)
+        lastLine = 0
+        return if (keep.isNotEmpty()) "Trimmed back to the crossing" else "Line removed"
+    }
+
     /** A tap on the plane at p (unsnapped). */
     fun tap(p: DoubleArray) {
         val sp = snap(p)
@@ -997,6 +1030,8 @@ class SketchTools(private val toast: (String) -> Unit) {
 
     /** The web build's status line for these tools (hint). */
     fun hint(fingerDraws: Boolean): String {
+        if (mode == MODE_ARC) return "Arc · tap the start, the end, then a point on the curve (${arcPts.size} of 3)"
+        if (mode == MODE_TRIM) return "Trim · tap the piece of a line to cut away"
         val snapNote = if (lastSnap != SsSketch.NONE && lastSnap != SsSketch.GRID) " · snapped to ${KIND_NAME[lastSnap]}" else ""
         if (tool == EDIT || drag != 0L) return editHint()
         drawing?.let {
@@ -1247,6 +1282,8 @@ class SketchTools(private val toast: (String) -> Unit) {
     companion object {
         const val SELECT = 0
         const val LINE = 1
+        const val MODE_ARC = 1
+        const val MODE_TRIM = 2
         const val POLYLINE = 2
         const val RECT = 3
         const val CIRCLE = 4

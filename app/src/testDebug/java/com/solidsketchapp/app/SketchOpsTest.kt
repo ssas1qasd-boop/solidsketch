@@ -1,0 +1,39 @@
+package com.solidsketchapp.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.hypot
+
+class SketchOpsTest {
+    @Test fun arcThroughThreePoints() {
+        // half circle r 10 about the origin, from (10,0) to (-10,0) through (0,10): 36 pieces (180° of 72 per turn)
+        val s = SketchOps.arcSegs(doubleArrayOf(10.0, 0.0), doubleArrayOf(-10.0, 0.0), doubleArrayOf(0.0, 10.0))!!
+        assertEquals(36, s.size)
+        for (g in s) { assertEquals(10.0, hypot(g[0], g[1]), 1e-9); assertEquals(10.0, hypot(g[2], g[3]), 1e-9); assertTrue(g[1] >= -1e-9) }
+        assertEquals(10.0, s.first()[0], 1e-12); assertEquals(-10.0, s.last()[2], 1e-12)
+        // the other way round: through (0,-10) the arc goes below
+        val t = SketchOps.arcSegs(doubleArrayOf(10.0, 0.0), doubleArrayOf(-10.0, 0.0), doubleArrayOf(0.0, -10.0))!!
+        assertTrue(t.all { it[1] <= 1e-9 && it[3] <= 1e-9 })
+        // a short arc still has 8 pieces; points in a line: none
+        assertEquals(8, SketchOps.arcSegs(doubleArrayOf(10.0, 0.0), doubleArrayOf(9.99, 0.5), doubleArrayOf(9.999, 0.2))!!.size)
+        assertNull(SketchOps.arcSegs(doubleArrayOf(0.0, 0.0), doubleArrayOf(2.0, 0.0), doubleArrayOf(1.0, 0.0)))
+    }
+
+    @Test fun trimBackToCrossings() {
+        val lines = listOf(doubleArrayOf(0.0, 0.0, 10.0, 0.0), doubleArrayOf(3.0, -5.0, 3.0, 5.0), doubleArrayOf(7.0, -5.0, 7.0, 5.0))
+        // the middle piece goes, both ends stay
+        val mid = SketchOps.trimPieces(lines, 0, doubleArrayOf(5.0, 0.1))
+        assertEquals(2, mid.size)
+        assertEquals(3.0, mid[0][2], 1e-12); assertEquals(7.0, mid[1][0], 1e-12)
+        // an end piece: one piece stays
+        val end = SketchOps.trimPieces(lines, 0, doubleArrayOf(9.0, 0.0))
+        assertEquals(1, end.size); assertEquals(0.0, end[0][0], 1e-12); assertEquals(7.0, end[0][2], 1e-12)
+        // a line with no crossing goes entirely
+        assertEquals(0, SketchOps.trimPieces(listOf(doubleArrayOf(0.0, 0.0, 1.0, 0.0)), 0, doubleArrayOf(0.5, 0.0)).size)
+        // nearest line within the tolerance
+        assertEquals(1, SketchOps.nearest(lines, doubleArrayOf(3.2, 2.0), 0.5))
+        assertEquals(-1, SketchOps.nearest(lines, doubleArrayOf(5.0, 3.0), 0.5))
+    }
+}
