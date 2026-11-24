@@ -688,7 +688,7 @@ Outcome shell_case(const P &body, double t, const double *n, const double *p, do
 
 // M8 gap 4: [fn] run once to time it, then again with a token cancelled at a third of that time: no result, "Cancelled",
 // stopped well before the full time, the body unchanged.
-Outcome cancel_mid(const P &body, const std::function<ss_mesh *(ss_cancel *, char *, int)> &fn) {
+Outcome cancel_mid(const P &body, const std::function<ss_mesh *(ss_cancel *, char *, int)> &fn, double at = 1.0 / 3) {
     using Clk = std::chrono::steady_clock;
     Outcome o = checks();
     if (!body) { o.error = "the body was not made"; return o; }
@@ -701,19 +701,26 @@ Outcome cancel_mid(const P &body, const std::function<ss_mesh *(ss_cancel *, cha
     if (!full) { o.error = std::string("the run without Cancel failed: ") + err; return o; }
     ss_mesh_free(full);
     if (msFull < 20) { o.error = "too quick to cancel midway (" + std::to_string(msFull) + " ms)"; return o; }
-    ss_cancel *c = ss_cancel_new();
-    const int delay = static_cast<int>(msFull / 3);
-    std::thread th([c, delay] { std::this_thread::sleep_for(std::chrono::milliseconds(delay)); ss_cancel_request(c); });
-    err[0] = 0;
-    t0 = Clk::now();
-    ss_mesh *r = fn(c, err, sizeof err);
-    const double ms = std::chrono::duration<double, std::milli>(Clk::now() - t0).count();
-    th.join();
-    ss_cancel_free(c);
-    expect(o, r == nullptr, "the operation was not stopped");
+    const int delay = static_cast<int>(msFull * at);
+    ss_mesh *r = nullptr;
+    double ms = 0;
+    for (int tries = 0; tries < 3; ++tries) {  // a run that ends before the cancel comes proves nothing: try again
+        if (r) { ss_mesh_free(r); r = nullptr; }
+        ss_cancel *c = ss_cancel_new();
+        std::thread th([c, delay] { std::this_thread::sleep_for(std::chrono::milliseconds(delay)); ss_cancel_request(c); });
+        err[0] = 0;
+        t0 = Clk::now();
+        r = fn(c, err, sizeof err);
+        ms = std::chrono::duration<double, std::milli>(Clk::now() - t0).count();
+        th.join();
+        ss_cancel_free(c);
+        if (!r || ms >= delay) break;
+    }
+    expect(o, r == nullptr, "the operation was not stopped (" + std::to_string(static_cast<int>(ms)) + " ms, cancel at " + std::to_string(delay) +
+                                " ms, full run " + std::to_string(static_cast<int>(msFull)) + " ms)");
     if (r) ss_mesh_free(r);
     expect(o, std::string(err) == "Cancelled", std::string("the reason is \"Cancelled\" (got \"") + err + "\")");
-    expect(o, ms < 0.8 * msFull, "stopped early: " + std::to_string(static_cast<int>(ms)) + " ms after a cancel at " + std::to_string(delay) +
+    expect(o, ms < (at < 0.5 ? 0.8 : 1.3) * msFull, "stopped early: " + std::to_string(static_cast<int>(ms)) + " ms after a cancel at " + std::to_string(delay) +
                                        " ms (full run " + std::to_string(static_cast<int>(msFull)) + " ms)");
     expect(o, ss_mesh_volume(body.get()) == v0 && ss_mesh_triangle_count(body.get()) == n0, "the body is unchanged");
     return o;
@@ -738,6 +745,19 @@ const std::vector<Case> &test_cases() {
                  int warn = 0;
                  return ss_mesh_fillet_edges_ex(p.get(), ch.data(), static_cast<int>(ch.size()), 0, 1, 0, 0, 0, 0, c, &warn, err, cap);
              });
+         }},
+        {"cancel: Fillet R1 of the six hole rims, cancelled at 90 % of its time (the last boolean; Manifold is lazy: emulator run 10)", [] {
+             const P p = plate6();
+             std::vector<int> ch;
+             for (int i = 0; i < ss_mesh_chain_count(p.get()); ++i) {
+                 int info[3];
+                 const std::vector<double> pts = chain_pts(p, i, info);
+                 if (info[2] != 0 && std::fabs(pts[2] - 6) < 1e-6 && pts.size() / 3 >= 16) ch.push_back(i);
+             }
+             return cancel_mid(p, [&](ss_cancel *c, char *err, int cap) {
+                 int warn = 0;
+                 return ss_mesh_fillet_edges_ex(p.get(), ch.data(), static_cast<int>(ch.size()), 0, 1, 0, 0, 0, 0, c, &warn, err, cap);
+             }, 0.9);
          }},
         {"cancel: Shell 1 mm of the plate with six holes (level set), cancelled midway (M8 gap 4)", [] {
              const P p = plate6();

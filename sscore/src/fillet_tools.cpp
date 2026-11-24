@@ -829,11 +829,13 @@ extern "C" ss_mesh *ss_mesh_fillet_edges_ex(const ss_mesh *m, const int *chain_i
         if (ss_cancel_requested(g_cancel)) { if (cutAll) ss_mesh_free(cutAll); if (fillAll) ss_mesh_free(fillAll); throw Fail("Cancelled"); }
         ss_mesh *cur = ss_mesh_retain(const_cast<ss_mesh *>(m));
         if (cutAll) { ss_mesh *r1 = ss_boolean_engine(SS_ENGINE_MANIFOLD, cur, cutAll, SS_SUBTRACT); ss_mesh_free(cur); ss_mesh_free(cutAll); cur = r1; if (!cur) { if (fillAll) ss_mesh_free(fillAll); throw Fail("Operation failed because the resulting body wouldn't be valid"); } }
+        (void)ss_mesh_volume(cur);  // Manifold is lazy: evaluate the cut here, so the cancel check below comes after the work (emulator run 10)
         if (ss_cancel_requested(g_cancel)) { ss_mesh_free(cur); if (fillAll) ss_mesh_free(fillAll); throw Fail("Cancelled"); }
         if (fillAll) { ss_mesh *r2m = ss_boolean_engine(SS_ENGINE_MANIFOLD, cur, fillAll, SS_UNION); ss_mesh_free(cur); ss_mesh_free(fillAll); cur = r2m; if (!cur) throw Fail("Operation failed because the resulting body wouldn't be valid"); }
         result = cur;
+        const double vol = ss_mesh_volume(result);  // evaluates the lazy result before the last check
         if (ss_cancel_requested(g_cancel)) { ss_mesh_free(result); throw Fail("Cancelled"); }
-        if (!(ss_mesh_volume(result) > 1e-9)) { ss_mesh_free(result); throw Fail("Operation failed because the resulting body wouldn't be valid"); }
+        if (!(vol > 1e-9)) { ss_mesh_free(result); throw Fail("Operation failed because the resulting body wouldn't be valid"); }
         if (warn_out) *warn_out = warn ? 1 : 0;
         return result;
     } catch (const Fail &e) {
