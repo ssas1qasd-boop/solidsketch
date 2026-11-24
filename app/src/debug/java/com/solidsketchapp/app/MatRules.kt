@@ -1,0 +1,13 @@
+package com.solidsketchapp.app
+
+/** M9 item 17: web MATS (reference/solidsketch_v27.html ~7813): the material names and colours. The APK shows the colour
+ *  (its shader has no metal reflections); key -1 = Default (the body's own colour). */
+object MatRules {
+    val NAMES = listOf("Chrome", "Brushed steel", "Gold", "Matte black", "Red plastic", "White plastic")
+    private val COLORS = intArrayOf(0xe8ebef, 0xc9ced4, 0xe0b54a, 0x1f2328, 0xc8202a, 0xf2f2f0)
+    fun name(key: Int) = NAMES.getOrNull(key) ?: "Default"
+    /** The body's colour with material [key]; [base] is its own colour (Default). */
+    fun color(key: Int, base: Int) = if (key in COLORS.indices) COLORS[key] else base
+    /** The key of a colour, or -1 (Default). */
+    fun keyOf(color: Int) = COLORS.indexOf(color)
+}

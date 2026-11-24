@@ -750,8 +750,42 @@ Outcome loft_case(const std::vector<std::vector<double>> &profs, int smooth, dou
     return measure(own(r), expected, tol);
 }
 
+// M9 item 11: Offset Face as the app does it: each picked flat face (found by its normal and a point) moved along its normal
+ss_mesh *offset_faces(const ss_mesh *m0, const std::vector<std::array<double, 6>> &faces, double d) {
+    ss_mesh *m = ss_mesh_retain(const_cast<ss_mesh *>(m0));
+    for (const auto &f : faces) {
+        int best = -1; double bd = 1e300;
+        for (int fi = 0; fi < ss_mesh_face_count(m); ++fi) {
+            double info[8];
+            if (!ss_mesh_face_info(m, fi, info) || info[7] != 1.0 || info[4] * f[0] + info[5] * f[1] + info[6] * f[2] < 0.999) continue;
+            const double dd = std::fabs(f[0] * (info[1] - f[3]) + f[1] * (info[2] - f[4]) + f[2] * (info[3] - f[5]));
+            if (dd < bd) { bd = dd; best = fi; }
+        }
+        if (best < 0) { ss_mesh_free(m); return nullptr; }
+        double M[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, f[0] * d, f[1] * d, f[2] * d, 1};
+        int nf = -1;
+        ss_mesh *r = ss_mesh_move_face(m, best, M, &nf);
+        ss_mesh_free(m);
+        if (!r) return nullptr;
+        m = r;
+    }
+    return m;
+}
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        {"offset face: box 20x30x10, top and the +X side both +2 = 22 x 30 x 12", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             ss_mesh *r = offset_faces(b.get(), {{0, 0, 1, 10, 15, 10}, {1, 0, 0, 20, 15, 5}}, 2);
+             if (!r) { Outcome o; o.error = "no result"; return o; }
+             return measure(own(r), 22 * 30 * 12, 1e-9);  // both faces by 2: 22 x 30 x 12
+         }},
+        {"offset face: the top -3 (inside) = 20 x 30 x 7", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             ss_mesh *r = offset_faces(b.get(), {{0, 0, 1, 10, 15, 10}}, -3);
+             if (!r) { Outcome o; o.error = "no result"; return o; }
+             return measure(own(r), 20 * 30 * 7, 1e-9);
+         }},
         {"sweep: square 10 along a straight path 20 (Sharp) = 2000", [] {
              return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 20}, 0, 2000, 1e-9); }},
         {"sweep: square 10 along an L path 20 + 30 (Sharp, mitred corner) = 100 x 50", [] {

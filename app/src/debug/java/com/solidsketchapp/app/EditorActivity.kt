@@ -573,7 +573,8 @@ class EditorActivity : ComponentActivity() {
                 ?: lat?.let { l -> extruder.shown.map { if (it === l.body) l.preview ?: it else it } }
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
                 ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } }
-                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
+                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } }
+                ?: of?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -667,6 +668,8 @@ class EditorActivity : ComponentActivity() {
         tools.endModes()  // M9: a tool change ends Arc / Trim (web setTool: endModes)
         swDrop()
         xfDrop()
+        ofDrop()
+        matFor = null
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -1040,6 +1043,7 @@ class EditorActivity : ComponentActivity() {
      * tap on empty space clears the selection. A double tap selects the whole body (see Gestures).
      */
     private fun selectTap(x: Double, y: Double) {
+        of?.let { if (ofTap(it, x, y)) return }  // M9 item 11: faces join or leave the offset
         if (swPick(x, y)) return  // M9: a profile or path
         val hit = pickAt(x, y)
         // step 6.5 (web): a kept sketch's line, or a tap inside one of its shapes (in front of the bodies, not on the
@@ -1886,6 +1890,7 @@ class EditorActivity : ComponentActivity() {
         val t0 = SystemClock.uptimeMillis()
         Thread {
             val res = SsMove.filletEdges(mesh, ids, ch, r, r2, ang, rho, false, tok)
+            val refs = edgeRefs(mesh, ids)
             val why = if (res[0] == 0L) SsMove.filletError() else ""
             timeLog("${if (ch) "Chamfer" else "Fillet"} apply${if (why == "Cancelled") " (cancelled)" else ""}", t0)
             SsNative.free(mesh)
@@ -1898,8 +1903,10 @@ class EditorActivity : ComponentActivity() {
                 } else {
                     val warn = res[1] == 1L
                     filClose()
+                    val pre = extruder.bodies.toList()
                     step(if (ch) "Chamfer" else "Fillet")
                     replaceBody(b, Extruder.Body(b.id, b.name, b.color, res[0]))
+                    pushFeat(if (ch) "Chamfer" else "Fillet", b.id, FeatP.Fil(ch, r, r2, ang, rho, refs), pre)  // M9 item 19
                     toast(if (warn) "Applied · adjoining edge not blended." else if (ch) "Chamfered" else "Filleted")
                 }
                 redraw()
@@ -2670,8 +2677,10 @@ class EditorActivity : ComponentActivity() {
                 } else {
                     shLastT = t
                     shDrop()
+                    val pre = extruder.bodies.toList()
                     step("Shell")
                     replaceBody(b, Extruder.Body(b.id, b.name, b.color, res))
+                    pushFeat("Shell", b.id, FeatP.Shell(t, s.n, s.p), pre)  // M9 item 19
                     toast("Shelled ${b.name}")
                 }
                 redraw()
@@ -3005,6 +3014,358 @@ class EditorActivity : ComponentActivity() {
         return min(10.0, (2.5 * r * 10).roundToInt() / 10.0)
     }
 
+    // ---- M9 item 19: History · Edit a step + Rebuild (web S.feats, FEAT, featEditable, openFeat, feRebuild) ----
+    // A step that can be replayed keeps its settings and the bodies before and after it (their meshes held). Shell finds its
+    // open face again, Fillet / Chamfer its edges (by centre and length), Pattern / Rotate axis / Split their body by id.
+    private sealed class FeatP {
+        data class Shell(val t: Double, val n: DoubleArray, val p: DoubleArray) : FeatP()
+        data class Fil(val chamfer: Boolean, val r: Double, val r2: Double, val angle: Double, val rho: Double, val edges: List<DoubleArray>) : FeatP()
+        data class Xf(val kind: Int, val axis: Int, val count: Int, val gap: Double, val angle: Double, val at: Double, val outIds: List<Int>) : FeatP()
+        data class Mat(val key: Int, val base: Int) : FeatP()
+        data class Off(val faces: List<Pair<DoubleArray, DoubleArray>>, val d: Double) : FeatP()
+    }
+    private class Feat(val name: String, val bodyId: Int, var p: FeatP, var pre: List<Extruder.Body>, var post: List<Extruder.Body>)
+    private val feats = mutableListOf<Feat>()
+    private class Fe(val i: Int, var p: FeatP)
+    private var fe by mutableStateOf<Fe?>(null)
+
+    private fun hold(l: List<Extruder.Body>) = l.toList().onEach { SsNative.retain(it.mesh) }
+    private fun release(l: List<Extruder.Body>) = l.forEach { SsNative.free(it.mesh) }
+    private fun keys(l: List<Extruder.Body>) = l.map { FeatRules.Key(it.id, it.mesh, it.color) }
+
+    /** web pushFeat, after a replayable step changed the model from [pre]. */
+    private fun pushFeat(name: String, bodyId: Int, p: FeatP, pre: List<Extruder.Body>) {
+        if (FeatRules.same(keys(pre), keys(extruder.bodies))) return
+        feats.add(Feat(name, bodyId, p, hold(pre), hold(extruder.bodies)))
+    }
+
+    private fun featEditable(i: Int) = FeatRules.editable(i, feats.map { keys(it.pre) }, feats.map { keys(it.post) }, keys(extruder.bodies))
+
+    private fun featSummary(f: Feat) = when (val p = f.p) {
+        is FeatP.Shell -> FeatRules.shellSummary(p.t)
+        is FeatP.Fil -> FeatRules.filletSummary(p.edges.size, p.r)
+        is FeatP.Xf -> FeatRules.xfSummary(p.kind, p.count, p.gap, p.angle, p.at)
+        is FeatP.Mat -> MatRules.name(p.key)
+        is FeatP.Off -> "${p.faces.size} face${if (p.faces.size == 1) "" else "s"} · ${FeatRules.fmt(p.d)}"
+    }
+
+    /** The edge chains of [mesh] as references: centre x, y, z and length (web findEdges' memory). */
+    private fun edgeRefs(mesh: Long, ids: IntArray): List<DoubleArray> = ids.toList().mapNotNull { i ->
+        val c = SsFaces.chain(mesh, i) ?: return@mapNotNull null
+        val n = (c.size - 4) / 3
+        doubleArrayOf((0 until n).sumOf { c[4 + 3 * it] } / n, (0 until n).sumOf { c[5 + 3 * it] } / n, (0 until n).sumOf { c[6 + 3 * it] } / n, c[3])
+    }
+
+    private class Replay(msg: String) : Exception(msg)
+
+    /** web findFace: the flat face with this normal nearest to this point. */
+    private fun findFace(mesh: Long, faceCount: Int, n: DoubleArray, p: DoubleArray): DoubleArray {
+        var best: DoubleArray? = null; var bd = Double.MAX_VALUE
+        for (fi in 0 until faceCount) {
+            val info = SsFaces.faceInfo(mesh, fi) ?: continue
+            if (info[7] != 1.0 || info[4] * n[0] + info[5] * n[1] + info[6] * n[2] < 0.999) continue
+            val d = abs(n[0] * (info[1] - p[0]) + n[1] * (info[2] - p[1]) + n[2] * (info[3] - p[2]))
+            if (d < bd) { bd = d; best = info }
+        }
+        return best ?: throw Replay("A face this step used is gone")
+    }
+
+    /** web findEdges: the chains nearest the remembered ones (by centre, then by length). */
+    private fun findEdges(mesh: Long, refs: List<DoubleArray>): IntArray {
+        val out = mutableListOf<Int>()
+        val k = SsFaces.chainCount(mesh)
+        for (r in refs) {
+            var best = -1; var bd = Double.MAX_VALUE
+            for (i in 0 until k) {
+                val c = SsFaces.chain(mesh, i) ?: continue
+                val n = (c.size - 4) / 3
+                val cx = (0 until n).sumOf { c[4 + 3 * it] } / n; val cy = (0 until n).sumOf { c[5 + 3 * it] } / n; val cz = (0 until n).sumOf { c[6 + 3 * it] } / n
+                val d = sqrt((cx - r[0]) * (cx - r[0]) + (cy - r[1]) * (cy - r[1]) + (cz - r[2]) * (cz - r[2])) + 0.25 * abs(c[3] - r[3])
+                if (d < bd) { bd = d; best = i }
+            }
+            if (best >= 0 && best !in out) out.add(best)
+        }
+        if (out.isEmpty()) throw Replay("The edges this step used are gone")
+        return out.toIntArray()
+    }
+
+    /** web FEAT[kind] (worker): the bodies after replaying [f] with [p] on [bs]. New meshes go into [made] (the caller frees them). */
+    private fun replayFeat(f: Feat, p: FeatP, bs: List<Extruder.Body>, made: MutableList<Long>): List<Extruder.Body> {
+        val b = bs.firstOrNull { it.id == f.bodyId } ?: throw Replay("A body this step used is gone")
+        fun keep(m: Long): Long { if (m != 0L) made.add(m); return m }
+        return when (p) {
+            is FeatP.Shell -> {
+                val face = findFace(b.mesh, (b.faces.maxOrNull() ?: -1) + 1, p.n, p.p)
+                val m = keep(SsMove.shell(b.mesh, p.t, doubleArrayOf(face[4], face[5], face[6]), doubleArrayOf(face[1], face[2], face[3])))
+                if (m == 0L) throw Replay(SsMove.shellError())
+                bs.map { if (it.id == b.id) Extruder.Body(b.id, b.name, b.color, m) else it }
+            }
+            is FeatP.Fil -> {
+                val r = SsMove.filletEdges(b.mesh, findEdges(b.mesh, p.edges), p.chamfer, p.r, p.r2, p.angle, p.rho, false)
+                if (keep(r[0]) == 0L) throw Replay("The fillet no longer fits")
+                bs.map { if (it.id == b.id) Extruder.Body(b.id, b.name, b.color, r[0]) else it }
+            }
+            is FeatP.Mat -> bs.map { if (it.id == b.id) Extruder.Body(b.id, b.name, MatRules.color(p.key, p.base), b.mesh) else it }
+            is FeatP.Off -> {
+                val faces = p.faces.map { (n, q) -> findFace(b.mesh, (b.faces.maxOrNull() ?: -1) + 1, n, q) }
+                val m = keep(offsetFacesSolid(b.mesh, faces, p.d))
+                if (m == 0L) throw Replay("That offset does not rebuild")
+                bs.map { if (it.id == b.id) Extruder.Body(b.id, b.name, b.color, m) else it }
+            }
+            is FeatP.Xf -> {
+                val box = SsMove.bounds(b.mesh) ?: throw Replay("A body this step used is gone")
+                val res = xfSolids(p.kind, b.mesh, box, p.axis, p.count, p.gap, p.angle, p.at).onEach { made.add(it) }
+                when (p.kind) {
+                    XfRules.ROTATE -> bs.map { if (it.id == b.id) Extruder.Body(b.id, b.name, b.color, res.firstOrNull() ?: throw Replay("That change does not rebuild")) else it }
+                    XfRules.PATTERN -> bs.filter { it.id !in p.outIds } + res.mapIndexed { k, m ->
+                        val id = p.outIds.getOrNull(k)
+                        if (id != null) Extruder.Body(id, b.name + " copy", Extruder.PALETTE[id % Extruder.PALETTE.size], m)
+                        else extruder.namedBody(m, "x").let { Extruder.Body(it.id, b.name + " copy", it.color, m) }
+                    }
+                    else -> {
+                        if (res.size < 2) throw Replay("The plane does not cross the body")
+                        bs.filter { it.id != b.id } + res.mapIndexed { k, m ->
+                            val id = p.outIds.getOrNull(k)
+                            if (id != null) Extruder.Body(id, b.name, Extruder.PALETTE[id % Extruder.PALETTE.size], m)
+                            else extruder.namedBody(m, "x").let { Extruder.Body(it.id, b.name, it.color, m) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** web openFeat. */
+    private fun openFeat(i: Int) {
+        if (!featEditable(i)) { toast(FeatRules.LOCKED); return }
+        histOpen = false
+        clearSelection()
+        fe = Fe(i, feats[i].p)
+        redraw()
+    }
+
+    /** web feRebuild: the step with its new settings, then every later step, on a worker; one undo step "Edit <name>". */
+    private fun feRebuild(e: Fe) {
+        if (bodyBusy()) return
+        val start = e.i
+        val list = feats.toList()
+        val newP = e.p
+        moveBusy = true
+        val tok = jobStart("Rebuilding…")
+        val t0 = SystemClock.uptimeMillis()
+        Thread {
+            val made = mutableListOf<Long>()
+            val pres = mutableListOf<List<Extruder.Body>>(); val posts = mutableListOf<List<Extruder.Body>>()
+            val res: Any = try {
+                var bs = list[start].pre
+                for (j in start until list.size) {
+                    if (jobCancelled) throw Replay("Cancelled")
+                    pres.add(bs)
+                    bs = replayFeat(list[j], if (j == start) newP else list[j].p, bs, made)
+                    posts.add(bs)
+                }
+                bs
+            } catch (x: Replay) { x.message ?: "That change does not rebuild" } catch (x: Throwable) { "That change does not rebuild" }
+            timeLog("Rebuild from step ${start + 1}", t0)
+            runOnUiThread {
+                jobEnd(tok)
+                moveBusy = false
+                @Suppress("UNCHECKED_CAST")
+                val bs = res as? List<Extruder.Body>
+                if (bs == null || fe !== e) { made.forEach { SsNative.free(it) }; if (res is String) toast(res); redraw(); return@runOnUiThread }
+                step("Edit ${list[start].name}")
+                extruder.setBodies(bs)
+                for ((k, j) in (start until list.size).withIndex()) {
+                    val f = list[j]
+                    release(f.pre); release(f.post)
+                    f.pre = hold(pres[k]); f.post = hold(posts[k])
+                    if (j == start) f.p = newP
+                }
+                made.forEach { SsNative.free(it) }
+                fe = null
+                clearSelection()
+                toast(if (list.size - 1 > start) "Rebuilt from that step" else "Step updated")
+                redraw()
+            }
+        }.start()
+    }
+
+    /** The edit panel (web FE): the step's settings, Rebuild, Cancel. */
+    @Composable
+    private fun FeRows(e: Fe) {
+        version
+        val f = feats.getOrNull(e.i) ?: run { fe = null; return }
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { Text("Edit ${f.name} · ${featSummary(Feat(f.name, f.bodyId, e.p, emptyList(), emptyList()))}", color = Ss.fg, fontSize = 13.sp) }
+        when (val p = e.p) {
+            is FeatP.Shell -> PRow { FilSlider("Wall thickness", p.t, 0.1, 3.0, 0.05, "%.2f") { e.p = p.copy(t = it); version++ } }
+            is FeatP.Fil -> PRow { FilSlider(if (p.chamfer) "Distance" else "Radius", p.r, 0.05, 20.0, 0.05, "%.2f") { e.p = p.copy(r = it); version++ } }
+            is FeatP.Mat -> PRow {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (k in -1 until MatRules.NAMES.size) SsChip(MatRules.name(k), p.key == k, { e.p = FeatP.Mat(k, p.base); version++ })
+                }
+            }
+            is FeatP.Off -> PRow { FilSlider("Distance", p.d, -20.0, 20.0, 0.1, "%.1f") { e.p = p.copy(d = it); version++ } }
+            is FeatP.Xf -> {
+                PRow {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for ((i, n) in XfRules.AXES.withIndex()) SsChip((if (p.kind == XfRules.SPLIT) "Across " else "Axis ") + n, p.axis == i, { e.p = p.copy(axis = i); version++ })
+                    }
+                }
+                when (p.kind) {
+                    XfRules.PATTERN -> {
+                        PRow { FilSlider("Count", p.count.toDouble(), 2.0, 20.0, 1.0, "%.0f") { e.p = (e.p as FeatP.Xf).copy(count = XfRules.count(it)); version++ } }
+                        PRow { FilSlider("Spacing", p.gap, 0.1, 50.0, 0.1, "%.1f") { e.p = (e.p as FeatP.Xf).copy(gap = it); version++ } }
+                    }
+                    XfRules.ROTATE -> PRow { FilSlider("Angle °", p.angle, -180.0, 180.0, 5.0, "%.0f") { e.p = p.copy(angle = it); version++ } }
+                    else -> PRow { FilSlider("Position %", p.at * 100, 1.0, 99.0, 1.0, "%.0f") { e.p = p.copy(at = XfRules.at(it)); version++ } }
+                }
+            }
+        }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Rebuild", true, { feRebuild(e) }, enabled = !moveBusy)
+                SsChip("Cancel", false, { fe = null; redraw() })
+            }
+        }
+    }
+
+    // ---- M9 item 17: Material (web MT / setMaterial / applyMaterial): the body's colour; Default brings its own back ----
+    private val baseColors = HashMap<Int, Int>()  // body id -> its own colour, once a material was set
+    private var matFor by mutableStateOf<Extruder.Body?>(null)
+
+    private fun setMaterial(b: Extruder.Body, key: Int) {
+        val cur = extruder.bodies.firstOrNull { it.id == b.id } ?: return
+        val base = baseColors.getOrPut(b.id) { cur.color }
+        val c = MatRules.color(key, base)
+        if (c == cur.color) return
+        val pre = extruder.bodies.toList()
+        step("Material")
+        val nb = Extruder.Body(cur.id, cur.name, c, SsNative.retain(cur.mesh))
+        replaceBody(cur, nb)
+        matFor = nb
+        pushFeat("Material", b.id, FeatP.Mat(key, base), pre)
+        redraw()
+    }
+
+    @Composable
+    private fun MatRows(b: Extruder.Body) {
+        version
+        SsFoldHandle(panelHint())
+        val key = MatRules.keyOf(extruder.bodies.firstOrNull { it.id == b.id }?.color ?: b.color)
+        PRow(PR.FIRST) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (k in -1 until MatRules.NAMES.size) SsChip(MatRules.name(k), key == k, { setMaterial(b, k) })
+            }
+        }
+        PRow { Text("The colour shows the material (metal reflections are not in the app yet).", color = Ss.muted, fontSize = 12.sp) }
+        PRow(PR.ACT) { Row { SsChip("Done", true, { matFor = null; redraw() }) } }
+    }
+
+    // ---- M9 item 11: Offset Face (web OF / offsetFacesSolid): the picked flat faces move along their normals by d, the
+    // walls follow (the APK's face move of 6.6, one face after the other; each face is found again by its normal and point) ----
+    private fun offsetFacesSolid(mesh: Long, faces: List<DoubleArray>, d: Double): Long {
+        if (d == 0.0) return SsNative.retain(mesh)
+        var m = SsNative.retain(mesh)
+        for (f in faces) {
+            val n = doubleArrayOf(f[4], f[5], f[6]); val p = doubleArrayOf(f[1], f[2], f[3])
+            val count = (SsFaces.triFaces(m).maxOrNull() ?: -1) + 1
+            val face = (0 until count).minByOrNull { fi ->
+                val info = SsFaces.faceInfo(m, fi)
+                if (info == null || info[7] != 1.0 || info[4] * n[0] + info[5] * n[1] + info[6] * n[2] < 0.999) Double.MAX_VALUE
+                else abs(n[0] * (info[1] - p[0]) + n[1] * (info[2] - p[1]) + n[2] * (info[3] - p[2]))
+            } ?: run { SsNative.free(m); return 0L }
+            val mv = DoubleArray(16).also { it[0] = 1.0; it[5] = 1.0; it[10] = 1.0; it[15] = 1.0; it[12] = n[0] * d; it[13] = n[1] * d; it[14] = n[2] * d }
+            val r = SsMove.moveFace(m, face, mv, false)
+            SsNative.free(m)
+            if (r[0] == 0L) return 0L
+            m = r[0]
+        }
+        return m
+    }
+
+    private class Of(val body: Extruder.Body) {
+        val faces = mutableListOf<DoubleArray>()  // faceInfo of each picked face
+        var d = 0.5; var preview: Extruder.Body? = null; var working = false; var pending = false; var err = ""
+    }
+    private var of by mutableStateOf<Of?>(null)
+
+    private fun startOffsetFace(b: Extruder.Body, fi: Int) {
+        val info = SsFaces.faceInfo(b.mesh, fi)
+        if (info == null || info[7] != 1.0) { toast("Pick a flat face"); return }
+        val o = Of(b)
+        o.faces.add(info)
+        of = o
+        selFace = -1; face = null
+        toast("Offset Face · tap more faces to add them, set the distance, Apply")
+        ofPreview(o)
+    }
+
+    private fun ofDrop() { val o = of ?: return; of = null; o.preview?.let { SsNative.free(it.mesh) }; o.preview = null }
+
+    /** A tap on the body while Offset Face is open adds or removes a face (web: tap faces of the body). */
+    private fun ofTap(o: Of, x: Double, y: Double): Boolean {
+        val hit = pickAt(x, y) ?: return false
+        if (hit.body !== o.body) return false
+        val info = SsFaces.faceInfo(o.body.mesh, hit.face) ?: return true
+        if (info[7] != 1.0) { toast("Pick a flat face"); return true }
+        val same = o.faces.indexOfFirst { abs(it[1] - info[1]) + abs(it[2] - info[2]) + abs(it[3] - info[3]) < 1e-6 }
+        if (same >= 0) o.faces.removeAt(same) else o.faces.add(info)
+        ofPreview(o)
+        return true
+    }
+
+    private fun ofPreview(o: Of) {
+        if (o.working) { o.pending = true; return }
+        if (o.faces.isEmpty()) { o.preview?.let { SsNative.free(it.mesh) }; o.preview = null; redraw(); return }
+        o.working = true
+        val mesh = SsNative.retain(o.body.mesh); val faces = o.faces.toList(); val d = o.d
+        redraw()
+        val t0 = SystemClock.uptimeMillis()
+        Thread {
+            val m = offsetFacesSolid(mesh, faces, d)
+            SsNative.free(mesh)
+            timeLog("Offset Face preview", t0)
+            runOnUiThread {
+                o.working = false
+                if (of !== o) { if (m != 0L) SsNative.free(m); return@runOnUiThread }
+                o.preview?.let { SsNative.free(it.mesh) }
+                o.preview = if (m != 0L) Extruder.Body(o.body.id, o.body.name, RV_GREEN, m) else null
+                o.err = if (m == 0L) "That offset leaves nothing — make it smaller" else ""
+                if (o.pending) { o.pending = false; ofPreview(o) } else redraw()
+            }
+        }.start()
+    }
+
+    private fun ofApply(o: Of) {
+        val pv = o.preview ?: return
+        if (o.working) { toast("Still working · wait a moment"); return }
+        val b = o.body
+        if (b !in extruder.bodies) { ofDrop(); redraw(); return }
+        val pre = extruder.bodies.toList()
+        step("Offset Face")
+        replaceBody(b, Extruder.Body(b.id, b.name, b.color, SsNative.retain(pv.mesh)))
+        pushFeat("Offset Face", b.id, FeatP.Off(o.faces.map { doubleArrayOf(it[4], it[5], it[6]) to doubleArrayOf(it[1], it[2], it[3]) }, o.d), pre)
+        ofDrop()
+        toast("Offset ${o.faces.size} face${if (o.faces.size == 1) "" else "s"} by ${FeatRules.fmt(o.d)}")
+        redraw()
+    }
+
+    @Composable
+    private fun OfRows(o: Of) {
+        version
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { Text("Offset Face · ${o.faces.size} face${if (o.faces.size == 1) "" else "s"} · tap faces of the body to add or remove them", color = Ss.fg, fontSize = 13.sp) }
+        PRow { FilSlider("Distance", o.d, -10.0, 10.0, 0.1, "%.1f") { o.d = it; ofPreview(o) } }
+        if (o.err.isNotEmpty()) PRow { Text(o.err, color = Color(0xFFD32F2F), fontSize = 12.sp) }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Apply", true, { ofApply(o) }, enabled = o.preview != null && !o.working)
+                SsChip("Cancel", false, { ofDrop(); redraw() })
+            }
+        }
+    }
+
     // ---- M9 items 14-16: Pattern, Rotate axis, Split (web XF: startXf, xfSolids, xfPreview, xfApply) ----
     private class Xf(val kind: Int, val body: Extruder.Body, val box: DoubleArray) {
         var axis = if (kind == XfRules.ROTATE) 2 else 0
@@ -3064,6 +3425,8 @@ class EditorActivity : ComponentActivity() {
         if (x.working) { toast("Still working · wait a moment"); return }
         val b = x.body
         if (b !in extruder.bodies) { xfDrop(); redraw(); return }
+        val pre = extruder.bodies.toList()
+        val before = pre.map { it.id }.toSet()
         when (x.kind) {
             XfRules.PATTERN -> {
                 if (x.preview.isEmpty()) return
@@ -3089,6 +3452,9 @@ class EditorActivity : ComponentActivity() {
                 toast("Split into ${made.size} bodies")
             }
         }
+        if (extruder.bodies.size != pre.size || extruder.bodies.any { it !in pre })  // M9 item 19
+            pushFeat(listOf("Pattern", "Rotate around axis", "Split body")[x.kind], b.id,
+                FeatP.Xf(x.kind, x.axis, x.count, x.gap, x.angle, x.at, extruder.bodies.map { it.id }.filter { it !in before }), pre)
         xfDrop()
         redraw()
     }
@@ -5553,6 +5919,20 @@ class EditorActivity : ComponentActivity() {
                 }
                 Text("Tap a step to go back (or forward) to right after it. Greyed steps were undone: a new command replaces them.",
                     fontSize = 12.sp, color = Ss.fg.copy(alpha = 0.6f), style = SsText.base, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp))
+                if (feats.isNotEmpty()) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {  // M9 item 19 (web feat-box)
+                    Text("Edit a step (the model rebuilds)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Ss.fg, style = SsText.base,
+                        modifier = Modifier.padding(vertical = 4.dp))
+                    feats.forEachIndexed { i, f ->
+                        val ok = featEditable(i)
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp)).background(Ss.accent.copy(alpha = 0.08f))
+                            .clickable { openFeat(i) }.padding(horizontal = 10.dp).alpha(if (ok) 1f else 0.45f),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("✎ ${f.name}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ss.fg, style = SsText.base)
+                            Text(featSummary(f), fontSize = 14.sp, color = Ss.fg, style = SsText.base)
+                        }
+                        Box(Modifier.size(4.dp))
+                    }
+                }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 8.dp, end = 8.dp, bottom = 10.dp)) {
                     @Composable fun row(n: String, label: String, k: Int) {
                         val current = k == cur
@@ -6071,6 +6451,9 @@ class EditorActivity : ComponentActivity() {
                 else if (tools.tool == SketchTools.MOVE) MoveRows()
                 else if (pg != null) PgRows(pg!!)
                 else if (rv != null) RvRows(rv!!)
+                else if (fe != null) FeRows(fe!!)
+                else if (of != null) OfRows(of!!)
+                else if (matFor != null) MatRows(matFor!!)
                 else if (sw != null) SwRows(sw!!)
                 else if (xf != null) XfRows(xf!!)
                 else if (selProfs.isNotEmpty() || selPath >= 0) SwPickRows()
@@ -6093,6 +6476,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Apply", true, { stApply() })
                             SsChip("Move/Rotate face", false, { setTool(SketchTools.MOVE) })
                             SsChip("Shell", false, { selBody?.let { b -> startShell(b, selFace) } })  // web: Shell after Move/Rotate face
+                            SsChip("Offset Face", false, { selBody?.let { b -> stDrop(); startOffsetFace(b, selFace) } })  // M9 item 11
                             SsChip("Offset plane", false, { startOffset() })
                             SsChip("Sketch", false, { sketchOnFace(f) })
                             SsChip("Cancel", false, { stDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected
@@ -6126,6 +6510,7 @@ class EditorActivity : ComponentActivity() {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SsChip("Mirror", false, { startMirror(b) })
                             SsChip("Duplicate", false, { duplicateSelected() })
+                            SsChip("Material", false, { matFor = b; redraw() })  // M9 item 17
                             SsChip("Pattern", false, { startXf(XfRules.PATTERN, b) })  // M9 items 14-16 (web XF)
                             SsChip("Rotate axis", false, { startXf(XfRules.ROTATE, b) })
                             SsChip("Split", false, { startXf(XfRules.SPLIT, b) })
