@@ -124,4 +124,22 @@ object SketchOps {
         val pts = behind.reversed() + listOf(doubleArrayOf(s[0], s[1]), doubleArrayOf(s[2], s[3])) + (if (closed) ahead.dropLast(1) else ahead)
         return Chain(pts, used, closed)
     }
+
+    /** web mirPt: [p] mirrored across the line [ax] (ax, ay, bx, by). */
+    fun mirPt(px: Double, py: Double, ax: DoubleArray): DoubleArray {
+        val dx = ax[2] - ax[0]; val dy = ax[3] - ax[1]
+        val l2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+        val t = ((px - ax[0]) * dx + (py - ax[1]) * dy) / l2
+        val fx = ax[0] + dx * t; val fy = ax[1] + dy * t
+        return doubleArrayOf(2 * fx - px, 2 * fy - py)
+    }
+    fun mirror(l: DoubleArray, ax: DoubleArray) = mirPt(l[0], l[1], ax) + mirPt(l[2], l[3], ax)
+
+    /** web syTap: where [tgt]'s ends go so it is [ref] mirrored across [ax]; each end goes to the nearer mirrored end. */
+    fun symmetric(ref: DoubleArray, tgt: DoubleArray, ax: DoubleArray): DoubleArray {
+        val m0 = mirPt(ref[0], ref[1], ax); val m1 = mirPt(ref[2], ref[3], ax)
+        fun d(x: Double, y: Double, p: DoubleArray) = hypot(x - p[0], y - p[1])
+        val swap = d(tgt[0], tgt[1], m1) + d(tgt[2], tgt[3], m0) < d(tgt[0], tgt[1], m0) + d(tgt[2], tgt[3], m1)
+        return if (swap) m1 + m0 else m0 + m1
+    }
 }

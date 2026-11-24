@@ -205,7 +205,98 @@ class SketchTools(private val toast: (String) -> Unit) {
     val arcPts = mutableListOf<DoubleArray>()
     fun startArc() { mode = MODE_ARC; arcPts.clear(); lineStart = null; toast("Tap the arc start point") }
     fun startTrim() { mode = MODE_TRIM; arcPts.clear(); lineStart = null; toast("Tap the piece of a line to cut away") }
-    fun endModes() { mode = 0; arcPts.clear() }
+    fun endModes() { mode = 0; arcPts.clear(); symPicks.clear(); mirLines.clear(); mirAxis = null }
+
+    // ---- M9 items 4-6: Symmetry, Lock (web SY, x24Lock), Mirror sketch lines (web: Mirror ① lines ② mirroring line) ----
+    private val locked = HashSet<Pair<Long, Long>>()
+    private fun pk(x: Double, y: Double) = Math.round(x * 1e6) to Math.round(y * 1e6)
+    fun isLocked(x: Double, y: Double) = pk(x, y) in locked
+    fun lockedPoints(): List<DoubleArray> = locked.map { doubleArrayOf(it.first / 1e6, it.second / 1e6) }
+    val symPicks = mutableListOf<DoubleArray>()
+    val mirLines = mutableListOf<Int>()
+    var mirAxis: DoubleArray? = null
+    var mirPickAxis = false
+    var mirKeep = true
+    fun startSymmetry() { endModes(); mode = MODE_SYM; lineStart = null }
+    fun startMirror() { endModes(); mode = MODE_MIRROR; mirPickAxis = false; lineStart = null }
+
+    /** Moves the point [a] (and every line end on it) to [b], without snapping. */
+    private fun movePoint(a: DoubleArray, b: DoubleArray) {
+        val d = SsSketch.dragPoint(sketch, a[0], a[1])
+        if (d == 0L) return
+        SsSketch.dragTo(d, b[0], b[1], 0.0, 0.0)
+        SsSketch.dragFree(d)
+    }
+
+    /** web syTap: the line to copy, the line to make symmetric, then the symmetry line. Null: no line there. */
+    fun symTap(q: DoubleArray, tol: Double): String? {
+        val segs = lineList().map { doubleArrayOf(it[1], it[2], it[3], it[4]) }
+        val i = SketchOps.nearest(segs, q, tol)
+        if (i < 0) return null
+        symPicks.add(segs[i])
+        if (symPicks.size < 3) return listOf("Symmetry · tap the line to make symmetric", "Symmetry · tap the symmetry line")[symPicks.size - 1]
+        val (ref, tgt, ax) = symPicks.toList()
+        symPicks.clear()
+        val to = SketchOps.symmetric(ref, tgt, ax)
+        if ((isLocked(tgt[0], tgt[1]) && hypot(tgt[0] - to[0], tgt[1] - to[1]) > 1e-9) ||
+            (isLocked(tgt[2], tgt[3]) && hypot(tgt[2] - to[2], tgt[3] - to[3]) > 1e-9)) { mode = 0; return "A locked point would have to move" }
+        val far = doubleArrayOf(1e9, 1e9)
+        movePoint(doubleArrayOf(tgt[0], tgt[1]), far)
+        movePoint(doubleArrayOf(tgt[2], tgt[3]), doubleArrayOf(to[2], to[3]))
+        movePoint(far, doubleArrayOf(to[0], to[1]))
+        mode = 0
+        return "Symmetry constraint applied"
+    }
+
+    /** web x24Lock: the selected point or line is locked (or unlocked again). */
+    fun lockSelected(): String {
+        selPoint?.let { p -> val k = pk(p[0], p[1]); return if (locked.remove(k)) "Unlocked point" else { locked.add(k); "Locked point" } }
+        if (selLine != 0) {
+            val l = SsSketch.line(sketch, selLine) ?: return "Lock · tap a point or a line first"
+            val a = pk(l[0], l[1]); val b = pk(l[2], l[3])
+            return if (a in locked && b in locked) { locked.remove(a); locked.remove(b); "Unlocked line" } else { locked.add(a); locked.add(b); "Locked line" }
+        }
+        return "Lock · tap a point or a line first"
+    }
+
+    /** Mirror: taps pick lines (or the axis once "Select mirror line" is on). */
+    fun mirTap(q: DoubleArray, tol: Double): String? {
+        val ls = lineList()
+        val i = SketchOps.nearest(ls.map { doubleArrayOf(it[1], it[2], it[3], it[4]) }, q, tol)
+        if (i < 0) return null
+        val id = ls[i][0].toInt()
+        if (mirPickAxis) { mirAxis = doubleArrayOf(ls[i][1], ls[i][2], ls[i][3], ls[i][4]); mirLines.remove(id); mirPickAxis = false; return "Mirroring line set · Done mirrors the lines" }
+        if (!mirLines.remove(id)) mirLines.add(id)
+        return null
+    }
+
+    /** web: Done: the picked lines mirrored across the axis (the originals kept or not). */
+    fun mirDone(): String {
+        val ax = mirAxis ?: return "Select mirroring line"
+        if (mirLines.isEmpty()) return "Mirror · draw some lines first"
+        var n = 0
+        for (id in mirLines.toList()) {
+            val l = SsSketch.line(sketch, id) ?: continue
+            val m = SketchOps.mirror(l, ax)
+            if (!mirKeep) SsSketch.removeLine(sketch, id)
+            SsSketch.addLine(sketch, m[0], m[1], m[2], m[3], 0)
+            n++
+        }
+        endModes()
+        return "Mirrored $n line${if (n == 1) "" else "s"}"
+    }
+
+    /** Edit sketch refuses to drag a locked point (web: "That end is locked", "Both ends are locked"). */
+    private fun lockRefusal(h: Hit): String? {
+        if (locked.isEmpty()) return null
+        if (h.kind == SsSketch.DRAG_POINT) return if (isLocked(h.p[0], h.p[1])) "That end is locked" else null
+        if (h.kind == SsSketch.DRAG_LINE) {
+            val l = SsSketch.line(sketch, h.id) ?: return null
+            val a = isLocked(l[0], l[1]); val b = isLocked(l[2], l[3])
+            return if (a && b) "Both ends are locked" else if (a || b) "That end is locked" else null
+        }
+        return null
+    }
 
     /** web arcTap: start, end, then a point the arc passes through; the arc is added as straight lines (one undo step). */
     fun arcTap(p: DoubleArray): String {
@@ -728,6 +819,7 @@ class SketchTools(private val toast: (String) -> Unit) {
 
     /** Starts reshaping [h] (the finger has moved): the shape before stays faintly visible. */
     fun beginReshape(h: Hit): Boolean {
+        lockRefusal(h)?.let { toast(it); return false }  // M9 item 5
         val d = when (h.kind) {
             SsSketch.DRAG_CENTRE -> SsSketch.dragCircle(sketch, h.id, false)
             SsSketch.DRAG_RADIUS -> SsSketch.dragCircle(sketch, h.id, true)
@@ -1046,6 +1138,8 @@ class SketchTools(private val toast: (String) -> Unit) {
     fun hint(fingerDraws: Boolean): String {
         if (mode == MODE_ARC) return "Arc · tap the start, the end, then a point on the curve (${arcPts.size} of 3)"
         if (mode == MODE_TRIM) return "Trim · tap the piece of a line to cut away"
+        if (mode == MODE_SYM) return listOf("Symmetry · tap the line to copy", "Symmetry · tap the line to make symmetric", "Symmetry · tap the symmetry line")[symPicks.size.coerceAtMost(2)]
+        if (mode == MODE_MIRROR) return if (mirPickAxis) "Mirror · tap the mirroring line" else "Mirror   ① Select lines to mirror (${mirLines.size})   ② Select mirroring line"
         val snapNote = if (lastSnap != SsSketch.NONE && lastSnap != SsSketch.GRID) " · snapped to ${KIND_NAME[lastSnap]}" else ""
         if (tool == EDIT || drag != 0L) return editHint()
         drawing?.let {
@@ -1298,6 +1392,8 @@ class SketchTools(private val toast: (String) -> Unit) {
         const val LINE = 1
         const val MODE_ARC = 1
         const val MODE_TRIM = 2
+        const val MODE_SYM = 3
+        const val MODE_MIRROR = 4
         const val POLYLINE = 2
         const val RECT = 3
         const val CIRCLE = 4

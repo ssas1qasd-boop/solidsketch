@@ -5017,6 +5017,11 @@ class EditorActivity : ComponentActivity() {
             if (tools.mode == SketchTools.MODE_ARC) {
                 if (tools.arcPts.size == 2) step("Arc")
                 toast(tools.arcTap(p))
+            } else if (tools.mode == SketchTools.MODE_SYM) {  // M9 item 4
+                if (tools.symPicks.size == 2) step("Symmetry")
+                tools.symTap(p, 24 * SsView.worldPerPx(cam, null))?.let { toast(it) }
+            } else if (tools.mode == SketchTools.MODE_MIRROR) {  // M9 item 6
+                tools.mirTap(p, 24 * SsView.worldPerPx(cam, null))?.let { toast(it) }
             } else {
                 step("Trim")
                 toast(tools.trimAt(p, 24 * SsView.worldPerPx(cam, null)) ?: "Tap the piece of a line to cut away")
@@ -6588,12 +6593,18 @@ class EditorActivity : ComponentActivity() {
                     PRow(if (extra) PR.OTHER else PR.ACT) { ToolRow() }
                     if (sketching && tools.drawing == null && extruder.session == null) PRow {  // web: Polygon · Mirror · Revolve · Line Type
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (tools.mode != 0) SsChip("Done", true, { tools.endModes(); redraw() })
+                            if (tools.mode == SketchTools.MODE_MIRROR) {
+                                SsChip("Select mirror line", tools.mirPickAxis, { tools.mirPickAxis = true; redraw() })
+                                SsChip("Keep Originals: ${if (tools.mirKeep) "On" else "Off"}", tools.mirKeep, { tools.mirKeep = !tools.mirKeep; redraw() })
+                                SsChip("Done", true, { step("Mirror"); toast(tools.mirDone()); redraw() })
+                                SsChip("Cancel", false, { tools.endModes(); redraw() })
+                            } else if (tools.mode != 0) SsChip("Done", true, { tools.endModes(); redraw() })
                             if (tools.tool == SketchTools.LINE) {  // web: Arc and Trim sit with the Line tool's buttons
                                 SsChip("Arc", tools.mode == SketchTools.MODE_ARC, { tools.startArc(); redraw() })
                                 SsChip("Trim", tools.mode == SketchTools.MODE_TRIM, { tools.startTrim(); redraw() })
                             }
                             SsChip("⬡ Polygon", false, { startPolygon() })
+                            SsChip("Mirror", tools.mode == SketchTools.MODE_MIRROR, { tools.startMirror(); redraw() })  // M9 item 6 (sketch lines)
                             SsChip("Revolve", false, { startRevolve() })
                             SsChip(if (lineTypeOpen) "Line Type ▴" else "Line Type ▾", lineTypeOpen, { lineTypeOpen = !lineTypeOpen })
                         }
@@ -6770,6 +6781,8 @@ class EditorActivity : ComponentActivity() {
             Text("Constraints:", color = Color(0xFF5B6270), fontSize = 13.sp)
             ToolButton("Horizontal", false) { step("Horizontal"); toast(tools.level(vertical = false)); redraw() }
             ToolButton("Vertical", false) { step("Vertical"); toast(tools.level(vertical = true)); redraw() }
+            ToolButton("Symmetry", tools.mode == SketchTools.MODE_SYM) { tools.startSymmetry(); toast("Symmetry · tap the line to copy"); redraw() }  // M9 item 4
+            ToolButton("Lock", false) { toast(tools.lockSelected()); redraw() }  // M9 item 5
         }
     }
 

@@ -51,3 +51,17 @@ class SketchOpsChainTest {
         assertEquals(true, t.closed); assertEquals(3, t.pts.size); assertEquals(setOf(3, 4, 5), t.used)
     }
 }
+
+class SketchOpsSymmetryTest {
+    @Test fun mirrorAndSymmetry() {
+        val yAxis = doubleArrayOf(0.0, -10.0, 0.0, 10.0)
+        val m = SketchOps.mirror(doubleArrayOf(2.0, 1.0, 5.0, 3.0), yAxis)
+        assertEquals(-2.0, m[0], 1e-12); assertEquals(1.0, m[1], 1e-12); assertEquals(-5.0, m[2], 1e-12); assertEquals(3.0, m[3], 1e-12)
+        // the target line's ends go to the nearer mirrored ends (here they swap)
+        val to = SketchOps.symmetric(doubleArrayOf(2.0, 1.0, 5.0, 3.0), doubleArrayOf(-4.0, 3.5, -1.0, 0.0), yAxis)
+        assertEquals(-5.0, to[0], 1e-12); assertEquals(3.0, to[1], 1e-12); assertEquals(-2.0, to[2], 1e-12); assertEquals(1.0, to[3], 1e-12)
+        // a slanted axis: y = x mirrors (3, 0) to (0, 3)
+        val p = SketchOps.mirPt(3.0, 0.0, doubleArrayOf(0.0, 0.0, 1.0, 1.0))
+        assertEquals(0.0, p[0], 1e-12); assertEquals(3.0, p[1], 1e-12)
+    }
+}
