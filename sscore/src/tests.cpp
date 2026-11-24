@@ -774,6 +774,19 @@ ss_mesh *offset_faces(const ss_mesh *m0, const std::vector<std::array<double, 6>
 
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        {"imprint offset: a 10 x 10 square on the top of a 20x30x10 box raised 2 (sweep + union) = 6200, sunk 3 = 5700", [] {
+             Outcome o = checks();
+             P b = box(0, 0, 0, 20, 30, 10);
+             auto tool = [](double d) {
+                 const double e = 1e-3 * (1 + std::fabs(d)), z0 = d > 0 ? 10 - e : 10 + d, z1 = d > 0 ? 10 + d : 10 + e;
+                 const std::vector<double> pr = square(10, 15, z0, 10), pa = {10, 15, z0, 10, 15, z1};
+                 char err[200]; return own(ss_sweep(pr.data(), 4, pa.data(), 2, 0, err, sizeof err));
+             };
+             P up = own(ss_boolean(b.get(), tool(2).get(), SS_UNION)), down = own(ss_boolean(b.get(), tool(-3).get(), SS_SUBTRACT));
+             expect(o, up && std::fabs(ss_mesh_volume(up.get()) - 6200) < 1e-6, "raised: " + std::to_string(up ? ss_mesh_volume(up.get()) : 0));
+             expect(o, down && std::fabs(ss_mesh_volume(down.get()) - 5700) < 1e-6, "sunk: " + std::to_string(down ? ss_mesh_volume(down.get()) : 0));
+             return o;
+         }},
         {"scale face: box 20x30x10, the top 50 % about its centre (walls lean) = frustum 10/3 (600 + 150 + 300)", [] {
              P b = box(0, 0, 0, 20, 30, 10);
              int top = -1;

@@ -543,6 +543,7 @@ class EditorActivity : ComponentActivity() {
         lat?.let { overlay.addAll(latBatches(it)) }
         if (profs.isNotEmpty() || paths.isNotEmpty()) overlay.addAll(swBatches())  // M9 items 9-10
         oe?.let { o -> oeBatch(o)?.let { overlay.add(it) } }  // M9 item 7
+        if (pj != null || imps.isNotEmpty()) overlay.addAll(pjBatches())  // M9 item 18
         face?.let { overlay.add(faceOutline(it)) }
         val shownKept = kept.filter { !it.hidden }  // step 6.7: a sketch hidden in the Items list is not drawn (web syncKept)
         if (shownKept.isNotEmpty()) {  // web keptLines and keptPts
@@ -628,7 +629,8 @@ class EditorActivity : ComponentActivity() {
                 ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } }
                 ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } }
                 ?: of?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } }
-                ?: sc?.let { q -> q.preview?.let { pv -> if (q.copy) extruder.shown + pv else extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
+                ?: sc?.let { q -> q.preview?.let { pv -> if (q.copy) extruder.shown + pv else extruder.shown.map { if (it === q.body) pv else it } } }
+                ?: impOp?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it.id == q.imp.bodyId) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -1099,6 +1101,8 @@ class EditorActivity : ComponentActivity() {
      * tap on empty space clears the selection. A double tap selects the whole body (see Gestures).
      */
     private fun selectTap(x: Double, y: Double) {
+        pj?.let { pjTap(it, x, y); return }  // M9 item 18: items and the face
+        if (xi == null || impOp == null) liveImps().firstOrNull { im -> pickAt(x, y)?.let { h -> h.body.id == im.bodyId && impInside(im, h, x, y) } == true }?.let { xi = it; impOp = null; clearSelection(); redraw(); return }
         of?.let { if (ofTap(it, x, y)) return }  // M9 item 11: faces join or leave the offset
         if (swPick(x, y)) return  // M9: a profile or path
         val hit = pickAt(x, y)
@@ -3663,6 +3667,229 @@ class EditorActivity : ComponentActivity() {
             } catch (e: Throwable) { "Export failed: ${e.message ?: e}" } finally { bodies.forEach { SsNative.free(it.mesh) } }
             runOnUiThread { fileBusy = false; toast(res) }
         }.start()
+    }
+
+    // ---- M9 item 18 + D5: Project (web PJ: ① closed sketch shapes ② a face; Imprinted Body Edges or Sketches), an imprint's
+    // Offset (raise / sink) and Remove imprint. Flat faces (a round face: not in the app yet). An imprint belongs to the exact
+    // body it was made on (any later edit of the body drops it, as in the web). ----
+    /** Is the tap [h] on the imprint's face plane and inside its outline? */
+    private fun impInside(im: Imp, h: Hit, x: Double, y: Double): Boolean {
+        val info = SsFaces.faceInfo(h.body.mesh, h.face) ?: return false
+        if (info[4] * im.n[0] + info[5] * im.n[1] + info[6] * im.n[2] < 0.999) return false
+        val ray = SsView.ray(cam, x, y)
+        val q = DoubleArray(3) { ray[it] + ray[3 + it] * h.dist }
+        val (u, v) = ScaleRules.frame(im.n)
+        val pts = DoubleArray(im.loop.size / 3 * 2) { k -> val j = k / 2; val a = if (k % 2 == 0) u else v; (0..2).sumOf { c -> (im.loop[3 * j + c] - im.o[c]) * a[c] } }
+        val qx = (0..2).sumOf { c -> (q[c] - im.o[c]) * u[c] }; val qy = (0..2).sumOf { c -> (q[c] - im.o[c]) * v[c] }
+        var inside = false
+        val n = pts.size / 2
+        for (i in 0 until n) { val j = (i + 1) % n; val yi = pts[2 * i + 1]; val yj = pts[2 * j + 1]
+            if ((yi > qy) != (yj > qy) && qx < (pts[2 * j] - pts[2 * i]) * (qy - yi) / (yj - yi) + pts[2 * i]) inside = !inside }
+        return inside
+    }
+    private class PjItem(val loop: DoubleArray, val n: DoubleArray)  // world x, y, z; the sketch plane's normal
+    private class Pj { val items = mutableListOf<PjItem>(); var body: Extruder.Body? = null; var face = -1; var sketch = false }
+    private var pj by mutableStateOf<Pj?>(null)
+    private class Imp(val bodyId: Int, val mesh: Long, val o: DoubleArray, val n: DoubleArray, val loop: DoubleArray)
+    private val imps = mutableListOf<Imp>()
+    private class ImpOp(val imp: Imp) { var d = 1.0; var preview: Extruder.Body? = null; var working = false; var pending = false; var err = "" }
+    private var xi by mutableStateOf<Imp?>(null)
+    private var impOp by mutableStateOf<ImpOp?>(null)
+
+    private fun liveImps() = imps.filter { im -> extruder.bodies.any { it.id == im.bodyId && it.mesh == im.mesh } }
+
+    private fun startProject() {
+        clearSelection()
+        pj = Pj()
+        toast("Project · tap the closed sketch shapes to project, then the face to project them onto")
+        redraw()
+    }
+
+    /** The outline of the kept sketch [k]'s region under plane point [uv], in world coordinates. */
+    private fun keptLoop(k: KeptSketch, uv: DoubleArray): DoubleArray? {
+        val r = SsSketch.regions(k.sketch)
+        if (r == 0L) return null
+        try {
+            val idx = SsSketch.regionAt(r, uv[0], uv[1])
+            if (idx < 0) return null
+            val d = SsSketch.regionsData(r)
+            var at = 1
+            for (i in 0 until d[0].toInt()) {
+                val nLoops = d[at + 3].toInt(); at += 4
+                var outer: DoubleArray? = null
+                repeat(nLoops) { li -> val n = d[at].toInt(); if (li == 0) outer = d.copyOfRange(at + 1, at + 1 + 2 * n); at += 1 + 2 * n }
+                val nt = d[at].toInt(); at += 1 + 6 * nt
+                if (i == idx) {
+                    val o = outer ?: return null
+                    val w = DoubleArray(o.size / 2 * 3)
+                    for (j in 0 until o.size / 2) k.plane.toWorld(o[2 * j], o[2 * j + 1]).copyInto(w, 3 * j)
+                    return w
+                }
+            }
+            return null
+        } finally { SsSketch.regionsFree(r) }
+    }
+
+    private fun pjTap(p: Pj, x: Double, y: Double) {
+        val kr = keptRegionAt(x, y)
+        val hit = pickAt(x, y)
+        if (kr != null && (hit == null || kr.third <= hit.dist + 1e-6)) {
+            val k = kept[kr.first]
+            val loop = keptLoop(k, kr.second) ?: return
+            val i = p.items.indexOfFirst { it.loop.size == loop.size && abs(it.loop[0] - loop[0]) + abs(it.loop[1] - loop[1]) + abs(it.loop[2] - loop[2]) < 1e-9 }
+            if (i >= 0) p.items.removeAt(i) else p.items.add(PjItem(loop, k.plane.normal))
+        } else if (hit != null) {
+            if (p.body === hit.body && p.face == hit.face) { p.body = null; p.face = -1 } else { p.body = hit.body; p.face = hit.face }
+        }
+        redraw()
+    }
+
+    /** web xtLand: a point carried along the item's normal onto the face plane (straight down when they are at right angles). */
+    private fun land(w: DoubleArray, n: DoubleArray, o: DoubleArray, nf: DoubleArray, out: DoubleArray, at: Int) {
+        val dn = n[0] * nf[0] + n[1] * nf[1] + n[2] * nf[2]
+        val dir = if (abs(dn) > 1e-6) n else nf
+        val t = ((o[0] - w[0]) * nf[0] + (o[1] - w[1]) * nf[1] + (o[2] - w[2]) * nf[2]) / (dir[0] * nf[0] + dir[1] * nf[1] + dir[2] * nf[2])
+        for (c in 0..2) out[at + c] = w[c] + dir[c] * t
+    }
+
+    private fun pjDone(p: Pj) {
+        if (p.items.isEmpty()) { toast("Select items to project first: tap a closed sketch shape"); return }
+        val b = p.body ?: run { toast("Select the projection plane: tap a face of a body"); return }
+        val info = SsFaces.faceInfo(b.mesh, p.face)
+        if (info == null || info[7] != 1.0) {
+            toast(if (SsFaces.faceCylinder(b.mesh, p.face)?.let { it[7] == 1.0 } == true) "Projecting into a bore is not supported yet — pick an outer face"
+                  else if (p.sketch) "Sketches can be projected onto a flat face — use Imprinted Body Edges for a round face"
+                  else "Imprinted Body Edges on round faces are not in the app yet — pick a flat face")
+            return
+        }
+        val o = doubleArrayOf(info[1], info[2], info[3]); val nf = doubleArrayOf(info[4], info[5], info[6])
+        val landed = p.items.map { it -> DoubleArray(it.loop.size).also { out -> for (j in 0 until it.loop.size / 3) land(doubleArrayOf(it.loop[3 * j], it.loop[3 * j + 1], it.loop[3 * j + 2]), it.n, o, nf, out, 3 * j) } }
+        pj = null
+        if (p.sketch) {
+            val f = facePlane(b, p.face) ?: run { toast("Could not read that face"); return }
+            sketchOnFace(f)
+            step("Project sketch")
+            var n = 0
+            for (w in landed) {
+                val m = w.size / 3
+                for (j in 0 until m) {
+                    val a = f.toPlane(doubleArrayOf(w[3 * j], w[3 * j + 1], w[3 * j + 2])); val c = f.toPlane(doubleArrayOf(w[3 * ((j + 1) % m)], w[3 * ((j + 1) % m) + 1], w[3 * ((j + 1) % m) + 2]))
+                    if (SsSketch.addLine(tools.sketch, a[0], a[1], c[0], c[1], 0) != 0) n++
+                }
+            }
+            toast("Projected as a sketch on the face · $n lines")
+        } else {
+            step("Project onto ${b.name}")  // the imprint changes no geometry; the step marks it in History
+            for (w in landed) imps.add(Imp(b.id, b.mesh, o, nf, w))
+            xi = imps.last()
+            toast("Imprinted ${landed.size} region${if (landed.size == 1) "" else "s"} on ${b.name} · now Offset Face it")
+        }
+        redraw()
+    }
+
+    /** The solid of the imprint pushed out (d > 0) or in (d < 0) across its face: the outline swept along the normal. */
+    private fun impTool(im: Imp, d: Double): Long {
+        val e = 1e-3 * (1 + abs(d))
+        val z0 = if (d > 0) -e else d; val z1 = if (d > 0) d else e
+        val prof = DoubleArray(im.loop.size) { im.loop[it] + im.n[it % 3] * z0 }
+        val c = DoubleArray(3) { k -> (0 until im.loop.size / 3).sumOf { im.loop[3 * it + k] } / (im.loop.size / 3) }
+        val path = doubleArrayOf(c[0] + im.n[0] * z0, c[1] + im.n[1] * z0, c[2] + im.n[2] * z0, c[0] + im.n[0] * z1, c[1] + im.n[1] * z1, c[2] + im.n[2] * z1)
+        return SsMove.sweep(prof, path, 0.0)
+    }
+
+    private fun impPreview(op: ImpOp) {
+        if (op.working) { op.pending = true; return }
+        val b = extruder.bodies.firstOrNull { it.id == op.imp.bodyId && it.mesh == op.imp.mesh } ?: run { impOp = null; xi = null; redraw(); return }
+        op.working = true
+        val mesh = SsNative.retain(b.mesh); val d = op.d; val im = op.imp
+        redraw()
+        Thread {
+            val tool = if (abs(d) < 1e-6) 0L else impTool(im, d)
+            val res = if (tool == 0L) 0L else SsNative.booleanOp(mesh, tool, if (d > 0) UbRules.UNION else UbRules.SUBTRACT)
+            if (tool != 0L) SsNative.free(tool)
+            SsNative.free(mesh)
+            runOnUiThread {
+                op.working = false
+                if (impOp !== op) { if (res != 0L) SsNative.free(res); return@runOnUiThread }
+                op.preview?.let { SsNative.free(it.mesh) }
+                op.preview = if (res != 0L) Extruder.Body(b.id, b.name, RV_GREEN, res) else null
+                op.err = if (abs(d) < 1e-6) "Set a distance first" else if (res == 0L) "The imprint does not reach the body there" else ""
+                if (op.pending) { op.pending = false; impPreview(op) } else redraw()
+            }
+        }.start()
+    }
+
+    private fun impApply(op: ImpOp) {
+        val pv = op.preview ?: return
+        if (op.working) { toast("Still working · wait a moment"); return }
+        val b = extruder.bodies.firstOrNull { it.id == op.imp.bodyId && it.mesh == op.imp.mesh } ?: return
+        if (abs(SsNative.volume(pv.mesh)) < 1e-9) { toast("That would remove the whole body"); return }
+        val label = "Offset Face ${if (op.d > 0) "+" else ""}${FeatRules.fmt(op.d)} mm"
+        step(label)
+        replaceBody(b, Extruder.Body(b.id, b.name, b.color, SsNative.retain(pv.mesh)))
+        op.preview?.let { SsNative.free(it.mesh) }
+        impOp = null; xi = null
+        toast(label)
+        redraw()
+    }
+
+    private fun pjBatches(): List<EditorRenderer.Batch> {
+        val out = ArrayList<EditorRenderer.Batch>()
+        fun loopLines(w: DoubleArray, color: Int) {
+            val n = w.size / 3
+            val v = FloatArray(n * 6)
+            for (j in 0 until n) for (e in 0..1) for (d in 0..2) v[j * 6 + e * 3 + d] = w[3 * ((j + e) % n) + d].toFloat()
+            out.add(EditorRenderer.Batch(GLES30.GL_LINES, color, v, size = 2f, depth = false))
+        }
+        pj?.items?.forEach { loopLines(it.loop, SW_PICKED) }
+        for (im in liveImps()) loopLines(im.loop, if (im === xi) SW_PICKED else IMP_YELLOW)
+        return out
+    }
+
+    @Composable
+    private fun PjRows(p: Pj) {
+        version
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { Text("Project   ① Select items to project (${p.items.size})   ${if (p.body != null) "✅" else "②"} Select projection plane", color = Ss.fg, fontSize = 13.sp) }
+        PRow {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Projection Type:", color = Ss.muted, fontSize = 12.sp)
+                SsChip("Imprinted Body Edges", !p.sketch, { p.sketch = false; redraw() })
+                SsChip("Sketches", p.sketch, { p.sketch = true; redraw() })
+            }
+        }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Done", true, { pjDone(p) })
+                SsChip("Cancel", false, { pj = null; redraw() })
+            }
+        }
+    }
+
+    @Composable
+    private fun ImpRows(im: Imp) {
+        version
+        SsFoldHandle(panelHint())
+        val op = impOp
+        if (op == null) {
+            PRow(PR.FIRST) { Text("Imprint selected · Offset Face raises it (positive) or sinks it (negative)", color = Ss.fg, fontSize = 13.sp) }
+            PRow(PR.ACT) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SsChip("Offset Face", true, { val o = ImpOp(im); impOp = o; impPreview(o) })
+                    SsChip("Remove imprint", false, { imps.remove(im); xi = null; toast("Imprint removed"); redraw() })
+                    SsChip("Deselect", false, { xi = null; redraw() })
+                }
+            }
+        } else {
+            PRow(PR.FIRST) { FilSlider("Distance", op.d, -10.0, 10.0, 0.1, "%.1f") { op.d = it; impPreview(op) } }
+            if (op.err.isNotEmpty()) PRow { Text(op.err, color = Color(0xFFD32F2F), fontSize = 12.sp) }
+            PRow(PR.ACT) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SsChip("Apply", true, { impApply(op) }, enabled = op.preview != null && !op.working)
+                    SsChip("Cancel", false, { op.preview?.let { SsNative.free(it.mesh) }; impOp = null; redraw() })
+                }
+            }
+        }
     }
 
     // ---- M9 items 14-16: Pattern, Rotate axis, Split (web XF: startXf, xfSolids, xfPreview, xfApply) ----
@@ -6781,6 +7008,8 @@ class EditorActivity : ComponentActivity() {
                 else if (rv != null) RvRows(rv!!)
                 else if (fe != null) FeRows(fe!!)
                 else if (oe != null) OeRows(oe!!)
+                else if (pj != null) PjRows(pj!!)
+                else if (xi != null) ImpRows(xi!!)
                 else if (dx != null) DxRows(dx!!)
                 else if (sc != null) ScRows(sc!!)
                 else if (of != null) OfRows(of!!)
@@ -6815,7 +7044,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Cancel", false, { stDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected
                         }
                     }
-                    PRow(PR.ACT) { Row { SsChip("Project", false, { toast("Project is not in the app yet") }) } }  // web xtPanel: the last row
+                    PRow(PR.ACT) { Row { SsChip("Project", false, { startProject() }) } }  // web xtPanel: the last row
                 } else if (!sketching && selBody != null && selFace >= 0) {
                     SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {
@@ -6827,7 +7056,7 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                     PRow { Text("Push/pull works on flat faces. Move/Rotate can move or turn this surface, or the whole body.", fontSize = 12.sp, color = Ss.muted, style = SsText.base) }
-                    PRow(PR.ACT) { Row { SsChip("Project", false, { toast("Project is not in the app yet") }) } }  // web xtPanel: the last row
+                    PRow(PR.ACT) { Row { SsChip("Project", false, { startProject() }) } }  // web xtPanel: the last row
                 } else if (!sketching && selBody != null) {
                     val b = selBody!!
                     SsFoldHandle(panelHint())
@@ -6855,7 +7084,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Delete", false, { deleteSelected() })
                         }
                     }
-                    PRow(PR.ACT) { Row { SsChip("Project", false, { toast("Project is not in the app yet") }) } }  // web xtPanel: the last row
+                    PRow(PR.ACT) { Row { SsChip("Project", false, { startProject() }) } }  // web xtPanel: the last row
                 } else if (p == null) {
                     SsFoldHandle(panelHint())
                     PRow(PR.FIRST) {
@@ -7249,6 +7478,7 @@ class EditorActivity : ComponentActivity() {
         const val RV_GREEN = 0x3fb950   // web: the revolve preview
         const val SW_PICKED = 0x2f6fed  // M9: a picked profile or path
         const val XF_SPLIT = 0xf59e0b   // web: the split preview
+        const val IMP_YELLOW = 0xf5c542 // M9 item 18: an imprint's outline
         const val FIL_BLUE = 0x3fc9ff   // web: the body while a Fillet session runs
         const val SEL_EDGE = 0x38bdf0   // web: the selection colour
         const val FACE_XRAY = 0x5cc8ee
