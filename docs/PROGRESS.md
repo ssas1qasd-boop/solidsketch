@@ -1032,14 +1032,25 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-- **M9 (branch `m9`, 2026-11-24): items 1–23 of docs/M9-GAPS.md built (owner approved all but 24), each with JVM and/or host tests:**
-  1 Arc, 2 Trim, 3 Line Type, 4 Symmetry, 5 Lock, 6 Mirror sketch lines, 7 Offset Edge (own offset code), 8 Reference image,
-  9 Sweep (Sharp / Round), 10 Loft (Smooth / Straight), 11 Offset Face, 12 Scale face, 13 Scale body, 14 Pattern, 15 Rotate axis,
-  16 Split, 17 Material (colour only), 18 Project + imprint Offset / Remove (flat faces), 19 History edit + Rebuild,
-  20 Import / Paste DXF (no DWG), 21 Export DXF drawing, 22 Gestures & help, 23 Keep sketch when leaving; D1 web Auto rule.
-  Not yet: profiles / paths / imprints / reference image are not in Undo or the .ss file (session only).
-  Mid-work emulator run (plan m9mid): https://github.com/ssas1qasd-boop/solidsketch/actions/runs/45384631654 (rebuilds OCCT once on m9).
-  Next: mid-run result → M9-C debug overlay → M9-D crankshaft 27 steps (host) → M9-E all tests + final emulator → M9-F APK + M9-CHECK.md, STOP.
+- **M9 DONE on branch `m9` (2026-11-24), waiting for the owner; M10 not started.** APK `dist/solidsketch-m9-2026-11-24.apk`
+  (142,174,257 bytes debug, arm64 + x86_64; release 124,282,086). Items 1–23 + D1 built (docs/M9-GAPS.md), M9-C debug overlay,
+  M9-D crankshaft in 27 steps, phone checks in docs/M9-CHECK.md.
+
+  | Check (M9-E) | Result |
+  |---|---|
+  | Host sscore (scripts/host_tests.sh) | 168 / 168 (crankshaft 27 steps: 1 closed body, 1,112,463.164 mm³ = −0.010 % of the web's) |
+  | Host OCCT corpus / STEP | 10 / 10, 7 / 7 + Cancel midway |
+  | JVM (testDebugUnitTest) | 65 / 65 |
+  | verify_release_no_bypass.sh / verify_state.sh | OK / OK |
+  | Emulator final (run 45393186844, plan m9, AOSP) | 20 / 20, no crash or ANR: Fillet, Chamfer, crankshaft STEP 12.7 MB, Shell Cancel, box Shell 7,152 + STEP, Pattern → History edit 5, Material, Split, Sweep, Loft, Arc, Trim, STEP warning, the app's crankshaft-27steps.ss opened (1,112,462.868 mm³) |
+  | Protected features | STEP export / warning / Cancel, Change view, free orbit, grid button, History icon, Keep Originals, helical Revolve, Section View, Items, Lattice: their host and JVM tests pass; STEP + Cancel + warning on the emulator |
+  | Web opens the app's .ss | scripts/web_open_ss.js: 1 body, 1,112,462.867 mm³ |
+
+  After the final run, two small fixes (compiled, JVM and release check passed; not re-run on the emulator to save minutes): the
+  debug overlay sat over the status line (moved down), and History kept the old model's editable steps after Open (now cleared on
+  Open / Clear all).
+  Known: profiles, paths, imprints and the reference image are session-only (not in Undo or .ss); Material is colour only; Fillet
+  on a curved edge differs a little from the web's shape (volume equal); the STEP warning's size is the worst case.
 - **M8 part 1 (2026-11-24) DONE on the emulator, waiting for the owner:** APK `dist/solidsketch-m8-final-2026-11-24.apk`
   (142,089,473 bytes, debug, both ABIs). Emulator run 11 (https://github.com/ssas1qasd-boop/solidsketch/actions/runs/45343980895,
   plan m8, AOSP image) 12/12, no crash/ANR: Fillet / Shell / STEP Cancel → "Cancelled", model unchanged, no STEP file; box shell

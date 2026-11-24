@@ -3093,6 +3093,14 @@ class EditorActivity : ComponentActivity() {
     private class Fe(val i: Int, var p: FeatP)
     private var fe by mutableStateOf<Fe?>(null)
 
+    /** A new model (Open, Clear all): the editable steps, profiles, paths and imprints of the old one go. */
+    private fun dropSessionItems() {
+        for (f in feats) { release(f.pre); release(f.post) }
+        feats.clear(); fe = null
+        profs.clear(); paths.clear(); swDeselect(); swDrop()
+        imps.clear(); xi = null; impOp = null; pj = null
+    }
+
     private fun hold(l: List<Extruder.Body>) = l.toList().onEach { SsNative.retain(it.mesh) }
     private fun release(l: List<Extruder.Body>) = l.forEach { SsNative.free(it.mesh) }
     private fun keys(l: List<Extruder.Body>) = l.map { FeatRules.Key(it.id, it.mesh, it.color) }
@@ -3600,7 +3608,7 @@ class EditorActivity : ComponentActivity() {
         }
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopStart) {
             Text(overlayText, fontSize = 11.sp, color = Color.White, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                modifier = Modifier.padding(start = 8.dp, top = 70.dp).background(Color(0xB0000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp))
+                modifier = Modifier.padding(start = 8.dp, top = 104.dp).background(Color(0xB0000000), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp))
         }
     }
 
@@ -6271,6 +6279,7 @@ class EditorActivity : ComponentActivity() {
         if (!fileReady()) return
         if (extruder.bodies.isEmpty() && tools.segments().isEmpty() && tools.lineStart == null) return
         step("Clear all")
+        dropSessionItems()  // M9 (emulator m9 final): editable steps, profiles, paths and imprints belong to the model
         extruder.setBodies(emptyList())
         tools.clearAll()
         val p = plane
@@ -6501,6 +6510,7 @@ class EditorActivity : ComponentActivity() {
     private fun applyOpened(name: String, doc: SsDoc.Doc, bodies: List<Extruder.Body>, skipped: Int) {
         if (!fileReady()) { for (b in bodies) SsNative.free(b.mesh); return }
         step("Open $name")
+        dropSessionItems()
         putModel(doc, bodies)
         ssFileName = SsDoc.base(name) + SsDoc.EXT
         if (bodies.isNotEmpty()) {  // web fitAll
