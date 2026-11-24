@@ -217,4 +217,5 @@ Host results (`scripts/host_tests_step.sh`):
   is over max(10 px, 0.15 × chord), else **chamfer**. APK `filRelease` (EditorActivity.kt): needs 4 points or more and a chord over
   30 dp; **chamfer** when that distance is under 0.12 × chord, else fillet (no 10 px floor). So a short stroke (chord 12 to 30) keeps
   the last choice in the APK but decides in the web, and a stroke bent by 12 to 15 % of its chord (or by less than 10 px) is a fillet in
-  the APK and a chamfer in the web. Both start as Fillet and keep the last choice when the stroke is too short. Owner decides.
+  the APK and a chamfer in the web. Both start as Fillet and keep the last choice when the stroke is too short. **Owner's decision D1
+  (2026-11-24): the APK now uses the web's rule (`FilletRules.classifyStroke`).**

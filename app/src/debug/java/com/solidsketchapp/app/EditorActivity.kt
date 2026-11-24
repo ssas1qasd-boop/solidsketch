@@ -2088,16 +2088,7 @@ class EditorActivity : ComponentActivity() {
     /** Release: a tap on the shape handle goes back to a circular fillet; in Auto a curved stroke is a fillet, a straight one a chamfer. */
     private fun filRelease(f: Fil, moved: Boolean) {
         if (f.grabKind == 3 && !moved) f.conic = false
-        if (f.type == 0 && f.grabKind == 1 && f.trace.size >= 4) {
-            val a = f.trace.first()
-            val b = f.trace.last()
-            val cl = hypot(b[0] - a[0], b[1] - a[1])
-            if (cl > 30.0) {
-                var dev = 0.0
-                for (p in f.trace) dev = max(dev, abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / cl)
-                f.autoChamfer = dev / cl < 0.12
-            }
-        }
+        if (f.type == 0 && f.grabKind == 1) FilletRules.classifyStroke(f.trace)?.let { f.autoChamfer = it }  // owner D1: the web's rule
         f.trace.clear()
         f.grabKind = 0
         filChanged()
