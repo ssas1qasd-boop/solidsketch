@@ -108,7 +108,15 @@ log "plan: $PLAN"
 shot 00-start
 step "Open crankshaft.ss" open crankshaft.ss
 cmd fit fit > /dev/null
-if [ "$PLAN" = m8 ]; then
+if [ "$PLAN" = m9a ]; then  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
+  ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
+  ui menu ui-menu
+  ui history ui-history
+  ui body-panel ui-body "ui-fold 1"
+  ui face-more ui-face "ui-fold 1"
+  ui sketch-panel ui-line "ui-fold 1"
+  ui sketch-folded ui-line "ui-fold 0"
+elif [ "$PLAN" = m8 ]; then
   cmd cancel-next cancel-next 6000 > /dev/null
   midshot 04-fillet-busy-cancel 4
   quick "Fillet 2.5, Cancel after 6 s" fillet 2.5

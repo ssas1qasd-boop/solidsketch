@@ -428,6 +428,18 @@ class EditorActivity : ComponentActivity() {
                 "show-all" -> { extruder.setBodies(extruder.bodies.map { it.withHidden(false) }); redraw(); done(true, "") }
                 "step" -> { exportStepRun(args[0]) { java.io.FileOutputStream(java.io.File(filesDir, args[0])) }; done(true, args[0]) }
                 "fit" -> { fitAll(); done(true, "") }
+                // M9-A: open the panels the web comparison shows (docs/M9-GAPS.md), one screenshot each
+                "ui-menu" -> { menu = true; done(true, "") }
+                "ui-history" -> { histOpen = true; done(true, "") }
+                "ui-fold" -> { SsFold.open = args.getOrNull(0) != "0"; done(true, "") }
+                "ui-close" -> { menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
+                "ui-body" -> { val b = extruder.bodies.firstOrNull { !it.hidden } ?: return done(false, "no body"); selectWholeBody(b); done(true, b.name) }
+                "ui-face" -> { selectTap(cam[SsView.WIDTH] / 2, cam[SsView.HEIGHT] / 2); done(selFace >= 0, "face $selFace") }
+                "ui-line" -> {  // Top plane, two lines of the Line tool: the sketch panel as while drawing
+                    pickPlane(SsView.TOP); step("Line")
+                    SsSketch.addLine(tools.sketch, 0.0, 0.0, 60.0, 0.0, -1); SsSketch.addLine(tools.sketch, 60.0, 0.0, 60.0, 40.0, -1)
+                    setTool(SketchTools.LINE); redraw(); done(true, "")
+                }
                 // M8 gaps 3 and 4
                 "step-warn" -> { exportStepStart(); val w = stepWarn; done(w != null, if (w != null) "warning: ${w[0]} triangles, ${w[1]} bodies" else "no warning") }
                 "step-warn-cancel" -> { val open = stepWarn != null; stepWarn = null; done(open, "warning closed with Cancel") }
