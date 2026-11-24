@@ -43,6 +43,7 @@ sleep 8
 # the golden model into the app's own files (run-as works on a debug build)
 adb shell run-as $PKG mkdir -p files
 adb shell "run-as $PKG sh -c 'cat > files/crankshaft.ss'" < tests/models/crankshaft.ss
+adb shell "run-as $PKG sh -c 'cat > files/crankshaft-27steps.ss'" < tests/models/crankshaft-27steps.ss  # M9-D: the app's own file
 
 shot() {
   adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1 || true
@@ -82,7 +83,7 @@ step() {
   log "step $N: $label ($*)"
   cmd "$label" "$@" > /dev/null
   local res=$LAST_RES line=$LAST_LINE dt=$LAST_DT
-  local tag; tag=$(printf "%02d-%s" $N "$(echo "$label" | tr ' /' '__')")
+  local tag; tag=$(printf "%02d-%s" $N "$(echo "$label" | tr ' /' '__' | tr -cd 'A-Za-z0-9._+-')")  # no ':' etc. (artifact names)
   for v in front side iso; do cmd "$label" view $v > /dev/null; cmd fit fit > /dev/null; shot "$tag-$v"; done  # fit every view, or a new small body is off screen (run 5)
   printf '| %d | %s | %s | %.1f | %s |\n' $N "$label" "$res" "$dt" "$(echo "$line" | sed 's/.*SSTEST[^:]*: //; s/|/·/g' | cut -c1-400)" >> "$OUT/steps.md"
   log "  -> $res in ${dt}s"
@@ -109,7 +110,42 @@ log "plan: $PLAN"
 shot 00-start
 step "Open crankshaft.ss" open crankshaft.ss
 cmd fit fit > /dev/null
-if [ "$PLAN" = m9mid ]; then  # M9 mid-work check: the high items (owner 2026-11-24), no crankshaft STEP
+if [ "$PLAN" = m9 ]; then  # M9 final (owner 2026-11-24): everything once, the crankshaft STEP included
+  STEP_FILES="box-shell.step crankshaft.step"
+  step "Fillet 2.5" fillet 2.5
+  step "Chamfer 1" chamfer 1
+  WAIT=900; step "Export STEP (crankshaft)" step crankshaft.step; WAIT=300
+  cmd cancel-next cancel-next 4000 > /dev/null
+  quick "Shell 2 (crankshaft), Cancel after 4 s" shell 2
+  quick "  model unchanged after Cancel" cancel-check
+  cmd only-first only-first > /dev/null
+  step "Box 40x30x20 (new body)" box 40 30 20
+  cmd only-last only-last > /dev/null
+  step "Shell 2 (top open)" shell 2
+  WAIT=900; step "Export STEP (box)" step box-shell.step; WAIT=300
+  step "Pattern (X, 3 copies)" pattern
+  step "History edit Pattern to 5 and Rebuild" edit-step
+  step "Material Gold" material
+  step "Split (X, middle)" split
+  cmd show-all show-all > /dev/null
+  step "Sweep (square, L path, Round 4)" sweep
+  step "Loft (square 10 to square 20)" loft
+  step "Arc (3 points)" arc
+  step "Trim" trim
+  quick "STEP warning (over 5,000 triangles)" step-warn
+  adb exec-out screencap -p > "$OUT/shots/40-step-warning.png"
+  quick "STEP warning Cancel" step-warn-cancel
+  cmd ui-close ui-close > /dev/null
+  step "Open crankshaft-27steps.ss (written by the app, M9-D)" open crankshaft-27steps.ss
+  ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
+  ui menu ui-menu
+  ui history ui-history
+  ui body-panel ui-body "ui-fold 1"
+  ui face-more ui-face "ui-fold 1"
+  ui sketch-panel ui-line "ui-fold 1"
+  ui sketch-folded ui-line "ui-fold 0"
+elif [ "$PLAN" = m9mid ]; then
+  STEP_FILES=""  # M9 mid-work check: the high items (owner 2026-11-24), no crankshaft STEP
   cmd only-first only-first > /dev/null
   step "Box 40x30x20 (new body)" box 40 30 20
   cmd only-last only-last > /dev/null
@@ -126,7 +162,8 @@ if [ "$PLAN" = m9mid ]; then  # M9 mid-work check: the high items (owner 2026-11
   ui history ui-history
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
-elif [ "$PLAN" = m9a ]; then  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
+elif [ "$PLAN" = m9a ]; then  # M9-A
+  STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
   ui menu ui-menu
   ui history ui-history
