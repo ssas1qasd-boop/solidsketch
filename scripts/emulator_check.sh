@@ -74,7 +74,7 @@ step() {
   cmd "$label" "$@" > /dev/null
   local res=$LAST_RES line=$LAST_LINE dt=$LAST_DT
   local tag; tag=$(printf "%02d-%s" $N "$(echo "$label" | tr ' /' '__')")
-  for v in front side iso; do cmd "$label" view $v > /dev/null; shot "$tag-$v"; done
+  for v in front side iso; do cmd "$label" view $v > /dev/null; cmd fit fit > /dev/null; shot "$tag-$v"; done  # fit every view, or a new small body is off screen (run 5)
   printf '| %d | %s | %s | %.1f | %s |\n' $N "$label" "$res" "$dt" "$(echo "$line" | sed 's/.*SSTEST[^:]*: //; s/|/·/g' | cut -c1-400)" >> "$OUT/steps.md"
   log "  -> $res in ${dt}s"
 }
