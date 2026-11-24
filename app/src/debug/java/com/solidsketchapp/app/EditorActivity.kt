@@ -257,6 +257,15 @@ class EditorActivity : ComponentActivity() {
         if (it != null) saveTo(it)
     }
     private val openPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) openFrom(it) }
+    // M9 items 20-21: DXF in (DXF only, no DWG: owner 2026-11-24) and the top-view drawing out
+    private val dxfPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) try {
+            val t = contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.ISO_8859_1) } ?: ""
+            if (displayName(u)?.lowercase()?.endsWith(".dwg") == true) toast("DWG files are not read in the app — save the drawing as DXF and import that")
+            else importDxf(t)
+        } catch (e: Exception) { toast("Import failed: ${e.message ?: e}") }
+    }
+    private val dxfOutPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { if (it != null) exportDxfTo(it) }
     // step 7.4, Export STL + OBJ (web exportModel; owner's M7 answers 7 and 9): saved where Android's picker says
     private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) {
         if (it != null) exportTo(it)
@@ -833,7 +842,7 @@ class EditorActivity : ComponentActivity() {
     private fun archiveSketch() {
         val p = plane ?: return
         val segs = tools.segments()
-        if (segs.isNotEmpty()) kept = kept + keptOf(p)
+        if (segs.isNotEmpty() && keepSketch) kept = kept + keptOf(p)  // M9 item 23: off = the web's old behaviour (cleared)
         tools.clearAll()
     }
 
@@ -3562,6 +3571,109 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    // ---- M9 items 20-23: DXF import / paste (LINE, LWPOLYLINE, ARC, CIRCLE), DXF drawing out, Gestures & help, Keep sketch ----
+    private var pasteDxf by mutableStateOf<String?>(null)
+    private var helpOpen by mutableStateOf(false)
+    private val keepSketch0 by lazy { prefs.getBoolean(KEEP_SKETCH, true) }
+    private var keepSketchSet: Boolean? = null
+    private var keepSketch: Boolean
+        get() = keepSketchSet ?: keepSketch0
+        set(v) { keepSketchSet = v }
+    private class Dx(val d: DxfRules.Drawing) { var mode = DxfRules.ONE_TO_ONE; var centred = true; val lines = mutableListOf<Int>(); val circles = mutableListOf<Int>() }
+    private var dx by mutableStateOf<Dx?>(null)
+
+    /** web importDxf: the drawing is put on the sketch plane (Top when there is none), 1 : 1 and centred; the panel changes it. */
+    private fun importDxf(text: String) {
+        val (d, skipped) = DxfRules.parse(text)
+        if (d.empty) { toast("Import failed: no LINE, LWPOLYLINE, ARC or CIRCLE found"); return }
+        if (plane == null) pickPlane(SsView.TOP)
+        if (!tools.onSketch) setTool(SketchTools.LINE)
+        step("Import DXF")
+        val x = Dx(d)
+        dx = x
+        dxPlace(x)
+        toast("Imported drawing on the ${plane?.name ?: "Top"} plane" + if (skipped > 0) " · $skipped other item${if (skipped == 1) "" else "s"} skipped" else "")
+    }
+
+    private fun dxPlace(x: Dx) {
+        for (id in x.lines) SsSketch.removeLine(tools.sketch, id)
+        for (id in x.circles) SsSketch.removeCircle(tools.sketch, id)
+        x.lines.clear(); x.circles.clear()
+        val d = x.d.placed(DxfRules.scale(x.mode, x.d), x.centred)
+        for (g in d.segs) SsSketch.addLine(tools.sketch, g[0], g[1], g[2], g[3], 0).takeIf { it != 0 }?.let { x.lines.add(it) }
+        for (c in d.circles) SsSketch.addCircle(tools.sketch, c[0], c[1], c[2], 0).takeIf { it != 0 }?.let { x.circles.add(it) }
+        redraw()
+    }
+
+    @Composable
+    private fun DxRows(x: Dx) {
+        version
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { Text("Imported drawing · ${x.d.segs.size} lines, ${x.d.circles.size} circles · set its size, then Use as sketch", color = Ss.fg, fontSize = 13.sp) }
+        PRow {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((m, n) in DxfRules.SCALE_NAMES.withIndex()) SsChip(n, x.mode == m, { x.mode = m; dxPlace(x) })
+                SsChip("Centred", x.centred, { x.centred = !x.centred; dxPlace(x) })
+            }
+        }
+        PRow(PR.ACT) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Use as sketch", true, { dx = null; toast("Drawing kept in the sketch · tap inside a closed shape to extrude"); redraw() })
+                SsChip("Extrude all", false, { dx = null; val r = tools.regions(); if (r.isEmpty()) toast("No closed shapes to extrude") else extrudeNow(r.indices.toList()) })
+                SsChip("Cancel", false, { for (id in x.lines) SsSketch.removeLine(tools.sketch, id); for (id in x.circles) SsSketch.removeCircle(tools.sketch, id); dx = null; redraw() })
+            }
+        }
+    }
+
+    @Composable
+    private fun PasteDxfDialog() {
+        AlertDialog(onDismissRequest = { pasteDxf = null },
+            title = { Text("Paste DXF text") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Open the .dxf in any text app, copy everything, paste it here. (For phones where the file picker is blocked.)", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    OutlinedTextField(pasteDxf ?: "", { pasteDxf = it }, modifier = Modifier.heightIn(min = 120.dp, max = 240.dp), label = { Text("DXF text") })
+                }
+            },
+            confirmButton = { TextButton(onClick = { val t = pasteDxf ?: ""; pasteDxf = null; importDxf(t) }, Modifier.heightIn(min = 48.dp)) { Text("Import") } },
+            dismissButton = { TextButton(onClick = { pasteDxf = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
+    }
+
+    /** web m-help, in the app's words. */
+    @Composable
+    private fun HelpDialog() {
+        AlertDialog(onDismissRequest = { helpOpen = false },
+            title = { Text("Gestures & help") },
+            text = {
+                Text("One finger: orbit (or draw, with \"Finger: draw\"). Two fingers: pan and pinch to zoom. Tap a body to select it, a face to " +
+                    "push or pull it, an edge to fillet it; double tap a body for the whole body.\n\n" +
+                    "Sketch: pick Top, Front or Side (or tap a face), draw with Line, Polyline, Rectangle or Circle, tap a size to type it, " +
+                    "tap inside a closed shape to extrude. Undo and Redo are at the top; History lists every step and edits Shell, " +
+                    "Fillet, Pattern, Split, Material and Offset Face.\n\nEngine: Manifold (exact OpenCASCADE for fillets, shell and STEP " +
+                    "where this build has it).", fontSize = 13.sp)
+            },
+            confirmButton = { TextButton(onClick = { helpOpen = false }, Modifier.heightIn(min = 48.dp)) { Text("Got it") } })
+    }
+
+    /** web exportDxfDrawing: drawing.dxf in a zip, the visible bodies' edges from the top and the current sketch. */
+    private fun exportDxfTo(uri: Uri) {
+        val p = plane
+        val sketch = if (p != null) tools.segments().map { g -> val a = p.toWorld(g[0], g[1]); val b = p.toWorld(g[2], g[3]); doubleArrayOf(a[0], a[1], b[0], b[1]) } else emptyList()
+        val bodies = extruder.bodies.filter { !it.hidden }.onEach { SsNative.retain(it.mesh) }
+        fileBusy = true
+        Thread {
+            val res = try {
+                val edges = bodies.flatMap { b -> val e = SsFaces.featureEdges(b.mesh); (0 until e.size / 6).map { k -> doubleArrayOf(e[6 * k].toDouble(), e[6 * k + 1].toDouble(), e[6 * k + 3].toDouble(), e[6 * k + 4].toDouble()) } }
+                    .filter { abs(it[0] - it[2]) + abs(it[1] - it[3]) > 1e-9 }
+                val text = DxfRules.write(listOf("OUTLINE" to edges, "SKETCH" to sketch))
+                val zip = ZipStore.zip(listOf("drawing.dxf" to text.toByteArray(Charsets.US_ASCII)))
+                (contentResolver.openOutputStream(uri) ?: error("The file could not be opened")).use { it.write(zip) }
+                "Saved ${displayName(uri) ?: DXF_ZIP} (drawing.dxf inside) — open it in AutoCAD and save as DWG if needed"
+            } catch (e: Throwable) { "Export failed: ${e.message ?: e}" } finally { bodies.forEach { SsNative.free(it.mesh) } }
+            runOnUiThread { fileBusy = false; toast(res) }
+        }.start()
+    }
+
     // ---- M9 items 14-16: Pattern, Rotate axis, Split (web XF: startXf, xfSolids, xfPreview, xfApply) ----
     private class Xf(val kind: Int, val body: Extruder.Body, val box: DoubleArray) {
         var axis = if (kind == XfRules.ROTATE) 2 else 0
@@ -5611,6 +5723,8 @@ class EditorActivity : ComponentActivity() {
             if (circleEdit) CircleDialog()
             if (saveName != null) SaveDialog()
             if (stepWarn != null) StepWarnDialog()
+            if (pasteDxf != null) PasteDxfDialog()
+            if (helpOpen) HelpDialog()
         }
     }
 
@@ -5634,6 +5748,19 @@ class EditorActivity : ComponentActivity() {
                     menu = false
                     exportStart()
                 })
+                // M9 items 20-21 (owner: add the web's missing items, keep the app's order)
+                DropdownMenuItem(text = { Text("Import DXF…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    dxfPicker.launch(arrayOf("*/*"))
+                })
+                DropdownMenuItem(text = { Text("Paste DXF text…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    pasteDxf = ""
+                })
+                DropdownMenuItem(text = { Text("Export DXF drawing (zip)") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    if (extruder.bodies.none { !it.hidden } && tools.segments().isEmpty()) toast("Nothing to export yet") else dxfOutPicker.launch(DXF_ZIP)
+                })
                 // step 8.5 (not in the web build v27 yet; its pattern: Export …, "Saved … (… inside)", "Nothing to export yet")
                 DropdownMenuItem(text = { Text("Export STEP…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
@@ -5642,6 +5769,15 @@ class EditorActivity : ComponentActivity() {
                 DropdownMenuItem(text = { Text("Reset view") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
                     zoomTo(null)  // web: m-reset
+                })
+                // M9 items 22-23
+                DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
+                DropdownMenuItem(text = { Text("Keep sketch when leaving: ${if (keepSketch) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    keepSketch = !keepSketch
+                    prefs.edit().putBoolean(KEEP_SKETCH, keepSketch).apply()
+                    menu = false
+                    toast(if (keepSketch) "Lines kept · sketches are now kept when you leave them (⋮ menu to change)"
+                          else "Sketches are now cleared when you leave them (⋮ menu to change)")
                 })
                 DropdownMenuItem(text = { Text("Auto view turn: ${if (autoTurn) "on" else "off"}") },
                     modifier = Modifier.heightIn(min = 48.dp), onClick = {
@@ -6654,6 +6790,7 @@ class EditorActivity : ComponentActivity() {
                 else if (rv != null) RvRows(rv!!)
                 else if (fe != null) FeRows(fe!!)
                 else if (oe != null) OeRows(oe!!)
+                else if (dx != null) DxRows(dx!!)
                 else if (sc != null) ScRows(sc!!)
                 else if (of != null) OfRows(of!!)
                 else if (matFor != null) MatRows(matFor!!)
@@ -7149,6 +7286,8 @@ class EditorActivity : ComponentActivity() {
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val AUTO_TURN = "autoTurn"
         const val EXPORT_NAME = "solidsketch-model.zip"  // web exportModel
+        const val DXF_ZIP = "solidsketch-drawing.zip"    // web exportDxfDrawing
+        const val KEEP_SKETCH = "keepSketch"
         const val STEP_NAME = "solidsketch-model.step"  // step 8.5
         // owner 6.6h, Bend: the concept's colours
         const val BEND_ACCENT = 0x6750a4  // purple: the start plane and arrows, R, the angle arc
