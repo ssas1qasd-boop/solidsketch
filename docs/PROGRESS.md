@@ -1032,6 +1032,14 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **M9 (branch `m9`, 2026-11-24): items 1–23 of docs/M9-GAPS.md built (owner approved all but 24), each with JVM and/or host tests:**
+  1 Arc, 2 Trim, 3 Line Type, 4 Symmetry, 5 Lock, 6 Mirror sketch lines, 7 Offset Edge (own offset code), 8 Reference image,
+  9 Sweep (Sharp / Round), 10 Loft (Smooth / Straight), 11 Offset Face, 12 Scale face, 13 Scale body, 14 Pattern, 15 Rotate axis,
+  16 Split, 17 Material (colour only), 18 Project + imprint Offset / Remove (flat faces), 19 History edit + Rebuild,
+  20 Import / Paste DXF (no DWG), 21 Export DXF drawing, 22 Gestures & help, 23 Keep sketch when leaving; D1 web Auto rule.
+  Not yet: profiles / paths / imprints / reference image are not in Undo or the .ss file (session only).
+  Mid-work emulator run (plan m9mid): https://github.com/ssas1qasd-boop/solidsketch/actions/runs/45384631654 (rebuilds OCCT once on m9).
+  Next: mid-run result → M9-C debug overlay → M9-D crankshaft 27 steps (host) → M9-E all tests + final emulator → M9-F APK + M9-CHECK.md, STOP.
 - **M8 part 1 (2026-11-24) DONE on the emulator, waiting for the owner:** APK `dist/solidsketch-m8-final-2026-11-24.apk`
   (142,089,473 bytes, debug, both ABIs). Emulator run 11 (https://github.com/ssas1qasd-boop/solidsketch/actions/runs/45343980895,
   plan m8, AOSP image) 12/12, no crash/ANR: Fillet / Shell / STEP Cancel → "Cancelled", model unchanged, no STEP file; box shell
