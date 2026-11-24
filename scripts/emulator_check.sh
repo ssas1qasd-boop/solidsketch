@@ -30,7 +30,9 @@ adb logcat -v time > "$OUT/logcat.txt" 2>&1 &
 LOGCAT=$!
 # screen recording in 170 s pieces (screenrecord stops at 180 s)
 # no system "isn't responding" dialogs over the screenshots (a slow emulator makes the launcher ANR)
-adb shell settings put global hide_error_dialogs 1 || true
+# runs 6 and 7: with hide_error_dialogs 1 the system KILLS the app on an ANR (the slow software GPU makes one now and then);
+# with 0 it shows "isn't responding" and the script closes that dialog (= Wait), so the app keeps going
+adb shell settings put global hide_error_dialogs 0 || true
 # the marker must exist before the loop starts, or the loop ends at once (run 4 had no video for that reason)
 touch "$OUT/.recording"
 ( n=1; while [ -f "$OUT/.recording" ]; do adb shell screenrecord --bit-rate 4000000 --time-limit 170 /sdcard/ss-rec-$(printf %02d $n).mp4 >> "$OUT/screenrecord.txt" 2>&1; n=$((n+1)); done ) &
@@ -61,6 +63,7 @@ cmd() {
   for i in $(seq 1 $WAIT); do
     line=$(grep "SSTEST" "$OUT/logcat.txt" | sed -n "$((before + 1)),\$p" | grep "SSTEST.*: $c " | tail -1)
     [ -n "$line" ] && break; sleep 1
+    [ $((i % 10)) = 0 ] && adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1
     # the app died: stop waiting (run 6 lost hours waiting 300 s on every command); every later command is skipped
     if [ $((i % 15)) = 0 ] && [ -z "$(adb shell pidof $PKG | tr -d '\r')" ]; then DEAD=1; log "PROBLEM: the app is not running"; break; fi
   done
