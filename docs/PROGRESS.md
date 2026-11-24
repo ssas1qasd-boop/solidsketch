@@ -3,7 +3,7 @@
 ## Current milestone
 **NOW (2026-11-24): M8 part 1 (owner's order 2026-11-24) built on `step-8.5-restart`: gap 3 STEP warning above 5,000 triangles
 (Export / Cancel), gap 4 Cancel on the busy pill for Fillet / Shell Apply and STEP (native tokens, model unchanged), gap 2 SSTIME
-timing logs, gap 6 web Auto rule written in FEATURES.md (not changed). Emulator run 7 (plan m8) running. Then M9 on a new branch
+timing logs, gap 6 web Auto rule written in FEATURES.md (not changed). Emulator run 11 passed 12/12. Then M9 on a new branch
 `m9` from it: M9-A gap report first, then stop for the owner's per-item decision. Gap 5 → M10; gap 1 = owner's phone session.**
 **NOW (2026-11-17): M8 steps 8.1 to 8.4 done; bolt / nut task built (see Next step 0), waiting for the owner.**
 
@@ -1032,10 +1032,15 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
-- **M8 part 1 (2026-11-24):** APK `dist/solidsketch-m8-final-2026-11-24.apk`. Host: cancel Fillet / Shell midway 2/2, STEP 7/7 + cancel
-  midway (cancel at 233 ms, stopped at 349 ms of a 701 ms add); JVM StepRules OK; release check OK. Emulator: run 7
-  (https://github.com/ssas1qasd-boop/solidsketch/actions/runs/45318582443, plan `scripts/emulator_plan` = m8: warning, 3 cancels, box shell + STEP).
-  Next: run 7 result → send the APK and the table; branch `m9`; M9-A `docs/M9-GAPS.md` + side-by-side shots, then STOP for the owner.
+- **M8 part 1 (2026-11-24) DONE on the emulator, waiting for the owner:** APK `dist/solidsketch-m8-final-2026-11-24.apk`
+  (142,089,473 bytes, debug, both ABIs). Emulator run 11 (https://github.com/ssas1qasd-boop/solidsketch/actions/runs/45343980895,
+  plan m8, AOSP image) 12/12, no crash/ANR: Fillet / Shell / STEP Cancel → "Cancelled", model unchanged, no STEP file; box shell
+  7,152 mm³; box STEP 30,988 bytes true surfaces; warning 258,682 triangles, Cancel closes it (`docs/emulator-run11/`).
+  Host sscore 154/154 (3 cancel tests), STEP 7/7 + cancel; JVM StepRules; release check OK.
+  Fixed on the way: Fillet Cancel during the last (lazy) Manifold boolean; emulator ANRs (runs 6, 7, 9) → AOSP `default` image,
+  60 s settle, error dialogs closed by the script instead of the system killing the app.
+  Open for the owner: the warning's size is the worst case (every triangle a face: "about 673 MB" for the crankshaft, whose real STEP
+  is 3.5–12.7 MB). Next: owner's answer → close M8, branch `m9`, emulator plan m9a for the APK shots, send docs/M9-GAPS.md, STOP.
 - **Next (later, do not start):** M10 = Sky mode (Bend, Twist, Neck, Taper, SkyGesture with its rules) + release preparation (gap 5:
   leave sscore / OCCT out of the release or split per ABI). After M10: on-device AI (Gemma 4 on the NPU).
 - **8.6 parity check done on the host 2026-11-22 (branch `step-8.5-restart`): `docs/M8-PARITY.md`. APK `dist/solidsketch-m8.6-parity-2026-11-22.apk` (78,832,091 bytes, same as 8.5). Waiting for the owner's phone session (M8-PARITY.md section 8), then milestone 8 is done.**
