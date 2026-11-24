@@ -573,7 +573,7 @@ class EditorActivity : ComponentActivity() {
                 ?: lat?.let { l -> extruder.shown.map { if (it === l.body) l.preview ?: it else it } }
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
                 ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } }
-                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview)),
+                ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -666,6 +666,7 @@ class EditorActivity : ComponentActivity() {
         latDrop()
         tools.endModes()  // M9: a tool change ends Arc / Trim (web setTool: endModes)
         swDrop()
+        xfDrop()
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -3002,6 +3003,125 @@ class EditorActivity : ComponentActivity() {
         val c = DoubleArray(3) { d -> (0 until n).sumOf { w[3 * it + d] } / n }
         val r = (0 until n).maxOf { i -> sqrt((0..2).sumOf { d -> (w[3 * i + d] - c[d]).let { it * it } }) }
         return min(10.0, (2.5 * r * 10).roundToInt() / 10.0)
+    }
+
+    // ---- M9 items 14-16: Pattern, Rotate axis, Split (web XF: startXf, xfSolids, xfPreview, xfApply) ----
+    private class Xf(val kind: Int, val body: Extruder.Body, val box: DoubleArray) {
+        var axis = if (kind == XfRules.ROTATE) 2 else 0
+        var count = 3; var gap = XfRules.startGap(box, 0); var angle = 90.0; var at = 0.5
+        var preview: List<Extruder.Body> = emptyList(); var gen = 0; var working = false
+    }
+    private var xf by mutableStateOf<Xf?>(null)
+
+    private fun startXf(kind: Int, b: Extruder.Body) {
+        if (bodyBusy()) return
+        val box = SsMove.bounds(b.mesh) ?: return
+        val x = Xf(kind, b, box)
+        xf = x
+        xfPreview(x)
+    }
+
+    private fun xfDrop() {
+        val x = xf ?: return
+        x.gen++
+        x.preview.forEach { SsNative.free(it.mesh) }
+        x.preview = emptyList()
+        xf = null
+    }
+
+    /** web xfSolids (worker): the copies, the turned body, or the two halves. */
+    private fun xfSolids(kind: Int, mesh: Long, box: DoubleArray, axis: Int, count: Int, gap: Double, angle: Double, at: Double): List<Long> = when (kind) {
+        XfRules.PATTERN -> XfRules.patternMoves(axis, count, gap).map { SsMove.transform(mesh, it) }.filter { it != 0L }
+        XfRules.ROTATE -> listOf(SsMove.transform(mesh, SsMove.rotation(DoubleArray(3).also { it[axis] = 1.0 }, angle, XfRules.centre(box)))).filter { it != 0L }
+        else -> XfRules.splitPlanes(box, axis, at).map { (n, d) -> SsMove.trimPlane(mesh, n, d) }
+            .filter { it != 0L }.filter { m -> (abs(SsNative.volume(m)) > 1e-9).also { if (!it) SsNative.free(m) } }
+    }
+
+    private fun xfPreview(x: Xf) {
+        val g = ++x.gen
+        val mesh = SsNative.retain(x.body.mesh)
+        val kind = x.kind; val box = x.box; val axis = x.axis; val count = x.count; val gap = x.gap; val angle = x.angle; val at = x.at
+        x.working = true
+        redraw()
+        val t0 = SystemClock.uptimeMillis()
+        Thread {
+            val res = xfSolids(kind, mesh, box, axis, count, gap, angle, at)
+            SsNative.free(mesh)
+            timeLog(listOf("Pattern", "Rotate axis", "Split")[kind] + " preview", t0)
+            val color = if (kind == XfRules.SPLIT) XF_SPLIT else RV_GREEN
+            runOnUiThread {
+                if (xf !== x || x.gen != g) { res.forEach { SsNative.free(it) }; return@runOnUiThread }
+                x.working = false
+                x.preview.forEach { SsNative.free(it.mesh) }
+                x.preview = res.map { Extruder.Body(-1, "", color, it) }
+                redraw()
+            }
+        }.start()
+    }
+
+    /** web xfApply: one undo step ("Pattern", "Rotate around axis", "Split body"). */
+    private fun xfApply(x: Xf) {
+        if (x.working) { toast("Still working · wait a moment"); return }
+        val b = x.body
+        if (b !in extruder.bodies) { xfDrop(); redraw(); return }
+        when (x.kind) {
+            XfRules.PATTERN -> {
+                if (x.preview.isEmpty()) return
+                step("Pattern")
+                val made = x.preview.map { pv -> extruder.namedBody(SsNative.retain(pv.mesh), "x").let { Extruder.Body(it.id, b.name + " copy", it.color, it.mesh) } }
+                extruder.setBodies(extruder.bodies + made)
+                made.forEach { SsNative.free(it.mesh) }
+                toast("${made.size + 1} bodies in a row")
+            }
+            XfRules.ROTATE -> {
+                val pv = x.preview.firstOrNull() ?: return
+                step("Rotate around axis")
+                replaceBody(b, Extruder.Body(b.id, b.name, b.color, SsNative.retain(pv.mesh)))
+                toast("Rotated ${b.name}")
+            }
+            else -> {
+                if (x.preview.size < 2) { toast("The plane does not cross the body"); return }
+                step("Split body")
+                val made = x.preview.map { pv -> extruder.namedBody(SsNative.retain(pv.mesh), "x").let { Extruder.Body(it.id, b.name, it.color, it.mesh) } }
+                extruder.setBodies(extruder.bodies.filter { it !== b } + made)
+                made.forEach { SsNative.free(it.mesh) }
+                if (selBody === b) clearSelection()
+                toast("Split into ${made.size} bodies")
+            }
+        }
+        xfDrop()
+        redraw()
+    }
+
+    /** web XF panel. */
+    @Composable
+    private fun XfRows(x: Xf) {
+        version
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { Text(XfRules.note(x.kind), color = Ss.muted, fontSize = 12.sp) }
+        PRow {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((i, n) in XfRules.AXES.withIndex()) SsChip((if (x.kind == XfRules.SPLIT) "Across " else "Axis ") + n, x.axis == i, {
+                    x.axis = i
+                    if (x.kind == XfRules.PATTERN) x.gap = XfRules.startGap(x.box, i)
+                    xfPreview(x)
+                })
+            }
+        }
+        when (x.kind) {
+            XfRules.PATTERN -> {
+                PRow { FilSlider("Count", x.count.toDouble(), 2.0, 20.0, 1.0, "%.0f") { x.count = XfRules.count(it); xfPreview(x) } }
+                PRow { FilSlider("Spacing", x.gap, 0.1, 50.0, 0.1, "%.1f") { x.gap = it; xfPreview(x) } }
+            }
+            XfRules.ROTATE -> PRow { FilSlider("Angle °", x.angle, -180.0, 180.0, 5.0, "%.0f") { x.angle = it; xfPreview(x) } }
+            else -> PRow { FilSlider("Position %", x.at * 100, 1.0, 99.0, 1.0, "%.0f") { x.at = XfRules.at(it); xfPreview(x) } }
+        }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Apply", true, { xfApply(x) }, enabled = !x.working)
+                SsChip("Cancel", false, { xfDrop(); redraw() })
+            }
+        }
     }
 
     /** web startRevolvePick: the selected shape (or every closed shape), then an axis. */
@@ -5952,6 +6072,7 @@ class EditorActivity : ComponentActivity() {
                 else if (pg != null) PgRows(pg!!)
                 else if (rv != null) RvRows(rv!!)
                 else if (sw != null) SwRows(sw!!)
+                else if (xf != null) XfRows(xf!!)
                 else if (selProfs.isNotEmpty() || selPath >= 0) SwPickRows()
                 else if (ub != null) UbRows(ub!!)
                 else if (f != null && !sketching) {
@@ -6005,6 +6126,9 @@ class EditorActivity : ComponentActivity() {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SsChip("Mirror", false, { startMirror(b) })
                             SsChip("Duplicate", false, { duplicateSelected() })
+                            SsChip("Pattern", false, { startXf(XfRules.PATTERN, b) })  // M9 items 14-16 (web XF)
+                            SsChip("Rotate axis", false, { startXf(XfRules.ROTATE, b) })
+                            SsChip("Split", false, { startXf(XfRules.SPLIT, b) })
                             SsChip("Bend", false, { startBend(b) })  // owner 6.6h
                             SsChip("Lattice deform", false, { startLattice(b) })  // owner 2026-11-18 (FFD)
                             SsChip("Translate", false, { startTranslate(b) })
@@ -6396,6 +6520,7 @@ class EditorActivity : ComponentActivity() {
         const val SEC_YELLOW = 0xf5cf4a  // web: the Section View cut faces
         const val RV_GREEN = 0x3fb950   // web: the revolve preview
         const val SW_PICKED = 0x2f6fed  // M9: a picked profile or path
+        const val XF_SPLIT = 0xf59e0b   // web: the split preview
         const val FIL_BLUE = 0x3fc9ff   // web: the body while a Fillet session runs
         const val SEL_EDGE = 0x38bdf0   // web: the selection colour
         const val FACE_XRAY = 0x5cc8ee

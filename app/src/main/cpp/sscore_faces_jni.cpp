@@ -8,6 +8,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 namespace {
 
@@ -377,4 +378,14 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loft(JNIEn
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_sweepError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_sw_err.c_str());
+}
+
+// M9 items 14-16: the body's box [min x, y, z, max x, y, z] (web boundingBox), or null.
+extern "C" JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_SsMove_bounds(JNIEnv *env, jclass, jlong m) {
+    double *vp = nullptr; int *tv = nullptr, nv = 0, nt = 0;
+    if (!ss_mesh_encode(mesh(m), &vp, &nv, &tv, &nt) || nv == 0) { ss_free(vp); ss_free(tv); return nullptr; }
+    double b[6] = {1e300, 1e300, 1e300, -1e300, -1e300, -1e300};
+    for (int i = 0; i < nv; ++i) for (int k = 0; k < 3; ++k) { b[k] = std::min(b[k], vp[3 * i + k]); b[3 + k] = std::max(b[3 + k], vp[3 * i + k]); }
+    ss_free(vp); ss_free(tv);
+    return make(env, b, 6);
 }

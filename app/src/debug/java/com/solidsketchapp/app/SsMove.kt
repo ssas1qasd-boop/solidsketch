@@ -43,6 +43,8 @@ object SsMove {
     @JvmStatic external fun sweep(profile: DoubleArray, path: DoubleArray, round: Double): Long
     @JvmStatic external fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long
     @JvmStatic external fun sweepError(): String
+    /** M9 items 14-16: the body's box [min x, y, z, max x, y, z], or null. */
+    @JvmStatic external fun bounds(mesh: Long): DoubleArray?
     /** Bolt task: Section View: the part of the body where n . x >= d (web trimByPlane). 0 on failure. */
     @JvmStatic external fun trimPlane(mesh: Long, n: DoubleArray, d: Double): Long
     /** Owner 2026-11-18 Lattice deform: [mesh] refined to edges up to [maxEdge] within [maxTris] ([latticeCapped]). */
