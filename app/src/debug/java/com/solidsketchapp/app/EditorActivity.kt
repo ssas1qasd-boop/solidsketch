@@ -618,7 +618,8 @@ class EditorActivity : ComponentActivity() {
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
                 ?: st?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.cur) pv else it } } }
                 ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } }
-                ?: of?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
+                ?: of?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } }
+                ?: sc?.let { q -> q.preview?.let { pv -> if (q.copy) extruder.shown + pv else extruder.shown.map { if (it === q.body) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha))
@@ -713,6 +714,7 @@ class EditorActivity : ComponentActivity() {
         swDrop()
         xfDrop()
         ofDrop()
+        scDrop()
         matFor = null
         if (t != tools.tool) oe = null
         if (extruder.session != null && t != tools.tool) finishExtrude()
@@ -3457,6 +3459,105 @@ class EditorActivity : ComponentActivity() {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SsChip("Apply", true, { oeApply(o) }, enabled = o.out != null)
                 SsChip("Cancel", false, { oe = null; redraw() })
+            }
+        }
+    }
+
+    // ---- M9 items 12-13: Scale face (web SF: Uniform / Non-uniform %, about the face's centre, the walls follow) and
+    // Scale (body; web: Uniform / Non-uniform, Pivot → centre, Copy) ----
+    private class Sc(val body: Extruder.Body, val face: DoubleArray?) {  // face: faceInfo, or null for the body
+        var uniform = true; val pct = doubleArrayOf(100.0, 100.0, 100.0); var copy = false
+        var preview: Extruder.Body? = null; var working = false; var pending = false; var err = ""
+    }
+    private var sc by mutableStateOf<Sc?>(null)
+
+    private fun startScale(b: Extruder.Body, face: Int) {
+        val info = if (face >= 0) SsFaces.faceInfo(b.mesh, face)?.takeIf { it[7] == 1.0 } ?: run { toast("Pick a flat face"); return } else null
+        val s = Sc(b, info)
+        sc = s
+        if (face >= 0) { stDrop(); selFace = -1; this.face = null }
+        toast(if (info != null) "Scale face · set the percent, then Apply" else "Scale · set the percent, then Apply")
+        redraw()
+    }
+
+    private fun scDrop() { val s = sc ?: return; sc = null; s.preview?.let { SsNative.free(it.mesh) }; s.preview = null }
+
+    private fun scMatrix(s: Sc): DoubleArray {
+        val p = if (s.uniform) DoubleArray(3) { s.pct[0] } else s.pct
+        val f = s.face
+        return if (f != null) ScaleRules.face(doubleArrayOf(f[1], f[2], f[3]), doubleArrayOf(f[4], f[5], f[6]), p[0], p[1])
+               else ScaleRules.body(XfRules.centre(SsMove.bounds(s.body.mesh) ?: DoubleArray(6)), p[0], p[1], p[2])
+    }
+
+    private fun scPreview(s: Sc) {
+        if (s.working) { s.pending = true; return }
+        s.working = true
+        val mesh = SsNative.retain(s.body.mesh); val m = scMatrix(s); val f = s.face
+        redraw()
+        val t0 = SystemClock.uptimeMillis()
+        Thread {
+            val res = if (f != null) {
+                val count = (SsFaces.triFaces(mesh).maxOrNull() ?: -1) + 1
+                val fi = (0 until count).firstOrNull { k -> SsFaces.faceInfo(mesh, k)?.let { abs(it[1] - f[1]) + abs(it[2] - f[2]) + abs(it[3] - f[3]) < 1e-6 } == true } ?: -1
+                if (fi < 0) 0L else SsMove.moveFace(mesh, fi, m, false)[0]
+            } else SsMove.transform(mesh, m)
+            SsNative.free(mesh)
+            timeLog(if (f != null) "Scale face preview" else "Scale preview", t0)
+            runOnUiThread {
+                s.working = false
+                if (sc !== s) { if (res != 0L) SsNative.free(res); return@runOnUiThread }
+                s.preview?.let { SsNative.free(it.mesh) }
+                s.preview = if (res != 0L) Extruder.Body(s.body.id, s.body.name, RV_GREEN, res) else null
+                s.err = if (res == 0L) "Operation failed because the resulting body wouldn't be valid" else ""
+                if (s.pending) { s.pending = false; scPreview(s) } else redraw()
+            }
+        }.start()
+    }
+
+    private fun scApply(s: Sc) {
+        val pv = s.preview ?: run { toast("Set a percent first"); return }
+        if (s.working) { toast("Still working · wait a moment"); return }
+        val b = s.body
+        if (b !in extruder.bodies) { scDrop(); redraw(); return }
+        if (s.face != null) {
+            step("Scale face")
+            replaceBody(b, Extruder.Body(b.id, b.name, b.color, SsNative.retain(pv.mesh)))
+            toast("Face scaled")
+        } else if (s.copy) {
+            step("Scale")
+            val made = extruder.copyBody(SsNative.retain(pv.mesh), null)
+            extruder.setBodies(extruder.bodies + made)
+            SsNative.free(made.mesh)
+            toast("Scaled copy made")
+        } else {
+            step("Scale")
+            replaceBody(b, Extruder.Body(b.id, b.name, b.color, SsNative.retain(pv.mesh)))
+            toast("Scaled ${b.name}")
+        }
+        scDrop()
+        redraw()
+    }
+
+    @Composable
+    private fun ScRows(s: Sc) {
+        version
+        SsFoldHandle(panelHint())
+        val face = s.face != null
+        PRow(PR.FIRST) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (face) "Scale face" else "Scale · about the body's centre", color = Ss.fg, fontSize = 13.sp)
+                SsChip("Uniform", s.uniform, { s.uniform = true; scPreview(s) })
+                SsChip("Non-uniform", !s.uniform, { s.uniform = false; scPreview(s) })
+                if (!face) SsChip("Copy", s.copy, { s.copy = !s.copy; redraw() })
+            }
+        }
+        val names = if (s.uniform) listOf("Scale %") else if (face) listOf("Width %", "Height %") else listOf("X %", "Y %", "Z %")
+        for ((k, n) in names.withIndex()) PRow { FilSlider(n, s.pct[k], 1.0, 300.0, 1.0, "%.0f") { s.pct[k] = ScaleRules.clampPct(it); scPreview(s) } }
+        if (s.err.isNotEmpty()) PRow { Text(s.err, color = Color(0xFFD32F2F), fontSize = 12.sp) }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Apply", true, { scApply(s) }, enabled = s.preview != null && !s.working)
+                SsChip("Cancel", false, { scDrop(); redraw() })
             }
         }
     }
@@ -6553,6 +6654,7 @@ class EditorActivity : ComponentActivity() {
                 else if (rv != null) RvRows(rv!!)
                 else if (fe != null) FeRows(fe!!)
                 else if (oe != null) OeRows(oe!!)
+                else if (sc != null) ScRows(sc!!)
                 else if (of != null) OfRows(of!!)
                 else if (matFor != null) MatRows(matFor!!)
                 else if (sw != null) SwRows(sw!!)
@@ -6579,6 +6681,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Shell", false, { selBody?.let { b -> startShell(b, selFace) } })  // web: Shell after Move/Rotate face
                             SsChip("Offset Face", false, { selBody?.let { b -> stDrop(); startOffsetFace(b, selFace) } })  // M9 item 11
                             SsChip("Offset Edge", false, { sketchOnFace(f); startOffsetEdge() })  // M9 item 7: the face's outline
+                            SsChip("Scale face", false, { selBody?.let { b -> startScale(b, selFace) } })  // M9 item 12
                             SsChip("Offset plane", false, { startOffset() })
                             SsChip("Sketch", false, { sketchOnFace(f) })
                             SsChip("Cancel", false, { stDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected
@@ -6616,6 +6719,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Pattern", false, { startXf(XfRules.PATTERN, b) })  // M9 items 14-16 (web XF)
                             SsChip("Rotate axis", false, { startXf(XfRules.ROTATE, b) })
                             SsChip("Split", false, { startXf(XfRules.SPLIT, b) })
+                            SsChip("Scale", false, { startScale(b, -1) })  // M9 item 13
                             SsChip("Bend", false, { startBend(b) })  // owner 6.6h
                             SsChip("Lattice deform", false, { startLattice(b) })  // owner 2026-11-18 (FFD)
                             SsChip("Translate", false, { startTranslate(b) })

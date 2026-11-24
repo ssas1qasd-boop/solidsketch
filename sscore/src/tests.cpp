@@ -774,6 +774,23 @@ ss_mesh *offset_faces(const ss_mesh *m0, const std::vector<std::array<double, 6>
 
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        {"scale face: box 20x30x10, the top 50 % about its centre (walls lean) = frustum 10/3 (600 + 150 + 300)", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             int top = -1;
+             for (int fi = 0; fi < ss_mesh_face_count(b.get()); ++fi) { double info[8]; if (ss_mesh_face_info(b.get(), fi, info) && info[6] > 0.99) top = fi; }
+             const double M[16] = {0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0, 5, 7.5, 0, 1};  // about (10, 15): x' = 0.5 x + 5
+             int nf = -1;
+             ss_mesh *r = top >= 0 ? ss_mesh_move_face(b.get(), top, M, &nf) : nullptr;
+             if (!r) { Outcome o; o.error = "no result"; return o; }
+             return measure(own(r), 10.0 / 3 * (600 + 150 + 300), 1e-9);
+         }},
+        {"scale body: box 20x30x10 at 200 % x, 50 % z about its centre = 40 x 30 x 5", [] {
+             P b = box(0, 0, 0, 20, 30, 10);
+             const double M[16] = {2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.5, 0, -10, 0, 2.5, 1};
+             ss_mesh *r = ss_mesh_transform(b.get(), M);
+             if (!r) { Outcome o; o.error = "no result"; return o; }
+             return measure(own(r), 40 * 30 * 5, 1e-9);
+         }},
         {"offset face: box 20x30x10, top and the +X side both +2 = 22 x 30 x 12", [] {
              P b = box(0, 0, 0, 20, 30, 10);
              ss_mesh *r = offset_faces(b.get(), {{0, 0, 1, 10, 15, 10}, {1, 0, 0, 20, 15, 5}}, 2);
