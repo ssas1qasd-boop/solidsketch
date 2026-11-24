@@ -142,4 +142,70 @@ object SketchOps {
         val swap = d(tgt[0], tgt[1], m1) + d(tgt[2], tgt[3], m0) < d(tgt[0], tgt[1], m0) + d(tgt[2], tgt[3], m1)
         return if (swap) m1 + m0 else m0 + m1
     }
+
+    /** Signed area of a loop (u, v pairs); positive = counter-clockwise. */
+    fun area(loop: DoubleArray): Double {
+        val n = loop.size / 2
+        var a = 0.0
+        for (i in 0 until n) { val j = (i + 1) % n; a += loop[2 * i] * loop[2 * j + 1] - loop[2 * j] * loop[2 * i + 1] }
+        return a / 2
+    }
+
+    /** M9 item 7, web Offset Edge (own code, no Clipper2): the closed outline moved out by [d] (negative: inside). Each edge
+     *  moves along its outward normal; neighbours meet at their crossing (a mitre; nearly straight runs such as arcs keep
+     *  their shape). Null when nothing is left: the outline turned over, shrank to nothing, or crosses itself. */
+    fun offsetLoop(loop: DoubleArray, d: Double): DoubleArray? {
+        // drop repeated points, make it counter-clockwise
+        val pts = ArrayList<DoubleArray>()
+        for (i in 0 until loop.size / 2) {
+            val p = doubleArrayOf(loop[2 * i], loop[2 * i + 1])
+            if (pts.isEmpty() || hypot(p[0] - pts.last()[0], p[1] - pts.last()[1]) > 1e-9) pts.add(p)
+        }
+        while (pts.size > 1 && hypot(pts[0][0] - pts.last()[0], pts[0][1] - pts.last()[1]) < 1e-9) pts.removeAt(pts.size - 1)
+        if (pts.size < 3) return null
+        val flat0 = DoubleArray(pts.size * 2) { pts[it / 2][it % 2] }
+        val a0 = area(flat0)
+        if (a0 < 0) pts.reverse()
+        // drop points on a straight run (their edges would not cross)
+        var k = 0
+        while (k < pts.size && pts.size > 3) {
+            val a = pts[(k - 1 + pts.size) % pts.size]; val b = pts[k]; val c = pts[(k + 1) % pts.size]
+            val cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+            if (abs(cr) < 1e-12 * (hypot(b[0] - a[0], b[1] - a[1]) * hypot(c[0] - b[0], c[1] - b[1]) + 1e-30)) pts.removeAt(k) else k++
+        }
+        val n = pts.size
+        // each edge moved out: a point and the direction
+        val ex = DoubleArray(n * 4)
+        for (i in 0 until n) {
+            val a = pts[i]; val b = pts[(i + 1) % n]
+            val l = hypot(b[0] - a[0], b[1] - a[1])
+            val nx = (b[1] - a[1]) / l; val ny = -(b[0] - a[0]) / l  // outward for a counter-clockwise loop
+            ex[4 * i] = a[0] + nx * d; ex[4 * i + 1] = a[1] + ny * d; ex[4 * i + 2] = (b[0] - a[0]) / l; ex[4 * i + 3] = (b[1] - a[1]) / l
+        }
+        val out = DoubleArray(n * 2)
+        for (i in 0 until n) {
+            val p = (i - 1 + n) % n  // the edge before point i
+            val den = ex[4 * p + 2] * ex[4 * i + 3] - ex[4 * p + 3] * ex[4 * i + 2]
+            if (abs(den) < 1e-12) { out[2 * i] = ex[4 * i]; out[2 * i + 1] = ex[4 * i + 1]; continue }
+            val qx = ex[4 * i] - ex[4 * p]; val qy = ex[4 * i + 1] - ex[4 * p + 1]
+            val t = (qx * ex[4 * i + 3] - qy * ex[4 * i + 2]) / den
+            out[2 * i] = ex[4 * p] + ex[4 * p + 2] * t; out[2 * i + 1] = ex[4 * p + 1] + ex[4 * p + 3] * t
+        }
+        val a1 = area(out)
+        if (a1 <= 1e-9 * abs(a0) + 1e-12) return null
+        // every edge must keep its direction (an edge that turned round means that part vanished) and no two edges may cross
+        for (i in 0 until n) {
+            val j = (i + 1) % n
+            val dx = out[2 * j] - out[2 * i]; val dy = out[2 * j + 1] - out[2 * i + 1]
+            if (dx * ex[4 * i + 2] + dy * ex[4 * i + 3] <= 0) return null
+        }
+        for (i in 0 until n) for (j in i + 2 until n) {
+            if (i == 0 && j == n - 1) continue
+            val s1 = doubleArrayOf(out[2 * i], out[2 * i + 1], out[2 * ((i + 1) % n)], out[2 * ((i + 1) % n) + 1])
+            val s2 = doubleArrayOf(out[2 * j], out[2 * j + 1], out[2 * ((j + 1) % n)], out[2 * ((j + 1) % n) + 1])
+            val x = segIntersect(s1, s2) ?: continue
+            if (x[0] > 1e-9 && x[0] < 1 - 1e-9 && x[1] > 1e-9 && x[1] < 1 - 1e-9) return null
+        }
+        return out
+    }
 }

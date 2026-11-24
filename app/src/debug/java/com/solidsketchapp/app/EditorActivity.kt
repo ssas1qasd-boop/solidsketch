@@ -533,6 +533,7 @@ class EditorActivity : ComponentActivity() {
         offset?.let { overlay.addAll(it.batches()) }
         lat?.let { overlay.addAll(latBatches(it)) }
         if (profs.isNotEmpty() || paths.isNotEmpty()) overlay.addAll(swBatches())  // M9 items 9-10
+        oe?.let { o -> oeBatch(o)?.let { overlay.add(it) } }  // M9 item 7
         face?.let { overlay.add(faceOutline(it)) }
         val shownKept = kept.filter { !it.hidden }  // step 6.7: a sketch hidden in the Items list is not drawn (web syncKept)
         if (shownKept.isNotEmpty()) {  // web keptLines and keptPts
@@ -713,6 +714,7 @@ class EditorActivity : ComponentActivity() {
         xfDrop()
         ofDrop()
         matFor = null
+        if (t != tools.tool) oe = null
         if (extruder.session != null && t != tools.tool) finishExtrude()
         tr = null  // web: a tool change ends Translate
         mir = null
@@ -3405,6 +3407,56 @@ class EditorActivity : ComponentActivity() {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SsChip("Apply", true, { ofApply(o) }, enabled = o.preview != null && !o.working)
                 SsChip("Cancel", false, { ofDrop(); redraw() })
+            }
+        }
+    }
+
+    // ---- M9 item 7: Offset Edge (web OE): the selected region's outline (or the face's, sketching on it) offset by d,
+    // negative inside, positive outside; Apply adds the new outline to the sketch (own polygon offset, SketchOps.offsetLoop) ----
+    private class Oe(val loop: DoubleArray) { var d = -0.3; var out: DoubleArray? = null }
+    private var oe by mutableStateOf<Oe?>(null)
+
+    private fun startOffsetEdge() {
+        val regs = tools.regions()
+        val r = regs.getOrNull(tools.selectedRegion()) ?: regs.singleOrNull() ?: run { toast("Select a sketch shape first"); return }
+        val o = Oe(r.loops[0])
+        o.out = SketchOps.offsetLoop(o.loop, o.d)
+        oe = o
+        toast("Offset Edge · negative = inside, positive = outside · Apply adds the new outline to the sketch")
+        redraw()
+    }
+
+    private fun oeApply(o: Oe) {
+        val q = o.out ?: run { toast("That offset leaves nothing — make it smaller"); return }
+        step("Offset Edge")
+        val n = q.size / 2
+        for (i in 0 until n) { val j = (i + 1) % n; SsSketch.addLine(tools.sketch, q[2 * i], q[2 * i + 1], q[2 * j], q[2 * j + 1], 0) }
+        oe = null
+        toast("Offset outline added · tap inside it to extrude")
+        redraw()
+    }
+
+    private fun oeBatch(o: Oe): EditorRenderer.Batch? {
+        val p = plane ?: return null
+        val q = o.out ?: return null
+        val w = toWorld(p)
+        val n = q.size / 2
+        val v = FloatArray(n * 6)
+        for (i in 0 until n) { val j = (i + 1) % n; w(q[2 * i], q[2 * i + 1]).copyInto(v, 6 * i); w(q[2 * j], q[2 * j + 1]).copyInto(v, 6 * i + 3) }
+        return EditorRenderer.Batch(GLES30.GL_LINES, RV_GREEN, v, size = 2f, depth = false)
+    }
+
+    @Composable
+    private fun OeRows(o: Oe) {
+        version
+        SsFoldHandle(panelHint())
+        PRow(PR.FIRST) { Text("Offset Edge · the green outline is the offset — negative goes inside, positive outside", color = Ss.fg, fontSize = 13.sp) }
+        PRow { FilSlider("Offset", o.d, -10.0, 10.0, 0.1, "%.1f") { o.d = it; o.out = SketchOps.offsetLoop(o.loop, it); redraw() } }
+        if (o.out == null) PRow { Text("That offset leaves nothing — make it smaller", color = Color(0xFFD32F2F), fontSize = 12.sp) }
+        PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Apply", true, { oeApply(o) }, enabled = o.out != null)
+                SsChip("Cancel", false, { oe = null; redraw() })
             }
         }
     }
@@ -6500,6 +6552,7 @@ class EditorActivity : ComponentActivity() {
                 else if (pg != null) PgRows(pg!!)
                 else if (rv != null) RvRows(rv!!)
                 else if (fe != null) FeRows(fe!!)
+                else if (oe != null) OeRows(oe!!)
                 else if (of != null) OfRows(of!!)
                 else if (matFor != null) MatRows(matFor!!)
                 else if (sw != null) SwRows(sw!!)
@@ -6525,6 +6578,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Move/Rotate face", false, { setTool(SketchTools.MOVE) })
                             SsChip("Shell", false, { selBody?.let { b -> startShell(b, selFace) } })  // web: Shell after Move/Rotate face
                             SsChip("Offset Face", false, { selBody?.let { b -> stDrop(); startOffsetFace(b, selFace) } })  // M9 item 11
+                            SsChip("Offset Edge", false, { sketchOnFace(f); startOffsetEdge() })  // M9 item 7: the face's outline
                             SsChip("Offset plane", false, { startOffset() })
                             SsChip("Sketch", false, { sketchOnFace(f) })
                             SsChip("Cancel", false, { stDrop(); selFace = -1; face = null; redraw() })  // web: the body stays selected
@@ -6711,6 +6765,7 @@ class EditorActivity : ComponentActivity() {
                         redraw()
                     }
                     ToolButton("Revolve", false) { startRevolve() }
+                    ToolButton("Offset Edge", false) { startOffsetEdge() }  // M9 item 7
                 }
             }
         }

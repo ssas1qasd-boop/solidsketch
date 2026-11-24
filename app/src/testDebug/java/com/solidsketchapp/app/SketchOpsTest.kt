@@ -65,3 +65,26 @@ class SketchOpsSymmetryTest {
         assertEquals(0.0, p[0], 1e-12); assertEquals(3.0, p[1], 1e-12)
     }
 }
+
+class SketchOpsOffsetTest {
+    private val sq = doubleArrayOf(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0)
+    @Test fun offsetSquare() {
+        assertEquals(144.0, SketchOps.area(SketchOps.offsetLoop(sq, 1.0)!!), 1e-9)
+        assertEquals(36.0, SketchOps.area(SketchOps.offsetLoop(sq, -2.0)!!), 1e-9)
+        // clockwise input gives the same result; too far inside leaves nothing
+        val cw = doubleArrayOf(0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0, 0.0)
+        assertEquals(144.0, SketchOps.area(SketchOps.offsetLoop(cw, 1.0)!!), 1e-9)
+        assertNull(SketchOps.offsetLoop(sq, -5.0)); assertNull(SketchOps.offsetLoop(sq, -6.0))
+    }
+    @Test fun offsetCircleAndLShape() {
+        // a 96-gon of r 10 offset by +1 is the 96-gon of apothem + 1
+        val n = 96
+        val c = DoubleArray(2 * n) { if (it % 2 == 0) 10 * Math.cos(2 * Math.PI * (it / 2) / n) else 10 * Math.sin(2 * Math.PI * (it / 2) / n) }
+        val ap = 10 * Math.cos(Math.PI / n)
+        val area = { a: Double -> n * a * a * Math.tan(Math.PI / n) }
+        assertEquals(area(ap + 1), SketchOps.area(SketchOps.offsetLoop(c, 1.0)!!), 1e-6)
+        // an L (20x20 minus a 10x10 corner) offset -1 inside: 18x18 minus 10x10... = 324 - 100 = 224? the inner corner moves too:
+        val l = doubleArrayOf(0.0, 0.0, 20.0, 0.0, 20.0, 10.0, 10.0, 10.0, 10.0, 20.0, 0.0, 20.0)
+        assertEquals(18.0 * 8 + 8.0 * 10, SketchOps.area(SketchOps.offsetLoop(l, -1.0)!!), 1e-9)
+    }
+}
