@@ -772,8 +772,34 @@ ss_mesh *offset_faces(const ss_mesh *m0, const std::vector<std::array<double, 6>
     return m;
 }
 
+#include "crank27.inc"
+
 const std::vector<Case> &test_cases() {
     static const std::vector<Case> all = {
+        {"crankshaft in 27 steps (M9-D): one closed body, volume within 0.1 % of the web build's crankshaft.ss (1,112,579 mm3)", [] {
+             std::vector<crank::Step> log;
+             P part = own(nullptr);
+             Outcome o = crank::build(log, part);
+             for (const auto &st : log) std::fprintf(stderr, "    step %2d  %-100s %14.3f mm3\n", st.n, st.what.c_str(), st.v);
+             if (!o.error.empty()) return o;
+             const double v = ss_mesh_volume(part.get()), ref = 1112579.052;
+             expect(o, ss_mesh_is_solid(part.get()) == 1, "a closed solid");
+             expect(o, std::fabs(v - ref) <= 1e-3 * ref, "volume " + std::to_string(v) + " vs the web's " + std::to_string(ref) +
+                                                            " (" + std::to_string((v - ref) / ref * 100) + " %)");
+             // the result for the .ss round trip (JVM: SsDoc writes it, the web build and the app open it)
+             double *vp = nullptr; int *tv = nullptr, nv = 0, nt = 0;
+             if (ss_mesh_encode(part.get(), &vp, &nv, &tv, &nt)) {
+                 if (FILE *f = std::fopen("build/host/crank27.json", "wb")) {
+                     std::fprintf(f, "{\"vp\":[");
+                     for (int i = 0; i < 3 * nv; ++i) std::fprintf(f, "%s%.6f", i ? "," : "", vp[i]);
+                     std::fprintf(f, "],\"tv\":[");
+                     for (int i = 0; i < 3 * nt; ++i) std::fprintf(f, "%s%d", i ? "," : "", tv[i]);
+                     std::fprintf(f, "]}\n"); std::fclose(f);
+                 }
+                 ss_free(vp); ss_free(tv);
+             }
+             return o;
+         }},
         {"imprint offset: a 10 x 10 square on the top of a 20x30x10 box raised 2 (sweep + union) = 6200, sunk 3 = 5700", [] {
              Outcome o = checks();
              P b = box(0, 0, 0, 20, 30, 10);

@@ -98,3 +98,14 @@ keeps the APK's places and only adds the missing items (the web's chip row is no
 (LINE, LWPOLYLINE, ARC, CIRCLE) + Paste DXF, no DWG (GPL-3). 7 = own code, no Clipper2 unless very hard (ask first). 24 rejected.
 D1 take the web's Auto rule. D2 Grid snap stays in the menu. D3 Extrude mode stays (2026-10-20). D4 add the missing menu items only,
 keep the order. D5 Project chip works with item 18.
+
+## M9-D result (2026-11-24): the crankshaft in 27 steps
+Host test `crankshaft in 27 steps (M9-D)` (sscore/src/crank27.inc, scripts/host_tests.sh): 25 logged steps + Save + Open; one closed
+body, **1,112,463.164 mm³ vs the web build's 1,112,579.052 (−0.010 %)**. The sizes come from the web build's own crankshaft.ss
+(the video has no numbers): journals Ø50, pins Ø42 (stroke 30, throws 0/180/180/0), webs 12 (Arc R50 + Arc R25 + 2 lines), nose
+revolved from the kept sketch, flange Ø100 x 14, Fillet R2.5 on 18 edges (as in the video), Chamfer 1, 6 holes Ø6.8 on PCD 75 +
+4 oil holes Ø5 at 22.5° (the 10 tool bodies), bore Ø22 x 12, nose hole Ø8.5 x 20, keyway 8. The app's writer saves it as
+`tests/models/crankshaft-27steps.ss` (JVM Crank27SsTest: read back, same volume); the web build opens it (scripts/web_open_ss.js:
+1 body, 1,112,462.867 mm³, `docs/m9-gaps/web-opens-crankshaft-27steps.jpg`); the app opens the web's crankshaft.ss (emulator).
+Known difference: on the curved root edges the app's Fillet R2.5 meets the web face at r + 1.93; the web build's file shows r + 1.6.
+The volume agrees; the fillet shape on a curved edge does not quite (to look at after M9).
