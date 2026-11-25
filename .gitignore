@@ -27,3 +27,4 @@ Claude outputs/
 app/src/debug/jniLibs/
 app/src/debug/assets/npu/
 third_party/qnn-runtime-*/
+app/src/debug/assets/model/

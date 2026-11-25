@@ -2,8 +2,7 @@
 
 ## Current milestone
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
-AI-0c APK `dist/solidsketch-ai0c-2026-11-25.apk`: Maven Dispatch 2.4.0 + official QAIRT 2.52.0 (System API 1.16.0).
-Waiting for the owner's phone result. Details under Next step.**
+AI-0 works on the phone (NPU, 32.5 tokens/s). AI-0d: model inside the debug APK (built on the PC). Next: AI-1. Details under Next step.**
 **NOW (2026-11-24): M8 part 1 (owner's order 2026-11-24) built on `step-8.5-restart`: gap 3 STEP warning above 5,000 triangles
 (Export / Cancel), gap 4 Cancel on the busy pill for Fillet / Shell Apply and STEP (native tokens, model unchanged), gap 2 SSTIME
 timing logs, gap 6 web Auto rule written in FEATURES.md (not changed). Emulator run 11 passed 12/12. Then M9 on a new branch
@@ -1035,6 +1034,17 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **AI-0 DONE on the S25 Ultra (owner 2026-11-26, video):** set Maven Dispatch 2.4.0 + official QAIRT 2.52.0: "Model ready
+  (NPU)", load 8.0 s, first token 0.26 s, 32.5 tokens/s, createBox(40,30,20) right the first time, one Undo step.
+  This set is the default; PR #407 stays a debug-only choice.
+- **AI-0d (2026-11-26), model inside the debug APK (built on the PC, `docs/BUILD-ON-PC.md`):** `scripts/pack_model.ps1`
+  (and `.sh`) checks size + sha256 41dd675f… (HF API, commit 6b78abd0) and splits into 1 GiB `partNNN.litertlm` + manifest.tsv
+  in `app/src/debug/assets/model/` (git-ignored, noCompress "litertlm" → Stored); `ai/AiModel` joins the parts into
+  files/model on the first start with per-part and whole-file sha256 (progress in the panel; free-space check), then
+  loads from there; without the assets it reads Download as before. The DispatchDelegate check now matches LiteRT's real
+  line "Replacing N out of N node(s) with delegate (DispatchDelegate)" (this process's log only). JVM 73/73, release
+  check OK (no model / NPU assets in release). This machine has 4.8 GB free: tested with a 50 MB fake model only.
+  - Next exact step: owner builds on the PC with BUILD-ON-PC.md and tests; meanwhile AI-1 (all tools + AgentLoop).
 - **AI-0c (2026-11-25), APK `dist/solidsketch-ai0c-2026-11-25.apk`, waiting for the owner's phone result.**
   - Owner's Maven-set diagnostics: Dispatch 2.4.0 loads, then `Qnn System library version 1.8.0 is mismatched. The minimum
     supported version is 1.16.0` (issue #2226). Checked the official QAIRT runtime (Maven Central com.qualcomm.qti:qnn-runtime)

@@ -37,6 +37,8 @@ jobs:
         with:
           path: third_party/occt-android/x86_64
           key: occt-android-x86_64-${{ hashFiles('scripts/build_occt.sh') }}
+      - name: AI-0d fake model in the APK (plans ai*, tests the unpack + sha256 path; 50 MB in 16 MB parts)
+        run: if grep -q '^ai' scripts/emulator_plan; then bash scripts/pack_model.sh --fake 52428800 16777216; fi
       - name: Debug APK for the emulator (x86_64)
         run: bash ./gradlew assembleDebug -Pabis=x86_64
       - name: Free disk space for the emulator (it needs about 7.5 GB)

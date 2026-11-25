@@ -80,6 +80,9 @@ for lib in liblitertlm_jni.so libLiteRtDispatch_Qualcomm.so libQnnHtp.so libQnnS
   [ "$d" -gt 0 ] || { echo "PROBLEM: $lib missing from the debug APK, the check itself is broken"; fail=1; }
   [ "$r" -eq 0 ] || { echo "PROBLEM: AI library $lib found in the RELEASE APK"; fail=1; }
 done
+r=$(unzip -l "$RELEASE_APK" | grep -c "assets/model/\|assets/npu/")
+printf '%-45s release=%s\n' "AI model / NPU assets" "$r"
+[ "$r" -eq 0 ] || { echo "PROBLEM: AI model or NPU assets found in the RELEASE APK"; fail=1; }
 if [ -n "$AAPT2" ]; then
   r=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$RELEASE_APK" | grep -c 'AiService\|MANAGE_EXTERNAL_STORAGE')
   [ "$r" -eq 0 ] || { echo "PROBLEM: AI service or all-files permission in the RELEASE manifest"; fail=1; }

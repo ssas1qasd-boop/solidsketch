@@ -165,7 +165,7 @@ elif [ "$PLAN" = m9mid ]; then
 elif [ "$PLAN" = ai0 ]; then  # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model
   STEP_FILES=""
   quick "AI panel opens" ui-ai; sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel.png"
-  WAIT=120; quick "AI service state without the model (no crash)" ai-state; WAIT=300
+  WAIT=120; quick "AI service state (fake model in the APK: unpacked + sha256; the NPU load then fails, no crash)" ai-state; WAIT=300
   sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel-state.png"
   quick "AI diagnostics shown (libraries, paths, log)" ai-diag
   quick "AI library set PR #407 (the :ai process restarts)" ai-set pr407

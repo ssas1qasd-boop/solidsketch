@@ -29,7 +29,6 @@ import java.util.concurrent.Executors
 class AiService : Service() {
     companion object {
         const val MODEL = "/sdcard/Download/gemma-4-E2B-it_qualcomm_sm8750.litertlm"
-        const val DELEGATE_LINE = "Replacing 1/1 nodes with delegate (DispatchDelegate)"
         const val LOAD = 1; const val SEND = 2; const val RESTART = 3
         const val STATE = 10; const val TOKEN = 11; const val DONE = 12; const val ERROR = 13
     }
@@ -40,9 +39,11 @@ class AiService : Service() {
     @Volatile private var state = "idle"  // idle, loading, ready, failed
     @Volatile private var error = ""
     @Volatile private var loadMs = 0L
-    @Volatile private var delegate: Boolean? = null
+    @Volatile private var delegate: String? = null
     @Volatile private var fileProblem = false
     @Volatile private var diag = ""
+    @Volatile private var progress = -1
+    @Volatile private var modelInfo = ""
     private val waiting = mutableListOf<Messenger>()
 
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { m -> handle(m); true })
@@ -54,8 +55,9 @@ class AiService : Service() {
 
     private fun stateBundle() = Bundle().apply {
         putString("state", state); putString("error", error); putLong("loadMs", loadMs); putString("backend", "NPU")
-        putString("delegate", delegate?.toString() ?: "")
+        putString("delegate", delegate)
         putString("diag", diag); putString("libset", AiNpuSets.current(this@AiService))
+        putInt("progress", progress); putString("model", modelInfo)
     }
 
     private fun handle(m: Message) {
@@ -65,7 +67,7 @@ class AiService : Service() {
                 // a missing model or permission can be fixed and retried; an engine failure stays (one backend per process)
                 if (state == "failed" && fileProblem) state = "idle"
                 if (state == "idle") { state = "loading"; worker.execute { load() } }
-                if (state == "loading") synchronized(waiting) { waiting.add(to) }
+                if (state == "loading" || state == "copying") synchronized(waiting) { waiting.add(to) }
                 reply(to, STATE, stateBundle())
             }
             // AI-0b: a new library set takes a new process (one backend per process)
@@ -80,23 +82,38 @@ class AiService : Service() {
     private fun load() {
         val t0 = SystemClock.elapsedRealtime()
         try {
-            val f = File(MODEL)
+            // AI-0d: the model packed in the APK (joined into files/model, sha256-checked once); else the Download folder
+            val packed = AiModel.inApk(this)
+            val path = if (packed != null) {
+                if (!AiModel.ready(this, packed)) { state = "copying"; tell() }
+                val p = AiModel.ensure(this, packed) { done, total ->
+                    val pc = (done * 100 / total).toInt()
+                    if (pc != progress) { progress = pc; tell() }
+                }
+                state = "loading"; progress = -1; tell()
+                modelInfo = "model: in the APK (${packed.parts.size} parts), unpacked to $p, sha256 ${packed.sha.take(12)}… checked"
+                p
+            } else {
+                modelInfo = "model: $MODEL (not in the APK)"
+                MODEL
+            }
+            val f = File(path)
             fileProblem = true
-            if (!f.exists()) error("Model not found: $MODEL")
-            if (!f.canRead()) error("Cannot read $MODEL (permission denied): allow \"All files access\" for SolidSketch")
+            if (!f.exists()) error("Model not found: $path")
+            if (!f.canRead()) error("Cannot read $path (permission denied): allow \"All files access\" for SolidSketch")
             fileProblem = false
             ExperimentalFlags.enableConversationConstrainedDecoding = false
             ExperimentalFlags.enableBenchmark = true
             val set = AiNpuSets.current(this)
             val lib = AiNpuSets.prepare(this, set)
             android.util.Log.i("SsAi", "loading ${f.length()} bytes on NPU, library set $set, dir $lib")
-            val e = Engine(EngineConfig(modelPath = MODEL, backend = Backend.NPU(nativeLibraryDir = lib),
+            val e = Engine(EngineConfig(modelPath = path, backend = Backend.NPU(nativeLibraryDir = lib),
                 visionBackend = Backend.CPU(), audioBackend = Backend.CPU(), cacheDir = cacheDir.path))
             e.initialize()
             engine = e
             conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiTool.SYSTEM_PROMPT), samplerConfig = null))
             loadMs = SystemClock.elapsedRealtime() - t0
-            delegate = logcatHas(DELEGATE_LINE)
+            delegate = delegateLine()
             diag = diagnostics()
             state = "ready"
         } catch (t: Throwable) {
@@ -107,6 +124,12 @@ class AiService : Service() {
             state = "failed"
         }
         val ws = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
+        for (w in ws) reply(w, STATE, stateBundle())
+    }
+
+    /** The state to every Editor waiting for the load (the copy progress). */
+    private fun tell() {
+        val ws = synchronized(waiting) { waiting.toList() }
         for (w in ws) reply(w, STATE, stateBundle())
     }
 
@@ -150,12 +173,15 @@ class AiService : Service() {
             Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "--pid=${android.os.Process.myPid()}", "-t", "8000"))
                 .inputStream.bufferedReader().readLines().filter { l -> keys.any { l.contains(it) } }.takeLast(200)
         } catch (e: Exception) { listOf("(could not read the log: $e)") }
-        return AiNpuSets.describe(this, AiNpuSets.current(this)) + "--- log (" + log.size + " lines) ---\n" + log.joinToString("\n")
+        return modelInfo + "\n" + AiNpuSets.describe(this, AiNpuSets.current(this)) + "--- log (" + log.size + " lines) ---\n" + log.joinToString("\n")
     }
 
-    private fun logcatHas(line: String): Boolean = try {
-        Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief")).inputStream.bufferedReader().useLines { s -> s.any { it.contains(line) } }
-    } catch (e: Exception) { false }
+    /** AI-0d: the DispatchDelegate line of this process's log (LiteRT writes "Replacing 1 out of 1 node(s) with delegate
+     *  (DispatchDelegate) node, ..."), "" when there is none. */
+    private fun delegateLine(): String = try {
+        Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "--pid=${android.os.Process.myPid()}")).inputStream
+            .bufferedReader().useLines { AiTool.delegateLine(it) }
+    } catch (e: Exception) { "" }
 
     override fun onDestroy() {
         try { conv?.close(); engine?.close() } catch (e: Throwable) { }

@@ -63,7 +63,7 @@ android {
         compose true      // the debug-only native Editor (milestone 5)
     }
     // the app is one big HTML file: keep it uncompressed in the APK so it loads fast
-    androidResources { noCompress += ['html'] }
+    androidResources { noCompress += ['html', 'litertlm'] }  // AI-0d: the model parts stay stored (no inflate on the copy)
     // OpenCASCADE (LGPL): its .so files stay separate files inside the APK (docs/M8-PLAN.md section 3). Default packaging:
     // stored uncompressed and 16 KB aligned (needed for 16 KB page size phones); extractNativeLibs=false.
     packaging { jniLibs { useLegacyPackaging = false } }

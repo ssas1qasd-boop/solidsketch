@@ -462,7 +462,7 @@ class EditorActivity : ComponentActivity() {
                 "ai-state" -> {
                     val until = SystemClock.uptimeMillis() + 60_000
                     fun poll() {
-                        if ((aiState == "loading" || aiState == "idle") && SystemClock.uptimeMillis() < until) glView.postDelayed({ poll() }, 500)
+                        if ((aiState == "loading" || aiState == "copying" || aiState == "idle") && SystemClock.uptimeMillis() < until) glView.postDelayed({ poll() }, 500)
                         else done(aiState != "loading", "state=$aiState access=$aiAccess error=${aiError.replace('\n', ' ')}")
                     }
                     poll()
@@ -3752,12 +3752,14 @@ class EditorActivity : ComponentActivity() {
     private var aiDiag by mutableStateOf("")
     private var aiSet by mutableStateOf(com.solidsketchapp.app.ai.AiNpuSets.MAVEN)
     private var aiDiagOpen by mutableStateOf(true)
+    private var aiProgress by mutableStateOf(-1)
 
     private fun aiStart() {
         if (!AiTool.ENABLED) return
         aiSet = com.solidsketchapp.app.ai.AiNpuSets.current(this)
         val c = aiClient ?: AiClient(this) { b ->
             aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: ""
+            aiProgress = b.getInt("progress", -1)
             b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
         }.also { aiClient = it }
         c.start()
@@ -3798,7 +3800,7 @@ class EditorActivity : ComponentActivity() {
                 val st = c.last
                 val s = c.stats
                 val head = AiTool.statsText("NPU", st.getLong("loadMs"), s?.ttft ?: -1.0, s?.tps ?: -1.0,
-                    st.getString("delegate")?.toBooleanStrictOrNull())
+                    st.getString("delegate"))
                 aiLog = aiLog + (head + "\n" + when (out) {
                     is AiTool.Outcome.Box -> "createBox(${out.w}, ${out.d}, ${out.h}) mm, try ${out.tries}: " + aiCreateBox(out.w, out.d, out.h)
                     is AiTool.Outcome.Text -> "Model: ${out.text}"
@@ -3816,6 +3818,7 @@ class EditorActivity : ComponentActivity() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(when (aiState) {
+                        "copying" -> "Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %"
                         "loading" -> "Loading the model on the NPU…"
                         "ready" -> "Model ready (NPU)"
                         "failed" -> "The model did not load:"
