@@ -1044,6 +1044,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     (v2.52.0.261104115025); the fetch script refuses a System API < 1.16.0. The model's context binary is QNN 2.44 (a newer
     runtime is expected to load it; the phone test decides). PR #407 set unchanged. Diagnostics: each NPU .so with source,
     QNN build, System API and sha256 check (assets/npu/manifest.tsv).
+  - Emulator run 45690435693 (`docs/emulator-ai0c/`): 11/11 ok, no crash.
   - Next exact step: owner's result for the default set. If QAIRT 2.52 refuses the 2.44 context binary, the next options
     are an older Dispatch (litert-npu-runtime-qualcomm 2.3.x, with an older litertlm) or a model compiled for 2.52.
 - **AI-0b (2026-11-25), APK `dist/solidsketch-ai0b-2026-11-25.apk`, waiting for the owner's diagnostics.** Phone result of AI-0:
