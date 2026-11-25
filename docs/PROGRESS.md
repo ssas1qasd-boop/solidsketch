@@ -2,8 +2,8 @@
 
 ## Current milestone
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
-AI-0 failed on the phone (engine creation on the NPU); AI-0b APK `dist/solidsketch-ai0b-2026-11-25.apk` adds diagnostics and
-a library-set switch. Waiting for the owner's diagnostics. Details under Next step.**
+AI-0c APK `dist/solidsketch-ai0c-2026-11-25.apk`: Maven Dispatch 2.4.0 + official QAIRT 2.52.0 (System API 1.16.0).
+Waiting for the owner's phone result. Details under Next step.**
 **NOW (2026-11-24): M8 part 1 (owner's order 2026-11-24) built on `step-8.5-restart`: gap 3 STEP warning above 5,000 triangles
 (Export / Cancel), gap 4 Cancel on the busy pill for Fillet / Shell Apply and STEP (native tokens, model unchanged), gap 2 SSTIME
 timing logs, gap 6 web Auto rule written in FEATURES.md (not changed). Emulator run 11 passed 12/12. Then M9 on a new branch
@@ -1035,6 +1035,17 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **AI-0c (2026-11-25), APK `dist/solidsketch-ai0c-2026-11-25.apk`, waiting for the owner's phone result.**
+  - Owner's Maven-set diagnostics: Dispatch 2.4.0 loads, then `Qnn System library version 1.8.0 is mismatched. The minimum
+    supported version is 1.16.0` (issue #2226). Checked the official QAIRT runtime (Maven Central com.qualcomm.qti:qnn-runtime)
+    with `scripts/qnn_system_api_version.py` (reads the provider struct): 2.44.0 → 1.8.0 (the official 2.44 libQnnSystem is
+    also 1.8.0), 2.45 → 1.9.0, 2.47 → 1.11.0, 2.50 → 1.14.0, **2.52.0 → 1.16.0**. So no 2.44 build can satisfy Dispatch 2.4.0.
+  - Default set now = Maven Dispatch 2.4.0 + QnnSystem/QnnHtp/V79Skel/V79Stub all from official QAIRT 2.52.0
+    (v2.52.0.261104115025); the fetch script refuses a System API < 1.16.0. The model's context binary is QNN 2.44 (a newer
+    runtime is expected to load it; the phone test decides). PR #407 set unchanged. Diagnostics: each NPU .so with source,
+    QNN build, System API and sha256 check (assets/npu/manifest.tsv).
+  - Next exact step: owner's result for the default set. If QAIRT 2.52 refuses the 2.44 context binary, the next options
+    are an older Dispatch (litert-npu-runtime-qualcomm 2.3.x, with an older litertlm) or a model compiled for 2.52.
 - **AI-0b (2026-11-25), APK `dist/solidsketch-ai0b-2026-11-25.apk`, waiting for the owner's diagnostics.** Phone result of AI-0:
   file access OK, model read, engine failed on the NPU: `LiteRtLmJniException: Failed to create engine: UNKNOWN ...
   llm_litert_npu_compiled_model_executor.cc:3555 ... litert_compiled_model.h:578` (root cause not in the message).
