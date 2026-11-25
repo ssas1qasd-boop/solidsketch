@@ -175,6 +175,9 @@ elif [ "$PLAN" = ai0 ]; then  # AI-0 (owner 2026-11-24): the app opens and the A
   quick "AI library set back to Maven" ai-set maven
   WAIT=120; quick "  state with Maven set (no crash)" ai-state; WAIT=300
   cmd ui-close ui-close > /dev/null
+  cmd only-first only-first > /dev/null
+  WAIT=180; step "AI-1 AgentLoop on real geometry (box, cylinder, subtract, list, rotate, move, shell, list)" ai-script; WAIT=300
+  step "Undo the whole AI-1 request (one step)" undo
   step "AI tool createBox 40x30x20 (one undo step)" ai-box 40 30 20
   step "Undo the AI box" undo
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running: OK" || log "PROBLEM: the app is not running"

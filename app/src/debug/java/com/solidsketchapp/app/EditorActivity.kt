@@ -83,6 +83,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.solidsketchapp.app.ai.AiClient
 import com.solidsketchapp.app.ai.AiTool
+import com.solidsketchapp.app.ai.AiAgent
+import com.solidsketchapp.app.ai.AiGeom
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontFamily
@@ -470,6 +472,42 @@ class EditorActivity : ComponentActivity() {
                 "undo" -> { historyMove(true); done(true, "") }
                 "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
                 "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
+                // AI-1: the AgentLoop on the real geometry with a scripted LLM (the emulator has no model): plate, hole, turn,
+                // move, shell, list; one undo step for the whole request
+                "ai-script" -> {
+                    val answers = ArrayDeque(listOf(
+                        """{"tool":"createBox","w":60,"d":40,"h":10}""",
+                        """{"tool":"createCylinder","d":12,"h":10}""",
+                        """{"tool":"combine","op":"subtract","target":"last","with":"Box 7"}""",
+                        """{"tool":"listBodies"}"""))
+                    Thread {
+                        val host = AiHost("scripted test")
+                        var seen = ""
+                        val out = AiAgent.run("test", { msg ->
+                            seen += msg.take(160) + " | "
+                            // after the first two results the names are known: use them
+                            val nxt = answers.removeFirstOrNull() ?: """{"answer":"done"}"""
+                            val box = Regex("created \\\"(Box \\d+)\\\"").find(seen)?.groupValues?.get(1) ?: "Box"
+                            val cyl = Regex("created \\\"(Cylinder \\d+)\\\"").find(seen)?.groupValues?.get(1) ?: "Cylinder"
+                            when {
+                                nxt.contains("combine") -> """{"tool":"combine","op":"subtract","target":"$box","with":"$cyl"}"""
+                                nxt.contains("listBodies") -> answers.isEmpty().let {
+                                    answers.addAll(listOf(
+                                        """{"tool":"rotate","body":"$box","axis":"z","deg":90}""",
+                                        """{"tool":"move","body":"$box","dz":5}""",
+                                        """{"tool":"shell","body":"$box","t":2}""",
+                                        """{"tool":"listBodies"}""", """{"answer":"done"}"""))
+                                    nxt }
+                                else -> nxt
+                            }
+                        }, host)
+                        runOnUiThread {
+                            redraw()
+                            val calls = out.steps.joinToString(" / ") { (if (it.ok) "ok " else "FAIL ") + it.call.toString().take(40) + ": " + it.result.take(120) }
+                            done(out is AiAgent.Outcome.Done && out.steps.all { it.ok }, calls)
+                        }
+                    }.start()
+                }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
                 "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
                 "ui-body" -> { val b = extruder.bodies.firstOrNull { !it.hidden } ?: return done(false, "no body"); selectWholeBody(b); done(true, b.name) }
@@ -3794,20 +3832,126 @@ class EditorActivity : ComponentActivity() {
         aiBusy = true
         aiLog = aiLog + "You: $text"
         Thread {
-            val out = try { AiTool.run(text) { c.ask(it) } } catch (e: Throwable) { AiTool.Outcome.Failed(e.message ?: e.toString(), 0) }
+            val out = try { AiAgent.run(text, { c.ask(it) }, AiHost(text)) }
+                catch (e: Throwable) { AiAgent.Outcome.Failed(e.message ?: e.toString(), emptyList()) }
             runOnUiThread {
                 aiBusy = false
                 val st = c.last
                 val s = c.stats
-                val head = AiTool.statsText("NPU", st.getLong("loadMs"), s?.ttft ?: -1.0, s?.tps ?: -1.0,
-                    st.getString("delegate"))
-                aiLog = aiLog + (head + "\n" + when (out) {
-                    is AiTool.Outcome.Box -> "createBox(${out.w}, ${out.d}, ${out.h}) mm, try ${out.tries}: " + aiCreateBox(out.w, out.d, out.h)
-                    is AiTool.Outcome.Text -> "Model: ${out.text}"
-                    is AiTool.Outcome.Failed -> "Error after ${out.tries} tries: ${out.error}"
+                val head = AiTool.statsText("NPU", st.getLong("loadMs"), s?.ttft ?: -1.0, s?.tps ?: -1.0, st.getString("delegate"))
+                val calls = out.steps.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + "${it.call}: ${it.result}" }
+                aiLog = aiLog + (head + (if (calls.isEmpty()) "" else "\n$calls") + "\n" + when (out) {
+                    is AiAgent.Outcome.Done -> "Model: ${out.answer}"
+                    is AiAgent.Outcome.Failed -> "Error: ${out.error}"
                 })
+                redraw()
             }
         }.start()
+    }
+
+    /** AI-1: runs [block] on the UI thread and waits (the agent loop runs on a worker). */
+    private fun <T> onUi(block: () -> T): T {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return block()
+        val l = java.util.concurrent.CountDownLatch(1)
+        var r: Result<T>? = null
+        runOnUiThread { r = runCatching(block); l.countDown() }
+        l.await()
+        return r!!.getOrThrow()
+    }
+
+    /** AI-1: the assistant's tools on the editor's bodies. Geometry runs on the worker with the mesh retained; the body list
+     *  changes on the UI thread. All changes of one request are one undo step ("AI: <request>"). */
+    private inner class AiHost(private val request: String) : AiAgent.Host {
+        override fun beginChange() = onUi {
+            if (extruder.busy) error("the editor is busy; try again in a moment")
+            step("AI: " + request.take(40))
+        }
+
+        /** The visible body called [name] ("last" = the newest), with its mesh retained (free it after use). */
+        private fun take(name: String): Pair<Extruder.Body, Long> = onUi {
+            val vis = extruder.bodies.filter { !it.hidden }
+            val b = (if (name.equals("last", true)) vis.lastOrNull() else vis.firstOrNull { it.name.equals(name.trim(), true) })
+                ?: error("no body \"$name\"; the bodies are ${vis.joinToString { "\"${it.name}\"" }.ifEmpty { "none" }}")
+            b to SsNative.retain(b.mesh)
+        }
+
+        private fun add(mesh: Long, kind: String, what: String): String {
+            if (mesh == 0L) error("$kind could not be made: ${SsNative.lastError()}")
+            return onUi {
+                val b = extruder.namedBody(mesh, kind)
+                extruder.setBodies(extruder.bodies + b)
+                SsNative.free(mesh)
+                "created \"${b.name}\" ($what)"
+            }
+        }
+
+        /** [b]'s mesh replaced by [mesh] (same name and colour); [drop] removed too. */
+        private fun replace(b: Extruder.Body, mesh: Long, what: String, drop: Extruder.Body? = null): String {
+            if (mesh == 0L) error(what.substringBefore(':') + " failed")
+            return onUi {
+                if (extruder.bodies.none { it.id == b.id }) { SsNative.free(mesh); error("\"${b.name}\" changed meanwhile") }
+                extruder.setBodies(extruder.bodies.mapNotNull {
+                    when (it.id) { b.id -> Extruder.Body(b.id, b.name, b.color, mesh); drop?.id -> null; else -> it }
+                })
+                SsNative.free(mesh)
+                what
+            }
+        }
+
+        private fun size(mesh: Long): String {
+            val bb = SsMove.bounds(mesh) ?: return "?"
+            fun f(v: Double) = "%.1f".format(java.util.Locale.US, v)
+            return "${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} mm at x ${f((bb[0] + bb[3]) / 2)}, " +
+                "y ${f((bb[1] + bb[4]) / 2)}, z ${f(bb[2])}..${f(bb[5])}, volume ${f(abs(SsNative.volume(mesh)))} mm3"
+        }
+
+        override fun exec(call: AiAgent.Call): String = when (call) {
+            is AiAgent.Call.Box -> add(SsNative.box(call.x - call.w / 2, call.y - call.d / 2, call.z, call.w, call.d, call.h), "Box",
+                "${call.w} x ${call.d} x ${call.h} mm")
+            is AiAgent.Call.Cylinder -> add(SsNative.cylinder(call.x, call.y, call.z, call.dia / 2, call.h, 64), "Cylinder",
+                "d ${call.dia}, h ${call.h} mm")
+            is AiAgent.Call.Sphere -> add(SsNative.sphere(call.x, call.y, call.z, call.dia / 2, 48, 24), "Sphere", "d ${call.dia} mm")
+            is AiAgent.Call.Move -> {
+                val (b, m) = take(call.body)
+                try { replace(b, SsMove.transform(m, SsMove.translation(doubleArrayOf(call.dx, call.dy, call.dz))), "moved \"${b.name}\"") }
+                finally { SsNative.free(m) }
+            }
+            is AiAgent.Call.Rotate -> {
+                val (b, m) = take(call.body)
+                try {
+                    val bb = SsMove.bounds(m) ?: error("no bounds")
+                    val c = doubleArrayOf((bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2, (bb[2] + bb[5]) / 2)
+                    replace(b, SsMove.transform(m, AiGeom.rotationAbout(c, call.axis, call.deg)), "turned \"${b.name}\" ${call.deg} deg about ${call.axis}")
+                } finally { SsNative.free(m) }
+            }
+            is AiAgent.Call.Combine -> {
+                val (t, tm) = take(call.target)
+                val (u, um) = try { take(call.with) } catch (e: Exception) { SsNative.free(tm); throw e }
+                try {
+                    if (t.id == u.id) error("target and with are the same body")
+                    val op = when (call.op) { "union" -> UbRules.UNION; "subtract" -> UbRules.SUBTRACT; else -> UbRules.INTERSECT }
+                    val r = SsNative.booleanOp(tm, um, op)
+                    if (r == 0L) error("${call.op} failed: ${SsNative.lastError()}")
+                    replace(t, r, "\"${t.name}\" = ${t.name} ${call.op} ${u.name} (\"${u.name}\" used up)", u)
+                } finally { SsNative.free(tm); SsNative.free(um) }
+            }
+            is AiAgent.Call.Shell -> {
+                val (b, m) = take(call.body)
+                try {
+                    val r = SsMove.shell(m, call.t, null, null)
+                    if (r == 0L) error("shell failed: ${SsMove.shellError()}")
+                    replace(b, r, "shelled \"${b.name}\" to ${call.t} mm walls")
+                } finally { SsNative.free(m) }
+            }
+            is AiAgent.Call.Delete -> {
+                val (b, m) = take(call.body)
+                SsNative.free(m)
+                onUi { extruder.setBodies(extruder.bodies.filter { it.id != b.id }); "deleted \"${b.name}\"" }
+            }
+            AiAgent.Call.ListBodies -> onUi {
+                extruder.bodies.filter { !it.hidden }.joinToString("; ") { "\"${it.name}\": ${size(it.mesh)}" }.ifEmpty { "no bodies" }
+            }
+        }
     }
 
     @Composable

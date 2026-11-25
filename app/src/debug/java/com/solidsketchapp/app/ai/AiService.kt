@@ -111,7 +111,7 @@ class AiService : Service() {
                 visionBackend = Backend.CPU(), audioBackend = Backend.CPU(), cacheDir = cacheDir.path))
             e.initialize()
             engine = e
-            conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiTool.SYSTEM_PROMPT), samplerConfig = null))
+            conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = null))  // AI-1: all tools
             loadMs = SystemClock.elapsedRealtime() - t0
             delegate = delegateLine()
             diag = diagnostics()
