@@ -1044,7 +1044,11 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     Maven's is a5cdbc8d…), switched by restarting the :ai process (no reinstall, no CPU/GPU fallback); "Diagnostics": the
     .so names, sizes and QNN build ids in nativeLibraryDir and the set folder, ADSP_LIBRARY_PATH, LD_LIBRARY_PATH, the last 200
     log lines of the :ai process (LiteRt, Qnn, tflite, DispatchDelegate, adsprpc…), "Copy diagnostics".
-  - Next exact step: owner sends "Copy diagnostics" for both sets; fix from the first real error line.
+  - Owner's PR #407 diagnostics (2026-11-25): `Could not load symbol LiteRtDispatchQueryInterface` → "No usable Dispatch
+    runtime found" → "Node number 1 (DELEGATE) failed to prepare". PR #407's Dispatch exports only the old
+    `LiteRtDispatchGetApi` (it was built for litertlm 0.11); LiteRT 2.4.0 (litertlm 0.20) needs `LiteRtDispatchQueryInterface`,
+    which Maven's Dispatch 2.4.0 exports. So PR #407 set = incompatible with 0.20 (proven); the Maven set is the one to fix.
+  - Next exact step: owner sends "Copy diagnostics" for the Maven set; fix from its first real error line.
 - **AI-0 (branch `ai-npu`, tags ai-s1…): built, waiting for the owner's phone result. NPU problems are solved from that result.**
   - Done: litertlm-android 0.20.0 + litert-npu-runtime-qualcomm 2.4.0 (debugImplementation; Dispatch + CompilerPlugin from Maven),
     QNN 2.44.0 libs from litert-samples 895b13b / PR #407 via `bash scripts/fetch_qnn_libs.sh` (git-ignored, sha256-checked,
