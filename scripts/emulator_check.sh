@@ -167,6 +167,13 @@ elif [ "$PLAN" = ai0 ]; then  # AI-0 (owner 2026-11-24): the app opens and the A
   quick "AI panel opens" ui-ai; sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel.png"
   WAIT=120; quick "AI service state without the model (no crash)" ai-state; WAIT=300
   sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel-state.png"
+  quick "AI diagnostics shown (libraries, paths, log)" ai-diag
+  quick "AI library set PR #407 (the :ai process restarts)" ai-set pr407
+  WAIT=120; quick "  state with PR #407 set (no crash)" ai-state; WAIT=300
+  quick "  diagnostics with PR #407 set" ai-diag
+  sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel-pr407.png"
+  quick "AI library set back to Maven" ai-set maven
+  WAIT=120; quick "  state with Maven set (no crash)" ai-state; WAIT=300
   cmd ui-close ui-close > /dev/null
   step "AI tool createBox 40x30x20 (one undo step)" ai-box 40 30 20
   step "Undo the AI box" undo

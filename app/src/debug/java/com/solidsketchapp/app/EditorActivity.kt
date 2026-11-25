@@ -468,6 +468,8 @@ class EditorActivity : ComponentActivity() {
                     poll()
                 }
                 "undo" -> { historyMove(true); done(true, "") }
+                "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
+                "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
                 "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
                 "ui-body" -> { val b = extruder.bodies.firstOrNull { !it.hidden } ?: return done(false, "no body"); selectWholeBody(b); done(true, b.name) }
@@ -3747,10 +3749,17 @@ class EditorActivity : ComponentActivity() {
     private var aiLog by mutableStateOf(listOf<String>())
     private var aiInput by mutableStateOf("Make a box 40 mm wide, 30 mm deep and 20 mm high")
     private var aiClient: AiClient? = null
+    private var aiDiag by mutableStateOf("")
+    private var aiSet by mutableStateOf(com.solidsketchapp.app.ai.AiNpuSets.MAVEN)
+    private var aiDiagOpen by mutableStateOf(true)
 
     private fun aiStart() {
         if (!AiTool.ENABLED) return
-        val c = aiClient ?: AiClient(this) { b -> aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: "" }.also { aiClient = it }
+        aiSet = com.solidsketchapp.app.ai.AiNpuSets.current(this)
+        val c = aiClient ?: AiClient(this) { b ->
+            aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: ""
+            b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
+        }.also { aiClient = it }
         c.start()
     }
 
@@ -3814,6 +3823,28 @@ class EditorActivity : ComponentActivity() {
                     }, fontSize = 13.sp)
                     if (aiError.isNotEmpty()) Text(aiError, fontSize = 11.sp, color = Color(0xFFD32F2F))
                     if (!aiAccess) TextButton(onClick = { aiAskAccess() }, Modifier.heightIn(min = 48.dp)) { Text("Allow file access (to read the model)") }
+                    // AI-0b: the Qualcomm library set (the :ai process restarts; no CPU/GPU fallback)
+                    Text("NPU libraries:", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    Row {
+                        for (set in listOf(com.solidsketchapp.app.ai.AiNpuSets.MAVEN, com.solidsketchapp.app.ai.AiNpuSets.PR407)) {
+                            TextButton(onClick = {
+                                if (aiState != "loading" && !aiBusy) { aiSet = set; aiDiag = ""; aiError = ""; aiState = "loading"; aiClient?.restartWith(set) }
+                            }, Modifier.heightIn(min = 48.dp)) {
+                                Text((if (aiSet == set) "● " else "○ ") + com.solidsketchapp.app.ai.AiNpuSets.label(set), fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    if (aiDiag.isNotEmpty()) {
+                        TextButton(onClick = { aiDiagOpen = !aiDiagOpen }, Modifier.heightIn(min = 48.dp)) {
+                            Text((if (aiDiagOpen) "▾ " else "▸ ") + "Diagnostics (libraries, paths, last 200 log lines)")
+                        }
+                        if (aiDiagOpen) Text(aiDiag, fontSize = 9.sp, lineHeight = 11.sp,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                        TextButton(onClick = {
+                            clip.setText(androidx.compose.ui.text.AnnotatedString("state: $aiState\n$aiError\n\n$aiDiag"))
+                            toast("Diagnostics copied")
+                        }, Modifier.heightIn(min = 48.dp)) { Text("Copy diagnostics") }
+                    }
                     OutlinedTextField(aiInput, { aiInput = it }, Modifier.fillMaxWidth(), label = { Text("Ask") })
                     for (l in aiLog.takeLast(12)) Text(l, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
@@ -3822,7 +3853,7 @@ class EditorActivity : ComponentActivity() {
                 Row {
                     TextButton(onClick = {
                         clip.setText(androidx.compose.ui.text.AnnotatedString(
-                            (listOf("state: $aiState", aiError) + aiLog).filter { it.isNotEmpty() }.joinToString("\n\n")))
+                            (listOf("state: $aiState", aiError) + aiLog + listOf(aiDiag)).filter { it.isNotEmpty() }.joinToString("\n\n")))
                         toast("Copied")
                     }, Modifier.heightIn(min = 48.dp)) { Text("Copy") }
                     TextButton(onClick = { aiSend() }, Modifier.heightIn(min = 48.dp), enabled = !aiBusy && aiState == "ready") {

@@ -9,10 +9,11 @@ import android.app.Application
 class SolidSketchApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        val lib = applicationInfo.nativeLibraryDir
+        // AI-0b: the library set picked in the AI panel goes first (the :ai process restarts when it changes)
+        val (adsp, ld) = com.solidsketchapp.app.ai.AiNpuSets.paths(this, com.solidsketchapp.app.ai.AiNpuSets.current(this))
         try {
-            android.system.Os.setenv("ADSP_LIBRARY_PATH", "$lib;/vendor/lib64/rfs/dsp/snap", true)
-            android.system.Os.setenv("LD_LIBRARY_PATH", "$lib:/vendor/lib64/rfs/dsp/snap", true)
+            android.system.Os.setenv("ADSP_LIBRARY_PATH", adsp, true)
+            android.system.Os.setenv("LD_LIBRARY_PATH", ld, true)
         } catch (e: Exception) {
             android.util.Log.w("SsAi", "could not set the QNN paths: $e")
         }

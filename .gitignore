@@ -25,3 +25,4 @@ Claude outputs/
 
 # AI-0: Qualcomm QNN runtime (scripts/fetch_qnn_libs.sh), not committed
 app/src/debug/jniLibs/
+app/src/debug/assets/npu/

@@ -30,7 +30,7 @@ class AiService : Service() {
     companion object {
         const val MODEL = "/sdcard/Download/gemma-4-E2B-it_qualcomm_sm8750.litertlm"
         const val DELEGATE_LINE = "Replacing 1/1 nodes with delegate (DispatchDelegate)"
-        const val LOAD = 1; const val SEND = 2
+        const val LOAD = 1; const val SEND = 2; const val RESTART = 3
         const val STATE = 10; const val TOKEN = 11; const val DONE = 12; const val ERROR = 13
     }
 
@@ -42,6 +42,7 @@ class AiService : Service() {
     @Volatile private var loadMs = 0L
     @Volatile private var delegate: Boolean? = null
     @Volatile private var fileProblem = false
+    @Volatile private var diag = ""
     private val waiting = mutableListOf<Messenger>()
 
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { m -> handle(m); true })
@@ -54,6 +55,7 @@ class AiService : Service() {
     private fun stateBundle() = Bundle().apply {
         putString("state", state); putString("error", error); putLong("loadMs", loadMs); putString("backend", "NPU")
         putString("delegate", delegate?.toString() ?: "")
+        putString("diag", diag); putString("libset", AiNpuSets.current(this@AiService))
     }
 
     private fun handle(m: Message) {
@@ -66,6 +68,8 @@ class AiService : Service() {
                 if (state == "loading") synchronized(waiting) { waiting.add(to) }
                 reply(to, STATE, stateBundle())
             }
+            // AI-0b: a new library set takes a new process (one backend per process)
+            RESTART -> android.os.Process.killProcess(android.os.Process.myPid())
             SEND -> {
                 val text = m.data.getString("text") ?: ""
                 worker.execute { send(text, to) }
@@ -83,8 +87,9 @@ class AiService : Service() {
             fileProblem = false
             ExperimentalFlags.enableConversationConstrainedDecoding = false
             ExperimentalFlags.enableBenchmark = true
-            val lib = applicationInfo.nativeLibraryDir
-            android.util.Log.i("SsAi", "loading ${f.length()} bytes on NPU, nativeLibraryDir $lib")
+            val set = AiNpuSets.current(this)
+            val lib = AiNpuSets.prepare(this, set)
+            android.util.Log.i("SsAi", "loading ${f.length()} bytes on NPU, library set $set, dir $lib")
             val e = Engine(EngineConfig(modelPath = MODEL, backend = Backend.NPU(nativeLibraryDir = lib),
                 visionBackend = Backend.CPU(), audioBackend = Backend.CPU(), cacheDir = cacheDir.path))
             e.initialize()
@@ -92,12 +97,14 @@ class AiService : Service() {
             conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiTool.SYSTEM_PROMPT), samplerConfig = null))
             loadMs = SystemClock.elapsedRealtime() - t0
             delegate = logcatHas(DELEGATE_LINE)
+            diag = diagnostics()
             state = "ready"
         } catch (t: Throwable) {
             loadMs = SystemClock.elapsedRealtime() - t0
             error = describe(t)
-            state = "failed"
             android.util.Log.e("SsAi", "NPU load failed: $error", t)
+            diag = diagnostics()
+            state = "failed"
         }
         val ws = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
         for (w in ws) reply(w, STATE, stateBundle())
@@ -133,6 +140,17 @@ class AiService : Service() {
         var c: Throwable? = t
         while (c != null) { if (out.isNotEmpty()) out.append("\ncaused by "); out.append(c.javaClass.name).append(": ").append(c.message); c = c.cause }
         return out.toString()
+    }
+
+    /** AI-0b: the libraries and paths, then the last 200 log lines of this process with the NPU tags. */
+    private fun diagnostics(): String {
+        val keys = listOf("LiteRt", "litert", "LITERT", "QNN", "Qnn", "qnn", "tflite", "TfLite", "DispatchDelegate", "adsprpc", "SsAi",
+            "dsp", "DSP", "F libc", "F DEBUG")
+        val log = try {
+            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "--pid=${android.os.Process.myPid()}", "-t", "8000"))
+                .inputStream.bufferedReader().readLines().filter { l -> keys.any { l.contains(it) } }.takeLast(200)
+        } catch (e: Exception) { listOf("(could not read the log: $e)") }
+        return AiNpuSets.describe(this, AiNpuSets.current(this)) + "--- log (" + log.size + " lines) ---\n" + log.joinToString("\n")
     }
 
     private fun logcatHas(line: String): Boolean = try {

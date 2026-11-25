@@ -25,6 +25,7 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     @Volatile private var pending: CountDownLatch? = null
     @Volatile private var answer: String? = null
     @Volatile private var failure: String? = null
+    @Volatile private var restarting = false
 
     private val incoming = Messenger(Handler(Looper.getMainLooper()) { m ->
         when (m.what) {
@@ -39,9 +40,13 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     })
 
     private val conn = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, b: IBinder?) { service = Messenger(b); load() }
+        override fun onServiceConnected(name: ComponentName?, b: IBinder?) { service = Messenger(b); restarting = false; load() }
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
+            if (restarting) {  // AI-0b: the new library set; the binding brings the service back and it loads again
+                last = Bundle().apply { putString("state", "loading"); putString("error", "") }
+                onState(last); return
+            }
             val why = "The AI process stopped (native crash in the NPU set-up?).\n" + crashLog()
             last = Bundle().apply { putString("state", "failed"); putString("error", why) }
             onState(last)
@@ -56,6 +61,14 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     }
 
     fun load() { send(AiService.LOAD, Bundle()) }
+
+    /** AI-0b: use library set [set]: the :ai process ends and starts again with it. */
+    fun restartWith(set: String) {
+        AiNpuSets.choose(ctx, set)
+        if (service == null) { start(); return }
+        restarting = true
+        send(AiService.RESTART, Bundle())
+    }
 
     fun stop() { if (bound) { try { ctx.unbindService(conn) } catch (e: Exception) { }; bound = false } }
 

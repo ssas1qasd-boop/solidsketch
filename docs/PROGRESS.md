@@ -2,7 +2,8 @@
 
 ## Current milestone
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
-APK `dist/solidsketch-ai0-2026-11-24.apk` built and sent; waiting for the owner's phone result. Details under Next step.**
+AI-0 failed on the phone (engine creation on the NPU); AI-0b APK `dist/solidsketch-ai0b-2026-11-25.apk` adds diagnostics and
+a library-set switch. Waiting for the owner's diagnostics. Details under Next step.**
 **NOW (2026-11-24): M8 part 1 (owner's order 2026-11-24) built on `step-8.5-restart`: gap 3 STEP warning above 5,000 triangles
 (Export / Cancel), gap 4 Cancel on the busy pill for Fillet / Shell Apply and STEP (native tokens, model unchanged), gap 2 SSTIME
 timing logs, gap 6 web Auto rule written in FEATURES.md (not changed). Emulator run 11 passed 12/12. Then M9 on a new branch
@@ -1034,6 +1035,16 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 
 ## Next step
+- **AI-0b (2026-11-25), APK `dist/solidsketch-ai0b-2026-11-25.apk`, waiting for the owner's diagnostics.** Phone result of AI-0:
+  file access OK, model read, engine failed on the NPU: `LiteRtLmJniException: Failed to create engine: UNKNOWN ...
+  llm_litert_npu_compiled_model_executor.cc:3555 ... litert_compiled_model.h:578` (root cause not in the message).
+  - Model QAIRT: the sm8750 file at 6b78abd (read by HTTP range from its header) embeds QNN `v2.44.0.260225143659`,
+    SoC SM8750, `min_arch=79` = exactly the build of our libQnnHtp (PR #407). So the QNN version matches.
+  - Added: panel "NPU libraries" choice Maven 2.4.0 + QNN 2.44 / PR #407 (6 files, its own Dispatch build sha 9c039e24…,
+    Maven's is a5cdbc8d…), switched by restarting the :ai process (no reinstall, no CPU/GPU fallback); "Diagnostics": the
+    .so names, sizes and QNN build ids in nativeLibraryDir and the set folder, ADSP_LIBRARY_PATH, LD_LIBRARY_PATH, the last 200
+    log lines of the :ai process (LiteRt, Qnn, tflite, DispatchDelegate, adsprpc…), "Copy diagnostics".
+  - Next exact step: owner sends "Copy diagnostics" for both sets; fix from the first real error line.
 - **AI-0 (branch `ai-npu`, tags ai-s1…): built, waiting for the owner's phone result. NPU problems are solved from that result.**
   - Done: litertlm-android 0.20.0 + litert-npu-runtime-qualcomm 2.4.0 (debugImplementation; Dispatch + CompilerPlugin from Maven),
     QNN 2.44.0 libs from litert-samples 895b13b / PR #407 via `bash scripts/fetch_qnn_libs.sh` (git-ignored, sha256-checked,
