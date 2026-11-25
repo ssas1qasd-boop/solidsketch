@@ -1048,6 +1048,7 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     runtime found" → "Node number 1 (DELEGATE) failed to prepare". PR #407's Dispatch exports only the old
     `LiteRtDispatchGetApi` (it was built for litertlm 0.11); LiteRT 2.4.0 (litertlm 0.20) needs `LiteRtDispatchQueryInterface`,
     which Maven's Dispatch 2.4.0 exports. So PR #407 set = incompatible with 0.20 (proven); the Maven set is the one to fix.
+  - Emulator run 45687286834 (`docs/emulator-ai0b/`): 11/11 ok, both sets switch without a crash.
   - Next exact step: owner sends "Copy diagnostics" for the Maven set; fix from its first real error line.
 - **AI-0 (branch `ai-npu`, tags ai-s1…): built, waiting for the owner's phone result. NPU problems are solved from that result.**
   - Done: litertlm-android 0.20.0 + litert-npu-runtime-qualcomm 2.4.0 (debugImplementation; Dispatch + CompilerPlugin from Maven),
