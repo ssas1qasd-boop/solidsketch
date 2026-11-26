@@ -1045,6 +1045,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
     the :ai process ("JNI DETECTED ERROR … input is not valid Modified UTF-8" in its "Invalid magic number" message) and the
     reconnect loaded again (crash loop). Fixed: the LITERTLM magic is checked before the engine (clear error); after a crash
     nothing loads by itself; panel button "Load again (new AI process)". The app itself never stopped.
+  - Emulator run 45745450279 (`docs/emulator-ai1/`): 13/13 ok, no crash. AI-0d: fake model unpacked from 4 parts, sha256
+    checked, clear "not a LiteRT-LM model" error for both sets. AI-1 loop on real geometry: box 60x40x10, cylinder d12,
+    subtract, list, rotate z 90 (now 40 x 60), move dz 5, shell 2 mm (volume 12,021 mm3, expected about 11,980 with the
+    64-sided hole), list; one Undo removed the whole request.
   - Next exact step: emulator run, then the owner tries requests such as "plate 60x40x5 with a 10 mm hole in the middle".
 - **AI-0 DONE on the S25 Ultra (owner 2026-11-26, video):** set Maven Dispatch 2.4.0 + official QAIRT 2.52.0: "Model ready
   (NPU)", load 8.0 s, first token 0.26 s, 32.5 tokens/s, createBox(40,30,20) right the first time, one Undo step.
