@@ -102,6 +102,11 @@ class AiService : Service() {
             if (!f.exists()) error("Model not found: $path")
             if (!f.canRead()) error("Cannot read $path (permission denied): allow \"All files access\" for SolidSketch")
             fileProblem = false
+            // AI-0d: a file that is not LiteRT-LM makes litertlm 0.20's JNI throw a message with raw bytes, which aborts
+            // the whole process ("input is not valid Modified UTF-8"); check the magic first and say it plainly
+            val magic = ByteArray(8).also { b -> f.inputStream().use { it.read(b) } }
+            if (String(magic, Charsets.ISO_8859_1) != "LITERTLM")
+                error("$path is not a LiteRT-LM model (header ${magic.joinToString(" ") { "%02x".format(it) }}, expected LITERTLM)")
             ExperimentalFlags.enableConversationConstrainedDecoding = false
             ExperimentalFlags.enableBenchmark = true
             val set = AiNpuSets.current(this)

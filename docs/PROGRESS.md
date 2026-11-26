@@ -1041,6 +1041,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
   "AI: <request>". Editor `AiHost` runs them on the real bodies (geometry on the worker with retained meshes, list changes on
   the UI thread); `ai/AiGeom` rotation about the body centre (quarter turns exact). JVM 82/82 (AiAgentTest 7 with a fake LLM
   and host, AiGeomTest 2). Emulator plan ai0 adds "ai-script" (the loop on real geometry with a scripted LLM) + one Undo.
+  - Emulator run 45724196195 (AI-0d): the 50 MB fake model unpacked (log: "loading 52428800 bytes"), then litertlm 0.20 aborted
+    the :ai process ("JNI DETECTED ERROR … input is not valid Modified UTF-8" in its "Invalid magic number" message) and the
+    reconnect loaded again (crash loop). Fixed: the LITERTLM magic is checked before the engine (clear error); after a crash
+    nothing loads by itself; panel button "Load again (new AI process)". The app itself never stopped.
   - Next exact step: emulator run, then the owner tries requests such as "plate 60x40x5 with a 10 mm hole in the middle".
 - **AI-0 DONE on the S25 Ultra (owner 2026-11-26, video):** set Maven Dispatch 2.4.0 + official QAIRT 2.52.0: "Model ready
   (NPU)", load 8.0 s, first token 0.26 s, 32.5 tokens/s, createBox(40,30,20) right the first time, one Undo step.

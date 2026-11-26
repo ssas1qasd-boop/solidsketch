@@ -3969,6 +3969,8 @@ class EditorActivity : ComponentActivity() {
                         else -> "Not loaded"
                     }, fontSize = 13.sp)
                     if (aiError.isNotEmpty()) Text(aiError, fontSize = 11.sp, color = Color(0xFFD32F2F))
+                    if (aiState == "failed" && !aiBusy) TextButton(onClick = { aiDiag = ""; aiError = ""; aiState = "loading"; aiClient?.retry() },
+                        Modifier.heightIn(min = 48.dp)) { Text("Load again (new AI process)") }
                     if (!aiAccess) TextButton(onClick = { aiAskAccess() }, Modifier.heightIn(min = 48.dp)) { Text("Allow file access (to read the model)") }
                     // AI-0b: the Qualcomm library set (the :ai process restarts; no CPU/GPU fallback)
                     Text("NPU libraries:", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
