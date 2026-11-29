@@ -6,7 +6,7 @@ A milestone gets ✓ only after the owner's OK from his phone.
 | --- | --- | --- |
 | K0 | Groundwork: handoff in the repo, Sky switch, sscore sky + JNI | built; emulator run k0 15/15; waiting for the phone |
 | K1 | Letters and touch | built; JVM: native = HTML on 720 letter cases (26/26 letters 20/20), 26 HTML finger traces read alike; waiting for the phone |
-| K2 | Twist end to end | built; host: golden 964 HTML corners within 0.010 mm, 4 property bodies OK; emulator run k2 pending; waiting for the phone |
+| K2 | Twist end to end | ON HOLD until the owner approves MAPPING.md (no-bake Sky layer, 2026-11-29); engine + golden in the repo |
 | K3-K9 | | not started |
 
 Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
@@ -16,7 +16,7 @@ Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
   not in the handoff zip (needed for the golden data of videos 22-34, 40, 44 in K6 / K7).
 - Refinement makes big bodies heavier (a 360-degree revolved vase: 2.7k -> 33k triangles at 1/64); frame rate on the
   phone is NOT VERIFIED.
-- **CrossSection is not in SolidSketch's Manifold build** (`sscore/CMakeLists.txt`: no CrossSection / Clipper2). Turning it on
+- DONE (Fix 2): Clipper2 + CrossSection. Was: **CrossSection is not in SolidSketch's Manifold build** (`sscore/CMakeLists.txt`: no CrossSection / Clipper2). Turning it on
   needs Clipper2 (Boost Software License 1.0), a new library, against "no new library". Decide before K4: allow Clipper2,
   or do the slice offsets another way.
 - The plan's "feature node" does not exist: undo is whole-model snapshots (`History.kt`). Sky keeps the body's Sky params

@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-11-29): M10 Sky mode, K0 on branch `claude/new-session-d5qosj` from `21137a8` (the ai0c APK, owner confirmed). Plan `plans/SolidSketch_Sky_mode_plan.md`, `docs/sky/` (MAPPING, PROGRESS, LIVE-FUNCTIONS). K0, K1, K2 built (APK dist/solidsketch-m10-k2-2026-11-29.apk); emulator run k2 on GitHub. Next: owner phone check of K0-K2, then K3 (other deformers).**
+**NOW (2026-11-29): M10 Sky mode, K0 on branch `claude/new-session-d5qosj` from `21137a8` (the ai0c APK, owner confirmed). Plan `plans/SolidSketch_Sky_mode_plan.md`, `docs/sky/` (MAPPING, PROGRESS, LIVE-FUNCTIONS). K0 (with Fix 2 Clipper2 + Fix 3 OCC prefix) and K1 built (APK dist/solidsketch-m10-k1-2026-11-29b.apk). MAPPING.md (no-bake Sky layer) sent to the owner; K2 waits for his approval. Then K2, then the parallel agents (docs/sky/AGENTS.md).**
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
 AI-0c APK `dist/solidsketch-ai0c-2026-11-25.apk`: Maven Dispatch 2.4.0 + official QAIRT 2.52.0 (System API 1.16.0).
 Waiting for the owner's phone result. Details under Next step.**
