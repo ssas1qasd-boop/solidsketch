@@ -37,7 +37,7 @@ else
   MAIN=tests/host/run_tests.cpp; OUT=build/host/sscore_tests.exe; LOG=logs/host_tests.log
 fi
 SRC=(sscore/src/*.cpp "$MAIN")
-newest=$(ls -t "${SRC[@]}" sscore/include/sscore.h sscore/src/*.hpp | head -1)
+newest=$(ls -t "${SRC[@]}" sscore/include/*.h sscore/src/*.hpp sscore/src/*.inc | head -1)  # M10: .inc and sscore_sky.h too
 if [ ! -f "$OUT" ] || [ "$newest" -nt "$OUT" ]; then
   echo "compiling (CGAL takes a minute)..."
   "$CXX" -std=c++17 -O2 -DCGAL_DISABLE_GMP=1 -DSS_HOST_TESTS "${MF_DEFS[@]}" -Isscore/include -isystem third_party/cgal/include \

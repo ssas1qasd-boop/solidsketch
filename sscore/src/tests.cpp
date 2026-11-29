@@ -3,6 +3,7 @@
 // tolerance, because their vertices come from cos/sin in double precision.
 // The same cases are listed in tests/models/README.md.
 #include "suite.hpp"
+#include "sscore_sky.h"
 #include "geometry.hpp"  // ForceFail test hook
 #include "mesh_handle.hpp"  // hand-made meshes (step 6.2: a sliver along an edge)
 
@@ -4451,6 +4452,7 @@ const std::vector<Case> &test_cases() {
                                                      " points, all on its 64-sided polygon of R 1 (worst " + std::to_string(worst) + ")");
              return o;
          }, false},
+#include "sky_tests.inc"
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
