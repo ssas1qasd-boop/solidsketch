@@ -25,9 +25,17 @@ class SkyInk(private val host: Host) {
         fun redraw()
         /** A letter's command (run); returns the message the flash shows. */
         fun command(k: String): String
+        /** K2: what a finger on a body holds (the body and its place on the axis), or null (empty space, an end zone). */
+        fun holdAt(x: Double, y: Double): Any? = null
+        /** K2: a second finger in empty space while [hold] is held: Twist begins (false: refused). */
+        fun twistBegin(hold: Any, x: Double, y: Double): Boolean = false
+        fun twistMove(x: Double, y: Double) {}
+        fun twistEnd() {}
     }
 
-    class Finger(var x: Double, var y: Double, val sx: Double, val sy: Double, val t: Long, var moved: Boolean, val empty: Boolean)
+    class Finger(var x: Double, var y: Double, val sx: Double, val sy: Double, val t: Long, var moved: Boolean, val empty: Boolean,
+                 /** K2: the body place this finger holds (HTML ptr type 'mid'); [twist]: this finger draws the Twist circles. */
+                 val hold: Any? = null, val twist: Boolean = false)
     class Writer(val anchor: Int, val ax: Double, val ay: Double) {
         val writer = mutableSetOf<Int>()
         val strokes = mutableListOf<List<DoubleArray>>()
@@ -66,7 +74,17 @@ class SkyInk(private val host: Host) {
             if (!owns) { owns = true; host.takeOver() }
             host.redraw(); return true
         }
-        fingers[id] = Finger(x, y, x, y, now, false, host.emptyAt(x, y))
+        // K2 (HTML box pointerdown): a finger held on the body + a second finger in empty space = Twist
+        val held = fingers.values.firstOrNull { it.hold != null && !it.moved }
+        val empty = host.emptyAt(x, y)
+        if (held != null && empty && fingers.values.none { it.twist } && host.twistBegin(held.hold!!, x, y)) {
+            fingers[id] = Finger(x, y, x, y, now, false, true, twist = true)
+            if (!owns) { owns = true; host.takeOver() }
+            return true
+        }
+        val hold = if (empty) null else host.holdAt(x, y)
+        fingers[id] = Finger(x, y, x, y, now, false, empty, hold)
+        if (hold != null) { if (!owns) { owns = true; host.takeOver() }; return true }  // a body under the finger is Sky's
         host.cancel(ready); ready = host.later(READY_MS) { host.redraw() }  // the anchor ring shows up
         return owns
     }
@@ -74,7 +92,12 @@ class SkyInk(private val host: Host) {
     fun move(id: Int, x: Double, y: Double): Boolean {
         val w = wr
         if (w != null && id in w.writer) { w.cur?.let { it.add(doubleArrayOf(x, y)); host.redraw() }; return true }
-        fingers[id]?.let { a -> a.x = x; a.y = y; if (!a.moved && hypot(x - a.sx, y - a.sy) > MOVE_PX) { a.moved = true; host.redraw() } }
+        fingers[id]?.let { a ->
+            a.x = x; a.y = y
+            if (a.twist) { host.twistMove(x, y); return true }
+            // a held body finger counts as moved past 24 px (HTML 'mid' -> 'push': Bulge / Bend, K3)
+            if (!a.moved && hypot(x - a.sx, y - a.sy) > (if (a.hold != null) HOLD_MOVE_PX else MOVE_PX)) { a.moved = true; host.redraw() }
+        }
         return owns
     }
 
@@ -88,6 +111,7 @@ class SkyInk(private val host: Host) {
             host.redraw(); return true
         }
         val kept = owns
+        if (fingers[id]?.twist == true) host.twistEnd()
         if (fingers.remove(id) != null) {
             if (w != null && w.anchor == id) { host.cancel(w.idle); if (w.strokes.isNotEmpty()) finish(); wr = null }
             host.redraw()
@@ -135,6 +159,7 @@ class SkyInk(private val host: Host) {
         const val READ_MS = 1000L    // read the letter 1 s after the last stroke
         const val READY_MS = 270L
         const val MOVE_PX = 12.0     // the anchor finger counts as moved past 12 px (HTML pointermove)
+        const val HOLD_MOVE_PX = 24.0  // a finger on the body: past 24 px it pushes (HTML 'mid' -> 'push')
         const val FLASH_MS = 1100L
     }
 }

@@ -162,7 +162,7 @@ elif [ "$PLAN" = m9mid ]; then
   ui history ui-history
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
-elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
+elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
    # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model
   STEP_FILES=""
   quick "AI panel opens" ui-ai; sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel.png"
@@ -180,12 +180,12 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ]; then  # k0 (M10 
   step "Undo the AI box" undo
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running: OK" || log "PROBLEM: the app is not running"
   adb shell pidof $PKG:ai > /dev/null && log ":ai process running" || log ":ai process not running (no model: expected only if it was never bound)"
-  if [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ]; then  # Sky on: bare 3D view with axes + triad; orbit; Sky off: the normal UI back
+  if [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # Sky on: bare 3D view with axes + triad; orbit; Sky off: the normal UI back
     cmd view view iso > /dev/null; cmd fit fit > /dev/null
     quick "Sky mode on (menus hidden)" sky on; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-on.png"
     quick "  orbit with Sky on" sky orbit 160 40; sleep 1; adb exec-out screencap -p > "$OUT/shots/k0-sky-orbit.png"
     quick "  orbit again" sky orbit -60 90; sleep 1; adb exec-out screencap -p > "$OUT/shots/k0-sky-orbit2.png"
-    if [ "$PLAN" = k1 ]; then  # M10 K1: the prototype's own finger sequences (2 fingers: anchor + writer), then typed letters
+    if [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # M10 K1: the prototype's own finger sequences (2 fingers: anchor + writer), then typed letters
       for f in tests/sky/golden/traces/*.json; do adb shell "run-as $PKG sh -c 'cat > files/$(basename "$f")'" < "$f"; done
       cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
       WAIT=200; quick "Sky K1 replay: H H T F R Ex P L M V Q written with two fingers" sky replay replay_k1.json; WAIT=300
@@ -194,6 +194,27 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ]; then  # k0 (M10 
       quick "  typed letter H (help)" sky key H; sleep 1; adb exec-out screencap -p > "$OUT/shots/k1-help.png"
       quick "  typed letter H (help off)" sky key H
       quick "  typed letter F" sky key F
+    fi
+    if [ "$PLAN" = k2 ]; then  # M10 K2: Twist end to end (video 04): column 10 x 10 x 60, two turns, undo / redo, save / open
+      cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null
+      quick "K2 column 10 x 10 x 60 (Rectangle + Extrude)" box 10 10 60
+      cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
+      adb exec-out screencap -p > "$OUT/shots/k2-0-column.png"
+      WAIT=120; quick "K2 Twist: hold at 0.3, two circles around the top end (video 04)" sky twist 2; WAIT=300
+      sleep 1; adb exec-out screencap -p > "$OUT/shots/k2-1-twisted-iso.png"
+      for v in front top side; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; sleep 1; adb exec-out screencap -p > "$OUT/shots/k2-1-twisted-$v.png"; done
+      cmd view view iso > /dev/null; cmd fit fit > /dev/null
+      quick "  Sky state of the body" sky state
+      quick "  Undo (one step: Sky: Twist)" undo; sleep 1; adb exec-out screencap -p > "$OUT/shots/k2-2-undo.png"
+      quick "  state after Undo" sky state
+      quick "  Redo" sky redo; sleep 1; adb exec-out screencap -p > "$OUT/shots/k2-3-redo.png"
+      quick "  Save as sky-twist.ss" sky save sky-twist.ss
+      quick "  Open sky-twist.ss" open sky-twist.ss
+      cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+      quick "  state after Open (still a Sky body, same twist)" sky state; sleep 1; adb exec-out screencap -p > "$OUT/shots/k2-4-reopened.png"
+      WAIT=120; quick "  Twist again, half a turn back (continues from -720)" sky twist -0.5; WAIT=300
+      sleep 1; adb exec-out screencap -p > "$OUT/shots/k2-5-retwisted.png"
+      quick "  state" sky state
     fi
     quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
     [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"

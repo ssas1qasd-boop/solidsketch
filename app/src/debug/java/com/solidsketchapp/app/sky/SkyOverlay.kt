@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
  * [axes] are the screen directions of world X, Y, Z (x right, y up; length 1 = seen side-on) from the camera.
  */
 @Composable
-fun SkyOverlay(axes: Array<DoubleArray>, version: String, ink: SkyInk, tick: Int, help: String?, onOff: () -> Unit) {
+fun SkyOverlay(axes: Array<DoubleArray>, version: String, ink: SkyInk, tick: Int, help: String?, live: String?, onOff: () -> Unit) {
     InkLayer(ink, tick)
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (help != null) Text(help, Modifier.align(Alignment.TopStart).padding(12.dp).widthIn(max = 260.dp)
@@ -52,6 +52,8 @@ fun SkyOverlay(axes: Array<DoubleArray>, version: String, ink: SkyInk, tick: Int
             contentAlignment = Alignment.Center) {
             Text("Sky ON", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
+        if (live != null) Text(live, Modifier.align(Alignment.TopCenter).padding(top = 70.dp).background(Color(0xCC14161B), RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp), color = Color(0xFFFFB454), fontWeight = FontWeight.Bold, fontSize = 22.sp)
         Text(version, Modifier.align(Alignment.BottomEnd).padding(10.dp), color = Color(0x88000000), fontSize = 11.sp)
         // the triad: X red, Y green, Z blue (Z up, as the Editor's world axes)
         val d = axes

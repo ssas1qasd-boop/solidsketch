@@ -254,6 +254,7 @@ class EditorActivity : ComponentActivity() {
     // M10 K1: the Sky touch layer and letter commands (sky/SkyInk.kt, sky/SkyCommands.kt)
     private var skyTick by mutableStateOf(0)
     private var skyHelp by mutableStateOf<String?>(null)
+    private var skyLive by mutableStateOf<String?>(null)  // K2: the live value of a Sky gesture (Twist angle)
     private var skyBypass = false
     private val skyCmd: com.solidsketchapp.app.sky.SkyCommands = com.solidsketchapp.app.sky.SkyCommands(object : com.solidsketchapp.app.sky.SkyCommands.Actions {
         override fun later(ms: Long, r: () -> Unit): Any = Runnable(r).also { glView.postDelayed(it, ms) }
@@ -281,8 +282,105 @@ class EditorActivity : ComponentActivity() {
         }
         override fun redraw() { skyTick++ }
         override fun command(k: String) = skyCmd.run(k)
+        override fun holdAt(x: Double, y: Double): Any? = skyHoldAt(x, y)
+        override fun twistBegin(hold: Any, x: Double, y: Double) = skyTwistBegin(hold as SkyHold, x, y)
+        override fun twistMove(x: Double, y: Double) = skyTwistMove(x, y)
+        override fun twistEnd() = skyTwistEnd()
     })
+
+    // ---- M10 K2: Sky on bodies (docs/sky/MAPPING.md). skyOf: a body mesh -> its Sky state (base body + parameters); both
+    // meshes are held while the entry lives, so a handle is never reused for another body. ----
+    private class SkyHold(val body: Extruder.Body, val s: Double)
+    private class SkyTwistRun(val body: Extruder.Body, val state: com.solidsketchapp.app.sky.SkyState, val frame: DoubleArray,
+                              val g: com.solidsketchapp.app.sky.TwistGesture, var refined: Long, var bound: Double, var shown: Extruder.Body)
+    private val skyOf = HashMap<Long, com.solidsketchapp.app.sky.SkyState>()
+    private var skyTw: SkyTwistRun? = null
+
+    private fun skyState(b: Extruder.Body) = skyOf[b.mesh] ?: com.solidsketchapp.app.sky.SkyState(b.mesh)
+
+    /** A finger on a body (not near its top or bottom end, HTML ER = 26 px): the body and the place on its axis. */
+    private fun skyHoldAt(x: Double, y: Double): SkyHold? {
+        val h = pickAt(x, y) ?: return null
+        val st = skyState(h.body)
+        val f = com.solidsketchapp.app.sky.SsSky.frame(st.base, st.axis) ?: return null
+        val r = SsView.ray(cam, x, y)
+        val p = DoubleArray(3) { r[it] + h.dist * r[3 + it] }
+        val s = ((p[0] - f[0]) * f[3] + (p[1] - f[1]) * f[4] + (p[2] - f[2]) * f[5]) / f[12]
+        return SkyHold(h.body, s)
+    }
+
+    private fun skyAxisPoint(f: DoubleArray, s: Double) = DoubleArray(3) { f[it] + s * f[12] * f[3 + it] }
+
+    private fun skyTwistBegin(h: SkyHold, x: Double, y: Double): Boolean {
+        if (bodyBusy() || h.body !in extruder.bodies) return false
+        val st = skyState(h.body)
+        val f = com.solidsketchapp.app.sky.SsSky.frame(st.base, st.axis) ?: return false
+        val top = SsView.project(cam, skyAxisPoint(f, 1.0)) ?: return false
+        val d = SsView.ray(cam, glView.width / 2.0 / density(), glView.height / 2.0 / density())  // the view direction
+        val sgn = if (d[3] * f[3] + d[4] * f[4] + d[5] * f[5] < 0) -1.0 else 1.0
+        val g = com.solidsketchapp.app.sky.TwistGesture(top[0], top[1], x, y, sgn, st.twistTh, h.s)
+        step("Sky: Twist")
+        skyTw = SkyTwistRun(h.body, st, f, g, 0L, 0.0, h.body)
+        return true
+    }
+
+    /** The refined base for a twist of up to |th| (made again when the twist grows past what it was made for). */
+    private fun skyRefined(r: SkyTwistRun, th: Double): Long {
+        val need = maxOf(Math.PI / 2, kotlin.math.abs(th))
+        if (r.refined != 0L && need <= r.bound) return r.refined
+        if (r.refined != 0L) SsNative.free(r.refined)
+        r.bound = need * 2
+        val ops = doubleArrayOf(com.solidsketchapp.app.sky.SsSky.OP_TWIST, r.g.t0, r.bound)
+        val frac = com.solidsketchapp.app.sky.SsSky.frac(r.state.base, r.frame, ops, SKY_TOL)
+        r.refined = com.solidsketchapp.app.sky.SsSky.refine(r.state.base, r.frame, frac, ops)
+        return r.refined
+    }
+
+    private fun skyShow(r: SkyTwistRun, nb: Extruder.Body) {
+        replaceBody(r.shown, nb)
+        r.shown = nb
+        redraw()
+    }
+
+    private fun skyTwistMove(x: Double, y: Double) {
+        val r = skyTw ?: return
+        val th = r.g.move(x, y)
+        val m = skyRefined(r, th).takeIf { it != 0L } ?: return
+        val pm = com.solidsketchapp.app.sky.SsSky.apply(m, r.frame, doubleArrayOf(com.solidsketchapp.app.sky.SsSky.OP_TWIST, r.g.t0, th), true)
+        if (pm != 0L) skyShow(r, Extruder.Body(r.body.id, r.body.name, r.body.color, pm))
+        skyLive = "Twist ${Math.round(th * 180 / Math.PI)}°"
+    }
+
+    private fun skyTwistEnd() {
+        val r = skyTw ?: return
+        skyTw = null
+        skyLive = null
+        val th = r.g.end()
+        val st = r.state.withTwist(r.g.t0, th)
+        if (st.empty) {  // no twist left: the body before Sky (the step drops itself when nothing changed)
+            val back = if (skyOf[r.body.mesh] == null || r.state.empty) r.body else Extruder.Body(r.body.id, r.body.name, r.body.color, SsNative.retain(st.base))
+            if (r.shown !== back) { replaceBody(r.shown, back); if (back !== r.body) skyOf.remove(back.mesh) }
+        } else {
+            val ops = st.ops()
+            val frac = com.solidsketchapp.app.sky.SsSky.frac(st.base, r.frame, ops, SKY_TOL)
+            val ref = com.solidsketchapp.app.sky.SsSky.refine(st.base, r.frame, frac, ops)
+            val m = if (ref != 0L) com.solidsketchapp.app.sky.SsSky.apply(ref, r.frame, ops, false) else 0L
+            if (ref != 0L) SsNative.free(ref)
+            if (m == 0L) {
+                replaceBody(r.shown, r.body)
+                toast("Twist refused · ${SsNative.lastError()}")
+            } else {
+                val nb = Extruder.Body(r.body.id, r.body.name, r.body.color, m)
+                skyOf[SsNative.retain(m)] = com.solidsketchapp.app.sky.SkyState(SsNative.retain(st.base), st.axis, st.twistT0, st.twistTh)
+                replaceBody(r.shown, nb)
+                sky.show("Twist", "${Math.round(th * 180 / Math.PI)}° · Undo takes it back", glView.width / 2.0 / density(), glView.height * 0.62 / density())
+            }
+        }
+        if (r.refined != 0L) SsNative.free(r.refined)
+        redraw()
+    }
     private fun density() = resources.displayMetrics.density.toDouble()
+    private val SKY_TOL = 0.01  // mm: a straight edge between two slices stays this close to the deformed surface
     private fun skyHelpText() = "Sky letters: hold one finger on empty space, write the letter with another finger.\n" +
         com.solidsketchapp.app.sky.SkyLetters.NAMES.entries.joinToString(" · ") { "${it.key} ${it.value}" } + "\nWrite H again to close."
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)
@@ -512,6 +610,31 @@ class EditorActivity : ComponentActivity() {
                     // M10 K1: a typed letter, and the replay of a multi-finger touch sequence (tools/sky-golden traces)
                     "key" -> { val ok = sky.key(args[1][0], glView.width / 2.0 / density(), glView.height / 2.0 / density()); val f = sky.flash; done(ok, "flash=${f?.k} · ${f?.msg}") }
                     "replay" -> skyReplay(java.io.File(filesDir, args[1])) { flashes -> done(true, "flashes=$flashes") }
+                    // M10 K2: video 04's Twist gesture on the last body (hold at 0.3 of its axis, circles of 75 dp around the
+                    // top end, [1] turns, minus = the other way); the state of the last body; redo; save to a file
+                    "twist" -> {
+                        val b = extruder.bodies.lastOrNull { !it.hidden } ?: return done(false, "no body")
+                        val st = skyState(b)
+                        val f = com.solidsketchapp.app.sky.SsSky.frame(st.base, st.axis) ?: return done(false, "no frame")
+                        val p = SsView.project(cam, skyAxisPoint(f, 0.3)) ?: return done(false, "hold point behind the camera")
+                        val top = SsView.project(cam, skyAxisPoint(f, 1.0)) ?: return done(false, "top behind the camera")
+                        val turns = args[1].toDouble(); val n = (48 * kotlin.math.abs(turns)).toInt().coerceAtLeast(2)
+                        val ev = org.json.JSONArray()
+                        fun e(t: Long, type: String, id: Int, x: Double, y: Double) = ev.put(org.json.JSONObject().put("t", t).put("type", type).put("id", id).put("x", x).put("y", y))
+                        e(0, "down", 1, p[0], p[1])
+                        var t = 500L
+                        for (k in 0..n) { val a = 2 * Math.PI * turns * k / n; e(t, if (k == 0) "down" else "move", 2, top[0] + 75 * kotlin.math.cos(a), top[1] + 75 * kotlin.math.sin(a)); t += 18 }
+                        e(t, "up", 2, 0.0, 0.0); e(t + 300, "up", 1, 0.0, 0.0)
+                        val d = density()
+                        val file = java.io.File(filesDir, "sky-twist.json")
+                        file.writeText(org.json.JSONObject().put("w", glView.width / d).put("h", glView.height / d).put("events", ev).toString())
+                        skyReplay(file) { flashes -> val s2 = extruder.bodies.lastOrNull()?.let { skyOf[it.mesh] }
+                            done(s2 != null, "flashes=$flashes · twist t0=${s2?.twistT0} th=${s2?.twistTh?.let { it * 180 / Math.PI }} deg") }
+                    }
+                    "state" -> { val b = extruder.bodies.lastOrNull(); val s2 = b?.let { skyOf[it.mesh] }
+                        done(true, "body=${b?.name} sky=${s2 != null} t0=${s2?.twistT0} th=${s2?.twistTh?.let { it * 180 / Math.PI }} deg tris=${b?.let { SsNative.triangleCount(it.mesh) }}") }
+                    "redo" -> { historyMove(false); done(true, "") }
+                    "save" -> { saveTo(Uri.fromFile(java.io.File(filesDir, args[1]))); done(true, args[1]) }
                     else -> { skyMode(args.getOrNull(0) == "on"); glView.postDelayed({ done(skyOn == (args.getOrNull(0) == "on"), "sky=$skyOn ${com.solidsketchapp.app.sky.SsSky.version()}") }, 500) }
                 }
                 "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
@@ -6162,7 +6285,7 @@ class EditorActivity : ComponentActivity() {
         version  // read, so every change recomposes the panel and the labels
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
-            if (skyOn) com.solidsketchapp.app.sky.SkyOverlay(skyAxes(), skyVersion, sky, skyTick, skyHelp) { skyMode(false) } else {
+            if (skyOn) com.solidsketchapp.app.sky.SkyOverlay(skyAxes(), skyVersion, sky, skyTick, skyHelp, skyLive) { skyMode(false) } else {
             Labels()
             FitAll()
             SecPill()
@@ -6467,6 +6590,8 @@ class EditorActivity : ComponentActivity() {
     /** The model as a .ss document needs it, taken on the UI thread (the bodies held until [release]). */
     private inner class Capture {
         val bodies = extruder.bodies.toList().onEach { SsNative.retain(it.mesh) }  // the worker's own hold
+        // M10 K2: each Sky body's state, its base body held for the worker too
+        val sky = bodies.mapNotNull { b -> skyOf[b.mesh]?.let { b.id to it.also { s -> SsNative.retain(s.base) } } }.toMap()
         val st = docState
         val counters = extruder.counters
         val sketch = docSketch(tools.sketch)
@@ -6479,12 +6604,12 @@ class EditorActivity : ComponentActivity() {
         fun doc(): SsDoc.Doc {
             val docBodies = bodies.map { b ->
                 SsDoc.Body(b.id, b.name, b.color, b.hidden, SsFile.points(b.mesh) ?: error("A body could not be written"),
-                    SsFile.triangles(b.mesh) ?: error("A body could not be written"), st?.bodyExtra?.get(b.id))
+                    SsFile.triangles(b.mesh) ?: error("A body could not be written"), skyExtra(st?.bodyExtra?.get(b.id), sky[b.id]))
             }
             return SsDoc.Doc(counters[0], counters[1], sketch, plane, kept, docBodies, st?.rest ?: "{}")
         }
 
-        fun release() { for (b in bodies) SsNative.free(b.mesh) }
+        fun release() { for (b in bodies) SsNative.free(b.mesh); for (s in sky.values) SsNative.free(s.base) }
     }
 
     /** web ssSave, after the picker: the document written on a worker, gzipped (owner's M7 answers 1-10). */
@@ -6755,6 +6880,18 @@ class EditorActivity : ComponentActivity() {
         }.start()
     }
 
+    /** M10 K2: a body entry's other fields with its "sky" field set from [st] (or removed: the body is no longer a Sky body). */
+    private fun skyExtra(extra: String?, st: com.solidsketchapp.app.sky.SkyState?): String? {
+        if (st == null && extra == null) return null
+        val o = if (extra != null) org.json.JSONObject(extra) else org.json.JSONObject()
+        if (st == null) o.remove("sky")
+        else o.put("sky", st.json(SsFile.points(st.base) ?: error("A body could not be written"), SsFile.triangles(st.base) ?: error("A body could not be written")))
+        return if (o.length() == 0) null else o.toString()
+    }
+
+    /** M10 K2: Sky states read by [bodiesOf] on its worker, taken over by [putModel] (body mesh -> state). */
+    private val skyRead = java.util.concurrent.ConcurrentHashMap<Long, com.solidsketchapp.app.sky.SkyState>()
+
     /** A document's bodies made on a worker (web C.deserialize + clean), and how many could not be rebuilt. */
     private fun bodiesOf(doc: SsDoc.Doc): Pair<List<Extruder.Body>, Int> {
         var skipped = 0
@@ -6764,6 +6901,16 @@ class EditorActivity : ComponentActivity() {
             if (mesh == 0L) { skipped++; continue }  // a body this app cannot rebuild (web: skipped and counted)
             val body = Extruder.Body(b.id, b.name, b.color, mesh)
             list.add(if (b.hidden) body.withHidden(true) else body)
+            // M10 K2: a Sky body: its base body and parameters (a base that cannot be rebuilt: the body stays, not editable)
+            b.extra?.let { org.json.JSONObject(it).optJSONObject("sky") }?.let { sk ->
+                val bo = sk.optJSONObject("base")
+                val vp = bo?.optJSONArray("vp"); val tv = bo?.optJSONArray("tv")
+                val base = if (vp != null && tv != null) SsFile.body(DoubleArray(vp.length()) { vp.getDouble(it) }, IntArray(tv.length()) { tv.getInt(it) }) else 0L
+                if (base != 0L) {
+                    val p = com.solidsketchapp.app.sky.SkyState.params(sk)
+                    skyRead[mesh] = com.solidsketchapp.app.sky.SkyState(base, p[0].toInt(), p[1], p[2])
+                }
+            }
         }
         return list to skipped
     }
@@ -6771,6 +6918,7 @@ class EditorActivity : ComponentActivity() {
     /** web applyDoc: the model becomes [doc]'s (its [bodies] already made; the Extruder takes them over), the selection
      *  cleared. Open puts it in an undo step first; the start's restore does not. */
     private fun putModel(doc: SsDoc.Doc, bodies: List<Extruder.Body>) {
+        for (b in bodies) skyRead.remove(b.mesh)?.let { st -> skyOf[SsNative.retain(b.mesh)] = st }  // M10 K2
         extruder.setBodies(bodies)
         for (b in bodies) SsNative.free(b.mesh)  // the Extruder holds them now
         extruder.setCounters(doc.nextId, doc.colorIdx)

@@ -1,11 +1,27 @@
 package com.solidsketchapp.app.sky
 
-/** Sky mode (M10, docs/sky/MAPPING.md): the Sky engines in sscore (sscore/include/sscore_sky.h), debug builds. */
+/**
+ * Sky mode (M10, docs/sky/MAPPING.md): the Sky engines in sscore (sscore/include/sscore_sky.h), debug builds.
+ * Meshes are ss_mesh handles as in SsNative (a returned handle belongs to the caller: SsNative.free).
+ */
 object SsSky {
     init {
         System.loadLibrary("sscore_jni")
     }
 
+    const val FRAME = 13
+    const val OP_TWIST = 1.0
+
     /** "skycore <version> (<milestone>)". */
     @JvmStatic external fun version(): String
+    /** The axis frame (origin 3, t 3, u 3, v 3, length): axis -1 = longest extent, 0 / 1 / 2 = X / Y / Z; null: no body. */
+    @JvmStatic external fun frame(mesh: Long, axis: Int): DoubleArray?
+    /** The slice spacing the deformer stack [ops] needs for [tol] mm (at most 1/64). */
+    @JvmStatic external fun frac(mesh: Long, frame: DoubleArray, ops: DoubleArray, tol: Double): Double
+    /** The body sliced across the axis every frac x length and at the stack's kinks; 0 on failure. */
+    @JvmStatic external fun refine(mesh: Long, frame: DoubleArray, frac: Double, ops: DoubleArray): Long
+    /** The (refined) body moved by the stack; live = no closed-solid check (preview); 0 on failure (SsNative.lastError). */
+    @JvmStatic external fun apply(mesh: Long, frame: DoubleArray, ops: DoubleArray, live: Boolean): Long
+    /** Points (x, y, z each) moved by the stack; null for a bad stack. */
+    @JvmStatic external fun points(frame: DoubleArray, ops: DoubleArray, pts: DoubleArray): DoubleArray?
 }
