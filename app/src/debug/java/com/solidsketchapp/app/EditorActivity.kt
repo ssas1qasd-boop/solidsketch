@@ -6182,7 +6182,7 @@ class EditorActivity : ComponentActivity() {
         version  // read, so every change recomposes the panel and the labels
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
-            if (sky.on) sky.Overlay() else {  // M10: Sky on = the bare 3D view
+            if (sky.on) sky.Overlay(version) else {  // M10: Sky on = the bare 3D view
             Labels()
             FitAll()
             SecPill()

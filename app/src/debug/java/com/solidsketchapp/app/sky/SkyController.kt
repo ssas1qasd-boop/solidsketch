@@ -126,7 +126,10 @@ class SkyController(private val host: SkyHost) {
 
     /** What is drawn while Sky is on, over the Editor's own 3D view. */
     @Composable
-    fun Overlay() = SkyOverlay(host.axes(), version, ink, tick, help, live) { turn(false) }
+    fun Overlay(frame: Int) {  // [frame]: the Editor's change counter, so the triad follows every camera move
+        @Suppress("UNUSED_VARIABLE") val f = frame
+        SkyOverlay(host.axes(), version, ink, tick, help, live) { turn(false) }
+    }
 
     /**
      * The emulator's "sky" commands (debug builds): on | off, orbit dx dy, key <c>, replay <file in filesDir>.
