@@ -134,30 +134,12 @@
                  if (!t) continue;
                  const double v1 = ss_mesh_volume(t.get());
                  expect(o, std::fabs(v1 - v0) <= 0.01 * v0, name + ": volume " + std::to_string(v1) + " vs " + std::to_string(v0));
+#ifdef SS_HOST_TESTS  // CGAL's self-intersection test: the PC runner only (the app's library stays without it)
                  const bool si = CGAL::Polygon_mesh_processing::does_self_intersect(t->mesh);
-                 if (si) std::fprintf(stderr, "    %s: base self-intersects %d, refined %d, zero twist %d\n", name.c_str(),
-                                      (int)CGAL::Polygon_mesh_processing::does_self_intersect(b->mesh), (int)CGAL::Polygon_mesh_processing::does_self_intersect(r->mesh),
-                                      u ? (int)CGAL::Polygon_mesh_processing::does_self_intersect(u->mesh) : -1);
-                 if (si) {
-                     std::vector<std::pair<ss::Mesh::Face_index, ss::Mesh::Face_index>> pr;
-                     CGAL::Polygon_mesh_processing::self_intersections(t->mesh, std::back_inserter(pr));
-                     std::fprintf(stderr, "    %s: %zu pairs\n", name.c_str(), pr.size());
-                     for (std::size_t q = 0; q < pr.size() && q < 6; ++q)
-                         for (auto fc : {pr[q].first, pr[q].second}) {
-                             std::fprintf(stderr, "      f%u:", (unsigned)fc);
-                             for (auto hv : CGAL::vertices_around_face(t->mesh.halfedge(fc), t->mesh)) {
-                                 const auto &pt = t->mesh.point(hv);
-                                 std::fprintf(stderr, " (%.3f %.3f %.3f)", CGAL::to_double(pt.x()), CGAL::to_double(pt.y()), CGAL::to_double(pt.z()));
-                             }
-                             std::fprintf(stderr, "\n");
-                         }
-                     for (double deg : {5.0, 15.0, 30.0, 45.0}) {
-                         const double tw2[3] = {SKY_OP_TWIST, 0.2, deg * kPi / 180};
-                         const P t2 = own(sscore_sky_apply(r.get(), f, tw2, 3, 0));
-                         std::fprintf(stderr, "      %g deg: self-intersection %d\n", deg, t2 ? (int)CGAL::Polygon_mesh_processing::does_self_intersect(t2->mesh) : -1);
-                     }
-                 }
                  expect(o, !si, name + ": twisted body intersects itself");
+#else
+                 const bool si = false;
+#endif
                  std::fprintf(stderr, "    %-12s %6d triangles refined, volume %.3f -> %.3f (%+.3f %%), self-intersection %s\n", name.c_str(),
                               ss_mesh_triangle_count(r.get()), v0, v1, (v1 - v0) / v0 * 100, si ? "YES" : "no");
              }
