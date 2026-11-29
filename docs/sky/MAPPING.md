@@ -14,3 +14,20 @@ latest APK, confirmed 2026-11-29). versionName/versionCode are 25 on every branc
 | Manifold CrossSection | `sscore/CMakeLists.txt` line 18: built **without** CrossSection / Clipper2. | Needs Clipper2 (Boost Software License 1.0) — a new library. Owner decides before K4 (see PROGRESS). |
 | AI assistant (agents) | `ai/` (Gemma 4 E2B, `AiTool`, AgentLoop on branch head `e223cb4`; at the base only `createBox`). | Sky commands become `AiTool`s later; not in K0-K2. |
 | Emulator replay | `EmulatorHooks.kt` + `scripts/emulator_check.sh` (SSTEST commands, GitHub Actions `emulator.yml`). | K1 adds multi-pointer `MotionEvent` replay as test commands / instrumentation. |
+
+## K2 decisions (how the shared engines were built)
+
+- **Axis and frame** (`sscore_sky_frame`): axis = the body's longest extent along X, Y or Z (Z first on a tie), or the
+  given one (Extrude direction / Z then A, K6). Origin = the bottom end at the middle across; u / v as in the HTML's
+  straight column (prototype y up -> native Z up: proto (x, y, z) = native (x, -z, y)).
+- **Refinement = slicing**, not edge bisection: planes across the axis every 1/64 of the length (or finer: the slice
+  spacing comes from the stack, so a straight edge stays within 0.01 mm of the deformed surface) and at the
+  deformers' kinks (a twist's start). Bisection left slivers that crossed each other after a 60 degree twist on a
+  filleted body; slicing has none and gives about 5x fewer triangles (vase: 163k -> 33k).
+- **Deformer stack**: one op list per body ([code, args...]); K3 adds codes in the HTML order without changing the API.
+- **History**: a Sky gesture = one `History.record("Sky: Twist")` step; the body is replaced (as Bend 6.6h).
+- **Editable**: `skyOf` maps a body mesh to its `SkyState` (base body + parameters); a new twist on that body continues
+  from its total (HTML twTotal), the body is always rebuilt from the base. In `.ss`: body field `sky` = {version, axis,
+  ops, base {vp, tv}}; the web build keeps it as an unknown field.
+- **Live preview**: on the CPU (the refined base deformed on each move, no closed-solid check), not in a vertex shader;
+  the final body is computed once on release and checked by Manifold. Frame rate on big bodies: NOT VERIFIED (K9).
