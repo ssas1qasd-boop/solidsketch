@@ -85,6 +85,8 @@ class Rec:
         self.cdp.on('Page.screencastFrame', self._frame)
         self.load()
         self.ids = 100
+        self.trace = [] if os.environ.get('SKY_TRACE') else None
+        self.t0 = time.time()
 
     def load(self):
         self.pg.goto('file://' + HTML); self.pg.wait_for_timeout(500)
@@ -126,7 +128,10 @@ class Rec:
 
     # ---------- input ----------
     def wait(self, ms): self.pg.wait_for_timeout(ms)
-    def E(self, c, t, i, x, y): self.pg.evaluate(f"EV('{c}','{t}',{i},{x:.1f},{y:.1f})")
+    def E(self, c, t, i, x, y):
+        self.pg.evaluate(f"EV('{c}','{t}',{i},{x:.1f},{y:.1f})")
+        if self.trace is not None:  # M10 K1: SKY_TRACE=file.json keeps the pointer sequence for the native replay
+            self.trace.append({'t': int((time.time() - self.t0) * 1000), 'type': t.replace('pointer', ''), 'id': i, 'x': round(x, 1), 'y': round(y, 1)})
     def cap(self, t, s=''): self.pg.evaluate(f"CAP({json.dumps(t)},{json.dumps(s)})")
     def down(self, c, x, y, i=None):
         i = i or self.nid(); self.E(c, 'pointerdown', i, x, y); return i
@@ -150,6 +155,10 @@ class Rec:
 
     def key(self, k): self.pg.keyboard.press(k); self.wait(150)
     def ev(self, js): return self.pg.evaluate(js)
+
+    def save_trace(self, path, **extra):
+        json.dump({'w': W, 'h': H, 'events': self.trace, **extra}, open(path, 'w'))
+        self.trace = []; self.t0 = time.time()
 
     def close(self):
         self.b.close(); self.p.stop()

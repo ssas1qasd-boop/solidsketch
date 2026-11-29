@@ -251,6 +251,40 @@ class EditorActivity : ComponentActivity() {
     // x / y / z triad; off = the normal UI back. The bodies and the history are the same in both.
     private var skyOn by mutableStateOf(false)
     private val skyVersion by lazy { com.solidsketchapp.app.sky.SsSky.version() }
+    // M10 K1: the Sky touch layer and letter commands (sky/SkyInk.kt, sky/SkyCommands.kt)
+    private var skyTick by mutableStateOf(0)
+    private var skyHelp by mutableStateOf<String?>(null)
+    private var skyBypass = false
+    private val skyCmd: com.solidsketchapp.app.sky.SkyCommands = com.solidsketchapp.app.sky.SkyCommands(object : com.solidsketchapp.app.sky.SkyCommands.Actions {
+        override fun later(ms: Long, r: () -> Unit): Any = Runnable(r).also { glView.postDelayed(it, ms) }
+        override fun cancel(handle: Any?) { (handle as? Runnable)?.let { glView.removeCallbacks(it) } }
+        override fun writing() = sky.wr != null || sky.fingers.isNotEmpty()
+        override fun flash(k: String, msg: String) = sky.show(k, msg, glView.width / 2.0 / density(), glView.height / 2.0 / density())
+        override fun undo(): String { if (!history.canUndo) return "Nothing to undo"; historyMove(true); return "Undo" }
+        override fun fit(): String { fitAll(); return "Fit" }
+        override fun topView(): String { changeView(1); return "Top view" }
+        override fun help(): String { skyHelp = if (skyHelp == null) skyHelpText() else null; return "Help" }
+        override fun notYet(k: String) = "${com.solidsketchapp.app.sky.SkyLetters.NAMES[k] ?: k} comes in ${com.solidsketchapp.app.sky.SkyCommands.MILESTONE[k] ?: "a later step"}"
+        override fun nextAxis() = "Axis comes in K2"
+        override fun reset() = "Reset comes in K5"
+        override fun stl() = "STL comes in K6"
+    })
+    private val sky: com.solidsketchapp.app.sky.SkyInk = com.solidsketchapp.app.sky.SkyInk(object : com.solidsketchapp.app.sky.SkyInk.Host {
+        override fun emptyAt(x: Double, y: Double) = pickAt(x, y) == null
+        override fun later(ms: Long, r: () -> Unit): Any = Runnable(r).also { glView.postDelayed(it, ms) }
+        override fun cancel(handle: Any?) { (handle as? Runnable)?.let { glView.removeCallbacks(it) } }
+        override fun now() = SystemClock.uptimeMillis()
+        override fun takeOver() {  // the editor forgets the anchor finger's touch (no orbit, no tap select)
+            val e = MotionEvent.obtain(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            skyBypass = true
+            try { gestures.onTouch(glView, e) } finally { skyBypass = false; e.recycle() }
+        }
+        override fun redraw() { skyTick++ }
+        override fun command(k: String) = skyCmd.run(k)
+    })
+    private fun density() = resources.displayMetrics.density.toDouble()
+    private fun skyHelpText() = "Sky letters: hold one finger on empty space, write the letter with another finger.\n" +
+        com.solidsketchapp.app.sky.SkyLetters.NAMES.entries.joinToString(" · ") { "${it.key} ${it.value}" } + "\nWrite H again to close."
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)
     /** What an opened .ss file had that this app does not use (owner's M7 answer 5): the document's other parts
      *  (profiles, paths, newer fields) as JSON text and each body's other keys; written back on Save. Part of a step. */
@@ -368,7 +402,7 @@ class EditorActivity : ComponentActivity() {
                 holder.setFixedSize((w * ratio).toInt().coerceAtLeast(1), (h * ratio).toInt().coerceAtLeast(1))
                 redraw()
             }
-            setOnTouchListener(Gestures())
+            setOnTouchListener(gestures)
         }
         SsFold.open = prefs.getBoolean("panelOpen", false)  // web ss.panelOpen: folded is the default
         SsFold.save = { prefs.edit().putBoolean("panelOpen", it).apply() }
@@ -475,6 +509,9 @@ class EditorActivity : ComponentActivity() {
                 // M10 K0: "sky on|off" (the menu item / the Sky ON switch), "sky orbit dx dy" (a one-finger orbit, px)
                 "sky" -> when (args.getOrNull(0)) {
                     "orbit" -> { SsView.orbit(cam, args[1].toDouble(), args[2].toDouble(), null); redraw(); glView.postDelayed({ done(true, "sky=$skyOn") }, 300) }
+                    // M10 K1: a typed letter, and the replay of a multi-finger touch sequence (tools/sky-golden traces)
+                    "key" -> { val ok = sky.key(args[1][0], glView.width / 2.0 / density(), glView.height / 2.0 / density()); val f = sky.flash; done(ok, "flash=${f?.k} · ${f?.msg}") }
+                    "replay" -> skyReplay(java.io.File(filesDir, args[1])) { flashes -> done(true, "flashes=$flashes") }
                     else -> { skyMode(args.getOrNull(0) == "on"); glView.postDelayed({ done(skyOn == (args.getOrNull(0) == "on"), "sky=$skyOn ${com.solidsketchapp.app.sky.SsSky.version()}") }, 500) }
                 }
                 "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
@@ -5792,6 +5829,8 @@ class EditorActivity : ComponentActivity() {
      * view, or a quick one (under 220 ms, under 16 dp), is a tap; two fingers zoom about the point under them and move
      * the view with them.
      */
+    private val gestures: Gestures by lazy { Gestures() }
+
     private inner class Gestures : android.view.View.OnTouchListener {
         private var mode = 0  // 0 none, 1 one finger, 2 two fingers, 3 done (until every finger is up), 4 three fingers
         private var threeX = 0.0   // three fingers (web: threeStart): their mean x and when the third came down
@@ -5826,6 +5865,7 @@ class EditorActivity : ComponentActivity() {
 
         override fun onTouch(v: android.view.View, e: MotionEvent): Boolean {
             val d = resources.displayMetrics.density.toDouble()
+            if (skyOn && !skyBypass && skyTouch(e, d)) return true  // M10 K1: the Sky layer sees every touch first
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     anim?.cancel()
@@ -6122,7 +6162,7 @@ class EditorActivity : ComponentActivity() {
         version  // read, so every change recomposes the panel and the labels
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
-            if (skyOn) com.solidsketchapp.app.sky.SkyOverlay(skyAxes(), skyVersion) { skyMode(false) } else {
+            if (skyOn) com.solidsketchapp.app.sky.SkyOverlay(skyAxes(), skyVersion, sky, skyTick, skyHelp) { skyMode(false) } else {
             Labels()
             FitAll()
             SecPill()
@@ -6202,6 +6242,68 @@ class EditorActivity : ComponentActivity() {
         skyOn = on
         toast(if (on) "Sky mode on" else "Sky mode off")
         redraw()
+    }
+
+    /** M10 K1: one MotionEvent to the Sky layer, pointer by pointer (dp); true = Sky keeps it. */
+    private fun skyTouch(e: MotionEvent, d: Double): Boolean {
+        val i = e.actionIndex
+        return when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> sky.down(e.getPointerId(i), e.getX(i) / d, e.getY(i) / d)
+            MotionEvent.ACTION_MOVE -> { var k = false; for (j in 0 until e.pointerCount) k = sky.move(e.getPointerId(j), e.getX(j) / d, e.getY(j) / d) || k; k }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> sky.up(e.getPointerId(i))
+            MotionEvent.ACTION_CANCEL -> { var k = false; for (j in 0 until e.pointerCount) k = sky.up(e.getPointerId(j)) || k; k }
+            else -> false
+        }
+    }
+
+    /**
+     * M10 K1 (emulator replay): real multi-pointer MotionEvents into the 3D view, from a trace JSON written by
+     * tools/sky-golden (lib.py with SKY_TRACE): {"w":412,"h":860,"events":[{"t":ms,"type":"down|move|up","id":n,"x":px,"y":px}]}.
+     * The prototype's CSS px are scaled to this view's dp (same layout). [done] gets the flashes shown ("k:msg;...").
+     */
+    private fun skyReplay(f: java.io.File, done: (String) -> Unit) {
+        val o = org.json.JSONObject(f.readText())
+        val ev = o.getJSONArray("events")
+        val d = density()
+        val sx = glView.width / d / o.optDouble("w", 412.0); val sy = glView.height / d / o.optDouble("h", 860.0)
+        val active = LinkedHashMap<Int, FloatArray>()  // trace id -> x, y (px)
+        val ids = HashMap<Int, Int>()
+        val t0 = SystemClock.uptimeMillis(); val start = sky.log.size
+        fun send(action: Int, index: Int) {
+            val keys = active.keys.toList()
+            val props = Array(keys.size) { MotionEvent.PointerProperties().apply { id = ids[keys[it]]!!; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val coords = Array(keys.size) { MotionEvent.PointerCoords().apply { x = active[keys[it]]!![0]; y = active[keys[it]]!![1]; pressure = 1f; size = 1f } }
+            val a = if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP) action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT) else action
+            val now = SystemClock.uptimeMillis()
+            val m = MotionEvent.obtain(t0, now, a, keys.size, props, coords, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            glView.dispatchTouchEvent(m); m.recycle()
+        }
+        var last = 0L
+        for (i in 0 until ev.length()) {
+            val e = ev.getJSONObject(i)
+            val t = e.getLong("t"); last = t
+            glView.postDelayed({
+                val id = e.getInt("id")
+                val p = floatArrayOf((e.getDouble("x") * sx * d).toFloat(), (e.getDouble("y") * sy * d).toFloat())
+                when (e.getString("type")) {
+                    "down" -> { ids[id] = (0..9).first { it !in ids.values }; active[id] = p
+                        send(if (active.size == 1) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_POINTER_DOWN, active.keys.indexOf(id)) }
+                    "move" -> if (id in active) { active[id] = p; send(MotionEvent.ACTION_MOVE, 0) }
+                    "up" -> if (id in active) { active[id] = p
+                        send(if (active.size == 1) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP, active.keys.indexOf(id))
+                        active.remove(id); ids.remove(id) }
+                }
+            }, t)
+        }
+        glView.postDelayed({ done(sky.log.drop(start).joinToString(";") { "${it.k}:${it.msg}" }) }, last + 2600)
+    }
+
+    /** M10 K1: a typed letter while Sky is on (HTML keydown). */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val c = event.unicodeChar.toChar()
+        if (skyOn && !event.isCtrlPressed && !event.isAltPressed && c.isLetterOrDigit() &&
+            sky.key(c, glView.width / 2.0 / density(), glView.height / 2.0 / density())) return true
+        return super.onKeyDown(keyCode, event)
     }
 
     /** M10 K0: the screen directions (x right, y up) of world X, Y, Z for the Sky triad, from the camera. */
