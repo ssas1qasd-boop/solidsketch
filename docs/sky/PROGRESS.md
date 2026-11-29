@@ -4,8 +4,8 @@ A milestone gets ✓ only after the owner's OK from his phone.
 
 | K | What | State |
 | --- | --- | --- |
-| K0 | Groundwork: handoff in the repo, Sky switch, sscore sky + JNI | built; emulator run k0 15/15; waiting for the phone |
-| K1 | Letters and touch | built; JVM: native = HTML on 720 letter cases (26/26 letters 20/20), 26 HTML finger traces read alike; waiting for the phone |
+| K0 | Groundwork, Sky switch, skycore + JNI, Fix 2 (Clipper2), Fix 3 (OCC prefix), Fix 4 (SkyController) | delivered 2026-11-29 (APK m10-k0k1); emulator run k1 33/33; release check OK; waiting for the phone |
+| K1 | Letters and touch | delivered 2026-11-29; emulator: 11 two-finger letters in a row + 14 traces read right; JVM: native = HTML on 720 letter cases (26/26 letters 20/20), 26 HTML finger traces read alike; waiting for the phone |
 | K2 | Twist end to end | ON HOLD until the owner approves MAPPING.md (no-bake Sky layer, 2026-11-29); engine + golden in the repo |
 | K3-K9 | | not started |
 
