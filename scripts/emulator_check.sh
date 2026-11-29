@@ -162,7 +162,8 @@ elif [ "$PLAN" = m9mid ]; then
   ui history ui-history
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
-elif [ "$PLAN" = ai0 ]; then  # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model
+elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
+   # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model
   STEP_FILES=""
   quick "AI panel opens" ui-ai; sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel.png"
   WAIT=120; quick "AI service state without the model (no crash)" ai-state; WAIT=300
@@ -179,6 +180,14 @@ elif [ "$PLAN" = ai0 ]; then  # AI-0 (owner 2026-11-24): the app opens and the A
   step "Undo the AI box" undo
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running: OK" || log "PROBLEM: the app is not running"
   adb shell pidof $PKG:ai > /dev/null && log ":ai process running" || log ":ai process not running (no model: expected only if it was never bound)"
+  if [ "$PLAN" = k0 ]; then  # Sky on: bare 3D view with axes + triad; orbit; Sky off: the normal UI back
+    cmd view view iso > /dev/null; cmd fit fit > /dev/null
+    quick "Sky mode on (menus hidden)" sky on; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-on.png"
+    quick "  orbit with Sky on" sky orbit 160 40; sleep 1; adb exec-out screencap -p > "$OUT/shots/k0-sky-orbit.png"
+    quick "  orbit again" sky orbit -60 90; sleep 1; adb exec-out screencap -p > "$OUT/shots/k0-sky-orbit2.png"
+    quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
+    [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"
+  fi
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

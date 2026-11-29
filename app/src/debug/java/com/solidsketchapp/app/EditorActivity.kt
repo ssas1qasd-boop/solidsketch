@@ -247,6 +247,10 @@ class EditorActivity : ComponentActivity() {
     private var bendHelp by mutableStateOf(false)  // the Bend panel's full note and handle help (owner: collapsible)
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
+    // M10 K0 (Sky mode, docs/sky/MAPPING.md): on = every menu and panel hidden, the bare 3D view with its axes and the
+    // x / y / z triad; off = the normal UI back. The bodies and the history are the same in both.
+    private var skyOn by mutableStateOf(false)
+    private val skyVersion by lazy { com.solidsketchapp.app.sky.SsSky.version() }
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)
     /** What an opened .ss file had that this app does not use (owner's M7 answer 5): the document's other parts
      *  (profiles, paths, newer fields) as JSON text and each body's other keys; written back on Save. Part of a step. */
@@ -468,6 +472,11 @@ class EditorActivity : ComponentActivity() {
                     poll()
                 }
                 "undo" -> { historyMove(true); done(true, "") }
+                // M10 K0: "sky on|off" (the menu item / the Sky ON switch), "sky orbit dx dy" (a one-finger orbit, px)
+                "sky" -> when (args.getOrNull(0)) {
+                    "orbit" -> { SsView.orbit(cam, args[1].toDouble(), args[2].toDouble(), null); redraw(); glView.postDelayed({ done(true, "sky=$skyOn") }, 300) }
+                    else -> { skyMode(args.getOrNull(0) == "on"); glView.postDelayed({ done(skyOn == (args.getOrNull(0) == "on"), "sky=$skyOn ${com.solidsketchapp.app.sky.SsSky.version()}") }, 500) }
+                }
                 "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
                 "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
@@ -6113,6 +6122,7 @@ class EditorActivity : ComponentActivity() {
         version  // read, so every change recomposes the panel and the labels
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
+            if (skyOn) com.solidsketchapp.app.sky.SkyOverlay(skyAxes(), skyVersion) { skyMode(false) } else {
             Labels()
             FitAll()
             SecPill()
@@ -6175,7 +6185,30 @@ class EditorActivity : ComponentActivity() {
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
             if (aiOpen) AiDialog()
+            }  // M10 K0: end of the normal UI (hidden while Sky is on)
         }
+    }
+
+    /** M10 K0: Sky mode on or off. On: the open tool, move and extrude session end first, nothing stays selected. */
+    private fun skyMode(on: Boolean) {
+        if (on == skyOn) return
+        if (on) {
+            menu = false; itemsOpen = false; histOpen = false; helpOpen = false; aiOpen = false
+            endMove()
+            if (extruder.session != null) finishExtrude()
+            setTool(SketchTools.SELECT)
+            selBody = null
+        }
+        skyOn = on
+        toast(if (on) "Sky mode on" else "Sky mode off")
+        redraw()
+    }
+
+    /** M10 K0: the screen directions (x right, y up) of world X, Y, Z for the Sky triad, from the camera. */
+    private fun skyAxes(): Array<DoubleArray> {
+        val v = FloatArray(16); val pr = FloatArray(16)
+        SsView.matrices(cam, v, pr)
+        return Array(3) { i -> doubleArrayOf(v[4 * i].toDouble(), v[4 * i + 1].toDouble()) }
     }
 
     /** The menu (web: the app menu): Auto view turn on or off, remembered. */
@@ -6184,6 +6217,11 @@ class EditorActivity : ComponentActivity() {
         Box {
             SsIconButton("⋮", true) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                // M10 K0: Sky mode (all menus hidden; the "Sky ON" switch turns it off)
+                DropdownMenuItem(text = { Text("Sky mode on") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                    menu = false
+                    skyMode(true)
+                })
                 // step 7.2: the web menu's first two items (Android's own pickers: owner's M7 answer 7)
                 DropdownMenuItem(text = { Text("Open model (.ss)…") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
