@@ -1,0 +1,12 @@
+from lib import *
+r=Rec()
+r.start('01_box')
+r.cap('B = Box','Hold one finger still on empty space, write B beside it')
+r.W('B'); r.wait(800)
+r.cap('Orbit · Zoom','One finger: orbit. Two fingers: zoom and pan')
+r.drag('c',[[200+i*6,600] for i in range(25)],dt=20); r.wait(300)
+a=r.down('c',150,620);b=r.down('c',260,620);r.wait(80)
+for k in range(15): r.E('c','pointermove',a,150-k*3,620);r.E('c','pointermove',b,260+k*3,620);r.wait(20)
+r.up('c',a);r.up('c',b);r.wait(600)
+r.stop()
+r.close()

@@ -1,0 +1,27 @@
+import math
+from lib import *
+from v_box_helpers import lerp
+r=Rec(); C='rc'
+r.start('33_hexagon')
+r.cap('6 = Hexagon','Hold one finger still, write 6 beside it')
+r.W('6',ax=60,ay=770)
+r.cap('6 = Hexagon','Touch the centre and drag to a corner: it turns in 15° steps, side and across flats show')
+c=[205,490]; i=r.down(C,*c); r.wait(250)
+r.move(C,i,lerp(c,[262,470],25)[1:],28); r.move(C,i,lerp([262,470],[262,500],15)[1:],40); r.wait(300); r.up(C,i); r.wait(800)
+print('hex', r.ev("JSON.stringify([__rv.getState().prof.t,__rv.getState().prof.p.length,__rv.getState().prof.l])"))
+r.cap('Ex = Extrude','Write Ex and drag up: a hexagonal prism')
+r.W('Ex',ax=60,ay=770,s=70); r.drag(C, lerp([330,640],[330,520],30), dt=28); r.wait(1000)
+print('hex faces', r.ev("__rv.faces().length"))
+r.stop()
+r.load(); r.start('34_square')
+r.cap('4 = Square','Hold one finger still, write 4 beside it')
+r.W('4',ax=60,ay=770)
+r.cap('4 = Square','Touch the centre and drag to a corner')
+c=[205,490]; i=r.down(C,*c); r.wait(250)
+r.move(C,i,lerp(c,[265,490],25)[1:],28); r.move(C,i,lerp([265,490],[262,515],12)[1:],45); r.wait(300); r.up(C,i); r.wait(800)
+print('sq', r.ev("JSON.stringify([__rv.getState().prof.t,__rv.getState().prof.l])"))
+r.cap('Ex = Extrude','Ex makes a Sky body, all Sky features work on it')
+r.W('Ex',ax=60,ay=770,s=70); r.drag(C, lerp([330,640],[330,470],30), dt=28); r.wait(1300)
+print('sky?', not r.ev("document.getElementById('sceneSky').hidden"))
+r.stop()
+print(r.errs); r.close()
