@@ -29,13 +29,29 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     /** A solid in the Editor; [tris] (x,y,z,nx,ny,nz per corner) and [edges] are made once, off the UI thread. */
     class Body private constructor(val id: Int, val name: String, val color: Int, val mesh: Long,
                                    /** Hidden in the Items list (step 6.7, web: b.hidden): not drawn, never picked. */
-                                   val hidden: Boolean, src: Body?) {
+                                   val hidden: Boolean, src: Body?,
+                                   /** M10 K2 (MAPPING section 2, no bake): the Sky ops evaluated on top of [mesh], which is the
+                                    *  base every normal command edits; empty = no Sky. */
+                                   val sky: List<com.solidsketchapp.app.sky.SkyOp> = emptyList(),
+                                   /** M10 K2 (MAPPING section 6): the Extrude direction it was made with, or null. */
+                                   val extrudeDir: DoubleArray? = null) {
         constructor(id: Int, name: String, color: Int, mesh: Long) : this(id, name, color, mesh, false, null)
-        val tris: FloatArray = src?.tris ?: SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
+        constructor(id: Int, name: String, color: Int, mesh: Long, sky: List<com.solidsketchapp.app.sky.SkyOp>, extrudeDir: DoubleArray?) :
+            this(id, name, color, mesh, false, null, sky, extrudeDir)
+        /** M10 K2: per shown triangle, the base triangle it lies on (null: no Sky, or its evaluation failed). */
+        val skyParent: IntArray? = src?.skyParent ?: if (sky.isEmpty()) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { it.parent }
+        private val shownTris: FloatArray? = src?.shownTris
+            ?: if (skyParent == null) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { SsNative.renderData(it.shown, CREASE) }
+        /** What is drawn: the shown mesh (base + Sky ops) or the body itself. */
+        val tris: FloatArray = src?.tris ?: shownTris ?: SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
         // step 6.2: the web build v27's faces (whole smooth surfaces) and edges, worked out here (on the worker for a
-        // new result), so a tap finds them ready
+        // new result), so a tap finds them ready. M10 K2: faces and chains are the base's (commands edit the base)
         val faces: IntArray = src?.faces ?: SsFaces.triFaces(mesh)
-        val edges: FloatArray = src?.edges ?: SsFaces.featureEdges(mesh)
+        /** M10 K2: the base face of each drawn triangle (= [faces] without Sky). */
+        val drawnFaces: IntArray = src?.drawnFaces ?: skyParent?.let { p -> IntArray(p.size) { faces[p[it]] } } ?: faces
+        val edges: FloatArray = src?.edges
+            ?: (if (skyParent == null) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { SsFaces.featureEdges(it.shown) })
+            ?: SsFaces.featureEdges(mesh)
         /** Total length of [edges] (owner 2026-11-17: the renderer fades crowded edge lines). */
         val edgeLength: Double by lazy {
             var l = 0.0
@@ -44,17 +60,29 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         }
         /** The same body hidden or shown (web: { ...b, hidden }): a new record sharing the mesh, so an undo step taken
          *  before keeps the body as it was then. */
-        fun withHidden(h: Boolean) = Body(id, name, color, mesh, h, this)
+        fun withHidden(h: Boolean) = Body(id, name, color, mesh, h, this, sky, extrudeDir)
         /** Owner 6.6h: the same body drawn in another colour (the Bend tool's red refusal), sharing everything. */
-        fun withColor(c: Int) = Body(id, name, c, mesh, hidden, this)
-        /** The edges to pick (web: edgeChains): face a, face b, closed, length, then x, y, z per point. */
-        val chains: List<DoubleArray> by lazy { (0 until SsFaces.chainCount(mesh)).map { SsFaces.chain(mesh, it)!! } }
+        fun withColor(c: Int) = Body(id, name, c, mesh, hidden, this, sky, extrudeDir)
+        /** M10 K2: the same base with other Sky ops (a Sky step). */
+        fun withSky(ops: List<com.solidsketchapp.app.sky.SkyOp>) = Body(id, name, color, mesh, hidden, null, ops, extrudeDir)
+        /** M10 K2: a normal edit's new base, with this body's Sky ops (evaluated again on it) and Extrude direction. */
+        fun carryTo(b: Body) = if (sky.isEmpty() && extrudeDir == null || b.sky.isNotEmpty()) b
+            else Body(b.id, b.name, b.color, b.mesh, b.hidden, null, sky, b.extrudeDir ?: extrudeDir)
+        /** The edges to pick (web: edgeChains): face a, face b, closed, length, then x, y, z per point. M10 K2: a Sky body's
+         *  chains are the base's (ids for commands) with their points moved into the shown space (where they are seen). */
+        val chains: List<DoubleArray> by lazy {
+            val base = (0 until SsFaces.chainCount(mesh)).map { SsFaces.chain(mesh, it)!! }
+            if (skyParent == null) base else base.map { c ->
+                val pts = com.solidsketchapp.app.sky.SsSky.forward(mesh, com.solidsketchapp.app.sky.SkyOp.pack(sky), c.copyOfRange(4, c.size))
+                c.copyOf().also { pts.copyInto(it, 4) }
+            }
+        }
         /** Face [f]'s triangles as [tris] has them (x, y, z, nx, ny, nz per corner). */
         fun faceTris(f: Int): FloatArray {
-            val n = faces.count { it == f }
+            val n = drawnFaces.count { it == f }
             val out = FloatArray(n * 18)
             var k = 0
-            for (t in faces.indices) if (faces[t] == f) { tris.copyInto(out, k, t * 18, t * 18 + 18); k += 18 }
+            for (t in drawnFaces.indices) if (drawnFaces[t] == f) { tris.copyInto(out, k, t * 18, t * 18 + 18); k += 18 }
             return out
         }
         /** Centres of its round edges (web: circleCentres): every closed edge whose points lie on a circle, and the
@@ -212,7 +240,8 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         working = true
         changed()
         Thread {
-            val r = try { build(s.before, prisms, mode, s.host) } catch (e: Exception) { Outcome(null, e.message ?: "error") }
+            val dir = DoubleArray(3) { s.n[it] * (if (s.value < 0 && direction != BOTH) -1.0 else 1.0) }  // M10 K2: the Extrude direction
+            val r = try { build(s.before, prisms, mode, s.host, dir) } catch (e: Exception) { Outcome(null, e.message ?: "error") }
             main.post {
                 working = false
                 job = null
@@ -245,7 +274,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
 
     /** On the worker: the bodies after adding the prisms to [before] in [mode]. Never changes [before] or the prisms;
      *  every other mesh it makes is either in the result or released. */
-    private fun build(before: List<Body>, prisms: List<Long>, mode: Int, host: Int?): Outcome {
+    private fun build(before: List<Body>, prisms: List<Long>, mode: Int, host: Int?, dir: DoubleArray? = null): Outcome {
         val made = ArrayList<Long>()
         fun op(a: Long, b: Long, o: Int): Long {
             val j = BooleanJob(context)
@@ -266,28 +295,28 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
             return o
         }
         try {
-            if (mode == NEW) return done(Outcome(before + prisms.map { newBody(it) }, ""))
+            if (mode == NEW) return done(Outcome(before + prisms.map { newBody(it, dir) }, ""))
             val found = before.filter { b -> prisms.any { overlaps(b, it) } }
             val onHost = before.firstOrNull { it.id == host }
             // Auto on a face that goes into no body: it grows the face's body (web: Auto on a face joins its host)
             val hit = if (found.isEmpty() && mode == AUTO && onHost != null) listOf(onHost) else found
             if (mode == ADD || (mode == AUTO && found.isEmpty() && onHost != null)) {
-                if (hit.isEmpty()) return done(Outcome(before + prisms.map { newBody(it) }, "Nothing to add to · made a new body"))
+                if (hit.isEmpty()) return done(Outcome(before + prisms.map { newBody(it, dir) }, "Nothing to add to · made a new body"))
                 var m = hit[0].mesh
                 for (other in hit.drop(1)) m = op(m, other.mesh, SsNative.UNION)
                 for (p in prisms) m = op(m, p, SsNative.UNION)
-                val joined = Body(hit[0].id, hit[0].name, hit[0].color, m)
+                val joined = hit[0].carryTo(Body(hit[0].id, hit[0].name, hit[0].color, m))  // M10 K2: its Sky ops stay
                 return done(Outcome(before.filter { it !in hit.drop(1) }.map { if (it === hit[0]) joined else it },
                     "Added to ${names(hit)}"))
             }
             if (hit.isEmpty()) return done(if (mode == CUT) Outcome(null, "The extrusion reaches no body · nothing to cut")
-                                           else Outcome(before + prisms.map { newBody(it) }, ""))  // Auto: a new body
+                                           else Outcome(before + prisms.map { newBody(it, dir) }, ""))  // Auto: a new body
             val out = ArrayList<Body>()
             for (b in before) {
                 if (b !in hit) { out.add(b); continue }
                 var m = b.mesh
                 for (p in prisms) m = op(m, p, SsNative.SUBTRACT)
-                if (SsNative.volume(m) > 1e-9) out.add(Body(b.id, b.name, b.color, m))
+                if (SsNative.volume(m) > 1e-9) out.add(b.carryTo(Body(b.id, b.name, b.color, m)))  // M10 K2: its Sky ops stay
                 else if (mode == CUT) return done(Outcome(null, "Cut removed the whole body · try a smaller depth"))
             }
             return done(Outcome(out, if (mode == AUTO) "The extrusion goes through ${names(hit)} and cuts it"
@@ -319,9 +348,9 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         return Body(id, "Copy $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh)
     }
 
-    private fun newBody(mesh: Long): Body {
+    private fun newBody(mesh: Long, dir: DoubleArray? = null): Body {
         val id = synchronized(this) { nextId++ }
-        return Body(id, "Extrusion $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh)
+        return Body(id, "Extrusion $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh, emptyList(), dir)  // M10 K2: keeps its Extrude direction
     }
 
     /** Quick reject before a boolean: the body's and the prism's bounding boxes do not meet. */
@@ -354,8 +383,14 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
 
     /** Undo / Redo (step 6.1): the bodies become [list] (from an undo step, which goes on holding its own meshes). The
      *  Extruder holds each mesh it shows once: it takes a holder of every new one and lets go of the ones it had. */
-    fun setBodies(list: List<Body>) {
+    fun setBodies(list0: List<Body>, carry: Boolean = true) {
         check(session == null && !busy) { "setBodies during an extrusion" }
+        // M10 K2 (MAPPING section 2, no bake): a body that keeps its id and gets a new base from a normal edit keeps its
+        // Sky ops (evaluated again on the new base) and its Extrude direction. Not for Undo / Redo / Open (carry = false).
+        val list = if (!carry) list0 else list0.map { b ->
+            val old = bodies.firstOrNull { it.id == b.id }
+            if (old != null && b.mesh != old.mesh && b.sky.isEmpty() && (old.sky.isNotEmpty() || old.extrudeDir != null)) old.carryTo(b) else b
+        }
         for (b in list) SsNative.retain(b.mesh)
         for (b in bodies) SsNative.free(b.mesh)
         bodies = list

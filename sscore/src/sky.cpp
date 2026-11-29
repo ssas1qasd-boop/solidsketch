@@ -375,3 +375,18 @@ extern "C" int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, in
     }
     return exact;
 }
+
+extern "C" int skycore_forward_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out) {
+    if (out != pts) std::copy(pts, pts + 3 * static_cast<std::size_t>(count), out);
+    for (int i = 0; i < n; ++i) {
+        double f[SKY_FRAME];
+        std::vector<double> code;
+        if (!legacy(ops[i], code) || !sscore_sky_frame_dir(base, ops[i].axis + 3, f)) return 0;
+        for (int k = 0; k < count; ++k) {
+            double q[3];
+            deform(Frame(f), code.data(), static_cast<int>(code.size()), out + 3 * k, q);
+            out[3 * k] = q[0], out[3 * k + 1] = q[1], out[3 * k + 2] = q[2];
+        }
+    }
+    return 1;
+}

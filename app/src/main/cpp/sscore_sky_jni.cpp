@@ -57,4 +57,55 @@ JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_sky_SsSky_points(JNIE
     return array(env, q.data(), static_cast<int>(q.size()));
 }
 
+// ---- the Sky layer (K2): ops as 26 doubles each: type, axis[13], region[4], p[8] ----
+static std::vector<sky_op> ops_of(JNIEnv *env, jdoubleArray a) {
+    const auto v = doubles(env, a);
+    std::vector<sky_op> out(v.size() / 26);
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const double *q = &v[26 * i];
+        out[i].type = static_cast<int>(q[0]);
+        for (int k = 0; k < SKY_FRAME; ++k) out[i].axis[k] = q[1 + k];
+        for (int k = 0; k < 4; ++k) out[i].region[k] = q[14 + k];
+        for (int k = 0; k < 8; ++k) out[i].p[k] = q[18 + k];
+    }
+    return out;
+}
+static thread_local std::vector<int> last_parent;  // the parent map of this thread's last eval
+
+JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_sky_SsSky_eval(JNIEnv *env, jclass, jlong base, jdoubleArray ops, jboolean live, jdouble tol) {
+    const auto o = ops_of(env, ops);
+    int *par = nullptr;
+    ss_mesh *m = skycore_eval(mesh(base), o.data(), static_cast<int>(o.size()), live ? 1 : 0, tol, &par);
+    last_parent.clear();
+    if (m && par) last_parent.assign(par, par + ss_mesh_triangle_count(m));
+    ss_free(par);
+    return reinterpret_cast<jlong>(m);
+}
+
+JNIEXPORT jintArray JNICALL Java_com_solidsketchapp_app_sky_SsSky_lastParent(JNIEnv *env, jclass) {
+    jintArray a = env->NewIntArray(static_cast<jsize>(last_parent.size()));
+    if (a && !last_parent.empty()) env->SetIntArrayRegion(a, 0, static_cast<jsize>(last_parent.size()), last_parent.data());
+    return a;
+}
+
+JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_sky_SsSky_frameDir(JNIEnv *env, jclass, jlong m, jdoubleArray dir) {
+    const auto d = doubles(env, dir);
+    double f[SKY_FRAME];
+    return d.size() == 3 && sscore_sky_frame_dir(mesh(m), d.data(), f) ? array(env, f, SKY_FRAME) : nullptr;
+}
+
+JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_sky_SsSky_forward(JNIEnv *env, jclass, jlong base, jdoubleArray ops, jdoubleArray pts) {
+    const auto o = ops_of(env, ops);
+    auto q = doubles(env, pts);
+    skycore_forward_points(mesh(base), o.data(), static_cast<int>(o.size()), q.data(), static_cast<int>(q.size() / 3), q.data());
+    return array(env, q.data(), static_cast<int>(q.size()));
+}
+
+JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_sky_SsSky_inverse(JNIEnv *env, jclass, jlong base, jdoubleArray ops, jdoubleArray pts) {
+    const auto o = ops_of(env, ops);
+    auto q = doubles(env, pts);
+    skycore_inverse_points(mesh(base), o.data(), static_cast<int>(o.size()), q.data(), static_cast<int>(q.size() / 3), q.data());
+    return array(env, q.data(), static_cast<int>(q.size()));
+}
+
 } // extern "C"

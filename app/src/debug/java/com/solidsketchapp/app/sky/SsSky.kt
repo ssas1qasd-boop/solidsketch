@@ -24,4 +24,16 @@ object SsSky {
     @JvmStatic external fun apply(mesh: Long, frame: DoubleArray, ops: DoubleArray, live: Boolean): Long
     /** Points (x, y, z each) moved by the stack; null for a bad stack. */
     @JvmStatic external fun points(frame: DoubleArray, ops: DoubleArray, pts: DoubleArray): DoubleArray?
+
+    // ---- the Sky layer (K2, MAPPING.md section 2): ops = SkyOp.pack (26 doubles each) ----
+    /** The shown mesh of base + ops (live: no closed-solid check); 0 on failure (SsNative.lastError). */
+    @JvmStatic external fun eval(base: Long, ops: DoubleArray, live: Boolean, tol: Double): Long
+    /** Per shown triangle of this thread's last [eval], the base triangle it lies on. */
+    @JvmStatic external fun lastParent(): IntArray
+    /** The body's frame along [dir] (origin = bottom end, middle across). */
+    @JvmStatic external fun frameDir(mesh: Long, dir: DoubleArray): DoubleArray?
+    /** Base-space points moved by the ops (shown space). */
+    @JvmStatic external fun forward(base: Long, ops: DoubleArray, pts: DoubleArray): DoubleArray
+    /** Shown-space points taken back to the base (inverse of the deformers). */
+    @JvmStatic external fun inverse(base: Long, ops: DoubleArray, pts: DoubleArray): DoubleArray
 }

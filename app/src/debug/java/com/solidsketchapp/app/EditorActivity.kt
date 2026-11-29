@@ -139,7 +139,7 @@ class EditorActivity : ComponentActivity() {
         override val lineStart get() = tools.lineStart
         override val doc get() = docState
         override fun restore(s: History.Snap) {
-            extruder.setBodies(s.bodies)
+            extruder.setBodies(s.bodies, carry = false)  // M10 K2: an undo step is restored as it was
             tools.restore(s.sketch, s.lineStart)  // the face's edges and the origin come back with the sketch
             this@EditorActivity.plane = s.plane
             face = null
@@ -1031,7 +1031,7 @@ class EditorActivity : ComponentActivity() {
         val ray = SsView.ray(cam, x, y)
         // step 6.7: hidden bodies are never picked (web pick)
         val hits = HashMap<Extruder.Body, DoubleArray>()
-        val b = ItemsRules.nearest(extruder.bodies, { it.hidden }) { c -> SsSketch.rayHit(c.mesh, ray)?.also { hits[c] = it }?.get(1) }
+        val b = ItemsRules.nearest(extruder.bodies, { it.hidden }) { c -> com.solidsketchapp.app.sky.SkyPick.hit(c, ray) { m, r -> SsSketch.rayHit(m, r) }?.also { hits[c] = it }?.get(1) }  // M10 K2
         return b?.let { it to hits[it]!![0].toInt() }
     }
 
@@ -1057,7 +1057,7 @@ class EditorActivity : ComponentActivity() {
         val ray = SsView.ray(cam, x, y)
         // step 6.7: hidden bodies are never picked (web pick)
         val hits = HashMap<Extruder.Body, DoubleArray>()
-        val b = ItemsRules.nearest(extruder.bodies, { it.hidden }) { c -> SsFaces.pick(c.mesh, ray)?.also { hits[c] = it }?.get(1) }
+        val b = ItemsRules.nearest(extruder.bodies, { it.hidden }) { c -> com.solidsketchapp.app.sky.SkyPick.hit(c, ray) { m, r -> SsFaces.pick(m, r) }?.also { hits[c] = it }?.get(1) }  // M10 K2: Sky bodies picked as shown
         return b?.let { c -> hits[c]!!.let { Hit(c, it[0].toInt(), it[1]) } }
     }
 
@@ -6382,8 +6382,11 @@ class EditorActivity : ComponentActivity() {
         /** The document, on a worker: the bodies' points and triangles from sscore. */
         fun doc(): SsDoc.Doc {
             val docBodies = bodies.map { b ->
-                SsDoc.Body(b.id, b.name, b.color, b.hidden, SsFile.points(b.mesh) ?: error("A body could not be written"),
-                    SsFile.triangles(b.mesh) ?: error("A body could not be written"), st?.bodyExtra?.get(b.id))
+                // M10 K2 (MAPPING section 5): a Sky body is written as shown, its base and ops in its "sky" field
+                val shown = com.solidsketchapp.app.sky.SkySs.shownArrays(b)
+                SsDoc.Body(b.id, b.name, b.color, b.hidden, shown?.first ?: SsFile.points(b.mesh) ?: error("A body could not be written"),
+                    shown?.second ?: SsFile.triangles(b.mesh) ?: error("A body could not be written"),
+                    com.solidsketchapp.app.sky.SkySs.extra(st?.bodyExtra?.get(b.id), b))
             }
             return SsDoc.Doc(counters[0], counters[1], sketch, plane, kept, docBodies, st?.rest ?: "{}")
         }
@@ -6666,7 +6669,7 @@ class EditorActivity : ComponentActivity() {
         for (b in doc.bodies) {
             val mesh = if (b.vp.isNotEmpty() && b.tv.isNotEmpty()) SsFile.body(b.vp, b.tv) else 0L
             if (mesh == 0L) { skipped++; continue }  // a body this app cannot rebuild (web: skipped and counted)
-            val body = Extruder.Body(b.id, b.name, b.color, mesh)
+            val body = com.solidsketchapp.app.sky.SkySs.read(b.extra, b.id, b.name, b.color, mesh)  // M10 K2: a Sky body from its "sky" field
             list.add(if (b.hidden) body.withHidden(true) else body)
         }
         return list to skipped
@@ -6675,7 +6678,7 @@ class EditorActivity : ComponentActivity() {
     /** web applyDoc: the model becomes [doc]'s (its [bodies] already made; the Extruder takes them over), the selection
      *  cleared. Open puts it in an undo step first; the start's restore does not. */
     private fun putModel(doc: SsDoc.Doc, bodies: List<Extruder.Body>) {
-        extruder.setBodies(bodies)
+        extruder.setBodies(bodies, carry = false)  // M10 K2: an opened file as it is
         for (b in bodies) SsNative.free(b.mesh)  // the Extruder holds them now
         extruder.setCounters(doc.nextId, doc.colorIdx)
         val h = sketchFrom(doc.sketch, doc.plane)

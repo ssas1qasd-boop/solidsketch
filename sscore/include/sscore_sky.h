@@ -63,6 +63,10 @@ ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, int live, d
    picks and tools). Twist is exact. Returns 1, or 0 when an op has no inverse (slicer ops: the points are kept). */
 int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out);
 
+/* Points of the base space moved into the shown space by the ops (the forward map: edge chains drawn and picked on
+   the shown body). Returns 1, or 0 for an op type this build does not know (the points are kept). */
+int skycore_forward_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out);
+
 /* ---- 2D on slices (M10 Fix 2: Clipper2, the same copy as Manifold's CrossSection) ----
    Loops: nloops closed polygons, counts[i] points each, x y pairs in pts (mm); outer loops counter-clockwise, holes
    clockwise (any order: the result is by the non-zero rule). */
