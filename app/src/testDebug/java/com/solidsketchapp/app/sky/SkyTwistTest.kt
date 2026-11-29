@@ -32,11 +32,13 @@ class SkyTwistTest {
         assertEquals(0.0, h.end(), 0.0)  // under 0.07 rad in total: none
     }
 
-    @Test fun skyFieldRoundTrip() {
-        val st = SkyState(0L, 2, 0.3, -4 * PI)
-        val o = st.json(doubleArrayOf(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0), intArrayOf(0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3))
-        val p = SkyState.params(org.json.JSONObject(o.toString()))
-        assertEquals(2.0, p[0], 0.0); assertEquals(0.3, p[1], 0.0); assertEquals(-4 * PI, p[2], 0.0)
-        assertEquals(12, o.getJSONObject("base").getJSONArray("vp").length())
+    @Test fun skyOpJsonRoundTrip() {
+        val axis = DoubleArray(13).also { it[5] = 1.0; it[12] = 60.0 }
+        val op = SkyOp(SkyOp.TWIST, axis).withRegion(0, 0.3).withRegion(1, 1.0).withP(0, -4 * PI)
+        val back = SkyOp.of(org.json.JSONObject(op.json().toString()))!!
+        assertEquals(true, back.same(op))
+        assertEquals("twist", op.json().getString("type"))
+        assertEquals(null, SkyOp.of(org.json.JSONObject().put("type", "round")))  // a type this build does not know (K4)
+        assertEquals(26, SkyOp.pack(listOf(op)).size)
     }
 }

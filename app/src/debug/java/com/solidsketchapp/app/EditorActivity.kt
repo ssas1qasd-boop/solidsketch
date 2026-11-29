@@ -274,6 +274,42 @@ class EditorActivity : ComponentActivity() {
         override fun undo(): String { if (!history.canUndo) return "Nothing to undo"; historyMove(true); return "Undo" }
         override fun fit(): String { fitAll(); return "Fit" }
         override fun topView(): String { changeView(1); return "Top view" }
+        override val twistHost = object : com.solidsketchapp.app.sky.SkyTwistTool.Host {
+            override val view: android.view.View get() = glView
+            override fun pickPoint(x: Double, y: Double): Pair<Extruder.Body, DoubleArray>? {
+                val h = pickAt(x, y) ?: return null
+                val r = SsView.ray(cam, x, y)
+                return h.body to DoubleArray(3) { r[it] + h.dist * r[3 + it] }
+            }
+            override fun project(p: DoubleArray) = SsView.project(cam, p)
+            override fun viewDir(): DoubleArray = SsView.ray(cam, glView.width / 2.0 / density(), glView.height / 2.0 / density()).copyOfRange(3, 6)
+            override fun bodies() = extruder.bodies
+            override fun record(label: String) = step(label)
+            override fun show(b: Extruder.Body) {
+                extruder.setBodies(extruder.bodies.map { if (it.id == b.id) b else it }, carry = false)
+                if (selBody?.id == b.id) selBody = b
+                redraw()
+            }
+            override fun busy(text: String?) { busyText = text }
+            override fun live(text: String?) {}
+            override fun flash(k: String, msg: String) {}
+            override fun toast(text: String) = this@EditorActivity.toast(text)
+        }
+        override val testsHost = object : com.solidsketchapp.app.sky.SkyTests.Host {
+            override val twist get() = twistHost
+            override fun undo(): Boolean { if (!history.canUndo) return false; historyMove(true); return true }
+            override fun redo(): Boolean { if (!history.canRedo) return false; historyMove(false); return true }
+            override fun normalEdit(old: Extruder.Body, nb: Extruder.Body) { step("Edit"); replaceBody(old, nb) }
+            override fun add(mesh: Long, name: String): Extruder.Body {
+                val b = extruder.namedBody(mesh, name).let { Extruder.Body(it.id, name, it.color, it.mesh) }
+                step("Add"); extruder.setBodies(extruder.bodies + b); SsNative.free(mesh); redraw()
+                return b
+            }
+            override fun save(name: String, done: () -> Unit) { saveTo(Uri.fromFile(java.io.File(filesDir, name))); testWaitIdle { done() } }
+            override fun open(name: String, done: () -> Unit) { openFrom(Uri.fromFile(java.io.File(filesDir, name))); testWaitIdle { done() } }
+            override fun emptyAt(x: Double, y: Double) = pickAt(x, y) == null
+            override fun density() = resources.displayMetrics.density.toDouble()
+        }
     }) }
 
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)

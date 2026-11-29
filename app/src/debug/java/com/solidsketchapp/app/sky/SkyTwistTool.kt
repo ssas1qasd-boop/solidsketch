@@ -1,0 +1,151 @@
+package com.solidsketchapp.app.sky
+
+import com.solidsketchapp.app.Extruder
+import com.solidsketchapp.app.SsNative
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * M10 K2: Twist on the Sky layer (MAPPING section 2). A finger held on a body + a second finger circling the top end in
+ * empty space (HTML startTwist / applyTwist). The body keeps its base; its Twist op is added or edited (a body's twist
+ * continues from its total, as the HTML's twTotal). Live preview: skycore_eval live on a worker, the latest frame wins
+ * (the finger never waits); on release the checked eval runs on the worker with the busy pill; one history step.
+ */
+class SkyTwistTool(private val host: Host) {
+    interface Host {
+        val view: android.view.View
+        /** The body under the screen point and the world point hit on what is shown, or null. */
+        fun pickPoint(x: Double, y: Double): Pair<Extruder.Body, DoubleArray>?
+        fun project(p: DoubleArray): DoubleArray?
+        /** The camera's view direction (unit). */
+        fun viewDir(): DoubleArray
+        fun bodies(): List<Extruder.Body>
+        /** One history step before the change. */
+        fun record(label: String)
+        /** The body with this id becomes [b] on screen (no Sky carry: [b] is complete). */
+        fun show(b: Extruder.Body)
+        fun busy(text: String?)
+        fun live(text: String?)
+        fun flash(k: String, msg: String)
+        fun toast(text: String)
+    }
+
+    class Hold(val body: Extruder.Body, val s: Double)
+    private class Run(val body: Extruder.Body, val op: SkyOp, val others: List<SkyOp>, val at: Int, val g: TwistGesture)
+
+    private var run: Run? = null
+    private val worker = Executors.newSingleThreadExecutor()
+    private val pending = AtomicReference<List<SkyOp>?>(null)
+    @Volatile private var generation = 0
+    /** Z then A: the axis chosen per body id (the next Sky op on it uses it). */
+    private val axisOf = HashMap<Int, DoubleArray>()
+    /** The body the last Sky gesture touched (Z then A acts on it). */
+    var lastBody: Int? = null
+        private set
+
+    /** The axis direction of a body: its Twist op's, else Z then A's choice, else its Extrude direction, else the longest
+     *  extent (MAPPING section 6). */
+    fun axisDir(b: Extruder.Body): DoubleArray {
+        b.sky.firstOrNull()?.let { return it.axis.copyOfRange(3, 6) }
+        axisOf[b.id]?.let { return it }
+        b.extrudeDir?.let { return it }
+        val f = SsSky.frame(b.mesh, -1)!!
+        return f.copyOfRange(3, 6)
+    }
+
+    private fun frameOf(b: Extruder.Body) = SsSky.frameDir(b.mesh, axisDir(b))
+
+    /** A finger on a body: the body and its place on the axis (the hit taken back to the base). */
+    fun holdAt(x: Double, y: Double): Hold? {
+        val (b, p) = host.pickPoint(x, y) ?: return null
+        val f = frameOf(b) ?: return null
+        val q = if (b.sky.isEmpty()) p else SsSky.inverse(b.mesh, SkyOp.pack(b.sky), p)
+        val s = ((q[0] - f[0]) * f[3] + (q[1] - f[1]) * f[4] + (q[2] - f[2]) * f[5]) / f[12]
+        return Hold(b, s)
+    }
+
+    fun begin(h: Hold, x: Double, y: Double): Boolean {
+        val b = host.bodies().firstOrNull { it.id == h.body.id } ?: return false
+        val f = frameOf(b) ?: return false
+        val top = host.project(DoubleArray(3) { f[it] + f[12] * f[3 + it] }) ?: return false  // a twist keeps the axis
+        val d = host.viewDir()
+        val sgn = if (d[0] * f[3] + d[1] * f[4] + d[2] * f[5] < 0) -1.0 else 1.0
+        val at = b.sky.indexOfFirst { it.type == SkyOp.TWIST }
+        val old = if (at >= 0) b.sky[at] else null
+        val g = TwistGesture(top[0], top[1], x, y, sgn, old?.p?.get(0) ?: 0.0, h.s)
+        val op = (old ?: SkyOp(SkyOp.TWIST, f)).withAxis(f).withRegion(0, g.t0).withRegion(1, 1.0)
+        host.record("Sky: Twist")
+        run = Run(b, op, b.sky.filterIndexed { i, _ -> i != at }, if (at >= 0) at else b.sky.size, g)
+        lastBody = b.id
+        return true
+    }
+
+    private fun opsWith(r: Run, th: Double): List<SkyOp> =
+        if (th == 0.0) r.others else r.others.toMutableList().also { it.add(minOf(r.at, it.size), r.op.withP(0, th)) }
+
+    fun move(x: Double, y: Double) {
+        val r = run ?: return
+        val th = r.g.move(x, y)
+        host.live("Twist ${Math.round(th * 180 / Math.PI)}°")
+        if (pending.getAndSet(opsWith(r, th)) == null) {
+            val gen = generation
+            worker.execute { previewLoop(r, gen) }
+        }
+    }
+
+    // live frames, the latest wins: a frame is computed only for the newest ops
+    private fun previewLoop(r: Run, gen: Int) {
+        while (true) {
+            val ops = pending.getAndSet(null) ?: return
+            if (gen != generation) continue
+            val m = if (ops.isEmpty()) SsNative.retain(r.body.mesh) else SkyCache.live(r.body.mesh, ops)
+            if (m == 0L) continue
+            val pv = Extruder.Body(r.body.id, r.body.name, r.body.color, m)  // drawn only; never part of a step
+            host.view.post {
+                if (gen == generation && run === r) host.show(pv)
+                SsNative.free(m)  // show() holds it now, or nothing does
+            }
+        }
+    }
+
+    fun end() {
+        val r = run ?: return
+        run = null
+        generation++
+        pending.set(null)
+        host.live(null)
+        val th = r.g.end()
+        val ops = opsWith(r, th)
+        host.busy("Twist…")
+        worker.execute {
+            val ok = ops.isEmpty() || SkyCache.get(r.body.mesh, ops) != null
+            val err = if (ok) "" else SsNative.lastError()
+            val same = ops.size == r.body.sky.size && ops.indices.all { ops[it].same(r.body.sky[it]) }
+            val nb = if (!ok || same) r.body else r.body.withSky(ops)  // nothing changed: the same record (the step drops itself)
+            host.view.post {
+                host.busy(null)
+                host.show(nb)
+                if (!ok) host.toast("Twist refused · $err")
+                else host.flash("Twist", if (th == 0.0) "none · the body is as before" else "${Math.round(th * 180 / Math.PI)}° · Undo takes it back")
+            }
+        }
+    }
+
+    /** Z then A: the axis of the last touched body (or the only body) goes to the next direction x -> y -> z -> x. */
+    fun nextAxis(): String {
+        val b = host.bodies().firstOrNull { it.id == lastBody } ?: host.bodies().singleOrNull { !it.hidden } ?: return "Touch a body first, then Z A"
+        val d = axisDir(b)
+        val k = (0..2).maxByOrNull { kotlin.math.abs(d[it]) }!!
+        val n = DoubleArray(3).also { it[(k + 1) % 3] = 1.0 }
+        axisOf[b.id] = n
+        if (b.sky.isNotEmpty()) {
+            val f = SsSky.frameDir(b.mesh, n) ?: return "No axis"
+            host.record("Sky: Axis")
+            val ops = b.sky.map { it.withAxis(f) }
+            if (SkyCache.get(b.mesh, ops) == null) return "Axis refused · ${SsNative.lastError()}"
+            host.show(b.withSky(ops))
+        }
+        lastBody = b.id
+        return "Axis ${"xyz"[(k + 1) % 3]}"
+    }
+}

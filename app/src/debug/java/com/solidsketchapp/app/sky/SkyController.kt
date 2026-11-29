@@ -34,6 +34,10 @@ class SkyController(private val host: SkyHost) {
         fun undo(): String
         fun fit(): String
         fun topView(): String
+        /** K2: what the Sky tools on bodies need (pick, project, history, show, busy pill). */
+        val twistHost: SkyTwistTool.Host
+        /** The emulator's K2 checks (SkyTests). */
+        val testsHost: SkyTests.Host
     }
 
     var on by mutableStateOf(false)
@@ -45,6 +49,11 @@ class SkyController(private val host: SkyHost) {
     /** True while Sky hands a synthetic event to the Editor (it must not come back to Sky). */
     var passing = false
         private set
+
+    fun view() = host.view
+    fun viewW() = host.view.width / host.density()
+    fun viewH() = host.view.height / host.density()
+    private val tests by lazy { SkyTests(this, host.testsHost) }
 
     private fun cx() = host.view.width / 2.0 / host.density()
     private fun cy() = host.view.height / 2.0 / host.density()
@@ -59,7 +68,7 @@ class SkyController(private val host: SkyHost) {
         override fun topView() = host.topView()
         override fun help(): String { help = if (help == null) helpText() else null; return "Help" }
         override fun notYet(k: String) = "${EXTRA_NAMES[k] ?: SkyLetters.NAMES[k] ?: k} comes in ${SkyCommands.MILESTONE[k] ?: "a later step"}"
-        override fun nextAxis() = "Axis comes in K2"
+        override fun nextAxis() = twist.nextAxis()
         override fun reset() = "Reset comes in K5"
         override fun stl() = "STL comes in K6"
     })
@@ -72,7 +81,18 @@ class SkyController(private val host: SkyHost) {
         override fun takeOver() { passing = true; try { host.cancelEditorTouch() } finally { passing = false } }
         override fun redraw() { tick++ }
         override fun command(k: String) = cmd.run(k)
+        override fun holdAt(x: Double, y: Double): Any? = twist.holdAt(x, y)
+        override fun twistBegin(hold: Any, x: Double, y: Double) = twist.begin(hold as SkyTwistTool.Hold, x, y)
+        override fun twistMove(x: Double, y: Double) = twist.move(x, y)
+        override fun twistEnd() = twist.end()
     })
+
+    /** K2: Twist on the Sky layer. */
+    val twist: SkyTwistTool by lazy { SkyTwistTool(object : SkyTwistTool.Host by host.twistHost {
+        override fun live(text: String?) { live = text }
+        override fun busy(text: String?) { live = text }  // the Editor's busy pill is hidden with its UI: the Sky label shows it
+        override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
+    }) }
 
     private fun helpText() = "Sky letters: hold one finger on empty space, write the letter with another finger.\n" +
         SkyLetters.NAMES.entries.joinToString(" · ") { "${it.key} ${it.value}" } + "\nWrite H again to close."
@@ -117,6 +137,12 @@ class SkyController(private val host: SkyHost) {
             "orbit" -> { host.orbit(args[1].toDouble(), args[2].toDouble()); host.view.postDelayed({ done(true, "sky=$on") }, 300) }
             "key" -> { val ok = ink.key(args[1][0], cx(), cy()); val f = ink.flash; done(ok, "flash=${f?.k} · ${f?.msg}") }
             "replay" -> replay(File(filesDir, args[1])) { flashes -> done(true, "flashes=$flashes") }
+            // K2: the video 04 Twist gesture on the last body; the last body's state; the 20-step model test
+            "twist" -> host.twistHost.bodies().lastOrNull { !it.hidden }?.let { b -> tests.twistGesture(b, args[1].toDouble(), filesDir, done) } ?: done(false, "no body")
+            "state" -> host.twistHost.bodies().lastOrNull()?.let { b -> done(true, "${b.name}: ${tests.signature(b)}") } ?: done(false, "no body")
+            "axis" -> done(true, twist.nextAxis())
+            "redo" -> done(host.testsHost.redo(), "redo")
+            "stress" -> tests.stress(filesDir, done)
             else -> { val want = args.getOrNull(0) == "on"; turn(want); host.view.postDelayed({ done(on == want, "sky=$on $version") }, 500) }
         }
     }
