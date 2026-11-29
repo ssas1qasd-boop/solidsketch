@@ -14,14 +14,15 @@ else
   CXX=third_party/llvm-mingw/bin/clang++.exe; STATIC=(-static)
   [ -f third_party/llvm-mingw/.done ] || { echo "run: bash scripts/fetch_host_toolchain.sh"; exit 1; }
 fi
-for d in cgal boost manifold; do [ -f third_party/$d/.done ] || { echo "run: bash scripts/fetch_deps.sh"; exit 1; }; done
+for d in cgal boost manifold clipper2; do [ -f third_party/$d/.done ] || { echo "run: bash scripts/fetch_deps.sh"; exit 1; }; done
 mkdir -p build/host/manifold logs
 
 # Manifold: compiled once per source into cached objects (third_party does not change between runs)
 MF_DEFS=(-DMANIFOLD_PAR=-1 -DMANIFOLD_NO_IOSTREAM -DMANIFOLD_NO_FILESYSTEM)   # no TBB, no OBJ file I/O
-MF_FLAGS=(-std=c++17 -O2 "${MF_DEFS[@]}" -Ithird_party/manifold/include)
+MF_FLAGS=(-std=c++17 -O2 "${MF_DEFS[@]}" -Ithird_party/manifold/include -Ithird_party/clipper2/include)
 MF_OBJS=()
-for src in third_party/manifold/src/*.cpp; do
+# M10 Fix 2: Manifold with CrossSection, and Clipper2 (the same copy as the APK)
+for src in third_party/manifold/src/*.cpp third_party/manifold/src/cross_section/cross_section.cpp third_party/clipper2/src/*.cpp; do
   obj=build/host/manifold/$(basename "${src%.cpp}").o
   if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ]; then
     echo "compiling $src"
@@ -40,7 +41,7 @@ SRC=(sscore/src/*.cpp "$MAIN")
 newest=$(ls -t "${SRC[@]}" sscore/include/*.h sscore/src/*.hpp sscore/src/*.inc | head -1)  # M10: .inc and sscore_sky.h too
 if [ ! -f "$OUT" ] || [ "$newest" -nt "$OUT" ]; then
   echo "compiling (CGAL takes a minute)..."
-  "$CXX" -std=c++17 -O2 -DCGAL_DISABLE_GMP=1 -DSS_HOST_TESTS "${MF_DEFS[@]}" -Isscore/include -isystem third_party/cgal/include \
+  "$CXX" -std=c++17 -O2 -DCGAL_DISABLE_GMP=1 -DSS_HOST_TESTS "${MF_DEFS[@]}" -Isscore/include -isystem third_party/cgal/include -isystem third_party/clipper2/include \
     -isystem third_party/boost -isystem third_party/manifold/include \
     "${SRC[@]}" "${MF_OBJS[@]}" "${ZLIB[@]}" -o "$OUT.tmp.exe" "${STATIC[@]}" > logs/host_tests_build.log 2>&1 \
     || { tail -30 logs/host_tests_build.log; exit 1; }

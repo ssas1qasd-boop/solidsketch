@@ -42,6 +42,21 @@ int sscore_sky_points(const double frame[SKY_FRAME], const double *p, int np, co
    live = 0: checked by Manifold, NULL with SS_ERR_INVALID "The result is not a closed solid" if it fails. */
 ss_mesh *sscore_sky_apply(const ss_mesh *m, const double frame[SKY_FRAME], const double *p, int np, int live);
 
+/* ---- 2D on slices (M10 Fix 2: Clipper2, the same copy as Manifold's CrossSection) ----
+   Loops: nloops closed polygons, counts[i] points each, x y pairs in pts (mm); outer loops counter-clockwise, holes
+   clockwise (any order: the result is by the non-zero rule). */
+#define SKY_JOIN_ROUND 0
+#define SKY_JOIN_MITER 1
+/* The region offset by delta mm (> 0 grows the outer loops and shrinks the holes, < 0 the opposite) with round or miter
+   joins (miter_limit as Clipper2: times delta, at least 2; arc_tol mm, 0 = 0.01). *out_pts gets x y pairs, *out_counts
+   the points per loop, both malloc'ed (ss_free); returns the number of loops (0 = empty), or -1 on bad arguments. */
+int sscore_sky_offset(const double *pts, const int *counts, int nloops, double delta, int join, double miter_limit, double arc_tol,
+                      double **out_pts, int **out_counts);
+/* Signed area of loops (counter-clockwise positive), mm2. */
+double sscore_sky_area(const double *pts, const int *counts, int nloops);
+/* The same offset through Manifold's CrossSection (round joins): its area, to check the one Clipper2 in both. */
+double sscore_sky_cross_section_offset_area(const double *pts, const int *counts, int nloops, double delta);
+
 #ifdef __cplusplus
 }
 #endif

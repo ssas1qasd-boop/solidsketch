@@ -77,6 +77,14 @@ What Apache-2.0 / MIT / BSD-3 / the Sun notice require of us (for the licenses s
 Apache-2.0 license text and Manifold's copyright/NOTICE lines, the MIT notice of `svd.h`, the BSD-3 notice of
 PhysX, and the Sun msun notice. No source disclosure, no linking restrictions.
 
+## Native dependency added at M10 (Sky mode, Fix 2, owner approved 2026-11-29; fetched by `scripts/fetch_deps.sh`)
+| Dependency | Version | License | Source | How it is used |
+|---|---|---|---|---|
+| Clipper2 | commit 46f639177fe418f9689e8ddb74f08a870c71f5b4 (2026-03-05, the commit Manifold 3.5.4 pins) | Boost Software License 1.0 | github.com/AngusJohnson/Clipper2 (git checkout of that commit, verified; only `CPP/Clipper2Lib` and `LICENSE`) | Statically linked, one copy: Manifold's CrossSection (now enabled) and skycore's 2D work on slices (offsets with round and miter joins, polygon booleans). Size: `docs/sky/CLIPPER2-SIZE.md`. |
+
+What BSL-1.0 requires: keep the license text with source copies; binary-only distribution needs no notice (it will
+still be listed on the licenses screen). No source disclosure, no linking restrictions.
+
 ## AI-0, debug builds only (owner 2026-11-24): Gemma 4 E2B on the Qualcomm NPU
 | Dependency | Version | License | How it is used |
 |---|---|---|---|

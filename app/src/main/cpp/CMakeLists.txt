@@ -16,7 +16,11 @@ target_link_libraries(sscore_jni PRIVATE sscore log)
 
 # OpenCASCADE (milestone 8): prebuilt SHARED libraries from scripts/build_occt.sh, linked dynamically (LGPL-2.1 + exception).
 # AGP packages every IMPORTED shared library the target links into lib/<abi>/. Absent for an ABI: built without OCCT.
-set(OCCT_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/occt-android/${ANDROID_ABI})
+# Fix 3: the shared prefix (SS_OCC_ROOT from Gradle = $SS_OCC_PREFIX/<tag>-ndk30), else the old per-checkout place
+set(OCCT_ROOT ${SS_OCC_ROOT}/${ANDROID_ABI})
+if(NOT SS_OCC_ROOT OR NOT EXISTS ${OCCT_ROOT}/.done)
+  set(OCCT_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/occt-android/${ANDROID_ABI})
+endif()
 if(EXISTS ${OCCT_ROOT}/.done AND NOT "${SSCORE_OCCT}" STREQUAL "OFF")  # -Pocct=off (gradle) builds the control APK without OCCT
   file(GLOB OCCT_SO ${OCCT_ROOT}/lib/libTK*.so)
   set(OCCT_TARGETS "")

@@ -6,6 +6,8 @@ jobs:
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    env:  # Fix 3: one OpenCASCADE prefix, cached by version and ABI (x86_64 only here; development is arm64)
+      SS_OCC_PREFIX: ${{ github.workspace }}/occ-prefix
     steps:
       - uses: actions/checkout@v4
       - name: Enable KVM
@@ -26,8 +28,8 @@ jobs:
         id: occt
         uses: actions/cache/restore@v4
         with:
-          path: third_party/occt-android/x86_64
-          key: occt-android-x86_64-${{ hashFiles('scripts/build_occt.sh') }}
+          path: occ-prefix/V7_9_3-ndk30/x86_64
+          key: occ-V7_9_3-ndk30-x86_64
       - name: OpenCASCADE x86_64 (built once, about 20 to 40 min)
         if: steps.occt.outputs.cache-hit != 'true'
         run: bash scripts/build_occt.sh x86_64
@@ -35,8 +37,8 @@ jobs:
         if: steps.occt.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: third_party/occt-android/x86_64
-          key: occt-android-x86_64-${{ hashFiles('scripts/build_occt.sh') }}
+          path: occ-prefix/V7_9_3-ndk30/x86_64
+          key: occ-V7_9_3-ndk30-x86_64
       - name: Debug APK for the emulator (x86_64)
         run: bash ./gradlew assembleDebug -Pabis=x86_64
       - name: Free disk space for the emulator (it needs about 7.5 GB)

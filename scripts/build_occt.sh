@@ -3,8 +3,12 @@
 # unchanged sources, see docs/LICENSES.md). Only the toolkits the app needs: modeling (fillet, chamfer, shell, booleans,
 # meshing) + STEP (TKDE, TKXSBase, TKDESTEP and what they pull in). No visualization, no Draw, no FreeType/TBB/RapidJSON.
 # Safe to rerun: the source clone and every ABI build go through a temp dir; third_party/occt/.done and
-# third_party/occt-android/<abi>/.done are written last. A dir without .done is deleted and redone.
-# Usage: bash scripts/build_occt.sh [abi ...]      default: arm64-v8a x86_64        Log: logs/build_occt.log
+# $SS_OCC_PREFIX/<tag>-ndk30/<abi>/.done are written last. A dir without .done is deleted and redone.
+# Usage: bash scripts/build_occt.sh [abi ...]      default: arm64-v8a (development; the emulator CI builds x86_64)
+# Fix 3 (owner 2026-11-29): built once per version and ABI into ONE shared prefix for every worktree and agent:
+#   $SS_OCC_PREFIX/<tag>-ndk30/<abi>   (SS_OCC_PREFIX default: ~/.cache/solidsketch/occt; Gradle and CMake read the same)
+# A lock (<prefix>/.lock) keeps a second build out; an agent only uses a finished one (.done), it never builds OCC.
+# Log: logs/build_occt.log
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TP=$PWD/third_party; mkdir -p "$TP" logs
@@ -16,7 +20,11 @@ SDK=${ANDROID_SDK_ROOT:-$HOME/android-sdk}
 NDK=$SDK/ndk/30.0.16248370
 CMAKE=$(ls -d "$SDK"/cmake/4.1.2*/bin/cmake 2>/dev/null | head -1); CMAKE=${CMAKE:-cmake}
 NINJA=$(ls "$SDK"/cmake/4.1.2*/bin/ninja 2>/dev/null | head -1)
-ABIS=("$@"); [ ${#ABIS[@]} -gt 0 ] || ABIS=(arm64-v8a x86_64)
+ABIS=("$@"); [ ${#ABIS[@]} -gt 0 ] || ABIS=(arm64-v8a)
+PREFIX=${SS_OCC_PREFIX:-$HOME/.cache/solidsketch/occt}/$TAG-ndk30
+mkdir -p "$PREFIX"
+mkdir "$PREFIX/.lock" 2>/dev/null || { echo "another OCC build holds $PREFIX/.lock (remove it if no build runs)"; exit 1; }
+trap 'rmdir "$PREFIX/.lock"' EXIT
 
 if [ ! -f "$TP/occt/.done" ]; then
   rm -rf "$TP/occt" "$TP/occt.tmp"
@@ -29,7 +37,7 @@ fi
 
 # the toolkits we want; dependencies (TKService, TKV3d, TKXCAF, TKCAF ...) are added by OCCT itself
 for ABI in "${ABIS[@]}"; do
-  OUT=$TP/occt-android/$ABI
+  OUT=$PREFIX/$ABI
   if [ -f "$OUT/.done" ]; then echo "done already: $ABI"; continue; fi
   rm -rf "$OUT" "$OUT.tmp"; mkdir -p "$OUT.tmp"
   B=$TP/occt-build/$ABI; rm -rf "$B"; mkdir -p "$B"

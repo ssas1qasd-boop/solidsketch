@@ -265,7 +265,7 @@ class EditorActivity : ComponentActivity() {
         override fun fit(): String { fitAll(); return "Fit" }
         override fun topView(): String { changeView(1); return "Top view" }
         override fun help(): String { skyHelp = if (skyHelp == null) skyHelpText() else null; return "Help" }
-        override fun notYet(k: String) = "${com.solidsketchapp.app.sky.SkyLetters.NAMES[k] ?: k} comes in ${com.solidsketchapp.app.sky.SkyCommands.MILESTONE[k] ?: "a later step"}"
+        override fun notYet(k: String) = "${mapOf("MV" to "Move", "MR" to "Mirror", "WL" to "Sweep path", "ZA" to "Axis")[k] ?: com.solidsketchapp.app.sky.SkyLetters.NAMES[k] ?: k} comes in ${com.solidsketchapp.app.sky.SkyCommands.MILESTONE[k] ?: "a later step"}"
         override fun nextAxis() = "Axis comes in K2"
         override fun reset() = "Reset comes in K5"
         override fun stl() = "STL comes in K6"

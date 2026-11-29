@@ -145,3 +145,40 @@
              }
              return o;
          }, false},
+        {"sky Fix 2: Clipper2 offsets (square +1 / -1 mm miter and round, a shape with a hole, sharp corners, a thin wall) and Manifold CrossSection on the same Clipper2", [] {
+             Outcome o = checks();
+             struct R { int n = 0; double area = 0; double *p = nullptr; int *c = nullptr; ~R() { ss_free(p); ss_free(c); } };
+             auto off = [](const std::vector<double> &pts, const std::vector<int> &cnt, double d, int join, R &r) {
+                 r.n = sscore_sky_offset(pts.data(), cnt.data(), static_cast<int>(cnt.size()), d, join, 2, 0.001, &r.p, &r.c);
+                 r.area = r.n > 0 ? sscore_sky_area(r.p, r.c, r.n) : 0;
+             };
+             auto near = [&](double a, double b, double tol, const std::string &what) {
+                 expect(o, std::fabs(a - b) <= tol, what + ": " + std::to_string(a) + " vs " + std::to_string(b));
+                 std::fprintf(stderr, "    %-48s %10.4f (expected %10.4f)\n", what.c_str(), a, b);
+             };
+             const std::vector<double> sq = {0, 0, 10, 0, 10, 10, 0, 10};
+             { R r; off(sq, {4}, 1, SKY_JOIN_MITER, r); near(r.area, 144, 1e-3, "square +1 miter (12 x 12)"); expect(o, r.n == 1, "one loop"); }
+             { R r; off(sq, {4}, -1, SKY_JOIN_MITER, r); near(r.area, 64, 1e-3, "square -1 miter (8 x 8)"); }
+             { R r; off(sq, {4}, 1, SKY_JOIN_ROUND, r); near(r.area, 140 + kPi, 0.01, "square +1 round (100 + 40 + pi)"); }
+             { R r; off(sq, {4}, -1, SKY_JOIN_ROUND, r); near(r.area, 64, 1e-3, "square -1 round (8 x 8)"); }
+             // 20 x 20 with a 10 x 10 hole (clockwise)
+             const std::vector<double> holed = {0, 0, 20, 0, 20, 20, 0, 20, 5, 5, 5, 15, 15, 15, 15, 5};
+             { R r; off(holed, {4, 4}, 1, SKY_JOIN_MITER, r); near(r.area, 22 * 22 - 8 * 8, 1e-3, "holed +1 miter (22^2 - 8^2)"); expect(o, r.n == 2, "outer + hole"); }
+             { R r; off(holed, {4, 4}, -1, SKY_JOIN_MITER, r); near(r.area, 18 * 18 - 12 * 12, 1e-3, "holed -1 miter (18^2 - 12^2)"); expect(o, r.n == 2, "outer + hole"); }
+             { R r; off(holed, {4, 4}, -2.4, SKY_JOIN_MITER, r); near(r.area, 15.2 * 15.2 - 14.8 * 14.8, 1e-3, "holed -2.4 (a 0.2 mm ring left)"); }
+             { R r; off(holed, {4, 4}, -2.6, SKY_JOIN_MITER, r); expect(o, r.n == 0, "holed -2.6: the 5 mm wall is gone (" + std::to_string(r.n) + " loops)"); }
+             // a sharp spike (10 degrees): the miter is cut at 2 x delta, the round join is smaller still
+             const std::vector<double> spike = {0, 0, 40, 3.5, 0, 7};
+             { R m, rd; off(spike, {3}, 1, SKY_JOIN_MITER, m); off(spike, {3}, 1, SKY_JOIN_ROUND, rd);
+               double xmax = 0; for (int i = 0; i < m.c[0]; ++i) xmax = std::max(xmax, m.p[2 * i]);
+               expect(o, xmax <= 40 + 2 * 1 + 1e-6 && m.c[0] > 3, "miter cut at the spike: tip x " + std::to_string(xmax));
+               expect(o, rd.area < m.area && rd.area > 140, "round spike area under the miter one");
+               std::fprintf(stderr, "    spike +1: miter tip x %.4f, %d points; round area %.4f < miter %.4f\n", xmax, m.c[0], rd.area, m.area); }
+             // a thin wall 20 x 1: -0.4 leaves 19.2 x 0.2, -0.6 leaves nothing
+             const std::vector<double> wall = {0, 0, 20, 0, 20, 1, 0, 1};
+             { R r; off(wall, {4}, -0.4, SKY_JOIN_MITER, r); near(r.area, 19.2 * 0.2, 1e-3, "thin wall -0.4 (19.2 x 0.2)"); }
+             { R r; off(wall, {4}, -0.6, SKY_JOIN_MITER, r); expect(o, r.n == 0, "thin wall -0.6 is empty"); }
+             const int c4[1] = {4};
+             near(sscore_sky_cross_section_offset_area(sq.data(), c4, 1, 1), 140 + kPi, 0.01, "Manifold CrossSection square +1 round");
+             return o;
+         }, false},

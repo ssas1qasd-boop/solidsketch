@@ -51,4 +51,20 @@ download "https://github.com/elalish/manifold/releases/download/v$MANIFOLD_V/man
 M=manifold-$MANIFOLD_V
 unpack manifold "$M.tar.gz" "$M/src/*" "$M/include/*" "$M/LICENSE" "$M/AUTHORS"
 
-echo "OK: $(du -sh $TP/cgal | cut -f1) cgal, $(du -sh $TP/boost | cut -f1) boost, $(du -sh $TP/manifold | cut -f1) manifold"
+# Clipper2 (M10 Fix 2, owner 2026-11-29; Boost Software License 1.0): the commit Manifold 3.5.4 pins for its CrossSection
+# (cmake/manifoldDeps.cmake GIT_TAG), so the APK holds one Clipper2 for Manifold and skycore. Only CPP/Clipper2Lib + LICENSE.
+# (GitHub's tarball download is refused through this network; a git checkout of the exact commit is checked instead.)
+CLIPPER2_COMMIT=46f639177fe418f9689e8ddb74f08a870c71f5b4
+if [ ! -f "$TP/clipper2/.done" ]; then
+  rm -rf "$TP/clipper2" "$TP/clipper2.tmp" "$DL/clipper2.git"
+  git clone -q --filter=blob:none --no-checkout https://github.com/AngusJohnson/Clipper2.git "$DL/clipper2.git"
+  git -C "$DL/clipper2.git" checkout -q $CLIPPER2_COMMIT -- CPP/Clipper2Lib/include CPP/Clipper2Lib/src LICENSE
+  [ "$(git -C "$DL/clipper2.git" rev-parse $CLIPPER2_COMMIT^{commit})" = $CLIPPER2_COMMIT ] || { echo "CLIPPER2 COMMIT MISMATCH"; exit 1; }
+  mkdir -p "$TP/clipper2.tmp"
+  cp -r "$DL/clipper2.git/CPP/Clipper2Lib/include" "$DL/clipper2.git/CPP/Clipper2Lib/src" "$DL/clipper2.git/LICENSE" "$TP/clipper2.tmp/"
+  rm -rf "$DL/clipper2.git"
+  mv "$TP/clipper2.tmp" "$TP/clipper2"
+  printf 'commit=%s\ndate=%s\nrepo_commit=%s\n' $CLIPPER2_COMMIT "$(date -u +%FT%TZ)" "$(git rev-parse --short HEAD 2>/dev/null)" > "$TP/clipper2/.done"
+else echo "done already: clipper2"; fi
+
+echo "OK: $(du -sh $TP/clipper2 | cut -f1) clipper2, $(du -sh $TP/cgal | cut -f1) cgal, $(du -sh $TP/boost | cut -f1) boost, $(du -sh $TP/manifold | cut -f1) manifold"

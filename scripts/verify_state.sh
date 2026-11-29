@@ -19,6 +19,11 @@ if [ -d third_party ]; then
   fi; done
 fi
 
+# Fix 3: the shared OpenCASCADE prefix (one per version and ABI, for every worktree)
+OCC=${SS_OCC_PREFIX:-$HOME/.cache/solidsketch/occt}/V7_9_3-ndk30
+for d in "$OCC"/*/; do [ -d "$d" ] || continue; [ -f "$d.done" ] || problem "OCC build $d has no .done marker (delete it, rerun scripts/build_occt.sh)"; done
+[ -d "$OCC/.lock" ] && problem "OCC lock $OCC/.lock exists (a build runs, or one stopped: remove it)"
+
 small=$(find app sscore scripts docs CLAUDE.md build.gradle settings.gradle \
   \( -name build -o -name .cxx -o -name .gradle \) -prune -o -type f \
   \( -name '*.kt' -o -name '*.java' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' -o -name '*.c' -o -name '*.gradle' \
