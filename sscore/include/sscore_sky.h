@@ -42,6 +42,27 @@ int sscore_sky_points(const double frame[SKY_FRAME], const double *p, int np, co
    live = 0: checked by Manifold, NULL with SS_ERR_INVALID "The result is not a closed solid" if it fails. */
 ss_mesh *sscore_sky_apply(const ss_mesh *m, const double frame[SKY_FRAME], const double *p, int np, int live);
 
+/* ---- The Sky layer (K2, MAPPING.md section 2; frozen interface 4) ----
+   A body = base mesh + skyOps. One op: its type, its axis (a frame as sscore_sky_frame gives; only the direction t is
+   kept as data: origin, u, v and length are made again from the base at every evaluation, so edits that change the
+   base keep the op relative), its region and its parameters:
+     SKY_OP_TWIST : region[0] = t0 (the twist starts there, 0..0.95), region[1] = 1; p[0] = th (total angle, rad).
+   K3 / K4 add their types here (documented the same way). */
+typedef struct sky_op { int type; double axis[SKY_FRAME]; double region[4]; double p[8]; } sky_op;
+
+/* The frame of a body along a given direction dir (unit not needed): origin = the bottom end (lowest point along dir),
+   at the middle across; u = the world axis least parallel to dir made perpendicular (X, else Y), v = t x u. 1 / 0. */
+int sscore_sky_frame_dir(const ss_mesh *m, const double dir[3], double out[SKY_FRAME]);
+
+/* The shown mesh = base -> refined (sliced along every op's axis, at its spacing for tol mm and its kinks) -> ops in
+   order, per vertex. live = 1: no closed-solid check (the preview while a finger moves); live = 0: checked by Manifold
+   (NULL, SS_ERR_INVALID "The result is not a closed solid" if it fails). The triangles keep their order: *parent (may
+   be NULL; malloc'ed, ss_free) gets, per shown triangle, the base triangle it lies on (ss_mesh_render_data order). */
+ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, int live, double tol, int **parent);
+/* Points of the shown space taken back to the base space through the inverse of the deformers (MAPPING section 4:
+   picks and tools). Twist is exact. Returns 1, or 0 when an op has no inverse (slicer ops: the points are kept). */
+int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out);
+
 /* ---- 2D on slices (M10 Fix 2: Clipper2, the same copy as Manifold's CrossSection) ----
    Loops: nloops closed polygons, counts[i] points each, x y pairs in pts (mm); outer loops counter-clockwise, holes
    clockwise (any order: the result is by the non-zero rule). */

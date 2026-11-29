@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <exception>
 #include <unordered_map>
 #include <vector>
@@ -102,15 +103,16 @@ extern "C" int sscore_sky_frame(const ss_mesh *m, int axis, double out[SKY_FRAME
     return 1;
 }
 
-extern "C" ss_mesh *sscore_sky_refine(const ss_mesh *m, const double frame[SKY_FRAME], double frac, const double *extra, int n_extra) {
+namespace {
+// Slicing (refinement) on vertex / triangle arrays: P and I in, P grown and J out; parent[j] = the input triangle of
+// output triangle j (composed with parent_in when given).
+void refine_core(std::vector<double> &P, const std::vector<int> &I, const Frame &F, double frac, const double *extra, int n_extra,
+                 std::vector<int> &J, std::vector<int> *parent) {
     // Slicing (the prototype's rings): planes across the axis every frac x length cut each triangle into the convex pieces
     // between them, fanned into triangles. Cut points belong to the original edges (computed once per edge, from its two
     // ends), so the neighbours share them and the body stays closed; no piece crosses a plane, so every triangle sits
     // in one slice (no slivers that a deformer could fold, no cascade of splits).
-    try {
-        const ss::Topo *T = m ? ss::topo_of(m) : nullptr;
-        if (!T || T->I.empty()) { ss::set_error(SS_ERR_ARGS, "sscore_sky_refine: no body"); return nullptr; }
-        const Frame F(frame);
+    {
         const double h = std::max(1e-6, (frac > 0 ? frac : 1.0 / 64) * F.len), eps = 1e-9 * std::max(1.0, F.len);
         // the cut levels (mm along the axis): every h, plus the deformers' own places (a twist's start) not already close to one
         std::vector<double> lev;
@@ -126,8 +128,9 @@ extern "C" ss_mesh *sscore_sky_refine(const ss_mesh *m, const double frame[SKY_F
             const auto i1 = std::lower_bound(lev.begin(), lev.end(), b - eps) - lev.begin();
             return std::make_pair(static_cast<long>(i0), static_cast<long>(std::max(i0, i1)));
         };
-        std::vector<double> P = T->P, S;
-        std::vector<int> J;
+        std::vector<double> S;
+        J.clear();
+        if (parent) parent->clear();
         for (std::size_t k = 0; k < P.size() / 3; ++k) { double s, a, b; F.local(&P[3 * k], s, a, b); S.push_back(s * F.len); }
         auto key = [](int a, int b) { return (static_cast<std::uint64_t>(std::min(a, b)) << 32) | static_cast<std::uint32_t>(std::max(a, b)); };
         std::unordered_map<std::uint64_t, std::vector<int>> cuts;  // edge (lo, hi) -> its cut points from lo to hi
@@ -150,8 +153,9 @@ extern "C" ss_mesh *sscore_sky_refine(const ss_mesh *m, const double frame[SKY_F
             return cuts.emplace(key(a, b), std::move(c)).first->second;
         };
         std::vector<int> loop, piece;
-        for (std::size_t k = 0; k < T->I.size(); k += 3) {
-            const int v[3] = {T->I[k], T->I[k + 1], T->I[k + 2]};
+        for (std::size_t k = 0; k < I.size(); k += 3) {
+            const int v[3] = {I[k], I[k + 1], I[k + 2]};
+            const std::size_t before = J.size();
             loop.clear();
             for (int e = 0; e < 3; ++e) {
                 const int a = v[e], b = v[(e + 1) % 3];
@@ -160,7 +164,7 @@ extern "C" ss_mesh *sscore_sky_refine(const ss_mesh *m, const double frame[SKY_F
                 if (a < b) loop.insert(loop.end(), c.begin(), c.end());
                 else loop.insert(loop.end(), c.rbegin(), c.rend());
             }
-            if (loop.size() == 3) { J.insert(J.end(), v, v + 3); continue; }
+            if (loop.size() == 3) { J.insert(J.end(), v, v + 3); if (parent) parent->push_back(static_cast<int>(k / 3)); continue; }
             double smin = 1e300, smax = -1e300;
             for (int q : loop) smin = std::min(smin, S[q]), smax = std::max(smax, S[q]);
             const auto [i0, i1] = inside(smin, smax);
@@ -170,7 +174,19 @@ extern "C" ss_mesh *sscore_sky_refine(const ss_mesh *m, const double frame[SKY_F
                 for (int q : loop) if (S[q] >= lo && S[q] <= hi) piece.push_back(q);
                 for (std::size_t j = 1; j + 1 < piece.size(); ++j) J.push_back(piece[0]), J.push_back(piece[j]), J.push_back(piece[j + 1]);
             }
+            if (parent) parent->resize(J.size() / 3, static_cast<int>(k / 3)), (void)before;
         }
+    }
+}
+} // namespace
+
+extern "C" ss_mesh *sscore_sky_refine(const ss_mesh *m, const double frame[SKY_FRAME], double frac, const double *extra, int n_extra) {
+    try {
+        const ss::Topo *T = m ? ss::topo_of(m) : nullptr;
+        if (!T || T->I.empty()) { ss::set_error(SS_ERR_ARGS, "sscore_sky_refine: no body"); return nullptr; }
+        std::vector<double> P = T->P;
+        std::vector<int> J;
+        refine_core(P, T->I, Frame(frame), frac, extra, n_extra, J, nullptr);
         auto *out = raw_mesh(P, J);
         ss::set_error(SS_OK, "");
         return out;
@@ -234,4 +250,128 @@ extern "C" ss_mesh *sscore_sky_apply(const ss_mesh *m, const double frame[SKY_FR
         ss::set_error(SS_ERR_FAILED, e.what());
         return nullptr;
     }
+}
+
+// ---- the Sky layer (K2): frame along a direction, eval with the parent map, inverse ----
+
+extern "C" int sscore_sky_frame_dir(const ss_mesh *m, const double dir[3], double out[SKY_FRAME]) {
+    const ss::Topo *T = m ? ss::topo_of(m) : nullptr;
+    const double l = dir ? std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]) : 0;
+    if (!T || T->P.empty() || !(l > 0)) return 0;
+    const double t[3] = {dir[0] / l, dir[1] / l, dir[2] / l};
+    double e[3] = {0, 0, 0};
+    e[std::fabs(t[0]) < 0.9 ? 0 : 1] = 1;  // the world axis least parallel: X, else Y
+    const double et = e[0] * t[0] + e[1] * t[1] + e[2] * t[2];
+    double u[3] = {e[0] - et * t[0], e[1] - et * t[1], e[2] - et * t[2]};
+    const double ul = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    for (double &x : u) x /= ul;
+    const double v[3] = {t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]};
+    double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+    for (std::size_t k = 0; k < T->P.size(); k += 3) {
+        const double *p = &T->P[k];
+        const double c[3] = {p[0] * t[0] + p[1] * t[1] + p[2] * t[2], p[0] * u[0] + p[1] * u[1] + p[2] * u[2], p[0] * v[0] + p[1] * v[1] + p[2] * v[2]};
+        for (int j = 0; j < 3; ++j) lo[j] = std::min(lo[j], c[j]), hi[j] = std::max(hi[j], c[j]);
+    }
+    const double cu = (lo[1] + hi[1]) / 2, cv = (lo[2] + hi[2]) / 2;
+    for (int j = 0; j < 3; ++j) {
+        out[j] = lo[0] * t[j] + cu * u[j] + cv * v[j];
+        out[3 + j] = t[j], out[6 + j] = u[j], out[9 + j] = v[j];
+    }
+    out[12] = std::max(1e-9, hi[0] - lo[0]);
+    return 1;
+}
+
+namespace {
+// a sky_op as the deformer stack's numbers ([code, args...] of deform()); false for a type this build does not know
+bool legacy(const sky_op &o, std::vector<double> &out) {
+    out.clear();
+    if (o.type == SKY_OP_TWIST) { out = {SKY_OP_TWIST, o.region[0], o.p[0]}; return true; }
+    return false;
+}
+
+bool closed_ok(const std::vector<double> &P, const std::vector<int> &I) {
+    manifold::MeshGL64 g;
+    g.numProp = 3;
+    g.vertProperties = P;
+    g.triVerts.assign(I.begin(), I.end());
+    const manifold::Manifold r(g);
+    return r.Status() == manifold::Manifold::Error::NoError && r.Volume() > 1e-12;
+}
+} // namespace
+
+extern "C" ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, int live, double tol, int **parent) {
+    if (parent) *parent = nullptr;
+    try {
+        const ss::Topo *T = base ? ss::topo_of(base) : nullptr;
+        if (!T || T->I.empty() || n < 0 || (n > 0 && !ops)) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no body"); return nullptr; }
+        std::vector<double> P = T->P;
+        std::vector<int> I = T->I, par(I.size() / 3);
+        for (std::size_t k = 0; k < par.size(); ++k) par[k] = static_cast<int>(k);
+        std::vector<std::vector<double>> code(n);
+        std::vector<std::vector<double>> frame(n, std::vector<double>(SKY_FRAME));
+        for (int i = 0; i < n; ++i) {
+            if (!legacy(ops[i], code[i])) { ss::set_error(SS_ERR_ARGS, "skycore_eval: an op type this build does not know"); return nullptr; }
+            if (!sscore_sky_frame_dir(base, ops[i].axis + 3, frame[i].data())) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no axis"); return nullptr; }
+        }
+        // refinement: one slicing per axis direction, at the finest spacing and with the kinks of the ops along it
+        std::vector<bool> done(n, false);
+        for (int i = 0; i < n; ++i) {
+            if (done[i]) continue;
+            double frac = 1.0 / 64;
+            std::vector<double> kinks;
+            for (int j = i; j < n; ++j) {
+                const double *a = frame[i].data() + 3, *b = frame[j].data() + 3;
+                if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 1 - 1e-9) continue;
+                done[j] = true;
+                frac = std::min(frac, sscore_sky_frac(base, frame[j].data(), code[j].data(), static_cast<int>(code[j].size()), tol > 0 ? tol : 0.01));
+                double k[8];
+                const int nk = sscore_sky_kinks(code[j].data(), static_cast<int>(code[j].size()), k, 8);
+                kinks.insert(kinks.end(), k, k + nk);
+            }
+            std::vector<int> J, p2;
+            refine_core(P, I, Frame(frame[i].data()), frac, kinks.data(), static_cast<int>(kinks.size()), J, &p2);
+            std::vector<int> par2(p2.size());
+            for (std::size_t k = 0; k < p2.size(); ++k) par2[k] = par[p2[k]];
+            I.swap(J), par.swap(par2);
+        }
+        // the ops in order, per vertex
+        for (std::size_t k = 0; k < P.size(); k += 3)
+            for (int i = 0; i < n; ++i) {
+                double q[3];
+                if (!deform(Frame(frame[i].data()), code[i].data(), static_cast<int>(code[i].size()), &P[k], q)) {
+                    ss::set_error(SS_ERR_ARGS, "skycore_eval: bad op");
+                    return nullptr;
+                }
+                P[k] = q[0], P[k + 1] = q[1], P[k + 2] = q[2];
+            }
+        if (!live && !closed_ok(P, I)) { ss::set_error(SS_ERR_INVALID, "The result is not a closed solid"); return nullptr; }
+        ss_mesh *out = raw_mesh(P, I);
+        if (parent) {
+            *parent = static_cast<int *>(std::malloc(std::max<std::size_t>(1, par.size()) * sizeof(int)));
+            if (*parent) std::copy(par.begin(), par.end(), *parent);
+        }
+        ss::set_error(SS_OK, "");
+        return out;
+    } catch (const std::exception &e) {
+        ss::set_error(SS_ERR_FAILED, e.what());
+        return nullptr;
+    }
+}
+
+extern "C" int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out) {
+    if (out != pts) std::copy(pts, pts + 3 * static_cast<std::size_t>(count), out);
+    int exact = 1;
+    for (int i = n - 1; i >= 0; --i) {  // the ops backwards, each undone
+        double f[SKY_FRAME];
+        if (!sscore_sky_frame_dir(base, ops[i].axis + 3, f)) return 0;
+        if (ops[i].type == SKY_OP_TWIST) {
+            const double inv[3] = {SKY_OP_TWIST, ops[i].region[0], -ops[i].p[0]};  // a twist keeps s: the opposite angle undoes it
+            for (int k = 0; k < count; ++k) {
+                double q[3];
+                deform(Frame(f), inv, 3, out + 3 * k, q);
+                out[3 * k] = q[0], out[3 * k + 1] = q[1], out[3 * k + 2] = q[2];
+            }
+        } else exact = 0;
+    }
+    return exact;
 }

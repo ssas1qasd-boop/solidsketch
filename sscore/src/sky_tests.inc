@@ -182,3 +182,95 @@
              near(sscore_sky_cross_section_offset_area(sq.data(), c4, 1, 1), 140 + kPi, 0.01, "Manifold CrossSection square +1 round");
              return o;
          }, false},
+        {"sky K2 layer: skycore_eval = the HTML's video 04 column (0.1 mm), parent map + inverse land on the base, an early op changed after a later fillet", [] {
+             Outcome o = checks();
+#include "sky_golden_twist.inc"
+             const P c = box(-5, -5, 0, 10, 10, 60);
+             sky_op tw{};
+             tw.type = SKY_OP_TWIST; tw.axis[5] = 1; tw.region[0] = kTwistT0; tw.region[1] = 1; tw.p[0] = kTwistTh;
+             int *par = nullptr;
+             const P s = own(skycore_eval(c.get(), &tw, 1, 0, 0.01, &par));
+             expect(o, s && ss_mesh_is_solid(s.get()) == 1, "shown column closed");
+             if (!s) { ss_free(par); return o; }
+             double *vp = nullptr, *bp = nullptr; int *tv = nullptr, *bt = nullptr, nv = 0, nt = 0, bn = 0, btn = 0;
+             ss_mesh_encode(s.get(), &vp, &nv, &tv, &nt);
+             ss_mesh_encode(c.get(), &bp, &bn, &bt, &btn);
+             // the HTML's ring corners on the shown surface: nearest shown vertex of the same height band is enough here
+             double worst = 0;
+             for (int k = 0; k < kTwistPts; ++k) {
+                 double best = 1e300;
+                 const double *h = &kTwistRing[k][1];
+                 for (int q = 0; q < 3 * nt; q += 3) {
+                     const double *a = &vp[3 * tv[q]], *b = &vp[3 * tv[q + 1]], *d = &vp[3 * tv[q + 2]];
+                     const double zlo = std::min({a[2], b[2], d[2]}) - 1e-9, zhi = std::max({a[2], b[2], d[2]}) + 1e-9;
+                     if (h[2] < zlo || h[2] > zhi) continue;
+                     // distance from h to the segment where this triangle crosses the plane z = h[2] (or its points)
+                     for (int e = 0; e < 3; ++e) {
+                         const double *p0 = &vp[3 * tv[q + e]], *p1 = &vp[3 * tv[q + (e + 1) % 3]];
+                         if ((p0[2] - h[2]) * (p1[2] - h[2]) > 0 || p0[2] == p1[2]) continue;
+                         const double t = (h[2] - p0[2]) / (p1[2] - p0[2]);
+                         best = std::min(best, std::hypot(p0[0] + t * (p1[0] - p0[0]) - h[0], p0[1] + t * (p1[1] - p0[1]) - h[1]));
+                     }
+                 }
+                 worst = std::max(worst, best);
+             }
+             expect(o, worst <= 0.1, "HTML ring corners on the shown surface: worst " + std::to_string(worst) + " mm");
+             // every shown triangle's corners, taken back by the inverse, lie on its parent base triangle (the pick map)
+             std::vector<double> cen(9 * nt);
+             for (int q = 0; q < nt; ++q)
+                 for (int c3 = 0; c3 < 3; ++c3)
+                     for (int j = 0; j < 3; ++j) cen[9 * q + 3 * c3 + j] = vp[3 * tv[3 * q + c3] + j];
+             const int exact = skycore_inverse_points(c.get(), &tw, 1, cen.data(), 3 * nt, cen.data());
+             double off = 0;
+             for (int q3 = 0; q3 < 3 * nt; ++q3) {
+                 const int q = q3 / 3;
+                 const int b = par[q];
+                 const double *a = &bp[3 * bt[3 * b]], *b1 = &bp[3 * bt[3 * b + 1]], *b2 = &bp[3 * bt[3 * b + 2]];
+                 double u[3], v[3], n[3];
+                 for (int j = 0; j < 3; ++j) u[j] = b1[j] - a[j], v[j] = b2[j] - a[j];
+                 n[0] = u[1] * v[2] - u[2] * v[1], n[1] = u[2] * v[0] - u[0] * v[2], n[2] = u[0] * v[1] - u[1] * v[0];
+                 const double nl = std::hypot(n[0], n[1], n[2]);
+                 off = std::max(off, std::fabs(((cen[3 * q3] - a[0]) * n[0] + (cen[3 * q3 + 1] - a[1]) * n[1] + (cen[3 * q3 + 2] - a[2]) * n[2]) / nl));
+             }
+             expect(o, exact == 1 && off < 1e-6, "pick map: inverse of every shown corner is on its parent base triangle (worst " + std::to_string(off) + " mm)");
+             std::fprintf(stderr, "    eval: %d shown triangles from %d base; HTML corners worst %.4f mm; pick map worst %.2e mm\n", nt, btn, worst, off);
+             ss_free(vp); ss_free(tv); ss_free(bp); ss_free(bt); ss_free(par);
+             // no bake: twist 90 deg, then a fillet on the base, then the early twist changed to 45 deg = eval(fillet(base), 45)
+             const P bx = box(0, 0, 0, 12, 12, 36);
+             int ch[1] = {0}, warn = 0; char err[200] = "";
+             const P f1 = own(ss_mesh_fillet_edges(bx.get(), ch, 1, 0, 2, 0, 0, 0, 0, &warn, err, sizeof err));
+             sky_op t2{}; t2.type = SKY_OP_TWIST; t2.axis[5] = 1; t2.region[0] = 0.2; t2.region[1] = 1; t2.p[0] = kPi / 2;
+             const P s90 = own(skycore_eval(bx.get(), &t2, 1, 0, 0.01, nullptr));
+             t2.p[0] = kPi / 4;
+             const P s45 = own(f1 ? skycore_eval(f1.get(), &t2, 1, 0, 0.01, nullptr) : nullptr);
+             const P again = own(f1 ? skycore_eval(f1.get(), &t2, 1, 0, 0.01, nullptr) : nullptr);
+             expect(o, s90 && s45 && again && ss_mesh_is_solid(s45.get()) == 1, "twist 90, fillet on the base, twist changed to 45: closed");
+             if (s45 && again) {
+                 double *a1 = nullptr, *a2 = nullptr; int *t1 = nullptr, *t3 = nullptr, n1 = 0, n2 = 0, m1 = 0, m2 = 0;
+                 ss_mesh_encode(s45.get(), &a1, &n1, &t1, &m1); ss_mesh_encode(again.get(), &a2, &n2, &t3, &m2);
+                 bool same = n1 == n2 && m1 == m2;
+                 for (int i = 0; same && i < 3 * n1; ++i) same = a1[i] == a2[i];
+                 expect(o, same, "the same base + ops give the same mesh, bit for bit");
+                 std::fprintf(stderr, "    no bake: fillet volume %.3f, its twist 45 deg %.3f (%d triangles), twist 90 on the box %.3f\n",
+                              ss_mesh_volume(f1.get()), ss_mesh_volume(s45.get()), m1, ss_mesh_volume(s90.get()));
+                 ss_free(a1); ss_free(a2); ss_free(t1); ss_free(t3);
+             }
+             return o;
+         }, false},
+        {"sky K2 layer: re-apply time on a 50,000-triangle body (twist 90 deg; live preview and checked)", [] {
+             Outcome o = checks();
+             const P sp = sph(0, 0, 0, 20, 160, 158);
+             const int nb = ss_mesh_triangle_count(sp.get());
+             sky_op tw{}; tw.type = SKY_OP_TWIST; tw.axis[5] = 1; tw.region[0] = 0.1; tw.region[1] = 1; tw.p[0] = kPi / 2;
+             double ms[2] = {0, 0}; int nt[2] = {0, 0};
+             for (int live = 1; live >= 0; --live) {
+                 const auto t0 = std::chrono::steady_clock::now();
+                 const P s = own(skycore_eval(sp.get(), &tw, 1, live, 0.01, nullptr));
+                 ms[live] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                 nt[live] = s ? ss_mesh_triangle_count(s.get()) : -1;
+                 expect(o, s != nullptr, live ? "live eval" : "checked eval");
+             }
+             std::fprintf(stderr, "    base %d triangles -> shown %d; live (no check) %.1f ms, checked %.1f ms (this PC; phone NOT VERIFIED)\n", nb, nt[0], ms[1], ms[0]);
+             expect(o, nb >= 50000, "base has 50,000 triangles or more: " + std::to_string(nb));
+             return o;
+         }, false},
