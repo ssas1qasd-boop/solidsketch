@@ -28,6 +28,7 @@ Run a script from this folder: `SKY_HTML=/abs/path/solidsketch-sky.html python3 
 | `v_move.py` | Video 45 (Move). Without an argument it only runs and prints positions; with `rec` it also records. |
 | `t_rec.py` | Letter test: 20 noisy tries per letter through `__ink.recognise`. Every letter must score 20/20. |
 | `t_*.py` (others) | Regression checks used while building each feature (contact, cut, hinge, bridge, delete, group, lock, section, shapes, taps, twist). Some save screenshots to `SKY_WORK`. |
+| `g_sketch.py` | M10 K6: videos 22-34 rebuilt as golden cases (the scripts v_rv.py, v_new.py, v_ngon.py were not in the handoff): letters written with two fingers, the sketch gestures, the camera after each step, `__rv.getState()` and the solid's volume and box at each mark -> `tests/sky/golden/k6/` (JVM `SkySketchTest`, emulator `sky k6 golden`) |
 | `sheet.sh` | Contact sheet of four frames from a video, for a quick look |
 
 ## From videos to golden data
