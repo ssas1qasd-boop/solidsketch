@@ -1,14 +1,43 @@
+# Debug APK for the phone (arm64-v8a), on every push and by hand. No AI model inside: the app reads it from Download
+# (the APK with the model is built on the PC, docs/BUILD-ON-PC.md). Same setup as emulator.yml.
 name: Build APK
 on: [workflow_dispatch, push]
+concurrency: { group: build-${{ github.ref }}, cancel-in-progress: true }
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SS_OCC_PREFIX: ${{ github.workspace }}/occ-prefix
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
+        with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
+      - name: SDK packages (the versions CLAUDE.md names)
+        run: sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+      - name: local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
       - run: bash scripts/fetch_deps.sh
-      - run: ./gradlew assembleDebug
+      - name: OpenCASCADE arm64 from the cache
+        id: occt
+        uses: actions/cache/restore@v4
+        with:
+          path: occ-prefix/V7_9_3-ndk30/arm64-v8a
+          key: occ-V7_9_3-ndk30-arm64-v8a
+      - name: OpenCASCADE arm64 (built once, about 20 to 40 min)
+        if: steps.occt.outputs.cache-hit != 'true'
+        run: bash scripts/build_occt.sh arm64-v8a
+      - name: Save OpenCASCADE to the cache
+        if: steps.occt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: occ-prefix/V7_9_3-ndk30/arm64-v8a
+          key: occ-V7_9_3-ndk30-arm64-v8a
+      - name: Debug APK (arm64-v8a, no model inside)
+        run: |
+          test ! -d app/src/debug/assets/model || { echo "PROBLEM: a model in the assets"; exit 1; }
+          bash ./gradlew assembleDebug -Pabis=arm64-v8a
       - uses: actions/upload-artifact@v4
         with: { name: solidsketch-apk, path: app/build/outputs/apk/debug/*.apk }
