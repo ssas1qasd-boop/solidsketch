@@ -9,7 +9,7 @@ A milestone gets ✓ only after the owner's OK from his phone.
 | K2 | Twist end to end on the no-bake layer | delivered 2026-11-29 (APK 26-sky-k2, K2-REPORT.md); interfaces frozen; waiting for the phone |
 | K3 | Deformers: Spin, Bulge/Bend, Neck, Bend from a point, Taper, Stretch, Wave, T (agent A) | merged; host 1100-1101 pass (golden vs HTML 0.1 mm, 4 property bodies); emulator k3 on the merge run 46386602073 OK; APK next (2603) |
 | K5 | Body commands: Copy, Array, Mirror, Polar, Slice, Measure, Undo/Redo taps, F, H, Z (agent A) | merged; k5 crashed (addBodies freed new meshes before setBodies held them) -> fixed e0cf82b; k5 run 46393509679 OK |
-| K4 | Slicer: Round, Shell, Hole, Emboss (agent B, `sky-b`) | WIP: agent B finishes it on `sky-b`, then merge |
+| K4 | Slicer: Round, Shell, Hole, Emboss (agent B, `sky-b`) | code done on `sky-b` (merged with 8a5bb9f); host 182/182 (K4 1200-1205: golden vs HTML worst 0.005 mm on the column, properties on the 4 other bodies); JVM 109/109; emulator k4 25/25 (run 46398558364); APK 2604 / 26-sky-k4; phone NOT VERIFIED; ready to merge |
 | K6 | Sketch commands (agent C, `sky-c`) | merged; emulator k6 on the merge run 46386626832 OK (75/75 on sky-c, run 46361680019): R, O, 4, 6, PL, L, Ex, Revolve, Helical, 2D copy / mirror, W-L Sweep, Y Loft, S, G, P, N, B; JVM: 12 HTML traces of videos 22-34 within 4e-14 mm; golden 10 HTML solids (polygons, loft exact; circle +0.10 %, revolve +0.08 %, helical +0.65 %, sweep +0.64 %); being merged |
 | K7 + K8 | Contact, Move, Delete, Lock, Group; push to cut, hinge, bridge, path, section (agent D, `sky-d`) | emulator k7 run 46362273375: 5 fails (touch grabs "Extrusion 1"); agent D fixes it on `sky-d`, then merge |
 | K9 | Acceptance on all 45 videos | not started |
