@@ -51,6 +51,6 @@ Day 7: merge into `claude/new-session-d5qosj`, full suite, K9.
 - Emulator: add a plan word in `scripts/emulator_check.sh` (pattern of `k2`), test commands under `"sky"` in
   `EditorActivity.testCommand`; multi-finger gestures through `skyReplay` (JSON traces) or generated like `sky twist`.
 - Build: `bash scripts/gradlew.sh --max-workers=1 :app:compileDebugKotlin` (Maven answers 429 to many parallel
-  requests: retry after a minute), APK `-Pabis=arm64-v8a assembleDebug` (needs `third_party/occt-android/arm64-v8a/.done`).
+  requests: retry after a minute), APK `-Pabis=arm64-v8a assembleDebug` (OpenCASCADE from the shared prefix `~/.cache/solidsketch/occt/V7_9_3-ndk30/arm64-v8a`, Fix 3).
 - Commit small and often on your branch; push it; never push another branch. Update `docs/sky/PROGRESS.md` for your K only.
 - Not checked on a device = NOT VERIFIED.
