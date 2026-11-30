@@ -32,5 +32,4 @@ above the last one delivered. versionName `26-sky-k3` (again: `26-sky-k3.1`). Re
 | versionCode | versionName | What | Date |
 | --- | --- | --- | --- |
 | 26 | 26-sky-k2 | K0-K2 (before this rule) | 2026-11-29 |
-| 2607 | 26-sky-k7 | K7 + K8 (agent D, sky-d) | 2026-11-30 |
 | 2603 | 26-sky-k3 | K3 (branch holds K3-K8; K3 is what is checked) | 2026-11-30 |
