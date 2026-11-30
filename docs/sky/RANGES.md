@@ -33,3 +33,4 @@ above the last one delivered. versionName `26-sky-k3` (again: `26-sky-k3.1`). Re
 | --- | --- | --- | --- |
 | 26 | 26-sky-k2 | K0-K2 (before this rule) | 2026-11-29 |
 | 2603 | 26-sky-k3 | K3 (branch holds K3-K8; K3 is what is checked) | 2026-11-30 |
+| 2604 | 26-sky-k4 | K4 (Round, Shell, Hole, Emboss; Twist/Path by sweep angle) | 2026-11-30 |
