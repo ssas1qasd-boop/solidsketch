@@ -62,6 +62,31 @@ class SkyInk(private val host: Host) {
         fun spinEnd() {}
         /** The Wave tool's stroke (after V); returns the flash message. */
         fun waveStroke(pts: List<DoubleArray>): String = ""
+        // ---- K5 (agent A): body commands (SkyBodyTool) ----
+        fun copyBegin(x: Double, y: Double): Boolean = false
+        fun copyMove(x: Double, y: Double) {}
+        fun copyEnd() {}
+        fun lineBegin(x: Double, y: Double): Boolean = false
+        fun lineMove(x: Double, y: Double) {}
+        /** The mirror line released: the flash message. */
+        fun mirrorEnd(): String = ""
+        fun polarCentre(x: Double, y: Double): Boolean = false
+        fun polarSweep(x: Double, y: Double) {}
+        fun polarEnd(): String? = null
+        fun polarStop() {}
+        /** A Measure tap: the flash message (null: nothing there). */
+        fun measureTap(x: Double, y: Double): String? = null
+        /** Two points measured: the tool ends. */
+        fun measureDone(): Boolean = true
+        fun arrayMove(dx: Double, dy: Double) {}
+        /** The Array swipe released ([moved] = the fingers swiped; else it was a tap): the flash message or null. */
+        fun arrayEnd(moved: Boolean): String? = null
+        fun undoTap(): String = "Undo"
+        fun redoTap(): String = "Redo"
+        fun camSave(): Any? = null
+        fun camRestore(s: Any?) {}
+        /** The quick swipe from (sx, sy) to (x, y) crossed a body: it is sliced (the message), else null. */
+        fun slice(sx: Double, sy: Double, x: Double, y: Double): String? = null
     }
 
     class Finger(var x: Double, var y: Double, val sx: Double, val sy: Double, val t: Long, var moved: Boolean, val empty: Boolean,
@@ -98,12 +123,14 @@ class SkyInk(private val host: Host) {
     fun anchor(): Pair<Int, Finger>? {
         if (fingers.size != 1) return null
         val (id, a) = fingers.entries.first()
-        return if (!a.moved && a.empty && host.now() - a.t >= ANCHOR_MS) id to a else null
+        return if (!a.moved && a.empty && a.role == "" && host.now() - a.t >= ANCHOR_MS)  // K3/K5: a tool finger is no anchor
+            id to a else null
     }
 
     /** Returns true when Sky keeps the event (the editor must not see it). */
     fun down(id: Int, x: Double, y: Double): Boolean {
         val now = host.now()
+        k5TapDown(id, x, y)  // K5
         val w = wr
         if (w != null && fingers.containsKey(w.anchor)) {
             host.cancel(w.idle); w.writer.add(id); w.cur = mutableListOf(doubleArrayOf(x, y)); w.spin = host.spinBox()?.let { SpinStroke(it) }; host.redraw(); return true
@@ -128,6 +155,7 @@ class SkyInk(private val host: Host) {
             if (!owns) { owns = true; host.takeOver() }
             return true
         }
+        if (k5Down(id, x, y, empty, now)) return true  // K5
         val hold = if (empty) null else host.holdAt(x, y)
         fingers[id] = Finger(x, y, x, y, now, false, empty, hold)
         if (hold != null) k3Down(id, x, y, hold)
@@ -137,6 +165,7 @@ class SkyInk(private val host: Host) {
     }
 
     fun move(id: Int, x: Double, y: Double): Boolean {
+        k5TapMove(id, x, y)  // K5
         val w = wr
         if (w != null && id in w.writer) {
             w.cur?.let { it.add(doubleArrayOf(x, y)); host.redraw() }
@@ -147,6 +176,7 @@ class SkyInk(private val host: Host) {
             a.x = x; a.y = y
             if (a.twist) { host.twistMove(x, y); return true }
             if (k3Move(a, x, y)) return true
+            if (k5Move(a, x, y)) return true
             // a held body finger counts as moved past 24 px (HTML 'mid' -> 'push': Bulge / Bend, K3)
             if (!a.moved && hypot(x - a.sx, y - a.sy) > (if (a.hold != null) HOLD_MOVE_PX else MOVE_PX)) { a.moved = true; host.redraw() }
         }
@@ -154,6 +184,7 @@ class SkyInk(private val host: Host) {
     }
 
     fun up(id: Int): Boolean {
+        (fingers[id]?.let { doubleArrayOf(it.x, it.y) } ?: wr?.cur?.lastOrNull())?.let { k5TapUp(id, it[0], it[1]) } ?: taps.remove(id)  // K5
         val w = wr
         if (w != null && id in w.writer) {
             w.writer.remove(id)
@@ -164,7 +195,7 @@ class SkyInk(private val host: Host) {
         }
         val kept = owns
         if (fingers[id]?.twist == true) host.twistEnd()
-        fingers[id]?.let { k3Up(it) }
+        fingers[id]?.let { k3Up(it); k5Up(it) }
         if (fingers.remove(id) != null) {
             if (w != null && w.anchor == id) { host.cancel(w.idle); if (w.strokes.isNotEmpty()) finish(); wr = null }
             host.redraw()
@@ -284,6 +315,99 @@ class SkyInk(private val host: Host) {
             "twist3" -> { host.twistEnd(); k3 = "" }
             "shape" -> { host.shapeEnd(); k3 = ""; fingers.values.forEach { if (it !== a && it.role == "shape") it.role = "none" } }
             "pin1", "pin2" -> { if (k3 == "stretch") { host.stretchEnd(); k3 = "" }; stretchD0 = -1.0 }
+        }
+    }
+
+    // ---- K5 (agent A): body commands (HTML tool modes copy / line / polar / measure, the 'arr' swipe, the cut swipe,
+    // block 4's two / three finger taps). tool: "copy" (C), "mirror" (M then R), "polar" (A), "measure" (D) ----
+    private class Tap(val x: Double, val y: Double) { var m = 0.0; var done = false }
+    private val taps = LinkedHashMap<Int, Tap>()
+    private var tapT0 = 0L
+    private var tapMax = 0
+    private var arrC0: DoubleArray? = null
+    private var gestureMax = 0      // most fingers down at once in this gesture (Slice needs a single one)
+    private var cam0: Any? = null   // the camera when the gesture began (Slice gives the orbit back)
+
+    private fun k5TapDown(id: Int, x: Double, y: Double) {
+        if (taps.isEmpty()) { tapT0 = host.now(); tapMax = 0 }
+        taps[id] = Tap(x, y); tapMax = maxOf(tapMax, taps.size)
+        if (fingers.isEmpty() && wr == null) { gestureMax = 0; cam0 = host.camSave() }
+        gestureMax = maxOf(gestureMax, fingers.size + 1)
+    }
+    private fun k5TapMove(id: Int, x: Double, y: Double) { taps[id]?.let { it.m = maxOf(it.m, hypot(x - it.x, y - it.y)) } }
+    /** All fingers of a quick still tap up: 2 = Undo, 3 = Redo (HTML: under 320 ms, each moved under 14 px, no letter). */
+    private fun k5TapUp(id: Int, x: Double, y: Double) {
+        val q = taps[id] ?: return
+        q.done = true
+        if (taps.values.all { it.done }) {
+            val ok = host.now() - tapT0 < 320 && taps.values.all { it.m < 14 } && wr == null && k3 == ""
+            val n = tapMax
+            taps.clear()
+            if (ok && (n == 2 || n == 3)) host.later(60) { show(if (n == 2) "↶" else "↷", if (n == 2) host.undoTap() else host.redoTap(), x, y) }
+        }
+    }
+
+    /** A finger down for a K5 tool or the three-finger Array; true = taken. */
+    private fun k5Down(id: Int, x: Double, y: Double, empty: Boolean, now: Long): Boolean {
+        fun take(role: String): Boolean {
+            fingers[id] = Finger(x, y, x, y, now, false, empty).also { it.role = role }
+            if (!owns) { owns = true; host.takeOver() }
+            return true
+        }
+        when (tool) {
+            "copy" -> if (fingers.isEmpty() && !empty) { tool = null; return if (host.copyBegin(x, y)) take("copy") else false }
+            "mirror" -> if (fingers.isEmpty()) { return if (host.lineBegin(x, y)) take("line") else false }
+            "polar" -> {
+                if (fingers.isEmpty() && host.polarCentre(x, y)) return take("pcenter")
+                if (fingers.values.any { it.role == "pcenter" } && fingers.values.none { it.role == "psweep" }) return take("psweep")
+            }
+            "measure" -> if (fingers.isEmpty()) return take("mtap")
+        }
+        // HTML: a third finger in empty space while two are on empty space = Array (the three swipe together)
+        if (empty && fingers.size == 2 && wr == null && k3 == "" && fingers.values.all { it.empty && it.role == "" && it.hold == null }) {
+            take("arr")
+            fingers.values.forEach { it.role = "arr" }
+            arrC0 = doubleArrayOf(fingers.values.sumOf { it.x } / 3, fingers.values.sumOf { it.y } / 3)
+            return true
+        }
+        return false
+    }
+
+    private fun k5Move(a: Finger, x: Double, y: Double): Boolean {
+        when (a.role) {
+            "copy" -> { host.copyMove(x, y); return true }
+            "line" -> { host.lineMove(x, y); return true }
+            "pcenter" -> return true
+            "psweep" -> { host.polarSweep(x, y); return true }
+            "mtap" -> { if (hypot(x - a.sx, y - a.sy) > 8) a.moved = true; return true }
+            "arr" -> {
+                val c0 = arrC0 ?: return true
+                val all = fingers.values.filter { it.role == "arr" }
+                host.arrayMove(all.sumOf { it.x } / all.size - c0[0], all.sumOf { it.y } / all.size - c0[1])
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun k5Up(a: Finger) {
+        when (a.role) {
+            "copy" -> host.copyEnd()
+            "line" -> { tool = null; val m = host.mirrorEnd(); if (m.isNotEmpty()) show("M", m, a.x, a.y) }
+            "psweep" -> host.polarEnd()?.let { show("A", it, a.x, a.y) }
+            "pcenter" -> { tool = null; host.polarStop(); fingers.values.forEach { if (it.role == "psweep") it.role = "none" } }
+            "mtap" -> if (!a.moved) host.measureTap(a.x, a.y)?.let { m -> show("D", m, a.x, a.y); if (host.measureDone()) tool = null }
+            "arr" -> {
+                val moved = fingers.values.filter { it.role == "arr" }.any { hypot(it.x - it.sx, it.y - it.sy) >= 14 }
+                fingers.values.forEach { if (it.role == "arr") it.role = "none" }
+                arrC0 = null
+                host.arrayEnd(moved)?.let { show("Array", it, a.x, a.y) }
+            }
+            "" -> if (a.empty && a.hold == null && gestureMax == 1 && wr == null && host.now() - a.t < 380 && hypot(a.x - a.sx, a.y - a.sy) > 90 && host.emptyAt(a.x, a.y)) {
+                // HTML: a quick straight swipe from empty space across the body to empty space = Slice (the orbit it caused undone)
+                val c = cam0
+                host.slice(a.sx, a.sy, a.x, a.y)?.let { m -> host.camRestore(c); show("Slice", m, a.x, a.y) }
+            }
         }
     }
 

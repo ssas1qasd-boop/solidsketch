@@ -28,6 +28,17 @@ class SkyTwistTool(private val host: Host) {
         fun live(text: String?)
         fun flash(k: String, msg: String)
         fun toast(text: String)
+        // ---- K5 (agent A): body commands ----
+        /** The view ray under the screen point: origin 3, direction 3. */
+        fun ray(x: Double, y: Double): DoubleArray? = null
+        /** One history step [label]: the bodies [removeIds] go, new bodies (mesh handed over: freed here; Sky ops) named
+         *  "[name] N" come; returns the new bodies in order. */
+        fun addBodies(label: String, add: List<Pair<Long, List<SkyOp>>>, name: String, removeIds: Set<Int> = emptySet()): List<Extruder.Body> = emptyList()
+        fun undo(): String = "Nothing to undo"
+        fun redo(): String = "Nothing to redo"
+        /** The camera as it is (Slice gives back the orbit its swipe caused). */
+        fun camSave(): Any? = null
+        fun camRestore(s: Any?) {}
     }
 
     class Hold(val body: Extruder.Body, val s: Double)

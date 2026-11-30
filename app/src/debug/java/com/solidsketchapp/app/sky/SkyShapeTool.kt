@@ -20,7 +20,7 @@ import kotlin.math.sqrt
  * (Bulge / Bend), startBend / applyBend / bendPts (Bend from a point), the stretch branch of the pin handler, spinBy
  * (Spin, block 4 writer), the wave stroke (pointerup 'wave').
  */
-class SkyShapeTool(private val host: SkyTwistTool.Host, private val twist: SkyTwistTool) {
+class SkyShapeTool(private val host: SkyTwistTool.Host, val twist: SkyTwistTool) {
     private class Run(val body: Extruder.Body, val label: String, val frame: DoubleArray) {
         @Volatile var ops: List<SkyOp> = body.sky
     }
@@ -44,6 +44,8 @@ class SkyShapeTool(private val host: SkyTwistTool.Host, private val twist: SkyTw
         val q = if (ops.isEmpty()) p else SsSky.forward(b.mesh, SkyOp.pack(ops), p)
         return host.project(q)
     }
+    /** The axis point at s of the base, moved by the body's ops (world). */
+    fun shownAxis(b: Extruder.Body, s: Double): DoubleArray? = if (frameOf(b) == null) null else world(b, s)
     private fun world(b: Extruder.Body, s: Double): DoubleArray {
         val f = frameOf(b)!!
         val p = DoubleArray(3) { f[it] + s * f[12] * f[3 + it] }

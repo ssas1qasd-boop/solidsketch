@@ -87,6 +87,46 @@ class SkyK3Tests(private val c: SkyController, private val h: SkyTests.Host) {
                 val q = pts.map { xy(it[0] * sx, it[1] * sy) }
                 val i = tr.down(q[0][0], q[0][1]); tr.pause(60); tr.move(i, q.drop(1), 18); tr.pause(60); tr.up(i); tr.pause(1500)
             }
+            // ---- K5 (agent A): body commands (v_box.py videos 11-13, 15, 16, 20, 21); the letters are typed by the plan ----
+            "copy" -> {  // after C: touch the body, drag the copy out (video 13)
+                val pm = P(0.5)
+                tr.move(tr.down(pm[0], pm[1]).also { tr.pause(160) }, lerp(pm, xy(pm[0] + 85, pm[1] + 30), 30), 25); tr.pause(60); tr.up(tr.ids); tr.pause(1500)
+            }
+            "array" -> {  // three fingers on empty space swipe together (video 11)
+                val sx = c.viewW() / 412.0; val sy = c.viewH() / 860.0
+                val st = listOf(xy(60 * sx, 680 * sy), xy(100 * sx, 700 * sy), xy(140 * sx, 690 * sy))
+                val ids = st.map { tr.down(it[0], it[1]) }; tr.pause(150)
+                tr.multi(ids.zip(st).map { (i, q) -> Triple(i, q, xy(q[0] + 200, q[1] - 40)) }, 30, 25)
+                tr.pause(300); ids.forEach { tr.up(it) }; tr.pause(1500)
+            }
+            "mirror" -> {  // after M, R: a line on the ground beside the body (video 15)
+                val p0 = P(0.0)
+                val i = tr.down(p0[0] + 75, p0[1] + 70); tr.pause(60); tr.move(i, lerp(xy(p0[0] + 75, p0[1] + 70), xy(p0[0] + 45, p0[1] - 40), 30), 25); tr.pause(60); tr.up(i); tr.pause(1500)
+            }
+            "polar" -> {  // after A: hold the centre on the ground, sweep a full circle round it (video 16)
+                val p0 = P(0.0); val cx = p0[0] + 45; val cy = p0[1] + 25
+                val a = tr.down(cx, cy); tr.pause(400)
+                val pts = List(49) { k -> val q = PI * 0.8 + 2 * PI * k / 48; xy(cx + 100 * cos(q), cy + 100 * sin(q)) }
+                val i = tr.down(pts[0][0], pts[0][1]); tr.move(i, pts.drop(1), 25); tr.pause(300); tr.up(i); tr.up(a); tr.pause(1500)
+            }
+            "slice" -> {  // a fast straight swipe from empty space across the body to empty space (video 12)
+                val pm = P(0.55)
+                val pts = lerp(xy(pm[0] - 130, pm[1] + 30), xy(pm[0] + 130, pm[1] - 30), 4)
+                val i = tr.down(pts[0][0], pts[0][1]); tr.move(i, pts.drop(1), 10); tr.up(i); tr.pause(1500)
+            }
+            "measure" -> {  // after D: two taps (video 20): on the ground beside the body, then on the body's side
+                val p0 = P(0.0); val pm = P(0.5)
+                for (q in listOf(xy(p0[0] - 90, p0[1] + 40), xy(pm[0] + w * 0.5, pm[1]))) { val i = tr.down(q[0], q[1]); tr.pause(90); tr.up(i); tr.pause(500) }
+                tr.pause(800)
+            }
+            "undo2" -> {  // a two-finger tap (video 21)
+                val y0 = c.viewH() - 140
+                val a = tr.down(120.0, y0); val bb = tr.down(260.0, y0); tr.pause(90); tr.up(a); tr.up(bb); tr.pause(1300)
+            }
+            "redo3" -> {  // a three-finger tap
+                val y0 = c.viewH() - 140
+                val ids = listOf(xy(110.0, y0), xy(200.0, y0 + 20), xy(290.0, y0)).map { tr.down(it[0], it[1]) }; tr.pause(90); ids.forEach { tr.up(it) }; tr.pause(1300)
+            }
             else -> return done(false, "unknown case $case")
         }
         val file = File(files, "sky-k3-$case.json")
@@ -95,7 +135,8 @@ class SkyK3Tests(private val c: SkyController, private val h: SkyTests.Host) {
             c.view().postDelayed({
                 val nb = h.twist.bodies().firstOrNull { it.id == b.id }
                 val ops = nb?.sky ?: emptyList()
-                done(ops.isNotEmpty(), "$case: w=${f3(w)} dp · flashes=$flashes · ops ${ops.joinToString("; ") { o ->
+                val k5 = case in setOf("copy", "array", "mirror", "polar", "slice", "measure", "undo2", "redo3")
+                done(!k5 && ops.isNotEmpty() || k5 && flashes.isNotEmpty(), "$case: bodies=${h.twist.bodies().count { !it.hidden }} · w=${f3(w)} dp · flashes=$flashes · ops ${ops.joinToString("; ") { o ->
                     "${o.name} r ${o.region.take(2).joinToString(",") { f3(it) }} p ${o.p.take(3).joinToString(",") { f3(it) }}" }}")
             }, 1500)
         }
