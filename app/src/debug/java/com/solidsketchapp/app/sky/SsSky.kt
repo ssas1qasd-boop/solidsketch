@@ -36,4 +36,10 @@ object SsSky {
     @JvmStatic external fun forward(base: Long, ops: DoubleArray, pts: DoubleArray): DoubleArray
     /** Shown-space points taken back to the base (inverse of the deformers). */
     @JvmStatic external fun inverse(base: Long, ops: DoubleArray, pts: DoubleArray): DoubleArray
+
+    // ---- K7 (agent D): the contact engine on meshes (sscore_sky.h) ----
+    /** 1 if [b] moved by [off] and [a] overlap deeper than [tol] mm (flush faces and touching edges do not), 0 if not, -1 no body. */
+    @JvmStatic external fun collide(a: Long, b: Long, off: DoubleArray?, tol: Double): Int
+    /** How far [b] (moved by [off]) can travel along [dir] before it touches [a]; [max] if nothing within it, -1 no body. */
+    @JvmStatic external fun gap(a: Long, b: Long, off: DoubleArray?, dir: DoubleArray, max: Double): Double
 }

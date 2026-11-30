@@ -1628,6 +1628,8 @@ class EditorActivity : ComponentActivity() {
             val body = when {
                 mesh == 0L -> null
                 s.copy -> extruder.copyBody(mesh, like)
+                // M10 K7 (agent D): a Sky body's op axes and Extrude direction turn with it (MAPPING section 2)
+                host.sky.isNotEmpty() || host.extrudeDir != null -> com.solidsketchapp.app.sky.SkyRigid.moved(host, mesh, m)
                 else -> Extruder.Body(host.id, host.name, host.color, mesh)
             }
             runOnUiThread { moveDone(s, body) }
