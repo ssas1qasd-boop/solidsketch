@@ -35,6 +35,12 @@ class SkyCommands(private val act: Actions) {
         fun measure(): String = notYet("D")
         // ---- K6 (agent C): the sketch commands (R, O, 4, 6, PL, L, Ex, WL, Y, C and M-L in a sketch, S, G, N, B); null = not here ----
         fun k6(k: String): String? = null
+        // ---- K4 (agent B) ----
+        /** Q: the next finger drags down a hole through the body. */
+        fun hole(): String = notYet("Q")
+        /** I: the next fingers draw raised lines on the top face. */
+        fun emboss(): String = notYet("I")
+        // ---- end K4 ----
     }
 
     private var pend: String? = null
@@ -68,6 +74,8 @@ class SkyCommands(private val act: Actions) {
             "C" -> act.copy()  // K5
             "A" -> act.polar()
             "D" -> act.measure()
+            "Q" -> act.hole()    // K4
+            "I" -> act.emboss()  // K4
             else -> act.notYet(k)
         }
     }

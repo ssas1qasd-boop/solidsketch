@@ -38,7 +38,7 @@ class SkyTwistTest {
         val back = SkyOp.of(org.json.JSONObject(op.json().toString()))!!
         assertEquals(true, back.same(op))
         assertEquals("twist", op.json().getString("type"))
-        assertEquals(null, SkyOp.of(org.json.JSONObject().put("type", "round")))  // a type this build does not know (K4)
+        assertEquals(null, SkyOp.of(org.json.JSONObject().put("type", "future-op")))  // a type this build does not know (K4 made "round" known)
         assertEquals(26, SkyOp.pack(listOf(op)).size)
     }
 }

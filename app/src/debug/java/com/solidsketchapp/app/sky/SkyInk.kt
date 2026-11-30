@@ -118,13 +118,23 @@ class SkyInk(private val host: Host) {
         /** The writer's anchor starts on finger [id]: the drawing under it is dropped (HTML __rv.cancelStroke). */
         fun sketchCancel(id: Int) {}
         // ---- end K6 ----
+        // ---- K4 (agent B): slicer effects ----
+        /** A double tap then a drag on a body (HTML: the side = Round, the top end = Shell): true = it began. */
+        fun effectBegin(x: Double, y: Double): Boolean = false
+        /** A letter tool (Q Hole, I Emboss) waits for a finger: true = this finger is the tool's. */
+        fun toolDown(x: Double, y: Double): Boolean = false
+        fun effectMove(x: Double, y: Double) {}
+        fun effectEnd() {}
+        // ---- end K4 ----
     }
 
     class Finger(var x: Double, var y: Double, val sx: Double, val sy: Double, val t: Long, var moved: Boolean, val empty: Boolean,
                  /** K2: the body place this finger holds (HTML ptr type 'mid'); [twist]: this finger draws the Twist circles. */
                  val hold: Any? = null, val twist: Boolean = false,
                  /** K6: a finger the sketch scene took (SkySketch). */
-                 val sketch: Boolean = false) {
+                 val sketch: Boolean = false,
+                 /** K4: this finger drives a slicer effect (Round, Shell, Hole, Emboss). */
+                 val effect: Boolean = false) {
         /** K3: what this finger does: "" (holds the body, HTML 'mid'), "pin1" / "pin2" (bottom / top end), "topPend",
          *  "push", "bend", "shape", "twist3" (a Twist begun on the top face), "hold" (the held finger of a Bend / Taper),
          *  "wave", "none". */
@@ -154,6 +164,8 @@ class SkyInk(private val host: Host) {
     val log = mutableListOf<Flash>()
     private var ready: Any? = null
     private var owns = false  // Sky took this gesture: every event until the last finger lifts is Sky's
+    /** K4: the last quick tap on a body (HTML lastTap: a double tap then a drag = Round / Shell). */
+    private var lastTap: DoubleArray? = null  // t, x, y
 
     /** HTML anchor(): one finger, still, on empty space, held 250 ms. */
     fun anchor(): Pair<Int, Finger>? {
@@ -203,6 +215,19 @@ class SkyInk(private val host: Host) {
             return true
         }
         // ---- end K6 ----
+        // ---- K4 (agent B): a letter tool's finger (HTML tool first), then a double tap then a drag on a body ----
+        if (fingers.isEmpty() && w == null) {
+            val lt = lastTap
+            lastTap = null
+            val eff = host.toolDown(x, y) ||
+                (lt != null && now - lt[0] < DOUBLE_TAP_MS && hypot(x - lt[1], y - lt[2]) < DOUBLE_TAP_PX && host.effectBegin(x, y))
+            if (eff) {
+                fingers[id] = Finger(x, y, x, y, now, false, false, effect = true).also { it.role = "effect" }
+                if (!owns) { owns = true; host.takeOver() }
+                return true
+            }
+        }
+        // ---- end K4 ----
         // K2 (HTML box pointerdown): a finger held on the body + a second finger in empty space = Twist
         val held = fingers.values.firstOrNull { it.hold != null && !it.moved && it.role == "" }
         val empty = host.emptyAt(x, y)
@@ -254,6 +279,7 @@ class SkyInk(private val host: Host) {
         fingers[id]?.let { a ->
             a.x = x; a.y = y
             if (a.twist) { host.twistMove(x, y); return true }
+            if (a.effect) { host.effectMove(x, y); return true }  // K4
             if (a.sketch) { host.sketchMove(id, x, y); if (!a.moved && hypot(x - a.sx, y - a.sy) > MOVE_PX) { a.moved = true; host.redraw() }; return true }  // K6
             // K7 / K8 (agent D): a held body finger that moves gives up Push to cut; with a second finger on another body
             // (Hinge, Bridge: claimed) the move is theirs, not a K3 deformer's
@@ -285,7 +311,18 @@ class SkyInk(private val host: Host) {
         if (fingers[id]?.twist == true) host.twistEnd()
         fingers[id]?.let { f -> if (f.hold != null && (w == null || w.anchor != id))  // K7 / K8 (agent D): a tap on a body
             host.holdEnd(id, f.hold, f.x, f.y, !f.moved && host.now() - f.t < QUICK_TAP_MS && hypot(f.x - f.sx, f.y - f.sy) < 14) }
-        fingers[id]?.let { f -> if (f.sketch) host.sketchUp(id, if (x.isNaN()) f.x else x, if (y.isNaN()) f.y else y) else { k3Up(f); k5Up(f) } }  // K6 sketch finger, else K3 / K5
+        fingers[id]?.let { f ->
+            when {
+                f.effect -> host.effectEnd()  // K4: the effect ends
+                f.sketch -> host.sketchUp(id, if (x.isNaN()) f.x else x, if (y.isNaN()) f.y else y)  // K6 sketch finger
+                else -> {
+                    k3Up(f); k5Up(f)  // K3 / K5
+                    // K4: a quick tap on a body alone may start a double tap (HTML quick)
+                    if (f.hold != null && fingers.size == 1 && host.now() - f.t < QUICK_MS && hypot(f.x - f.sx, f.y - f.sy) < QUICK_PX)
+                        lastTap = doubleArrayOf(host.now().toDouble(), f.x, f.y)
+                }
+            }
+        }
         if (fingers.remove(id) != null) {
             if (w != null && w.anchor == id) { host.cancel(w.idle); if (w.strokes.isNotEmpty()) finish(); wr = null }
             host.redraw()
@@ -572,5 +609,10 @@ class SkyInk(private val host: Host) {
         const val TAP_PX = 8.0         // K7 (agent D), HANDOFF 4: tap vs drag
         const val QUICK_TAP_MS = 260L  // a quick tap (HTML pointerup: under 260 ms, under 14 px)
         const val DX_READ_MS = 900L    // HTML Dx: read 0.9 s after the last stroke
+        // K4 (HTML): a quick tap = under 260 ms and 14 px; the second tap within 350 ms and 50 px
+        const val QUICK_MS = 260L
+        const val QUICK_PX = 14.0
+        const val DOUBLE_TAP_MS = 350L
+        const val DOUBLE_TAP_PX = 50.0
     }
 }

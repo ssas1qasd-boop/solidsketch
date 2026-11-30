@@ -78,7 +78,22 @@ ss_mesh *sscore_sky_apply(const ss_mesh *m, const double frame[SKY_FRAME], const
                     middle is the centre (0 = the longest extent; the stretches on that axis count); p[0] = angle (rad).
    Consecutive ops on one axis are one stack, evaluated as the HTML's rings (the HTML order above); Spins come last.
    The inverse: Twist / Taper / Neck / Wave / Spin exact; Push / Bend / Stretch by the section plane through the point.
-   K4 adds its types here (documented the same way). */
+   ---- K4 (agent B): the slicer ops (section effects; no inverse; MAPPING section 4). They rebuild the body from slices
+   across the axis, so the parent map gives -1 for faces that exist only in their result (Shell's inner walls and floor,
+   Hole walls, Emboss ribbons: not pickable for normal edits, decision 1) and the nearest base triangle for Round's
+   rebuilt outside (base faces that survive keep their triangle). Zero amount = the body unchanged.
+     SKY_OP_ROUND  : region[1] = 1; p[0] = rr (0..1, HTML round): every region of every slice opened by rr x its half
+                     width (convex corners become arcs; 1 = a square turns into a circle, HTML section(rr)).
+     SKY_OP_SHELL  : p[0] = wall (mm): hollowed, the inner wall the slice shrunk by the wall (miter: square corners stay
+                     square, HTML inner()), a floor of the same wall at the bottom end, open at the top end.
+     SKY_OP_HOLE   : p[0] = radius (mm): a round hole along the axis at the middle across, through the whole length.
+     SKY_OP_EMBOSS : one stroke piece of raised ribbons on the top end: region[0] = points (2..4), region[2] = width (mm),
+                     region[3] = height (mm); p[0..7] = (a, b) per point, mm across the top end on the frame's u, v
+                     (from the middle across). A long stroke = several ops in a row, each starting at the last point. */
+#define SKY_OP_ROUND 40
+#define SKY_OP_SHELL 41
+#define SKY_OP_HOLE 42
+#define SKY_OP_EMBOSS 43
 typedef struct sky_op { int type; double axis[SKY_FRAME]; double region[4]; double p[8]; } sky_op;
 
 /* The frame of a body along a given direction dir (unit not needed): origin = the bottom end (lowest point along dir),

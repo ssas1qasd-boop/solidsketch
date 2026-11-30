@@ -48,7 +48,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         // new result), so a tap finds them ready. M10 K2: faces and chains are the base's (commands edit the base)
         val faces: IntArray = src?.faces ?: SsFaces.triFaces(mesh)
         /** M10 K2: the base face of each drawn triangle (= [faces] without Sky). */
-        val drawnFaces: IntArray = src?.drawnFaces ?: skyParent?.let { p -> IntArray(p.size) { faces[p[it]] } } ?: faces
+        val drawnFaces: IntArray = src?.drawnFaces ?: skyParent?.let { p -> IntArray(p.size) { if (p[it] < 0) -1 else faces[p[it]] } }  /* K4: -1 = only in a slicer result */ ?: faces
         val edges: FloatArray = src?.edges
             ?: (if (skyParent == null) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { SsFaces.featureEdges(it.shown) })
             ?: SsFaces.featureEdges(mesh)

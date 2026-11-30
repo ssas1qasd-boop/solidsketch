@@ -20,6 +20,9 @@ import org.json.JSONObject
  *   STRETCH: p[0] = k (0.35..3).
  *   SPIN: axis t (axis[3..5]) = the turn's axis (the view direction); region[0..2] = the body axis (its middle is the
  *     centre); p[0] = angle (rad). Spins are applied last.
+ * K4 (agent B) slicer ops (sscore_sky.h; no inverse; parent -1 = a face only in their result, not pickable):
+ *   ROUND: region[1] = 1; p[0] = rr (0..1, HTML round). SHELL: p[0] = wall mm. HOLE: p[0] = radius mm.
+ *   EMBOSS: region[0] = points (2..4), region[2] = width mm, region[3] = height mm; p = (a, b) mm per point on the top end.
  */
 class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = DoubleArray(4), val p: DoubleArray = DoubleArray(8)) {
     val name get() = NAMES[type] ?: "op $type"
@@ -48,8 +51,15 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
         const val SPIN = 8
         const val LOCK = 90   // K7 (agent D)
         const val GROUP = 91  // K7 (agent D)
+        // ---- K4 (agent B): the slicer ops ----
+        const val ROUND = 40
+        const val SHELL = 41
+        const val HOLE = 42
+        const val EMBOSS = 43
+        private val K4_NAMES = mapOf(ROUND to "round", SHELL to "shell", HOLE to "hole", EMBOSS to "emboss")  // before NAMES (init order)
+        // ---- end K4 ----
         val NAMES = mapOf(TWIST to "twist", TAPER to "taper", NECK to "neck", WAVE to "wave", PUSH to "push", BEND to "bend",
-            STRETCH to "stretch", SPIN to "spin", LOCK to "lock", GROUP to "group")
+            STRETCH to "stretch", SPIN to "spin", LOCK to "lock", GROUP to "group") + K4_NAMES
         /** K7: a flag op (lock, group) carries no geometry. */
         fun flag(type: Int) = type == LOCK || type == GROUP
         const val SIZE = 26  // type, axis 13, region 4, p 8
