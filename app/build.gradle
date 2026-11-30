@@ -13,7 +13,7 @@ android {
         minSdk 24
         targetSdk 35
         versionCode 26  // M10 Sky builds have their own version (owner 2026-11-29)
-        versionName '26-sky-k2'
+        versionName '26-sky-k4'
 
         // native core (sscore): 64-bit phones and the x86_64 emulator
         // -Pabis=arm64-v8a builds the phone test APK without the emulator ABI (owner, M8 answer 3)

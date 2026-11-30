@@ -367,3 +367,122 @@
                           kK4Round, kK4Shell, kK4Shell * 5, kK4Hole, kK4Hole * 5, kK4EmbN, em.size());
              return o;
          }, false},
+        {"sky K4: properties on four bodies that are not columns (revolved, through-hole, branched, filleted): zero = unchanged, closed, volume bounds, no self-intersection", [] {
+             Outcome o = checks();
+             std::vector<std::pair<std::string, P>> bodies;
+             {
+                 const double loop[] = {3, 0, 6, 0, 8, 12, 6, 24, 4, 30, 3, 30};
+                 const double org[3] = {0, 0, 0}, U[3] = {1, 0, 0}, V[3] = {0, 1, 0}, N[3] = {0, 0, 1};
+                 char err[200] = "";
+                 bodies.emplace_back("revolved", own(ss_revolve(loop, 6, 360, 0, org, U, V, N, err, sizeof err)));
+             }
+             bodies.emplace_back("through-hole", op(box(0, 0, 0, 20, 12, 40), cyl(10, 6, -1, 3, 42, 32), SS_SUBTRACT));
+             bodies.emplace_back("branched", op(box(0, 0, 0, 8, 8, 40), box(-10, 0, 25, 28, 8, 6), SS_UNION));
+             {
+                 const P b = box(0, 0, 0, 12, 12, 36);
+                 int chains[1] = {0}, warn = 0;
+                 char err[200] = "";
+                 bodies.emplace_back("filleted", own(ss_mesh_fillet_edges(b.get(), chains, 1, 0, 2, 0, 0, 0, 0, &warn, err, sizeof err)));
+             }
+             for (auto &[name, b] : bodies) {
+                 if (!b) { expect(o, false, name + ": no test body"); continue; }
+                 double f[SKY_FRAME];
+                 sscore_sky_frame(b.get(), -1, f);
+                 // half width across (HTML hx, hz): the smaller half extent on u, v
+                 double *vp = nullptr; int *tv = nullptr, nv = 0, nt = 0;
+                 ss_mesh_encode(b.get(), &vp, &nv, &tv, &nt);
+                 double hu = 0, hv = 0;
+                 for (int k = 0; k < nv; ++k) {
+                     const double d[3] = {vp[3 * k] - f[0], vp[3 * k + 1] - f[1], vp[3 * k + 2] - f[2]};
+                     hu = std::max(hu, std::fabs(d[0] * f[6] + d[1] * f[7] + d[2] * f[8])), hv = std::max(hv, std::fabs(d[0] * f[9] + d[1] * f[10] + d[2] * f[11]));
+                 }
+                 ss_free(vp); ss_free(tv);
+                 const double h = std::min(hu, hv), v0 = ss_mesh_volume(b.get()), len = f[12];
+                 auto mk = [&](int type, double p0) { sky_op s{}; s.type = type; std::copy(f, f + SKY_FRAME, s.axis); s.region[1] = 1; s.p[0] = p0; return s; };
+                 sky_op em{}; em.type = SKY_OP_EMBOSS; std::copy(f, f + SKY_FRAME, em.axis); em.region[0] = 3; em.region[2] = 0.07 * h; em.region[3] = 0.06 * h;
+                 const double ep[6] = {-0.6 * h, -0.4 * h, 0, 0.4 * h, 0.6 * h, -0.4 * h};
+                 std::copy(ep, ep + 6, em.p);
+                 const double ribbons = 2 * std::hypot(0.6 * h, 0.8 * h) * 0.07 * h * 0.06 * h;
+                 struct C { const char *what; sky_op op; double lo, hi; };
+                 const C cs[] = {
+                     {"round 0", mk(SKY_OP_ROUND, 0), v0, v0}, {"shell 0", mk(SKY_OP_SHELL, 0), v0, v0}, {"hole 0", mk(SKY_OP_HOLE, 0), v0, v0},
+                     {"round 0.5", mk(SKY_OP_ROUND, 0.5), 0.6 * v0, 1.005 * v0},
+                     {"round 1", mk(SKY_OP_ROUND, 1), 0.4 * v0, 1.005 * v0},
+                     {"shell 0.15h", mk(SKY_OP_SHELL, 0.15 * h), 0.05 * v0, v0 * (1 - 1e-6)},
+                     {"hole 0.3h", mk(SKY_OP_HOLE, 0.3 * h), v0 - kPi * 0.09 * h * h * len * 1.01, v0},
+                     {"emboss", em, v0, v0 + ribbons * 1.01},
+                 };
+                 for (const C &k : cs) {
+                     const P s = own(skycore_eval(b.get(), &k.op, 1, 0, 0.01, nullptr));
+                     expect(o, s && ss_mesh_is_solid(s.get()) == 1, name + " " + k.what + ": closed (" + ss_last_error() + ")");
+                     if (!s) continue;
+                     const double v = ss_mesh_volume(s.get());
+                     const bool zero = k.lo == k.hi;
+                     if (zero) expect(o, v == v0 && ss_mesh_triangle_count(s.get()) == nt, name + " " + k.what + ": unchanged");
+                     else expect(o, v >= k.lo - 1e-9 && v <= k.hi + 1e-9, name + " " + k.what + ": volume " + std::to_string(v) + " in [" + std::to_string(k.lo) + ", " + std::to_string(k.hi) + "]");
+#ifdef SS_HOST_TESTS
+                     const bool si = CGAL::Polygon_mesh_processing::does_self_intersect(s->mesh);
+                     expect(o, !si, name + " " + k.what + ": intersects itself");
+#else
+                     const bool si = false;
+#endif
+                     if (!zero) std::fprintf(stderr, "    %-12s %-11s volume %10.3f -> %10.3f (%+7.2f %%), %6d triangles, self-intersection %s\n", name.c_str(), k.what, v0, v,
+                                             (v - v0) / v0 * 100, ss_mesh_triangle_count(s.get()), si ? "YES" : "no");
+                 }
+             }
+             return o;
+         }, false},
+        {"sky K4: Clipper2 cases in the slicer: thin walls (Round to a stadium, Shell that fits, Shell too thick refused), a square tube (holes)", [] {
+             Outcome o = checks();
+             auto mk = [](int type, double p0) { sky_op s{}; s.type = type; s.axis[5] = 1; s.region[1] = 1; s.p[0] = p0; return s; };
+             struct C { const char *what; P body; sky_op op; double vol, tol; };
+             const P wall = box(0, 0, 0, 20, 1, 30);
+             const P tube = op(box(0, 0, 0, 20, 20, 30), box(5, 5, -1, 10, 10, 32), SS_SUBTRACT);
+             const C cs[] = {
+                 {"thin wall, round 1 (a stadium, r 0.5)", wall, mk(SKY_OP_ROUND, 1), 30 * (20 - (4 - kPi) * 0.25), 0.003},
+                 {"thin wall, shell 0.3 (19.4 x 0.4 inside)", wall, mk(SKY_OP_SHELL, 0.3), 600 - 19.4 * 0.4 * 29.7, 0.002},
+                 {"thin wall, shell 0.6 (too thick: refused)", wall, mk(SKY_OP_SHELL, 0.6), -1, 0},
+                 {"square tube, shell 1 (cavity 12..18)", tube, mk(SKY_OP_SHELL, 1), 9000 - 180 * 29, 0.002},
+                 {"square tube, round 1 (outer corners r 2.5, the hole's stay)", tube, mk(SKY_OP_ROUND, 1), 30 * (300 - (4 - kPi) * 6.25), 0.004},
+                 {"square tube, hole r 4 (inside the hole: no change)", tube, mk(SKY_OP_HOLE, 4), 9000, 1e-9},
+             };
+             for (const C &k : cs) {
+                 if (!k.body) { expect(o, false, std::string(k.what) + ": no body"); continue; }
+                 const P s = own(skycore_eval(k.body.get(), &k.op, 1, 0, 0.01, nullptr));
+                 if (k.vol < 0) {
+                     expect(o, !s && std::string(ss_last_error()).size() > 0, std::string(k.what) + ": refused with a message");
+                     std::fprintf(stderr, "    %-58s refused: %s\n", k.what, ss_last_error());
+                     continue;
+                 }
+                 expect(o, s && ss_mesh_is_solid(s.get()) == 1, std::string(k.what) + ": closed (" + ss_last_error() + ")");
+                 if (!s) continue;
+                 const double v = ss_mesh_volume(s.get());
+                 expect(o, std::fabs(v - k.vol) <= k.tol * k.vol + 1e-9, std::string(k.what) + ": volume " + std::to_string(v) + " vs " + std::to_string(k.vol));
+                 std::fprintf(stderr, "    %-58s volume %9.3f (expected %9.3f, %+.4f %%), %5d triangles\n", k.what, v, k.vol, (v - k.vol) / k.vol * 100, ss_mesh_triangle_count(s.get()));
+             }
+             return o;
+         }, false},
+        {"sky K4: re-apply time on a 50,000-triangle body (Shell, Round, Hole, Emboss; live and checked)", [] {
+             Outcome o = checks();
+             const P sp = sph(0, 0, 0, 20, 160, 158);
+             const int nb = ss_mesh_triangle_count(sp.get());
+             auto mk = [](int type, double p0) { sky_op s{}; s.type = type; s.axis[5] = 1; s.region[1] = 1; s.p[0] = p0; return s; };
+             sky_op em{}; em.type = SKY_OP_EMBOSS; em.axis[5] = 1; em.region[0] = 2; em.region[2] = 1.4; em.region[3] = 1.2;
+             em.p[0] = -8, em.p[2] = 8;
+             const std::pair<const char *, sky_op> cs[] = {{"shell 2", mk(SKY_OP_SHELL, 2)}, {"round 0.5", mk(SKY_OP_ROUND, 0.5)}, {"hole 6", mk(SKY_OP_HOLE, 6)}, {"emboss", em}};
+             for (const auto &[what, k] : cs) {
+                 double ms[2] = {0, 0}; int nt[2] = {0, 0};
+                 for (int live = 1; live >= 0; --live) {
+                     const auto t0 = std::chrono::steady_clock::now();
+                     int *par = nullptr;
+                     const P s = own(skycore_eval(sp.get(), &k, 1, live, 0.01, &par));
+                     ss_free(par);
+                     ms[live] = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                     nt[live] = s ? ss_mesh_triangle_count(s.get()) : -1;
+                     expect(o, s && (live || ss_mesh_is_solid(s.get()) == 1), std::string(what) + (live ? ": live eval" : ": checked eval") + " (" + ss_last_error() + ")");
+                 }
+                 std::fprintf(stderr, "    %-9s base %d triangles -> %d; live %.1f ms, checked (with the pick map) %.1f ms (this PC; phone NOT VERIFIED)\n", what, nb, nt[0], ms[1], ms[0]);
+             }
+             expect(o, nb >= 50000, "base has 50,000 triangles or more: " + std::to_string(nb));
+             return o;
+         }, false},
