@@ -7,8 +7,8 @@ A milestone gets ✓ only after the owner's OK from his phone.
 | K0 | Groundwork, Sky switch, skycore + JNI, Fix 2 (Clipper2), Fix 3 (OCC prefix), Fix 4 (SkyController) | delivered 2026-11-29 (APK m10-k0k1); emulator run k1 33/33; release check OK; waiting for the phone |
 | K1 | Letters and touch | delivered 2026-11-29; emulator: 11 two-finger letters in a row + 14 traces read right; JVM: native = HTML on 720 letter cases (26/26 letters 20/20), 26 HTML finger traces read alike; waiting for the phone |
 | K2 | Twist end to end on the no-bake layer | delivered 2026-11-29 (APK 26-sky-k2, K2-REPORT.md); interfaces frozen; waiting for the phone |
-| K3 | Deformers: Spin, Bulge/Bend, Neck, Bend from a point, Taper, Stretch, Wave, T (agent A) | merged; Bend from a point made a Twist (HTML topPend rule half ported) -> fixed + JVM repro; host 1100-1101; k3 OK run 46411309534; APK 2603 delivered 2026-11-30, waiting for the phone |
-| K4 | Slicer: Round, Shell, Hole Q, Emboss I (agent B) | merged; host 1200-1205 (golden worst 0.005 mm); k4 OK run 46409012635; double tap = Round / Shell, held still 0.9 s = Lock (HTML 438); k4 OK run 46439335115 on 8c89212; APK 2604 delivered 2026-11-30 (clips dist/k4-videos), waiting for the phone |
+| K3 | Deformers: Spin, Bulge/Bend, Neck, Bend from a point, Taper, Stretch, Wave, T (agent A) | merged; Bend from a point made a Twist (HTML topPend rule half ported) -> fixed + JVM repro; host 1100-1101; k3 OK run 46411309534; APK 2603, again as 2605 with AI-1, waiting for the phone |
+| K4 | Slicer: Round, Shell, Hole Q, Emboss I (agent B) | merged; host 1200-1205 (golden worst 0.005 mm); k4 OK run 46409012635; double tap = Round / Shell, held still 0.9 s = Lock (HTML 438); k4 OK run 46439335115 on 8c89212; APK 2604, again as 2606 with AI-1, waiting for the phone |
 | K5 | Body commands: Copy, Array, Mirror, Polar, Slice, Measure, Undo/Redo taps, F, H, Z (agent A) | merged; addBodies freed new meshes before setBodies held them -> fixed; k5 OK run 46411323390 |
 | K6 | Sketch commands (agent C) | merged; k6 OK run 46411337600 (twist test circle starts small on an empty side) |
 | K7 + K8 | Contact, Move, Delete, Lock, Group; push to cut, hinge, bridge, path, section (agent D) | merged; k7 failures were the crankshaft covering A / B (setup now hides it) + 6 app bugs fixed by agent D; settle looped for ever on a wide body -> fixed + JVM repro; k7 OK run 46409028397, k8 OK run 46409042788; host 1500-1504 |
@@ -24,17 +24,19 @@ Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
   sky-b after K4 passes on sky-b; sky-d after k7 / k8 pass on sky-d. Then deliver K by K from K3.
 
 ## Now (2026-11-30)
-- `claude/new-session-d5qosj` = all four branches merged (sky-a, sky-b, sky-c, sky-d) + merge fixes; green: host 187/187,
-  JVM 116/116, emulator k3, k4, k5, k6, k7, k8 all OK on 4c3335e.
+- Branch `sky-ai1` = Sky + origin/ai-npu (AI-0d + AI-1: Gemma, AgentLoop with 9 tools, one undo step per request), pushed
+  to `claude/new-session-d5qosj`. The phone had AI-1: earlier Sky APKs (2603, 2604) did not have it.
+- Green on the merge: JVM 140/140, host 187/187 (crankshaft case needs `scripts/host_tests.sh 180 0`: 36 s > 30 s
+  default), emulator ai1 46460844022 13/13 (AgentLoop on real geometry, one undo), k3 46460849461, k4 46460854022,
+  k5 46460859678, k6 46460866066, k7 46460872459, k8 46460881360; Build APK workflow fixed (46463185357 OK).
+- Delivered 2026-11-30 (no model inside; reads it from Download; QNN libs from `scripts/fetch_qnn_libs.sh` inside):
+  2605..2610 = K3..K8 `-ai1` (`scripts/sky_apks.sh`), clips `dist/sky-ai1/k*/` (`scripts/sky_clips.py`).
+- K6 differences seen in the clips: 24 Revolve ends at 278 deg (HTML full 360), 28 Sweep path is a zigzag (HTML a
+  smooth wave), 29 Loft a slanted slab. To check against the HTML in K9.
 - Local builds: SDK ~/android-sdk (`scripts/setup_cloud_sdk.sh`); OCC arm64 in ~/.cache/solidsketch/occt; Gradle needs
   ~/.gradle/init.d/central-mirror.gradle (Google's Maven Central mirror first; the proxy answers 404 at random).
-- Work branch `sky-merge-ac` (Twist/Path rule + K4 version + k2 plan fix) is ahead of `claude/new-session-d5qosj`;
-  merged; k2 44/44 run 46455900612, k6 46418533752, k8 46418549811, k4 46439335115 OK on the rule.
-- k2 plan: trace S runs Save, which opens the system picker over the app; B..Z then timed out (not a hang, seen also
-  before the rule). The plan now presses Back after S.
-- Delivery: K3 (2603) and K4 (2604, dist/solidsketch-m10-k4-26-sky-k4-2026-11-30.apk, clips from run 46439335115) sent.
-- Exact next step: K5 delivery (versionCode 2605, `26-sky-k5`, arm64 APK `bash scripts/gradlew.sh --max-workers=3
-  -Pabis=arm64-v8a assembleDebug`, k5 recording beside its videos), then K6 (2606), K7 (2607), K8 (2608); then K9.
+- Exact next step: wait for the owner's phone results on 2605..2610; then K9 (all 45 videos). Later: Sky commands as
+  tools in the AgentLoop (owner's catalog).
 
 ## Open for the owner
 - `tools/sky-golden/README.md` lists `v_rv.py`, `v_new.py`, `v_ngon.py`, `v_del.py`, `v_group.py`, `sheet.sh`: they are

@@ -34,3 +34,9 @@ above the last one delivered. versionName `26-sky-k3` (again: `26-sky-k3.1`). Re
 | 26 | 26-sky-k2 | K0-K2 (before this rule) | 2026-11-29 |
 | 2603 | 26-sky-k3 | K3 (branch holds K3-K8; K3 is what is checked) | 2026-11-30 |
 | 2604 | 26-sky-k4 | K4 (Round, Shell, Hole, Emboss; Twist/Path by sweep angle) | 2026-11-30 |
+| 2605 | 26-sky-k3-ai1 | K3 again on the merge with origin/ai-npu (AI-1) | 2026-11-30 |
+| 2606 | 26-sky-k4-ai1 | K4 again, AI-1 merged | 2026-11-30 |
+| 2607 | 26-sky-k5-ai1 | K5, AI-1 merged | 2026-11-30 |
+| 2608 | 26-sky-k6-ai1 | K6, AI-1 merged | 2026-11-30 |
+| 2609 | 26-sky-k7-ai1 | K7, AI-1 merged | 2026-11-30 |
+| 2610 | 26-sky-k8-ai1 | K8, AI-1 merged | 2026-11-30 |
