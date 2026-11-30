@@ -190,7 +190,7 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2
       cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
       WAIT=200; quick "Sky K1 replay: H H T F R Ex P L M V Q written with two fingers" sky replay replay_k1.json; WAIT=300
       adb exec-out screencap -p > "$OUT/shots/k1-after-replay.png"
-      for k in L C O S B D W Y G N U A I Z; do WAIT=60; quick "  trace $k" sky replay $k.json; done; WAIT=300
+      for k in L C O S B D W Y G N U A I Z; do WAIT=60; quick "  trace $k" sky replay $k.json; [ $k = S ] && { sleep 2; adb shell input keyevent 4; sleep 1; }; done  # S = Save opens the system picker: close it; WAIT=300
       quick "  typed letter H (help)" sky key H; sleep 1; adb exec-out screencap -p > "$OUT/shots/k1-help.png"
       quick "  typed letter H (help off)" sky key H
       quick "  typed letter F" sky key F
