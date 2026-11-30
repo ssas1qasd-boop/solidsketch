@@ -199,6 +199,8 @@ class SkyController(private val host: SkyHost) {
             "axis" -> done(true, twist.nextAxis())
             "redo" -> done(host.testsHost.redo(), "redo")
             "stress" -> tests.stress(filesDir, done)
+            // K7 / K8 (agent D): the body tools played with real fingers (SkyDTests)
+            "d" -> host.bodyHost?.let { SkyDTests(this, it, host.testsHost).run(args.drop(1), filesDir, done) } ?: done(false, "no body tools")
             else -> { val want = args.getOrNull(0) == "on"; turn(want); host.view.postDelayed({ done(on == want, "sky=$on $version") }, 500) }
         }
     }

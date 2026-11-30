@@ -78,12 +78,18 @@ class SkyBodyTools(private val host: Host) {
 
     /** The stuck record of [b] if it still holds (flush on the face, overlapping across). */
     private fun contactOf(b: Extruder.Body): Triple<Int, Int, Int>? {
-        val s = stuck[b.id] ?: return null
-        val t = body(s.first) ?: return null.also { stuck.remove(b.id) }
-        val A = box(t); val B = box(b); val k = s.second
-        val flush = if (s.third > 0) abs(B.a[k] - A.b[k]) < 0.05 else abs(B.b[k] - A.a[k]) < 0.05
-        val across = (0..2).filter { it != k }.all { B.a[it] < A.b[it] && B.b[it] > A.a[it] }
-        return if (flush && across) s else null.also { stuck.remove(b.id) }
+        stuck[b.id]?.let { s -> body(s.first)?.let { t -> if (touches(b, t, s.second, s.third)) return s } }
+        stuck.remove(b.id)
+        // no record (Undo, Open, placed by hand): a body whose box face it lies flush on, overlapping across
+        for (t in bodies()) if (t.id != b.id) for (k in 0..2) for (sg in intArrayOf(1, -1))
+            if (touches(b, t, k, sg)) return Triple(t.id, k, sg).also { stuck[b.id] = it }
+        return null
+    }
+
+    private fun touches(b: Extruder.Body, t: Extruder.Body, k: Int, sg: Int): Boolean {
+        val A = box(t); val B = box(b)
+        val flush = if (sg > 0) abs(B.a[k] - A.b[k]) < 0.05 else abs(B.b[k] - A.a[k]) < 0.05
+        return flush && (0..2).filter { it != k }.all { B.a[it] < A.b[it] - 0.01 && B.b[it] > A.a[it] + 0.01 }
     }
 
     // ---- live previews: the latest frame wins (like SkyTwistTool) ----
