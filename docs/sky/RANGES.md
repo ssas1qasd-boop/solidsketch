@@ -1,0 +1,34 @@
+# Sky (M10): number ranges (owner 2026-11-30)
+
+Each K owns one range, so branches never collide. Take the next free number inside your range; never reuse a number.
+
+## SkyOp type codes (`sscore/include/sscore_sky.h` `SKY_OP_*`, Kotlin `sky/SkyOp.kt`)
+| Codes | Group | In use |
+| --- | --- | --- |
+| 1-39 | Deformers (K2, K3) | 1 Twist, 2 Taper, 3 Neck, 4 Wave, 5 Push, 6 Bend, 7 Stretch, 8 Spin |
+| 40-59 | Slicer effects (K4) | 40 Round, 41 Shell, 42 Hole, 43 Emboss |
+| 60-89 | Reserved (K5, K6, K9 if a Sky op is ever needed) | none |
+| 90-99 | Body flags (K7, K8) | 90 Lock, 91 Group |
+
+## Host test case numbers (`bash scripts/host_tests.sh 300 <numbers>`)
+`sscore/src/tests.cpp`: index = block start + position in the K's own case file. Base SolidSketch cases stay 0-999.
+Numbers between blocks are empty; both runners (host, in-app) skip them. A block over 100 cases aborts: give it a new range here.
+
+| Numbers | K | File |
+| --- | --- | --- |
+| 1000-1099 | K0-K2 (frame, Clipper2, Twist) | `sscore/src/sky_tests.inc` |
+| 1100-1199 | K3 deformers | `sscore/src/sky_tests_k3.inc` |
+| 1200-1299 | K4 slicer | `sscore/src/sky_tests_k4.inc` |
+| 1300-1399 | K5 body commands | `sscore/src/sky_tests_k5.inc` |
+| 1400-1499 | K6 sketch | `sscore/src/sky_tests_k6.inc` |
+| 1500-1599 | K7 contact, Move, Delete, Lock, Group | `sscore/src/sky_tests_k7.inc` |
+| 1600-1699 | K8 push to cut, hinge, bridge, path, section | `sscore/src/sky_tests_k8.inc` |
+
+## APK versions
+Every Sky APK has a versionCode above all earlier ones (Android refuses to install a lower code over a higher one).
+Normal case: `260K` for K (K3 = 2603, K5 = 2605, ...); a K delivered again or out of order takes the next free code
+above the last one delivered. versionName `26-sky-k3` (again: `26-sky-k3.1`). Record each APK here:
+
+| versionCode | versionName | What | Date |
+| --- | --- | --- | --- |
+| 26 | 26-sky-k2 | K0-K2 (before this rule) | 2026-11-29 |
