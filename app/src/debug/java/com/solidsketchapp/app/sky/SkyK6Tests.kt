@@ -81,6 +81,14 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                 play(tr, files) { after(it) { s.solid() is SkySketch.Solid.Revolve } }
             }
             "golden" -> done(true, golden(files))
+            // video 30 without the system pickers: the same .ss writer / reader and STL bytes the S / G / P commands use
+            "save" -> h.save(a[1]) { done(File(files, a[1]).length() > 100, "saved ${File(files, a[1]).length()} bytes · ${bodies()}") }
+            "open" -> h.open(a[1]) { done(h.twist.bodies().isNotEmpty(), "opened · ${bodies()}") }
+            "stl" -> {
+                val b = h.twist.bodies().filter { !it.hidden }
+                val bytes = com.solidsketchapp.app.SsFile.stl(LongArray(b.size) { b[it].mesh })
+                if (bytes == null) done(false, "no STL") else { File(files, "sky-k6.stl").writeBytes(bytes); done(true, "STL ${bytes.size} bytes, ${(bytes.size - 84) / 50} triangles, ${b.size} bodies") }
+            }
             else -> done(false, "k6: unknown ${a.getOrNull(0)}")
         }
     }
