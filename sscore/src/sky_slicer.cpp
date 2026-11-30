@@ -128,11 +128,20 @@ PathsD round_slice(const PathsD &reg, double rr) {
             double lo[2] = {1e300, 1e300}, hi[2] = {-1e300, -1e300};
             for (const auto &q : outer->Polygon()) lo[0] = std::min(lo[0], q.x), lo[1] = std::min(lo[1], q.y), hi[0] = std::max(hi[0], q.x), hi[1] = std::max(hi[1], q.y);
             const double h = std::min(hi[0] - lo[0], hi[1] - lo[1]) / 2, r = rr * h;
+            // Round never splits a section or loses a loop: past the region's limit (a circle on a square; on a ring, half
+            // its wall: further on only its corners would stay) r is the largest opening that keeps every loop
+            const auto keeps = [&](const PathsD &q) { return q.size() == region.size(); };
             PathsD op = open(region, r);
-            if (op.empty() && r > 1e-4) {  // r past the region's inner radius: the largest opening that keeps it (a circle on a square)
+            if (!keeps(op) && r > 1e-4) {
                 double a = 0, b = r;
-                for (int it = 0; it < 14; ++it) { const double m = (a + b) / 2; (open(region, m).empty() ? b : a) = m; }
-                op = open(region, a * 0.999);
+                for (int it = 0; it < 16; ++it) { const double m = (a + b) / 2; (keeps(open(region, m)) ? a : b) = m; }
+                // just under the limit the eroded core is thinner than the arc tolerance and Clipper2 can drop parts of it:
+                // step back until the opening keeps its loops and its area against a slightly smaller one (openings
+                // shrink by about (4 - pi) r^2 per corner, never by a large part: under 80 % of it = parts dropped)
+                for (const double f : {0.999, 0.99, 0.97, 0.94, 0.9, 0.8, 0.6, 0.0}) {
+                    op = open(region, a * f);
+                    if (f == 0.0 || (keeps(op) && std::fabs(Clipper2Lib::Area(op)) >= 0.8 * std::fabs(Clipper2Lib::Area(open(region, a * f * 0.9))))) break;
+                }
             }
             out.insert(out.end(), op.begin(), op.end());
             for (const auto &h : *outer) walk(*h);  // islands inside the holes
@@ -422,20 +431,10 @@ std::vector<int> nearest_tris(const std::vector<double> &P0, const std::vector<i
     return out;
 }
 
-// the box of one emboss segment p1 -> p2 (local), width w, from z0 to z1
-manifold::Manifold ribbon(double ax, double ay, double bx, double by, double w, double z0, double z1) {
+// the footprint of one emboss segment p1 -> p2 (local), width w: a rectangle, counter-clockwise
+PathD ribbon_foot(double ax, double ay, double bx, double by, double w) {
     const double dx = bx - ax, dy = by - ay, l = std::hypot(dx, dy), lx = -dy / l * w / 2, ly = dx / l * w / 2;
-    const double q[4][2] = {{ax - lx, ay - ly}, {bx - lx, by - ly}, {bx + lx, by + ly}, {ax + lx, ay + ly}};  // counter-clockwise
-    manifold::MeshGL64 g;
-    g.numProp = 3;
-    for (double zz : {z0, z1})
-        for (const auto &c : q) g.vertProperties.insert(g.vertProperties.end(), {c[0], c[1], zz});
-    g.triVerts = {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7};
-    for (std::uint64_t k = 0; k < 4; ++k) {
-        const std::uint64_t k1 = (k + 1) % 4;
-        g.triVerts.insert(g.triVerts.end(), {k, k1, k1 + 4, k, k1 + 4, k + 4});
-    }
-    return manifold::Manifold(g);
+    return PathD{{ax - lx, ay - ly}, {bx - lx, by - ly}, {bx + lx, by + ly}, {ax + lx, ay + ly}};
 }
 
 }  // namespace
@@ -509,6 +508,10 @@ bool slicer_apply(const double frame[SKY_FRAME], const sky_op *ops, int n, std::
         res = body - manifold::Manifold::Cylinder(len + 2, r, r, seg).Translate({0, 0, zmin - 1});
     } else if (op.type == SKY_OP_EMBOSS) {
         std::vector<manifold::Manifold> parts{body};
+        // the ribbons stand only on the top face (HTML topHit): each one is clipped to the slice just under the top
+        // end, so a stroke across an open end or past the rim adds nothing that floats
+        const PathsD top = sl(zmax);
+        if (top.empty()) { err = "Emboss: no top face"; return false; }
         for (int i = 0; i < n; ++i) {
             const sky_op &e = ops[i];
             const int np = std::max(2, std::min(4, static_cast<int>(e.region[0])));
@@ -518,7 +521,9 @@ bool slicer_apply(const double frame[SKY_FRAME], const sky_op *ops, int n, std::
             for (int j = 1; j < np; ++j) {
                 const double *a = &e.p[2 * (j - 1)], *b = &e.p[2 * j];
                 if (std::hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
-                parts.push_back(ribbon(a[0], a[1], b[0], b[1], w, z0, z1));
+                const PathsD foot = Clipper2Lib::Intersect(PathsD{ribbon_foot(a[0], a[1], b[0], b[1], w)}, top, Clipper2Lib::FillRule::NonZero, kPrec);
+                if (std::fabs(Clipper2Lib::Area(foot)) < 1e-9) continue;
+                parts.push_back(manifold::Manifold::Extrude(polys_of(foot), z1 - z0).Translate({0, 0, z0}));
             }
         }
         if (parts.size() == 1) return true;

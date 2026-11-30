@@ -36,7 +36,9 @@ class SkyK4Tests(private val c: SkyController, private val h: SkyTests.Host) {
         // the body's width on screen at the middle (HTML Wd(): the section's width in px)
         val mid = P(0.5)
         var hx = 0.0
-        run { val t = b.tris; var k = 0; while (k + 2 < t.size) { val d = DoubleArray(3) { t[k + it] - f[it] }; hx = maxOf(hx, kotlin.math.abs(d[0] * f[6] + d[1] * f[7] + d[2] * f[8])); k += 6 } }
+        val tr = b.tris
+        var k0 = 0
+        while (k0 + 2 < tr.size) { val d = DoubleArray(3) { tr[k0 + it] - f[it] }; hx = maxOf(hx, kotlin.math.abs(d[0] * f[6] + d[1] * f[7] + d[2] * f[8])); k0 += 6 }
         val side = h.twist.project(DoubleArray(3) { f[it] + 0.5 * f[12] * f[3 + it] + hx * f[6 + it] })!!
         val wd = 2 * hypot(side[0] - mid[0], side[1] - mid[1])
         val ev = JSONArray()
