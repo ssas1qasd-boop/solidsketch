@@ -42,6 +42,10 @@ class SkyTwistTool(private val host: Host) {
     /** The body the last Sky gesture touched (Z then A acts on it). */
     var lastBody: Int? = null
         private set
+    /** K4 (agent B): another Sky tool touched this body (Z then A acts on it). */
+    fun touched(id: Int) { lastBody = id }
+    /** K4 (agent B): the slicer tool shares this host (live label, busy, flash). */
+    fun hostForK4(): Host = host
 
     /** The axis direction of a body: its Twist op's, else Z then A's choice, else its Extrude direction, else the longest
      *  extent (MAPPING section 6). */

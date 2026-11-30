@@ -219,6 +219,39 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2
     quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
     [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"
   fi
+elif [ "$PLAN" = k4 ]; then  # ---- M10 K4 (agent B): Round, Shell, Hole (Q), Emboss (I) as videos 09, 10, 17, 18 ----
+  STEP_FILES=""
+  quick "K4 column 10 x 10 x 60 (Rectangle + Extrude)" box 10 10 60
+  cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
+  adb exec-out screencap -p > "$OUT/shots/k4-0-column.png"
+  WAIT=120; quick "K4 Round: double-tap the side, drag right 130 dp (video 09)" sky k4 round; WAIT=300
+  sleep 2; adb exec-out screencap -p > "$OUT/shots/k4-1-round.png"
+  quick "  Undo (one step: Sky: Round)" undo; sleep 1; adb exec-out screencap -p > "$OUT/shots/k4-1-round-undo.png"
+  quick "  state after Undo" sky k4 state
+  quick "  Redo" sky redo; quick "  state after Redo" sky k4 state
+  WAIT=120; quick "  Round again, drag left 60 dp (edits the same op: sharper)" sky k4 round -60; WAIT=300
+  sleep 2; adb exec-out screencap -p > "$OUT/shots/k4-2-round-less.png"
+  WAIT=120; quick "K4 Shell: double-tap the top end, drag down 60 dp (video 10)" sky k4 shell; WAIT=300
+  sleep 2; adb exec-out screencap -p > "$OUT/shots/k4-3-shell.png"
+  cmd view view top > /dev/null; cmd fit fit > /dev/null; sleep 1; adb exec-out screencap -p > "$OUT/shots/k4-3-shell-top.png"
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  quick "  pick: inner wall refused (flash), outside face maps to the base" sky k4 pick
+  sleep 1; adb exec-out screencap -p > "$OUT/shots/k4-4-pick-flash.png"
+  WAIT=120; quick "K4 Hole: write Q, drag down (video 17)" sky k4 hole; WAIT=300
+  sleep 2; adb exec-out screencap -p > "$OUT/shots/k4-5-hole.png"
+  cmd view view top > /dev/null; cmd fit fit > /dev/null; sleep 1; adb exec-out screencap -p > "$OUT/shots/k4-5-hole-top.png"
+  WAIT=120; quick "K4 Emboss: write I, draw a sine on the top face, write L (video 18)" sky k4 emboss; WAIT=300
+  sleep 2; adb exec-out screencap -p > "$OUT/shots/k4-6-emboss-top.png"
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1; adb exec-out screencap -p > "$OUT/shots/k4-6-emboss-iso.png"
+  quick "  state: four slicer ops" sky k4 state
+  for k in 1 2 3 4; do quick "  Undo $k" undo; done
+  quick "  state after 4 undos (round only)" sky k4 state
+  for k in 1 2 3 4; do quick "  Redo $k" sky redo; done
+  quick "  state after 4 redos" sky k4 state
+  WAIT=400; quick "K2 model test still passes with K4 in the build" sky stress; WAIT=300
+  quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k4-7-sky-off.png"
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K4: OK" || log "PROBLEM: the app is not running"
+  # ---- end K4 ----
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

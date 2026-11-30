@@ -54,6 +54,7 @@ class SkyController(private val host: SkyHost) {
     fun viewW() = host.view.width / host.density()
     fun viewH() = host.view.height / host.density()
     private val tests by lazy { SkyTests(this, host.testsHost) }
+    private val k4Tests by lazy { SkyK4Tests(this, host.testsHost) }  // K4 (agent B)
 
     private fun cx() = host.view.width / 2.0 / host.density()
     private fun cy() = host.view.height / 2.0 / host.density()
@@ -71,6 +72,8 @@ class SkyController(private val host: SkyHost) {
         override fun nextAxis() = twist.nextAxis()
         override fun reset() = "Reset comes in K5"
         override fun stl() = "STL comes in K6"
+        override fun hole() = slicer.hole()      // K4
+        override fun emboss() = slicer.emboss()  // K4
     })
 
     val ink: SkyInk = SkyInk(object : SkyInk.Host {
@@ -80,11 +83,16 @@ class SkyController(private val host: SkyHost) {
         override fun now() = SystemClock.uptimeMillis()
         override fun takeOver() { passing = true; try { host.cancelEditorTouch() } finally { passing = false } }
         override fun redraw() { tick++ }
-        override fun command(k: String) = cmd.run(k)
+        override fun command(k: String) = slicer.letter(k).let { cmd.run(k) }  // K4: a letter ends the Emboss tool
         override fun holdAt(x: Double, y: Double): Any? = twist.holdAt(x, y)
         override fun twistBegin(hold: Any, x: Double, y: Double) = twist.begin(hold as SkyTwistTool.Hold, x, y)
         override fun twistMove(x: Double, y: Double) = twist.move(x, y)
         override fun twistEnd() = twist.end()
+        // K4 (agent B): Round / Shell (double tap then drag), Hole (Q) and Emboss (I) fingers
+        override fun effectBegin(x: Double, y: Double) = slicer.begin(x, y)
+        override fun toolDown(x: Double, y: Double) = slicer.toolDown(x, y)
+        override fun effectMove(x: Double, y: Double) = slicer.move(x, y)
+        override fun effectEnd() = slicer.end()
     })
 
     /** K2: Twist on the Sky layer. */
@@ -93,6 +101,12 @@ class SkyController(private val host: SkyHost) {
         override fun busy(text: String?) { live = text }  // the Editor's busy pill is hidden with its UI: the Sky label shows it
         override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
     }) }
+
+    /** K4 (agent B): Round, Shell, Hole, Emboss on the Sky layer (the same host as Twist). */
+    val slicer: SkySlicerTool by lazy {
+        SkyPick.onRefused = { msg -> host.view.post { ink.show("!", msg, cx(), host.view.height * 0.62 / host.density()) } }
+        SkySlicerTool(twist.hostForK4(), twist)
+    }
 
     private fun helpText() = "Sky letters: hold one finger on empty space, write the letter with another finger.\n" +
         SkyLetters.NAMES.entries.joinToString(" · ") { "${it.key} ${it.value}" } + "\nWrite H again to close."
@@ -146,6 +160,7 @@ class SkyController(private val host: SkyHost) {
             "axis" -> done(true, twist.nextAxis())
             "redo" -> done(host.testsHost.redo(), "redo")
             "stress" -> tests.stress(filesDir, done)
+            "k4" -> k4Tests.run(args.drop(1), filesDir, done)  // K4 (agent B): sky k4 round|shell|hole|emboss|pick|...
             else -> { val want = args.getOrNull(0) == "on"; turn(want); host.view.postDelayed({ done(on == want, "sky=$on $version") }, 500) }
         }
     }

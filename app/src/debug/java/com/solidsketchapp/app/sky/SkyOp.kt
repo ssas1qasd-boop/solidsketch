@@ -9,6 +9,9 @@ import org.json.JSONObject
  * are evaluated last, on top of the base (no bake). [axis] is a frame (only its direction t, [3..5], is data: the rest is
  * made again from the base at each evaluation); [region] and [p] by [type]:
  *   TWIST: region[0] = t0 (start on the axis, 0..0.95), region[1] = 1; p[0] = th (total angle, rad).
+ * K4 (agent B) slicer ops (sscore_sky.h; no inverse; parent -1 = a face only in their result, not pickable):
+ *   ROUND: region[1] = 1; p[0] = rr (0..1, HTML round). SHELL: p[0] = wall mm. HOLE: p[0] = radius mm.
+ *   EMBOSS: region[0] = points (2..4), region[2] = width mm, region[3] = height mm; p = (a, b) mm per point on the top end.
  */
 class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = DoubleArray(4), val p: DoubleArray = DoubleArray(8)) {
     val name get() = NAMES[type] ?: "op $type"
@@ -27,7 +30,14 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
 
     companion object {
         const val TWIST = 1
-        val NAMES = mapOf(TWIST to "twist")
+        // ---- K4 (agent B): the slicer ops ----
+        const val ROUND = 40
+        const val SHELL = 41
+        const val HOLE = 42
+        const val EMBOSS = 43
+        private val K4_NAMES = mapOf(ROUND to "round", SHELL to "shell", HOLE to "hole", EMBOSS to "emboss")
+        // ---- end K4 ----
+        val NAMES = mapOf(TWIST to "twist") + K4_NAMES
         const val SIZE = 26  // type, axis 13, region 4, p 8
 
         fun pack(ops: List<SkyOp>): DoubleArray {

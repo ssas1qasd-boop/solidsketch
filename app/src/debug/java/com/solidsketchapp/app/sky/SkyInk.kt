@@ -31,11 +31,21 @@ class SkyInk(private val host: Host) {
         fun twistBegin(hold: Any, x: Double, y: Double): Boolean = false
         fun twistMove(x: Double, y: Double) {}
         fun twistEnd() {}
+        // ---- K4 (agent B): slicer effects ----
+        /** A double tap then a drag on a body (HTML: the side = Round, the top end = Shell): true = it began. */
+        fun effectBegin(x: Double, y: Double): Boolean = false
+        /** A letter tool (Q Hole, I Emboss) waits for a finger: true = this finger is the tool's. */
+        fun toolDown(x: Double, y: Double): Boolean = false
+        fun effectMove(x: Double, y: Double) {}
+        fun effectEnd() {}
+        // ---- end K4 ----
     }
 
     class Finger(var x: Double, var y: Double, val sx: Double, val sy: Double, val t: Long, var moved: Boolean, val empty: Boolean,
                  /** K2: the body place this finger holds (HTML ptr type 'mid'); [twist]: this finger draws the Twist circles. */
-                 val hold: Any? = null, val twist: Boolean = false)
+                 val hold: Any? = null, val twist: Boolean = false,
+                 /** K4: this finger drives a slicer effect (Round, Shell, Hole, Emboss). */
+                 val effect: Boolean = false)
     class Writer(val anchor: Int, val ax: Double, val ay: Double) {
         val writer = mutableSetOf<Int>()
         val strokes = mutableListOf<List<DoubleArray>>()
@@ -53,6 +63,8 @@ class SkyInk(private val host: Host) {
     val log = mutableListOf<Flash>()
     private var ready: Any? = null
     private var owns = false  // Sky took this gesture: every event until the last finger lifts is Sky's
+    /** K4: the last quick tap on a body (HTML lastTap: a double tap then a drag = Round / Shell). */
+    private var lastTap: DoubleArray? = null  // t, x, y
 
     /** HTML anchor(): one finger, still, on empty space, held 250 ms. */
     fun anchor(): Pair<Int, Finger>? {
@@ -74,6 +86,19 @@ class SkyInk(private val host: Host) {
             if (!owns) { owns = true; host.takeOver() }
             host.redraw(); return true
         }
+        // ---- K4 (agent B): a letter tool's finger (HTML tool first), then a double tap then a drag on a body ----
+        if (fingers.isEmpty() && w == null) {
+            val lt = lastTap
+            lastTap = null
+            val eff = host.toolDown(x, y) ||
+                (lt != null && now - lt[0] < DOUBLE_TAP_MS && hypot(x - lt[1], y - lt[2]) < DOUBLE_TAP_PX && host.effectBegin(x, y))
+            if (eff) {
+                fingers[id] = Finger(x, y, x, y, now, false, false, effect = true)
+                if (!owns) { owns = true; host.takeOver() }
+                return true
+            }
+        }
+        // ---- end K4 ----
         // K2 (HTML box pointerdown): a finger held on the body + a second finger in empty space = Twist
         val held = fingers.values.firstOrNull { it.hold != null && !it.moved }
         val empty = host.emptyAt(x, y)
@@ -95,6 +120,7 @@ class SkyInk(private val host: Host) {
         fingers[id]?.let { a ->
             a.x = x; a.y = y
             if (a.twist) { host.twistMove(x, y); return true }
+            if (a.effect) { host.effectMove(x, y); return true }  // K4
             // a held body finger counts as moved past 24 px (HTML 'mid' -> 'push': Bulge / Bend, K3)
             if (!a.moved && hypot(x - a.sx, y - a.sy) > (if (a.hold != null) HOLD_MOVE_PX else MOVE_PX)) { a.moved = true; host.redraw() }
         }
@@ -112,6 +138,11 @@ class SkyInk(private val host: Host) {
         }
         val kept = owns
         if (fingers[id]?.twist == true) host.twistEnd()
+        fingers[id]?.let { f ->  // K4: the effect ends; a quick tap on a body alone may start a double tap (HTML quick)
+            if (f.effect) host.effectEnd()
+            else if (f.hold != null && fingers.size == 1 && host.now() - f.t < QUICK_MS && hypot(f.x - f.sx, f.y - f.sy) < QUICK_PX)
+                lastTap = doubleArrayOf(host.now().toDouble(), f.x, f.y)
+        }
         if (fingers.remove(id) != null) {
             if (w != null && w.anchor == id) { host.cancel(w.idle); if (w.strokes.isNotEmpty()) finish(); wr = null }
             host.redraw()
@@ -161,5 +192,10 @@ class SkyInk(private val host: Host) {
         const val MOVE_PX = 12.0     // the anchor finger counts as moved past 12 px (HTML pointermove)
         const val HOLD_MOVE_PX = 24.0  // a finger on the body: past 24 px it pushes (HTML 'mid' -> 'push')
         const val FLASH_MS = 1100L
+        // K4 (HTML): a quick tap = under 260 ms and 14 px; the second tap within 350 ms and 50 px
+        const val QUICK_MS = 260L
+        const val QUICK_PX = 14.0
+        const val DOUBLE_TAP_MS = 350L
+        const val DOUBLE_TAP_PX = 50.0
     }
 }

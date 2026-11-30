@@ -54,7 +54,7 @@ struct Loc {
     }
 };
 
-manifold::Manifold mesh_of(const std::vector<double> &L, const std::vector<int> &I, bool ids) {
+manifold::Manifold mesh_of(const std::vector<double> &L, const std::vector<int> &I, bool ids, int *id = nullptr) {
     manifold::MeshGL64 g;
     g.numProp = 3;
     g.vertProperties = L;
@@ -62,6 +62,11 @@ manifold::Manifold mesh_of(const std::vector<double> &L, const std::vector<int> 
     if (ids) {
         g.faceID.resize(I.size() / 3);
         std::iota(g.faceID.begin(), g.faceID.end(), 0);
+    }
+    if (id) {  // one run with its own original id: the result's runs say which triangles come from this body
+        *id = static_cast<int>(manifold::Manifold::ReserveIDs(1));
+        g.runOriginalID = {static_cast<std::uint32_t>(*id)};
+        g.runIndex = {0, static_cast<std::uint64_t>(I.size())};
     }
     return manifold::Manifold(g);
 }
@@ -322,6 +327,7 @@ bool loft(const std::vector<double> &z, const std::vector<PathsD> &R, manifold::
     }
     if (parts.empty()) { err = "nothing left"; return false; }
     out = parts.size() == 1 ? parts[0] : manifold::Manifold::BatchBoolean(parts, manifold::OpType::Add);
+    out = out.Simplify(1e-3);  // straight walls: the slices' points in a line go (a column keeps its 2 x 4 side triangles)
     if (out.Status() != manifold::Manifold::Error::NoError || out.IsEmpty()) { err = "the joined slices are not a solid"; return false; }
     return true;
 }
@@ -445,9 +451,9 @@ bool slicer_apply(const double frame[SKY_FRAME], const sky_op *ops, int n, std::
     for (std::size_t k = 0; k < P.size(); k += 3) F.local(&P[k], &L[k]);
     double zmin = 1e300, zmax = -1e300;
     for (std::size_t k = 2; k < L.size(); k += 3) zmin = std::min(zmin, L[k]), zmax = std::max(zmax, L[k]);
-    const manifold::Manifold body = mesh_of(L, I, true);
+    int bodyId = -1;
+    const manifold::Manifold body = mesh_of(L, I, true, &bodyId);
     if (body.Status() != manifold::Manifold::Error::NoError) { err = "the body is not a closed solid"; return false; }
-    const int bodyId = body.OriginalID();
     const double len = zmax - zmin, eps = 1e-5 * std::max(1.0, len), delta = std::max(1e-3, 1e-3 * len);
     std::map<long long, PathsD> cache;
     auto sl = [&](double z) -> const PathsD & {

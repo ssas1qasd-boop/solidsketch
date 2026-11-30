@@ -24,6 +24,12 @@ class SkyCommands(private val act: Actions) {
         fun nextAxis(): String
         fun reset(): String
         fun stl(): String
+        // ---- K4 (agent B) ----
+        /** Q: the next finger drags down a hole through the body. */
+        fun hole(): String = notYet("Q")
+        /** I: the next fingers draw raised lines on the top face. */
+        fun emboss(): String = notYet("I")
+        // ---- end K4 ----
     }
 
     private var pend: String? = null
@@ -51,6 +57,8 @@ class SkyCommands(private val act: Actions) {
             "F" -> act.fit()
             "T" -> act.topView()
             "H" -> act.help()
+            "Q" -> act.hole()    // K4
+            "I" -> act.emboss()  // K4
             else -> act.notYet(k)
         }
     }
