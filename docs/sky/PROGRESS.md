@@ -29,7 +29,7 @@ Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
 - Local builds: SDK ~/android-sdk (`scripts/setup_cloud_sdk.sh`); OCC arm64 in ~/.cache/solidsketch/occt; Gradle needs
   ~/.gradle/init.d/central-mirror.gradle (Google's Maven Central mirror first; the proxy answers 404 at random).
 - Work branch `sky-merge-ac` (Twist/Path rule + K4 version + k2 plan fix) is ahead of `claude/new-session-d5qosj`;
-  fast-forward it when k2 passes (k6 46418533752, k8 46418549811, k4 46439335115 OK on the rule).
+  merged; k2 44/44 run 46455900612, k6 46418533752, k8 46418549811, k4 46439335115 OK on the rule.
 - k2 plan: trace S runs Save, which opens the system picker over the app; B..Z then timed out (not a hang, seen also
   before the rule). The plan now presses Back after S.
 - Delivery: K3 (2603) and K4 (2604, dist/solidsketch-m10-k4-26-sky-k4-2026-11-30.apk, clips from run 46439335115) sent.
