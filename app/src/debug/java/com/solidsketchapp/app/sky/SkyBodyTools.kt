@@ -309,6 +309,7 @@ class SkyBodyTools(private val host: Host) {
         if (host.now() - lt.t >= DOUBLE_MS || hypot(x - lt.x, y - lt.y) >= DOUBLE_PX) return false
         val b = host.pickPoint(x, y)?.first ?: return false
         if (b.id != lt.body) return false
+        if (!locked(b)) return false  // an unlocked body: the double tap is Round / Shell, or Lock after 0.9 s (SkyInk, HTML 438)
         val q = LockHold(id, b.id, x, y)
         q.timer = host.later(LOCK_MS) {
             if (lockHold === q && hypot(q.x - q.sx, q.y - q.sy) < SkyInk.TAP_PX) { lockHold = null; toggleLock(q.body) }
@@ -361,6 +362,9 @@ class SkyBodyTools(private val host: Host) {
     // =====================================================================================================================
     // K7: Lock, Group, Delete X; K8: Follow path
     // =====================================================================================================================
+
+    /** SkyInk.Host.lockAt: the body under (x, y) toggles its Lock. */
+    fun lockAt(x: Double, y: Double): Boolean { val b = host.pickPoint(x, y)?.first ?: return false; toggleLock(b.id); return true }
 
     private fun toggleLock(id: Int) {
         val b = body(id) ?: return

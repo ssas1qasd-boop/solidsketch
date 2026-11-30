@@ -46,15 +46,21 @@ class SkyTests(private val c: SkyController, private val h: Host) {
         val p = h.twist.project(axisPt(0.3)) ?: return done(false, "hold point behind the camera")
         val top = h.twist.project(axisPt(1.0)) ?: return done(false, "top behind the camera")
         // the circle must start on empty space (run k2: 75 dp started on the column itself, so it became a second hold)
-        var r = 75.0
-        while (r < 400 && !h.emptyAt(top[0] + r, top[1])) r += 25
+        // and stay small: the HTML reads a first stroke as a Twist only if it turns 0.5 rad within 90 dp (run 46403152784:
+        // a 275 dp circle round a big body read as Follow path, as the HTML would), so try every side of the top first
+        var r = 75.0; var a0 = 0.0
+        search@ while (r < 400) {
+            for (s0 in doubleArrayOf(0.0, -Math.PI / 2, Math.PI, Math.PI / 2))
+                if (h.emptyAt(top[0] + r * kotlin.math.cos(s0), top[1] + r * kotlin.math.sin(s0))) { a0 = s0; break@search }
+            r += 25
+        }
         val hold = c.twist.holdAt(p[0], p[1])
         val n = (48 * kotlin.math.abs(turns)).toInt().coerceAtLeast(2)
         val ev = JSONArray()
         fun e(t: Long, type: String, id: Int, x: Double, y: Double) = ev.put(JSONObject().put("t", t).put("type", type).put("id", id).put("x", x).put("y", y))
         e(0, "down", 1, p[0], p[1])
         var t = 500L
-        for (k in 0..n) { val a = 2 * Math.PI * turns * k / n; e(t, if (k == 0) "down" else "move", 2, top[0] + r * kotlin.math.cos(a), top[1] + r * kotlin.math.sin(a)); t += 18 }
+        for (k in 0..n) { val a = a0 + 2 * Math.PI * turns * k / n; e(t, if (k == 0) "down" else "move", 2, top[0] + r * kotlin.math.cos(a), top[1] + r * kotlin.math.sin(a)); t += 18 }
         e(t, "up", 2, 0.0, 0.0); e(t + 300, "up", 1, 0.0, 0.0)
         val d = h.density()
         val file = File(files, "sky-twist.json")

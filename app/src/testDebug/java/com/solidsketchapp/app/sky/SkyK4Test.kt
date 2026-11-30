@@ -14,8 +14,11 @@ class SkyK4Test {
         var tool = false
         val log = mutableListOf<String>()
         override fun emptyAt(x: Double, y: Double) = x > 500  // the body: x under 500
-        override fun later(ms: Long, r: () -> Unit): Any = Any()
+        val timers = mutableListOf<Pair<Long, () -> Unit>>()
+        override fun later(ms: Long, r: () -> Unit): Any { timers.add(now + ms to r); return r }
+        fun runTimers(until: Long) { now = until; timers.filter { it.first <= until }.forEach { timers.remove(it); it.second() } }
         override fun cancel(handle: Any?) {}
+        override fun lockAt(x: Double, y: Double): Boolean { log.add("lock"); return true }
         override fun now() = now
         override fun takeOver() {}
         override fun redraw() {}
@@ -34,6 +37,23 @@ class SkyK4Test {
         h.now = 215; ink.move(1, 130.0, 301.0); h.now = 240; ink.move(1, 160.0, 301.0)
         h.now = 600; ink.up(1)
         assertEquals(listOf("begin", "move", "move", "end"), h.log)
+    }
+
+    /** HTML pointerdown double tap (line 438): the second touch held still 0.9 s is Lock, the effect ends with nothing;
+     *  a drag before then stays Round / Shell (run 46403123130: after the K7 merge every double tap was Lock). */
+    @Test fun doubleTapHeldStillIsLockDraggedIsEffect() {
+        val h = Rec(); val ink = SkyInk(h)
+        ink.down(1, 100.0, 300.0); h.now = 70; ink.up(1)
+        h.now = 190; ink.down(1, 102.0, 301.0)
+        h.runTimers(190 + 950)
+        h.now = 1200; ink.up(1)
+        assertEquals(listOf("begin", "end", "lock"), h.log)
+        val g = Rec(); val ink2 = SkyInk(g)
+        ink2.down(1, 100.0, 300.0); g.now = 70; ink2.up(1)
+        g.now = 190; ink2.down(1, 102.0, 301.0); g.now = 300; ink2.move(1, 160.0, 301.0)
+        g.runTimers(190 + 950)
+        g.now = 1200; ink2.up(1)
+        assertEquals(listOf("begin", "move", "end"), g.log)
     }
 
     @Test fun slowTapOrFarSecondTouchIsNoEffect() {

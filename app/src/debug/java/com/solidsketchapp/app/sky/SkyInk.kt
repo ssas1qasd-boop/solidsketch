@@ -125,6 +125,8 @@ class SkyInk(private val host: Host) {
         fun toolDown(x: Double, y: Double): Boolean = false
         fun effectMove(x: Double, y: Double) {}
         fun effectEnd() {}
+        /** HTML lockT: a double-tap held still 0.9 s on a body toggles its Lock (instead of Round / Shell). */
+        fun lockAt(x: Double, y: Double): Boolean = false
         // ---- end K4 ----
     }
 
@@ -219,11 +221,21 @@ class SkyInk(private val host: Host) {
         if (fingers.isEmpty() && w == null) {
             val lt = lastTap
             lastTap = null
-            val eff = host.toolDown(x, y) ||
-                (lt != null && now - lt[0] < DOUBLE_TAP_MS && hypot(x - lt[1], y - lt[2]) < DOUBLE_TAP_PX && host.effectBegin(x, y))
-            if (eff) {
-                fingers[id] = Finger(x, y, x, y, now, false, false, effect = true).also { it.role = "effect" }
+            val tool = host.toolDown(x, y)
+            val dbl = !tool && lt != null && now - lt[0] < DOUBLE_TAP_MS && hypot(x - lt[1], y - lt[2]) < DOUBLE_TAP_PX && !host.emptyAt(x, y)
+            val eff = tool || dbl && host.effectBegin(x, y)
+            if (eff || dbl) {
+                val f = Finger(x, y, x, y, now, false, false, effect = eff).also { it.role = if (eff) "effect" else "lockwait" }
+                fingers[id] = f
                 if (!owns) { owns = true; host.takeOver() }
+                // HTML pointerdown double tap (line 438): held still 0.9 s it is Lock, not Round / Shell (the merge of K4 and
+                // K7 had given every double tap to Lock: emulator run 46403123130)
+                if (dbl) host.later(LOCK_MS) {
+                    if (fingers[id] === f && hypot(f.x - f.sx, f.y - f.sy) < TAP_PX) {
+                        if (f.role == "effect") { host.effectEnd(); f.role = "none" }
+                        host.lockAt(f.sx, f.sy)
+                    }
+                }
                 return true
             }
         }
@@ -279,7 +291,7 @@ class SkyInk(private val host: Host) {
         fingers[id]?.let { a ->
             a.x = x; a.y = y
             if (a.twist) { host.twistMove(x, y); return true }
-            if (a.effect) { host.effectMove(x, y); return true }  // K4
+            if (a.effect) { if (a.role == "effect") host.effectMove(x, y); return true }  // K4 (role "none" after a Lock)
             if (a.sketch) { host.sketchMove(id, x, y); if (!a.moved && hypot(x - a.sx, y - a.sy) > MOVE_PX) { a.moved = true; host.redraw() }; return true }  // K6
             // K7 / K8 (agent D): a held body finger that moves gives up Push to cut; with a second finger on another body
             // (Hinge, Bridge: claimed) the move is theirs, not a K3 deformer's
@@ -313,7 +325,7 @@ class SkyInk(private val host: Host) {
             host.holdEnd(id, f.hold, f.x, f.y, !f.moved && host.now() - f.t < QUICK_TAP_MS && hypot(f.x - f.sx, f.y - f.sy) < 14) }
         fingers[id]?.let { f ->
             when {
-                f.effect -> host.effectEnd()  // K4: the effect ends
+                f.effect || f.role == "lockwait" -> if (f.role == "effect") host.effectEnd()  // K4: the effect ends (not after a Lock)
                 f.sketch -> host.sketchUp(id, if (x.isNaN()) f.x else x, if (y.isNaN()) f.y else y)  // K6 sketch finger
                 else -> {
                     k3Up(f); k5Up(f)  // K3 / K5
@@ -610,6 +622,7 @@ class SkyInk(private val host: Host) {
         const val QUICK_TAP_MS = 260L  // a quick tap (HTML pointerup: under 260 ms, under 14 px)
         const val DX_READ_MS = 900L    // HTML Dx: read 0.9 s after the last stroke
         // K4 (HTML): a quick tap = under 260 ms and 14 px; the second tap within 350 ms and 50 px
+        const val LOCK_MS = 900L  // HANDOFF 4: lock hold
         const val QUICK_MS = 260L
         const val QUICK_PX = 14.0
         const val DOUBLE_TAP_MS = 350L

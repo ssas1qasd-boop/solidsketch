@@ -185,6 +185,7 @@ class SkyController(private val host: SkyHost) {
         override fun toolDown(x: Double, y: Double) = slicer.toolDown(x, y)
         override fun effectMove(x: Double, y: Double) = slicer.move(x, y)
         override fun effectEnd() = slicer.end()
+        override fun lockAt(x: Double, y: Double) = bodies?.lockAt(x, y) ?: false
     })
 
     /** K5 (agent A): the body commands. */
