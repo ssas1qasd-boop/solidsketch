@@ -28,6 +28,7 @@ class SkyK4Test {
         override fun toolDown(x: Double, y: Double): Boolean { if (!tool) return false; tool = false; log.add("tool"); return true }
         override fun effectMove(x: Double, y: Double) { log.add("move") }
         override fun effectEnd() { log.add("end") }
+        override fun effectCancel() { log.add("cancel") }
     }
 
     @Test fun doubleTapThenDragDrivesTheEffect() {
@@ -47,7 +48,7 @@ class SkyK4Test {
         h.now = 190; ink.down(1, 102.0, 301.0)
         h.runTimers(190 + 950)
         h.now = 1200; ink.up(1)
-        assertEquals(listOf("begin", "end", "lock"), h.log)
+        assertEquals(listOf("begin", "cancel", "lock"), h.log)
         val g = Rec(); val ink2 = SkyInk(g)
         ink2.down(1, 100.0, 300.0); g.now = 70; ink2.up(1)
         g.now = 190; ink2.down(1, 102.0, 301.0); g.now = 300; ink2.move(1, 160.0, 301.0)

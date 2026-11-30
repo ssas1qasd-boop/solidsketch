@@ -79,4 +79,16 @@ class SkyContactTest {
         val r = SkyContact.rounded(doubleArrayOf(1.04, -2.06, 0.149))
         assertEquals(1.0, r[0], 1e-9); assertEquals(-2.1, r[1], 1e-9); assertEquals(0.1, r[2], 1e-9)
     }
+
+    /** Run 46406309911: A (20 x 20 x 30) stuck to the smaller B (8 x 8 x 10) and dragged past B's corner wrapped from
+     *  side to side for ever (StackOverflowError in settle). It must stop and stay outside B. */
+    @Test fun aBigBodyOnASmallOneDoesNotWrapForEver() {
+        val c = SkyContact()
+        c.targets = listOf(SkyContact.Box(doubleArrayOf(30.0, -4.0, 0.0), doubleArrayOf(38.0, 4.0, 10.0)))
+        val m = SkyContact.Mover(SkyContact.Box(doubleArrayOf(10.0, -10.0, 0.0), doubleArrayOf(30.0, 10.0, 30.0)), DoubleArray(3),
+            SkyContact.Att(0, 0, -1), free = false)
+        c.slide(m, doubleArrayOf(0.0, 30.0, 0.0))
+        val b = m.box()
+        assertTrue("A stays outside B", b.b[0] <= 30.0 + 1e-6 || b.a[0] >= 38.0 - 1e-6 || b.b[1] <= -4.0 + 1e-6 || b.a[1] >= 4.0 - 1e-6 || b.a[2] >= 10.0 - 1e-6)
+    }
 }

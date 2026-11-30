@@ -46,7 +46,8 @@ class SkyContact {
     private fun hitTarget(b: Box): Int = targets.indices.firstOrNull { overlap(targets[it], b) } ?: -1
 
     /** HTML settle: keep a stuck body touching its face (rules in the class comment). */
-    fun settle(cp: Mover) {
+    private val WRAPS = 4
+    fun settle(cp: Mover, depth: Int = 0) {
         val at = cp.att ?: return
         val A = targets[at.t]
         val o = cp.off
@@ -57,12 +58,12 @@ class SkyContact {
                 val B2 = cp.box()
                 val c = B2.c(k)
                 // pushed past an edge of the top (or bottom): over the edge onto that side, just inside the end
-                if (c > A.b[k] || c < A.a[k]) {
+                if (depth < WRAPS && (c > A.b[k] || c < A.a[k])) {
                     val s = if (c > A.b[k]) 1 else -1
                     cp.att = Att(at.t, k, s)
                     o[UP] -= at.sg * DROP * B2.size(UP)
                     msg = "Stuck to " + face(k, s)
-                    return settle(cp)
+                    return settle(cp, depth + 1)
                 }
             }
             return
@@ -73,12 +74,14 @@ class SkyContact {
         val B2 = cp.box()
         val cj = B2.c(j)
         // dragged past a vertical corner: round onto the next side, lined up with the corner
-        if (cj > A.b[j] || cj < A.a[j]) {
+        // a body much wider than the one it is stuck to has its middle past a corner on every side: after WRAPS turns it
+        // stays on this side, clamped below (run 46406309911: StackOverflowError when A was dragged against the smaller B)
+        if (depth < WRAPS && (cj > A.b[j] || cj < A.a[j])) {
             val ns = if (cj > A.b[j]) 1 else -1
             o[k] += if (at.sg > 0) A.b[k] - B2.b[k] else A.a[k] - B2.a[k]
             cp.att = Att(at.t, j, ns)
             msg = "Stuck to " + face(j, ns)
-            return settle(cp)
+            return settle(cp, depth + 1)
         }
         val mj = min(SIDE_KEEP * B2.size(j), A.size(j) * 0.5)
         if (B2.a[j] > A.b[j] - mj) o[j] -= B2.a[j] - (A.b[j] - mj)
@@ -91,7 +94,7 @@ class SkyContact {
             o[k] += if (B3.size(k) >= A.size(k)) A.c(k) - B3.c(k) else if (at.sg > 0) A.b[k] - B3.b[k] else A.a[k] - B3.a[k]
             cp.att = Att(at.t, UP, if (up) 1 else -1)
             msg = if (up) "Resting on the top" else "Under the bottom"
-            settle(cp)
+            settle(cp, depth + 1)
         }
     }
 

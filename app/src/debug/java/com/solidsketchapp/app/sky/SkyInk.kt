@@ -125,6 +125,8 @@ class SkyInk(private val host: Host) {
         fun toolDown(x: Double, y: Double): Boolean = false
         fun effectMove(x: Double, y: Double) {}
         fun effectEnd() {}
+        /** The effect is dropped (the double tap became Lock): the body as before, no step. */
+        fun effectCancel() {}
         /** HTML lockT: a double-tap held still 0.9 s on a body toggles its Lock (instead of Round / Shell). */
         fun lockAt(x: Double, y: Double): Boolean = false
         // ---- end K4 ----
@@ -232,7 +234,7 @@ class SkyInk(private val host: Host) {
                 // K7 had given every double tap to Lock: emulator run 46403123130)
                 if (dbl) host.later(LOCK_MS) {
                     if (fingers[id] === f && hypot(f.x - f.sx, f.y - f.sy) < TAP_PX) {
-                        if (f.role == "effect") { host.effectEnd(); f.role = "none" }
+                        if (f.role == "effect") { host.effectCancel(); f.role = "none" }
                         host.lockAt(f.sx, f.sy)
                     }
                 }

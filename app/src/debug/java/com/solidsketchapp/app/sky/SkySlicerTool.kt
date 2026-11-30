@@ -178,6 +178,16 @@ class SkySlicerTool(private val host: SkyTwistTool.Host, private val twist: SkyT
         }
     }
 
+    /** The double tap became Lock (held still 0.9 s, HTML line 438): the body as it was, at once, no step. */
+    fun cancel() {
+        val r = run ?: return
+        run = null
+        generation++
+        pending.set(null)
+        host.live(null)
+        host.show(r.body)  // the same record: the step recorded at start drops itself
+    }
+
     fun end() {
         val r = run ?: return
         run = null
