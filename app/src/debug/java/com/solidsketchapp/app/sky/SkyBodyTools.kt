@@ -93,7 +93,19 @@ class SkyBodyTools(private val host: Host) {
     }
 
     // ---- live previews: the latest frame wins (like SkyTwistTool) ----
-    private fun preview(make: () -> List<Extruder.Body>) {
+    /** The bodies a live preview stands in for. Extruder.setBodies frees the mesh of a body it replaces, so once the first
+     *  frame is shown the moved body's base would be gone while the worker's next frame, restore or the commit still read
+     *  it (run 46386030563: Scudo "invalid chunk state" in SsNative.free under movedView). Held until the preview ends. */
+    private val held = ArrayList<Long>()
+    private fun hold(list: List<Extruder.Body>) { for (b in list) if (b.mesh !in held) held += SsNative.retain(b.mesh) }
+    /** After the worker's queued frames and commit, and after the shows they posted (same order on the UI thread). */
+    private fun release() {
+        if (held.isEmpty()) return
+        val l = held.toList(); held.clear()
+        worker.execute { host.view.post { for (m in l) SsNative.free(m) } }
+    }
+    private fun preview(src: List<Extruder.Body>, make: () -> List<Extruder.Body>) {
+        hold(src)
         if (pending.getAndSet(make) == null) {
             val gen = generation
             worker.execute {
@@ -117,7 +129,7 @@ class SkyBodyTools(private val host: Host) {
         SsNative.free(s)
         return if (t == 0L) null else Extruder.Body(b.id, b.name, color, t)
     }
-    private fun restore(list: List<Extruder.Body>) { endPreview(); host.view.post { for (b in list) host.show(b) } }
+    private fun restore(list: List<Extruder.Body>) { endPreview(); host.view.post { for (b in list) host.show(b) }; release() }
 
     /** Moves bodies rigidly by [m] as one history step (their op axes turn with them). */
     private fun commitRigid(label: String, list: List<Extruder.Body>, m: DoubleArray, done: (Boolean) -> Unit = {}) {
@@ -137,6 +149,7 @@ class SkyBodyTools(private val host: Host) {
                 done(true)
             }
         }
+        release()
     }
 
     // =====================================================================================================================
@@ -204,7 +217,7 @@ class SkyBodyTools(private val host: Host) {
         host.live(r.c.msg.ifEmpty { "Move ${"%.1f".format(m.off[0])}, ${"%.1f".format(m.off[1])}, ${"%.1f".format(m.off[2])} mm" })
         val t = SsMove.translation(m.off)
         val g = r.group
-        preview { g.mapNotNull { movedView(it, t) } }
+        preview(g) { g.mapNotNull { movedView(it, t) } }
     }
 
     private fun moveUp(r: MoveRun) {
@@ -435,6 +448,7 @@ class SkyBodyTools(private val host: Host) {
         host.claimFinger(fid)
         press = Press(fid, b, t, s.second, s.third, x, y)
         host.flash("Cut", "Push to cut · push it in, let go")
+        hold(listOf(b))
         movedView(b, SsMove.translation(DoubleArray(3)), Extruder.CUT_RED)?.let { host.show(it); SsNative.free(it.mesh) }
     }
 
@@ -443,7 +457,7 @@ class SkyBodyTools(private val host: Host) {
         p.d = max(0.0, min(p.mx, ((x - p.sx) * p.sv[0] + (y - p.sy) * p.sv[1]) / sl / sl * SkyContact.UNIT))
         host.live("Cut ${"%.1f".format(p.d)} mm")
         val m = SsMove.translation(DoubleArray(3) { p.dir[it] * p.d })
-        preview { listOfNotNull(movedView(p.body, m, Extruder.CUT_RED)) }
+        preview(listOf(p.body)) { listOfNotNull(movedView(p.body, m, Extruder.CUT_RED)) }
     }
 
     private fun pressUp(p: Press) {
@@ -609,7 +623,7 @@ class SkyBodyTools(private val host: Host) {
             q.ang = ang
             host.live("Hinge ${(ang * 180 / PI).roundToInt()}°")
             val m = SsMove.rotation(q.hax, ang * 180 / PI, q.hp)
-            preview { listOfNotNull(movedView(q.b, m)) }
+            preview(listOf(q.b)) { listOfNotNull(movedView(q.b, m)) }
         } else {
             val d = hypot(q.x - q.px, q.y - q.py).let { if (it == 0.0) 1.0 else it }
             q.th = max(0.4, min(q.th0 * 3, q.th0 * d / q.d0))
@@ -643,7 +657,7 @@ class SkyBodyTools(private val host: Host) {
     }
 
     /** Sky turned off or the model changed under the tools: everything open ends. */
-    fun reset() { moveArmed = false; mv = null; press = null; pair?.temp?.let { host.remove(it.id) }; pair = null; lockHold = null; endPreview() }
+    fun reset() { moveArmed = false; mv = null; press = null; pair?.temp?.let { host.remove(it.id) }; pair = null; lockHold = null; endPreview(); release() }
 
     // ---- test hooks (SkyTests, emulator): the state the checks read ----
     fun stuckTo(id: Int) = body(id)?.let { contactOf(it) }
