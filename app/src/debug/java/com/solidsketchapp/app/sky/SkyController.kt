@@ -71,6 +71,7 @@ class SkyController(private val host: SkyHost) {
         override fun nextAxis() = twist.nextAxis()
         override fun reset() = "Reset comes in K5"
         override fun stl() = "STL comes in K6"
+        override fun wave(): String { ink.tool = "wave"; return "Wave · draw a zigzag" }  // K3
     })
 
     val ink: SkyInk = SkyInk(object : SkyInk.Host {
@@ -85,7 +86,39 @@ class SkyController(private val host: SkyHost) {
         override fun twistBegin(hold: Any, x: Double, y: Double) = twist.begin(hold as SkyTwistTool.Hold, x, y)
         override fun twistMove(x: Double, y: Double) = twist.move(x, y)
         override fun twistEnd() = twist.end()
+        // ---- K3 (agent A): the other deformers ----
+        private fun h(o: Any) = o as SkyTwistTool.Hold
+        override fun holdS(hold: Any) = h(hold).s
+        override fun endZone(hold: Any, x: Double, y: Double, held: Any?) = shape.endZone(h(hold), x, y, held as SkyTwistTool.Hold?)
+        override fun axisScreen(hold: Any, s: Double) = shape.axisScreen(h(hold).body, s)
+        override fun onTopFace(x: Double, y: Double) = (twist.holdAt(x, y)?.s ?: 0.0) > 0.99
+        override fun pushBegin(hold: Any, sx: Double, sy: Double) = shape.pushBegin(h(hold), sx, sy)
+        override fun pushMove(x: Double, y: Double, pins: Int) = shape.pushMove(x, y, pins)
+        override fun pushEnd() = shape.pushEnd()
+        override fun bendBegin(hold: Any, sx: Double, sy: Double) = shape.bendBegin(h(hold), sx, sy)
+        override fun bendMove(x: Double, y: Double) = shape.bendMove(x, y)
+        override fun bendHold(s: Double) = shape.bendHold(s)
+        override fun bendEnd() = shape.bendEnd()
+        override fun shapeBegin(kind: Int, hold: Any, d0: Double, t: Double) = shape.shapeBegin(kind, h(hold), d0, t)
+        override fun shapeMove(d: Double) = shape.shapeMove(d)
+        override fun shapeHold(s: Double) = shape.shapeHold(s)
+        override fun shapeEnd() = shape.shapeEnd()
+        override fun stretchBegin(hold: Any, d0: Double) = shape.stretchBegin(h(hold), d0)
+        override fun stretchMove(d: Double) = shape.stretchMove(d)
+        override fun stretchEnd() = shape.stretchEnd()
+        override fun spinBox() = shape.screenBox()
+        override fun spinBegin() = shape.spinBegin()
+        override fun spinBy(d: Double) = shape.spinBy(d)
+        override fun spinEnd() = shape.spinEnd()
+        override fun waveStroke(pts: List<DoubleArray>) = shape.wave(pts)
     })
+
+    /** K3 (agent A): the other deformers on the Sky layer (same Host as Twist). */
+    val shape: SkyShapeTool by lazy { SkyShapeTool(object : SkyTwistTool.Host by host.twistHost {
+        override fun live(text: String?) { live = text }
+        override fun busy(text: String?) { live = text }
+        override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
+    }, twist) }
 
     /** K2: Twist on the Sky layer. */
     val twist: SkyTwistTool by lazy { SkyTwistTool(object : SkyTwistTool.Host by host.twistHost {

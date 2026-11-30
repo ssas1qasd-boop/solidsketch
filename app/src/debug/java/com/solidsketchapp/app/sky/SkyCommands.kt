@@ -24,6 +24,8 @@ class SkyCommands(private val act: Actions) {
         fun nextAxis(): String
         fun reset(): String
         fun stl(): String
+        /** K3: V = Wave: the next stroke is a zigzag. */
+        fun wave(): String = notYet("V")
     }
 
     private var pend: String? = null
@@ -51,13 +53,14 @@ class SkyCommands(private val act: Actions) {
             "F" -> act.fit()
             "T" -> act.topView()
             "H" -> act.help()
+            "V" -> act.wave()  // K3
             else -> act.notYet(k)
         }
     }
 
     companion object {
         /** Which milestone brings each command (plan: feature map). */
-        val MILESTONE = mapOf("A" to "K5", "C" to "K5", "D" to "K5", "MR" to "K5", "Q" to "K4", "I" to "K4", "V" to "K3",
+        val MILESTONE = mapOf("A" to "K5", "C" to "K5", "D" to "K5", "MR" to "K5", "Q" to "K4", "I" to "K4", 
             "MV" to "K7", "X" to "K7", "R" to "K6", "O" to "K6", "4" to "K6", "6" to "K6", "PL" to "K6", "L" to "K6",
             "Ex" to "K6", "WL" to "K6", "Y" to "K6", "S" to "K6", "G" to "K6", "P" to "K6", "B" to "K6", "N" to "K6",
             "Z" to "K5", "ZA" to "K2")
