@@ -256,6 +256,41 @@ elif [ "$PLAN" = k3 ]; then  # M10 K3 (agent A, sky-a): the other deformers, eac
   quick "  state of the waved column" sky state
   quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k3-off.png"
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K3: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = k5 ]; then  # M10 K5 (agent A, sky-a): body commands, each video's gesture with real fingers (letters typed)
+  STEP_FILES=""
+  k5col() {  # a new 10 x 10 x 60 column alone on screen, Sky on, iso view
+    cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null
+    quick "$1: a new column 10 x 10 x 60" box 10 10 60
+    cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
+  }
+  k5shot() { sleep 2; adb exec-out screencap -p > "$OUT/shots/k5-$1.png"; cmd fit fit > /dev/null; sleep 1; adb exec-out screencap -p > "$OUT/shots/k5-$1-fit.png"; }
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  quick "Sky mode on" sky on
+  k5col "13 Copy"
+  quick "K5 13 C (Copy)" sky key C
+  WAIT=120; quick "K5 13 Copy: touch the body, drag the copy out" sky k3 copy; WAIT=300; k5shot 13-copy
+  k5col "11 Array"
+  WAIT=120; quick "K5 11 Array: three fingers on empty space swipe together" sky k3 array; WAIT=300; k5shot 11-array
+  k5col "15 Mirror"
+  quick "K5 15 M" sky key M; quick "  then R (Mirror, plane)" sky key R
+  WAIT=120; quick "K5 15 Mirror: a line on the ground beside the body" sky k3 mirror; WAIT=300; k5shot 15-mirror
+  k5col "16 Polar array"
+  quick "K5 16 A (Polar array)" sky key A
+  WAIT=120; quick "K5 16 Polar array: hold the centre, sweep a full circle" sky k3 polar; WAIT=300; k5shot 16-polar
+  k5col "12 Slice"
+  WAIT=120; quick "K5 12 Slice: a fast swipe across the body" sky k3 slice; WAIT=300; k5shot 12-slice
+  quick "K5 20 D (Measure)" sky key D
+  WAIT=120; quick "K5 20 Measure: tap the ground, then the body's side" sky k3 measure; WAIT=300; adb exec-out screencap -p > "$OUT/shots/k5-20-measure.png"
+  WAIT=120; quick "K5 21 Undo: two-finger tap (the slice taken back)" sky k3 undo2; WAIT=300; k5shot 21a-undo
+  WAIT=120; quick "K5 21 Redo: three-finger tap (the slice again)" sky k3 redo3; WAIT=300; k5shot 21b-redo
+  quick "K5 F (Fit)" sky key F; sleep 1; adb exec-out screencap -p > "$OUT/shots/k5-fit.png"
+  quick "K5 H (Help)" sky key H; sleep 1; adb exec-out screencap -p > "$OUT/shots/k5-help.png"; quick "  H again (help off)" sky key H
+  k5col "Z Reset"
+  WAIT=120; quick "  a Taper to reset" sky k3 taper; WAIT=300
+  quick "K5 Z (Reset after 1.5 s)" sky key Z; sleep 3; adb exec-out screencap -p > "$OUT/shots/k5-reset.png"
+  quick "  state after Reset (no ops)" sky state
+  quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k5-off.png"
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K5: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
