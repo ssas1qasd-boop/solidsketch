@@ -65,7 +65,7 @@ class SkyK4Tests(private val c: SkyController, private val h: SkyTests.Host) {
                 c.ink.key('I', c.viewW() / 2, c.viewH() / 2)
                 val tp = P(1.0)
                 val w = args.getOrNull(1)?.toDouble() ?: wd
-                drag(1, (0..40).map { k -> doubleArrayOf(tp[0] - w * 0.75 + w * 1.5 * k / 40, tp[1] + w * 0.55 * sin(k / 40.0 * 2 * PI)) }, 30)
+                drag(1, (0..40).map { k -> doubleArrayOf(tp[0] - w * 0.4 + w * 0.8 * k / 40, tp[1] + w * 0.3 * sin(k / 40.0 * 2 * PI)) }, 30)  // on the top face (HTML topHit)
             }
             "pick" -> return pick(b, f, done)
             else -> return done(false, "sky k4 state|round|shell|hole|emboss|pick")
