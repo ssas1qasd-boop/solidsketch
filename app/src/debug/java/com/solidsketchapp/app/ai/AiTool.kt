@@ -69,8 +69,14 @@ Each size is a number from $MIN_MM to $MAX_MM. For anything else, answer in plai
     }
 
     /** The results line over the answer (owner: backend, load time, first token, tokens/s, the delegate line). */
-    fun statsText(backend: String, loadMs: Long, ttftS: Double, tokPerS: Double, delegateLine: Boolean?): String =
+    /** AI-0d: the line LiteRT really writes ("Replacing 1 out of 1 node(s) with delegate (DispatchDelegate) node, ..."). */
+    val DELEGATE = Regex("Replacing (\\d+) out of (\\d+) node\\(s\\) with delegate \\(DispatchDelegate\\)")
+
+    /** The first DispatchDelegate line in [log], e.g. "Replacing 1 out of 1 node(s) with delegate (DispatchDelegate)", or "". */
+    fun delegateLine(log: Sequence<String>): String = log.firstNotNullOfOrNull { DELEGATE.find(it)?.value } ?: ""
+
+    fun statsText(backend: String, loadMs: Long, ttftS: Double, tokPerS: Double, delegateLine: String?): String =
         "backend: $backend · load ${"%.1f".format(java.util.Locale.US, loadMs / 1000.0)} s · first token ${"%.2f".format(java.util.Locale.US, ttftS)} s · " +
-            "${"%.1f".format(java.util.Locale.US, tokPerS)} tokens/s · \"Replacing 1/1 nodes with delegate (DispatchDelegate)\": " +
-            when (delegateLine) { true -> "found"; false -> "NOT found"; null -> "not checked" }
+            "${"%.1f".format(java.util.Locale.US, tokPerS)} tokens/s · DispatchDelegate: " +
+            when (delegateLine) { null -> "not checked"; "" -> "NOT found"; else -> "\"$delegateLine\"" }
 }

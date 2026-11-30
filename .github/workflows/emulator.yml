@@ -45,6 +45,8 @@ jobs:
         with:
           path: occ-prefix/V7_9_3-ndk30/x86_64
           key: occ-V7_9_3-ndk30-x86_64
+      - name: AI-0d fake model in the APK (plans ai*, tests the unpack + sha256 path; 50 MB in 16 MB parts)
+        run: P='${{ inputs.plan }}'; [ -n "$P" ] || P=$(cat scripts/emulator_plan); if [ "${P#ai}" != "$P" ]; then bash scripts/pack_model.sh --fake 52428800 16777216; fi
       - name: Debug APK for the emulator (x86_64)
         run: bash ./gradlew assembleDebug -Pabis=x86_64
       - name: JVM unit tests (all; result in emulator-out/jvm-tests.txt, does not stop the emulator check)

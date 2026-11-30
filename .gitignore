@@ -29,3 +29,4 @@ app/src/debug/assets/npu/
 third_party/qnn-runtime-*/
 .claude/worktrees/
 __pycache__/
+app/src/debug/assets/model/

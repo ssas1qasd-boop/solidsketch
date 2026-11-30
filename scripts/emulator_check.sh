@@ -162,11 +162,11 @@ elif [ "$PLAN" = m9mid ]; then
   ui history ui-history
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
-elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
+elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
    # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model
   STEP_FILES=""
   quick "AI panel opens" ui-ai; sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel.png"
-  WAIT=120; quick "AI service state without the model (no crash)" ai-state; WAIT=300
+  WAIT=120; quick "AI service state (fake model in the APK: unpacked + sha256; the NPU load then fails, no crash)" ai-state; WAIT=300
   sleep 2; adb exec-out screencap -p > "$OUT/shots/ai-panel-state.png"
   quick "AI diagnostics shown (libraries, paths, log)" ai-diag
   quick "AI library set PR #407 (the :ai process restarts)" ai-set pr407
@@ -176,6 +176,9 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2
   quick "AI library set back to Maven" ai-set maven
   WAIT=120; quick "  state with Maven set (no crash)" ai-state; WAIT=300
   cmd ui-close ui-close > /dev/null
+  cmd only-first only-first > /dev/null
+  WAIT=180; step "AI-1 AgentLoop on real geometry (box, cylinder, subtract, list, rotate, move, shell, list)" ai-script; WAIT=300
+  step "Undo the whole AI-1 request (one step)" undo
   step "AI tool createBox 40x30x20 (one undo step)" ai-box 40 30 20
   step "Undo the AI box" undo
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running: OK" || log "PROBLEM: the app is not running"
