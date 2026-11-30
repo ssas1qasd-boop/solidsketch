@@ -52,6 +52,10 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
         when (args.getOrNull(0)) {
             "setup" -> {
                 for (b in h.bodies().filter { it.name.startsWith("Sky ") || it.name.startsWith("Path") || it.name.startsWith("Bridge") }) h.remove(b.id)
+                // The plan opens crankshaft.ss first: its "Extrusion 1" (x -193..157, z 5..115) covers A and B, so every
+                // touch on them picked the crankshaft (run 46362273375). The HTML scene holds only these bodies: hide the
+                // rest (hidden = not drawn, not picked, no contact; like the K2 plan's only-last), so fit frames A and B.
+                for (b in h.bodies().filter { !it.hidden }) h.show(b.withHidden(true))
                 th.add(SsNative.box(-10.0, -8.0, 0.0, 20.0, 16.0, 30.0), "Sky A")
                 th.add(SsNative.box(30.0, -4.0, 0.0, 8.0, 8.0, 10.0), "Sky B")
                 done(true, "A ${bx(named("Sky A"))} B ${bx(named("Sky B"))}")
