@@ -31,11 +31,21 @@ class SkyInk(private val host: Host) {
         fun twistBegin(hold: Any, x: Double, y: Double): Boolean = false
         fun twistMove(x: Double, y: Double) {}
         fun twistEnd() {}
+        // ---- K6 (agent C): the sketch scene (SkySketch) sees a finger before the body tools (HTML cv pointerdown) ----
+        /** The sketch takes this finger (a drawing tool is on, or it is on the axis): true. */
+        fun sketchDown(id: Int, x: Double, y: Double): Boolean = false
+        fun sketchMove(id: Int, x: Double, y: Double) {}
+        fun sketchUp(id: Int, x: Double, y: Double) {}
+        /** The writer's anchor starts on finger [id]: the drawing under it is dropped (HTML __rv.cancelStroke). */
+        fun sketchCancel(id: Int) {}
+        // ---- end K6 ----
     }
 
     class Finger(var x: Double, var y: Double, val sx: Double, val sy: Double, val t: Long, var moved: Boolean, val empty: Boolean,
                  /** K2: the body place this finger holds (HTML ptr type 'mid'); [twist]: this finger draws the Twist circles. */
-                 val hold: Any? = null, val twist: Boolean = false)
+                 val hold: Any? = null, val twist: Boolean = false,
+                 /** K6: a finger the sketch scene took (SkySketch). */
+                 val sketch: Boolean = false)
     class Writer(val anchor: Int, val ax: Double, val ay: Double) {
         val writer = mutableSetOf<Int>()
         val strokes = mutableListOf<List<DoubleArray>>()
@@ -71,9 +81,18 @@ class SkyInk(private val host: Host) {
         val a = anchor()
         if (a != null) {
             wr = Writer(a.first, a.second.x, a.second.y).also { it.writer.add(id); it.cur = mutableListOf(doubleArrayOf(x, y)) }
+            if (a.second.sketch) host.sketchCancel(a.first)  // K6
             if (!owns) { owns = true; host.takeOver() }
             host.redraw(); return true
         }
+        // ---- K6 (agent C): the sketch scene first (a drawing tool, the axis pin, the Revolve circles) ----
+        if (host.sketchDown(id, x, y)) {
+            fingers[id] = Finger(x, y, x, y, now, false, host.emptyAt(x, y), sketch = true)
+            if (!owns) { owns = true; host.takeOver() }
+            host.cancel(ready); ready = host.later(READY_MS) { host.redraw() }
+            return true
+        }
+        // ---- end K6 ----
         // K2 (HTML box pointerdown): a finger held on the body + a second finger in empty space = Twist
         val held = fingers.values.firstOrNull { it.hold != null && !it.moved }
         val empty = host.emptyAt(x, y)
@@ -95,13 +114,14 @@ class SkyInk(private val host: Host) {
         fingers[id]?.let { a ->
             a.x = x; a.y = y
             if (a.twist) { host.twistMove(x, y); return true }
+            if (a.sketch) { host.sketchMove(id, x, y); if (!a.moved && hypot(x - a.sx, y - a.sy) > MOVE_PX) { a.moved = true; host.redraw() }; return true }  // K6
             // a held body finger counts as moved past 24 px (HTML 'mid' -> 'push': Bulge / Bend, K3)
             if (!a.moved && hypot(x - a.sx, y - a.sy) > (if (a.hold != null) HOLD_MOVE_PX else MOVE_PX)) { a.moved = true; host.redraw() }
         }
         return owns
     }
 
-    fun up(id: Int): Boolean {
+    fun up(id: Int, x: Double = Double.NaN, y: Double = Double.NaN): Boolean {
         val w = wr
         if (w != null && id in w.writer) {
             w.writer.remove(id)
@@ -112,6 +132,7 @@ class SkyInk(private val host: Host) {
         }
         val kept = owns
         if (fingers[id]?.twist == true) host.twistEnd()
+        fingers[id]?.let { f -> if (f.sketch) host.sketchUp(id, if (x.isNaN()) f.x else x, if (y.isNaN()) f.y else y) }  // K6
         if (fingers.remove(id) != null) {
             if (w != null && w.anchor == id) { host.cancel(w.idle); if (w.strokes.isNotEmpty()) finish(); wr = null }
             host.redraw()

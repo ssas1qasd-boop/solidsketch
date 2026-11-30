@@ -1,7 +1,7 @@
 package com.solidsketchapp.app.sky
 
 import kotlin.math.PI
-import kotlin.math.SQRT2
+
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -128,7 +128,7 @@ class SkySketch(private val cam: Cam) {
         return 2 * min(s[0], s[1]) / pxPerMm(g3(g))
     }
     fun snapStep(): Double {
-        val raw = dist() / 18
+        val raw = dist() / 18 * (1 - 1e-9)  // the HTML dist is exact (90 / 18 = 5 -> step 1); ours carries rounding
         val e = 10.0.pow(floor(log10(raw)))
         return (listOf(1.0, 2.0, 5.0, 10.0).map { it * e }.firstOrNull { it >= raw } ?: (10 * e)) / 5
     }
@@ -454,6 +454,43 @@ class SkySketch(private val cam: Cam) {
         changed()
     }
 
+    // ---- the letters (HTML run(k), block 4, the sketch's part) ----
+    /** What a sketch command does outside the sketch (files, the model). */
+    interface Effects {
+        fun save(): String
+        fun open(): String
+        fun newModel(): String
+        fun box(): String
+        /** The bodies the sketch made so far stay as they are; the sketch starts again (a new profile after a solid). */
+        fun detach() {}
+    }
+    /** The sketch scene is up (HTML scene 'rect'): from R / O / 4 / 6 / PL until Extrude makes its body, N, or Sky off. */
+    var active = false
+
+    private fun profTool(what: String, fx: Effects, f: () -> Unit): String {
+        if (!active || hasBody()) { if (hasBody()) fx.detach(); reset(); active = true }
+        f(); return "$what ✓"
+    }
+
+    /** The message for letter [k], or null when it is not a sketch command now (the caller goes on). */
+    fun command(k: String, fx: Effects): String? = when (k) {
+        "R" -> profTool("Rectangle", fx) { rectMode() }
+        "O" -> profTool("Circle", fx) { circleMode() } + " · centre, then drag the radius"
+        "4", "6" -> profTool(if (k == "6") "Hexagon" else "Square", fx) { ngonMode(k.toInt()) } + " · centre, then drag to a corner"
+        "PL" -> profTool("Polyline", fx) { polyMode() } + " · tap points, tap the first to close"
+        "L" -> if (!active || !hasRect) "Draw a rectangle first: write R" else { lineMode(); "Line ✓" }
+        "Ex" -> if (active && extrude()) "Extrude ✓ · drag up" else "Draw a rectangle first: write R"
+        "WL" -> if (active && pathTool()) "Draw the sweep path" else "Draw a rectangle first: write R"
+        "Y" -> if (!active) "Y works in the sketch" else if (loftTool()) "Loft · drag up" else "Copy the rectangle first (C), then Y"
+        "C" -> if (!active || hasBody()) null else if (copyRect()) "Copy ✓ · drag it out of the rectangle" else "Draw a rectangle first: write R"
+        "ML" -> if (!active) null else if (mirrorTool()) "Draw the mirror line" else "Draw a rectangle first: write R"
+        "S" -> fx.save()
+        "G" -> fx.open()
+        "N" -> { reset(); active = false; fx.newModel() }
+        "B" -> { if (active) { if (hasBody()) fx.detach(); reset(); active = false }; fx.box() }
+        else -> null
+    }
+
     /** What the sketch makes now (HTML build), or null. */
     fun solid(): Solid? {
         val sw = sweep
@@ -513,6 +550,7 @@ class SkySketch(private val cam: Cam) {
     companion object {
         /** JavaScript's Math.round (halves go up). */
         fun jsRound(v: Double) = floor(v + 0.5)
+        private val SQRT2 = Math.sqrt(2.0)
         private fun fix3(v: Double) = round(v * 1000) / 1000
         private fun fixZero(d: DoubleArray) = DoubleArray(d.size) { if (d[it] == 0.0) 0.0 else d[it] }
         fun num(v: Double): String { val r = round(v * 100) / 100; return if (r == floor(r)) r.toLong().toString() else r.toString() }
