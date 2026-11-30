@@ -38,6 +38,8 @@ class SkyController(private val host: SkyHost) {
         val twistHost: SkyTwistTool.Host
         /** The emulator's K2 checks (SkyTests). */
         val testsHost: SkyTests.Host
+        /** K7 / K8 (agent D): what the body tools need (Move, contact, Delete, Lock, Group, cut, hinge, bridge, path, section). */
+        val bodyHost: SkyBodyTools.Host? get() = null
     }
 
     var on by mutableStateOf(false)
@@ -71,6 +73,7 @@ class SkyController(private val host: SkyHost) {
         override fun nextAxis() = twist.nextAxis()
         override fun reset() = "Reset comes in K5"
         override fun stl() = "STL comes in K6"
+        override fun move() = bodies?.armMove() ?: "Move comes in K7"  // K7 (agent D)
     })
 
     val ink: SkyInk = SkyInk(object : SkyInk.Host {
@@ -82,10 +85,59 @@ class SkyController(private val host: SkyHost) {
         override fun redraw() { tick++ }
         override fun command(k: String) = cmd.run(k)
         override fun holdAt(x: Double, y: Double): Any? = twist.holdAt(x, y)
-        override fun twistBegin(hold: Any, x: Double, y: Double) = twist.begin(hold as SkyTwistTool.Hold, x, y)
+        override fun twistBegin(hold: Any, x: Double, y: Double): Boolean {
+            val b = (hold as SkyTwistTool.Hold).body
+            if (bodies?.locked(b) == true) { ink.show("Lock", "The body is locked", x, y); return false }  // K7 (agent D)
+            return twist.begin(hold, x, y)
+        }
         override fun twistMove(x: Double, y: Double) = twist.move(x, y)
         override fun twistEnd() = twist.end()
+        // ---- K7 / K8 (agent D): the body tools ----
+        override fun claim(id: Int, x: Double, y: Double) = bodies?.claim(id, x, y) ?: false
+        override fun claimMove(id: Int, x: Double, y: Double) { bodies?.claimMove(id, x, y) }
+        override fun claimUp(id: Int) { bodies?.claimUp(id) }
+        override fun pair(hold: Any, hid: Int, hx: Double, hy: Double, id: Int, x: Double, y: Double) = bodies?.pairStart(hold, hid, hx, hy, id, x, y) ?: false
+        override fun holdStart(id: Int, hold: Any, x: Double, y: Double) { bodies?.holdStart(id, hold, x, y) }
+        override fun holdBusy(id: Int) { bodies?.holdBusy(id) }
+        override fun holdEnd(id: Int, hold: Any, x: Double, y: Double, quick: Boolean) { bodies?.holdEnd(id, hold, x, y, quick) }
+        override fun heldMove(id: Int, x: Double, y: Double) { bodies?.heldMove(id, x, y) }
+        override fun bodyWrite(hold: Any, strokes: List<List<DoubleArray>>) = bodies?.bodyWrite(hold, strokes)
+        override fun strokes(s: List<List<DoubleArray>>) = sectionLine(s)
     })
+
+    // ---- K7 / K8 (agent D): the body tools and Section view ----
+    val bodies: SkyBodyTools? by lazy { host.bodyHost?.let { bh -> SkyBodyTools(object : SkyBodyTools.Host by bh {
+        override fun live(text: String?) { live = text }
+        override fun busy(text: String?) { live = text }
+        override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
+        override fun claimFinger(id: Int) = ink.claim(id)
+    }) } }
+
+    /** HTML finish (Section): one straight stroke (over 80 px, straighter than 0.9) that crosses a body = a vertical
+     *  section plane through it at the bodies' mid height; the same gesture again clears it. */
+    private fun sectionLine(st: List<List<DoubleArray>>): Pair<String, String>? {
+        val bh = host.bodyHost ?: return null
+        if (st.size != 1) return null
+        val s = st[0]
+        val d = kotlin.math.hypot(s.last()[0] - s[0][0], s.last()[1] - s[0][1])
+        if (!(d > 80 && d / SkyBodyTools.slen(s).let { if (it == 0.0) 1.0 else it } > 0.9)) return null
+        if ((s.indices step 3).none { !host.emptyAt(s[it][0], s[it][1]) }) return null
+        if (bh.sectionOn()) { bh.section(null, 0.0); return "Section" to "Section view off" }
+        val bs = bh.bodies().filter { !it.hidden }
+        if (bs.isEmpty()) return null
+        val zh = (bs.minOf { it.bounds[2] } + bs.maxOf { it.bounds[5] }) / 2
+        fun at(q: DoubleArray): DoubleArray? { val r = bh.ray(q[0], q[1]); if (kotlin.math.abs(r[5]) < 1e-9) return null
+            val t = (zh - r[2]) / r[5]; return if (t > 0) doubleArrayOf(r[0] + r[3] * t, r[1] + r[4] * t, zh) else null }
+        val a = at(s[0]) ?: return "Section" to "Draw the line over the ground"
+        val b = at(s.last()) ?: return "Section" to "Draw the line over the ground"
+        val dx = b[0] - a[0]; val dy = b[1] - a[1]; val l = kotlin.math.hypot(dx, dy)
+        if (l < 1e-6) return null
+        var n = doubleArrayOf(-dy / l, dx / l, 0.0)
+        val e = bh.ray(s[0][0], s[0][1])
+        if (n[0] * (e[0] - a[0]) + n[1] * (e[1] - a[1]) > 0) n = doubleArrayOf(-n[0], -n[1], 0.0)  // keep the half away from the eye
+        bh.section(n, n[0] * a[0] + n[1] * a[1])
+        return "Section" to "Section view · the same line again clears it"
+    }
 
     /** K2: Twist on the Sky layer. */
     val twist: SkyTwistTool by lazy { SkyTwistTool(object : SkyTwistTool.Host by host.twistHost {
@@ -99,6 +151,7 @@ class SkyController(private val host: SkyHost) {
 
     fun turn(v: Boolean) {
         if (v == on) return
+        if (!v) bodies?.reset()  // K7 (agent D)
         if (v) host.enter()
         on = v
         host.toast(if (v) "Sky mode on" else "Sky mode off")

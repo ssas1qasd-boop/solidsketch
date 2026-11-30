@@ -403,3 +403,29 @@ extern "C" int skycore_forward_points(const ss_mesh *base, const sky_op *ops, in
     }
     return 1;
 }
+
+// ---- K8 (agent D): a tool into a Sky target (owner decision 3) ----
+extern "C" ss_mesh *skycore_tool_to_base(const ss_mesh *base, const sky_op *ops, int n, const ss_mesh *tool) {
+    try {
+        const ss::Topo *T = tool ? ss::topo_of(tool) : nullptr;
+        if (!T || T->I.empty() || !base) { ss::set_error(SS_ERR_ARGS, "skycore_tool_to_base: no body"); return nullptr; }
+        const auto g = n > 0 ? geometric(ops, n) : std::vector<sky_op>();
+        std::vector<double> P = T->P;
+        std::vector<int> I = T->I;
+        // sliced across every op's axis (the target's frame, 1/64 of its length) so straight edges can follow the inverse
+        for (const sky_op &o : g) {
+            double f[SKY_FRAME];
+            if (!sscore_sky_frame_dir(base, o.axis + 3, f)) continue;
+            std::vector<int> J;
+            refine_core(P, I, Frame(f), 1.0 / 64, nullptr, 0, J, nullptr);
+            I.swap(J);
+        }
+        if (!g.empty()) skycore_inverse_points(base, g.data(), static_cast<int>(g.size()), P.data(), static_cast<int>(P.size() / 3), P.data());
+        ss_mesh *out = checked_mesh(P, I);
+        if (!out) ss::set_error(SS_ERR_INVALID, "The tool is not a closed solid in the body's base");
+        return out;
+    } catch (const std::exception &e) {
+        ss::set_error(SS_ERR_FAILED, e.what());
+        return nullptr;
+    }
+}

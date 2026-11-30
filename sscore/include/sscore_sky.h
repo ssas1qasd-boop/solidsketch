@@ -82,6 +82,10 @@ int skycore_collide(const ss_mesh *a, const ss_mesh *b, const double off[3], dou
    faces, A's vertices cast back into B's, and every pair of edges (BVH); max when nothing is in the way within max mm,
    0 when they already touch on the way in, -1 for no body. */
 double skycore_gap(const ss_mesh *a, const ss_mesh *b, const double off[3], const double dir[3], double max);
+/* K8: a tool (shown space, e.g. a body pushed into a Sky target) taken into the target's base space: sliced across each
+   op's axis (1/64 of the target's length) and moved by the inverse of the deformers (slicer ops: kept as it is). A new
+   closed mesh, or NULL (ss_last_error). */
+ss_mesh *skycore_tool_to_base(const ss_mesh *base, const sky_op *ops, int n, const ss_mesh *tool);
 
 /* ---- 2D on slices (M10 Fix 2: Clipper2, the same copy as Manifold's CrossSection) ----
    Loops: nloops closed polygons, counts[i] points each, x y pairs in pts (mm); outer loops counter-clockwise, holes

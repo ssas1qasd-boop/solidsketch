@@ -42,4 +42,7 @@ object SsSky {
     @JvmStatic external fun collide(a: Long, b: Long, off: DoubleArray?, tol: Double): Int
     /** How far [b] (moved by [off]) can travel along [dir] before it touches [a]; [max] if nothing within it, -1 no body. */
     @JvmStatic external fun gap(a: Long, b: Long, off: DoubleArray?, dir: DoubleArray, max: Double): Double
+    /** K8: a tool mesh (shown space) taken into the base space of [base] + [ops] (sliced, then the inverse of the
+     *  deformers); a new mesh (SsNative.free) or 0. */
+    @JvmStatic external fun toBase(base: Long, ops: DoubleArray, tool: Long): Long
 }

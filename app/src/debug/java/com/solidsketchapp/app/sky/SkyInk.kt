@@ -31,12 +31,32 @@ class SkyInk(private val host: Host) {
         fun twistBegin(hold: Any, x: Double, y: Double): Boolean = false
         fun twistMove(x: Double, y: Double) {}
         fun twistEnd() {}
+
+        // ---- K7 / K8 (agent D): body tools (SkyBodyTools) ----
+        /** A first finger: a body tool may take it (the Move tool on a body, the lock hold after a double-tap). */
+        fun claim(id: Int, x: Double, y: Double): Boolean = false
+        fun claimMove(id: Int, x: Double, y: Double) {}
+        fun claimUp(id: Int) {}
+        /** A second finger on another body while [hold] is held by finger [hid] (Hinge, Bridge, a Group tap). */
+        fun pair(hold: Any, hid: Int, hx: Double, hy: Double, id: Int, x: Double, y: Double): Boolean = false
+        /** A finger came down on a body as a hold (Push to cut waits for it); [holdBusy]: it is in a two-finger gesture. */
+        fun holdStart(id: Int, hold: Any, x: Double, y: Double) {}
+        fun holdBusy(id: Int) {}
+        fun holdEnd(id: Int, hold: Any, x: Double, y: Double, quick: Boolean) {}
+        fun heldMove(id: Int, x: Double, y: Double) {}
+        /** Strokes written beside a held body (Delete X, Follow path): the flash, or null. */
+        fun bodyWrite(hold: Any, strokes: List<List<DoubleArray>>): Pair<String, String>? = null
+        /** Strokes written beside the anchor, read before the letters (Section view's straight line): the flash, or null. */
+        fun strokes(s: List<List<DoubleArray>>): Pair<String, String>? = null
     }
 
     class Finger(var x: Double, var y: Double, val sx: Double, val sy: Double, val t: Long, var moved: Boolean, val empty: Boolean,
                  /** K2: the body place this finger holds (HTML ptr type 'mid'); [twist]: this finger draws the Twist circles. */
                  val hold: Any? = null, val twist: Boolean = false)
-    class Writer(val anchor: Int, val ax: Double, val ay: Double) {
+    class Writer(val anchor: Int, val ax: Double, val ay: Double,
+                 /** K7 (agent D): the body the anchor finger holds (HTML Dx: X = Delete, a long stroke = Follow path). */
+                 val hold: Any? = null) {
+        var decided = false
         val writer = mutableSetOf<Int>()
         val strokes = mutableListOf<List<DoubleArray>>()
         var cur: MutableList<DoubleArray>? = null
@@ -68,6 +88,10 @@ class SkyInk(private val host: Host) {
         if (w != null && fingers.containsKey(w.anchor)) {
             host.cancel(w.idle); w.writer.add(id); w.cur = mutableListOf(doubleArrayOf(x, y)); host.redraw(); return true
         }
+        // K7 / K8 (agent D): the first finger may go to a body tool
+        if (fingers.isEmpty() && claimed.isEmpty() && w == null && host.claim(id, x, y)) {
+            claimed[id] = doubleArrayOf(x, y); if (!owns) { owns = true; host.takeOver() }; return true
+        }
         val a = anchor()
         if (a != null) {
             wr = Writer(a.first, a.second.x, a.second.y).also { it.writer.add(id); it.cur = mutableListOf(doubleArrayOf(x, y)) }
@@ -77,46 +101,74 @@ class SkyInk(private val host: Host) {
         // K2 (HTML box pointerdown): a finger held on the body + a second finger in empty space = Twist
         val held = fingers.values.firstOrNull { it.hold != null && !it.moved }
         val empty = host.emptyAt(x, y)
+        // K7 / K8 (agent D): held 250 ms on a body + a finger on empty space = writing beside it (HTML Dx), unless the
+        // first stroke circles (then it is a Twist, HANDOFF 3); + a finger on another body = Hinge / Bridge / Group
+        val hid = fingers.entries.firstOrNull { it.value === held }?.key
+        if (held != null && hid != null && fingers.size == 1 && fingers.values.none { it.twist }) {
+            if (empty && now - held.t >= ANCHOR_MS) {
+                host.holdBusy(hid)
+                wr = Writer(hid, held.x, held.y, held.hold).also { it.writer.add(id); it.cur = mutableListOf(doubleArrayOf(x, y)) }
+                if (!owns) { owns = true; host.takeOver() }
+                host.redraw(); return true
+            }
+            if (!empty && host.pair(held.hold!!, hid, held.x, held.y, id, x, y)) {
+                claimed[id] = doubleArrayOf(x, y); if (!owns) { owns = true; host.takeOver() }; return true
+            }
+        }
         if (held != null && empty && fingers.values.none { it.twist } && host.twistBegin(held.hold!!, x, y)) {
+            hid?.let { host.holdBusy(it) }
             fingers[id] = Finger(x, y, x, y, now, false, true, twist = true)
             if (!owns) { owns = true; host.takeOver() }
             return true
         }
         val hold = if (empty) null else host.holdAt(x, y)
         fingers[id] = Finger(x, y, x, y, now, false, empty, hold)
-        if (hold != null) { if (!owns) { owns = true; host.takeOver() }; return true }  // a body under the finger is Sky's
+        if (hold != null) { if (!owns) { owns = true; host.takeOver() }; host.holdStart(id, hold, x, y); return true }  // a body under the finger is Sky's
         host.cancel(ready); ready = host.later(READY_MS) { host.redraw() }  // the anchor ring shows up
         return owns
     }
 
     fun move(id: Int, x: Double, y: Double): Boolean {
+        claimed[id]?.let { it[0] = x; it[1] = y; host.claimMove(id, x, y); return true }  // K7 / K8 (agent D)
         val w = wr
-        if (w != null && id in w.writer) { w.cur?.let { it.add(doubleArrayOf(x, y)); host.redraw() }; return true }
+        if (w != null && id in w.writer) {
+            w.cur?.let { it.add(doubleArrayOf(x, y)); host.redraw() }
+            if (w.hold != null) dxDecide(w, id)  // K7 (agent D)
+            return true
+        }
         fingers[id]?.let { a ->
             a.x = x; a.y = y
             if (a.twist) { host.twistMove(x, y); return true }
             // a held body finger counts as moved past 24 px (HTML 'mid' -> 'push': Bulge / Bend, K3)
             if (!a.moved && hypot(x - a.sx, y - a.sy) > (if (a.hold != null) HOLD_MOVE_PX else MOVE_PX)) { a.moved = true; host.redraw() }
+            if (a.hold != null) { if (hypot(x - a.sx, y - a.sy) > TAP_PX) host.holdBusy(id); host.heldMove(id, x, y) }  // K7 / K8 (agent D)
         }
         return owns
     }
 
     fun up(id: Int): Boolean {
+        claimed.remove(id)?.let {  // K7 / K8 (agent D)
+            host.claimUp(id)
+            if (fingers.isEmpty() && claimed.isEmpty() && (wr?.writer?.isEmpty() != false)) owns = false
+            return true
+        }
         val w = wr
         if (w != null && id in w.writer) {
             w.writer.remove(id)
             w.cur?.let { if (it.size > 1) w.strokes.add(it) }
             w.cur = null
-            host.cancel(w.idle); w.idle = host.later(READ_MS) { finish() }
+            host.cancel(w.idle); w.idle = host.later(if (w.hold != null) DX_READ_MS else READ_MS) { finish() }
             host.redraw(); return true
         }
         val kept = owns
         if (fingers[id]?.twist == true) host.twistEnd()
+        fingers[id]?.let { f -> if (f.hold != null && (w == null || w.anchor != id))  // K7 / K8 (agent D): a tap on a body
+            host.holdEnd(id, f.hold, f.x, f.y, !f.moved && host.now() - f.t < QUICK_TAP_MS && hypot(f.x - f.sx, f.y - f.sy) < 14) }
         if (fingers.remove(id) != null) {
             if (w != null && w.anchor == id) { host.cancel(w.idle); if (w.strokes.isNotEmpty()) finish(); wr = null }
             host.redraw()
         }
-        if (fingers.isEmpty() && (wr?.writer?.isEmpty() != false)) owns = false
+        if (fingers.isEmpty() && claimed.isEmpty() && (wr?.writer?.isEmpty() != false)) owns = false
         return kept
     }
 
@@ -124,10 +176,51 @@ class SkyInk(private val host: Host) {
     private fun finish() {
         val w = wr ?: return
         if (w.strokes.isEmpty()) return
+        // K7 / K8 (agent D): beside a held body (Delete X, Follow path); the anchor's straight line (Section view)
+        val special = if (w.hold != null) host.bodyWrite(w.hold, w.strokes) ?: ("X" to "Nothing read · write X to delete")
+            else host.strokes(w.strokes)
+        if (special != null) {
+            val l = w.strokes.last().last()
+            show(special.first, special.second, if (w.hold != null) w.ax else l[0], if (w.hold != null) w.ay else l[1])
+            w.strokes.clear(); host.redraw()
+            return
+        }
         val k = SkyLetters.recognise(w.strokes)
         val last = w.strokes.last().last()
         show(k ?: "?", if (k != null) host.command(k) else "Not recognised · write H for help", last[0], last[1])
         w.strokes.clear()
+        host.redraw()
+    }
+
+    // ---- K7 / K8 (agent D) ----
+    /** Fingers a body tool took (their last place). */
+    val claimed = LinkedHashMap<Int, DoubleArray>()
+
+    /** The touch layer gives finger [id] (a hold) to the body tools now (Push to cut after 0.45 s still). */
+    fun claim(id: Int) { val f = fingers.remove(id) ?: return; claimed[id] = doubleArrayOf(f.x, f.y) }
+
+    /** HTML Dx: the first stroke beside a held body decides past 90 px: turning more than 0.5 rad = a Twist (the stroke
+     *  is handed to it), else writing. */
+    private fun dxDecide(w: Writer, id: Int) {
+        if (w.decided || w.strokes.isNotEmpty()) return
+        val c = w.cur ?: return
+        var l = 0.0; var tn = 0.0; var pv: DoubleArray? = null; var lp = c[0]
+        for (q in c) {
+            val d = doubleArrayOf(q[0] - lp[0], q[1] - lp[1])
+            if (hypot(d[0], d[1]) < 6) continue
+            l += hypot(d[0], d[1])
+            pv?.let { p -> var da = kotlin.math.atan2(d[1], d[0]) - kotlin.math.atan2(p[1], p[0])
+                while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; tn += da }
+            pv = d; lp = q
+        }
+        if (l <= 90) return
+        w.decided = true
+        if (kotlin.math.abs(tn) <= 0.5) return
+        val hold = w.hold ?: return
+        wr = null
+        if (!host.twistBegin(hold, c[0][0], c[0][1])) { host.redraw(); return }
+        fingers[id] = Finger(c.last()[0], c.last()[1], c[0][0], c[0][1], host.now(), true, true, twist = true)
+        for (q in c.drop(1)) host.twistMove(q[0], q[1])
         host.redraw()
     }
 
@@ -161,5 +254,8 @@ class SkyInk(private val host: Host) {
         const val MOVE_PX = 12.0     // the anchor finger counts as moved past 12 px (HTML pointermove)
         const val HOLD_MOVE_PX = 24.0  // a finger on the body: past 24 px it pushes (HTML 'mid' -> 'push')
         const val FLASH_MS = 1100L
+        const val TAP_PX = 8.0         // K7 (agent D), HANDOFF 4: tap vs drag
+        const val QUICK_TAP_MS = 260L  // a quick tap (HTML pointerup: under 260 ms, under 14 px)
+        const val DX_READ_MS = 900L    // HTML Dx: read 0.9 s after the last stroke
     }
 }

@@ -506,7 +506,8 @@ class SkyBodyTools(private val host: Host) {
 
     private fun startHinge(q: Pair2, s: Triple<Int, Int, Int>) {
         val A = box(q.a); val B = box(q.b); val k = s.second; val sg = s.third
-        fun lo(i: Int) = max(A.a[i], B.a[i]); fun hi(i: Int) = min(A.b[i], B.b[i])
+        fun lo(i: Int) = max(A.a[i], B.a[i])
+        fun hi(i: Int) = min(A.b[i], B.b[i])
         val quad: List<DoubleArray> = if (k == 2) { val z = if (sg > 0) A.b[2] else A.a[2]
             listOf(doubleArrayOf(lo(0), lo(1), z), doubleArrayOf(hi(0), lo(1), z), doubleArrayOf(hi(0), hi(1), z), doubleArrayOf(lo(0), hi(1), z)) }
         else { val c = if (sg > 0) A.b[k] else A.a[k]; val j = 1 - k
