@@ -1,0 +1,270 @@
+package com.solidsketchapp.app.sky
+
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.solidsketchapp.app.Extruder
+import com.solidsketchapp.app.SsMove
+import com.solidsketchapp.app.SsNative
+import com.solidsketchapp.app.SsSketch
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * M10 K6 (agent C): the Sky sketch in the Editor. [SkySketch] holds the profiles and the gestures; this turns what it makes
+ * into normal SolidSketch bodies (MAPPING: bodies made here are normal bodies, normal edits, normal history), with the
+ * existing sscore commands: Extrude = the sketch regions' extrusion (SsSketch.extrude, as the Editor's Extrude), Revolve and
+ * Helical = SsMove.revolve, Sweep = SsMove.sweep, Loft = SsMove.loft. One history step per gesture ("Sky: Extrude", ...):
+ * recorded when the gesture starts; the live preview is built on a worker (the latest frame wins) and shown without a step;
+ * the result is built on release. Extrude gives each body its Extrude direction (MAPPING section 6), and ends the sketch
+ * (the HTML goes to the box scene: the body takes Twist, Bend, ... at once).
+ */
+class SkySketchTool(private val host: Host) {
+    interface Host {
+        val view: android.view.View
+        /** The ray under the screen point (dp): origin, direction (6 numbers). */
+        fun ray(x: Double, y: Double): DoubleArray?
+        fun project(p: DoubleArray): DoubleArray?
+        fun viewDir(): DoubleArray
+        fun bodies(): List<Extruder.Body>
+        /** One history step before the change. */
+        fun record(label: String)
+        /** Add [b], or replace the body with its id (no step). */
+        fun put(b: Extruder.Body)
+        fun remove(id: Int)
+        /** A new body record named "[name] N" in the next colour (id and colour only are kept). */
+        fun namedBody(mesh: Long, name: String): Extruder.Body
+        fun save(): String
+        fun open(): String
+        fun stl(): String
+        /** N: every body goes (one step). */
+        fun newModel(): String
+        fun busy(text: String?)
+        fun live(text: String?)
+        fun flash(k: String, msg: String)
+        fun toast(text: String)
+    }
+
+    /** Goes up when the overlay must redraw. */
+    var tick by mutableIntStateOf(0)
+        private set
+
+    val sketch = SkySketch(object : SkySketch.Cam {
+        override fun ground(x: Double, y: Double): DoubleArray? {
+            val r = host.ray(x, y) ?: return null
+            if (abs(r[5]) < 1e-9) return null
+            val t = -r[2] / r[5]
+            return if (t > 0) doubleArrayOf(r[0] + t * r[3], r[1] + t * r[4]) else null
+        }
+        override fun project(p: DoubleArray) = host.project(p)
+        override fun viewDir() = host.viewDir()
+        override fun size(): DoubleArray { val d = host.view.resources.displayMetrics.density.toDouble(); return doubleArrayOf(host.view.width / d, host.view.height / d) }
+        override fun now() = SystemClock.uptimeMillis()
+    })
+
+    /** The bodies this sketch made (id, name, colour), one per profile, in order. */
+    private val results = mutableListOf<Extruder.Body>()
+    private var depth = 0
+    private val worker = Executors.newSingleThreadExecutor()
+    private val pending = AtomicReference<SkySketch.Solid?>(null)
+    @Volatile private var generation = 0
+
+    init {
+        sketch.listener = object : SkySketch.Listener {
+            override fun begin(label: String) { if (depth++ == 0) host.record(label) }
+            override fun live() { preview() }
+            override fun end(label: String) { if (depth > 0) depth--; if (depth == 0) finish(label) }
+            override fun changed() { tick++ }
+        }
+    }
+
+    private val fx = object : SkySketch.Effects {
+        override fun save() = host.save()
+        override fun open() = host.open()
+        override fun newModel(): String { results.clear(); return host.newModel() }
+        override fun box(): String = makeBox()
+        override fun detach() { results.clear() }
+    }
+
+    /** A letter (SkyCommands k6), or null when it is not a sketch command now. */
+    fun command(k: String): String? = sketch.command(k, fx).also { tick++ }
+    fun stl() = host.stl()
+
+    // ---- touches from SkyInk ----
+    fun down(id: Int, x: Double, y: Double) = sketch.active && sketch.down(id, x, y)
+    fun move(id: Int, x: Double, y: Double) { sketch.move(id, x, y) }
+    fun up(id: Int, x: Double, y: Double) { sketch.up(id, x, y) }
+    fun cancel(id: Int) = sketch.cancelStroke(id)
+    fun onAxis(x: Double, y: Double) = sketch.active && sketch.hitAt(x, y)
+
+    /** B: the prototype's column (1 x 1 x 6 units = 10 x 10 x 60 mm) standing on the ground at the origin, axis Z. */
+    private fun makeBox(): String {
+        host.record("Sky: Box")
+        val m = SsNative.box(-5.0, -5.0, 0.0, 10.0, 10.0, 60.0)
+        if (m == 0L) return "Box refused · ${SsNative.lastError()}"
+        val r = host.namedBody(m, "Box")
+        host.put(Extruder.Body(r.id, r.name, r.color, m, emptyList(), doubleArrayOf(0.0, 0.0, 1.0)))
+        SsNative.free(m)
+        return "Box · 10 × 10 × 60 mm"
+    }
+
+    // ---- building (on the worker) ----
+    class Built(val meshes: List<Long>, val dirs: List<DoubleArray?>, val name: String, val error: String?)
+
+    private fun loop3(p: List<DoubleArray>, z: Double) = DoubleArray(p.size * 3) { i -> if (i % 3 == 2) z else p[i / 3][i % 3] }
+
+    private fun prism(p: List<DoubleArray>, circle: Boolean, h: Double): Long {
+        val sk = SsSketch.create()
+        try {
+            val shape = SsSketch.newShape(sk)
+            if (circle) {
+                val cx = (p.minOf { it[0] } + p.maxOf { it[0] }) / 2; val cy = (p.minOf { it[1] } + p.maxOf { it[1] }) / 2
+                SsSketch.addCircle(sk, cx, cy, hypot(p[0][0] - cx, p[0][1] - cy), shape)
+            } else for (i in p.indices) { val a = p[i]; val b = p[(i + 1) % p.size]; SsSketch.addLine(sk, a[0], a[1], b[0], b[1], shape) }
+            val r = SsSketch.regions(sk)
+            try {
+                val n = SsSketch.regionsData(r).firstOrNull()?.toInt() ?: 0
+                val plane = doubleArrayOf(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+                var acc = 0L
+                for (i in 0 until n) {
+                    val m = SsSketch.extrude(r, i, plane, min(0.0, h), max(0.0, h))
+                    if (m == 0L) continue
+                    acc = if (acc == 0L) m else SsNative.booleanOp(acc, m, SsNative.UNION).also { SsNative.free(acc); SsNative.free(m) }
+                }
+                return acc
+            } finally { SsSketch.regionsFree(r) }
+        } finally { SsSketch.free(sk) }
+    }
+
+    /** The revolve loop [r, z, ...] of a profile about the axis, and the frame (origin, U toward the profile, V, N). */
+    fun revolveInput(p: List<DoubleArray>, ax: SkySketch.Axis): Pair<DoubleArray, DoubleArray> {
+        val d = ax.d
+        val side = p.map { d[0] * (it[1] - ax.a[1]) - d[1] * (it[0] - ax.a[0]) }.firstOrNull { abs(it) > 1e-9 }?.let { if (it > 0) 1.0 else -1.0 } ?: 1.0
+        val u = doubleArrayOf(-d[1] * side, d[0] * side, 0.0)
+        val n = doubleArrayOf(d[0], d[1], 0.0)
+        val v = doubleArrayOf(n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0])  // N x U
+        val loop = DoubleArray(p.size * 2)
+        for (i in p.indices) {
+            val q = doubleArrayOf(p[i][0] - ax.a[0], p[i][1] - ax.a[1])
+            loop[2 * i] = q[0] * u[0] + q[1] * u[1]
+            loop[2 * i + 1] = q[0] * n[0] + q[1] * n[1]
+        }
+        return loop to doubleArrayOf(ax.a[0], ax.a[1], 0.0, u[0], u[1], u[2], v[0], v[1], v[2], n[0], n[1], n[2])
+    }
+
+    /** The sweep profile standing across the path at its start (HTML build: x across, the HTML's z up). */
+    fun sweepProfile(s: SkySketch.Solid.Sweep): DoubleArray {
+        val p0 = s.path[0]; val p1 = s.path[1]
+        val l = hypot(p1[0] - p0[0], p1[1] - p0[1]); val t = doubleArrayOf((p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l)
+        val sd = doubleArrayOf(t[1], -t[0])  // HTML sd = (-t.z, 0, t.x) in native
+        val ymax = s.prof.p.maxOf { it[1] }
+        return DoubleArray(s.prof.p.size * 3) { i ->
+            val q = s.prof.p[i / 3]; val across = q[0] - s.prof.c[0]
+            when (i % 3) { 0 -> p0[0] + sd[0] * across; 1 -> p0[1] + sd[1] * across; else -> ymax - q[1] }
+        }
+    }
+
+    fun build(s: SkySketch.Solid, circle: Boolean): Built {
+        val out = mutableListOf<Long>(); val dirs = mutableListOf<DoubleArray?>()
+        var err: String? = null
+        val name: String
+        when (s) {
+            is SkySketch.Solid.Prism -> {
+                name = "Extrude"
+                for ((i, pr) in s.profs.withIndex()) {
+                    val m = prism(pr.p, circle && i == 0, s.h)
+                    if (m == 0L) { err = SsNative.lastError(); continue }
+                    out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, if (s.h < 0) -1.0 else 1.0))
+                }
+            }
+            is SkySketch.Solid.Revolve -> {
+                name = if (abs(s.hgt) >= 0.05) "Helical" else "Revolve"
+                for (pr in s.profs) {
+                    val (loop, frame) = revolveInput(pr.p, s.axis)
+                    val m = SsMove.revolve(loop, s.angle * 180 / Math.PI, if (abs(s.hgt) < 0.05) 0.0 else s.hgt, frame)
+                    if (m == 0L) { err = SsMove.revolveError(); continue }
+                    out.add(m); dirs.add(null)
+                }
+            }
+            is SkySketch.Solid.Sweep -> {
+                name = "Sweep"
+                val m = SsMove.sweep(sweepProfile(s), DoubleArray(s.path.size * 3) { i -> if (i % 3 == 2) 0.0 else s.path[i / 3][i % 3] }, 0.0)
+                if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(null) }
+            }
+            is SkySketch.Solid.Loft -> {
+                name = "Loft"
+                val pts = loop3(s.bottom.p, 0.0) + loop3(s.top.p, s.h)
+                val m = SsMove.loft(pts, intArrayOf(s.bottom.p.size, s.top.p.size), false)
+                if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
+            }
+        }
+        return Built(out, dirs, name, err)
+    }
+
+    /** Shows [b] as the sketch's bodies (fewer than before: the rest go). Frees the meshes (the bodies hold them). */
+    private fun show(b: Built) {
+        for ((i, m) in b.meshes.withIndex()) {
+            val r = results.getOrNull(i) ?: host.namedBody(m, b.name).also { results.add(it) }
+            host.put(Extruder.Body(r.id, r.name, r.color, m, emptyList(), b.dirs[i]))
+            SsNative.free(m)
+        }
+        while (results.size > b.meshes.size) host.remove(results.removeAt(results.size - 1).id)
+    }
+
+    private fun preview() {
+        val s = sketch.solid()
+        host.live(liveText())
+        if (s == null) { generation++; while (results.isNotEmpty()) host.remove(results.removeAt(results.size - 1).id); return }
+        val circle = sketch.ptype == "circle"
+        if (pending.getAndSet(s) == null) {
+            val gen = generation
+            worker.execute {
+                while (true) {
+                    val q = pending.getAndSet(null) ?: break
+                    val b = build(q, circle)
+                    host.view.post { if (gen == generation && depth > 0) show(b) else b.meshes.forEach { SsNative.free(it) } }
+                }
+            }
+        }
+    }
+
+    private fun liveText(): String? = when {
+        sketch.extDrag && sketch.loft != 0.0 -> "H ${SkySketch.num(sketch.loft)} mm"
+        sketch.extDrag -> "H ${SkySketch.num(sketch.ext)} mm"
+        sketch.spin != null || sketch.pinS() != null -> "${Math.round(abs(sketch.eff()) * 180 / Math.PI)}°" + if (abs(sketch.hgt) >= 0.05) " · H ${"%.1f".format(java.util.Locale.US, sketch.hgt)}" else ""
+        else -> null
+    }
+
+    private fun finish(label: String) {
+        generation++; pending.set(null)
+        host.live(null)
+        val s = sketch.solid()
+        val circle = sketch.ptype == "circle"
+        val extrude = label == "Sky: Extrude"
+        val rw = sketch.rw; val rh = sketch.rh
+        if (s == null) { while (results.isNotEmpty()) host.remove(results.removeAt(results.size - 1).id); return }
+        host.busy(label.removePrefix("Sky: ") + "…")
+        worker.execute {
+            val b = build(s, circle)
+            host.view.post {
+                host.busy(null)
+                show(b)
+                if (b.error != null) host.toast("${b.name} refused · ${b.error}")
+                if (extrude && b.meshes.isNotEmpty()) {
+                    // HTML pointerup 'ext' -> __toBox: the body leaves the sketch and takes every Sky tool
+                    val h = abs((s as SkySketch.Solid.Prism).h)
+                    results.clear(); sketch.reset(); sketch.active = false
+                    host.flash("✓", "Now a body: ${SkySketch.num(rw)} × ${SkySketch.num(rh)} × ${SkySketch.num(h)} mm · twist, bend… work on it")
+                }
+            }
+        }
+    }
+
+    /** The bodies the current sketch shows (the tests). */
+    fun resultIds(): List<Int> = results.map { it.id }
+}

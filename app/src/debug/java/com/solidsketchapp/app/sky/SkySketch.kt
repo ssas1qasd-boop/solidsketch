@@ -547,6 +547,22 @@ class SkySketch(private val cam: Cam) {
         }
     }
 
+    /** HTML __rv.setState with the HTML's getState() (proto units): the golden check rebuilds the HTML's solids natively. */
+    fun setHtmlState(o: org.json.JSONObject) {
+        fun n2(a: org.json.JSONArray) = doubleArrayOf(a.getDouble(0), -a.getDouble(2))
+        fun pts(a: org.json.JSONArray) = List(a.length()) { n2(a.getJSONArray(it)) }
+        reset(); active = true
+        val pr = o.optJSONObject("prof")
+        if (pr != null) {
+            if (pr.getString("t") == "rect") { val p = pts(pr.getJSONArray("p")); setRect(p[0], p[2]) } else setProf(pts(pr.getJSONArray("p")), pr.getString("t"), pr.optString("l"))
+        }
+        o.optJSONArray("extra")?.let { ex -> for (i in 0 until ex.length()) { val e = ex.getJSONObject(i); extra.add(Prof(pts(e.getJSONArray("p")), n2(e.getJSONArray("c")))) } }
+        o.optJSONObject("axis")?.let { ax -> val d = n2(ax.getJSONArray("d")); axis = Axis(n2(ax.getJSONArray("a")), fixZero(d), ax.getDouble("len"), false).also { it.cross = crossAx(it.d, it.a) } }
+        alpha = o.optDouble("alpha", 0.0); hgt = o.optDouble("hgt", 0.0); ext = o.optDouble("ext", 0.0); loft = o.optDouble("loft", 0.0)
+        sweep = o.optJSONArray("sweep")?.let { pts(it) }
+        changed()
+    }
+
     companion object {
         /** JavaScript's Math.round (halves go up). */
         fun jsRound(v: Double) = floor(v + 0.5)
