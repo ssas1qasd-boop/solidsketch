@@ -41,6 +41,13 @@ jobs:
           key: occ-V7_9_3-ndk30-x86_64
       - name: Debug APK for the emulator (x86_64)
         run: bash ./gradlew assembleDebug -Pabis=x86_64
+      - name: JVM unit tests (all; result in emulator-out/jvm-tests.txt, does not stop the emulator check)
+        continue-on-error: true
+        run: |
+          mkdir -p emulator-out
+          set -o pipefail
+          bash ./gradlew testDebugUnitTest -Pabis=x86_64 2>&1 | tail -60 | tee emulator-out/jvm-tests.txt
+          cp -r app/build/reports/tests/testDebugUnitTest emulator-out/jvm-report || true
       - name: Free disk space for the emulator (it needs about 7.5 GB)
         run: |
           bash ./gradlew --stop || true

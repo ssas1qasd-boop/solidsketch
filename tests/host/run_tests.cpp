@@ -27,6 +27,7 @@ int main(int argc, char **argv) {
     const int n = sscore_test_count();
     for (int i = 0; i < n; ++i) {
         if (!only.empty() && std::find(only.begin(), only.end(), i) == only.end()) continue;
+        if (!*sscore_test_name(i)) continue;  // a gap between the Sky number ranges
         auto result = std::make_shared<std::promise<std::pair<int, std::string>>>();
         auto fut = result->get_future();
         std::thread([i, result] {

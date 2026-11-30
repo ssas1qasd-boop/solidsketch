@@ -126,6 +126,7 @@ final class NativeSelfTestDialog {
             for (int i = 0; i < n; i++) {
                 final int index = i;
                 final String name = SsCore.testName(i);
+                if (name == null || name.isEmpty()) continue;  // a gap between the Sky number ranges
                 progress = "running " + (i + 1) + "/" + n;
                 current = name;
                 currentStart = SystemClock.elapsedRealtime();
