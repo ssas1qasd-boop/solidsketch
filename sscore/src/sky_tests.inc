@@ -274,3 +274,41 @@
              expect(o, nb >= 50000, "base has 50,000 triangles or more: " + std::to_string(nb));
              return o;
          }, false},
+        // ---- K4 (agent B): the slicer effects (Round, Shell, Hole, Emboss; sky_slicer.cpp) ----
+        {"sky K4: slicer effects on the 10 x 10 x 60 column: volumes, closed, zero = unchanged, parent map (-1 only on new faces)", [] {
+             Outcome o = checks();
+             const P c = box(-5, -5, 0, 10, 10, 60);
+             auto mk = [](int type, double p0) { sky_op s{}; s.type = type; s.axis[5] = 1; s.region[1] = 1; s.p[0] = p0; return s; };
+             struct Case { const char *name; sky_op op; double vol, tol; };
+             sky_op em{}; em.type = SKY_OP_EMBOSS; em.axis[5] = 1; em.region[0] = 3; em.region[2] = 0.35; em.region[3] = 0.3;
+             const double ep[6] = {-3, -2, 0, 2, 3, -2};
+             std::copy(ep, ep + 6, em.p);
+             const double seg = std::hypot(3, 4), embVol = 2 * seg * 0.35 * 0.3;  // two ribbons above the top (the joint overlaps a little)
+             const Case cases[] = {
+                 {"round 0", mk(SKY_OP_ROUND, 0), 6000, 1e-6},
+                 {"round 0.5", mk(SKY_OP_ROUND, 0.5), 60 * (100 - (4 - kPi) * 2.5 * 2.5), 0.003},
+                 {"round 1", mk(SKY_OP_ROUND, 1), 60 * kPi * 25, 0.004},
+                 {"shell 1 mm", mk(SKY_OP_SHELL, 1), 6000 - 8 * 8 * 59, 1e-3},
+                 {"hole r 3", mk(SKY_OP_HOLE, 3), 6000 - 60 * kPi * 9, 0.003},
+                 {"emboss", em, 6000 + embVol, 0.2 * embVol / 6000 + 1e-4},
+             };
+             for (const Case &k : cases) {
+                 int *par = nullptr;
+                 const auto t0 = std::chrono::steady_clock::now();
+                 const P s = own(skycore_eval(c.get(), &k.op, 1, 0, 0.01, &par));
+                 const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                 expect(o, s && ss_mesh_is_solid(s.get()) == 1, std::string(k.name) + ": closed solid (" + ss_last_error() + ")");
+                 if (!s) { ss_free(par); continue; }
+                 const double v = ss_mesh_volume(s.get());
+                 expect(o, std::fabs(v - k.vol) <= k.tol * k.vol, std::string(k.name) + ": volume " + std::to_string(v) + " vs " + std::to_string(k.vol));
+                 const int nt = ss_mesh_triangle_count(s.get());
+                 int neg = 0;
+                 for (int t = 0; t < nt; ++t) neg += par[t] < 0;
+                 const bool newFaces = k.op.type != SKY_OP_ROUND && (k.op.p[0] != 0 || k.op.type == SKY_OP_EMBOSS);
+                 expect(o, newFaces ? (neg > 0 && neg < nt) : neg == 0, std::string(k.name) + ": " + std::to_string(neg) + " of " + std::to_string(nt) + " triangles only in the result");
+                 std::fprintf(stderr, "    %-10s volume %10.3f (expected %10.3f, %+.4f %%), %6d triangles, %5d new (parent -1), %.1f ms\n", k.name, v, k.vol,
+                              (v - k.vol) / k.vol * 100, nt, neg, ms);
+                 ss_free(par);
+             }
+             return o;
+         }, false},

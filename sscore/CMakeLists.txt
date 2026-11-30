@@ -40,7 +40,7 @@ if(SSCORE_BENCH)
   list(APPEND SS_SRC src/bench.cpp)
 endif()
 # skycore (M10 Sky mode): its own target on Manifold and Clipper2; sscore links it (C API include/sscore_sky.h)
-add_library(skycore STATIC src/sky.cpp src/sky_2d.cpp)
+add_library(skycore STATIC src/sky.cpp src/sky_2d.cpp src/sky_slicer.cpp)  # sky_slicer: K4
 target_include_directories(skycore PUBLIC include)
 target_include_directories(skycore SYSTEM PRIVATE ${SS_THIRD_PARTY}/cgal/include ${SS_THIRD_PARTY}/boost)
 target_link_libraries(skycore PUBLIC manifold_core clipper2)

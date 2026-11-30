@@ -6,6 +6,7 @@
 #include "manifold_bridge.hpp"
 #include "mesh_handle.hpp"
 #include "surfaces.hpp"
+#include "sky_slicer.hpp"  // K4 (agent B)
 
 #include <manifold/manifold.h>
 
@@ -14,6 +15,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
+#include <numeric>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -299,11 +302,92 @@ bool closed_ok(const std::vector<double> &P, const std::vector<int> &I) {
 }
 } // namespace
 
+// ---- K4 (agent B): stacks with slicer ops (Round, Shell, Hole, Emboss; sky_slicer.cpp) ----
+// The ops run in order on the current mesh: a run of deformers is refined and moved as in K2 (legacy / frac / kinks /
+// deform, so every deformer type works here too); a slicer op rebuilds the body (consecutive Emboss ops together).
+// Frames always come from the base. Parent: -1 = a face that exists only in a slicer result (MAPPING section 4).
+namespace {
+bool k4_has_slicer(const sky_op *ops, int n) {
+    for (int i = 0; i < n; ++i) if (sky::is_slicer(ops[i].type)) return true;
+    return false;
+}
+
+bool k4_deform_run(const ss_mesh *base, const sky_op *ops, int n, double tol, std::vector<double> &P, std::vector<int> &I,
+                   std::vector<int> &par) {
+    std::vector<std::vector<double>> code(n), frame(n, std::vector<double>(SKY_FRAME));
+    for (int i = 0; i < n; ++i) {
+        if (!legacy(ops[i], code[i])) { ss::set_error(SS_ERR_ARGS, "skycore_eval: an op type this build does not know"); return false; }
+        if (!sscore_sky_frame_dir(base, ops[i].axis + 3, frame[i].data())) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no axis"); return false; }
+    }
+    std::vector<bool> done(n, false);
+    for (int i = 0; i < n; ++i) {
+        if (done[i]) continue;
+        double frac = 1.0 / 64;
+        std::vector<double> kinks;
+        for (int j = i; j < n; ++j) {
+            const double *a = frame[i].data() + 3, *b = frame[j].data() + 3;
+            if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 1 - 1e-9) continue;
+            done[j] = true;
+            frac = std::min(frac, sscore_sky_frac(base, frame[j].data(), code[j].data(), static_cast<int>(code[j].size()), tol > 0 ? tol : 0.01));
+            double k[8];
+            const int nk = sscore_sky_kinks(code[j].data(), static_cast<int>(code[j].size()), k, 8);
+            kinks.insert(kinks.end(), k, k + nk);
+        }
+        std::vector<int> J, p2;
+        refine_core(P, I, Frame(frame[i].data()), frac, kinks.data(), static_cast<int>(kinks.size()), J, &p2);
+        std::vector<int> par2(p2.size());
+        for (std::size_t k = 0; k < p2.size(); ++k) par2[k] = par[p2[k]];
+        I.swap(J), par.swap(par2);
+    }
+    for (std::size_t k = 0; k < P.size(); k += 3)
+        for (int i = 0; i < n; ++i) {
+            double q[3];
+            if (!deform(Frame(frame[i].data()), code[i].data(), static_cast<int>(code[i].size()), &P[k], q)) {
+                ss::set_error(SS_ERR_ARGS, "skycore_eval: bad op");
+                return false;
+            }
+            P[k] = q[0], P[k + 1] = q[1], P[k + 2] = q[2];
+        }
+    return true;
+}
+
+ss_mesh *k4_eval(const ss_mesh *base, const sky_op *ops, int n, int live, double tol, int **parent) {
+    const ss::Topo *T = ss::topo_of(base);
+    std::vector<double> P = T->P;
+    std::vector<int> I = T->I, par(I.size() / 3);
+    std::iota(par.begin(), par.end(), 0);
+    for (int i = 0; i < n;) {
+        int j = i + 1;
+        if (sky::is_slicer(ops[i].type)) {
+            if (ops[i].type == SKY_OP_EMBOSS) while (j < n && ops[j].type == SKY_OP_EMBOSS) ++j;
+            double f[SKY_FRAME];
+            if (!sscore_sky_frame_dir(base, ops[i].axis + 3, f)) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no axis"); return nullptr; }
+            std::string err;
+            if (!sky::slicer_apply(f, ops + i, j - i, P, I, par, !live, err)) { ss::set_error(SS_ERR_INVALID, err.c_str()); return nullptr; }
+        } else {
+            while (j < n && !sky::is_slicer(ops[j].type)) ++j;
+            if (!k4_deform_run(base, ops + i, j - i, tol, P, I, par)) return nullptr;
+        }
+        i = j;
+    }
+    if (!live && !closed_ok(P, I)) { ss::set_error(SS_ERR_INVALID, "The result is not a closed solid"); return nullptr; }
+    ss_mesh *out = raw_mesh(P, I);
+    if (parent) {
+        *parent = static_cast<int *>(std::malloc(std::max<std::size_t>(1, par.size()) * sizeof(int)));
+        if (*parent) std::copy(par.begin(), par.end(), *parent);
+    }
+    ss::set_error(SS_OK, "");
+    return out;
+}
+}  // namespace
+// ---- end K4 ----
+
 extern "C" ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, int live, double tol, int **parent) {
     if (parent) *parent = nullptr;
     try {
         const ss::Topo *T = base ? ss::topo_of(base) : nullptr;
         if (!T || T->I.empty() || n < 0 || (n > 0 && !ops)) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no body"); return nullptr; }
+        if (k4_has_slicer(ops, n)) return k4_eval(base, ops, n, live, tol, parent);  // K4 (agent B)
         std::vector<double> P = T->P;
         std::vector<int> I = T->I, par(I.size() / 3);
         for (std::size_t k = 0; k < par.size(); ++k) par[k] = static_cast<int>(k);
@@ -380,6 +464,7 @@ extern "C" int skycore_forward_points(const ss_mesh *base, const sky_op *ops, in
     if (out != pts) std::copy(pts, pts + 3 * static_cast<std::size_t>(count), out);
     for (int i = 0; i < n; ++i) {
         double f[SKY_FRAME];
+        if (sky::is_slicer(ops[i].type)) continue;  // K4: slicer ops do not move points (no inverse either)
         std::vector<double> code;
         if (!legacy(ops[i], code) || !sscore_sky_frame_dir(base, ops[i].axis + 3, f)) return 0;
         for (int k = 0; k < count; ++k) {
