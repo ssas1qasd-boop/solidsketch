@@ -101,6 +101,7 @@ class SkyController(private val host: SkyHost) {
         override fun holdBusy(id: Int) { bodies?.holdBusy(id) }
         override fun holdEnd(id: Int, hold: Any, x: Double, y: Double, quick: Boolean) { bodies?.holdEnd(id, hold, x, y, quick) }
         override fun heldMove(id: Int, x: Double, y: Double) { bodies?.heldMove(id, x, y) }
+        override fun releaseHold(id: Int): Any? = bodies?.releaseHold(id)
         override fun bodyWrite(hold: Any, strokes: List<List<DoubleArray>>) = bodies?.bodyWrite(hold, strokes)
         override fun strokes(s: List<List<DoubleArray>>) = sectionLine(s)
     })

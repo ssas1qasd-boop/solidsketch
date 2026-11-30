@@ -4523,9 +4523,10 @@ class EditorActivity : ComponentActivity() {
                 val a = SsMove.trimPlane(m, s.n, s.d - eps)
                 val cap = if (a != 0L) SsMove.trimPlane(a, DoubleArray(3) { -s.n[it] }, -s.d).also { SsNative.free(a) } else 0L
                 SsNative.free(m)
-                val shown = listOfNotNull(
-                    if (half != 0L) Extruder.Body(b.id, b.name, b.color, half) else null,
-                    if (cap != 0L) Extruder.Body(b.id, b.name, SEC_YELLOW, cap) else null)
+                // M10 K8: a body wholly on the cut-away side trims to an empty mesh; drawing it crashed the GL thread
+                // (EditorRenderer.drawMesh: newPosition > limit, run 46388380365, Sky section line): not shown
+                fun part(h: Long, color: Int) = if (h == 0L) null else if (SsNative.triangleCount(h) == 0) { SsNative.free(h); null } else Extruder.Body(b.id, b.name, color, h)
+                val shown = listOfNotNull(part(half, b.color), part(cap, SEC_YELLOW))
                 Triple(b, s.key, shown)
             }
             runOnUiThread {

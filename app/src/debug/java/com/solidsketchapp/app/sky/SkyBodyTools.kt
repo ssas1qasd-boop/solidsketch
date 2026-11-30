@@ -82,8 +82,20 @@ class SkyBodyTools(private val host: Host) {
         stuck.remove(b.id)
         // no record (Undo, Open, placed by hand): a body whose box face it lies flush on, overlapping across
         for (t in bodies()) if (t.id != b.id) for (k in 0..2) for (sg in intArrayOf(1, -1))
-            if (touches(b, t, k, sg)) return Triple(t.id, k, sg).also { stuck[b.id] = it }
+            if (touches(b, t, k, sg) && facesOn(b, k, sg, if (sg > 0) t.bounds[3 + k] else t.bounds[k])) return Triple(t.id, k, sg).also { stuck[b.id] = it }
         return null
+    }
+
+    /** [b] has a flat face lying on the target's face plane [at] (axis [k], facing it): a body turned by a Hinge only
+     *  touches it with an edge of its box, so it is not stuck (run 46388380365 step 18). */
+    private fun facesOn(b: Extruder.Body, k: Int, sg: Int, at: Double): Boolean {
+        val t = b.tris
+        var i = 0
+        while (i + 18 <= t.size) {
+            if (t[i + 3 + k] * -sg > 0.999f && (0..2).all { c -> abs(t[i + c * 6 + k] - at) < 0.05 }) return true
+            i += 18
+        }
+        return false
     }
 
     private fun touches(b: Extruder.Body, t: Extruder.Body, k: Int, sg: Int): Boolean {
@@ -333,6 +345,14 @@ class SkyBodyTools(private val host: Host) {
         holdBusy(id)
         val b = (hold as? SkyTwistTool.Hold)?.body ?: return
         lastTap = if (quick) Tap(b.id, x, y, host.now()) else null
+    }
+    /** SkyInk.Host.releaseHold: a press not pushed in yet ends with no cut (HTML noPress), its finger writes beside it. */
+    fun releaseHold(id: Int): Any? {
+        val p = press?.takeIf { it.fid == id && it.d <= CUT_MIN } ?: return null
+        press = null
+        host.live(null)
+        restore(listOf(p.body))
+        return SkyTwistTool.Hold(p.body, 0.0)
     }
     fun heldMove(id: Int, x: Double, y: Double) {
         pair?.takeIf { it.hid == id }?.let { it.px = x; it.py = y; pairTo(it, it.x, it.y) }
@@ -639,7 +659,7 @@ class SkyBodyTools(private val host: Host) {
         host.live(null)
         val quick = host.now() - q.t0 < QUICK_MS && hypot(q.x - q.sx, q.y - q.sy) < QUICK_PX
         if (!q.hinge) { q.temp?.let { host.remove(it.id) }; q.temp = null }
-        if (quick) { restore(listOf(q.b)); toggleGroup(q.a.id, q.b.id); return }
+        if (quick) { restore(listOf(q.b)); host.view.post { toggleGroup(q.a.id, q.b.id) }; return }  // after restore's show of the old B (run 46388380365: B lost its Group flag)
         if (q.hinge) {
             if (q.ang <= 0.01) { restore(listOf(q.b)); return }
             val deg = (q.ang * 180 / PI).roundToInt()

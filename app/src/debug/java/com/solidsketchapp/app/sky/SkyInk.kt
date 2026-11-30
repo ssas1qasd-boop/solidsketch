@@ -44,6 +44,9 @@ class SkyInk(private val host: Host) {
         fun holdBusy(id: Int) {}
         fun holdEnd(id: Int, hold: Any, x: Double, y: Double, quick: Boolean) {}
         fun heldMove(id: Int, x: Double, y: Double) {}
+        /** The claimed finger [id] holds a body still (Push to cut started, not pushed in): it gives the press up for
+         *  writing beside the body (HTML Dx start calls noPress). The hold, or null (the finger stays claimed). */
+        fun releaseHold(id: Int): Any? = null
         /** Strokes written beside a held body (Delete X, Follow path): the flash, or null. */
         fun bodyWrite(hold: Any, strokes: List<List<DoubleArray>>): Pair<String, String>? = null
         /** Strokes written beside the anchor, read before the letters (Section view's straight line): the flash, or null. */
@@ -87,6 +90,19 @@ class SkyInk(private val host: Host) {
         val w = wr
         if (w != null && fingers.containsKey(w.anchor)) {
             host.cancel(w.idle); w.writer.add(id); w.cur = mutableListOf(doubleArrayOf(x, y)); host.redraw(); return true
+        }
+        // K7 (agent D): a finger held still on a body has become a Push to cut press (450 ms) before the X: a finger on
+        // empty space now gives the press up and writes beside the body (HTML Dx: noPress; run 46388380365 step 11)
+        if (fingers.isEmpty() && w == null && claimed.size == 1 && host.emptyAt(x, y)) {
+            val (cid, cp) = claimed.entries.first()
+            val h = host.releaseHold(cid)
+            if (h != null) {
+                claimed.remove(cid)
+                fingers[cid] = Finger(cp[0], cp[1], cp[0], cp[1], now - ANCHOR_MS, false, false, h)
+                wr = Writer(cid, cp[0], cp[1], h).also { it.writer.add(id); it.cur = mutableListOf(doubleArrayOf(x, y)) }
+                if (!owns) { owns = true; host.takeOver() }
+                host.redraw(); return true
+            }
         }
         // K7 / K8 (agent D): the first finger may go to a body tool
         if (fingers.isEmpty() && claimed.isEmpty() && w == null && host.claim(id, x, y)) {

@@ -37,6 +37,15 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
 
     private fun scr(p: DoubleArray) = h.project(p) ?: doubleArrayOf(0.0, 0.0)
     private fun centre(b: Extruder.Body) = b.bounds.let { doubleArrayOf((it[0] + it[3]) / 2, (it[1] + it[4]) / 2, (it[2] + it[5]) / 2) }
+    /** A point of [b] a finger can grab: its centre if that picks it, else the middle of a face of its box that does (a
+     *  body beside a taller one can be behind it at its centre: run 46388380365, slide step 3 grabbed A). */
+    private fun grab(b: Extruder.Body): DoubleArray {
+        val c = centre(b); val bb = b.bounds
+        val cands = mutableListOf(c)
+        for (k in 0..2) for (e in intArrayOf(k, 3 + k)) cands += c.copyOf().also { it[k] = bb[e] + (c[k] - bb[e]) * 0.02 }
+        for (q in cands) { val s = scr(q); if (h.pickPoint(s[0], s[1])?.first?.id == b.id) return q }
+        return c
+    }
     /** Screen points of the world segment from [a] by [d], [n] steps. */
     private fun line(a: DoubleArray, d: DoubleArray, n: Int = 30) = (0..n).map { k -> scr(DoubleArray(3) { a[it] + d[it] * k / n }) }
     private fun lin(a: DoubleArray, b: DoubleArray, n: Int = 20) = (0..n).map { k -> doubleArrayOf(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) }
@@ -102,7 +111,7 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                         return done(st?.second == 2 && st.third == 1 && kotlin.math.abs(b.bounds[2] - named("Sky A")!!.bounds[5]) < 0.05, "$log -> on top: $st B ${bx(b)}")
                     }
                     val g = G()
-                    g.drag(10 + i, line(centre(named("Sky B")!!), steps[i], 30), 80)
+                    g.drag(10 + i, line(grab(named("Sky B")!!), steps[i], 30), 80)
                     g.play(files) { f -> val b = named("Sky B")!!; log.append("drag ${steps[i].joinToString(",") { f1(it) }}: ${tools().stuckTo(b.id)} B ${bx(b)} [$f]; "); next(i + 1) }
                 }
                 next(0)
