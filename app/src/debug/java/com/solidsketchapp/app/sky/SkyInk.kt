@@ -373,23 +373,18 @@ class SkyInk(private val host: Host) {
     /** The touch layer gives finger [id] (a hold) to the body tools now (Push to cut after 0.45 s still). */
     fun claim(id: Int) { val f = fingers.remove(id) ?: return; claimed[id] = doubleArrayOf(f.x, f.y) }
 
-    /** HTML Dx: the first stroke beside a held body decides past 90 px: turning more than 0.5 rad = a Twist (the stroke
-     *  is handed to it), else writing. */
+    /** The first stroke beside a held body: Twist when it goes round the body's section, else writing / Follow path
+     *  (owner 2026-11-30, SkyDxRule; replaces the HTML's 0.5 rad within 90 px). Twist: the stroke is handed to it. */
     private fun dxDecide(w: Writer, id: Int) {
         if (w.decided || w.strokes.isNotEmpty()) return
         val c = w.cur ?: return
-        var l = 0.0; var tn = 0.0; var pv: DoubleArray? = null; var lp = c[0]
-        for (q in c) {
-            val d = doubleArrayOf(q[0] - lp[0], q[1] - lp[1])
-            if (hypot(d[0], d[1]) < 6) continue
-            l += hypot(d[0], d[1])
-            pv?.let { p -> var da = kotlin.math.atan2(d[1], d[0]) - kotlin.math.atan2(p[1], p[0])
-                while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; tn += da }
-            pv = d; lp = q
-        }
-        if (l <= 90) return
+        val hold0 = w.hold ?: return
+        val a0 = host.axisScreen(hold0, 0.0) ?: return
+        val a1 = host.axisScreen(hold0, 1.0) ?: return
+        val r = SkyDxRule.decide(a0, a1, c)
+        if (r == SkyDxRule.UNDECIDED) return
         w.decided = true
-        if (kotlin.math.abs(tn) <= 0.5) return
+        if (r != SkyDxRule.TWIST) return
         val hold = w.hold ?: return
         wr = null
         if (!host.twistBegin(hold, c[0][0], c[0][1])) { host.redraw(); return }

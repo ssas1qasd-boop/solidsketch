@@ -34,3 +34,4 @@ Run a script from this folder: `SKY_HTML=/abs/path/solidsketch-sky.html python3 
 ## From videos to golden data
 
 The scripts already reach the prototype's state through `window.__ss.getState()`, `__ss.contact()`, `__ss.faces()` and `window.__rv.getState()` (see HANDOFF.md section 7). To make golden files, run the same gesture sequence, then write those values as JSON to `tests/sky/golden/<feature>.json`. The native tests rebuild the same case and compare (0.1 mm on columns, exact counts).
+- `g_dx.py`: screen geometry of videos 04 (Twist) and 41 (Follow path) for the Twist / Follow path rule -> `tests/sky/golden/dx_rule.json`

@@ -40,7 +40,10 @@ Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
 - DONE (Fix 2): Clipper2 + CrossSection. Was: **CrossSection is not in SolidSketch's Manifold build** (`sscore/CMakeLists.txt`: no CrossSection / Clipper2). Turning it on
   needs Clipper2 (Boost Software License 1.0), a new library, against "no new library". Decide before K4: allow Clipper2,
   or do the slice offsets another way.
-- Twist on big bodies: the HTML reads a first stroke as Twist only if it turns 0.5 rad in 90 dp; a big circle round a
-  big body reads as Follow path (same as the HTML). Owner may want these two numbers retuned on the phone.
+- Twist vs Follow path (owner 2026-11-30): `sky/SkyDxRule.kt`: sweep round the axis point at the stroke's start
+  height, 30 deg in one direction AND the stroke turning with it (>= half the sweep) = Twist; no screen distance. The
+  turning check was needed: video 41's path sweeps ~90 deg round the copy in one direction (it turns the other way).
+  JVM `SkyDxRuleTest` (videos 04 / 41 from `tools/sky-golden/g_dx.py`, big, small, hexagon, pentagon, irregular, paths).
+  Open: a finger tracing a deeply concave section outline exactly (star, radius 60-140) reads as Path.
 - The plan's "feature node" does not exist: undo is whole-model snapshots (`History.kt`). Sky keeps the body's Sky params
   on the body (and in `.ss`) so a Sky step stays editable (see MAPPING.md).
