@@ -323,6 +323,42 @@ class EditorActivity : ComponentActivity() {
             override fun emptyAt(x: Double, y: Double) = pickAt(x, y) == null
             override fun density() = resources.displayMetrics.density.toDouble()
         }
+        // ---- M10 K6 (agent C): the Sky sketch's bodies (normal bodies, normal history) and the file commands ----
+        override val sketchHost = object : com.solidsketchapp.app.sky.SkySketchTool.Host {
+            override val view: android.view.View get() = glView
+            override fun ray(x: Double, y: Double): DoubleArray? = SsView.ray(cam, x, y)
+            override fun project(p: DoubleArray) = SsView.project(cam, p)
+            override fun viewDir() = twistHost.viewDir()
+            override fun bodies() = extruder.bodies
+            override fun record(label: String) = step(label)
+            override fun put(b: Extruder.Body) {
+                val l = extruder.bodies
+                extruder.setBodies(if (l.any { it.id == b.id }) l.map { if (it.id == b.id) b else it } else l + b, carry = false)
+                redraw()
+            }
+            override fun remove(id: Int) { extruder.setBodies(extruder.bodies.filter { it.id != id }, carry = false); if (selBody?.id == id) selBody = null; redraw() }
+            override fun namedBody(mesh: Long, name: String) = extruder.namedBody(mesh, name)
+            override fun save(): String {
+                if (extruder.bodies.isEmpty()) return "Nothing to save"
+                if (!fileReady()) return "Still working · wait a moment"
+                savePicker.launch(ssFileName); return "Save…"
+            }
+            override fun open(): String { openStart(); return "Open…" }
+            override fun stl(): String {
+                if (extruder.bodies.isEmpty()) return "Nothing to export yet"
+                exportStart(); return "STL…"
+            }
+            override fun newModel(): String {
+                if (extruder.bodies.isEmpty()) return "New"
+                step("Sky: New"); selBody = null; extruder.setBodies(emptyList(), carry = false); redraw(); return "New"
+            }
+            override fun busy(text: String?) { busyText = text }
+            override fun live(text: String?) {}
+            override fun flash(k: String, msg: String) {}
+            override fun toast(text: String) = this@EditorActivity.toast(text)
+            override fun fit() = fitAll()
+        }
+        // ---- end M10 K6 ----
     }) }
 
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)

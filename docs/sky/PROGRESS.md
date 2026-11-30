@@ -9,7 +9,7 @@ A milestone gets ✓ only after the owner's OK from his phone.
 | K2 | Twist end to end on the no-bake layer | delivered 2026-11-29 (APK 26-sky-k2, K2-REPORT.md); interfaces frozen; waiting for the phone |
 | K3 + K5 | Deformers; body commands (agent A, `sky-a`) | code done; emulator k3 passed (run 46362088024); k5 not run yet; being merged |
 | K4 | Slicer: Round, Shell, Hole, Emboss (agent B, `sky-b`) | WIP: agent B finishes it on `sky-b`, then merge |
-| K6 | Sketch commands (agent C, `sky-c`) | code done; emulator k6 75/75 (run 46361680019); being merged |
+| K6 | Sketch commands (agent C, `sky-c`) | code done; emulator k6 75/75 on sky-c (run 46361680019): R, O, 4, 6, PL, L, Ex, Revolve, Helical, 2D copy / mirror, W-L Sweep, Y Loft, S, G, P, N, B; JVM: 12 HTML traces of videos 22-34 within 4e-14 mm; golden 10 HTML solids (polygons, loft exact; circle +0.10 %, revolve +0.08 %, helical +0.65 %, sweep +0.64 %); being merged |
 | K7 + K8 | Contact, Move, Delete, Lock, Group; push to cut, hinge, bridge, path, section (agent D, `sky-d`) | emulator k7 run 46362273375: 5 fails (touch grabs "Extrusion 1"); agent D fixes it on `sky-d`, then merge |
 | K9 | Acceptance on all 45 videos | not started |
 

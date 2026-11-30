@@ -43,6 +43,8 @@ class SkyController(private val host: SkyHost) {
         val twistHost: SkyTwistTool.Host
         /** The emulator's K2 checks (SkyTests). */
         val testsHost: SkyTests.Host
+        // ---- K6 (agent C): the sketch commands' bodies, files and history (null: no sketch) ----
+        val sketchHost: SkySketchTool.Host? get() = null
     }
 
     var on by mutableStateOf(false)
@@ -76,17 +78,25 @@ class SkyController(private val host: SkyHost) {
         override fun notYet(k: String) = "${EXTRA_NAMES[k] ?: SkyLetters.NAMES[k] ?: k} comes in ${SkyCommands.MILESTONE[k] ?: "a later step"}"
         override fun nextAxis() = twist.nextAxis()
         override fun reset() = body.reset()  // K5
-        override fun stl() = "STL comes in K6"
+        override fun stl() = sketch?.stl() ?: "STL comes in K6"
         override fun wave(): String { ink.tool = "wave"; return "Wave · draw a zigzag" }  // K3
         // K5 (agent A)
         override fun copy(): String { ink.tool = "copy"; body.copyArm = true; return "Copy · touch the body and drag a copy out of it" }
         override fun mirror(): String { ink.tool = "mirror"; body.mirrorArm = true; return "Mirror · drag a line on the ground" }
         override fun polar(): String { ink.tool = "polar"; body.polarArm = true; return "Polar array · hold the centre on the ground, sweep round it" }
         override fun measure(): String { ink.tool = "measure"; body.measureArm = true; body.meas.clear(); return "Measure · tap two points" }
+        override fun k6(k: String) = sketch?.command(k)  // K6
     })
 
+    /** K6 (agent C): the Sky sketch (R, O, 4, 6, PL, L, Ex, Revolve, Helical, C, M-L, W-L, Y; S, G, P, N, B). */
+    val sketch: SkySketchTool? by lazy { host.sketchHost?.let { sh -> SkySketchTool(object : SkySketchTool.Host by sh {
+        override fun live(text: String?) { live = text }
+        override fun busy(text: String?) { live = text }
+        override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
+    }) } }
+
     val ink: SkyInk = SkyInk(object : SkyInk.Host {
-        override fun emptyAt(x: Double, y: Double) = host.emptyAt(x, y)
+        override fun emptyAt(x: Double, y: Double) = host.emptyAt(x, y) && sketch?.onAxis(x, y) != true  // K6: the axis is not empty space
         override fun later(ms: Long, r: () -> Unit): Any = Runnable(r).also { host.view.postDelayed(it, ms) }
         override fun cancel(handle: Any?) { (handle as? Runnable)?.let { host.view.removeCallbacks(it) } }
         override fun now() = SystemClock.uptimeMillis()
@@ -142,6 +152,11 @@ class SkyController(private val host: SkyHost) {
         override fun camSave() = host.twistHost.camSave()
         override fun camRestore(s: Any?) = host.twistHost.camRestore(s)
         override fun slice(sx: Double, sy: Double, x: Double, y: Double): String? = body.sliceAt(sx, sy, x, y)?.let { (b, t) -> body.slice(b, t) }
+        // ---- K6 (agent C) ----
+        override fun sketchDown(id: Int, x: Double, y: Double) = sketch?.down(id, x, y) == true
+        override fun sketchMove(id: Int, x: Double, y: Double) { sketch?.move(id, x, y) }
+        override fun sketchUp(id: Int, x: Double, y: Double) { sketch?.up(id, x, y) }
+        override fun sketchCancel(id: Int) { sketch?.cancel(id) }
     })
 
     /** K5 (agent A): the body commands. */
@@ -183,7 +198,7 @@ class SkyController(private val host: SkyHost) {
         return when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> ink.down(e.getPointerId(i), e.getX(i) / d, e.getY(i) / d)
             MotionEvent.ACTION_MOVE -> { var k = false; for (j in 0 until e.pointerCount) k = ink.move(e.getPointerId(j), e.getX(j) / d, e.getY(j) / d) || k; k }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> ink.up(e.getPointerId(i))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> ink.up(e.getPointerId(i), e.getX(i) / d, e.getY(i) / d)
             MotionEvent.ACTION_CANCEL -> { var k = false; for (j in 0 until e.pointerCount) k = ink.up(e.getPointerId(j)) || k; k }
             else -> false
         }
@@ -199,6 +214,7 @@ class SkyController(private val host: SkyHost) {
     @Composable
     fun Overlay(frame: Int) {  // [frame]: the Editor's change counter, so the triad follows every camera move
         @Suppress("UNUSED_VARIABLE") val f = frame
+        sketch?.let { SkySketchLayer(it, frame) { p -> host.twistHost.project(p) } }  // K6
         SkyOverlay(host.axes(), version, ink, tick, help, live) { turn(false) }
         K5Marks(tick, live)
     }
@@ -235,6 +251,7 @@ class SkyController(private val host: SkyHost) {
             "redo" -> done(host.testsHost.redo(), "redo")
             "stress" -> tests.stress(filesDir, done)
             "k3" -> k3tests.run(args[1], filesDir, done)  // K3 (agent A): a video's deformer gesture with real fingers
+            "k6" -> sketch?.let { SkyK6Tests(this, it, host.testsHost).run(args.drop(1), filesDir, done) } ?: done(false, "no sketch host")  // K6
             else -> { val want = args.getOrNull(0) == "on"; turn(want); host.view.postDelayed({ done(on == want, "sky=$on $version") }, 500) }
         }
     }

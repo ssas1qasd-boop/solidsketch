@@ -31,6 +31,8 @@ class SkyCommands(private val act: Actions) {
         fun mirror(): String = notYet("MR")
         fun polar(): String = notYet("A")
         fun measure(): String = notYet("D")
+        // ---- K6 (agent C): the sketch commands (R, O, 4, 6, PL, L, Ex, WL, Y, C and M-L in a sketch, S, G, N, B); null = not here ----
+        fun k6(k: String): String? = null
     }
 
     private var pend: String? = null
@@ -44,16 +46,17 @@ class SkyCommands(private val act: Actions) {
 
     fun run(k: String): String {
         if (k == "U") { pend = null; return act.undo() }
-        if (k == "PL" || pend == "P" && k == "L") { pend = null; act.cancel(pendT); return act.notYet("PL") }
+        if (k == "PL" || pend == "P" && k == "L") { pend = null; act.cancel(pendT); return act.k6("PL") ?: act.notYet("PL") }
         if (k == "P") { waitFor("P", 2000) { act.flash("P", act.stl()) }; return "STL in 2 s · write L now for Polyline" }
         if (k == "Z") { waitFor("Z", 1500) { act.flash("Z", act.reset()) }; return "Reset in 1.5 s · write A now to change the axis" }
         if (pend == "Z" && k == "A") { pend = null; act.cancel(pendT); return act.nextAxis() }
         if (k == "M") { act.cancel(pendT); pend = "mirror"; return "M · write R to mirror (plane) or V to move" }
-        if (pend == "mirror" && (k == "R" || k == "L")) { pend = null; return if (k == "L") "A solid mirrors about a plane: write M, then R" else act.mirror() }
+        if (pend == "mirror" && (k == "R" || k == "L")) { pend = null; act.k6("M$k")?.let { return it }; return if (k == "L") "A solid mirrors about a plane: write M, then R" else act.mirror() }
         if (pend == "mirror" && k == "V") { pend = null; return act.notYet("MV") }
         if (k == "W") { act.cancel(pendT); pend = "sweep"; return "Sweep · now write L and draw the path" }
-        if (pend == "sweep" && k == "L") { pend = null; return act.notYet("WL") }
+        if (pend == "sweep" && k == "L") { pend = null; return act.k6("WL") ?: act.notYet("WL") }
         act.cancel(pendT); pend = null
+        act.k6(k)?.let { return it }  // K6
         return when (k) {
             "F" -> act.fit()
             "T" -> act.topView()
