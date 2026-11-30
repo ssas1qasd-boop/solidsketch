@@ -224,6 +224,8 @@ elif [ "$PLAN" = k6 ]; then  # ---- M10 K6 (agent C): the Sky sketch commands, v
   for f in tests/sky/golden/traces/*.json; do adb shell "run-as $PKG sh -c 'cat > files/$(basename "$f")'" < "$f"; done
   for f in tests/sky/golden/k6/*.json; do adb shell "run-as $PKG sh -c 'cat > files/k6_$(basename "$f")'" < "$f"; done
   k6shot() { sleep 1; adb exec-out screencap -p > "$OUT/shots/k6-$1.png"; }
+  F() { cmd fit fit > /dev/null; }  # the whole result in the shot
+  NEW() { quick "  N typed (a big body may lie under the writing corner)" sky key N; }
   L() { WAIT=60; quick "  letter $1 (two fingers: anchor + writer)" sky replay $1.json; WAIT=300; }
   cmd ui-close ui-close > /dev/null
   quick "Sky mode on" sky on
@@ -233,42 +235,42 @@ elif [ "$PLAN" = k6 ]; then  # ---- M10 K6 (agent C): the Sky sketch commands, v
   WAIT=200; quick "K6 golden: the HTML's 12 solids rebuilt natively from its state" sky k6 golden; WAIT=300
   # 22 Rectangle, 23 Extrude (then Twist on it: a Sky body)
   L R; quick "22 rectangle: drag 0,0 -> 20,24 mm" sky k6 drag 0 0 20 24; k6shot 22-rect
-  L Ex; quick "23 extrude: drag up 140 dp" sky k6 lift 140; k6shot 23-extrude
-  WAIT=120; quick "23 Twist on the new body (it takes every Sky tool)" sky twist 1; WAIT=300; k6shot 23-twisted
+  L Ex; quick "23 extrude: drag up 140 dp" sky k6 lift 140; F; k6shot 23-extrude
+  WAIT=120; quick "23 Twist on the new body (it takes every Sky tool)" sky twist 1; WAIT=300; F; k6shot 23-twisted
   quick "  undo the twist" undo; quick "  undo the extrude" undo; k6shot 23-undone
   # 24 Revolve, 25 Helical
-  L N; L R; quick "24 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
+  NEW; L R; quick "24 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
   L L; quick "24 axis line beside it: -10,-10 -> 40,-10" sky k6 drag -10 -10 40 -10; k6shot 24-axis
-  WAIT=120; quick "24 revolve: hold the axis, one circle" sky k6 revolve 10 1; WAIT=300; k6shot 24-revolve
-  L N; L R; quick "25 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
+  WAIT=120; quick "24 revolve: hold the axis, one circle" sky k6 revolve 10 1; WAIT=300; F; k6shot 24-revolve
+  NEW; L R; quick "25 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
   L L; quick "25 axis line" sky k6 drag -10 -10 40 -10
-  WAIT=120; quick "25 helical: circles 2.5 turns while the pin slides 70 mm" sky k6 revolve 10 2.5 70; WAIT=300; k6shot 25-helical
+  WAIT=120; quick "25 helical: circles 2.5 turns while the pin slides 70 mm" sky k6 revolve 10 2.5 70; WAIT=300; F; k6shot 25-helical
   # 26 2D copy, 27 2D mirror
-  L N; L R; quick "26 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
+  NEW; L R; quick "26 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
   L C; quick "26 copy: drag from the rectangle to the right" sky k6 drag 10 12 50 12; k6shot 26-copy
-  L M; L L; quick "27 mirror line beside them" sky k6 drag -10 -20 -10 60; k6shot 27-mirror
+  L M; L L; quick "27 mirror line beside them" sky k6 drag -10 -20 -10 60; F; k6shot 27-mirror
   # 28 Sweep
-  L N; L R; quick "28 small rectangle 0,0 -> 4,4" sky k6 drag 0 0 4 4
-  L W; L L; quick "28 sweep path (a wave on the ground)" sky k6 path -10 20 0 32 10 20 20 8 30 20 40 32 50 20; k6shot 28-sweep
+  NEW; L R; quick "28 small rectangle 0,0 -> 4,4" sky k6 drag 0 0 4 4
+  L W; L L; quick "28 sweep path (a wave on the ground)" sky k6 path -10 20 0 32 10 20 20 8 30 20 40 32 50 20; F; k6shot 28-sweep
   # 29 Loft
-  L N; L R; quick "29 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
+  NEW; L R; quick "29 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
   L C; quick "29 copy beside it" sky k6 drag 10 12 10 50
-  L Y; quick "29 loft: drag up 120 dp" sky k6 lift 120; k6shot 29-loft
+  L Y; quick "29 loft: drag up 120 dp" sky k6 lift 120; F; k6shot 29-loft
   # 31 Circle, 32 Polyline, 33 Hexagon, 34 Square, each extruded
-  L N; L O; quick "31 circle: centre 10,10, radius to 22,10" sky k6 drag 10 10 22 10; k6shot 31-circle
-  L Ex; quick "31 extrude" sky k6 lift 120; k6shot 31-extruded
-  L N; L PL; quick "32 polyline: 5 taps, then the first again" sky k6 taps 0 0 30 0 30 15 15 8 0 22 0 0; k6shot 32-polyline
-  L Ex; quick "32 extrude" sky k6 lift 120; k6shot 32-extruded
-  L N; L 6; quick "33 hexagon: centre 10,10, corner 22,14" sky k6 drag 10 10 22 14; k6shot 33-hexagon
-  L Ex; quick "33 extrude" sky k6 lift 120; k6shot 33-extruded
-  L N; L 4; quick "34 square: centre 10,10, corner 20,20" sky k6 drag 10 10 20 20; k6shot 34-square
-  L Ex; quick "34 extrude" sky k6 lift 120; k6shot 34-extruded
+  NEW; L O; quick "31 circle: centre 10,10, radius to 22,10" sky k6 drag 10 10 22 10; k6shot 31-circle
+  L Ex; quick "31 extrude" sky k6 lift 120; F; k6shot 31-extruded
+  NEW; L PL; quick "32 polyline: 5 taps, then the first again" sky k6 taps 0 0 30 0 30 15 15 8 0 22 0 0; k6shot 32-polyline
+  L Ex; quick "32 extrude" sky k6 lift 120; F; k6shot 32-extruded
+  NEW; L 6; quick "33 hexagon: centre 10,10, corner 22,14" sky k6 drag 10 10 22 14; k6shot 33-hexagon
+  L Ex; quick "33 extrude" sky k6 lift 120; F; k6shot 33-extruded
+  NEW; L 4; quick "34 square: centre 10,10, corner 20,20" sky k6 drag 10 10 20 20; k6shot 34-square
+  L Ex; quick "34 extrude" sky k6 lift 120; F; k6shot 34-extruded
   # 30 Save, Open, STL: the letters open Android's pickers (closed again), the files through the same writers
   L S; k6shot 30-save-picker; adb shell input keyevent 4; sleep 1
   L G; k6shot 30-open-picker; adb shell input keyevent 4; sleep 1
   WAIT=60; quick "  letter P (STL after 2 s)" sky replay P.json; WAIT=300; sleep 2; k6shot 30-stl-picker; adb shell input keyevent 4; sleep 1
   quick "30 save the square as sky-k6.ss" sky k6 save sky-k6.ss
-  L N; quick "30 open sky-k6.ss" sky k6 open sky-k6.ss; k6shot 30-opened
+  NEW; quick "30 open sky-k6.ss" sky k6 open sky-k6.ss; F; k6shot 30-opened
   quick "30 STL bytes of the model" sky k6 stl
   quick "Sky mode off" sky off; k6shot 99-off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K6: OK" || log "PROBLEM: the app is not running"

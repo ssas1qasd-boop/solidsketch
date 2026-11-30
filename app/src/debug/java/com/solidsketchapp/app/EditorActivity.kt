@@ -343,6 +343,7 @@ class EditorActivity : ComponentActivity() {
             override fun live(text: String?) {}
             override fun flash(k: String, msg: String) {}
             override fun toast(text: String) = this@EditorActivity.toast(text)
+            override fun fit() = fitAll()
         }
         // ---- end M10 K6 ----
     }) }

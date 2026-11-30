@@ -48,6 +48,8 @@ class SkySketchTool(private val host: Host) {
         fun live(text: String?)
         fun flash(k: String, msg: String)
         fun toast(text: String)
+        /** Fit the view to the model (HTML fit). */
+        fun fit() {}
     }
 
     /** Goes up when the overlay must redraw. */
@@ -255,6 +257,8 @@ class SkySketchTool(private val host: Host) {
                 host.busy(null)
                 show(b)
                 if (b.error != null) host.toast("${b.name} refused · ${b.error}")
+                // HTML pointerup 'pin' / 'spin': a body that runs out of the view is fitted
+                if ((label == "Sky: Revolve" || label == "Sky: Helical") && outOfView()) host.fit()
                 if (extrude && b.meshes.isNotEmpty()) {
                     // HTML pointerup 'ext' -> __toBox: the body leaves the sketch and takes every Sky tool
                     val h = abs((s as SkySketch.Solid.Prism).h)
@@ -263,6 +267,20 @@ class SkySketchTool(private val host: Host) {
                 }
             }
         }
+    }
+
+    private fun outOfView(): Boolean {
+        val d = host.view.resources.displayMetrics.density.toDouble()
+        val w = host.view.width / d; val h = host.view.height / d
+        for (r in results) {
+            val b = host.bodies().firstOrNull { it.id == r.id } ?: continue
+            val bb = SsMove.bounds(b.mesh) ?: continue
+            for (k in 0 until 8) {
+                val q = host.project(doubleArrayOf(bb[if (k and 1 == 0) 0 else 3], bb[if (k and 2 == 0) 1 else 4], bb[if (k and 4 == 0) 2 else 5])) ?: return true
+                if (q[0] < -w * 0.1 || q[0] > w * 1.1 || q[1] < -h * 0.1 || q[1] > h * 1.1) return true
+            }
+        }
+        return false
     }
 
     /** The bodies the current sketch shows (the tests). */
