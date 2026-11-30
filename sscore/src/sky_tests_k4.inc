@@ -211,3 +211,19 @@
              expect(o, nb >= 50000, "base has 50,000 triangles or more: " + std::to_string(nb));
              return o;
          }, false},
+        {"sky K4: Emboss after Shell and Hole (the emulator's order): ribbons only on the rim that is left, nothing floats over the opening", [] {
+             Outcome o = checks();
+             const P c = box(-5, -5, 0, 10, 10, 60);
+             auto mk = [](int type, double p0) { sky_op s{}; s.type = type; s.axis[5] = 1; s.region[1] = 1; s.p[0] = p0; return s; };
+             sky_op em{}; em.type = SKY_OP_EMBOSS; em.axis[5] = 1; em.region[0] = 2; em.region[1] = 1; em.region[2] = 0.35; em.region[3] = 0.3;
+             em.p[0] = -4.7, em.p[2] = 4.7;  // across the top: over the opening, its two ends on the rim
+             const sky_op a[] = {mk(SKY_OP_SHELL, 1.875), mk(SKY_OP_HOLE, 4.25)}, b[] = {a[0], a[1], em};
+             const P s0 = own(skycore_eval(c.get(), a, 2, 0, 0.01, nullptr)), s1 = own(skycore_eval(c.get(), b, 3, 0, 0.01, nullptr));
+             expect(o, s0 && s1 && ss_mesh_is_solid(s1.get()) == 1, std::string("closed (") + ss_last_error() + ")");
+             if (!s0 || !s1) return o;
+             // on the rim along x at y = 0 only: 4.25..4.7 on both sides, 0.35 wide, 0.3 above the top (the dip is inside)
+             const double added = ss_mesh_volume(s1.get()) - ss_mesh_volume(s0.get()), rim = 2 * 0.45 * 0.35 * 0.3;
+             expect(o, std::fabs(added - rim) <= 0.02 * rim, "added volume " + std::to_string(added) + " vs " + std::to_string(rim) + " on the rim");
+             std::fprintf(stderr, "    emboss over the opening: added %.4f mm3 (%.4f on the rim)\n", added, rim);
+             return o;
+         }, false},
