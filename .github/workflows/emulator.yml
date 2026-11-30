@@ -1,7 +1,13 @@
 # Owner 2026-11-23: the emulator check on GitHub's runners (this build machine has no KVM).
 # Manual only: gh workflow run emulator.yml --ref <branch>; artifacts: emulator-out (summary.md, shots, video, logcat).
 name: Emulator check
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: 'Plan word (k3, k5, k6, ...); empty = scripts/emulator_plan'
+        required: false
+        default: ''
 jobs:
   emulator:
     runs-on: ubuntu-latest
@@ -66,7 +72,7 @@ jobs:
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: bash scripts/emulator_check.sh app/build/outputs/apk/debug/solidsketch_v27-debug.apk emulator-out
+          script: PLAN="${{ inputs.plan }}" bash scripts/emulator_check.sh app/build/outputs/apk/debug/solidsketch_v27-debug.apk emulator-out
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: emulator-out, path: emulator-out }

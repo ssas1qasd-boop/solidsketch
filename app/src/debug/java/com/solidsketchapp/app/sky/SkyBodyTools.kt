@@ -36,7 +36,7 @@ import kotlin.math.sqrt
 class SkyBodyTools(private val host: Host) {
     interface Host : SkyTwistTool.Host {
         /** The camera ray through the screen point: eye x, y, z, unit direction x, y, z. */
-        fun ray(x: Double, y: Double): DoubleArray
+        override fun ray(x: Double, y: Double): DoubleArray
         /** A new body (no history step: the caller records first) with [sky] ops, named like "[name] N". */
         fun add(mesh: Long, name: String, color: Int?, sky: List<SkyOp>, extrudeDir: DoubleArray?): Extruder.Body
         fun remove(id: Int)

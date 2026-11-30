@@ -1,0 +1,139 @@
+package com.solidsketchapp.app.sky
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
+
+/**
+ * M10 K6 (agent C): the sketch scene's drawing over the Editor's 3D view (HTML block 3 draw(): the profile with its corner
+ * dots and sizes, the copies, the rectangle / circle / polygon being dragged, the polylines, the purple axis and the
+ * stroke being drawn, the blue pin and the Revolve circle with its angle) and its status line (HTML #rst).
+ */
+@Composable
+fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> DoubleArray?) {
+    val s = t.sketch
+    @Suppress("UNUSED_VARIABLE") val k = t.tick + frame  // redrawn on every sketch change and camera move
+    if (!s.active) return
+    val orange = Color(0xFFFFB454); val purple = Color(0xFFA855F7)
+    Canvas(Modifier.fillMaxSize()) {
+        val dp = 1.dp.toPx()
+        fun P(p: DoubleArray, z: Double = 0.0): Offset? = project(doubleArrayOf(p[0], p[1], z))?.let { Offset((it[0] * dp).toFloat(), (it[1] * dp).toFloat()) }
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; color = 0xFFFFB454.toInt() }
+        fun text(str: String, o: Offset, size: Float = 14f, center: Boolean = false) {
+            paint.textSize = size * dp; paint.textAlign = if (center) android.graphics.Paint.Align.CENTER else android.graphics.Paint.Align.LEFT
+            drawContext.canvas.nativeCanvas.drawText(str, o.x, o.y, paint)
+        }
+        fun poly(pts: List<DoubleArray>, fill: Color?, stroke: Color, w: Float, closed: Boolean = true, dashed: Boolean = false, dots: Boolean = false) {
+            val q = pts.mapNotNull { P(it) }
+            if (q.size < 2) return
+            val path = Path().apply { moveTo(q[0].x, q[0].y); for (o in q.drop(1)) lineTo(o.x, o.y); if (closed) close() }
+            if (fill != null) drawPath(path, fill)
+            drawPath(path, stroke, style = Stroke(w * dp, join = StrokeJoin.Round, pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6 * dp, 5 * dp)) else null))
+            if (dots) for (o in q) drawCircle(stroke, 4 * dp, o)
+        }
+        val body = s.hasBody()
+        if (s.hasRect) {
+            poly(s.prof, if (body) orange.copy(alpha = .12f) else orange.copy(alpha = .22f), orange, 2.5f, dots = s.ptype != "circle")
+            if (!body) {
+                val lo = s.prof.mapNotNull { P(it) }.maxByOrNull { it.y }
+                val cx = s.prof.mapNotNull { P(it) }.map { it.x }.average().toFloat()
+                if (s.plabel.isNotEmpty() && lo != null) text(s.plabel, Offset(cx, lo.y + 22 * dp), 13f, true)
+                if (s.ptype == "circle") P(doubleArrayOf(s.prof.minOf { it[0] } + max(1.5, s.rw * 0.12), s.pc[1]))?.let { text("Ø ${SkySketch.num(s.rw)} mm", it + Offset(4 * dp, 4 * dp), 13f) }
+                if (s.ptype == "rect") {
+                    val g = max(1.8, s.rh * 0.15)
+                    P(doubleArrayOf(s.pc[0], s.prof.minOf { it[1] } - g))?.let { text("${SkySketch.num(s.rw)} mm", it, 13f, true) }
+                    P(doubleArrayOf(s.prof.maxOf { it[0] } + g * 1.3, s.pc[1]))?.let { text("${SkySketch.num(s.rh)} mm", it, 13f, true) }
+                }
+            }
+        }
+        for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f)
+        s.rdraw?.let { r ->
+            val a = r.a; val b = r.b
+            poly(listOf(a, doubleArrayOf(b[0], a[1]), b, doubleArrayOf(a[0], b[1])), orange.copy(alpha = .18f), orange, 2.5f, dashed = true)
+            P(b)?.let { text("${SkySketch.num(abs(b[0] - a[0]))} × ${SkySketch.num(abs(b[1] - a[1]))} mm", it + Offset(14 * dp, -14 * dp), 15f) }
+        }
+        s.cdraw?.let { c ->
+            val o = P(c.c) ?: return@let
+            drawCircle(orange, 4 * dp, o)
+            if (c.r > 0) {
+                poly(if (c.n != 0) SkySketch.ngon(c.c, c.r, c.n, c.a) else SkySketch.circPts(c.c, c.r), orange.copy(alpha = .18f), orange, 2.5f, dashed = true)
+                val e = P(if (c.n != 0) doubleArrayOf(c.c[0] + c.r * cos(c.a), c.c[1] - c.r * sin(c.a)) else doubleArrayOf(c.c[0] + c.r, c.c[1]))
+                if (e != null) {
+                    drawLine(orange, o, e, 2.5f * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * dp, 5 * dp)))
+                    text(if (c.n != 0) SkySketch.nlabel(c.n, c.r) else "Ø ${SkySketch.num(2 * c.r)} mm", e + Offset(12 * dp, -12 * dp), 15f)
+                }
+            }
+        }
+        for (o in s.opens) poly(o, null, orange, 2.5f, closed = false, dots = true)
+        if (s.pdraw.isNotEmpty()) {
+            poly(s.pdraw, null, orange, 2.5f, closed = false, dots = true)
+            if (s.pdraw.size == 1) P(s.pdraw[0])?.let { drawCircle(orange, 4 * dp, it) }
+            if (s.pdraw.size >= 3) P(s.pdraw[0])?.let { drawCircle(orange, 12 * dp, it, style = Stroke(2 * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * dp, 4 * dp)))) }
+        }
+        s.axis?.let { ax ->
+            val e = max(ax.len, s.dist() * 20)
+            val a = P(ax.a); val b = P(s.axisPt(ax.len))
+            if (a != null && b != null) drawLine(purple, a, b, 3 * dp)
+            val e1 = P(s.axisPt(-e)); val e2 = P(s.axisPt(ax.len + e))
+            if (e1 != null && e2 != null) drawLine(purple, e1, e2, 1.5f * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * dp, 6 * dp)))
+        }
+        s.stroke?.let { st ->
+            if (st.pts.size > 1) drawPath(Path().apply { moveTo((st.pts[0][0] * dp).toFloat(), (st.pts[0][1] * dp).toFloat()); for (q in st.pts.drop(1)) lineTo((q[0] * dp).toFloat(), (q[1] * dp).toFloat()) },
+                purple, style = Stroke(4 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        val pin = s.pinS()
+        if (s.axis != null && pin != null) {
+            P(s.axisPt(pin))?.let { q -> drawCircle(Color(0xFF3B82F6), 13 * dp, q); drawCircle(Color.White, 13 * dp, q, style = Stroke(2.5f * dp)) }
+            if (s.spin == null) s.centre()?.let { c0 ->
+                val c = Offset((c0[0] * dp).toFloat(), (c0[1] * dp).toFloat())
+                drawCircle(orange.copy(alpha = .6f), 90 * dp, c, style = Stroke(2 * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * dp, 6 * dp))))
+                text("Circles on empty space = Revolve", c + Offset(0f, -102 * dp), 14f, true)
+                text("Slide blue along the axis = Helical", c + Offset(0f, 116 * dp), 14f, true)
+            }
+        }
+        val sp = s.spin; val f = s.finger
+        if (sp != null && f != null) {
+            val c = Offset((sp.cx * dp).toFloat(), (sp.cy * dp).toFloat())
+            val r = hypot(f[0] - sp.cx, f[1] - sp.cy).toFloat() * dp
+            drawCircle(orange.copy(alpha = .8f), r, c, style = Stroke(2 * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * dp, 5 * dp))))
+            drawCircle(orange.copy(alpha = .35f), 16 * dp, Offset((f[0] * dp).toFloat(), (f[1] * dp).toFloat()))
+            text("${Math.round(abs(s.eff()) * 180 / Math.PI)}°", c + Offset(0f, -r - 12 * dp), 16f, true)
+        }
+        if (s.extDrag) {
+            val h = if (s.loft != 0.0) s.loft else s.ext
+            val at = if (s.loft != 0.0 && s.extra.isNotEmpty()) s.extra[0].c else s.pc
+            P(at, h)?.let { text("H ${SkySketch.num(h)} mm", it + Offset(16 * dp, -10 * dp), 16f) }
+        }
+    }
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Text(s.status(), Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 72.dp, end = 10.dp).widthIn(max = 380.dp)
+            .background(Color(0xD10A0C10), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+            color = Color.White, fontSize = 14.sp)
+    }
+}

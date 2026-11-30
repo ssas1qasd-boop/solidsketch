@@ -126,10 +126,13 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                     g.drag(2, lin(e, doubleArrayOf(e[0] + 60, e[1] + 60)), 30, 14); g.pause(150)
                     g.drag(3, lin(doubleArrayOf(e[0] + 60, e[1]), doubleArrayOf(e[0], e[1] + 60)), 30, 14); g.pause(1300)
                     g.up(1, p)
+                    val a0 = A?.bounds?.copyOf()
                     g.play(files) { f ->
                         val gone = named("Sky B") == null
+                        val aKept = a0 == null || named("Sky A")?.bounds?.contentEquals(a0) == true
+                        val xB = c.ink.log.lastOrNull { it.k == "X" }?.msg?.startsWith("Sky B deleted") == true
                         val back = th.undo() && named("Sky B") != null
-                        done(gone && back, "deleted $gone · undo brings it back $back · flashes $f")
+                        done(gone && aKept && xB && back, "deleted B $gone · A kept $aKept · X names B $xB · undo brings it back $back · flashes $f")
                     }
                 }
             }
@@ -141,7 +144,7 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                     val p = scr(centre(A))
                     lockGesture(g, p)
                     g.play(files) { f ->
-                        val locked = tools().locked(named("Sky A")!!)
+                        val locked = tools().locked(named("Sky A")!!) && named("Sky B")?.let { !tools().locked(it) } != false
                         key('M'); key('V')
                         val before = named("Sky A")!!.bounds.copyOf()
                         val g2 = G(); g2.drag(5, line(centre(named("Sky A")!!), doubleArrayOf(0.0, -15.0, 0.0)), 80)
@@ -200,7 +203,10 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                     g.play(files) { f ->
                         val a = named("Sky A")!!; val v1 = SsNative.volume(a.mesh)
                         val b = named("Sky B")!!
-                        done(v1 < v0 - 1 && b.bounds.contentEquals(B.bounds), "A volume ${f1(v0)} -> ${f1(v1)} mm3 (removed ${f1(v0 - v1)}) · B back ${bx(b)} · $f")
+                        val sec = (0..2).filter { it != st.second }.fold(1.0) { m, k -> m * (B.bounds[3 + k] - B.bounds[k]) }
+                        val near = (v0 - v1) > sec * 4.0 * 0.8 && (v0 - v1) < sec * 4.0 * 1.25
+                        done(near && b.bounds.contentEquals(B.bounds) && kotlin.math.abs(SsNative.volume(b.mesh) - SsNative.volume(B.mesh)) < 1e-6,
+                            "pocket ≈ B section ${f1(sec)} mm2 x 4 mm: $near · A volume ${f1(v0)} -> ${f1(v1)} mm3 (removed ${f1(v0 - v1)}) · B back ${bx(b)} · $f")
                     }
                 }
             }
@@ -218,7 +224,9 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                     g.drag(2, line(cb, up, 30), 60, 20); g.pause(300); g.up(1, pa)
                     g.play(files) { f ->
                         val b = named("Sky B")!!
-                        done(!b.bounds.contentEquals(B.bounds) && tools().stuckTo(b.id) == null, "B ${bx(B)} -> ${bx(b)} · $f")
+                        val same = kotlin.math.abs(SsNative.volume(b.mesh) - SsNative.volume(B.mesh)) < 1e-3
+                        val aKept = named("Sky A")!!.bounds.contentEquals(A.bounds)
+                        done(!b.bounds.contentEquals(B.bounds) && same && aKept && tools().stuckTo(b.id) == null, "B ${bx(B)} -> ${bx(b)} · volume kept $same · A kept $aKept · $f")
                     }
                 }
             }
@@ -234,7 +242,8 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                     g.up(2, doubleArrayOf(pb[0], pb[1] + 15)); g.pause(200); g.up(1, pa)
                     g.play(files) { f ->
                         val br = h.bodies().lastOrNull { it.name.startsWith("Bridge") && !it.hidden }
-                        done(h.bodies().count { !it.hidden } == n0 + 1 && br != null, "bridge ${bx(br)} · $f")
+                        val spans = br != null && kotlin.math.abs(br.bounds[0] - A.bounds[3]) < 1.0 && kotlin.math.abs(br.bounds[3] - B.bounds[0]) < 1.0 && SsNative.volume(br.mesh) > 1
+                        done(h.bodies().count { !it.hidden } == n0 + 1 && spans, "bridge ${bx(br)} spans A..B $spans · $f")
                     }
                 }
             }
@@ -250,7 +259,10 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                     g.down(1, pb); g.pause(500); g.drag(2, lin(a, b, 40), 30, 14); g.pause(1300); g.up(1, pb)
                     g.play(files) { f ->
                         val n = h.bodies().count { !it.hidden } - n0
-                        done(n > 0, "$n copies along the path · $f")
+                        val vb = SsNative.volume(B.mesh)
+                        val copies = h.bodies().filter { !it.hidden && it.name.startsWith("Path") }
+                        val ok = n > 0 && copies.size == n && copies.all { kotlin.math.abs(SsNative.volume(it.mesh) - vb) < 1e-3 } && named("Sky B")?.bounds?.contentEquals(B.bounds) == true
+                        done(ok, "$n copies of B (volume ${f1(vb)}) along the path, B kept · $f")
                     }
                 }
             }

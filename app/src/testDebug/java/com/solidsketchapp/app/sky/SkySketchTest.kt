@@ -1,0 +1,250 @@
+package com.solidsketchapp.app.sky
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * M10 K6: the prototype's own finger sequences of videos 22-34 (tests/sky/golden/k6, from tools/sky-golden/g_sketch.py)
+ * replayed through SkyInk + SkyCommands + SkySketch, on the HTML's own camera (its cam / proj / ground ported here, the
+ * view taken from the trace after each step), on a virtual clock. At each mark the native sketch must hold what the
+ * HTML held (__rv.getState: profile, axis, angle, height, extrude, loft, sweep path, copies) within 0.1 mm / 0.01 deg.
+ */
+class SkySketchTest {
+    private class Clock {
+        var now = 0L
+        val jobs = sortedMapOf<Long, MutableList<Pair<Any, () -> Unit>>>()
+        fun later(ms: Long, r: () -> Unit): Any { val h = Any(); jobs.getOrPut(now + ms) { mutableListOf() }.add(h to r); return h }
+        fun cancel(h: Any?) { for (l in jobs.values) l.removeAll { it.first === h } }
+        fun runTo(t: Long) {
+            while (true) {
+                val k = jobs.keys.firstOrNull { it <= t && jobs[it]!!.isNotEmpty() } ?: break
+                now = k; val j = jobs[k]!!.removeAt(0); j.second()
+            }
+            now = t
+        }
+    }
+
+    /** The HTML sketch camera (block 3 cam / proj / ground), proto y up; the Cam answers in native coordinates. */
+    private class HtmlCam(val clock: Clock) : SkySketch.Cam {
+        var yaw = 0.7; var pitch = 0.55; var dist = 90.0; var target = doubleArrayOf(10.0, 0.0, -5.0)
+        val w = 412.0; val h = 860.0
+        private fun add(a: DoubleArray, b: DoubleArray) = DoubleArray(3) { a[it] + b[it] }
+        private fun sub(a: DoubleArray, b: DoubleArray) = DoubleArray(3) { a[it] - b[it] }
+        private fun mul(a: DoubleArray, s: Double) = DoubleArray(3) { a[it] * s }
+        private fun dot(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+        private fun cross(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+        private fun norm(a: DoubleArray): DoubleArray { val l = Math.sqrt(dot(a, a)).let { if (it == 0.0) 1.0 else it }; return mul(a, 1 / l) }
+        private class C(val e: DoubleArray, val f: DoubleArray, val r: DoubleArray, val u: DoubleArray, val fl: Double)
+        private fun cam(): C {
+            val e = add(target, doubleArrayOf(dist * cos(pitch) * sin(yaw), dist * sin(pitch), dist * cos(pitch) * cos(yaw)))
+            val f = norm(sub(target, e)); val r = norm(cross(f, doubleArrayOf(0.0, 1.0, 0.0))); val u = cross(r, f)
+            return C(e, f, r, u, min(w, h) * 2)
+        }
+        override fun ground(x: Double, y: Double): DoubleArray? {
+            val c = cam()
+            val d = norm(add(mul(c.f, c.fl), add(mul(c.r, x - w / 2), mul(c.u, -(y - h / 2)))))
+            if (abs(d[1]) < 1e-4) return null
+            val t = -c.e[1] / d[1]
+            if (t <= 0) return null
+            val g = add(c.e, mul(d, t))
+            return doubleArrayOf(g[0], -g[2])
+        }
+        override fun project(p: DoubleArray): DoubleArray? {
+            val c = cam(); val d = sub(doubleArrayOf(p[0], p[2], -p[1]), c.e); val z = max(0.05, dot(d, c.f))
+            return doubleArrayOf(w / 2 + dot(d, c.r) * c.fl / z, h / 2 - dot(d, c.u) * c.fl / z, z)
+        }
+        override fun viewDir(): DoubleArray { val f = cam().f; return doubleArrayOf(f[0], -f[2], f[1]) }
+        override fun size() = doubleArrayOf(w, h)
+        override fun now() = clock.now
+    }
+
+    private class Run(val sketch: SkySketch, val ink: SkyInk, val steps: MutableList<String>, val fx: MutableList<String>)
+
+    private fun setup(clock: Clock, cam: HtmlCam): Run {
+        val sketch = SkySketch(cam)
+        val steps = mutableListOf<String>(); val fx = mutableListOf<String>()
+        sketch.listener = object : SkySketch.Listener {
+            override fun begin(label: String) { steps.add("begin $label") }
+            override fun end(label: String) { steps.add("end $label") }
+        }
+        val effects = object : SkySketch.Effects {
+            override fun save(): String { fx.add("save"); return "Save…" }
+            override fun open(): String { fx.add("open"); return "Open…" }
+            override fun newModel(): String { fx.add("new"); return "New" }
+            override fun box(): String { fx.add("box"); return "Box" }
+            override fun detach() { fx.add("detach") }
+        }
+        lateinit var ink: SkyInk
+        val cmd = SkyCommands(object : SkyCommands.Actions {
+            override fun later(ms: Long, r: () -> Unit) = clock.later(ms, r)
+            override fun cancel(handle: Any?) = clock.cancel(handle)
+            override fun writing() = ink.wr != null || ink.fingers.isNotEmpty()
+            override fun flash(k: String, msg: String) = ink.show(k, msg, 0.0, 0.0)
+            override fun undo() = "Undo"
+            override fun fit() = "Fit"
+            override fun topView() = "Top view"
+            override fun help() = "Help"
+            override fun notYet(k: String) = "notYet:$k"
+            override fun nextAxis() = "Axis"
+            override fun reset() = "Reset"
+            override fun stl(): String { fx.add("stl"); return "STL" }
+            override fun k6(k: String) = sketch.command(k, effects)
+        })
+        ink = SkyInk(object : SkyInk.Host {
+            override fun emptyAt(x: Double, y: Double) = !sketch.hitAt(x, y)
+            override fun later(ms: Long, r: () -> Unit) = clock.later(ms, r)
+            override fun cancel(handle: Any?) = clock.cancel(handle)
+            override fun now() = clock.now
+            override fun takeOver() {}
+            override fun redraw() {}
+            override fun command(k: String) = cmd.run(k)
+            override fun sketchDown(id: Int, x: Double, y: Double) = sketch.down(id, x, y)
+            override fun sketchMove(id: Int, x: Double, y: Double) { sketch.move(id, x, y) }
+            override fun sketchUp(id: Int, x: Double, y: Double) { sketch.up(id, x, y) }
+            override fun sketchCancel(id: Int) = sketch.cancelStroke(id)
+        })
+        return Run(sketch, ink, steps, fx)
+    }
+
+    private fun dir() = listOf(File("../tests/sky/golden/k6"), File("tests/sky/golden/k6")).first { it.exists() }
+
+    // proto (x, y, z) -> native (x, -z, y)
+    private fun nat(a: JSONArray) = doubleArrayOf(a.getDouble(0), -a.getDouble(2), a.getDouble(1))
+    private fun nat2(a: JSONArray) = nat(a).copyOf(2)
+
+    /** The largest difference (mm, or rad for the angle) between the HTML state and the native one; [bad] gets what differs. */
+    private fun compare(h: JSONObject, s: SkySketch, bad: MutableList<String>, at: String): Double {
+        var worst = 0.0
+        fun d(what: String, a: Double, b: Double) { val e = abs(a - b); worst = max(worst, e); if (e > 1e-4) bad.add("$at $what: html $a native $b") }
+        fun pts(what: String, a: JSONArray?, b: List<DoubleArray>?) {
+            val n = a?.length() ?: -1; val m = b?.size ?: -1
+            if (n != m) { bad.add("$at $what: html $n points, native $m"); return }
+            for (i in 0 until n) { val p = nat2(a!!.getJSONArray(i)); d("$what[$i].x", p[0], b!![i][0]); d("$what[$i].y", p[1], b[i][1]) }
+        }
+        val prof = h.optJSONObject("prof")
+        if ((prof != null) != s.hasRect) bad.add("$at profile: html ${prof != null} native ${s.hasRect}")
+        if (prof != null && s.hasRect) {
+            if (prof.getString("t") != s.ptype) bad.add("$at type: html ${prof.getString("t")} native ${s.ptype}")
+            if (prof.getString("l") != s.plabel) bad.add("$at label: html '${prof.getString("l")}' native '${s.plabel}'")
+            pts("profile", prof.getJSONArray("p"), s.prof)
+        }
+        val ax = h.optJSONObject("axis")
+        if ((ax != null) != (s.axis != null)) bad.add("$at axis: html ${ax != null} native ${s.axis != null}")
+        if (ax != null && s.axis != null) {
+            val a = nat2(ax.getJSONArray("a")); val dd = nat2(ax.getJSONArray("d"))
+            d("axis.a.x", a[0], s.axis!!.a[0]); d("axis.a.y", a[1], s.axis!!.a[1]); d("axis.d.x", dd[0], s.axis!!.d[0]); d("axis.d.y", dd[1], s.axis!!.d[1])
+            d("axis.len", ax.getDouble("len"), s.axis!!.len)
+            if (ax.getBoolean("cross") != s.axis!!.cross) bad.add("$at axis.cross")
+        }
+        d("alpha", h.getDouble("alpha"), s.alpha); d("hgt", h.getDouble("hgt"), s.hgt); d("ext", h.getDouble("ext"), s.ext); d("loft", h.getDouble("loft"), s.loft)
+        pts("sweep", h.optJSONArray("sweep"), s.sweep)
+        val ex = h.getJSONArray("extra")
+        if (ex.length() != s.extra.size) bad.add("$at copies: html ${ex.length()} native ${s.extra.size}")
+        else for (i in 0 until ex.length()) pts("copy $i", ex.getJSONObject(i).getJSONArray("p"), s.extra[i].p)
+        val op = h.getJSONArray("opens")
+        if (op.length() != s.opens.size) bad.add("$at open polylines: html ${op.length()} native ${s.opens.size}")
+        return worst
+    }
+
+    private fun replay(name: String): Triple<Run, Double, List<String>> {
+        val o = JSONObject(File(dir(), "$name.json").readText())
+        val clock = Clock(); val cam = HtmlCam(clock); val run = setup(clock, cam)
+        val ev = o.getJSONArray("events"); val views = o.getJSONArray("views"); val marks = o.getJSONArray("marks")
+        var vi = 0; var mi = 0; var worst = 0.0
+        val bad = mutableListOf<String>()
+        fun setView(t: Long) {
+            while (vi < views.length() && views.getJSONObject(vi).getLong("t") <= t) {
+                val v = views.getJSONObject(vi++)
+                cam.yaw = v.getDouble("yaw"); cam.pitch = v.getDouble("pitch"); cam.dist = v.getDouble("dist")
+                val tg = v.getJSONArray("target"); cam.target = doubleArrayOf(tg.getDouble(0), tg.getDouble(1), tg.getDouble(2))
+            }
+        }
+        fun marksTo(t: Long) {
+            while (mi < marks.length() && marks.getJSONObject(mi).getLong("t") <= t) {
+                val m = marks.getJSONObject(mi++)
+                clock.runTo(m.getLong("t"))
+                worst = max(worst, compare(m.getJSONObject("state"), run.sketch, bad, m.getString("what")))
+            }
+        }
+        for (i in 0 until ev.length()) {
+            val e = ev.getJSONObject(i); val t = e.getLong("t")
+            marksTo(t); clock.runTo(t); setView(t)
+            val id = e.getInt("id"); val x = e.getDouble("x"); val y = e.getDouble("y")
+            when (e.getString("type")) { "down" -> run.ink.down(id, x, y); "move" -> run.ink.move(id, x, y); "up" -> run.ink.up(id, x, y) }
+        }
+        marksTo(Long.MAX_VALUE)
+        println("SKY K6 $name: worst ${"%.2e".format(worst)} · letters ${run.ink.log.map { "${it.k}=${it.msg}" }} · steps ${run.steps}")
+        return Triple(run, worst, bad)
+    }
+
+    private fun check(name: String): Run {
+        val (run, worst, bad) = replay(name)
+        assertTrue(bad.take(12).joinToString("\n"), bad.isEmpty())
+        assertTrue("worst $worst", worst < 1e-4)
+        return run
+    }
+
+    @Test fun v22Rectangle() { val r = check("v22_rectangle"); assertEquals("rect", r.sketch.ptype) }
+    @Test fun v23Extrude() { val r = check("v23_extrude"); assertTrue(r.steps == listOf("begin Sky: Extrude", "end Sky: Extrude")) }
+    @Test fun v24Revolve() { val r = check("v24_revolve"); assertEquals(listOf("begin Sky: Revolve", "end Sky: Revolve", "begin Sky: Revolve", "end Sky: Revolve"), r.steps) }
+    @Test fun v25Helical() { check("v25_helical") }
+    @Test fun v26CopyRectangle() { val r = check("v26_copy_rectangle"); assertEquals(1, r.sketch.extra.size) }
+    @Test fun v27Mirror2d() { val r = check("v27_mirror_2d"); assertEquals(1, r.sketch.extra.size) }
+    @Test fun v28Sweep() { val r = check("v28_sweep"); assertTrue(r.sketch.solid() is SkySketch.Solid.Sweep) }
+    @Test fun v29Loft() { val r = check("v29_loft"); assertTrue(r.sketch.solid() is SkySketch.Solid.Loft) }
+    @Test fun v31Circle() { val r = check("v31_circle"); assertEquals(48, r.sketch.prof.size) }
+    @Test fun v32Polyline() { val r = check("v32_polyline"); assertEquals(5, r.sketch.prof.size) }
+    @Test fun v33Hexagon() { val r = check("v33_hexagon"); assertEquals(6, r.sketch.prof.size) }
+    @Test fun v34Square() { val r = check("v34_square"); assertEquals("rect", r.sketch.ptype) }
+
+    /** Video 30: S, G, P and N reach their effects (the files themselves are the Editor's .ss and STL, emulator). */
+    @Test fun saveOpenStlNew() {
+        val clock = Clock(); val run = setup(clock, HtmlCam(clock))
+        val k = SkyCommands(object : SkyCommands.Actions {
+            override fun later(ms: Long, r: () -> Unit) = clock.later(ms, r)
+            override fun cancel(handle: Any?) = clock.cancel(handle)
+            override fun writing() = false
+            override fun flash(k: String, msg: String) { run.fx.add("flash $k $msg") }
+            override fun undo() = ""; override fun fit() = ""; override fun topView() = ""; override fun help() = ""
+            override fun notYet(k: String) = "notYet:$k"; override fun nextAxis() = ""; override fun reset() = ""
+            override fun stl(): String { run.fx.add("stl"); return "STL" }
+            override fun k6(k: String) = run.sketch.command(k, object : SkySketch.Effects {
+                override fun save(): String { run.fx.add("save"); return "Save…" }
+                override fun open(): String { run.fx.add("open"); return "Open…" }
+                override fun newModel(): String { run.fx.add("new"); return "New" }
+                override fun box(): String { run.fx.add("box"); return "Box" }
+            })
+        })
+        assertEquals("Save…", k.run("S")); assertEquals("Open…", k.run("G")); k.run("P"); clock.runTo(2500)
+        assertEquals("New", k.run("N")); assertEquals("Box", k.run("B"))
+        assertEquals(listOf("save", "open", "stl", "flash P STL", "new", "box"), run.fx)
+        // P then L is Polyline (no STL), and the sketch scene comes up
+        k.run("P"); assertTrue(k.run("L").startsWith("Polyline ✓")); clock.runTo(5000)
+        assertTrue(run.sketch.active && run.sketch.mode == SkySketch.Mode.POLY)
+    }
+
+    /** The profile helpers keep the HTML's numbers: ngon / circPts corners, labels, winding. */
+    @Test fun profileHelpers() {
+        val c = doubleArrayOf(5.0, 5.0)
+        val h = SkySketch.ngon(c, 8.0, 6, 0.0)
+        assertEquals(13.0, h[0][0], 1e-12); assertEquals(5.0, h[0][1], 1e-12)
+        assertEquals("side 8 · across flats 13.86 mm", SkySketch.nlabel(6, 8.0))
+        assertEquals(48, SkySketch.circPts(c, 3.0).size)
+        val sk = SkySketch(HtmlCam(Clock()))
+        sk.setProf(listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(0.0, 10.0), doubleArrayOf(10.0, 0.0)), "poly")
+        var ar = 0.0
+        for (i in sk.prof.indices) { val p = sk.prof[i]; val q = sk.prof[(i + 1) % sk.prof.size]; ar += p[0] * q[1] - q[0] * p[1] }
+        assertTrue("counter-clockwise from +Z", ar > 0)
+        assertEquals(10.0, hypot(sk.rw, 0.0), 1e-12)
+    }
+}

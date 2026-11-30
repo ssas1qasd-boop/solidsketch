@@ -10,6 +10,16 @@ import org.json.JSONObject
  * made again from the base at each evaluation); [region] and [p] by [type]:
  *   TWIST: region[0] = t0 (start on the axis, 0..0.95), region[1] = 1; p[0] = th (total angle, rad).
  *   K7 (agent D) flag ops, no geometry (skycore skips them): LOCK (nothing used); GROUP: p[0] = the group's id.
+ * K3 (sscore_sky.h has the formulas):
+ *   TAPER: region[0] = t (start, 0..0.95); p[0] = k (the top's scale, 0.15..3).
+ *   NECK: region[0] = tc (middle); p[0] = k (0.15..3: under 1 a waist, over 1 a belly).
+ *   WAVE: p[0] = n (waves), p[1] = a (depth 0.03..0.45).
+ *   PUSH (Bulge / Bend): region[0] = t (0.08..0.92), region[1] = pins (0 none, 1 bottom, 2 top, 3 both); p[0], p[1] =
+ *     the push in mm on the frame's u, v.
+ *   BEND (from a point): region[0] = t (the held point, 0..0.9); p[0] = th (rad); p[1], p[2] = the direction on u, v.
+ *   STRETCH: p[0] = k (0.35..3).
+ *   SPIN: axis t (axis[3..5]) = the turn's axis (the view direction); region[0..2] = the body axis (its middle is the
+ *     centre); p[0] = angle (rad). Spins are applied last.
  */
 class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = DoubleArray(4), val p: DoubleArray = DoubleArray(8)) {
     val name get() = NAMES[type] ?: "op $type"
@@ -28,9 +38,18 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
 
     companion object {
         const val TWIST = 1
+        // K3 (agent A)
+        const val TAPER = 2
+        const val NECK = 3
+        const val WAVE = 4
+        const val PUSH = 5
+        const val BEND = 6
+        const val STRETCH = 7
+        const val SPIN = 8
         const val LOCK = 90   // K7 (agent D)
         const val GROUP = 91  // K7 (agent D)
-        val NAMES = mapOf(TWIST to "twist", LOCK to "lock", GROUP to "group")
+        val NAMES = mapOf(TWIST to "twist", TAPER to "taper", NECK to "neck", WAVE to "wave", PUSH to "push", BEND to "bend",
+            STRETCH to "stretch", SPIN to "spin", LOCK to "lock", GROUP to "group")
         /** K7: a flag op (lock, group) carries no geometry. */
         fun flag(type: Int) = type == LOCK || type == GROUP
         const val SIZE = 26  // type, axis 13, region 4, p 8
