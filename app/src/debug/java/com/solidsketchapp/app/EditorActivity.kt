@@ -294,6 +294,19 @@ class EditorActivity : ComponentActivity() {
             override fun live(text: String?) {}
             override fun flash(k: String, msg: String) {}
             override fun toast(text: String) = this@EditorActivity.toast(text)
+            // ---- M10 K5 (agent A): body commands ----
+            override fun ray(x: Double, y: Double): DoubleArray? = SsView.ray(cam, x, y)
+            override fun addBodies(label: String, add: List<Pair<Long, List<com.solidsketchapp.app.sky.SkyOp>>>, name: String, removeIds: Set<Int>): List<Extruder.Body> {
+                step(label)
+                val made = add.map { (m, ops) -> extruder.namedBody(m, name).let { Extruder.Body(it.id, it.name, it.color, it.mesh) }.let { if (ops.isEmpty()) it else it.withSky(ops) }.also { SsNative.free(m) } }
+                extruder.setBodies(extruder.bodies.filter { it.id !in removeIds } + made)
+                redraw()
+                return made
+            }
+            override fun undo(): String { if (!history.canUndo) return "Nothing to undo"; historyMove(true); return "Undo" }
+            override fun redo(): String { if (!history.canRedo) return "Nothing to redo"; historyMove(false); return "Redo" }
+            override fun camSave(): Any? = cam.copyOf()
+            override fun camRestore(s: Any?) { (s as? DoubleArray)?.copyInto(cam); redraw() }
         }
         override val testsHost = object : com.solidsketchapp.app.sky.SkyTests.Host {
             override val twist get() = twistHost

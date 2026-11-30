@@ -24,6 +24,13 @@ class SkyCommands(private val act: Actions) {
         fun nextAxis(): String
         fun reset(): String
         fun stl(): String
+        /** K3: V = Wave: the next stroke is a zigzag. */
+        fun wave(): String = notYet("V")
+        // K5 (agent A)
+        fun copy(): String = notYet("C")
+        fun mirror(): String = notYet("MR")
+        fun polar(): String = notYet("A")
+        fun measure(): String = notYet("D")
     }
 
     private var pend: String? = null
@@ -42,7 +49,7 @@ class SkyCommands(private val act: Actions) {
         if (k == "Z") { waitFor("Z", 1500) { act.flash("Z", act.reset()) }; return "Reset in 1.5 s · write A now to change the axis" }
         if (pend == "Z" && k == "A") { pend = null; act.cancel(pendT); return act.nextAxis() }
         if (k == "M") { act.cancel(pendT); pend = "mirror"; return "M · write R to mirror (plane) or V to move" }
-        if (pend == "mirror" && (k == "R" || k == "L")) { pend = null; return if (k == "L") "A solid mirrors about a plane: write M, then R" else act.notYet("MR") }
+        if (pend == "mirror" && (k == "R" || k == "L")) { pend = null; return if (k == "L") "A solid mirrors about a plane: write M, then R" else act.mirror() }
         if (pend == "mirror" && k == "V") { pend = null; return act.notYet("MV") }
         if (k == "W") { act.cancel(pendT); pend = "sweep"; return "Sweep · now write L and draw the path" }
         if (pend == "sweep" && k == "L") { pend = null; return act.notYet("WL") }
@@ -51,15 +58,19 @@ class SkyCommands(private val act: Actions) {
             "F" -> act.fit()
             "T" -> act.topView()
             "H" -> act.help()
+            "V" -> act.wave()  // K3
+            "C" -> act.copy()  // K5
+            "A" -> act.polar()
+            "D" -> act.measure()
             else -> act.notYet(k)
         }
     }
 
     companion object {
         /** Which milestone brings each command (plan: feature map). */
-        val MILESTONE = mapOf("A" to "K5", "C" to "K5", "D" to "K5", "MR" to "K5", "Q" to "K4", "I" to "K4", "V" to "K3",
+        val MILESTONE = mapOf("Q" to "K4", "I" to "K4", 
             "MV" to "K7", "X" to "K7", "R" to "K6", "O" to "K6", "4" to "K6", "6" to "K6", "PL" to "K6", "L" to "K6",
             "Ex" to "K6", "WL" to "K6", "Y" to "K6", "S" to "K6", "G" to "K6", "P" to "K6", "B" to "K6", "N" to "K6",
-            "Z" to "K5", "ZA" to "K2")
+            "ZA" to "K2")
     }
 }
