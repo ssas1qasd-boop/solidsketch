@@ -219,6 +219,43 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2
     quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
     [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"
   fi
+elif [ "$PLAN" = k3 ]; then  # M10 K3 (agent A, sky-a): the other deformers, each video's gesture with two / three real fingers
+  STEP_FILES=""
+  k3col() {  # a new 10 x 10 x 60 column alone on screen, Sky on, iso view
+    cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null
+    quick "$1: a new column 10 x 10 x 60" box 10 10 60
+    cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
+  }
+  k3shot() { sleep 2; adb exec-out screencap -p > "$OUT/shots/k3-$1-iso.png"; cmd view view front > /dev/null; cmd fit fit > /dev/null; sleep 1
+    adb exec-out screencap -p > "$OUT/shots/k3-$1-front.png"; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1; }
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  quick "Sky mode on" sky on
+  k3col "02 Spin"; adb exec-out screencap -p > "$OUT/shots/k3-00-column.png"
+  WAIT=120; quick "K3 02 Spin: anchor on empty space, one circle round the body with the writer finger" sky k3 spin; WAIT=300; k3shot 02-spin
+  k3col "03 Bulge / Bend"
+  WAIT=120; quick "K3 03 Bulge: both ends pinned, the side dragged right (three fingers)" sky k3 bulge; WAIT=300; k3shot 03a-bulge
+  WAIT=120; quick "K3 03 Bend: the bottom pinned, the side dragged left (two fingers)" sky k3 bend; WAIT=300; k3shot 03b-bend
+  quick "  state (two Push ops)" sky state
+  k3col "05 Neck"
+  WAIT=120; quick "K3 05 Neck: two fingers both sides at 0.5 pinch in" sky k3 neck; WAIT=300; k3shot 05a-neck
+  WAIT=120; quick "K3 05 Belly: two fingers both sides at 0.75 spread" sky k3 belly; WAIT=300; k3shot 05b-belly
+  k3col "06 Bend from a point"
+  WAIT=120; quick "K3 06 Bend from a point: hold at 0.35, grab the top end, drag sideways" sky k3 bendpt; WAIT=300; k3shot 06-bendpt
+  k3col "07 Taper"
+  WAIT=120; quick "K3 07 Taper: hold at 0.3, two fingers on the top face pinch" sky k3 taper; WAIT=300; k3shot 07-taper
+  quick "  Undo (one step: Sky: Taper)" undo; sleep 1; adb exec-out screencap -p > "$OUT/shots/k3-07-undo.png"
+  quick "  state after Undo (no ops)" sky state
+  quick "  Redo" sky redo; sleep 1
+  quick "  state after Redo (the taper back)" sky state
+  k3col "08 Stretch"
+  WAIT=120; quick "K3 08 Stretch: one finger on each end, the top dragged up" sky k3 stretch; WAIT=300; k3shot 08-stretch
+  k3col "19 Wave"
+  quick "K3 19 V (Wave tool)" sky key V
+  WAIT=120; quick "K3 19 Wave: the zigzag of video 19" sky k3 wave; WAIT=300; k3shot 19-wave
+  quick "K3 14 T = Top view" sky key T; sleep 2; adb exec-out screencap -p > "$OUT/shots/k3-14-top.png"
+  quick "  state of the waved column" sky state
+  quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k3-off.png"
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K3: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

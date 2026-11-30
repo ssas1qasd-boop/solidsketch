@@ -54,6 +54,7 @@ class SkyController(private val host: SkyHost) {
     fun viewW() = host.view.width / host.density()
     fun viewH() = host.view.height / host.density()
     private val tests by lazy { SkyTests(this, host.testsHost) }
+    private val k3tests by lazy { SkyK3Tests(this, host.testsHost) }  // K3 (agent A)
 
     private fun cx() = host.view.width / 2.0 / host.density()
     private fun cy() = host.view.height / 2.0 / host.density()
@@ -179,6 +180,7 @@ class SkyController(private val host: SkyHost) {
             "axis" -> done(true, twist.nextAxis())
             "redo" -> done(host.testsHost.redo(), "redo")
             "stress" -> tests.stress(filesDir, done)
+            "k3" -> k3tests.run(args[1], filesDir, done)  // K3 (agent A): a video's deformer gesture with real fingers
             else -> { val want = args.getOrNull(0) == "on"; turn(want); host.view.postDelayed({ done(on == want, "sky=$on $version") }, 500) }
         }
     }

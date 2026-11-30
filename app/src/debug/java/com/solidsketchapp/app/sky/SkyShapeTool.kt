@@ -298,7 +298,7 @@ class SkyShapeTool(private val host: SkyTwistTool.Host, private val twist: SkyTw
         return if (w == null) "Wave · no zigzag (draw at least two turns)" else "Wave ${w[0].toInt()} × ${f2(w[1])}"
     }
     /** HTML __bodyPx: the body's width across on screen at its middle (dp). */
-    private fun bodyPx(b: Extruder.Body): Double {
+    fun bodyPx(b: Extruder.Body): Double {
         val f = frameOf(b) ?: return 20.0
         val rd = SsNative.renderData(b.mesh, 30.0) ?: return 20.0
         var w = 0.0
