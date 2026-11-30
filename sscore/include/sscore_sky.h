@@ -67,6 +67,22 @@ int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, int n, const 
    the shown body). Returns 1, or 0 for an op type this build does not know (the points are kept). */
 int skycore_forward_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out);
 
+/* ---- K7 / K8 (agent D): flags and the contact engine ----
+   Flag ops (no geometry: skycore_eval, the forward and the inverse map skip them; a body with flags only is shown as
+   its base). They ride on the body's Sky layer so undo / redo and .ss keep them:
+     SKY_OP_LOCK  : the body is locked (Sky gestures cannot deform, move, cut or delete it). axis, region, p unused.
+     SKY_OP_GROUP : the body is in group p[0] (the id of the body that was held when the group was made). */
+#define SKY_OP_LOCK 90
+#define SKY_OP_GROUP 91
+/* 1 if body b moved by off[3] (may be NULL) and body a overlap deeper than tol mm: a triangle of one crosses a triangle
+   of the other (separating axes, BVH on both), or one lies inside the other. Flush faces and touching edges are not an
+   overlap. 0 = apart or touching, -1 = no body. */
+int skycore_collide(const ss_mesh *a, const ss_mesh *b, const double off[3], double tol);
+/* How far body b (moved by off, may be NULL) can travel along dir before it touches body a: B's vertices cast into A's
+   faces, A's vertices cast back into B's, and every pair of edges (BVH); max when nothing is in the way within max mm,
+   0 when they already touch on the way in, -1 for no body. */
+double skycore_gap(const ss_mesh *a, const ss_mesh *b, const double off[3], const double dir[3], double max);
+
 /* ---- 2D on slices (M10 Fix 2: Clipper2, the same copy as Manifold's CrossSection) ----
    Loops: nloops closed polygons, counts[i] points each, x y pairs in pts (mm); outer loops counter-clockwise, holes
    clockwise (any order: the result is by the non-zero rule). */

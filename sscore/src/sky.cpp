@@ -299,11 +299,22 @@ bool closed_ok(const std::vector<double> &P, const std::vector<int> &I) {
 }
 } // namespace
 
+namespace {
+// K7 (agent D): flag ops (lock, group) carry no geometry; eval and the point maps run on the others only
+bool sky_flag(int type) { return type == SKY_OP_LOCK || type == SKY_OP_GROUP; }
+std::vector<sky_op> geometric(const sky_op *ops, int n) {
+    std::vector<sky_op> g;
+    for (int i = 0; i < n; ++i) if (!sky_flag(ops[i].type)) g.push_back(ops[i]);
+    return g;
+}
+} // namespace
+
 extern "C" ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, int live, double tol, int **parent) {
     if (parent) *parent = nullptr;
     try {
         const ss::Topo *T = base ? ss::topo_of(base) : nullptr;
         if (!T || T->I.empty() || n < 0 || (n > 0 && !ops)) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no body"); return nullptr; }
+        if (n > 0) { const auto g = geometric(ops, n); if (static_cast<int>(g.size()) != n) return skycore_eval(base, g.data(), static_cast<int>(g.size()), live, tol, parent); }  // K7
         std::vector<double> P = T->P;
         std::vector<int> I = T->I, par(I.size() / 3);
         for (std::size_t k = 0; k < par.size(); ++k) par[k] = static_cast<int>(k);
@@ -359,6 +370,7 @@ extern "C" ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, 
 }
 
 extern "C" int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out) {
+    if (n > 0) { const auto g = geometric(ops, n); if (static_cast<int>(g.size()) != n) return skycore_inverse_points(base, g.data(), static_cast<int>(g.size()), pts, count, out); }  // K7
     if (out != pts) std::copy(pts, pts + 3 * static_cast<std::size_t>(count), out);
     int exact = 1;
     for (int i = n - 1; i >= 0; --i) {  // the ops backwards, each undone
@@ -377,6 +389,7 @@ extern "C" int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, in
 }
 
 extern "C" int skycore_forward_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out) {
+    if (n > 0) { const auto g = geometric(ops, n); if (static_cast<int>(g.size()) != n) return skycore_forward_points(base, g.data(), static_cast<int>(g.size()), pts, count, out); }  // K7
     if (out != pts) std::copy(pts, pts + 3 * static_cast<std::size_t>(count), out);
     for (int i = 0; i < n; ++i) {
         double f[SKY_FRAME];
