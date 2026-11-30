@@ -81,6 +81,14 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                 play(tr, files) { after(it) { s.solid() is SkySketch.Solid.Revolve } }
             }
             "golden" -> done(true, golden(files))
+            // a drag up from the view's lower middle that lifts the Extrude / Loft by [mm] (the HTML's own lift scale)
+            "liftmm" -> {
+                val k = s.liftMmPerDp(d[0]); val x = c.viewW() / 2; val y0 = c.viewH() * 0.72
+                val tr = Trace(); tr.drag(1, line(doubleArrayOf(x, y0), doubleArrayOf(x, y0 - d[0] / k), 30)); play(tr, files) { after(it) { true } }
+            }
+            // the body the fingers made against the HTML video's own last solid (files/k6_<video>.json): volume within
+            // [tol] % (default 2) and box within [boxTol] mm (default 0.5): the gesture made the same thing as the video
+            "like" -> likeVideo(a[1], d.getOrNull(1)?.takeIf { !it.isNaN() } ?: 2.0, d.getOrNull(2)?.takeIf { !it.isNaN() } ?: 0.5, files).let { done(it.first, it.second) }
             // video 30 without the system pickers: the same .ss writer / reader and STL bytes the S / G / P commands use
             "save" -> h.save(a[1]) { done(File(files, a[1]).length() > 100, "saved ${File(files, a[1]).length()} bytes · ${bodies()}") }
             "open" -> h.open(a[1]) { done(h.twist.bodies().isNotEmpty(), "opened · ${bodies()}") }
@@ -91,6 +99,23 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
             }
             else -> done(false, "k6: unknown ${a.getOrNull(0)}")
         }
+    }
+
+    /** (ok, detail): the last sketch result body against the last solid of the HTML video [name] (e.g. v29_loft). */
+    fun likeVideo(name: String, tol: Double, boxTol: Double, files: File): Pair<Boolean, String> {
+        val f = File(files, "k6_$name.json"); if (!f.exists()) return false to "no $f"
+        val marks = JSONObject(f.readText()).getJSONArray("marks")
+        val sol = (marks.length() - 1 downTo 0).map { marks.getJSONObject(it).getJSONObject("solid") }.firstOrNull { it.getInt("faces") > 0 }
+            ?: return false to "$name: no HTML solid"
+        val id = t.resultIds().lastOrNull() ?: return false to "no result body"
+        val b = h.twist.bodies().firstOrNull { it.id == id } ?: return false to "result body gone"
+        val v = SsNative.volume(b.mesh); val bb = SsMove.bounds(b.mesh) ?: return false to "no box"
+        val hv = sol.getDouble("volume"); val lo = sol.getJSONArray("min"); val hi = sol.getJSONArray("max")
+        var dBox = 0.0
+        for (k in 0..2) { dBox = max(dBox, abs(bb[k] - lo.getDouble(k))); dBox = max(dBox, abs(bb[3 + k] - hi.getDouble(k))) }
+        val dv = (v - hv) / hv * 100
+        val ok = abs(dv) <= tol && dBox <= boxTol
+        return ok to "$name: ${b.name} vol html ${f3(hv)} fingers ${f3(v)} (${String.format(Locale.US, "%+.2f", dv)} %, max $tol) box diff ${f3(dBox)} mm (max $boxTol) · ${if (ok) "like the video" else "NOT like the video"}"
     }
 
     /**

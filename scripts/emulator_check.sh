@@ -396,10 +396,12 @@ elif [ "$PLAN" = k6 ]; then  # ---- M10 K6 (agent C): the Sky sketch commands, v
   # 28 Sweep
   NEW; L R; quick "28 small rectangle 0,0 -> 4,4" sky k6 drag 0 0 4 4
   L W; L L; quick "28 sweep path (a wave on the ground)" sky k6 path -10 20 0 32 10 20 20 8 30 20 40 32 50 20; F; k6shot 28-sweep
+  quick "28 the swept body is like video 28 (HTML solid: volume 2 %, box 1 mm)" sky k6 like v28_sweep 2 1
   # 29 Loft
   NEW; L R; quick "29 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
   L C; quick "29 copy beside it" sky k6 drag 10 12 10 50
   L Y; quick "29 loft: drag up 120 dp" sky k6 lift 120; F; k6shot 29-loft
+  quick "29 the loft is like video 29 (HTML solid: volume 2 %, box 0.5 mm)" sky k6 like v29_loft 2 0.5
   # 31 Circle, 32 Polyline, 33 Hexagon, 34 Square, each extruded
   NEW; L O; quick "31 circle: centre 10,10, radius to 22,10" sky k6 drag 10 10 22 10; k6shot 31-circle
   L Ex; quick "31 extrude" sky k6 lift 120; F; k6shot 31-extruded

@@ -135,6 +135,8 @@ class SkySketch(private val cam: Cam) {
     fun snapP(p: DoubleArray): DoubleArray { val s = snapStep(); return doubleArrayOf(jsRound(p[0] / s) * s, jsRound(p[1] / s) * s) }
     private fun snapH() = max(0.6, dist() * 0.004)
     private fun cosPitch(): Double { val f = cam.viewDir(); return hypot(f[0], f[1]) }
+    /** mm of Extrude / Loft lift per dp of finger travel up, for a lift of about [mm] (the scale of 'loft' / 'ext' in move). */
+    fun liftMmPerDp(mm: Double): Double = 1 / pxPerMm(doubleArrayOf(pc[0], pc[1], max(0.0, mm) / 2)) / max(0.35, cosPitch())
 
     // HTML crossAx: the axis line has profile points on both sides
     private fun crossAx(d: DoubleArray, a: DoubleArray) = allProfs().any { pr ->
