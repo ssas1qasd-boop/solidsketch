@@ -298,8 +298,9 @@ class EditorActivity : ComponentActivity() {
             override fun ray(x: Double, y: Double): DoubleArray? = SsView.ray(cam, x, y)
             override fun addBodies(label: String, add: List<Pair<Long, List<com.solidsketchapp.app.sky.SkyOp>>>, name: String, removeIds: Set<Int>): List<Extruder.Body> {
                 step(label)
-                val made = add.map { (m, ops) -> extruder.namedBody(m, name).let { Extruder.Body(it.id, it.name, it.color, it.mesh) }.let { if (ops.isEmpty()) it else it.withSky(ops) }.also { SsNative.free(m) } }
+                val made = add.map { (m, ops) -> extruder.namedBody(m, name).let { Extruder.Body(it.id, it.name, it.color, it.mesh) }.let { if (ops.isEmpty()) it else it.withSky(ops) } }
                 extruder.setBodies(extruder.bodies.filter { it.id !in removeIds } + made)
+                for ((m, _) in add) SsNative.free(m)  // after setBodies took its hold (freed before it, Array / Mirror bodies were dead: k5 crash)
                 redraw()
                 return made
             }
