@@ -12,6 +12,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdlib>
 #include <array>
 #include <map>
 #include <set>
@@ -4452,7 +4453,6 @@ const std::vector<Case> &test_cases() {
                                                      " points, all on its 64-sided polygon of R 1 (worst " + std::to_string(worst) + ")");
              return o;
          }, false},
-#include "sky_tests.inc"
         {"fallback: cancelled before start", [] {
              Outcome o = checks();
              const P a = box(0, 0, 0, 2, 2, 2), b = box(1, 1, 1, 2, 2, 2);
@@ -4468,26 +4468,71 @@ const std::vector<Case> &test_cases() {
     return all;
 }
 
+// M10 Sky: each K has its own case file and a fixed number range (docs/sky/RANGES.md): index = block start + position.
+// Numbers between the blocks are empty (no name); the runners skip them.
+#define SKY_BLOCK(fn, file) const std::vector<Case> &fn() { static const std::vector<Case> all = {
+SKY_BLOCK(sky_k2, "sky_tests.inc")
+#include "sky_tests.inc"
+}; return all; }
+SKY_BLOCK(sky_k3, "sky_tests_k3.inc")
+#include "sky_tests_k3.inc"
+}; return all; }
+SKY_BLOCK(sky_k4, "sky_tests_k4.inc")
+#include "sky_tests_k4.inc"
+}; return all; }
+SKY_BLOCK(sky_k5, "sky_tests_k5.inc")
+#include "sky_tests_k5.inc"
+}; return all; }
+SKY_BLOCK(sky_k6, "sky_tests_k6.inc")
+#include "sky_tests_k6.inc"
+}; return all; }
+SKY_BLOCK(sky_k7, "sky_tests_k7.inc")
+#include "sky_tests_k7.inc"
+}; return all; }
+SKY_BLOCK(sky_k8, "sky_tests_k8.inc")
+#include "sky_tests_k8.inc"
+}; return all; }
+#undef SKY_BLOCK
+
 } // namespace suite
 } // namespace ss
 
 using namespace ss::suite;
 namespace {
 const std::vector<Case> &cases() { return test_cases(); }
+struct SkyBlock { int start; const std::vector<Case> &(*list)(); };
+const SkyBlock kSkyBlocks[] = {{1000, sky_k2}, {1100, sky_k3}, {1200, sky_k4}, {1300, sky_k5},
+                               {1400, sky_k6}, {1500, sky_k7}, {1600, sky_k8}};
+const Case *case_at(int i) {
+    if (i >= 0 && i < static_cast<int>(cases().size())) return &cases()[i];
+    for (const SkyBlock &b : kSkyBlocks) {
+        const std::vector<Case> &l = b.list();
+        if (l.size() > 100) std::abort();  // a block overflowed its range: give the K a new range in RANGES.md
+        if (i >= b.start && i < b.start + static_cast<int>(l.size())) return &l[static_cast<size_t>(i - b.start)];
+    }
+    return nullptr;
+}
 } // namespace
 
-extern "C" int sscore_test_count(void) { return static_cast<int>(cases().size()); }
+extern "C" int sscore_test_count(void) {
+    int n = static_cast<int>(cases().size());
+    for (const SkyBlock &b : kSkyBlocks)
+        if (!b.list().empty()) n = std::max(n, b.start + static_cast<int>(b.list().size()));
+    return n;
+}
 
 extern "C" const char *sscore_test_name(int index) {
-    return index >= 0 && index < sscore_test_count() ? cases()[index].name : "";
+    const Case *c = case_at(index);
+    return c ? c->name : "";
 }
 
 extern "C" int sscore_run_test(int index, char *buf, int size) {
-    if (index < 0 || index >= sscore_test_count()) {
+    const Case *cp = case_at(index);
+    if (!cp) {
         if (buf && size > 0) std::snprintf(buf, static_cast<size_t>(size), "FAIL no test %d", index);
         return 0;
     }
-    const Case &c = cases()[index];
+    const Case &c = *cp;
     const auto t0 = std::chrono::steady_clock::now();
     Outcome o;
     try {
