@@ -7,7 +7,7 @@ Usage: python3 scripts/sky_clips.py <emulator-out dir> <out dir> <K label> "<ste
 Each recording piece's start comes from rec-start.txt ("<n> HH:MM:SS.fff", written by scripts/emulator_check.sh when it
 starts screenrecord; run.log has the same host clock). Older runs without it: the first piece is taken to start 3 s before
 the run.log "plan:" line (right for run 46439335115, 8 s off for run 46460866066). A clip runs from 1 s before the step's
-start line to the next step's start (the result drawn, the screenshots taken; at least 3 s after the result line).
+start line to 1 s before the next step (the result drawn, the screenshots taken; at least 2 s after the result line).
 Writes <out>/<K>-<name>.mp4 and <out>/<K>-sheet.png (the last frame of every clip, to check by eye).
 Test: python3 -m unittest discover -s tests/tools
 """
@@ -42,7 +42,7 @@ def window(log, starts, rx):
     j = next(n for n in range(i + 1, len(log)) if '-> ' in log[n])
     nxt = next((ts(log[n]) for n in range(j + 1, len(log)) if re.search(r'step \d+: ', log[n])), None)
     a = ts(log[i]) - 1
-    b = max(ts(log[j]) + 3, nxt if nxt is not None else 0)
+    b = max(ts(log[j]) + 2, nxt - 1 if nxt is not None else 0)  # 1 s before the next step (its letter is drawn at once)
     p = max(k for k in range(len(starts)) if k == 0 or starts[k] <= a)
     a0 = max(0.0, a - starts[p] - LAT)
     return p, a0, b - LAT - starts[p] - a0

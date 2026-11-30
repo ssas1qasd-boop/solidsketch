@@ -28,8 +28,8 @@ class Window(unittest.TestCase):
         self.assertEqual(piece, 0)
         # step 20 starts 17:01:49 = 148.6 s after the recording start (+ about 0.5 s until screenrecord records)
         self.assertAlmostEqual(a, 148.6 - 0.5 - 1, delta=0.2)
-        # the clip runs to the next step's start (the view has drawn the result and the screenshots are taken)
-        self.assertGreaterEqual(a + d, 17 * 3600 + 1 * 60 + 58 - (16 * 3600 + 59 * 60 + 20.4) - 0.5)
+        # the clip runs to 1 s before the next step (the result drawn, the screenshots taken; the next letter not yet)
+        self.assertAlmostEqual(a + d, 17 * 3600 + 1 * 60 + 57 - (16 * 3600 + 59 * 60 + 20.4) - 0.5, delta=0.2)
 
     def test_a_step_in_the_second_piece(self):
         piece, a, _ = sky_clips.window(LOG, sky_clips.rec_starts(REC), '25 later')

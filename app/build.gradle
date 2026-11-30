@@ -12,8 +12,8 @@ android {
         applicationId 'com.solidsketchapp.app'
         minSdk 24
         targetSdk 35
-        versionCode 2610  // M10 Sky: every APK a higher code (docs/sky/RANGES.md); the next APK to deliver
-        versionName '26-sky-k8-ai1'
+        versionCode 2611  // M10 Sky: every APK a higher code (docs/sky/RANGES.md); the next APK to deliver
+        versionName '26-sky-k6b-ai1'
 
         // native core (sscore): 64-bit phones and the x86_64 emulator
         // -Pabis=arm64-v8a builds the phone test APK without the emulator ABI (owner, M8 answer 3)

@@ -31,11 +31,16 @@ Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
   k5 46460859678, k6 46460866066, k7 46460872459, k8 46460881360; Build APK workflow fixed (46463185357 OK).
 - Delivered 2026-11-30 (no model inside; reads it from Download; QNN libs from `scripts/fetch_qnn_libs.sh` inside):
   2605..2610 = K3..K8 `-ai1` (`scripts/sky_apks.sh`), clips `dist/sky-ai1/k*/` (`scripts/sky_clips.py`).
-- K6 differences seen in the clips: 24 Revolve ends at 278 deg (HTML full 360), 28 Sweep path is a zigzag (HTML a
-  smooth wave), 29 Loft a slanted slab. To check against the HTML in K9.
+- K6 differences (owner 2026-11-30) checked: the app = the HTML in all three (`sky k6 golden`). Revolve was a full ring;
+  the clip was cut 8 s early (recording start guessed): now `rec-start.txt` + `scripts/sky_clips.py` (tests/tools).
+  Sweep / Loft: the plan drew other things than videos 28 / 29; now their own numbers; `sky k6 like` failed (run
+  46478611676: +151 % / +365 %), passes (run 46488370785: +0.65 % / 0.00 %). Delivered as 2611.
+- Loft (owner 2026-11-30, Shapr3D reference video): plan `LOFT-PLAN.md`, waiting for the owner's OK. ss_loft Smooth is
+  right through 3+ profiles; Sky sends two profiles, one height, Straight.
+- Then: overlays step (owner's `Sky_overlays_images.zip`: 36 overlays + markers A, B, C), then K9.
 - Local builds: SDK ~/android-sdk (`scripts/setup_cloud_sdk.sh`); OCC arm64 in ~/.cache/solidsketch/occt; Gradle needs
   ~/.gradle/init.d/central-mirror.gradle (Google's Maven Central mirror first; the proxy answers 404 at random).
-- Exact next step: wait for the owner's phone results on 2605..2610; then K9 (all 45 videos). Later: Sky commands as
+- Exact next step: the owner's answers on LOFT-PLAN.md (4 questions), then L1..L5; then overlays; then K9. Later: Sky commands as
   tools in the AgentLoop (owner's catalog).
 
 ## Open for the owner
