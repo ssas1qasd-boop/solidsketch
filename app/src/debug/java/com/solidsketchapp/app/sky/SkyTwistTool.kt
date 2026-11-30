@@ -57,7 +57,7 @@ class SkyTwistTool(private val host: Host) {
     /** The axis direction of a body: its Twist op's, else Z then A's choice, else its Extrude direction, else the longest
      *  extent (MAPPING section 6). */
     fun axisDir(b: Extruder.Body): DoubleArray {
-        b.sky.firstOrNull { it.type != SkyOp.SPIN }?.let { return it.axis.copyOfRange(3, 6) }  // K3: a Spin's axis is the view's
+        b.sky.firstOrNull { it.type != SkyOp.SPIN && !SkyOp.flag(it.type) }?.let { return it.axis.copyOfRange(3, 6) }  // K3: a Spin's axis is the view's; K7: lock / group have none
         axisOf[b.id]?.let { return it }
         b.extrudeDir?.let { return it }
         val f = SsSky.frame(b.mesh, -1)!!

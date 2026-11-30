@@ -12,7 +12,7 @@ android {
         applicationId 'com.solidsketchapp.app'
         minSdk 24
         targetSdk 35
-        versionCode 2603  // M10 Sky: every APK a higher code (docs/sky/RANGES.md)
+        versionCode 2603  // M10 Sky: every APK a higher code (docs/sky/RANGES.md); the next APK to deliver
         versionName '26-sky-k3'
 
         // native core (sscore): 64-bit phones and the x86_64 emulator

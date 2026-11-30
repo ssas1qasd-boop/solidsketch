@@ -108,4 +108,22 @@ JNIEXPORT jdoubleArray JNICALL Java_com_solidsketchapp_app_sky_SsSky_inverse(JNI
     return array(env, q.data(), static_cast<int>(q.size()));
 }
 
+
+// ---- K7 (agent D): the contact engine on meshes ----
+JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_sky_SsSky_collide(JNIEnv *env, jclass, jlong a, jlong b, jdoubleArray off, jdouble tol) {
+    const auto o = doubles(env, off);
+    return skycore_collide(mesh(a), mesh(b), o.size() == 3 ? o.data() : nullptr, tol);
+}
+
+JNIEXPORT jdouble JNICALL Java_com_solidsketchapp_app_sky_SsSky_gap(JNIEnv *env, jclass, jlong a, jlong b, jdoubleArray off, jdoubleArray dir, jdouble max) {
+    const auto o = doubles(env, off), d = doubles(env, dir);
+    if (d.size() != 3) return -1;
+    return skycore_gap(mesh(a), mesh(b), o.size() == 3 ? o.data() : nullptr, d.data(), max);
+}
+
+// K8 (agent D): a tool into a Sky target's base space
+JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_sky_SsSky_toBase(JNIEnv *env, jclass, jlong base, jdoubleArray ops, jlong tool) {
+    const auto o = ops_of(env, ops);
+    return reinterpret_cast<jlong>(skycore_tool_to_base(mesh(base), o.data(), static_cast<int>(o.size()), mesh(tool)));
+}
 } // extern "C"

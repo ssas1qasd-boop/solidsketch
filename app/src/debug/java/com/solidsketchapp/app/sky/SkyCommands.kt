@@ -24,6 +24,8 @@ class SkyCommands(private val act: Actions) {
         fun nextAxis(): String
         fun reset(): String
         fun stl(): String
+        /** K7 (agent D): M then V arms the Move tool. */
+        fun move(): String = notYet("MV")
         /** K3: V = Wave: the next stroke is a zigzag. */
         fun wave(): String = notYet("V")
         // K5 (agent A)
@@ -52,12 +54,13 @@ class SkyCommands(private val act: Actions) {
         if (pend == "Z" && k == "A") { pend = null; act.cancel(pendT); return act.nextAxis() }
         if (k == "M") { act.cancel(pendT); pend = "mirror"; return "M · write R to mirror (plane) or V to move" }
         if (pend == "mirror" && (k == "R" || k == "L")) { pend = null; act.k6("M$k")?.let { return it }; return if (k == "L") "A solid mirrors about a plane: write M, then R" else act.mirror() }
-        if (pend == "mirror" && k == "V") { pend = null; return act.notYet("MV") }
+        if (pend == "mirror" && k == "V") { pend = null; return act.move() }  // K7 (agent D)
         if (k == "W") { act.cancel(pendT); pend = "sweep"; return "Sweep · now write L and draw the path" }
         if (pend == "sweep" && k == "L") { pend = null; return act.k6("WL") ?: act.notYet("WL") }
         act.cancel(pendT); pend = null
         act.k6(k)?.let { return it }  // K6
         return when (k) {
+            "X" -> "Delete: hold the body with one finger, write X with another"  // K7 (agent D)
             "F" -> act.fit()
             "T" -> act.topView()
             "H" -> act.help()

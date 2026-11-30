@@ -309,6 +309,29 @@ class EditorActivity : ComponentActivity() {
             override fun camSave(): Any? = cam.copyOf()
             override fun camRestore(s: Any?) { (s as? DoubleArray)?.copyInto(cam); redraw() }
         }
+        // M10 K7 / K8 (agent D): the Sky body tools (Move, contact, Delete, Lock, Group, cut, hinge, bridge, path, section)
+        override val bodyHost: com.solidsketchapp.app.sky.SkyBodyTools.Host = object : com.solidsketchapp.app.sky.SkyBodyTools.Host,
+            com.solidsketchapp.app.sky.SkyTwistTool.Host by twistHost {
+            override fun ray(x: Double, y: Double) = SsView.ray(cam, x, y)
+            override fun add(mesh: Long, name: String, color: Int?, sky: List<com.solidsketchapp.app.sky.SkyOp>, extrudeDir: DoubleArray?): Extruder.Body {
+                val n = extruder.namedBody(mesh, name)
+                val b = Extruder.Body(n.id, n.name, color ?: n.color, mesh, sky, extrudeDir)
+                extruder.setBodies(extruder.bodies + b, carry = false); redraw()
+                return b
+            }
+            override fun remove(id: Int) {
+                extruder.setBodies(extruder.bodies.filter { it.id != id }, carry = false)
+                if (selBody?.id == id) selBody = null
+                redraw()
+            }
+            override fun replaceBase(old: Extruder.Body, mesh: Long) { replaceBody(old, Extruder.Body(old.id, old.name, old.color, mesh)); redraw() }
+            override fun section(n: DoubleArray?, d: Double) { sec = n?.let { Sec(-1, it, d) }; secSync() }
+            override fun sectionOn() = sec != null
+            override fun later(ms: Long, r: () -> Unit): Any = Runnable(r).also { glView.postDelayed(it, ms) }
+            override fun cancel(h: Any?) { (h as? Runnable)?.let { glView.removeCallbacks(it) } }
+            override fun now() = SystemClock.uptimeMillis()
+            override fun claimFinger(id: Int) {}
+        }
         override val testsHost = object : com.solidsketchapp.app.sky.SkyTests.Host {
             override val twist get() = twistHost
             override fun undo(): Boolean { if (!history.canUndo) return false; historyMove(true); return true }
@@ -1678,6 +1701,8 @@ class EditorActivity : ComponentActivity() {
             val body = when {
                 mesh == 0L -> null
                 s.copy -> extruder.copyBody(mesh, like)
+                // M10 K7 (agent D): a Sky body's op axes and Extrude direction turn with it (MAPPING section 2)
+                host.sky.isNotEmpty() || host.extrudeDir != null -> com.solidsketchapp.app.sky.SkyRigid.moved(host, mesh, m)
                 else -> Extruder.Body(host.id, host.name, host.color, mesh)
             }
             runOnUiThread { moveDone(s, body) }
@@ -4548,9 +4573,10 @@ class EditorActivity : ComponentActivity() {
                 val a = SsMove.trimPlane(m, s.n, s.d - eps)
                 val cap = if (a != 0L) SsMove.trimPlane(a, DoubleArray(3) { -s.n[it] }, -s.d).also { SsNative.free(a) } else 0L
                 SsNative.free(m)
-                val shown = listOfNotNull(
-                    if (half != 0L) Extruder.Body(b.id, b.name, b.color, half) else null,
-                    if (cap != 0L) Extruder.Body(b.id, b.name, SEC_YELLOW, cap) else null)
+                // M10 K8: a body wholly on the cut-away side trims to an empty mesh; drawing it crashed the GL thread
+                // (EditorRenderer.drawMesh: newPosition > limit, run 46388380365, Sky section line): not shown
+                fun part(h: Long, color: Int) = if (h == 0L) null else if (SsNative.triangleCount(h) == 0) { SsNative.free(h); null } else Extruder.Body(b.id, b.name, color, h)
+                val shown = listOfNotNull(part(half, b.color), part(cap, SEC_YELLOW))
                 Triple(b, s.key, shown)
             }
             runOnUiThread {

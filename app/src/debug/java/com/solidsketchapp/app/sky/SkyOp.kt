@@ -9,6 +9,7 @@ import org.json.JSONObject
  * are evaluated last, on top of the base (no bake). [axis] is a frame (only its direction t, [3..5], is data: the rest is
  * made again from the base at each evaluation); [region] and [p] by [type]:
  *   TWIST: region[0] = t0 (start on the axis, 0..0.95), region[1] = 1; p[0] = th (total angle, rad).
+ *   K7 (agent D) flag ops, no geometry (skycore skips them): LOCK (nothing used); GROUP: p[0] = the group's id.
  * K3 (sscore_sky.h has the formulas):
  *   TAPER: region[0] = t (start, 0..0.95); p[0] = k (the top's scale, 0.15..3).
  *   NECK: region[0] = tc (middle); p[0] = k (0.15..3: under 1 a waist, over 1 a belly).
@@ -45,8 +46,12 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
         const val BEND = 6
         const val STRETCH = 7
         const val SPIN = 8
+        const val LOCK = 90   // K7 (agent D)
+        const val GROUP = 91  // K7 (agent D)
         val NAMES = mapOf(TWIST to "twist", TAPER to "taper", NECK to "neck", WAVE to "wave", PUSH to "push", BEND to "bend",
-            STRETCH to "stretch", SPIN to "spin")
+            STRETCH to "stretch", SPIN to "spin", LOCK to "lock", GROUP to "group")
+        /** K7: a flag op (lock, group) carries no geometry. */
+        fun flag(type: Int) = type == LOCK || type == GROUP
         const val SIZE = 26  // type, axis 13, region 4, p 8
 
         fun pack(ops: List<SkyOp>): DoubleArray {

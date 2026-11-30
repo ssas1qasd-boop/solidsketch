@@ -219,6 +219,42 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2
     quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
     [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"
   fi
+# ---- M10 K7 / K8 (agent D): the body tools with real fingers (sky/SkyDTests.kt), videos 35 to 45 ----
+elif [ "$PLAN" = k7 ] || [ "$PLAN" = k8 ]; then
+  STEP_FILES=""
+  cmd ui-close ui-close > /dev/null
+  dshot() { sleep 1; adb exec-out screencap -p > "$OUT/shots/$1.png"; }
+  quick "Sky mode on" sky on
+  quick "K7 setup: A 20 x 16 x 30, B 8 x 8 x 10 beside it" sky d setup
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null; dshot k7-0-setup
+  WAIT=200
+  quick "K7 Move (M then V): lift B 5 mm, free on its level, along X into A: stops and sticks (video 45)" sky d move; dshot k7-1-move-stuck
+  quick "  state" sky d state
+  quick "K7 contact: up the face, past the corner onto the next side, past the top end onto the top (video 35)" sky d slide; dshot k7-2-on-top
+  quick "  Undo (Move)" undo; quick "  Undo (Move)" undo; quick "  Undo (Move)" undo; dshot k7-3-undo-side
+  quick "  state after 3 undos (back on the +X side; stuck record re-checked)" sky d state
+  quick "K7 Delete: hold B, write X with a second finger, Undo brings it back (video 40)" sky d delete; dshot k7-4-delete-undo
+  quick "K7 Lock: double-tap A and hold 0.9 s; a Move drag is refused; the same again unlocks (video 42)" sky d lock; dshot k7-5-lock
+  quick "K7 Group: hold A, quick-tap B; a Move drag on A moves both (video 44)" sky d group; dshot k7-6-group
+  quick "  Group off (the same tap again)" sky d ungroup
+  if [ "$PLAN" = k8 ]; then
+    quick "K8 setup again" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+    quick "  B into A's +X side (Move)" sky d move
+    quick "K8 Push to cut: hold B still 0.45 s, push it in 4 mm, let go (video 37)" sky d cut; dshot k8-1-cut
+    cmd view view front > /dev/null; cmd fit fit > /dev/null; dshot k8-1-cut-front; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+    quick "K8 Hinge: hold A, drag B up its swing (video 38)" sky d hinge; dshot k8-2-hinge
+    quick "  Undo the hinge" undo
+    quick "K8 Bridge: B apart, hold A + a finger on B (video 39)" sky d setup; cmd fit fit > /dev/null
+    quick "  bridge" sky d bridge; dshot k8-3-bridge
+    quick "K8 Follow path: hold B, one long stroke on empty space (video 41)" sky d path; dshot k8-4-path
+    quick "  Undo the path" undo
+    quick "K8 Section view: anchor + a straight line across A (video 43)" sky d section; dshot k8-5-section-on
+    cmd view view front > /dev/null; dshot k8-5-section-front; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+    quick "  the same line again: off" sky d section off; dshot k8-6-section-off
+  fi
+  WAIT=300
+  quick "Sky mode off (UI back)" sky off; dshot k7-9-sky-off
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K7/K8: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = k3 ]; then  # M10 K3 (agent A, sky-a): the other deformers, each video's gesture with two / three real fingers
   STEP_FILES=""
   k3col() {  # a new 10 x 10 x 60 column alone on screen, Sky on, iso view
