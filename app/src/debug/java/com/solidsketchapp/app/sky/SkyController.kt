@@ -113,6 +113,7 @@ class SkyController(private val host: SkyHost) {
         override fun endZone(hold: Any, x: Double, y: Double, held: Any?) = shape.endZone(h(hold), x, y, held as SkyTwistTool.Hold?)
         override fun axisScreen(hold: Any, s: Double) = shape.axisScreen(h(hold).body, s)
         override fun onTopFace(x: Double, y: Double) = (twist.holdAt(x, y)?.s ?: 0.0) > 0.99
+        override fun bodyHalfPx(hold: Any) = shape.bodyPx(h(hold).body) / 2
         override fun pushBegin(hold: Any, sx: Double, sy: Double) = shape.pushBegin(h(hold), sx, sy)
         override fun pushMove(x: Double, y: Double, pins: Int) = shape.pushMove(x, y, pins)
         override fun pushEnd() = shape.pushEnd()

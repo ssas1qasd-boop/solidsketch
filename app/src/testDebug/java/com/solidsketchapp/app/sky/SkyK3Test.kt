@@ -61,6 +61,7 @@ class SkyK3Test {
     private class Hold(val s: Double)
     private val calls = mutableListOf<String>()
     private var now = 0L
+    private var topFace = false  // the finger starts on the column's top face (seen from above)
     private val ink = SkyInk(object : SkyInk.Host {
         override fun emptyAt(x: Double, y: Double) = !(x in 180.0..230.0 && y in 195.0..605.0)
         override fun later(ms: Long, r: () -> Unit): Any = Any()
@@ -78,6 +79,8 @@ class SkyK3Test {
             return if (dT < 26 || grab) 2 else if (dB < 26) 1 else 0
         }
         override fun axisScreen(hold: Any, s: Double) = doubleArrayOf(205.0, 600 - 400 * s)
+        override fun onTopFace(x: Double, y: Double) = topFace
+        override fun bodyHalfPx(hold: Any) = 25.0
         override fun pushBegin(hold: Any, sx: Double, sy: Double): Boolean { calls.add("push ${"%.2f".format((hold as Hold).s)}"); return true }
         override fun pushMove(x: Double, y: Double, pins: Int) { calls.add("pushMove $pins") }
         override fun pushEnd() { calls.add("pushEnd") }
@@ -141,6 +144,28 @@ class SkyK3Test {
         assertTrue(fin("bendMove").isNotEmpty())
         assertEquals(1, fin("bendEnd").size)
         assertTrue(fin("push").isEmpty())
+    }
+
+    /** Run k3 46386602073: grabbing the top end from above (near the top's centre) and dragging sideways made a Twist.
+     *  HTML 'topPend': near the centre (rl < fr / 2) or dragged out from it (radial > 0.75) = Bend. */
+    @Test fun bendFromAPointOnTheTopFace() {
+        topFace = true
+        ink.down(1, 205.0, 460.0)  // hold at 0.35
+        ink.down(2, 207.0, 203.0)  // on the top face, 3.6 px from its centre (fr / 2 = 12.5)
+        for (k in 1..10) ink.move(2, 207.0 + 12 * k, 203.0 + 4 * k)
+        ink.up(2); ink.up(1)
+        assertEquals(listOf("bend 0.35"), fin("bend "))
+        assertTrue(calls.none { it == "twist" })
+    }
+
+    /** The same finger near the top face's rim moving round it (not out from the centre) is still a Twist (HTML). */
+    @Test fun circlesOnTheTopFaceRimTwist() {
+        topFace = true
+        ink.down(1, 205.0, 460.0)
+        ink.down(2, 222.0, 200.0)  // 17 px from the centre
+        for (k in 1..10) ink.move(2, 222.0, 200.0 + 3 * k)  // across the radius: radial 0
+        assertEquals(listOf("twist"), calls.filter { it == "twist" })
+        assertTrue(fin("bend ").isEmpty())
     }
 
     @Test fun twistStillWorks() {

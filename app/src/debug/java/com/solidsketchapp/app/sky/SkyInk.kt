@@ -1,6 +1,7 @@
 package com.solidsketchapp.app.sky
 
 import kotlin.math.hypot
+import kotlin.math.max
 
 /**
  * Sky mode (M10 K1): the touch layer and letter commands of the Sky prototype (reference/sky/solidsketch-sky.html,
@@ -40,6 +41,8 @@ class SkyInk(private val host: Host) {
         fun axisScreen(hold: Any, s: Double): DoubleArray? = null
         /** The point is on the body's top face (a finger moving there with a finger held = Twist; else Bend). */
         fun onTopFace(x: Double, y: Double): Boolean = false
+        /** The body's half width on screen (HTML fr = A / 2 * fl / depth), for the top-end Bend / Twist rule. */
+        fun bodyHalfPx(hold: Any): Double = 0.0
         fun pushBegin(hold: Any, sx: Double, sy: Double): Boolean = false
         fun pushMove(x: Double, y: Double, pins: Int) {}
         fun pushEnd() {}
@@ -300,7 +303,13 @@ class SkyInk(private val host: Host) {
                 if (hypot(x - a.sx, y - a.sy) > 12 && k3 == "") {
                     val held = fingers.values.firstOrNull { it.role == "hold" }?.hold
                     if (held != null) {
-                        if (host.onTopFace(a.sx, a.sy) && host.twistBegin(held, a.sx, a.sy)) { k3 = "twist3"; a.role = "twist3"; host.twistMove(x, y) }
+                        // HTML pointermove 'topPend': on the side, near the top's centre, or dragged out from it = Bend; else Twist
+                        val c = host.axisScreen(held, 1.0)
+                        val rx = if (c == null) 0.0 else a.sx - c[0]; val ry = if (c == null) 0.0 else a.sy - c[1]
+                        val rl = hypot(rx, ry); val dl = max(1e-9, hypot(x - a.sx, y - a.sy))
+                        val radial = if (rl > 1) kotlin.math.abs((x - a.sx) * rx + (y - a.sy) * ry) / (rl * dl) else 1.0
+                        val bend = !host.onTopFace(a.sx, a.sy) || rl < host.bodyHalfPx(held) * 0.5 || radial > 0.75
+                        if (!bend && host.twistBegin(held, a.sx, a.sy)) { k3 = "twist3"; a.role = "twist3"; host.twistMove(x, y) }
                         else if (host.bendBegin(held, a.sx, a.sy)) { k3 = "bend"; a.role = "bend"; host.bendMove(x, y) }
                         else a.role = "none"
                     }
