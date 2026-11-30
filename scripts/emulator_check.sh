@@ -394,7 +394,7 @@ elif [ "$PLAN" = k6 ]; then  # ---- M10 K6 (agent C): the Sky sketch commands, v
   L C; quick "26 copy: drag from the rectangle to the right" sky k6 drag 10 12 50 12; k6shot 26-copy
   L M; L L; quick "27 mirror line beside them" sky k6 drag -10 -20 -10 60; F; k6shot 27-mirror
   # 28 Sweep
-  NEW; quick "28 view as video 28: centred on 10,5, camera distance 90 mm (1 mm grid snap)" sky k6 zoomdist 90 10 5
+  NEW; quick "28 view as video 28: centred on 10,5, camera distance 88 mm (under the HTML 90: 1 mm grid snap)" sky k6 zoomdist 88 10 5
   L R; quick "28 small rectangle 0,0 -> 3,3 (video 28's)" sky k6 drag 0 0 3 3
   L W; L L; quick "28 sweep path: video 28's own wave (26 points, tests/sky/golden/k6/v28_sweep.json)" sky k6 path -10.00 -14.99 -8.01 -17.61 -6.00 -19.95 -4.00 -21.73 -1.99 -22.78 -0.00 -22.96 2.00 -22.27 4.00 -20.79 6.01 -18.66 7.99 -16.13 10.00 -13.48 12.00 -10.99 14.01 -8.95 16.00 -7.56 18.00 -7.01 20.00 -7.33 22.00 -8.49 24.00 -10.37 26.00 -12.76 28.00 -15.40 30.00 -18.00 32.00 -20.25 34.00 -21.94 36.00 -22.86 38.00 -22.92 40.00 -22.09; F; k6shot 28-sweep
   quick "28 the swept body is like video 28 (HTML solid: volume 2 %, box 1 mm)" sky k6 like v28_sweep 2 1
