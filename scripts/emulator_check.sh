@@ -36,7 +36,7 @@ LOGCAT=$!
 adb shell settings put global hide_error_dialogs 0 || true
 # the marker must exist before the loop starts, or the loop ends at once (run 4 had no video for that reason)
 touch "$OUT/.recording"
-( n=1; while [ -f "$OUT/.recording" ]; do adb shell screenrecord --bit-rate 4000000 --time-limit 170 /sdcard/ss-rec-$(printf %02d $n).mp4 >> "$OUT/screenrecord.txt" 2>&1; n=$((n+1)); done ) &
+( n=1; while [ -f "$OUT/.recording" ]; do echo "$n $(date +%T.%3N)" >> "$OUT/rec-start.txt"; adb shell screenrecord --bit-rate 4000000 --time-limit 170 /sdcard/ss-rec-$(printf %02d $n).mp4 >> "$OUT/screenrecord.txt" 2>&1; n=$((n+1)); done ) &
 
 adb shell am start -W -n $PKG/.EditorActivity > "$OUT/start.txt" 2>&1
 sleep 8
@@ -394,13 +394,13 @@ elif [ "$PLAN" = k6 ]; then  # ---- M10 K6 (agent C): the Sky sketch commands, v
   L C; quick "26 copy: drag from the rectangle to the right" sky k6 drag 10 12 50 12; k6shot 26-copy
   L M; L L; quick "27 mirror line beside them" sky k6 drag -10 -20 -10 60; F; k6shot 27-mirror
   # 28 Sweep
-  NEW; L R; quick "28 small rectangle 0,0 -> 4,4" sky k6 drag 0 0 4 4
-  L W; L L; quick "28 sweep path (a wave on the ground)" sky k6 path -10 20 0 32 10 20 20 8 30 20 40 32 50 20; F; k6shot 28-sweep
+  NEW; L R; quick "28 small rectangle 0,0 -> 3,3 (video 28's)" sky k6 drag 0 0 3 3
+  L W; L L; quick "28 sweep path: video 28's own wave (26 points, tests/sky/golden/k6/v28_sweep.json)" sky k6 path -10.00 -14.99 -8.01 -17.61 -6.00 -19.95 -4.00 -21.73 -1.99 -22.78 -0.00 -22.96 2.00 -22.27 4.00 -20.79 6.01 -18.66 7.99 -16.13 10.00 -13.48 12.00 -10.99 14.01 -8.95 16.00 -7.56 18.00 -7.01 20.00 -7.33 22.00 -8.49 24.00 -10.37 26.00 -12.76 28.00 -15.40 30.00 -18.00 32.00 -20.25 34.00 -21.94 36.00 -22.86 38.00 -22.92 40.00 -22.09; F; k6shot 28-sweep
   quick "28 the swept body is like video 28 (HTML solid: volume 2 %, box 1 mm)" sky k6 like v28_sweep 2 1
   # 29 Loft
-  NEW; L R; quick "29 rectangle 0,0 -> 20,24" sky k6 drag 0 0 20 24
-  L C; quick "29 copy beside it" sky k6 drag 10 12 10 50
-  L Y; quick "29 loft: drag up 120 dp" sky k6 lift 120; F; k6shot 29-loft
+  NEW; L R; quick "29 rectangle 0,0 -> 10,11 (video 29's)" sky k6 drag 0 0 10 11
+  L C; quick "29 copy 20 mm along +Y (video 29's)" sky k6 drag 5 5.5 5 25.5
+  L Y; quick "29 loft: drag up to 15 mm (video 29's)" sky k6 liftmm 15; F; k6shot 29-loft
   quick "29 the loft is like video 29 (HTML solid: volume 2 %, box 0.5 mm)" sky k6 like v29_loft 2 0.5
   # 31 Circle, 32 Polyline, 33 Hexagon, 34 Square, each extruded
   NEW; L O; quick "31 circle: centre 10,10, radius to 22,10" sky k6 drag 10 10 22 10; k6shot 31-circle

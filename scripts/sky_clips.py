@@ -2,58 +2,98 @@
 """Side-by-side clips for a Sky delivery: the HTML video (left) beside the emulator recording of the same step (right).
 
 Usage: python3 scripts/sky_clips.py <emulator-out dir> <out dir> <K label> "<step regex>|<html video>|<clip name>" ...
-  <emulator-out dir>: the downloaded artifact of an emulator run (run.log, ss-rec-NN.mp4).
+  <emulator-out dir>: the downloaded artifact of an emulator run (run.log, ss-rec-NN.mp4, rec-start.txt).
   <html video>: a file name in docs/sky/videos (e.g. 09_round.mp4).
-The recording starts about 3 s before the run.log "plan:" line (checked on run 46439335115). A clip runs from 1 s before
-the step's start line to 3 s after its result line (the screenshots after the step are in it). Writes <out>/<K>-<name>.mp4
-and <out>/<K>-sheet.png (the last frame of every clip, to check by eye).
+Each recording piece's start comes from rec-start.txt ("<n> HH:MM:SS.fff", written by scripts/emulator_check.sh when it
+starts screenrecord; run.log has the same host clock). Older runs without it: the first piece is taken to start 3 s before
+the run.log "plan:" line (right for run 46439335115, 8 s off for run 46460866066). A clip runs from 1 s before the step's
+start line to the next step's start (the result drawn, the screenshots taken; at least 3 s after the result line).
+Writes <out>/<K>-<name>.mp4 and <out>/<K>-sheet.png (the last frame of every clip, to check by eye).
+Test: python3 -m unittest discover -s tests/tools
 """
-import os, re, subprocess, sys, tempfile
-from datetime import datetime
+import os, re, subprocess, sys
 
-run, out, k = sys.argv[1], sys.argv[2], sys.argv[3]
-specs = [a.split('|') for a in sys.argv[4:]]
-root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.makedirs(out, exist_ok=True)
+LAT = 0.5  # s from starting screenrecord until it records
+
+
+def hms(s):
+    h, m, x = s.split(':')
+    return int(h) * 3600 + int(m) * 60 + float(x)
+
 
 def ts(line):
     m = re.match(r'\[(\d\d:\d\d:\d\d)\]', line)
-    return datetime.strptime(m[1], '%H:%M:%S') if m else None
+    return hms(m[1]) if m else None
 
-log = open(os.path.join(run, 'run.log')).read().splitlines()
-t0 = next(ts(l) for l in log if ' plan: ' in l).timestamp() - 3
 
-recs = sorted(f for f in os.listdir(run) if re.match(r'ss-rec-\d+\.mp4$', f))
-all_mp4 = os.path.join(tempfile.mkdtemp(), 'all.mp4')
-lst = all_mp4 + '.txt'
-open(lst, 'w').write(''.join(f"file '{os.path.join(os.path.abspath(run), f)}'\n" for f in recs))
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', all_mp4], check=True)
+def rec_starts(lines):
+    """rec-start.txt lines -> the start of each piece (s of the day), in piece order."""
+    out = []
+    for l in lines:
+        c = l.split()
+        if len(c) >= 2:
+            out.append((int(c[0]), hms(c[1])))
+    return [t for _, t in sorted(out)]
 
-def secs(t): return t.timestamp() - t0
 
-frames = []
-for rx, html, name in specs:
+def window(log, starts, rx):
+    """(piece index, start s in that piece, duration s) of the first step whose label matches [rx]."""
     i = next(n for n, l in enumerate(log) if re.search(r'step \d+: .*' + rx, l))
     j = next(n for n in range(i + 1, len(log)) if '-> ' in log[n])
-    a = max(0.0, secs(ts(log[i])) - 1); d = secs(ts(log[j])) + 3 - a
-    clip = os.path.join(out, f'{k}-{name}.mp4')
-    lab = name.replace("'", '')
-    fc = (f"[0:v]scale=-2:1200,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
-          f"drawtext=text='HTML {html[:-4]}':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=6:y=6[a];"
-          f"[1:v]scale=-2:1200,setsar=1,drawtext=text='Emulator {k} - {lab}':fontsize=28:fontcolor=white:box=1:"
-          f"boxcolor=black@0.6:x=6:y=6[b];[a][b]hstack=2,fps=30,format=yuv420p")
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(root, 'docs/sky/videos', html), '-ss', f'{a:.1f}',
-                    '-t', f'{d:.1f}', '-i', all_mp4, '-filter_complex', fc, '-an', '-c:v', 'libx264', '-crf', '26',
-                    '-preset', 'veryfast', clip], check=True)
-    png = clip[:-4] + '.last.png'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-sseof', '-0.5', '-i', clip, '-frames:v', '1', '-vf', 'scale=-2:360', png], check=True)
-    frames.append(png)
-    print(f'{clip}  {a:.0f}s +{d:.0f}s')
+    nxt = next((ts(log[n]) for n in range(j + 1, len(log)) if re.search(r'step \d+: ', log[n])), None)
+    a = ts(log[i]) - 1
+    b = max(ts(log[j]) + 3, nxt if nxt is not None else 0)
+    p = max(k for k in range(len(starts)) if k == 0 or starts[k] <= a)
+    a0 = max(0.0, a - starts[p] - LAT)
+    return p, a0, b - LAT - starts[p] - a0
 
-args = sum((['-i', f] for f in frames), [])
-cols = 4
-rows = [f'[{r}]' for r in range(len(frames))]
-fc = ''.join(rows) + f'xstack=inputs={len(frames)}:layout=' + '|'.join(
-    f'{"+".join(["w0"] * (n % cols)) or "0"}_{"+".join(["h0"] * (n // cols)) or "0"}' for n in range(len(frames))) if len(frames) > 1 else 'null'
-subprocess.run(['ffmpeg', '-v', 'error', '-y', *args, '-filter_complex', fc, os.path.join(out, f'{k}-sheet.png')], check=True)
-for f in frames: os.remove(f)
+
+def main(argv):
+    run, out, k = argv[1], argv[2], argv[3]
+    specs = [s.split('|') for s in argv[4:]]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    os.makedirs(out, exist_ok=True)
+    log = open(os.path.join(run, 'run.log')).read().splitlines()
+    recs = sorted(f for f in os.listdir(run) if re.match(r'ss-rec-\d+\.mp4$', f))
+    rs = os.path.join(run, 'rec-start.txt')
+    if os.path.exists(rs):
+        starts = rec_starts(open(rs).read().splitlines())
+    else:  # old runs: one start guessed, the pieces taken back to back
+        t0 = next(ts(l) for l in log if ' plan: ' in l) - 3 + LAT
+        starts = [t0]
+        for f in recs[:-1]:
+            d = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0',
+                                      os.path.join(run, f)], capture_output=True, text=True).stdout)
+            starts.append(starts[-1] + d)
+    frames = []
+    for rx, html, name in specs:
+        p, a, d = window(log, starts, rx)
+        clip = os.path.join(out, f'{k}-{name}.mp4')
+        lab = name.replace("'", '')
+        fc = (f"[0:v]scale=-2:1200,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
+              f"drawtext=text='HTML {html[:-4]}':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=6:y=6[a];"
+              f"[1:v]scale=-2:1200,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
+              f"drawtext=text='Emulator {k} - {lab}':fontsize=28:fontcolor=white:box=1:"
+              f"boxcolor=black@0.6:x=6:y=6[b];[a][b]hstack=2,fps=30,format=yuv420p")
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(root, 'docs/sky/videos', html), '-ss', f'{a:.2f}',
+                        '-t', f'{d:.2f}', '-i', os.path.join(run, recs[p]), '-filter_complex', fc, '-an', '-c:v', 'libx264',
+                        '-crf', '26', '-preset', 'veryfast', clip], check=True)
+        png = clip[:-4] + '.last.png'
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-sseof', '-0.5', '-i', clip, '-frames:v', '1', '-vf', 'scale=-2:360',
+                        png], check=True)
+        frames.append(png)
+        print(f'{clip}  piece {p + 1} {a:.1f}s +{d:.1f}s')
+    cols = 4
+    args = sum((['-i', f] for f in frames), [])
+    if len(frames) > 1:
+        lay = '|'.join(f'{"+".join(["w0"] * (n % cols)) or "0"}_{"+".join(["h0"] * (n // cols)) or "0"}' for n in range(len(frames)))
+        fc = ''.join(f'[{r}]' for r in range(len(frames))) + f'xstack=inputs={len(frames)}:layout={lay}'
+    else:
+        fc = 'null'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *args, '-filter_complex', fc, os.path.join(out, f'{k}-sheet.png')], check=True)
+    for f in frames:
+        os.remove(f)
+
+
+if __name__ == '__main__':
+    main(sys.argv)
