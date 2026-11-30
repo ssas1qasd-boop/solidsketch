@@ -90,3 +90,23 @@
              expect(o, skycore_inverse_points(c.get(), ops, 3, a, 1, q) == 1 && std::fabs(q[0] - 5) + std::fabs(q[1] - 5) + std::fabs(q[2] - 50) < 1e-9, "inverse skips the flags");
              return o;
          }, false},
+        {"sky K7 contact: gap of a body resting on the top, flush with two sides, a hair in or out (emulator run 46390934374)", [] {
+             Outcome o = checks();
+             // A 20 x 16 x 30 at the origin; B 8 x 8 x 10 slid from A's +Y side onto its top: x 2..10 (flush with A's +X
+             // side), y 0..8 (flush with A's +Y side), its bottom on the top (z 30). Already touching: gap 0, no overlap.
+             const P a = box(-10, -8, 0, 20, 16, 30), b = box(2, 8, 12.18, 8, 8, 10);
+             const double off[3] = {0, -8, 30 - 12.18}, mz[3] = {0, 0, -1};
+             const double g = skycore_gap(a.get(), b.get(), off, mz, 10);
+             expect(o, std::fabs(g) < 1e-9, "resting on the top: gap 0 (" + std::to_string(g) + ")");
+             expect(o, skycore_collide(a.get(), b.get(), off, 0.01) == 0, "resting on the top: no overlap");
+             // a hair in or out (float bounds, sums of moves): still touching, never the 2 mm of its side's diagonal over
+             // the top's diagonal (the edge pass) that sank it in on the emulator
+             std::string r;
+             for (double ex : {0.0, 1e-9, -1e-6, 1e-5}) for (double ey : {0.0, 1e-9, -1e-6, 1e-5}) for (double ez : {0.0, 1e-9, -1e-9, -1e-6, -1e-5, 1e-5}) {
+                 const double o2[3] = {ex, -8 + ey, 30 - 12.18 + ez};
+                 const double g2 = skycore_gap(a.get(), b.get(), o2, mz, 10);
+                 if (g2 > 1e-4) r += " [" + std::to_string(ex) + "," + std::to_string(ey) + "," + std::to_string(ez) + "]=" + std::to_string(g2);
+             }
+             expect(o, r.empty(), "a hair in or out: gap under 0.0001 mm" + r);
+             return o;
+         }, false},

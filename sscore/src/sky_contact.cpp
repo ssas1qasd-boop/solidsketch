@@ -152,7 +152,8 @@ bool tri_overlap(const double *A[3], const double *B[3], double tol) {
 }
 
 // Ray o + t d (t >= 0) against triangle (a, b, c): t, or -1. front: only where the ray goes into the face (d . n < 0).
-double ray_tri(const double *o, const double *d, const double *a, const double *b, const double *c, bool front) {
+// behind: a start up to this far past the face still hits it, at 0 (already touching).
+double ray_tri(const double *o, const double *d, const double *a, const double *b, const double *c, bool front, double behind = 1e-9) {
     double e1[3], e2[3], p[3], q[3], s[3];
     sub(b, a, e1), sub(c, a, e2);
     if (front) { double n[3]; cross(e1, e2, n); if (dot(n, d) >= 0) return -1; }
@@ -167,7 +168,7 @@ double ray_tri(const double *o, const double *d, const double *a, const double *
     const double v = dot(d, q) * inv;
     if (v < -1e-12 || u + v > 1 + 1e-12) return -1;
     const double t = dot(e2, q) * inv;
-    return t >= -1e-9 ? std::max(0.0, t) : -1;
+    return t >= -behind ? std::max(0.0, t) : -1;
 }
 
 // Inside by ray parity (a slightly tilted ray so it does not run along edges).
@@ -208,6 +209,8 @@ bool collide(const Body &A, const Body &B, double tol) {
 }
 
 // How far B can travel along unit d (up to mx) before it touches A.
+constexpr double TOUCH = 1e-4;  // mm
+
 double gap(const Body &A, const Body &B, const double *d, double mx) {
     double best = mx;
     auto swept = [&](const Box &b, double s) {
@@ -226,7 +229,10 @@ double gap(const Body &A, const Body &B, const double *d, double mx) {
             p.add(o);
             if (!S.all.hits(swept(p, best), 1e-9)) continue;
             S.tris.query(swept(p, best), [&](int t) {
-                const double r = ray_tri(o, dd, S.v(S.I[3 * t]), S.v(S.I[3 * t + 1]), S.v(S.I[3 * t + 2]), true);
+                // TOUCH: a body resting on a face is often a hair inside it (box bounds from float render data, moves
+                // by sums): that is touching (gap 0), else an edge further on wins (emulator run 46390934374: a box on
+                // the top read a 2 mm gap at its side's diagonal and sank 2 mm in on release)
+                const double r = ray_tri(o, dd, S.v(S.I[3 * t]), S.v(S.I[3 * t + 1]), S.v(S.I[3 * t + 2]), true, TOUCH);
                 if (r >= 0 && r < best) best = r;
             });
         }
