@@ -72,13 +72,14 @@ class SkyK4Tests(private val c: SkyController, private val h: SkyTests.Host) {
         }
         val file = File(files, "sky-k4.json")
         file.writeText(JSONObject().put("w", c.viewW()).put("h", c.viewH()).put("events", ev).toString())
-        val before = b.sky.size
+        val before = b.sky
         c.replay(file) { flashes ->
             c.view().postDelayed({
-                if (args[0] == "emboss") c.ink.key('L', c.viewW() / 2, c.viewH() / 2)  // HTML: any letter finishes Emboss
+                if (args[0] == "emboss") c.ink.key('F', c.viewW() / 2, c.viewH() / 2)  // HTML: any letter finishes Emboss (F = Fit: no side effect)
                 val nb = h.twist.bodies().firstOrNull { it.id == b.id }
                 val want = when (args[0]) { "round" -> SkyOp.ROUND; "shell" -> SkyOp.SHELL; "hole" -> SkyOp.HOLE; else -> SkyOp.EMBOSS }
-                val ok = nb != null && nb.sky.any { it.type == want } && (want != SkyOp.EMBOSS || nb.sky.size > before)
+                // strict: this gesture made or changed an op of exactly this type, and every other op is as before
+                val ok = nb != null && changedOnly(before, nb.sky, want)
                 done(ok, "wd=${f3(wd)} dp · flashes=$flashes · ${sig(nb)}")
             }, 2500)
         }
@@ -102,6 +103,14 @@ class SkyK4Tests(private val c: SkyController, private val h: SkyTests.Host) {
         val ok = outer != null && outer[0].toInt() in 0 until n && inner == null && refusedInner > 0
         done(ok, "down: ${down?.let { "base tri ${it[0].toInt()}" } ?: "none"} (refused $refusedDown) · inner wall: ${inner?.let { "tri ${it[0].toInt()}" } ?: "refused"} ($refusedInner) · " +
             "outside: ${outer?.let { "base tri ${it[0].toInt()} of $n" } ?: "none"} · flash \"${SkyPick.REFUSED}\"")
+    }
+
+    private fun changedOnly(a: List<SkyOp>, b: List<SkyOp>, type: Int): Boolean {
+        val oa = a.filter { it.type != type }; val ob = b.filter { it.type != type }
+        if (oa.size != ob.size || oa.indices.any { !oa[it].same(ob[it]) }) return false
+        val ta = a.filter { it.type == type }; val tb = b.filter { it.type == type }
+        if (tb.isEmpty()) return false
+        return ta.size != tb.size || ta.indices.any { !ta[it].same(tb[it]) }
     }
 
     private operator fun DoubleArray.plus(o: DoubleArray) = DoubleArray(size + o.size) { if (it < size) this[it] else o[it - size] }

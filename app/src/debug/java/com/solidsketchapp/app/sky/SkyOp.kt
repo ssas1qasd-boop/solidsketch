@@ -9,6 +9,16 @@ import org.json.JSONObject
  * are evaluated last, on top of the base (no bake). [axis] is a frame (only its direction t, [3..5], is data: the rest is
  * made again from the base at each evaluation); [region] and [p] by [type]:
  *   TWIST: region[0] = t0 (start on the axis, 0..0.95), region[1] = 1; p[0] = th (total angle, rad).
+ * K3 (sscore_sky.h has the formulas):
+ *   TAPER: region[0] = t (start, 0..0.95); p[0] = k (the top's scale, 0.15..3).
+ *   NECK: region[0] = tc (middle); p[0] = k (0.15..3: under 1 a waist, over 1 a belly).
+ *   WAVE: p[0] = n (waves), p[1] = a (depth 0.03..0.45).
+ *   PUSH (Bulge / Bend): region[0] = t (0.08..0.92), region[1] = pins (0 none, 1 bottom, 2 top, 3 both); p[0], p[1] =
+ *     the push in mm on the frame's u, v.
+ *   BEND (from a point): region[0] = t (the held point, 0..0.9); p[0] = th (rad); p[1], p[2] = the direction on u, v.
+ *   STRETCH: p[0] = k (0.35..3).
+ *   SPIN: axis t (axis[3..5]) = the turn's axis (the view direction); region[0..2] = the body axis (its middle is the
+ *     centre); p[0] = angle (rad). Spins are applied last.
  * K4 (agent B) slicer ops (sscore_sky.h; no inverse; parent -1 = a face only in their result, not pickable):
  *   ROUND: region[1] = 1; p[0] = rr (0..1, HTML round). SHELL: p[0] = wall mm. HOLE: p[0] = radius mm.
  *   EMBOSS: region[0] = points (2..4), region[2] = width mm, region[3] = height mm; p = (a, b) mm per point on the top end.
@@ -30,14 +40,23 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
 
     companion object {
         const val TWIST = 1
+        // K3 (agent A)
+        const val TAPER = 2
+        const val NECK = 3
+        const val WAVE = 4
+        const val PUSH = 5
+        const val BEND = 6
+        const val STRETCH = 7
+        const val SPIN = 8
         // ---- K4 (agent B): the slicer ops ----
         const val ROUND = 40
         const val SHELL = 41
         const val HOLE = 42
         const val EMBOSS = 43
-        private val K4_NAMES = mapOf(ROUND to "round", SHELL to "shell", HOLE to "hole", EMBOSS to "emboss")
+        private val K4_NAMES = mapOf(ROUND to "round", SHELL to "shell", HOLE to "hole", EMBOSS to "emboss")  // before NAMES (init order)
         // ---- end K4 ----
-        val NAMES = mapOf(TWIST to "twist") + K4_NAMES
+        val NAMES = mapOf(TWIST to "twist", TAPER to "taper", NECK to "neck", WAVE to "wave", PUSH to "push", BEND to "bend",
+            STRETCH to "stretch", SPIN to "spin") + K4_NAMES
         const val SIZE = 26  // type, axis 13, region 4, p 8
 
         fun pack(ops: List<SkyOp>): DoubleArray {

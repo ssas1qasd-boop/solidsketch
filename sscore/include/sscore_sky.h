@@ -36,6 +36,26 @@ double sscore_sky_frac(const ss_mesh *m, const double frame[SKY_FRAME], const do
      SKY_OP_TWIST t0 th : rings above s = t0 turn about the axis by th x clamp((s - t0) / (1 - t0), 0, 1) rad (HTML
                           applyTwist; t0 at most 0.95), right-handed about t. */
 #define SKY_OP_TWIST 1
+/* K3 (block 2: applyShape, the ring offsets and wave in rings(), applyBend / bendPts, the pin / push / spin handlers):
+     SKY_OP_TAPER t k      : the section scaled by 1 + (k - 1) x clamp((s - t) / (1 - t), 0, 1) (k = the top's scale)
+     SKY_OP_NECK tc k      : the section scaled by 1 + (k - 1) x exp(-((s - tc) / 0.1)^2) (k < 1 waist, > 1 belly);
+                             the scales multiply, at least 0.08 (HTML scl)
+     SKY_OP_WAVE n a       : the section scaled by 1 + a sin(2 pi n s) (HTML wave)
+     SKY_OP_PUSH t pins du dv : the centerline moved by (du, dv) mm on (u, v) x prof(s): pins 3 (both ends) = a beam
+                             with the load at t, 1 (bottom) = s / t, 2 (top) = (1 - s) / (1 - t), 0 = 1 (HTML push / prof)
+     SKY_OP_BEND t th du dv : above t the centerline is bent again from its tangent there, arc length kept, towards the
+                             unit direction (du, dv) on (u, v), the tangent turning by th x (2 xi - xi^2) (HTML bendPts)
+     SKY_OP_STRETCH k      : the centerline scaled by k from the bottom end (k 0.35..3; the section keeps its size)
+     SKY_OP_SPIN ang cx cy cz : the whole body turned by ang (rad, right-handed about the frame's t) about the line along
+                             t through (cx, cy, cz) mm (HTML Spin: Rm, rotAbout); applied after everything else
+   The sections sit on the centerline perpendicular to it, u carried from ring to ring as the HTML's rings(). */
+#define SKY_OP_TAPER 2
+#define SKY_OP_NECK 3
+#define SKY_OP_WAVE 4
+#define SKY_OP_PUSH 5
+#define SKY_OP_BEND 6
+#define SKY_OP_STRETCH 7
+#define SKY_OP_SPIN 8
 /* Every point (n x 3 doubles in pts) moved by the stack into out (may be pts). Returns 1, or 0 for a bad stack. */
 int sscore_sky_points(const double frame[SKY_FRAME], const double *p, int np, const double *pts, int n, double *out);
 /* The body moved by the stack (refine it first). live = 1: no closed-solid check (the preview while a finger moves);
@@ -47,7 +67,17 @@ ss_mesh *sscore_sky_apply(const ss_mesh *m, const double frame[SKY_FRAME], const
    kept as data: origin, u, v and length are made again from the base at every evaluation, so edits that change the
    base keep the op relative), its region and its parameters:
      SKY_OP_TWIST : region[0] = t0 (the twist starts there, 0..0.95), region[1] = 1; p[0] = th (total angle, rad).
-   K3 / K4 add their types here (documented the same way).
+     SKY_OP_TAPER : region[0] = t (start, 0..0.95); p[0] = k (the top's scale, 0.15..3).
+     SKY_OP_NECK  : region[0] = tc (the middle of the waist / belly); p[0] = k (0.15..3).
+     SKY_OP_WAVE  : p[0] = n (waves along the length), p[1] = a (depth, 0.03..0.45).
+     SKY_OP_PUSH  : region[0] = t (where the finger pushed, 0.08..0.92), region[1] = pins (0 none, 1 bottom, 2 top,
+                    3 both); p[0], p[1] = the push in mm on the frame's u, v.
+     SKY_OP_BEND  : region[0] = t (the held point, 0..0.9); p[0] = th (rad); p[1], p[2] = the direction on u, v (unit).
+     SKY_OP_STRETCH : p[0] = k (0.35..3).
+     SKY_OP_SPIN  : axis t = the turn's axis (the view direction when it was made); region[0..2] = the body axis whose
+                    middle is the centre (0 = the longest extent; the stretches on that axis count); p[0] = angle (rad).
+   Consecutive ops on one axis are one stack, evaluated as the HTML's rings (the HTML order above); Spins come last.
+   The inverse: Twist / Taper / Neck / Wave / Spin exact; Push / Bend / Stretch by the section plane through the point.
    ---- K4 (agent B): the slicer ops (section effects; no inverse; MAPPING section 4). They rebuild the body from slices
    across the axis, so the parent map gives -1 for faces that exist only in their result (Shell's inner walls and floor,
    Hole walls, Emboss ribbons: not pickable for normal edits, decision 1) and the nearest base triangle for Round's

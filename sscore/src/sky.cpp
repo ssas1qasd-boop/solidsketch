@@ -11,6 +11,7 @@
 #include <manifold/manifold.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -20,9 +21,11 @@
 #include <unordered_map>
 #include <vector>
 
-extern "C" const char *sscore_sky_version(void) { return "skycore 0.2 (K2)"; }
+extern "C" const char *sscore_sky_version(void) { return "skycore 0.3 (K3)"; }
 
 namespace {
+
+constexpr double kPiSky = 3.14159265358979323846;
 
 struct Frame {
     double o[3], t[3], u[3], v[3], len;
@@ -42,24 +45,201 @@ struct Frame {
     }
 };
 
-// one vertex through the stack (HTML rings(): scale, twist, wave, bend and offsets, spin; K2 has twist)
-bool deform(const Frame &F, const double *op, int np, const double *in, double *out) {
-    double s, a, b;
-    F.local(in, s, a, b);
-    for (int i = 0; i < np;) {
-        const int code = static_cast<int>(op[i]);
-        if (code == SKY_OP_TWIST) {
-            if (i + 3 > np) return false;
-            const double t0 = std::min(0.95, std::max(0.0, op[i + 1])), th = op[i + 2];
-            const double r = std::max(0.0, std::min(1.0, (s - t0) / (1 - t0)));
-            const double c = std::cos(th * r), sn = std::sin(th * r);
+// The deformer stack (HTML rings(), K2 Twist + K3): per vertex at s along the axis and (a, b) across, in the prototype's
+// order: the section scale (Taper, Neck: products, at least 0.08; Wave: times 1 + a sin(2 pi n s)), the twist, then the
+// section placed on the centerline (Push = Bulge / Bend, Bend from a point, Stretch: a table of rings with the HTML's own
+// tangents and its parallel-transported u), then Spin (a rigid turn about its axis through its centre).
+// Codes: TWIST [1, t0, th]; TAPER [2, t, k]; NECK [3, tc, k]; WAVE [4, n, a]; PUSH [5, t, pins, du, dv];
+// BEND [6, t, th, du, dv]; STRETCH [7, k]; SPIN [8, angle, cx, cy, cz] (centre in world mm, axis = the frame's t).
+int code_size(int c) {
+    switch (c) {
+        case SKY_OP_TWIST: case SKY_OP_TAPER: case SKY_OP_NECK: case SKY_OP_WAVE: return 3;
+        case SKY_OP_PUSH: case SKY_OP_BEND: case SKY_OP_SPIN: return 5;
+        case SKY_OP_STRETCH: return 2;
+        default: return 0;
+    }
+}
+double clamp01(double x, double lo, double hi) { return std::max(lo, std::min(hi, x)); }
+// the push profile (HTML prof): both ends pinned = a beam with a point load at t; one end = a turn about it; none = a move
+double push_prof(double s, double t, int pins) {
+    if (pins == 3) { auto g = [](double x) { return 1 - (1 - x) * (1 - x); }; return s <= t ? g(s / t) : g((1 - s) / (1 - t)); }
+    if (pins == 1) return s / t;
+    if (pins == 2) return (1 - s) / (1 - t);
+    return 1;
+}
+struct V3 { double x, y, z; };
+V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V3 operator*(V3 a, double k) { return {a.x * k, a.y * k, a.z * k}; }
+double dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 crs(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+V3 nrm(V3 a) { const double l = std::sqrt(dot(a, a)); return l > 0 ? a * (1 / l) : a; }
+// a rotated about the unit axis k by angle (Rodrigues, HTML rotAbout / bendPts)
+V3 rot(V3 a, V3 k, double ang) { const double c = std::cos(ang), s = std::sin(ang); return a * c + crs(k, a) * s + k * (dot(k, a) * (1 - c)); }
+
+struct Stack {
+    static constexpr int M = 960;  // centerline rings (the HTML has 240)
+    Frame F;
+    bool ok = true, line = false, scaled = false;
+    std::vector<std::array<double, 3>> sc;  // code, x, k (taper / neck / wave)
+    std::vector<std::array<double, 2>> tw;  // t0, th
+    struct Sp { double ang; V3 c; };
+    std::vector<Sp> sp;
+    std::vector<V3> C, U, Vv;  // the centerline rings in frame coordinates (x on u, y on v, z on t; mm), the section axes
+    std::vector<double> kinks;
+
+    Stack(const Frame &f, const double *op, int np) : F(f) {
+        std::vector<const double *> lineOps;
+        for (int i = 0; i < np;) {
+            const int c = static_cast<int>(op[i]), n = code_size(c);
+            if (!n || i + n > np) { ok = false; return; }
+            const double *q = op + i;
+            if (c == SKY_OP_TWIST) { tw.push_back({clamp01(q[1], 0, 0.95), q[2]}); kinks.push_back(clamp01(q[1], 0, 0.95)); }
+            else if (c == SKY_OP_TAPER || c == SKY_OP_NECK || c == SKY_OP_WAVE) {
+                sc.push_back({static_cast<double>(c), q[1], q[2]}); scaled = true;
+                if (c == SKY_OP_TAPER) kinks.push_back(clamp01(q[1], 0, 0.95));
+            } else if (c == SKY_OP_SPIN) sp.push_back({q[1], {q[2], q[3], q[4]}});
+            else { lineOps.push_back(q); line = true; }
+            i += n;
+        }
+        if (!line) return;
+        C.resize(M + 1);
+        for (int i = 0; i <= M; ++i) C[i] = {0, 0, F.len * i / M};
+        double Lc = F.len;
+        for (const double *q : lineOps) {
+            const int c = static_cast<int>(q[0]);
+            if (c == SKY_OP_PUSH) {
+                const double t = clamp01(q[1], 0.08, 0.92);
+                const int pins = static_cast<int>(q[2]) & 3;
+                for (int i = 0; i <= M; ++i) { const double f = push_prof(static_cast<double>(i) / M, t, pins); C[i].x += q[3] * f; C[i].y += q[4] * f; }
+                if (pins == 3) kinks.push_back(t);
+            } else if (c == SKY_OP_STRETCH) {
+                const double k = clamp01(q[1], 0.35, 3);
+                for (V3 &p : C) p = p * k;
+                Lc *= k;
+            } else if (c == SKY_OP_BEND) {  // HTML applyBend / bendPts: the part above k0 re-bent from the tangent there, arc length kept
+                const int k0 = static_cast<int>(std::lround(clamp01(q[1], 0, 0.9) * M));
+                const V3 t0 = nrm(C[std::min(M, k0 + 1)] - C[std::max(0, k0 - 1)]);
+                V3 nn = crs(t0, V3{q[3], q[4], 0});
+                if (std::sqrt(dot(nn, nn)) < 1e-3) nn = crs(t0, V3{0, 0, 1});
+                nn = nrm(nn);
+                const int n = M - k0;
+                const double ds = Lc / M, th = q[2];
+                V3 p = C[k0];
+                for (int j = 1; j <= n; ++j) {
+                    const double xi = (j - 0.5) / n;
+                    p = p + rot(t0, nn, th * (2 * xi - xi * xi)) * ds;
+                    C[k0 + j] = p;
+                }
+                kinks.push_back(static_cast<double>(k0) / M);
+            }
+        }
+        // HTML rings(): t from the neighbours, u carried along from the previous ring (up = u of the frame at the bottom)
+        U.resize(M + 1), Vv.resize(M + 1);
+        V3 up{1, 0, 0};
+        for (int i = 0; i <= M; ++i) {
+            const V3 t = nrm(C[std::min(M, i + 1)] - C[std::max(0, i - 1)]);
+            const V3 u0 = nrm(up - t * dot(up, t));
+            up = u0;
+            U[i] = u0, Vv[i] = crs(t, u0);
+        }
+    }
+
+    double scale(double s) const {
+        double k = 1, w = 1;
+        for (const auto &q : sc) {
+            const int c = static_cast<int>(q[0]);
+            if (c == SKY_OP_WAVE) w *= 1 + q[2] * std::sin(2 * kPiSky * q[1] * s);
+            else {
+                const double f = c == SKY_OP_TAPER ? clamp01((s - clamp01(q[1], 0, 0.95)) / (1 - clamp01(q[1], 0, 0.95)), 0, 1)
+                                                   : std::exp(-std::pow((s - q[1]) / 0.1, 2));
+                k = std::max(0.08, k * (1 + (q[2] - 1) * f));
+            }
+        }
+        return k * w;
+    }
+    // the section frame at s: centre, u, v (orthonormal), between the rings
+    void ring(double s, V3 &c, V3 &u, V3 &v) const {
+        const double x = s * M;
+        const int i = std::max(0, std::min(M - 1, static_cast<int>(std::floor(x))));
+        const double f = x - i;
+        c = C[i] + (C[i + 1] - C[i]) * f;
+        u = nrm(U[i] + (U[i + 1] - U[i]) * f);
+        v = Vv[i] + (Vv[i + 1] - Vv[i]) * f;
+        v = nrm(v - u * dot(v, u));
+    }
+    // (s, a, b) of the base -> the point before Spin (world)
+    void place(double s, double a, double b, double *out) const {
+        if (scaled) { const double k = scale(s); a *= k, b *= k; }
+        for (const auto &q : tw) {
+            const double r = std::max(0.0, std::min(1.0, (s - q[0]) / (1 - q[0])));
+            const double c = std::cos(q[1] * r), sn = std::sin(q[1] * r);
             const double a2 = a * c - b * sn, b2 = a * sn + b * c;
             a = a2, b = b2;
-            i += 3;
-        } else
-            return false;
+        }
+        if (!line) { F.world(s, a, b, out); return; }
+        V3 c, u, v;
+        ring(s, c, u, v);
+        const V3 p = c + u * a + v * b;
+        for (int k = 0; k < 3; ++k) out[k] = F.o[k] + p.x * F.u[k] + p.y * F.v[k] + p.z * F.t[k];
     }
-    F.world(s, a, b, out);
+    void spin(double *p, int dir) const {
+        const V3 k{F.t[0], F.t[1], F.t[2]};
+        for (std::size_t i = 0; i < sp.size(); ++i) {
+            const Sp &q = dir > 0 ? sp[i] : sp[sp.size() - 1 - i];
+            const V3 r = rot(V3{p[0], p[1], p[2]} - q.c, k, dir * q.ang) + q.c;
+            p[0] = r.x, p[1] = r.y, p[2] = r.z;
+        }
+    }
+    void map(const double *in, double *out) const {
+        double s, a, b;
+        F.local(in, s, a, b);
+        place(s, a, b, out);
+        if (!sp.empty()) spin(out, 1);
+    }
+    // the inverse (MAPPING section 4): Spin undone, the section plane through the point found along the centerline
+    // (1-D root of (q - c(s)) . t(s)), then the twist and the scale undone. Returns false if it does not converge.
+    bool unmap(const double *in, double *out) const {
+        double q[3] = {in[0], in[1], in[2]};
+        if (!sp.empty()) spin(q, -1);
+        double s, a, b;
+        F.local(q, s, a, b);
+        if (line) {
+            const V3 Q{(q[0] - F.o[0]) * F.u[0] + (q[1] - F.o[1]) * F.u[1] + (q[2] - F.o[2]) * F.u[2],
+                       (q[0] - F.o[0]) * F.v[0] + (q[1] - F.o[1]) * F.v[1] + (q[2] - F.o[2]) * F.v[2],
+                       (q[0] - F.o[0]) * F.t[0] + (q[1] - F.o[1]) * F.t[1] + (q[2] - F.o[2]) * F.t[2]};
+            int best = 0;
+            double bd = 1e300;
+            for (int i = 0; i <= M; i += 8) { const V3 d = Q - C[i]; if (dot(d, d) < bd) bd = dot(d, d), best = i; }
+            for (int i = std::max(0, best - 8); i <= std::min(M, best + 8); ++i) { const V3 d = Q - C[i]; if (dot(d, d) < bd) bd = dot(d, d), best = i; }
+            auto g = [&](double x) { V3 c, u, v; ring(x, c, u, v); return dot(Q - c, crs(u, v)); };
+            double lo = static_cast<double>(best) / M - 1.0 / M, hi = lo + 2.0 / M, glo = g(lo), ghi = g(hi);
+            for (int k = 0; k < 40 && glo * ghi > 0; ++k) { lo -= 1.0 / M, hi += 1.0 / M; glo = g(lo), ghi = g(hi); }
+            if (glo * ghi > 0) return false;
+            for (int k = 0; k < 80; ++k) { const double m = (lo + hi) / 2, gm = g(m); if ((gm > 0) == (glo > 0)) lo = m, glo = gm; else hi = m; }
+            s = (lo + hi) / 2;
+            V3 c, u, v;
+            ring(s, c, u, v);
+            a = dot(Q - c, u), b = dot(Q - c, v);
+        }
+        for (std::size_t i = tw.size(); i-- > 0;) {
+            const auto &t = tw[i];
+            const double r = std::max(0.0, std::min(1.0, (s - t[0]) / (1 - t[0])));
+            const double c = std::cos(-t[1] * r), sn = std::sin(-t[1] * r);
+            const double a2 = a * c - b * sn, b2 = a * sn + b * c;
+            a = a2, b = b2;
+        }
+        if (scaled) { const double k = scale(s); if (!(k > 0)) return false; a /= k, b /= k; }
+        F.world(s, a, b, out);
+        return true;
+    }
+};
+
+// one vertex through the stack
+[[maybe_unused]] bool deform(const Frame &F, const double *op, int np, const double *in, double *out) {
+    const Stack S(F, op, np);
+    if (!S.ok) return false;
+    S.map(in, out);
     return true;
 }
 
@@ -206,32 +386,64 @@ extern "C" double sscore_sky_frac(const ss_mesh *m, const double frame[SKY_FRAME
     if (T)
         for (std::size_t k = 0; k < T->P.size(); k += 3) { double s, a, b; F.local(&T->P[k], s, a, b); rmax = std::max(rmax, std::hypot(a, b)); }
     double frac = 1.0 / 64;
-    for (int i = 0; i + 2 < np;) {
-        if (static_cast<int>(p[i]) == SKY_OP_TWIST) {
+    bool twistOnly = true;
+    for (int i = 0; i < np;) {
+        const int c = static_cast<int>(p[i]), n = code_size(c);
+        if (!n || i + n > np) break;
+        if (c != SKY_OP_TWIST && c != SKY_OP_SPIN) twistOnly = false;
+        if (c == SKY_OP_TWIST) {
             const double t0 = std::min(0.95, std::max(0.0, p[i + 1])), rate = std::fabs(p[i + 2]) / (1 - t0);  // rad per unit s
             if (rate > 0 && rmax > tol) frac = std::min(frac, 2 * std::acos(1 - tol / rmax) / rate);
-            i += 3;
-        } else break;
+        }
+        i += n;
+    }
+    if (!twistOnly) {  // K3: the second difference of the moved surface at the body's largest radius (a chord's sagitta D h^2 / 8)
+        const Stack S(F, p, np);
+        if (S.ok) {
+            const int Mp = 1024;
+            const double ds = 1.0 / Mp;
+            double D = 0;
+            std::vector<std::array<double, 3>> prev2(8), prev1(8), cur(8);
+            for (int j = 0; j <= Mp; ++j) {
+                const double s = j * ds;
+                for (int q = 0; q < 8; ++q) S.place(s, rmax * std::cos(q * kPiSky / 4), rmax * std::sin(q * kPiSky / 4), cur[q].data());
+                bool nearKink = false;
+                for (double k : S.kinks) nearKink = nearKink || std::fabs(s - ds - k) < 1.5 * ds;
+                if (j >= 2 && !nearKink)
+                    for (int q = 0; q < 8; ++q) {
+                        double d2 = 0;
+                        for (int c = 0; c < 3; ++c) { const double x = cur[q][c] - 2 * prev1[q][c] + prev2[q][c]; d2 += x * x; }
+                        D = std::max(D, std::sqrt(d2) / (ds * ds));
+                    }
+                prev2.swap(prev1), prev1.swap(cur);
+            }
+            if (D > 0) frac = std::min(frac, std::sqrt(8 * tol / D));
+        }
     }
     return std::max(1.0 / 4096, frac);
 }
 
 extern "C" int sscore_sky_kinks(const double *p, int np, double *out, int max) {
     int n = 0;
-    for (int i = 0; i + 2 < np;) {
-        if (static_cast<int>(p[i]) == SKY_OP_TWIST) {
-            if (n < max) out[n++] = std::min(0.95, std::max(0.0, p[i + 1]));
-            i += 3;
-        } else break;
+    for (int i = 0; i < np;) {
+        const int c = static_cast<int>(p[i]), sz = code_size(c);
+        if (!sz || i + sz > np) break;
+        double k = -1;
+        if (c == SKY_OP_TWIST || c == SKY_OP_TAPER) k = std::min(0.95, std::max(0.0, p[i + 1]));
+        else if (c == SKY_OP_PUSH && (static_cast<int>(p[i + 2]) & 3) == 3) k = std::min(0.92, std::max(0.08, p[i + 1]));
+        else if (c == SKY_OP_BEND) k = static_cast<double>(std::lround(std::min(0.9, std::max(0.0, p[i + 1])) * Stack::M)) / Stack::M;
+        if (k >= 0 && n < max) out[n++] = k;
+        i += sz;
     }
     return n;
 }
 
 extern "C" int sscore_sky_points(const double frame[SKY_FRAME], const double *p, int np, const double *pts, int n, double *out) {
-    const Frame F(frame);
+    const Stack S(Frame(frame), p, np);
+    if (!S.ok) return 0;
     for (int k = 0; k < n; ++k) {
         double q[3];
-        if (!deform(F, p, np, pts + 3 * k, q)) return 0;
+        S.map(pts + 3 * k, q);
         out[3 * k] = q[0], out[3 * k + 1] = q[1], out[3 * k + 2] = q[2];
     }
     return 1;
@@ -285,11 +497,37 @@ extern "C" int sscore_sky_frame_dir(const ss_mesh *m, const double dir[3], doubl
 }
 
 namespace {
-// a sky_op as the deformer stack's numbers ([code, args...] of deform()); false for a type this build does not know
-bool legacy(const sky_op &o, std::vector<double> &out) {
+// a sky_op as the deformer stack's numbers ([code, args...] of deform()); false for a type this build does not know.
+// SPIN needs the base (its centre: the middle of the body along its body axis, region[0..2], with the stretches on it).
+bool legacy(const ss_mesh *base, const sky_op *ops, int n, int i, std::vector<double> &out) {
+    const sky_op &o = ops[i];
     out.clear();
-    if (o.type == SKY_OP_TWIST) { out = {SKY_OP_TWIST, o.region[0], o.p[0]}; return true; }
-    return false;
+    switch (o.type) {
+        case SKY_OP_TWIST: out = {SKY_OP_TWIST, o.region[0], o.p[0]}; return true;
+        case SKY_OP_TAPER: out = {SKY_OP_TAPER, o.region[0], o.p[0]}; return true;
+        case SKY_OP_NECK: out = {SKY_OP_NECK, o.region[0], o.p[0]}; return true;
+        case SKY_OP_WAVE: out = {SKY_OP_WAVE, o.p[0], o.p[1]}; return true;
+        case SKY_OP_PUSH: out = {SKY_OP_PUSH, o.region[0], o.region[1], o.p[0], o.p[1]}; return true;
+        case SKY_OP_BEND: out = {SKY_OP_BEND, o.region[0], o.p[0], o.p[1], o.p[2]}; return true;
+        case SKY_OP_STRETCH: out = {SKY_OP_STRETCH, o.p[0]}; return true;
+        case SKY_OP_SPIN: {
+            double bf[SKY_FRAME];
+            const double *bd = o.region;
+            const bool has = bd[0] * bd[0] + bd[1] * bd[1] + bd[2] * bd[2] > 1e-18;
+            if (!(has ? sscore_sky_frame_dir(base, bd, bf) : sscore_sky_frame(base, -1, bf))) return false;
+            double k = 1;
+            for (int j = 0; j < n; ++j)
+                if (ops[j].type == SKY_OP_STRETCH) {
+                    double fj[SKY_FRAME];
+                    if (sscore_sky_frame_dir(base, ops[j].axis + 3, fj) && fj[3] * bf[3] + fj[4] * bf[4] + fj[5] * bf[5] > 1 - 1e-9)
+                        k *= std::min(3.0, std::max(0.35, ops[j].p[0]));
+                }
+            out = {SKY_OP_SPIN, o.p[0]};
+            for (int c = 0; c < 3; ++c) out.push_back(bf[c] + 0.5 * bf[12] * k * bf[3 + c]);
+            return true;
+        }
+        default: return false;
+    }
 }
 
 bool closed_ok(const std::vector<double> &P, const std::vector<int> &I) {
@@ -300,11 +538,33 @@ bool closed_ok(const std::vector<double> &P, const std::vector<int> &I) {
     const manifold::Manifold r(g);
     return r.Status() == manifold::Manifold::Error::NoError && r.Volume() > 1e-12;
 }
+
+// The ops as stages (HTML order): consecutive non-Spin ops on the same axis are one stack (one ring model, as the HTML's
+// arrays), the Spins come last, each about its own axis. Each stage: its frame (from the base) and its code.
+struct Stage { std::vector<double> frame, code; bool refine; };
+bool stages(const ss_mesh *base, const sky_op *ops, int n, std::vector<Stage> &out) {
+    out.clear();
+    std::vector<Stage> spins;
+    for (int i = 0; i < n; ++i) {
+        if (sky::is_slicer(ops[i].type)) continue;  // K4: slicer ops do not move points (no inverse; skycore_eval runs them)
+        std::vector<double> code, f(SKY_FRAME);
+        if (!legacy(base, ops, n, i, code)) { ss::set_error(SS_ERR_ARGS, "skycore_eval: an op type this build does not know"); return false; }
+        if (!sscore_sky_frame_dir(base, ops[i].axis + 3, f.data())) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no axis"); return false; }
+        if (ops[i].type == SKY_OP_SPIN) { spins.push_back({f, code, false}); continue; }
+        if (!out.empty()) {
+            const double *a = out.back().frame.data() + 3, *b = f.data() + 3;
+            if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 1 - 1e-9) { out.back().code.insert(out.back().code.end(), code.begin(), code.end()); continue; }
+        }
+        out.push_back({f, code, true});
+    }
+    out.insert(out.end(), spins.begin(), spins.end());
+    return true;
+}
 } // namespace
 
 // ---- K4 (agent B): stacks with slicer ops (Round, Shell, Hole, Emboss; sky_slicer.cpp) ----
 // The ops run in order on the current mesh: a run of deformers is refined and moved as in K2 (legacy / frac / kinks /
-// deform, so every deformer type works here too); a slicer op rebuilds the body (consecutive Emboss ops together).
+// stages, so every deformer type works here too); a slicer op rebuilds the body (consecutive Emboss ops together).
 // Frames always come from the base. Parent: -1 = a face that exists only in a slicer result (MAPPING section 4).
 namespace {
 bool k4_has_slicer(const sky_op *ops, int n) {
@@ -314,38 +574,30 @@ bool k4_has_slicer(const sky_op *ops, int n) {
 
 bool k4_deform_run(const ss_mesh *base, const sky_op *ops, int n, double tol, std::vector<double> &P, std::vector<int> &I,
                    std::vector<int> &par) {
-    std::vector<std::vector<double>> code(n), frame(n, std::vector<double>(SKY_FRAME));
-    for (int i = 0; i < n; ++i) {
-        if (!legacy(ops[i], code[i])) { ss::set_error(SS_ERR_ARGS, "skycore_eval: an op type this build does not know"); return false; }
-        if (!sscore_sky_frame_dir(base, ops[i].axis + 3, frame[i].data())) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no axis"); return false; }
-    }
-    std::vector<bool> done(n, false);
-    for (int i = 0; i < n; ++i) {
-        if (done[i]) continue;
-        double frac = 1.0 / 64;
-        std::vector<double> kinks;
-        for (int j = i; j < n; ++j) {
-            const double *a = frame[i].data() + 3, *b = frame[j].data() + 3;
-            if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 1 - 1e-9) continue;
-            done[j] = true;
-            frac = std::min(frac, sscore_sky_frac(base, frame[j].data(), code[j].data(), static_cast<int>(code[j].size()), tol > 0 ? tol : 0.01));
-            double k[8];
-            const int nk = sscore_sky_kinks(code[j].data(), static_cast<int>(code[j].size()), k, 8);
-            kinks.insert(kinks.end(), k, k + nk);
-        }
+    // the run of deformers as skycore_eval runs them (stages: one stack per axis, Spins last)
+    std::vector<Stage> st;
+    if (!stages(base, ops, n, st)) return false;
+    for (const Stage &g : st) {
+        if (!g.refine) continue;
+        const int nc = static_cast<int>(g.code.size());
+        const double frac = sscore_sky_frac(base, g.frame.data(), g.code.data(), nc, tol > 0 ? tol : 0.01);
+        double k[32];
+        const int nk = sscore_sky_kinks(g.code.data(), nc, k, 32);
         std::vector<int> J, p2;
-        refine_core(P, I, Frame(frame[i].data()), frac, kinks.data(), static_cast<int>(kinks.size()), J, &p2);
+        refine_core(P, I, Frame(g.frame.data()), frac, k, nk, J, &p2);
         std::vector<int> par2(p2.size());
-        for (std::size_t k = 0; k < p2.size(); ++k) par2[k] = par[p2[k]];
+        for (std::size_t q = 0; q < p2.size(); ++q) par2[q] = par[p2[q]];
         I.swap(J), par.swap(par2);
     }
+    std::vector<Stack> S;
+    for (const Stage &g : st) {
+        S.emplace_back(Frame(g.frame.data()), g.code.data(), static_cast<int>(g.code.size()));
+        if (!S.back().ok) { ss::set_error(SS_ERR_ARGS, "skycore_eval: bad op"); return false; }
+    }
     for (std::size_t k = 0; k < P.size(); k += 3)
-        for (int i = 0; i < n; ++i) {
+        for (const Stack &x : S) {
             double q[3];
-            if (!deform(Frame(frame[i].data()), code[i].data(), static_cast<int>(code[i].size()), &P[k], q)) {
-                ss::set_error(SS_ERR_ARGS, "skycore_eval: bad op");
-                return false;
-            }
+            x.map(&P[k], q);
             P[k] = q[0], P[k + 1] = q[1], P[k + 2] = q[2];
         }
     return true;
@@ -391,41 +643,31 @@ extern "C" ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, 
         std::vector<double> P = T->P;
         std::vector<int> I = T->I, par(I.size() / 3);
         for (std::size_t k = 0; k < par.size(); ++k) par[k] = static_cast<int>(k);
-        std::vector<std::vector<double>> code(n);
-        std::vector<std::vector<double>> frame(n, std::vector<double>(SKY_FRAME));
-        for (int i = 0; i < n; ++i) {
-            if (!legacy(ops[i], code[i])) { ss::set_error(SS_ERR_ARGS, "skycore_eval: an op type this build does not know"); return nullptr; }
-            if (!sscore_sky_frame_dir(base, ops[i].axis + 3, frame[i].data())) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no axis"); return nullptr; }
-        }
-        // refinement: one slicing per axis direction, at the finest spacing and with the kinks of the ops along it
-        std::vector<bool> done(n, false);
-        for (int i = 0; i < n; ++i) {
-            if (done[i]) continue;
-            double frac = 1.0 / 64;
-            std::vector<double> kinks;
-            for (int j = i; j < n; ++j) {
-                const double *a = frame[i].data() + 3, *b = frame[j].data() + 3;
-                if (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < 1 - 1e-9) continue;
-                done[j] = true;
-                frac = std::min(frac, sscore_sky_frac(base, frame[j].data(), code[j].data(), static_cast<int>(code[j].size()), tol > 0 ? tol : 0.01));
-                double k[8];
-                const int nk = sscore_sky_kinks(code[j].data(), static_cast<int>(code[j].size()), k, 8);
-                kinks.insert(kinks.end(), k, k + nk);
-            }
+        std::vector<Stage> st;
+        if (!stages(base, ops, n, st)) return nullptr;
+        // refinement: one slicing per stage along its axis, at the spacing for tol and with its kinks (Spin needs none)
+        for (const Stage &g : st) {
+            if (!g.refine) continue;
+            const int nc = static_cast<int>(g.code.size());
+            const double frac = sscore_sky_frac(base, g.frame.data(), g.code.data(), nc, tol > 0 ? tol : 0.01);
+            double k[32];
+            const int nk = sscore_sky_kinks(g.code.data(), nc, k, 32);
             std::vector<int> J, p2;
-            refine_core(P, I, Frame(frame[i].data()), frac, kinks.data(), static_cast<int>(kinks.size()), J, &p2);
+            refine_core(P, I, Frame(g.frame.data()), frac, k, nk, J, &p2);
             std::vector<int> par2(p2.size());
-            for (std::size_t k = 0; k < p2.size(); ++k) par2[k] = par[p2[k]];
+            for (std::size_t q = 0; q < p2.size(); ++q) par2[q] = par[p2[q]];
             I.swap(J), par.swap(par2);
         }
-        // the ops in order, per vertex
+        // the stages in order, per vertex
+        std::vector<Stack> S;
+        for (const Stage &g : st) {
+            S.emplace_back(Frame(g.frame.data()), g.code.data(), static_cast<int>(g.code.size()));
+            if (!S.back().ok) { ss::set_error(SS_ERR_ARGS, "skycore_eval: bad op"); return nullptr; }
+        }
         for (std::size_t k = 0; k < P.size(); k += 3)
-            for (int i = 0; i < n; ++i) {
+            for (const Stack &s : S) {
                 double q[3];
-                if (!deform(Frame(frame[i].data()), code[i].data(), static_cast<int>(code[i].size()), &P[k], q)) {
-                    ss::set_error(SS_ERR_ARGS, "skycore_eval: bad op");
-                    return nullptr;
-                }
+                s.map(&P[k], q);
                 P[k] = q[0], P[k + 1] = q[1], P[k + 2] = q[2];
             }
         if (!live && !closed_ok(P, I)) { ss::set_error(SS_ERR_INVALID, "The result is not a closed solid"); return nullptr; }
@@ -444,32 +686,32 @@ extern "C" ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, 
 
 extern "C" int skycore_inverse_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out) {
     if (out != pts) std::copy(pts, pts + 3 * static_cast<std::size_t>(count), out);
+    std::vector<Stage> st;
+    if (!stages(base, ops, n, st)) return 0;
     int exact = 1;
-    for (int i = n - 1; i >= 0; --i) {  // the ops backwards, each undone
-        double f[SKY_FRAME];
-        if (!sscore_sky_frame_dir(base, ops[i].axis + 3, f)) return 0;
-        if (ops[i].type == SKY_OP_TWIST) {
-            const double inv[3] = {SKY_OP_TWIST, ops[i].region[0], -ops[i].p[0]};  // a twist keeps s: the opposite angle undoes it
-            for (int k = 0; k < count; ++k) {
-                double q[3];
-                deform(Frame(f), inv, 3, out + 3 * k, q);
-                out[3 * k] = q[0], out[3 * k + 1] = q[1], out[3 * k + 2] = q[2];
-            }
-        } else exact = 0;
+    for (int i = 0; i < n; ++i) if (sky::is_slicer(ops[i].type)) exact = 0;  // K4: no inverse (the points are kept)
+    for (std::size_t i = st.size(); i-- > 0;) {  // the stages backwards, each undone
+        const Stack S(Frame(st[i].frame.data()), st[i].code.data(), static_cast<int>(st[i].code.size()));
+        if (!S.ok) return 0;
+        for (int k = 0; k < count; ++k) {
+            double q[3];
+            if (S.unmap(out + 3 * k, q)) out[3 * k] = q[0], out[3 * k + 1] = q[1], out[3 * k + 2] = q[2];
+            else exact = 0;
+        }
     }
     return exact;
 }
 
 extern "C" int skycore_forward_points(const ss_mesh *base, const sky_op *ops, int n, const double *pts, int count, double *out) {
     if (out != pts) std::copy(pts, pts + 3 * static_cast<std::size_t>(count), out);
-    for (int i = 0; i < n; ++i) {
-        double f[SKY_FRAME];
-        if (sky::is_slicer(ops[i].type)) continue;  // K4: slicer ops do not move points (no inverse either)
-        std::vector<double> code;
-        if (!legacy(ops[i], code) || !sscore_sky_frame_dir(base, ops[i].axis + 3, f)) return 0;
+    std::vector<Stage> st;
+    if (!stages(base, ops, n, st)) return 0;
+    for (const Stage &g : st) {
+        const Stack S(Frame(g.frame.data()), g.code.data(), static_cast<int>(g.code.size()));
+        if (!S.ok) return 0;
         for (int k = 0; k < count; ++k) {
             double q[3];
-            deform(Frame(f), code.data(), static_cast<int>(code.size()), out + 3 * k, q);
+            S.map(out + 3 * k, q);
             out[3 * k] = q[0], out[3 * k + 1] = q[1], out[3 * k + 2] = q[2];
         }
     }

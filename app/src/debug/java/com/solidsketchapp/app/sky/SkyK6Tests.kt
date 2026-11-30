@@ -1,0 +1,126 @@
+package com.solidsketchapp.app.sky
+
+import com.solidsketchapp.app.SsMove
+import com.solidsketchapp.app.SsNative
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+
+/**
+ * M10 K6 emulator checks (debug builds, `sky k6 ...`): the gestures of videos 22-34 made with real fingers (MotionEvents
+ * through the 3D view, SkyController.replay), placed with the Editor's camera on chosen ground points (mm); the sketch
+ * state and the bodies after each; and `golden`: the HTML's own solids (tests/sky/golden/k6, pushed to files/) rebuilt
+ * natively from the HTML's state and compared (volume, box).
+ */
+class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, private val h: SkyTests.Host) {
+    private fun f3(x: Double) = String.format(Locale.US, "%.3f", x)
+    private val s get() = t.sketch
+
+    private fun screen(x: Double, y: Double, z: Double = 0.0): DoubleArray? = h.twist.project(doubleArrayOf(x, y, z))
+
+    /** One finger trace of screen points (dp) as a replay file; [hold] ms still before it moves. */
+    private class Trace { val ev = JSONArray(); var t = 0L
+        fun e(type: String, id: Int, p: DoubleArray) { ev.put(JSONObject().put("t", t).put("type", type).put("id", id).put("x", p[0]).put("y", p[1])) }
+        fun drag(id: Int, pts: List<DoubleArray>, hold: Long = 80, dt: Long = 16) { e("down", id, pts[0]); t += hold; for (p in pts.drop(1)) { e("move", id, p); t += dt }; t += 60; e("up", id, pts.last()); t += 200 }
+    }
+    private fun play(tr: Trace, files: File, then: (String) -> Unit) {
+        val f = File(files, "sky-k6.json")
+        f.writeText(JSONObject().put("w", c.viewW()).put("h", c.viewH()).put("events", tr.ev).toString())
+        c.replay(f) { fl -> c.view().postDelayed({ then(fl) }, 900) }  // the result is built on the worker
+    }
+    private fun line(a: DoubleArray, b: DoubleArray, n: Int = 24) = List(n + 1) { k -> doubleArrayOf(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) }
+
+    fun bodies(): String = h.twist.bodies().filter { !it.hidden }.joinToString("; ") { b ->
+        val bb = SsMove.bounds(b.mesh)
+        "${b.name}: vol ${f3(SsNative.volume(b.mesh))} box ${bb?.joinToString(",") { f3(it) }} dir ${b.extrudeDir?.joinToString(",") { f3(it) } ?: "-"}"
+    }
+    fun state(): String = "active=${s.active} mode=${s.mode} ${s.state()} · status: ${s.status()} · bodies: ${bodies()}"
+
+    fun run(a: List<String>, files: File, done: (Boolean, String) -> Unit) {
+        val d = a.drop(1).map { it.toDoubleOrNull() ?: Double.NaN }
+        fun g(i: Int): DoubleArray? = screen(d[i], d[i + 1])
+        fun after(fl: String, ok: () -> Boolean) = done(ok(), "flashes=$fl · ${state()}")
+        when (a.getOrNull(0)) {
+            "state" -> done(true, state())
+            // a drag between two ground points (rectangle corners, circle centre -> radius, copy from -> to, axis / mirror line)
+            "drag" -> { val p = g(0) ?: return done(false, "behind the camera"); val q = g(2) ?: return done(false, "behind the camera"); val tr = Trace(); tr.drag(1, line(p, q)); play(tr, files) { after(it) { true } } }
+            // a drag on the screen from the view's lower middle, [dy] dp up (Extrude, Loft)
+            "lift" -> { val x = c.viewW() / 2; val y0 = c.viewH() * 0.72; val tr = Trace(); tr.drag(1, line(doubleArrayOf(x, y0), doubleArrayOf(x, y0 - d[0]), 30)); play(tr, files) { after(it) { true } } }
+            // taps on ground points (Polyline): x y x y ...; the last pair again closes it
+            "taps" -> { val tr = Trace(); for (i in 0 until d.size / 2) { val p = screen(d[2 * i], d[2 * i + 1]) ?: return done(false, "behind"); tr.e("down", 1, p); tr.t += 60; tr.e("up", 1, p); tr.t += 450 }; play(tr, files) { after(it) { true } } }
+            // a stroke through ground points (sweep path): x y x y ...
+            "path" -> { val pts = (0 until d.size / 2).mapNotNull { screen(d[2 * it], d[2 * it + 1]) }; val tr = Trace(); tr.drag(1, pts.zipWithNext { p, q -> line(p, q, 4).dropLast(1) }.flatten() + listOf(pts.last()), dt = 20); play(tr, files) { after(it) { true } } }
+            // the Revolve gesture: a finger held on the axis at [s] (mm along it), a second finger circling [turns] around the
+            // axis centre on empty space; [slide] mm: the pin slides along the axis meanwhile (Helical)
+            "revolve" -> {
+                val ax = s.axis ?: return done(false, "no axis")
+                val sAt = d[0]; val turns = d[1]; val slide = d.getOrElse(2) { 0.0 }.let { if (it.isNaN()) 0.0 else it }
+                val pin = screen(ax.a[0] + ax.d[0] * sAt, ax.a[1] + ax.d[1] * sAt) ?: return done(false, "pin behind")
+                val pinEnd = screen(ax.a[0] + ax.d[0] * (sAt + slide), ax.a[1] + ax.d[1] * (sAt + slide)) ?: pin
+                val cen = s.centre() ?: return done(false, "no centre")
+                var r = 110.0
+                while (r < 400 && !h.emptyAt(cen[0] + r, cen[1])) r += 20
+                val n = max(24, (48 * abs(turns)).toInt())
+                val tr = Trace()
+                tr.e("down", 1, pin); tr.t += 300
+                tr.e("down", 2, doubleArrayOf(cen[0] + r, cen[1])); tr.t += 40
+                for (k in 1..n) {
+                    val an = 2 * PI * turns * k / n
+                    tr.e("move", 2, doubleArrayOf(cen[0] + r * cos(an), cen[1] + r * sin(an)))
+                    if (slide != 0.0) tr.e("move", 1, doubleArrayOf(pin[0] + (pinEnd[0] - pin[0]) * k / n, pin[1] + (pinEnd[1] - pin[1]) * k / n))
+                    tr.t += 18
+                }
+                tr.e("up", 2, doubleArrayOf(cen[0] + r * cos(2 * PI * turns), cen[1] + r * sin(2 * PI * turns))); tr.t += 150
+                tr.e("up", 1, pinEnd)
+                play(tr, files) { after(it) { s.solid() is SkySketch.Solid.Revolve } }
+            }
+            "golden" -> done(true, golden(files))
+            // video 30 without the system pickers: the same .ss writer / reader and STL bytes the S / G / P commands use
+            "save" -> h.save(a[1]) { done(File(files, a[1]).length() > 100, "saved ${File(files, a[1]).length()} bytes · ${bodies()}") }
+            "open" -> h.open(a[1]) { done(h.twist.bodies().isNotEmpty(), "opened · ${bodies()}") }
+            "stl" -> {
+                val b = h.twist.bodies().filter { !it.hidden }
+                val bytes = com.solidsketchapp.app.SsFile.stl(LongArray(b.size) { b[it].mesh })
+                if (bytes == null) done(false, "no STL") else { File(files, "sky-k6.stl").writeBytes(bytes); done(true, "STL ${bytes.size} bytes, ${(bytes.size - 84) / 50} triangles, ${b.size} bodies") }
+            }
+            else -> done(false, "k6: unknown ${a.getOrNull(0)}")
+        }
+    }
+
+    /**
+     * The HTML's solids of every golden mark (files/k6_*.json) built natively from the HTML's state: volume and box
+     * compared. Extrude of polygons, Loft and the axis-wise box of Revolve must agree within 0.1 mm / 1e-6; a circle is a
+     * 48-gon in the HTML and a true circle here; Revolve / Sweep are tessellated differently (reported).
+     */
+    fun golden(files: File): String {
+        val out = StringBuilder()
+        val was = s.active
+        for (f in files.listFiles { x -> x.name.startsWith("k6_") && x.name.endsWith(".json") }!!.sortedBy { it.name }) {
+            val o = JSONObject(f.readText()); val marks = o.getJSONArray("marks")
+            for (i in 0 until marks.length()) {
+                val m = marks.getJSONObject(i); val sol = m.getJSONObject("solid")
+                if (sol.getInt("faces") == 0) continue
+                s.setHtmlState(m.getJSONObject("state"))
+                val solid = s.solid() ?: run { out.append("${f.name}/${m.getString("what")}: no native solid; "); return@run null } ?: continue
+                val b = t.build(solid, s.ptype == "circle")
+                val mesh = b.meshes.firstOrNull()
+                if (mesh == null) { out.append("${f.name}/${m.getString("what")}: refused ${b.error}; "); continue }
+                val v = SsNative.volume(mesh); val bb = SsMove.bounds(mesh)!!
+                val hv = sol.getDouble("volume"); val lo = sol.getJSONArray("min"); val hi = sol.getJSONArray("max")
+                var dBox = 0.0
+                for (k in 0..2) { dBox = max(dBox, abs(bb[k] - lo.getDouble(k))); dBox = max(dBox, abs(bb[3 + k] - hi.getDouble(k))) }
+                out.append("${f.name.removePrefix("k6_").removeSuffix(".json")}/${m.getString("what")}: ${b.name} vol html ${f3(hv)} native ${f3(v)} " +
+                    "(${String.format(Locale.US, "%+.3f", (v - hv) / hv * 100)} %) box diff ${f3(dBox)} mm; ")
+                b.meshes.forEach { SsNative.free(it) }
+            }
+        }
+        s.reset(); s.active = was
+        return out.toString()
+    }
+}

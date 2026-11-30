@@ -4,7 +4,12 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,6 +43,8 @@ class SkyController(private val host: SkyHost) {
         val twistHost: SkyTwistTool.Host
         /** The emulator's K2 checks (SkyTests). */
         val testsHost: SkyTests.Host
+        // ---- K6 (agent C): the sketch commands' bodies, files and history (null: no sketch) ----
+        val sketchHost: SkySketchTool.Host? get() = null
     }
 
     var on by mutableStateOf(false)
@@ -54,6 +61,7 @@ class SkyController(private val host: SkyHost) {
     fun viewW() = host.view.width / host.density()
     fun viewH() = host.view.height / host.density()
     private val tests by lazy { SkyTests(this, host.testsHost) }
+    private val k3tests by lazy { SkyK3Tests(this, host.testsHost) }  // K3 (agent A)
     private val k4Tests by lazy { SkyK4Tests(this, host.testsHost) }  // K4 (agent B)
 
     private fun cx() = host.view.width / 2.0 / host.density()
@@ -70,14 +78,28 @@ class SkyController(private val host: SkyHost) {
         override fun help(): String { help = if (help == null) helpText() else null; return "Help" }
         override fun notYet(k: String) = "${EXTRA_NAMES[k] ?: SkyLetters.NAMES[k] ?: k} comes in ${SkyCommands.MILESTONE[k] ?: "a later step"}"
         override fun nextAxis() = twist.nextAxis()
-        override fun reset() = "Reset comes in K5"
-        override fun stl() = "STL comes in K6"
+        override fun reset() = body.reset()  // K5
+        override fun stl() = sketch?.stl() ?: "STL comes in K6"
+        override fun wave(): String { ink.tool = "wave"; return "Wave · draw a zigzag" }  // K3
+        // K5 (agent A)
+        override fun copy(): String { ink.tool = "copy"; body.copyArm = true; return "Copy · touch the body and drag a copy out of it" }
+        override fun mirror(): String { ink.tool = "mirror"; body.mirrorArm = true; return "Mirror · drag a line on the ground" }
+        override fun polar(): String { ink.tool = "polar"; body.polarArm = true; return "Polar array · hold the centre on the ground, sweep round it" }
+        override fun measure(): String { ink.tool = "measure"; body.measureArm = true; body.meas.clear(); return "Measure · tap two points" }
+        override fun k6(k: String) = sketch?.command(k)  // K6
         override fun hole() = slicer.hole()      // K4
         override fun emboss() = slicer.emboss()  // K4
     })
 
+    /** K6 (agent C): the Sky sketch (R, O, 4, 6, PL, L, Ex, Revolve, Helical, C, M-L, W-L, Y; S, G, P, N, B). */
+    val sketch: SkySketchTool? by lazy { host.sketchHost?.let { sh -> SkySketchTool(object : SkySketchTool.Host by sh {
+        override fun live(text: String?) { live = text }
+        override fun busy(text: String?) { live = text }
+        override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
+    }) } }
+
     val ink: SkyInk = SkyInk(object : SkyInk.Host {
-        override fun emptyAt(x: Double, y: Double) = host.emptyAt(x, y)
+        override fun emptyAt(x: Double, y: Double) = host.emptyAt(x, y) && sketch?.onAxis(x, y) != true  // K6: the axis is not empty space
         override fun later(ms: Long, r: () -> Unit): Any = Runnable(r).also { host.view.postDelayed(it, ms) }
         override fun cancel(handle: Any?) { (handle as? Runnable)?.let { host.view.removeCallbacks(it) } }
         override fun now() = SystemClock.uptimeMillis()
@@ -88,12 +110,76 @@ class SkyController(private val host: SkyHost) {
         override fun twistBegin(hold: Any, x: Double, y: Double) = twist.begin(hold as SkyTwistTool.Hold, x, y)
         override fun twistMove(x: Double, y: Double) = twist.move(x, y)
         override fun twistEnd() = twist.end()
+        // ---- K3 (agent A): the other deformers ----
+        private fun h(o: Any) = o as SkyTwistTool.Hold
+        override fun holdS(hold: Any) = h(hold).s
+        override fun endZone(hold: Any, x: Double, y: Double, held: Any?) = shape.endZone(h(hold), x, y, held as SkyTwistTool.Hold?)
+        override fun axisScreen(hold: Any, s: Double) = shape.axisScreen(h(hold).body, s)
+        override fun onTopFace(x: Double, y: Double) = (twist.holdAt(x, y)?.s ?: 0.0) > 0.99
+        override fun pushBegin(hold: Any, sx: Double, sy: Double) = shape.pushBegin(h(hold), sx, sy)
+        override fun pushMove(x: Double, y: Double, pins: Int) = shape.pushMove(x, y, pins)
+        override fun pushEnd() = shape.pushEnd()
+        override fun bendBegin(hold: Any, sx: Double, sy: Double) = shape.bendBegin(h(hold), sx, sy)
+        override fun bendMove(x: Double, y: Double) = shape.bendMove(x, y)
+        override fun bendHold(s: Double) = shape.bendHold(s)
+        override fun bendEnd() = shape.bendEnd()
+        override fun shapeBegin(kind: Int, hold: Any, d0: Double, t: Double) = shape.shapeBegin(kind, h(hold), d0, t)
+        override fun shapeMove(d: Double) = shape.shapeMove(d)
+        override fun shapeHold(s: Double) = shape.shapeHold(s)
+        override fun shapeEnd() = shape.shapeEnd()
+        override fun stretchBegin(hold: Any, d0: Double) = shape.stretchBegin(h(hold), d0)
+        override fun stretchMove(d: Double) = shape.stretchMove(d)
+        override fun stretchEnd() = shape.stretchEnd()
+        override fun spinBox() = shape.screenBox()
+        override fun spinBegin() = shape.spinBegin()
+        override fun spinBy(d: Double) = shape.spinBy(d)
+        override fun spinEnd() = shape.spinEnd()
+        override fun waveStroke(pts: List<DoubleArray>) = shape.wave(pts)
+        // ---- K5 (agent A): body commands ----
+        override fun copyBegin(x: Double, y: Double) = body.copyBegin(x, y)
+        override fun copyMove(x: Double, y: Double) = body.copyMove(x, y)
+        override fun copyEnd() = body.copyEnd()
+        override fun lineBegin(x: Double, y: Double) = body.lineBegin(x, y)
+        override fun lineMove(x: Double, y: Double) = body.lineMove(x, y)
+        override fun mirrorEnd() = body.mirrorEnd()
+        override fun polarCentre(x: Double, y: Double) = body.polarCentre(x, y)
+        override fun polarSweep(x: Double, y: Double) = body.polarSweep(x, y)
+        override fun polarEnd() = body.polarEnd()
+        override fun polarStop() = body.polarStop()
+        override fun measureTap(x: Double, y: Double) = body.measureTap(x, y)
+        override fun measureDone() = !body.measureArm
+        override fun arrayMove(dx: Double, dy: Double) = body.arrayMove(dx, dy)
+        override fun arrayEnd(moved: Boolean) = if (moved) body.arrayEnd() else { body.arrayClear(); null }
+        override fun undoTap() = host.twistHost.undo()
+        override fun redoTap() = host.twistHost.redo()
+        override fun camSave() = host.twistHost.camSave()
+        override fun camRestore(s: Any?) = host.twistHost.camRestore(s)
+        override fun slice(sx: Double, sy: Double, x: Double, y: Double): String? = body.sliceAt(sx, sy, x, y)?.let { (b, t) -> body.slice(b, t) }
+        // ---- K6 (agent C) ----
+        override fun sketchDown(id: Int, x: Double, y: Double) = sketch?.down(id, x, y) == true
+        override fun sketchMove(id: Int, x: Double, y: Double) { sketch?.move(id, x, y) }
+        override fun sketchUp(id: Int, x: Double, y: Double) { sketch?.up(id, x, y) }
+        override fun sketchCancel(id: Int) { sketch?.cancel(id) }
         // K4 (agent B): Round / Shell (double tap then drag), Hole (Q) and Emboss (I) fingers
         override fun effectBegin(x: Double, y: Double) = slicer.begin(x, y)
         override fun toolDown(x: Double, y: Double) = slicer.toolDown(x, y)
         override fun effectMove(x: Double, y: Double) = slicer.move(x, y)
         override fun effectEnd() = slicer.end()
     })
+
+    /** K5 (agent A): the body commands. */
+    val body: SkyBodyTool by lazy { SkyBodyTool(object : SkyTwistTool.Host by host.twistHost {
+        override fun live(text: String?) { live = text }
+        override fun busy(text: String?) { live = text }
+        override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
+    }, shape) }
+
+    /** K3 (agent A): the other deformers on the Sky layer (same Host as Twist). */
+    val shape: SkyShapeTool by lazy { SkyShapeTool(object : SkyTwistTool.Host by host.twistHost {
+        override fun live(text: String?) { live = text }
+        override fun busy(text: String?) { live = text }
+        override fun flash(k: String, msg: String) = ink.show(k, msg, cx(), host.view.height * 0.62 / host.density())
+    }, twist) }
 
     /** K2: Twist on the Sky layer. */
     val twist: SkyTwistTool by lazy { SkyTwistTool(object : SkyTwistTool.Host by host.twistHost {
@@ -126,7 +212,7 @@ class SkyController(private val host: SkyHost) {
         return when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> ink.down(e.getPointerId(i), e.getX(i) / d, e.getY(i) / d)
             MotionEvent.ACTION_MOVE -> { var k = false; for (j in 0 until e.pointerCount) k = ink.move(e.getPointerId(j), e.getX(j) / d, e.getY(j) / d) || k; k }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> ink.up(e.getPointerId(i))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> ink.up(e.getPointerId(i), e.getX(i) / d, e.getY(i) / d)
             MotionEvent.ACTION_CANCEL -> { var k = false; for (j in 0 until e.pointerCount) k = ink.up(e.getPointerId(j)) || k; k }
             else -> false
         }
@@ -142,7 +228,25 @@ class SkyController(private val host: SkyHost) {
     @Composable
     fun Overlay(frame: Int) {  // [frame]: the Editor's change counter, so the triad follows every camera move
         @Suppress("UNUSED_VARIABLE") val f = frame
+        sketch?.let { SkySketchLayer(it, frame) { p -> host.twistHost.project(p) } }  // K6
         SkyOverlay(host.axes(), version, ink, tick, help, live) { turn(false) }
+        K5Marks(tick, live)
+    }
+
+    /** K5 (agent A): the Measure points and line, and the Mirror line while it is dragged (on the ground). */
+    @Composable
+    private fun K5Marks(t: Int, l: String?) {
+        @Suppress("UNUSED_VARIABLE") val k = t to l
+        val d = host.density().toFloat()
+        val pts = body.meas.mapNotNull { host.twistHost.project(it) }
+        val line = body.lineNow()?.let { q -> listOfNotNull(host.twistHost.project(doubleArrayOf(q[0], q[1], 0.0)), host.twistHost.project(doubleArrayOf(q[2], q[3], 0.0))) }
+        if (pts.isEmpty() && line.isNullOrEmpty()) return
+        Canvas(Modifier.fillMaxSize()) {
+            val c = Color(0xFFFFB454)
+            for (p in pts) drawCircle(c, 6 * d, Offset(p[0].toFloat() * d, p[1].toFloat() * d))
+            if (pts.size == 2) drawLine(c, Offset(pts[0][0].toFloat() * d, pts[0][1].toFloat() * d), Offset(pts[1][0].toFloat() * d, pts[1][1].toFloat() * d), 3 * d)
+            if (line != null && line.size == 2) drawLine(Color(0xFF5C9EED), Offset(line[0][0].toFloat() * d, line[0][1].toFloat() * d), Offset(line[1][0].toFloat() * d, line[1][1].toFloat() * d), 3 * d)
+        }
     }
 
     /**
@@ -160,6 +264,8 @@ class SkyController(private val host: SkyHost) {
             "axis" -> done(true, twist.nextAxis())
             "redo" -> done(host.testsHost.redo(), "redo")
             "stress" -> tests.stress(filesDir, done)
+            "k3" -> k3tests.run(args[1], filesDir, done)  // K3 (agent A): a video's deformer gesture with real fingers
+            "k6" -> sketch?.let { SkyK6Tests(this, it, host.testsHost).run(args.drop(1), filesDir, done) } ?: done(false, "no sketch host")  // K6
             "k4" -> k4Tests.run(args.drop(1), filesDir, done)  // K4 (agent B): sky k4 round|shell|hole|emboss|pick|...
             else -> { val want = args.getOrNull(0) == "on"; turn(want); host.view.postDelayed({ done(on == want, "sky=$on $version") }, 500) }
         }
