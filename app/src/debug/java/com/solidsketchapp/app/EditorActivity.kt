@@ -273,6 +273,8 @@ class EditorActivity : ComponentActivity() {
             return Array(3) { i -> doubleArrayOf(v[4 * i].toDouble(), v[4 * i + 1].toDouble()) }
         }
         override fun orbit(dx: Double, dy: Double) { SsView.orbit(cam, dx, dy, null); redraw() }
+        override fun pan(dx: Double, dy: Double, at: DoubleArray) { SsView.pan(cam, dx, dy, at); redraw() }  // dp, as the pinch
+        override fun zoom(k: Double) { val v = glView; val d = resources.displayMetrics.density.toDouble(); SsView.zoomAt(cam, v.width / 2.0 / d, v.height / 2.0 / d, k, null); redraw() }  // dp, as the pinch
         override fun undo(): String { if (!history.canUndo) return "Nothing to undo"; historyMove(true); return "Undo" }
         override fun fit(): String { fitAll(); return "Fit" }
         override fun topView(): String { changeView(1); return "Top view" }

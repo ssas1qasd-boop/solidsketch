@@ -81,6 +81,8 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                 play(tr, files) { after(it) { s.solid() is SkySketch.Solid.Revolve } }
             }
             "golden" -> done(true, golden(files))
+            // the view centred on ground point x, y (optional) and zoomed (pinch) until the HTML's camera distance is [d] mm (snap d / 90)
+            "zoomdist" -> { if (d.size >= 3) repeat(2) { screen(d[1], d[2])?.let { q -> c.panBy(c.viewW() / 2 - q[0], c.viewH() / 2 - q[1], doubleArrayOf(d[1], d[2], 0.0)) } }; repeat(3) { c.zoomBy(d[0] / s.dist()) }; c.view().postDelayed({ done(abs(s.dist() - d[0]) < d[0] * 0.03, "dist ${f3(s.dist())} snap ${f3(s.snapStep())}") }, 300) }
             // a drag up from the view's lower middle that lifts the Extrude / Loft by [mm] (the HTML's own lift scale)
             "liftmm" -> {
                 val k = s.liftMmPerDp(d[0]); val x = c.viewW() / 2; val y0 = c.viewH() * 0.72

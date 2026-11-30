@@ -36,6 +36,10 @@ class SkyController(private val host: SkyHost) {
         /** The screen directions (x right, y up) of world X, Y, Z. */
         fun axes(): Array<DoubleArray>
         fun orbit(dx: Double, dy: Double)
+        /** The pinch zoom about the screen centre: the camera distance times [k] (tests). */
+        fun zoom(k: Double) {}
+        /** The pinch pan: the view moved [dx], [dy] dp, held at the world point [at] (tests). */
+        fun pan(dx: Double, dy: Double, at: DoubleArray) {}
         fun undo(): String
         fun fit(): String
         fun topView(): String
@@ -60,6 +64,9 @@ class SkyController(private val host: SkyHost) {
         private set
 
     fun view() = host.view
+    fun zoomBy(k: Double) = host.zoom(k)
+    /** The pinch pan by [dx], [dy] dp, held at the world point [at] (tests). */
+    fun panBy(dx: Double, dy: Double, at: DoubleArray) = host.pan(dx, dy, at)
     fun viewW() = host.view.width / host.density()
     fun viewH() = host.view.height / host.density()
     private val tests by lazy { SkyTests(this, host.testsHost) }
