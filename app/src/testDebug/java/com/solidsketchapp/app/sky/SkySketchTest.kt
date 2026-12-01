@@ -223,6 +223,38 @@ class SkySketchTest {
         assertTrue("worst $worst", worst < 1e-4)
         assertEquals(19.0, run.sketch.extra[0].z, 1e-9)
     }
+    /** Video 48 to the end: Y with sections at different levels lofts through all of them (B / L1), Smooth by default;
+     *  Y again = Straight (owner 2026-12-01), shown in the status. */
+    @Test fun v48LoftThroughSections() {
+        val (run, _, bad) = replay("v48_move_sketch_loft", "v3")
+        assertTrue(bad.take(12).joinToString("\n"), bad.isEmpty())
+        val sol = run.sketch.solid()
+        assertTrue("solid $sol", sol is SkySketch.Solid.LoftM)
+        sol as SkySketch.Solid.LoftM
+        assertEquals(listOf(0.0, 19.0), sol.secs.map { it.z })
+        assertTrue(sol.smooth)
+        assertTrue(run.sketch.status(), run.sketch.status().contains("Smooth"))
+        assertEquals("Loft · Straight", run.sketch.command("Y", object : SkySketch.Effects {
+            override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }))
+        assertTrue(!(run.sketch.solid() as SkySketch.Solid.LoftM).smooth)
+        assertTrue(run.sketch.status(), run.sketch.status().contains("Straight"))
+    }
+    /** Drags / taps on ground points (native mm), through the sketch's own pointer handlers on the HTML camera. */
+    private fun drawG(sk: SkySketch, cam: HtmlCam, a: DoubleArray, b: DoubleArray) {
+        val p = cam.project(doubleArrayOf(a[0], a[1], 0.0))!!; val q = cam.project(doubleArrayOf(b[0], b[1], 0.0))!!
+        sk.down(9, p[0], p[1]); for (k in 1..24) sk.move(9, p[0] + (q[0] - p[0]) * k / 24, p[1] + (q[1] - p[1]) * k / 24); sk.up(9, q[0], q[1])
+    }
+    /** L2 (owner 2026-12-01): any closed profile drawn while one exists is another section (circle, square, hexagon,
+     *  polyline), and Y lofts through sections of different shapes. */
+    @Test fun sectionsOfDifferentShapes() {
+        val clock = Clock(); val cam = HtmlCam(clock); val sk = setup(clock, cam).sketch
+        val fx = object : SkySketch.Effects { override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }
+        sk.command("O", fx); drawG(sk, cam, doubleArrayOf(10.0, -5.0), doubleArrayOf(18.0, -5.0))       // circle r 8
+        sk.command("6", fx); drawG(sk, cam, doubleArrayOf(30.0, -5.0), doubleArrayOf(36.0, -5.0))       // hexagon
+        sk.command("4", fx); drawG(sk, cam, doubleArrayOf(50.0, -5.0), doubleArrayOf(55.0, 0.0))        // square
+        assertEquals(3, sk.allProfs().size)
+        assertEquals(listOf(48, 6, 4), sk.allProfs().map { it.p.size })
+    }
     @Test fun v34Square() { val r = check("v34_square"); assertEquals("rect", r.sketch.ptype) }
 
     /** Video 30: S, G, P and N reach their effects (the files themselves are the Editor's .ss and STL, emulator). */

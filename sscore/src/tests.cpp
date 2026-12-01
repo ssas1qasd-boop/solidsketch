@@ -4492,6 +4492,9 @@ SKY_BLOCK(sky_k7, "sky_tests_k7.inc")
 SKY_BLOCK(sky_k8, "sky_tests_k8.inc")
 #include "sky_tests_k8.inc"
 }; return all; }
+SKY_BLOCK(sky_lf, "sky_tests_lf.inc")
+#include "sky_tests_lf.inc"
+}; return all; }
 #undef SKY_BLOCK
 
 } // namespace suite
@@ -4502,7 +4505,7 @@ namespace {
 const std::vector<Case> &cases() { return test_cases(); }
 struct SkyBlock { int start; const std::vector<Case> &(*list)(); };
 const SkyBlock kSkyBlocks[] = {{1000, sky_k2}, {1100, sky_k3}, {1200, sky_k4}, {1300, sky_k5},
-                               {1400, sky_k6}, {1500, sky_k7}, {1600, sky_k8}};
+                               {1400, sky_k6}, {1500, sky_k7}, {1600, sky_k8}, {1700, sky_lf}};
 const Case *case_at(int i) {
     if (i >= 0 && i < static_cast<int>(cases().size())) return &cases()[i];
     for (const SkyBlock &b : kSkyBlocks) {

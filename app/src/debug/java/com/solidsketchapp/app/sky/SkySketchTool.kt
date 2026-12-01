@@ -199,6 +199,12 @@ class SkySketchTool(private val host: Host) {
                 val m = SsMove.sweep(sweepProfile(s), DoubleArray(s.path.size * 3) { i -> if (i % 3 == 2) 0.0 else s.path[i / 3][i % 3] }, 0.0)
                 if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(null) }
             }
+            is SkySketch.Solid.LoftM -> {
+                name = "Loft"
+                val pts = s.secs.fold(DoubleArray(0)) { acc, pr -> acc + loop3(pr.p, pr.z) }
+                val m = SsMove.loft(pts, IntArray(s.secs.size) { s.secs[it].p.size }, s.smooth)
+                if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
+            }
             is SkySketch.Solid.Loft -> {
                 name = "Loft"
                 val pts = loop3(s.bottom.p, 0.0) + loop3(s.top.p, s.h)

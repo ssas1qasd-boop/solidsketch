@@ -23,6 +23,7 @@ Numbers between blocks are empty; both runners (host, in-app) skip them. A block
 | 1400-1499 | K6 sketch | `sscore/src/sky_tests_k6.inc` |
 | 1500-1599 | K7 contact, Move, Delete, Lock, Group | `sscore/src/sky_tests_k7.inc` |
 | 1600-1699 | K8 push to cut, hinge, bridge, path, section | `sscore/src/sky_tests_k8.inc` |
+| 1700-1799 | Loft / faces step (owner 2026-12-01: sections, Loft, tilt, faces) | `sscore/src/sky_tests_lf.inc` |
 
 ## APK versions
 Every Sky APK has a versionCode above all earlier ones (Android refuses to install a lower code over a higher one).

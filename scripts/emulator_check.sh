@@ -440,6 +440,34 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "  the circle at 23,-11 on level 0" sky k6 sec 1 23 -11 0
   L M; L V; quick "48 M V: the circle lifted along z to 19 mm" sky k6 skmv 1 23 -11 19; lfshot 48-lifted
   quick "  the circle at 23,-11 on level 19" sky k6 sec 1 23 -11 19
+  # B / L1: Y with the sections at different levels lofts through both (Smooth); Y again = Straight
+  L Y; sleep 1; lfshot 48-loft
+  quick "48 the loft is like video 48 (HTML solid: volume 2 %, box 0.5 mm)" sky k6 like v48_move_sketch_loft 2 0.5
+  L Y; sleep 1; lfshot 48-loft-straight
+  quick "  state after Y again (Straight)" sky k6 state
+  # L1 vase: three circles r 10 / 20 / 8 lifted to 0 / 10 / 25, Y: Smooth through all three
+  NEW; quick "L1 view (centred on 0,0, camera distance 88)" sky k6 zoomdist 88 0 0
+  L O; quick "L1 circle r 10" sky k6 drag 0 0 10 0
+  L O; quick "L1 circle r 20 (a second section)" sky k6 drag 30 0 50 0
+  L O; quick "L1 circle r 8 (a third section)" sky k6 drag -30 0 -22 0
+  L M; L V; quick "L1 the r 20 circle over the first" sky k6 skmv 1 0 0 0 free
+  L M; L V; quick "L1 ... up to 10 mm" sky k6 skmv 1 0 0 10
+  L M; L V; quick "L1 the r 8 circle over them" sky k6 skmv 2 0 0 0 free
+  L M; L V; quick "L1 ... up to 25 mm" sky k6 skmv 2 0 0 25
+  quick "  the sections" sky k6 sec 2 0 0 25
+  L Y; sleep 1; cmd fit fit > /dev/null; lfshot L1-vase
+  quick "  the vase (three sections, Smooth)" sky k6 state
+  # L2 shapes: circle -> square -> circle
+  NEW; quick "L2 view" sky k6 zoomdist 88 0 0
+  L O; quick "L2 circle r 10" sky k6 drag 0 0 10 0
+  L 4; quick "L2 square 20 (a second section)" sky k6 drag 30 0 40 10
+  L O; quick "L2 circle r 10 (a third section)" sky k6 drag -30 0 -20 0
+  L M; L V; quick "L2 the square over the circle" sky k6 skmv 1 0 0 0 free
+  L M; L V; quick "L2 ... up to 10 mm" sky k6 skmv 1 0 0 10
+  L M; L V; quick "L2 the circle over them" sky k6 skmv 2 0 0 0 free
+  L M; L V; quick "L2 ... up to 20 mm" sky k6 skmv 2 0 0 20
+  L Y; sleep 1; cmd fit fit > /dev/null; lfshot L2-shapes
+  quick "  circle -> square -> circle" sky k6 state
   quick "Sky mode off" sky off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after lf: OK" || log "PROBLEM: the app is not running"
   # ---- end lf ----
