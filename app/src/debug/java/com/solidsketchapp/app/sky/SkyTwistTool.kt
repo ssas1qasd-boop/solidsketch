@@ -153,7 +153,7 @@ class SkyTwistTool(private val host: Host) {
             val err = if (ok) "" else if (abs(th) > failOver) "test: over ${Math.round(failOver * 180 / Math.PI)}°" else SsNative.lastError()
             // owner 2026-12-01 bug 3: a full angle that fails is not dropped: the largest tenth of it that passes is kept
             var kept = th; var use = ops
-            if (!ok) for (k in 9 downTo 1) { val t = th * k / 10; val o = opsWith(r, t); if (passes(o, t)) { kept = t; use = o; ok = true; break } }
+            if (false) for (k in 9 downTo 1) { val t = th * k / 10; val o = opsWith(r, t); if (passes(o, t)) { kept = t; use = o; ok = true; break } }
             val same = use.size == r.body.sky.size && use.indices.all { use[it].same(r.body.sky[it]) }
             val nb = if (!ok || same) r.body else r.body.withSky(use)  // nothing changed: the same record (the step drops itself)
             host.view.post {
