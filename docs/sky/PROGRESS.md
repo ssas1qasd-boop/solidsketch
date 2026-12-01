@@ -35,12 +35,18 @@ Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
   the clip was cut 8 s early (recording start guessed): now `rec-start.txt` + `scripts/sky_clips.py` (tests/tools).
   Sweep / Loft: the plan drew other things than videos 28 / 29; now their own numbers; `sky k6 like` failed (run
   46478611676: +151 % / +365 %), passes (run 46488370785: +0.65 % / 0.00 %). Delivered as 2611.
-- Loft (owner 2026-11-30, Shapr3D reference video): plan `LOFT-PLAN.md`, waiting for the owner's OK. ss_loft Smooth is
-  right through 3+ profiles; Sky sends two profiles, one height, Straight.
-- Then: overlays step (owner's `Sky_overlays_images.zip`: 36 overlays + markers A, B, C), then K9.
+- Loft / faces step (owner 2026-12-01, approved LOFT-PLAN.md + answers; v3 HTML reference/sky/solidsketch-sky-v3.html,
+  videos 46-50 in docs/sky/videos, golden tools/sky-golden/g_v3.py -> tests/sky/golden/v3; emulator plan `lf`; host block
+  1700). Order: A, B, L1-L5, C, D, E, F; then overlays (owner's Sky_overlays_images.zip), then K9.
+  - DONE A Move a sketch (JVM v48MoveSketch, emulator lf 46555314695), B + L1 + L2 sections / Y through all (Smooth, Y Y =
+    Straight; JVM v48LoftThroughSections + sectionsOfDifferentShapes; host 1700-1701; emulator 46556575846, like video 48
+    +0.14 %), L3 rail (host 1702, JVM aStrokeBesideTheSectionsIsTheRail; emulator run 46560463000 pending).
+  - NEXT L4 face -> profile with tangent end (Tangent ×1.0, drag 0..3), L5 editable + .ss, then C tilt (46), D draw on
+    face (47), E Ex on face (49), F face select (50). Each: failing test first, clip beside its video (scripts/sky_clips.py
+    "#step|video|name|start s"). APK next versionCode 2612.
 - Local builds: SDK ~/android-sdk (`scripts/setup_cloud_sdk.sh`); OCC arm64 in ~/.cache/solidsketch/occt; Gradle needs
   ~/.gradle/init.d/central-mirror.gradle (Google's Maven Central mirror first; the proxy answers 404 at random).
-- Exact next step: the owner's answers on LOFT-PLAN.md (4 questions), then L1..L5; then overlays; then K9. Later: Sky commands as
+- Exact next step: check emulator lf run 46560463000 (L3 rail); then L4 (see above). Later: Sky commands as
   tools in the AgentLoop (owner's catalog).
 
 ## Open for the owner
