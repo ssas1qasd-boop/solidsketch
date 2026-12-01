@@ -35,6 +35,13 @@ Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
   the clip was cut 8 s early (recording start guessed): now `rec-start.txt` + `scripts/sky_clips.py` (tests/tools).
   Sweep / Loft: the plan drew other things than videos 28 / 29; now their own numbers; `sky k6 like` failed (run
   46478611676: +151 % / +365 %), passes (run 46488370785: +0.65 % / 0.00 %). Delivered as 2611.
+- Bugs (owner 2026-12-01, phone recordings): 1 giant bodies FIXED (EditorRenderer: near / far from the scene each frame,
+  far / near <= 1e5, a body around the eye drawn from inside; size warning > 10 m; emulator lf render-check failed in
+  46570988446, passes in 46573087481 / 46576320822); 2 Clear all / N in Sky FIXED (the Sky sketch is part of every history
+  step; N = Clear all; lf failed 46568787291, passes); 3 Twist kept: NOT REPRODUCED on the emulator (a 1008 deg twist
+  stays and draws, also with the hold lifted 2.5 s late); waiting for the owner's APK version / steps.
+- Overlays (owner 2026-12-01, Sky_overlays_images.zip): SkyMarks + markers A, B, C; emulator plan ovl (shots during each
+  gesture), contact sheet in dist/sky-ai1/overlays-sheet.png. Not matched: see the delivery note.
 - Loft / faces step (owner 2026-12-01, approved LOFT-PLAN.md + answers; v3 HTML reference/sky/solidsketch-sky-v3.html,
   videos 46-50 in docs/sky/videos, golden tools/sky-golden/g_v3.py -> tests/sky/golden/v3; emulator plan `lf`; host block
   1700). Order: A, B, L1-L5, C, D, E, F; then overlays (owner's Sky_overlays_images.zip), then K9.
