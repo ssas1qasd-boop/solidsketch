@@ -154,7 +154,8 @@ class SkyBodyTool(private val host: SkyTwistTool.Host, private val shape: SkySha
         @Suppress("UNUSED_VARIABLE") val unused = m
         // owner 2026-12-01 (HTML mirror): a live twin, not a copy: a Mirror op on the original (its plane stays in the
         // world); every later edit of the original is mirrored; one at a time (a new line moves the plane)
-        val op = SkyOp(SkyOp.MIRROR, DoubleArray(12).also { it[0] = l[0]; it[1] = l[1]; it[3] = nx; it[4] = ny })
+        val op = SkyOp(SkyOp.MIRROR, DoubleArray(13).also {  // the op format: 13 axis numbers (point, normal, frame)
+            it[0] = l[0]; it[1] = l[1]; it[3] = nx; it[4] = ny })
         val ops = b.sky.filter { it.type != SkyOp.MIRROR } + op
         host.record("Sky: Mirror")
         if (SkyCache.with(b.mesh, ops) { it.shown } == null) return "Mirror refused · ${SsNative.lastError()}"

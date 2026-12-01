@@ -70,7 +70,7 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
             ops.forEachIndexed { i, o ->
                 val b = i * SIZE
                 out[b] = o.type.toDouble()
-                o.axis.copyInto(out, b + 1, 0, 13); o.region.copyInto(out, b + 14, 0, 4); o.p.copyInto(out, b + 18, 0, 8)
+                o.axis.copyInto(out, b + 1, 0, minOf(13, o.axis.size)); o.region.copyInto(out, b + 14, 0, minOf(4, o.region.size)); o.p.copyInto(out, b + 18, 0, minOf(8, o.p.size))
             }
             return out
         }
