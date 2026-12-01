@@ -19,18 +19,14 @@ jobs:
           which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
           bash scripts/k9.sh /tmp/k9 k2=46651189441 k5=46646370134
           ls /tmp/k9/*.mp4 | wc -l
-      - name: Dense intro frames (polar array, twist)
+      - name: Twist clip, app side only
         run: |
           mkdir -p intro
-          for n in 16-polar-array 04-twist; do
-            f=$(ls /tmp/k9/*$n*.mp4 | head -1); d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")
-            for p in $(seq 0 2 40); do
-              t=$(python3 -c "print($d*$p/100)")
-              ffmpeg -nostdin -v error -y -ss "$t" -i "$f" -frames:v 1 -vf "crop=iw-576:ih:576:0" -q:v 3 "intro/${n}_$(printf %02d $p).jpg"
-            done
-          done
-          ls intro | wc -l
+          f=$(ls /tmp/k9/*04-twist*.mp4 | head -1)
+          ffprobe -v error -show_entries format=duration:stream=width,height,r_frame_rate -of compact "$f" | tee intro/twist_clip_info.txt
+          ffmpeg -nostdin -v error -y -i "$f" -vf "crop=iw-576:ih:576:0" -an -c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p intro/twist_app.mp4
+          ls -la intro/twist_app.mp4
       - name: Commit the stills to this branch
         run: |
           git config user.name "guide-stills bot"; git config user.email "noreply@github.com"
-          git add intro && git commit -q -m "Intro frames" && git push origin HEAD:guide-stills
+          git add intro && git commit -q -m "Twist clip" && git push origin HEAD:guide-stills
