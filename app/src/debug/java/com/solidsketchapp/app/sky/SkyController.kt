@@ -324,7 +324,7 @@ class SkyController(private val host: SkyHost) {
             "replay" -> replay(File(filesDir, args[1])) { flashes -> done(true, "flashes=$flashes") }
             // K2: the video 04 Twist gesture on the last body; the last body's state; the 20-step model test
             "twist" -> host.twistHost.bodies().lastOrNull { !it.hidden }?.let { b -> tests.twistGesture(b, args[1].toDouble(), filesDir, done) } ?: done(false, "no body")
-            "state" -> host.twistHost.bodies().lastOrNull()?.let { b -> done(true, "${b.name}: ${tests.signature(b)}") } ?: done(false, "no body")
+            "state" -> host.twistHost.bodies().lastOrNull()?.let { b -> done(tests.drawsShown(b), "${b.name}: ${tests.signature(b)}") } ?: done(false, "no body")
             "axis" -> done(true, twist.nextAxis())
             "redo" -> done(host.testsHost.redo(), "redo")
             "stress" -> tests.stress(filesDir, done)

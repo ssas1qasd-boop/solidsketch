@@ -31,11 +31,13 @@ class SkyTests(private val c: SkyController, private val h: Host) {
     private fun f3(x: Double) = String.format(Locale.US, "%.3f", x)
 
     /** Base and shown volume and triangles, and the ops: what must come back the same after undo / redo / reload. */
+    /** Owner 2026-12-01 bug 3: a Sky body draws its shown mesh (not the base) when its ops evaluate. */
+    fun drawsShown(b: Extruder.Body): Boolean = b.sky.isEmpty() || (SkyCache.with(b.mesh, b.sky) { SsNative.triangleCount(it.shown) } ?: -1) == b.tris.size / 18
     fun signature(b: Extruder.Body): String {
         val shown = if (b.sky.isEmpty()) b.mesh to true else (SkyCache.with(b.mesh, b.sky) { it.shown to true } ?: (0L to false))
         val sv = if (shown.second && shown.first != 0L) SsNative.volume(shown.first) else Double.NaN
         val st = if (shown.second && shown.first != 0L) SsNative.triangleCount(shown.first) else -1
-        return "base ${f3(SsNative.volume(b.mesh))}/${SsNative.triangleCount(b.mesh)} shown ${f3(sv)}/$st ops ${b.sky.joinToString(";") { "${it.name} ${f3(it.region[0])} ${f3(it.p[0])}" }}"
+        return "base ${f3(SsNative.volume(b.mesh))}/${SsNative.triangleCount(b.mesh)} shown ${f3(sv)}/$st drawn ${b.tris.size / 18} ops ${b.sky.joinToString(";") { "${it.name} ${f3(it.region[0])} ${f3(it.p[0])}" }}"
     }
 
     /** The video 04 gesture on the last body: hold at 0.3 of its axis, then circles around the top end ([turns]; minus =
