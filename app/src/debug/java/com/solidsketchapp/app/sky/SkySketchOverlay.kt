@@ -130,6 +130,9 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
         // v3 Move a sketch (HTML draw loop, skmove): along an axis = its colour, dashed [8, 6], 2 px, 'Along z · +19 mm';
         // free = a purple grid (rgba 167,139,250,.55, 1 px, 2 snap steps) on its level, 'Free on level z = 0 mm';
         // bold 16 px at the finger + (22, -26), kept inside the right edge, dark outline 4 px
+        // L3: the guide rail (no HTML for it: drawn as the Sweep path's stroke, purple 3 px, on its 3D points)
+        s.rail?.let { r -> val q = r.mapNotNull { project(it)?.let { o -> Offset((o[0] * dp).toFloat(), (o[1] * dp).toFloat()) } }
+            if (q.size > 1) drawPath(Path().apply { moveTo(q[0].x, q[0].y); for (o in q.drop(1)) lineTo(o.x, o.y) }, purple, style = Stroke(3 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
         s.smv?.let { m ->
             val ax = m.ax ?: return@let
             val c = doubleArrayOf(m.c0[0] + m.d[0], m.c0[1] + m.d[1], m.c0[2] + m.d[2])

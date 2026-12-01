@@ -202,7 +202,7 @@ class SkySketchTool(private val host: Host) {
             is SkySketch.Solid.LoftM -> {
                 name = "Loft"
                 val pts = s.secs.fold(DoubleArray(0)) { acc, pr -> acc + loop3(pr.p, pr.z) }
-                val m = SsMove.loft(pts, IntArray(s.secs.size) { s.secs[it].p.size }, s.smooth)
+                val m = SsMove.loftRail(pts, IntArray(s.secs.size) { s.secs[it].p.size }, s.smooth, s.rail?.let { r -> DoubleArray(r.size * 3) { r[it / 3][it % 3] } } ?: DoubleArray(0))
                 if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
             }
             is SkySketch.Solid.Loft -> {

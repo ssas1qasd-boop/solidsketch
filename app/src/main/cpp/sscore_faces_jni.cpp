@@ -376,6 +376,19 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loft(JNIEn
     g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
     return reinterpret_cast<jlong>(res);
 }
+// M10 Loft L3: the same with a guide rail (x, y, z points; empty = no rail).
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loftRail(JNIEnv *env, jclass, jdoubleArray pts, jintArray counts, jboolean smooth, jdoubleArray rail) {
+    const jsize n = env->GetArrayLength(pts), k = env->GetArrayLength(counts), m = env->GetArrayLength(rail);
+    std::vector<double> P(n), R(m);
+    std::vector<int> C(k);
+    env->GetDoubleArrayRegion(pts, 0, n, P.data());
+    env->GetIntArrayRegion(counts, 0, k, C.data());
+    env->GetDoubleArrayRegion(rail, 0, m, R.data());
+    char err[256] = "";
+    ss_mesh *res = ss_loft_rail(P.data(), C.data(), static_cast<int>(k), smooth ? 1 : 0, R.data(), static_cast<int>(m / 3), err, sizeof err);
+    g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
+    return reinterpret_cast<jlong>(res);
+}
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_sweepError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_sw_err.c_str());
 }

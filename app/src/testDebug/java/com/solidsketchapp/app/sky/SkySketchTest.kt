@@ -255,6 +255,32 @@ class SkySketchTest {
         assertEquals(3, sk.allProfs().size)
         assertEquals(listOf(48, 6, 4), sk.allProfs().map { it.p.size })
     }
+    /** L3 (owner 2026-12-01): after Y, a stroke that starts at a section's edge is the guide rail: on the vertical plane
+     *  through the loft axis facing the camera, its ends on the nearest section edges; the Loft takes it. */
+    @Test fun aStrokeBesideTheSectionsIsTheRail() {
+        val clock = Clock(); val cam = HtmlCam(clock); val sk = setup(clock, cam).sketch
+        val fx = object : SkySketch.Effects { override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }
+        sk.command("O", fx); drawG(sk, cam, doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0))
+        sk.command("O", fx); drawG(sk, cam, doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0))
+        sk.extra[0].z = 30.0
+        assertEquals("Loft · Smooth · through the sections", sk.command("Y", fx))
+        // the plane through the axis (Z at 0, 0) facing the camera: its in-plane horizontal direction r = view x Z
+        val f = cam.viewDir(); val l = Math.hypot(f[0], f[1]); val r = doubleArrayOf(f[1] / l, -f[0] / l)
+        val pts = (0..30).map { k -> val z = k.toDouble(); val x = 10 + 10 * Math.sin(Math.PI * z / 30) + if (k == 0 || k == 30) 0.6 else 0.0
+            cam.project(doubleArrayOf(r[0] * x, r[1] * x, z))!! }
+        sk.down(7, pts[0][0], pts[0][1]); for (q in pts.drop(1)) sk.move(7, q[0], q[1]); sk.up(7, pts.last()[0], pts.last()[1])
+        val rail = sk.rail
+        assertTrue("no rail", rail != null && rail.size >= 10)
+        rail!!
+        assertEquals(10.0, Math.hypot(rail.first()[0], rail.first()[1]), 0.025)  // on the bottom circle's edge (a 48-gon: r 9.979..10)
+        assertEquals(0.0, rail.first()[2], 1e-6)
+        assertEquals(10.0, Math.hypot(rail.last()[0], rail.last()[1]), 0.025)   // and on the top one
+        assertEquals(30.0, rail.last()[2], 1e-6)
+        val mid = rail.minByOrNull { Math.abs(it[2] - 15) }!!
+        assertEquals(20.0, Math.hypot(mid[0], mid[1]), 0.3)
+        assertTrue((sk.solid() as SkySketch.Solid.LoftM).rail === rail)
+        assertTrue(sk.status(), sk.status().contains("rail"))
+    }
     @Test fun v34Square() { val r = check("v34_square"); assertEquals("rect", r.sketch.ptype) }
 
     /** Video 30: S, G, P and N reach their effects (the files themselves are the Editor's .ss and STL, emulator). */

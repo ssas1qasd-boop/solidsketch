@@ -42,6 +42,8 @@ object SsMove {
      *  [smooth] a curve through them, else ruled. 0 if refused ([sweepError], the web's words). */
     @JvmStatic external fun sweep(profile: DoubleArray, path: DoubleArray, round: Double): Long
     @JvmStatic external fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long
+    /** M10 Loft L3: [loft] with a guide rail (x, y, z points; empty = none). */
+    @JvmStatic external fun loftRail(pts: DoubleArray, counts: IntArray, smooth: Boolean, rail: DoubleArray): Long
     @JvmStatic external fun sweepError(): String
     /** M9 items 14-16: the body's box [min x, y, z, max x, y, z], or null. */
     @JvmStatic external fun bounds(mesh: Long): DoubleArray?

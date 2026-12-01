@@ -15,6 +15,7 @@ import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * M10 K6 (agent C): the Sky sketch scene of the prototype (reference/sky/solidsketch-sky.html block 3: setRect, setProf,
@@ -55,7 +56,7 @@ class SkySketch(private val cam: Cam) {
         class Sweep(val prof: Prof, val path: List<DoubleArray>, val rw: Double, val rh: Double) : Solid()
         class Loft(val bottom: Prof, val top: Prof, val h: Double) : Solid()
         /** v3 Y with sections at different levels: through all of them, in level order (owner: Smooth by default). */
-        class LoftM(val secs: List<Prof>, val smooth: Boolean) : Solid()
+        class LoftM(val secs: List<Prof>, val smooth: Boolean, val rail: List<DoubleArray>? = null) : Solid()
     }
 
     // ---- state (HTML: PROF, PC, RW, RH, ptype, plabel, hasRect, extra, opens, axis, alpha, hgt, ext, loft, sweep) ----
@@ -74,6 +75,8 @@ class SkySketch(private val cam: Cam) {
     /** v3 mloft: Y with sections at different levels lofts through all of them; [straight] = Y written again. */
     var mloft = false; private set
     var straight = false; private set
+    /** L3: the guide rail (native points, 3 each), or null. */
+    var rail: List<DoubleArray>? = null; private set
     var rw = 0.0; private set
     var rh = 0.0; private set
     var ptype = "rect"; private set
@@ -202,7 +205,7 @@ class SkySketch(private val cam: Cam) {
     fun reset() {
         offM(); prof = emptyList(); hasRect = false; extra.clear(); opens.clear(); axis = null; alpha = 0.0; hgt = 0.0
         ext = 0.0; loft = 0.0; sweep = null; mode = Mode.NONE; rdraw = null; stroke = null; spin = null; finger = null
-        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; skMove = false; smv = null; changed()
+        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; rail = null; skMove = false; smv = null; changed()
     }
 
     // ---- modes (HTML __rv.rectMode, circleMode, ngonMode, polyMode, lineMode, mirrorTool, pathTool, loftTool, extrude, copyRect) ----
@@ -295,6 +298,9 @@ class SkySketch(private val cam: Cam) {
 
     // ---- pointers (HTML cv pointerdown / pointermove / up). true = the sketch took this finger ----
     fun down(id: Int, x: Double, y: Double): Boolean {
+        if (mloft && ptrs.isEmpty() && nearEndSection(x, y)) {  // L3: a stroke from a section's edge = the guide rail
+            stroke = Stroke(id, mutableListOf(doubleArrayOf(x, y))); ptrs[id] = Ptr("rail"); changed(); return true
+        }
         if (skMove && ptrs.isEmpty()) {  // v3 skmove: the top-most profile under the finger
             val L = allProfs()
             for (k in L.indices.reversed()) {
@@ -379,6 +385,7 @@ class SkySketch(private val cam: Cam) {
             }
             "stroke" -> { stroke?.pts?.add(doubleArrayOf(x, y)); changed() }
             "skmove" -> skMoveTo(x, y)
+            "rail" -> { stroke?.pts?.add(doubleArrayOf(x, y)); changed() }
             "cdraw" -> {
                 val c = cdraw ?: return true
                 cam.ground(x, y)?.let { g ->
@@ -426,6 +433,7 @@ class SkySketch(private val cam: Cam) {
         when (p.type) {
             "loft" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Loft"); changed(); return true }
             "skmove" -> { ptrs.remove(id); skMove = false; smv = null; listener.end("Sky: Move sketch"); changed(); return true }
+            "rail" -> { ptrs.remove(id); val st = stroke; stroke = null; if (st != null) finishRail(st.pts); changed(); return true }
             "ext" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Extrude"); changed(); return true }
             "mvprof" -> {
                 extra.getOrNull(moveProf)?.let { pr ->
@@ -469,6 +477,56 @@ class SkySketch(private val cam: Cam) {
         }
         ptrs.remove(id); changed()
         return true
+    }
+
+    /** The sections in level order as 3D loops (native). */
+    private fun loops3(): List<List<DoubleArray>> = allProfs().sortedBy { it.z }.map { pr -> pr.p.map { doubleArrayOf(it[0], it[1], pr.z) } }
+    private fun near3(loop: List<DoubleArray>, q: DoubleArray): DoubleArray {  // the nearest point of the closed loop's edges
+        var best = loop[0]; var bd = Double.MAX_VALUE
+        for (i in loop.indices) {
+            val a = loop[i]; val b = loop[(i + 1) % loop.size]
+            val ab = DoubleArray(3) { b[it] - a[it] }; val l2 = ab.sumOf { it * it }
+            val t = if (l2 < 1e-12) 0.0 else ((0..2).sumOf { (q[it] - a[it]) * ab[it] } / l2).coerceIn(0.0, 1.0)
+            val p = DoubleArray(3) { a[it] + ab[it] * t }; val d = (0..2).sumOf { (p[it] - q[it]) * (p[it] - q[it]) }
+            if (d < bd) { bd = d; best = p }
+        }
+        return best
+    }
+    /** The finger is within 24 dp of the bottom or the top section's outline on screen. */
+    private fun nearEndSection(x: Double, y: Double): Boolean {
+        val L = loops3(); if (L.size < 2) return false
+        for (loop in listOf(L.first(), L.last())) {
+            val P = loop.mapNotNull { cam.project(it) }
+            for (i in P.indices) {
+                val a = P[i]; val b = P[(i + 1) % P.size]; val dx = b[0] - a[0]; val dy = b[1] - a[1]; val l2 = dx * dx + dy * dy
+                val t = if (l2 < 1e-9) 0.0 else (((x - a[0]) * dx + (y - a[1]) * dy) / l2).coerceIn(0.0, 1.0)
+                if (hypot(a[0] + dx * t - x, a[1] + dy * t - y) < 24) return true
+            }
+        }
+        return false
+    }
+    /** L3: the stroke on the vertical plane through the loft axis facing the camera; its ends snapped onto the nearest
+     *  section edges (owner 2026-12-01). One history step. */
+    private fun finishRail(pts: List<DoubleArray>) {
+        val L = loops3(); if (L.size < 2 || pts.size < 3) return
+        fun cen(l: List<DoubleArray>) = DoubleArray(3) { k -> l.sumOf { it[k] } / l.size }
+        val A = cen(L.first()); val B = cen(L.last())
+        val ax = DoubleArray(3) { B[it] - A[it] }.let { v -> val l = sqrt(v.sumOf { it * it }); DoubleArray(3) { v[it] / l } }
+        val f = cam.viewDir(); val fa = (0..2).sumOf { f[it] * ax[it] }
+        val n = DoubleArray(3) { f[it] - fa * ax[it] }.let { v -> val l = sqrt(v.sumOf { it * it }); if (l < 1e-9) return; DoubleArray(3) { v[it] / l } }
+        val out = mutableListOf<DoubleArray>()
+        for (q in pts) {
+            val r = cam.ray(q[0], q[1]) ?: continue
+            val dn = r[3] * n[0] + r[4] * n[1] + r[5] * n[2]; if (abs(dn) < 1e-9) continue
+            val t = ((A[0] - r[0]) * n[0] + (A[1] - r[1]) * n[1] + (A[2] - r[2]) * n[2]) / dn; if (t <= 0) continue
+            out.add(doubleArrayOf(r[0] + r[3] * t, r[1] + r[4] * t, r[2] + r[5] * t))
+        }
+        if (out.size < 3) return
+        // which end of the stroke is at the bottom: by its place along the axis
+        fun s(p: DoubleArray) = (0..2).sumOf { (p[it] - A[it]) * ax[it] }
+        if (s(out.first()) > s(out.last())) out.reverse()
+        out[0] = near3(L.first(), out[0]); out[out.size - 1] = near3(L.last(), out[out.size - 1])
+        listener.begin("Sky: Loft rail"); rail = out; changed(); listener.end("Sky: Loft rail")
     }
 
     /** v3 skmove move: past 10 px the drag picks an axis (within 12 deg of one on screen) or free on the level; along z in
@@ -596,7 +654,7 @@ class SkySketch(private val cam: Cam) {
 
     /** What the sketch makes now (HTML build), or null. */
     fun solid(): Solid? {
-        if (mloft && allProfs().size >= 2) return Solid.LoftM(allProfs().sortedBy { it.z }, !straight)
+        if (mloft && allProfs().size >= 2) return Solid.LoftM(allProfs().sortedBy { it.z }, !straight, rail)
         val sw = sweep
         if (sw != null && hasRect && sw.size >= 2) return Solid.Sweep(Prof(prof, pc), sw, rw, rh)
         if (loft != 0.0 && hasRect && extra.isNotEmpty()) return Solid.Loft(Prof(prof, pc), extra[0], loft)
@@ -612,7 +670,7 @@ class SkySketch(private val cam: Cam) {
         val a = eff(); val deg = abs(a) * 180 / PI; val t = abs(a) / (2 * PI)
         return when {
             skMove -> "Move · drag a sketch: along an axis (z lifts it), or free on its level"  // v3 st
-            mloft -> "Loft · ${if (straight) "Straight" else "Smooth"} · through ${allProfs().size} sections · Y again: ${if (straight) "Smooth" else "Straight"}"
+            mloft -> "Loft · ${if (straight) "Straight" else "Smooth"} · through ${allProfs().size} sections${if (rail != null) " · with a rail" else ""} · Y again: ${if (straight) "Smooth" else "Straight"} · a stroke from a section's edge = rail"
             mode == Mode.COPY -> "Copy · touch the rectangle and drag the copy out"
             moveProf >= 0 -> "Copy · place the copy"
             mode == Mode.RECT -> "Rectangle · drag on the ground from corner to corner"

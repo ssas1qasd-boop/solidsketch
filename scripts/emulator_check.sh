@@ -468,6 +468,15 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   L M; L V; quick "L2 ... up to 20 mm" sky k6 skmv 2 0 0 20
   L Y; sleep 1; cmd fit fit > /dev/null; lfshot L2-shapes
   quick "  circle -> square -> circle" sky k6 state
+  # L3 rail: two circles r 10 at 0 and 30, Y, then a stroke from the bottom edge bulging 10 mm out to the top edge
+  NEW; quick "L3 view" sky k6 zoomdist 88 0 0
+  L O; quick "L3 circle r 10" sky k6 drag 0 0 10 0
+  L O; quick "L3 circle r 10 (a second section)" sky k6 drag 30 0 40 0
+  L M; L V; quick "L3 the second circle over the first" sky k6 skmv 1 0 0 0 free
+  L M; L V; quick "L3 ... up to 30 mm" sky k6 skmv 1 0 0 30
+  L Y; sleep 1; cmd fit fit > /dev/null; lfshot L3-before-rail
+  quick "L3 a rail stroke beside them, bulging 10 mm" sky k6 rail 10; sleep 1; lfshot L3-rail
+  quick "  the loft with the rail" sky k6 state
   quick "Sky mode off" sky off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after lf: OK" || log "PROBLEM: the app is not running"
   # ---- end lf ----

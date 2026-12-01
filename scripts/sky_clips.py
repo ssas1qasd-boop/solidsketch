@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Side-by-side clips for a Sky delivery: the HTML video (left) beside the emulator recording of the same step (right).
 
-Usage: python3 scripts/sky_clips.py <emulator-out dir> <out dir> <K label> "<step regex>|<html video>|<clip name>[|<html start s>]" ...
+Usage: python3 scripts/sky_clips.py <emulator-out dir> <out dir> <K label> "<step regex or #number>|<html video or path>|<clip name>[|<html start s>]" ...
   <emulator-out dir>: the downloaded artifact of an emulator run (run.log, ss-rec-NN.mp4, rec-start.txt).
   <html video>: a file name in docs/sky/videos (e.g. 09_round.mp4).
 Each recording piece's start comes from rec-start.txt ("<n> HH:MM:SS.fff", written by scripts/emulator_check.sh when it
@@ -38,7 +38,8 @@ def rec_starts(lines):
 
 def window(log, starts, rx):
     """(piece index, start s in that piece, duration s) of the first step whose label matches [rx]."""
-    i = next(n for n, l in enumerate(log) if re.search(r'step \d+: .*' + rx, l))
+    pat = r'step ' + rx[1:] + ': ' if rx.startswith('#') else r'step \d+: .*' + rx  # '#43' = step 43
+    i = next(n for n, l in enumerate(log) if re.search(pat, l))
     j = next(n for n in range(i + 1, len(log)) if '-> ' in log[n])
     nxt = next((ts(log[n]) for n in range(j + 1, len(log)) if re.search(r'step \d+: ', log[n])), None)
     a = ts(log[i]) - 1
@@ -71,8 +72,8 @@ def main(argv):
         p, a, d = window(log, starts, rx)
         clip = os.path.join(out, f'{k}-{name}.mp4')
         lab = name.replace("'", '')
-        fc = (f"[0:v]scale=-2:1200,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
-              f"drawtext=text='HTML {html[:-4]}':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=6:y=6[a];"
+        fc = (f"[0:v]scale='if(gt(a,1),900,-2)':'if(gt(a,1),-2,1200)',pad=iw:1200:0:(1200-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
+              f"drawtext=text='HTML {os.path.basename(html)[:-4][-40:]}':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=6:y=6[a];"
               f"[1:v]scale=-2:1200,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
               f"drawtext=text='Emulator {k} - {lab}':fontsize=28:fontcolor=white:box=1:"
               f"boxcolor=black@0.6:x=6:y=6[b];[a][b]hstack=2,fps=30,format=yuv420p")

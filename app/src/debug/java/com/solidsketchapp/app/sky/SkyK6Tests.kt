@@ -92,6 +92,21 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                 val pts = if (free) { val mid = doubleArrayOf((p0[0] + p1[0]) / 2 + 25, (p0[1] + p1[1]) / 2 - 35); line(p0, mid, 12) + line(mid, p1, 12).drop(1) } else line(p0, p1, 39)
                 val tr = Trace(); tr.drag(1, pts, hold = 120, dt = 40); play(tr, files) { after(it) { true } }
             }
+            // L3: a rail stroke from the bottom section's edge to the top one's on the plane through the loft axis facing the
+            // camera, bulging out by [b] mm in the middle (as a finger would draw it beside the sections)
+            "rail" -> {
+                val L = s.allProfs().sortedBy { it.z }; if (L.size < 2) return done(false, "no sections")
+                fun cen(pr: SkySketch.Prof) = SkySketch.pcen(pr.p).let { doubleArrayOf(it[0], it[1], pr.z) }
+                val A = cen(L.first()); val B = cen(L.last()); val ax = DoubleArray(3) { B[it] - A[it] }; val len = Math.sqrt(ax.sumOf { it * it })
+                for (k in 0..2) ax[k] /= len
+                val f = h.twist.viewDir(); val fa = (0..2).sumOf { f[it] * ax[it] }; val n = DoubleArray(3) { f[it] - fa * ax[it] }
+                val rd = doubleArrayOf(ax[1] * n[2] - ax[2] * n[1], ax[2] * n[0] - ax[0] * n[2], ax[0] * n[1] - ax[1] * n[0]).let { v -> val l = Math.sqrt(v.sumOf { it * it }); DoubleArray(3) { v[it] / l } }
+                fun rad(pr: SkySketch.Prof, c: DoubleArray) = pr.p.maxOf { (it[0] - c[0]) * rd[0] + (it[1] - c[1]) * rd[1] }
+                val r0 = rad(L.first(), A); val r1 = rad(L.last(), B)
+                val pts = (0..40).mapNotNull { k -> val t = k / 40.0; val r = r0 + (r1 - r0) * t + d[0] * sin(PI * t)
+                    h.twist.project(DoubleArray(3) { A[it] + ax[it] * len * t + rd[it] * r }) }
+                val tr = Trace(); tr.drag(1, pts, hold = 60, dt = 30); play(tr, files) { after(it) { s.rail != null } }
+            }
             // section [i]'s centre and level against x y z (within 0.05 mm)
             "sec" -> {
                 val pr = s.allProfs().getOrNull(d[0].toInt()) ?: return done(false, "no section ${d[0].toInt()}")
