@@ -1019,6 +1019,8 @@ class EditorActivity : ComponentActivity() {
         val p = plane ?: return
         if (extruder.busy || indices.isEmpty()) return
         val s = extruder.target(tools, indices, p) ?: return
+        // owner 2026-12-01 bug 1 (d): a body over 10 m is said before it is made
+        if (abs(extruder.height) > 10000.0) toast("Very large: ${"%.1f".format(java.util.Locale.US, abs(extruder.height) / 1000)} m tall · Undo takes it back")
         step("Extrude")
         extruder.start(s)
         s.value = if (extruder.direction == Extruder.BACK) -extruder.height else extruder.height

@@ -498,11 +498,11 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   L R; quick "Bug 2: a rectangle" sky k6 drag 0 0 10 8
   L Ex; quick "Bug 2: extruded" sky k6 lift 120
   L O; quick "Bug 2: a circle beside it (a second section)" sky k6 drag 30 0 36 0
-  quick "  1 body, 2 sections" sky k6 count 1 2
+  quick "  1 body (the rectangle became it), 1 section (the circle)" sky k6 count 1 1
   NEW; quick "Bug 2: after N: nothing" sky k6 count 0 0
-  quick "  Undo" undo; quick "Bug 2: Undo brings the body and both sections back" sky k6 count 1 2
+  quick "  Undo" undo; quick "Bug 2: Undo brings the body and the section back" sky k6 count 1 1
   quick "Bug 2: the menu's Clear all in Sky" clear-all; quick "  nothing" sky k6 count 0 0
-  quick "  Undo" undo; quick "Bug 2: Undo brings them back again" sky k6 count 1 2
+  quick "  Undo" undo; quick "Bug 2: Undo brings them back again" sky k6 count 1 1
   # owner 2026-12-01 bug 1 (rec1, rec3): the view zoomed far out, R and Ex make a 30 x 48 m rectangle 150 m tall
   NEW; quick "Bug 1: the view zoomed far out (camera distance 200 m, as rec1)" cam-dist 200000
   L R; quick "Bug 1: a giant rectangle 30 x 48 m" sky k6 drag 0 0 30000 48000

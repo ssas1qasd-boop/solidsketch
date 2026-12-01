@@ -8,6 +8,7 @@ import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Draws the native Editor's 3D view (milestone 5.1), as the web build does: the infinite grid (lines every 0.5, 1, 10
@@ -94,10 +95,42 @@ class EditorRenderer : GLSurfaceView.Renderer {
     @Volatile var frameGapMs = 0.0
     private var lastFrameNs = 0L
 
+    /** Owner 2026-12-01 bug 1: the depth range from the scene every frame (perspective): far just past the farthest body
+     *  corner, near at half the distance to the nearest body box (the eye outside all), so the 24-bit depth buffer keeps
+     *  its precision from 0.1 mm to hundreds of metres; never cutting the view near the target (grid, sketch, overlays).
+     *  The last values, for the emulator check: [lastNear], [lastFar], [insideBodies]. */
+    @Volatile var lastNear = 0.0; @Volatile var lastFar = 0.0
+    @Volatile var insideBodies: Set<Extruder.Body> = emptySet()
     /** For the emulator check (bug 1): the projection the last frame used, and whether a body around the eye is drawn
      *  with its back faces. */
     val lastProj = FloatArray(16)
-    val drawsInsideBacks = false
+    val drawsInsideBacks = true
+    private fun depthFromScene(s: State, cam: DoubleArray, dist: Double) {
+        if (cam[SsView.ORTHO] > 0.5) { insideBodies = emptySet(); return }
+        val e = SsView.position(cam)
+        var dmin = Double.MAX_VALUE; var dmax = 0.0
+        val inside = HashSet<Extruder.Body>()
+        for (b in s.bodies) {
+            val bb = b.bounds
+            if (bb[0] > bb[3]) continue
+            var o = 0.0; var far = 0.0
+            for (k in 0..2) {
+                val lo = bb[k]; val hi = bb[3 + k]
+                val d = if (e[k] < lo) lo - e[k] else if (e[k] > hi) e[k] - hi else 0.0
+                o += d * d
+                val f = max(kotlin.math.abs(e[k] - lo), kotlin.math.abs(e[k] - hi)); far += f * f
+            }
+            if (o == 0.0) inside.add(b)
+            dmin = min(dmin, Math.sqrt(o)); dmax = max(dmax, Math.sqrt(far))
+        }
+        insideBodies = inside
+        val fa = max(dmax * 1.05, dist * 3)  // the target, the grid and the axes near it stay in
+        var n = if (dmin == Double.MAX_VALUE) dist * 0.001 else dmin * 0.5
+        n = min(n, dist * 0.5)                // never in front of the target
+        n = max(n, max(fa * 1e-5, 1e-4))      // 24-bit depth: far / near at most 1e5
+        lastNear = n; lastFar = fa
+        proj[10] = (-(fa + n) / (fa - n)).toFloat(); proj[14] = (-2 * fa * n / (fa - n)).toFloat()
+    }
 
     override fun onDrawFrame(gl: GL10?) {
         val t0 = System.nanoTime()
@@ -113,9 +146,10 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val cam = s.cam
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         SsView.matrices(cam, view, proj)
+        val dist = cam[SsView.DIST]
+        depthFromScene(s, cam, dist)
         proj.copyInto(lastProj)
         android.opengl.Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0)
-        val dist = cam[SsView.DIST]
         val size = max(1.0, dist * 400).toFloat()  // the grid and the axes reach far past the view (web: gs)
 
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -175,6 +209,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
             val moved = s.movingMatrix?.takeIf { s.moving != null }
             for (body in s.bodies) {
                 val (tris, _) = bodyBuffers.getOrPut(body) { buffer(body.tris) to buffer(body.edges) }
+                // owner 2026-12-01 bug 1: the eye inside a body (a huge one after a step): its back faces are what is seen
+                val inside = body in insideBodies
+                if (inside) GLES30.glDisable(GLES30.GL_CULL_FACE)
                 val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
                 val e = if (sel) SELECTED_GLOW else 0
@@ -184,6 +221,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (shift) uniformMatrix(meshProgram, "uModel", moved!!)
                 drawMesh(tris, body.tris.size / 6)
                 if (shift) uniformMatrix(meshProgram, "uModel", IDENTITY)
+                if (inside) GLES30.glEnable(GLES30.GL_CULL_FACE)
             }
             GLES30.glDisable(GLES30.GL_CULL_FACE)  // ghosts, previews and highlights: both sides (web DoubleSide)
             if (moved != null && s.ghost) bodyBuffers[s.moving]?.let { (tris, _) ->

@@ -636,7 +636,7 @@ class SkySketch(private val cam: Cam) {
         "4", "6" -> profTool(if (k == "6") "Hexagon" else "Square", fx) { ngonMode(k.toInt()) } + " · centre, then drag to a corner"
         "PL" -> profTool("Polyline", fx) { polyMode() } + " · tap points, tap the first to close"
         "L" -> if (!active || !hasRect) "Draw a rectangle first: write R" else { lineMode(); "Line ✓" }
-        "Ex" -> if (active && extrude()) "Extrude ✓ · drag up" else "Draw a rectangle first: write R"
+        "Ex" -> if (active && extrude()) "Extrude ✓ · drag up" + (bigWarn()?.let { " · $it" } ?: "") else "Draw a rectangle first: write R"
         "WL" -> if (active && pathTool()) "Draw the sweep path" else "Draw a rectangle first: write R"
         "Y" -> if (!active) "Y works in the sketch" else if (mloft) {
             listener.begin("Sky: Loft"); straight = !straight; changed(); listener.end("Sky: Loft")
@@ -666,7 +666,17 @@ class SkySketch(private val cam: Cam) {
     }
 
     /** The status line (HTML st.innerHTML, wording for the app). */
+    /** Owner 2026-12-01 bug 1 (d): a sketch over 10 m (the view zoomed far out) is said before a body is made of it. */
+    fun bigWarn(): String? {
+        val L = allProfs(); if (L.isEmpty()) return null
+        val w = L.maxOf { pr -> pr.p.maxOf { it[0] } } - L.minOf { pr -> pr.p.minOf { it[0] } }
+        val h = L.maxOf { pr -> pr.p.maxOf { it[1] } } - L.minOf { pr -> pr.p.minOf { it[1] } }
+        val e = abs(if (loft != 0.0) loft else ext)
+        if (max(max(w, h), e) <= BIG_MM) return null
+        return "Very large: ${num1(w / 1000)} × ${num1(h / 1000)} m${if (e > BIG_MM) " × ${num1(e / 1000)} m" else ""} · zoom in for normal sizes (Undo takes it back)"
+    }
     fun status(): String {
+        bigWarn()?.let { return "⚠ $it" }
         val a = eff(); val deg = abs(a) * 180 / PI; val t = abs(a) / (2 * PI)
         return when {
             skMove -> "Move · drag a sketch: along an axis (z lifts it), or free on its level"  // v3 st
@@ -768,6 +778,7 @@ class SkySketch(private val cam: Cam) {
         /** v3 AXC in native axes: x (red), z (green, up), y (blue; the HTML's +z is native -y). */
         val AXC = arrayOf(doubleArrayOf(1.0, 0.0, 0.0), doubleArrayOf(0.0, 0.0, 1.0), doubleArrayOf(0.0, -1.0, 0.0))
         val AXN = arrayOf("x", "z", "y")
+        const val BIG_MM = 10000.0
         val AXCOL = longArrayOf(0xFFE5484D, 0xFF46C26B, 0xFF4F9CF0)
         /** HTML inPoly on screen points. */
         fun inPoly(P: List<DoubleArray>, x: Double, y: Double): Boolean {
