@@ -87,8 +87,14 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
             "skmv" -> {
                 val L = s.allProfs(); val i = d[0].toInt(); val pr = L.getOrNull(i) ?: return done(false, "no section $i")
                 val c = SkySketch.pcen(pr.p)
-                val p0 = h.twist.project(doubleArrayOf(c[0], c[1], pr.z)) ?: return done(false, "behind")
-                val p1 = h.twist.project(doubleArrayOf(d[1], d[2], d[3])) ?: return done(false, "behind")
+                // grab where only this section is under the finger (the top-most section under it is the one moved: HTML)
+                fun scrPoly(q: SkySketch.Prof) = q.p.mapNotNull { h.twist.project(doubleArrayOf(it[0], it[1], q.z)) }
+                val others = L.drop(i + 1).map(::scrPoly)
+                val off = (listOf(doubleArrayOf(0.0, 0.0)) + pr.p.map { doubleArrayOf((it[0] - c[0]) * 0.85, (it[1] - c[1]) * 0.85) }).firstOrNull { o ->
+                    val q = h.twist.project(doubleArrayOf(c[0] + o[0], c[1] + o[1], pr.z)); q != null && others.none { P -> P.size > 2 && SkySketch.inPoly(P, q[0], q[1]) }
+                } ?: doubleArrayOf(0.0, 0.0)
+                val p0 = h.twist.project(doubleArrayOf(c[0] + off[0], c[1] + off[1], pr.z)) ?: return done(false, "behind")
+                val p1 = h.twist.project(doubleArrayOf(d[1] + off[0], d[2] + off[1], d[3])) ?: return done(false, "behind")
                 val free = a.getOrNull(5) == "free"
                 val pts = if (free) { val mid = doubleArrayOf((p0[0] + p1[0]) / 2 + 25, (p0[1] + p1[1]) / 2 - 35); line(p0, mid, 12) + line(mid, p1, 12).drop(1) } else line(p0, p1, 39)
                 val tr = Trace(); tr.drag(1, pts, hold = 120, dt = 40); play(tr, files) { after(it) { true } }
