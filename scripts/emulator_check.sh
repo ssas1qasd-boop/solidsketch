@@ -492,7 +492,7 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   msl 26-contact; quick "26 Contact: slide on A" sky d slide; after 26-contact
   quick "  undo" undo; quick "  undo" undo; quick "  undo" undo
   quick "  state after 3 undos" sky d state
-  # 30 / 32: no screencaps during these (they slowed the replayed X into a C, and Section stalled): pictures from the recording
+  # 30 / 32: pictures from the recording (Section stalled under screencaps). The X read as C was an old C copy tool left armed (fixed in SkyInk.endTool)
   sleep 10  # the screencaps of the steps before (msl: up to 9.5 s) must be over
   quick "30 Delete: hold B, write X" sky d delete
   msl 31-lock; quick "31 Lock" sky d lock; after 31-lock
