@@ -22,7 +22,7 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
     private fun f3(x: Double) = String.format(Locale.US, "%.3f", x)
     private val s get() = t.sketch
 
-    private var vol0 = -1.0
+    private var vol0: Double get() = keptVol; set(v) { keptVol = v }  // a new SkyK6Tests per command: kept outside
     private fun screen(x: Double, y: Double, z: Double = 0.0): DoubleArray? = h.twist.project(doubleArrayOf(x, y, z))
 
     /** One finger trace of screen points (dp) as a replay file; [hold] ms still before it moves. */
@@ -257,3 +257,6 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
         return out.toString()
     }
 }
+
+/** "vol" kept between test commands. */
+private var keptVol = -1.0
