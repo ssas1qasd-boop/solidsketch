@@ -69,6 +69,7 @@ jobs:
       - name: Commit the shots to the branch
         if: always()
         run: |
+          sudo apt-get install -y -qq imagemagick > /dev/null
           mkdir -p gd && for f in emulator-out/shots/gd-*.png; do convert "$f" -quality 90 "gd/$(basename "${f%.png}").jpg"; done
           cp emulator-out/summary.md gd/ || true
           git config user.name guide-bot; git config user.email guide-bot@users.noreply.github.com

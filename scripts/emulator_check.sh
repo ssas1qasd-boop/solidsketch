@@ -685,7 +685,7 @@ elif [ "$PLAN" = gd ]; then  # ---- owner 2026-12-01: user-guide pictures, each 
   WAIT=120; quick "Emboss: I, a sine on the top face" sky k4 emboss; WAIT=300; cmd view view iso > /dev/null; gall emboss
   # 3 Tilt, draw on a face, loft from a face, Ex on a face (the lf scene C/D/E), camera further back
   cmd ui-close ui-close > /dev/null; cmd sky sky on > /dev/null
-  NEW; quick "Tilt view" sky k6 zoomdist 88 0 0
+  NEW; cmd view view iso > /dev/null; quick "Tilt view" sky k6 zoomdist 88 0 0
   L R; quick "Tilt: rectangle" sky k6 drag 0 0 20 12
   L C; quick "  copy in place" sky k6 path 10 6 24 16 10 6
   L Y; quick "  Y up: straight loft" sky k6 lift 120; F; g tilt-before
@@ -697,7 +697,7 @@ elif [ "$PLAN" = gd ]; then  # ---- owner 2026-12-01: user-guide pictures, each 
   quick "  Undo" undo; cmd view view iso > /dev/null; F
   L Ex; quick "Face: Ex up, a boss" sky k6 lift 60; gall boss
   # 4 Face select, push, slide
-  NEW; quick "Faces view" sky k6 zoomdist 88 0 0
+  NEW; cmd view view iso > /dev/null; quick "Faces view" sky k6 zoomdist 88 0 0
   L R; quick "Faces: rectangle" sky k6 drag 0 0 20 12
   L C; quick "  copy in place" sky k6 path 10 6 24 16 10 6
   L Y; quick "  Y up" sky k6 lift 100; F
@@ -708,7 +708,7 @@ elif [ "$PLAN" = gd ]; then  # ---- owner 2026-12-01: user-guide pictures, each 
   quick "Faces: select the top" sky k6 fsel top
   L M; L V; quick "Faces: M V slide" sky k6 facedrag -64 9; gall fslide
   # 5 Mirror a profile: an L-shaped polyline (not symmetric) and a mirror line beside it
-  NEW; cmd view view iso > /dev/null
+  NEW; cmd view view iso > /dev/null; quick "Mirror view" sky k6 zoomdist 88 0 0
   L PL; quick "Mirror: polyline" sky k6 taps 0 0 30 0 30 15 15 8 0 22 0 0
   L M; L L; quick "Mirror: line beside it" sky k6 drag -10 -20 -10 60; F; g mirror2d; cmd view view top > /dev/null; F; g mirror2d-top
   quick "Sky mode off" sky off
