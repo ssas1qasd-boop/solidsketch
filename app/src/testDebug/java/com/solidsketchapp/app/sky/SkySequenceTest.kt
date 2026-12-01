@@ -38,20 +38,24 @@ class SkySequenceTest {
         val steps = mutableListOf<String>()
         var moveArmed = false
         lateinit var ink: SkyInk
-        val fx = object : SkySketch.Effects { override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }
+        val cmd: SkyCommands
+        val fx =object : SkySketch.Effects { override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }
         fun onBody(x: Double, y: Double) = body != null && x in body[0]..body[2] && y in body[1]..body[3]
         init {
             sketch.listener = object : SkySketch.Listener {
                 override fun begin(label: String) { steps.add("begin $label") }
                 override fun end(label: String) { steps.add("end $label") }
             }
-            val cmd = SkyCommands(object : SkyCommands.Actions {
+            cmd = SkyCommands(object : SkyCommands.Actions {
                 override fun later(ms: Long, r: () -> Unit) = clock.later(ms, r)
                 override fun cancel(handle: Any?) = clock.cancel(handle)
                 override fun writing() = ink.wr != null || ink.fingers.isNotEmpty()
                 override fun flash(k: String, msg: String) = ink.show(k, msg, 0.0, 0.0)
-                override fun undo() = "Undo"; override fun fit() = "Fit"; override fun topView() = "Top view"; override fun help() = "Help"
-                override fun notYet(k: String) = "notYet:$k"; override fun nextAxis() = "Axis"; override fun reset() = "Reset"; override fun stl() = "STL"
+                override fun undo(): String { calls.add("undo"); return "Undo" }; override fun fit() = "Fit"; override fun topView() = "Top view"; override fun help() = "Help"
+                override fun notYet(k: String) = "notYet:$k"
+                override fun nextAxis(): String { calls.add("axis"); return "Axis" }
+                override fun reset(): String { calls.add("reset"); return "Reset" }
+                override fun stl(): String { calls.add("stl"); return "STL" }
                 override fun k6(k: String) = sketch.command(k, fx)
                 // as SkyController
                 override fun move(): String { moveArmed = true; return "Move" }
@@ -164,6 +168,54 @@ class SkySequenceTest {
             r.cam.project(doubleArrayOf(v[0] * x, v[1] * x, z))!!.copyOf(2) }
         r.drag(7, pts, 10)
         assertTrue("rail ${r.sketch.status()}", r.sketch.rail != null && r.sketch.rail!!.size >= 10)
+    }
+
+    // ---- every pending / two-letter / timed rule of SkyCommands.run, on the test clock ----
+    /** P alone: STL 2 s later, once; a second P restarts the wait. */
+    @Test fun pAloneIsStlAfter2s() {
+        val r = Rig(); r.key("P"); r.pause(1999); assertTrue(r.calls.isEmpty())
+        r.pause(1); assertEquals(listOf("stl"), r.calls); assertEquals("P", r.ink.log.last().k)
+        r.calls.clear(); r.key("P"); r.pause(1500); r.key("P"); r.pause(1999); assertTrue(r.calls.isEmpty()); r.pause(1); assertEquals(listOf("stl"), r.calls)
+    }
+    /** P waits while a letter is being written (a finger down), then fires at the next 400 ms look. */
+    @Test fun pWaitsWhileWriting() {
+        val r = Rig(); r.key("P"); r.pause(1500); r.ink.down(1, 380.0, 120.0); r.pause(1200)
+        assertTrue(r.calls.isEmpty()); r.ink.up(1, 380.0, 120.0); r.pause(399); assertEquals(listOf("stl"), r.calls)
+    }
+    /** P then L in time = Polyline, no STL; PL written as one letter too. */
+    @Test fun plWinsInTime() {
+        val r = Rig(); r.key("P"); r.pause(1900); assertTrue(r.key("L")[0].startsWith("Polyline ✓")); r.pause(5000)
+        assertTrue(r.calls.isEmpty()); assertTrue(r.sketch.active && r.sketch.mode == SkySketch.Mode.POLY)
+        val r2 = Rig(); assertTrue(r2.cmd.run("PL").startsWith("Polyline ✓")); r2.pause(5000); assertTrue(r2.calls.isEmpty())
+    }
+    /** P then another letter: that letter runs, no STL. */
+    @Test fun pThenAnotherLetterCancelsStl() { val r = Rig(); r.key("P"); r.pause(500); assertEquals("Fit", r.key("F")[0]); r.pause(5000); assertTrue(r.calls.isEmpty()) }
+    /** Z alone: Reset 1.5 s later. */
+    @Test fun zAloneIsResetAfter1500ms() { val r = Rig(); r.key("Z"); r.pause(1499); assertTrue(r.calls.isEmpty()); r.pause(1); assertEquals(listOf("reset"), r.calls) }
+    /** Z then A in time = the next axis, no Reset; A after the Reset is Polar array again. */
+    @Test fun zaWinsInTime() {
+        val r = Rig(); r.key("Z"); r.pause(1400); assertEquals("Axis", r.key("A")[0]); r.pause(3000); assertEquals(listOf("axis"), r.calls)
+        val r2 = Rig(); r2.key("Z"); r2.pause(1600); assertEquals(listOf("reset"), r2.calls); assertEquals("Polar", r2.key("A")[0]); assertEquals("polar", r2.ink.tool)
+    }
+    @Test fun zThenAnotherLetterCancelsReset() { val r = Rig(); r.key("Z"); r.pause(500); r.key("F"); r.pause(5000); assertTrue(r.calls.isEmpty()) }
+    /** U undoes and drops a waiting P or Z (no STL, no Reset), and a waiting M (R is then a Rectangle). */
+    @Test fun uCancelsAWaitingLetter() {
+        val r = Rig(); r.key("P"); r.pause(500); r.key("U"); r.pause(5000); assertEquals(listOf("undo"), r.calls)
+        r.calls.clear(); r.key("Z"); r.pause(500); r.key("U"); r.pause(5000); assertEquals(listOf("undo"), r.calls)
+        r.key("M", "U"); assertEquals("Rectangle ✓", r.key("R")[0]); assertEquals(null, r.ink.tool)
+    }
+    /** M then a letter that is not R / L / V: that letter alone (no mirror); W then not L: no sweep. */
+    @Test fun mAndWOnlyPairWithTheirSecondLetter() {
+        val r = Rig(); r.key("M"); assertEquals("Fit", r.key("F")[0]); assertEquals("Rectangle ✓", r.key("R")[0]); assertEquals(null, r.ink.tool)
+        val q = Rig(); q.sketch.restoreSnapshot("""{"active":true,"hasRect":true,"prof":[[0,0],[20,0],[20,10],[0,10]],"pc":[10,5],"pz":0,"rw":20,"rh":10,"ptype":"rect","plabel":"",
+            "extra":[],"opens":[],"alpha":0,"hgt":0,"ext":0,"loft":0,"mloft":false,"straight":false}""")
+        q.key("W"); q.key("F"); assertEquals("Line ✓", q.key("L")[0]); assertTrue(q.sketch.mode != SkySketch.Mode.PATH)
+        q.key("W"); assertEquals("Draw the sweep path", q.key("L")[0]); assertEquals(SkySketch.Mode.PATH, q.sketch.mode)
+    }
+    /** M L without a sketch: the hint (a solid mirrors about a plane); M V without a sketch = Move of a body. */
+    @Test fun mlAndMvWithoutASketch() {
+        val r = Rig(); assertEquals("A solid mirrors about a plane: write M, then R", r.key("M", "L")[1]); assertEquals(null, r.ink.tool)
+        assertEquals("Move", r.key("M", "V")[1]); assertTrue(r.moveArmed)
     }
 
     // ---- the rule itself and the case it fixes ----
