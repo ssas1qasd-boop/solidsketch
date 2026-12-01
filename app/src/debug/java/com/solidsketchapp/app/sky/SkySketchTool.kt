@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.solidsketchapp.app.Extruder
+import com.solidsketchapp.app.SsFaces
 import com.solidsketchapp.app.SsMove
 import com.solidsketchapp.app.SsNative
 import com.solidsketchapp.app.SsSketch
@@ -68,7 +69,43 @@ class SkySketchTool(private val host: Host) {
         override fun size(): DoubleArray { val d = host.view.resources.displayMetrics.density.toDouble(); return doubleArrayOf(host.view.width / d, host.view.height / d) }
         override fun now() = SystemClock.uptimeMillis()
         override fun ray(x: Double, y: Double) = host.ray(x, y)
+        override fun faceAt(x: Double, y: Double) = flatFace(x, y)
     })
+
+    /** L4: the flat face under (x, y) dp: normal, centre, outline (its outer boundary, counter-clockwise from outside). */
+    private fun flatFace(x: Double, y: Double): DoubleArray? {
+        val r = host.ray(x, y) ?: return null
+        var best: Extruder.Body? = null; var hit: DoubleArray? = null
+        for (b in host.bodies()) if (!b.hidden && b.sky.isEmpty()) SsFaces.pick(b.mesh, r)?.let { if (hit == null || it[1] < hit!![1]) { best = b; hit = it } }
+        val b = best ?: return null
+        val face = b.faces.getOrNull(hit!![0].toInt()) ?: return null
+        val info = SsFaces.faceInfo(b.mesh, face) ?: return null
+        if (info[7] < 0.5) return null
+        val t = b.tris
+        fun key(i: Int) = "%.5f,%.5f,%.5f".format(java.util.Locale.US, t[i], t[i + 1], t[i + 2])
+        val pos = HashMap<String, DoubleArray>(); val next = HashMap<String, String>(); val edges = HashSet<Pair<String, String>>()
+        for (k in b.faces.indices) if (b.faces[k] == face && (k + 1) * 18 <= t.size)
+            for (c in 0..2) { val a = key(k * 18 + c * 6); val bb = key(k * 18 + ((c + 1) % 3) * 6)
+                pos[a] = doubleArrayOf(t[k * 18 + c * 6].toDouble(), t[k * 18 + c * 6 + 1].toDouble(), t[k * 18 + c * 6 + 2].toDouble())
+                if (!edges.remove(bb to a)) edges.add(a to bb) }
+        for ((a, bb) in edges) next[a] = bb
+        // the longest closed chain is the outer boundary
+        var loop = listOf<String>(); val seen = HashSet<String>()
+        for (st in next.keys) if (st !in seen) {
+            val l = ArrayList<String>(); var c = st
+            while (c !in seen) { seen.add(c); l.add(c); c = next[c] ?: break }
+            if (c == st && l.size > loop.size) loop = l
+        }
+        if (loop.size < 3) return null
+        val pts = loop.map { pos[it]!! }.filterIndexed { i, p ->  // collinear corners go
+            val a = pts0(loop, pos, i - 1); val c = pts0(loop, pos, i + 1)
+            val u = DoubleArray(3) { p[it] - a[it] }; val v = DoubleArray(3) { c[it] - p[it] }
+            val cr = doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            kotlin.math.sqrt(cr.sumOf { it * it }) > 1e-6 * (kotlin.math.sqrt(u.sumOf { it * it }) * kotlin.math.sqrt(v.sumOf { it * it }))
+        }
+        return doubleArrayOf(info[4], info[5], info[6], info[1], info[2], info[3]) + pts.flatMap { it.asList() }
+    }
+    private fun pts0(l: List<String>, pos: Map<String, DoubleArray>, i: Int) = pos[l[(i + l.size) % l.size]]!!
 
     /** The bodies this sketch made (id, name, colour), one per profile, in order. */
     private val results = mutableListOf<Extruder.Body>()
@@ -119,6 +156,8 @@ class SkySketchTool(private val host: Host) {
     // ---- building (on the worker) ----
     class Built(val meshes: List<Long>, val dirs: List<DoubleArray?>, val name: String, val error: String?)
 
+    /** A profile in its own plane (a body's face), as world points. */
+    private fun ccw3(pr: SkySketch.Prof) = pr.p.flatMap { sketch.p3(pr, it).asList() }.toDoubleArray()
     private fun loop3(p: List<DoubleArray>, z: Double) = DoubleArray(p.size * 3) { i -> if (i % 3 == 2) z else p[i / 3][i % 3] }
 
     private fun prism(p: List<DoubleArray>, circle: Boolean, h: Double, z: Double = 0.0): Long {
@@ -201,8 +240,10 @@ class SkySketchTool(private val host: Host) {
             }
             is SkySketch.Solid.LoftM -> {
                 name = "Loft"
-                val pts = s.secs.fold(DoubleArray(0)) { acc, pr -> acc + loop3(pr.p, pr.z) }
-                val m = SsMove.loftRail(pts, IntArray(s.secs.size) { s.secs[it].p.size }, s.smooth, s.rail?.let { r -> DoubleArray(r.size * 3) { r[it / 3][it % 3] } } ?: DoubleArray(0))
+                val pts = s.secs.fold(DoubleArray(0)) { acc, pr -> acc + if (pr.frame == null) loop3(pr.p, pr.z) else ccw3(pr) }
+                val rail = s.rail?.let { r -> DoubleArray(r.size * 3) { r[it / 3][it % 3] } } ?: DoubleArray(0)
+                val m = if (s.tangent0 == null && s.tangent1 == null) SsMove.loftRail(pts, IntArray(s.secs.size) { s.secs[it].p.size }, s.smooth, rail)
+                    else SsMove.loftTangent(pts, IntArray(s.secs.size) { s.secs[it].p.size }, s.smooth, rail, s.tangent0 ?: DoubleArray(0), s.w0, s.tangent1 ?: DoubleArray(0), s.w1)
                 if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
             }
             is SkySketch.Solid.Loft -> {

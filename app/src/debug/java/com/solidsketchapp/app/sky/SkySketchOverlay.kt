@@ -51,8 +51,8 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             paint.textSize = size * dp; paint.textAlign = if (center) android.graphics.Paint.Align.CENTER else android.graphics.Paint.Align.LEFT
             drawContext.canvas.nativeCanvas.drawText(str, o.x, o.y, paint)
         }
-        fun poly(pts: List<DoubleArray>, fill: Color?, stroke: Color, w: Float, closed: Boolean = true, dashed: Boolean = false, dots: Boolean = false, z: Double = 0.0) {
-            val q = pts.mapNotNull { P(it, z) }
+        fun poly(pts: List<DoubleArray>, fill: Color?, stroke: Color, w: Float, closed: Boolean = true, dashed: Boolean = false, dots: Boolean = false, z: Double = 0.0, pr: SkySketch.Prof? = null) {
+            val q = pts.mapNotNull { if (pr?.frame != null) project(s.p3(pr, it))?.let { o -> Offset((o[0] * dp).toFloat(), (o[1] * dp).toFloat()) } else P(it, z) }
             if (q.size < 2) return
             val path = Path().apply { moveTo(q[0].x, q[0].y); for (o in q.drop(1)) lineTo(o.x, o.y); if (closed) close() }
             if (fill != null) drawPath(path, fill)
@@ -74,7 +74,7 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
                 }
             }
         }
-        for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f, z = pr.z)
+        for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f, z = pr.z, pr = pr)
         s.rdraw?.let { r ->
             val a = r.a; val b = r.b
             poly(listOf(a, doubleArrayOf(b[0], a[1]), b, doubleArrayOf(a[0], b[1])), orange.copy(alpha = .18f), orange, 2.5f, dashed = true)

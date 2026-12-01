@@ -64,6 +64,9 @@ class SkySketchTest {
             return doubleArrayOf(w / 2 + dot(d, c.r) * c.fl / z, h / 2 - dot(d, c.u) * c.fl / z, z)
         }
         override fun viewDir(): DoubleArray { val f = cam().f; return doubleArrayOf(f[0], -f[2], f[1]) }
+        /** L4 tests: a flat face under every point: the top of a 20 x 20 box at z 10 (normal +z), outline counter-clockwise. */
+        var face: DoubleArray? = null
+        override fun faceAt(x: Double, y: Double): DoubleArray? = face
         override fun ray(x: Double, y: Double): DoubleArray {  // HTML rayOf, in native axes
             val c = cam(); val d = norm(add(mul(c.f, c.fl), add(mul(c.r, x - w / 2), mul(c.u, -(y - h / 2)))))
             return doubleArrayOf(c.e[0], -c.e[2], c.e[1], d[0], -d[2], d[1])
@@ -280,6 +283,28 @@ class SkySketchTest {
         assertEquals(20.0, Math.hypot(mid[0], mid[1]), 0.3)
         assertTrue((sk.solid() as SkySketch.Solid.LoftM).rail === rail)
         assertTrue(sk.status(), sk.status().contains("rail"))
+    }
+    /** L4 (owner 2026-12-01): Y with one section arms the face pick; a tap on a body's flat face adds its outline as a
+     *  section in the face's plane; the Loft leaves it along the face normal (tangent ×1 by default, a drag on it 0..3). */
+    @Test fun loftFromAFaceTangent() {
+        val clock = Clock(); val cam = HtmlCam(clock); val sk = setup(clock, cam).sketch
+        val fx = object : SkySketch.Effects { override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }
+        sk.restoreSnapshot("""{"active":true,"hasRect":false,"prof":[],"pc":[0,0],"pz":0,"rw":0,"rh":0,"ptype":"rect","plabel":"",
+            "extra":[{"p":[[5,0],[0,5],[-5,0],[0,-5]],"c":[0,0],"z":25}],"opens":[],"alpha":0,"hgt":0,"ext":0,"loft":0,"mloft":false,"straight":false}""")
+        assertTrue(sk.command("Y", fx)!!.contains("face"))
+        cam.face = doubleArrayOf(0.0, 0.0, 1.0, 0.0, 0.0, 10.0, -10.0, -10.0, 10.0, 10.0, -10.0, 10.0, 10.0, 10.0, 10.0, -10.0, 10.0, 10.0)
+        sk.down(5, 200.0, 400.0); sk.up(5, 200.0, 400.0)
+        val sol = sk.solid()
+        assertTrue("solid $sol", sol is SkySketch.Solid.LoftM)
+        sol as SkySketch.Solid.LoftM
+        assertEquals(2, sol.secs.size)
+        assertTrue("the face first", sol.secs[0].face)
+        assertEquals(10.0, sk.p3(sol.secs[0], sol.secs[0].p[0])[2], 1e-9)
+        assertEquals(1.0, sol.tangent0!![2], 1e-9)
+        assertEquals(1.0, sol.w0, 1e-9)
+        // a drag up on the face: the tangent weight grows (0..3), "Tangent ×" shows
+        sk.down(6, 200.0, 400.0); for (k in 1..10) sk.move(6, 200.0, 400.0 - 10 * k); assertTrue(sk.status(), sk.status().contains("Tangent ×")); sk.up(6, 200.0, 300.0)
+        assertTrue((sk.solid() as SkySketch.Solid.LoftM).w0 > 1.5)
     }
     @Test fun v34Square() { val r = check("v34_square"); assertEquals("rect", r.sketch.ptype) }
 

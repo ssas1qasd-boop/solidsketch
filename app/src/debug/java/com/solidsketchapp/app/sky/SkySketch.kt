@@ -41,12 +41,21 @@ class SkySketch(private val cam: Cam) {
         fun now(): Long
         /** The ray under the screen point: origin, direction (native, 6 numbers), or null (HTML rayOf). */
         fun ray(x: Double, y: Double): DoubleArray? = null
+        /** L4: the flat face of a body under the point: outward normal (3), centre (3), its outline (x, y, z each,
+         *  counter-clockwise seen from outside); null if none. */
+        fun faceAt(x: Double, y: Double): DoubleArray? = null
     }
 
     /** A closed profile: points and centre on its level [z] (mm above the ground; v3 Move a sketch lifts it). */
-    class Prof(var p: List<DoubleArray>, var c: DoubleArray, var z: Double = 0.0) {
-        fun copy() = Prof(p.map { it.copyOf() }, c.copyOf(), z)
+    class Prof(var p: List<DoubleArray>, var c: DoubleArray, var z: Double = 0.0,
+               /** L4 / C / D: a profile in its own plane (origin, u, v, n: 12 numbers; p in u, v); null = level at [z]. */
+               var frame: DoubleArray? = null,
+               /** L4: the outline of a body's face (the loft leaves it along [frame]'s normal). */
+               var face: Boolean = false) {
+        fun copy() = Prof(p.map { it.copyOf() }, c.copyOf(), z, frame?.copyOf(), face)
     }
+    /** A profile point in the world (native). */
+    fun p3(pr: Prof, q: DoubleArray): DoubleArray = pr.frame?.let { f -> DoubleArray(3) { f[it] + f[3 + it] * q[0] + f[6 + it] * q[1] } } ?: doubleArrayOf(q[0], q[1], pr.z)
     class Axis(val a: DoubleArray, val d: DoubleArray, val len: Double, var cross: Boolean, var pinS: Double = 0.0)
     enum class Mode { NONE, RECT, CIRCLE, POLY, LINE, MIRROR, PATH, EXT, LOFT, COPY }
     /** What the sketch makes now (HTML build's order: sweep, loft, extrude, revolve). */
@@ -56,7 +65,9 @@ class SkySketch(private val cam: Cam) {
         class Sweep(val prof: Prof, val path: List<DoubleArray>, val rw: Double, val rh: Double) : Solid()
         class Loft(val bottom: Prof, val top: Prof, val h: Double) : Solid()
         /** v3 Y with sections at different levels: through all of them, in level order (owner: Smooth by default). */
-        class LoftM(val secs: List<Prof>, val smooth: Boolean, val rail: List<DoubleArray>? = null) : Solid()
+        class LoftM(val secs: List<Prof>, val smooth: Boolean, val rail: List<DoubleArray>? = null,
+                    /** L4: the end directions (a face's normal, outward from the loft's start), and their weights. */
+                    val tangent0: DoubleArray? = null, val w0: Double = 1.0, val tangent1: DoubleArray? = null, val w1: Double = 1.0) : Solid()
     }
 
     // ---- state (HTML: PROF, PC, RW, RH, ptype, plabel, hasRect, extra, opens, axis, alpha, hgt, ext, loft, sweep) ----
@@ -77,6 +88,11 @@ class SkySketch(private val cam: Cam) {
     var straight = false; private set
     /** L3: the guide rail (native points, 3 each), or null. */
     var rail: List<DoubleArray>? = null; private set
+    /** L4: Y with a single section waits for a tap on a body's face; [tangentW] the face end's weight (0..3); [tw] the
+     *  weight while a drag sets it (the label shows). */
+    var faceArm = false; private set
+    var tangentW = 1.0; private set
+    var tw: DoubleArray? = null; private set
     var rw = 0.0; private set
     var rh = 0.0; private set
     var ptype = "rect"; private set
@@ -205,7 +221,7 @@ class SkySketch(private val cam: Cam) {
     fun reset() {
         offM(); prof = emptyList(); hasRect = false; extra.clear(); opens.clear(); axis = null; alpha = 0.0; hgt = 0.0
         ext = 0.0; loft = 0.0; sweep = null; mode = Mode.NONE; rdraw = null; stroke = null; spin = null; finger = null
-        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; rail = null; skMove = false; smv = null; changed()
+        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; rail = null; faceArm = false; tangentW = 1.0; tw = null; skMove = false; smv = null; changed()
     }
 
     // ---- modes (HTML __rv.rectMode, circleMode, ngonMode, polyMode, lineMode, mirrorTool, pathTool, loftTool, extrude, copyRect) ----
@@ -298,6 +314,13 @@ class SkySketch(private val cam: Cam) {
 
     // ---- pointers (HTML cv pointerdown / pointermove / up). true = the sketch took this finger ----
     fun down(id: Int, x: Double, y: Double): Boolean {
+        if ((faceArm || mloft) && ptrs.isEmpty()) {  // L4: a body's flat face: a tap takes it, a drag on a taken face sets the tangent
+            cam.faceAt(x, y)?.let { f ->
+                val taken = allProfs().any { it.face && it.frame?.let { fr -> (0..2).all { k -> abs(fr[k] - f[3 + k]) < 1e-6 } } == true }
+                ptrs[id] = Ptr(if (taken) "tangent" else "facetap").also { it.x = x; it.y = y; it.sx = x; it.sy = y; it.h0 = tangentW; it.g = f }
+                changed(); return true
+            }
+        }
         if (mloft && ptrs.isEmpty() && nearEndSection(x, y)) {  // L3: a stroke from a section's edge = the guide rail
             stroke = Stroke(id, mutableListOf(doubleArrayOf(x, y))); ptrs[id] = Ptr("rail"); changed(); return true
         }
@@ -386,6 +409,12 @@ class SkySketch(private val cam: Cam) {
             "stroke" -> { stroke?.pts?.add(doubleArrayOf(x, y)); changed() }
             "skmove" -> skMoveTo(x, y)
             "rail" -> { stroke?.pts?.add(doubleArrayOf(x, y)); changed() }
+            "tangent" -> {
+                p.x = x; p.y = y
+                tangentW = max(0.0, min(3.0, jsRound((p.h0 + (p.sy - y) / 100) * 10) / 10))
+                tw = doubleArrayOf(x, y, tangentW); listener.live(); changed()
+            }
+            "facetap" -> { p.x = x; p.y = y }
             "cdraw" -> {
                 val c = cdraw ?: return true
                 cam.ground(x, y)?.let { g ->
@@ -434,6 +463,8 @@ class SkySketch(private val cam: Cam) {
             "loft" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Loft"); changed(); return true }
             "skmove" -> { ptrs.remove(id); skMove = false; smv = null; listener.end("Sky: Move sketch"); changed(); return true }
             "rail" -> { ptrs.remove(id); val st = stroke; stroke = null; if (st != null) finishRail(st.pts); changed(); return true }
+            "tangent" -> { ptrs.remove(id); tw = null; if (abs(tangentW - p.h0) > 1e-9) { listener.begin("Sky: Loft tangent"); changed(); listener.end("Sky: Loft tangent") }; changed(); return true }
+            "facetap" -> { ptrs.remove(id); val f = p.g; if (f != null && hypot(x - p.sx, y - p.sy) < 12) addFace(f); changed(); return true }
             "ext" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Extrude"); changed(); return true }
             "mvprof" -> {
                 extra.getOrNull(moveProf)?.let { pr ->
@@ -479,8 +510,31 @@ class SkySketch(private val cam: Cam) {
         return true
     }
 
+    /** L4: a body's face outline as a section in the face's plane; with a second section there, the Loft (Smooth). */
+    private fun addFace(f: DoubleArray) {
+        val n = doubleArrayOf(f[0], f[1], f[2]); val o = doubleArrayOf(f[3], f[4], f[5])
+        val a = if (abs(n[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0)
+        var u = doubleArrayOf(a[1] * n[2] - a[2] * n[1], a[2] * n[0] - a[0] * n[2], a[0] * n[1] - a[1] * n[0])
+        val ul = sqrt(u.sumOf { it * it }); u = DoubleArray(3) { u[it] / ul }
+        val v = doubleArrayOf(n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0])
+        val pts = (6 until f.size step 3).map { i -> val d = DoubleArray(3) { f[i + it] - o[it] }; doubleArrayOf((0..2).sumOf { d[it] * u[it] }, (0..2).sumOf { d[it] * v[it] }) }
+        listener.begin("Sky: Loft from a face")
+        extra.add(Prof(pts, doubleArrayOf(0.0, 0.0), 0.0, o + u + v + n, face = true))
+        faceArm = false; offM(); mode = Mode.NONE
+        if (allProfs().size >= 2) { mloft = true; straight = false; loft = 0.0; ext = 0.0; sweep = null }
+        changed(); listener.end("Sky: Loft from a face")
+    }
+
     /** The sections in level order as 3D loops (native). */
-    private fun loops3(): List<List<DoubleArray>> = allProfs().sortedBy { it.z }.map { pr -> pr.p.map { doubleArrayOf(it[0], it[1], pr.z) } }
+    private fun loops3(): List<List<DoubleArray>> = loftOrder().map { pr -> pr.p.map { p3(pr, it) } }
+    /** The sections in the loft's order: by level; with a face, the face first and the rest by their distance from it. */
+    fun loftOrder(): List<Prof> {
+        val L = allProfs()
+        val f = L.firstOrNull { it.face } ?: return L.sortedBy { pr -> if (pr.frame == null) pr.z else pr.frame!![2] }
+        val fr = f.frame!!
+        fun dist(pr: Prof): Double { val c = pr.p.map { p3(pr, it) }.let { l -> DoubleArray(3) { k -> l.sumOf { it[k] } / l.size } }; return (0..2).sumOf { (c[it] - fr[it]) * fr[9 + it] } }
+        return listOf(f) + L.filter { it !== f }.sortedBy { dist(it) }
+    }
     private fun near3(loop: List<DoubleArray>, q: DoubleArray): DoubleArray {  // the nearest point of the closed loop's edges
         var best = loop[0]; var bd = Double.MAX_VALUE
         for (i in loop.indices) {
@@ -641,7 +695,7 @@ class SkySketch(private val cam: Cam) {
         "Y" -> if (!active) "Y works in the sketch" else if (mloft) {
             listener.begin("Sky: Loft"); straight = !straight; changed(); listener.end("Sky: Loft")
             if (straight) "Loft · Straight" else "Loft · Smooth"
-        } else if (sectionsLoft()) "Loft · Smooth · through the sections" else if (loftTool()) "Loft · drag up" else "Copy the rectangle first (C), then Y"
+        } else if (sectionsLoft()) "Loft · Smooth · through the sections" else if (allProfs().size == 1 && !hasBody()) { faceArm = true; changed(); "Loft · tap a body's face to loft from it" } else if (loftTool()) "Loft · drag up" else "Copy the rectangle first (C), then Y"
         "C" -> if (!active || hasBody()) null else if (copyRect()) "Copy ✓ · drag it out of the rectangle" else "Draw a rectangle first: write R"
         "MV" -> if (!active || allProfs().isEmpty()) null else { moveTool(); "Move · drag a sketch: along an axis, or free on its level" }
         "ML" -> if (!active) null else if (mirrorTool()) "Draw the mirror line" else "Draw a rectangle first: write R"
@@ -654,7 +708,12 @@ class SkySketch(private val cam: Cam) {
 
     /** What the sketch makes now (HTML build), or null. */
     fun solid(): Solid? {
-        if (mloft && allProfs().size >= 2) return Solid.LoftM(allProfs().sortedBy { it.z }, !straight, rail)
+        if (mloft && allProfs().size >= 2) {
+            val o = loftOrder()
+            val t0 = o.first().takeIf { it.face }?.frame?.copyOfRange(9, 12)
+            val t1 = o.last().takeIf { it.face && o.size > 1 && it !== o.first() }?.frame?.let { f -> DoubleArray(3) { -f[9 + it] } }
+            return Solid.LoftM(o, !straight, rail, t0, tangentW, t1, tangentW)
+        }
         val sw = sweep
         if (sw != null && hasRect && sw.size >= 2) return Solid.Sweep(Prof(prof, pc), sw, rw, rh)
         if (loft != 0.0 && hasRect && extra.isNotEmpty()) return Solid.Loft(Prof(prof, pc), extra[0], loft)
@@ -680,6 +739,8 @@ class SkySketch(private val cam: Cam) {
         val a = eff(); val deg = abs(a) * 180 / PI; val t = abs(a) / (2 * PI)
         return when {
             skMove -> "Move · drag a sketch: along an axis (z lifts it), or free on its level"  // v3 st
+            tw != null -> "Loft · Tangent ×${num1(tangentW)} (drag 0..3)"
+            faceArm -> "Loft · tap a body's face to loft from it"
             mloft -> "Loft · ${if (straight) "Straight" else "Smooth"} · through ${allProfs().size} sections${if (rail != null) " · with a rail" else ""} · Y again: ${if (straight) "Smooth" else "Straight"} · a stroke from a section's edge = rail"
             mode == Mode.COPY -> "Copy · touch the rectangle and drag the copy out"
             moveProf >= 0 -> "Copy · place the copy"

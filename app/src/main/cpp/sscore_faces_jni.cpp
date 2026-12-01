@@ -389,6 +389,24 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loftRail(J
     g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
     return reinterpret_cast<jlong>(res);
 }
+// M10 Loft L4: the same with tangent ends (t0 / t1: 3 numbers or empty).
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loftTangent(JNIEnv *env, jclass, jdoubleArray pts, jintArray counts, jboolean smooth, jdoubleArray rail,
+                                                                                  jdoubleArray t0, jdouble w0, jdoubleArray t1, jdouble w1) {
+    const jsize n = env->GetArrayLength(pts), k = env->GetArrayLength(counts), m = env->GetArrayLength(rail);
+    std::vector<double> P(n), R(m), A(3), B(3);
+    std::vector<int> C(k);
+    env->GetDoubleArrayRegion(pts, 0, n, P.data());
+    env->GetIntArrayRegion(counts, 0, k, C.data());
+    env->GetDoubleArrayRegion(rail, 0, m, R.data());
+    const bool h0 = env->GetArrayLength(t0) == 3, h1 = env->GetArrayLength(t1) == 3;
+    if (h0) env->GetDoubleArrayRegion(t0, 0, 3, A.data());
+    if (h1) env->GetDoubleArrayRegion(t1, 0, 3, B.data());
+    char err[256] = "";
+    ss_mesh *res = ss_loft_tangent(P.data(), C.data(), static_cast<int>(k), smooth ? 1 : 0, R.data(), static_cast<int>(m / 3),
+                                   h0 ? A.data() : nullptr, w0, h1 ? B.data() : nullptr, w1, err, sizeof err);
+    g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
+    return reinterpret_cast<jlong>(res);
+}
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_sweepError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_sw_err.c_str());
 }

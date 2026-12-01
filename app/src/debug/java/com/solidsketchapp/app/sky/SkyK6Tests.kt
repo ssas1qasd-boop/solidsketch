@@ -107,6 +107,20 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                     h.twist.project(DoubleArray(3) { A[it] + ax[it] * len * t + rd[it] * r }) }
                 val tr = Trace(); tr.drag(1, pts, hold = 60, dt = 30); play(tr, files) { after(it) { s.rail != null } }
             }
+            // L4: a tap on world point x y z ("top" = the lowest body top: the box's face), then [dy] dp dragged up from it (0 = tap only)
+            "facetap" -> {
+                val z = if (d[2].isNaN()) h.twist.bodies().filter { !it.hidden }.mapNotNull { com.solidsketchapp.app.SsMove.bounds(it.mesh)?.get(5) }.minOrNull() ?: 0.0 else d[2]  // "top": the lowest body top (the box, not the loft on it)
+                val q = h.twist.project(doubleArrayOf(d[0], d[1], z)) ?: return done(false, "behind the camera")
+                val dy = d.getOrNull(3)?.takeIf { !it.isNaN() } ?: 0.0
+                val tr = Trace(); tr.drag(1, if (dy == 0.0) listOf(q, q) else line(q, doubleArrayOf(q[0], q[1] - dy), 20), hold = 60, dt = 30)
+                play(tr, files) { after(it) { true } }
+            }
+            // L4: the Loft from a face: [n] sections, a face among them, the tangent weight [w], the status
+            "faceloft" -> {
+                val f = s.allProfs().count { it.face }
+                done(s.allProfs().size == d[0].toInt() && f == 1 && abs(s.tangentW - d[1]) < 0.051 && s.hasBody(),
+                    "${s.allProfs().size} sections, $f face · tangent ${f3(s.tangentW)} (want ${d[1]}) · body ${s.hasBody()} · ${s.status()}")
+            }
             // bug 2: [b] visible bodies and [n] sketch sections now
             "count" -> {
                 val nb = h.twist.bodies().count { !it.hidden }; val ns = s.allProfs().size

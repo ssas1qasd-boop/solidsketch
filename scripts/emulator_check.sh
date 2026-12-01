@@ -562,6 +562,19 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   L Y; sleep 1; cmd fit fit > /dev/null; lfshot L3-before-rail
   quick "L3 a rail stroke beside them, bulging 10 mm" sky k6 rail 10; sleep 1; lfshot L3-rail
   quick "  the loft with the rail" sky k6 state
+  # L4 loft from a face: a 20 x 20 box, a circle r 6 lifted 40 mm over it, Y, a tap on the box's top face (the
+  # loft leaves the face along its normal), then a drag up on the face: Tangent x1.0 -> x1.6
+  NEW; quick "L4 view" sky k6 zoomdist 88 0 0
+  L R; quick "L4 a square 0,0 -> 20,20" sky k6 drag 0 0 20 20
+  L Ex; quick "L4 extruded" sky k6 lift 120
+  L O; quick "L4 circle r 6 beside it" sky k6 drag 50 10 56 10
+  L M; L V; quick "L4 the circle over the box" sky k6 skmv 0 10 10 0 free
+  L M; L V; quick "L4 ... up to 40 mm" sky k6 skmv 0 10 10 40
+  L Y; sleep 1; lfshot L4-armed
+  quick "L4 a tap on the box's top face" sky k6 facetap 3 3 top; sleep 1; cmd fit fit > /dev/null; lfshot L4-face
+  quick "  loft from the face (tangent x1.0)" sky k6 faceloft 2 1.0
+  quick "L4 a drag up on the face: the tangent" sky k6 facetap 3 3 top 60; sleep 1; lfshot L4-tangent
+  quick "  tangent x1.6" sky k6 faceloft 2 1.6
   quick "Sky mode off" sky off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after lf: OK" || log "PROBLEM: the app is not running"
   quick "Sky mode on again (the bug checks)" sky on

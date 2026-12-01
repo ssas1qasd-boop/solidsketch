@@ -44,6 +44,8 @@ object SsMove {
     @JvmStatic external fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long
     /** M10 Loft L3: [loft] with a guide rail (x, y, z points; empty = none). */
     @JvmStatic external fun loftRail(pts: DoubleArray, counts: IntArray, smooth: Boolean, rail: DoubleArray): Long
+    /** L4: the loft with end directions (a body's face normal; empty = free) and their weights (0..3). */
+    @JvmStatic external fun loftTangent(pts: DoubleArray, counts: IntArray, smooth: Boolean, rail: DoubleArray, t0: DoubleArray, w0: Double, t1: DoubleArray, w1: Double): Long
     @JvmStatic external fun sweepError(): String
     /** M9 items 14-16: the body's box [min x, y, z, max x, y, z], or null. */
     @JvmStatic external fun bounds(mesh: Long): DoubleArray?
