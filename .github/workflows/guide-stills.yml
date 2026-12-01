@@ -17,23 +17,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
-          bash scripts/k9.sh /tmp/k9 k2=46651189441 k3=46646342862 k4=46646356210 k5=46646370134 k6=46651203195 k7=46646395978 k8=46646409755 lf=46651216788
+          bash scripts/k9.sh /tmp/k9 k2=46651189441 k5=46646370134
           ls /tmp/k9/*.mp4 | wc -l
-      - name: App-side stills
+      - name: Dense intro frames (polar array, twist)
         run: |
-          mkdir -p stills
-          for f in /tmp/k9/*.mp4; do
-            n=$(basename "$f" .mp4)
-            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")
-            W=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$f")
-            for p in 10 25 40 55 70 85 95; do
+          mkdir -p intro
+          for n in 16-polar-array 04-twist; do
+            f=$(ls /tmp/k9/*$n*.mp4 | head -1); d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")
+            for p in $(seq 0 2 40); do
               t=$(python3 -c "print($d*$p/100)")
-              ffmpeg -nostdin -v error -y -ss "$t" -i "$f" -frames:v 1 -vf "crop=iw-576:ih:576:0,scale=540:-2" -q:v 4 "stills/${n}_${p}.jpg"
+              ffmpeg -nostdin -v error -y -ss "$t" -i "$f" -frames:v 1 -vf "crop=iw-576:ih:576:0" -q:v 3 "intro/${n}_$(printf %02d $p).jpg"
             done
-            echo "$n $d $W" >> stills/index.txt
           done
-          du -sh stills; ls stills | wc -l
+          ls intro | wc -l
       - name: Commit the stills to this branch
         run: |
           git config user.name "guide-stills bot"; git config user.email "noreply@github.com"
-          git add stills && git commit -q -m "Guide stills from the 2615 K9 clips" && git push origin HEAD:guide-stills
+          git add intro && git commit -q -m "Intro frames" && git push origin HEAD:guide-stills
