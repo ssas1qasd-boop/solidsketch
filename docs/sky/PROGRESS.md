@@ -14,6 +14,22 @@ A milestone gets ✓ only after the owner's OK from his phone.
 | K7 + K8 | Contact, Move, Delete, Lock, Group; push to cut, hinge, bridge, path, section (agent D) | merged; k7 failures were the crankshaft covering A / B (setup now hides it) + 6 app bugs fixed by agent D; settle looped for ever on a wide body -> fixed + JVM repro; k7 OK run 46409028397, k8 OK run 46409042788; host 1500-1504 |
 | K9 | Acceptance on all 45 videos | not started |
 
+## Finish plan (owner 2026-12-01, `FINISH-PLAN.md`): state
+| Item | Code + tests | Emulator |
+| --- | --- | --- |
+| Version label = versionName | done | k2 label OK (46595491531, 46599369613) |
+| Bug 3 twist dropped (touching body: Push to cut timer) | done, k2 step failed first (46592617932) | k2 OK 46599369613 |
+| Bug 3c a final Twist that fails keeps the largest tenth that passes + message | done | k2 OK 46600328108 (kept 72°, message); without the fix: run 46600323496 (branch b3c-old) |
+| 23 Plan 2D line, 32 orange cut, pictures 28/30/23 | done | ovl rerun 46602281730 (the first run hit the Mirror crash) |
+| 21 Mirror live twin | done (host 1703); k5 crash (axis 12 numbers) fixed | k5 46600889745 |
+| L4 loft from a face, tangent 0..3 | done (host 1704, JVM loftFromAFaceTangent) | lf 46602825736 |
+| L5 editable + .ss (skySketch) | done (JVM loftStaysEditable failed first) | lf 46602825736 |
+| C tilt (46) | done (golden v46, JVM box 0.05 mm) | lf 46602825736 |
+| D draw on face + neck (47) | done (golden v47, JVM box 0.05 mm) | lf 46602825736 |
+| E Ex on face; inward = hole (owner; the HTML stops at 0) | done (golden v49, JVM box 0.05 mm) | lf 46602825736 |
+| F select a face, Ex push / M V slide (50) | done (golden v50, JVM box 0.05 mm) | lf 46602825736 |
+| K9 | next | |
+
 Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
 
 ## Owner decisions (2026-11-30, MAPPING.md approved)
