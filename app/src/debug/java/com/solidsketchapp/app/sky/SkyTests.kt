@@ -42,7 +42,7 @@ class SkyTests(private val c: SkyController, private val h: Host) {
 
     /** The video 04 gesture on the last body: hold at 0.3 of its axis, then circles around the top end ([turns]; minus =
      *  the other way) with a second finger that starts on empty space. [done]: ok and what happened. */
-    fun twistGesture(b: Extruder.Body, turns: Double, files: File, done: (Boolean, String) -> Unit) {
+    fun twistGesture(b: Extruder.Body, turns: Double, files: File, done: (Boolean, String) -> Unit, holdUpMs: Long = 300) {
         val f = SsSky.frameDir(b.mesh, c.twist.axisDir(b)) ?: return done(false, "no frame")
         fun axisPt(s: Double) = DoubleArray(3) { f[it] + s * f[12] * f[3 + it] }
         val p = h.twist.project(axisPt(0.3)) ?: return done(false, "hold point behind the camera")
@@ -63,7 +63,7 @@ class SkyTests(private val c: SkyController, private val h: Host) {
         e(0, "down", 1, p[0], p[1])
         var t = 500L
         for (k in 0..n) { val a = a0 + 2 * Math.PI * turns * k / n; e(t, if (k == 0) "down" else "move", 2, top[0] + r * kotlin.math.cos(a), top[1] + r * kotlin.math.sin(a)); t += 18 }
-        e(t, "up", 2, 0.0, 0.0); e(t + 300, "up", 1, 0.0, 0.0)
+        e(t, "up", 2, 0.0, 0.0); e(t + holdUpMs, "up", 1, 0.0, 0.0)  // bug 3 (rec2): the hold finger can lift after the result is shown
         val d = h.density()
         val file = File(files, "sky-twist.json")
         file.writeText(JSONObject().put("w", c.viewW()).put("h", c.viewH()).put("events", ev).toString())

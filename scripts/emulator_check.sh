@@ -222,7 +222,7 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null
       quick "Bug 3: a new column 10 x 10 x 60" box 10 10 60
       cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
-      WAIT=180; quick "Bug 3: Twist -2.8 turns (about -1005 deg, as rec2)" sky twist -2.8; WAIT=300
+      WAIT=180; quick "Bug 3: Twist -2.8 turns (about -1005 deg, as rec2), the hold finger lifted 2.5 s after the circling one" sky twist -2.8 2500; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3-twist-1005.png"
       quick "Bug 3: the body draws its twisted (shown) mesh, not the straight base" sky state
     fi
