@@ -245,6 +245,23 @@ class SkySketchTest {
         assertTrue(!(run.sketch.solid() as SkySketch.Solid.LoftM).smooth)
         assertTrue(run.sketch.status(), run.sketch.status().contains("Straight"))
     }
+    /** L5 on the emulator (lf run 46615847320): M V after Y grabbed near the section's edge made a guide rail instead of
+     *  moving the section; with M V armed the drag moves it. */
+    @Test fun moveSketchAfterLoftNearTheEdge() {
+        val clock = Clock(); val cam = HtmlCam(clock); val run = setup(clock, cam); val sk = run.sketch
+        val fx = object : SkySketch.Effects { override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }
+        fun sq(r: Double, z: Double) = """{"p":[[$r,0],[0,$r],[-$r,0],[0,-$r]],"c":[0,0],"z":$z}"""
+        sk.restoreSnapshot("""{"active":true,"hasRect":false,"prof":[],"pc":[0,0],"pz":0,"rw":0,"rh":0,"ptype":"rect","plabel":"",
+            "extra":[${sq(10.0, 0.0)},${sq(20.0, 10.0)},${sq(8.0, 25.0)}],"opens":[],"alpha":0,"hgt":0,"ext":0,"loft":0,"mloft":true,"straight":false}""")
+        assertTrue(sk.command("MV", fx)!!.startsWith("Move"))
+        val p0 = cam.project(doubleArrayOf(9.5, 0.0, 0.0))!!; val p1 = cam.project(doubleArrayOf(9.5, 0.0, 5.0))!!
+        sk.down(7, p0[0], p0[1]); clock.runTo(clock.now + 120)
+        for (k in 1..39) { sk.move(7, p0[0] + (p1[0] - p0[0]) * k / 39, p0[1] + (p1[1] - p0[1]) * k / 39); clock.runTo(clock.now + 40) }
+        sk.up(7, p1[0], p1[1])
+        assertTrue("no rail", sk.rail == null)
+        // Move took the drag (the HTML measures the lift from the section's centre, so an off-centre grab does not land on 15)
+        assertTrue(sk.status() + " " + sk.extra.map { it.z }, sk.extra[0].z != 0.0 && run.steps.contains("end Sky: Move sketch"))
+    }
     /** Video 46 (v3 HTML, C "lift the lid"): C, Y drag up = a straight loft; one finger holds an edge of the top (the
      *  hinge), a second drags the far side up: the top tilts (snaps at 15 deg steps, +-75). The loft's box against the
      *  HTML solid after the tilt, one history step "Sky: Tilt". */

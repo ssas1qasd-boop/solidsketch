@@ -354,17 +354,17 @@ class SkySketch(private val cam: Cam) {
         if (mode == Mode.EXT && nk != null && nk.r > 0 && !(nk.h > 0) && ptrs.isEmpty()) {
             listener.begin("Sky: Extrude on face"); ptrs[id] = Ptr("neckx").also { it.y0 = y; it.h0 = nk.e; it.x = x; it.y = y }; extDrag = true; changed(); return true
         }
-        if (mloft && ptrs.isEmpty() && faceProfAt(x, y) != null) {  // L4: a drag inside the face section's outline: the tangent
+        if (mloft && !skMove && ptrs.isEmpty() && faceProfAt(x, y) != null) {  // L4: a drag inside the face section's outline: the tangent
             ptrs[id] = Ptr("tangent").also { it.x = x; it.y = y; it.sx = x; it.sy = y; it.h0 = tangentW }; changed(); return true
         }
-        if ((faceArm || mloft) && ptrs.isEmpty()) {  // L4: a body's flat face: a tap takes it, a drag on a taken face sets the tangent
+        if ((faceArm || mloft) && !skMove && ptrs.isEmpty()) {  // L4: a body's flat face: a tap takes it, a drag on a taken face sets the tangent
             cam.faceAt(x, y)?.let { f ->
                 val taken = allProfs().any { it.face && it.frame?.let { fr -> (0..2).all { k -> abs(fr[k] - f[3 + k]) < 1e-6 } } == true }
                 ptrs[id] = Ptr(if (taken) "tangent" else "facetap").also { it.x = x; it.y = y; it.sx = x; it.sy = y; it.h0 = tangentW; it.g = f }
                 changed(); return true
             }
         }
-        if (mloft && ptrs.isEmpty() && nearEndSection(x, y)) {  // L3: a stroke from a section's edge = the guide rail
+        if (mloft && !skMove && ptrs.isEmpty() && nearEndSection(x, y)) {  // M V armed: the drag moves a section  // L3: a stroke from a section's edge = the guide rail
             stroke = Stroke(id, mutableListOf(doubleArrayOf(x, y))); ptrs[id] = Ptr("rail"); changed(); return true
         }
         if (skMove && ptrs.isEmpty()) {  // v3 skmove: the top-most profile under the finger
@@ -594,9 +594,10 @@ class SkySketch(private val cam: Cam) {
         if (nk != null && nk.r > 0 && (mode == Mode.LOFT || (mode == Mode.EXT && !(nk.h > 0)))) return true
         if (mode == Mode.CIRCLE && straightLoft()) return faceHit(x, y)?.second == true
         if (!skMove && straightLoft() && mode != Mode.LOFT && mode != Mode.EXT && mode != Mode.CIRCLE && tiltEdgeAt(x, y) >= 0) return true
+        if (skMove) return allProfs().any { pr -> val P = pr.p.mapNotNull { cam.project(p3(pr, it)) }; P.size == pr.p.size && inPoly(P, x, y) }
         if (mloft && faceProfAt(x, y) != null) return true
         if (faceArm || mloft) return cam.faceAt(x, y) != null
-        if (skMove) return allProfs().any { pr -> val P = pr.p.mapNotNull { cam.project(p3(pr, it)) }; P.size == pr.p.size && inPoly(P, x, y) }  // M V on a section inside a body
+        if (false) return allProfs().any { pr -> val P = pr.p.mapNotNull { cam.project(p3(pr, it)) }; P.size == pr.p.size && inPoly(P, x, y) }  // M V on a section inside a body
         return false
     }
     /** L4: the face section whose outline (on screen) holds (x, y): a drag there sets the tangent (the loft covers the face). */
