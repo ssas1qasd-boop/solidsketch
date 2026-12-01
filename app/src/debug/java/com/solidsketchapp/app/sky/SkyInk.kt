@@ -117,6 +117,8 @@ class SkyInk(private val host: Host) {
         fun sketchHolds(): Boolean = false
         /** F (video 50): the sketch has faces to select (a straight loft); [faceSelect] picks the one under (x, y). */
         fun sketchFaces(): Boolean = false
+        /** The sketch wants this finger before the body tools (SkySketch.wantsFirst). */
+        fun sketchFirst(x: Double, y: Double): Boolean = false
         fun faceSelect(x: Double, y: Double): Boolean = false
         fun sketchMove(id: Int, x: Double, y: Double) {}
         fun sketchUp(id: Int, x: Double, y: Double) {}
@@ -206,6 +208,12 @@ class SkyInk(private val host: Host) {
                 if (!owns) { owns = true; host.takeOver() }
                 host.redraw(); return true
             }
+        }
+        // L4 / C / D / E / F: a sketch gesture on a body (its face, the loft's hinge) comes before the body tools
+        if (fingers.isEmpty() && claimed.isEmpty() && w == null && host.sketchFirst(x, y) && host.sketchDown(id, x, y)) {
+            fingers[id] = Finger(x, y, x, y, now, false, false, sketch = true)
+            if (!owns) { owns = true; host.takeOver() }
+            host.redraw(); return true
         }
         // K7 / K8 (agent D): the first finger may go to a body tool
         if (fingers.isEmpty() && claimed.isEmpty() && w == null && host.claim(id, x, y)) {

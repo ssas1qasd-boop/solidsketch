@@ -582,6 +582,19 @@ class SkySketch(private val cam: Cam) {
         return true
     }
 
+    /** The sketch has a gesture for a finger at (x, y) on a body (L4 face, C hinge, D circle on the face, D / E neck
+     *  drag, F selected face): it gets the finger before the body tools (in the HTML these are sketch-scene gestures). */
+    fun wantsFirst(x: Double, y: Double): Boolean {
+        if (!active || ptrs.isNotEmpty()) return false
+        if (selF() != null && (skMove || mode == Mode.EXT)) return true
+        val nk = neck
+        if (nk != null && nk.r > 0 && (mode == Mode.LOFT || (mode == Mode.EXT && !(nk.h > 0)))) return true
+        if (mode == Mode.CIRCLE && straightLoft()) return faceHit(x, y)?.second == true
+        if (!skMove && straightLoft() && mode != Mode.LOFT && mode != Mode.EXT && mode != Mode.CIRCLE && tiltEdgeAt(x, y) >= 0) return true
+        if (faceArm || mloft) return cam.faceAt(x, y) != null
+        return false
+    }
+
     /** C: the straight loft's top as it was copied (native, at the loft height). */
     fun topRaw(): List<DoubleArray> = extra.firstOrNull()?.p?.map { doubleArrayOf(it[0], it[1], loft) } ?: emptyList()
     /** C (HTML topPts): the top turned round its hinge edge [tiltE] by [tilt] (plus lifts the far side). */
