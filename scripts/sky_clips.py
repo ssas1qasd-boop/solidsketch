@@ -73,7 +73,7 @@ def main(argv):
         clip = os.path.join(out, f'{k}-{name}.mp4')
         lab = name.replace("'", '')
         fc = (f"[0:v]scale='if(gt(a,1),900,-2)':'if(gt(a,1),-2,1200)',pad=iw:1200:0:(1200-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
-              f"drawtext=text='HTML {os.path.basename(html)[:-4][-40:]}':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=6:y=6[a];"
+              f"drawtext=text='{"HTML" if "/" not in html else "Ref"} {os.path.basename(html)[:-4][-40:]}':fontsize=28:fontcolor=white:box=1:boxcolor=black@0.6:x=6:y=6[a];"
               f"[1:v]scale=-2:1200,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
               f"drawtext=text='Emulator {k} - {lab}':fontsize=28:fontcolor=white:box=1:"
               f"boxcolor=black@0.6:x=6:y=6[b];[a][b]hstack=2,fps=30,format=yuv420p")
