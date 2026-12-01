@@ -107,6 +107,11 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                     h.twist.project(DoubleArray(3) { A[it] + ax[it] * len * t + rd[it] * r }) }
                 val tr = Trace(); tr.drag(1, pts, hold = 60, dt = 30); play(tr, files) { after(it) { s.rail != null } }
             }
+            // bug 2: [b] visible bodies and [n] sketch sections now
+            "count" -> {
+                val nb = h.twist.bodies().count { !it.hidden }; val ns = s.allProfs().size
+                done(nb == d[0].toInt() && ns == d[1].toInt(), "$nb bodies, $ns sections (want ${d[0].toInt()}, ${d[1].toInt()}) · active=${s.active}")
+            }
             // section [i]'s centre and level against x y z (within 0.05 mm)
             "sec" -> {
                 val pr = s.allProfs().getOrNull(d[0].toInt()) ?: return done(false, "no section ${d[0].toInt()}")

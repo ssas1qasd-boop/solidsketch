@@ -486,6 +486,16 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "  the loft with the rail" sky k6 state
   quick "Sky mode off" sky off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after lf: OK" || log "PROBLEM: the app is not running"
+  # owner 2026-12-01 bug 2: N and the menu's Clear all in Sky: every body and the sketch go, one step Undo brings back
+  NEW; quick "Bug 2: view" sky k6 zoomdist 88 0 0
+  L R; quick "Bug 2: a rectangle" sky k6 drag 0 0 10 8
+  L Ex; quick "Bug 2: extruded" sky k6 lift 120
+  L O; quick "Bug 2: a circle beside it (a second section)" sky k6 drag 30 0 36 0
+  quick "  1 body, 2 sections" sky k6 count 1 2
+  NEW; quick "Bug 2: after N: nothing" sky k6 count 0 0
+  quick "  Undo" undo; quick "Bug 2: Undo brings the body and both sections back" sky k6 count 1 2
+  quick "Bug 2: the menu's Clear all in Sky" clear-all; quick "  nothing" sky k6 count 0 0
+  quick "  Undo" undo; quick "Bug 2: Undo brings them back again" sky k6 count 1 2
   # ---- end lf ----
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)

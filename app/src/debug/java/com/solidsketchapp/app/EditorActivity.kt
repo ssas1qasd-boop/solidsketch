@@ -610,6 +610,7 @@ class EditorActivity : ComponentActivity() {
                     poll()
                 }
                 "undo" -> { historyMove(true); done(true, "") }
+                "clear-all" -> { clearModel(); done(true, "") }  // owner 2026-12-01 bug 2: the menu's Clear all
                 "sky" -> sky.test(args, filesDir) { ok, d -> done(ok, d) }  // M10: Sky on | off, orbit, key, replay
                 "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
                 "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
