@@ -230,7 +230,7 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       # and the circling finger began on the top face (the K3 path)
       quick "Bug 3b: A with a thin body T touching its base" sky d touching
       cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
-      WAIT=180; quick "Bug 3b: Twist A -2.8 turns from its top face, its hold still 0.65 s first, lifted 2.5 s after" sky twist -2.8 2500 Sky_A top; WAIT=300
+      WAIT=180; quick "Bug 3b: Twist A -2.8 turns from its top face 0.3 s after the hold, the hold lifted 2.5 s after the result" sky twist -2.8 2500 Sky_A top; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3b-twist-contact.png"
       quick "Bug 3b: A keeps its twist and draws it" sky state Sky_A twisted
     fi
@@ -476,7 +476,8 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   msl 26-contact; quick "26 Contact: slide on A" sky d slide; after 26-contact
   quick "  undo" undo; quick "  undo" undo; quick "  undo" undo
   quick "  state after 3 undos" sky d state
-  msl 30-delete; quick "30 Delete: hold B, write X" sky d delete
+  for t in 4.0 5.5 7.0; do midshot "ovl-30-delete-$t" $t; done  # few shots: 10 slowed the replayed X into a C
+  quick "30 Delete: hold B, write X" sky d delete
   msl 31-lock; quick "31 Lock" sky d lock; after 31-lock
   msl 33-group; quick "33 Group" sky d group; after 33-group
   quick "  group off" sky d ungroup

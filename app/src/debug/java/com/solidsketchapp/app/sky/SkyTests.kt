@@ -76,7 +76,7 @@ class SkyTests(private val c: SkyController, private val h: Host) {
         val ev = JSONArray()
         fun e(t: Long, type: String, id: Int, x: Double, y: Double) = ev.put(JSONObject().put("t", t).put("type", type).put("id", id).put("x", x).put("y", y))
         e(0, "down", 1, p[0], p[1])
-        var t = if (onTop) 650L else 500L
+        var t = if (onTop) 300L else 500L  // onTop: the second finger within the 0.45 s Push-to-cut wait (in rec2 the Twist did start)
         for (k in 0..n) { val a = a0 + 2 * Math.PI * turns * k / n; e(t, if (k == 0) "down" else "move", 2, top[0] + r * kotlin.math.cos(a), top[1] + r * kotlin.math.sin(a)); t += 18 }
         e(t, "up", 2, 0.0, 0.0); e(t + holdUpMs, "up", 1, 0.0, 0.0)  // bug 3 (rec2): the hold finger can lift after the result is shown
         val d = h.density()
