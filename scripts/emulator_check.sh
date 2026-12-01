@@ -662,55 +662,56 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "Bug 1: the eye inside the giant body" cam-inside; lfshot bug1-inside
   quick "  drawn from inside (back faces), depth still fits" render-check
   # ---- end lf ----
-elif [ "$PLAN" = gd ]; then  # ---- owner 2026-12-01: user-guide pictures, each scene shot from several cameras ----
+elif [ "$PLAN" = gd ]; then  # ---- owner 2026-12-01: user-guide pictures (no orbits: the free orbit tumbles the view) ----
   STEP_FILES=""
   for f in tests/sky/golden/traces/*.json; do adb shell "run-as $PKG sh -c 'cat > files/$(basename "$f")'" < "$f"; done
   for f in tests/sky/golden/v3/*.json; do adb shell "run-as $PKG sh -c 'cat > files/k6_$(basename "$f")'" < "$f"; done
   g() { sleep 1; adb exec-out screencap -p > "$OUT/shots/gd-$1.png"; }
   F() { cmd fit fit > /dev/null; sleep 1; }
-  O() { quick "  orbit $1 $2" sky orbit $1 $2; }
-  # gall <name>: the iso shot, then turned 90 / 180 / 270 deg about the vertical, and one from higher up
-  gall() { F; g $1-a; O 262 0; F; g $1-b; O 262 0; F; g $1-c; O 262 0; F; g $1-d; O 262 0; O 0 -120; F; g $1-e; O 0 120; }
+  ISO() { cmd view view iso > /dev/null; sleep 1; }
+  # gall <name> <cx> <cy>: fitted, then the camera 130 and 180 mm away centred on cx,cy
+  gall() { ISO; F; g $1-a; quick "  view 130" sky k6 zoomdist 130 $2 $3; g $1-b; quick "  view 180" sky k6 zoomdist 180 $2 $3; g $1-c; }
   NEW() { quick "  N typed" sky key N; }
   L() { WAIT=60; quick "  letter $1 (two fingers: anchor + writer)" sky replay $1.json; WAIT=300; }
   col() { cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null; quick "$1: a new column $2" box $2
-          cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; F; }
+          cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; ISO; F; }
   cmd ui-close ui-close > /dev/null
   quick "Sky mode on" sky on
-  # 1 Polar array, the centre well away from the column: three copies standing apart
-  col "Polar" "10 10 60"; quick "  A" sky key A
-  WAIT=120; quick "Polar array, far centre" sky k3 polarfar; WAIT=300; gall polar
-  # 2 Emboss on a fresh wide block (nothing cut away first)
-  col "Emboss" "40 40 20"; cmd view view top > /dev/null; F
-  WAIT=120; quick "Emboss: I, a sine on the top face" sky k4 emboss; WAIT=300; cmd view view iso > /dev/null; gall emboss
-  # 3 Tilt, draw on a face, loft from a face, Ex on a face (the lf scene C/D/E), camera further back
-  cmd ui-close ui-close > /dev/null; cmd sky sky on > /dev/null
-  NEW; cmd view view iso > /dev/null; quick "Tilt view" sky k6 zoomdist 88 0 0
+  # 1 Tilt toward the viewer (far edge DOWN), so the tilted top, its circle, neck and boss face the camera
+  NEW; ISO; quick "Tilt view" sky k6 zoomdist 88 0 0
   L R; quick "Tilt: rectangle" sky k6 drag 0 0 20 12
   L C; quick "  copy in place" sky k6 path 10 6 24 16 10 6
   L Y; quick "  Y up: straight loft" sky k6 lift 120; F; g tilt-before
-  WAIT=120; quick "Tilt: hinge, far edge up" sky k6 tilt 144; WAIT=300; quick "  45" sky k6 tiltis 45; gall tilt
-  cmd view view iso > /dev/null; F
-  L O; quick "Face: a circle r 6 on the tilted face" sky k6 facecirc 6; gall facecirc
-  cmd view view iso > /dev/null; F
-  L Y; quick "Face: Y up, the neck" sky k6 lift 80; gall neck
-  quick "  Undo" undo; cmd view view iso > /dev/null; F
-  L Ex; quick "Face: Ex up, a boss" sky k6 lift 60; gall boss
-  # 4 Face select, push, slide
-  NEW; cmd view view iso > /dev/null; quick "Faces view" sky k6 zoomdist 88 0 0
+  WAIT=120; quick "Tilt: hinge, far edge down (top faces the viewer)" sky k6 tilt -144; WAIT=300; gall tilt 10 6
+  ISO; F; L O; quick "Face: a circle r 6 on the tilted face" sky k6 facecirc 6; gall facecirc 10 6
+  ISO; F; L Y; quick "Face: Y up, the neck" sky k6 lift 80; gall neck 10 6
+  quick "  Undo" undo; ISO; F
+  L Ex; quick "Face: Ex up, a boss" sky k6 lift 60; gall boss 10 6
+  # 2 the same tilted up (the far edge up), for comparison
+  NEW; ISO; quick "Tilt2 view" sky k6 zoomdist 88 0 0
+  L R; quick "Tilt2: rectangle" sky k6 drag 0 0 20 12
+  L C; quick "  copy in place" sky k6 path 10 6 24 16 10 6
+  L Y; quick "  Y up" sky k6 lift 120; F
+  WAIT=120; quick "Tilt2: far edge up" sky k6 tilt 144; WAIT=300; gall tiltup 10 6
+  # 3 Face select, push, slide, the camera further back
+  NEW; ISO; quick "Faces view" sky k6 zoomdist 88 0 0
   L R; quick "Faces: rectangle" sky k6 drag 0 0 20 12
   L C; quick "  copy in place" sky k6 path 10 6 24 16 10 6
   L Y; quick "  Y up" sky k6 lift 100; F
-  quick "Faces: select the side face" sky k6 fsel side; gall fsel
-  cmd view view iso > /dev/null; F
-  L Ex; quick "Faces: Ex push" sky k6 lift 60; gall fpush
-  cmd view view iso > /dev/null; F
-  quick "Faces: select the top" sky k6 fsel top
-  L M; L V; quick "Faces: M V slide" sky k6 facedrag -64 9; gall fslide
-  # 5 Mirror a profile: an L-shaped polyline (not symmetric) and a mirror line beside it
-  NEW; cmd view view iso > /dev/null; quick "Mirror view" sky k6 zoomdist 88 0 0
+  quick "Faces: select the side face" sky k6 fsel side; gall fsel 10 6
+  ISO; F; L Ex; quick "Faces: Ex push" sky k6 lift 60; gall fpush 10 6
+  ISO; F; quick "Faces: select the top" sky k6 fsel top; g fseltop
+  L M; L V; quick "Faces: M V slide" sky k6 facedrag -64 9; gall fslide 10 6
+  # 4 Mirror a profile: an L-shaped polyline (not symmetric) and a mirror line beside it
+  NEW; ISO; quick "Mirror view" sky k6 zoomdist 88 0 0
   L PL; quick "Mirror: polyline" sky k6 taps 0 0 30 0 30 15 15 8 0 22 0 0
   L M; L L; quick "Mirror: line beside it" sky k6 drag -10 -20 -10 60; F; g mirror2d; cmd view view top > /dev/null; F; g mirror2d-top
+  # 5 Emboss on a fresh wide block
+  col "Emboss" "40 40 20"; cmd view view top > /dev/null; F
+  WAIT=120; quick "Emboss: I, a sine on the top face" sky k4 emboss; WAIT=300; ISO; F; g emboss
+  # 6 Polar array: zoomed out first so the far centre lies well away from the column
+  col "Polar" "10 10 60"; quick "  zoom out" sky k6 zoomdist 260 0 0; quick "  A" sky key A
+  WAIT=120; quick "Polar array, far centre" sky k3 polarfar; WAIT=300; ISO; F; g polar; quick "  view 400" sky k6 zoomdist 400 0 0; g polar-b
   quick "Sky mode off" sky off
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
