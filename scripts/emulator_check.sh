@@ -225,6 +225,12 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       WAIT=180; quick "Bug 3: Twist -2.8 turns (about -1005 deg, as rec2), the hold finger lifted 2.5 s after the circling one" sky twist -2.8 2500; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3-twist-1005.png"
       quick "Bug 3: the body draws its twisted (shown) mesh, not the straight base" sky state
+      # rec2 had a small body touching the column's base: a still hold on a body in contact starts Push to cut (0.45 s)
+      quick "Bug 3b: A with B stuck to its side (K7 setup + Move)" sky d setup
+      quick "  B into A's +X side" sky d move
+      WAIT=180; quick "Bug 3b: Twist A -2.8 turns, its hold still 0.5 s first, lifted 2.5 s after" sky twist -2.8 2500 Sky_A; WAIT=300
+      sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3b-twist-contact.png"
+      quick "Bug 3b: A keeps its twist and draws it" sky state Sky_A twisted
     fi
     quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
     [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"

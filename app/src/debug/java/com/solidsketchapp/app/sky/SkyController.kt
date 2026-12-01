@@ -323,8 +323,8 @@ class SkyController(private val host: SkyHost) {
             "key" -> { val ok = ink.key(args[1][0], cx(), cy()); val f = ink.flash; done(ok, "flash=${f?.k} · ${f?.msg}") }
             "replay" -> replay(File(filesDir, args[1])) { flashes -> done(true, "flashes=$flashes") }
             // K2: the video 04 Twist gesture on the last body; the last body's state; the 20-step model test
-            "twist" -> host.twistHost.bodies().lastOrNull { !it.hidden }?.let { b -> tests.twistGesture(b, args[1].toDouble(), filesDir, done, args.getOrNull(2)?.toLongOrNull() ?: 300) } ?: done(false, "no body")
-            "state" -> host.twistHost.bodies().lastOrNull()?.let { b -> done(tests.drawsShown(b), "${b.name}: ${tests.signature(b)}") } ?: done(false, "no body")
+            "twist" -> (args.getOrNull(3)?.replace('_', ' ')?.let { n -> host.twistHost.bodies().firstOrNull { it.name == n && !it.hidden } } ?: host.twistHost.bodies().lastOrNull { !it.hidden })?.let { b -> tests.twistGesture(b, args[1].toDouble(), filesDir, done, args.getOrNull(2)?.toLongOrNull() ?: 300) } ?: done(false, "no body")  // bug 3: [3] = a body name (_ = space)
+            "state" -> (args.getOrNull(1)?.replace('_', ' ')?.let { n -> host.twistHost.bodies().firstOrNull { it.name == n } } ?: host.twistHost.bodies().lastOrNull())?.let { b -> done(tests.drawsShown(b) && (args.getOrNull(2) != "twisted" || b.sky.isNotEmpty()), "${b.name}: ${tests.signature(b)}") } ?: done(false, "no body")
             "axis" -> done(true, twist.nextAxis())
             "redo" -> done(host.testsHost.redo(), "redo")
             "stress" -> tests.stress(filesDir, done)
