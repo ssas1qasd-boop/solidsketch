@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# K9 delivery (owner 2026-12-01): the 50 clips named by video (01_box.mp4 ... 50_face_select.mp4) in zips of at most 30 MB,
+# K9 delivery (owner 2026-12-01): the 50 clips named by video (01_box.mp4 ... 50_face_select.mp4) as separate files in <out>/clips,
 # and one contact sheet with a frame of each (the last second: the result, HTML left / emulator right).
 # Usage: bash scripts/k9_pack.sh <k9 dir from scripts/k9.sh> <out dir>
 set -euo pipefail
@@ -12,11 +12,8 @@ while IFS='|' read -r plan rx html name; do
     ffmpeg -nostdin -v error -y -sseof -0.6 -i "$src" -frames:v 1 -vf "scale=-2:300,drawtext=text='${base}':fontsize=22:fontcolor=white:box=1:boxcolor=black@0.7:x=4:y=h-30" "$T/fr/$base.png"
   else missing+=("$base"); ffmpeg -nostdin -v error -y -f lavfi -i color=c=0x333333:s=280x300 -frames:v 1 -vf "drawtext=text='${base} missing':fontsize=20:fontcolor=white:x=10:y=140" "$T/fr/$base.png"; fi
 done < <(grep -v '^#' "$ROOT/scripts/k9_clips.txt")
-# zips of at most 30 MB (clips added in order until the next would pass the limit)
-n=1; sz=0; LIM=$((30*1000*1000)); rm -f "$OUT"/k9-clips-*.zip
-for f in $(ls "$T/clips" | sort); do s=$(stat -c %s "$T/clips/$f")
-  if [ $((sz + s)) -gt $LIM ] && [ $sz -gt 0 ]; then n=$((n+1)); sz=0; fi
-  (cd "$T/clips" && zip -q -0 "$OUT/k9-clips-$n.zip" "$f"); sz=$((sz + s)); done
+# the clips as 50 separate files (owner 2026-12-01: no zip, each opens on its own on the phone)
+rm -rf "$OUT/clips"; mkdir -p "$OUT/clips"; cp "$T"/clips/*.mp4 "$OUT/clips/"
 # the sheet: 5 per row, every tile the same size
 args=(); for f in $(ls "$T/fr" | sort); do args+=(-i "$T/fr/$f"); done
 N=$(ls "$T/fr" | wc -l); fc=""; lay=""
