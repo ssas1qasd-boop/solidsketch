@@ -494,7 +494,7 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   quick "  N" sky key N; L 6; ms 20-hexagon; quick "20 Hexagon" sky k6 drag 10 10 22 14
   quick "  N" sky key N; L R; quick "  rect" sky k6 drag 0 0 10 11; L C; quick "  copy" sky k6 drag 5 5.5 5 25.5
   L Y; ms 22-loft; quick "22 Loft" sky k6 liftmm 15
-  quick "  N" sky key N; L P; L L; ms 24-polyline; quick "24 Polyline" sky k6 taps 0 0 30 0 30 15 15 8 0 22 0 0
+  quick "  N" sky key N; L PL; ms 24-polyline; quick "24 Polyline" sky k6 taps 0 0 30 0 30 15 15 8 0 22 0 0
   quick "  N" sky key N; L R; quick "  rect" sky k6 drag 0 0 3 3; L W; L L
   ms 25-sweep; quick "25 Sweep path" sky k6 path -10 -15 -6 -20 -2 -23 2 -22 6 -19 10 -13 14 -9 18 -7 22 -8 26 -13 30 -18 34 -22 38 -23 40 -22
   quick "Sky mode off" sky off
