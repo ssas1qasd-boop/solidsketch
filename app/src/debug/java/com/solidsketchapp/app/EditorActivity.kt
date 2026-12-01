@@ -382,7 +382,6 @@ class EditorActivity : ComponentActivity() {
             override fun newModel(): String {  // bug 2: N = Clear all (one step, Undo brings it back)
                 clearModel()
                 // K9 video 01: the HTML N (fresh) also puts the camera back to its default view, so a B after it shows the box
-                anim?.cancel(); SsView.cameraDefault(cam[SsView.WIDTH], cam[SsView.HEIGHT]).copyInto(cam); redraw()
                 return "New"
             }
             override fun busy(text: String?) { busyText = text }
