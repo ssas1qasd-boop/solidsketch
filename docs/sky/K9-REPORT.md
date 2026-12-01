@@ -24,6 +24,7 @@ STEPS_TABLE
 | 8 | 49 E: Ex dragged down on a face makes a hole; the HTML stops at 0 mm. | Owner's request (inward = a hole) | Done, beyond the HTML. |
 | 9 | L4 loft from a body face with a tangent end, L5 loft saved in .ss (`skySketch`): not in the HTML. | Owner's requests | Done; the web v27 keeps the field and opens the bodies as meshes. |
 | 10 | M V on a section grabbed off its centre: the lift is measured from the centre (a small jump at the start). | HTML behaviour, kept for parity (video 48 golden needs it) | Kept; listed. |
+| 12 | 01 Box: after N the app kept the old camera, so B made the box off screen; the HTML N resets the view and B frames the box. | App bug (found in K9) | Fixed: N resets the camera, B fits; k2 "box is on screen" failed first (run 46631328161), passes (46639052449). |
 | 11 | X written beside a held body at close zoom read as C (Copy) instead of Delete. | App bug | XZOOM_LINE |
 
 ## Clips from which build
