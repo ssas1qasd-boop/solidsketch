@@ -647,7 +647,7 @@ class SkySketch(private val cam: Cam) {
         "ML" -> if (!active) null else if (mirrorTool()) "Draw the mirror line" else "Draw a rectangle first: write R"
         "S" -> fx.save()
         "G" -> fx.open()
-        "N" -> { reset(); active = false; fx.newModel() }
+        "N" -> { val r = fx.newModel(); reset(); active = false; r }  // bug 2: the step is taken first (Undo brings the sketch back)
         "B" -> { if (active) { if (hasBody()) fx.detach(); reset(); active = false }; fx.box() }
         else -> null
     }
@@ -709,6 +709,43 @@ class SkySketch(private val cam: Cam) {
             put("extra", org.json.JSONArray().apply { for (e in extra) put(org.json.JSONObject().put("p", pts(e.p)).put("c", arr(e.c))) })
             put("opens", org.json.JSONArray().apply { for (o in opens) put(pts(o)) })
         }
+    }
+
+    /** Owner 2026-12-01 bug 2: the whole sketch (profiles with their levels, sections, axis, Revolve / Extrude / Loft /
+     *  Sweep values, the rail, on / off) as text, kept in every history step so Undo brings it back; null = empty and off. */
+    fun snapshot(): String? {
+        if (!active && !hasRect && extra.isEmpty() && opens.isEmpty() && axis == null) return null
+        fun arr(p: DoubleArray) = org.json.JSONArray().apply { for (v in p) put(v) }
+        fun pts(l: List<DoubleArray>) = org.json.JSONArray().apply { for (p in l) put(arr(p)) }
+        return org.json.JSONObject().apply {
+            put("active", active); put("hasRect", hasRect); put("prof", pts(prof)); put("pc", arr(pc)); put("pz", pz)
+            put("rw", rw); put("rh", rh); put("ptype", ptype); put("plabel", plabel)
+            put("extra", org.json.JSONArray().apply { for (e in extra) put(org.json.JSONObject().put("p", pts(e.p)).put("c", arr(e.c)).put("z", e.z)) })
+            put("opens", org.json.JSONArray().apply { for (o in opens) put(pts(o)) })
+            axis?.let { put("axis", org.json.JSONObject().put("a", arr(it.a)).put("d", arr(it.d)).put("len", it.len).put("cross", it.cross)) }
+            put("alpha", alpha); put("hgt", hgt); put("ext", ext); put("loft", loft)
+            sweep?.let { put("sweep", pts(it)) }
+            put("mloft", mloft); put("straight", straight)
+            rail?.let { put("rail", pts(it)) }
+        }.toString()
+    }
+    /** [snapshot] back (null: empty and off); a gesture or tool in progress ends. */
+    fun restoreSnapshot(t: String?) {
+        reset(); active = false
+        if (t == null) { changed(); return }
+        val o = org.json.JSONObject(t)
+        fun arr(a: org.json.JSONArray) = DoubleArray(a.length()) { a.getDouble(it) }
+        fun pts(a: org.json.JSONArray) = List(a.length()) { arr(a.getJSONArray(it)) }
+        active = o.getBoolean("active"); hasRect = o.getBoolean("hasRect"); prof = pts(o.getJSONArray("prof")); pc = arr(o.getJSONArray("pc"))
+        pz = o.getDouble("pz"); rw = o.getDouble("rw"); rh = o.getDouble("rh"); ptype = o.getString("ptype"); plabel = o.getString("plabel")
+        val ex = o.getJSONArray("extra")
+        for (i in 0 until ex.length()) ex.getJSONObject(i).let { e -> extra.add(Prof(pts(e.getJSONArray("p")), arr(e.getJSONArray("c")), e.getDouble("z"))) }
+        val op = o.getJSONArray("opens"); for (i in 0 until op.length()) opens.add(pts(op.getJSONArray(i)))
+        o.optJSONObject("axis")?.let { a -> axis = Axis(arr(a.getJSONArray("a")), arr(a.getJSONArray("d")), a.getDouble("len"), a.getBoolean("cross")) }
+        alpha = o.getDouble("alpha"); hgt = o.getDouble("hgt"); ext = o.getDouble("ext"); loft = o.getDouble("loft")
+        sweep = o.optJSONArray("sweep")?.let { pts(it) }
+        mloft = o.getBoolean("mloft"); straight = o.getBoolean("straight"); rail = o.optJSONArray("rail")?.let { pts(it) }
+        changed()
     }
 
     /** HTML __rv.setState with the HTML's getState() (proto units): the golden check rebuilds the HTML's solids natively. */

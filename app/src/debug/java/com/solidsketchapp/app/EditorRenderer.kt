@@ -94,6 +94,11 @@ class EditorRenderer : GLSurfaceView.Renderer {
     @Volatile var frameGapMs = 0.0
     private var lastFrameNs = 0L
 
+    /** For the emulator check (bug 1): the projection the last frame used, and whether a body around the eye is drawn
+     *  with its back faces. */
+    val lastProj = FloatArray(16)
+    val drawsInsideBacks = false
+
     override fun onDrawFrame(gl: GL10?) {
         val t0 = System.nanoTime()
         if (lastFrameNs != 0L) frameGapMs = (t0 - lastFrameNs) / 1e6
@@ -108,6 +113,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val cam = s.cam
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         SsView.matrices(cam, view, proj)
+        proj.copyInto(lastProj)
         android.opengl.Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0)
         val dist = cam[SsView.DIST]
         val size = max(1.0, dist * 400).toFloat()  // the grid and the axes reach far past the view (web: gs)

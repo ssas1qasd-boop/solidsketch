@@ -140,6 +140,7 @@ class EditorActivity : ComponentActivity() {
         override val kept get() = this@EditorActivity.kept
         override val lineStart get() = tools.lineStart
         override val doc get() = docState
+        override val sky: String? get() = if (skyMade) this@EditorActivity.sky.sketch?.sketch?.snapshot() else null
         override fun restore(s: History.Snap) {
             extruder.setBodies(s.bodies, carry = false)  // M10 K2: an undo step is restored as it was
             tools.restore(s.sketch, s.lineStart)  // the face's edges and the origin come back with the sketch
@@ -148,6 +149,7 @@ class EditorActivity : ComponentActivity() {
             offset = null
             this@EditorActivity.kept = s.kept
             docState = s.doc as DocState?
+            if (skyMade) this@EditorActivity.sky.sketch?.sketch?.restoreSnapshot(s.sky)  // bug 2: the Sky sketch comes back with the step
             // the selection is not part of a step (web); it stays while its body is there (checked in redraw)
             selBody?.let { b -> if (selFace >= 0 && s.bodies.any { it === b }) face = facePlane(b, selFace) }
         }
@@ -250,7 +252,8 @@ class EditorActivity : ComponentActivity() {
     private var offset by mutableStateOf<Offset?>(null)          // the offset plane being set (web: OP)
     private var menu by mutableStateOf(false)
     // M10 (Sky mode, docs/sky/MAPPING.md, Fix 4): everything Sky in sky/SkyController.kt; these are the hook points
-    private val sky: com.solidsketchapp.app.sky.SkyController by lazy { com.solidsketchapp.app.sky.SkyController(object : com.solidsketchapp.app.sky.SkyController.SkyHost {
+    private var skyMade = false  // bug 2: the history reads the Sky sketch only once Sky exists
+    private val sky: com.solidsketchapp.app.sky.SkyController by lazy { skyMade = true; com.solidsketchapp.app.sky.SkyController(object : com.solidsketchapp.app.sky.SkyController.SkyHost {
         override val view: android.view.View get() = glView
         override fun density() = resources.displayMetrics.density.toDouble()
         override fun emptyAt(x: Double, y: Double) = pickAt(x, y) == null
@@ -376,10 +379,7 @@ class EditorActivity : ComponentActivity() {
                 if (extruder.bodies.isEmpty()) return "Nothing to export yet"
                 exportStart(); return "STL…"
             }
-            override fun newModel(): String {
-                if (extruder.bodies.isEmpty()) return "New"
-                step("Sky: New"); selBody = null; extruder.setBodies(emptyList(), carry = false); redraw(); return "New"
-            }
+            override fun newModel(): String { clearModel(); return "New" }  // bug 2: N = Clear all (one step, Undo brings it back)
             override fun busy(text: String?) { busyText = text }
             override fun live(text: String?) {}
             override fun flash(k: String, msg: String) {}
@@ -611,6 +611,27 @@ class EditorActivity : ComponentActivity() {
                 }
                 "undo" -> { historyMove(true); done(true, "") }
                 "clear-all" -> { clearModel(); done(true, "") }  // owner 2026-12-01 bug 2: the menu's Clear all
+                // owner 2026-12-01 bug 1: the last frame's depth range against the scene: far / near at most 1e5 (24-bit
+                // depth), every shown body between near and far, a body around the eye drawn from inside
+                "render-check" -> glView.postDelayed({
+                    val p = renderer.lastProj; val n = p[14] / (p[10] - 1); val f = p[14] / (p[10] + 1)
+                    val e = SsView.position(cam)
+                    var lo = Double.MAX_VALUE; var hi = 0.0; var inside = 0
+                    for (b in extruder.shown) { val bb = b.bounds
+                        var o = 0.0; var fr = 0.0
+                        for (k in 0..2) { val d = if (e[k] < bb[k]) bb[k] - e[k] else if (e[k] > bb[3 + k]) e[k] - bb[3 + k] else 0.0; o += d * d
+                            val q = max(abs(e[k] - bb[k]), abs(e[k] - bb[3 + k])); fr += q * q }
+                        if (o == 0.0) inside++ else lo = min(lo, Math.sqrt(o)); hi = max(hi, Math.sqrt(fr)) }
+                    val ratio = f / n
+                    val ok = ratio <= 1.01e5 && hi <= f * 1.0001 && (lo == Double.MAX_VALUE || lo >= n * 0.9999) && (inside == 0 || renderer.drawsInsideBacks)
+                    done(ok, "near ${"%.4g".format(n)} far ${"%.4g".format(f)} (far / near ${"%.3g".format(ratio)}) · bodies from ${"%.4g".format(lo)} to ${"%.4g".format(hi)} mm · eye inside $inside body(ies), back faces drawn ${renderer.drawsInsideBacks} · dist ${"%.4g".format(cam[SsView.DIST])}")
+                }, 400)
+                // bug 1: the eye put inside the last shown body (its centre, a tenth of its size away)
+                "cam-inside" -> { extruder.shown.lastOrNull()?.let { b -> val bb = b.bounds
+                    for (k in 0..2) cam[k] = (bb[k] + bb[3 + k]) / 2
+                    cam[SsView.DIST] = 0.1 * min(bb[3] - bb[0], min(bb[4] - bb[1], bb[5] - bb[2])); redraw(); done(true, "dist ${cam[SsView.DIST]}") } ?: done(false, "no body") }
+                // bug 1: the camera distance set (the view zoomed far out, as rec1)
+                "cam-dist" -> { cam[SsView.DIST] = args[0].toDouble(); redraw(); done(true, "") }
                 "sky" -> sky.test(args, filesDir) { ok, d -> done(ok, d) }  // M10: Sky on | off, orbit, key, replay
                 "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
                 "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
@@ -6734,8 +6755,10 @@ class EditorActivity : ComponentActivity() {
      *  sketches stay, as in the web build; a plane on a face of a body that is gone is dropped, web commit). */
     private fun clearModel() {
         if (!fileReady()) return
-        if (extruder.bodies.isEmpty() && tools.segments().isEmpty() && tools.lineStart == null) return
+        val skySketch = if (skyMade) sky.sketch?.sketch else null
+        if (extruder.bodies.isEmpty() && tools.segments().isEmpty() && tools.lineStart == null && skySketch?.snapshot() == null) return
         step("Clear all")
+        skySketch?.restoreSnapshot(null)  // owner 2026-12-01 bug 2: in Sky too: the sketch, its sections, its rail go in the same step
         dropSessionItems()  // M9 (emulator m9 final): editable steps, profiles, paths and imprints belong to the model
         extruder.setBodies(emptyList())
         tools.clearAll()

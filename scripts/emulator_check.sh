@@ -486,6 +486,7 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "  the loft with the rail" sky k6 state
   quick "Sky mode off" sky off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after lf: OK" || log "PROBLEM: the app is not running"
+  quick "Sky mode on again (the bug checks)" sky on
   # owner 2026-12-01 bug 2: N and the menu's Clear all in Sky: every body and the sketch go, one step Undo brings back
   NEW; quick "Bug 2: view" sky k6 zoomdist 88 0 0
   L R; quick "Bug 2: a rectangle" sky k6 drag 0 0 10 8
@@ -496,6 +497,16 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "  Undo" undo; quick "Bug 2: Undo brings the body and both sections back" sky k6 count 1 2
   quick "Bug 2: the menu's Clear all in Sky" clear-all; quick "  nothing" sky k6 count 0 0
   quick "  Undo" undo; quick "Bug 2: Undo brings them back again" sky k6 count 1 2
+  # owner 2026-12-01 bug 1 (rec1, rec3): the view zoomed far out, R and Ex make a 30 x 48 m rectangle 150 m tall
+  NEW; quick "Bug 1: the view zoomed far out (camera distance 200 m, as rec1)" cam-dist 200000
+  L R; quick "Bug 1: a giant rectangle 30 x 48 m" sky k6 drag 0 0 30000 48000
+  L Ex; quick "Bug 1: extruded (a giant body)" sky k6 lift 200; lfshot bug1-giant
+  quick "Bug 1: depth range fits the scene (far/near <= 1e5, all bodies inside it)" render-check
+  L B; quick "  a small column too (video 01's B)" render-check
+  quick "Bug 1: F fits all, the giant one too" sky key F; lfshot bug1-fit
+  quick "  depth after F" render-check
+  quick "Bug 1: the eye inside the giant body" cam-inside; lfshot bug1-inside
+  quick "  drawn from inside (back faces), depth still fits" render-check
   # ---- end lf ----
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
