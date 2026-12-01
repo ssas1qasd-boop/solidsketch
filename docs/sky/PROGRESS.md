@@ -12,7 +12,7 @@ A milestone gets ✓ only after the owner's OK from his phone.
 | K5 | Body commands: Copy, Array, Mirror, Polar, Slice, Measure, Undo/Redo taps, F, H, Z (agent A) | merged; addBodies freed new meshes before setBodies held them -> fixed; k5 OK run 46411323390 |
 | K6 | Sketch commands (agent C) | merged; k6 OK run 46411337600 (twist test circle starts small on an empty side) |
 | K7 + K8 | Contact, Move, Delete, Lock, Group; push to cut, hinge, bridge, path, section (agent D) | merged; k7 failures were the crankshaft covering A / B (setup now hides it) + 6 app bugs fixed by agent D; settle looped for ever on a wide body -> fixed + JVM repro; k7 OK run 46409028397, k8 OK run 46409042788; host 1500-1504 |
-| K9 | Acceptance on all 45 videos | not started |
+| K9 | Acceptance on all 50 videos | done 2026-12-01 on APK 2615 26-sky-fin2-ai1 (`K9-REPORT.md`); waiting for the phone |
 
 ## Finish plan (owner 2026-12-01, `FINISH-PLAN.md`): state
 | Item | Code + tests | Emulator |
@@ -28,7 +28,7 @@ A milestone gets ✓ only after the owner's OK from his phone.
 | D draw on face + neck (47) | done (golden v47, JVM box 0.05 mm) | lf 46602825736 |
 | E Ex on face; inward = hole (owner; the HTML stops at 0) | done (golden v49, JVM box 0.05 mm) | lf 46602825736 |
 | F select a face, Ex push / M V slide (50) | done (golden v50, JVM box 0.05 mm) | lf 46602825736 |
-| K9 | next | |
+| K9 | done: all 50 videos pass on 2615 (`K9-REPORT.md`), clips + sheet delivered | 11 plans OK on 2615 |
 
 Base: `21137a8` (ai0c APK). Mapping onto the real code: `MAPPING.md`.
 
