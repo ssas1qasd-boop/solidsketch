@@ -595,21 +595,21 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   NEW; quick "C view" sky k6 zoomdist 88 0 0
   L R; quick "C a rectangle 0,0 -> 20,12" sky k6 drag 0 0 20 12
   L C; quick "C copy it (out and back)" sky k6 path 10 6 24 16 10 6
-  L Y; quick "C Y: drag up, a straight loft" sky k6 lift 120; sleep 1; lfshot C-loft
-  WAIT=120; quick "C hold the hinge, the far edge up 144 dp" sky k6 tilt 144; WAIT=300; lfshot C-tilted
+  L Y; quick "C Y: drag up, a straight loft" sky k6 lift 120; sleep 1; cmd fit fit > /dev/null; lfshot C-loft
+  WAIT=120; quick "C hold the hinge, the far edge up 144 dp" sky k6 tilt 144; WAIT=300; cmd fit fit > /dev/null; lfshot C-tilted
   quick "  tilt 45 deg (snapped), the loft rebuilt" sky k6 tiltis 45
   # D draw on a face (video 47): O, a circle r 4 on the tilted top; Y drag up: a neck from the face to the circle
   quick "D volume of the tilted loft" sky k6 vol
   L O; quick "D a circle r 4 on the tilted face" sky k6 facecirc 4; lfshot D-circle
   quick "  a circle on the face" sky k6 neckis circle same
-  L Y; quick "D Y: drag up, the neck" sky k6 lift 80; sleep 1; lfshot D-neck
+  L Y; quick "D Y: drag up, the neck" sky k6 lift 80; sleep 1; cmd fit fit > /dev/null; lfshot D-neck
   quick "  a neck, the body grew" sky k6 neckis neck more
   quick "  Undo" undo; sleep 1; quick "  back to the circle" sky k6 neckis circle same
   # E Ex on a face (video 49): Ex up = a boss square to the face; Ex down (owner) = a hole
-  L Ex; quick "E Ex: drag up, a boss" sky k6 lift 60; sleep 1; lfshot E-boss
+  L Ex; quick "E Ex: drag up, a boss" sky k6 lift 60; sleep 1; cmd fit fit > /dev/null; lfshot E-boss
   quick "  a boss, the body grew" sky k6 neckis boss more
   quick "  Undo" undo; sleep 1
-  L Ex; quick "E Ex: drag down, a hole into the body" sky k6 lift -50; sleep 1; lfshot E-hole
+  L Ex; quick "E Ex: drag down, a hole into the body" sky k6 lift -50; sleep 1; cmd fit fit > /dev/null; lfshot E-hole
   quick "  a hole, the body shrank" sky k6 neckis hole less
   # F select a face (video 50): a straight loft; the anchor held, a double tap on a side face; Ex drag: it moves out
   # along its normal (the body grows); the top selected the same way; M V drag: it slides in its plane (volume kept)
@@ -619,11 +619,11 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   L Y; quick "F Y: drag up, a straight loft" sky k6 lift 100; sleep 1; cmd fit fit > /dev/null
   quick "F volume" sky k6 vol
   quick "F anchor + double tap on the right side face" sky k6 fsel side; lfshot F-side
-  L Ex; quick "F Ex: drag up, the face moves out" sky k6 lift 60; sleep 1; lfshot F-pushed
+  L Ex; quick "F Ex: drag up, the face moves out" sky k6 lift 60; sleep 1; cmd fit fit > /dev/null; lfshot F-pushed
   quick "  the body grew" sky k6 volis more
   quick "F volume after the push" sky k6 vol; cmd fit fit > /dev/null
   quick "F anchor + double tap on the top" sky k6 fsel top
-  L M; L V; quick "F M V: the top slides left in its plane" sky k6 facedrag -64 9; sleep 1; lfshot F-moved
+  L M; L V; quick "F M V: the top slides left in its plane" sky k6 facedrag -64 9; sleep 1; cmd fit fit > /dev/null; lfshot F-moved
   quick "  the volume is kept (a shear)" sky k6 volis same
   # L4 loft from a face: a 20 x 20 box, a circle r 6 lifted 40 mm over it, Y, a tap on the box's top face (the
   # loft leaves the face along its normal), then a drag up on the face: Tangent x1.0 -> x1.6
