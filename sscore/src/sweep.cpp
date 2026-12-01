@@ -179,16 +179,18 @@ extern "C" ss_mesh *ss_sweep(const double *profile, int n, const double *path, i
     return skin(rings, err, err_cap);
 }
 
-extern "C" ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap) {
+namespace {
+// the profiles as loops of N points each, turned the same way and started at matching points (ss_loft); empty on refusal
+std::vector<std::vector<V>> loft_loops(const double *pts, const int *counts, int k, char *err, int err_cap) {
     if (err && err_cap > 0) err[0] = 0;
-    if (!pts || !counts || k < 2) { put(err, err_cap, "Tap at least two profiles, in the order the loft passes through them"); return nullptr; }
+    if (!pts || !counts || k < 2) { put(err, err_cap, "Tap at least two profiles, in the order the loft passes through them"); return {}; }
     std::vector<std::vector<V>> L;
     int at = 0, nmax = 0;
     bool same = true;
     for (int i = 0; i < k; ++i) {
         L.push_back(loop(pts + 3 * at, counts[i]));
         at += counts[i];
-        if (L.back().size() < 3) { put(err, err_cap, "A profile needs at least 3 points"); return nullptr; }
+        if (L.back().size() < 3) { put(err, err_cap, "A profile needs at least 3 points"); return {}; }
         if (i && L.back().size() != L[0].size()) same = false;
         nmax = std::max(nmax, static_cast<int>(L.back().size()));
     }
@@ -210,25 +212,69 @@ extern "C" ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smo
             std::rotate(L[i].begin(), L[i].begin() + best, L[i].end());
         }
     }
+    return L;
+}
+
+// [S] rings per span between the loops: Catmull-Rom (smooth, 3+ loops) or straight; the last loop closes the list
+std::vector<std::vector<V>> loft_spans(const std::vector<std::vector<V>> &L, int smooth, int S) {
+    const int k = static_cast<int>(L.size()), N = static_cast<int>(L[0].size());
     std::vector<std::vector<V>> rings;
-    if (!smooth || k == 2) rings = L;
-    else {
-        const int S = 8;  // rings per span
-        for (int i = 0; i + 1 < k; ++i)
-            for (int s = 0; s < S; ++s) {
-                const double t = static_cast<double>(s) / S, t2 = t * t, t3 = t2 * t;
-                std::vector<V> r;
-                for (int j = 0; j < N; ++j) {
-                    const V &p0 = L[std::max(0, i - 1)][j], &p1 = L[i][j], &p2 = L[i + 1][j], &p3 = L[std::min(k - 1, i + 2)][j];
-                    V q{0, 0, 0};
-                    for (int a = 0; a < 3; ++a)
-                        q[a] = 0.5 * (2 * p1[a] + (-p0[a] + p2[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 +
-                                      (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * t3);
-                    r.push_back(q);
-                }
-                rings.push_back(r);
+    for (int i = 0; i + 1 < k; ++i)
+        for (int s = 0; s < S; ++s) {
+            const double t = static_cast<double>(s) / S, t2 = t * t, t3 = t2 * t;
+            std::vector<V> r;
+            for (int j = 0; j < N; ++j) {
+                const V &p0 = L[std::max(0, i - 1)][j], &p1 = L[i][j], &p2 = L[i + 1][j], &p3 = L[std::min(k - 1, i + 2)][j];
+                V q{0, 0, 0};
+                for (int a = 0; a < 3; ++a)
+                    q[a] = smooth && k > 2 ? 0.5 * (2 * p1[a] + (-p0[a] + p2[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 +
+                                                    (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * t3)
+                                           : p1[a] + (p2[a] - p1[a]) * t;
+                r.push_back(q);
             }
-        rings.push_back(L.back());
+            rings.push_back(r);
+        }
+    rings.push_back(L.back());
+    return rings;
+}
+}  // namespace
+
+extern "C" ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap) {
+    if (err && err_cap > 0) err[0] = 0;
+    const std::vector<std::vector<V>> L = loft_loops(pts, counts, k, err, err_cap);
+    if (L.empty()) return nullptr;
+    if (!smooth || k == 2) return skin(L, err, err_cap);
+    return skin(loft_spans(L, 1, 8), err, err_cap);
+}
+
+extern "C" ss_mesh *ss_loft_rail(const double *pts, const int *counts, int k, int smooth, const double *rail, int m, char *err, int err_cap) {
+    if (!rail || m < 2) return ss_loft(pts, counts, k, smooth, err, err_cap);
+    if (err && err_cap > 0) err[0] = 0;
+    const std::vector<std::vector<V>> L = loft_loops(pts, counts, k, err, err_cap);
+    if (L.empty()) return nullptr;
+    std::vector<std::vector<V>> rings = loft_spans(L, smooth, 16);
+    // the rail by its position along the loft (first profile's centre -> last profile's centre)
+    const V c0 = centroid(L.front()), ax = unit(sub(centroid(L.back()), c0));
+    std::vector<std::pair<double, V>> R;
+    for (int i = 0; i < m; ++i) { const V p{rail[3 * i], rail[3 * i + 1], rail[3 * i + 2]}; R.push_back({dot(sub(p, c0), ax), p}); }
+    std::sort(R.begin(), R.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    auto railAt = [&](double s) {
+        if (s <= R.front().first) return R.front().second;
+        if (s >= R.back().first) return R.back().second;
+        std::size_t i = 1; while (R[i].first < s) ++i;
+        const double t = (s - R[i - 1].first) / std::max(1e-12, R[i].first - R[i - 1].first);
+        return add(R[i - 1].second, mul(sub(R[i].second, R[i - 1].second), t));
+    };
+    // every ring between the end profiles: scaled about its centre in its plane, its far side toward the rail on the rail
+    for (std::size_t r = 1; r + 1 < rings.size(); ++r) {
+        std::vector<V> &q = rings[r];
+        const V c = centroid(q), n = unit(newell(q)), p = railAt(dot(sub(c, c0), ax));
+        V u = sub(p, c); u = unit(sub(u, mul(n, dot(u, n))));
+        double ext = 0;
+        for (const V &x : q) ext = std::max(ext, dot(sub(x, c), u));
+        const double want = dot(sub(p, c), u);
+        if (ext < 1e-9 || want < 1e-9) continue;
+        for (V &x : q) x = add(c, mul(sub(x, c), want / ext));
     }
     return skin(rings, err, err_cap);
 }

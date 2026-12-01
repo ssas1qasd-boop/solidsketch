@@ -137,7 +137,9 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             val lab: String; val col: Color
             if (ax >= 0) {
                 val a = SkySketch.AXC[ax]; col = Color(SkySketch.AXCOL[ax])
-                val p0 = W3(DoubleArray(3) { c[it] - 400 * a[it] }); val p1 = W3(DoubleArray(3) { c[it] + 400 * a[it] })
+                // the HTML draws c -/+ 400 mm; this camera refuses points far outside the view: halve until both ends project
+                var L = 400.0; var p0: Offset? = null; var p1: Offset? = null
+                while (L > 1 && (p0 == null || p1 == null)) { p0 = W3(DoubleArray(3) { c[it] - L * a[it] }); p1 = W3(DoubleArray(3) { c[it] + L * a[it] }); L /= 2 }
                 if (p0 != null && p1 != null) drawLine(col, p0, p1, 2 * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8 * dp, 6 * dp)))
                 val v = m.d[0] * a[0] + m.d[1] * a[1] + m.d[2] * a[2]
                 lab = "Along ${SkySketch.AXN[ax]} · ${if (v >= 0) "+" else ""}${SkySketch.num1(v)} mm"

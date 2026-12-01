@@ -38,3 +38,24 @@
              ss_free(d); ss_mesh_free(m);
              return o;
          }, false},
+// L3: a guide rail
+        {"sky LF rail: circles r 10 at z 0 and z 30 with a rail out to x 20 at z 15: the outline follows it (r 20 at z 15)", [] {
+             Outcome o = checks();
+             auto circ = [](double r, double z) { std::vector<double> v; for (int i = 0; i < 64; ++i) { const double a = 2 * kPi * i / 64; v.insert(v.end(), {r * std::cos(a), r * std::sin(a), z}); } return v; };
+             std::vector<double> pts; for (auto &p : {circ(10, 0), circ(10, 30)}) pts.insert(pts.end(), p.begin(), p.end());
+             const int counts[2] = {64, 64};
+             std::vector<double> rail;  // a smooth bulge: x = 10 + 10 sin(pi z / 30)
+             for (int i = 0; i <= 30; ++i) { const double z = i; rail.insert(rail.end(), {10 + 10 * std::sin(kPi * z / 30), 0, z}); }
+             char err[256] = "";
+             ss_mesh *m = ss_loft_rail(pts.data(), counts, 2, 1, rail.data(), static_cast<int>(rail.size() / 3), err, sizeof err);
+             expect(o, m != nullptr, std::string("loft made: ") + err);
+             if (!m) return o;
+             expect(o, ss_mesh_is_solid(m) == 1, "closed solid");
+             int n = 0; float *d = ss_mesh_render_data(m, 0, &n);
+             auto rmax = [&](double z0, double z1) { double r = 0; for (int i = 0; i < n; i += 6) if (d[i + 2] >= z0 && d[i + 2] <= z1) r = std::max(r, std::hypot(double(d[i]), double(d[i + 1]))); return r; };
+             expect(o, std::fabs(rmax(14.5, 15.5) - 20) < 0.2, "r 20 at z 15: " + std::to_string(rmax(14.5, 15.5)));
+             expect(o, std::fabs(rmax(-0.01, 0.01) - 10) < 0.01, "r 10 at z 0 (the profile)");
+             expect(o, std::fabs(rmax(7, 8) - (10 + 10 * std::sin(kPi * 7.5 / 30))) < 0.4, "r follows the rail at z 7.5: " + std::to_string(rmax(7, 8)));
+             ss_free(d); ss_mesh_free(m);
+             return o;
+         }, false},

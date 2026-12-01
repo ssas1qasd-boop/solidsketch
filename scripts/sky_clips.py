@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Side-by-side clips for a Sky delivery: the HTML video (left) beside the emulator recording of the same step (right).
 
-Usage: python3 scripts/sky_clips.py <emulator-out dir> <out dir> <K label> "<step regex>|<html video>|<clip name>" ...
+Usage: python3 scripts/sky_clips.py <emulator-out dir> <out dir> <K label> "<step regex>|<html video>|<clip name>[|<html start s>]" ...
   <emulator-out dir>: the downloaded artifact of an emulator run (run.log, ss-rec-NN.mp4, rec-start.txt).
   <html video>: a file name in docs/sky/videos (e.g. 09_round.mp4).
 Each recording piece's start comes from rec-start.txt ("<n> HH:MM:SS.fff", written by scripts/emulator_check.sh when it
@@ -66,7 +66,8 @@ def main(argv):
                                       os.path.join(run, f)], capture_output=True, text=True).stdout)
             starts.append(starts[-1] + d)
     frames = []
-    for rx, html, name in specs:
+    for sp in specs:
+        rx, html, name = sp[:3]; hs = float(sp[3]) if len(sp) > 3 else 0.0
         p, a, d = window(log, starts, rx)
         clip = os.path.join(out, f'{k}-{name}.mp4')
         lab = name.replace("'", '')
@@ -75,7 +76,7 @@ def main(argv):
               f"[1:v]scale=-2:1200,setsar=1,tpad=stop_mode=clone:stop_duration={d:.1f},trim=duration={d:.1f},"
               f"drawtext=text='Emulator {k} - {lab}':fontsize=28:fontcolor=white:box=1:"
               f"boxcolor=black@0.6:x=6:y=6[b];[a][b]hstack=2,fps=30,format=yuv420p")
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', os.path.join(root, 'docs/sky/videos', html), '-ss', f'{a:.2f}',
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{hs:.2f}', '-i', os.path.join(root, 'docs/sky/videos', html), '-ss', f'{a:.2f}',
                         '-t', f'{d:.2f}', '-i', os.path.join(run, recs[p]), '-filter_complex', fc, '-an', '-c:v', 'libx264',
                         '-crf', '26', '-preset', 'veryfast', clip], check=True)
         png = clip[:-4] + '.last.png'

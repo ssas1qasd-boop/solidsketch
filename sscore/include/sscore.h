@@ -551,6 +551,10 @@ ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt);
    Both capped; NULL with err (the web's words) when refused. */
 ss_mesh *ss_sweep(const double *profile, int n, const double *path, int m, double round_r, char *err, int err_cap);
 ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap);
+/* M10 Loft L3 (owner 2026-12-01): ss_loft with a guide rail (m points x, y, z): between the profiles every ring is scaled
+   about its centre, in its plane, so its far side toward the rail lies on the rail (the outline follows the rail). The
+   rail runs from the first profile to the last (its ends on their edges). m < 2: as ss_loft. */
+ss_mesh *ss_loft_rail(const double *pts, const int *counts, int k, int smooth, const double *rail, int m, char *err, int err_cap);
 /* Binary STL of n bodies in one file (web stlBinary): an 80-byte header (header, or "SolidSketch Android binary STL" for
    NULL; zero padded), the triangle count, then per triangle its unit normal from its corners, its three corners
    (float32, little-endian) and a 0 attribute word. Every body given, hidden ones too (owner's M7 answer 9). Returns
