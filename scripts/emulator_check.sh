@@ -489,7 +489,7 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   quick "  state after 3 undos" sky d state
   # 30 / 32: no screencaps during these (they slowed the replayed X into a C, and Section stalled): pictures from the recording
   sleep 10  # the screencaps of the steps before (msl: up to 9.5 s) must be over
-  cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1  # as k7: zoomed close, the X strokes fell on A / B
+  quick "  fresh A and B for Delete (as k7)" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1  # zoomed close, the X read as C
   quick "30 Delete: hold B, write X" sky d delete
   msl 31-lock; quick "31 Lock" sky d lock; after 31-lock
   msl 33-group; quick "33 Group" sky d group; after 33-group
