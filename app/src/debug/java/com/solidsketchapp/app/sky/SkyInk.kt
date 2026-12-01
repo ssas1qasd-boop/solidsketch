@@ -639,8 +639,10 @@ class SkyInk(private val host: Host) {
     /** A typed letter; returns false for keys that are not letters of Sky. */
     /** HTML run(k): every letter but I ends the armed tool (__ss.endTool: not Polar). Without it the Copy tool of an
      *  earlier C stayed armed through M V Move and took the next finger on a body: holding B to write X beside it made
-     *  "Copy 46 · 0.0 mm out" (emulator ovl 46621235461, 46625573938), at any zoom. */
-    private fun endTool(k: String) { if (k != "I" && tool != "polar") tool = null }
+     *  "Copy 46 · 0.0 mm out" (emulator ovl 46621235461, 46625573938), at any zoom. Only a tool still waiting for its
+     *  gesture is ended (a used tool is null already; the sketch's results are not tools); the first letter of a
+     *  two-letter command (M, W, P, Z) leaves it to the second (owner 2026-12-01, SkySequenceTest). */
+    private fun endTool(k: String) { if (k !in KEEP_TOOL && tool != "polar") tool = null }
 
     fun key(c: Char, x: Double, y: Double): Boolean {
         var k = c.uppercaseChar().toString()
@@ -654,6 +656,8 @@ class SkyInk(private val host: Host) {
     }
 
     companion object {
+        /** Letters that do not end the armed tool: I (HTML), the first letters of two-letter commands. */
+        private val KEEP_TOOL = setOf("I", "M", "W", "P", "Z")
         const val ANCHOR_MS = 250L   // HANDOFF 4: anchor hold before writing
         const val READ_MS = 1000L    // read the letter 1 s after the last stroke
         const val READY_MS = 270L

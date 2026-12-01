@@ -20,7 +20,7 @@ import kotlin.math.sin
  * HTML held (__rv.getState: profile, axis, angle, height, extrude, loft, sweep path, copies) within 0.1 mm / 0.01 deg.
  */
 class SkySketchTest {
-    private class Clock {
+    internal class Clock {
         var now = 0L
         val jobs = sortedMapOf<Long, MutableList<Pair<Any, () -> Unit>>>()
         fun later(ms: Long, r: () -> Unit): Any { val h = Any(); jobs.getOrPut(now + ms) { mutableListOf() }.add(h to r); return h }
@@ -35,7 +35,7 @@ class SkySketchTest {
     }
 
     /** The HTML sketch camera (block 3 cam / proj / ground), proto y up; the Cam answers in native coordinates. */
-    private class HtmlCam(val clock: Clock) : SkySketch.Cam {
+    internal class HtmlCam(val clock: Clock) : SkySketch.Cam {
         var yaw = 0.7; var pitch = 0.55; var dist = 90.0; var target = doubleArrayOf(10.0, 0.0, -5.0)
         val w = 412.0; val h = 860.0
         private fun add(a: DoubleArray, b: DoubleArray) = DoubleArray(3) { a[it] + b[it] }
@@ -75,7 +75,7 @@ class SkySketchTest {
         override fun now() = clock.now
     }
 
-    private class Run(val sketch: SkySketch, val ink: SkyInk, val steps: MutableList<String>, val fx: MutableList<String>)
+    internal class Run(val sketch: SkySketch, val ink: SkyInk, val steps: MutableList<String>, val fx: MutableList<String>)
 
     private fun setup(clock: Clock, cam: HtmlCam): Run {
         val sketch = SkySketch(cam)
@@ -170,7 +170,7 @@ class SkySketchTest {
         return worst
     }
 
-    private fun replay(name: String, sub: String = "k6", until: String? = null): Triple<Run, Double, List<String>> {
+    internal fun replay(name: String, sub: String = "k6", until: String? = null): Triple<Run, Double, List<String>> {
         val o = JSONObject(File(dir(sub), "$name.json").readText())
         val clock = Clock(); val cam = HtmlCam(clock); val run = setup(clock, cam)
         val ev = o.getJSONArray("events"); val views = o.getJSONArray("views"); val marks = o.getJSONArray("marks")
