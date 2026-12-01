@@ -63,7 +63,8 @@ class SkySketch(private val cam: Cam) {
         class Prism(val profs: List<Prof>, val h: Double) : Solid()
         class Revolve(val profs: List<Prof>, val axis: Axis, val angle: Double, val hgt: Double) : Solid()
         class Sweep(val prof: Prof, val path: List<DoubleArray>, val rw: Double, val rh: Double) : Solid()
-        class Loft(val bottom: Prof, val top: Prof, val h: Double) : Solid()
+        /** [topPts]: C, the top tilted round its hinge (native points), or null (flat at [h]). */
+        class Loft(val bottom: Prof, val top: Prof, val h: Double, val topPts: List<DoubleArray>? = null) : Solid()
         /** v3 Y with sections at different levels: through all of them, in level order (owner: Smooth by default). */
         class LoftM(val secs: List<Prof>, val smooth: Boolean, val rail: List<DoubleArray>? = null,
                     /** L4: the end directions (a face's normal, outward from the loft's start), and their weights. */
@@ -221,7 +222,7 @@ class SkySketch(private val cam: Cam) {
     fun reset() {
         offM(); prof = emptyList(); hasRect = false; extra.clear(); opens.clear(); axis = null; alpha = 0.0; hgt = 0.0
         ext = 0.0; loft = 0.0; sweep = null; mode = Mode.NONE; rdraw = null; stroke = null; spin = null; finger = null
-        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; rail = null; faceArm = false; tangentW = 1.0; tw = null; skMove = false; smv = null; changed()
+        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; rail = null; faceArm = false; tangentW = 1.0; tw = null; tilt = 0.0; tiltE = -1; skMove = false; smv = null; changed()
     }
 
     // ---- modes (HTML __rv.rectMode, circleMode, ngonMode, polyMode, lineMode, mirrorTool, pathTool, loftTool, extrude, copyRect) ----
@@ -314,6 +315,15 @@ class SkySketch(private val cam: Cam) {
 
     // ---- pointers (HTML cv pointerdown / pointermove / up). true = the sketch took this finger ----
     fun down(id: Int, x: Double, y: Double): Boolean {
+        // C (video 46, HTML 'tilthold' / 'tiltdrag'): a finger on an edge of a straight loft's top holds it as the hinge;
+        // a second finger dragging up / down tilts the top round it
+        if (ptrs.values.any { it.type == "tilthold" }) {
+            ptrs[id] = Ptr("tiltdrag").also { it.x = x; it.y = y; it.y0 = y; it.h0 = tilt }; listener.begin("Sky: Tilt"); changed(); return true
+        }
+        if (!skMove && loft != 0.0 && hasRect && !mloft && mode != Mode.LOFT && mode != Mode.EXT && mode != Mode.CIRCLE && extra.isNotEmpty() && ptrs.isEmpty()) {
+            val be = tiltEdgeAt(x, y)
+            if (be >= 0) { if (be != tiltE) tilt = 0.0; tiltE = be; ptrs[id] = Ptr("tilthold").also { it.x = x; it.y = y }; changed(); return true }
+        }
         if ((faceArm || mloft) && ptrs.isEmpty()) {  // L4: a body's flat face: a tap takes it, a drag on a taken face sets the tangent
             cam.faceAt(x, y)?.let { f ->
                 val taken = allProfs().any { it.face && it.frame?.let { fr -> (0..2).all { k -> abs(fr[k] - f[3 + k]) < 1e-6 } } == true }
@@ -409,6 +419,12 @@ class SkySketch(private val cam: Cam) {
             "stroke" -> { stroke?.pts?.add(doubleArrayOf(x, y)); changed() }
             "skmove" -> skMoveTo(x, y)
             "rail" -> { stroke?.pts?.add(doubleArrayOf(x, y)); changed() }
+            "tiltdrag" -> {
+                var d = p.h0 * 180 / PI + (p.y0 - y) * 0.32
+                for (s0 in doubleArrayOf(0.0, 15.0, 30.0, 45.0, 60.0, -15.0, -30.0, -45.0, -60.0)) if (abs(d - s0) < 3) d = s0
+                tilt = max(-75.0, min(75.0, d)) * PI / 180; p.x = x; p.y = y; listener.live(); changed()
+            }
+            "tilthold" -> { p.x = x; p.y = y }
             "tangent" -> {
                 p.x = x; p.y = y
                 tangentW = max(0.0, min(3.0, jsRound((p.h0 + (p.sy - y) / 100) * 10) / 10))
@@ -463,6 +479,8 @@ class SkySketch(private val cam: Cam) {
             "loft" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Loft"); changed(); return true }
             "skmove" -> { ptrs.remove(id); skMove = false; smv = null; listener.end("Sky: Move sketch"); changed(); return true }
             "rail" -> { ptrs.remove(id); val st = stroke; stroke = null; if (st != null) finishRail(st.pts); changed(); return true }
+            "tiltdrag" -> { ptrs.remove(id); listener.end("Sky: Tilt"); changed(); return true }
+            "tilthold" -> { ptrs.remove(id); changed(); return true }
             "tangent" -> { ptrs.remove(id); tw = null; if (abs(tangentW - p.h0) > 1e-9) { listener.begin("Sky: Loft tangent"); changed(); listener.end("Sky: Loft tangent") }; changed(); return true }
             "facetap" -> { ptrs.remove(id); val f = p.g; if (f != null && hypot(x - p.sx, y - p.sy) < 12) addFace(f); changed(); return true }
             "ext" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Extrude"); changed(); return true }
@@ -509,6 +527,40 @@ class SkySketch(private val cam: Cam) {
         ptrs.remove(id); changed()
         return true
     }
+
+    /** C: the straight loft's top as it was copied (native, at the loft height). */
+    fun topRaw(): List<DoubleArray> = extra.firstOrNull()?.p?.map { doubleArrayOf(it[0], it[1], loft) } ?: emptyList()
+    /** C (HTML topPts): the top turned round its hinge edge [tiltE] by [tilt] (plus lifts the far side). */
+    fun topPts(): List<DoubleArray> {
+        val t = topRaw(); if (tilt == 0.0 || tiltE < 0 || tiltE >= t.size) return t
+        val K = t.size; val p0 = t[tiltE]; val p1 = t[(tiltE + 1) % K]
+        var u = DoubleArray(3) { p1[it] - p0[it] }.let { v -> val l = sqrt(v.sumOf { it * it }); DoubleArray(3) { v[it] / l } }
+        val cc = DoubleArray(3) { k -> t.sumOf { it[k] } / K }
+        if (rodr(cc, p0, u, 0.1)[2] < cc[2]) u = DoubleArray(3) { -u[it] }
+        return t.map { rodr(it, p0, u, tilt) }
+    }
+    private fun rodr(p: DoubleArray, o: DoubleArray, u: DoubleArray, a: Double): DoubleArray {
+        val v = DoubleArray(3) { p[it] - o[it] }; val c = cos(a); val s_ = sin(a); val k = (0..2).sumOf { u[it] * v[it] }
+        val cx = doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        return DoubleArray(3) { o[it] + v[it] * c + cx[it] * s_ + u[it] * k * (1 - c) }
+    }
+    /** C: the top edge within 26 dp of (x, y), or -1 (HTML tiltHit). */
+    private fun tiltEdgeAt(x: Double, y: Double): Int {
+        val T = topRaw().map { cam.project(it) ?: return -1 }; val K = T.size
+        var be = -1; var bd = 26.0
+        for (k in 0 until K) {
+            val a = T[k]; val b = T[(k + 1) % K]; val dx = b[0] - a[0]; val dy = b[1] - a[1]; val L2 = (dx * dx + dy * dy).takeIf { it > 0 } ?: 1.0
+            val t = max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / L2)); val d = hypot(a[0] + dx * t - x, a[1] + dy * t - y)
+            if (d < bd) { bd = d; be = k }
+        }
+        return be
+    }
+    /** C: the hinge is held (the overlay draws it blue), and the dragging finger (x, y) while the top turns. */
+    fun tiltHold(): Boolean = ptrs.values.any { it.type == "tilthold" }
+    fun tiltFinger(): DoubleArray? = ptrs.values.firstOrNull { it.type == "tiltdrag" }?.let { doubleArrayOf(it.x, it.y) }
+    /** C: the top's tilt (rad, -75..75 deg) round its hinge edge [tiltE]. */
+    var tilt = 0.0; private set
+    var tiltE = -1; private set
 
     /** L4: a body's face outline as a section in the face's plane; with a second section there, the Loft (Smooth). */
     private fun addFace(f: DoubleArray) {
@@ -716,7 +768,7 @@ class SkySketch(private val cam: Cam) {
         }
         val sw = sweep
         if (sw != null && hasRect && sw.size >= 2) return Solid.Sweep(Prof(prof, pc), sw, rw, rh)
-        if (loft != 0.0 && hasRect && extra.isNotEmpty()) return Solid.Loft(Prof(prof, pc), extra[0], loft)
+        if (loft != 0.0 && hasRect && extra.isNotEmpty()) return Solid.Loft(Prof(prof, pc), extra[0], loft, if (tilt != 0.0 && tiltE >= 0) topPts() else null)
         if (ext != 0.0 && allProfs().isNotEmpty()) return Solid.Prism(allProfs(), ext)
         val ax = axis ?: return null
         val a = eff()
@@ -739,6 +791,7 @@ class SkySketch(private val cam: Cam) {
         val a = eff(); val deg = abs(a) * 180 / PI; val t = abs(a) / (2 * PI)
         return when {
             skMove -> "Move · drag a sketch: along an axis (z lifts it), or free on its level"  // v3 st
+            tiltHold() -> "Tilt · the blue edge is the hinge · ${Math.round(tilt * 180 / PI)}°"
             tw != null -> "Loft · Tangent ×${num1(tangentW)} (drag 0..3)"
             faceArm -> "Loft · tap a body's face to loft from it"
             mloft -> "Loft · ${if (straight) "Straight" else "Smooth"} · through ${allProfs().size} sections${if (rail != null) " · with a rail" else ""} · Y again: ${if (straight) "Smooth" else "Straight"} · a stroke from a section's edge = rail"
@@ -796,7 +849,7 @@ class SkySketch(private val cam: Cam) {
             axis?.let { put("axis", org.json.JSONObject().put("a", arr(it.a)).put("d", arr(it.d)).put("len", it.len).put("cross", it.cross)) }
             put("alpha", alpha); put("hgt", hgt); put("ext", ext); put("loft", loft)
             sweep?.let { put("sweep", pts(it)) }
-            put("mloft", mloft); put("straight", straight); put("tangentW", tangentW)
+            put("mloft", mloft); put("straight", straight); put("tangentW", tangentW); put("tilt", tilt); put("tiltE", tiltE)
             rail?.let { put("rail", pts(it)) }
         }.toString()
     }
@@ -815,7 +868,7 @@ class SkySketch(private val cam: Cam) {
         o.optJSONObject("axis")?.let { a -> axis = Axis(arr(a.getJSONArray("a")), arr(a.getJSONArray("d")), a.getDouble("len"), a.getBoolean("cross")) }
         alpha = o.getDouble("alpha"); hgt = o.getDouble("hgt"); ext = o.getDouble("ext"); loft = o.getDouble("loft")
         sweep = o.optJSONArray("sweep")?.let { pts(it) }
-        mloft = o.getBoolean("mloft"); straight = o.getBoolean("straight"); rail = o.optJSONArray("rail")?.let { pts(it) }; tangentW = o.optDouble("tangentW", 1.0)
+        mloft = o.getBoolean("mloft"); straight = o.getBoolean("straight"); rail = o.optJSONArray("rail")?.let { pts(it) }; tangentW = o.optDouble("tangentW", 1.0); tilt = o.optDouble("tilt", 0.0); tiltE = o.optInt("tiltE", -1)
         changed()
     }
 

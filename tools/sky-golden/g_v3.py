@@ -81,6 +81,30 @@ def v48_move_sketch_loft(r):
     c.save()
 
 
+
+@case
+def v46_tilt_loft(r):
+    """video 46 (v_tilt.py): a rectangle, C copies it, Y drag up: a straight loft; hold one edge of the top (the hinge),
+    a second finger drags the far side up: the top tilts (snaps 15 deg steps, +-75)."""
+    c = Case(r, 'v46_tilt_loft')
+    RA, RB = [150, 520], [270, 505]
+    c.W('R'); c.drag(lerp(RA, RB, 8), dt=10); c.mark('rect')
+    c.W('C'); m = [(RA[0] + RB[0]) / 2, (RA[1] + RB[1]) / 2]
+    c.drag(lerp(m, [m[0] + 70, m[1] + 50], 14) + lerp([m[0] + 70, m[1] + 50], m, 14), dt=24, hold=100); c.mark('copy')
+    c.W('Y'); c.drag(lerp([340, 660], [340, 440], 35), dt=26); r.wait(400); c.mark('loft')
+    r.ev("__rv.fit()"); r.wait(900); c.view()
+    T = r.ev("""(()=>{const s=__rv.getState();const t=s.extra[0].p.map(q=>[q[0],s.loft,q[2]]);return t.map(q=>__rv.proj(q));})()""")
+    K = len(T); mids = [[(T[k][0] + T[(k + 1) % K][0]) / 2, (T[k][1] + T[(k + 1) % K][1]) / 2] for k in range(K)]
+    h = min(range(K), key=lambda k: mids[k][0]); o = (h + 2) % K
+    a = r.down('rc', *mids[h]); r.wait(1300)
+    b = r.down('rc', *mids[o]); r.wait(200)
+    x0, y0 = mids[o]
+    r.move('rc', b, [[x0, y0 - k * 3] for k in range(1, 34)], dt=40); r.wait(700)
+    r.move('rc', b, [[x0, y0 - 99 - k * 3] for k in range(1, 16)], dt=45); r.wait(900)
+    r.up('rc', b, x0, y0 - 144); r.wait(200); r.up('rc', a, *mids[h]); r.wait(500); c.mark('tilted')
+    c.save()
+
+
 r_ = Rec()
 for name in (sys.argv[1:] or CASES):
     CASES[name](r_)

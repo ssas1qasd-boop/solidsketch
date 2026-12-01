@@ -107,6 +107,19 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                     h.twist.project(DoubleArray(3) { A[it] + ax[it] * len * t + rd[it] * r }) }
                 val tr = Trace(); tr.drag(1, pts, hold = 60, dt = 30); play(tr, files) { after(it) { s.rail != null } }
             }
+            // C (video 46): one finger holds the top's left-most edge 1.3 s (the hinge), a second drags the far edge [dy] dp up
+            "tilt" -> {
+                val T = s.topRaw().map { h.twist.project(it) ?: return done(false, "behind the camera") }; val K = T.size
+                if (K < 3) return done(false, "no straight loft (C, Y)")
+                val mids = List(K) { k -> doubleArrayOf((T[k][0] + T[(k + 1) % K][0]) / 2, (T[k][1] + T[(k + 1) % K][1]) / 2) }
+                val hi = mids.indices.minByOrNull { mids[it][0] }!!; val o = mids[(hi + 2) % K]; val a0 = mids[hi]
+                val tr = Trace(); tr.e("down", 1, a0); tr.t += 1300; tr.e("down", 2, o); tr.t += 200
+                val n = 48; for (k in 1..n) { tr.e("move", 2, doubleArrayOf(o[0], o[1] - d[0] * k / n)); tr.t += 40 }
+                tr.t += 600; tr.e("up", 2, doubleArrayOf(o[0], o[1] - d[0])); tr.t += 200; tr.e("up", 1, a0); tr.t += 300
+                play(tr, files) { after(it) { true } }
+            }
+            // C: the top's tilt against [deg] (within 0.5), and a loft body
+            "tiltis" -> done(abs(s.tilt * 180 / Math.PI - d[0]) < 0.5 && s.hasBody(), "tilt ${f3(s.tilt * 180 / Math.PI)} deg on edge ${s.tiltE} · body ${s.hasBody()} · ${bodies()}")
             // L4: a tap on world point x y z ("top" = the lowest body top: the box's face), then [dy] dp dragged up from it (0 = tap only)
             "facetap" -> {
                 val z = if (d[2].isNaN()) h.twist.bodies().filter { !it.hidden }.mapNotNull { com.solidsketchapp.app.SsMove.bounds(it.mesh)?.get(5) }.minOrNull() ?: 0.0 else d[2]  // "top": the lowest body top (the box, not the loft on it)

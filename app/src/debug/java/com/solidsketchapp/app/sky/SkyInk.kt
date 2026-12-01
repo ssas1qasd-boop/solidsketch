@@ -113,6 +113,8 @@ class SkyInk(private val host: Host) {
         // ---- K6 (agent C): the sketch scene (SkySketch) sees a finger before the body tools (HTML cv pointerdown) ----
         /** The sketch takes this finger (a drawing tool is on, or it is on the axis): true. */
         fun sketchDown(id: Int, x: Double, y: Double): Boolean = false
+        /** C (video 46): a sketch finger holds a hinge; the next finger is the sketch's (it tilts), not a letter. */
+        fun sketchHolds(): Boolean = false
         fun sketchMove(id: Int, x: Double, y: Double) {}
         fun sketchUp(id: Int, x: Double, y: Double) {}
         /** The writer's anchor starts on finger [id]: the drawing under it is dropped (HTML __rv.cancelStroke). */
@@ -203,6 +205,9 @@ class SkyInk(private val host: Host) {
         // K7 / K8 (agent D): the first finger may go to a body tool
         if (fingers.isEmpty() && claimed.isEmpty() && w == null && host.claim(id, x, y)) {
             claimed[id] = doubleArrayOf(x, y); if (!owns) { owns = true; host.takeOver() }; return true
+        }
+        if (w == null && fingers.values.any { it.sketch } && host.sketchHolds() && host.sketchDown(id, x, y)) {  // C: HTML 'tiltdrag' first
+            fingers[id] = Finger(x, y, x, y, now, false, false, sketch = true); host.redraw(); return true
         }
         val a = anchor()
         if (a != null) {

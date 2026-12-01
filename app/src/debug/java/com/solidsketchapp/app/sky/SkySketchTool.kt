@@ -248,7 +248,7 @@ class SkySketchTool(private val host: Host) {
             }
             is SkySketch.Solid.Loft -> {
                 name = "Loft"
-                val pts = loop3(s.bottom.p, 0.0) + loop3(s.top.p, s.h)
+                val pts = loop3(s.bottom.p, 0.0) + (s.topPts?.flatMap { it.asList() }?.toDoubleArray() ?: loop3(s.top.p, s.h))  // C: a tilted top
                 val m = SsMove.loft(pts, intArrayOf(s.bottom.p.size, s.top.p.size), false)
                 if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
             }

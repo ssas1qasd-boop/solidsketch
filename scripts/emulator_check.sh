@@ -582,6 +582,14 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   L Y; sleep 1; cmd fit fit > /dev/null; lfshot L3-before-rail
   quick "L3 a rail stroke beside them, bulging 10 mm" sky k6 rail 10; sleep 1; lfshot L3-rail
   quick "  the loft with the rail" sky k6 state
+  # C lift the lid (video 46): a rectangle, C copies it in place, Y drag up = a straight loft; hold the left edge of the
+  # top (blue hinge), a second finger drags the far edge 144 dp up: 46 deg snaps to 45
+  NEW; quick "C view" sky k6 zoomdist 88 0 0
+  L R; quick "C a rectangle 0,0 -> 20,12" sky k6 drag 0 0 20 12
+  L C; quick "C copy it (out and back)" sky k6 path 10 6 24 16 10 6
+  L Y; quick "C Y: drag up, a straight loft" sky k6 lift 120; sleep 1; lfshot C-loft
+  WAIT=120; quick "C hold the hinge, the far edge up 144 dp" sky k6 tilt 144; WAIT=300; lfshot C-tilted
+  quick "  tilt 45 deg (snapped), the loft rebuilt" sky k6 tiltis 45
   # L4 loft from a face: a 20 x 20 box, a circle r 6 lifted 40 mm over it, Y, a tap on the box's top face (the
   # loft leaves the face along its normal), then a drag up on the face: Tangent x1.0 -> x1.6
   NEW; quick "L4 view" sky k6 zoomdist 88 0 0

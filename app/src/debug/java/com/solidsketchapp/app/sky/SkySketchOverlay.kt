@@ -75,6 +75,20 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             }
         }
         for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f, z = pr.z, pr = pr)
+        // C (HTML draw loop 'th && loft && extra.length && tiltE >= 0'): the untilted top dashed, the hinge edge blue, the
+        // angle beside the dragging finger
+        if (s.tiltHold() && s.tiltE >= 0) {
+            fun Q(p: DoubleArray) = project(p)?.let { Offset((it[0] * dp).toFloat(), (it[1] * dp).toFloat()) }
+            val T = s.topPts(); val R0 = s.topRaw(); val K = T.size
+            if (s.tilt != 0.0) {
+                val q = R0.mapNotNull(::Q)
+                if (q.size == K) drawPath(Path().apply { moveTo(q[0].x, q[0].y); for (o in q.drop(1)) lineTo(o.x, o.y); close() }, Color.White.copy(alpha = .45f),
+                    style = Stroke(1.5f * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * dp, 4 * dp))))
+            }
+            val a = Q(T[s.tiltE]); val b = Q(T[(s.tiltE + 1) % K])
+            if (a != null && b != null) drawLine(Color(0xFF3B82F6), a, b, 5 * dp, cap = StrokeCap.Round)
+            s.tiltFinger()?.let { f -> text("Tilt ${Math.round(s.tilt * 180 / Math.PI)}°", Offset(((f[0] + 24) * dp).toFloat(), ((f[1] - 24) * dp).toFloat()), 16f) }
+        }
         s.rdraw?.let { r ->
             val a = r.a; val b = r.b
             poly(listOf(a, doubleArrayOf(b[0], a[1]), b, doubleArrayOf(a[0], b[1])), orange.copy(alpha = .18f), orange, 2.5f, dashed = true)

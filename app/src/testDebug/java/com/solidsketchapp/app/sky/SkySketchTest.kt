@@ -116,6 +116,7 @@ class SkySketchTest {
             override fun redraw() {}
             override fun command(k: String) = cmd.run(k)
             override fun sketchDown(id: Int, x: Double, y: Double) = sketch.down(id, x, y)
+            override fun sketchHolds() = sketch.tiltHold()
             override fun sketchMove(id: Int, x: Double, y: Double) { sketch.move(id, x, y) }
             override fun sketchUp(id: Int, x: Double, y: Double) { sketch.up(id, x, y) }
             override fun sketchCancel(id: Int) = sketch.cancelStroke(id)
@@ -241,6 +242,23 @@ class SkySketchTest {
             override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }))
         assertTrue(!(run.sketch.solid() as SkySketch.Solid.LoftM).smooth)
         assertTrue(run.sketch.status(), run.sketch.status().contains("Straight"))
+    }
+    /** Video 46 (v3 HTML, C "lift the lid"): C, Y drag up = a straight loft; one finger holds an edge of the top (the
+     *  hinge), a second drags the far side up: the top tilts (snaps at 15 deg steps, +-75). The loft's box against the
+     *  HTML solid after the tilt, one history step "Sky: Tilt". */
+    @Test fun v46TiltLoft() {
+        val (run, worst, bad) = replay("v46_tilt_loft", "v3")
+        assertTrue(bad.take(12).joinToString("\n"), bad.isEmpty())
+        assertTrue("worst $worst", worst < 1e-4)
+        val sk = run.sketch
+        assertTrue("tilt ${sk.tilt}", abs(sk.tilt) > 0.1)
+        val m = JSONObject(File(dir("v3"), "v46_tilt_loft.json").readText()).getJSONArray("marks").let { it.getJSONObject(it.length() - 1) }.getJSONObject("solid")
+        val pts = (sk.solid() as SkySketch.Solid.Loft).let { l -> l.bottom.p.map { doubleArrayOf(it[0], it[1], 0.0) } + sk.topPts() }
+        for (k in 0..2) {
+            assertEquals("min $k", m.getJSONArray("min").getDouble(k), pts.minOf { it[k] }, 0.05)
+            assertEquals("max $k", m.getJSONArray("max").getDouble(k), pts.maxOf { it[k] }, 0.05)
+        }
+        assertTrue(run.steps.toString(), run.steps.contains("begin Sky: Tilt") && run.steps.contains("end Sky: Tilt"))
     }
     /** Drags / taps on ground points (native mm), through the sketch's own pointer handlers on the HTML camera. */
     private fun drawG(sk: SkySketch, cam: HtmlCam, a: DoubleArray, b: DoubleArray) {

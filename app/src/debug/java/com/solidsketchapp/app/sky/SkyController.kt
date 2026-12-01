@@ -185,6 +185,7 @@ class SkyController(private val host: SkyHost) {
         override fun slice(sx: Double, sy: Double, x: Double, y: Double): String? = body.sliceAt(sx, sy, x, y)?.let { (b, t) -> body.slice(b, t) }
         // ---- K6 (agent C) ----
         override fun sketchDown(id: Int, x: Double, y: Double) = sketch?.down(id, x, y) == true
+        override fun sketchHolds() = sketch?.sketch?.tiltHold() == true
         override fun sketchMove(id: Int, x: Double, y: Double) { sketch?.move(id, x, y) }
         override fun sketchUp(id: Int, x: Double, y: Double) { sketch?.up(id, x, y) }
         override fun sketchCancel(id: Int) { sketch?.cancel(id) }
