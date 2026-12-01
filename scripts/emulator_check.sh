@@ -218,6 +218,7 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       quick "  Undo the axis" undo
       WAIT=400; quick "K2 model test: 20 mixed Sky / normal steps, undo 19 + redo 19, early op after a later fillet, save + reload" sky stress; WAIT=300
       sleep 1; adb exec-out screencap -p > "$OUT/shots/k2-6-stress.png"
+      quick "The Sky label shows the build's versionName" sky label
       # owner 2026-12-01 bug 3 (rec2): a twist of about -1005 deg flashed, then the body was drawn straight again
       cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null
       quick "Bug 3: a new column 10 x 10 x 60" box 10 10 60
@@ -225,12 +226,11 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       WAIT=180; quick "Bug 3: Twist -2.8 turns (about -1005 deg, as rec2), the hold finger lifted 2.5 s after the circling one" sky twist -2.8 2500; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3-twist-1005.png"
       quick "Bug 3: the body draws its twisted (shown) mesh, not the straight base" sky state
-      # rec2 had a small body touching the column's base: a still hold on a body in contact starts Push to cut (0.45 s)
-      quick "Bug 3b: A with B stuck to its side (K7 setup + Move)" sky d setup
+      # rec2 had a thin body touching the column's base: a still hold on a body in contact starts Push to cut (0.45 s),
+      # and the circling finger began on the top face (the K3 path)
+      quick "Bug 3b: A with a thin body T touching its base" sky d touching
       cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
-      quick "  B into A's +X side" sky d move
-      quick "  B stuck to A (contact)" sky d state
-      WAIT=180; quick "Bug 3b: Twist A -2.8 turns, its hold still 0.5 s first, lifted 2.5 s after" sky twist -2.8 2500 Sky_A; WAIT=300
+      WAIT=180; quick "Bug 3b: Twist A -2.8 turns from its top face, its hold still 0.65 s first, lifted 2.5 s after" sky twist -2.8 2500 Sky_A top; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3b-twist-contact.png"
       quick "Bug 3b: A keeps its twist and draws it" sky state Sky_A twisted
     fi

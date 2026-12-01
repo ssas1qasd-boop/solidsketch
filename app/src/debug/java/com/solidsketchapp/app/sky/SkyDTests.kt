@@ -59,6 +59,13 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
     fun run(args: List<String>, files: File, done: (Boolean, String) -> Unit) {
         val A = named("Sky A"); val B = named("Sky B")
         when (args.getOrNull(0)) {
+            // bug 3 (rec2): a column 20 x 20 x 40 and a thin body 2 x 20 x 12 touching its +X side at the base
+            "touching" -> {
+                for (b in h.bodies().filter { !it.hidden }) h.show(b.withHidden(true))
+                th.add(SsNative.box(-10.0, -10.0, 0.0, 20.0, 20.0, 40.0), "Sky A")
+                th.add(SsNative.box(10.0, -10.0, 0.0, 2.0, 20.0, 12.0), "Sky T")
+                done(true, "A ${bx(named("Sky A"))} T ${bx(named("Sky T"))} stuck ${named("Sky T")?.let { tools().stuckTo(it.id) }}")
+            }
             "setup" -> {
                 for (b in h.bodies().filter { it.name.startsWith("Sky ") || it.name.startsWith("Path") || it.name.startsWith("Bridge") }) h.remove(b.id)
                 // The plan opens crankshaft.ss first: its "Extrusion 1" (x -193..157, z 5..115) covers A and B, so every
