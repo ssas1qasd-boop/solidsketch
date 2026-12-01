@@ -1,5 +1,6 @@
 package com.solidsketchapp.app.sky
 
+import kotlin.math.abs
 import com.solidsketchapp.app.Extruder
 import com.solidsketchapp.app.SsNative
 import java.util.concurrent.Executors
@@ -133,6 +134,8 @@ class SkyTwistTool(private val host: Host) {
     }
 
     val running get() = run != null
+    /** Test hook (k2): a final Twist over this angle (rad) is taken as failed. */
+    @Volatile var failOver = Double.MAX_VALUE
 
     fun end() {
         val r = run ?: return
@@ -145,15 +148,21 @@ class SkyTwistTool(private val host: Host) {
         val ops = opsWith(r, th)
         host.busy("Twist…")
         worker.execute {
-            val ok = ops.isEmpty() || SkyCache.get(r.body.mesh, ops) != null
-            val err = if (ok) "" else SsNative.lastError()
-            val same = ops.size == r.body.sky.size && ops.indices.all { ops[it].same(r.body.sky[it]) }
-            val nb = if (!ok || same) r.body else r.body.withSky(ops)  // nothing changed: the same record (the step drops itself)
+            fun passes(o: List<SkyOp>, t: Double) = o.isEmpty() || (abs(t) <= failOver && SkyCache.get(r.body.mesh, o) != null)
+            var ok = passes(ops, th)
+            val err = if (ok) "" else if (abs(th) > failOver) "test: over ${Math.round(failOver * 180 / Math.PI)}°" else SsNative.lastError()
+            // owner 2026-12-01 bug 3: a full angle that fails is not dropped: the largest tenth of it that passes is kept
+            var kept = th; var use = ops
+            if (!ok) for (k in 9 downTo 1) { val t = th * k / 10; val o = opsWith(r, t); if (passes(o, t)) { kept = t; use = o; ok = true; break } }
+            val same = use.size == r.body.sky.size && use.indices.all { use[it].same(r.body.sky[it]) }
+            val nb = if (!ok || same) r.body else r.body.withSky(use)  // nothing changed: the same record (the step drops itself)
             host.view.post {
                 host.busy(null)
                 host.show(nb)
-                if (!ok) host.toast("Twist refused · $err")
-                else host.flash("Twist", if (th == 0.0) "none · the body is as before" else "${Math.round(th * 180 / Math.PI)}° · Undo takes it back")
+                val deg = { t: Double -> Math.round(t * 180 / Math.PI) }
+                if (!ok) host.flash("Twist", "refused · $err · the body is as before")
+                else if (kept != th) host.flash("Twist", "kept ${deg(kept)}° · ${deg(th)}° fails ($err) · Undo takes it back")
+                else host.flash("Twist", if (th == 0.0) "none · the body is as before" else "${deg(th)}° · Undo takes it back")
             }
         }
     }

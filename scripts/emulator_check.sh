@@ -233,6 +233,15 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       WAIT=180; quick "Bug 3b: Twist A -2.8 turns from its top face 0.3 s after the hold, the hold lifted 2.5 s after the result" sky twist -2.8 2500 Sky_A top; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3b-twist-contact.png"
       quick "Bug 3b: A keeps its twist and draws it" sky state Sky_A twisted
+      # bug 3c: a final Twist that fails is not dropped: the largest tenth of it that passes stays, the flash says so
+      cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null
+      quick "Bug 3c: a new column 10 x 10 x 60" box 10 10 60
+      cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
+      quick "Bug 3c: (test) a final Twist over 90 deg fails" sky twistfail 90
+      WAIT=180; quick "Bug 3c: Twist -1 turn: 90 deg or less is kept, with a message" sky twist -1 300; WAIT=300
+      sleep 1; adb exec-out screencap -p > "$OUT/shots/bug3c-kept.png"
+      quick "Bug 3c: the body keeps a twist and draws it" sky state - twisted
+      quick "  (test) failures off" sky twistfail off
     fi
     quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
     [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"
