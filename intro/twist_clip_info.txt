@@ -1,0 +1,2 @@
+stream|width=1116|height=1200|r_frame_rate=30/1
+format|duration=34.500000
