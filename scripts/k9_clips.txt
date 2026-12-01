@@ -1,6 +1,6 @@
 # K9 (owner 2026-12-01): each Sky video 01-50 -> the emulator plan and step that replays it (scripts/k9.sh cuts the clips).
 # plan|step regex (scripts/sky_clips.py)|html video (docs/sky/videos)|clip name
-lf|letter B \(two fingers|01_box.mp4|01-box
+k2|K9 01 B written|01_box.mp4|01-box
 k3|K3 02 Spin|02_spin.mp4|02-spin
 k3|K3 03 Bulge|03_bulge_bend.mp4|03-bulge-bend
 k2|K2 Twist: hold at 0.3|04_twist.mp4|04-twist

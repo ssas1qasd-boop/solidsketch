@@ -242,6 +242,10 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       sleep 1; adb exec-out screencap -p > "$OUT/shots/bug3c-kept.png"
       quick "Bug 3c: the body keeps a twist and draws it" sky state - twisted
       quick "  (test) failures off" sky twistfail off
+      # K9 video 01: on an empty scene, B written with two fingers (anchor + writer) = a box
+      quick "K9 01: N (an empty scene)" sky key N; cmd view view iso > /dev/null
+      WAIT=60; quick "K9 01 B written with two fingers: a box" sky replay B.json; WAIT=300; sleep 1; adb exec-out screencap -p > "$OUT/shots/k9-01-box.png"
+      quick "  one body, drawn" sky state
     fi
     quick "Sky mode off (UI back)" sky off; sleep 2; adb exec-out screencap -p > "$OUT/shots/k0-sky-off.png"
     [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after Sky: OK" || log "PROBLEM: the app is not running"
