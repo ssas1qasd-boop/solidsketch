@@ -379,7 +379,12 @@ class EditorActivity : ComponentActivity() {
                 if (extruder.bodies.isEmpty()) return "Nothing to export yet"
                 exportStart(); return "STL…"
             }
-            override fun newModel(): String { clearModel(); return "New" }  // bug 2: N = Clear all (one step, Undo brings it back)
+            override fun newModel(): String {  // bug 2: N = Clear all (one step, Undo brings it back)
+                clearModel()
+                // K9 video 01: the HTML N (fresh) also puts the camera back to its default view, so a B after it shows the box
+                anim?.cancel(); SsView.cameraDefault(cam[SsView.WIDTH], cam[SsView.HEIGHT]).copyInto(cam); redraw()
+                return "New"
+            }
             override fun busy(text: String?) { busyText = text }
             override fun live(text: String?) {}
             override fun flash(k: String, msg: String) {}
@@ -613,6 +618,14 @@ class EditorActivity : ComponentActivity() {
                 "clear-all" -> { clearModel(); done(true, "") }  // owner 2026-12-01 bug 2: the menu's Clear all
                 // owner 2026-12-01 bug 1: the last frame's depth range against the scene: far / near at most 1e5 (24-bit
                 // depth), every shown body between near and far, a body around the eye drawn from inside
+                // K9 video 01: the last shown body's box corners are all on screen (dp)
+                "onscreen" -> glView.postDelayed({
+                    val b = extruder.shown.lastOrNull() ?: return@postDelayed done(false, "no body")
+                    val bb = b.bounds; val dn = resources.displayMetrics.density.toDouble(); val w = glView.width / dn; val h = glView.height / dn
+                    val q = (0 until 8).map { k -> SsView.project(cam, doubleArrayOf(bb[if (k and 1 == 0) 0 else 3], bb[if (k and 2 == 0) 1 else 4], bb[if (k and 4 == 0) 2 else 5])) }
+                    val ok = q.all { it != null && it[0] in 0.0..w && it[1] in 0.0..h }
+                    done(ok, "${b.name} corners ${q.joinToString(" ") { p -> p?.let { "%.0f,%.0f".format(it[0], it[1]) } ?: "behind" }} in ${w.toInt()} x ${h.toInt()} dp")
+                }, 300)
                 "render-check" -> glView.postDelayed({
                     val p = renderer.lastProj; val n = p[14] / (p[10] - 1); val f = p[14] / (p[10] + 1)
                     val e = SsView.position(cam)
