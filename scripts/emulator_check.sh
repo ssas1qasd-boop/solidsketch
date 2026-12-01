@@ -228,6 +228,7 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       # rec2 had a small body touching the column's base: a still hold on a body in contact starts Push to cut (0.45 s)
       quick "Bug 3b: A with B stuck to its side (K7 setup + Move)" sky d setup
       quick "  B into A's +X side" sky d move
+      cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
       WAIT=180; quick "Bug 3b: Twist A -2.8 turns, its hold still 0.5 s first, lifted 2.5 s after" sky twist -2.8 2500 Sky_A; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3b-twist-contact.png"
       quick "Bug 3b: A keeps its twist and draws it" sky state Sky_A twisted
