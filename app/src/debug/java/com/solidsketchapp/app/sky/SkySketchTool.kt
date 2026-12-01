@@ -150,6 +150,7 @@ class SkySketchTool(private val host: Host) {
         val r = host.namedBody(m, "Box")
         host.put(Extruder.Body(r.id, r.name, r.color, m, emptyList(), doubleArrayOf(0.0, 0.0, 1.0)))
         SsNative.free(m)
+        host.fit()  // K9 video 01: the HTML B goes to the box scene, whose camera frames the box
         return "Box · 10 × 10 × 60 mm"
     }
 
