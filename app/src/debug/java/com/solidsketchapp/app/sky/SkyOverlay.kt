@@ -165,7 +165,8 @@ private fun MarksLayer(marks: SkyMarks, extra: List<SkyMarks.Mark>) {
                 var x = m.x
                 // labels stay on screen (the HTML puts them left of the finger at the right edge, and keeps 8 px)
                 if (m.keep) { val w = size.width / dp; x = if (m.align == 1) x.coerceIn(tw / 2 + 8, w - tw / 2 - 8) else if (x + tw > w - 8) maxOf(8.0, w - 8 - tw) else maxOf(8.0, x) }
-                val y = m.y.coerceAtLeast(m.size + 4)
+                val y = m.y
+                if (y < -m.size || y > size.height / dp + m.size) continue  // its point is off screen (the HTML draws it there)
                 if (m.outline) { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 4 * dp; p.color = 0xD914161B.toInt(); nc.drawText(m.text, (x * dp).toFloat(), (y * dp).toFloat(), p) }
                 fill(m.color); nc.drawText(m.text, (x * dp).toFloat(), (y * dp).toFloat(), p)
             }

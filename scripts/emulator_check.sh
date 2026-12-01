@@ -441,6 +441,7 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   STEP_FILES=""
   for f in tests/sky/golden/traces/*.json; do adb shell "run-as $PKG sh -c 'cat > files/$(basename "$f")'" < "$f"; done
   ms() { for t in 0.3 0.6 0.9 1.2 1.5 1.8 2.2 2.6 3.0 3.5; do midshot "ovl-$1-$t" $t; done; }  # 10 shots during the next step
+  msl() { for t in 0.5 1.5 2.5 3.5 4.5 5.5 6.5 7.5 8.5 9.5; do midshot "ovl-$1-$t" $t; done; }  # the K7 / K8 tests take longer
   after() { sleep 1; adb exec-out screencap -p > "$OUT/shots/ovl-$1-after.png"; }
   col() { cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null; quick "$1: a new column 10 x 10 x 60" box 10 10 60
     cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1; }
@@ -467,21 +468,21 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   col "36"; ms 36-letter; L C
   # the K7 / K8 body tools on A and B
   quick "K7 setup" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null
-  ms 34-move; quick "34 / 35 Move (M V): free, then along x into A" sky d move
-  ms 26-contact; quick "26 Contact: slide on A" sky d slide; after 26-contact
+  msl 34-move; quick "34 / 35 Move (M V): free, then along x into A" sky d move
+  msl 26-contact; quick "26 Contact: slide on A" sky d slide; after 26-contact
   quick "  undo x3" undo; quick "  ." undo; quick "  ." undo
   quick "  setup again" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null
-  ms 30-delete; quick "30 Delete: hold B, write X" sky d delete
-  ms 31-lock; quick "31 Lock" sky d lock; after 31-lock
-  ms 33-group; quick "33 Group" sky d group; after 33-group
+  msl 30-delete; quick "30 Delete: hold B, write X" sky d delete
+  msl 31-lock; quick "31 Lock" sky d lock; after 31-lock
+  msl 33-group; quick "33 Group" sky d group; after 33-group
   quick "  group off" sky d ungroup
   quick "K8 setup" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null; quick "  B into A" sky d move
-  ms 27-cut; quick "27 Push to cut" sky d cut
+  msl 27-cut; quick "27 Push to cut" sky d cut
   quick "  setup again" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null; quick "  B into A" sky d move
-  ms 28-hinge; quick "28 Hinge" sky d hinge; quick "  undo" undo
+  msl 28-hinge; quick "28 Hinge" sky d hinge; quick "  undo" undo
   quick "  setup" sky d setup; cmd fit fit > /dev/null
-  ms 29-bridge; quick "29 Bridge" sky d bridge
-  ms 32-section; quick "32 Section" sky d section; after 32-section; quick "  off" sky d section off
+  msl 29-bridge; quick "29 Bridge" sky d bridge
+  msl 32-section; quick "32 Section" sky d section; after 32-section; quick "  off" sky d section off
   # the sketch scene (K6)
   quick "  N" sky key N; quick "  view" sky k6 zoomdist 88 0 0
   L R; ms 14-rect; quick "14 Rectangle" sky k6 drag 0 0 20 24

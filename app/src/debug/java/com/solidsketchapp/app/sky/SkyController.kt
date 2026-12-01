@@ -366,7 +366,7 @@ class SkyController(private val host: SkyHost) {
             val d = Math.sqrt((0..2).sumOf { (m[1][it] - m[0][it]) * (m[1][it] - m[0][it]) })
             out.add(SkyMarks.Text("${"%.1f".format(java.util.Locale.US, d)} mm", (mp[0][0] + mp[1][0]) / 2 + 10, (mp[0][1] + mp[1][1]) / 2 - 10, 0xFF22D3EEL, outline = true)) }
         // 23 [277] Plan 2D (T, looking straight down): 'Plan 2D · top view · W × L' bold 14 px #e8eaed at (12, H - 16)
-        if (host.twistHost.viewDir()[2] < -0.999) shape.target()?.let { b -> val bb = b.bounds
+        if (host.twistHost.viewDir()[2] < -0.98) shape.target()?.let { b -> val bb = b.bounds
             out.add(SkyMarks.Text("Plan 2D · top view · ${"%.2f".format(java.util.Locale.US, bb[3] - bb[0])} × ${"%.2f".format(java.util.Locale.US, bb[4] - bb[1])}", 12.0, host.view.height / host.density() - 16, 0xFFE8EAEDL, 14.0)) }
         // 21 [321-323] Mirror: the plane standing on the line being drawn (fill rgba(168,85,247,.22), 2 px rgba(...,.9))
         body.lineNow()?.let { l -> val hh = shape.target()?.let { b -> b.bounds[5] - b.bounds[2] }?.let { maxOf(it * 1.15, 1.0) } ?: 10.0
