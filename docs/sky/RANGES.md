@@ -44,3 +44,4 @@ above the last one delivered. versionName `26-sky-k3` (again: `26-sky-k3.1`). Re
 | 2611 | 26-sky-k6b-ai1 | K6: 28 / 29 drawn as the videos, clips cut from the recording start | 2026-11-30 |
 | 2612 | 26-sky-lf1-ai1 | Loft / faces part 1: Move a sketch, sections, Y through all (Smooth / Straight), guide rail | 2026-12-01 |
 | 2613 | 26-sky-ovl1-ai1 | Bug fixes 1 (giant bodies) + 2 (Clear all / N) and the Sky overlays (36 + A, B, C) | 2026-12-01 |
+| 2614 | 26-sky-fin1-ai1 | Finish plan: label, Bug 3 / 3c, overlays 21 / 23 / 32, L4, L5, C, D, E, F, K9 | 2026-12-01 |
