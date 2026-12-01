@@ -6664,6 +6664,7 @@ class EditorActivity : ComponentActivity() {
         val sketch = docSketch(tools.sketch)
         val kept = this@EditorActivity.kept.map { SsDoc.Kept(it.plane, it.hidden, docSketch(it.sketch), it.extra) }
         val plane = this@EditorActivity.plane
+        val skyState = if (skyMade) sky.sketch?.state() else null  // L5: the Sky sketch (a Loft stays editable)
         val savedAt: String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
             .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
 
@@ -6676,7 +6677,9 @@ class EditorActivity : ComponentActivity() {
                     shown?.second ?: SsFile.triangles(b.mesh) ?: error("A body could not be written"),
                     com.solidsketchapp.app.sky.SkySs.extra(st?.bodyExtra?.get(b.id), b))
             }
-            return SsDoc.Doc(counters[0], counters[1], sketch, plane, kept, docBodies, st?.rest ?: "{}")
+            // L5: "skySketch" at the top level (the web build keeps unknown fields and opens the bodies as meshes)
+            val rest = org.json.JSONObject(st?.rest ?: "{}").apply { if (skyState != null) put("skySketch", org.json.JSONObject(skyState)) else remove("skySketch") }.toString()
+            return SsDoc.Doc(counters[0], counters[1], sketch, plane, kept, docBodies, rest)
         }
 
         fun release() { for (b in bodies) SsNative.free(b.mesh) }
@@ -6983,6 +6986,9 @@ class EditorActivity : ComponentActivity() {
         val extras = HashMap<Int, String>()
         for (b in doc.bodies) b.extra?.let { extras[b.id] = it }
         docState = DocState(doc.rest, extras)
+        // L5: the Sky sketch saved with the file comes back editable over its bodies
+        val skySk = runCatching { org.json.JSONObject(doc.rest).optJSONObject("skySketch") }.getOrNull()
+        if (skySk != null) sky.sketch?.adopt(skySk.toString()) else if (skyMade) sky.sketch?.adopt(null)
         clearSelection()
         offset = null
         press = null

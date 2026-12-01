@@ -333,4 +333,16 @@ class SkySketchTool(private val host: Host) {
 
     /** The bodies the current sketch shows (the tests). */
     fun resultIds(): List<Int> = results.map { it.id }
+
+    /** L5: the sketch (a Loft's sections, levels, rail, faces, mode) and the bodies it shows, for the .ss file; null if none. */
+    fun state(): String? = sketch.snapshot()?.let { org.json.JSONObject().put("v", 1).put("state", org.json.JSONObject(it)).put("results", org.json.JSONArray(resultIds())).toString() }
+    /** L5: [state] back from an opened file (its bodies already there): the sketch editable again; null clears it. */
+    fun adopt(json: String?) {
+        results.clear()
+        val o = json?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+        if (o == null || o.optInt("v") != 1) { sketch.restoreSnapshot(null); return }
+        val ids = o.optJSONArray("results")
+        if (ids != null) for (i in 0 until ids.length()) host.bodies().firstOrNull { it.id == ids.getInt(i) }?.let { results.add(it) }
+        sketch.restoreSnapshot(o.getJSONObject("state").toString())
+    }
 }

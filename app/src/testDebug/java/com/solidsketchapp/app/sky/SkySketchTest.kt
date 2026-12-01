@@ -306,6 +306,34 @@ class SkySketchTest {
         sk.down(6, 200.0, 400.0); for (k in 1..10) sk.move(6, 200.0, 400.0 - 10 * k); assertTrue(sk.status(), sk.status().contains("Tangent ×")); sk.up(6, 200.0, 300.0)
         assertTrue((sk.solid() as SkySketch.Solid.LoftM).w0 > 1.5)
     }
+    /** L5 (owner 2026-12-01): the Loft stays editable: M V on the middle section after Y lifts it 5 mm and the loft
+     *  follows; the sections, levels, mode, face and tangent survive the saved state (.ss / history). */
+    @Test fun loftStaysEditable() {
+        val clock = Clock(); val cam = HtmlCam(clock); val sk = setup(clock, cam).sketch
+        val fx = object : SkySketch.Effects { override fun save() = ""; override fun open() = ""; override fun newModel() = ""; override fun box() = "" }
+        fun sq(r: Double, z: Double) = """{"p":[[$r,0],[0,$r],[-$r,0],[0,-$r]],"c":[0,0],"z":$z}"""
+        sk.restoreSnapshot("""{"active":true,"hasRect":false,"prof":[],"pc":[0,0],"pz":0,"rw":0,"rh":0,"ptype":"rect","plabel":"",
+            "extra":[${sq(10.0, 0.0)},${sq(20.0, 10.0)},${sq(8.0, 25.0)}],"opens":[],"alpha":0,"hgt":0,"ext":0,"loft":0,"mloft":true,"straight":false}""")
+        fun levels() = (sk.solid() as SkySketch.Solid.LoftM).secs.map { Math.round(it.z * 1000) / 1000.0 }
+        assertEquals(listOf(0.0, 10.0, 25.0), levels())
+        assertTrue(sk.command("MV", fx)!!.startsWith("Move"))
+        val p0 = cam.project(doubleArrayOf(0.0, 0.0, 10.0))!!; val p1 = cam.project(doubleArrayOf(0.0, 0.0, 15.0))!!
+        sk.down(7, p0[0], p0[1]); clock.runTo(clock.now + 120)
+        for (k in 1..39) { sk.move(7, p0[0] + (p1[0] - p0[0]) * k / 39, p0[1] + (p1[1] - p0[1]) * k / 39); clock.runTo(clock.now + 40) }
+        sk.up(7, p1[0], p1[1])
+        assertEquals(sk.status(), listOf(0.0, 15.0, 25.0), levels())
+        // the state as saved (history / .ss): back the same, still a Smooth loft, still editable
+        val t = sk.snapshot(); sk.restoreSnapshot(null); assertTrue(sk.solid() == null); sk.restoreSnapshot(t)
+        assertEquals(listOf(0.0, 15.0, 25.0), levels())
+        assertTrue((sk.solid() as SkySketch.Solid.LoftM).smooth)
+        // a face section and its tangent weight are kept too
+        sk.restoreSnapshot("""{"active":true,"hasRect":false,"prof":[],"pc":[0,0],"pz":0,"rw":0,"rh":0,"ptype":"rect","plabel":"",
+            "extra":[{"p":[[1,1],[-1,1],[-1,-1],[1,-1]],"c":[0,0],"z":0,"frame":[0,0,10,1,0,0,0,1,0,0,0,1],"face":true},${sq(5.0, 25.0)}],
+            "opens":[],"alpha":0,"hgt":0,"ext":0,"loft":0,"mloft":true,"straight":false,"tangentW":2.4}""")
+        val f = sk.snapshot()!!; sk.restoreSnapshot(f)
+        val sol = sk.solid() as SkySketch.Solid.LoftM
+        assertTrue(sol.secs[0].face); assertEquals(2.4, sol.w0, 1e-9); assertEquals(10.0, sk.p3(sol.secs[0], sol.secs[0].p[0])[2], 1e-9)
+    }
     @Test fun v34Square() { val r = check("v34_square"); assertEquals("rect", r.sketch.ptype) }
 
     /** Video 30: S, G, P and N reach their effects (the files themselves are the Editor's .ss and STL, emulator). */

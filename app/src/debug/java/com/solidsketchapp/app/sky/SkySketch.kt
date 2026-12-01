@@ -791,12 +791,12 @@ class SkySketch(private val cam: Cam) {
         return org.json.JSONObject().apply {
             put("active", active); put("hasRect", hasRect); put("prof", pts(prof)); put("pc", arr(pc)); put("pz", pz)
             put("rw", rw); put("rh", rh); put("ptype", ptype); put("plabel", plabel)
-            put("extra", org.json.JSONArray().apply { for (e in extra) put(org.json.JSONObject().put("p", pts(e.p)).put("c", arr(e.c)).put("z", e.z)) })
+            put("extra", org.json.JSONArray().apply { for (e in extra) put(org.json.JSONObject().put("p", pts(e.p)).put("c", arr(e.c)).put("z", e.z).apply { e.frame?.let { put("frame", arr(it)) }; if (e.face) put("face", true) }) })
             put("opens", org.json.JSONArray().apply { for (o in opens) put(pts(o)) })
             axis?.let { put("axis", org.json.JSONObject().put("a", arr(it.a)).put("d", arr(it.d)).put("len", it.len).put("cross", it.cross)) }
             put("alpha", alpha); put("hgt", hgt); put("ext", ext); put("loft", loft)
             sweep?.let { put("sweep", pts(it)) }
-            put("mloft", mloft); put("straight", straight)
+            put("mloft", mloft); put("straight", straight); put("tangentW", tangentW)
             rail?.let { put("rail", pts(it)) }
         }.toString()
     }
@@ -810,12 +810,12 @@ class SkySketch(private val cam: Cam) {
         active = o.getBoolean("active"); hasRect = o.getBoolean("hasRect"); prof = pts(o.getJSONArray("prof")); pc = arr(o.getJSONArray("pc"))
         pz = o.getDouble("pz"); rw = o.getDouble("rw"); rh = o.getDouble("rh"); ptype = o.getString("ptype"); plabel = o.getString("plabel")
         val ex = o.getJSONArray("extra")
-        for (i in 0 until ex.length()) ex.getJSONObject(i).let { e -> extra.add(Prof(pts(e.getJSONArray("p")), arr(e.getJSONArray("c")), e.getDouble("z"))) }
+        for (i in 0 until ex.length()) ex.getJSONObject(i).let { e -> extra.add(Prof(pts(e.getJSONArray("p")), arr(e.getJSONArray("c")), e.getDouble("z"), e.optJSONArray("frame")?.let(::arr), e.optBoolean("face"))) }
         val op = o.getJSONArray("opens"); for (i in 0 until op.length()) opens.add(pts(op.getJSONArray(i)))
         o.optJSONObject("axis")?.let { a -> axis = Axis(arr(a.getJSONArray("a")), arr(a.getJSONArray("d")), a.getDouble("len"), a.getBoolean("cross")) }
         alpha = o.getDouble("alpha"); hgt = o.getDouble("hgt"); ext = o.getDouble("ext"); loft = o.getDouble("loft")
         sweep = o.optJSONArray("sweep")?.let { pts(it) }
-        mloft = o.getBoolean("mloft"); straight = o.getBoolean("straight"); rail = o.optJSONArray("rail")?.let { pts(it) }
+        mloft = o.getBoolean("mloft"); straight = o.getBoolean("straight"); rail = o.optJSONArray("rail")?.let { pts(it) }; tangentW = o.optDouble("tangentW", 1.0)
         changed()
     }
 
