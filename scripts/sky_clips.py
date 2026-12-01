@@ -45,6 +45,8 @@ def window(log, starts, rx):
     a = ts(log[i]) - 1
     b = max(ts(log[j]) + 2, nxt - 1 if nxt is not None else 0)  # 1 s before the next step (its letter is drawn at once)
     p = max(k for k in range(len(starts)) if k == 0 or starts[k] <= a)
+    if p + 1 < len(starts) and starts[p + 1] < a + 2:  # the next piece starts within the first 2 s: the step is in it
+        p += 1; a = max(a, starts[p])
     a0 = max(0.0, a - starts[p] - LAT)
     return p, a0, b - LAT - starts[p] - a0
 

@@ -22,7 +22,7 @@ for plan in "${!RUN[@]}"; do
   while IFS='|' read -r p rx html name; do
     [ "$p" = "$plan" ] || continue
     specs+=("$rx|$html|$name")
-    res=$(grep -E "^\| [0-9]+ \| ${rx}" "$e/summary.md" | head -1 | awk -F'|' '{gsub(/ /,"",$4); print $4}')
+    res=$( (grep -E "^\| [0-9]+ \| *${rx}" "$e/summary.md" || true) | head -1 | awk -F'|' '{gsub(/ /,"",$4); print $4}')
     echo "| ${html%.mp4} | $plan | $rx | ${res:-not found} |" >> "$OUT/k9-rows"
   done < <(grep -v '^#' "$ROOT/scripts/k9_clips.txt")
   [ ${#specs[@]} -gt 0 ] && python3 "$ROOT/scripts/sky_clips.py" "$e" "$OUT" "$plan" "${specs[@]}"
