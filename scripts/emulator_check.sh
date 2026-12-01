@@ -487,7 +487,7 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   msl 26-contact; quick "26 Contact: slide on A" sky d slide; after 26-contact
   quick "  undo" undo; quick "  undo" undo; quick "  undo" undo
   quick "  state after 3 undos" sky d state
-  for t in 4.0 5.5 7.0; do midshot "ovl-30-delete-$t" $t; done  # few shots: 10 slowed the replayed X into a C
+  # 30 / 32: no screencaps during these (they slowed the replayed X into a C, and Section stalled): pictures from the recording
   quick "30 Delete: hold B, write X" sky d delete
   msl 31-lock; quick "31 Lock" sky d lock; after 31-lock
   msl 33-group; quick "33 Group" sky d group; after 33-group
@@ -499,7 +499,7 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   quick "  setup" sky d setup; cmd fit fit > /dev/null
   msl 29-bridge; quick "29 Bridge" sky d bridge
   quick "  Follow path" sky d path; quick "  undo" undo
-  msl 32-section; quick "32 Section" sky d section; after 32-section; quick "  off" sky d section off
+  quick "32 Section" sky d section; after 32-section; quick "  off" sky d section off
   WAIT=300
   # the sketch scene (K6)
   quick "  N" sky key N; quick "  view" sky k6 zoomdist 88 0 0
@@ -554,14 +554,14 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   L Y; sleep 1; cmd fit fit > /dev/null; lfshot L1-vase
   quick "  the vase (three sections, Smooth)" sky k6 state
   # L5: the loft stays editable: the middle section lifted from 10 to 15 mm after Y, then saved, N, opened: still there
-  quick "L5 edit after Y: the r 20 circle up to 15 mm" sky k6 skmv 1 0 0 15; sleep 1; lfshot L5-edited
+  L M; L V; quick "L5 edit after Y: the r 20 circle up to 15 mm" sky k6 skmv 1 0 0 15; sleep 1; lfshot L5-edited
   quick "  the section at level 15" sky k6 sec 1 0 0 15
   quick "L5 save as lf-loft.ss" sky k6 save lf-loft.ss; STEP_FILES="$STEP_FILES lf-loft.ss"
   NEW; quick "L5 after N: nothing" sky k6 count 0 0
   quick "L5 open lf-loft.ss" sky k6 open lf-loft.ss; sleep 2; lfshot L5-opened
   quick "  1 body (the loft), 3 sections, the middle one at 15" sky k6 count 1 3
   quick "  section 1 at 15" sky k6 sec 1 0 0 15
-  quick "L5 still editable: the middle section down to 12 mm" sky k6 skmv 1 0 0 12; sleep 1; lfshot L5-reedited
+  L M; L V; quick "L5 still editable: the middle section down to 12 mm" sky k6 skmv 1 0 0 12; sleep 1; lfshot L5-reedited
   quick "  section 1 at 12, the loft follows" sky k6 sec 1 0 0 12
   quick "  1 body still (the loft rebuilt, not a copy)" sky k6 count 1 3
   # L2 shapes: circle -> square -> circle
