@@ -1,0 +1,39 @@
+name: Guide stills
+# Temporary (owner OK 2026-12-01): app stills for the Sky user guide from the 2615 K9 runs. Delete with the branch.
+on:
+  push:
+    branches: [guide-stills]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cut the K9 clips (2615 runs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          bash scripts/k9.sh /tmp/k9 k2=46651189441 k3=46646342862 k4=46646356210 k5=46646370134 k6=46651203195 k7=46646395978 k8=46646409755 lf=46651216788
+          ls /tmp/k9/*.mp4 | wc -l
+      - name: App-side stills
+        run: |
+          mkdir -p stills
+          for f in /tmp/k9/*.mp4; do
+            n=$(basename "$f" .mp4)
+            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f")
+            W=$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$f")
+            for p in 10 25 40 55 70 85 95; do
+              t=$(python3 -c "print($d*$p/100)")
+              ffmpeg -nostdin -v error -y -ss "$t" -i "$f" -frames:v 1 -vf "crop=iw-576:ih:576:0,scale=540:-2" -q:v 4 "stills/${n}_${p}.jpg"
+            done
+            echo "$n $d $W" >> stills/index.txt
+          done
+          du -sh stills; ls stills | wc -l
+      - name: Commit the stills to this branch
+        run: |
+          git config user.name "guide-stills bot"; git config user.email "noreply@github.com"
+          git add stills && git commit -q -m "Guide stills from the 2615 K9 clips" && git push origin HEAD:guide-stills
