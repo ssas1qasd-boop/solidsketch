@@ -123,6 +123,17 @@ class SkyDTests(private val c: SkyController, private val h: SkyBodyTools.Host, 
                 }
                 next(0)
             }
+            // K9 video 36: B stuck on A's side slides down past A's bottom end: it goes under A (stuck to A's bottom face)
+            "under" -> {
+                if (A == null || B == null) return done(false, "no setup")
+                if (!tools().moveArmed) { key('M'); key('V') }
+                val g = G()
+                g.drag(20, line(grab(named("Sky B")!!), doubleArrayOf(0.0, 0.0, -45.0), 30), 80)
+                g.play(files) { f ->
+                    val b = named("Sky B")!!; val a = named("Sky A")!!; val st = tools().stuckTo(b.id)
+                    done(st?.second == 2 && st.third == -1 && kotlin.math.abs(b.bounds[5] - a.bounds[2]) < 0.05, "under: $st B ${bx(b)} A bottom ${f1(a.bounds[2])} [$f]")
+                }
+            }
             // K7 video 40: hold B, write X with another finger on empty space: B is deleted; Undo brings it back
             "delete" -> {
                 if (B == null) return done(false, "no B")

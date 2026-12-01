@@ -1,0 +1,52 @@
+# K9 (owner 2026-12-01): each Sky video 01-50 -> the emulator plan and step that replays it (scripts/k9.sh cuts the clips).
+# plan|step regex (scripts/sky_clips.py)|html video (docs/sky/videos)|clip name
+lf|letter B \(two fingers|01_box.mp4|01-box
+k3|K3 02 Spin|02_spin.mp4|02-spin
+k3|K3 03 Bulge|03_bulge_bend.mp4|03-bulge-bend
+k2|K2 Twist: hold at 0.3|04_twist.mp4|04-twist
+k3|K3 05 Neck|05_neck.mp4|05-neck
+k3|K3 06 Bend from a point|06_bend_from_point.mp4|06-bend-from-point
+k3|K3 07 Taper|07_taper.mp4|07-taper
+k3|K3 08 Stretch|08_stretch.mp4|08-stretch
+k4|K4 Round: double-tap|09_round.mp4|09-round
+k4|K4 Shell|10_shell.mp4|10-shell
+k5|K5 11 Array|11_array.mp4|11-array
+k5|K5 12 Slice|12_slice.mp4|12-slice
+k5|K5 13 Copy: touch|13_copy.mp4|13-copy
+k3|K3 14 T = Top view|14_plan2d.mp4|14-plan2d
+k5|K5 15 Mirror: a line|15_mirror.mp4|15-mirror
+k5|K5 16 Polar array: hold|16_polar_array.mp4|16-polar-array
+k4|K4 Hole|17_hole.mp4|17-hole
+k4|K4 Emboss|18_emboss.mp4|18-emboss
+k3|K3 19 Wave: the zigzag|19_wave.mp4|19-wave
+k5|K5 20 Measure: tap|20_measure.mp4|20-measure
+k5|K5 21 Undo: two-finger|21_undo_redo.mp4|21-undo-redo
+k6|22 rectangle|22_rectangle.mp4|22-rectangle
+k6|23 extrude|23_extrude.mp4|23-extrude
+k6|24 revolve|24_revolve.mp4|24-revolve
+k6|25 helical|25_helical.mp4|25-helical
+k6|26 copy|26_copy_rectangle.mp4|26-copy-rectangle
+k6|27 mirror line|27_mirror_2d.mp4|27-mirror-2d
+k6|28 sweep path|28_sweep.mp4|28-sweep
+k6|29 loft: drag up|29_loft.mp4|29-loft
+k6|30 save the square|30_save_open_stl.mp4|30-save-open-stl
+k6|31 circle|31_circle.mp4|31-circle
+k6|32 polyline|32_polyline.mp4|32-polyline
+k6|33 hexagon|33_hexagon.mp4|33-hexagon
+k6|34 square|34_square.mp4|34-square
+k7|K7 contact|35_contact.mp4|35-contact
+k7|K9 under|36_under.mp4|36-under
+k8|K8 Push to cut|37_push_cut.mp4|37-push-cut
+k8|K8 Hinge|38_hinge.mp4|38-hinge
+k8|  bridge|39_bridge.mp4|39-bridge
+k7|K7 Delete|40_delete.mp4|40-delete
+k8|K8 Follow path|41_follow_path.mp4|41-follow-path
+k7|K7 Lock|42_lock.mp4|42-lock
+k8|K8 Section view|43_section.mp4|43-section
+k7|K7 Group|44_group.mp4|44-group
+k7|K7 Move \(M then V\)|45_move.mp4|45-move
+lf|C hold the hinge|46_tilt_loft.mp4|46-tilt-loft
+lf|D Y: drag up, the neck|47_draw_on_face.mp4|47-draw-on-face
+lf|48 M V: the circle lifted|48_move_sketch_loft.mp4|48-move-sketch-loft
+lf|E Ex: drag up, a boss|49_extrude_on_face.mp4|49-extrude-on-face
+lf|F Ex: drag up, the face moves out|50_face_select.mp4|50-face-select

@@ -260,6 +260,8 @@ elif [ "$PLAN" = k7 ] || [ "$PLAN" = k8 ]; then
   quick "K7 contact: up the face, past the corner onto the next side, past the top end onto the top (video 35)" sky d slide; dshot k7-2-on-top
   quick "  Undo (Move)" undo; quick "  Undo (Move)" undo; quick "  Undo (Move)" undo; dshot k7-3-undo-side
   quick "  state after 3 undos (back on the +X side; stuck record re-checked)" sky d state
+  quick "K9 under: B slides down the side past A's bottom end, under A (video 36)" sky d under; dshot k7-3b-under
+  quick "  Undo (under)" undo
   quick "K7 Delete: hold B, write X with a second finger, Undo brings it back (video 40)" sky d delete; dshot k7-4-delete-undo
   quick "K7 Lock: double-tap A and hold 0.9 s; a Move drag is refused; the same again unlocks (video 42)" sky d lock; dshot k7-5-lock
   quick "K7 Group: hold A, quick-tap B; a Move drag on A moves both (video 44)" sky d group; dshot k7-6-group
