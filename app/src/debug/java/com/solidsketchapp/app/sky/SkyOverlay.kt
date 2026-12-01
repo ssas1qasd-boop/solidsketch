@@ -103,10 +103,14 @@ private fun InkLayer(ink: SkyInk, tick: Int) {
                 drawContext.canvas.nativeCanvas.drawText("Write a letter", c.x + if (a.x < 90) 50 * dp else 0f, c.y - 30 * dp, paint)
             }
         }
-        if (w != null) for (st in w.strokes + listOfNotNull(w.cur)) {
+        // HTML idraw: cyan letters; beside a held body (Dx) red #e5484d, one long stroke (>= 140 px, Follow path) orange
+        val all = if (w == null || w.spun) emptyList() else w.strokes + listOfNotNull(w.cur)  // HTML: no ink while it spins
+        val slen = { st: List<DoubleArray> -> (1 until st.size).sumOf { Math.hypot(st[it][0] - st[it - 1][0], st[it][1] - st[it - 1][1]) } }
+        val inkCol = if (w?.hold == null) Color(0xFF22D3EE) else if (all.size == 1 && slen(all[0]) >= 140) Color(0xFFFFB454) else Color(0xFFE5484D)
+        for (st in all) {
             if (st.size < 2) continue
             val path = Path().apply { moveTo((st[0][0] * dp).toFloat(), (st[0][1] * dp).toFloat()); for (q in st.drop(1)) lineTo((q[0] * dp).toFloat(), (q[1] * dp).toFloat()) }
-            drawPath(path, Color(0xFF22D3EE), style = Stroke(5 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path, inkCol, style = Stroke(5 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         if (f != null) {
             val k = (1.0 - ink.age(f) / SkyInk.FLASH_MS.toDouble()).coerceIn(0.0, 1.0)

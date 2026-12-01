@@ -275,7 +275,7 @@ class SkyInk(private val host: Host) {
         val hold = if (empty) null else host.holdAt(x, y)
         fingers[id] = Finger(x, y, x, y, now, false, empty, hold)
         if (hold != null) k3Down(id, x, y, hold)
-        if (hold != null) { if (!owns) { owns = true; host.takeOver() }; host.holdStart(id, hold, x, y); return true }  // a body under the finger is Sky's
+        if (hold != null) { if (!owns) { owns = true; host.takeOver() }; host.holdStart(id, hold, x, y); host.redraw(); return true }  // a body under the finger is Sky's (redraw: markers B / C, the hint)
         host.cancel(ready); ready = host.later(READY_MS) { host.redraw() }  // the anchor ring shows up
         return owns
     }
@@ -306,7 +306,9 @@ class SkyInk(private val host: Host) {
         return owns
     }
 
-    fun up(id: Int, x: Double = Double.NaN, y: Double = Double.NaN): Boolean {
+    fun up(id: Int, x: Double = Double.NaN, y: Double = Double.NaN): Boolean = upInner(id, x, y).also { host.redraw() }  // overlays: markers go with the finger
+
+    private fun upInner(id: Int, x: Double, y: Double): Boolean {
         claimed.remove(id)?.let {  // K7 / K8 (agent D)
             host.claimUp(id)
             if (fingers.isEmpty() && claimed.isEmpty() && (wr?.writer?.isEmpty() != false)) owns = false

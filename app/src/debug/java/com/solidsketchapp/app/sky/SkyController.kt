@@ -301,13 +301,13 @@ class SkyController(private val host: SkyHost) {
             val e = arrayOf(shape.axisScreen(b, 0.0) ?: continue, shape.axisScreen(b, 1.0) ?: continue)
             if (Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]) < 30) continue  // too small on screen to grab an end
             for (k in 0..1) {
-                val pinned = held.any { f -> (f.hold as? SkyTwistTool.Hold)?.let { it.body.id == b.id && kotlin.math.abs(it.s - k) < 0.12 } == true }
+                val pinned = held.any { f -> (f.hold as? SkyTwistTool.Hold)?.let { it.body.id == b.id && kotlin.math.abs(it.s - k) < 0.2 } == true }
                 out.add(if (pinned) SkyMarks.Circle(e[k][0], e[k][1], 13.0, SkyMarks.RED, SkyMarks.WHITE, 2.5)
                         else SkyMarks.Circle(e[k][0], e[k][1], 13.0, stroke = SkyMarks.WHITE_45, w = 1.5, dash = SkyMarks.D4))
             }
         }
         for (f in held) { val h = f.hold as? SkyTwistTool.Hold ?: continue
-            if (kotlin.math.abs(h.s) < 0.12 || kotlin.math.abs(h.s - 1) < 0.12) continue  // an end: drawn as B
+            if (kotlin.math.abs(h.s) < 0.2 || kotlin.math.abs(h.s - 1) < 0.2) continue  // an end: drawn as B
             shape.axisScreen(h.body, h.s)?.let { out.add(SkyMarks.hold(it[0], it[1])) } }
         toolMarks(out, held)
         this.bodies?.let { out.addAll(it.standingMarks()) }
