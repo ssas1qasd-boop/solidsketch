@@ -138,9 +138,9 @@ class SkyK3Tests(private val c: SkyController, private val h: SkyTests.Host) {
                 val k5 = case in setOf("copy", "array", "mirror", "polar", "slice", "measure", "undo2", "redo3")
                 // the last op must be the gesture's own effect (run k3 46386602073: bendpt made a Twist and still passed)
                 val want = mapOf("spin" to "spin", "bulge" to "push", "bend" to "push", "neck" to "neck", "belly" to "neck",
-                    "bendpt" to "bend", "taper" to "taper", "stretch" to "stretch", "wave" to "wave")[case]
+                    "bendpt" to "bend", "taper" to "taper", "stretch" to "stretch", "wave" to "wave", "mirror" to "mirror")[case]  // mirror: a live twin on the original
                 val right = want == null || ops.lastOrNull()?.name == want
-                done(!k5 && ops.isNotEmpty() && right || k5 && flashes.isNotEmpty(), "$case:${if (right) "" else " WRONG OP (want $want)"} bodies=${h.twist.bodies().count { !it.hidden }} · w=${f3(w)} dp · flashes=$flashes · ops ${ops.joinToString("; ") { o ->
+                done((!k5 && ops.isNotEmpty() || k5 && flashes.isNotEmpty()) && right, "$case:${if (right) "" else " WRONG OP (want $want)"} bodies=${h.twist.bodies().count { !it.hidden }} · w=${f3(w)} dp · flashes=$flashes · ops ${ops.joinToString("; ") { o ->
                     "${o.name} r ${o.region.take(2).joinToString(",") { f3(it) }} p ${o.p.take(3).joinToString(",") { f3(it) }}" }}")
             }, 1500)
         }

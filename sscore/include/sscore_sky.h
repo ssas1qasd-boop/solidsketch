@@ -120,6 +120,9 @@ int skycore_forward_points(const ss_mesh *base, const sky_op *ops, int n, const 
      SKY_OP_GROUP : the body is in group p[0] (the id of the body that was held when the group was made). */
 #define SKY_OP_LOCK 90
 #define SKY_OP_GROUP 91
+/* SKY_OP_MIRROR (owner 2026-12-01, HTML mirror): a live twin, the shown mesh plus its reflection in the plane through
+   axis[0..2] with normal axis[3..5]; the twin's triangles map to the same base triangles (picking it picks the original). */
+#define SKY_OP_MIRROR 92
 /* 1 if body b moved by off[3] (may be NULL) and body a overlap deeper than tol mm: a triangle of one crosses a triangle
    of the other (separating axes, BVH on both), or one lies inside the other. Flush faces and touching edges are not an
    overlap. 0 = apart or touching, -1 = no body. */

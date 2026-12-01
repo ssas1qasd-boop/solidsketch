@@ -74,7 +74,7 @@ class SkyBodyTools(private val host: Host) {
 
     /** What is shown of [b] (base + Sky ops), held for the caller (SsNative.free). */
     private fun shown(b: Extruder.Body): Long =
-        if (b.sky.none { !SkyOp.flag(it.type) }) SsNative.retain(b.mesh) else SkyCache.with(b.mesh, b.sky) { SsNative.retain(it.shown) } ?: SsNative.retain(b.mesh)
+        if (b.sky.none { !SkyOp.flag(it.type) || it.type == SkyOp.MIRROR }) SsNative.retain(b.mesh) else SkyCache.with(b.mesh, b.sky) { SsNative.retain(it.shown) } ?: SsNative.retain(b.mesh)
 
     /** The stuck record of [b] if it still holds (flush on the face, overlapping across). */
     private fun contactOf(b: Extruder.Body): Triple<Int, Int, Int>? {
@@ -538,7 +538,7 @@ class SkyBodyTools(private val host: Host) {
         worker.execute {
             val moved = SsMove.transform(tm, SsMove.translation(off))
             SsNative.free(tm)
-            val inBase = if (moved != 0L && target.sky.any { !SkyOp.flag(it.type) }) SsSky.toBase(target.mesh, SkyOp.pack(target.sky), moved).also { SsNative.free(moved) } else moved
+            val inBase = if (moved != 0L && target.sky.any { !SkyOp.flag(it.type) || it.type == SkyOp.MIRROR }) SsSky.toBase(target.mesh, SkyOp.pack(target.sky), moved).also { SsNative.free(moved) } else moved
             val r = if (inBase != 0L) SsNative.booleanOp(target.mesh, inBase, SsNative.SUBTRACT) else 0L
             val err = if (r == 0L) SsNative.lastError() else ""
             if (inBase != 0L) SsNative.free(inBase)

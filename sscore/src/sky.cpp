@@ -564,7 +564,7 @@ bool stages(const ss_mesh *base, const sky_op *ops, int n, std::vector<Stage> &o
 
 namespace {
 // K7 (agent D): flag ops (lock, group) carry no geometry; eval and the point maps run on the others only
-bool sky_flag(int type) { return type == SKY_OP_LOCK || type == SKY_OP_GROUP; }
+bool sky_flag(int type) { return type == SKY_OP_LOCK || type == SKY_OP_GROUP || type == SKY_OP_MIRROR; }
 std::vector<sky_op> geometric(const sky_op *ops, int n) {
     std::vector<sky_op> g;
     for (int i = 0; i < n; ++i) if (!sky_flag(ops[i].type)) g.push_back(ops[i]);
@@ -648,6 +648,37 @@ extern "C" ss_mesh *skycore_eval(const ss_mesh *base, const sky_op *ops, int n, 
     try {
         const ss::Topo *T = base ? ss::topo_of(base) : nullptr;
         if (!T || T->I.empty() || n < 0 || (n > 0 && !ops)) { ss::set_error(SS_ERR_ARGS, "skycore_eval: no body"); return nullptr; }
+        // owner 2026-12-01 (HTML mirror): a Mirror is a live twin: the body as its other ops show it, plus its reflection
+        for (int i = 0; i < n; ++i) if (ops[i].type == SKY_OP_MIRROR) {
+            std::vector<sky_op> rest;
+            for (int j = 0; j < n; ++j) if (j != i) rest.push_back(ops[j]);
+            int *p1 = nullptr;
+            ss_mesh *m = skycore_eval(base, rest.data(), static_cast<int>(rest.size()), live, tol, &p1);
+            if (!m) return nullptr;
+            const ss::Topo *M = ss::topo_of(m);
+            std::vector<double> P = M->P;
+            std::vector<int> I = M->I;
+            const std::size_t nv = P.size() / 3, nt = I.size() / 3;
+            const double *a = ops[i].axis, *nn = ops[i].axis + 3;
+            const double l = std::sqrt(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
+            if (l < 1e-12) { ss_mesh_free(m); std::free(p1); ss::set_error(SS_ERR_ARGS, "skycore_eval: a mirror without a plane"); return nullptr; }
+            for (std::size_t v = 0; v < nv; ++v) {
+                const double *q = &M->P[3 * v];
+                const double d = ((q[0] - a[0]) * nn[0] + (q[1] - a[1]) * nn[1] + (q[2] - a[2]) * nn[2]) / (l * l);
+                P.push_back(q[0] - 2 * d * nn[0]); P.push_back(q[1] - 2 * d * nn[1]); P.push_back(q[2] - 2 * d * nn[2]);
+            }
+            for (std::size_t t = 0; t < nt; ++t) {  // reflected: the winding reverses
+                I.push_back(static_cast<int>(nv) + M->I[3 * t]); I.push_back(static_cast<int>(nv) + M->I[3 * t + 2]); I.push_back(static_cast<int>(nv) + M->I[3 * t + 1]);
+            }
+            ss_mesh *out = raw_mesh(P, I);
+            if (parent) {
+                *parent = static_cast<int *>(std::malloc(std::max<std::size_t>(1, 2 * nt) * sizeof(int)));
+                if (*parent) for (std::size_t t = 0; t < 2 * nt; ++t) (*parent)[t] = p1 ? p1[t % nt] : static_cast<int>(t % nt);
+            }
+            std::free(p1); ss_mesh_free(m);
+            ss::set_error(SS_OK, "");
+            return out;
+        }
         if (n > 0) { const auto g = geometric(ops, n); if (static_cast<int>(g.size()) != n) return skycore_eval(base, g.data(), static_cast<int>(g.size()), live, tol, parent); }  // K7
         if (k4_has_slicer(ops, n)) return k4_eval(base, ops, n, live, tol, parent);  // K4 (agent B)
         std::vector<double> P = T->P;

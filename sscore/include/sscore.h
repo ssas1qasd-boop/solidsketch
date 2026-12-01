@@ -555,6 +555,11 @@ ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *
    about its centre, in its plane, so its far side toward the rail lies on the rail (the outline follows the rail). The
    rail runs from the first profile to the last (its ends on their edges). m < 2: as ss_loft. */
 ss_mesh *ss_loft_rail(const double *pts, const int *counts, int k, int smooth, const double *rail, int m, char *err, int err_cap);
+/* M10 Loft L4 (owner 2026-12-01): ss_loft_rail whose first / last span leaves its profile along a direction: t0 / t1
+   (x, y, z, NULL = free) scaled by w0 / w1 (0..3, 1 = the span's own length): a loft from a body's face, tangent to the
+   body (the face normal). The end profiles are kept exactly. */
+ss_mesh *ss_loft_tangent(const double *pts, const int *counts, int k, int smooth, const double *rail, int m,
+                         const double *t0, double w0, const double *t1, double w1, char *err, int err_cap);
 /* Binary STL of n bodies in one file (web stlBinary): an 80-byte header (header, or "SolidSketch Android binary STL" for
    NULL; zero padded), the triangle count, then per triangle its unit normal from its corners, its three corners
    (float32, little-endian) and a 0 attribute word. Every body given, hidden ones too (owner's M7 answer 9). Returns

@@ -361,6 +361,8 @@ elif [ "$PLAN" = k5 ]; then  # M10 K5 (agent A, sky-a): body commands, each vide
   k5col "15 Mirror"
   quick "K5 15 M" sky key M; quick "  then R (Mirror, plane)" sky key R
   WAIT=120; quick "K5 15 Mirror: a line on the ground beside the body" sky k3 mirror; WAIT=300; k5shot 15-mirror
+  WAIT=120; quick "K5 15 the twin is live: Twist the original" sky twist 1; WAIT=300; k5shot 15-mirror-twist
+  quick "  state: the original holds twist + mirror, drawn twice" sky state
   k5col "16 Polar array"
   quick "K5 16 A (Polar array)" sky key A
   WAIT=120; quick "K5 16 Polar array: hold the centre, sweep a full circle" sky k3 polar; WAIT=300; k5shot 16-polar

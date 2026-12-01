@@ -51,6 +51,7 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
         const val SPIN = 8
         const val LOCK = 90   // K7 (agent D)
         const val GROUP = 91  // K7 (agent D)
+        const val MIRROR = 92 // owner 2026-12-01: a live twin (axis 0..2 a point of the plane, 3..5 its normal)
         // ---- K4 (agent B): the slicer ops ----
         const val ROUND = 40
         const val SHELL = 41
@@ -59,9 +60,9 @@ class SkyOp(val type: Int, val axis: DoubleArray, val region: DoubleArray = Doub
         private val K4_NAMES = mapOf(ROUND to "round", SHELL to "shell", HOLE to "hole", EMBOSS to "emboss")  // before NAMES (init order)
         // ---- end K4 ----
         val NAMES = mapOf(TWIST to "twist", TAPER to "taper", NECK to "neck", WAVE to "wave", PUSH to "push", BEND to "bend",
-            STRETCH to "stretch", SPIN to "spin", LOCK to "lock", GROUP to "group") + K4_NAMES
+            STRETCH to "stretch", SPIN to "spin", LOCK to "lock", GROUP to "group", MIRROR to "mirror") + K4_NAMES
         /** K7: a flag op (lock, group) carries no geometry. */
-        fun flag(type: Int) = type == LOCK || type == GROUP
+        fun flag(type: Int) = type == LOCK || type == GROUP || type == MIRROR
         const val SIZE = 26  // type, axis 13, region 4, p 8
 
         fun pack(ops: List<SkyOp>): DoubleArray {

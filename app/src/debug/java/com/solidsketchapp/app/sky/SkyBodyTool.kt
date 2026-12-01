@@ -151,11 +151,15 @@ class SkyBodyTool(private val host: SkyTwistTool.Host, private val shape: SkySha
             it[0] = 1 - 2 * nx * nx; it[1] = -2 * nx * ny; it[4] = -2 * nx * ny; it[5] = 1 - 2 * ny * ny; it[10] = 1.0; it[15] = 1.0
             it[12] = 2 * d * nx; it[13] = 2 * d * ny
         }
-        val shown = SkyCache.with(b.mesh, b.sky) { it.shown } ?: b.mesh
-        val t = SsMove.transform(shown, m)
-        if (t == 0L) return "Mirror refused · ${SsNative.lastError()}"
-        host.addBodies("Sky: Mirror", listOf(t to emptyList()), "Mirror")  // the twin as it is shown (a mirror does not keep the ops)
-        return "Mirrored · the twin is a new body"
+        @Suppress("UNUSED_VARIABLE") val unused = m
+        // owner 2026-12-01 (HTML mirror): a live twin, not a copy: a Mirror op on the original (its plane stays in the
+        // world); every later edit of the original is mirrored; one at a time (a new line moves the plane)
+        val op = SkyOp(SkyOp.MIRROR, DoubleArray(12).also { it[0] = l[0]; it[1] = l[1]; it[3] = nx; it[4] = ny })
+        val ops = b.sky.filter { it.type != SkyOp.MIRROR } + op
+        host.record("Sky: Mirror")
+        if (SkyCache.with(b.mesh, ops) { it.shown } == null) return "Mirror refused · ${SsNative.lastError()}"
+        host.show(b.withSky(ops))
+        return "Mirrored · a live twin: edit the original, the twin follows"
     }
     fun lineNow(): DoubleArray? = line
     /** Overlays (HTML polar / arr): the polar centre (ground), [n, step]; the array's count. */

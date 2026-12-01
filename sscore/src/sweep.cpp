@@ -247,13 +247,9 @@ extern "C" ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smo
     return skin(loft_spans(L, 1, 8), err, err_cap);
 }
 
-extern "C" ss_mesh *ss_loft_rail(const double *pts, const int *counts, int k, int smooth, const double *rail, int m, char *err, int err_cap) {
-    if (!rail || m < 2) return ss_loft(pts, counts, k, smooth, err, err_cap);
-    if (err && err_cap > 0) err[0] = 0;
-    const std::vector<std::vector<V>> L = loft_loops(pts, counts, k, err, err_cap);
-    if (L.empty()) return nullptr;
-    std::vector<std::vector<V>> rings = loft_spans(L, smooth, 16);
-    // the rail by its position along the loft (first profile's centre -> last profile's centre)
+namespace {
+// L3: every ring between the end profiles scaled about its centre, in its plane, so its far side toward the rail lies on it
+void apply_rail(std::vector<std::vector<V>> &rings, const std::vector<std::vector<V>> &L, const double *rail, int m) {
     const V c0 = centroid(L.front()), ax = unit(sub(centroid(L.back()), c0));
     std::vector<std::pair<double, V>> R;
     for (int i = 0; i < m; ++i) { const V p{rail[3 * i], rail[3 * i + 1], rail[3 * i + 2]}; R.push_back({dot(sub(p, c0), ax), p}); }
@@ -265,7 +261,6 @@ extern "C" ss_mesh *ss_loft_rail(const double *pts, const int *counts, int k, in
         const double t = (s - R[i - 1].first) / std::max(1e-12, R[i].first - R[i - 1].first);
         return add(R[i - 1].second, mul(sub(R[i].second, R[i - 1].second), t));
     };
-    // every ring between the end profiles: scaled about its centre in its plane, its far side toward the rail on the rail
     for (std::size_t r = 1; r + 1 < rings.size(); ++r) {
         std::vector<V> &q = rings[r];
         const V c = centroid(q), n = unit(newell(q)), p = railAt(dot(sub(c, c0), ax));
@@ -276,5 +271,48 @@ extern "C" ss_mesh *ss_loft_rail(const double *pts, const int *counts, int k, in
         if (ext < 1e-9 || want < 1e-9) continue;
         for (V &x : q) x = add(c, mul(sub(x, c), want / ext));
     }
+}
+}  // namespace
+
+extern "C" ss_mesh *ss_loft_rail(const double *pts, const int *counts, int k, int smooth, const double *rail, int m, char *err, int err_cap) {
+    if (!rail || m < 2) return ss_loft(pts, counts, k, smooth, err, err_cap);
+    if (err && err_cap > 0) err[0] = 0;
+    const std::vector<std::vector<V>> L = loft_loops(pts, counts, k, err, err_cap);
+    if (L.empty()) return nullptr;
+    std::vector<std::vector<V>> rings = loft_spans(L, smooth, 16);
+    apply_rail(rings, L, rail, m);
+    return skin(rings, err, err_cap);
+}
+
+extern "C" ss_mesh *ss_loft_tangent(const double *pts, const int *counts, int k, int smooth, const double *rail, int m,
+                                    const double *t0, double w0, const double *t1, double w1, char *err, int err_cap) {
+    if (!t0 && !t1) return ss_loft_rail(pts, counts, k, smooth, rail, m, err, err_cap);
+    if (err && err_cap > 0) err[0] = 0;
+    const std::vector<std::vector<V>> L = loft_loops(pts, counts, k, err, err_cap);
+    if (L.empty()) return nullptr;
+    const int S = 16, N = static_cast<int>(L[0].size());
+    std::vector<std::vector<V>> rings = loft_spans(L, smooth, S);
+    // a Hermite span at an end with a given direction: p(t) = h00 p0 + h10 m0 + h01 p1 + h11 m1 (per vertex)
+    auto span = [&](int i, const V *ta, double wa, const V *tb, double wb) {
+        const double ln = len(sub(centroid(L[i + 1]), centroid(L[i])));
+        for (int s = 0; s <= S; ++s) {
+            const double t = static_cast<double>(s) / S, t2 = t * t, t3 = t2 * t;
+            const double h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
+            for (int j = 0; j < N; ++j) {
+                const V &p0 = L[i][j], &p1 = L[i + 1][j];
+                const V chord = sub(p1, p0);
+                const V m0 = ta ? mul(*ta, wa * ln) : (i > 0 && smooth ? mul(sub(p1, L[i - 1][j]), 0.5) : chord);
+                const V m1 = tb ? mul(*tb, wb * ln) : (i + 2 < static_cast<int>(L.size()) && smooth ? mul(sub(L[i + 2][j], p0), 0.5) : chord);
+                rings[static_cast<std::size_t>(i) * S + s][j] = add(add(mul(p0, h00), mul(m0, h10)), add(mul(p1, h01), mul(m1, h11)));
+            }
+        }
+    };
+    const int last = static_cast<int>(L.size()) - 2;
+    V a0{0, 0, 0}, a1{0, 0, 0};
+    if (t0) a0 = unit(V{t0[0], t0[1], t0[2]});
+    if (t1) a1 = unit(V{t1[0], t1[1], t1[2]});
+    if (last == 0) span(0, t0 ? &a0 : nullptr, w0, t1 ? &a1 : nullptr, w1);
+    else { if (t0) span(0, &a0, w0, nullptr, 0); if (t1) span(last, nullptr, 0, &a1, w1); }
+    if (rail && m >= 2) apply_rail(rings, L, rail, m);
     return skin(rings, err, err_cap);
 }

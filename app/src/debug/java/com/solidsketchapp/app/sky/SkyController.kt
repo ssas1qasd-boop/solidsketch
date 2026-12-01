@@ -369,6 +369,14 @@ class SkyController(private val host: SkyHost) {
         // 23 [277] Plan 2D (T, looking straight down): 'Plan 2D · top view · W × L' bold 14 px #e8eaed at (12, H - 16)
         if (host.twistHost.viewDir()[2] < -0.98) shape.target()?.let { b -> val bb = b.bounds
             out.add(SkyMarks.Text("Plan 2D · top view · ${"%.2f".format(java.util.Locale.US, bb[3] - bb[0])} × ${"%.2f".format(java.util.Locale.US, bb[4] - bb[1])}", 12.0, -16.0, 0xFFE8EAEDL, 14.0)) }
+        // 21 [346] a live Mirror: its plane stays, dashed [8,6] (fill rgba(168,85,247,.12)), half-length 0.9 x the body's size
+        for (b in host.twistHost.bodies()) { if (b.hidden) continue; val o = b.sky.firstOrNull { it.type == SkyOp.MIRROR } ?: continue
+            val bb = b.bounds; val sz = maxOf(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2])
+            val e = sz * 0.9; val hh = maxOf((bb[5] - bb[2]) * 1.15, 1.0); val dx = -o.axis[4]; val dy = o.axis[3]
+            val c = doubleArrayOf(o.axis[0], o.axis[1])
+            val Q = listOf(doubleArrayOf(c[0] - dx * e, c[1] - dy * e, 0.0), doubleArrayOf(c[0] + dx * e, c[1] + dy * e, 0.0),
+                doubleArrayOf(c[0] + dx * e, c[1] + dy * e, hh), doubleArrayOf(c[0] - dx * e, c[1] - dy * e, hh)).mapNotNull { host.twistHost.project(it) }
+            if (Q.size == 4) out.add(SkyMarks.Poly(Q, 0xE6A855F7L, 2.0, SkyMarks.D86, fill = 0x1FA855F7L, closed = true)) }
         // 21 [321-323] Mirror: the plane standing on the line being drawn (fill rgba(168,85,247,.22), 2 px rgba(...,.9))
         body.lineNow()?.let { l -> val hh = shape.target()?.let { b -> b.bounds[5] - b.bounds[2] }?.let { maxOf(it * 1.15, 1.0) } ?: 10.0
             val Q = listOf(doubleArrayOf(l[0], l[1], 0.0), doubleArrayOf(l[2], l[3], 0.0), doubleArrayOf(l[2], l[3], hh), doubleArrayOf(l[0], l[1], hh)).mapNotNull { host.twistHost.project(it) }
