@@ -69,7 +69,8 @@ class SkySketch(private val cam: Cam) {
         class Revolve(val profs: List<Prof>, val axis: Axis, val angle: Double, val hgt: Double) : Solid()
         class Sweep(val prof: Prof, val path: List<DoubleArray>, val rw: Double, val rh: Double) : Solid()
         /** [topPts]: C, the top tilted round its hinge (native points), or null (flat at [h]). */
-        class Loft(val bottom: Prof, val top: Prof, val h: Double, val topPts: List<DoubleArray>? = null, val neck: NeckSolid? = null) : Solid()
+        class Loft(val bottom: Prof, val top: Prof, val h: Double, val topPts: List<DoubleArray>? = null, val neck: NeckSolid? = null,
+                   /** F: the bottom's corners when its face moved (native), or null (the profile at 0). */ val bottomPts: List<DoubleArray>? = null) : Solid()
         /** v3 Y with sections at different levels: through all of them, in level order (owner: Smooth by default). */
         class LoftM(val secs: List<Prof>, val smooth: Boolean, val rail: List<DoubleArray>? = null,
                     /** L4: the end directions (a face's normal, outward from the loft's start), and their weights. */
@@ -227,7 +228,7 @@ class SkySketch(private val cam: Cam) {
     fun reset() {
         offM(); prof = emptyList(); hasRect = false; extra.clear(); opens.clear(); axis = null; alpha = 0.0; hgt = 0.0
         ext = 0.0; loft = 0.0; sweep = null; mode = Mode.NONE; rdraw = null; stroke = null; spin = null; finger = null
-        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; rail = null; faceArm = false; tangentW = 1.0; tw = null; tilt = 0.0; tiltE = -1; neck = null; skMove = false; smv = null; changed()
+        moveProf = -1; extDrag = false; ptrs.clear(); mloft = false; straight = false; rail = null; faceArm = false; tangentW = 1.0; tw = null; tilt = 0.0; tiltE = -1; neck = null; fb = null; fsel = null; fop = null; skMove = false; smv = null; changed()
     }
 
     // ---- modes (HTML __rv.rectMode, circleMode, ngonMode, polyMode, lineMode, mirrorTool, pathTool, loftTool, extrude, copyRect) ----
@@ -322,6 +323,14 @@ class SkySketch(private val cam: Cam) {
     fun down(id: Int, x: Double, y: Double): Boolean {
         // C (video 46, HTML 'tilthold' / 'tiltdrag'): a finger on an edge of a straight loft's top holds it as the hinge;
         // a second finger dragging up / down tilts the top round it
+        // F (video 50, HTML 'fop'): a selected face: Ex pushes it along its normal, M V slides it in its plane
+        val sf = selF()
+        if ((skMove || mode == Mode.EXT) && sf != null && ptrs.isEmpty()) {
+            val h0 = planeHit(x, y, sf.c, sf.n) ?: sf.c
+            fop = Fop(if (skMove) "move" else "push", sf, fb!!.copy(), y, h0)
+            listener.begin(if (skMove) "Sky: Move face" else "Sky: Push face")
+            ptrs[id] = Ptr("fop").also { it.x = x; it.y = y }; changed(); return true
+        }
         if (ptrs.values.any { it.type == "tilthold" }) {
             ptrs[id] = Ptr("tiltdrag").also { it.x = x; it.y = y; it.y0 = y; it.h0 = tilt }; listener.begin("Sky: Tilt"); changed(); return true
         }
@@ -446,6 +455,19 @@ class SkySketch(private val cam: Cam) {
                 tilt = max(-75.0, min(75.0, d)) * PI / 180; p.x = x; p.y = y; listener.live(); changed()
             }
             "tilthold" -> { p.x = x; p.y = y }
+            "fop" -> {
+                val o = fop ?: return true; val f = o.f; p.x = x; p.y = y
+                val dv = if (o.mode == "push") {
+                    val k = 1 / pxPerMm(f.c) / max(0.35, cosPitch()); o.v = jsRound((o.y0 - y) * k * 2) / 2; DoubleArray(3) { f.n[it] * o.v }
+                } else {
+                    val h = planeHit(x, y, f.c, f.n) ?: return true
+                    var w = DoubleArray(3) { h[it] - o.h0[it] }; val wn = (0..2).sumOf { w[it] * f.n[it] }; w = DoubleArray(3) { w[it] - f.n[it] * wn }
+                    val L = sqrt(w.sumOf { it * it }); val Lr = jsRound(L * 2) / 2; o.v = Lr
+                    if (L > 1e-6) DoubleArray(3) { w[it] * Lr / L } else DoubleArray(3)
+                }
+                val nb = o.orig.copy(); for ((a, i) in f.idx) (if (a == 'T') nb.T else nb.B)[i] = DoubleArray(3) { (if (a == 'T') o.orig.T else o.orig.B)[i][it] + dv[it] }
+                fb = nb; listener.live(); changed()
+            }
             "fcirc" -> { val n = neck; val fh = faceHit(x, y); if (n != null && fh != null) n.r = jsRound(dist3(fh.first, n.c) * 2) / 2; p.x = x; p.y = y; listener.live(); changed() }
             "neckh", "neckx" -> {
                 val n = neck ?: return true
@@ -509,6 +531,7 @@ class SkySketch(private val cam: Cam) {
             "rail" -> { ptrs.remove(id); val st = stroke; stroke = null; if (st != null) finishRail(st.pts); changed(); return true }
             "tiltdrag" -> { ptrs.remove(id); listener.end("Sky: Tilt"); changed(); return true }
             "tilthold" -> { ptrs.remove(id); changed(); return true }
+            "fop" -> { ptrs.remove(id); val o = fop; skMove = false; mode = Mode.NONE; fop = null; listener.end(if (o?.mode == "move") "Sky: Move face" else "Sky: Push face"); changed(); return true }
             "fcirc" -> { ptrs.remove(id); mode = Mode.NONE; if ((neck?.r ?: 0.0) < 0.5) neck = null; listener.end("Sky: Draw on face"); changed(); return true }
             "neckh" -> { ptrs.remove(id); mode = Mode.NONE; extDrag = false; listener.end("Sky: Neck"); changed(); return true }
             "neckx" -> { ptrs.remove(id); mode = Mode.NONE; extDrag = false; listener.end("Sky: Extrude on face"); changed(); return true }
@@ -586,6 +609,55 @@ class SkySketch(private val cam: Cam) {
         }
         return be
     }
+    /** F: the loft as a free body once a face is selected: bottom [B] and top [T] corners (native), moved face by face. */
+    class Fb(val B: MutableList<DoubleArray>, val T: MutableList<DoubleArray>) {
+        fun copy() = Fb(B.map { it.copyOf() }.toMutableList(), T.map { it.copyOf() }.toMutableList())
+    }
+    /** F: one face of [Fb]: kind top / bot / side ([k] its edge), corners as ('B' or 'T', index), centre, outward normal. */
+    class FbFace(val kind: String, val k: Int, val idx: List<Pair<Char, Int>>, val pts: List<DoubleArray>, val c: DoubleArray, val n: DoubleArray)
+    private class Fop(val mode: String, val f: FbFace, val orig: Fb, val y0: Double, val h0: DoubleArray, var v: Double = 0.0)
+    var fb: Fb? = null; private set
+    /** F: the selected face (kind, edge) or null. */
+    var fsel: Pair<String, Int>? = null; private set
+    private var fop: Fop? = null
+    fun fopNow(): Pair<String, Double>? = fop?.let { it.mode to it.v }
+    fun fopFinger(): DoubleArray? = ptrs.values.firstOrNull { it.type == "fop" }?.let { doubleArrayOf(it.x, it.y) }
+    private fun bakeFB() { if (fb == null) fb = Fb(prof.map { doubleArrayOf(it[0], it[1], 0.0) }.toMutableList(), topPts().map { it.copyOf() }.toMutableList()) }
+    /** F: the faces the straight loft would have as a free body (for picking before one is selected). */
+    fun previewFb(): Fb = Fb(prof.map { doubleArrayOf(it[0], it[1], 0.0) }.toMutableList(), topPts().map { it.copyOf() }.toMutableList())
+    fun fbFaces(f0: Fb? = null): List<FbFace> {
+        val f = f0 ?: fb ?: return emptyList(); val K = f.B.size
+        val L = mutableListOf("top" to (-1 to List(K) { 'T' to it }), "bot" to (-1 to List(K) { 'B' to it }))
+        for (k in 0 until K) L.add("side" to (k to listOf('B' to k, 'B' to (k + 1) % K, 'T' to (k + 1) % K, 'T' to k)))
+        val g = DoubleArray(3) { k -> (f.B.sumOf { it[k] } + f.T.sumOf { it[k] }) / (2 * K) }
+        return L.map { (kind, e) ->
+            val pts = e.second.map { (a, i) -> if (a == 'T') f.T[i] else f.B[i] }
+            val c = DoubleArray(3) { k -> pts.sumOf { it[k] } / pts.size }
+            val a = DoubleArray(3) { pts[1][it] - pts[0][it] }; val b = DoubleArray(3) { pts[2][it] - pts[0][it] }
+            var n = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+            val l = sqrt(n.sumOf { it * it }).takeIf { it > 0 } ?: 1.0; n = DoubleArray(3) { n[it] / l }
+            if ((0..2).sumOf { n[it] * (c[it] - g[it]) } < 0) n = DoubleArray(3) { -n[it] }
+            FbFace(kind, e.first, e.second, pts, c, n)
+        }
+    }
+    fun selF(): FbFace? { val s0 = fsel ?: return null; return fbFaces().firstOrNull { it.kind == s0.first && (it.kind != "side" || it.k == s0.second) } }
+    /** F (HTML faceSelect, a double tap with the anchor held): the front face of the straight loft under (x, y). */
+    fun faceSelect(x: Double, y: Double): Boolean {
+        if (!(loft != 0.0 && hasRect && extra.isNotEmpty())) return false
+        bakeFB(); val r = cam.ray(x, y) ?: return false; val e = doubleArrayOf(r[0], r[1], r[2]); val fwd = cam.viewDir()
+        var best: FbFace? = null; var bz = 1e18
+        for (f in fbFaces()) {
+            if ((0..2).sumOf { f.n[it] * (e[it] - f.c[it]) } <= 0) continue
+            val P = f.pts.map { cam.project(it) ?: return false }; if (!inPoly(P, x, y)) continue
+            val z = (0..2).sumOf { (f.c[it] - e[it]) * fwd[it] }; if (z < bz) { bz = z; best = f }
+        }
+        fsel = best?.let { it.kind to it.k }; changed(); return best != null
+    }
+    private fun planeHit(x: Double, y: Double, c: DoubleArray, n: DoubleArray): DoubleArray? {
+        val r = cam.ray(x, y) ?: return null; val dn = (0..2).sumOf { r[3 + it] * n[it] }; if (abs(dn) < 1e-5) return null
+        val k = (0..2).sumOf { (c[it] - r[it]) * n[it] } / dn; return DoubleArray(3) { r[it] + r[3 + it] * k }
+    }
+
     /** D / E: a circle drawn on the straight loft's top face: its centre [c] on the face, the face normal [n], radius
      *  [r]; [h] the neck's height (Y), [e] the extrusion along [n] (Ex; below 0 = a hole into the body). */
     class Neck(val c: DoubleArray, val n: DoubleArray, var r: Double, var h: Double = 0.0, var e: Double = 0.0) {
@@ -638,6 +710,7 @@ class SkySketch(private val cam: Cam) {
     /** D / E overlay: the finger of the circle / neck / extrusion drag, and its kind, or null. */
     fun neckFinger(): Pair<String, DoubleArray>? = ptrs.values.firstOrNull { it.type == "fcirc" || it.type == "neckh" || it.type == "neckx" }?.let { it.type to doubleArrayOf(it.x, it.y) }
     fun tiltHold(): Boolean = ptrs.values.any { it.type == "tilthold" }
+    fun tiltHoldFinger(): DoubleArray? = ptrs.values.firstOrNull { it.type == "tilthold" }?.let { doubleArrayOf(it.x, it.y) }
     fun tiltFinger(): DoubleArray? = ptrs.values.firstOrNull { it.type == "tiltdrag" }?.let { doubleArrayOf(it.x, it.y) }
     /** C: the top's tilt (rad, -75..75 deg) round its hinge edge [tiltE]. */
     var tilt = 0.0; private set
@@ -850,6 +923,7 @@ class SkySketch(private val cam: Cam) {
         }
         val sw = sweep
         if (sw != null && hasRect && sw.size >= 2) return Solid.Sweep(Prof(prof, pc), sw, rw, rh)
+        fb?.let { f -> if (loft != 0.0 && hasRect && extra.isNotEmpty()) return Solid.Loft(Prof(prof, pc), extra[0], loft, f.T.map { it.copyOf() }, null, f.B.map { it.copyOf() }) }  // F
         if (loft != 0.0 && hasRect && extra.isNotEmpty()) return Solid.Loft(Prof(prof, pc), extra[0], loft, if (tilt != 0.0 && tiltE >= 0) topPts() else null,
             neck?.takeIf { it.r > 0 && (it.h > 0.01 || abs(it.e) > 0.01) }?.let { n -> NeckSolid(ringOf(topPts(), 48), neckRing(0.0), neckRing(if (n.h > 0.01) n.h else n.e), n.h > 0.01, n.e, ringOf(prof.map { doubleArrayOf(it[0], it[1], 0.0) }, 48)) })
         if (ext != 0.0 && allProfs().isNotEmpty()) return Solid.Prism(allProfs(), ext)
@@ -874,6 +948,9 @@ class SkySketch(private val cam: Cam) {
         val a = eff(); val deg = abs(a) * 180 / PI; val t = abs(a) / (2 * PI)
         return when {
             skMove -> "Move · drag a sketch: along an axis (z lifts it), or free on its level"  // v3 st
+            fsel != null && skMove -> "Move face · drag: the face slides in its own plane"
+            fsel != null && mode == Mode.EXT -> "Ex face · drag: the face moves along its normal"
+            fsel != null && ptrs.isEmpty() -> "Face selected · write Ex to push it, or M then V to slide it"
             ptrs.values.any { it.type == "fcirc" } -> "Circle on a face · drawn in the plane of the face you touched"
             tiltHold() -> "Tilt · the blue edge is the hinge · ${Math.round(tilt * 180 / PI)}°"
             tw != null -> "Loft · Tangent ×${num1(tangentW)} (drag 0..3)"
@@ -934,6 +1011,8 @@ class SkySketch(private val cam: Cam) {
             put("alpha", alpha); put("hgt", hgt); put("ext", ext); put("loft", loft)
             sweep?.let { put("sweep", pts(it)) }
             put("mloft", mloft); put("straight", straight); put("tangentW", tangentW); put("tilt", tilt); put("tiltE", tiltE)
+            fb?.let { f -> put("fb", org.json.JSONObject().put("B", pts(f.B)).put("T", pts(f.T))) }
+            fsel?.let { put("fsel", org.json.JSONArray().put(it.first).put(it.second)) }
             neck?.let { n -> put("neck", org.json.JSONObject().put("c", arr(n.c)).put("n", arr(n.n)).put("r", n.r).put("h", n.h).put("e", n.e)) }
             rail?.let { put("rail", pts(it)) }
         }.toString()
@@ -954,6 +1033,8 @@ class SkySketch(private val cam: Cam) {
         alpha = o.getDouble("alpha"); hgt = o.getDouble("hgt"); ext = o.getDouble("ext"); loft = o.getDouble("loft")
         sweep = o.optJSONArray("sweep")?.let { pts(it) }
         mloft = o.getBoolean("mloft"); straight = o.getBoolean("straight"); rail = o.optJSONArray("rail")?.let { pts(it) }; tangentW = o.optDouble("tangentW", 1.0); tilt = o.optDouble("tilt", 0.0); tiltE = o.optInt("tiltE", -1)
+        fb = o.optJSONObject("fb")?.let { f -> Fb(pts(f.getJSONArray("B")).toMutableList(), pts(f.getJSONArray("T")).toMutableList()) }
+        fsel = o.optJSONArray("fsel")?.let { it.getString(0) to it.getInt(1) }
         neck = o.optJSONObject("neck")?.let { n -> Neck(arr(n.getJSONArray("c")), arr(n.getJSONArray("n")), n.getDouble("r"), n.optDouble("h"), n.optDouble("e")) }
         changed()
     }

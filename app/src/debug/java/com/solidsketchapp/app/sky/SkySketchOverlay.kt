@@ -75,6 +75,19 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             }
         }
         for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f, z = pr.z, pr = pr)
+        // F (HTML draw loop 'selF()'): the selected face blue, the push / move label beside the finger
+        s.selF()?.let { f ->
+            val q = f.pts.mapNotNull { project(it)?.let { o -> Offset((o[0] * dp).toFloat(), (o[1] * dp).toFloat()) } }
+            if (q.size == f.pts.size) {
+                val path = Path().apply { moveTo(q[0].x, q[0].y); for (o in q.drop(1)) lineTo(o.x, o.y); close() }
+                drawPath(path, Color(0x594F9CF0)); drawPath(path, Color(0xFF4F9CF0), style = Stroke(2.5f * dp))
+            }
+            val op = s.fopNow(); val fp = s.fopFinger()
+            if (op != null && fp != null) {
+                val lab = (if (op.first == "push") "Push " else "Move in its plane · ") + (if (op.second > 0 && op.first == "push") "+" else "") + SkySketch.num1(op.second) + " mm"
+                paint.color = 0xFF4F9CF0.toInt(); text(lab, Offset(((fp[0] + 22) * dp).toFloat(), ((fp[1] - 26) * dp).toFloat()), 16f); paint.color = 0xFFFFB454.toInt()
+            }
+        }
         // D / E (HTML draw loop 'neck && neck.r > 0'): the circle on the face (dashed while drawn), its centre, the label
         s.neck?.takeIf { it.r > 0 }?.let { nk ->
             fun Q(p: DoubleArray) = project(p)?.let { Offset((it[0] * dp).toFloat(), (it[1] * dp).toFloat()) }
@@ -101,7 +114,14 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             }
             val a = Q(T[s.tiltE]); val b = Q(T[(s.tiltE + 1) % K])
             if (a != null && b != null) drawLine(Color(0xFF3B82F6), a, b, 5 * dp, cap = StrokeCap.Round)
-            s.tiltFinger()?.let { f -> text("Tilt ${Math.round(s.tilt * 180 / Math.PI)}°", Offset(((f[0] + 24) * dp).toFloat(), ((f[1] - 24) * dp).toFloat()), 16f) }
+            val td = s.tiltFinger()
+            if (td != null) {
+                text("Tilt ${Math.round(s.tilt * 180 / Math.PI)}°", Offset(((td[0] + 24) * dp).toFloat(), ((td[1] - 24) * dp).toFloat()), 16f)
+                val o = Offset((td[0] * dp).toFloat(), (td[1] * dp).toFloat())
+                drawCircle(orange.copy(alpha = .35f), 16 * dp, o); drawCircle(orange, 16 * dp, o, style = Stroke(2 * dp))
+            } else if (a != null && b != null) text("Blue edge = hinge · drag the far side", Offset((a.x + b.x) / 2, (a.y + b.y) / 2 - 22 * dp), 14f, true)
+            s.tiltHoldFinger()?.let { h -> val o = Offset((h[0] * dp).toFloat(), (h[1] * dp).toFloat())
+                drawCircle(Color(0xFF3B82F6), 13 * dp, o); drawCircle(Color.White, 13 * dp, o, style = Stroke(2.5f * dp)) }
         }
         s.rdraw?.let { r ->
             val a = r.a; val b = r.b

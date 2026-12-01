@@ -127,6 +127,29 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                 val p0 = h.twist.project(c0) ?: return done(false, "behind"); val p1 = h.twist.project(DoubleArray(3) { c0[it] + u[it] * d[0] }) ?: return done(false, "behind")
                 val tr = Trace(); tr.drag(1, line(p0, p1, 27), hold = 150, dt = 45); play(tr, files) { after(it) { true } }
             }
+            // F (video 50): the anchor held bottom-left, a double tap on the front [side|top] face (side: the right-most)
+            "fsel" -> {
+                val e = h.twist.ray(c.viewW() / 2, c.viewH() / 2)
+                val F = s.fbFaces(s.fb ?: s.previewFb()).filter { f -> f.kind == a[1] && e != null && (0..2).sumOf { f.n[it] * (e[it] - f.c[it]) } > 0 }
+                    .mapNotNull { f -> h.twist.project(f.c)?.let { f to it } }.sortedBy { -it.second[0] }
+                val p = F.firstOrNull()?.second ?: return done(false, "no front ${a[1]} face")
+                val an = doubleArrayOf(60.0, c.viewH() * 0.84); val tr = Trace()
+                tr.e("down", 1, an); tr.t += 500
+                repeat(2) { tr.e("down", 2, p); tr.t += 60; tr.e("up", 2, p); tr.t += 120 }
+                tr.t += 700; tr.e("up", 1, an); tr.t += 500
+                play(tr, files) { after(it) { s.fsel?.first == a[1] } }
+            }
+            // F: a drag on the selected face from its centre, [dx] [dy] dp (M V: it slides in its plane)
+            "facedrag" -> {
+                val f = s.selF() ?: return done(false, "no face selected"); val p = h.twist.project(f.c) ?: return done(false, "behind")
+                val tr = Trace(); tr.drag(1, line(p, doubleArrayOf(p[0] + d[0], p[1] + d[1]), 29), hold = 100, dt = 45); play(tr, files) { after(it) { true } }
+            }
+            // F: the sketch body's volume against "vol": more / less / same (0.1 %)
+            "volis" -> {
+                val v = h.twist.bodies().lastOrNull { !it.hidden }?.let { SsNative.volume(it.mesh) } ?: -1.0
+                val trend = if (abs(v - vol0) < 1e-3 * vol0) "same" else if (v > vol0) "more" else "less"
+                done(trend == a[1], "volume ${f3(v)} ($trend than ${f3(vol0)}) · face ${s.fsel} · ${s.status()}")
+            }
             // D / E: the sketch body's volume kept for "neckis"
             "vol" -> { vol0 = h.twist.bodies().lastOrNull { !it.hidden }?.let { SsNative.volume(it.mesh) } ?: -1.0; done(vol0 > 0, "volume ${f3(vol0)}") }
             // D / E: the neck now is [kind] (circle / neck / boss / hole) and the body's volume against "vol" (more / less / same)

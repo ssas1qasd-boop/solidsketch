@@ -603,6 +603,20 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "  Undo" undo; sleep 1
   L Ex; quick "E Ex: drag down, a hole into the body" sky k6 lift -50; sleep 1; lfshot E-hole
   quick "  a hole, the body shrank" sky k6 neckis hole less
+  # F select a face (video 50): a straight loft; the anchor held, a double tap on a side face; Ex drag: it moves out
+  # along its normal (the body grows); the top selected the same way; M V drag: it slides in its plane (volume kept)
+  NEW; quick "F view" sky k6 zoomdist 88 0 0
+  L R; quick "F a rectangle 0,0 -> 20,12" sky k6 drag 0 0 20 12
+  L C; quick "F copy it (out and back)" sky k6 path 10 6 24 16 10 6
+  L Y; quick "F Y: drag up, a straight loft" sky k6 lift 100; sleep 1; cmd fit fit > /dev/null
+  quick "F volume" sky k6 vol
+  quick "F anchor + double tap on the right side face" sky k6 fsel side; lfshot F-side
+  L Ex; quick "F Ex: drag up, the face moves out" sky k6 lift 60; sleep 1; lfshot F-pushed
+  quick "  the body grew" sky k6 volis more
+  quick "F volume after the push" sky k6 vol; cmd fit fit > /dev/null
+  quick "F anchor + double tap on the top" sky k6 fsel top
+  L M; L V; quick "F M V: the top slides left in its plane" sky k6 facedrag -64 9; sleep 1; lfshot F-moved
+  quick "  the volume is kept (a shear)" sky k6 volis same
   # L4 loft from a face: a 20 x 20 box, a circle r 6 lifted 40 mm over it, Y, a tap on the box's top face (the
   # loft leaves the face along its normal), then a drag up on the face: Tangent x1.0 -> x1.6
   NEW; quick "L4 view" sky k6 zoomdist 88 0 0

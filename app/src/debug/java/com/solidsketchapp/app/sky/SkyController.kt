@@ -186,6 +186,8 @@ class SkyController(private val host: SkyHost) {
         // ---- K6 (agent C) ----
         override fun sketchDown(id: Int, x: Double, y: Double) = sketch?.down(id, x, y) == true
         override fun sketchHolds() = sketch?.sketch?.tiltHold() == true
+        override fun sketchFaces() = sketch?.sketch?.let { it.active && it.loft != 0.0 && it.hasRect && it.extra.isNotEmpty() } == true
+        override fun faceSelect(x: Double, y: Double) = sketch?.sketch?.faceSelect(x, y) == true
         override fun sketchMove(id: Int, x: Double, y: Double) { sketch?.move(id, x, y) }
         override fun sketchUp(id: Int, x: Double, y: Double) { sketch?.up(id, x, y) }
         override fun sketchCancel(id: Int) { sketch?.cancel(id) }

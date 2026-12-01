@@ -142,6 +142,36 @@ def v49_extrude_on_face(r):
     c.save()
 
 
+
+@case
+def v50_face_select(r):
+    """video 50 (v_facesel.py): a straight loft; anchor held + double tap on a side face (blue); Ex drag: the face moves
+    out along its normal; double tap the top; M V drag: the top slides in its plane."""
+    c = Case(r, 'v50_face_select')
+    RA, RB = [150, 520], [270, 505]
+    c.W('R'); c.drag(lerp(RA, RB, 8), dt=10)
+    c.W('C'); m = [(RA[0] + RB[0]) / 2, (RA[1] + RB[1]) / 2]
+    c.drag(lerp(m, [m[0] + 70, m[1] + 50], 14) + lerp([m[0] + 70, m[1] + 50], m, 14), dt=10, hold=100)
+    c.W('Y'); c.drag(lerp([340, 660], [340, 520], 22), dt=12); r.wait(300)
+    r.ev("__rv.fit()"); r.wait(700); c.mark('loft')
+    def pick(kind):
+        F = [f for f in r.ev("__rv.faceScr()") if f['front'] and f['kind'] == kind]
+        if kind == 'side': F.sort(key=lambda f: -f['c'][0])
+        return F[0]['c']
+    def select(p):
+        a = r.down('rc', 60, 770); r.wait(500)
+        for _ in range(2):
+            i = r.down('rc', *p); r.wait(60); r.up('rc', i, p[0], p[1]); r.wait(120)
+        r.wait(700); r.up('rc', a, 60, 770); r.wait(500); c.view()
+    select(pick('side')); c.mark('side selected')
+    c.W('Ex'); c.drag(lerp([330, 640], [330, 560], 26), dt=45); r.wait(800); c.mark('pushed')
+    r.ev("__rv.fit()"); r.wait(600); c.view()
+    select(pick('top')); c.mark('top selected')
+    c.W('M'); c.W('V'); p = pick('top')
+    c.drag([p] + [[p[0] - k * 2.2, p[1] + k * 0.3] for k in range(1, 30)], dt=45, hold=100); r.wait(800); c.mark('moved')
+    c.save()
+
+
 r_ = Rec()
 for name in (sys.argv[1:] or CASES):
     CASES[name](r_)

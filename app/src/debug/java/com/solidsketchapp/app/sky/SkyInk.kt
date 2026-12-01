@@ -115,6 +115,9 @@ class SkyInk(private val host: Host) {
         fun sketchDown(id: Int, x: Double, y: Double): Boolean = false
         /** C (video 46): a sketch finger holds a hinge; the next finger is the sketch's (it tilts), not a letter. */
         fun sketchHolds(): Boolean = false
+        /** F (video 50): the sketch has faces to select (a straight loft); [faceSelect] picks the one under (x, y). */
+        fun sketchFaces(): Boolean = false
+        fun faceSelect(x: Double, y: Double): Boolean = false
         fun sketchMove(id: Int, x: Double, y: Double) {}
         fun sketchUp(id: Int, x: Double, y: Double) {}
         /** The writer's anchor starts on finger [id]: the drawing under it is dropped (HTML __rv.cancelStroke). */
@@ -151,6 +154,8 @@ class SkyInk(private val host: Host) {
                  /** K7 (agent D): the body the anchor finger holds (HTML Dx: X = Delete, a long stroke = Follow path). */
                  val hold: Any? = null) {
         var decided = false
+        /** F: the writer's last tap (x, y, ms) for the double tap that selects a face (HTML Wr.tap). */
+        var tap: DoubleArray? = null
         val writer = mutableSetOf<Int>()
         /** K3: the current stroke's Spin detection, and whether this writer turned the body. */
         var spin: SpinStroke? = null
@@ -327,6 +332,20 @@ class SkyInk(private val host: Host) {
         val w = wr
         if (w != null && id in w.writer) {
             w.writer.remove(id)
+            // F (HTML upH, sketch scene): a tap (under 10 dp) before any stroke; two within 450 ms and 30 dp on a face of
+            // the straight loft select it
+            val c = w.cur
+            if (c != null && c.isNotEmpty() && w.strokes.isEmpty() && w.hold == null && host.sketchFaces()) {
+                val x0 = c[0][0]; val y0 = c[0][1]; val ext = c.maxOf { Math.hypot(it[0] - x0, it[1] - y0) }; val now = host.now().toDouble()
+                if (ext < 10) {
+                    val lt = w.tap; w.tap = doubleArrayOf(x0, y0, now)
+                    w.cur = null; host.cancel(w.idle)
+                    if (lt != null && now - lt[2] < 450 && Math.hypot(x0 - lt[0], y0 - lt[1]) < 30 && host.faceSelect(x0, y0)) {
+                        w.tap = null; show("▣", "Face selected", x0, y0 - 40)
+                    }
+                    host.redraw(); return true
+                }
+            }
             w.cur?.let { if (it.size > 1) w.strokes.add(it) }
             w.cur = null
             host.cancel(w.idle); w.idle = host.later(if (w.hold != null) DX_READ_MS else READ_MS) { finish() }

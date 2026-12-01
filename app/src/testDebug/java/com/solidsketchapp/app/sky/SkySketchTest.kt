@@ -117,6 +117,8 @@ class SkySketchTest {
             override fun command(k: String) = cmd.run(k)
             override fun sketchDown(id: Int, x: Double, y: Double) = sketch.down(id, x, y)
             override fun sketchHolds() = sketch.tiltHold()
+            override fun sketchFaces() = sketch.active && sketch.loft != 0.0 && sketch.hasRect && sketch.extra.isNotEmpty()
+            override fun faceSelect(x: Double, y: Double) = sketch.faceSelect(x, y)
             override fun sketchMove(id: Int, x: Double, y: Double) { sketch.move(id, x, y) }
             override fun sketchUp(id: Int, x: Double, y: Double) { sketch.up(id, x, y) }
             override fun sketchCancel(id: Int) = sketch.cancelStroke(id)
@@ -290,6 +292,18 @@ class SkySketchTest {
         val l = sk.solid() as SkySketch.Solid.Loft
         boxLike("v49_extrude_on_face", "boss", l.bottom.p.map { doubleArrayOf(it[0], it[1], 0.0) } + sk.topPts() + sk.neckRing(n!!.e))
         assertTrue(run.steps.toString(), run.steps.contains("begin Sky: Extrude on face"))
+    }
+    /** Video 50 (F): anchor held + double tap on a side face selects it; Ex drag pushes it along its normal; the top
+     *  selected the same way, M V slides it in its plane. The body's box after both against the HTML's. */
+    @Test fun v50FaceSelect() {
+        val (run, worst, bad) = replay("v50_face_select", "v3")
+        assertTrue(bad.take(12).joinToString("\n"), bad.isEmpty()); assertTrue("worst $worst", worst < 1e-4)
+        val sk = run.sketch
+        assertEquals(sk.status(), "top", sk.fsel?.first)
+        val f = sk.fb!!
+        boxLike("v50_face_select", "moved", f.B + f.T)
+        assertTrue(run.steps.toString(), run.steps.contains("end Sky: Push face") && run.steps.contains("end Sky: Move face"))
+        assertTrue(run.ink.log.toString(), run.ink.log.count { it.k == "▣" } == 2)
     }
     /** Drags / taps on ground points (native mm), through the sketch's own pointer handlers on the HTML camera. */
     private fun drawG(sk: SkySketch, cam: HtmlCam, a: DoubleArray, b: DoubleArray) {

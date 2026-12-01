@@ -248,7 +248,8 @@ class SkySketchTool(private val host: Host) {
             }
             is SkySketch.Solid.Loft -> {
                 name = s.neck?.let { nk -> if (nk.isNeck) "Neck" else if (nk.e < 0) "Hole" else "Boss" } ?: "Loft"
-                val pts = loop3(s.bottom.p, 0.0) + (s.topPts?.flatMap { it.asList() }?.toDoubleArray() ?: loop3(s.top.p, s.h))  // C: a tilted top
+                val pts = (s.bottomPts?.flatMap { it.asList() }?.toDoubleArray() ?: loop3(s.bottom.p, 0.0)) +  // F: a moved bottom face
+                    (s.topPts?.flatMap { it.asList() }?.toDoubleArray() ?: loop3(s.top.p, s.h))  // C: a tilted top
                 var m = SsMove.loft(pts, intArrayOf(s.bottom.p.size, s.top.p.size), false)
                 if (m == 0L) err = SsMove.sweepError()
                 val nk = s.neck
