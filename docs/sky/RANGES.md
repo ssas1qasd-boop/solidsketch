@@ -42,3 +42,4 @@ above the last one delivered. versionName `26-sky-k3` (again: `26-sky-k3.1`). Re
 | 2609 | 26-sky-k7-ai1 | K7, AI-1 merged | 2026-11-30 |
 | 2610 | 26-sky-k8-ai1 | K8, AI-1 merged | 2026-11-30 |
 | 2611 | 26-sky-k6b-ai1 | K6: 28 / 29 drawn as the videos, clips cut from the recording start | 2026-11-30 |
+| 2612 | 26-sky-lf1-ai1 | Loft / faces part 1: Move a sketch, sections, Y through all (Smooth / Straight), guide rail | 2026-12-01 |
