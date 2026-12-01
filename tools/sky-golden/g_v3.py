@@ -1,0 +1,87 @@
+# M10 Loft / faces step (owner 2026-12-01): golden data from reference/sky/solidsketch-sky-v3.html, the gestures of
+# videos 46-50 (tools/sky-golden/v3/v_*.py are the recording scripts). Each case writes tests/sky/golden/v3/<case>.json
+# like g_sketch.py: the pointer sequence, the camera after each step, the HTML's state (__rv.getState) and its solid in
+# native coordinates (proto (x, y, z) -> native (x, -z, y), mm).
+#   python3 tools/sky-golden/g_v3.py [case ...]
+import json, os, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ.setdefault('SKY_HTML', os.path.join(HERE, '../../reference/sky/solidsketch-sky-v3.html'))
+os.environ['SKY_TRACE'] = '1'
+sys.path.insert(0, HERE)
+from lib import *
+
+OUT = os.path.join(HERE, '../../tests/sky/golden/v3')
+os.makedirs(OUT, exist_ok=True)
+
+
+def nat(p): return [p[0], -p[2], p[1]]
+
+
+def solid(r):
+    F = r.ev('__rv.faces()')
+    vol = 0.0; lo = [1e18] * 3; hi = [-1e18] * 3
+    for f in F:
+        q = f['q']; n = f['n']
+        for v in q:
+            w = nat(v)
+            for i in range(3): lo[i] = min(lo[i], w[i]); hi[i] = max(hi[i], w[i])
+        for i in range(1, len(q) - 1):
+            a, b, c = q[0], q[i], q[i + 1]
+            ab = [b[k] - a[k] for k in range(3)]; ac = [c[k] - a[k] for k in range(3)]
+            cr = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]]
+            if cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0: b, c = c, b
+            vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
+    return {'faces': len(F), 'volume': vol, 'min': lo if F else None, 'max': hi if F else None}
+
+
+class Case:
+    def __init__(self, r, name):
+        self.r = r; self.name = name; r.load(); r.trace = []; r.t0 = time.time(); self.views = []; self.marks = []
+        self.view()
+    def t(self): return int((time.time() - self.r.t0) * 1000)
+    def view(self):
+        v = self.r.ev('__rv.view()'); v['t'] = self.t(); self.views.append(v)
+    def W(self, k): self.r.write('rc', k, ax=60, ay=770); self.view()
+    def drag(self, pts, dt=16, hold=0): self.r.drag('rc', pts, dt, hold); self.r.wait(150); self.view()
+    def mark(self, what):
+        self.r.wait(300)
+        self.marks.append({'t': self.t(), 'what': what, 'state': self.r.ev('__rv.getState()'), 'solid': solid(self.r),
+                           'secs': self.r.ev('__rv.secScr()'),
+                           'status': self.r.ev("document.getElementById('rst').textContent")})
+        self.view()
+    def save(self):
+        json.dump({'w': W, 'h': H, 'events': self.r.trace, 'views': self.views, 'marks': self.marks}, open(f'{OUT}/{self.name}.json', 'w'))
+        print(self.name, len(self.r.trace), 'events', [(m['what'], round(m['solid']['volume'], 3), m['status'][:60]) for m in self.marks], self.r.errs[-2:])
+
+
+def lerp(a, b, n): return [[a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n] for k in range(n + 1)]
+def cen(P): return [sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P)]
+
+
+CASES = {}
+def case(f): CASES[f.__name__] = f; return f
+
+
+@case
+def v48_move_sketch_loft(r):
+    """video 48 (v_vase.py): a square; O circle beside it; M V: the circle free on its level over the square; M V: lifted
+    along z; Y: one body through both."""
+    c = Case(r, 'v48_move_sketch_loft')
+    c.W('R'); c.drag(lerp([150, 560], [250, 545], 8), dt=10); c.mark('rect')
+    c.W('O'); cc = [320, 640]
+    c.drag([cc] + [[cc[0] + k * 2.2, cc[1] + k * 0.3] for k in range(1, 20)], dt=30, hold=120); c.mark('circle')
+    S = r.ev('__rv.secScr()'); c0 = cen(S[-1]); c1 = cen(S[0])
+    c.W('M'); c.W('V')
+    mid = [(c0[0] + c1[0]) / 2 + 25, (c0[1] + c1[1]) / 2 - 35]
+    c.drag(lerp(c0, mid, 12) + lerp(mid, c1, 12), dt=40, hold=120); c.mark('moved')
+    c.W('M'); c.W('V')
+    S = r.ev('__rv.secScr()'); c0 = cen(S[-1])
+    c.drag([c0] + [[c0[0], c0[1] - k * 5] for k in range(1, 40)], dt=40, hold=120); c.mark('lifted')
+    c.W('Y'); r.wait(900); c.mark('loft')
+    c.save()
+
+
+r_ = Rec()
+for name in (sys.argv[1:] or CASES):
+    CASES[name](r_)
+r_.close()

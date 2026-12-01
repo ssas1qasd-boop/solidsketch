@@ -422,6 +422,27 @@ elif [ "$PLAN" = k6 ]; then  # ---- M10 K6 (agent C): the Sky sketch commands, v
   quick "Sky mode off" sky off; k6shot 99-off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K6: OK" || log "PROBLEM: the app is not running"
   # ---- end M10 K6 ----
+elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): videos 46-50 of solidsketch-sky-v3.html ----
+  STEP_FILES=""
+  for f in tests/sky/golden/traces/*.json; do adb shell "run-as $PKG sh -c 'cat > files/$(basename "$f")'" < "$f"; done
+  for f in tests/sky/golden/v3/*.json; do adb shell "run-as $PKG sh -c 'cat > files/k6_$(basename "$f")'" < "$f"; done
+  lfshot() { sleep 1; adb exec-out screencap -p > "$OUT/shots/lf-$1.png"; }
+  NEW() { quick "  N typed" sky key N; }
+  L() { WAIT=60; quick "  letter $1 (two fingers: anchor + writer)" sky replay $1.json; WAIT=300; }
+  cmd ui-close ui-close > /dev/null
+  quick "Sky mode on" sky on
+  # 48 Move a sketch (A): a square, a circle beside it (a second section, B), M V free on its level, M V up along z
+  NEW; quick "48 view as video 48 (centred on 23,-11, camera distance 88)" sky k6 zoomdist 88 23 -11
+  L R; quick "48 square 20,-15 -> 26,-7" sky k6 drag 20 -15 26 -7
+  L O; quick "48 circle beside it: centre 37,-13, radius 3 (a second section)" sky k6 drag 37 -13 40 -13
+  quick "  two sections" sky k6 sec 1 37 -13 0
+  L M; L V; quick "48 M V: the circle free on its level over the square" sky k6 skmv 1 23 -11 0 free; lfshot 48-free
+  quick "  the circle at 23,-11 on level 0" sky k6 sec 1 23 -11 0
+  L M; L V; quick "48 M V: the circle lifted along z to 19 mm" sky k6 skmv 1 23 -11 19; lfshot 48-lifted
+  quick "  the circle at 23,-11 on level 19" sky k6 sec 1 23 -11 19
+  quick "Sky mode off" sky off
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after lf: OK" || log "PROBLEM: the app is not running"
+  # ---- end lf ----
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

@@ -38,10 +38,13 @@ class SkySketch(private val cam: Cam) {
         /** The view's size in dp. */
         fun size(): DoubleArray
         fun now(): Long
+        /** The ray under the screen point: origin, direction (native, 6 numbers), or null (HTML rayOf). */
+        fun ray(x: Double, y: Double): DoubleArray? = null
     }
 
-    class Prof(var p: List<DoubleArray>, var c: DoubleArray) {
-        fun copy() = Prof(p.map { it.copyOf() }, c.copyOf())
+    /** A closed profile: points and centre on its level [z] (mm above the ground; v3 Move a sketch lifts it). */
+    class Prof(var p: List<DoubleArray>, var c: DoubleArray, var z: Double = 0.0) {
+        fun copy() = Prof(p.map { it.copyOf() }, c.copyOf(), z)
     }
     class Axis(val a: DoubleArray, val d: DoubleArray, val len: Double, var cross: Boolean, var pinS: Double = 0.0)
     enum class Mode { NONE, RECT, CIRCLE, POLY, LINE, MIRROR, PATH, EXT, LOFT, COPY }
@@ -56,6 +59,16 @@ class SkySketch(private val cam: Cam) {
     // ---- state (HTML: PROF, PC, RW, RH, ptype, plabel, hasRect, extra, opens, axis, alpha, hgt, ext, loft, sweep) ----
     var prof: List<DoubleArray> = emptyList(); private set
     var pc = doubleArrayOf(0.0, 0.0); private set
+    /** The main profile's level (mm). */
+    var pz = 0.0; private set
+    /** v3 Move a sketch (M then V): the next drag on a profile moves it. */
+    var skMove = false; private set
+    /** The sketch being moved: [k] -1 = the main profile, else the copy; [ax] null = not decided, -1 = free on its level,
+     *  0..2 = along AXC[ax]; [d] the move so far (native). */
+    class SkMv(val k: Int, val x0: Double, val y0: Double, val c0: DoubleArray, val orig: List<DoubleArray>, val z0: Double) {
+        var ax: Int? = null; var d = DoubleArray(3); var x = x0; var y = y0
+    }
+    var smv: SkMv? = null; private set
     var rw = 0.0; private set
     var rh = 0.0; private set
     var ptype = "rect"; private set
@@ -108,7 +121,7 @@ class SkySketch(private val cam: Cam) {
 
     // ---- helpers ----
     private fun g3(p: DoubleArray, z: Double = 0.0) = doubleArrayOf(p[0], p[1], z)
-    fun allProfs(): List<Prof> = if (hasRect) listOf(Prof(prof, pc)) + extra else extra.toList()
+    fun allProfs(): List<Prof> = if (hasRect) listOf(Prof(prof, pc, pz)) + extra else extra.toList()
     private fun changed() { ver++; listener.changed() }
 
     /** Screen px per mm at [p] across the view (HTML C.fl / depth). */
@@ -191,6 +204,7 @@ class SkySketch(private val cam: Cam) {
     fun pathTool(): Boolean { offM(); if (!hasRect) return false; mode = Mode.PATH; changed(); return true }
     fun loftTool(): Boolean { offM(); if (!hasRect || extra.isEmpty()) return false; mode = Mode.LOFT; changed(); return true }
     fun extrude(): Boolean { offM(); if (allProfs().isEmpty()) return false; mode = Mode.EXT; changed(); return true }
+    fun moveTool() { offM(); mode = Mode.NONE; skMove = true; changed() }
     fun copyRect(): Boolean { if (!hasRect) return false; mode = Mode.COPY; changed(); return true }
     fun hasBody() = solid() != null
 
@@ -261,6 +275,18 @@ class SkySketch(private val cam: Cam) {
 
     // ---- pointers (HTML cv pointerdown / pointermove / up). true = the sketch took this finger ----
     fun down(id: Int, x: Double, y: Double): Boolean {
+        if (skMove && ptrs.isEmpty()) {  // v3 skmove: the top-most profile under the finger
+            val L = allProfs()
+            for (k in L.indices.reversed()) {
+                val P = L[k].p.mapNotNull { cam.project(doubleArrayOf(it[0], it[1], L[k].z)) }
+                if (P.size == L[k].p.size && inPoly(P, x, y)) {
+                    val pr = L[k]; val c = pcen(pr.p)
+                    smv = SkMv(if (hasRect) k - 1 else k, x, y, doubleArrayOf(c[0], c[1], pr.z), pr.p.map { it.copyOf() }, pr.z)
+                    ptrs[id] = Ptr("skmove").also { it.x = x; it.y = y }
+                    listener.begin("Sky: Move sketch"); changed(); return true
+                }
+            }
+        }
         if (mode == Mode.LOFT && ptrs.isEmpty()) {
             ptrs[id] = Ptr("loft").also { it.y0 = y; it.h0 = loft }; extDrag = true; alpha = 0.0; hgt = 0.0; ext = 0.0; sweep = null
             listener.begin("Sky: Loft"); changed(); return true
@@ -332,6 +358,7 @@ class SkySketch(private val cam: Cam) {
                 }
             }
             "stroke" -> { stroke?.pts?.add(doubleArrayOf(x, y)); changed() }
+            "skmove" -> skMoveTo(x, y)
             "cdraw" -> {
                 val c = cdraw ?: return true
                 cam.ground(x, y)?.let { g ->
@@ -378,6 +405,7 @@ class SkySketch(private val cam: Cam) {
         val p = ptrs[id] ?: return false
         when (p.type) {
             "loft" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Loft"); changed(); return true }
+            "skmove" -> { ptrs.remove(id); skMove = false; smv = null; listener.end("Sky: Move sketch"); changed(); return true }
             "ext" -> { mode = Mode.NONE; extDrag = false; ptrs.remove(id); listener.end("Sky: Extrude"); changed(); return true }
             "mvprof" -> {
                 extra.getOrNull(moveProf)?.let { pr ->
@@ -394,6 +422,7 @@ class SkySketch(private val cam: Cam) {
                     mode = Mode.NONE
                     if (c.n == 4 && abs(sin(2 * c.a)) > 0.999) { val h = c.r / SQRT2; setRect(doubleArrayOf(c.c[0] - h, c.c[1] - h), doubleArrayOf(c.c[0] + h, c.c[1] + h)) }
                     else if (c.n != 0) setProf(ngon(c.c, c.r, c.n, c.a), "poly", nlabel(c.n, c.r))
+                    else if (hasRect && c.n == 0) { extra.add(Prof(circPts(c.c, c.r), c.c.copyOf())); changed() }  // v3: another section
                     else setProf(circPts(c.c, c.r), "circle")
                 }
             }
@@ -420,6 +449,54 @@ class SkySketch(private val cam: Cam) {
         }
         ptrs.remove(id); changed()
         return true
+    }
+
+    /** v3 skmove move: past 10 px the drag picks an axis (within 12 deg of one on screen) or free on the level; along z in
+     *  0.1 mm steps, along x / y and free in the grid snap. */
+    private fun skMoveTo(x: Double, y: Double) {
+        val m = smv ?: return
+        m.x = x; m.y = y
+        val dx = x - m.x0; val dy = y - m.y0
+        if (m.ax == null && hypot(dx, dy) > 10) {
+            m.ax = -1
+            val c = cam.project(m.c0) ?: return
+            for (k in 0..2) {
+                val a = AXC[k]
+                val q = cam.project(doubleArrayOf(m.c0[0] + a[0], m.c0[1] + a[1], m.c0[2] + a[2])) ?: continue
+                val sx = q[0] - c[0]; val sy = q[1] - c[1]; val l = hypot(sx, sy)
+                if (l < 1e-6) continue
+                if (abs(sx * dx + sy * dy) / l / hypot(dx, dy) > cos(12 * PI / 180)) { m.ax = k; break }
+            }
+        }
+        val ax = m.ax ?: return
+        val r = cam.ray(x, y) ?: return
+        val e0 = doubleArrayOf(r[0], r[1], r[2]); val d = doubleArrayOf(r[3], r[4], r[5])
+        var dv = DoubleArray(3)
+        if (ax >= 0) {
+            val a = AXC[ax]; val w = DoubleArray(3) { m.c0[it] - e0[it] }
+            val b = a[0] * d[0] + a[1] * d[1] + a[2] * d[2]; val dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]; val den = dd - b * b
+            if (abs(den) > 1e-6) {
+                var t = (b * (d[0] * w[0] + d[1] * w[1] + d[2] * w[2]) - dd * (a[0] * w[0] + a[1] * w[1] + a[2] * w[2])) / den
+                val st = if (ax == 1) 0.1 else snapStep()
+                t = jsRound(t / st) * st
+                dv = DoubleArray(3) { a[it] * t }
+            }
+        } else {
+            val r1 = cam.ray(m.x0, m.y0) ?: return
+            val h = m.c0[2]
+            if (abs(d[2]) > 1e-4 && abs(r1[5]) > 1e-4) {
+                val t0 = (h - e0[2]) / d[2]; val t1 = (h - r1[2]) / r1[5]
+                val gx = e0[0] + d[0] * t0 - (r1[0] + r1[3] * t1); val gy = e0[1] + d[1] * t0 - (r1[1] + r1[4] * t1)
+                val st = snapStep()
+                // the HTML rounds its (x, z) ground offsets: native (x, -y)
+                dv = doubleArrayOf(jsRound(gx / st) * st, -jsRound(-gy / st) * st, 0.0)
+            }
+        }
+        m.d = dv
+        val np = m.orig.map { doubleArrayOf(it[0] + dv[0], it[1] + dv[1]) }
+        if (m.k < 0) { prof = np; pc = pcen(np).copyOf(2); pz = m.z0 + dv[2] }
+        else { extra[m.k].p = np; extra[m.k].c = pcen(np).copyOf(2); extra[m.k].z = m.z0 + dv[2] }
+        listener.live(); changed()
     }
 
     // HTML finishStroke: the mirror line, the sweep path, or the axis
@@ -485,6 +562,7 @@ class SkySketch(private val cam: Cam) {
         "WL" -> if (active && pathTool()) "Draw the sweep path" else "Draw a rectangle first: write R"
         "Y" -> if (!active) "Y works in the sketch" else if (loftTool()) "Loft · drag up" else "Copy the rectangle first (C), then Y"
         "C" -> if (!active || hasBody()) null else if (copyRect()) "Copy ✓ · drag it out of the rectangle" else "Draw a rectangle first: write R"
+        "MV" -> if (!active || allProfs().isEmpty()) null else { moveTool(); "Move · drag a sketch: along an axis, or free on its level" }
         "ML" -> if (!active) null else if (mirrorTool()) "Draw the mirror line" else "Draw a rectangle first: write R"
         "S" -> fx.save()
         "G" -> fx.open()
@@ -509,6 +587,7 @@ class SkySketch(private val cam: Cam) {
     fun status(): String {
         val a = eff(); val deg = abs(a) * 180 / PI; val t = abs(a) / (2 * PI)
         return when {
+            skMove -> "Move · drag a sketch: along an axis (z lifts it), or free on its level"  // v3 st
             mode == Mode.COPY -> "Copy · touch the rectangle and drag the copy out"
             moveProf >= 0 -> "Copy · place the copy"
             mode == Mode.RECT -> "Rectangle · drag on the ground from corner to corner"
@@ -566,6 +645,21 @@ class SkySketch(private val cam: Cam) {
     }
 
     companion object {
+        /** v3 AXC in native axes: x (red), z (green, up), y (blue; the HTML's +z is native -y). */
+        val AXC = arrayOf(doubleArrayOf(1.0, 0.0, 0.0), doubleArrayOf(0.0, 0.0, 1.0), doubleArrayOf(0.0, -1.0, 0.0))
+        val AXN = arrayOf("x", "z", "y")
+        val AXCOL = longArrayOf(0xFFE5484D, 0xFF46C26B, 0xFF4F9CF0)
+        /** HTML inPoly on screen points. */
+        fun inPoly(P: List<DoubleArray>, x: Double, y: Double): Boolean {
+            var ins = false; var j = P.size - 1
+            for (i in P.indices) { val a = P[i]; val b = P[j]; if ((a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins; j = i }
+            return ins
+        }
+        /** HTML pcen: the average of the points. */
+        fun pcen(p: List<DoubleArray>) = DoubleArray(2) { k -> p.sumOf { it[k] } / p.size }
+        /** JS +v.toFixed(1): one decimal, no trailing .0. */
+        fun num1(v: Double): String { val r = Math.round(v * 10) / 10.0; return if (r == Math.floor(r)) "%d".format(r.toLong()) else "%.1f".format(java.util.Locale.US, r) }
+
         /** JavaScript's Math.round (halves go up). */
         fun jsRound(v: Double) = floor(v + 0.5)
         private val SQRT2 = Math.sqrt(2.0)

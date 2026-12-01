@@ -22,12 +22,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -49,8 +51,8 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             paint.textSize = size * dp; paint.textAlign = if (center) android.graphics.Paint.Align.CENTER else android.graphics.Paint.Align.LEFT
             drawContext.canvas.nativeCanvas.drawText(str, o.x, o.y, paint)
         }
-        fun poly(pts: List<DoubleArray>, fill: Color?, stroke: Color, w: Float, closed: Boolean = true, dashed: Boolean = false, dots: Boolean = false) {
-            val q = pts.mapNotNull { P(it) }
+        fun poly(pts: List<DoubleArray>, fill: Color?, stroke: Color, w: Float, closed: Boolean = true, dashed: Boolean = false, dots: Boolean = false, z: Double = 0.0) {
+            val q = pts.mapNotNull { P(it, z) }
             if (q.size < 2) return
             val path = Path().apply { moveTo(q[0].x, q[0].y); for (o in q.drop(1)) lineTo(o.x, o.y); if (closed) close() }
             if (fill != null) drawPath(path, fill)
@@ -59,7 +61,7 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
         }
         val body = s.hasBody()
         if (s.hasRect) {
-            poly(s.prof, if (body) orange.copy(alpha = .12f) else orange.copy(alpha = .22f), orange, 2.5f, dots = s.ptype != "circle")
+            poly(s.prof, if (body) orange.copy(alpha = .12f) else orange.copy(alpha = .22f), orange, 2.5f, dots = s.ptype != "circle", z = s.pz)
             if (!body) {
                 val lo = s.prof.mapNotNull { P(it) }.maxByOrNull { it.y }
                 val cx = s.prof.mapNotNull { P(it) }.map { it.x }.average().toFloat()
@@ -72,7 +74,7 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
                 }
             }
         }
-        for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f)
+        for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f, z = pr.z)
         s.rdraw?.let { r ->
             val a = r.a; val b = r.b
             poly(listOf(a, doubleArrayOf(b[0], a[1]), b, doubleArrayOf(a[0], b[1])), orange.copy(alpha = .18f), orange, 2.5f, dashed = true)
@@ -124,6 +126,38 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             drawCircle(orange.copy(alpha = .8f), r, c, style = Stroke(2 * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5 * dp, 5 * dp))))
             drawCircle(orange.copy(alpha = .35f), 16 * dp, Offset((f[0] * dp).toFloat(), (f[1] * dp).toFloat()))
             text("${Math.round(abs(s.eff()) * 180 / Math.PI)}°", c + Offset(0f, -r - 12 * dp), 16f, true)
+        }
+        // v3 Move a sketch (HTML draw loop, skmove): along an axis = its colour, dashed [8, 6], 2 px, 'Along z · +19 mm';
+        // free = a purple grid (rgba 167,139,250,.55, 1 px, 2 snap steps) on its level, 'Free on level z = 0 mm';
+        // bold 16 px at the finger + (22, -26), kept inside the right edge, dark outline 4 px
+        s.smv?.let { m ->
+            val ax = m.ax ?: return@let
+            val c = doubleArrayOf(m.c0[0] + m.d[0], m.c0[1] + m.d[1], m.c0[2] + m.d[2])
+            fun W3(p: DoubleArray) = project(p)?.let { Offset((it[0] * dp).toFloat(), (it[1] * dp).toFloat()) }
+            val lab: String; val col: Color
+            if (ax >= 0) {
+                val a = SkySketch.AXC[ax]; col = Color(SkySketch.AXCOL[ax])
+                val p0 = W3(DoubleArray(3) { c[it] - 400 * a[it] }); val p1 = W3(DoubleArray(3) { c[it] + 400 * a[it] })
+                if (p0 != null && p1 != null) drawLine(col, p0, p1, 2 * dp, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8 * dp, 6 * dp)))
+                val v = m.d[0] * a[0] + m.d[1] * a[1] + m.d[2] * a[2]
+                lab = "Along ${SkySketch.AXN[ax]} · ${if (v >= 0) "+" else ""}${SkySketch.num1(v)} mm"
+            } else {
+                col = Color(0xFFA78BFA); val g = Color(167, 139, 250).copy(alpha = .55f); val s0 = s.snapStep() * 2
+                for (k in -4..4) {
+                    val a1 = W3(doubleArrayOf(c[0] + k * s0, c[1] - 4 * s0, c[2])); val b1 = W3(doubleArrayOf(c[0] + k * s0, c[1] + 4 * s0, c[2]))
+                    val a2 = W3(doubleArrayOf(c[0] - 4 * s0, c[1] + k * s0, c[2])); val b2 = W3(doubleArrayOf(c[0] + 4 * s0, c[1] + k * s0, c[2]))
+                    if (a1 != null && b1 != null) drawLine(g, a1, b1, 1 * dp); if (a2 != null && b2 != null) drawLine(g, a2, b2, 1 * dp)
+                }
+                lab = "Free on level z = ${SkySketch.num1(c[2])} mm"
+            }
+            paint.textSize = 16 * dp; paint.textAlign = android.graphics.Paint.Align.LEFT
+            val lx = min((m.x * dp + 22 * dp).toFloat(), size.width - paint.measureText(lab) - 8 * dp); val ly = (m.y * dp - 26 * dp).toFloat()
+            val nc = drawContext.canvas.nativeCanvas
+            paint.style = android.graphics.Paint.Style.STROKE; paint.strokeWidth = 4 * dp; paint.color = android.graphics.Color.argb(217, 20, 22, 27)
+            nc.drawText(lab, lx, ly, paint)
+            paint.style = android.graphics.Paint.Style.FILL; paint.color = col.toArgb()
+            nc.drawText(lab, lx, ly, paint)
+            paint.color = 0xFFFFB454.toInt()
         }
         if (s.extDrag) {
             val h = if (s.loft != 0.0) s.loft else s.ext

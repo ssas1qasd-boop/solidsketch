@@ -67,6 +67,7 @@ class SkySketchTool(private val host: Host) {
         override fun viewDir() = host.viewDir()
         override fun size(): DoubleArray { val d = host.view.resources.displayMetrics.density.toDouble(); return doubleArrayOf(host.view.width / d, host.view.height / d) }
         override fun now() = SystemClock.uptimeMillis()
+        override fun ray(x: Double, y: Double) = host.ray(x, y)
     })
 
     /** The bodies this sketch made (id, name, colour), one per profile, in order. */
@@ -120,7 +121,7 @@ class SkySketchTool(private val host: Host) {
 
     private fun loop3(p: List<DoubleArray>, z: Double) = DoubleArray(p.size * 3) { i -> if (i % 3 == 2) z else p[i / 3][i % 3] }
 
-    private fun prism(p: List<DoubleArray>, circle: Boolean, h: Double): Long {
+    private fun prism(p: List<DoubleArray>, circle: Boolean, h: Double, z: Double = 0.0): Long {
         val sk = SsSketch.create()
         try {
             val shape = SsSketch.newShape(sk)
@@ -131,7 +132,7 @@ class SkySketchTool(private val host: Host) {
             val r = SsSketch.regions(sk)
             try {
                 val n = SsSketch.regionsData(r).firstOrNull()?.toInt() ?: 0
-                val plane = doubleArrayOf(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+                val plane = doubleArrayOf(0.0, 0.0, z, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)  // v3: from the profile's level
                 var acc = 0L
                 for (i in 0 until n) {
                     val m = SsSketch.extrude(r, i, plane, min(0.0, h), max(0.0, h))
@@ -179,7 +180,7 @@ class SkySketchTool(private val host: Host) {
             is SkySketch.Solid.Prism -> {
                 name = "Extrude"
                 for ((i, pr) in s.profs.withIndex()) {
-                    val m = prism(pr.p, circle && i == 0, s.h)
+                    val m = prism(pr.p, circle && i == 0, s.h, pr.z)
                     if (m == 0L) { err = SsNative.lastError(); continue }
                     out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, if (s.h < 0) -1.0 else 1.0))
                 }

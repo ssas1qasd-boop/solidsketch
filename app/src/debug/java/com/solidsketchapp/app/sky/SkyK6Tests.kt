@@ -81,6 +81,24 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                 play(tr, files) { after(it) { s.solid() is SkySketch.Solid.Revolve } }
             }
             "golden" -> done(true, golden(files))
+            // v3 Move a sketch: a drag from section [i]'s centre (all sections: main first) to the screen point of the centre
+            // x y z (mm); "free": through a point beside the line, as video 48, so it is not read as an axis
+            "skmv" -> {
+                val L = s.allProfs(); val i = d[0].toInt(); val pr = L.getOrNull(i) ?: return done(false, "no section $i")
+                val c = SkySketch.pcen(pr.p)
+                val p0 = h.twist.project(doubleArrayOf(c[0], c[1], pr.z)) ?: return done(false, "behind")
+                val p1 = h.twist.project(doubleArrayOf(d[1], d[2], d[3])) ?: return done(false, "behind")
+                val free = a.getOrNull(5) == "free"
+                val pts = if (free) { val mid = doubleArrayOf((p0[0] + p1[0]) / 2 + 25, (p0[1] + p1[1]) / 2 - 35); line(p0, mid, 12) + line(mid, p1, 12).drop(1) } else line(p0, p1, 39)
+                val tr = Trace(); tr.drag(1, pts, hold = 120, dt = 40); play(tr, files) { after(it) { true } }
+            }
+            // section [i]'s centre and level against x y z (within 0.05 mm)
+            "sec" -> {
+                val pr = s.allProfs().getOrNull(d[0].toInt()) ?: return done(false, "no section ${d[0].toInt()}")
+                val c = SkySketch.pcen(pr.p)
+                val ok = abs(c[0] - d[1]) < 0.05 && abs(c[1] - d[2]) < 0.05 && abs(pr.z - d[3]) < 0.05
+                done(ok, "section ${d[0].toInt()}: centre ${f3(c[0])}, ${f3(c[1])} level ${f3(pr.z)} (want ${d[1]}, ${d[2]}, ${d[3]}) · ${s.allProfs().size} sections")
+            }
             // the view centred on ground point x, y (optional) and zoomed (pinch) until the HTML's camera distance is [d] mm (snap d / 90)
             "zoomdist" -> { if (d.size >= 3) repeat(2) { screen(d[1], d[2])?.let { q -> c.panBy(c.viewW() / 2 - q[0], c.viewH() / 2 - q[1], doubleArrayOf(d[1], d[2], 0.0)) } }; repeat(3) { c.zoomBy(d[0] / s.dist()) }; c.view().postDelayed({ done(abs(s.dist() - d[0]) < d[0] * 0.03, "dist ${f3(s.dist())} snap ${f3(s.snapStep())}") }, 300) }
             // a drag up from the view's lower middle that lifts the Extrude / Loft by [mm] (the HTML's own lift scale)

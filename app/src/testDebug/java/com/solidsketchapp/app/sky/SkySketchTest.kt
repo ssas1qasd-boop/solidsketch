@@ -64,6 +64,10 @@ class SkySketchTest {
             return doubleArrayOf(w / 2 + dot(d, c.r) * c.fl / z, h / 2 - dot(d, c.u) * c.fl / z, z)
         }
         override fun viewDir(): DoubleArray { val f = cam().f; return doubleArrayOf(f[0], -f[2], f[1]) }
+        override fun ray(x: Double, y: Double): DoubleArray {  // HTML rayOf, in native axes
+            val c = cam(); val d = norm(add(mul(c.f, c.fl), add(mul(c.r, x - w / 2), mul(c.u, -(y - h / 2)))))
+            return doubleArrayOf(c.e[0], -c.e[2], c.e[1], d[0], -d[2], d[1])
+        }
         override fun size() = doubleArrayOf(w, h)
         override fun now() = clock.now
     }
@@ -116,7 +120,7 @@ class SkySketchTest {
         return Run(sketch, ink, steps, fx)
     }
 
-    private fun dir() = listOf(File("../tests/sky/golden/k6"), File("tests/sky/golden/k6")).first { it.exists() }
+    private fun dir(sub: String = "k6") = listOf(File("../tests/sky/golden/$sub"), File("tests/sky/golden/$sub")).first { it.exists() }
 
     // proto (x, y, z) -> native (x, -z, y)
     private fun nat(a: JSONArray) = doubleArrayOf(a.getDouble(0), -a.getDouble(2), a.getDouble(1))
@@ -137,6 +141,7 @@ class SkySketchTest {
             if (prof.getString("t") != s.ptype) bad.add("$at type: html ${prof.getString("t")} native ${s.ptype}")
             if (prof.getString("l") != s.plabel) bad.add("$at label: html '${prof.getString("l")}' native '${s.plabel}'")
             pts("profile", prof.getJSONArray("p"), s.prof)
+            d("profile level", prof.getJSONArray("p").getJSONArray(0).getDouble(1), s.pz)
         }
         val ax = h.optJSONObject("axis")
         if ((ax != null) != (s.axis != null)) bad.add("$at axis: html ${ax != null} native ${s.axis != null}")
@@ -150,17 +155,20 @@ class SkySketchTest {
         pts("sweep", h.optJSONArray("sweep"), s.sweep)
         val ex = h.getJSONArray("extra")
         if (ex.length() != s.extra.size) bad.add("$at copies: html ${ex.length()} native ${s.extra.size}")
-        else for (i in 0 until ex.length()) pts("copy $i", ex.getJSONObject(i).getJSONArray("p"), s.extra[i].p)
+        else for (i in 0 until ex.length()) {
+            pts("copy $i", ex.getJSONObject(i).getJSONArray("p"), s.extra[i].p)
+            d("copy $i level", ex.getJSONObject(i).getJSONArray("p").getJSONArray(0).getDouble(1), s.extra[i].z)
+        }
         val op = h.getJSONArray("opens")
         if (op.length() != s.opens.size) bad.add("$at open polylines: html ${op.length()} native ${s.opens.size}")
         return worst
     }
 
-    private fun replay(name: String): Triple<Run, Double, List<String>> {
-        val o = JSONObject(File(dir(), "$name.json").readText())
+    private fun replay(name: String, sub: String = "k6", until: String? = null): Triple<Run, Double, List<String>> {
+        val o = JSONObject(File(dir(sub), "$name.json").readText())
         val clock = Clock(); val cam = HtmlCam(clock); val run = setup(clock, cam)
         val ev = o.getJSONArray("events"); val views = o.getJSONArray("views"); val marks = o.getJSONArray("marks")
-        var vi = 0; var mi = 0; var worst = 0.0
+        var vi = 0; var mi = 0; var worst = 0.0; var done = false
         val bad = mutableListOf<String>()
         fun setView(t: Long) {
             while (vi < views.length() && views.getJSONObject(vi).getLong("t") <= t) {
@@ -172,6 +180,8 @@ class SkySketchTest {
         fun marksTo(t: Long) {
             while (mi < marks.length() && marks.getJSONObject(mi).getLong("t") <= t) {
                 val m = marks.getJSONObject(mi++)
+                if (until != null && done) continue
+                if (m.getString("what") == until) done = true
                 clock.runTo(m.getLong("t"))
                 worst = max(worst, compare(m.getJSONObject("state"), run.sketch, bad, m.getString("what")))
             }
@@ -205,6 +215,14 @@ class SkySketchTest {
     @Test fun v31Circle() { val r = check("v31_circle"); assertEquals(48, r.sketch.prof.size) }
     @Test fun v32Polyline() { val r = check("v32_polyline"); assertEquals(5, r.sketch.prof.size) }
     @Test fun v33Hexagon() { val r = check("v33_hexagon"); assertEquals(6, r.sketch.prof.size) }
+    /** Video 48 (v3 HTML): O beside a square adds a second section; M V on it: free on its level over the square, then
+     *  along z up to 19 mm (0.1 mm steps). The levels are compared too. */
+    @Test fun v48MoveSketch() {
+        val (run, worst, bad) = replay("v48_move_sketch_loft", "v3", until = "lifted")
+        assertTrue(bad.take(12).joinToString("\n"), bad.isEmpty())
+        assertTrue("worst $worst", worst < 1e-4)
+        assertEquals(19.0, run.sketch.extra[0].z, 1e-9)
+    }
     @Test fun v34Square() { val r = check("v34_square"); assertEquals("rect", r.sketch.ptype) }
 
     /** Video 30: S, G, P and N reach their effects (the files themselves are the Editor's .ss and STL, emulator). */
