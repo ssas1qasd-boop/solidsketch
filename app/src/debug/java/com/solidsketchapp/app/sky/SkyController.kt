@@ -288,13 +288,98 @@ class SkyController(private val host: SkyHost) {
         return on && !event.isCtrlPressed && !event.isAltPressed && c.isLetterOrDigit() && ink.key(c, cx(), cy())
     }
 
+    /** Overlay markers (owner 2026-12-01, SKY-OVERLAYS.md A, B, C; HTML draw loop 'if(sky&&!showPlan)' and 'holds'):
+     *  A dashed rings at both ends of a body (arc r 13, dash [4,4], 1.5 px, rgba(255,255,255,.45)); B an end a finger pins
+     *  (#e5484d, r 13, white 2.5 px); C a held finger's body point on the axis (#3b82f6, r 13, white 2.5 px). Not while the
+     *  sketch is on (its own scene). */
+    private fun endMarks(): List<SkyMarks.Mark> {
+        if (sketch?.sketch?.active == true) return emptyList()
+        val out = ArrayList<SkyMarks.Mark>()
+        val held = ink.fingers.values.filter { it.hold != null && !it.moved && it.role in setOf("", "hold", "pin1", "pin2", "none") }
+        val bodies = host.twistHost.bodies().filter { !it.hidden }.takeLast(12)
+        for (b in bodies) {
+            val e = arrayOf(shape.axisScreen(b, 0.0) ?: continue, shape.axisScreen(b, 1.0) ?: continue)
+            if (Math.hypot(e[1][0] - e[0][0], e[1][1] - e[0][1]) < 30) continue  // too small on screen to grab an end
+            for (k in 0..1) {
+                val pinned = held.any { f -> (f.hold as? SkyTwistTool.Hold)?.let { it.body.id == b.id && kotlin.math.abs(it.s - k) < 0.12 } == true }
+                out.add(if (pinned) SkyMarks.Circle(e[k][0], e[k][1], 13.0, SkyMarks.RED, SkyMarks.WHITE, 2.5)
+                        else SkyMarks.Circle(e[k][0], e[k][1], 13.0, stroke = SkyMarks.WHITE_45, w = 1.5, dash = SkyMarks.D4))
+            }
+        }
+        for (f in held) { val h = f.hold as? SkyTwistTool.Hold ?: continue
+            if (kotlin.math.abs(h.s) < 0.12 || kotlin.math.abs(h.s - 1) < 0.12) continue  // an end: drawn as B
+            shape.axisScreen(h.body, h.s)?.let { out.add(SkyMarks.hold(it[0], it[1])) } }
+        toolMarks(out, held)
+        this.bodies?.let { out.addAll(it.standingMarks()) }
+        return out
+    }
+
+    /** The box scene's live overlays the tools do not draw themselves (HTML draw loop, line numbers of
+     *  reference/sky/solidsketch-sky.html in brackets). */
+    private fun toolMarks(out: ArrayList<SkyMarks.Mark>, held: List<SkyInk.Finger>) {
+        val O = SkyMarks.ORANGE
+        // 3 [295] a held body and nothing running: dashed r 70 ring [4,6] .6 round the top end, the two hints bold 14 px
+        val h0 = held.firstOrNull { (it.hold as? SkyTwistTool.Hold) != null && it.role in setOf("", "hold") }?.hold as? SkyTwistTool.Hold
+        if (h0 != null && !twist.running && !shape.running && ink.wr == null && ink.fingers.size == 1)
+            shape.axisScreen(h0.body, 1.0)?.let { c ->
+                out.add(SkyMarks.Circle(c[0], c[1], 70.0, stroke = SkyMarks.ORANGE_60, w = 2.0, dash = SkyMarks.D46))
+                out.add(SkyMarks.Text("Circles on empty space = Twist", c[0], c[1] - 82, O, 14.0, align = 1))
+                out.add(SkyMarks.Text("Grab the end and drag = Bend", c[0], c[1] - 62, O, 14.0, align = 1))
+            }
+        // 2 [1363-1369] Spin: dashed [6,8] rgba(255,180,84,.85) round the body's box centre through the finger, the
+        // finger's dot r 14, this turn's angle bold 22 px and 'Total N°' bold 13 px (#e8eaed), both outlined
+        ink.wr?.takeIf { it.spun }?.let { w -> val sp = w.spin ?: return@let; val f = w.cur?.lastOrNull() ?: return@let
+            val B = sp.box; val r = Math.hypot(f[0] - B[0], f[1] - B[1]); val ty = maxOf(24.0, B[1] - r - 14)
+            val deg = Math.round(sp.acc * 180 / Math.PI); val tot = Math.round(((shape.spinTotal * 180 / Math.PI) % 360 + 360) % 360)
+            out.add(SkyMarks.Circle(B[0], B[1], r, stroke = 0xD9FFB454L, w = 2.0, dash = floatArrayOf(6f, 8f)))
+            out.add(SkyMarks.Circle(f[0], f[1], 14.0, SkyMarks.ORANGE_35, O, 2.0))
+            out.add(SkyMarks.Text((if (deg > 0) "+" else "") + "$deg°", B[0], ty, O, 22.0, align = 1, outline = true))
+            out.add(SkyMarks.Text("Total $tot°", B[0], ty + 18, 0xFFE8EAEDL, 13.0, align = 1, outline = true))
+        }
+        // 5 / 7 [305-308] Neck / Taper: the line between the two fingers, their dots, '×k' bold 16 px
+        val sf = ink.fingers.values.filter { it.role == "shape" }
+        if (sf.size == 2) shape.liveK?.let { k -> val a = sf[0]; val b = sf[1]
+            out.add(SkyMarks.Poly(listOf(doubleArrayOf(a.x, a.y), doubleArrayOf(b.x, b.y)), O, 2.0))
+            for (q in sf) out.add(SkyMarks.Circle(q.x, q.y, 16.0, SkyMarks.ORANGE_35, O, 2.0))
+            out.add(SkyMarks.Text("×${"%.2f".format(java.util.Locale.US, k)}", (a.x + b.x) / 2 + 10, minOf(a.y, b.y) - 22, O))
+        }
+        // 8 / 9 [314-315] Round / Shell: the finger's dot, the label at the finger + (22, -22); 12 [352] Hole: the label
+        // at the top end + (16, -16)
+        slicer.htmlLabel?.let { lab ->
+            if (slicer.htmlKind == SkyOp.HOLE) slicer.htmlBody?.let { b -> shape.axisScreen(b, 1.0)?.let { p -> out.add(SkyMarks.Text(lab, p[0] + 16, p[1] - 16, O)) } }
+            else ink.fingers.values.firstOrNull { it.effect }?.let { q ->
+                out.add(SkyMarks.Circle(q.x, q.y, 16.0, SkyMarks.ORANGE_35, O, 2.0)); out.add(SkyMarks.Text(lab, q.x + 22, q.y - 22, O)) }
+        }
+        // 10 [316-317] Array: the fingers' dots (no stroke), 'Array ×n' at the first + (22, -24)
+        val af = ink.fingers.values.filter { it.role == "arr" }
+        if (af.isNotEmpty()) { for (q in af) out.add(SkyMarks.Circle(q.x, q.y, 16.0, SkyMarks.ORANGE_35))
+            out.add(SkyMarks.Text("Array ×${body.arrayN ?: 1}", af[0].x + 22, af[0].y - 24, O)) }
+        // 11 [347-348] Polar: the centre's blue dot r 9 (white 2 px); '×n  deg°' at + (14, -14) while sweeping
+        body.polarCentreNow?.let { c -> host.twistHost.project(doubleArrayOf(c[0], c[1], 0.0))?.let { p ->
+            out.add(SkyMarks.Circle(p[0], p[1], 9.0, SkyMarks.BLUE, SkyMarks.WHITE, 2.0))
+            body.polarNow?.let { q -> out.add(SkyMarks.Text("×${q[0].toInt()}  ${Math.round(kotlin.math.abs(q[1] * (q[0] - 1)) * 180 / Math.PI)}°", p[0] + 14, p[1] - 14, O)) } } }
+        // 13 [349-351] Measure: cyan dots r 6, dashed [6,5] 2.5 px line, 'X.X mm' outlined at the middle + (10, -10)
+        val mp = body.meas.mapNotNull { host.twistHost.project(it) }
+        for (p in mp) out.add(SkyMarks.Circle(p[0], p[1], 6.0, 0xFF22D3EEL))
+        if (mp.size == 2) { val m = body.meas
+            out.add(SkyMarks.Poly(mp, 0xFF22D3EEL, 2.5, SkyMarks.D65))
+            val d = Math.sqrt((0..2).sumOf { (m[1][it] - m[0][it]) * (m[1][it] - m[0][it]) })
+            out.add(SkyMarks.Text("${"%.1f".format(java.util.Locale.US, d)} mm", (mp[0][0] + mp[1][0]) / 2 + 10, (mp[0][1] + mp[1][1]) / 2 - 10, 0xFF22D3EEL, outline = true)) }
+        // 23 [277] Plan 2D (T, looking straight down): 'Plan 2D · top view · W × L' bold 14 px #e8eaed at (12, H - 16)
+        if (host.twistHost.viewDir()[2] < -0.999) shape.target()?.let { b -> val bb = b.bounds
+            out.add(SkyMarks.Text("Plan 2D · top view · ${"%.2f".format(java.util.Locale.US, bb[3] - bb[0])} × ${"%.2f".format(java.util.Locale.US, bb[4] - bb[1])}", 12.0, host.view.height / host.density() - 16, 0xFFE8EAEDL, 14.0)) }
+        // 21 [321-323] Mirror: the plane standing on the line being drawn (fill rgba(168,85,247,.22), 2 px rgba(...,.9))
+        body.lineNow()?.let { l -> val hh = shape.target()?.let { b -> b.bounds[5] - b.bounds[2] }?.let { maxOf(it * 1.15, 1.0) } ?: 10.0
+            val Q = listOf(doubleArrayOf(l[0], l[1], 0.0), doubleArrayOf(l[2], l[3], 0.0), doubleArrayOf(l[2], l[3], hh), doubleArrayOf(l[0], l[1], hh)).mapNotNull { host.twistHost.project(it) }
+            if (Q.size == 4) out.add(SkyMarks.Poly(Q, 0xE6A855F7L, 2.0, fill = 0x38A855F7L, closed = true)) }
+    }
+
     /** What is drawn while Sky is on, over the Editor's own 3D view. */
     @Composable
     fun Overlay(frame: Int) {  // [frame]: the Editor's change counter, so the triad follows every camera move
         @Suppress("UNUSED_VARIABLE") val f = frame
         sketch?.let { SkySketchLayer(it, frame) { p -> host.twistHost.project(p) } }  // K6
-        SkyOverlay(host.axes(), version, ink, tick, help, live) { turn(false) }
-        K5Marks(tick, live)
+        SkyOverlay(host.axes(), version, ink, tick, help, live, { turn(false) }, SkyMarks.main, endMarks())
     }
 
     /** K5 (agent A): the Measure points and line, and the Mirror line while it is dragged (on the ground). */
@@ -324,6 +409,7 @@ class SkyController(private val host: SkyHost) {
             "replay" -> replay(File(filesDir, args[1])) { flashes -> done(true, "flashes=$flashes") }
             // K2: the video 04 Twist gesture on the last body; the last body's state; the 20-step model test
             "twist" -> (args.getOrNull(3)?.replace('_', ' ')?.let { n -> host.twistHost.bodies().firstOrNull { it.name == n && !it.hidden } } ?: host.twistHost.bodies().lastOrNull { !it.hidden })?.let { b -> tests.twistGesture(b, args[1].toDouble(), filesDir, done, args.getOrNull(2)?.toLongOrNull() ?: 300) } ?: done(false, "no body")  // bug 3: [3] = a body name (_ = space)
+            "hold" -> host.twistHost.bodies().lastOrNull { !it.hidden }?.let { b -> tests.holdGesture(b, args[1].toDouble(), args[2].toLong(), filesDir, done) } ?: done(false, "no body")  // overlays: a held finger
             "state" -> (args.getOrNull(1)?.replace('_', ' ')?.let { n -> host.twistHost.bodies().firstOrNull { it.name == n } } ?: host.twistHost.bodies().lastOrNull())?.let { b -> done(tests.drawsShown(b) && (args.getOrNull(2) != "twisted" || b.sky.isNotEmpty()), "${b.name}: ${tests.signature(b)}") } ?: done(false, "no body")
             "axis" -> done(true, twist.nextAxis())
             "redo" -> done(host.testsHost.redo(), "redo")

@@ -227,14 +227,51 @@ class SkyBodyTools(private val host: Host) {
             }
         }
         host.live(r.c.msg.ifEmpty { "Move ${"%.1f".format(m.off[0])}, ${"%.1f".format(m.off[1])}, ${"%.1f".format(m.off[2])} mm" })
+        moveMarks(r)
         val t = SsMove.translation(m.off)
         val g = r.group
         preview(g) { g.mapNotNull { movedView(it, t) } }
     }
 
+    /** Overlays 34 / 35 (HTML draw loop 'mvcopy / mvmain', lines 332-337): along an axis, a dashed [8,6] 2.5 px line in
+     *  the axis colour (x #e5484d, up #46c26b, the HTML's z = our y #4f9cf0) 4 steps each way and 'Along x' / 'Lift · level
+     *  z = L'; free, a 9 x 9 grid (#7F77DD at .55) on the level and 'Free on level z = L'; bold 16 px at the finger + (24,
+     *  -34), or left of it at the right edge. Steps: the HTML's mvStep (a 1-2-5 step near dist / 18) in mm. */
+    private fun moveMarks(r: MoveRun) {
+        val mode = r.mode ?: return
+        val m = r.m
+        val o = DoubleArray(3) { r.o[it] + m.off[it] }
+        val lvl = m.box0.a[2] + m.off[2]
+        val p0 = host.project(o) ?: return; val p1 = host.project(DoubleArray(3) { o[it] + if (it == 0) SkyContact.UNIT else 0.0 }) ?: return
+        val ppu = maxOf(1e-6, hypot(p1[0] - p0[0], p1[1] - p0[1]))  // px per prototype unit (10 mm)
+        val raw = 2 * 400.0 / (18 * ppu)                             // HTML dist / 18, with fl = 2 min(W, H) (about 400 dp)
+        val e = Math.pow(10.0, Math.floor(Math.log10(raw)))
+        val st = (listOf(1.0, 2.0, 5.0, 10.0).map { it * e }.firstOrNull { it >= raw } ?: (10 * e)) * SkyContact.UNIT
+        val cols = longArrayOf(0xFFE5484DL, 0xFF4F9CF0L, 0xFF46C26BL)
+        val out = ArrayList<SkyMarks.Mark>()
+        val lab: String; val col: Long
+        fun seg(a: DoubleArray, b: DoubleArray, c: Long, dash: FloatArray?) { val q0 = host.project(a); val q1 = host.project(b); if (q0 != null && q1 != null) out.add(SkyMarks.Poly(listOf(q0, q1), c, 2.5, dash)) }
+        if (mode >= 0) {
+            col = cols[mode]
+            seg(DoubleArray(3) { o[it] - if (it == mode) 4 * SkyContact.UNIT else 0.0 }, DoubleArray(3) { o[it] + if (it == mode) 4 * SkyContact.UNIT else 0.0 }, col, SkyMarks.D86)
+            lab = if (mode == 2) "Lift · level z = ${SkySketch.num1(lvl)}" else "Along ${if (mode == 0) "x" else "y"}"
+        } else {
+            col = 0xFF7F77DDL
+            val c0 = doubleArrayOf(Math.round(o[0] / st) * st, Math.round(o[1] / st) * st, lvl)
+            for (i in -4..4) {
+                seg(doubleArrayOf(c0[0] + i * st, c0[1] - 4 * st, lvl), doubleArrayOf(c0[0] + i * st, c0[1] + 4 * st, lvl), 0x8C7F77DDL, null)
+                seg(doubleArrayOf(c0[0] - 4 * st, c0[1] + i * st, lvl), doubleArrayOf(c0[0] + 4 * st, c0[1] + i * st, lvl), 0x8C7F77DDL, null)
+            }
+            lab = "Free on level z = ${SkySketch.num1(lvl)}"
+        }
+        out.add(SkyMarks.Text(lab, r.x + 24, r.y - 34, col))
+        SkyMarks.main.set("move", out)
+    }
+
     private fun moveUp(r: MoveRun) {
         mv = null
         host.live(null)
+        SkyMarks.main.clear("move")
         val m = r.m
         if (!r.moved) { restore(r.group); tapWhileMoving(r); return }
         var off = m.off
@@ -350,7 +387,7 @@ class SkyBodyTools(private val host: Host) {
     /** SkyInk.Host.releaseHold: a press not pushed in yet ends with no cut (HTML noPress), its finger writes beside it. */
     fun releaseHold(id: Int): Any? {
         val p = press?.takeIf { it.fid == id && it.d <= CUT_MIN } ?: return null
-        press = null
+        press = null; SkyMarks.main.clear("press")
         host.live(null)
         restore(listOf(p.body))
         return SkyTwistTool.Hold(p.body, 0.0)
@@ -480,12 +517,13 @@ class SkyBodyTools(private val host: Host) {
         val sl = hypot(p.sv[0], p.sv[1]).let { if (it == 0.0) 1.0 else it }
         p.d = max(0.0, min(p.mx, ((x - p.sx) * p.sv[0] + (y - p.sy) * p.sv[1]) / sl / sl * SkyContact.UNIT))
         host.live("Cut ${"%.1f".format(p.d)} mm")
+        SkyMarks.main.set("press", listOf(SkyMarks.Text("Cut ${"%.1f".format(p.d)} mm", x + 24, y - 24, 0xFFE24B4AL)))  // overlay 27 (HTML 'press')
         val m = SsMove.translation(DoubleArray(3) { p.dir[it] * p.d })
         preview(listOf(p.body)) { listOfNotNull(movedView(p.body, m, Extruder.CUT_RED)) }
     }
 
     private fun pressUp(p: Press) {
-        press = null
+        press = null; SkyMarks.main.clear("press")
         host.live(null)
         restore(listOf(p.body))  // it springs back out to the face
         if (p.d <= CUT_MIN) { host.flash("Cut", "No cut"); return }
@@ -646,6 +684,11 @@ class SkyBodyTools(private val host: Host) {
             if (ang == q.ang) return
             q.ang = ang
             host.live("Hinge ${(ang * 180 / PI).roundToInt()}°")
+            // overlay 28 (HTML 'cp.hinge'): the hinge edge #D85A30 4 px, 'Hinge N°' at the finger + (24, -24)
+            val bb = q.b.bounds; val hl = maxOf(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2]) / 2
+            val e0 = host.project(DoubleArray(3) { q.hp[it] - q.hax[it] * hl }); val e1 = host.project(DoubleArray(3) { q.hp[it] + q.hax[it] * hl })
+            SkyMarks.main.set("pair", listOfNotNull(if (e0 != null && e1 != null) SkyMarks.Poly(listOf(e0, e1), 0xFFD85A30L, 4.0) else null,
+                SkyMarks.Text("Hinge ${(ang * 180 / PI).roundToInt()}°", x + 24, y - 24, 0xFFD85A30L)))
             val m = SsMove.rotation(q.hax, ang * 180 / PI, q.hp)
             preview(listOf(q.b)) { listOfNotNull(movedView(q.b, m)) }
         } else {
@@ -654,12 +697,15 @@ class SkyBodyTools(private val host: Host) {
             q.zz = q.y0 - ((q.y + q.py) / 2 - q.my0) / q.ppu
             q.strut = bridgeBox(box(q.a), box(q.b), q.zz, q.th)
             host.live(q.strut?.let { "Bridge ${"%.1f".format(q.th)} mm" } ?: "No gap")
+            // overlay 29 (HTML 'bridge'): centred over the two fingers, bold 16 px #D85A30
+            SkyMarks.main.set("pair", listOf(SkyMarks.Text(q.strut?.let { "Bridge ${"%.1f".format(q.th)} mm" } ?: "No gap", (q.x + q.px) / 2, minOf(q.y, q.py) - 34, 0xFFD85A30L, align = 1)))
             showStrut(q)
         }
     }
 
     private fun pairUp(q: Pair2) {
         pair = null
+        SkyMarks.main.clear("pair")
         host.live(null)
         val quick = host.now() - q.t0 < QUICK_MS && hypot(q.x - q.sx, q.y - q.sy) < QUICK_PX
         if (!q.hinge) { q.temp?.let { host.remove(it.id) }; q.temp = null }
@@ -685,6 +731,36 @@ class SkyBodyTools(private val host: Host) {
 
     // ---- test hooks (SkyTests, emulator): the state the checks read ----
     fun stuckTo(id: Int) = body(id)?.let { contactOf(it) }
+
+    /** Overlays drawn while they hold (HTML draw loop): 31 a padlock (#EF9F27: arc r 6 over a 18 x 14 box) 22 px over a
+     *  locked body's top; 33 a group's screen box + 10 px, dashed [7,5] #7F77DD 2 px, 'Group' bold 13 px; 26 the face where
+     *  a body is stuck to another (fill rgba(34,197,94,.28), #22c55e 2.5 px). */
+    fun standingMarks(): List<SkyMarks.Mark> {
+        val out = ArrayList<SkyMarks.Mark>()
+        val bs = bodies()
+        fun corners(bb: DoubleArray) = (0..7).mapNotNull { c -> host.project(DoubleArray(3) { k -> if ((c shr k) and 1 == 1) bb[3 + k] else bb[k] }) }
+        for (b in bs) if (locked(b)) { val bb = b.bounds
+            host.project(doubleArrayOf((bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2, bb[5]))?.let { t -> val sx = t[0]; val sy = t[1] - 22
+                out.add(SkyMarks.Poly((0..12).map { i -> val a = PI + PI * i / 12; doubleArrayOf(sx + 6 * kotlin.math.cos(a), sy - 9 + 6 * kotlin.math.sin(a)) }, 0xFFEF9F27L, 2.5))
+                out.add(SkyMarks.Rect(sx - 9, sy - 9, 18.0, 14.0, fill = 0xFFEF9F27L)) } }
+        for (g in bs.mapNotNull { groupOf(it) }.distinct()) {
+            val P = bs.filter { groupOf(it) == g }.flatMap { corners(it.bounds) }
+            if (P.isEmpty()) continue
+            val x0 = P.minOf { it[0] }; val x1 = P.maxOf { it[0] }; val y0 = P.minOf { it[1] }; val y1 = P.maxOf { it[1] }
+            out.add(SkyMarks.Rect(x0 - 10, y0 - 10, x1 - x0 + 20, y1 - y0 + 20, stroke = 0xFF7F77DDL, lw = 2.0, dash = SkyMarks.D75))
+            out.add(SkyMarks.Text("Group", x0 - 10, y0 - 16, 0xFF7F77DDL, 13.0, keep = false))
+        }
+        for (b in bs) { val s = stuck[b.id] ?: continue; val t = body(s.first) ?: continue; val k = s.second; val sg = s.third
+            val A = t.bounds; val B = b.bounds; val c = if (sg > 0) A[3 + k] else A[k]
+            val j = (k + 1) % 3; val l = (k + 2) % 3
+            val lo = { i: Int -> maxOf(A[i], B[i]) }; val hi = { i: Int -> minOf(A[3 + i], B[3 + i]) }
+            if (lo(j) > hi(j) || lo(l) > hi(l)) continue
+            fun P(u: Double, v: Double) = DoubleArray(3).also { it[k] = c; it[j] = u; it[l] = v }
+            val Q = listOf(P(lo(j), lo(l)), P(hi(j), lo(l)), P(hi(j), hi(l)), P(lo(j), hi(l))).mapNotNull { host.project(it) }
+            if (Q.size == 4) out.add(SkyMarks.Poly(Q, 0xFF22C55EL, 2.5, fill = 0x4722C55EL, closed = true))
+        }
+        return out
+    }
     fun setStuck(id: Int, target: Int, ax: Int, sg: Int) { stuck[id] = Triple(target, ax, sg) }
 
     companion object {

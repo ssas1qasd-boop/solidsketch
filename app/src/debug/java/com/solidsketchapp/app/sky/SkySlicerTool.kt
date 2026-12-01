@@ -31,6 +31,10 @@ class SkySlicerTool(private val host: SkyTwistTool.Host, private val twist: SkyT
     }
 
     private var run: Run? = null
+    /** Overlays: the running effect's label as the HTML writes it, its op type and body (null = none runs). */
+    var htmlLabel: String? = null; private set
+    var htmlKind = 0; private set
+    var htmlBody: Extruder.Body? = null; private set
     private val worker = Executors.newSingleThreadExecutor()
     private val pending = AtomicReference<List<SkyOp>?>(null)
     @Volatile private var generation = 0
@@ -123,6 +127,12 @@ class SkySlicerTool(private val host: SkyTwistTool.Host, private val twist: SkyT
             }
         }
         host.live(liveText(r))
+        htmlLabel = when (r.type) {  // overlays 8, 9, 12: the HTML's own words (draw loop 'round' / 'shell', 'Hole')
+            SkyOp.ROUND -> "Round ${Math.round(r.amount * 100)}%"
+            SkyOp.SHELL -> "Shell wall ${fmt(r.amount * r.h)}"
+            SkyOp.HOLE -> "Hole ${Math.round(r.amount * 100)}%"
+            else -> null }
+        htmlKind = r.type; htmlBody = r.body
         if (pending.getAndSet(opsOf(r, false)) == null) {
             val gen = generation
             worker.execute { previewLoop(r, gen) }
@@ -181,10 +191,10 @@ class SkySlicerTool(private val host: SkyTwistTool.Host, private val twist: SkyT
     /** The double tap became Lock (held still 0.9 s, HTML line 438): the body as it was, at once, no step. */
     fun cancel() {
         val r = run ?: return
-        run = null
+        run = null; htmlLabel = null
         generation++
         pending.set(null)
-        host.live(null)
+        host.live(null); htmlLabel = null
         host.show(r.body)  // the same record: the step recorded at start drops itself
     }
 
@@ -193,7 +203,7 @@ class SkySlicerTool(private val host: SkyTwistTool.Host, private val twist: SkyT
         run = null
         generation++
         pending.set(null)
-        host.live(null)
+        host.live(null); htmlLabel = null
         val ops = opsOf(r, true)
         val name = label(r.type)
         host.busy("$name…")

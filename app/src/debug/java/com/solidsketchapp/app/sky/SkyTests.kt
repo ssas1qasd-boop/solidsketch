@@ -40,6 +40,18 @@ class SkyTests(private val c: SkyController, private val h: Host) {
         return "base ${f3(SsNative.volume(b.mesh))}/${SsNative.triangleCount(b.mesh)} shown ${f3(sv)}/$st drawn ${b.tris.size / 18} ops ${b.sky.joinToString(";") { "${it.name} ${f3(it.region[0])} ${f3(it.p[0])}" }}"
     }
 
+    /** Overlays (item 3, marker C): one finger held still on [b] at [s] of its axis for [ms], then lifted. */
+    fun holdGesture(b: Extruder.Body, s: Double, ms: Long, files: File, done: (Boolean, String) -> Unit) {
+        val f = SsSky.frameDir(b.mesh, c.twist.axisDir(b)) ?: return done(false, "no frame")
+        val p = h.twist.project(DoubleArray(3) { f[it] + s * f[12] * f[3 + it] }) ?: return done(false, "behind the camera")
+        val ev = JSONArray()
+        ev.put(JSONObject().put("t", 0).put("type", "down").put("id", 1).put("x", p[0]).put("y", p[1]))
+        ev.put(JSONObject().put("t", ms).put("type", "up").put("id", 1).put("x", p[0]).put("y", p[1]))
+        val file = File(files, "sky-hold.json")
+        file.writeText(JSONObject().put("w", c.viewW()).put("h", c.viewH()).put("events", ev).toString())
+        c.replay(file) { done(true, "held at ${"%.2f".format(s)} for $ms ms") }
+    }
+
     /** The video 04 gesture on the last body: hold at 0.3 of its axis, then circles around the top end ([turns]; minus =
      *  the other way) with a second finger that starts on empty space. [done]: ok and what happened. */
     fun twistGesture(b: Extruder.Body, turns: Double, files: File, done: (Boolean, String) -> Unit, holdUpMs: Long = 300) {

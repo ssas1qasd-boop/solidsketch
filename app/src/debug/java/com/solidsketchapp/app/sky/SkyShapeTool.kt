@@ -162,9 +162,12 @@ class SkyShapeTool(private val host: SkyTwistTool.Host, val twist: SkyTwistTool)
         val d = ((x - q[0]) * q[5] + (y - q[1]) * q[6]) / l2  // mm along the direction
         val o = op(r, SkyOp.PUSH, doubleArrayOf(q[2], pins.toDouble(), 0.0, 0.0), DoubleArray(8).also { it[0] = d * q[3]; it[1] = d * q[4] })
         preview(r, r.body.sky + o, "${PIN_NAMES[pins]} ${f2(d)} mm")
+        // overlay 4 (HTML 'push && finger'): the push line from where it began to the finger, the finger's dot
+        SkyMarks.main.set("shape", listOf(SkyMarks.Poly(listOf(doubleArrayOf(q[0], q[1]), doubleArrayOf(x, y)), SkyMarks.ORANGE, 2.0),
+            SkyMarks.Circle(x, y, 16.0, SkyMarks.ORANGE_35, SkyMarks.ORANGE, 2.0)))
     }
     fun pushEnd() {
-        val r = run ?: return; push = null
+        val r = run ?: return; push = null; SkyMarks.main.clear("shape")
         val o = r.ops.lastOrNull()?.takeIf { r.ops.size > r.body.sky.size }
         val d = o?.let { hypot(it.p[0], it.p[1]) } ?: 0.0
         finish(if (d < 0.05) r.body.sky else r.ops, "${PIN_NAMES[o?.region?.get(1)?.toInt() ?: 0]} ${f2(d)} mm")
@@ -187,17 +190,24 @@ class SkyShapeTool(private val host: SkyTwistTool.Host, val twist: SkyTwistTool)
         val th = BendSolver.solve(q[2], q[7], target)
         val o = op(r, SkyOp.BEND, doubleArrayOf(q[2], 0.0, 0.0, 0.0), DoubleArray(8).also { it[0] = th; it[1] = q[3]; it[2] = q[4] })
         preview(r, r.body.sky + o, "Bend ${(th * 180 / Math.PI).roundToInt()}°")
+        // overlay 6 (HTML 'bend && finger'): dashed [5,5] rgba(255,180,84,.8) 2 px from the grabbed end to the finger, its
+        // dot, 'Bend N°' bold 16 px at the finger + (20, -20)
+        SkyMarks.main.set("shape", listOf(SkyMarks.Poly(listOf(doubleArrayOf(q[0], q[1]), doubleArrayOf(x, y)), SkyMarks.ORANGE_80, 2.0, SkyMarks.D55),
+            SkyMarks.Circle(x, y, 16.0, SkyMarks.ORANGE_35, SkyMarks.ORANGE_80, 2.0),
+            SkyMarks.Text("Bend ${abs(th * 180 / Math.PI).roundToInt()}°", x + 20, y - 20, SkyMarks.ORANGE)))
     }
     /** The held finger moved along the body: the bend starts there (HTML 'hold' with bend). */
     fun bendHold(s: Double) { bend?.let { it[2] = min(0.9, max(0.0, s)) } }
     fun bendEnd() {
-        val r = run ?: return; bend = null
+        val r = run ?: return; bend = null; SkyMarks.main.clear("shape")
         val th = r.ops.lastOrNull()?.takeIf { r.ops.size > r.body.sky.size }?.p?.get(0) ?: 0.0
         finish(if (abs(th) < 0.01) r.body.sky else r.ops, "${(abs(th) * 180 / Math.PI).roundToInt()}°")
     }
 
     // ---- Taper / Neck: two fingers, the scale = their distance / the start distance (HTML applyShape) ----
     private var shape: DoubleArray? = null  // kind, d0, t
+    /** Overlays 5 / 7: the Neck / Taper scale now, null when none runs. */
+    var liveK: Double? = null; private set
     fun shapeBegin(kind: Int, h: SkyTwistTool.Hold, d0: Double, t: Double): Boolean {
         val r = start(h.body, if (kind == SkyOp.TAPER) "Taper" else "Neck") ?: return false
         shape = doubleArrayOf(kind.toDouble(), max(20.0, d0), if (kind == SkyOp.TAPER) min(0.95, max(0.0, t)) else t)
@@ -206,13 +216,14 @@ class SkyShapeTool(private val host: SkyTwistTool.Host, val twist: SkyTwistTool)
     fun shapeMove(d: Double) {
         val r = run ?: return; val q = shape ?: return
         val k = max(0.15, min(3.0, d / q[1]))
+        liveK = k
         val o = op(r, q[0].toInt(), doubleArrayOf(q[2], 0.0, 0.0, 0.0), DoubleArray(8).also { it[0] = k })
         preview(r, r.body.sky + o, "${r.label} ×${f2(k)}")
     }
     /** Taper: the held finger moved along the body, the taper starts there. */
     fun shapeHold(s: Double) { shape?.let { if (it[0].toInt() == SkyOp.TAPER) it[2] = min(0.95, max(0.0, s)) } }
     fun shapeEnd() {
-        val r = run ?: return; shape = null
+        val r = run ?: return; shape = null; liveK = null
         val k = r.ops.lastOrNull()?.takeIf { r.ops.size > r.body.sky.size }?.p?.get(0) ?: 1.0
         finish(if (abs(k - 1) < 0.03) r.body.sky else r.ops, "×${f2(k)}")  // HTML: within 3 % of 1 = none
     }
@@ -243,6 +254,10 @@ class SkyShapeTool(private val host: SkyTwistTool.Host, val twist: SkyTwistTool)
 
     // ---- Spin: the anchor's writer circles round the body (HTML block 4, spinBy): a rigid turn about the view axis ----
     private var spin = 0.0
+    /** Overlay 2: the body's total Spin now (rad). */
+    val spinTotal get() = spin
+    /** Something runs (Push, Bend, Neck / Taper, Stretch, Spin): the Twist / Bend hint (overlay 3) is off. */
+    val running get() = run != null
     private var spinAt = -1
     /** The body Spin and Wave act on: the last one touched, else the only shown one, else the first. */
     fun target(): Extruder.Body? {
@@ -366,7 +381,7 @@ object WaveStroke {
 
 /** HTML block 4 Spin detection on the anchor's writer stroke: a sweep round the body (a quarter turn, within a few body
  *  sizes) turns it; a sharp corner first (over 1.75 rad: a letter) means no Spin for this stroke. */
-class SpinStroke(private val box: DoubleArray) {
+class SpinStroke(val box: DoubleArray) {
     var spinning = false
         private set
     var acc = 0.0

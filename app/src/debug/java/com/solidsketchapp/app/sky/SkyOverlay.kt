@@ -41,7 +41,8 @@ import androidx.compose.ui.unit.sp
  * [axes] are the screen directions of world X, Y, Z (x right, y up; length 1 = seen side-on) from the camera.
  */
 @Composable
-fun SkyOverlay(axes: Array<DoubleArray>, version: String, ink: SkyInk, tick: Int, help: String?, live: String?, onOff: () -> Unit) {
+fun SkyOverlay(axes: Array<DoubleArray>, version: String, ink: SkyInk, tick: Int, help: String?, live: String?, onOff: () -> Unit, marks: SkyMarks? = null, extra: List<SkyMarks.Mark> = emptyList()) {
+    if (marks != null) MarksLayer(marks, extra)
     InkLayer(ink, tick)
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         if (help != null) Text(help, Modifier.align(Alignment.TopStart).padding(12.dp).widthIn(max = 260.dp)
@@ -52,7 +53,8 @@ fun SkyOverlay(axes: Array<DoubleArray>, version: String, ink: SkyInk, tick: Int
             contentAlignment = Alignment.Center) {
             Text("Sky ON", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
-        if (live != null) Text(live, Modifier.align(Alignment.TopCenter).padding(top = 70.dp).background(Color(0xCC14161B), RoundedCornerShape(8.dp))
+        // owner 2026-12-01: values are drawn where the HTML draws them (SkyMarks); the HTML has no top pill
+        if (false && live != null) Text(live ?: "", Modifier.align(Alignment.TopCenter).padding(top = 70.dp).background(Color(0xCC14161B), RoundedCornerShape(8.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp), color = Color(0xFFFFB454), fontWeight = FontWeight.Bold, fontSize = 22.sp)
         Text(version, Modifier.align(Alignment.BottomEnd).padding(10.dp), color = Color(0x88000000), fontSize = 11.sp)
         // the triad: X red, Y green, Z blue (Z up, as the Editor's world axes)
@@ -92,8 +94,10 @@ private fun InkLayer(ink: SkyInk, tick: Int) {
             textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true }
         if (a != null) {
             val c = Offset((a.x * dp).toFloat(), (a.y * dp).toFloat())
-            drawCircle(Color(0x4D22C55E), 20 * dp, c)
-            drawCircle(Color(0xFF22C55E), 20 * dp, c, style = Stroke(2.5f * dp))
+            // overlay 30 (HTML idraw 'Dx'): writing beside a held body (Delete X) the anchor is red: rgba(229,72,77,.25), #e5484d
+            val dx = w?.hold != null
+            drawCircle(if (dx) Color(0x40E5484D) else Color(0x4D22C55E), 20 * dp, c)
+            drawCircle(if (dx) Color(0xFFE5484D) else Color(0xFF22C55E), 20 * dp, c, style = Stroke(2.5f * dp))
             if (w == null || w.strokes.isEmpty() && w.cur == null) {
                 paint.color = 0xFF22C55E.toInt(); paint.textSize = 15 * dp
                 drawContext.canvas.nativeCanvas.drawText("Write a letter", c.x + if (a.x < 90) 50 * dp else 0f, c.y - 30 * dp, paint)
@@ -113,6 +117,54 @@ private fun InkLayer(ink: SkyInk, tick: Int) {
             paint.textSize = 16 * dp
             val mx = f.x.coerceIn(120.0, size.width / dp - 120.0)
             drawContext.canvas.nativeCanvas.drawText(f.msg, (mx * dp).toFloat(), ((f.y + 14) * dp).toFloat(), paint)
+        }
+    }
+}
+
+/** The tools' live marks (SkyMarks): circles, lines, boxes and labels as the HTML draw loop draws them. */
+@Composable
+private fun MarksLayer(marks: SkyMarks, extra: List<SkyMarks.Mark>) {
+    @Suppress("UNUSED_VARIABLE") val v = marks.version
+    Canvas(Modifier.fillMaxSize()) {
+        val dp = 1.dp.toPx()
+        val nc = drawContext.canvas.nativeCanvas
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        fun eff(d: FloatArray?) = d?.let { android.graphics.DashPathEffect(FloatArray(it.size) { k -> it[k] * dp }, 0f) }
+        fun fill(c: Long) { p.style = android.graphics.Paint.Style.FILL; p.color = c.toInt(); p.pathEffect = null }
+        fun stroke(c: Long, w: Double, d: FloatArray?) { p.style = android.graphics.Paint.Style.STROKE; p.color = c.toInt(); p.strokeWidth = (w * dp).toFloat(); p.pathEffect = eff(d) }
+        for (m in extra + marks.all()) when (m) {
+            is SkyMarks.Circle -> {
+                val x = (m.x * dp).toFloat(); val y = (m.y * dp).toFloat(); val r = (m.r * dp).toFloat()
+                m.fill?.let { fill(it); nc.drawCircle(x, y, r, p) }
+                m.stroke?.let { stroke(it, m.w, m.dash); nc.drawCircle(x, y, r, p) }
+            }
+            is SkyMarks.Poly -> {
+                if (m.pts.size < 2) continue
+                val path = android.graphics.Path().apply {
+                    moveTo((m.pts[0][0] * dp).toFloat(), (m.pts[0][1] * dp).toFloat())
+                    for (q in m.pts.drop(1)) lineTo((q[0] * dp).toFloat(), (q[1] * dp).toFloat())
+                    if (m.closed) close()
+                }
+                m.fill?.let { fill(it); nc.drawPath(path, p) }
+                m.stroke?.let { stroke(it, m.w, m.dash); if (m.round) { p.strokeCap = android.graphics.Paint.Cap.ROUND; p.strokeJoin = android.graphics.Paint.Join.ROUND }
+                    nc.drawPath(path, p); p.strokeCap = android.graphics.Paint.Cap.BUTT; p.strokeJoin = android.graphics.Paint.Join.MITER }
+            }
+            is SkyMarks.Rect -> {
+                val r = android.graphics.RectF((m.x * dp).toFloat(), (m.y * dp).toFloat(), ((m.x + m.w) * dp).toFloat(), ((m.y + m.h) * dp).toFloat())
+                m.fill?.let { fill(it); nc.drawRect(r, p) }
+                m.stroke?.let { stroke(it, m.lw, m.dash); nc.drawRect(r, p) }
+            }
+            is SkyMarks.Text -> {
+                p.pathEffect = null; p.textSize = (m.size * dp).toFloat(); p.isFakeBoldText = m.bold
+                p.textAlign = if (m.align == 1) android.graphics.Paint.Align.CENTER else android.graphics.Paint.Align.LEFT
+                val tw = (p.measureText(m.text) / dp).toDouble()
+                var x = m.x
+                // labels stay on screen (the HTML puts them left of the finger at the right edge, and keeps 8 px)
+                if (m.keep) { val w = size.width / dp; x = if (m.align == 1) x.coerceIn(tw / 2 + 8, w - tw / 2 - 8) else if (x + tw > w - 8) maxOf(8.0, w - 8 - tw) else maxOf(8.0, x) }
+                val y = m.y.coerceAtLeast(m.size + 4)
+                if (m.outline) { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 4 * dp; p.color = 0xD914161B.toInt(); nc.drawText(m.text, (x * dp).toFloat(), (y * dp).toFloat(), p) }
+                fill(m.color); nc.drawText(m.text, (x * dp).toFloat(), (y * dp).toFloat(), p)
+            }
         }
     }
 }

@@ -158,6 +158,10 @@ class SkyBodyTool(private val host: SkyTwistTool.Host, private val shape: SkySha
         return "Mirrored · the twin is a new body"
     }
     fun lineNow(): DoubleArray? = line
+    /** Overlays (HTML polar / arr): the polar centre (ground), [n, step]; the array's count. */
+    val polarCentreNow get() = polarC
+    val polarNow get() = polar
+    val arrayN get() = arr?.get(3)?.toInt()
 
     // ---- Polar array (A): a finger holds the centre on the ground, another sweeps round it (HTML polarTool) ----
     var polarArm = false

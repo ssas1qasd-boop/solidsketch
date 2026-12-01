@@ -227,8 +227,9 @@ elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k
       quick "Bug 3: the body draws its twisted (shown) mesh, not the straight base" sky state
       # rec2 had a small body touching the column's base: a still hold on a body in contact starts Push to cut (0.45 s)
       quick "Bug 3b: A with B stuck to its side (K7 setup + Move)" sky d setup
-      quick "  B into A's +X side" sky d move
       cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1
+      quick "  B into A's +X side" sky d move
+      quick "  B stuck to A (contact)" sky d state
       WAIT=180; quick "Bug 3b: Twist A -2.8 turns, its hold still 0.5 s first, lifted 2.5 s after" sky twist -2.8 2500 Sky_A; WAIT=300
       sleep 3; adb exec-out screencap -p > "$OUT/shots/bug3b-twist-contact.png"
       quick "Bug 3b: A keeps its twist and draws it" sky state Sky_A twisted
@@ -436,6 +437,66 @@ elif [ "$PLAN" = k6 ]; then  # ---- M10 K6 (agent C): the Sky sketch commands, v
   quick "Sky mode off" sky off; k6shot 99-off
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after K6: OK" || log "PROBLEM: the app is not running"
   # ---- end M10 K6 ----
+elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + markers A, B, C, shot during each gesture ----
+  STEP_FILES=""
+  for f in tests/sky/golden/traces/*.json; do adb shell "run-as $PKG sh -c 'cat > files/$(basename "$f")'" < "$f"; done
+  ms() { for t in 0.8 1.6 2.4 3.2; do midshot "ovl-$1-$t" $t; done; }          # 4 shots during the next step
+  after() { sleep 1; adb exec-out screencap -p > "$OUT/shots/ovl-$1-after.png"; }
+  col() { cmd sky sky off > /dev/null; cmd ui-close ui-close > /dev/null; quick "$1: a new column 10 x 10 x 60" box 10 10 60
+    cmd only-last only-last > /dev/null; cmd sky sky on > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 1; }
+  L() { WAIT=60; quick "  letter $1" sky replay $1.json; WAIT=300; }
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  quick "Sky mode on" sky on
+  col "A rings"; after A-rings
+  ms 03-hint; WAIT=60; quick "03 hint + C: one finger held on the body" sky hold 0.5 2500; WAIT=300
+  col "01"; ms 01-twist; WAIT=120; quick "01 Twist" sky twist 2; WAIT=300
+  col "02"; ms 02-spin; WAIT=120; quick "02 Spin" sky k3 spin; WAIT=300
+  col "04"; ms 04-bulge; WAIT=120; quick "04 Bulge (B: pinned ends)" sky k3 bulge; WAIT=300
+  col "05"; ms 05-neck; WAIT=120; quick "05 Neck" sky k3 neck; WAIT=300
+  col "06"; ms 06-bendpt; WAIT=120; quick "06 Bend from a point" sky k3 bendpt; WAIT=300
+  col "07"; ms 07-taper; WAIT=120; quick "07 Taper" sky k3 taper; WAIT=300
+  col "B"; ms B-stretch; WAIT=120; quick "B Stretch (pinned ends)" sky k3 stretch; WAIT=300
+  col "08"; ms 08-round; WAIT=120; quick "08 Round" sky k4 round; WAIT=300
+  col "09"; ms 09-shell; WAIT=120; quick "09 Shell" sky k4 shell; WAIT=300
+  col "12"; ms 12-hole; WAIT=120; quick "12 Hole" sky k4 hole; WAIT=300
+  col "10"; ms 10-array; WAIT=120; quick "10 Array" sky k3 array; WAIT=300
+  col "11"; quick "  A (Polar array)" sky key A; ms 11-polar; WAIT=120; quick "11 Polar" sky k3 polar; WAIT=300
+  col "13"; quick "  D (Measure)" sky key D; ms 13-measure; WAIT=120; quick "13 Measure" sky k3 measure; WAIT=300; after 13-measure
+  col "21"; quick "  M" sky key M; quick "  R (Mirror plane)" sky key R; ms 21-mirror; WAIT=120; quick "21 Mirror" sky k3 mirror; WAIT=300
+  col "23"; quick "23 T = Top view (Plan 2D)" sky key T; after 23-plan2d
+  col "36"; ms 36-letter; L C
+  # the K7 / K8 body tools on A and B
+  quick "K7 setup" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  ms 34-move; quick "34 / 35 Move (M V): free, then along x into A" sky d move
+  ms 26-contact; quick "26 Contact: slide on A" sky d slide; after 26-contact
+  quick "  undo x3" undo; quick "  ." undo; quick "  ." undo
+  ms 30-delete; quick "30 Delete: hold B, write X" sky d delete
+  ms 31-lock; quick "31 Lock" sky d lock; after 31-lock
+  ms 33-group; quick "33 Group" sky d group; after 33-group
+  quick "  group off" sky d ungroup
+  quick "K8 setup" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null; quick "  B into A" sky d move
+  ms 27-cut; quick "27 Push to cut" sky d cut
+  ms 28-hinge; quick "28 Hinge" sky d hinge; quick "  undo" undo
+  quick "  setup" sky d setup; cmd fit fit > /dev/null
+  ms 29-bridge; quick "29 Bridge" sky d bridge
+  ms 32-section; quick "32 Section" sky d section; after 32-section; quick "  off" sky d section off
+  # the sketch scene (K6)
+  quick "  N" sky key N; quick "  view" sky k6 zoomdist 88 0 0
+  L R; ms 14-rect; quick "14 Rectangle" sky k6 drag 0 0 20 24
+  L Ex; ms 15-extrude; quick "15 Extrude" sky k6 lift 140; quick "  undo" undo
+  L L; ms 16-axis; quick "  axis" sky k6 drag -10 -10 40 -10
+  ms 16-revolve; WAIT=120; quick "16 Revolve (+ 18 hints while the pin is held)" sky k6 revolve 10 1; WAIT=300
+  quick "  N" sky key N; L R; quick "  rect" sky k6 drag 0 0 20 24; L L; quick "  axis" sky k6 drag -10 -10 40 -10
+  ms 17-helical; WAIT=120; quick "17 Helical" sky k6 revolve 10 2.5 70; WAIT=300
+  quick "  N" sky key N; L O; ms 19-circle; quick "19 Circle" sky k6 drag 10 10 22 10
+  quick "  N" sky key N; L 6; ms 20-hexagon; quick "20 Hexagon" sky k6 drag 10 10 22 14
+  quick "  N" sky key N; L R; quick "  rect" sky k6 drag 0 0 10 11; L C; quick "  copy" sky k6 drag 5 5.5 5 25.5
+  L Y; ms 22-loft; quick "22 Loft" sky k6 liftmm 15
+  quick "  N" sky key N; L P; L L; ms 24-polyline; quick "24 Polyline" sky k6 taps 0 0 30 0 30 15 15 8 0 22 0 0
+  quick "  N" sky key N; L R; quick "  rect" sky k6 drag 0 0 3 3; L W; L L
+  ms 25-sweep; quick "25 Sweep path" sky k6 path -10 -15 -6 -20 -2 -23 2 -22 6 -19 10 -13 14 -9 18 -7 22 -8 26 -13 30 -18 34 -22 38 -23 40 -22
+  quick "Sky mode off" sky off
+  # ---- end ovl ----
 elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): videos 46-50 of solidsketch-sky-v3.html ----
   STEP_FILES=""
   for f in tests/sky/golden/traces/*.json; do adb shell "run-as $PKG sh -c 'cat > files/$(basename "$f")'" < "$f"; done

@@ -42,7 +42,7 @@ class SkyTwistTool(private val host: Host) {
     }
 
     class Hold(val body: Extruder.Body, val s: Double)
-    private class Run(val body: Extruder.Body, val op: SkyOp, val others: List<SkyOp>, val at: Int, val g: TwistGesture)
+    private class Run(val body: Extruder.Body, val op: SkyOp, val others: List<SkyOp>, val at: Int, val g: TwistGesture, val holdAt: DoubleArray?)
 
     private var run: Run? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -90,7 +90,8 @@ class SkyTwistTool(private val host: Host) {
         val g = TwistGesture(top[0], top[1], x, y, sgn, old?.p?.get(0) ?: 0.0, h.s)
         val op = (old ?: SkyOp(SkyOp.TWIST, f)).withAxis(f).withRegion(0, g.t0).withRegion(1, 1.0)
         host.record("Sky: Twist")
-        run = Run(b, op, b.sky.filterIndexed { i, _ -> i != at }, if (at >= 0) at else b.sky.size, g)
+        val ha = host.project(DoubleArray(3) { f[it] + h.s * f[12] * f[3 + it] })  // marker C: the hold's axis point
+        run = Run(b, op, b.sky.filterIndexed { i, _ -> i != at }, if (at >= 0) at else b.sky.size, g, ha)
         lastBody = b.id
         return true
     }
@@ -102,6 +103,14 @@ class SkyTwistTool(private val host: Host) {
         val r = run ?: return
         val th = r.g.move(x, y)
         host.live("Twist ${Math.round(th * 180 / Math.PI)}°")
+        // overlay 1 (HTML draw loop 'twist && finger'): dashed circle round the top end through the finger, the finger's
+        // dot, the angle above the circle; marker C: the blue dot on the axis under the holding finger
+        val rr = Math.hypot(x - r.g.cx, y - r.g.cy)
+        SkyMarks.main.set("twist", listOfNotNull(
+            r.holdAt?.let { SkyMarks.hold(it[0], it[1]) },
+            SkyMarks.Circle(r.g.cx, r.g.cy, rr, stroke = SkyMarks.ORANGE_80, w = 2.0, dash = SkyMarks.D55),
+            SkyMarks.Circle(x, y, 16.0, SkyMarks.ORANGE_35, SkyMarks.ORANGE_80, 2.0),
+            SkyMarks.Text("${Math.round(th * 180 / Math.PI)}°", r.g.cx + 8, r.g.cy - rr - 10, SkyMarks.ORANGE, 16.0, keep = false)))
         if (pending.getAndSet(opsWith(r, th)) == null) {
             val gen = generation
             worker.execute { previewLoop(r, gen) }
@@ -123,12 +132,15 @@ class SkyTwistTool(private val host: Host) {
         }
     }
 
+    val running get() = run != null
+
     fun end() {
         val r = run ?: return
         run = null
         generation++
         pending.set(null)
         host.live(null)
+        SkyMarks.main.clear("twist")
         val th = r.g.end()
         val ops = opsWith(r, th)
         host.busy("Twist…")

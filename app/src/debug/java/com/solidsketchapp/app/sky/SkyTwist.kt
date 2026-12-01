@@ -12,7 +12,7 @@ import kotlin.math.min
  * the body's twist so far (th0); sgn = -1 when the camera looks down the axis (HTML C.f[1] < 0). On release a twist
  * under 0.07 rad in total is none.
  */
-class TwistGesture(private val cx: Double, private val cy: Double, x: Double, y: Double, private val sgn: Double, val th0: Double, t: Double) {
+class TwistGesture(val cx: Double, val cy: Double, x: Double, y: Double, private val sgn: Double, val th0: Double, t: Double) {
     val t0 = min(0.95, max(0.0, t))
     private var a = atan2(y - cy, x - cx)
     private var acc = 0.0

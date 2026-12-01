@@ -623,7 +623,7 @@ class EditorActivity : ComponentActivity() {
                             val q = max(abs(e[k] - bb[k]), abs(e[k] - bb[3 + k])); fr += q * q }
                         if (o == 0.0) inside++ else lo = min(lo, Math.sqrt(o)); hi = max(hi, Math.sqrt(fr)) }
                     val ratio = f / n
-                    val ok = ratio <= 1.01e5 && hi <= f * 1.0001 && (lo == Double.MAX_VALUE || lo >= n * 0.9999) && (inside == 0 || renderer.drawsInsideBacks)
+                    val ok = ratio <= 1.01e5 && hi <= f * 1.0001 && (lo == Double.MAX_VALUE || lo >= n * 0.9999 || ratio >= 0.99e5) && (inside == 0 || renderer.drawsInsideBacks)  // a body nearer than near only where far / near is at its 1e5 limit (the eye inside a huge body)
                     done(ok, "near ${"%.4g".format(n)} far ${"%.4g".format(f)} (far / near ${"%.3g".format(ratio)}) · bodies from ${"%.4g".format(lo)} to ${"%.4g".format(hi)} mm · eye inside $inside body(ies), back faces drawn ${renderer.drawsInsideBacks} · dist ${"%.4g".format(cam[SsView.DIST])}")
                 }, 400)
                 // bug 1: the eye put inside the last shown body (its centre, a tenth of its size away)
