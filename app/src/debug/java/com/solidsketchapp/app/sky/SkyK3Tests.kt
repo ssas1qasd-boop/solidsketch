@@ -109,6 +109,12 @@ class SkyK3Tests(private val c: SkyController, private val h: SkyTests.Host) {
                 val pts = List(49) { k -> val q = PI * 0.8 + 2 * PI * k / 48; xy(cx + 100 * cos(q), cy + 100 * sin(q)) }
                 val i = tr.down(pts[0][0], pts[0][1]); tr.move(i, pts.drop(1), 25); tr.pause(300); tr.up(i); tr.up(a); tr.pause(1500)
             }
+            "polarfar" -> {  // guide picture: as "polar", the centre well away from the body, so the copies stand apart
+                val p0 = P(0.0); val cx = p0[0] + c.viewW() * 0.30; val cy = p0[1] + c.viewH() * 0.04
+                val a = tr.down(cx, cy); tr.pause(400)
+                val pts = List(49) { k -> val q = PI * 1.6 + 2 * PI * k / 48; xy(cx + 110 * cos(q), cy + 110 * sin(q)) }
+                val i = tr.down(pts[0][0], pts[0][1]); tr.move(i, pts.drop(1), 25); tr.pause(300); tr.up(i); tr.up(a); tr.pause(1500)
+            }
             "slice" -> {  // a fast straight swipe from empty space across the body to empty space (video 12)
                 val pm = P(0.55)
                 val pts = lerp(xy(pm[0] - 130, pm[1] + 30), xy(pm[0] + 130, pm[1] - 30), 4)
@@ -135,7 +141,7 @@ class SkyK3Tests(private val c: SkyController, private val h: SkyTests.Host) {
             c.view().postDelayed({
                 val nb = h.twist.bodies().firstOrNull { it.id == b.id }
                 val ops = nb?.sky ?: emptyList()
-                val k5 = case in setOf("copy", "array", "mirror", "polar", "slice", "measure", "undo2", "redo3")
+                val k5 = case in setOf("copy", "array", "mirror", "polar", "polarfar", "slice", "measure", "undo2", "redo3")
                 // the last op must be the gesture's own effect (run k3 46386602073: bendpt made a Twist and still passed)
                 val want = mapOf("spin" to "spin", "bulge" to "push", "bend" to "push", "neck" to "neck", "belly" to "neck",
                     "bendpt" to "bend", "taper" to "taper", "stretch" to "stretch", "wave" to "wave", "mirror" to "mirror")[case]  // mirror: a live twin on the original
