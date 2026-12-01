@@ -247,10 +247,32 @@ class SkySketchTool(private val host: Host) {
                 if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
             }
             is SkySketch.Solid.Loft -> {
-                name = "Loft"
+                name = s.neck?.let { nk -> if (nk.isNeck) "Neck" else if (nk.e < 0) "Hole" else "Boss" } ?: "Loft"
                 val pts = loop3(s.bottom.p, 0.0) + (s.topPts?.flatMap { it.asList() }?.toDoubleArray() ?: loop3(s.top.p, s.h))  // C: a tilted top
-                val m = SsMove.loft(pts, intArrayOf(s.bottom.p.size, s.top.p.size), false)
-                if (m == 0L) err = SsMove.sweepError() else { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
+                var m = SsMove.loft(pts, intArrayOf(s.bottom.p.size, s.top.p.size), false)
+                if (m == 0L) err = SsMove.sweepError()
+                val nk = s.neck
+                if (m != 0L && nk != null) {  // D / E: the neck (Y) or the boss / hole (Ex) on the top face, one body
+                    fun flat(l: List<DoubleArray>) = l.flatMap { it.asList() }.toDoubleArray()
+                    val n = DoubleArray(3) { k -> (nk.end[0][k] - nk.base[0][k]).let { d -> d } }
+                    val nl = Math.sqrt(n.sumOf { it * it }).takeIf { it > 0 } ?: 1.0
+                    fun shift(l: List<DoubleArray>, d: Double) = l.map { q -> DoubleArray(3) { q[it] + n[it] / nl * d } }
+                    if (nk.isNeck) {  // HTML: the top cap gives way to the neck: one straight loft bottom -> face -> circle
+                        SsNative.free(m)
+                        m = SsMove.loft(flat(nk.bottom) + flat(nk.face) + flat(nk.end), intArrayOf(48, 48, 48), false)
+                        if (m == 0L) err = SsMove.sweepError()
+                    }
+                    // Ex: a boss from just inside the face (or, below 0, a cutter from just above it: a hole)
+                    val tool = if (nk.isNeck || m == 0L) -1L else SsMove.loft(flat(shift(nk.base, -0.02)) + flat(nk.end), intArrayOf(nk.base.size, nk.end.size), false)
+                    if (tool == -1L) Unit
+                    else if (tool == 0L) { err = SsMove.sweepError(); SsNative.free(m); m = 0L }
+                    else {
+                        val r = SsNative.booleanOp(m, tool, if (nk.e < 0 && !nk.isNeck) SsNative.SUBTRACT else SsNative.UNION)
+                        SsNative.free(tool); SsNative.free(m); m = r
+                        if (r == 0L) err = SsNative.lastError()
+                    }
+                }
+                if (m != 0L) { out.add(m); dirs.add(doubleArrayOf(0.0, 0.0, 1.0)) }
             }
         }
         return Built(out, dirs, name, err)

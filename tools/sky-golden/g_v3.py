@@ -105,6 +105,43 @@ def v46_tilt_loft(r):
     c.save()
 
 
+
+def tilted_loft(r, c):
+    """v_face.py / v_ex.py setup: a rectangle, C, Y up, the top tilted (hinge left edge, far edge 93 px up)."""
+    RA, RB = [150, 520], [270, 505]
+    c.W('R'); c.drag(lerp(RA, RB, 8), dt=10)
+    c.W('C'); m = [(RA[0] + RB[0]) / 2, (RA[1] + RB[1]) / 2]
+    c.drag(lerp(m, [m[0] + 70, m[1] + 50], 14) + lerp([m[0] + 70, m[1] + 50], m, 14), dt=10, hold=100)
+    c.W('Y'); c.drag(lerp([340, 660], [340, 500], 25), dt=12); r.wait(300)
+    r.ev("__rv.fit()"); r.wait(600); c.view()
+    T = r.ev("__rv.topScr()"); K = len(T)
+    mids = [[(T[k][0] + T[(k + 1) % K][0]) / 2, (T[k][1] + T[(k + 1) % K][1]) / 2] for k in range(K)]
+    h = min(range(K), key=lambda k: mids[k][0]); o = (h + 2) % K
+    a = r.down('rc', *mids[h]); r.wait(300); b = r.down('rc', *mids[o]); r.wait(100)
+    x0, y0 = mids[o]; r.move('rc', b, [[x0, y0 - k * 3] for k in range(1, 32)], dt=12); r.wait(200)
+    r.up('rc', b, x0, y0 - 93); r.up('rc', a, *mids[h]); r.wait(400)
+    r.ev("__rv.fit()"); r.wait(700); c.mark('tilted')
+    c.W('O'); T = r.ev("__rv.topScr()"); cx = sum(p[0] for p in T) / len(T); cy = sum(p[1] for p in T) / len(T)
+    c.drag([[cx, cy]] + [[cx + k * 1.4, cy + k * 0.2] for k in range(1, 28)], dt=45, hold=150); r.wait(900); c.mark('face circle')
+
+
+@case
+def v47_draw_on_face(r):
+    """video 47 (v_face.py): on the tilted loft, O on the top face = a circle in the face's plane; Y drag up: the neck
+    lofts from the whole face to the circle along the face's normal."""
+    c = Case(r, 'v47_draw_on_face'); tilted_loft(r, c)
+    c.W('Y'); c.drag(lerp([340, 640], [340, 470], 34), dt=40); r.wait(700); c.mark('neck')
+    c.save()
+
+
+@case
+def v49_extrude_on_face(r):
+    """video 49 (v_ex.py): the same circle on the tilted face; Ex drag up: a boss square to the face."""
+    c = Case(r, 'v49_extrude_on_face'); tilted_loft(r, c)
+    c.W('Ex'); c.drag(lerp([340, 640], [340, 520], 30), dt=40); r.wait(700); c.mark('boss')
+    c.save()
+
+
 r_ = Rec()
 for name in (sys.argv[1:] or CASES):
     CASES[name](r_)

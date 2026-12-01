@@ -260,6 +260,37 @@ class SkySketchTest {
         }
         assertTrue(run.steps.toString(), run.steps.contains("begin Sky: Tilt") && run.steps.contains("end Sky: Tilt"))
     }
+    /** The HTML solid's box at mark [what] of golden [name] against [pts] (native), within 0.05 mm. */
+    private fun boxLike(name: String, what: String, pts: List<DoubleArray>) {
+        val ms = JSONObject(File(dir("v3"), "$name.json").readText()).getJSONArray("marks")
+        val m = (0 until ms.length()).map { ms.getJSONObject(it) }.first { it.getString("what") == what }.getJSONObject("solid")
+        for (k in 0..2) {
+            assertEquals("$what min $k", m.getJSONArray("min").getDouble(k), pts.minOf { it[k] }, 0.05)
+            assertEquals("$what max $k", m.getJSONArray("max").getDouble(k), pts.maxOf { it[k] }, 0.05)
+        }
+    }
+    /** Video 47 (D): O on the tilted top face = a circle in that face's plane; Y drag up: a neck from the whole face to
+     *  the circle along the face's normal (one body, box as the HTML's). */
+    @Test fun v47DrawOnFace() {
+        val (run, worst, bad) = replay("v47_draw_on_face", "v3")
+        assertTrue(bad.take(12).joinToString("\n"), bad.isEmpty()); assertTrue("worst $worst", worst < 1e-4)
+        val sk = run.sketch; val n = sk.neck
+        assertTrue("neck $n", n != null && n.r > 0 && n.h > 0)
+        val l = sk.solid() as SkySketch.Solid.Loft
+        assertTrue(l.neck != null)
+        boxLike("v47_draw_on_face", "neck", l.bottom.p.map { doubleArrayOf(it[0], it[1], 0.0) } + sk.topPts() + sk.neckRing(n!!.h))
+        assertTrue(run.steps.toString(), run.steps.contains("begin Sky: Neck") && run.steps.contains("end Sky: Neck"))
+    }
+    /** Video 49 (E): the same circle; Ex drag up: a boss square to the tilted face (box as the HTML's). */
+    @Test fun v49ExtrudeOnFace() {
+        val (run, worst, bad) = replay("v49_extrude_on_face", "v3")
+        assertTrue(bad.take(12).joinToString("\n"), bad.isEmpty()); assertTrue("worst $worst", worst < 1e-4)
+        val sk = run.sketch; val n = sk.neck
+        assertTrue("neck $n", n != null && n.r > 0 && n.e > 0 && n.h == 0.0)
+        val l = sk.solid() as SkySketch.Solid.Loft
+        boxLike("v49_extrude_on_face", "boss", l.bottom.p.map { doubleArrayOf(it[0], it[1], 0.0) } + sk.topPts() + sk.neckRing(n!!.e))
+        assertTrue(run.steps.toString(), run.steps.contains("begin Sky: Extrude on face"))
+    }
     /** Drags / taps on ground points (native mm), through the sketch's own pointer handlers on the HTML camera. */
     private fun drawG(sk: SkySketch, cam: HtmlCam, a: DoubleArray, b: DoubleArray) {
         val p = cam.project(doubleArrayOf(a[0], a[1], 0.0))!!; val q = cam.project(doubleArrayOf(b[0], b[1], 0.0))!!

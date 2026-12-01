@@ -590,6 +590,19 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   L Y; quick "C Y: drag up, a straight loft" sky k6 lift 120; sleep 1; lfshot C-loft
   WAIT=120; quick "C hold the hinge, the far edge up 144 dp" sky k6 tilt 144; WAIT=300; lfshot C-tilted
   quick "  tilt 45 deg (snapped), the loft rebuilt" sky k6 tiltis 45
+  # D draw on a face (video 47): O, a circle r 4 on the tilted top; Y drag up: a neck from the face to the circle
+  quick "D volume of the tilted loft" sky k6 vol
+  L O; quick "D a circle r 4 on the tilted face" sky k6 facecirc 4; lfshot D-circle
+  quick "  a circle on the face" sky k6 neckis circle same
+  L Y; quick "D Y: drag up, the neck" sky k6 lift 80; sleep 1; lfshot D-neck
+  quick "  a neck, the body grew" sky k6 neckis neck more
+  quick "  Undo" undo; sleep 1; quick "  back to the circle" sky k6 neckis circle same
+  # E Ex on a face (video 49): Ex up = a boss square to the face; Ex down (owner) = a hole
+  L Ex; quick "E Ex: drag up, a boss" sky k6 lift 60; sleep 1; lfshot E-boss
+  quick "  a boss, the body grew" sky k6 neckis boss more
+  quick "  Undo" undo; sleep 1
+  L Ex; quick "E Ex: drag down, a hole into the body" sky k6 lift -50; sleep 1; lfshot E-hole
+  quick "  a hole, the body shrank" sky k6 neckis hole less
   # L4 loft from a face: a 20 x 20 box, a circle r 6 lifted 40 mm over it, Y, a tap on the box's top face (the
   # loft leaves the face along its normal), then a drag up on the face: Tangent x1.0 -> x1.6
   NEW; quick "L4 view" sky k6 zoomdist 88 0 0

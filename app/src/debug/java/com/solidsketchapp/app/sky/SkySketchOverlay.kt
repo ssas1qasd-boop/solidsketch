@@ -75,6 +75,20 @@ fun SkySketchLayer(t: SkySketchTool, frame: Int, project: (DoubleArray) -> Doubl
             }
         }
         for ((i, pr) in s.extra.withIndex()) poly(pr.p, orange.copy(alpha = if (i == s.moveProf) .4f else .16f), orange, if (i == s.moveProf) 3f else 2f, z = pr.z, pr = pr)
+        // D / E (HTML draw loop 'neck && neck.r > 0'): the circle on the face (dashed while drawn), its centre, the label
+        s.neck?.takeIf { it.r > 0 }?.let { nk ->
+            fun Q(p: DoubleArray) = project(p)?.let { Offset((it[0] * dp).toFloat(), (it[1] * dp).toFloat()) }
+            val f = s.neckFinger()
+            if (f?.first == "fcirc" || (nk.h < 0.01 && abs(nk.e) <= 0.01)) {
+                val q = s.neckRing(nk.h).mapNotNull(::Q)
+                if (q.size > 2) drawPath(Path().apply { moveTo(q[0].x, q[0].y); for (o in q.drop(1)) lineTo(o.x, o.y); close() }, orange,
+                    style = Stroke(2.5f * dp, pathEffect = if (f?.first == "fcirc") PathEffect.dashPathEffect(floatArrayOf(6 * dp, 5 * dp)) else null))
+                Q(nk.c)?.let { drawCircle(orange, 4 * dp, it) }
+            }
+            val lab = when (f?.first) { "fcirc" -> "Ø ${SkySketch.num1(nk.r * 2)} mm · on the face"; "neckh" -> "H ${SkySketch.num1(nk.h)} mm"
+                "neckx" -> "H ${SkySketch.num1(nk.e)} mm · along the face normal"; else -> null }
+            if (lab != null && f != null) text(lab, Offset(((f.second[0] + 22) * dp).toFloat(), ((f.second[1] - 22) * dp).toFloat()), 16f)
+        }
         // C (HTML draw loop 'th && loft && extra.length && tiltE >= 0'): the untilted top dashed, the hinge edge blue, the
         // angle beside the dragging finger
         if (s.tiltHold() && s.tiltE >= 0) {

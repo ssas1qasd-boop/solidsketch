@@ -22,6 +22,7 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
     private fun f3(x: Double) = String.format(Locale.US, "%.3f", x)
     private val s get() = t.sketch
 
+    private var vol0 = -1.0
     private fun screen(x: Double, y: Double, z: Double = 0.0): DoubleArray? = h.twist.project(doubleArrayOf(x, y, z))
 
     /** One finger trace of screen points (dp) as a replay file; [hold] ms still before it moves. */
@@ -117,6 +118,23 @@ class SkyK6Tests(private val c: SkyController, private val t: SkySketchTool, pri
                 val n = 48; for (k in 1..n) { tr.e("move", 2, doubleArrayOf(o[0], o[1] - d[0] * k / n)); tr.t += 40 }
                 tr.t += 600; tr.e("up", 2, doubleArrayOf(o[0], o[1] - d[0])); tr.t += 200; tr.e("up", 1, a0); tr.t += 300
                 play(tr, files) { after(it) { true } }
+            }
+            // D / E: a drag on the straight loft's top face from its centre out to [r] mm in the face's plane (O first)
+            "facecirc" -> {
+                val t = s.topPts(); if (t.size < 3) return done(false, "no straight loft")
+                val c0 = DoubleArray(3) { k -> t.sumOf { it[k] } / t.size }
+                val u = DoubleArray(3) { t[1][it] - t[0][it] }.let { v -> val l = Math.sqrt(v.sumOf { it * it }); DoubleArray(3) { v[it] / l } }
+                val p0 = h.twist.project(c0) ?: return done(false, "behind"); val p1 = h.twist.project(DoubleArray(3) { c0[it] + u[it] * d[0] }) ?: return done(false, "behind")
+                val tr = Trace(); tr.drag(1, line(p0, p1, 27), hold = 150, dt = 45); play(tr, files) { after(it) { true } }
+            }
+            // D / E: the sketch body's volume kept for "neckis"
+            "vol" -> { vol0 = h.twist.bodies().lastOrNull { !it.hidden }?.let { SsNative.volume(it.mesh) } ?: -1.0; done(vol0 > 0, "volume ${f3(vol0)}") }
+            // D / E: the neck now is [kind] (circle / neck / boss / hole) and the body's volume against "vol" (more / less / same)
+            "neckis" -> {
+                val nk = s.neck; val kind = when { nk == null -> "none"; nk.h > 0.01 -> "neck"; nk.e > 0.01 -> "boss"; nk.e < -0.01 -> "hole"; else -> "circle" }
+                val v = h.twist.bodies().lastOrNull { !it.hidden }?.let { SsNative.volume(it.mesh) } ?: -1.0
+                val trend = if (abs(v - vol0) < 1e-3 * vol0) "same" else if (v > vol0) "more" else "less"
+                done(kind == a[1] && (a.getOrNull(2) == null || trend == a[2]), "$nk -> $kind · volume ${f3(v)} ($trend than ${f3(vol0)}) · ${bodies()}")
             }
             // C: the top's tilt against [deg] (within 0.5), and a loft body
             "tiltis" -> done(abs(s.tilt * 180 / Math.PI - d[0]) < 0.5 && s.hasBody(), "tilt ${f3(s.tilt * 180 / Math.PI)} deg on edge ${s.tiltE} · body ${s.hasBody()} · ${bodies()}")
