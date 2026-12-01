@@ -399,6 +399,7 @@ class SkyInk(private val host: Host) {
         }
         val k = SkyLetters.recognise(w.strokes)
         val last = w.strokes.last().last()
+        if (k != null) endTool(k)
         show(k ?: "?", if (k != null) host.command(k) else "Not recognised · write H for help", last[0], last[1])
         w.strokes.clear()
         host.redraw()
@@ -636,12 +637,18 @@ class SkyInk(private val host: Host) {
     private var lastKey = ""
     private var lastKT = 0L
     /** A typed letter; returns false for keys that are not letters of Sky. */
+    /** HTML run(k): every letter but I ends the armed tool (__ss.endTool: not Polar). Without it the Copy tool of an
+     *  earlier C stayed armed through M V Move and took the next finger on a body: holding B to write X beside it made
+     *  "Copy 46 · 0.0 mm out" (emulator ovl 46621235461, 46625573938), at any zoom. */
+    private fun endTool(k: String) { if (k != "I" && tool != "polar") tool = null }
+
     fun key(c: Char, x: Double, y: Double): Boolean {
         var k = c.uppercaseChar().toString()
         val now = host.now()
         if (k == "X" && lastKey == "E" && now - lastKT < 1500) k = "Ex"
         lastKey = k; lastKT = now
         if (k !in SkyLetters.NAMES) return false
+        endTool(k)
         show(k, host.command(k), x, y)
         return true
     }
