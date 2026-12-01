@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -129,8 +130,10 @@ private fun InkLayer(ink: SkyInk, tick: Int) {
 @Composable
 private fun MarksLayer(marks: SkyMarks, extra: List<SkyMarks.Mark>) {
     @Suppress("UNUSED_VARIABLE") val v = marks.version
+    val navPx = WindowInsets.navigationBars.getBottom(androidx.compose.ui.platform.LocalDensity.current)
     Canvas(Modifier.fillMaxSize()) {
         val dp = 1.dp.toPx()
+        val bottom = (size.height - navPx) / dp  // the visible bottom (a y < 0 counts from it, as the HTML's H - 16)
         val nc = drawContext.canvas.nativeCanvas
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         fun eff(d: FloatArray?) = d?.let { android.graphics.DashPathEffect(FloatArray(it.size) { k -> it[k] * dp }, 0f) }
@@ -165,7 +168,7 @@ private fun MarksLayer(marks: SkyMarks, extra: List<SkyMarks.Mark>) {
                 var x = m.x
                 // labels stay on screen (the HTML puts them left of the finger at the right edge, and keeps 8 px)
                 if (m.keep) { val w = size.width / dp; x = if (m.align == 1) x.coerceIn(tw / 2 + 8, w - tw / 2 - 8) else if (x + tw > w - 8) maxOf(8.0, w - 8 - tw) else maxOf(8.0, x) }
-                val y = m.y
+                val y = if (m.y < 0) bottom + m.y else m.y
                 if (y < -m.size || y > size.height / dp + m.size) continue  // its point is off screen (the HTML draws it there)
                 if (m.outline) { p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = 4 * dp; p.color = 0xD914161B.toInt(); nc.drawText(m.text, (x * dp).toFloat(), (y * dp).toFloat(), p) }
                 fill(m.color); nc.drawText(m.text, (x * dp).toFloat(), (y * dp).toFloat(), p)

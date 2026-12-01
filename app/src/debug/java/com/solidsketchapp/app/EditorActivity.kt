@@ -4751,7 +4751,8 @@ class EditorActivity : ComponentActivity() {
                 // M10 K8: a body wholly on the cut-away side trims to an empty mesh; drawing it crashed the GL thread
                 // (EditorRenderer.drawMesh: newPosition > limit, run 46388380365, Sky section line): not shown
                 fun part(h: Long, color: Int) = if (h == 0L) null else if (SsNative.triangleCount(h) == 0) { SsNative.free(h); null } else Extruder.Body(b.id, b.name, color, h)
-                val shown = listOfNotNull(part(half, b.color), part(cap, SEC_YELLOW))
+                // owner 2026-12-01: in Sky the cut is the HTML's orange (#D85A30)
+                val shown = listOfNotNull(part(half, b.color), part(cap, if (skyMade && sky.on) 0xd85a30 else SEC_YELLOW))
                 Triple(b, s.key, shown)
             }
             runOnUiThread {

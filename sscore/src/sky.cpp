@@ -21,7 +21,7 @@
 #include <unordered_map>
 #include <vector>
 
-extern "C" const char *sscore_sky_version(void) { return "skycore 0.3 (K3)"; }
+extern "C" const char *sscore_sky_version(void) { return "skycore 0.3"; }
 
 namespace {
 

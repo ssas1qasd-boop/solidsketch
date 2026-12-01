@@ -273,6 +273,10 @@ class SkyInk(private val host: Host) {
         }
         if (k5Down(id, x, y, empty, now)) return true  // K5
         val hold = if (empty) null else host.holdAt(x, y)
+        // owner 2026-12-01 bug 3 (rec2): a second finger makes every held finger part of a gesture: no Push to cut. The
+        // K3 path (a finger on the body's top) did not say so; 0.45 s later a press saved the body as it was and its
+        // release put that copy back over the finished Twist
+        for ((fid, f) in fingers) if (f.hold != null) host.holdBusy(fid)
         fingers[id] = Finger(x, y, x, y, now, false, empty, hold)
         if (hold != null) k3Down(id, x, y, hold)
         if (hold != null) { if (!owns) { owns = true; host.takeOver() }; host.holdStart(id, hold, x, y); host.redraw(); return true }  // a body under the finger is Sky's (redraw: markers B / C, the hint)

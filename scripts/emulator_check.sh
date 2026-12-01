@@ -466,23 +466,27 @@ elif [ "$PLAN" = ovl ]; then  # ---- owner 2026-12-01: the 36 Sky overlays + mar
   col "21"; quick "  M" sky key M; quick "  R (Mirror plane)" sky key R; ms 21-mirror; WAIT=120; quick "21 Mirror" sky k3 mirror; WAIT=300
   col "23"; quick "23 T = Top view (Plan 2D)" sky key T; after 23-plan2d
   col "36"; ms 36-letter; L C
-  # the K7 / K8 body tools on A and B
+  # the K7 / K8 body tools on A and B, in the k7 / k8 plans' own order (those pass)
   quick "K7 setup" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null
-  msl 34-move; quick "34 / 35 Move (M V): free, then along x into A" sky d move
+  WAIT=200
+  msl 34-move; quick "34 / 35 Move (M V): lift, free on its level, along x into A" sky d move
+  quick "  state" sky d state
   msl 26-contact; quick "26 Contact: slide on A" sky d slide; after 26-contact
-  quick "  undo x3" undo; quick "  ." undo; quick "  ." undo
-  quick "  setup again" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  quick "  undo" undo; quick "  undo" undo; quick "  undo" undo
+  quick "  state after 3 undos" sky d state
   msl 30-delete; quick "30 Delete: hold B, write X" sky d delete
   msl 31-lock; quick "31 Lock" sky d lock; after 31-lock
   msl 33-group; quick "33 Group" sky d group; after 33-group
   quick "  group off" sky d ungroup
   quick "K8 setup" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null; quick "  B into A" sky d move
   msl 27-cut; quick "27 Push to cut" sky d cut
-  quick "  setup again" sky d setup; cmd view view iso > /dev/null; cmd fit fit > /dev/null; quick "  B into A" sky d move
+  cmd view view front > /dev/null; cmd fit fit > /dev/null; sleep 1; cmd view view iso > /dev/null; cmd fit fit > /dev/null
   msl 28-hinge; quick "28 Hinge" sky d hinge; quick "  undo" undo
   quick "  setup" sky d setup; cmd fit fit > /dev/null
   msl 29-bridge; quick "29 Bridge" sky d bridge
+  quick "  Follow path" sky d path; quick "  undo" undo
   msl 32-section; quick "32 Section" sky d section; after 32-section; quick "  off" sky d section off
+  WAIT=300
   # the sketch scene (K6)
   quick "  N" sky key N; quick "  view" sky k6 zoomdist 88 0 0
   L R; ms 14-rect; quick "14 Rectangle" sky k6 drag 0 0 20 24

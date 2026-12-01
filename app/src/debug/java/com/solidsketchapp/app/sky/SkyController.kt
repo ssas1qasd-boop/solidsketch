@@ -58,7 +58,8 @@ class SkyController(private val host: SkyHost) {
     private var tick by mutableStateOf(0)
     private var help by mutableStateOf<String?>(null)
     private var live by mutableStateOf<String?>(null)
-    private val version by lazy { SsSky.version() }
+    /** Owner 2026-12-01: the real build (versionName) and the core, not a fixed K3. */
+    private val version by lazy { "${com.solidsketchapp.app.BuildConfig.VERSION_NAME} · ${SsSky.version()}" }
     /** True while Sky hands a synthetic event to the Editor (it must not come back to Sky). */
     var passing = false
         private set
@@ -367,7 +368,7 @@ class SkyController(private val host: SkyHost) {
             out.add(SkyMarks.Text("${"%.1f".format(java.util.Locale.US, d)} mm", (mp[0][0] + mp[1][0]) / 2 + 10, (mp[0][1] + mp[1][1]) / 2 - 10, 0xFF22D3EEL, outline = true)) }
         // 23 [277] Plan 2D (T, looking straight down): 'Plan 2D · top view · W × L' bold 14 px #e8eaed at (12, H - 16)
         if (host.twistHost.viewDir()[2] < -0.98) shape.target()?.let { b -> val bb = b.bounds
-            out.add(SkyMarks.Text("Plan 2D · top view · ${"%.2f".format(java.util.Locale.US, bb[3] - bb[0])} × ${"%.2f".format(java.util.Locale.US, bb[4] - bb[1])}", 12.0, host.view.height / host.density() - 16, 0xFFE8EAEDL, 14.0)) }
+            out.add(SkyMarks.Text("Plan 2D · top view · ${"%.2f".format(java.util.Locale.US, bb[3] - bb[0])} × ${"%.2f".format(java.util.Locale.US, bb[4] - bb[1])}", 12.0, -16.0, 0xFFE8EAEDL, 14.0)) }
         // 21 [321-323] Mirror: the plane standing on the line being drawn (fill rgba(168,85,247,.22), 2 px rgba(...,.9))
         body.lineNow()?.let { l -> val hh = shape.target()?.let { b -> b.bounds[5] - b.bounds[2] }?.let { maxOf(it * 1.15, 1.0) } ?: 10.0
             val Q = listOf(doubleArrayOf(l[0], l[1], 0.0), doubleArrayOf(l[2], l[3], 0.0), doubleArrayOf(l[2], l[3], hh), doubleArrayOf(l[0], l[1], hh)).mapNotNull { host.twistHost.project(it) }
