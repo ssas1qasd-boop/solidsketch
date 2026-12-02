@@ -109,6 +109,8 @@ def build():
     pdfmetrics.registerFont(TTFont("DV", fd + "DejaVuSans.ttf"))
     pdfmetrics.registerFont(TTFont("DVB", fd + "DejaVuSans-Bold.ttf"))
     pdfmetrics.registerFontFamily("DV", normal="DV", bold="DVB", italic="DV", boldItalic="DVB")
+    pdfmetrics.registerFont(TTFont("DVS", fd + "DejaVuSerif.ttf"))  # the only one here with ⤢ (Fit all)
+    def fx(t): return t.replace("⤢", '<font name="DVS">⤢</font>')
     BLUE = colors.HexColor("#2F6FEB"); INK = colors.HexColor("#1B1F27"); MUTED = colors.HexColor("#5B6270")
     TIPBG = colors.HexColor("#EEF3FD")
     st = dict(
@@ -164,7 +166,7 @@ def build():
     missing = []
     story = [NextPageTemplate("main")]
     # cover: the finished part
-    story += [Spacer(1, 6 * mm), Table([[pic("hw-result", 62 * mm, mark=False)]], colWidths=[W - 2 * M],
+    story += [Spacer(1, 6 * mm), Table([[pic("hw-result", 78 * mm, mark=False)]], colWidths=[W - 2 * M],
                                        style=TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER")])), PageBreak()]
     # contents
     story += [Paragraph("Contents", st["h1"]), Paragraph("How it works", st["toc"])]
@@ -188,7 +190,7 @@ def build():
         for k, f in enumerate(feats):
             text = [Paragraph(f["title"].replace("&", "&amp;"), st["h2"]), Paragraph(f["intro"], st["body"])]
             text += [Paragraph(f"<b>{n}.</b>&nbsp;&nbsp;{s}", st["step"]) for n, s in enumerate(f["steps"], 1)]
-            tip = Table([[Paragraph("<b>Tip</b>&nbsp;&nbsp;" + f["tip"], st["tip"])]], colWidths=[tw],
+            tip = Table([[Paragraph("<b>Tip</b>&nbsp;&nbsp;" + fx(f["tip"]), st["tip"])]], colWidths=[tw],
                         style=TableStyle([("BACKGROUND", (0, 0), (-1, -1), TIPBG), ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm),
                                           ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm), ("TOPPADDING", (0, 0), (-1, -1), 2.2 * mm),
                                           ("BOTTOMPADDING", (0, 0), (-1, -1), 2.6 * mm)]))

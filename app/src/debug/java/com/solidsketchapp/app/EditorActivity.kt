@@ -951,8 +951,10 @@ class EditorActivity : ComponentActivity() {
                 SsFaces.chain(b.mesh, k)?.let { ch -> val n = (ch.size - 4) / 3; gmMark = DoubleArray(3) { j -> (0 until n).sumOf { ch[4 + 3 * it + j] } / n } }
                 val f = fil ?: return done(false, "no fillet session")
                 f.type = if (a[0] == "fillet") 1 else 2; f.chMode = 0; f.size = d(1)
-                redraw()
-                glView.postDelayed({ if (a.getOrNull(2) == "apply") { filApply(); testWaitIdle { done(true, "applied edge $k") } } else testWaitIdle { done(true, "edge $k") } }, 1500)
+                filChanged()  // the live preview, as the Radius slider makes it
+                fun after() { if (f.working || f.pending) { glView.postDelayed({ after() }, 200); return }
+                    if (a.getOrNull(2) == "apply") { filApply(); testWaitIdle { done(true, "applied edge $k") } } else testWaitIdle { done(true, "edge $k ${f.err}") } }
+                glView.postDelayed({ after() }, 800)
             }
             "shell" -> {  // shell <t>: the top face opened, the panel with its preview
                 b ?: return done(false, "no body")
