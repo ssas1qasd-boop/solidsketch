@@ -1,0 +1,299 @@
+[
+ {
+  "step": 1,
+  "title": "Main journal M1",
+  "start_s": 55,
+  "end_s": 69,
+  "frames": {
+   "a": "step01_a.jpg",
+   "b": "step01_b.jpg",
+   "c": "step01_c.jpg"
+  }
+ },
+ {
+  "step": 2,
+  "title": "Web W1: 2D, 3D and back to 2D",
+  "start_s": 69,
+  "end_s": 95,
+  "frames": {
+   "a": "step02_a.jpg",
+   "b": "step02_b.jpg",
+   "c": "step02_c.jpg"
+  }
+ },
+ {
+  "step": 3,
+  "title": "Crankpin P1 · 0°",
+  "start_s": 95,
+  "end_s": 111,
+  "frames": {
+   "a": "step03_a.jpg",
+   "b": "step03_b.jpg",
+   "c": "step03_c.jpg"
+  }
+ },
+ {
+  "step": 4,
+  "title": "Web W2",
+  "start_s": 111,
+  "end_s": 130,
+  "frames": {
+   "a": "step04_a.jpg",
+   "b": "step04_b.jpg",
+   "c": "step04_c.jpg"
+  }
+ },
+ {
+  "step": 5,
+  "title": "Main journal M2",
+  "start_s": 130,
+  "end_s": 148,
+  "frames": {
+   "a": "step05_a.jpg",
+   "b": "step05_b.jpg",
+   "c": "step05_c.jpg"
+  }
+ },
+ {
+  "step": 6,
+  "title": "Web W3 · turned 180°",
+  "start_s": 148,
+  "end_s": 167,
+  "frames": {
+   "a": "step06_a.jpg",
+   "b": "step06_b.jpg",
+   "c": "step06_c.jpg"
+  }
+ },
+ {
+  "step": 7,
+  "title": "Crankpin P2 · 180°",
+  "start_s": 167,
+  "end_s": 183,
+  "frames": {
+   "a": "step07_a.jpg",
+   "b": "step07_b.jpg",
+   "c": "step07_c.jpg"
+  }
+ },
+ {
+  "step": 8,
+  "title": "Web W4",
+  "start_s": 183,
+  "end_s": 202,
+  "frames": {
+   "a": "step08_a.jpg",
+   "b": "step08_b.jpg",
+   "c": "step08_c.jpg"
+  }
+ },
+ {
+  "step": 9,
+  "title": "Main journal M3 · thrust",
+  "start_s": 202,
+  "end_s": 221,
+  "frames": {
+   "a": "step09_a.jpg",
+   "b": "step09_b.jpg",
+   "c": "step09_c.jpg"
+  }
+ },
+ {
+  "step": 10,
+  "title": "Union the half crank",
+  "start_s": 221,
+  "end_s": 227,
+  "frames": {
+   "a": "step10_a.jpg",
+   "b": "step10_b.jpg",
+   "c": "step10_c.jpg"
+  }
+ },
+ {
+  "step": 11,
+  "title": "Mirror",
+  "start_s": 227,
+  "end_s": 232,
+  "frames": {
+   "a": "step11_a.jpg",
+   "b": "step11_b.jpg",
+   "c": "step11_c.jpg"
+  }
+ },
+ {
+  "step": 12,
+  "title": "Union both halves",
+  "start_s": 232,
+  "end_s": 236,
+  "frames": {
+   "a": "step12_a.jpg",
+   "b": "step12_b.jpg",
+   "c": "step12_c.jpg"
+  }
+ },
+ {
+  "step": 13,
+  "title": "Nose and seal step",
+  "start_s": 236,
+  "end_s": 245,
+  "frames": {
+   "a": "step13_a.jpg",
+   "b": "step13_b.jpg",
+   "c": "step13_c.jpg"
+  }
+ },
+ {
+  "step": 14,
+  "title": "Union the nose",
+  "start_s": 245,
+  "end_s": 250,
+  "frames": {
+   "a": "step14_a.jpg",
+   "b": "step14_b.jpg",
+   "c": "step14_c.jpg"
+  }
+ },
+ {
+  "step": 15,
+  "title": "Flange",
+  "start_s": 250,
+  "end_s": 269,
+  "frames": {
+   "a": "step15_a.jpg",
+   "b": "step15_b.jpg",
+   "c": "step15_c.jpg"
+  }
+ },
+ {
+  "step": 16,
+  "title": "Union the flange",
+  "start_s": 269,
+  "end_s": 273,
+  "frames": {
+   "a": "step16_a.jpg",
+   "b": "step16_b.jpg",
+   "c": "step16_c.jpg"
+  }
+ },
+ {
+  "step": 17,
+  "title": "Fillets R2.5",
+  "start_s": 273,
+  "end_s": 284,
+  "frames": {
+   "a": "step17_a.jpg",
+   "b": "step17_b.jpg",
+   "c": "step17_c.jpg"
+  }
+ },
+ {
+  "step": 18,
+  "title": "Chamfers 1 mm",
+  "start_s": 284,
+  "end_s": 291,
+  "frames": {
+   "a": "step18_a.jpg",
+   "b": "step18_b.jpg",
+   "c": "step18_c.jpg"
+  }
+ },
+ {
+  "step": 19,
+  "title": "Flywheel bolt holes · 6 × M8",
+  "start_s": 291,
+  "end_s": 326,
+  "frames": {
+   "a": "step19_a.jpg",
+   "b": "step19_b.jpg",
+   "c": "step19_c.jpg"
+  }
+ },
+ {
+  "step": 20,
+  "title": "Pilot bore",
+  "start_s": 326,
+  "end_s": 341,
+  "frames": {
+   "a": "step20_a.jpg",
+   "b": "step20_b.jpg",
+   "c": "step20_c.jpg"
+  }
+ },
+ {
+  "step": 21,
+  "title": "Keyway 8 × 4",
+  "start_s": 341,
+  "end_s": 355,
+  "frames": {
+   "a": "step21_a.jpg",
+   "b": "step21_b.jpg",
+   "c": "step21_c.jpg"
+  }
+ },
+ {
+  "step": 22,
+  "title": "Front centre hole · M10",
+  "start_s": 355,
+  "end_s": 373,
+  "frames": {
+   "a": "step22_a.jpg",
+   "b": "step22_b.jpg",
+   "c": "step22_c.jpg"
+  }
+ },
+ {
+  "step": 23,
+  "title": "Oil hole · P1 → M1",
+  "start_s": 373,
+  "end_s": 390,
+  "frames": {
+   "a": "step23_a.jpg",
+   "b": "step23_b.jpg",
+   "c": "step23_c.jpg"
+  }
+ },
+ {
+  "step": 24,
+  "title": "Oil holes · P2, P3, P4",
+  "start_s": 390,
+  "end_s": 400,
+  "frames": {
+   "a": "step24_a.jpg",
+   "b": "step24_b.jpg",
+   "c": "step24_c.jpg"
+  }
+ },
+ {
+  "step": 25,
+  "title": "Subtract",
+  "start_s": 400,
+  "end_s": 417,
+  "frames": {
+   "a": "step25_a.jpg",
+   "b": "step25_b.jpg",
+   "c": "step25_c.jpg"
+  }
+ },
+ {
+  "step": 26,
+  "title": "Save as crankshaft.ss",
+  "start_s": 417,
+  "end_s": 422,
+  "frames": {
+   "a": "step26_a.jpg",
+   "b": "step26_b.jpg",
+   "c": "step26_c.jpg"
+  }
+ },
+ {
+  "step": 27,
+  "title": "Reopen crankshaft.ss",
+  "start_s": 422,
+  "end_s": 435,
+  "frames": {
+   "a": "step27_a.jpg",
+   "b": "step27_b.jpg",
+   "c": "step27_c.jpg"
+  }
+ }
+]

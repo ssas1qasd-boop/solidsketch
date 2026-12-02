@@ -1,0 +1,25 @@
+# scene id, camera variant (a = standard, b = closer, c = turned); chosen after looking at every variant
+hw-command b
+hw-panel b
+hw-result b
+sk-line b
+sk-polyline b
+sk-rect b
+sk-circle b
+sk-arc b
+sk-polygon b
+sk-constraint b
+sk-edit b
+sk-face b
+so-extrude b
+so-cut b
+so-revolve b
+bo-union b
+bo-subtract b
+bo-intersect b
+ed-move b
+ed-section b
+fi-fillet b
+fi-chamfer b
+fi-shell b
+ai-result b
