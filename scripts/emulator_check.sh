@@ -108,8 +108,10 @@ PLAN=${PLAN:-$(cat scripts/emulator_plan 2>/dev/null || echo full)}
 STEP_FILES="box-shell.step"
 log "plan: $PLAN"
 shot 00-start
+if [ "$PLAN" != gm ]; then  # gm (user guide): every scene builds its own body
 step "Open crankshaft.ss" open crankshaft.ss
 cmd fit fit > /dev/null
+fi
 if [ "$PLAN" = m9 ]; then  # M9 final (owner 2026-11-24): everything once, the crankshaft STEP included
   STEP_FILES="box-shell.step crankshaft.step"
   step "Fillet 2.5" fillet 2.5
@@ -662,6 +664,71 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "Bug 1: the eye inside the giant body" cam-inside; lfshot bug1-inside
   quick "  drawn from inside (back faces), depth still fits" render-check
   # ---- end lf ----
+elif [ "$PLAN" = gm ]; then  # ---- user guide, main app (branch documentation): one fresh scene per feature, Sky off ----
+  STEP_FILES=""
+  # G <label> <gm args...>: one staging command (debug command gm, EditorActivity.guideCommand)
+  G() { local l=$1; shift; quick "$l" gm "$@"; }
+  snap() { sleep 2; adb exec-out screencap -p > "$OUT/shots/$1.png"; }
+  # S <id> <dx> <dy> <k> <lift>: three camera variants (a as given, b closer, c turned 50 dp the other way)
+  S() { local id=$1 dx=$2 dy=$3 k=$4 lift=$5
+        cmd gm gm cam "$dx" "$dy" "$k" "$lift" > /dev/null; snap "$id-a"
+        cmd gm gm cam "$dx" "$dy" "$(awk -v k="$k" 'BEGIN{print k*0.8}')" "$lift" > /dev/null; snap "$id-b"
+        cmd gm gm cam "$(awk -v d="$dx" 'BEGIN{print d-50}')" "$dy" "$k" "$lift" > /dev/null; snap "$id-c"; }
+  NEWS() { cmd ui-close ui-close > /dev/null; G "-- $1: new scene" clean; }
+  BLOCK() { G "  block $*" block "$@"; }
+  cmd sky sky off > /dev/null
+  # ---- How it works: an edge fillet in three pictures ----
+  NEWS hw; BLOCK -20 -15 40 30 16; cmd gm gm cam 0 0 2.3 40 > /dev/null; G "  edge picked" fillet 0.3; S hw-command 0 0 2.3 150
+  G "  radius 4: the live preview" fillet 4; S hw-panel 0 0 2.3 150
+  G "  Apply" fillet 4 apply; G "  quiet" quiet; S hw-result 0 0 2.3 40
+  # ---- Getting started ----
+  NEWS gs-screen; BLOCK -20 -15 40 30 16; S gs-screen 0 0 2.6 60
+  NEWS gs-view; BLOCK -20 -15 40 30 16; G "  VIEW menu" view; S gs-view 0 0 2.6 60
+  NEWS gs-grid; BLOCK -20 -15 40 30 16; G "  grid menu" grid; S gs-grid 0 0 2.6 60
+  NEWS gs-menu; BLOCK -20 -15 40 30 16; G "  menu" menu; S gs-menu 0 0 2.6 60
+  NEWS gs-help; BLOCK -20 -15 40 30 16; G "  help" help; S gs-help 0 0 2.6 60
+  # ---- Sketch ----
+  NEWS sk-plane; G "  Rectangle, no plane yet" tool rect; snap sk-plane-a; snap sk-plane-b; snap sk-plane-c
+  NEWS sk-line; G "  Line on Top" tool line top; G "  two lines" taps 0 0 40 0 40 0 40 25; S sk-line 0 0 2.6 150
+  NEWS sk-polyline; G "  Polyline on Top" tool polyline top; G "  four points" taps 0 0 40 0 40 20 15 30; S sk-polyline 0 0 2.6 150
+  NEWS sk-rect; G "  Rectangle on Top" tool rect top; G "  two corners" taps 0 0 40 25; S sk-rect 0 0 2.6 150
+  NEWS sk-circle; G "  Circle on Top" tool circle top; G "  centre, rim" taps 0 0 15 0; S sk-circle 0 0 2.6 150
+  NEWS sk-arc; G "  Line on Top" tool line top; G "  Arc, three taps" arc -20 0 20 0 0 18; S sk-arc 0 0 2.6 150
+  NEWS sk-polygon; G "  Line on Top" tool line top; G "  hexagon" polygon 0 0 15 0; S sk-polygon 0 0 2.6 150
+  NEWS sk-keypad; G "  Rectangle on Top" tool rect top; G "  rectangle" taps 0 0 40 25; G "  tap inside" region 20 12; G "  keypad" heightpad 12; snap sk-keypad-a; snap sk-keypad-b; snap sk-keypad-c
+  NEWS sk-constraint; G "  Line on Top" tool line top; G "  a slanted line" taps 0 0 40 9; G "  Horizontal" level; S sk-constraint 0 0 2.6 150
+  NEWS sk-edit; G "  Rectangle on Top" tool rect top; G "  rectangle" taps 0 0 40 25; G "  Edit sketch, tap the edge" edittap 20 0; S sk-edit 0 0 2.6 150
+  NEWS sk-face; BLOCK -20 -15 40 30 16; cmd gm gm cam 0 0 2.6 60 > /dev/null; G "  top face" face top; G "  Sketch" sketchface; G "  Circle" tool circle; G "  circle on the face" taps 0 0 8 0; S sk-face 0 0 2.6 150
+  NEWS sk-offset; BLOCK -20 -15 40 30 16; cmd gm gm cam 0 0 2.6 60 > /dev/null; G "  top face" face top; G "  Offset plane 12" offset 12; S sk-offset 0 0 2.6 150
+  # ---- Solids ----
+  NEWS so-extrude; G "  Rectangle on Top" tool rect top; G "  rectangle" taps -20 -15 20 15; G "  tap inside" region 0 0; S so-extrude 0 0 2.6 150
+  NEWS so-cut; BLOCK -20 -15 40 30 16; cmd gm gm cam 0 0 2.6 60 > /dev/null; G "  top face" face top; G "  Sketch" sketchface; G "  Circle" tool circle; G "  circle" taps 0 0 7 0; G "  tap inside" region 0 0; G "  Cut 16" extrude Cut -16; G "  Select" tool select; G "  quiet" quiet; S so-cut 0 -60 2.4 60
+  NEWS so-revolve; G "  Rectangle on Top" tool rect top; G "  rectangle beside the axis" taps 8 0 16 20; G "  Revolve, Vertical axis" revolve; S so-revolve 0 0 2.6 150
+  NEWS so-pushpull; BLOCK -20 -15 40 30 16; cmd gm gm cam 0 0 2.6 60 > /dev/null; G "  top face" face top; G "  pull 8" push 8; S so-pushpull 0 0 2.6 150
+  NEWS so-loft; G "  Loft panel" loft; S so-loft 0 0 2.6 150
+  # ---- Booleans: a block and a cylinder through it ----
+  for op in union subtract intersect; do
+    NEWS bo-$op; BLOCK -20 -15 40 30 16; G "  cylinder" cyl 10 0 12 30; G "  $op" ub $op; S bo-$op 0 0 2.6 150
+  done
+  # ---- Edit ----
+  NEWS ed-select; BLOCK -20 -15 40 30 16; G "  select" body; S ed-select 0 0 2.6 150
+  NEWS ed-move; BLOCK -20 -15 40 30 16; G "  Move/Rotate" move; S ed-move 0 0 2.6 150
+  NEWS ed-mirror; BLOCK -20 -15 40 30 16; G "  Mirror" mirror; S ed-mirror 0 0 2.6 150
+  NEWS ed-pattern; BLOCK -10 -10 20 20 12; G "  Pattern" pattern; S ed-pattern 0 0 2.6 150
+  NEWS ed-material; BLOCK -20 -15 40 30 16; G "  Material Gold" material 2; S ed-material 0 0 2.6 150
+  NEWS ed-section; BLOCK -20 -15 40 30 16; G "  cylinder" cyl 0 0 8 16; G "  subtract" ub subtract; G "  done" ubdone; cmd gm gm cam 0 0 2.6 60 > /dev/null; G "  Section View" section; S ed-section 0 0 2.6 80
+  NEWS ed-items; BLOCK -30 -15 25 30 16; G "  cylinder" cyl 15 0 10 20; G "  Items" items; S ed-items 0 0 2.6 60
+  NEWS ed-history; BLOCK -20 -15 40 30 16; G "  fillet" fillet 3 apply; G "  shell" shell 1.5; cmd ui-close ui-close > /dev/null; G "  History" history; S ed-history 0 0 2.6 60
+  # ---- Finishing ----
+  NEWS fi-fillet; BLOCK -20 -15 40 30 16; cmd gm gm cam 0 0 2.6 60 > /dev/null; G "  fillet 5" fillet 5; S fi-fillet 0 0 2.4 150
+  NEWS fi-chamfer; BLOCK -20 -15 40 30 16; cmd gm gm cam 0 0 2.6 60 > /dev/null; G "  chamfer 5" chamfer 5; S fi-chamfer 0 0 2.4 150
+  NEWS fi-shell; BLOCK -20 -15 40 30 16; G "  shell 2" shell 2; S fi-shell 0 -40 2.4 150
+  # ---- Files ----
+  NEWS fl-save; BLOCK -20 -15 40 30 16; G "  save dialog" save; S fl-save 0 0 2.6 60
+  NEWS fl-open; quick "  open crankshaft.ss" open crankshaft.ss; S fl-open 0 0 1.6 60
+  NEWS fl-step; quick "  open crankshaft.ss" open crankshaft.ss; G "  STEP warning" stepwarn; S fl-step 0 0 1.6 60
+  NEWS fl-dxf; G "  Paste DXF text" paste; snap fl-dxf-a; snap fl-dxf-b; snap fl-dxf-c
+  NEWS end
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
