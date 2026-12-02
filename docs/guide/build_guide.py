@@ -132,10 +132,21 @@ def drawing_sheets():
     return res
 
 
-def step_picture(n, v):
+def step_picture(n, v, banner=True):
     src = os.path.join(REF, "crankshaft", "steps", f"step{int(n):02d}_{v}.jpg")
-    im = Image.open(src).convert("RGB").crop(STEP_BOX)
-    im = im.resize((560, round(im.height * 560 / im.width)), Image.LANCZOS)  # about 230 dpi at the 62 mm picture width
+    im = Image.open(src).convert("RGB")
+    # the video's "NN / 27" banner: a dark grey card from y about 252; cut the picture just below it (the title is in the text).
+    # A frame without it (26b: the Save dialog dims the screen) keeps the plain crop below the status bar.
+    top = STEP_BOX[1]
+    if banner:  # rows 200..800 where at least half of 52 sampled columns are the banner's dark neutral grey
+        import numpy as np
+        a = np.asarray(im).astype(int)[200:800, 20:1060:20]
+        mx = a.max(2)
+        rows = np.nonzero((((mx < 75) & (mx - a.min(2) < 22)).mean(1)) >= 0.5)[0]
+        if len(rows):
+            top = int(rows[-1]) + 200 + 10
+    im = im.crop((STEP_BOX[0], top, STEP_BOX[2], STEP_BOX[3]))
+    im = im.resize((900, round(im.height * 900 / im.width)), Image.LANCZOS)  # about 185 dpi at the 124 mm picture width
     out = os.path.join(BUILD, f"crank{int(n):02d}{v}.jpg")
     im.save(out, quality=85)
     return out
@@ -302,25 +313,41 @@ def build():
         out.append(Paragraph("The 27 steps", st["h2"]))
         import json
         meta = {d["step"]: d for d in json.load(open(os.path.join(REF, "crankshaft", "steps.json")))}
-        for n in range(1, 28):
-            v, lines = C["steps"][n]
-            short = n in C["short"]
-            iw = (44 if short else 62) * mm
-            path = step_picture(n, v)
+        def boxed(path, iw):
             w, h = Image.open(path).size
-            img = Table([[RLImage(path, width=iw, height=iw * h / w)]],
-                        style=TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#C9CED8")),
-                                          ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                                          ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
-            tw2 = W - 2 * M - iw - 7 * mm
-            text = [Paragraph(f'<font color="#E0912B">{n:02d} / 27</font>&nbsp; {meta[n]["title"]}', st["h2"])]
-            text += [Paragraph(f"<b>{k}.</b>&nbsp;&nbsp;{fx(t)}", st["step"]) for k, t in enumerate(lines, 1)]
-            blk = Table([[img, text]], colWidths=[iw + 7 * mm, tw2],
-                        style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                                          ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
-            out += [KeepTogether([blk]), Spacer(1, 6 * mm)]
+            return Table([[RLImage(path, width=iw, height=iw * h / w)]],
+                         style=TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#C9CED8")),
+                                           ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                           ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+
+        def head(n):
+            v, lines = C["steps"][n]
+            return [Paragraph(f'<font color="#E0912B">{n:02d} / 27</font>&nbsp; {meta[n]["title"]}', st["h2"])] + \
+                   [Paragraph(f"<b>{k}.</b>&nbsp;&nbsp;{fx(t)}", st["step"]) for k, t in enumerate(lines, 1)]
+
+        # one step per page: the text, then the picture 124 mm wide (twice the old 62); two short steps in a row share a page,
+        # side by side, 86 mm each (twice the old 44)
+        n = 1
+        first = True
+        while n <= 27:
+            if not first:
+                out.append(PageBreak())
+            first = False
+            if n in C["short"] and n + 1 in C["short"]:
+                cw = (W - 2 * M - 6 * mm) / 2
+                cols = [head(k) + [Spacer(1, 2 * mm), boxed(step_picture(k, C["steps"][k][0]), 86 * mm)] for k in (n, n + 1)]
+                out.append(Table([cols], colWidths=[cw + 6 * mm, cw],
+                                 style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                                   ("RIGHTPADDING", (0, 0), (-1, -1), 0)])))
+                n += 2
+                continue
+            pic2 = Table([[boxed(step_picture(n, C["steps"][n][0]), 124 * mm)]], colWidths=[W - 2 * M],
+                         style=TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER")]))
+            out += head(n) + [Spacer(1, 3 * mm), pic2]
+            n += 1
+        out.append(PageBreak())
         n, v = C["check_frame"]
-        path = step_picture(n, v)
+        path = step_picture(n, v, banner=False)  # the result card fills the frame: no step banner to cut
         w, h = Image.open(path).size
         iw = 52 * mm
         chk = [Paragraph("The check", st["h2"])] + [Paragraph(f"✓&nbsp;&nbsp;{fx(t)}", st["step"]) for t in C["check"]]
