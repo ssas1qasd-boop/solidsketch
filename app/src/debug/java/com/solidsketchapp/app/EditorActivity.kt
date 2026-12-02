@@ -768,7 +768,7 @@ class EditorActivity : ComponentActivity() {
     private var gmMark: DoubleArray? = null  // the world point a finger taps in this scene: its screen place goes to the shot's .mark file
     private fun gmVisible() = extruder.bodies.filter { !it.hidden }
     private fun gmBounds(): Pair<DoubleArray, DoubleArray>? {
-        val list = gmVisible().ifEmpty { return null }
+        val list = (gmVisible() + (xf?.preview ?: emptyList())).ifEmpty { return null }  // Pattern: the copies too
         return DoubleArray(3) { k -> list.minOf { it.bounds[k] } } to DoubleArray(3) { k -> list.maxOf { it.bounds[3 + k] } }
     }
     private fun gmExtrude(name: String, mode: Int, h: Double, add: () -> Unit, area: Double) {

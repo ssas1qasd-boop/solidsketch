@@ -667,16 +667,18 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
 elif [ "$PLAN" = gm ]; then  # ---- user guide, main app (branch documentation): one fresh scene per feature, Sky off ----
   STEP_FILES=""
   # G <label> <gm args...>: one staging command (debug command gm, EditorActivity.guideCommand)
-  G() { local l=$1; shift; quick "$l" gm "$@"; }
+  G() { [ -n "${SKIP:-}" ] && return; local l=$1; shift; quick "$l" gm "$@"; }
   snap() { sleep 2; adb exec-out screencap -p > "$OUT/shots/$1.png"; }
   # S <id> <dx> <dy> <k> <lift>: three camera variants (a as given, b closer, c turned 50 dp the other way)
   # the tapped point's place in pixels (if the scene has one) goes to <shot>.mark for the guide's circle marker
-  C() { cmd gm gm cam "$2" "$3" "$4" "$5" > /dev/null; echo "$LAST_LINE" | grep -o 'mark [0-9-]* [0-9-]*' > "$OUT/shots/$1.mark" || rm -f "$OUT/shots/$1.mark"; snap "$1"; }
+  C() { [ -n "${SKIP:-}" ] && return; cmd gm gm cam "$2" "$3" "$4" "$5" > /dev/null; echo "$LAST_LINE" | grep -o 'mark [0-9-]* [0-9-]*' > "$OUT/shots/$1.mark" || rm -f "$OUT/shots/$1.mark"; snap "$1"; }
   S() { local id=$1 dx=$2 dy=$3 k=$4 lift=$5
         C "$id-a" "$dx" "$dy" "$k" "$lift"
         C "$id-b" "$dx" "$dy" "$(awk -v k="$k" 'BEGIN{print k*0.85}')" "$lift"
         C "$id-c" "$(awk -v d="$dx" 'BEGIN{print d-50}')" "$dy" "$k" "$lift"; }
-  NEWS() { cmd ui-close ui-close > /dev/null; G "-- $1: new scene" clean; }
+  # GUIDE_ONLY (file scripts/guide_only, scene ids): only those scenes are shot again, the rest is skipped
+  ONLY=$(cat scripts/guide_only 2>/dev/null | tr '\n' ' ')
+  NEWS() { SKIP=; if [ -n "$ONLY" ] && ! echo " $ONLY " | grep -q " $1 "; then SKIP=1; return; fi; cmd ui-close ui-close > /dev/null; G "-- $1: new scene" clean; }
   BLOCK() { G "  block $*" block "$@"; }
   cmd sky sky off > /dev/null
   # ---- How it works: an edge fillet in three pictures ----
@@ -716,7 +718,7 @@ elif [ "$PLAN" = gm ]; then  # ---- user guide, main app (branch documentation):
   NEWS ed-select; BLOCK -20 -15 40 30 16; G "  select" body; S ed-select 0 0 4.2 140
   NEWS ed-move; BLOCK -20 -15 40 30 16; G "  Move/Rotate" move; S ed-move 0 0 4.2 140
   NEWS ed-mirror; BLOCK -20 -15 40 30 16; G "  Mirror" mirror; S ed-mirror 0 0 3.4 140
-  NEWS ed-pattern; BLOCK -10 -10 20 20 12; G "  Pattern" pattern; S ed-pattern 0 0 2.6 140
+  NEWS ed-pattern; BLOCK -10 -10 20 20 12; G "  Pattern" pattern; S ed-pattern 0 0 3.0 140
   NEWS ed-material; BLOCK -45 -15 40 30 16; BLOCK 5 -15 40 30 16; G "  Material Gold on the first body" material 2; S ed-material 0 0 3.6 140
   NEWS ed-section; BLOCK -20 -15 40 30 16; G "  cylinder" cyl 0 0 8 16; G "  subtract" ub subtract; G "  done" ubdone; cmd gm gm cam 0 0 4 60 > /dev/null; G "  Section View" section; S ed-section 0 0 4 60
   NEWS ed-items; BLOCK -30 -15 25 30 16; G "  cylinder" cyl 15 0 10 20; G "  Items" items; S ed-items 0 0 4 -60
@@ -727,8 +729,8 @@ elif [ "$PLAN" = gm ]; then  # ---- user guide, main app (branch documentation):
   NEWS fi-shell; BLOCK -20 -15 40 30 16; G "  shell 2" shell 2; S fi-shell 0 -30 4.2 140
   # ---- Files ----
   NEWS fl-save; BLOCK -20 -15 40 30 16; G "  save dialog" save; S fl-save 0 0 4 40
-  NEWS fl-open; quick "  open crankshaft.ss" open crankshaft.ss; S fl-open 0 0 2.4 40
-  NEWS fl-step; quick "  open crankshaft.ss" open crankshaft.ss; G "  STEP warning" stepwarn; S fl-step 0 0 2.4 40
+  NEWS fl-open; [ -n "${SKIP:-}" ] || quick "  open crankshaft.ss" open crankshaft.ss; S fl-open 0 0 2.4 40
+  NEWS fl-step; [ -n "${SKIP:-}" ] || quick "  open crankshaft.ss" open crankshaft.ss; G "  STEP warning" stepwarn; S fl-step 0 0 2.4 40
   NEWS fl-dxf; G "  Paste DXF text" paste; S fl-dxf 0 0 4 40
   NEWS end
 elif [ "$PLAN" = m9a ]; then  # M9-A
