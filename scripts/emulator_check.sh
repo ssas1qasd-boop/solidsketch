@@ -163,16 +163,17 @@ elif [ "$PLAN" = m9mid ]; then
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
-  STEP_FILES=""
+  # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
+  # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.
+  STEP_FILES="ai-run-1.json ai-undo.json ai-run-2.json"
   cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
-  for t in 1.2 2.6 3.6 4.4 5.2 6.5 8 10 13 16 20 24; do midshot "ag-$t" $t; done
-  WAIT=300; quick "AI agents: '3 agents: a base plate with two pins; hollow the cube; three spheres in a row'" ai-agents 1100
-  sleep 1; adb exec-out screencap -p > "$OUT/shots/ag-done.png"
-  quick "  one Undo takes back the last finished agent only" ai-undo1; sleep 1; adb exec-out screencap -p > "$OUT/shots/ag-undo1.png"
-  # cancel: the same request again, agent 3 cancelled while it works: its spheres are taken back, the others finish
+  WAIT=300; quick "AI agents: '3 agents: a base plate with two pins; hollow the cube; three spheres in a row'" ai-agents 1100 run1 ai-run-1.json
+  sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-done.png"
+  for v in front top iso; do cmd view view $v > /dev/null; sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-view-$v.png"; done
+  quick "  one Undo takes back the last finished agent only (one step)" ai-undo1; sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-undo1.png"
   cmd ui-close ui-close > /dev/null
-  for t in 10.5 14; do midshot "ag-cancel-$t" $t; done
-  WAIT=300; quick "AI agents again, agent 3 cancelled (long press) after 9 s: its spheres taken back" ai-agents 1100 cancel3
+  WAIT=300; quick "AI agents again, agent 3 cancelled (long press) 9 s after the split: its work taken back" ai-agents 1100 cancel3 ai-run-2.json
+  sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-cancel-done.png"
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after ag: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
    # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model

@@ -28,6 +28,12 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         fun changed(a: Agent)
         /** The model starts thinking for [a] (the camera frames it). */
         fun turn(a: Agent) {}
+        /** Trace: a model turn of [a] ([t0]..[t1], wall clock ms) and what it answered. */
+        fun turnEnd(a: Agent, sent: String, answer: String, t0: Long, t1: Long) {}
+        /** Trace: one tool call of [a] on its own thread ([t0]..[t1], wall clock ms). */
+        fun tool(a: Agent, call: AiAgent.Call, result: String, ok: Boolean, t0: Long, t1: Long) {}
+        /** Trace: [a] waits for [other] (their targets overlap). */
+        fun waits(a: Agent, other: Agent) {}
     }
 
     enum class State { WAITING, THINKING, WORKING, DONE, FAILED, CANCELLED }
@@ -116,7 +122,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
     }
 
     private fun runOne(a: Agent, host: AiAgent.Host) {
-        for (d in a.after) while (!d.done.await(100, TimeUnit.MILLISECONDS)) if (a.cancelled) break
+        for (d in a.after) { listener.waits(a, d); while (!d.done.await(100, TimeUnit.MILLISECONDS)) if (a.cancelled) break }
         if (a.cancelled) { finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", emptyList())); return }
         a.cancelHook = { if (thinking === a) model.cancel(a.session) }
         try {
@@ -129,7 +135,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
                     if (a.cancelled) throw Cancelled()
                     thinking = a; turns.add(a.n)
                     a.state = State.THINKING; listener.changed(a); listener.turn(a)
-                    model.send(a.session, msg)
+                    val t0 = System.currentTimeMillis()
+                    model.send(a.session, msg).also { listener.turnEnd(a, msg, it, t0, System.currentTimeMillis()) }
                 } finally { thinking = null; modelLock.unlock() }
                 if (a.cancelled) throw Cancelled()
                 answer
@@ -139,7 +146,11 @@ class AiAgents(private val model: Model, private val listener: Listener) {
                 override fun exec(call: AiAgent.Call): String {
                     if (a.cancelled) throw Cancelled()
                     a.state = State.WORKING; listener.changed(a)
-                    try { return host.exec(call) } finally { a.steps++; listener.changed(a) }
+                    val t0 = System.currentTimeMillis()
+                    var res = ""; var ok = false
+                    try { res = host.exec(call); ok = true; return res }
+                    catch (t: Throwable) { res = t.message ?: t.toString(); throw t }
+                    finally { a.steps++; listener.tool(a, call, res, ok, t0, System.currentTimeMillis()); listener.changed(a) }
                 }
             }
             val out = try { AiAgent.run(a.task.task, llm, counted) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }

@@ -689,58 +689,98 @@ class EditorActivity : ComponentActivity() {
                 // three agents on real geometry (a base plate with pins, the existing cube hollowed, three spheres); each
                 // agent's model turns take [think] ms. Checks: 3 agents done, separate conversations, 3 undo steps.
                 "ai-agents" -> {
+                    // args: think ms, "run1" | "cancel3", trace file. The crankshaft stays; the three targets are set beside it.
                     val think = args.getOrNull(0)?.toLongOrNull() ?: 1100L
-                    val cancel3 = args.getOrNull(1) == "cancel3"  // agent 3 cancelled 9 s in (as a long press on its chip)
-                    if (cancel3) glView.postDelayed({ aiChat.agents.getOrNull(2)?.let { aiCancel(it) } }, 9000)
+                    val cancel3 = args.getOrNull(1) == "cancel3"  // agent 3 cancelled 9 s after the split (a long press on its chip)
+                    val file = args.getOrNull(2) ?: "ai-run.json"
                     val req = "3 agents: a base plate with two pins; hollow the cube; three spheres in a row"
-                    if (args.getOrNull(1) != "cancel3") { clearModel(); debugOverlay = false }  // a clean model, as the reference
-                    val cube = extruder.namedBody(SsNative.box(130.0, -20.0, 0.0, 40.0, 40.0, 40.0), "Box")
+                    debugOverlay = false  // test runs only: the frame / memory box is hidden for the guide pictures
+                    val vis0 = extruder.bodies.filter { !it.hidden }
+                    val cb = vis0.map { it.bounds }.reduceOrNull { x, y -> DoubleArray(6) { if (it < 3) min(x[it], y[it]) else max(x[it], y[it]) } }
+                        ?: doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                    fun r(v: Double) = Math.round(v / 10.0) * 10.0
+                    val xc = r((cb[0] + cb[3]) / 2); val z0 = r(cb[2])
+                    val y0 = r(cb[4]) + 130 + (if (cancel3) 260 else 0)  // beside the crankshaft (+Y); the second run further out
+                    fun n(v: Double) = if (v == Math.rint(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
+                    val trace = org.json.JSONObject()
+                    val events = org.json.JSONArray()
+                    fun ev(kind: String, o: org.json.JSONObject = org.json.JSONObject()) = synchronized(events) { events.put(o.put("t", System.currentTimeMillis()).put("kind", kind)) }
+                    fun bodiesJson() = org.json.JSONArray().apply { for (b in extruder.bodies.filter { !it.hidden }) put(org.json.JSONObject()
+                        .put("name", b.name).put("bounds", org.json.JSONArray(b.bounds.map { Math.round(it * 100) / 100.0 })).put("volume", Math.round(abs(SsNative.volume(b.mesh)) * 10) / 10.0)) }
+                    val cube = extruder.namedBody(SsNative.box(xc + 150, y0 - 20, z0, 40.0, 40.0, 40.0), "Box")
                     step("Box"); extruder.setBodies(extruder.bodies + cube); SsNative.free(cube.mesh)
                     val cubeName = cube.name
+                    trace.put("request", req).put("thinkMs", think).put("mode", if (cancel3) "cancel3" else "run1").put("before", bodiesJson())
                     val seen = java.util.Collections.synchronizedMap(LinkedHashMap<String, MutableList<String>>())
+                    val plan = """{"tasks":[""" +
+                        """{"title":"Base plate + pins","task":"Make a base plate 100 x 80 x 8 mm with two pins d 10 h 30 on it","tools":["createBox","createCylinder"],"target":{"region":[${n(xc)},${n(y0)},${n(z0)},140]}},""" +
+                        """{"title":"Hollow the cube","task":"Hollow $cubeName to 3 mm walls","tools":["shell"],"target":{"body":"$cubeName"}},""" +
+                        """{"title":"Three spheres","task":"Three spheres d 30 in a row, 50 mm apart","tools":["createSphere"],"target":{"region":[${n(xc - 170)},${n(y0)},${n(z0)},150]}}]}"""
+                    trace.put("plan", plan)
                     aiFakeModel = object : com.solidsketchapp.app.ai.AiAgents.Model {
-                        override fun open(id: String, system: String) { seen[id] = java.util.Collections.synchronizedList(mutableListOf(system)) }
+                        override fun open(id: String, system: String) { seen[id] = java.util.Collections.synchronizedList(mutableListOf(system)); ev("open", org.json.JSONObject().put("session", id)) }
                         override fun send(id: String, text: String): String {
                             val turns = seen[id]!!; turns.add(text); Thread.sleep(think)
-                            val n = turns.size - 1  // this session's turn
-                            if (id.endsWith("-plan")) return """{"tasks":[""" +
-                                """{"title":"Base plate + pins","task":"Make a base plate 100 x 80 x 8 mm with two pins d 10 on it","tools":["createBox","createCylinder"],"target":{"region":[0,0,0,140]}},""" +
-                                """{"title":"Hollow the cube","task":"Hollow $cubeName to 3 mm walls","tools":["shell"],"target":{"body":"$cubeName"}},""" +
-                                """{"title":"Three spheres","task":"Three spheres d 30 in a row","tools":["createSphere"],"target":{"region":[-170,0,0,150]}}]}"""
+                            val k = turns.size - 1  // this session's turn
+                            if (id.endsWith("-plan")) return plan
                             return when (id.substringAfterLast('-').toInt()) {
-                                1 -> listOf("""{"tool":"createBox","w":100,"d":80,"h":8}""", """{"tool":"createCylinder","d":10,"h":30,"x":-35,"y":-25,"z":8}""",
-                                    """{"tool":"createCylinder","d":10,"h":30,"x":35,"y":25,"z":8}""", """{"answer":"base plate with two pins"}""")
+                                1 -> listOf("""{"tool":"createBox","w":100,"d":80,"h":8,"x":${n(xc)},"y":${n(y0)},"z":${n(z0)}}""",
+                                    """{"tool":"createCylinder","d":10,"h":30,"x":${n(xc - 35)},"y":${n(y0 - 25)},"z":${n(z0 + 8)}}""",
+                                    """{"tool":"createCylinder","d":10,"h":30,"x":${n(xc + 35)},"y":${n(y0 + 25)},"z":${n(z0 + 8)}}""", """{"answer":"base plate with two pins"}""")
                                 2 -> listOf("""{"tool":"listBodies"}""", """{"tool":"shell","body":"$cubeName","t":3}""", """{"answer":"$cubeName hollowed to 3 mm"}""")
-                                else -> listOf("""{"tool":"createSphere","d":30,"x":-170,"y":-50,"z":15}""", """{"tool":"createSphere","d":30,"x":-170,"y":0,"z":15}""",
-                                    """{"tool":"createSphere","d":30,"x":-170,"y":50,"z":15}""", """{"answer":"three spheres"}""")
-                            }.getOrElse(n - 1) { """{"answer":"done"}""" }
+                                else -> listOf("""{"tool":"createSphere","d":30,"x":${n(xc - 170)},"y":${n(y0 - 50)},"z":${n(z0 + 15)}}""",
+                                    """{"tool":"createSphere","d":30,"x":${n(xc - 170)},"y":${n(y0)},"z":${n(z0 + 15)}}""",
+                                    """{"tool":"createSphere","d":30,"x":${n(xc - 170)},"y":${n(y0 + 50)},"z":${n(z0 + 15)}}""", """{"answer":"three spheres"}""")
+                            }.getOrElse(k - 1) { """{"answer":"done"}""" }
                         }
-                        override fun close(id: String) {}
+                        override fun close(id: String) { ev("close", org.json.JSONObject().put("session", id)) }
                     }
-                    for (k in 0..2) cam[k] = 0.0; cam[SsView.DIST] = 650.0; redraw()  // the three targets on screen
-                    aiChat.open = true; aiChat.input = req
-                    glView.postDelayed({ aiChatSend() }, 1500)
+                    aiTrace = { kind, o -> ev(kind, o) }
+                    // the camera: the crankshaft and the three targets
+                    val all = doubleArrayOf(min(cb[0], xc - 250), min(cb[1], y0 - 80), min(cb[2], z0), max(cb[3], xc + 200), max(cb[4], y0 + 80), max(cb[5], z0 + 50))
+                    anim?.cancel(); for (k in 0..2) cam[k] = (all[k] + all[3 + k]) / 2
+                    cam[SsView.DIST] = hypot(hypot(all[3] - all[0], all[4] - all[1]), all[5] - all[2]) * 1.5; redraw()
+                    // as a user: ⋮, AI assistant, the empty chat, the request typed, Send
+                    aiChat.open = false; menu = true; ev("menu")
+                    glView.postDelayed({ menu = false; aiChat.open = true; ev("chat-open") }, 1800)
+                    glView.postDelayed({ aiChat.input = req; ev("typed") }, 3600)
+                    glView.postDelayed({ ev("send"); aiChatSend() }, 5000)
+                    if (cancel3) glView.postDelayed({ aiChat.agents.getOrNull(2)?.let { ev("cancel", org.json.JSONObject().put("agent", 3)); aiCancel(it) } }, 5000 + think + 9000)
                     val t0 = System.currentTimeMillis()
                     fun check() {
-                        if (aiChat.busy || aiChat.agents.isEmpty()) { if (System.currentTimeMillis() - t0 < 240000) glView.postDelayed({ check() }, 500) else done(false, "timeout"); return }
+                        if (System.currentTimeMillis() - t0 < 6000 || aiChat.busy || aiChat.agents.isEmpty()) {
+                            if (System.currentTimeMillis() - t0 < 240000) glView.postDelayed({ check() }, 500) else done(false, "timeout"); return }
                         val ag = aiChat.agents
-                        // each agent's conversation holds only its own task and results
                         val apart = ag.all { a -> val mine = seen[a.session] ?: emptyList<String>()
                             ag.filter { it !== a }.none { o -> mine.any { it.contains(o.task.task) } } }
                         val steps = history.steps().takeLast(3)
-                        val ok = if (cancel3) ag.size == 3 && ag[0].state == com.solidsketchapp.app.ai.AiAgents.State.DONE && ag[1].state == com.solidsketchapp.app.ai.AiAgents.State.DONE && ag[2].state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED && apart &&
-                                extruder.bodies.none { b -> !b.hidden && b.name.startsWith("Sphere") && b.bounds[0] < -100 && b.bounds[3] > -240 && aiRunNo > 1 && b.id > cube.id }
-                            else ag.size == 3 && ag.all { it.state == com.solidsketchapp.app.ai.AiAgents.State.DONE } && apart && steps.count { it.startsWith("AI agent") } == 3
+                        val st = com.solidsketchapp.app.ai.AiAgents.State.DONE
+                        val ok = if (cancel3) ag.size == 3 && ag[0].state == st && ag[1].state == st &&
+                                ag[2].state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED && apart &&
+                                extruder.bodies.none { b -> !b.hidden && b.name.startsWith("Sphere") && b.id > cube.id }
+                            else ag.size == 3 && ag.all { it.state == st } && apart && steps.count { it.startsWith("AI agent") } == 3
+                        trace.put("after", bodiesJson()).put("events", events).put("historySteps", org.json.JSONArray(history.steps()))
+                            .put("agents", org.json.JSONArray().apply { for (a in ag) put(org.json.JSONObject().put("n", a.n).put("title", a.task.title)
+                                .put("task", a.task.task).put("tools", org.json.JSONArray(a.task.tools)).put("target", a.task.target.toString())
+                                .put("state", a.state.name).put("line", a.line()).put("waitsFor", org.json.JSONArray(a.after.map { it.n }))
+                                .put("session", a.session).put("conversation", org.json.JSONArray(seen[a.session] ?: emptyList<String>()))) })
+                            .put("contextsApart", apart)
+                        java.io.File(filesDir, file).writeText(trace.toString(1))
+                        aiTrace = null
                         done(ok, "agents ${ag.map { "${it.n} ${it.state} ${it.steps} calls" }} · contexts apart $apart · steps $steps · " +
-                            "bodies ${extruder.bodies.filter { !it.hidden }.map { it.name }} · lines ${ag.map { it.line() }}")
+                            "bodies ${extruder.bodies.filter { !it.hidden }.map { it.name }} · trace $file")
                     }
                     glView.postDelayed({ check() }, 3000)
                 }
                 // AI agents: one Undo takes back exactly the last finished agent's changes
                 "ai-undo1" -> {
                     val before = extruder.bodies.filter { !it.hidden }.map { it.name }
+                    val stepsBefore = history.doneCount
                     val name = history.undo(); redraw()
                     val after = extruder.bodies.filter { !it.hidden }.map { it.name }
+                    java.io.File(filesDir, "ai-undo.json").writeText(org.json.JSONObject().put("t", System.currentTimeMillis()).put("undone", name)
+                        .put("before", org.json.JSONArray(before)).put("after", org.json.JSONArray(after)).put("removed", org.json.JSONArray(before - after.toSet()))
+                        .put("stepsBefore", stepsBefore).put("stepsAfter", history.doneCount).toString(1))
                     done(name?.startsWith("AI agent") == true && after.size < before.size || name?.startsWith("AI agent 2") == true,
                         "undo $name: ${before.size} -> ${after.size} bodies $after")
                 }
@@ -4207,6 +4247,8 @@ class EditorActivity : ComponentActivity() {
     // ---- AI agents (owner 2026-12-02): the assistant as a chat that can split a request into agents ----
     private val aiChat = com.solidsketchapp.app.ai.AiChat()
     private var aiRunNo = 0
+    /** Emulator / tests: a trace of the run (model turns, tool calls, waits) for the user guide. */
+    @Volatile private var aiTrace: ((String, org.json.JSONObject) -> Unit)? = null
     /** Emulator / tests: a scripted model instead of Gemma (no NPU on the emulator). */
     private var aiFakeModel: com.solidsketchapp.app.ai.AiAgents.Model? = null
 
@@ -4270,7 +4312,9 @@ class EditorActivity : ComponentActivity() {
                 val names = onUi { extruder.bodies.filter { !it.hidden }.map { it.name.lowercase() }.toSet() }
                 val sid = "$run-plan"
                 model.open(sid, "You plan CAD work for SolidSketch. Answer with one line of JSON only.")
+                val t0 = System.currentTimeMillis()
                 val ans = try { model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() })) } finally { model.close(sid) }
+                aiTrace?.invoke("plan", org.json.JSONObject().put("t0", t0).put("t1", System.currentTimeMillis()).put("answer", ans))
                 when (val p = AiPlan.parse(ans, { it.trim().lowercase() in names }, AiPlan.namedCount(text))) {
                     is AiPlan.Result.Plan -> p.tasks
                     is AiPlan.Result.Invalid -> { aiBot("The plan was not valid (${p.why}). I'll do it as one agent."); whole() }
@@ -4280,14 +4324,28 @@ class EditorActivity : ComponentActivity() {
         val ag = com.solidsketchapp.app.ai.AiAgents(model, object : com.solidsketchapp.app.ai.AiAgents.Listener {
             override fun changed(a: com.solidsketchapp.app.ai.AiAgents.Agent) = runOnUiThread {
                 aiChat.tick++
+                if (a.state.ordinal >= com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal && aiScopes[a]?.committed == false)
+                    aiTrace?.invoke("finished", org.json.JSONObject().put("agent", a.n).put("state", a.state.name).put("line", a.line())
+                        .put("created", org.json.JSONArray(extruder.bodies.filter { it.id in (aiScopes[a]?.created ?: emptySet()) }.map { it.name }))
+                        .put("changed", org.json.JSONArray(aiScopes[a]?.orig?.values?.map { it.name } ?: emptyList<String>())))
                 if (a.state.ordinal >= com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal) agentDone(a)
             }
             override fun turn(a: com.solidsketchapp.app.ai.AiAgents.Agent) = runOnUiThread { aiFrame(a) }
+            override fun turnEnd(a: com.solidsketchapp.app.ai.AiAgents.Agent, sent: String, answer: String, t0: Long, t1: Long) {
+                aiTrace?.invoke("turn", org.json.JSONObject().put("agent", a.n).put("t0", t0).put("t1", t1).put("sent", sent.take(300)).put("answer", answer))
+            }
+            override fun tool(a: com.solidsketchapp.app.ai.AiAgents.Agent, call: com.solidsketchapp.app.ai.AiAgent.Call, result: String, ok: Boolean, t0: Long, t1: Long) {
+                aiTrace?.invoke("tool", org.json.JSONObject().put("agent", a.n).put("call", call.toString()).put("result", result).put("ok", ok).put("t0", t0).put("t1", t1))
+            }
+            override fun waits(a: com.solidsketchapp.app.ai.AiAgents.Agent, other: com.solidsketchapp.app.ai.AiAgents.Agent) {
+                aiTrace?.invoke("waits", org.json.JSONObject().put("agent", a.n).put("for", other.n))
+            }
         })
         val list = onUi {
             val l = ag.agents(tasks, run) { tg -> aiBox(tg) }
             for (a in l) aiScopes[a] = AgentScope(a, aiTargetIds(a))
             aiChat.agents = l; aiChat.splitAt = System.currentTimeMillis(); aiChat.status = ""
+            aiTrace?.invoke("split", org.json.JSONObject().put("agents", l.size))
             aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Agents(
                 if (l.size == 1) "On it:" else "I'll split this into ${l.size} agents, each with its own task:", l))
             // the chips show for a moment, then the model with the agents at work; the robot button brings the chat back
