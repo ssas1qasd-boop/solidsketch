@@ -80,6 +80,17 @@ class History(private val model: Model, private val maxSteps: Int = 200, private
         trim()
     }
 
+    /** AI agents: a step whose "before" is [before] (not the model now): an agent that finished while others still work
+     *  records the model without its own changes and without the changes of the agents still working. */
+    fun recordBodies(label: String, before: List<Extruder.Body>) {
+        settle()
+        for (b in before) SsNative.retain(b.mesh)
+        past.addLast(Snap(label, before.toList(), SsSketch.clone(model.sketch), model.plane, model.kept,
+            model.lineStart?.copyOf(), model.doc, model.sky))
+        if (future.isNotEmpty()) { aside = future; future = ArrayDeque() }
+        trim()
+    }
+
     /** Back one step; returns its name, or null if there was none. */
     fun undo(): String? {
         settle()

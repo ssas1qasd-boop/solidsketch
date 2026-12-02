@@ -84,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import com.solidsketchapp.app.ai.AiClient
 import com.solidsketchapp.app.ai.AiTool
 import com.solidsketchapp.app.ai.AiAgent
+import com.solidsketchapp.app.ai.AiPlan
 import com.solidsketchapp.app.ai.AiGeom
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -684,6 +685,66 @@ class EditorActivity : ComponentActivity() {
                         }
                     }.start()
                 }
+                // AI agents (owner 2026-12-02): the chat with a scripted model (no NPU here): "3 agents: ..." is planned into
+                // three agents on real geometry (a base plate with pins, the existing cube hollowed, three spheres); each
+                // agent's model turns take [think] ms. Checks: 3 agents done, separate conversations, 3 undo steps.
+                "ai-agents" -> {
+                    val think = args.getOrNull(0)?.toLongOrNull() ?: 1100L
+                    val cancel3 = args.getOrNull(1) == "cancel3"  // agent 3 cancelled 9 s in (as a long press on its chip)
+                    if (cancel3) glView.postDelayed({ aiChat.agents.getOrNull(2)?.let { aiCancel(it) } }, 9000)
+                    val req = "3 agents: a base plate with two pins; hollow the cube; three spheres in a row"
+                    val cube = extruder.namedBody(SsNative.box(130.0, -20.0, 0.0, 40.0, 40.0, 40.0), "Box")
+                    step("Box"); extruder.setBodies(extruder.bodies + cube); SsNative.free(cube.mesh)
+                    val cubeName = cube.name
+                    val seen = java.util.Collections.synchronizedMap(LinkedHashMap<String, MutableList<String>>())
+                    aiFakeModel = object : com.solidsketchapp.app.ai.AiAgents.Model {
+                        override fun open(id: String, system: String) { seen[id] = java.util.Collections.synchronizedList(mutableListOf(system)) }
+                        override fun send(id: String, text: String): String {
+                            val turns = seen[id]!!; turns.add(text); Thread.sleep(think)
+                            val n = turns.size - 1  // this session's turn
+                            if (id.endsWith("-plan")) return """{"tasks":[""" +
+                                """{"title":"Base plate + pins","task":"Make a base plate 100 x 80 x 8 mm with two pins d 10 on it","tools":["createBox","createCylinder"],"target":{"region":[0,0,0,140]}},""" +
+                                """{"title":"Hollow the cube","task":"Hollow $cubeName to 3 mm walls","tools":["shell"],"target":{"body":"$cubeName"}},""" +
+                                """{"title":"Three spheres","task":"Three spheres d 30 in a row","tools":["createSphere"],"target":{"region":[-170,0,0,150]}}]}"""
+                            return when (id.substringAfterLast('-').toInt()) {
+                                1 -> listOf("""{"tool":"createBox","w":100,"d":80,"h":8}""", """{"tool":"createCylinder","d":10,"h":30,"x":-35,"y":-25,"z":8}""",
+                                    """{"tool":"createCylinder","d":10,"h":30,"x":35,"y":25,"z":8}""", """{"answer":"base plate with two pins"}""")
+                                2 -> listOf("""{"tool":"listBodies"}""", """{"tool":"shell","body":"$cubeName","t":3}""", """{"answer":"$cubeName hollowed to 3 mm"}""")
+                                else -> listOf("""{"tool":"createSphere","d":30,"x":-170,"y":-50,"z":15}""", """{"tool":"createSphere","d":30,"x":-170,"y":0,"z":15}""",
+                                    """{"tool":"createSphere","d":30,"x":-170,"y":50,"z":15}""", """{"answer":"three spheres"}""")
+                            }.getOrElse(n - 1) { """{"answer":"done"}""" }
+                        }
+                        override fun close(id: String) {}
+                    }
+                    fitAll(); cam[SsView.DIST] = cam[SsView.DIST] * 3.2; redraw()
+                    aiChat.open = true; aiChat.input = req
+                    glView.postDelayed({ aiChatSend() }, 1500)
+                    val t0 = System.currentTimeMillis()
+                    fun check() {
+                        if (aiChat.busy || aiChat.agents.isEmpty()) { if (System.currentTimeMillis() - t0 < 240000) glView.postDelayed({ check() }, 500) else done(false, "timeout"); return }
+                        val ag = aiChat.agents
+                        // each agent's conversation holds only its own task and results
+                        val apart = ag.all { a -> val mine = seen[a.session] ?: emptyList<String>()
+                            ag.filter { it !== a }.none { o -> mine.any { it.contains(o.task.task) } } }
+                        val steps = history.steps().takeLast(3)
+                        val ok = if (cancel3) ag.size == 3 && ag[0].state == com.solidsketchapp.app.ai.AiAgents.State.DONE && ag[1].state == com.solidsketchapp.app.ai.AiAgents.State.DONE && ag[2].state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED && apart &&
+                                extruder.bodies.none { b -> !b.hidden && b.name.startsWith("Sphere") && b.bounds[0] < -100 && b.bounds[3] > -240 && aiRunNo > 1 && b.id > cube.id }
+                            else ag.size == 3 && ag.all { it.state == com.solidsketchapp.app.ai.AiAgents.State.DONE } && apart && steps.count { it.startsWith("AI agent") } == 3
+                        done(ok, "agents ${ag.map { "${it.n} ${it.state} ${it.steps} calls" }} · contexts apart $apart · steps $steps · " +
+                            "bodies ${extruder.bodies.filter { !it.hidden }.map { it.name }} · lines ${ag.map { it.line() }}")
+                    }
+                    glView.postDelayed({ check() }, 3000)
+                }
+                // AI agents: one Undo takes back exactly the last finished agent's changes
+                "ai-undo1" -> {
+                    val before = extruder.bodies.filter { !it.hidden }.map { it.name }
+                    val name = history.undo(); redraw()
+                    val after = extruder.bodies.filter { !it.hidden }.map { it.name }
+                    done(name?.startsWith("AI agent") == true && after.size < before.size || name?.startsWith("AI agent 2") == true,
+                        "undo $name: ${before.size} -> ${after.size} bodies $after")
+                }
+                // AI agents: cancel agent [n] of the running request (long press on its chip)
+                "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
                 "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
                 "ui-body" -> { val b = extruder.bodies.firstOrNull { !it.hidden } ?: return done(false, "no body"); selectWholeBody(b); done(true, b.name) }
@@ -907,6 +968,7 @@ class EditorActivity : ComponentActivity() {
     /** Undo ([back]) or Redo (web: undo / redo): an extrusion being set up is kept first, as one step (web: SESSION = null). */
     private fun historyMove(back: Boolean) {
         if (extruder.busy) { toast("Still working · wait or tap Cancel"); return }
+        if (aiChat.running) { toast("The AI agents are working · wait, or long-press an agent to cancel it"); return }
         if (moveBusy || faceWorking) { toast("Still working · wait a moment"); return }
         endMove()
         tr = null
@@ -4041,15 +4103,20 @@ class EditorActivity : ComponentActivity() {
 
     /** AI-1: the assistant's tools on the editor's bodies. Geometry runs on the worker with the mesh retained; the body list
      *  changes on the UI thread. All changes of one request are one undo step ("AI: <request>"). */
-    private inner class AiHost(private val request: String) : AiAgent.Host {
+    private inner class AiHost(private val request: String, private val scope: AgentScope? = null) : AiAgent.Host {
         override fun beginChange() = onUi {
             if (extruder.busy) error("the editor is busy; try again in a moment")
-            step("AI: " + request.take(40))
+            if (scope == null) step("AI: " + request.take(40))  // an agent's step is recorded when it finishes (agentDone)
         }
+
+        /** The bodies this host may use: all visible ones, or an agent's own (its target and what it made). */
+        private fun mine(): List<Extruder.Body> = extruder.bodies.filter { !it.hidden && (scope == null || scope.owns(it.id)) }
 
         /** The visible body called [name] ("last" = the newest), with its mesh retained (free it after use). */
         private fun take(name: String): Pair<Extruder.Body, Long> = onUi {
-            val vis = extruder.bodies.filter { !it.hidden }
+            if (scope != null && extruder.bodies.any { !it.hidden && it.name.equals(name.trim(), true) && !scope.owns(it.id) })
+                error("agent ${scope.agent.n} works only on ${scope.agent.task.target} and the bodies it makes; \"${name.trim()}\" belongs to another task")
+            val vis = mine()
             val b = (if (name.equals("last", true)) vis.lastOrNull() else vis.firstOrNull { it.name.equals(name.trim(), true) })
                 ?: error("no body \"$name\"; the bodies are ${vis.joinToString { "\"${it.name}\"" }.ifEmpty { "none" }}")
             b to SsNative.retain(b.mesh)
@@ -4061,6 +4128,7 @@ class EditorActivity : ComponentActivity() {
                 val b = extruder.namedBody(mesh, kind)
                 extruder.setBodies(extruder.bodies + b)
                 SsNative.free(mesh)
+                scope?.created?.add(b.id)
                 "created \"${b.name}\" ($what)"
             }
         }
@@ -4070,6 +4138,7 @@ class EditorActivity : ComponentActivity() {
             if (mesh == 0L) error(what.substringBefore(':') + " failed")
             return onUi {
                 if (extruder.bodies.none { it.id == b.id }) { SsNative.free(mesh); error("\"${b.name}\" changed meanwhile") }
+                scope?.keep(extruder.bodies.first { it.id == b.id }); drop?.let { d -> extruder.bodies.firstOrNull { it.id == d.id }?.let { scope?.keep(it) } }
                 extruder.setBodies(extruder.bodies.mapNotNull {
                     when (it.id) { b.id -> Extruder.Body(b.id, b.name, b.color, mesh); drop?.id -> null; else -> it }
                 })
@@ -4126,12 +4195,173 @@ class EditorActivity : ComponentActivity() {
             is AiAgent.Call.Delete -> {
                 val (b, m) = take(call.body)
                 SsNative.free(m)
-                onUi { extruder.setBodies(extruder.bodies.filter { it.id != b.id }); "deleted \"${b.name}\"" }
+                onUi { extruder.bodies.firstOrNull { it.id == b.id }?.let { scope?.keep(it) }; extruder.setBodies(extruder.bodies.filter { it.id != b.id }); "deleted \"${b.name}\"" }
             }
             AiAgent.Call.ListBodies -> onUi {
-                extruder.bodies.filter { !it.hidden }.joinToString("; ") { "\"${it.name}\": ${size(it.mesh)}" }.ifEmpty { "no bodies" }
+                mine().joinToString("; ") { "\"${it.name}\": ${size(it.mesh)}" }.ifEmpty { "no bodies" }
             }
         }
+    }
+
+    // ---- AI agents (owner 2026-12-02): the assistant as a chat that can split a request into agents ----
+    private val aiChat = com.solidsketchapp.app.ai.AiChat()
+    private var aiRunNo = 0
+    /** Emulator / tests: a scripted model instead of Gemma (no NPU on the emulator). */
+    private var aiFakeModel: com.solidsketchapp.app.ai.AiAgents.Model? = null
+
+    /** One agent's share of the model: the bodies it may use (its target, then what it makes) and the originals of the
+     *  bodies it changed (retained), so its changes can be one undo step, or taken back when it is cancelled. */
+    private inner class AgentScope(val agent: com.solidsketchapp.app.ai.AiAgents.Agent, val target: Set<Int>) {
+        val created = HashSet<Int>()
+        val orig = LinkedHashMap<Int, Extruder.Body>()
+        @Volatile var committed = false
+        fun owns(id: Int) = id in target || id in created
+        /** Before [b] (pre-existing) changes for the first time, its original is kept. */
+        fun keep(b: Extruder.Body) { if (b.id !in created && b.id !in orig) { SsNative.retain(b.mesh); orig[b.id] = b } }
+        val changed get() = created.isNotEmpty() || orig.isNotEmpty()
+        /** [list] without this agent's changes. */
+        fun revert(list: List<Extruder.Body>): List<Extruder.Body> =
+            list.filter { it.id !in created }.map { orig[it.id] ?: it } + orig.values.filter { o -> list.none { it.id == o.id } }
+        fun release() { for (b in orig.values) SsNative.free(b.mesh); orig.clear() }
+    }
+    private val aiScopes = HashMap<com.solidsketchapp.app.ai.AiAgents.Agent, AgentScope>()
+
+    private fun aiBodiesText(): String = extruder.bodies.filter { !it.hidden }.joinToString("; ") { b ->
+        val bb = b.bounds; fun f(v: Double) = "%.0f".format(java.util.Locale.US, v)
+        "${b.name}: ${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} mm at x ${f((bb[0] + bb[3]) / 2)}, y ${f((bb[1] + bb[4]) / 2)}, z ${f(bb[2])}"
+    }
+
+    /** The model's side for the agents: Gemma through the :ai process (one conversation per agent), or the test script. */
+    private fun aiModel(): com.solidsketchapp.app.ai.AiAgents.Model? {
+        aiFakeModel?.let { return it }
+        val c = aiClient ?: return null
+        return object : com.solidsketchapp.app.ai.AiAgents.Model {
+            override fun open(id: String, system: String) {
+                val b = c.open(id, system)
+                if (b != null) android.util.Log.i("SsAi", "agent session $id: ${b.getString("mode")}, pss +${b.getLong("pssDeltaKb")} kB, native +${b.getLong("nativeDeltaKb")} kB")
+                b?.let { o -> runOnUiThread { aiChat.status = "Sessions: ${o.getString("mode")} · ${o.getInt("live")} live · +${o.getLong("pssDeltaKb") / 1024} MB for the last one" } }
+            }
+            override fun send(id: String, text: String) = c.ask(id, text)
+            override fun close(id: String) = c.close(id)
+            override fun cancel(id: String) = c.cancel()
+        }
+    }
+
+    private fun aiChatSend() {
+        val text = aiChat.input.trim()
+        if (text.isEmpty() || aiChat.busy) return
+        val model = aiModel() ?: run { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("The model is not loaded: ${aiError.ifEmpty { aiState }}")); return }
+        aiChat.input = ""
+        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User(text))
+        aiChat.busy = true
+        val run = "r${++aiRunNo}"
+        Thread { aiRun(text, run, model) }.start()
+    }
+
+    private fun aiBot(t: String) = runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t)) }
+
+    /** A request: planned into agents when it lists several tasks or names a number of agents, else one agent. */
+    private fun aiRun(text: String, run: String, model: com.solidsketchapp.app.ai.AiAgents.Model) {
+        fun whole() = listOf(AiPlan.Task(text.take(40), text, com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
+        val tasks = try {
+            if (!AiPlan.wantsAgents(text)) whole() else {
+                runOnUiThread { aiChat.status = "Planning the agents…" }
+                val names = onUi { extruder.bodies.filter { !it.hidden }.map { it.name.lowercase() }.toSet() }
+                val sid = "$run-plan"
+                model.open(sid, "You plan CAD work for SolidSketch. Answer with one line of JSON only.")
+                val ans = try { model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() })) } finally { model.close(sid) }
+                when (val p = AiPlan.parse(ans, { it.trim().lowercase() in names }, AiPlan.namedCount(text))) {
+                    is AiPlan.Result.Plan -> p.tasks
+                    is AiPlan.Result.Invalid -> { aiBot("The plan was not valid (${p.why}). I'll do it as one agent."); whole() }
+                }
+            }
+        } catch (t: Throwable) { aiBot("Planning failed (${t.message}). I'll do it as one agent."); whole() }
+        val ag = com.solidsketchapp.app.ai.AiAgents(model, object : com.solidsketchapp.app.ai.AiAgents.Listener {
+            override fun changed(a: com.solidsketchapp.app.ai.AiAgents.Agent) = runOnUiThread {
+                aiChat.tick++
+                if (a.state.ordinal >= com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal) agentDone(a)
+            }
+            override fun turn(a: com.solidsketchapp.app.ai.AiAgents.Agent) = runOnUiThread { aiFrame(a) }
+        })
+        val list = onUi {
+            val l = ag.agents(tasks, run) { tg -> aiBox(tg) }
+            for (a in l) aiScopes[a] = AgentScope(a, aiTargetIds(a))
+            aiChat.agents = l; aiChat.splitAt = System.currentTimeMillis(); aiChat.status = ""
+            aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Agents(
+                if (l.size == 1) "On it:" else "I'll split this into ${l.size} agents, each with its own task:", l))
+            // the chips show for a moment, then the model with the agents at work; the robot button brings the chat back
+            if (l.size > 1) glView.postDelayed({ if (aiChat.running) aiChat.open = false }, 2200)
+            l
+        }
+        ag.start(list, { a -> AiHost(a.task.task, aiScopes[a]) }) { all ->
+            runOnUiThread {
+                aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Lines(all.map { it.line() }))
+                aiChat.busy = false; aiChat.tick++
+                aiChat.open = true
+                redraw()
+            }
+        }
+    }
+
+    /** A target's box: a body's bounds, or the region's cube. */
+    private fun aiBox(t: com.solidsketchapp.app.ai.AiPlan.Target): DoubleArray? = when (t) {
+        is com.solidsketchapp.app.ai.AiPlan.Target.Body -> extruder.bodies.firstOrNull { !it.hidden && it.name.equals(t.name, true) }?.bounds?.copyOf()
+        is com.solidsketchapp.app.ai.AiPlan.Target.Region -> com.solidsketchapp.app.ai.AiAgents.regionBox(t)
+    }
+
+    /** The bodies an agent may use from the start: its target body, or the bodies in its region. */
+    private fun aiTargetIds(a: com.solidsketchapp.app.ai.AiAgents.Agent): Set<Int> = when (val t = a.task.target) {
+        is com.solidsketchapp.app.ai.AiPlan.Target.Body -> extruder.bodies.filter { it.name.equals(t.name, true) }.map { it.id }.toSet()
+        is com.solidsketchapp.app.ai.AiPlan.Target.Region -> {
+            val r = com.solidsketchapp.app.ai.AiAgents.regionBox(t)
+            extruder.bodies.filter { !it.hidden && com.solidsketchapp.app.ai.AiAgents.overlap(it.bounds, r) }.map { it.id }.toSet()
+        }
+    }
+
+    /** An agent finished (UI thread): its changes become one undo step ("before" = the model without them and without the
+     *  changes of the agents still working); a cancelled agent's changes are taken back. */
+    private fun agentDone(a: com.solidsketchapp.app.ai.AiAgents.Agent) {
+        val sc = aiScopes[a] ?: return
+        if (sc.committed) return
+        sc.committed = true
+        if (a.state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED) {
+            if (sc.changed) extruder.setBodies(sc.revert(extruder.bodies))
+        } else if (sc.changed) {
+            var before = sc.revert(extruder.bodies)
+            for ((o, other) in aiScopes) if (o !== a && !other.committed && o.state.ordinal < com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal) before = other.revert(before)
+            history.recordBodies("AI agent ${a.n}: ${a.task.title}", before)
+        }
+        sc.release()
+        if (aiScopes.values.all { it.committed }) aiScopes.clear()
+        redraw()
+    }
+
+    private var aiFrameAt = 0L
+    /** The camera frames the agent the model works for (at most every 1.2 s, so it does not jump). */
+    private fun aiFrame(a: com.solidsketchapp.app.ai.AiAgents.Agent) {
+        val now = System.currentTimeMillis()
+        if (now - aiFrameAt < 1200) return
+        aiFrameAt = now
+        val created = aiScopes[a]?.created ?: emptySet()
+        val own = extruder.bodies.filter { it.id in created || it.id in (aiScopes[a]?.target ?: emptySet()) }.map { it.bounds }
+        val bb = (own + listOfNotNull(a.box?.takeIf { a.task.target is com.solidsketchapp.app.ai.AiPlan.Target.Body || it[3] - it[0] < 1e5 }))
+            .reduceOrNull { x, y -> DoubleArray(6) { if (it < 3) min(x[it], y[it]) else max(x[it], y[it]) } } ?: return
+        val goalC = DoubleArray(3) { (bb[it] + bb[3 + it]) / 2 }
+        val goalD = max(0.01, hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]) * 2.6)
+        val c0 = DoubleArray(3) { cam[it] }; val d0 = cam[SsView.DIST]
+        anim?.cancel()
+        anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 700
+            addUpdateListener { v -> val k = v.animatedFraction.toDouble()
+                for (i in 0..2) cam[i] = c0[i] + (goalC[i] - c0[i]) * k
+                cam[SsView.DIST] = d0 + (goalD - d0) * k; redraw() }
+            start()
+        }
+    }
+
+    private fun aiCancel(a: com.solidsketchapp.app.ai.AiAgents.Agent) {
+        if (a.state.ordinal >= com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal) return
+        a.cancel(); toast("${a.label}: cancelling"); aiChat.tick++
     }
 
     @Composable
@@ -6509,6 +6739,15 @@ class EditorActivity : ComponentActivity() {
             if (debugOverlay) DebugOverlay()  // M9-C
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
+            // AI agents: the agents on the model, the assistant's button, the chat
+            if (AiTool.ENABLED) {
+                val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 42).toFloat(), (cam[SsView.HEIGHT] - 196).toFloat())
+                com.solidsketchapp.app.ai.AiAgentsOverlay(aiChat, fab, { p -> SsView.project(cam, p) }, version, { aiCancel(it) })
+                if (!aiChat.open && (aiChat.msgs.isNotEmpty() || aiChat.agents.isNotEmpty()))
+                    com.solidsketchapp.app.ai.AiFabAt(fab) { aiChat.open = true }
+                if (aiChat.open) com.solidsketchapp.app.ai.AiChatOverlay(aiChat, aiFakeModel != null || aiState == "ready",
+                    onSend = { aiChatSend() }, onClose = { aiChat.open = false }, onCancel = { aiCancel(it) }, onModel = { aiOpen = true })
+            }
             if (aiOpen) AiDialog()
             }  // M10 K0: end of the normal UI (hidden while Sky is on)
         }
@@ -6572,7 +6811,7 @@ class EditorActivity : ComponentActivity() {
                     menu = false
                 })
                 // M9 items 22-23
-                if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiOpen = true; aiAccess = aiFileAccess() })
+                if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiChat.open = true; aiAccess = aiFileAccess() })
                 DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
                 DropdownMenuItem(text = { Text("Keep sketch when leaving: ${if (keepSketch) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     keepSketch = !keepSketch
