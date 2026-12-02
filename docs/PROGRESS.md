@@ -1,6 +1,13 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-12-02): AI agents on branch `ai-agents` (from sky-ai1).** The assistant is a chat (⋮ > AI assistant); a request
+with several tasks or "N agents: ..." is planned by Gemma into at most 4 agents (`ai/AiPlan`), each with its own conversation on
+the one engine (`AiService` OPEN/SEND/CLOSE per session; LiteRT-LM 0.20 keeps a session list and restores each session's
+context for its turn; swap fallback from `AiSessionBook`), run by `ai/AiAgents` (model one agent at a time, fair lock = round
+robin; geometry on each agent's own thread; overlapping targets in order; cancel). Each agent may use only its target and the
+bodies it makes; its changes are one undo step recorded when it finishes (`History.recordBodies`). UI `ai/AiChatUi.kt`.
+JVM `AiAgentsTest` (10). Emulator plan `ag` (scripted model). Next: the CI APK for the phone (real Gemma from Download).
 **NOW (2026-11-29): M10 Sky mode. K0, K1, K2 delivered (docs/sky/K2-REPORT.md, APK 26-sky-k2). Next: four parallel agents (docs/sky/AGENTS.md: A K3+K5, B K4, C K6, D K7+K8) on branches sky-a..sky-d, then merge and K9.**
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
 AI-0 works on the phone (NPU, 32.5 tokens/s). AI-0d: model inside the debug APK (built on the PC). AI-1: all tools + AgentLoop. Details under Next step.**
