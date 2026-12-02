@@ -87,7 +87,9 @@ def prepare(fid, variant, mark):
                         d.ellipse((x - r, y - r, x + r, y + r), outline=col, width=w)
         im = im.crop((0, CROP_TOP, im.width, im.height - CROP_BOTTOM))
     out = os.path.join(BUILD, f"{fid}.jpg")
-    im.save(out, quality=90)
+    if im.width > 760:  # about 330 dpi at the 52 mm picture width: sharp in print, a small PDF
+        im = im.resize((760, round(im.height * 760 / im.width)), Image.LANCZOS)
+    im.save(out, quality=88)
     return out
 
 

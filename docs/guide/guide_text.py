@@ -8,10 +8,11 @@ SUBTITLE = "User Guide"
 HOW = {
     "intro": "Every command in SolidSketch works the same way: you tap something on the model, a panel opens at the "
              "bottom of the screen with the command's settings and a live preview, and you confirm with "
-             "<b>Apply</b> (or <b>Done</b>). Here is one real example: rounding an edge of a block.",
+             "<b>Apply</b> (or <b>Done</b>). Panels open folded to save room: tap <b>More ▾</b> to see every setting, "
+             "<b>Less ▴</b> to fold it again. Here is one real example: rounding an edge of a block.",
     "steps": [
         ("hw-command", "1. Tap an edge", "Tap the top edge of the block. The edge turns blue and the <b>Fillet</b> panel opens at once."),
-        ("hw-panel", "2. Set it in the panel", "Drag the <b>Radius</b> slider (or tap its number to type it). The rounded edge is previewed live."),
+        ("hw-panel", "2. Set it in the panel", "Drag the blue arrow on the edge (or tap the size label to type it). The rounded edge is previewed live."),
         ("hw-result", "3. Apply", "Tap <b>Apply</b>. The edge is rounded; <b>Undo</b> at the top takes it back."),
     ],
 }
@@ -93,7 +94,7 @@ CHAPTERS = [
        tip="<b>Change plane</b> takes you back to Top, Front or Side."),
   dict(id="sk-offset", title="Offset plane",
        intro="A new sketch plane parallel to a face or plane, at a distance.",
-       steps=["Tap a flat face (or start on a sketch plane).", "Tap <b>Offset plane</b>.", "Set <b>Distance</b> with the slider (or type it), then tap <b>Sketch</b>."],
+       steps=["Tap a flat face (or start on a sketch plane).", "Tap <b>Offset plane</b>.", "Tap <b>More ▾</b>, set <b>Distance</b> with the slider (or type it), then tap <b>Sketch</b>."],
        tip="A negative distance puts the plane inside or behind the face."),
  ]),
  ("Solids", [
@@ -112,7 +113,7 @@ CHAPTERS = [
        tip="An angle under 360° makes a partial ring."),
   dict(id="so-pushpull", title="Push / pull a face",
        intro="Move a flat face to make a body longer, shorter or slanted.",
-       steps=["Tap a flat face.", "Drag the blue double arrow, or use the <b>Push/Pull distance</b> slider.", "Choose <b>Stretch body</b> or <b>Extrude face</b>, then tap <b>Apply</b>."],
+       steps=["Tap a flat face.", "Drag the blue double arrow, or tap <b>More ▾</b> and use the <b>Push/Pull distance</b> slider.", "Choose <b>Stretch body</b> or <b>Extrude face</b>, then tap <b>Apply</b>."],
        tip="The handle on the rim tilts the face; the walls lean with it."),
   dict(id="so-loft", title="Loft",
        intro="A smooth solid between two or more profiles.",
@@ -172,15 +173,15 @@ CHAPTERS = [
  ("Finishing", [
   dict(id="fi-fillet", title="Fillet",
        intro="Round one or more edges.",
-       steps=["Tap an edge (tap more edges to add them).", "Choose <b>Fillet</b> and set <b>Radius</b>.", "Tap <b>Apply</b>."],
+       steps=["Tap an edge (tap more edges to add them).", "Drag the blue arrow to set the size, or tap <b>More ▾</b> and use the <b>Radius</b> slider.", "Tap <b>Apply</b>."],
        tip="<b>Options ⚙</b> offers <b>Circular</b> or <b>Conic</b> fillets; <b>Deselect all</b> starts again."),
   dict(id="fi-chamfer", title="Chamfer",
        intro="Bevel one or more edges.",
-       steps=["Tap an edge.", "Choose <b>Chamfer</b> and set <b>Distance</b>.", "Tap <b>Apply</b>."],
+       steps=["Tap an edge.", "Tap <b>More ▾</b>, choose <b>Chamfer</b> and set <b>Distance</b> (or drag the blue arrow).", "Tap <b>Apply</b>."],
        tip="Options: <b>Equal distance</b>, <b>Two distances</b> or <b>Distance + angle</b>."),
   dict(id="fi-shell", title="Shell",
        intro="Hollow a body, leaving walls of a set thickness.",
-       steps=["Tap the face to open (for example the top).", "Tap <b>Shell</b> in the panel.", "Set <b>Wall thickness</b>, then tap <b>Apply</b>."],
+       steps=["Tap the face to open (for example the top).", "Tap <b>Shell</b> in the panel.", "Tap <b>More ▾</b>, set <b>Wall thickness</b>, then tap <b>Apply</b>."],
        tip="The face you tapped is the one that is removed.", mark=False),
  ]),
  ("Files", [
