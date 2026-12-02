@@ -72,7 +72,7 @@ CHAPTERS = [
        tip="<b>Trim</b>, next to <b>Arc</b>, cuts a line back to the nearest crossing."),
   dict(id="sk-polygon", title="Polygon",
        intro="A regular polygon with any number of sides.",
-       steps=["On a sketch plane, tap <b>⬡ Polygon</b>.", "Tap the centre, then a corner.", "Change the number of sides with the <b>6 Sides</b> chip, then tap <b>Done</b>."],
+       steps=["On a sketch plane, tap <b>⬡ Polygon</b>.", "Tap the centre, then a corner.", "Tap the sides chip (for example <b>8 Sides</b>) to type another number, then tap <b>Done</b>."],
        tip="<b>Lock center</b> keeps the centre in place while you resize it."),
   dict(id="sk-keypad", title="Exact values (keypad)",
        intro="Every number on the screen can be typed.",
