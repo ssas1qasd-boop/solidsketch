@@ -1,7 +1,10 @@
 # Debug APK for the phone (arm64-v8a), on every push and by hand. No AI model inside: the app reads it from Download
 # (the APK with the model is built on the PC, docs/BUILD-ON-PC.md). Same setup as emulator.yml.
 name: Build APK
-on: [workflow_dispatch, push]
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [documentation]  # the guide branch: its own workflow (guide-main.yml) builds the APK
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
