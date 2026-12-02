@@ -38,6 +38,11 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
                 answer = m.data.getString("text") ?: ""; pending?.countDown()
             }
             AiService.ERROR -> { failure = m.data.getString("error") ?: "unknown error"; pending?.countDown() }
+            AiService.OPENED -> {
+                sessionMode = m.data.getString("mode") ?: sessionMode
+                m.data.getString("why")?.takeIf { it.isNotEmpty() }?.let { swapWhy = it }
+                lastOpen = m.data; pending?.countDown()
+            }
         }
         true
     })
@@ -86,6 +91,38 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     private fun send(what: Int, b: Bundle) {
         try { service?.send(Message.obtain(null, what).also { it.data = b; it.replyTo = incoming }) } catch (e: Exception) { }
     }
+
+    /** AI agents: how the engine holds the agents' conversations ("native": one conversation each on the one engine;
+     *  "swap": one at a time, re-made from the agent's own history), and why swap was needed. */
+    @Volatile var sessionMode = "native"; private set
+    @Volatile var swapWhy = ""; private set
+    @Volatile var lastOpen: Bundle? = null; private set
+    private val sessionLock = Any()
+
+    private fun call(what: Int, b: Bundle, wait: Long): Bundle? {
+        if (service == null) error((last.getString("error") ?: "").ifEmpty { "The AI service is not connected" })
+        val l = CountDownLatch(1)
+        answer = null; failure = null; lastOpen = null; pending = l
+        send(what, b)
+        if (!l.await(wait, TimeUnit.SECONDS)) error("No answer from the model in $wait s")
+        failure?.let { error(it) }
+        return lastOpen
+    }
+
+    /** A conversation of its own for [session]; returns the OPENED bundle (mode, memory). */
+    fun open(session: String, system: String): Bundle? = synchronized(sessionLock) {
+        call(AiService.OPEN, Bundle().apply { putString("session", session); putString("system", system) }, 60)
+    }
+
+    /** One turn of [session]'s own conversation (one model call at a time: the agents' scheduler takes turns). */
+    fun ask(session: String, text: String): String = synchronized(sessionLock) {
+        call(AiService.SEND, Bundle().apply { putString("session", session); putString("text", text) }, 180)
+        answer ?: ""
+    }
+
+    fun close(session: String) { send(AiService.CLOSE, Bundle().apply { putString("session", session) }) }
+    /** Stops the answer being written now. */
+    fun cancel() { send(AiService.CANCEL, Bundle()) }
 
     /** One turn of the conversation; throws with the exact error text. */
     fun ask(text: String): String {

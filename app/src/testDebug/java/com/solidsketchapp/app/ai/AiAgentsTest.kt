@@ -1,0 +1,211 @@
+package com.solidsketchapp.app.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Collections
+
+/** AI agents (owner 2026-12-02): the plan parser, separate contexts, the scheduler with a fake model (2, 3, 4 agents),
+ *  parallel geometry on different bodies, overlapping targets in order, cancel, and a bad plan. */
+class AiAgentsTest {
+    /** A fake model: each session answers from its own script; it records every message each session got. */
+    class FakeModel(private val script: (String, Int, String) -> String, private val thinkMs: Long = 40) : AiAgents.Model {
+        val seen = Collections.synchronizedMap(LinkedHashMap<String, MutableList<String>>())
+        val systems = Collections.synchronizedMap(LinkedHashMap<String, String>())
+        val opened = Collections.synchronizedList(ArrayList<String>())
+        val closed = Collections.synchronizedList(ArrayList<String>())
+        @Volatile var busy = 0; @Volatile var maxBusy = 0
+        val cancels = Collections.synchronizedList(ArrayList<String>())
+        override fun open(id: String, system: String) { opened.add(id); systems[id] = system; seen[id] = Collections.synchronizedList(ArrayList()) }
+        override fun send(id: String, text: String): String {
+            synchronized(this) { busy++; maxBusy = maxOf(maxBusy, busy) }
+            try {
+                val turns = seen[id] ?: error("session $id not open")
+                turns.add(text)
+                Thread.sleep(thinkMs)
+                return script(id, turns.size, text)
+            } finally { synchronized(this) { busy-- } }
+        }
+        override fun close(id: String) { closed.add(id) }
+        override fun cancel(id: String) { cancels.add(id) }
+    }
+
+    /** A fake CAD host per agent: each tool call takes [geomMs] on the agent's thread; it records the time span. */
+    class Spans { val list = Collections.synchronizedList(ArrayList<Triple<Int, Long, Long>>()) }
+    class FakeHost(private val n: Int, private val spans: Spans, private val geomMs: Long, private val block: (() -> Unit)? = null) : AiAgent.Host {
+        var begun = 0
+        override fun beginChange() { begun++ }
+        override fun exec(call: AiAgent.Call): String {
+            block?.invoke()
+            val t0 = System.nanoTime(); Thread.sleep(geomMs); spans.list.add(Triple(n, t0, System.nanoTime()))
+            return "created \"Box ${n}0\""
+        }
+    }
+
+    /** Agent n: two boxes in its region, then the answer. */
+    private fun twoBoxes(id: String, turn: Int, @Suppress("UNUSED_PARAMETER") text: String): String {
+        val n = id.substringAfterLast('-').toInt()
+        return when (turn) {
+            1 -> """{"tool":"createBox","w":10,"d":10,"h":10,"x":${n * 100},"y":0}"""
+            2 -> """{"tool":"createBox","w":5,"d":5,"h":5,"x":${n * 100},"y":20}"""
+            else -> """{"answer":"agent $n made two boxes"}"""
+        }
+    }
+
+    private fun tasks(k: Int) = (1..k).map { AiPlan.Task("Boxes $it", "Make two boxes for part $it", listOf("createBox"), AiPlan.Target.Region(it * 100.0, 0.0, 0.0, 60.0)) }
+
+    private fun runK(k: Int): Triple<List<AiAgents.Agent>, FakeModel, Spans> {
+        val model = FakeModel(::twoBoxes)
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+        val spans = Spans()
+        val list = ag.agents(tasks(k), "r$k") { AiAgents.regionBox(it as AiPlan.Target.Region) }
+        assertTrue(ag.runAll(list, { FakeHost(it.n, spans, 300) }))
+        return Triple(list, model, spans)
+    }
+
+    private fun overlapping(s: Spans, a: Int, b: Int) = s.list.filter { it.first == a }.any { x -> s.list.filter { it.first == b }.any { y -> x.second < y.third && y.second < x.third } }
+
+    @Test fun twoThreeFourAgentsRunWithTheirOwnSessionsAndGeometryInParallel() {
+        for (k in 2..4) {
+            val t0 = System.nanoTime()
+            val (list, model, spans) = runK(k)
+            val ms = (System.nanoTime() - t0) / 1_000_000
+            for (a in list) {
+                assertEquals("$k agents: $a", AiAgents.State.DONE, a.state)
+                assertEquals(2, (a.outcome as AiAgent.Outcome.Done).steps.size)
+            }
+            assertEquals("one model call at a time", 1, model.maxBusy)
+            assertEquals(k, model.opened.size); assertEquals(k, model.closed.size)
+            // different bodies: the agents' geometry runs at the same time (each 2 x 300 ms)
+            assertTrue("$k agents: geometry of 1 and 2 overlaps in time", overlapping(spans, 1, 2))
+            val serial = k * (2 * 300 + 3 * 40)
+            assertTrue("$k agents took $ms ms, one after the other would be $serial ms", ms < serial * 0.75)
+        }
+    }
+
+    @Test fun eachAgentSeesOnlyItsOwnTaskAndResults() {
+        val (list, model, _) = runK(3)
+        for (a in list) {
+            val mine = model.seen[a.session]!!
+            assertTrue(model.systems[a.session]!!.contains(a.task.task))
+            for (b in list) if (b !== a) {
+                assertFalse("${a.session} saw ${b.task.task}", model.systems[a.session]!!.contains(b.task.task))
+                assertFalse(mine.any { it.contains(b.task.task) || it.contains("Box ${b.n}0") })
+            }
+            assertEquals(a.task.task, mine.first())
+            assertTrue(mine.drop(1).all { it.contains("Box ${a.n}0") })
+        }
+    }
+
+    @Test fun theModelTakesTurnsRoundRobin() {
+        val model = FakeModel(::twoBoxes)
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+        val spans = Spans()
+        val list = ag.agents(tasks(3), "rr") { AiAgents.regionBox(it as AiPlan.Target.Region) }
+        assertTrue(ag.runAll(list, { FakeHost(it.n, spans, 150) }))
+        // every agent gets its first turn before any agent gets a third one
+        val firstTurns = ag.turns.withIndex().groupBy { it.value }.mapValues { e -> e.value.map { it.index } }
+        val lastFirst = firstTurns.values.maxOf { it.first() }
+        val firstThird = firstTurns.values.filter { it.size >= 3 }.minOfOrNull { it[2] } ?: Int.MAX_VALUE
+        assertTrue("turns ${ag.turns}", lastFirst < firstThird)
+    }
+
+    @Test fun overlappingTargetsRunOneAfterTheOther() {
+        val model = FakeModel(::twoBoxes)
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+        val spans = Spans()
+        val t = listOf(
+            AiPlan.Task("Round Box 1", "Shell Box 1", listOf("shell"), AiPlan.Target.Body("Box 1")),
+            AiPlan.Task("Box 1 again", "Move Box 1", listOf("move"), AiPlan.Target.Body("box 1")),
+            AiPlan.Task("Elsewhere", "Boxes far away", listOf("createBox"), AiPlan.Target.Region(500.0, 0.0, 0.0, 50.0)))
+        val boxes = mapOf("box 1" to doubleArrayOf(0.0, 0.0, 0.0, 10.0, 10.0, 10.0))
+        val list = ag.agents(t, "ov") { tg -> if (tg is AiPlan.Target.Body) boxes[tg.name.lowercase()] else AiAgents.regionBox(tg as AiPlan.Target.Region) }
+        assertEquals(listOf(list[0]), list[1].after); assertTrue(list[2].after.isEmpty())
+        assertTrue(ag.runAll(list, { FakeHost(it.n, spans, 200) }))
+        val end1 = spans.list.filter { it.first == 1 }.maxOf { it.third }
+        val start2 = spans.list.filter { it.first == 2 }.minOf { it.second }
+        assertTrue("agent 2 (same body) starts after agent 1 ends", start2 >= end1)
+        assertTrue("agent 3 (elsewhere) ran with agent 1", overlapping(spans, 1, 3))
+        assertTrue(list.all { it.state == AiAgents.State.DONE })
+    }
+
+    @Test fun anAgentCanBeCancelledAndTheOthersFinish() {
+        val model = FakeModel(::twoBoxes)
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+        val spans = Spans()
+        val list = ag.agents(tasks(3), "cx") { AiAgents.regionBox(it as AiPlan.Target.Region) }
+        val ts = ag.start(list, { a -> FakeHost(a.n, spans, if (a.n == 2) 600 else 100) })
+        Thread.sleep(250); list[1].cancel()
+        ts.forEach { it.join(10000) }
+        assertEquals(AiAgents.State.CANCELLED, list[1].state)
+        assertTrue(list[1].line().contains("cancelled"))
+        assertEquals(AiAgents.State.DONE, list[0].state); assertEquals(AiAgents.State.DONE, list[2].state)
+        assertTrue("agent 2 made at most its first box", spans.list.count { it.first == 2 } <= 1)
+        assertTrue(model.closed.contains(list[1].session))
+    }
+
+    @Test fun aCancelledAgentWaitingForAnOverlapNeverStarts() {
+        val model = FakeModel(::twoBoxes)
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+        val spans = Spans()
+        val t = listOf(AiPlan.Task("A", "first on Box 1", listOf("move"), AiPlan.Target.Body("Box 1")),
+            AiPlan.Task("B", "second on Box 1", listOf("move"), AiPlan.Target.Body("Box 1")))
+        val list = ag.agents(t, "cw") { null }
+        val ts = ag.start(list, { a -> FakeHost(a.n, spans, 300) })
+        Thread.sleep(100); list[1].cancel()
+        ts.forEach { it.join(10000) }
+        assertEquals(AiAgents.State.CANCELLED, list[1].state)
+        assertFalse(model.opened.contains(list[1].session))
+    }
+
+    // ---- the plan ----
+    private val bodies = setOf("box 1", "cylinder 2")
+    private fun exists(n: String) = n.lowercase() in bodies
+
+    @Test fun aGoodPlanParses() {
+        val p = AiPlan.parse("""Here: {"tasks":[{"title":"Hollow the box","task":"Shell Box 1 to 2 mm","tools":["shell"],"target":{"body":"Box 1"}},""" +
+            """{"title":"Three pins","task":"Three cylinders d 4 h 10","tools":["createCylinder"],"target":{"region":[100,0,0,40]}}]}""", ::exists, 2)
+        p as AiPlan.Result.Plan
+        assertEquals(2, p.tasks.size)
+        assertEquals(AiPlan.Target.Body("Box 1"), p.tasks[0].target)
+        assertEquals(AiPlan.Target.Region(100.0, 0.0, 0.0, 40.0), p.tasks[1].target)
+    }
+
+    @Test fun badPlansSayWhy() {
+        fun why(s: String, wanted: Int = 0) = (AiPlan.parse(s, ::exists, wanted) as AiPlan.Result.Invalid).why
+        assertTrue(why("I will do it").contains("not JSON"))
+        assertTrue(why("""{"tasks":[]}""").contains("no tasks"))
+        val five = (1..5).joinToString(",") { """{"title":"t$it","tools":["createBox"],"target":{"region":[${it * 50},0,0,20]}}""" }
+        assertTrue(why("""{"tasks":[$five]}""").contains("at most 4"))
+        assertTrue(why("""{"tasks":[{"title":"x","tools":["fly"],"target":{"body":"Box 1"}}]}""").contains("unknown tool"))
+        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"body":"Box 9"}}]}""").contains("no body"))
+        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"]}]}""").contains("no target"))
+        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"body":"Box 1"}}]}""", 3).contains("not the 3 agents"))
+        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"body":"Box 1"}}]}""", 6).contains("at most 4"))
+        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"region":[1,2,3]}}]}""").contains("x, y, z, size"))
+    }
+
+    @Test fun whichRequestsAreSplit() {
+        assertEquals(3, AiPlan.namedCount("3 agents: a box, a cylinder and a sphere"))
+        assertEquals(3, AiPlan.namedCount("Use three agents for this"))
+        assertEquals(2, AiPlan.namedCount("عندي مهمتين، 2 وكلاء"))
+        assertTrue(AiPlan.wantsAgents("3 agents: shell Box 1; four pins; a base plate"))
+        assertTrue(AiPlan.wantsAgents("1. shell Box 1\n2. make four pins\n3. a base plate"))
+        assertTrue(AiPlan.wantsAgents("Do these: 1) a box 2) a sphere"))
+        assertTrue(AiPlan.wantsAgents("shell Box 1; move Cylinder 2 up 10 mm"))
+        assertFalse(AiPlan.wantsAgents("Make a box 40 mm wide, 30 mm deep and 20 mm high"))
+        assertFalse(AiPlan.wantsAgents("1 agent please: a box"))
+    }
+
+    // ---- the swap fallback keeps contexts apart ----
+    @Test fun theSessionBookKeepsEachAgentsTurnsApart() {
+        val book = AiSessionBook()
+        book.open("a1", "sys A"); book.open("a2", "sys B")
+        book.add("a1", true, "task A"); book.add("a2", true, "task B"); book.add("a1", false, "answer A")
+        assertEquals(listOf("task A", "answer A"), book.history("a1").map { it.text })
+        assertEquals(listOf("task B"), book.history("a2").map { it.text })
+        assertEquals("sys B", book.system("a2"))
+        book.close("a1"); assertFalse(book.has("a1")); assertTrue(book.has("a2"))
+    }
+}

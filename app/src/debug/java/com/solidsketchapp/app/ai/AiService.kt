@@ -30,7 +30,9 @@ class AiService : Service() {
     companion object {
         const val MODEL = "/sdcard/Download/gemma-4-E2B-it_qualcomm_sm8750.litertlm"
         const val LOAD = 1; const val SEND = 2; const val RESTART = 3
-        const val STATE = 10; const val TOKEN = 11; const val DONE = 12; const val ERROR = 13
+        /** AI agents: one conversation per agent ("session"): OPEN (session, system), CLOSE, CANCEL; SEND with "session". */
+        const val OPEN = 4; const val CLOSE = 5; const val CANCEL = 6
+        const val STATE = 10; const val TOKEN = 11; const val DONE = 12; const val ERROR = 13; const val OPENED = 14
     }
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -45,6 +47,13 @@ class AiService : Service() {
     @Volatile private var progress = -1
     @Volatile private var modelInfo = ""
     private val waiting = mutableListOf<Messenger>()
+    // ---- AI agents: one conversation per agent on the one engine ("native"), or one at a time re-made from the agent's
+    // own history ("swap") when the engine cannot hold a second one ----
+    private val convs = HashMap<String, Conversation>()
+    private val book = AiSessionBook()
+    @Volatile private var sessionMode = "native"
+    private var live: String? = null  // swap: whose conversation is made now
+    @Volatile private var current: Conversation? = null  // the conversation writing an answer now (CANCEL)
 
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { m -> handle(m); true })
     override fun onBind(intent: Intent?): IBinder = messenger.binder
@@ -74,8 +83,12 @@ class AiService : Service() {
             RESTART -> android.os.Process.killProcess(android.os.Process.myPid())
             SEND -> {
                 val text = m.data.getString("text") ?: ""
-                worker.execute { send(text, to) }
+                val sid = m.data.getString("session")
+                worker.execute { if (sid == null) send(text, to) else sendTo(sid, text, to) }
             }
+            OPEN -> { val sid = m.data.getString("session") ?: ""; val sys = m.data.getString("system") ?: ""; worker.execute { open(sid, sys, to) } }
+            CLOSE -> { val sid = m.data.getString("session") ?: ""; worker.execute { closeSession(sid) } }
+            CANCEL -> try { current?.cancelProcess() } catch (t: Throwable) { }
         }
     }
 
@@ -162,6 +175,89 @@ class AiService : Service() {
         done.await()
     }
 
+    /** Memory now: PSS and native heap (kB), for the per-agent cost. */
+    private fun mem(): Pair<Long, Long> {
+        val pss = android.os.Debug.getPss()
+        return pss to android.os.Debug.getNativeHeapAllocatedSize() / 1024
+    }
+
+    private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList()) = ConversationConfig(
+        systemInstruction = Contents.of(system), samplerConfig = null,
+        initialMessages = history.map { if (it.user) com.google.ai.edge.litertlm.Message.user(it.text) else com.google.ai.edge.litertlm.Message.model(it.text) })
+
+    /** AI agents: a conversation of its own for [sid]. Native: a new conversation on the engine (LiteRT-LM keeps each
+     *  session's context and restores it for its turn); if the engine refuses a second one, swap mode from then on. */
+    private fun open(sid: String, system: String, to: Messenger?) {
+        val e = engine
+        if (e == null) { reply(to, ERROR, Bundle().apply { putString("error", if (state == "failed") error else "The model is not loaded yet") }); return }
+        val (pss0, nat0) = mem()
+        book.open(sid, system)
+        var why = ""
+        if (sessionMode == "native") {
+            try { convs[sid] = e.createConversation(config(system)) }
+            catch (t: Throwable) {
+                why = describe(t)
+                android.util.Log.w("SsAi", "a second conversation failed, swap mode: $why")
+                sessionMode = "swap"
+                // swap: only one conversation lives at a time; the others are re-made from their history on their turn
+                for ((k, c) in convs) if (k != live) try { c.close() } catch (x: Throwable) { }
+                convs.keys.retainAll(setOfNotNull(live))
+            }
+        }
+        val (pss1, nat1) = mem()
+        android.util.Log.i("SsAi", "session $sid opened ($sessionMode): pss +${pss1 - pss0} kB, native +${nat1 - nat0} kB, ${convs.size} live")
+        reply(to, OPENED, Bundle().apply {
+            putString("session", sid); putString("mode", sessionMode); putString("why", why)
+            putLong("pssKb", pss1); putLong("pssDeltaKb", pss1 - pss0); putLong("nativeDeltaKb", nat1 - nat0); putInt("live", convs.size)
+        })
+    }
+
+    private fun closeSession(sid: String) {
+        try { convs.remove(sid)?.close() } catch (t: Throwable) { }
+        if (live == sid) live = null
+        book.close(sid)
+    }
+
+    /** One turn of [sid]'s own conversation. */
+    private fun sendTo(sid: String, text: String, to: Messenger?) {
+        val e = engine ?: run { reply(to, ERROR, Bundle().apply { putString("error", "The model is not loaded yet") }); return }
+        if (!book.has(sid)) { reply(to, ERROR, Bundle().apply { putString("error", "no session $sid") }); return }
+        val c = try {
+            if (sessionMode == "native") convs[sid] ?: e.createConversation(config(book.system(sid))).also { convs[sid] = it }
+            else {
+                if (live != sid) {  // swap: this agent's conversation from its own history only
+                    live?.let { try { convs.remove(it)?.close() } catch (t: Throwable) { } }
+                    convs[sid] = e.createConversation(config(book.system(sid), book.history(sid))); live = sid
+                }
+                convs[sid]!!
+            }
+        } catch (t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); return }
+        book.add(sid, true, text)
+        val done = CountDownLatch(1)
+        val all = StringBuilder()
+        current = c
+        c.sendMessageAsync(text, object : MessageCallback {
+            override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
+                all.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
+            }
+            override fun onDone() {
+                book.add(sid, false, all.toString())
+                val b = try { c.getBenchmarkInfo() } catch (e: Throwable) { null }
+                val (pss, nat) = mem()
+                reply(to, DONE, Bundle().apply {
+                    putString("text", all.toString()); putString("session", sid); putString("mode", sessionMode)
+                    putDouble("ttft", b?.timeToFirstTokenInSecond ?: -1.0)
+                    putDouble("tps", b?.lastDecodeTokensPerSecond ?: -1.0)
+                    putLong("pssKb", pss); putLong("nativeKb", nat)
+                })
+                done.countDown()
+            }
+            override fun onError(t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); done.countDown() }
+        })
+        done.await()
+        current = null
+    }
+
     /** The exception and its causes, as one line each (shown on the screen as they are). */
     private fun describe(t: Throwable): String {
         val out = StringBuilder()
@@ -189,7 +285,7 @@ class AiService : Service() {
     } catch (e: Exception) { "" }
 
     override fun onDestroy() {
-        try { conv?.close(); engine?.close() } catch (e: Throwable) { }
+        try { convs.values.forEach { it.close() }; conv?.close(); engine?.close() } catch (e: Throwable) { }
         super.onDestroy()
     }
 }
