@@ -49,7 +49,7 @@ def main(run, out, run_id):
         return next(e for e in evs if e['kind'] == kind and all(e.get(k) == v for k, v in kw.items()))
     t_menu = first(ev1, 'menu')['t']
     head = vt(t_menu) - 1.0
-    end_ms = first(ev2, 'all-done')['t'] + 6000
+    end_ms = first(ev2, 'all-done')['t'] + 10000
     total = vt(end_ms) - head
 
     # the recording: pieces joined, re-timed to 30 fps (real speed), the head before the menu left out
@@ -58,7 +58,7 @@ def main(run, out, run_id):
         for p in pieces: f.write(f"file '{os.path.abspath(os.path.join(run, p))}'\n")
     rec = os.path.join(out, 'recording.mp4')
     sh('ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-ss', f'{head:.2f}', '-t', f'{total:.2f}',
-       '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '23', '-preset', 'veryfast', '-movflags', '+faststart', rec)
+       '-vf', 'fps=30,tpad=stop_mode=clone:stop_duration=15,format=yuv420p', '-c:v', 'libx264', '-crf', '23', '-preset', 'veryfast', '-movflags', '+faststart', rec)
     os.remove(lst)
 
     def T(ms):  # time in recording.mp4
@@ -98,7 +98,7 @@ def main(run, out, run_id):
     files = []
     for i, (name, ms, what) in enumerate(shots, 1):
         fn = '%02d_%s.png' % (i, name)
-        sh('ffmpeg', '-v', 'error', '-y', '-ss', f'{T(ms):.2f}', '-i', rec, '-frames:v', '1', os.path.join(out, 'shots', fn))
+        sh('ffmpeg', '-v', 'error', '-y', '-ss', f'{min(T(ms), total - 0.2):.2f}', '-i', rec, '-frames:v', '1', os.path.join(out, 'shots', fn))
         files.append((fn, T(ms), what))
 
     # ---- STEPS.md ----

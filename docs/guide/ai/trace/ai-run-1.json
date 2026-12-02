@@ -1,0 +1,548 @@
+{
+ "request": "3 agents: a base plate with two pins; hollow the cube; three spheres in a row",
+ "thinkMs": 1100,
+ "mode": "run1",
+ "before": [
+  {
+   "name": "Extrusion 1",
+   "bounds": [
+    -193,
+    -50,
+    5,
+    157,
+    50,
+    115
+   ],
+   "volume": 1112579.1
+  },
+  {
+   "name": "Box 24",
+   "bounds": [
+    130,
+    160,
+    10,
+    170,
+    200,
+    50
+   ],
+   "volume": 64000
+  }
+ ],
+ "plan": "{\"tasks\":[{\"title\":\"Base plate + pins\",\"task\":\"Make a base plate 100 x 80 x 8 mm with two pins d 10 h 30 on it\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-20,180,10,140]}},{\"title\":\"Hollow the cube\",\"task\":\"Hollow Box 24 to 3 mm walls\",\"tools\":[\"shell\"],\"target\":{\"body\":\"Box 24\"}},{\"title\":\"Three spheres\",\"task\":\"Three spheres d 30 in a row, 50 mm apart\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-190,180,10,150]}}]}",
+ "after": [
+  {
+   "name": "Extrusion 1",
+   "bounds": [
+    -193,
+    -50,
+    5,
+    157,
+    50,
+    115
+   ],
+   "volume": 1112579.1
+  },
+  {
+   "name": "Box 24",
+   "bounds": [
+    130,
+    160,
+    10,
+    170,
+    200,
+    50
+   ],
+   "volume": 24696
+  },
+  {
+   "name": "Box 25",
+   "bounds": [
+    -70,
+    140,
+    10,
+    30,
+    220,
+    18
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 26",
+   "bounds": [
+    -205,
+    115,
+    10,
+    -175,
+    145,
+    40
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 27",
+   "bounds": [
+    -60,
+    150,
+    18,
+    -50,
+    160,
+    48
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 28",
+   "bounds": [
+    -205,
+    165,
+    10,
+    -175,
+    195,
+    40
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 29",
+   "bounds": [
+    10,
+    200,
+    18,
+    20,
+    210,
+    48
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 30",
+   "bounds": [
+    -205,
+    215,
+    10,
+    -175,
+    245,
+    40
+   ],
+   "volume": 14036.5
+  }
+ ],
+ "events": [
+  {
+   "t": 1796241832058,
+   "kind": "menu"
+  },
+  {
+   "t": 1796241833859,
+   "kind": "chat-open"
+  },
+  {
+   "t": 1796241835659,
+   "kind": "typed"
+  },
+  {
+   "t": 1796241837059,
+   "kind": "send"
+  },
+  {
+   "session": "r1-plan",
+   "t": 1796241837087,
+   "kind": "open"
+  },
+  {
+   "session": "r1-plan",
+   "t": 1796241838211,
+   "kind": "close"
+  },
+  {
+   "t0": 1796241837087,
+   "t1": 1796241838211,
+   "answer": "{\"tasks\":[{\"title\":\"Base plate + pins\",\"task\":\"Make a base plate 100 x 80 x 8 mm with two pins d 10 h 30 on it\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-20,180,10,140]}},{\"title\":\"Hollow the cube\",\"task\":\"Hollow Box 24 to 3 mm walls\",\"tools\":[\"shell\"],\"target\":{\"body\":\"Box 24\"}},{\"title\":\"Three spheres\",\"task\":\"Three spheres d 30 in a row, 50 mm apart\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-190,180,10,150]}}]}",
+   "t": 1796241838211,
+   "kind": "plan"
+  },
+  {
+   "agents": 3,
+   "t": 1796241838213,
+   "kind": "split"
+  },
+  {
+   "session": "r1-agent-3",
+   "t": 1796241838214,
+   "kind": "open"
+  },
+  {
+   "session": "r1-agent-1",
+   "t": 1796241838214,
+   "kind": "open"
+  },
+  {
+   "session": "r1-agent-2",
+   "t": 1796241838214,
+   "kind": "open"
+  },
+  {
+   "agents": [
+    1
+   ],
+   "t": 1796241838247,
+   "kind": "frame"
+  },
+  {
+   "agent": 1,
+   "t0": 1796241838214,
+   "t1": 1796241839315,
+   "sent": "Make a base plate 100 x 80 x 8 mm with two pins d 10 h 30 on it",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-20,\"y\":180,\"z\":10}",
+   "t": 1796241839315,
+   "kind": "turn"
+  },
+  {
+   "agent": 1,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=-20.0, y=180.0, z=10.0)",
+   "result": "created \"Box 25\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796241839315,
+   "t1": 1796241839316,
+   "t": 1796241839316,
+   "kind": "tool"
+  },
+  {
+   "agent": 3,
+   "t0": 1796241839315,
+   "t1": 1796241840415,
+   "sent": "Three spheres d 30 in a row, 50 mm apart",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-190,\"y\":130,\"z\":25}",
+   "t": 1796241840415,
+   "kind": "turn"
+  },
+  {
+   "agents": [
+    2
+   ],
+   "t": 1796241840415,
+   "kind": "frame"
+  },
+  {
+   "agent": 3,
+   "call": "Sphere(dia=30.0, x=-190.0, y=130.0, z=25.0)",
+   "result": "created \"Sphere 26\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796241840416,
+   "t1": 1796241840441,
+   "t": 1796241840441,
+   "kind": "tool"
+  },
+  {
+   "agent": 2,
+   "t0": 1796241840415,
+   "t1": 1796241841516,
+   "sent": "Hollow Box 24 to 3 mm walls",
+   "answer": "{\"tool\":\"listBodies\"}",
+   "t": 1796241841516,
+   "kind": "turn"
+  },
+  {
+   "agent": 2,
+   "call": "ListBodies",
+   "result": "\"Box 24\": 40.0 x 40.0 x 40.0 mm at x 150.0, y 180.0, z 10.0..50.0, volume 64000.0 mm3",
+   "ok": true,
+   "t0": 1796241841516,
+   "t1": 1796241841517,
+   "t": 1796241841517,
+   "kind": "tool"
+  },
+  {
+   "agent": 1,
+   "t0": 1796241841516,
+   "t1": 1796241842616,
+   "sent": "Result: created \"Box 25\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-55,\"y\":155,\"z\":18}",
+   "t": 1796241842616,
+   "kind": "turn"
+  },
+  {
+   "agents": [
+    3
+   ],
+   "t": 1796241842617,
+   "kind": "frame"
+  },
+  {
+   "agent": 1,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-55.0, y=155.0, z=18.0)",
+   "result": "created \"Cylinder 27\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796241842619,
+   "t1": 1796241842620,
+   "t": 1796241842620,
+   "kind": "tool"
+  },
+  {
+   "agent": 3,
+   "t0": 1796241842616,
+   "t1": 1796241843717,
+   "sent": "Result: created \"Sphere 26\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-190,\"y\":180,\"z\":25}",
+   "t": 1796241843717,
+   "kind": "turn"
+  },
+  {
+   "agent": 3,
+   "call": "Sphere(dia=30.0, x=-190.0, y=180.0, z=25.0)",
+   "result": "created \"Sphere 28\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796241843717,
+   "t1": 1796241843725,
+   "t": 1796241843725,
+   "kind": "tool"
+  },
+  {
+   "agent": 2,
+   "t0": 1796241843717,
+   "t1": 1796241844817,
+   "sent": "Result: \"Box 24\": 40.0 x 40.0 x 40.0 mm at x 150.0, y 180.0, z 10.0..50.0, volume 64000.0 mm3",
+   "answer": "{\"tool\":\"shell\",\"body\":\"Box 24\",\"t\":3}",
+   "t": 1796241844817,
+   "kind": "turn"
+  },
+  {
+   "agents": [
+    1
+   ],
+   "t": 1796241844819,
+   "kind": "frame"
+  },
+  {
+   "agent": 2,
+   "call": "Shell(body=Box 24, t=3.0)",
+   "result": "shelled \"Box 24\" to 3.0 mm walls",
+   "ok": true,
+   "t0": 1796241844818,
+   "t1": 1796241844819,
+   "t": 1796241844819,
+   "kind": "tool"
+  },
+  {
+   "agent": 1,
+   "t0": 1796241844819,
+   "t1": 1796241845919,
+   "sent": "Result: created \"Cylinder 27\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":15,\"y\":205,\"z\":18}",
+   "t": 1796241845919,
+   "kind": "turn"
+  },
+  {
+   "agent": 1,
+   "call": "Cylinder(dia=10.0, h=30.0, x=15.0, y=205.0, z=18.0)",
+   "result": "created \"Cylinder 29\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796241845919,
+   "t1": 1796241845921,
+   "t": 1796241845921,
+   "kind": "tool"
+  },
+  {
+   "agent": 3,
+   "t0": 1796241845919,
+   "t1": 1796241847019,
+   "sent": "Result: created \"Sphere 28\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-190,\"y\":230,\"z\":25}",
+   "t": 1796241847019,
+   "kind": "turn"
+  },
+  {
+   "agents": [
+    2
+   ],
+   "t": 1796241847020,
+   "kind": "frame"
+  },
+  {
+   "agent": 3,
+   "call": "Sphere(dia=30.0, x=-190.0, y=230.0, z=25.0)",
+   "result": "created \"Sphere 30\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796241847021,
+   "t1": 1796241847040,
+   "t": 1796241847040,
+   "kind": "tool"
+  },
+  {
+   "agent": 2,
+   "t0": 1796241847020,
+   "t1": 1796241848120,
+   "sent": "Result: shelled \"Box 24\" to 3.0 mm walls",
+   "answer": "{\"answer\":\"Box 24 hollowed to 3 mm\"}",
+   "t": 1796241848120,
+   "kind": "turn"
+  },
+  {
+   "session": "r1-agent-2",
+   "t": 1796241848120,
+   "kind": "close"
+  },
+  {
+   "agent": 2,
+   "state": "DONE",
+   "line": "✓ Agent 2 · Hollow the cube: Box 24 hollowed to 3 mm",
+   "created": [],
+   "changed": [
+    "Box 24"
+   ],
+   "t": 1796241848120,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    2
+   ],
+   "t": 1796241848121,
+   "kind": "frame"
+  },
+  {
+   "agent": 1,
+   "t0": 1796241848120,
+   "t1": 1796241849220,
+   "sent": "Result: created \"Cylinder 29\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"base plate with two pins\"}",
+   "t": 1796241849220,
+   "kind": "turn"
+  },
+  {
+   "session": "r1-agent-1",
+   "t": 1796241849221,
+   "kind": "close"
+  },
+  {
+   "agent": 1,
+   "state": "DONE",
+   "line": "✓ Agent 1 · Base plate + pins: base plate with two pins",
+   "created": [
+    "Box 25",
+    "Cylinder 27",
+    "Cylinder 29"
+   ],
+   "changed": [],
+   "t": 1796241849222,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1
+   ],
+   "t": 1796241849222,
+   "kind": "frame"
+  },
+  {
+   "agent": 3,
+   "t0": 1796241849221,
+   "t1": 1796241850321,
+   "sent": "Result: created \"Sphere 30\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"three spheres\"}",
+   "t": 1796241850321,
+   "kind": "turn"
+  },
+  {
+   "session": "r1-agent-3",
+   "t": 1796241850321,
+   "kind": "close"
+  },
+  {
+   "agent": 3,
+   "state": "DONE",
+   "line": "✓ Agent 3 · Three spheres: three spheres",
+   "created": [
+    "Sphere 26",
+    "Sphere 28",
+    "Sphere 30"
+   ],
+   "changed": [],
+   "t": 1796241850321,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    2,
+    3
+   ],
+   "t": 1796241850321,
+   "kind": "frame"
+  },
+  {
+   "t": 1796241850322,
+   "kind": "all-done"
+  }
+ ],
+ "historySteps": [
+  "Open model.ss",
+  "Box",
+  "AI agent 2: Hollow the cube",
+  "AI agent 1: Base plate + pins",
+  "AI agent 3: Three spheres"
+ ],
+ "agents": [
+  {
+   "n": 1,
+   "title": "Base plate + pins",
+   "task": "Make a base plate 100 x 80 x 8 mm with two pins d 10 h 30 on it",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at -20, 180, 10 (140 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 1 · Base plate + pins: base plate with two pins",
+   "waitsFor": [],
+   "session": "r1-agent-1",
+   "conversation": [
+    "You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 1 of 3. Do only this task: Make a base plate 100 x 80 x 8 mm with two pins d 10 h 30 on it\nWork only on region at -20, 180, 10 (140 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.",
+    "Make a base plate 100 x 80 x 8 mm with two pins d 10 h 30 on it",
+    "Result: created \"Box 25\" (100.0 x 80.0 x 8.0 mm)",
+    "Result: created \"Cylinder 27\" (d 10.0, h 30.0 mm)",
+    "Result: created \"Cylinder 29\" (d 10.0, h 30.0 mm)"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Hollow the cube",
+   "task": "Hollow Box 24 to 3 mm walls",
+   "tools": [
+    "shell"
+   ],
+   "target": "Box 24",
+   "state": "DONE",
+   "line": "✓ Agent 2 · Hollow the cube: Box 24 hollowed to 3 mm",
+   "waitsFor": [],
+   "session": "r1-agent-2",
+   "conversation": [
+    "You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 2 of 3. Do only this task: Hollow Box 24 to 3 mm walls\nWork only on Box 24 (and bodies you create); never change other bodies. Tools you need: shell.",
+    "Hollow Box 24 to 3 mm walls",
+    "Result: \"Box 24\": 40.0 x 40.0 x 40.0 mm at x 150.0, y 180.0, z 10.0..50.0, volume 64000.0 mm3",
+    "Result: shelled \"Box 24\" to 3.0 mm walls"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Three spheres",
+   "task": "Three spheres d 30 in a row, 50 mm apart",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at -190, 180, 10 (150 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 3 · Three spheres: three spheres",
+   "waitsFor": [],
+   "session": "r1-agent-3",
+   "conversation": [
+    "You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 3 of 3. Do only this task: Three spheres d 30 in a row, 50 mm apart\nWork only on region at -190, 180, 10 (150 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.",
+    "Three spheres d 30 in a row, 50 mm apart",
+    "Result: created \"Sphere 26\" (d 30.0 mm)",
+    "Result: created \"Sphere 28\" (d 30.0 mm)",
+    "Result: created \"Sphere 30\" (d 30.0 mm)"
+   ]
+  }
+ ],
+ "contextsApart": true
+}
