@@ -81,7 +81,7 @@ VIDEO = os.path.join(REF, "crankshaft_v27_web_720p.mp4")
 # painted out with the card's own top row.
 SHEETS = [
     ("Title block", "drawing_00s.jpg", (0, 177, 1080, 952)),
-    ("Front view", "video@3.0+34", (28, 310, 692, 1232)),
+    ("Front view", "file:front_view_full.png", None),  # the whole view, from the owner's drawing file (the video cuts it)
     ("Section A-A · web profile", "drawing_08s.jpg", (40, 502, 1040, 1812)),
     ("Section B-B · keyway", "video@7.5+34", (28, 460, 692, 1243)),
     ("View C · flange end", "video@11.5+42", (28, 611, 692, 1330)),
@@ -113,7 +113,9 @@ def drawing_sheets():
     """The sheets of the drawing CS-4L60, cropped whole: [(title, path)]."""
     res = []
     for k, (title, src, box) in enumerate(SHEETS):
-        if src.startswith("video@"):
+        if src.startswith("file:"):
+            im = Image.open(os.path.join(DRW, src[5:])).convert("RGB")
+        elif src.startswith("video@"):
             im = Image.open(video_frame(src[6:])).convert("RGB").crop(box)
             im = im.resize((im.width * 3 // 2, im.height * 3 // 2), Image.LANCZOS)
         else:
@@ -169,7 +171,7 @@ def prepare(fid, variant, mark):
 
 
 def build():
-    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.units import mm
     from reportlab.lib import colors
     from reportlab.lib.styles import ParagraphStyle
@@ -207,6 +209,7 @@ def build():
     M = 17 * mm
 
     def deco(c, doc):
+        W, H = c._pagesize  # A4 portrait or landscape
         c.saveState()
         c.setFillColor(BLUE); c.rect(0, H - 6 * mm, W, 6 * mm, fill=1, stroke=0)
         c.setFont("DV", 8.5); c.setFillColor(MUTED)
@@ -226,7 +229,10 @@ def build():
                           title="SolidSketch User Guide", author="SolidSketch")
     fr = Frame(M, 16 * mm, W - 2 * M, H - 31 * mm, id="f", leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     frc = Frame(M, 16 * mm, W - 2 * M, H - 115 * mm, id="fc", leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
-    doc.addPageTemplates([PageTemplate("cover", [frc], onPage=cover), PageTemplate("main", [fr], onPage=deco)])
+    LW, LH = landscape(A4)
+    frl = Frame(M, 16 * mm, LW - 2 * M, LH - 31 * mm, id="fl", leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    doc.addPageTemplates([PageTemplate("cover", [frc], onPage=cover), PageTemplate("main", [fr], onPage=deco),
+                          PageTemplate("land", [frl], onPage=deco, pagesize=landscape(A4))])
 
     def pic(fid, width, mark=True):
         path = prepare(fid, P.get(fid, "a"), mark)
@@ -275,6 +281,15 @@ def build():
                                                ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
         return KeepTogether([Paragraph(f"Drawing CS-4L60 · {title}", st["capb"]), box, Spacer(1, 6 * mm)])
 
+    def wide_or_sheet(title, path, maxw, maxh, back):
+        """A sheet wider than 1.5 : 1 (the front view) gets a landscape page of its own, full width; the rest stay on portrait pages."""
+        w, h = Image.open(path).size
+        if w / h <= 1.5:
+            return [sheet_flow(title, path, maxw, maxh)]
+        lw, lh = landscape(A4)
+        return [NextPageTemplate("land"), PageBreak(), sheet_flow(title, path, lw - 2 * M, lh - 50 * mm),
+                NextPageTemplate(back), PageBreak()]
+
     def crank_story(i, name):
         C = T.CRANK
         out = [Paragraph(f"{i}. {name}", st["h1"]), Paragraph(C["intro"], st["body"]), Paragraph(C["note"], st["body"]),
@@ -282,7 +297,7 @@ def build():
         out += [Paragraph("The drawing CS-4L60", st["h2"]),
                 Paragraph("All dimensions in mm. The same drawing is also a separate file: Crankshaft_CS-4L60_drawing.pdf.", st["body"])]
         for title, path in sheets:
-            out.append(sheet_flow(title, path, W - 2 * M, 200 * mm))
+            out += wide_or_sheet(title, path, W - 2 * M, 200 * mm, "main")
         out.append(PageBreak())
         out.append(Paragraph("The 27 steps", st["h2"]))
         import json
@@ -341,11 +356,12 @@ def build():
                          title="Crankshaft CS-4L60 drawing", author="SolidSketch")
     d2.foot = "Crankshaft CS-4L60 · working drawing"
     d2.addPageTemplates([PageTemplate("d", [Frame(M, 16 * mm, W - 2 * M, H - 31 * mm, id="d", leftPadding=0, rightPadding=0,
-                                                   topPadding=0, bottomPadding=0)], onPage=deco)])
+                                                   topPadding=0, bottomPadding=0)], onPage=deco),
+                         PageTemplate("land", [frl], onPage=deco, pagesize=landscape(A4))])
     ds = [Paragraph("4-Cylinder Engine Crankshaft — CS-4L60", st["h1"]),
           Paragraph("Working drawing used in the SolidSketch user guide (chapter \"Project: a crankshaft in 27 steps\"). All dimensions in mm.", st["body"])]
     for k, (title, path) in enumerate(sheets):
-        ds.append(sheet_flow(title, path, W - 2 * M, 215 * mm))
+        ds += wide_or_sheet(title, path, W - 2 * M, 215 * mm, "d")
     d2.build(ds)
     print(f"built {dpdf}")
     print(f"built {OUT}; missing pictures: {', '.join(missing) or 'none'}")

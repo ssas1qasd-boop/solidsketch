@@ -40,7 +40,9 @@ x86_64 emulator, Pixel 6 profile). Label check: every bold UI word is found in t
     in the web toolbar of the pictures; the Android app does not have them. The 27 steps were not replayed on the Android app here.
 13. **Banner text.** Banners 02, 19, 21, 23 and 26 are cut off on the frames; their ends are taken from the drawing's own "Build
     steps" sheet (the same words). Step 21 uses frame b (frame c already shows step 22).
-14. **Drawing sheets.** Front view, Section B-B, View C and Key specifications are never whole in the given frames; they are
+14. **Drawing sheets.** The front view is the owner's full render (`front_view_full.png`) on a landscape page; the video's
+    copy was cut at the right edge. Every other sheet was checked: its card border shows on all four sides and no ink touches an
+    edge, so nothing else is cut. Section B-B, View C and Key specifications are never whole in the given frames; they are
     cut from the video at the moment they are whole (found by the card edges), scaled 1.5 x from 720 p, so slightly softer.
     The "Drawing CS-4L60 · n / 11" badge (a video overlay) is painted out of the Parts list sheet. The 3D preview and Build
     steps sheets are left out (not asked; the steps are in the chapter).
