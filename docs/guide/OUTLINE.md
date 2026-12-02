@@ -3,8 +3,8 @@
 Branch `documentation` (from `sky-ai1`, versionName `26-sky-fin2-ai1`). Labels below are copied from the app code
 (`app/src/debug/java/com/solidsketchapp/app/EditorActivity.kt`: `ToolButton(...)`, `SsChip(...)`, `DropdownMenuItem`,
 `Text(...)`, toasts) and checked against `docs/FEATURES.md`. Sky mode, its letters and gestures are left out (own guide).
-The ⋮ menu item "Sky mode on" is not described. "AI assistant" (hidden unless enabled) and "Debug overlay" (a developer
-tool) are left out too.
+The ⋮ menu item "Sky mode on" gets one line (Sky has its own guide). "Debug overlay" (a developer tool) is hidden in the
+pictures and not described; model training is a developer feature and is left out.
 
 Scene id = the picture file `docs/guide/shots/<id>-a|b|c.png` made by the emulator plan `gm`
 (`scripts/emulator_check.sh`, debug command `gm`). Every scene starts from an empty model (`gm clean`) and builds its
@@ -92,7 +92,15 @@ own body. Camera variants: a = standard, b = closer, c = turned the other way; t
 | Import DXF | ⋮ "Import DXF…", "Paste DXF text…" | ⋮ → Import DXF…, pick the file | `fl-dxf` (Paste DXF text dialog) |
 | Export DXF | ⋮ "Export DXF drawing (zip)" | ⋮ → Export DXF drawing | none (system picker) |
 
-## 8. Settings and license
+## 8. AI assistant (owner 2026-12-02)
+| Feature | Exact UI labels | Steps | Picture |
+|---|---|---|---|
+| Open, first start | ⋮ "AI assistant"; title "AI assistant · Gemma 4 E2B · NPU"; "Unpacking the model from the APK (first start only)… N %", "Loading the model on the NPU…", "Model ready (NPU)"; field "Ask"; "Send", "Close", "Copy" | ⋮ → AI assistant, wait for Model ready, type, Send | `ai-panel` (staged ready state) |
+| What it can do | AgentLoop tools (ai/AiAgent.kt): createBox, createCylinder, createSphere, move, rotate, combine (union/subtract/intersect), shell, delete, listBodies; ≤ 8 calls per request; "Working…"; ✓ / ✗ step lines; "Model: …" | Send a request | `ai-reply` |
+| Result | one undo step "AI: <request>" | Close, Undo | `ai-result` |
+| Model missing | "The model did not load:", "Model not found: …", "Allow file access (to read the model)", "Load again (new AI process)" | copy the model to Download, allow access, Load again | `ai-missing` (real, emulator without model) |
+
+## 9. Settings and license
 | Feature | Exact UI labels | Steps | Picture |
 |---|---|---|---|
 | Settings | ⋮ "Keep sketch when leaving", "Auto view turn", "Grid snap" | ⋮, tap to switch | `gs-menu` (reused text reference, no new picture) |
