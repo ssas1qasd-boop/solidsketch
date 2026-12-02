@@ -174,7 +174,7 @@ elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat split
   quick "  one Undo takes back the last finished agent only (one step)" ai-undo1; sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-undo1.png"
   cmd ui-close ui-close > /dev/null
   WAIT=300; quick "AI agents again, agent 3 cancelled (long press) 9 s after the split: its work taken back" ai-agents 1100 cancel3 ai-run-2.json
-  sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-cancel-done.png"
+  sleep 9; adb exec-out screencap -p > "$OUT/shots/ag-cancel-done.png"  # the chat's summary of run 2 is on the recording
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after ag: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
    # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model

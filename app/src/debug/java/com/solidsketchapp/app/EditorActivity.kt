@@ -4384,6 +4384,9 @@ class EditorActivity : ComponentActivity() {
     private fun agentDone(a: com.solidsketchapp.app.ai.AiAgents.Agent) {
         val sc = aiScopes[a] ?: return
         if (sc.committed) return
+        // the camera shows the finished agent's result; when the last one finishes, all of them
+        val rest = aiScopes.keys.filter { it !== a && it.state.ordinal < com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal }
+        if (rest.isEmpty()) aiFrameAll(aiScopes.keys.toList(), true) else aiFrame(a, true)
         sc.committed = true
         if (a.state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED) {
             if (sc.changed) extruder.setBodies(sc.revert(extruder.bodies))
@@ -4399,14 +4402,20 @@ class EditorActivity : ComponentActivity() {
 
     private var aiFrameAt = 0L
     /** The camera frames the agent the model works for (at most every 1.2 s, so it does not jump). */
-    private fun aiFrame(a: com.solidsketchapp.app.ai.AiAgents.Agent) {
+    private fun aiFrame(a: com.solidsketchapp.app.ai.AiAgents.Agent, force: Boolean = false) = aiFrameAll(listOf(a), force)
+
+    /** The camera frames [agents]' targets and what they made ([force]: now, not at most every 1.2 s). */
+    private fun aiFrameAll(agents: List<com.solidsketchapp.app.ai.AiAgents.Agent>, force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (now - aiFrameAt < 1200) return
+        if (!force && now - aiFrameAt < 1200) return
         aiFrameAt = now
-        val created = aiScopes[a]?.created ?: emptySet()
-        val own = extruder.bodies.filter { it.id in created || it.id in (aiScopes[a]?.target ?: emptySet()) }.map { it.bounds }
-        val bb = (own + listOfNotNull(a.box?.takeIf { a.task.target is com.solidsketchapp.app.ai.AiPlan.Target.Body || it[3] - it[0] < 1e5 }))
-            .reduceOrNull { x, y -> DoubleArray(6) { if (it < 3) min(x[it], y[it]) else max(x[it], y[it]) } } ?: return
+        val boxes = agents.flatMap { a ->
+            val created = aiScopes[a]?.created ?: emptySet()
+            extruder.bodies.filter { !it.hidden && (it.id in created || it.id in (aiScopes[a]?.target ?: emptySet())) }.map { it.bounds } +
+                listOfNotNull(a.box?.takeIf { a.task.target is com.solidsketchapp.app.ai.AiPlan.Target.Body || it[3] - it[0] < 1e5 })
+        }
+        val bb = boxes.reduceOrNull { x, y -> DoubleArray(6) { if (it < 3) min(x[it], y[it]) else max(x[it], y[it]) } } ?: return
+        aiTrace?.invoke("frame", org.json.JSONObject().put("agents", org.json.JSONArray(agents.map { it.n })))
         val goalC = DoubleArray(3) { (bb[it] + bb[3 + it]) / 2 }
         val goalD = max(0.01, hypot(hypot(bb[3] - bb[0], bb[4] - bb[1]), bb[5] - bb[2]) * 2.6)
         val c0 = DoubleArray(3) { cam[it] }; val d0 = cam[SsView.DIST]

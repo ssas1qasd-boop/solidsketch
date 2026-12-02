@@ -76,8 +76,9 @@ def main(run, out, run_id):
     shot('reply_three_chips', split + 1200, 'The reply: one chip per agent')
     shot('agents_flying', split + 2200 + 550, 'The agents fly to their targets')
     turns1 = [e for e in ev1 if e['kind'] == 'turn']
-    mid = next((e for e in turns1 if e['t0'] > split + 4000), turns1[-1])
-    shot('three_working_camera_on_agent_%d' % mid['agent'], mid['t0'] + 600, '"3 of 3 agents working at the same time", the camera on agent %d' % mid['agent'])
+    fins0 = min(e['t'] for e in ev1 if e['kind'] == 'finished')
+    fr = next((e for e in ev1 if e['kind'] == 'frame' and len(e['agents']) == 1 and split + 3500 < e['t'] < fins0 - 1500), None)
+    if fr: shot('three_working_camera_on_agent_%d' % fr['agents'][0], fr['t'] + 1000, '"3 of 3 agents working at the same time", the camera on agent %d' % fr['agents'][0])
     fins = [e for e in ev1 if e['kind'] == 'finished']
     for e in fins:
         shot('agent_%d_done' % e['agent'], e['t'] + 900, 'Agent %d finished: %s' % (e['agent'], e['line']))
@@ -157,10 +158,26 @@ def main(run, out, run_id):
     before = {b['name'] for b in tr1['before']}
     w('What changed, measured on the bodies after the run:\n')
     w(bodies_table([b for b in tr1['after'] if b['name'] not in before or b['name'] == [a for a in tr1['agents'] if a['n'] == 2][0]['target']]) + '\n')
+    def ctr(b): return ((b['bounds'][0] + b['bounds'][3]) / 2, (b['bounds'][1] + b['bounds'][4]) / 2)
+    plate = next((after[nm] for e in fins if e['agent'] == 1 for nm in e['created'] if nm.startswith('Box')), None)
+    pins = [after[nm] for e in fins if e['agent'] == 1 for nm in e['created'] if nm.startswith('Cylinder')]
+    cube = after.get([a for a in tr1['agents'] if a['n'] == 2][0]['target'])
+    if plate:
+        x0, y0, z0, x1, y1, z1 = plate['bounds']; pc = ctr(plate)
+        w('In words: **the base plate** %s is %.0f × %.0f × %.0f mm (x × y × z), its top at z = %.0f mm, centred at x %.0f, y %.0f. ' % (plate['name'], x1 - x0, y1 - y0, z1 - z0, z1, pc[0], pc[1]))
+        for p_ in pins:
+            c = ctr(p_)
+            w('**Pin** %s: diameter %.0f mm, height %.0f mm, standing on the plate (z %.0f to %.0f) at %.0f, %.0f mm from the plate centre. ' % (
+                p_['name'], p_['bounds'][3] - p_['bounds'][0], p_['bounds'][5] - p_['bounds'][2], p_['bounds'][2], p_['bounds'][5], c[0] - pc[0], c[1] - pc[1]))
+    if cube:
+        s_ = cube['bounds'][3] - cube['bounds'][0]; inner = s_ - 6
+        w('\n\n**The cube** %s keeps its outside %.0f × %.0f × %.0f mm; hollowed to 3 mm walls it is closed and empty inside: %.0f³ − %.0f³ = %.0f mm³, '
+          'the measured volume is %.0f mm³ (it was %.0f mm³). ' % (cube['name'], s_, s_, s_, s_, inner, s_ ** 3 - inner ** 3, cube['volume'],
+            [b for b in tr1['before'] if b['name'] == cube['name']][0]['volume']))
     sph = sorted([b for b in tr1['after'] if b['name'].startswith('Sphere')], key=lambda b: b['bounds'][1])
     if len(sph) >= 2:
         gaps = ['%.1f' % ((sph[i + 1]['bounds'][1] + sph[i + 1]['bounds'][4]) / 2 - (sph[i]['bounds'][1] + sph[i]['bounds'][4]) / 2) for i in range(len(sph) - 1)]
-        w('Sphere diameters: %s mm; centre spacing along y: %s mm.\n' % (', '.join('%.1f' % (s['bounds'][3] - s['bounds'][0]) for s in sph), ', '.join(gaps)))
+        w('\n\n**The spheres**: diameters %s mm; centre spacing along y: %s mm.\n' % (', '.join('%.1f' % (s['bounds'][3] - s['bounds'][0]) for s in sph), ', '.join(gaps)))
     w('## 4. How the agents shared the one model\n')
     w('There is one model (one NPU on the phone), so it answers one agent at a time. Waiting agents take turns (a fair lock: first '
       'come, first served). As soon as an agent has its next tool call, the call runs on that agent\'s own thread while the model '
