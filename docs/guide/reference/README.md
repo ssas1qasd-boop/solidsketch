@@ -17,3 +17,9 @@ original recording are in `crankshaft/`:
 - `crankshaft/steps/stepNN_a|b|c.jpg`: for each of the 27 steps, a frame at its start (a), its middle (b) and its end (c).
 - `crankshaft/steps.json`: each step's number, title and its start/end second in the video.
 Crop the phone status bar and the "DEV · license skipped" badge out of every picture.
+
+## The full front view (owner 2026-12-02)
+
+In the video the front view is wider than the phone and never slid to the right, so its right part is missing from every frame.
+`crankshaft/drawing/front_view_full.png` (3504 x 2178) is the whole front view, rendered from the owner's own drawing file
+(Crankshaft_CS-4L60.html, the same drawing, English labels). Use it in place of the cut front view.
