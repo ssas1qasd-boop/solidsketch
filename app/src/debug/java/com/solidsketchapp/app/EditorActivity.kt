@@ -764,6 +764,7 @@ class EditorActivity : ComponentActivity() {
     // ---- User guide pictures (plan gm in scripts/emulator_check.sh; branch documentation). Debug builds only: this
     // file is in the debug source set. Each sub-command stages one state of the app the way its buttons do, so the
     // screenshot shows the real panel, labels and result. No model data or settings are written outside the scene. ----
+    private var gmMark: DoubleArray? = null  // the world point a finger taps in this scene: its screen place goes to the shot's .mark file
     private fun gmVisible() = extruder.bodies.filter { !it.hidden }
     private fun gmBounds(): Pair<DoubleArray, DoubleArray>? {
         val list = gmVisible().ifEmpty { return null }
@@ -811,6 +812,7 @@ class EditorActivity : ComponentActivity() {
         val sp = SsView.project(cam, doubleArrayOf(inf[1], inf[2], inf[3])) ?: return "face off screen"
         clearSelection()
         selectTap(sp[0], sp[1])
+        gmMark = doubleArrayOf(inf[1], inf[2], inf[3])
         return "face $selFace"
     }
     /** The edge of the last visible body whose middle lies most toward the camera and up (a top edge facing the viewer). */
@@ -845,7 +847,7 @@ class EditorActivity : ComponentActivity() {
                 clearModel()
                 plane = null; tools.setFace(null, doubleArrayOf(0.0, 0.0))
                 extruder.mode = 0; extruder.direction = 0; extruder.height = 10.0
-                toastText = null
+                toastText = null; gmMark = null
                 fitAll(); redraw(); done(true, "")
             }
             "block" -> {  // block x y w d h: a rectangle on Top, extruded h as a new body
@@ -858,7 +860,12 @@ class EditorActivity : ComponentActivity() {
                 gmExtrude("Circle", Extruder.NEW, d(4), { SsSketch.addCircle(tools.sketch, d(1), d(2), r, SsSketch.newShape(tools.sketch)) }, PI * r * r)
                 testWaitIdle { setTool(SketchTools.SELECT); plane = null; tools.setFace(null, doubleArrayOf(0.0, 0.0)); toastText = null; done(true, "${extruder.bodies.size} bodies") }
             }
-            "cam" -> { gmCam(d(1), d(2), d(3), d(4)); done(true, "dist ${"%.1f".format(java.util.Locale.US, cam[SsView.DIST])}") }
+            "cam" -> {
+                gmCam(d(1), d(2), d(3), d(4))
+                val m = gmMark?.let { SsView.project(cam, it) }
+                val px = resources.displayMetrics.density
+                done(true, "dist ${"%.1f".format(java.util.Locale.US, cam[SsView.DIST])}" + (m?.let { " mark ${(it[0] * px).roundToInt()} ${(it[1] * px).roundToInt()}" } ?: ""))
+            }
             "quiet" -> { toastText = null; redraw(); done(true, "") }
             "view" -> { viewsOpen = true; done(true, "") }
             "grid" -> { gridOpen = true; done(true, "") }
@@ -869,7 +876,7 @@ class EditorActivity : ComponentActivity() {
             "save" -> { saveName = "bracket"; done(true, "") }
             "paste" -> { pasteDxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n40\n21\n0\n0\nENDSEC\n0\nEOF"; done(true, "") }
             "stepwarn" -> { exportStepStart(); done(stepWarn != null, "warn ${stepWarn?.toList()}") }
-            "body" -> { b ?: return done(false, "no body"); clearSelection(); selBody = b; redraw(); done(true, b.name) }
+            "body" -> { b ?: return done(false, "no body"); gmMark = doubleArrayOf((b.bounds[0] + b.bounds[3]) / 2, (b.bounds[1] + b.bounds[4]) / 2, b.bounds[5]); clearSelection(); selBody = b; redraw(); done(true, b.name) }
             "face" -> { val r = gmFace(a.getOrElse(1) { "eye" }); redraw(); done(selFace >= 0, r) }
             "tool" -> {  // tool <select|move|line|polyline|rect|circle|edit> [plane]: the tool, on Top unless a plane is set
                 val t = mapOf("select" to SketchTools.SELECT, "move" to SketchTools.MOVE, "line" to SketchTools.LINE, "polyline" to SketchTools.POLYLINE,
@@ -885,9 +892,9 @@ class EditorActivity : ComponentActivity() {
             "line" -> { step("Line"); SsSketch.addLine(tools.sketch, d(1), d(2), d(3), d(4), -1); redraw(); done(true, "") }
             "rect" -> { step("Rectangle"); SsSketch.addRect(tools.sketch, d(1), d(2), d(3), d(4)); redraw(); done(true, "") }
             "circle" -> { step("Circle"); SsSketch.addCircle(tools.sketch, d(1), d(2), d(3), SsSketch.newShape(tools.sketch)); redraw(); done(true, "") }
-            "region" -> { tools.selectTap(doubleArrayOf(d(1), d(2))); redraw(); done(tools.selectedRegion() >= 0, "region ${tools.selectedRegion()}") }
+            "region" -> { plane?.let { gmMark = worldOf(it, d(1), d(2)) }; tools.selectTap(doubleArrayOf(d(1), d(2))); redraw(); done(tools.selectedRegion() >= 0, "region ${tools.selectedRegion()}") }
             "level" -> { step("Horizontal"); val m = tools.level(vertical = a.getOrNull(1) == "v"); toast(m); redraw(); done(true, m) }
-            "edittap" -> { setTool(SketchTools.EDIT); val sp = projector().at(d(1), d(2)) ?: return done(false, "off screen"); tools.editTap(sp[0], sp[1], doubleArrayOf(d(1), d(2)), projector()); redraw(); done(true, "") }
+            "edittap" -> { plane?.let { gmMark = worldOf(it, d(1), d(2)) }; setTool(SketchTools.EDIT); val sp = projector().at(d(1), d(2)) ?: return done(false, "off screen"); tools.editTap(sp[0], sp[1], doubleArrayOf(d(1), d(2)), projector()); redraw(); done(true, "") }
             "arc" -> { setTool(SketchTools.LINE); tools.startArc(); step("Arc"); for (q in a.drop(1).map { it.toDouble() }.chunked(2)) tools.arcTap(doubleArrayOf(q[0], q[1])); redraw(); done(true, "${tools.segments().size}") }
             "polygon" -> { startPolygon(); val g = pg ?: return done(false, "no polygon"); pgPlace(g, doubleArrayOf(d(1), d(2)), doubleArrayOf(d(3), d(4)), g.n); redraw(); done(true, "${g.n} sides") }
             "heightpad" -> { keypad = Keypad("HEIGHT", extruder.height, null) { null }; keypad?.text = a.getOrElse(1) { "12" }; done(true, "") }
@@ -914,7 +921,8 @@ class EditorActivity : ComponentActivity() {
                 val first = gmVisible().firstOrNull() ?: return done(false, "no body")
                 val op = mapOf("union" to UbRules.UNION, "subtract" to UbRules.SUBTRACT, "intersect" to UbRules.INTERSECT)[a[1]] ?: return done(false, "op?")
                 clearSelection(); selBody = first; startUB(op, first)
-                val u = ub ?: return done(false, "no session"); u.tap(b!!.id); ub = null; ub = u; toastText = null; redraw(); done(true, u.note())
+                gmMark = doubleArrayOf((b!!.bounds[0] + b.bounds[3]) / 2, (b.bounds[1] + b.bounds[4]) / 2, b.bounds[5])
+                val u = ub ?: return done(false, "no session"); u.tap(b.id); ub = null; ub = u; toastText = null; redraw(); done(true, u.note())
             }
             "ubdone" -> { val u = ub ?: return done(false, "no session"); ubDone(u); testWaitIdle { done(true, "${extruder.bodies.size} bodies") } }
             "move" -> { b ?: return done(false, "no body"); clearSelection(); selBody = b; setTool(SketchTools.MOVE); toastText = null; redraw(); done(true, "") }
@@ -926,6 +934,7 @@ class EditorActivity : ComponentActivity() {
                 b ?: return done(false, "no body")
                 val k = gmEdge(); if (k < 0) return done(false, "no edge")
                 filStart(b, listOf(k))
+                SsFaces.chain(b.mesh, k)?.let { ch -> val n = (ch.size - 4) / 3; gmMark = DoubleArray(3) { j -> (0 until n).sumOf { ch[4 + 3 * it + j] } / n } }
                 val f = fil ?: return done(false, "no fillet session")
                 f.type = if (a[0] == "fillet") 1 else 2; f.chMode = 0; f.size = d(1)
                 redraw()

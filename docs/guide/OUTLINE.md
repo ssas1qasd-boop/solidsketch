@@ -68,7 +68,7 @@ own body. Camera variants: a = standard, b = closer, c = turned the other way; t
 | Move / Rotate | "Move/Rotate"; "Whole body", "Copy", "Translate", "Delete", "Zoom to", "Type a value · axis:", "Along", "Across", "Normal", "Move mm", "Rotate °" | select, Move/Rotate, drag an arrow or arc | `ed-move` |
 | Mirror | "Mirror"; "Face", "Line", "Next to it", "Keep original", "Done", "Cancel" | select, Mirror, pick, Done | `ed-mirror` |
 | Pattern | "Pattern"; "Count", "Spacing", "Apply", "Cancel" | select, Pattern, set, Apply | `ed-pattern` |
-| Material | "Material" (Chrome, Brushed steel, Gold, Matte black, Red, White plastic, Default), "Done" | select, Material, pick | `ed-material` |
+| Material | "Material" (Chrome, Brushed steel, Gold, Matte black, Red plastic, White plastic), "Done" | select, Material, pick | `ed-material` |
 | Section View | ◧; toast "Section View ON"; bar "XYZ", "⇄", "✕" | tap ◧ | `ed-section` |
 | Items list | ◫; "◈ All Items", 👁, 🗑 | tap ◫ | `ed-items` |
 | Undo / Redo / History | "Undo", "Redo"; History "History", "Edit a step (the model rebuilds)", "Start" | tap Undo / Redo; History, tap a step | `ed-history` |

@@ -670,10 +670,12 @@ elif [ "$PLAN" = gm ]; then  # ---- user guide, main app (branch documentation):
   G() { local l=$1; shift; quick "$l" gm "$@"; }
   snap() { sleep 2; adb exec-out screencap -p > "$OUT/shots/$1.png"; }
   # S <id> <dx> <dy> <k> <lift>: three camera variants (a as given, b closer, c turned 50 dp the other way)
+  # the tapped point's place in pixels (if the scene has one) goes to <shot>.mark for the guide's circle marker
+  C() { cmd gm gm cam "$2" "$3" "$4" "$5" > /dev/null; echo "$LAST_LINE" | grep -o 'mark [0-9-]* [0-9-]*' > "$OUT/shots/$1.mark" || rm -f "$OUT/shots/$1.mark"; snap "$1"; }
   S() { local id=$1 dx=$2 dy=$3 k=$4 lift=$5
-        cmd gm gm cam "$dx" "$dy" "$k" "$lift" > /dev/null; snap "$id-a"
-        cmd gm gm cam "$dx" "$dy" "$(awk -v k="$k" 'BEGIN{print k*0.8}')" "$lift" > /dev/null; snap "$id-b"
-        cmd gm gm cam "$(awk -v d="$dx" 'BEGIN{print d-50}')" "$dy" "$k" "$lift" > /dev/null; snap "$id-c"; }
+        C "$id-a" "$dx" "$dy" "$k" "$lift"
+        C "$id-b" "$dx" "$dy" "$(awk -v k="$k" 'BEGIN{print k*0.8}')" "$lift"
+        C "$id-c" "$(awk -v d="$dx" 'BEGIN{print d-50}')" "$dy" "$k" "$lift"; }
   NEWS() { cmd ui-close ui-close > /dev/null; G "-- $1: new scene" clean; }
   BLOCK() { G "  block $*" block "$@"; }
   cmd sky sky off > /dev/null
