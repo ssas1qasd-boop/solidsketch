@@ -1,6 +1,6 @@
 # User guide: what could not be pictured or verified
 
-Guide: `docs/guide/SolidSketch_User_Guide.pdf` (26 pages, A4), built by `python3 docs/guide/build_guide.py` from
+Guide: `docs/guide/SolidSketch_User_Guide.pdf` (A4), built by `python3 docs/guide/build_guide.py` from
 `guide_text.py` and the emulator shots of plan `gm` (`docs/guide/shots/`, runs 46816708195 and 46819911993, Android 15
 x86_64 emulator, Pixel 6 profile). Label check: every bold UI word is found in the app code (0 missing).
 
@@ -20,9 +20,16 @@ x86_64 emulator, Pixel 6 profile). Label check: every bold UI word is found in t
 8. **Tap circles** are drawn at the screen point the staging command computed (face centre, edge middle, body top);
    not a recorded finger.
 9. Not checked on a real phone; emulator only.
+10. **AI assistant.** The emulator has no NPU and no model. The "model missing" picture is real. The "Model ready (NPU)"
+    panel is staged (state set by the debug command), and the request ran through the real AgentLoop and the real editor
+    tools with the model's replies scripted (createBox 60 x 40 x 8, createCylinder 12 x 8, combine subtract), so the steps,
+    result lines and the plate are real but Gemma itself did not answer. The first-start texts (Unpacking…, Loading the
+    model on the NPU…) are from the code, not pictured. The Snapdragon 8 Elite requirement comes from the model file name
+    (sm8750); not checked on other phones. The AI code is in the debug build only today (`AiTool.ENABLED = DEBUG`).
+11. Model training is a developer feature and is left out of the guide.
 
 ## Staging (debug builds only)
 - Debug command `gm` in `EditorActivity.kt` (debug source set), plan `gm` in `scripts/emulator_check.sh`, workflow
   `.github/workflows/guide-main.yml` (push on `documentation` only; `build.yml` now ignores this branch).
-- In guide scenes only, a debug flag hides the ⋮ menu's developer items (Sky mode on, Debug overlay, AI assistant).
+- In guide scenes only, a debug flag hides the ⋮ menu's "Debug overlay" (a developer tool). "Sky mode on" and "AI assistant" are shown.
 - Partial reruns: scene ids in `scripts/guide_only` (empty = all scenes).
