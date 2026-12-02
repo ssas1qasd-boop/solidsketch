@@ -201,7 +201,9 @@ fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleArray) -> 
         val goal = if (c != null && c[0] in 0.0..2000.0 && c[1] in 0.0..4000.0) Offset(c[0].toFloat(), c[1].toFloat())
             else Offset(60f + 80f * (a.n - 1), fab.y - 120f)
         val k = (fly.value * agents.size - (a.n - 1) * 0.25f).coerceIn(0f, 1f).let { if (fly.value >= 1f) 1f else it }
-        val p = Offset(fab.x + (goal.x - fab.x) * k, fab.y + (goal.y - fab.y) * k)
+        val sw = LocalConfiguration.current.screenWidthDp.toFloat()
+        val p0 = Offset(fab.x + (goal.x - fab.x) * k, fab.y + (goal.y - fab.y) * k)
+        val p = Offset(p0.x.coerceIn(72f, sw - 72f), p0.y.coerceIn(90f, fab.y))  // icon and label stay on screen
         Column(Modifier.offset(p.x.dp - 22.dp, p.y.dp - 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(44.dp)) {
                 AiRobot(Modifier.fillMaxSize(), stateColor(a).takeIf { a.state.ordinal >= AiAgents.State.DONE.ordinal } ?: AI_TEAL)

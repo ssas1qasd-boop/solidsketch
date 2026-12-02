@@ -46,3 +46,4 @@ above the last one delivered. versionName `26-sky-k3` (again: `26-sky-k3.1`). Re
 | 2613 | 26-sky-ovl1-ai1 | Bug fixes 1 (giant bodies) + 2 (Clear all / N) and the Sky overlays (36 + A, B, C) | 2026-12-01 |
 | 2614 | 26-sky-fin1-ai1 | Finish plan: label, Bug 3 / 3c, overlays 21 / 23 / 32, L4, L5, C, D, E, F, K9 | 2026-12-01 |
 | 2615 | 26-sky-fin2-ai1 | 2614 + a letter ends a waiting tool (X read as Copy), N resets the view, B fits (K9 01) | 2026-12-01 |
+| 2616 | 26-ai-agents1 | AI agents: the assistant as a chat that splits a request into up to 4 agents (branch ai-agents) | 2026-12-02 |

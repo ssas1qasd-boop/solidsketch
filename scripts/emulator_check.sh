@@ -163,6 +163,7 @@ elif [ "$PLAN" = m9mid ]; then
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
+  STEP_FILES=""
   cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   for t in 1.2 2.6 3.6 4.4 5.2 6.5 8 10 13 16 20 24; do midshot "ag-$t" $t; done
   WAIT=300; quick "AI agents: '3 agents: a base plate with two pins; hollow the cube; three spheres in a row'" ai-agents 1100

@@ -693,6 +693,7 @@ class EditorActivity : ComponentActivity() {
                     val cancel3 = args.getOrNull(1) == "cancel3"  // agent 3 cancelled 9 s in (as a long press on its chip)
                     if (cancel3) glView.postDelayed({ aiChat.agents.getOrNull(2)?.let { aiCancel(it) } }, 9000)
                     val req = "3 agents: a base plate with two pins; hollow the cube; three spheres in a row"
+                    if (args.getOrNull(1) != "cancel3") { clearModel(); debugOverlay = false }  // a clean model, as the reference
                     val cube = extruder.namedBody(SsNative.box(130.0, -20.0, 0.0, 40.0, 40.0, 40.0), "Box")
                     step("Box"); extruder.setBodies(extruder.bodies + cube); SsNative.free(cube.mesh)
                     val cubeName = cube.name
@@ -716,7 +717,7 @@ class EditorActivity : ComponentActivity() {
                         }
                         override fun close(id: String) {}
                     }
-                    fitAll(); cam[SsView.DIST] = cam[SsView.DIST] * 3.2; redraw()
+                    for (k in 0..2) cam[k] = 0.0; cam[SsView.DIST] = 650.0; redraw()  // the three targets on screen
                     aiChat.open = true; aiChat.input = req
                     glView.postDelayed({ aiChatSend() }, 1500)
                     val t0 = System.currentTimeMillis()
