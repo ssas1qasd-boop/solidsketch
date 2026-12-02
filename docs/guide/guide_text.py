@@ -227,6 +227,7 @@ CHAPTERS = [
               "Open the panel again and tap <b>Load again (new AI process)</b>."],
        tip="The assistant needs a phone with a Snapdragon 8 Elite NPU; on other phones the model does not load.", mark=False),
  ]),
+ ("Project: a crankshaft in 27 steps", "CRANK"),  # built from CRANK below (build_guide.crank_story)
  ("License", [
   dict(id="li-lock", title="Unlock SolidSketch Pro",
        intro="SolidSketch needs a SolidSketch Pro license key.",
@@ -236,3 +237,76 @@ CHAPTERS = [
        tip="Offline, the app keeps working for up to 7 days after the last successful check.", mark=False),
  ]),
 ]
+
+# ---- Project chapter: the crankshaft CS-4L60 in 27 steps (owner 2026-12-02: pictures from the owner's video, web build v27) ----
+# Instructions = the video's step banners (completed from the drawing's "Build steps" sheet where a banner is cut off), with the
+# Android app's names. frame: the frame of docs/guide/reference/crankshaft/steps/ used for the step (a start, b middle, c end).
+CRANK = dict(
+    title="Project: a crankshaft in 27 steps",
+    intro="This project builds a real part from a working drawing: the crankshaft of a 4-cylinder engine, drawing CS-4L60. "
+          "It uses most of the tools of this guide: offset planes, circles with typed sizes, arcs, Extrude, Revolve, Mirror, "
+          "Union, Fillet, Chamfer, Move/Rotate with Copy, Subtract, Save and Open. The pictures come from a recording of "
+          "SolidSketch building it; each step shows the step banner of that recording above the app.",
+    note="The recording shows the web version (v27). The steps and buttons are the same in the Android app, with three "
+         "differences: the plane chips Top, Front and Side are called <b>Top (horizontal)</b>, <b>Front (elevation)</b> and "
+         "<b>Side (elevation)</b>; the camera button is the round <b>2D</b> button; and the web toolbar also shows Box, "
+         "Cylinder and Sphere, which the Android app does not have. The text below uses the Android names.",
+    rule="Rule for every part: pick the tool, a plane, <b>Offset plane</b> and type the distance, then <b>Sketch</b> (the "
+         "camera turns to 2D, facing the plane). Draw and type the size, turn to 3D with a finger, then <b>Edit sketch</b>, tap "
+         "the region and drag the arrow (or type the length). The hole tools (steps 19 to 23) get <b>New body</b> before the "
+         "drag, so they stay separate until the Subtract in step 25. The axis runs along X: the distance from the nose face "
+         "minus 193 (the middle of M3 is at zero).",
+    steps={
+     1: ("c", ["Tap <b>Circle</b>, then <b>Side (elevation)</b> › <b>Offset plane</b>, type −143 › <b>Sketch</b>: the view turns 2D.",
+               "Drag a circle, tap its size and type Ø50.", "Turn to 3D with a finger.",
+               "<b>Edit sketch</b> › tap the circle › drag the arrow and type 22."]),
+     2: ("c", ["<b>Line Type ▾</b> › <b>Arc</b>: the R50 counterweight and the R25 boss; the first line in 2D.",
+               "<b>Select</b> › turn to 3D with a finger.", "<b>Line</b>: the last line, drawn in 3D.",
+               "The <b>2D</b> button takes you back to 2D.", "<b>Edit sketch</b> › region › 12."]),
+     3: ("c", ["<b>Offset plane</b> +12 › <b>Sketch</b> (2D): a circle 30 above the axis, type Ø42.",
+               "Turn to 3D › <b>Edit sketch</b> › region › 20."]),
+     4: ("c", ["<b>Offset plane</b> +20 › <b>Sketch</b> (2D): the same web outline.", "Turn to 3D › <b>Edit sketch</b> › region › 12."]),
+     5: ("c", ["<b>Offset plane</b> +12 › <b>Sketch</b> (2D): Ø50 on the axis.", "Turn to 3D › <b>Edit sketch</b> › region › 22."]),
+     6: ("c", ["<b>Offset plane</b> +22 › <b>Sketch</b> (2D): the web turned 180°, counterweight up, boss down.",
+               "Turn to 3D › <b>Edit sketch</b> › region › 12."]),
+     7: ("c", ["<b>Offset plane</b> +12 › <b>Sketch</b> (2D): a circle 30 below the axis, Ø42.",
+               "Turn to 3D › <b>Edit sketch</b> › region › 20."]),
+     8: ("c", ["<b>Offset plane</b> +20 › <b>Sketch</b> (2D): the web at 180°.", "Turn to 3D › <b>Edit sketch</b> › region › 12."]),
+     9: ("c", ["<b>Offset plane</b> +12 › <b>Sketch</b> (2D): Ø50.", "Turn to 3D › <b>Edit sketch</b> › region › 22.",
+               "Half of the crank is drawn."]),
+     10: ("c", ["<b>Select</b> › tap M1 › <b>Union</b>.", "Tap the other 8 bodies › <b>Done</b>."]),
+     11: ("c", ["Select the half crank › <b>Mirror</b>.", "The mirror plane X = 0 is the middle of M3; tap <b>Done</b>."]),
+     12: ("c", ["<b>Union</b> › tap the mirrored half › <b>Done</b>.", "One body: 5 mains, 4 pins."]),
+     13: ("c", ["<b>Line</b> › <b>Front (elevation)</b>: the view turns 2D.", "Tap the half profile Ø30 × 35 + Ø40 × 15.",
+                "<b>Revolve</b> › tap the bottom line (the axis) › <b>Done</b>."]),
+     14: ("c", ["<b>Union</b> › tap the revolved nose › <b>Done</b>."]),
+     15: ("c", ["<b>Offset plane</b> at the M5 end › <b>Sketch</b> (2D): Ø100.", "Turn to 3D › <b>Edit sketch</b> › region › 14."]),
+     16: ("c", ["<b>Union</b> › tap the flange › <b>Done</b>."]),
+     17: ("b", ["Tap the M1–W1 edge: the <b>Fillet</b> starts.", "Tap the 5 journal and 4 pin faces (18 edges).",
+                "Tap the size, type R 2.5, then <b>Apply</b>."]),
+     18: ("b", ["Tap a flange rim edge, then the flange face.", "Switch <b>Fillet</b> → <b>Chamfer</b>, type 1, then <b>Apply</b>."]),
+     19: ("c", ["<b>Offset plane</b> 5 in front of the flange › <b>Sketch</b> (2D): Ø6.8 at the top.",
+                "3D › <b>Edit sketch</b> › region › <b>New body</b> › drag back 19.",
+                "<b>View plane</b>: Ø6.8 at the bottom, the same way. <b>Union</b> the pair.",
+                "<b>Move/Rotate</b>: +0.5 Z onto PCD 75 · <b>Copy</b>, 60° about X, twice."]),
+     20: ("c", ["<b>View plane</b> (2D): Ø22 in the middle.",
+                "3D › <b>Edit sketch</b> › region › <b>New body</b> › drag back 17 (12 deep in the flange)."]),
+     21: ("b", ["<b>Rectangle</b> › <b>Top (horizontal)</b> › <b>Offset plane</b> 78 › <b>Sketch</b> (2D): corners (5, −4) and (30, 4).",
+                "3D › <b>Edit sketch</b> › region › <b>New body</b> › drag down 7."]),
+     22: ("c", ["<b>Offset plane</b> 5 before the nose › <b>Sketch</b> (2D): Ø8.5.",
+                "3D › <b>Edit sketch</b> › region › <b>New body</b> › 25 (20 deep)."]),
+     23: ("c", ["<b>Offset plane</b> › <b>Sketch</b> (2D): Ø5.", "3D › <b>Edit sketch</b> › region › <b>New body</b> › 96 through the crank.",
+                "<b>Move/Rotate</b>: turn −67.58° about Y onto the drill line."]),
+     24: ("b", ["<b>Mirror</b> → P4.", "<b>Copy</b>, turn 180° about X, move −66 X and −26 Z → P3.", "<b>Mirror</b> → P2."]),
+     25: ("b", ["Select the crank › <b>Subtract</b>.", "Tap the 10 tool bodies (they turn red) › <b>Done</b>: every hole is cut."]),
+     26: ("b", ["<b>⋮</b> › <b>Save model as .ss…</b>", "Type crankshaft › <b>Save</b>."]),
+     27: ("b", ["<b>Clear all</b>, then <b>⋮</b> › <b>Open model (.ss)…</b> brings the whole model back."]),
+    },
+    short={10, 11, 12, 13, 14, 16, 18},
+    check_frame=("27", "c"),
+    check=["The recording ends with the result card: one body, 350 long, Ø110 swing, 1113 cm³, about 8.7 kg in steel.",
+           "One body: the top bar reads \"1 body\".",
+           "350 mm long, Ø110 swing (the counterweights), flange Ø100.",
+           "Volume about 1113 cm³ (about 8.7 kg in steel): the status line shows it when the body is selected.",
+           "<b>Clear all</b>, then <b>⋮</b> › <b>Open model (.ss)…</b> › crankshaft.ss: the same body comes back."],
+)

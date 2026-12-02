@@ -26,6 +26,13 @@ def labels():
     for c in [T.HOW["intro"]] + [s[2] for s in T.HOW["steps"]]:
         yield "How it works", c
     for _, feats in T.CHAPTERS:
+        if feats == "CRANK":
+            for c in [T.CRANK["intro"], T.CRANK["note"], T.CRANK["rule"]] + T.CRANK["check"]:
+                yield "crank", c
+            for n, (_, lines) in T.CRANK["steps"].items():
+                for c in lines:
+                    yield f"crank {n}", c
+            continue
         for f in feats:
             for c in [f["intro"], f["tip"]] + f["steps"]:
                 yield f["id"], c
@@ -62,6 +69,74 @@ def picks():
             if len(line) >= 2:
                 p[line[0]] = line[1]
     return p
+
+
+# ---- Project chapter: the drawing CS-4L60 and the 27 step frames (owner's video, web v27) ----
+REF = os.path.join(HERE, "reference")
+DRW = os.path.join(REF, "crankshaft", "drawing")
+VIDEO = os.path.join(REF, "crankshaft_v27_web_720p.mp4")
+# Each sheet whole, as it is on screen. (title, source, crop box); source "drawing_NNs.jpg" (1080 x 2340 frame) or "video@<s>"
+# (720 x 1560 frame of the video, used where no given frame shows the sheet whole; scaled x 1.5). Boxes found by the white card
+# edges; the "Drawing CS-4L60 · n / 11" badge (a video overlay) lies outside every box except the Parts list, where it is
+# painted out with the card's own top row.
+SHEETS = [
+    ("Title block", "drawing_00s.jpg", (0, 177, 1080, 952)),
+    ("Front view", "video@3.0+34", (28, 310, 692, 1232)),
+    ("Section A-A · web profile", "drawing_08s.jpg", (40, 502, 1040, 1812)),
+    ("Section B-B · keyway", "video@7.5+34", (28, 460, 692, 1243)),
+    ("View C · flange end", "video@11.5+42", (28, 611, 692, 1330)),
+    ("Throw phasing", "drawing_16s.jpg", (40, 455, 1040, 1600)),
+    ("Key specifications", "video@21.0+20", (28, 487, 692, 1431)),
+    ("Axial positions", "drawing_24s.jpg", (40, 452, 1040, 1953)),
+    ("Parts list", "drawing_27s.jpg", (40, 118, 1040, 1076)),
+]
+STEP_BOX = (0, 112, 1080, 2156)   # below the phone status bar, above the "DEV · license skipped" badge (y 2157 to 2201)
+
+
+def video_frame(spec):
+    """spec "<t0>+<n>": frame n (from 1) of the video decoded at 30 frames a second from second t0 (the moment the sheet is
+    whole on screen; found by its card edges)."""
+    import subprocess
+    t0, n = spec.split("+")
+    out = os.path.join(BUILD, f"video_{t0}_{n}.png")
+    if not os.path.exists(out):
+        tmp = os.path.join(BUILD, f"vtmp_{t0}")
+        os.makedirs(tmp, exist_ok=True)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", t0, "-i", VIDEO, "-t", "1.6", "-vf", "fps=30",
+                        os.path.join(tmp, "x%03d.png")], check=True)
+        shutil.copy(os.path.join(tmp, f"x{int(n):03d}.png"), out)
+        shutil.rmtree(tmp)
+    return out
+
+
+def drawing_sheets():
+    """The sheets of the drawing CS-4L60, cropped whole: [(title, path)]."""
+    res = []
+    for k, (title, src, box) in enumerate(SHEETS):
+        if src.startswith("video@"):
+            im = Image.open(video_frame(src[6:])).convert("RGB").crop(box)
+            im = im.resize((im.width * 3 // 2, im.height * 3 // 2), Image.LANCZOS)
+        else:
+            im = Image.open(os.path.join(DRW, src)).convert("RGB")
+            if src == "drawing_27s.jpg":  # the badge over the card's top right: repaint rows 112..176 from x 400 (card / border)
+                px = im.load()
+                for y in range(112, 178):
+                    for x in range(536, 1052):
+                        px[x, y] = px[400, y] if x < 1030 else px[x, 400]
+            im = im.crop(box)
+        out = os.path.join(BUILD, f"sheet{k:02d}.jpg")
+        im.save(out, quality=92)
+        res.append((title, out))
+    return res
+
+
+def step_picture(n, v):
+    src = os.path.join(REF, "crankshaft", "steps", f"step{int(n):02d}_{v}.jpg")
+    im = Image.open(src).convert("RGB").crop(STEP_BOX)
+    im = im.resize((560, round(im.height * 560 / im.width)), Image.LANCZOS)  # about 230 dpi at the 62 mm picture width
+    out = os.path.join(BUILD, f"crank{int(n):02d}{v}.jpg")
+    im.save(out, quality=85)
+    return out
 
 
 def prepare(fid, variant, mark):
@@ -135,7 +210,7 @@ def build():
         c.saveState()
         c.setFillColor(BLUE); c.rect(0, H - 6 * mm, W, 6 * mm, fill=1, stroke=0)
         c.setFont("DV", 8.5); c.setFillColor(MUTED)
-        c.drawString(M, 9 * mm, "SolidSketch · User Guide")
+        c.drawString(M, 9 * mm, getattr(doc, "foot", "SolidSketch · User Guide"))
         c.drawRightString(W - M, 9 * mm, str(doc.page))
         c.restoreState()
 
@@ -173,6 +248,8 @@ def build():
     # contents
     story += [Paragraph("Contents", st["h1"]), Paragraph("How it works", st["toc"])]
     for i, (name, feats) in enumerate(T.CHAPTERS, 1):
+        if feats == "CRANK":
+            story.append(Paragraph(f"<b>{i}. {name}</b> — the drawing CS-4L60, the 27 steps, the check", st["toc"])); continue
         story.append(Paragraph(f"<b>{i}. {name}</b> — " + ", ".join(f["title"].replace("&", "&amp;") for f in feats), st["toc"]))
     story.append(PageBreak())
     # How it works: three screenshots
@@ -187,7 +264,60 @@ def build():
     # chapters: two features per page, picture left, text right
     imgw = 52 * mm
     tw = W - 2 * M - imgw - 7 * mm
+    sheets = drawing_sheets()
+
+    def sheet_flow(title, path, maxw, maxh):
+        w, h = Image.open(path).size
+        k = min(maxw / w, maxh / h)
+        img = RLImage(path, width=w * k, height=h * k)
+        box = Table([[img]], style=TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#C9CED8")),
+                                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                               ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+        return KeepTogether([Paragraph(f"Drawing CS-4L60 · {title}", st["capb"]), box, Spacer(1, 6 * mm)])
+
+    def crank_story(i, name):
+        C = T.CRANK
+        out = [Paragraph(f"{i}. {name}", st["h1"]), Paragraph(C["intro"], st["body"]), Paragraph(C["note"], st["body"]),
+               Paragraph(C["rule"], st["body"]), Spacer(1, 3 * mm)]
+        out += [Paragraph("The drawing CS-4L60", st["h2"]),
+                Paragraph("All dimensions in mm. The same drawing is also a separate file: Crankshaft_CS-4L60_drawing.pdf.", st["body"])]
+        for title, path in sheets:
+            out.append(sheet_flow(title, path, W - 2 * M, 200 * mm))
+        out.append(PageBreak())
+        out.append(Paragraph("The 27 steps", st["h2"]))
+        import json
+        meta = {d["step"]: d for d in json.load(open(os.path.join(REF, "crankshaft", "steps.json")))}
+        for n in range(1, 28):
+            v, lines = C["steps"][n]
+            short = n in C["short"]
+            iw = (44 if short else 62) * mm
+            path = step_picture(n, v)
+            w, h = Image.open(path).size
+            img = Table([[RLImage(path, width=iw, height=iw * h / w)]],
+                        style=TableStyle([("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#C9CED8")),
+                                          ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                                          ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+            tw2 = W - 2 * M - iw - 7 * mm
+            text = [Paragraph(f'<font color="#E0912B">{n:02d} / 27</font>&nbsp; {meta[n]["title"]}', st["h2"])]
+            text += [Paragraph(f"<b>{k}.</b>&nbsp;&nbsp;{fx(t)}", st["step"]) for k, t in enumerate(lines, 1)]
+            blk = Table([[img, text]], colWidths=[iw + 7 * mm, tw2],
+                        style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                          ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+            out += [KeepTogether([blk]), Spacer(1, 6 * mm)]
+        n, v = C["check_frame"]
+        path = step_picture(n, v)
+        w, h = Image.open(path).size
+        iw = 52 * mm
+        chk = [Paragraph("The check", st["h2"])] + [Paragraph(f"✓&nbsp;&nbsp;{fx(t)}", st["step"]) for t in C["check"]]
+        out += [KeepTogether([Table([[Table([[RLImage(path, width=iw, height=iw * h / w)]]), chk]], colWidths=[iw + 7 * mm, W - 2 * M - iw - 7 * mm],
+                                    style=TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))]),
+                PageBreak()]
+        return out
+
     for i, (name, feats) in enumerate(T.CHAPTERS, 1):
+        if feats == "CRANK":
+            story += crank_story(i, name)
+            continue
         story.append(Paragraph(f"{i}. {name}", st["h1"]))
         for k, f in enumerate(feats):
             text = [Paragraph(f["title"].replace("&", "&amp;"), st["h2"]), Paragraph(f["intro"], st["body"])]
@@ -203,6 +333,21 @@ def build():
             story += [KeepTogether([block]), Spacer(1, 7 * mm)]
         story.append(PageBreak())
     doc.build(story)
+    # the drawing on its own: Crankshaft_CS-4L60_drawing.pdf (one sheet per page, A4)
+    dpdf = os.path.join(HERE, "Crankshaft_CS-4L60_drawing.pdf")
+    if os.path.exists(dpdf):
+        os.remove(dpdf)
+    d2 = BaseDocTemplate(dpdf, pagesize=A4, leftMargin=M, rightMargin=M, topMargin=15 * mm, bottomMargin=16 * mm,
+                         title="Crankshaft CS-4L60 drawing", author="SolidSketch")
+    d2.foot = "Crankshaft CS-4L60 · working drawing"
+    d2.addPageTemplates([PageTemplate("d", [Frame(M, 16 * mm, W - 2 * M, H - 31 * mm, id="d", leftPadding=0, rightPadding=0,
+                                                   topPadding=0, bottomPadding=0)], onPage=deco)])
+    ds = [Paragraph("4-Cylinder Engine Crankshaft — CS-4L60", st["h1"]),
+          Paragraph("Working drawing used in the SolidSketch user guide (chapter \"Project: a crankshaft in 27 steps\"). All dimensions in mm.", st["body"])]
+    for k, (title, path) in enumerate(sheets):
+        ds.append(sheet_flow(title, path, W - 2 * M, 215 * mm))
+    d2.build(ds)
+    print(f"built {dpdf}")
     print(f"built {OUT}; missing pictures: {', '.join(missing) or 'none'}")
 
 

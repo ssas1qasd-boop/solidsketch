@@ -33,3 +33,16 @@ x86_64 emulator, Pixel 6 profile). Label check: every bold UI word is found in t
   `.github/workflows/guide-main.yml` (push on `documentation` only; `build.yml` now ignores this branch).
 - In guide scenes only, a debug flag hides the ⋮ menu's "Debug overlay" (a developer tool). "Sky mode on" and "AI assistant" are shown.
 - Partial reruns: scene ids in `scripts/guide_only` (empty = all scenes).
+
+## Project chapter: the crankshaft in 27 steps (owner 2026-12-02)
+12. **Pictures from the owner's video, not the Android app.** The recording is the web build v27; the guide uses the Android
+    names (Top (horizontal), Front (elevation), Side (elevation), the 2D button) and says so once. Box, Cylinder and Sphere show
+    in the web toolbar of the pictures; the Android app does not have them. The 27 steps were not replayed on the Android app here.
+13. **Banner text.** Banners 02, 19, 21, 23 and 26 are cut off on the frames; their ends are taken from the drawing's own "Build
+    steps" sheet (the same words). Step 21 uses frame b (frame c already shows step 22).
+14. **Drawing sheets.** Front view, Section B-B, View C and Key specifications are never whole in the given frames; they are
+    cut from the video at the moment they are whole (found by the card edges), scaled 1.5 x from 720 p, so slightly softer.
+    The "Drawing CS-4L60 · n / 11" badge (a video overlay) is painted out of the Parts list sheet. The 3D preview and Build
+    steps sheets are left out (not asked; the steps are in the chapter).
+15. **The check** (1 body, 350 long, Ø110, 1113 cm³, reopens) is the video's result card and docs/V27-ADDITIONS.md; not
+    re-measured in the Android app in this task.
