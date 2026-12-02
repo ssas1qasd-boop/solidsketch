@@ -732,6 +732,12 @@ elif [ "$PLAN" = gm ]; then  # ---- user guide, main app (branch documentation):
   NEWS fl-open; [ -n "${SKIP:-}" ] || quick "  open crankshaft.ss" open crankshaft.ss; S fl-open 0 0 2.4 40
   NEWS fl-step; [ -n "${SKIP:-}" ] || quick "  open crankshaft.ss" open crankshaft.ss; G "  STEP warning" stepwarn; S fl-step 0 0 2.4 40
   NEWS fl-dxf; G "  Paste DXF text" paste; S fl-dxf 0 0 4 40
+  # ---- AI assistant: the real panel without a model (this emulator has none), then a staged "Model ready" panel, one request
+  #      through the real AgentLoop and editor tools (scripted model replies: no NPU here), and its result on the model ----
+  NEWS ai-missing; G "  AI panel" aiopen; [ -n "${SKIP:-}" ] || quick "  AI state (waits)" ai-state; S ai-missing 0 0 4 40
+  NEWS ai-panel; G "  AI panel" aiopen; G "  Model ready, request typed" aiready Make a plate 60 x 40 x 8 mm with a 12 mm hole in the middle; S ai-panel 0 0 4 40
+  G "  Send (scripted replies)" aiask; S ai-reply 0 0 4 40
+  G "  Close" aiclose; G "  quiet" quiet; S ai-result 0 0 3.6 40
   NEWS end
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)

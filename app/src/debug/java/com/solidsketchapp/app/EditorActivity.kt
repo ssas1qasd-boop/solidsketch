@@ -764,7 +764,7 @@ class EditorActivity : ComponentActivity() {
     // ---- User guide pictures (plan gm in scripts/emulator_check.sh; branch documentation). Debug builds only: this
     // file is in the debug source set. Each sub-command stages one state of the app the way its buttons do, so the
     // screenshot shows the real panel, labels and result. No model data or settings are written outside the scene. ----
-    private var gmGuide by mutableStateOf(false)  // set by gm clean: the ⋮ menu leaves out its developer items (Sky, debug overlay, AI) in the guide pictures
+    private var gmGuide by mutableStateOf(false)  // set by gm clean: the ⋮ menu leaves out "Debug overlay" (a developer tool) in the guide pictures
     private var gmMark: DoubleArray? = null  // the world point a finger taps in this scene: its screen place goes to the shot's .mark file
     private fun gmVisible() = extruder.bodies.filter { !it.hidden }
     private fun gmBounds(): Pair<DoubleArray, DoubleArray>? {
@@ -965,6 +965,39 @@ class EditorActivity : ComponentActivity() {
                 glView.postDelayed({ testWaitIdle { done(sh != null, "top $top") } }, 1500)
             }
             "shapply" -> { if (sh == null) return done(false, "no shell"); shApply(); testWaitIdle { done(true, "") } }
+            "aiopen" -> { aiOpen = true; aiAccess = aiFileAccess(); aiLog = emptyList(); done(true, "state=$aiState") }
+            "aiclose" -> { aiOpen = false; done(true, "") }
+            "aiready" -> {  // staged: the panel as after "Model ready (NPU)" on a phone (this emulator has no NPU and no model)
+                aiState = "ready"; aiError = ""; aiDiag = ""; aiAccess = true; aiLog = emptyList()
+                aiInput = a.drop(1).joinToString(" "); done(true, aiInput)
+            }
+            "aiask" -> {  // the request in the Ask field through the real AgentLoop and editor tools; the model's replies are scripted
+                val text = aiInput.trim(); aiLog = aiLog + "You: $text"; aiBusy = true
+                val answers = ArrayDeque(listOf("box", "cyl", "sub", "answer"))
+                Thread {
+                    var seen = ""
+                    val out = AiAgent.run(text, { msg ->
+                        seen += msg + " | "
+                        val box = Regex("created \\\"(Box \\d+)\\\"").find(seen)?.groupValues?.get(1) ?: "Box"
+                        val cyl = Regex("created \\\"(Cylinder \\d+)\\\"").find(seen)?.groupValues?.get(1) ?: "Cylinder"
+                        when (answers.removeFirstOrNull()) {
+                            "box" -> """{"tool":"createBox","w":60,"d":40,"h":8}"""
+                            "cyl" -> """{"tool":"createCylinder","d":12,"h":8}"""
+                            "sub" -> """{"tool":"combine","op":"subtract","target":"$box","with":"$cyl"}"""
+                            else -> """{"answer":"Done: $box is a 60 x 40 x 8 mm plate with a 12 mm hole in the middle."}"""
+                        }
+                    }, AiHost(text))
+                    runOnUiThread {
+                        aiBusy = false
+                        val calls = out.steps.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + "${it.call}: ${it.result}" }
+                        aiLog = aiLog + ((if (calls.isEmpty()) "" else calls + "\n") + when (out) {
+                            is AiAgent.Outcome.Done -> "Model: ${out.answer}"
+                            is AiAgent.Outcome.Failed -> "Error: ${out.error}"
+                        })
+                        redraw(); done(out is AiAgent.Outcome.Done && out.steps.all { it.ok }, out.steps.joinToString(" / ") { it.result.take(80) })
+                    }
+                }.start()
+            }
             else -> done(false, "gm: unknown ${a.getOrNull(0)}")
         }
     }
@@ -6734,7 +6767,7 @@ class EditorActivity : ComponentActivity() {
             SsIconButton("⋮", true) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // M10 K0: Sky mode (all menus hidden; the "Sky ON" switch turns it off)
-                if (!gmGuide) DropdownMenuItem(text = { Text("Sky mode on") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                DropdownMenuItem(text = { Text("Sky mode on") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
                     sky.turn(true)
                 })
@@ -6781,7 +6814,7 @@ class EditorActivity : ComponentActivity() {
                     menu = false
                 })
                 // M9 items 22-23
-                if (AiTool.ENABLED && !gmGuide) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiOpen = true; aiAccess = aiFileAccess() })
+                if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiOpen = true; aiAccess = aiFileAccess() })
                 DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
                 DropdownMenuItem(text = { Text("Keep sketch when leaving: ${if (keepSketch) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     keepSketch = !keepSketch
