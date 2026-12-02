@@ -744,6 +744,6 @@ ALIVE=$(adb shell pidof $PKG | tr -d '\r')
   for f in $STEP_FILES; do echo "STEP $f: $(stat -c %s "$OUT/$f" 2>/dev/null || echo 0) bytes, starts with: $(head -c 13 "$OUT/$f" 2>/dev/null)"; done
 } > "$OUT/summary.md"
 cat "$OUT/summary.md"
-STEP_OK=1; for f in $STEP_FILES; do [ "$(stat -c %s "$OUT/$f" 2>/dev/null || echo 0)" -gt 1000 ] || STEP_OK=0; done
+STEP_OK=1; for f in $STEP_FILES; do case $f in *.step) min=1000;; *) min=10;; esac; [ "$(stat -c %s "$OUT/$f" 2>/dev/null || echo 0)" -gt $min ] || STEP_OK=0; done  # other files (ai traces) only must not be empty
 VIDEO=$(ls "$OUT"/ss-rec-*.mp4 2>/dev/null | wc -l); echo "Video pieces: $VIDEO" | tee -a "$OUT/summary.md"
 [ -z "$CRASH" ] && [ -n "$ALIVE" ] && [ $STEP_OK = 1 ] && ! grep -q "| fail |" "$OUT/steps.md"
