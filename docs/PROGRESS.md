@@ -1,6 +1,7 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-12-02): customer user guide (main app, no Sky) on branch `documentation` (from sky-ai1). Outline `docs/guide/OUTLINE.md`; pictures = emulator plan `gm` (debug command gm, workflow guide-main.yml, shots committed to `docs/guide/shots/`); PDF = `python3 docs/guide/build_guide.py` → `docs/guide/SolidSketch_User_Guide.pdf`. Next: review shots, pick variants (`docs/guide/picks.txt`), build, check pages.**
 **NOW (2026-11-29): M10 Sky mode. K0, K1, K2 delivered (docs/sky/K2-REPORT.md, APK 26-sky-k2). Next: four parallel agents (docs/sky/AGENTS.md: A K3+K5, B K4, C K6, D K7+K8) on branches sky-a..sky-d, then merge and K9.**
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
 AI-0 works on the phone (NPU, 32.5 tokens/s). AI-0d: model inside the debug APK (built on the PC). AI-1: all tools + AgentLoop. Details under Next step.**

@@ -764,6 +764,7 @@ class EditorActivity : ComponentActivity() {
     // ---- User guide pictures (plan gm in scripts/emulator_check.sh; branch documentation). Debug builds only: this
     // file is in the debug source set. Each sub-command stages one state of the app the way its buttons do, so the
     // screenshot shows the real panel, labels and result. No model data or settings are written outside the scene. ----
+    private var gmGuide by mutableStateOf(false)  // set by gm clean: the ⋮ menu leaves out its developer items (Sky, debug overlay, AI) in the guide pictures
     private var gmMark: DoubleArray? = null  // the world point a finger taps in this scene: its screen place goes to the shot's .mark file
     private fun gmVisible() = extruder.bodies.filter { !it.hidden }
     private fun gmBounds(): Pair<DoubleArray, DoubleArray>? {
@@ -790,6 +791,12 @@ class EditorActivity : ComponentActivity() {
         if (dx != 0.0 || dy != 0.0) SsView.orbit(cam, dx, dy, c)
         if (lift != 0.0) SsView.pan(cam, 0.0, -lift, c)
         redraw()
+    }
+    /** The marked point in the sketch plane's (u, v). */
+    private fun gmUv(): DoubleArray {
+        val p = plane ?: return doubleArrayOf(0.0, 0.0); val m = gmMark ?: return doubleArrayOf(0.0, 0.0); val bs = p.basis
+        val d = DoubleArray(3) { m[it] - bs[it] }
+        return doubleArrayOf(d[0] * bs[3] + d[1] * bs[4] + d[2] * bs[5], d[0] * bs[6] + d[1] * bs[7] + d[2] * bs[8])
     }
     private fun gmToEye(c: DoubleArray): DoubleArray {
         val e = SsView.position(cam); val d = DoubleArray(3) { e[it] - c[it] }; val l = sqrt(d.sumOf { it * it })
@@ -845,6 +852,9 @@ class EditorActivity : ComponentActivity() {
                 offset = null; ub = null; mir = null; tr = null
                 kept = emptyList()
                 clearModel()
+                dropSessionItems(); selProfs.clear(); selPath = -1
+                history.clear()  // a fresh scene: History lists only this scene's steps
+                gmGuide = true
                 plane = null; tools.setFace(null, doubleArrayOf(0.0, 0.0))
                 extruder.mode = 0; extruder.direction = 0; extruder.height = 10.0
                 toastText = null; gmMark = null
@@ -884,18 +894,20 @@ class EditorActivity : ComponentActivity() {
                 if (a.getOrNull(2) == "top" && plane == null) pickPlane(SsView.TOP)
                 setTool(t); toastText = null; redraw(); done(true, a[1])
             }
-            "taps" -> {  // taps u v u v ...: taps of the current drawing tool on the plane (as a finger would)
+            "taps", "ctaps" -> {  // taps u v u v ...: taps of the current drawing tool on the plane (as a finger would); ctaps: from the marked face centre
+                val o = if (a[0] == "ctaps") gmUv() else doubleArrayOf(0.0, 0.0)
                 val pts = a.drop(1).map { it.toDouble() }.chunked(2)
-                for (q in pts) tools.tap(doubleArrayOf(q[0], q[1]))
+                for (q in pts) tools.tap(doubleArrayOf(o[0] + q[0], o[1] + q[1]))
                 redraw(); done(true, "${tools.segments().size} segments")
             }
             "line" -> { step("Line"); SsSketch.addLine(tools.sketch, d(1), d(2), d(3), d(4), -1); redraw(); done(true, "") }
             "rect" -> { step("Rectangle"); SsSketch.addRect(tools.sketch, d(1), d(2), d(3), d(4)); redraw(); done(true, "") }
             "circle" -> { step("Circle"); SsSketch.addCircle(tools.sketch, d(1), d(2), d(3), SsSketch.newShape(tools.sketch)); redraw(); done(true, "") }
-            "region" -> { plane?.let { gmMark = worldOf(it, d(1), d(2)) }; tools.selectTap(doubleArrayOf(d(1), d(2))); redraw(); done(tools.selectedRegion() >= 0, "region ${tools.selectedRegion()}") }
+            "region", "cregion" -> { val o = if (a[0] == "cregion") gmUv() else doubleArrayOf(0.0, 0.0); val u = o[0] + d(1); val v = o[1] + d(2)
+                plane?.let { gmMark = worldOf(it, u, v) }; tools.selectTap(doubleArrayOf(u, v)); redraw(); done(tools.selectedRegion() >= 0, "region ${tools.selectedRegion()}") }
             "level" -> { step("Horizontal"); val m = tools.level(vertical = a.getOrNull(1) == "v"); toast(m); redraw(); done(true, m) }
             "edittap" -> { plane?.let { gmMark = worldOf(it, d(1), d(2)) }; setTool(SketchTools.EDIT); val sp = projector().at(d(1), d(2)) ?: return done(false, "off screen"); tools.editTap(sp[0], sp[1], doubleArrayOf(d(1), d(2)), projector()); redraw(); done(true, "") }
-            "arc" -> { setTool(SketchTools.LINE); tools.startArc(); step("Arc"); for (q in a.drop(1).map { it.toDouble() }.chunked(2)) tools.arcTap(doubleArrayOf(q[0], q[1])); redraw(); done(true, "${tools.segments().size}") }
+            "arc" -> { setTool(SketchTools.LINE); tools.startArc(); step("Arc"); for (q in a.drop(1).map { it.toDouble() }.chunked(2)) tools.arcTap(doubleArrayOf(q[0], q[1])); tools.endModes(); redraw(); done(true, "${tools.segments().size}") }
             "polygon" -> { startPolygon(); val g = pg ?: return done(false, "no polygon"); pgPlace(g, doubleArrayOf(d(1), d(2)), doubleArrayOf(d(3), d(4)), g.n); redraw(); done(true, "${g.n} sides") }
             "heightpad" -> { keypad = Keypad("HEIGHT", extruder.height, null) { null }; keypad?.text = a.getOrElse(1) { "12" }; done(true, "") }
             "sketchface" -> { val f = face ?: return done(false, "no face"); sketchOnFace(f); toastText = null; done(true, f.name) }
@@ -912,7 +924,7 @@ class EditorActivity : ComponentActivity() {
             "push" -> { val s = st ?: return done(false, "no face session"); faceOp = a.getOrNull(2)?.toInt() ?: 0; s.value = d(1); s.slider = d(1); stPreview(s, false); glView.postDelayed({ testWaitIdle { done(true, "") } }, 1500) }
             "loft" -> {  // two profiles (a 16 mm square on Top, a 30 mm circle-like octagon 30 up) and the Loft panel with its preview
                 fun sq(cx: Double, cy: Double, z: Double, r: Double, n: Int) = DoubleArray(3 * n) { k -> val q = 2 * PI * (k / 3) / n + PI / n; when (k % 3) { 0 -> cx + r * cos(q); 1 -> cy + r * sin(q); else -> z } }
-                setTool(SketchTools.SELECT)
+                pickPlane(SsView.TOP); setTool(SketchTools.EDIT)  // as after Make profile: the panel shows while Edit sketch is on
                 profs.add(sq(0.0, 0.0, 0.0, 12.0, 4)); profs.add(sq(0.0, 0.0, 30.0, 9.0, 24))
                 selProfs.clear(); selProfs.add(profs.size - 2); selProfs.add(profs.size - 1); selPath = -1
                 startSw(true); glView.postDelayed({ testWaitIdle { done(sw != null, "") } }, 1500)
@@ -926,9 +938,11 @@ class EditorActivity : ComponentActivity() {
             }
             "ubdone" -> { val u = ub ?: return done(false, "no session"); ubDone(u); testWaitIdle { done(true, "${extruder.bodies.size} bodies") } }
             "move" -> { b ?: return done(false, "no body"); clearSelection(); selBody = b; setTool(SketchTools.MOVE); toastText = null; redraw(); done(true, "") }
-            "mirror" -> { b ?: return done(false, "no body"); clearSelection(); selBody = b; startMirror(b); glView.postDelayed({ testWaitIdle { done(mir != null, "") } }, 1500) }
+            "mirror" -> { b ?: return done(false, "no body"); clearSelection(); selBody = b; startMirror(b); mir?.let { setMirKind(it, MIR_NEXT) }; glView.postDelayed({ testWaitIdle { done(mir != null, "") } }, 1500) }
             "pattern" -> { b ?: return done(false, "no body"); clearSelection(); selBody = b; startXf(XfRules.PATTERN, b); glView.postDelayed({ testWaitIdle { done(xf != null, "") } }, 1500) }
-            "material" -> { b ?: return done(false, "no body"); clearSelection(); selBody = b; setMaterial(b, a.getOrNull(1)?.toInt() ?: 2); matFor = b; toastText = null; redraw(); done(true, "") }
+            "material" -> {  // material <key>: the FIRST body gets it (shown unselected), the last body is selected with the panel open
+                b ?: return done(false, "no body"); val first = gmVisible().first()
+                setMaterial(first, a.getOrNull(1)?.toInt() ?: 2); clearSelection(); selBody = b; matFor = b; toastText = null; redraw(); done(true, "") }
             "section" -> { section(true, a.getOrNull(1)?.toInt()); done(sec != null, "") }
             "fillet", "chamfer" -> {  // fillet <size> [apply]: the edge facing the viewer, the panel open with its live preview
                 b ?: return done(false, "no body")
@@ -948,6 +962,7 @@ class EditorActivity : ComponentActivity() {
                 shLastT = d(1); startShell(b, top)
                 glView.postDelayed({ testWaitIdle { done(sh != null, "top $top") } }, 1500)
             }
+            "shapply" -> { if (sh == null) return done(false, "no shell"); shApply(); testWaitIdle { done(true, "") } }
             else -> done(false, "gm: unknown ${a.getOrNull(0)}")
         }
     }
@@ -6717,7 +6732,7 @@ class EditorActivity : ComponentActivity() {
             SsIconButton("⋮", true) { menu = true }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // M10 K0: Sky mode (all menus hidden; the "Sky ON" switch turns it off)
-                DropdownMenuItem(text = { Text("Sky mode on") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                if (!gmGuide) DropdownMenuItem(text = { Text("Sky mode on") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     menu = false
                     sky.turn(true)
                 })
@@ -6758,13 +6773,13 @@ class EditorActivity : ComponentActivity() {
                     zoomTo(null)  // web: m-reset
                 })
                 // M9-C: the debug overlay (this editor exists only in debug builds)
-                DropdownMenuItem(text = { Text("Debug overlay: ${if (debugOverlay) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                if (!gmGuide) DropdownMenuItem(text = { Text("Debug overlay: ${if (debugOverlay) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     debugOverlay = !debugOverlay
                     prefs.edit().putBoolean(DEBUG_OVERLAY, debugOverlay).apply()
                     menu = false
                 })
                 // M9 items 22-23
-                if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiOpen = true; aiAccess = aiFileAccess() })
+                if (AiTool.ENABLED && !gmGuide) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiOpen = true; aiAccess = aiFileAccess() })
                 DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
                 DropdownMenuItem(text = { Text("Keep sketch when leaving: ${if (keepSketch) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     keepSketch = !keepSketch
