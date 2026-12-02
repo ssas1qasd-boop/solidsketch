@@ -785,6 +785,7 @@ class EditorActivity : ComponentActivity() {
                         "undo $name: ${before.size} -> ${after.size} bodies $after")
                 }
                 // AI agents: cancel agent [n] of the running request (long press on its chip)
+                "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
                 "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
@@ -4349,14 +4350,15 @@ class EditorActivity : ComponentActivity() {
             aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Agents(
                 if (l.size == 1) "On it:" else "I'll split this into ${l.size} agents, each with its own task:", l))
             // the chips show for a moment, then the model with the agents at work; the robot button brings the chat back
-            if (l.size > 1) glView.postDelayed({ if (aiChat.running) aiChat.open = false }, 2200)
+            if (l.size > 1) glView.postDelayed({ if (aiChat.running) { aiChat.open = false; aiChat.splitAt = System.currentTimeMillis() } }, 2200)
             l
         }
         ag.start(list, { a -> AiHost(a.task.task, aiScopes[a]) }) { all ->
             runOnUiThread {
                 aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Lines(all.map { it.line() }))
                 aiChat.busy = false; aiChat.tick++
-                aiChat.open = true
+                aiTrace?.invoke("all-done", org.json.JSONObject())
+                glView.postDelayed({ aiChat.open = true }, 2500)  // the ticks on the model first, then the chat's summary
                 redraw()
             }
         }

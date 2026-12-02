@@ -169,7 +169,8 @@ elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat split
   cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   WAIT=300; quick "AI agents: '3 agents: a base plate with two pins; hollow the cube; three spheres in a row'" ai-agents 1100 run1 ai-run-1.json
   sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-done.png"
-  for v in front top iso; do cmd view view $v > /dev/null; sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-view-$v.png"; done
+  cmd ui-close ui-close > /dev/null; cmd ai-chat ai-chat close > /dev/null
+  for v in front top iso; do log "guide view $v"; cmd view view $v > /dev/null; sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-view-$v.png"; done
   quick "  one Undo takes back the last finished agent only (one step)" ai-undo1; sleep 3; adb exec-out screencap -p > "$OUT/shots/ag-undo1.png"
   cmd ui-close ui-close > /dev/null
   WAIT=300; quick "AI agents again, agent 3 cancelled (long press) 9 s after the split: its work taken back" ai-agents 1100 cancel3 ai-run-2.json
