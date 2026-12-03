@@ -326,7 +326,9 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
             else Offset(60f + 80f * (a.n - 1), fab.y - 150f)
         val k = (fly.value * agents.size - (a.n - 1) * 0.25f).coerceIn(0f, 1f).let { if (fly.value >= 1f) 1f else it }
         val p0 = Offset(fab.x + (goal.x - fab.x) * k, fab.y + (goal.y - fab.y) * k)
-        val p = Offset(p0.x.coerceIn(30f, sw - 30f), p0.y.coerceIn(90f, fab.y - 40f))
+        // on screen, and never on the assistant's button (a marker clamped to the right edge sat on it, run 47023940099)
+        val px = p0.x.coerceIn(30f, sw - 30f)
+        val p = Offset(px, p0.y.coerceIn(90f, fab.y - (if (kotlin.math.abs(px - fab.x) < 64f) 76f else 40f)))
         Box(Modifier.offset(p.x.dp - 22.dp, p.y.dp - 22.dp).size(44.dp)) {
             AiAgentMarker(44.dp, if (a.state == AiAgents.State.CANCELLED || a.state == AiAgents.State.FAILED) AI_RED else AI_CYAN)
             if (a.state == AiAgents.State.THINKING || a.state == AiAgents.State.WORKING) Canvas(Modifier.fillMaxSize()) {
