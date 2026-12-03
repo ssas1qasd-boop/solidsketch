@@ -95,13 +95,14 @@ class AiScriptedTest {
     /** The guide's requests (docs/guide/ai-many): the number read from the text, every agent its own task in a grid. */
     @Test fun theGuideRequestsGiveOneTaskPerAgent() {
         for ((req, want) in listOf("10 agents, each: a base plate with two pins; three spheres in a row" to 10,
-                "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين" to 20, "50 agents, each makes three spheres in a row" to 50)) {
+                "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين" to 20, "50 agents, each: three spheres in a row" to 50)) {
             val n = AiCount.read(req).agents
             assertEquals(req, want, n)
             val t = JSONObject(AiScripted.plan(AiPlan.prompt(req, "", n))).getJSONArray("tasks")
             assertEquals(req, want, t.length())
             val kinds = (0 until t.length()).map { AiScripted.kind(t.getJSONObject(it).getString("task")) }
             if (want < 50) assertEquals(req, setOf(AiScripted.Kind.PLATE, AiScripted.Kind.SPHERES), kinds.toSet())
+            else assertEquals("three spheres in a row", t.getJSONObject(49).getString("title"))
         }
     }
 

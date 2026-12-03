@@ -355,7 +355,7 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
         if (k >= 1f) {
             // the label pill under the marker, kept whole on screen (estimated width: about 6.3 dp a character)
             // a group: only done / total under it (its badge has the count); longer labels ran into the next group's (run 47106260542)
-            val label = if (ms.size == 1) ms[0].label else "${ms.count { finished(it) }}/${ms.size}"
+            val label = AiCrowd.label(g.agents, ms.count { finished(it) }, ms.firstOrNull()?.label ?: "", groups.size)
             val w = (label.length * 6.3f + 16f).coerceAtMost(sw - 16f)
             val lx = (p.x - w / 2).coerceIn(8f, sw - w - 8f)
             Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.offset(lx.dp, p.y.dp + 26.dp).widthIn(max = w.dp)

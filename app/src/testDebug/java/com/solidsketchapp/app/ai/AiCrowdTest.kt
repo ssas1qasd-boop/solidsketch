@@ -39,4 +39,11 @@ class AiCrowdTest {
         assertEquals("50 agents finished", AiCrowd.line(0, 50, false))
         assertEquals("٣٧ من ٥٠ وكيل شغالين", AiCrowd.line(37, 50, true))
     }
+
+    /** More than 4 markers on screen: a single agent's label is its number only (the titles ran into each other, run 47119959137). */
+    @Test fun crowdedMarkersHaveShortLabels() {
+        assertEquals("Agent 3 · three spheres in a row", AiCrowd.label(listOf(3), 0, "Agent 3 · three spheres in a row", groups = 4))
+        assertEquals("3", AiCrowd.label(listOf(3), 0, "Agent 3 · three spheres in a row", groups = 5))
+        assertEquals("2/7", AiCrowd.label(listOf(1, 2, 3, 4, 5, 6, 7), 2, "", groups = 2))
+    }
 }

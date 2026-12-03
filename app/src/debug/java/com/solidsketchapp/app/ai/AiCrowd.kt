@@ -22,6 +22,11 @@ object AiCrowd {
         return gs.map { Group(it.agents, it.x, it.y) }
     }
 
+    /** The label under a marker: a group shows done / total (its badge has the count); a single agent its title, or only its
+     *  number when more than 4 markers are on screen (the titles ran into each other, run 47119959137). */
+    fun label(agents: List<Int>, done: Int, title: String, groups: Int): String =
+        if (agents.size > 1) "$done/${agents.size}" else if (groups > 4) "${agents[0]}" else title
+
     /** The camera follows the agents' work only when 1 to 4 are working; otherwise it frames the whole work area. */
     fun follow(working: Int) = working in 1..4
 

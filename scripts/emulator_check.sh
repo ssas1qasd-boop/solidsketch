@@ -278,7 +278,7 @@ elif [ "$PLAN" = guide-many ]; then  # ---- the guide of the new way (owner 2026
   quick "one Undo: the last finished agent's step only" ai-undo1; sleep 3
   WAIT=500; quick "2: Arabic, 20 agents, agent 7 cancelled 5 s after the split" ai-guide-run ai-many-2.json "$(b64 "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين")" 7 5000
   cmd ai-chat ai-chat close > /dev/null; sleep 2
-  WAIT=500; quick "3: '50 agents, each makes three spheres in a row'" ai-guide-run ai-many-3.json "$(b64 "50 agents, each makes three spheres in a row")"
+  WAIT=500; quick "3: '50 agents, each: three spheres in a row'" ai-guide-run ai-many-3.json "$(b64 "50 agents, each: three spheres in a row")"
   cmd ai-chat ai-chat close > /dev/null; sleep 3
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after guide-many: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
