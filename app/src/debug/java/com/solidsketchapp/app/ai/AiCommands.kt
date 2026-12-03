@@ -1,0 +1,300 @@
+package com.solidsketchapp.app.ai
+
+/** The command dictionary (owner 2026-12-03, point 10; docs/ai/COMMANDS.md). One table, three layers:
+ *  a) [promptBlock]: examples request -> exact tool call (English and Arabic) and question -> listBodies -> answer, put in
+ *     the agent's system prompt so Gemma learns the one format;
+ *  b) [REGEX]: the only lines the model may write (constrained decoding: LiteRT-LM ResponseFormat REGEX);
+ *  c) [parse]: explicit commands run directly by the app, without the model; several commands separated by ";", "then",
+ *     "ثم" run in order. Anything the parser does not fully understand goes to the model.
+ *  Every command is turned into the same JSON line the model would write and checked by [AiAgent.validate], so both paths
+ *  run the same calls. Plain Kotlin, so the JVM tests check every entry. */
+object AiCommands {
+    /** One dictionary entry: an English and an Arabic request, and the exact tool call (one JSON line). */
+    class Entry(val en: String, val ar: String, val call: String)
+
+    val TABLE = listOf(
+        Entry("box w 20 d 60 h 100", "صندوق عرض 20 عمق 60 ارتفاع 100",
+            """{"tool":"createBox","w":20,"d":60,"h":100}"""),
+        Entry("box w 20 d 60 h 100 at x 70 y -30 z 0", "صندوق عرض ٢٠ عمق ٦٠ ارتفاع ١٠٠ عند x 70 y -30 z 0",
+            """{"tool":"createBox","w":20,"d":60,"h":100,"x":70,"y":-30,"z":0}"""),
+        Entry("box 40 x 30 x 10", "مكعب 40 x 30 x 10",
+            """{"tool":"createBox","w":40,"d":30,"h":10}"""),
+        Entry("cylinder d 50 h 40 at x -100 y 0 z 40", "اسطوانة قطر 50 ارتفاع 40 عند x -100 y 0 z 40",
+            """{"tool":"createCylinder","d":50,"h":40,"x":-100,"y":0,"z":40}"""),
+        Entry("cylinder radius 10 h 30", "اسطوانة نصف قطر 10 ارتفاع 30",
+            """{"tool":"createCylinder","d":20,"h":30}"""),
+        Entry("sphere d 30 at x 0 y 0 z 50", "كرة قطر 30 عند x 0 y 0 z 50",
+            """{"tool":"createSphere","d":30,"x":0,"y":0,"z":50}"""),
+        Entry("move Box 1 by x 10 z 5", "حرك Box 1 بمقدار x 10 z 5",
+            """{"tool":"move","body":"Box 1","dx":10,"dy":0,"dz":5}"""),
+        Entry("rotate Box 2 about y by 90", "لف Box 2 حول y بزاوية 90",
+            """{"tool":"rotate","body":"Box 2","axis":"y","deg":90}"""),
+        Entry("rotate last about z by -45", "لف الأخير حول z بزاوية -45",
+            """{"tool":"rotate","body":"last","axis":"z","deg":-45}"""),
+        Entry("union Box 1 with Cylinder 2", "ادمج Box 1 مع Cylinder 2",
+            """{"tool":"combine","op":"union","target":"Box 1","with":"Cylinder 2"}"""),
+        Entry("subtract Cylinder 2 from Box 1", "اطرح Cylinder 2 من Box 1",
+            """{"tool":"combine","op":"subtract","target":"Box 1","with":"Cylinder 2"}"""),
+        Entry("intersect Box 1 with Sphere 3", "تقاطع Box 1 مع Sphere 3",
+            """{"tool":"combine","op":"intersect","target":"Box 1","with":"Sphere 3"}"""),
+        Entry("shell Box 1 t 3", "فرغ Box 1 سمك 3",
+            """{"tool":"shell","body":"Box 1","t":3}"""),
+        Entry("delete Sphere 3", "امسح Sphere 3",
+            """{"tool":"delete","body":"Sphere 3"}"""),
+        Entry("where is Box 1?", "فين Box 1؟",
+            """{"tool":"listBodies"}"""),
+        Entry("list bodies", "اعرض الأجسام",
+            """{"tool":"listBodies"}"""))
+
+    /** "union all" (the first visible body with each of the others, in order) needs the body list; see [parse]. */
+    const val UNION_ALL_EN = "union all"
+    const val UNION_ALL_AR = "ادمج الكل"
+
+    /** a) The examples for the agent's system prompt. */
+    fun promptBlock(): String = buildString {
+        append("Examples (the user's words -> your one line):\n")
+        for (e in TABLE) {
+            if (e.call.contains("listBodies")) continue
+            append(e.en).append(" -> ").append(e.call).append('\n')
+        }
+        for (e in TABLE.filter { it.call.contains("createBox") || it.call.contains("rotate") }.take(2))
+            append(e.ar).append(" -> ").append(e.call).append('\n')
+        append("A question about the model (where is Box 1?, فين Box 1؟, what is there?) -> {\"tool\":\"listBodies\"}\n")
+        append("then, after Result: \"Box 1\": 20.0 x 60.0 x 100.0 mm at x 0.0, y 0.0, z 0.0..100.0 ->\n")
+        append("{\"answer\":\"Box 1 is 20 x 60 x 100 mm, centred at x 0, y 0, from z 0 to 100.\"}\n")
+        append("Never write Result lines yourself, never more than one line, never a size or position the user did not give.")
+    }
+
+    // ---- b) the grammar ----
+    private const val NUM = "-?[0-9]{1,6}(\\.[0-9]{1,3})?"
+    private const val BODY = "\"[A-Za-z][A-Za-z0-9 ]{0,30}\""
+    private const val TEXT = "\"[^\"\\\\\\n]{1,400}\""
+    private fun k(key: String, v: String) = "\"$key\":$v"
+    private const val POS = "(,\"x\":$NUM,\"y\":$NUM,\"z\":$NUM)?"
+
+    /** b) Every line the model may write: one tool call of the dictionary (keys in this order), an answer or a "cannot". */
+    val REGEX: String = listOf(
+        "\\{\"tool\":\"createBox\",${k("w", NUM)},${k("d", NUM)},${k("h", NUM)}$POS\\}",
+        "\\{\"tool\":\"createCylinder\",${k("d", NUM)},${k("h", NUM)}$POS\\}",
+        "\\{\"tool\":\"createSphere\",${k("d", NUM)}$POS\\}",
+        "\\{\"tool\":\"move\",${k("body", BODY)},${k("dx", NUM)},${k("dy", NUM)},${k("dz", NUM)}\\}",
+        "\\{\"tool\":\"rotate\",${k("body", BODY)},${k("axis", "\"[xyz]\"")},${k("deg", NUM)}\\}",
+        "\\{\"tool\":\"combine\",${k("op", "\"(union|subtract|intersect)\"")},${k("target", BODY)},${k("with", BODY)}\\}",
+        "\\{\"tool\":\"shell\",${k("body", BODY)},${k("t", NUM)}\\}",
+        "\\{\"tool\":\"delete\",${k("body", BODY)}\\}",
+        "\\{\"tool\":\"listBodies\"\\}",
+        "\\{\"answer\":$TEXT\\}",
+        "\\{\"cannot\":$TEXT\\}").joinToString("|", "(", ")")
+
+    private val REGEX_J = Regex(REGEX)
+    fun allowed(line: String) = REGEX_J.matches(line)
+
+    // ---- c) the direct parser ----
+    sealed class Result {
+        /** Every part was a dictionary command: the JSON lines and their checked calls, in order. */
+        data class Direct(val lines: List<String>, val calls: List<AiAgent.Call>) : Result()
+        /** The text is a command but a value is wrong or missing (told to the user; the model is not asked). */
+        data class Bad(val part: String, val why: String) : Result()
+        /** Not (all) explicit commands: the model handles the request. */
+        object Model : Result() { override fun toString() = "Model" }
+    }
+
+    private val SPLIT = Regex("\\s*(?:;|؛|\\n|\\band then\\b|\\bthen\\b)\\s*|\\s+(?:ثم|وبعدين|بعدين|وبعد كده|وبعدها)\\s+")
+
+    /** Arabic words -> the English command words (after [norm]); a word not here and not English is not understood. */
+    private val AR = linkedMapOf(
+        "نصف قطر" to "radius", "نص قطر" to "radius", "اخر جسم" to "last", "الجسم الاخير" to "last",
+        "صندوق" to "box", "مكعب" to "box", "بلوك" to "box", "اسطوانه" to "cylinder", "عمود" to "cylinder", "كره" to "sphere",
+        "اعمل" to "make", "ارسم" to "make", "ضيف" to "make", "اضف" to "make", "انشئ" to "make",
+        "عرض" to "w", "عمق" to "depth", "ارتفاع" to "h", "قطر" to "dia", "سمك" to "t", "سماكه" to "t",
+        "عند" to "at", "في" to "at", "بمقدار" to "by", "بزاويه" to "by", "زاويه" to "by", "ب" to "by", "درجه" to "deg", "درجات" to "deg",
+        "حرك" to "move", "انقل" to "move", "لف" to "rotate", "دور" to "rotate", "حول" to "about", "محور" to "axis",
+        "ادمج" to "union", "وحد" to "union", "الكل" to "all", "مع" to "with", "اطرح" to "subtract", "من" to "from",
+        "تقاطع" to "intersect", "فرغ" to "shell", "امسح" to "delete", "احذف" to "delete", "شيل" to "delete",
+        "فين" to "where", "اين" to "where", "اعرض" to "list", "الاجسام" to "bodies", "اجسام" to "bodies", "ايه" to "what",
+        "الاخير" to "last", "مم" to "mm")
+
+    /** Lower case, Western digits, plain Arabic letters, Arabic command words in English, numbers apart from words. */
+    fun norm(s: String): String {
+        var t = s.lowercase().map {
+            when (it) {
+                in '٠'..'٩' -> '0' + (it - '٠'); in '۰'..'۹' -> '0' + (it - '۰')
+                'أ', 'إ', 'آ' -> 'ا'; 'ة' -> 'ه'; 'ى' -> 'ي'; '−', '–' -> '-'; '٫' -> '.'; '×', '*' -> 'x'; '؟' -> '?'; '،' -> ','
+                else -> it
+            }
+        }.joinToString("").replace(Regex("[\\u064B-\\u0652\\u0640]"), "")
+        t = t.replace(Regex("([\\u0600-\\u06FFa-z])(-?[0-9])"), "$1 $2").replace(Regex("([0-9])([\\u0600-\\u06FFa-z])"), "$1 $2")
+        t = t.replace(Regex("[(),=:?!]"), " ")
+        for ((a, e) in AR) t = t.replace(Regex("(?<![\\u0600-\\u06FF])$a(?![\\u0600-\\u06FF])"), e)
+        return t.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private val NUM_T = Regex("-?[0-9]+(\\.[0-9]+)?")
+    private fun isNum(t: String) = NUM_T.matches(t)
+    private val FILLER = setOf("a", "an", "the", "new", "make", "create", "add", "draw", "please", "mm", "deg", "degrees", "axis", "of")
+
+    /** A number written as JSON: 50 not 50.0. */
+    fun f(v: Double): String = if (v == Math.rint(v) && kotlin.math.abs(v) < 1e9) v.toLong().toString()
+        else "%.3f".format(java.util.Locale.US, v).trimEnd('0').trimEnd('.')
+
+    private class NotCommand : Exception()
+    private class Wrong(msg: String) : Exception(msg)
+
+    /** c) [text] as dictionary commands, or [Result.Model]. [bodies]: the visible bodies' names (for "union all"). */
+    fun parse(text: String, bodies: List<String> = emptyList()): Result {
+        val parts = SPLIT.split(text.trim()).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return Result.Model
+        val lines = ArrayList<String>()
+        for (p in parts) {
+            try { lines += part(norm(p), bodies) }
+            catch (e: NotCommand) { return Result.Model }
+            catch (e: Wrong) { return Result.Bad(p, e.message ?: "") }
+        }
+        val calls = ArrayList<AiAgent.Call>()
+        for ((i, l) in lines.withIndex()) when (val v = AiAgent.validate(l)) {
+            is AiAgent.Parsed.Tool -> calls += v.call
+            is AiAgent.Parsed.Invalid -> return Result.Bad(parts.getOrElse(i) { text }, v.error)
+            else -> return Result.Model
+        }
+        return Result.Direct(lines, calls)
+    }
+
+    private fun title(name: String) = if (name == "last") name else name.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+
+    /** A body name: "last", or a kind word and a number ("box 2"), up to one of [stop]. Returns the name and the next index. */
+    private fun body(t: List<String>, i0: Int, stop: Set<String>): Pair<String, Int> {
+        var i = i0
+        val w = ArrayList<String>()
+        while (i < t.size && t[i] !in stop) { if (t[i] !in FILLER) w += t[i]; i++ }
+        val name = w.joinToString(" ")
+        if (name == "last") return name to i
+        if (!Regex("[a-z][a-z ]{0,29} [0-9]{1,6}").matches(name)) throw NotCommand()
+        return title(name) to i
+    }
+
+    private fun num(t: List<String>, i: Int): Double = t.getOrNull(i)?.takeIf(::isNum)?.toDouble() ?: throw NotCommand()
+
+    private fun part(s: String, bodies: List<String>): List<String> {
+        val t0 = s.split(' ').filter { it.isNotEmpty() }
+        if (t0.isEmpty()) throw NotCommand()
+        // questions about the model
+        if (t0[0] == "where" || t0 == listOf("list") || t0.take(2) == listOf("list", "bodies") || t0 == listOf("bodies") ||
+            t0.take(2) == listOf("what", "bodies") || t0 == listOf("what", "is", "there")) return listOf("""{"tool":"listBodies"}""")
+        val t = t0.dropWhile { it in FILLER }
+        if (t.isEmpty()) throw NotCommand()
+        return when (t[0]) {
+            "box", "cube", "block" -> listOf(create("createBox", t))
+            "cylinder", "cyl" -> listOf(create("createCylinder", t))
+            "sphere", "ball" -> listOf(create("createSphere", t))
+            "move" -> {
+                val (b, i) = body(t, 1, setOf("by", "x", "y", "z", "dx", "dy", "dz", "up", "down"))
+                val d = DoubleArray(3); var j = i; var any = false
+                while (j < t.size) {
+                    when (t[j]) {
+                        "by" -> j++
+                        "x", "dx" -> { d[0] = num(t, j + 1); j += 2; any = true }
+                        "y", "dy" -> { d[1] = num(t, j + 1); j += 2; any = true }
+                        "z", "dz" -> { d[2] = num(t, j + 1); j += 2; any = true }
+                        "up" -> { d[2] = num(t, j + 1); j += 2; any = true }
+                        "down" -> { d[2] = -num(t, j + 1); j += 2; any = true }
+                        "mm" -> j++
+                        else -> throw NotCommand()
+                    }
+                }
+                if (!any) throw Wrong("say how far: move ${b} by x 10 y 0 z 5")
+                listOf("""{"tool":"move","body":"$b","dx":${f(d[0])},"dy":${f(d[1])},"dz":${f(d[2])}}""")
+            }
+            "rotate", "turn" -> {
+                val (b, i) = body(t, 1, setOf("about", "around", "by", "axis"))
+                var axis: String? = null; var deg: Double? = null; var j = i
+                while (j < t.size) {
+                    when (t[j]) {
+                        "about", "around", "axis", "deg", "degrees" -> j++
+                        "x", "y", "z" -> { axis = t[j]; j++ }
+                        "by" -> { deg = num(t, j + 1); j += 2 }
+                        else -> if (isNum(t[j]) && deg == null) { deg = t[j].toDouble(); j++ } else throw NotCommand()
+                    }
+                }
+                if (axis == null || deg == null) throw Wrong("give the axis and the angle: rotate $b about y by 90")
+                listOf("""{"tool":"rotate","body":"$b","axis":"$axis","deg":${f(deg)}}""")
+            }
+            "union", "intersect" -> {
+                val op = t[0]
+                if (op == "union" && t.drop(1) == listOf("all")) {
+                    if (bodies.size < 2) throw Wrong("union all needs at least two bodies")
+                    return bodies.drop(1).map { """{"tool":"combine","op":"union","target":"${bodies[0]}","with":"$it"}""" }
+                }
+                val (a, i) = body(t, 1, setOf("with", "and"))
+                if (i >= t.size) throw NotCommand()
+                val (b, j) = body(t, i + 1, emptySet())
+                if (j != t.size) throw NotCommand()
+                listOf("""{"tool":"combine","op":"$op","target":"$a","with":"$b"}""")
+            }
+            "subtract" -> {
+                val (b, i) = body(t, 1, setOf("from"))
+                if (i >= t.size) throw NotCommand()
+                val (a, _) = body(t, i + 1, emptySet())
+                listOf("""{"tool":"combine","op":"subtract","target":"$a","with":"$b"}""")
+            }
+            "shell", "hollow" -> {
+                val (b, i) = body(t, 1, setOf("t", "thickness", "wall", "by"))
+                var th: Double? = null; var j = i
+                while (j < t.size) {
+                    when (t[j]) {
+                        "t", "thickness", "wall", "by" -> if (j + 1 < t.size && isNum(t[j + 1])) { th = t[j + 1].toDouble(); j += 2 } else j++
+                        "mm" -> j++
+                        else -> throw NotCommand()
+                    }
+                }
+                listOf("""{"tool":"shell","body":"$b","t":${f(th ?: throw Wrong("give the wall: shell $b t 3"))}}""")
+            }
+            "delete", "remove" -> {
+                val (b, j) = body(t, 1, emptySet())
+                if (j != t.size) throw NotCommand()
+                listOf("""{"tool":"delete","body":"$b"}""")
+            }
+            else -> throw NotCommand()
+        }
+    }
+
+    /** createBox / createCylinder / createSphere from "kind key n key n [at x n y n z n | at n n n]" or "box 40 x 30 x 10". */
+    private fun create(tool: String, t: List<String>): String {
+        val v = HashMap<String, Double>()
+        val pos = arrayOfNulls<Double>(3)
+        var at = false; var j = 1; var bare = 0
+        val box = tool == "createBox"
+        // "box 40 x 30 x 10"
+        if (box && t.size >= 6 && isNum(t[1]) && t[2] == "x" && isNum(t[3]) && t[4] == "x" && isNum(t[5])) {
+            v["w"] = t[1].toDouble(); v["d"] = t[3].toDouble(); v["h"] = t[5].toDouble(); j = 6
+        }
+        while (j < t.size) {
+            val w = t[j]
+            when {
+                w == "at" -> { at = true; j++ }
+                w in FILLER -> j++
+                at && w in listOf("x", "y", "z") -> { pos["xyz".indexOf(w)] = num(t, j + 1); j += 2 }
+                at && isNum(w) -> { if (bare > 2) throw NotCommand(); pos[bare++] = w.toDouble(); j++ }
+                else -> {
+                    val key = when (w) {
+                        "w", "width", "wide" -> if (box) "w" else throw NotCommand()
+                        "depth", "deep" -> if (box) "d" else throw NotCommand()
+                        "d" -> "d"
+                        "dia", "diameter" -> if (box) throw NotCommand() else "d"
+                        "r", "radius" -> if (box) throw NotCommand() else "r"
+                        "h", "height", "high", "tall" -> if (tool == "createSphere") throw NotCommand() else "h"
+                        else -> throw NotCommand()
+                    }
+                    v[key] = num(t, j + 1); j += 2
+                }
+            }
+        }
+        v.remove("r")?.let { v["d"] = it * 2 }
+        val keys = when (tool) { "createBox" -> listOf("w", "d", "h"); "createCylinder" -> listOf("d", "h"); else -> listOf("d") }
+        val miss = keys.filter { it !in v }
+        if (miss.isNotEmpty()) throw Wrong("missing ${miss.joinToString(", ")}: e.g. " + TABLE.first { it.call.contains(tool) }.en)
+        val sb = StringBuilder("{\"tool\":\"$tool\"")
+        for (k in keys) sb.append(",\"$k\":").append(f(v[k]!!))
+        if (at) { for ((i, k) in listOf("x", "y", "z").withIndex()) sb.append(",\"$k\":").append(f(pos[i] ?: 0.0)) }
+        return sb.append('}').toString()
+    }
+}

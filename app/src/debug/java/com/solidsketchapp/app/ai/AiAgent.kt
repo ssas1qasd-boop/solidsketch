@@ -54,7 +54,8 @@ object AiAgent {
         append("After each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\n")
         append("Tools:\n")
         for (t in TOOLS) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
-        append("Bodies are named as listBodies shows them; \"last\" means the newest body. Sizes $MIN_MM to $MAX_MM mm.")
+        append("Bodies are named as listBodies shows them; \"last\" means the newest body. Sizes $MIN_MM to $MAX_MM mm.\n")
+        append(AiCommands.promptBlock())  // point 10a: the command dictionary's examples
     }
 
     sealed class Parsed {
