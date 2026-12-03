@@ -73,7 +73,7 @@ else
   echo "PROBLEM: aapt2 not found, manifest not checked"; fail=1
 fi
 # AI-0 (owner 2026-11-24): the NPU/LLM code and libraries are debug-only
-for lib in liblitertlm_jni.so libLiteRtDispatch_Qualcomm.so libQnnHtp.so libQnnSystem.so; do
+for lib in libss_ai.so libllama.so libggml-hexagon.so libggml-htp-v79.so; do
   d=$(unzip -l "$DEBUG_APK" | grep -c "lib/arm64-v8a/$lib")
   r=$(unzip -l "$RELEASE_APK" | grep -c "/$lib")
   printf '%-45s debug=%s release=%s\n' "AI library $lib" "$d" "$r"

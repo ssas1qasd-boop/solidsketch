@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -322,31 +323,42 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
     val fly = remember(chat.splitAt) { Animatable(0f) }
     LaunchedEffect(chat.splitAt) { fly.snapTo(0f); fly.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
     val sw = LocalConfiguration.current.screenWidthDp.toFloat()
-    for (a in agents) {
-        val c = a.box?.let { b -> project(DoubleArray(3) { (b[it] + b[3 + it]) / 2 }) }
-        // a region / body off screen or unknown: the agents line up above the strip
-        val goal = if (c != null && c[0] in 0.0..2000.0 && c[1] in 0.0..4000.0) Offset(c[0].toFloat(), c[1].toFloat())
-            else Offset(60f + 80f * (a.n - 1), fab.y - 150f)
-        val k = (fly.value * agents.size - (a.n - 1) * 0.25f).coerceIn(0f, 1f).let { if (fly.value >= 1f) 1f else it }
+    // owner 2026-12-03 (up to 50 agents): markers only for agents whose target is on screen, one marker for a group that overlaps
+    val byN = agents.associateBy { it.n }
+    val groups = AiCrowd.groups(agents.map { a -> a.n to a.box?.let { b -> project(DoubleArray(3) { (b[it] + b[3 + it]) / 2 }) }
+        ?.let { c -> floatArrayOf(c[0].toFloat(), c[1].toFloat()) } }, sw, fab.y - 40f, near = 60f)
+    for ((i, g) in groups.withIndex()) {
+        val ms = g.agents.mapNotNull { byN[it] }
+        val goal = Offset(g.x, g.y)
+        val k = (fly.value * groups.size - i * 0.25f).coerceIn(0f, 1f).let { if (fly.value >= 1f) 1f else it }
         val p0 = Offset(fab.x + (goal.x - fab.x) * k, fab.y + (goal.y - fab.y) * k)
         // on screen, and never on the assistant's button (a marker clamped to the right edge sat on it, run 47023940099)
         val px = p0.x.coerceIn(30f, sw - 30f)
         val p = Offset(px, p0.y.coerceIn(90f, fab.y - (if (kotlin.math.abs(px - fab.x) < 64f) 76f else 40f)))
+        val bad = ms.any { it.state == AiAgents.State.CANCELLED || it.state == AiAgents.State.FAILED }
+        val busy = ms.filter { it.state == AiAgents.State.THINKING || it.state == AiAgents.State.WORKING }
         Box(Modifier.offset(p.x.dp - 22.dp, p.y.dp - 22.dp).size(44.dp)) {
-            AiAgentMarker(44.dp, if (a.state == AiAgents.State.CANCELLED || a.state == AiAgents.State.FAILED) AI_RED else AI_CYAN)
-            if (a.state == AiAgents.State.THINKING || a.state == AiAgents.State.WORKING) Canvas(Modifier.fillMaxSize()) {
-                drawArc(AI_CYAN, -90f, (360 * a.progress).toFloat().coerceAtLeast(20f), false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
+            AiAgentMarker(44.dp, if (bad && busy.isEmpty()) AI_RED else AI_CYAN)
+            if (busy.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
+                drawArc(AI_CYAN, -90f, (360 * ms.map { it.progress }.average()).toFloat().coerceAtLeast(20f), false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
                     topLeft = Offset(-4.dp.toPx(), -4.dp.toPx()), size = Size(size.width + 8.dp.toPx(), size.height + 8.dp.toPx()))
             }
-            val m = mark(a.state)
-            if (m.isNotEmpty() && finished(a)) Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).size(18.dp)
-                .background(stateColor(a), CircleShape), contentAlignment = Alignment.Center) { Text(m, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            if (ms.size > 1) Box(Modifier.align(Alignment.TopEnd).offset(8.dp, (-8).dp).heightIn(min = 20.dp).widthIn(min = 20.dp)
+                .background(if (bad) AI_RED else AI_CYAN, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                Text("${ms.size}", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            } else ms.firstOrNull()?.let { a ->
+                val m = mark(a.state)
+                if (m.isNotEmpty() && finished(a)) Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).size(18.dp)
+                    .background(stateColor(a), CircleShape), contentAlignment = Alignment.Center) { Text(m, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+            }
         }
         if (k >= 1f) {
             // the label pill under the marker, kept whole on screen (estimated width: about 6.3 dp a character)
-            val w = (a.label.length * 6.3f + 16f).coerceAtMost(sw - 16f)
+            // a group: only done / total under it (its badge has the count); longer labels ran into the next group's (run 47106260542)
+            val label = AiCrowd.label(g.agents, ms.count { finished(it) }, ms.firstOrNull()?.label ?: "", groups.size)
+            val w = (label.length * 6.3f + 16f).coerceAtMost(sw - 16f)
             val lx = (p.x - w / 2).coerceIn(8f, sw - w - 8f)
-            Text(a.label, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.offset(lx.dp, p.y.dp + 26.dp).widthIn(max = w.dp)
+            Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.offset(lx.dp, p.y.dp + 26.dp).widthIn(max = w.dp)
                 .background(Color(0xE617202B), RoundedCornerShape(8.dp)).border(1.dp, AI_CYAN, RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
         }
     }
@@ -354,12 +366,15 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 8.dp, end = 76.dp, bottom = 132.dp)
         .background(Color(0xE617202B), RoundedCornerShape(12.dp)).padding(8.dp)) {
         val working = agents.count { !finished(it) }
-        Text(if (working > 0) "$working of ${agents.size} agents working at the same time" else "${agents.size} agents finished",
-            color = AI_GREY, fontSize = 11.sp)
-        // two chips per row, each half the strip: every chip whole on screen (the guide run 47023955261 cut the third one)
-        for (row in agents.chunked(2)) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (a in row) AiAgentChip(a, chat.tick, onCancel, compact = true, modifier = Modifier.weight(1f))
-            if (row.size == 1 && agents.size > 2) Spacer(Modifier.weight(1f))
+        Text(AiCrowd.line(working, agents.size, AiChat.arabic(agents[0].label)), color = AI_GREY, fontSize = 11.sp)
+        // two chips per row, each half the strip: every chip whole on screen (the guide run 47023955261 cut the third one);
+        // many agents: the strip scrolls (about three rows high), the working ones first
+        val shown = if (agents.size > 6) agents.sortedBy { if (finished(it)) 1 else 0 } else agents
+        Column(Modifier.heightIn(max = 118.dp).verticalScroll(rememberScrollState())) {
+            for (row in shown.chunked(2)) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (a in row) AiAgentChip(a, chat.tick, onCancel, compact = true, modifier = Modifier.weight(1f))
+                if (row.size == 1 && agents.size > 2) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }

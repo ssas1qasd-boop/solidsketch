@@ -4,11 +4,11 @@ import android.content.Context
 import java.io.File
 import java.security.MessageDigest
 
-/** AI-0d (owner 2026-11-26): the model inside the debug APK. scripts/pack_model.ps1 (or .sh) splits the .litertlm file into
- *  parts of at most 1 GiB in app/src/debug/assets/model/ (stored uncompressed: noCompress "litertlm"), with manifest.tsv:
+/** AI-0d (owner 2026-11-26): the model inside the debug APK. scripts/pack_model.ps1 (or .sh) splits the .gguf model into
+ *  parts of at most 1 GiB in app/src/debug/assets/model/ (stored uncompressed: noCompress "gguf"), with manifest.tsv:
  *    model <name> <bytes> <sha256>
  *    part  <name> <bytes> <sha256>   (in order)
- *  On the first start the parts are joined into files/model/<name> (LiteRT-LM needs a real file path), each part and the whole
+ *  On the first start the parts are joined into files/model/<name> (llama.cpp maps a real file), each part and the whole
  *  file checked with sha256; a marker file keeps the checked sha so later starts only compare the size and the marker.
  *  Without the assets the app reads the model from Download as before. */
 object AiModel {

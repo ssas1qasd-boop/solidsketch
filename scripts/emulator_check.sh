@@ -57,13 +57,14 @@ N=0
 # cmd <label> <command> [args...]: broadcast, wait for its SSTEST line ($WAIT s at most), record it
 cmd() {
   local label=$1 c=$2; shift 2
-  local before; before=$(grep -c "SSTEST" "$OUT/logcat.txt" || true)
+  local before; before=$(grep -ac "SSTEST" "$OUT/logcat.txt" || true)
   local t0; t0=$(date +%s.%N)
   adb shell am broadcast -a $PKG.TEST -p $PKG --es cmd "$c" --es args "'$*'" > /dev/null
   local line=""
   if [ -n "${DEAD:-}" ]; then LAST_LINE="(skipped: the app is not running)"; LAST_RES=fail; LAST_DT=0; echo fail; return; fi
   for i in $(seq 1 $WAIT); do
-    line=$(grep "SSTEST" "$OUT/logcat.txt" | sed -n "$((before + 1)),\$p" | grep "SSTEST.*: $c " | tail -1)
+    # -a: logcat cuts a long line, maybe inside an Arabic letter; plain grep then calls the file binary and prints nothing
+    line=$(grep -a "SSTEST" "$OUT/logcat.txt" | sed -n "$((before + 1)),\$p" | grep -a "SSTEST.*: $c " | tail -1)
     [ -n "$line" ] && break; sleep 1
     [ $((i % 10)) = 0 ] && adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1
     # the app died: stop waiting (run 6 lost hours waiting 300 s on every command); every later command is skipped
@@ -225,6 +226,61 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
   done
   adb shell wm size reset; adb shell wm density reset
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after chat: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = many ]; then  # ---- 50 agents at once (owner 2026-12-03): the TEST model (not Gemma), the UI with many agents ----
+  STEP_FILES=""
+  adb shell wm size 1080x2340; adb shell wm density 420; sleep 2
+  adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; sleep 4
+  adb shell pkill -INT screenrecord || true; sleep 3  # a new recording piece at the phone's size
+  quick "open the crankshaft" open crankshaft.ss
+  cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  sh_() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/many-$1.png"; }
+  # the counts from the app itself (150+ bodies: the send line is cut by logcat before its bodies list ends)
+  geo() { local l=$1 sp=$2 cy=$3 bx=$4; cmd ai-geo ai-geo > /dev/null; local g=$LAST_LINE
+    local ns nc nb; ns=$(echo "$g" | grep -ao 'spheres=[0-9]*' | cut -d= -f2); nc=$(echo "$g" | grep -ao 'pins=[0-9]*' | cut -d= -f2); nb=$(echo "$g" | grep -ao 'plates=[0-9]*' | cut -d= -f2)
+    N=$((N + 1)); [ "$ns" = "$sp" ] && [ "$nc" = "$cy" ] && [ "$nb" = "$bx" ] && r=ok || r=fail
+    printf '| %d | %s | %s | 0 | spheres d30: %s (want %s) · pins d10 h30: %s (want %s) · plates 100x80x8: %s (want %s) |\n' $N "$l" $r "$ns" $sp "$nc" $cy "$nb" $bx >> "$OUT/steps.md"; }
+  quick "scripted model (TEST model, not Gemma; 1.5 s per answer, every agent at the same time)" ai-fake 1500
+  quick "chat open" ai-chat open
+  quick "English typed: '50 agents, each makes three spheres in a row'" ai-type "$(printf '%s' "50 agents, each makes three spheres in a row" | base64 -w0)"; sh_ 01-typed-en
+  midshot many-02-split 4; midshot many-03-working 8; midshot many-04-working 15; midshot many-05-working 22
+  # inside the strip (its chips are at about y 1520..1860 px on 1080x2340), while the agents still work
+  ( sleep 11; adb shell input swipe 400 1800 400 1560 600; sleep 1; adb exec-out screencap -p > "$OUT/shots/many-06-strip-scrolled.png" ) & MIDPIDS+=($!)
+  WAIT=600; quick "Send (English): 50 agents at once, each 3 spheres (TEST model, not Gemma)" ai-send-wait all 540; WAIT=300
+  geo "English result: 50 x 3 = 150 spheres" 150 0 0
+  for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+  sh_ 07-summary-en 3
+  cmd ai-chat ai-chat close > /dev/null; sh_ 08-all-done-en 2
+  quick "chat open again" ai-chat open
+  quick "Arabic typed: 60 agents (over the limit), each a base plate with two pins" ai-type "$(printf '%s' "٦٠ وكيل: كل وكيل يعمل لوح قاعدة بمسمارين" | base64 -w0)"; sh_ 09-typed-ar
+  midshot many-10-limit-ar 3; midshot many-11-working-ar 10; midshot many-12-working-ar 20
+  WAIT=600; quick "Send (Arabic, 60 asked): the chat says the limit is 50; 50 agents, each a plate with 2 pins (TEST model)" ai-send-wait all 540; WAIT=300
+  echo "$LAST_LINE" | grep -q "والحد 50" && r=ok || r=fail; N=$((N + 1))
+  printf '| %d | %s | %s | 0 | %s |\n' $N "the chat says 60 is over the limit and 50 work" $r "$(echo "$LAST_LINE" | grep -o 'bot: طلبت[^|]*' | head -1)" >> "$OUT/steps.md"
+  geo "after the Arabic request: 50 more plates with 2 pins each" 150 100 50
+  for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+  sh_ 13-summary-ar 3
+  cmd ai-chat ai-chat close > /dev/null; sh_ 14-all-done-ar 2
+  WAIT=300; quick "⋮ > Developer > Agents benchmark: 1, 4, 8, 16, 32, 50 agents (TEST model, not Gemma)" ai-bench; sh_ 15-benchmark 2
+  adb shell wm size reset; adb shell wm density reset
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after many: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = guide-many ]; then  # ---- the guide of the new way (owner 2026-12-03, docs/guide/ai-many; TEST model, not Gemma) ----
+  # three requests typed in the chat: 10 agents (English), 20 agents with agent 7 cancelled (Arabic), 50 agents; one Undo between.
+  # scripts/ai_many_guide.py makes the recording, the stills and STEPS.md from this run.
+  STEP_FILES="ai-many-1.json ai-undo.json ai-many-2.json ai-many-3.json"
+  cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  quick "scripted model (TEST model, not Gemma; 2.5 s per answer, all agents at the same time)" ai-fake 2500
+  b64() { printf '%s' "$1" | base64 -w0; }
+  # the strip scrolled by a finger while the agents work (its chips are about y 1560..1900 on 1080x2400)
+  ( sleep 13; log "guide strip swipe"; adb shell input swipe 400 1860 400 1600 700 ) & MIDPIDS+=($!)
+  WAIT=500; quick "1: '10 agents, each: a base plate with two pins; three spheres in a row'" ai-guide-run ai-many-1.json "$(b64 "10 agents, each: a base plate with two pins; three spheres in a row")"
+  for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+  cmd ai-chat ai-chat close > /dev/null; sleep 2
+  quick "one Undo: the last finished agent's step only" ai-undo1; sleep 3
+  WAIT=500; quick "2: Arabic, 20 agents, agent 7 cancelled 5 s after the split" ai-guide-run ai-many-2.json "$(b64 "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين")" 7 5000
+  cmd ai-chat ai-chat close > /dev/null; sleep 2
+  WAIT=500; quick "3: '50 agents, each: three spheres in a row'" ai-guide-run ai-many-3.json "$(b64 "50 agents, each: three spheres in a row")"
+  cmd ai-chat ai-chat close > /dev/null; sleep 3
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after guide-many: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
   # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
   # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.

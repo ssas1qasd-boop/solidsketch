@@ -650,7 +650,6 @@ class EditorActivity : ComponentActivity() {
                 // bug 1: the camera distance set (the view zoomed far out, as rec1)
                 "cam-dist" -> { cam[SsView.DIST] = args[0].toDouble(); redraw(); done(true, "") }
                 "sky" -> sky.test(args, filesDir) { ok, d -> done(ok, d) }  // M10: Sky on | off, orbit, key, replay
-                "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
                 "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
                 // AI-1: the AgentLoop on the real geometry with a scripted LLM (the emulator has no model): plate, hole, turn,
                 // move, shell, list; one undo step for the whole request
@@ -803,13 +802,13 @@ class EditorActivity : ComponentActivity() {
                     aiChatSend()
                     val t0 = System.currentTimeMillis()
                     fun check() {
-                        if (aiChat.busy || System.currentTimeMillis() - t0 < 2500) { if (System.currentTimeMillis() - t0 < 240000) glView.postDelayed({ check() }, 400) else done(false, "timeout"); return }
+                        if (aiChat.busy || System.currentTimeMillis() - t0 < 2500) { if (System.currentTimeMillis() - t0 < (args.getOrNull(1)?.toLongOrNull() ?: 240) * 1000) glView.postDelayed({ check() }, 400) else done(false, "timeout"); return }
                         glView.postDelayed({
                             val lines = aiChat.msgs.drop(before).joinToString(" | ") { m -> when (m) {
                                 is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
                                 is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} ${m.agents.map { it.label }}"; is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString(" / ")
                                 is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }
-                            val want = args.getOrNull(0)?.split(',')?.map { com.solidsketchapp.app.ai.AiAgents.State.valueOf(it) }
+                            val want = args.getOrNull(0)?.takeIf { it != "all" }?.split(',')?.map { com.solidsketchapp.app.ai.AiAgents.State.valueOf(it) }
                             val states = aiChat.agents.map { it.state }
                             val ok = aiChat.agents.isNotEmpty() && if (want != null) states == want else states.all { it == com.solidsketchapp.app.ai.AiAgents.State.DONE }
                             // the geometry: each body with its kind and size, so the run says how many spheres and pins were made
@@ -820,6 +819,81 @@ class EditorActivity : ComponentActivity() {
                     }
                     check()
                 }
+                // ⋮ > Developer > Agents benchmark, run to the end (the emulator: the TEST model)
+                "ai-bench" -> { aiChat.open = false; benchOpen = true; benchStart { done(benchTable.isNotEmpty(), benchTable.lines().take(8).joinToString(" / ")) } }
+                // the guide of the new way (owner 2026-12-03, docs/guide/ai-many): a request typed in the chat and sent as a user
+                // would, on the TEST model (ai-fake first); a trace of the run: how the number was read, the planner's answer, each
+                // agent's conversation, tool calls and results, the chat's lines, the bodies before and after.
+                // args: trace file, request (base64), [agent to cancel, ms after the split]
+                "ai-guide-run" -> {
+                    val file = args[0]
+                    val req = String(android.util.Base64.decode(args[1], android.util.Base64.DEFAULT), Charsets.UTF_8)
+                    val cancelN = args.getOrNull(2)?.toIntOrNull(); val cancelMs = args.getOrNull(3)?.toLongOrNull() ?: 6000L
+                    val inner = aiFakeModel ?: run { done(false, "ai-fake first"); return }
+                    debugOverlay = false
+                    val events = org.json.JSONArray()
+                    fun ev(kind: String, o: org.json.JSONObject = org.json.JSONObject()) = synchronized(events) { events.put(o.put("t", System.currentTimeMillis()).put("kind", kind)) }
+                    fun bodiesJson() = org.json.JSONArray().apply { for (b in extruder.bodies.filter { !it.hidden }) put(org.json.JSONObject()
+                        .put("name", b.name).put("bounds", org.json.JSONArray(b.bounds.map { Math.round(it * 100) / 100.0 })).put("volume", Math.round(abs(SsNative.volume(b.mesh)) * 10) / 10.0)) }
+                    val count = com.solidsketchapp.app.ai.AiCount.read(req)
+                    val trace = org.json.JSONObject().put("request", req).put("count", org.json.JSONObject().put("asked", count.asked)
+                        .put("agents", count.agents).put("capped", count.capped)).put("before", bodiesJson())
+                    val convo = java.util.Collections.synchronizedMap(LinkedHashMap<String, MutableList<String>>())
+                    aiFakeModel = object : com.solidsketchapp.app.ai.AiAgents.Model {
+                        override fun open(id: String, system: String) { convo[id] = java.util.Collections.synchronizedList(mutableListOf("SYSTEM: $system")); inner.open(id, system) }
+                        override fun send(id: String, text: String): String {
+                            convo.getOrPut(id) { java.util.Collections.synchronizedList(mutableListOf()) }.add("USER: $text")
+                            val a = inner.send(id, text)
+                            convo[id]!!.add("MODEL: $a")
+                            if (id.endsWith("-plan")) { trace.put("planPrompt", text); trace.put("plan", a); ev("plan") }
+                            return a
+                        }
+                        override fun close(id: String) = inner.close(id)
+                        override fun cancel(id: String) = inner.cancel(id)
+                    }
+                    aiTrace = { kind, o -> ev(kind, o) }
+                    val before = aiChat.msgs.size
+                    aiChat.input = ""; aiChat.open = true; ev("chat-open")
+                    glView.postDelayed({ aiChat.input = req; ev("typed") }, 1800)
+                    glView.postDelayed({ ev("send"); aiChatSend() }, 3600)
+                    var cancelled = false
+                    val t0 = System.currentTimeMillis()
+                    fun check() {
+                        val ag = aiChat.agents
+                        if (cancelN != null && !cancelled && ag.size >= cancelN && aiChat.busy) {
+                            val split = synchronized(events) { (0 until events.length()).map { events.getJSONObject(it) }.firstOrNull { it.getString("kind") == "split" }?.getLong("t") }
+                            if (split != null && System.currentTimeMillis() - split >= cancelMs) {
+                                cancelled = true; ev("cancel", org.json.JSONObject().put("agent", cancelN)); aiCancel(ag[cancelN - 1]) }
+                        }
+                        if (System.currentTimeMillis() - t0 < 6000 || aiChat.busy || ag.isEmpty()) {
+                            if (System.currentTimeMillis() - t0 < 400000) glView.postDelayed({ check() }, 250) else done(false, "timeout"); return }
+                        glView.postDelayed({
+                            ev("end")
+                            trace.put("after", bodiesJson()).put("historySteps", org.json.JSONArray(history.steps()))
+                                .put("chat", org.json.JSONArray(aiChat.msgs.drop(before).map { m -> when (m) {
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} " + m.agents.joinToString(" | ") { it.label }
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString("\n")
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }))
+                                .put("agents", org.json.JSONArray().apply { for (a in ag) put(org.json.JSONObject().put("n", a.n).put("title", a.task.title)
+                                    .put("task", a.task.task).put("tools", org.json.JSONArray(a.task.tools)).put("target", a.task.target.toString())
+                                    .put("state", a.state.name).put("line", a.line()).put("calls", a.steps).put("waitsFor", org.json.JSONArray(a.after.map { it.n }))
+                                    .put("session", a.session).put("conversation", org.json.JSONArray(convo[a.session] ?: emptyList<String>()))) })
+                                .put("events", events)
+                            java.io.File(filesDir, file).writeText(trace.toString(1))
+                            aiTrace = null; aiFakeModel = inner
+                            val st = ag.groupingBy { it.state.name }.eachCount()
+                            done(ag.size == count.agents && (cancelN == null || ag[cancelN - 1].state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED),
+                                "agents ${ag.size} (asked ${count.asked}) $st · bodies ${extruder.bodies.count { !it.hidden }} · trace $file")
+                        }, 4500)  // the chat's summary opens 2.5 s after the last agent
+                    }
+                    glView.postDelayed({ check() }, 1000)
+                }
+                // the bodies by kind and size, short (the emulator's 50-agent plan: 150+ bodies do not fit in one log line)
+                "ai-geo" -> { fun size(b: Extruder.Body) = b.bounds.let { bb -> (0..2).joinToString("x") { "%.0f".format(java.util.Locale.US, bb[3 + it] - bb[it]) } }
+                    val shown = extruder.bodies.filter { !it.hidden }
+                    fun n(kind: String, sz: String) = shown.count { it.name.startsWith(kind) && size(it) == sz }
+                    done(true, "spheres=${n("Sphere", "30x30x30")} pins=${n("Cylinder", "10x10x30")} plates=${n("Box", "100x80x8")} all=${shown.size}") }
                 "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
@@ -4107,17 +4181,17 @@ class EditorActivity : ComponentActivity() {
     private var aiInput by mutableStateOf("Make a box 40 mm wide, 30 mm deep and 20 mm high")
     private var aiClient: AiClient? = null
     private var aiDiag by mutableStateOf("")
-    private var aiSet by mutableStateOf(com.solidsketchapp.app.ai.AiNpuSets.MAVEN)
+    private var aiDevice by mutableStateOf("")
     private var aiDiagOpen by mutableStateOf(true)
     private var aiProgress by mutableStateOf(-1)
 
     private fun aiStart() {
         if (!AiTool.ENABLED) return
-        aiSet = com.solidsketchapp.app.ai.AiNpuSets.current(this)
         val c = aiClient ?: AiClient(this) { b ->
             aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: ""
             aiProgress = b.getInt("progress", -1)
             aiPacked = b.getBoolean("packed", aiPacked); aiVision = b.getBoolean("vision", aiVision)
+            aiDevice = b.getString("device") ?: aiDevice
             b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
         }.also { aiClient = it }
         c.start()
@@ -4152,13 +4226,12 @@ class EditorActivity : ComponentActivity() {
         aiBusy = true
         aiLog = aiLog + "You: $text"
         Thread {
-            val out = try { AiAgent.run(text, { c.ask(it) }, AiHost(text)) }
+            val out = try { c.open("panel", AiAgent.SYSTEM_PROMPT); AiAgent.run(text, { c.ask("panel", it) }, AiHost(text)) }
                 catch (e: Throwable) { AiAgent.Outcome.Failed(e.message ?: e.toString(), emptyList()) }
             runOnUiThread {
                 aiBusy = false
                 val st = c.last
-                val s = c.stats
-                val head = AiTool.statsText("NPU", st.getLong("loadMs"), s?.ttft ?: -1.0, s?.tps ?: -1.0, st.getString("delegate"))
+                val head = "Gemma 4 E2B · llama.cpp on ${st.getString("device")?.ifEmpty { null } ?: "?"} · loaded in ${st.getLong("loadMs")} ms"
                 val calls = out.steps.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + "${it.call}: ${it.result}" }
                 aiLog = aiLog + (head + (if (calls.isEmpty()) "" else "\n$calls") + "\n" + when (out) {
                     is AiAgent.Outcome.Done -> "Model: ${out.answer}"
@@ -4374,8 +4447,8 @@ class EditorActivity : ComponentActivity() {
     private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = when {
         aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · TEST model (scripted, not Gemma: the emulator has no NPU)", true)
         aiState == "copying" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %", false)
-        aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model on the NPU…", false)
-        aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B on the NPU" + (if (aiVision) " · reads pictures" else " · text only"), true)
+        aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model (llama.cpp)…", false)
+        aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B · llama.cpp on ${aiDevice.ifEmpty { "?" }} · text only", true)
         aiState == "failed" -> com.solidsketchapp.app.ai.AiModelLine("The model did not load: ${aiError.lineSequence().firstOrNull() ?: ""} (Model for details)", false, true,
             askFileAccess = !aiPacked && !aiAccess)
         else -> com.solidsketchapp.app.ai.AiModelLine("Starting the model…", false, askFileAccess = !aiPacked && !aiAccess)
@@ -4413,14 +4486,10 @@ class EditorActivity : ComponentActivity() {
         aiFakeModel?.let { return it }
         val c = aiClient ?: return null
         return object : com.solidsketchapp.app.ai.AiAgents.Model {
-            override fun open(id: String, system: String) {
-                val b = c.open(id, system)
-                if (b != null) android.util.Log.i("SsAi", "agent session $id: ${b.getString("mode")}, pss +${b.getLong("pssDeltaKb")} kB, native +${b.getLong("nativeDeltaKb")} kB")
-                b?.let { o -> runOnUiThread { aiChat.status = "Sessions: ${o.getString("mode")} · ${o.getInt("live")} live · +${o.getLong("pssDeltaKb") / 1024} MB for the last one" } }
-            }
+            override fun open(id: String, system: String) { c.open(id, system) }
             override fun send(id: String, text: String) = c.ask(id, text)
             override fun close(id: String) = c.close(id)
-            override fun cancel(id: String) = c.cancel()
+            override fun cancel(id: String) = c.cancel(id)
         }
     }
 
@@ -4437,52 +4506,52 @@ class EditorActivity : ComponentActivity() {
         val run = "r${++aiRunNo}"
         Thread {
             val notes = ArrayList<String>()
-            var image: String? = null
             for (a in atts) when (a.kind) {
                 com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE -> try { notes.add(aiLoadFile(a)) }
                     catch (t: Throwable) { aiBot((if (ar) "مقدرتش أفتح " else "Could not load ") + "${a.name}: ${t.message}") }
                 com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PICTURE -> {
                     runOnUiThread { a.thumb?.let { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Picture(it, a.name)) } }
-                    if (aiVision && aiFakeModel == null && a.bytes != null) {
-                        image = java.io.File(cacheDir, "ai-picture-$run.jpg").also { it.writeBytes(a.bytes) }.path
-                    } else aiBot(if (ar) "الموديل ده (Gemma 4 E2B على الـ NPU) بيقرا نص بس، فالصورة ما اتبعتتلوش." else
-                        "This model (Gemma 4 E2B on the NPU) reads text only, so the picture was not sent to it.")
+                    aiBot(if (ar) "الموديل ده (Gemma 4 E2B) بيقرا نص بس، فالصورة ما اتبعتتلوش." else
+                        "This model (Gemma 4 E2B) reads text only, so the picture was not sent to it.")
                 }
             }
-            aiRun(typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }, run, if (image == null) model else aiWithImage(model, image), notes)
+            aiRun(typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }, run, model, notes)
         }.start()
-    }
-
-    /** The first model turn of the request (the plan, or the only agent's first turn) gets the picture. */
-    private fun aiWithImage(m: com.solidsketchapp.app.ai.AiAgents.Model, path: String) = object : com.solidsketchapp.app.ai.AiAgents.Model {
-        @Volatile var pending: String? = path
-        override fun open(id: String, system: String) = m.open(id, system)
-        override fun send(id: String, text: String): String {
-            val img = pending; pending = null
-            val c = aiClient
-            return if (img != null && c != null && aiFakeModel == null) c.ask(id, text, img) else m.send(id, text)
-        }
-        override fun close(id: String) = m.close(id)
-        override fun cancel(id: String) = m.cancel(id)
     }
 
     private fun aiBot(t: String) = runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t)) }
 
-    /** A request: planned into agents when it lists several tasks or names a number of agents, else one agent. */
+    /** A request: as many agents as the user's message names (AiCount, owner 2026-12-03; none = one agent, at most 50);
+     *  two or more are planned by the model into exactly that many tasks (fewer only when the request has fewer parts). */
     private fun aiRun(text: String, run: String, model: com.solidsketchapp.app.ai.AiAgents.Model, notes: List<String> = emptyList()) {
         // the attachments' notes go with the bodies to the planner, and after the task to a single agent
         fun whole() = listOf(AiPlan.Task(text.take(40), (text + notes.joinToString("") { "\n($it)" }), com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
+        val ar0 = com.solidsketchapp.app.ai.AiChat.arabic(text)
+        val count = com.solidsketchapp.app.ai.AiCount.read(text)
+        if (count.capped) aiBot(com.solidsketchapp.app.ai.AiCount.limitLine(count, ar0))
         val tasks = try {
-            if (!AiPlan.wantsAgents(text)) whole() else {
+            if (count.agents < 2) whole() else {
                 runOnUiThread { aiChat.status = if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "بخطّط للوكلاء…" else "Planning the agents…" }
                 val names = onUi { extruder.bodies.filter { !it.hidden }.map { it.name.lowercase() }.toSet() }
                 val sid = "$run-plan"
                 model.open(sid, "You plan CAD work for SolidSketch. Answer with one line of JSON only.")
                 val t0 = System.currentTimeMillis()
-                val ans = try { model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() }, notes)) } finally { model.close(sid) }
-                aiTrace?.invoke("plan", org.json.JSONObject().put("t0", t0).put("t1", System.currentTimeMillis()).put("answer", ans))
-                when (val p = AiPlan.parse(ans, { it.trim().lowercase() in names }, AiPlan.namedCount(text))) {
-                    is AiPlan.Result.Plan -> p.tasks
+                var plan: AiPlan.Result
+                try {
+                    var ans = model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() }, count.agents, notes))
+                    plan = AiPlan.parse(ans, { it.trim().lowercase() in names }, count.agents)
+                    if (plan is AiPlan.Result.Invalid) {  // one more try with the reason
+                        ans = model.send(sid, "The plan is not valid: ${plan.why}. Answer again with exactly one corrected line of JSON.")
+                        plan = AiPlan.parse(ans, { it.trim().lowercase() in names }, count.agents)
+                    }
+                    aiTrace?.invoke("plan", org.json.JSONObject().put("t0", t0).put("t1", System.currentTimeMillis()).put("answer", ans))
+                } finally { model.close(sid) }
+                when (val p = plan) {
+                    is AiPlan.Result.Plan -> {
+                        p.fewer?.let { why -> aiBot(if (ar0) "طلبت ${count.agents} وكيل، بس الطلب فيه ${p.tasks.size} أجزاء بس، فهيشتغل ${p.tasks.size}" + (if (why.isNotEmpty()) ": $why" else ".")
+                            else "You asked for ${count.agents} agents, but the request has only ${p.tasks.size} separate parts, so ${p.tasks.size} will work" + (if (why.isNotEmpty()) ": $why" else ".")) }
+                        p.tasks
+                    }
                     is AiPlan.Result.Invalid -> { aiBot(if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "الخطة مش سليمة (${p.why}). هعملها بوكيل واحد." else
                         "The plan was not valid (${p.why}). I'll do it as one agent."); whole() }
                 }
@@ -4553,7 +4622,7 @@ class EditorActivity : ComponentActivity() {
         if (sc.committed) return
         // the camera shows the finished agent's result; when the last one finishes, all of them
         val rest = aiScopes.keys.filter { it !== a && it.state.ordinal < com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal }
-        if (rest.isEmpty()) aiFrameAll(aiScopes.keys.toList(), true) else aiFrame(a, true)
+        if (rest.isEmpty()) aiFrameAll(aiScopes.keys.toList(), true) else aiFrame(a, true, working = rest.size)
         sc.committed = true
         if (a.state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED) {
             if (sc.changed) extruder.setBodies(sc.revert(extruder.bodies))
@@ -4568,8 +4637,11 @@ class EditorActivity : ComponentActivity() {
     }
 
     private var aiFrameAt = 0L
-    /** The camera frames the agent the model works for (at most every 1.2 s, so it does not jump). */
-    private fun aiFrame(a: com.solidsketchapp.app.ai.AiAgents.Agent, force: Boolean = false) = aiFrameAll(listOf(a), force)
+    /** The camera frames the agent the model works for (at most every 1.2 s, so it does not jump), only while 1 to 4 agents
+     *  work; with more it frames the whole work area (all the agents) (owner 2026-12-03). */
+    private fun aiFrame(a: com.solidsketchapp.app.ai.AiAgents.Agent, force: Boolean = false,
+                        working: Int = aiScopes.keys.count { it.state.ordinal < com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal }) =
+        if (com.solidsketchapp.app.ai.AiCrowd.follow(working)) aiFrameAll(listOf(a), force) else aiFrameAll(aiScopes.keys.toList(), force)
 
     /** The camera frames [agents]' targets and what they made ([force]: now, not at most every 1.2 s). */
     private fun aiFrameAll(agents: List<com.solidsketchapp.app.ai.AiAgents.Agent>, force: Boolean = false) {
@@ -4605,13 +4677,13 @@ class EditorActivity : ComponentActivity() {
     private fun AiDialog() {
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
         AlertDialog(onDismissRequest = { aiOpen = false },
-            title = { Text("AI assistant · Gemma 4 E2B · NPU") },
+            title = { Text("AI assistant · Gemma 4 E2B · llama.cpp") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(when (aiState) {
                         "copying" -> "Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %"
-                        "loading" -> "Loading the model on the NPU…"
-                        "ready" -> "Model ready (NPU)"
+                        "loading" -> "Loading the model (llama.cpp)…"
+                        "ready" -> "Model ready ($aiDevice)"
                         "failed" -> "The model did not load:"
                         else -> "Not loaded"
                     }, fontSize = 13.sp)
@@ -4620,17 +4692,7 @@ class EditorActivity : ComponentActivity() {
                         Modifier.heightIn(min = 48.dp)) { Text("Load again (new AI process)") }
                     // owner 2026-12-03: only when the model is not packed in the APK and must be read from Download
                     if (!aiAccess && !aiPacked) TextButton(onClick = { aiAskAccess() }, Modifier.heightIn(min = 48.dp)) { Text("Allow file access (to read the model)") }
-                    // AI-0b: the Qualcomm library set (the :ai process restarts; no CPU/GPU fallback)
-                    Text("NPU libraries:", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                    Row {
-                        for (set in listOf(com.solidsketchapp.app.ai.AiNpuSets.MAVEN, com.solidsketchapp.app.ai.AiNpuSets.PR407)) {
-                            TextButton(onClick = {
-                                if (aiState != "loading" && !aiBusy) { aiSet = set; aiDiag = ""; aiError = ""; aiState = "loading"; aiClient?.restartWith(set) }
-                            }, Modifier.heightIn(min = 48.dp)) {
-                                Text((if (aiSet == set) "● " else "○ ") + com.solidsketchapp.app.ai.AiNpuSets.label(set), fontSize = 12.sp)
-                            }
-                        }
-                    }
+                    if (aiDevice.isNotEmpty()) Text("Device: $aiDevice", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     if (aiDiag.isNotEmpty()) {
                         TextButton(onClick = { aiDiagOpen = !aiDiagOpen }, Modifier.heightIn(min = 48.dp)) {
                             Text((if (aiDiagOpen) "▾ " else "▸ ") + "Diagnostics (libraries, paths, last 200 log lines)")
@@ -6978,6 +7040,7 @@ class EditorActivity : ComponentActivity() {
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
             if (devOpen) DeveloperDialog()
+            if (benchOpen) AgentsBenchDialog()
             // AI agents: the agents on the model, the assistant's button, the chat
             if (AiTool.ENABLED) {
                 val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 40).toFloat(), (cam[SsView.HEIGHT] - 305).toFloat())  // above the TOP / VIEW buttons (run 47021578750: it covered them)
@@ -7084,6 +7147,78 @@ class EditorActivity : ComponentActivity() {
     }
 
     private var devOpen by mutableStateOf(false)
+    private var benchOpen by mutableStateOf(false)
+    private var benchRunning by mutableStateOf(false)
+    private var benchLine by mutableStateOf("")
+    private var benchTable by mutableStateOf("")
+
+    /** The agents benchmark's model side: Gemma through the :ai process, or (emulator) the TEST model in this process. */
+    private fun benchEngine(): com.solidsketchapp.app.ai.AiBench.Engine? {
+        aiFakeModel?.let { m -> return object : com.solidsketchapp.app.ai.AiBench.Engine {
+            override fun open(id: String, system: String) = m.open(id, system)
+            override fun turn(id: String, text: String): com.solidsketchapp.app.ai.AiBench.Turn {
+                val t0 = System.currentTimeMillis(); val a = m.send(id, text); val ms = System.currentTimeMillis() - t0
+                return com.solidsketchapp.app.ai.AiBench.Turn((a.length + 3) / 4, ms, ms)
+            }
+            override fun close(id: String) = m.close(id)
+            override fun memory(): com.solidsketchapp.app.ai.AiBench.Memory { val rt = Runtime.getRuntime()
+                return com.solidsketchapp.app.ai.AiBench.Memory((rt.totalMemory() - rt.freeMemory()) / 1024, android.os.Debug.getNativeHeapAllocatedSize() / 1024,
+                    android.os.Debug.getPss(), "TEST model", "") }
+        } }
+        val c = aiClient ?: return null
+        if (aiState != "ready") return null
+        return object : com.solidsketchapp.app.ai.AiBench.Engine {
+            override fun open(id: String, system: String) { c.open(id, system) }
+            override fun turn(id: String, text: String): com.solidsketchapp.app.ai.AiBench.Turn { val b = c.turn(id, text)
+                return com.solidsketchapp.app.ai.AiBench.Turn(b.getInt("tokens"), b.getLong("ms"), b.getLong("firstMs")) }
+            override fun close(id: String) = c.close(id)
+            override fun memory(): com.solidsketchapp.app.ai.AiBench.Memory { val b = c.stats()
+                return com.solidsketchapp.app.ai.AiBench.Memory(b.getLong("javaKb"), b.getLong("nativeKb"), b.getLong("pssKb"),
+                    b.getString("device")?.ifEmpty { null } ?: "?", b.getString("npuLog") ?: "") }
+        }
+    }
+
+    private fun benchStart(sizes: List<Int> = com.solidsketchapp.app.ai.AiBench.SIZES, then: (() -> Unit)? = null) {
+        if (benchRunning) return
+        val e = benchEngine() ?: run { benchLine = "The model is not ready (${aiState}${if (aiError.isNotEmpty()) ": " + aiError.lineSequence().first() else ""})"; return }
+        benchRunning = true; benchTable = ""
+        Thread {
+            val rows = try { com.solidsketchapp.app.ai.AiBench(e).run(sizes) { l -> runOnUiThread { benchLine = l } } }
+                catch (t: Throwable) { runOnUiThread { benchLine = "Stopped: ${t.message}" }; emptyList() }
+            val t = com.solidsketchapp.app.ai.AiBench.table(rows)
+            android.util.Log.i("SsAi", "agents benchmark\n$t")
+            runOnUiThread { benchTable = t; benchRunning = false
+                if (rows.isNotEmpty()) benchLine = "Model: ${if (aiFakeModel != null) "TEST model (scripted, not Gemma)" else "Gemma 4 E2B Q4_0 · llama.cpp"} · request: " +
+                    com.solidsketchapp.app.ai.AiBench.REQUEST
+                then?.invoke() }
+        }.start()
+    }
+
+    /** ⋮ > Developer > Agents benchmark (owner 2026-12-03): a table to screenshot. */
+    @Composable
+    private fun AgentsBenchDialog() {
+        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(onDismissRequest = { if (!benchRunning) benchOpen = false }, title = { Text("Agents benchmark") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("The same request with 1, 4, 8, 16, 32 and 50 agents at once on one model (one sequence each). " +
+                        "Model turns only; geometry is not timed. NPU MB = the Hexagon buffers llama.cpp reported (n/a: none).", fontSize = 12.sp)
+                    if (benchLine.isNotEmpty()) Text(benchLine, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    if (benchTable.isNotEmpty()) Box(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState())) {
+                        Text(benchTable, fontSize = 10.sp, lineHeight = 13.sp, softWrap = false,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (benchTable.isNotEmpty()) TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString("$benchLine\n\n$benchTable")); toast("Copied") },
+                        Modifier.heightIn(min = 48.dp)) { Text("Copy") }
+                    TextButton(onClick = { benchStart() }, Modifier.heightIn(min = 48.dp), enabled = !benchRunning) { Text(if (benchRunning) "Running…" else "Start") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { benchOpen = false }, Modifier.heightIn(min = 48.dp), enabled = !benchRunning) { Text("Close") } })
+    }
 
     /** ⋮ > Developer (owner 2026-12-03): the web build (license skipped, or with the real gate), the engine benchmark, the
      *  3D viewer, the native core self-test and the frame / memory overlay. Nothing of these was deleted. */
@@ -7097,6 +7232,7 @@ class EditorActivity : ComponentActivity() {
                     item("Web build (license skipped)") { startActivity(android.content.Intent(this@EditorActivity, MainActivity::class.java).putExtra("ss.dev.web", true)) }
                     item("Web build with the real license gate") {
                         startActivity(android.content.Intent(this@EditorActivity, MainActivity::class.java).putExtra("ss.dev.web", true).putExtra("ss.dev.realGate", true)) }
+                    if (AiTool.ENABLED) item("Agents benchmark") { benchOpen = true }
                     item("Engine benchmark") { startActivity(android.content.Intent(this@EditorActivity, BenchmarkActivity::class.java)) }
                     item("3D viewer") { startActivity(android.content.Intent(this@EditorActivity, ViewerActivity::class.java)) }
                     item("Native core self-test") { NativeSelfTestDialog.show(this@EditorActivity, null) }

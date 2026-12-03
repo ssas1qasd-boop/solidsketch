@@ -75,7 +75,7 @@ class AiAgentsTest {
                 assertEquals("$k agents: $a", AiAgents.State.DONE, a.state)
                 assertEquals(2, (a.outcome as AiAgent.Outcome.Done).steps.size)
             }
-            assertEquals("one model call at a time", 1, model.maxBusy)
+            assertEquals("all $k agents think in the same decode steps", k, model.maxBusy)
             assertEquals(k, model.opened.size); assertEquals(k, model.closed.size)
             // different bodies: the agents' geometry runs at the same time (each 2 x 300 ms)
             assertTrue("$k agents: geometry of 1 and 2 overlaps in time", overlapping(spans, 1, 2))
@@ -98,17 +98,27 @@ class AiAgentsTest {
         }
     }
 
-    @Test fun theModelTakesTurnsRoundRobin() {
-        val model = FakeModel(::twoBoxes)
-        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+    @Test fun geometryRunsOnAPoolOfFixedSize() {
+        val model = FakeModel(::twoBoxes, thinkMs = 5)
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} }, geomThreads = 2)
         val spans = Spans()
-        val list = ag.agents(tasks(3), "rr") { AiAgents.regionBox(it as AiPlan.Target.Region) }
+        val list = ag.agents(tasks(6), "pool") { AiAgents.regionBox(it as AiPlan.Target.Region) }
         assertTrue(ag.runAll(list, { FakeHost(it.n, spans, 150) }))
-        // every agent gets its first turn before any agent gets a third one
-        val firstTurns = ag.turns.withIndex().groupBy { it.value }.mapValues { e -> e.value.map { it.index } }
-        val lastFirst = firstTurns.values.maxOf { it.first() }
-        val firstThird = firstTurns.values.filter { it.size >= 3 }.minOfOrNull { it[2] } ?: Int.MAX_VALUE
-        assertTrue("turns ${ag.turns}", lastFirst < firstThird)
+        assertTrue(list.all { it.state == AiAgents.State.DONE })
+        val ev = spans.list.flatMap { listOf(it.second to 1, it.third to -1) }.sortedWith(compareBy({ it.first }, { it.second }))
+        var cur = 0; var most = 0
+        for (e in ev) { cur += e.second; most = maxOf(most, cur) }
+        assertEquals("at most the pool's 2 threads build geometry at once", 2, most)
+    }
+
+    @Test fun fiftyAgentsAllFinish() {
+        val model = FakeModel(::twoBoxes, thinkMs = 20)
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} }, geomThreads = 4)
+        val spans = Spans()
+        val list = ag.agents(tasks(50), "fifty") { AiAgents.regionBox(it as AiPlan.Target.Region) }
+        assertTrue(ag.runAll(list, { FakeHost(it.n, spans, 10) }, 60))
+        assertEquals(50, list.count { it.state == AiAgents.State.DONE })
+        assertTrue("many agents think at once (${model.maxBusy})", model.maxBusy >= 25)
     }
 
     @Test fun overlappingTargetsRunOneAfterTheOther() {
@@ -173,39 +183,46 @@ class AiAgentsTest {
     }
 
     @Test fun badPlansSayWhy() {
-        fun why(s: String, wanted: Int = 0) = (AiPlan.parse(s, ::exists, wanted) as AiPlan.Result.Invalid).why
+        fun why(s: String, wanted: Int = AiPlan.MAX_AGENTS) = (AiPlan.parse(s, ::exists, wanted) as AiPlan.Result.Invalid).why
         assertTrue(why("I will do it").contains("not JSON"))
         assertTrue(why("""{"tasks":[]}""").contains("no tasks"))
-        val five = (1..5).joinToString(",") { """{"title":"t$it","tools":["createBox"],"target":{"region":[${it * 50},0,0,20]}}""" }
-        assertTrue(why("""{"tasks":[$five]}""").contains("at most 4"))
+        val many = (1..51).joinToString(",") { """{"title":"t$it","tools":["createBox"],"target":{"region":[${it * 50},0,0,20]}}""" }
+        assertTrue(why("""{"tasks":[$many]}""").contains("at most 50"))
+        val four = (1..4).joinToString(",") { """{"title":"t$it","tools":["createBox"],"target":{"region":[${it * 50},0,0,20]}}""" }
+        assertTrue(why("""{"tasks":[$four]}""", 3).contains("more than the 3 agents"))
         assertTrue(why("""{"tasks":[{"title":"x","tools":["fly"],"target":{"body":"Box 1"}}]}""").contains("unknown tool"))
         assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"body":"Box 9"}}]}""").contains("no body"))
         assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"]}]}""").contains("no target"))
-        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"body":"Box 1"}}]}""", 3).contains("not the 3 agents"))
-        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"body":"Box 1"}}]}""", 6).contains("at most 4"))
         assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"region":[1,2,3]}}]}""").contains("x, y, z, size"))
     }
 
-    @Test fun whichRequestsAreSplit() {
-        assertEquals(3, AiPlan.namedCount("3 agents: a box, a cylinder and a sphere"))
-        assertEquals(3, AiPlan.namedCount("Use three agents for this"))
-        assertEquals(2, AiPlan.namedCount("عندي مهمتين، 2 وكلاء"))
-        assertTrue(AiPlan.wantsAgents("3 agents: shell Box 1; four pins; a base plate"))
-        assertTrue(AiPlan.wantsAgents("1. shell Box 1\n2. make four pins\n3. a base plate"))
-        assertTrue(AiPlan.wantsAgents("Do these: 1) a box 2) a sphere"))
-        assertTrue(AiPlan.wantsAgents("shell Box 1; move Cylinder 2 up 10 mm"))
-        assertFalse(AiPlan.wantsAgents("Make a box 40 mm wide, 30 mm deep and 20 mm high"))
-        assertFalse(AiPlan.wantsAgents("1 agent please: a box"))
+    @Test fun thePlannerMakesExactlyTheAskedNumberOrSaysWhyFewer() {
+        assertTrue(AiPlan.prompt("7 agents: spheres", "", 7).contains("exactly 7 tasks"))
+        val two = """{"tasks":[{"title":"a","tools":["createBox"],"target":{"region":[0,0,0,20]}},{"title":"b","tools":["createBox"],"target":{"region":[100,0,0,20]}}]"""
+        val p = AiPlan.parse("""$two,"fewer":"the request has only two parts"}""", ::exists, 3) as AiPlan.Result.Plan
+        assertEquals(2, p.tasks.size); assertEquals("the request has only two parts", p.fewer)
+        val q = AiPlan.parse("$two}", ::exists, 3) as AiPlan.Result.Plan
+        assertEquals("", q.fewer)
+        val r = AiPlan.parse("$two}", ::exists, 2) as AiPlan.Result.Plan
+        assertEquals(null, r.fewer)
+    }
+
+    @Test fun thePlanCanCarryEachAgentsCalls() {
+        val p = AiPlan.parse("""{"tasks":[{"title":"row","tools":["createSphere"],"target":{"region":[0,0,0,160]},"calls":[""" +
+            """{"tool":"createSphere","d":30,"x":-50},{"tool":"createSphere","d":30},{"tool":"createSphere","d":30,"x":50}]},""" +
+            """{"title":"bad","tools":["createBox"],"target":{"region":[300,0,0,100]},"calls":[{"tool":"createBox","w":1}]}]}""", ::exists, 2) as AiPlan.Result.Plan
+        assertEquals(3, p.tasks[0].calls.size)
+        assertEquals(AiAgent.Call.Sphere(30.0, -50.0, 0.0, 0.0), p.tasks[0].calls[0])
+        assertTrue("an invalid call: the agent asks the model instead", p.tasks[1].calls.isEmpty())
     }
 
     // ---- Arabic (owner 2026-12-03): the reference video's request was Arabic ----
     @Test fun anArabicRequestIsPlannedAndAnsweredInArabic() {
         val req = "عندي ٣ مهمات، عاوز كل مهمة ينفذها وكيل لوحده: الوكيل الأول قاعدة بمسمارين، والتاني فرّغ المكعب، والتالت تلات كور"
-        assertEquals(3, AiPlan.namedCount(req))
-        assertEquals(3, AiPlan.namedCount("3 وكلاء: قاعدة؛ مكعب؛ كور"))
-        assertTrue(AiPlan.wantsAgents(req))
+        assertEquals(3, AiCount.read(req).agents)
+        assertEquals(3, AiCount.read("3 وكلاء: قاعدة؛ مكعب؛ كور").agents)
         assertEquals("Arabic", AiPlan.language(req)); assertEquals("English", AiPlan.language("3 agents: a box"))
-        assertTrue(AiPlan.prompt(req, "").contains("write each title and task in Arabic"))
+        assertTrue(AiPlan.prompt(req, "", 3).contains("write each title and task in Arabic"))
         // an Arabic plan parses (titles in Arabic, keys and tools in English)
         val p = AiPlan.parse("""{"tasks":[{"title":"قاعدة بمسمارين","task":"اعمل قاعدة 100 × 80 × 8","tools":["createBox","createCylinder"],"target":{"region":[0,0,0,140]}},""" +
             """{"title":"فرّغ المكعب","task":"فرّغ Box 1 لسمك 3 مم","tools":["shell"],"target":{"body":"Box 1"}},""" +
@@ -221,7 +238,7 @@ class AiAgentsTest {
     @Test fun aFileNoteGoesToTheBodiesNotIntoTheLastTask() {
         val req = "2 agents: a plate with two pins; three spheres in a row"
         val note = "the file \"ai-wedge.stl\" was loaded into the model as \"ai-wedge 24\""
-        val pr = AiPlan.prompt(req, "Extrusion 1: 1 x 1 x 1 mm", listOf(note))
+        val pr = AiPlan.prompt(req, "Extrusion 1: 1 x 1 x 1 mm", 2, listOf(note))
         assertTrue(pr.trimEnd().endsWith("Request: $req"))
         assertTrue(pr.contains("Bodies now: Extrusion 1: 1 x 1 x 1 mm\nJust now: $note"))
         assertEquals(listOf("a plate with two pins", "three spheres in a row"), AiPlan.listedTasks(req))
@@ -258,16 +275,5 @@ endsolid cube"""
         for (v in floatArrayOf(0f, 0f, 0f, 2f, 0f, 0f, 0f, 3f, 0f)) bb.putFloat(v)
         val (vp2, tv2) = AiFiles.stl(bb.array())
         assertEquals(listOf(0, 1, 2), tv2.toList()); assertEquals(2.0, vp2[3], 1e-9); assertEquals(3.0, vp2[7], 1e-9)
-    }
-
-    // ---- the swap fallback keeps contexts apart ----
-    @Test fun theSessionBookKeepsEachAgentsTurnsApart() {
-        val book = AiSessionBook()
-        book.open("a1", "sys A"); book.open("a2", "sys B")
-        book.add("a1", true, "task A"); book.add("a2", true, "task B"); book.add("a1", false, "answer A")
-        assertEquals(listOf("task A", "answer A"), book.history("a1").map { it.text })
-        assertEquals(listOf("task B"), book.history("a2").map { it.text })
-        assertEquals("sys B", book.system("a2"))
-        book.close("a1"); assertFalse(book.has("a1")); assertTrue(book.has("a2"))
     }
 }

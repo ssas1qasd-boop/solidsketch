@@ -11,7 +11,7 @@ import org.json.JSONObject
  *  sent back as an error; [TRIES] invalid answers in a row end the request. At most [MAX_STEPS] tool calls per request. */
 object AiAgent {
     const val TRIES = 3
-    const val MAX_STEPS = 8
+    const val MAX_STEPS = 24
     const val MIN_MM = 0.1
     const val MAX_MM = 10000.0
     const val MAX_POS = 100000.0
@@ -49,6 +49,7 @@ object AiAgent {
         append("You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\n")
         append("Work in steps. Each answer is exactly ONE line of JSON and nothing else:\n")
         append("- a tool call: {\"tool\":\"<name>\", <arguments>}\n")
+        append("- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n")
         append("- when the task is done: {\"answer\":\"<short reply to the user>\"}\n")
         append("- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\n")
         append("After each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\n")
@@ -59,6 +60,8 @@ object AiAgent {
 
     sealed class Parsed {
         data class Tool(val call: Call) : Parsed()
+        /** {"calls":[...]}: several valid calls, run in order. */
+        data class Calls(val calls: List<Call>) : Parsed()
         data class Invalid(val error: String) : Parsed()
         data class Answer(val text: String) : Parsed()
         /** {"cannot":"<why>"}: the model says it cannot do the task with these tools; the request fails (a cross, not a tick). */
@@ -76,6 +79,16 @@ object AiAgent {
         }
         if (json.has("cannot")) return Parsed.Cannot(json.optString("cannot"))
         if (json.has("answer")) return Parsed.Answer(json.optString("answer"))
+        json.optJSONArray("calls")?.let { arr ->
+            if (arr.length() == 0) return Parsed.Invalid("\"calls\" is empty")
+            val out = ArrayList<Call>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: return Parsed.Invalid("call ${i + 1} is not an object")
+                val a = o.optJSONObject("args") ?: o.optJSONObject("arguments") ?: o
+                try { out.add(call(o.optString("tool", o.optString("name", "")), a)) } catch (e: Bad) { return Parsed.Invalid("call ${i + 1}: ${e.message}") }
+            }
+            return Parsed.Calls(out)
+        }
         val tool = json.optString("tool", json.optString("name", ""))
         if (tool.isEmpty()) return Parsed.Answer(answer.trim())
         val a = json.optJSONObject("args") ?: json.optJSONObject("arguments") ?: json
@@ -83,6 +96,14 @@ object AiAgent {
     }
 
     private class Bad(msg: String) : Exception(msg)
+
+    /** A plan's "calls" list: every call valid, or empty (the agent then asks the model). */
+    fun calls(arr: org.json.JSONArray): List<Call> = try {
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            call(o.optString("tool", o.optString("name", "")), o.optJSONObject("args") ?: o.optJSONObject("arguments") ?: o)
+        }
+    } catch (e: Exception) { emptyList() }
 
     private fun num(a: JSONObject, k: String, lo: Double, hi: Double, def: Double? = null): Double {
         if (!a.has(k)) return def ?: throw Bad("\"$k\" is missing")
@@ -143,13 +164,31 @@ object AiAgent {
     fun feedback(error: String) = "Tool error: $error. Answer with exactly one corrected line of JSON."
 
     /** The AgentLoop: ask, validate, run, send the result back, until the model answers, [TRIES] invalid answers in a row,
-     *  or [MAX_STEPS] calls. */
-    fun run(user: String, llm: (String) -> String, host: Host): Outcome {
+     *  or [MAX_STEPS] calls. [planned]: calls the planner already wrote; they run first without the model, and the model is
+     *  asked only if one of them fails (then it gets the task, what was done and the error). */
+    fun run(user: String, llm: (String) -> String, host: Host, planned: List<Call> = emptyList()): Outcome {
         val steps = ArrayList<Step>()
-        var msg = user
         var bad = 0
         var lastError = ""
         var begun = false
+        /** Runs [list] in order; null when all succeeded, else the index and error of the first failure. */
+        fun runAll(list: List<Call>): Pair<Int, String>? {
+            for ((i, c) in list.withIndex()) {
+                if (steps.size >= MAX_STEPS) return i to "stopped after $MAX_STEPS tool calls"
+                if (c.changes && !begun) { host.beginChange(); begun = true }
+                try { steps.add(Step(c, host.exec(c), true)) } catch (e: Exception) {
+                    val err = e.message ?: e.toString(); steps.add(Step(c, err, false)); return i to err
+                }
+            }
+            return null
+        }
+        fun results(from: Int) = steps.drop(from).withIndex().filter { it.value.ok }.joinToString("\n") { "${it.index + 1}) ${it.value.result}" }
+        var msg = user
+        if (planned.isNotEmpty()) {
+            val fail = runAll(planned) ?: return Outcome.Done("", steps)
+            msg = "$user\nAlready done:\n${results(0)}\nThis call failed: ${planned[fail.first]}: ${fail.second}\n" +
+                "Go on from here: answer with exactly one line of JSON."
+        }
         while (true) {
             when (val p = validate(llm(msg))) {
                 is Parsed.Answer -> return Outcome.Done(p.text, steps)
@@ -159,18 +198,19 @@ object AiAgent {
                     if (bad >= TRIES) return Outcome.Failed("$TRIES invalid answers in a row; last: $lastError", steps)
                     msg = feedback(p.error)
                 }
-                is Parsed.Tool -> {
+                is Parsed.Tool, is Parsed.Calls -> {
                     if (steps.size >= MAX_STEPS) return Outcome.Failed("stopped after $MAX_STEPS tool calls", steps)
-                    if (p.call.changes && !begun) { host.beginChange(); begun = true }
-                    msg = try {
-                        val r = host.exec(p.call)
-                        steps.add(Step(p.call, r, true)); bad = 0
-                        "Result: $r"
-                    } catch (e: Exception) {
-                        val err = e.message ?: e.toString()
-                        steps.add(Step(p.call, err, false)); bad++; lastError = err
-                        if (bad >= TRIES) return Outcome.Failed("$TRIES failed answers in a row; last: $err", steps)
-                        feedback(err)
+                    val list = if (p is Parsed.Tool) listOf(p.call) else (p as Parsed.Calls).calls
+                    val from = steps.size
+                    val fail = runAll(list)
+                    if (fail == null) { bad = 0; msg = if (list.size == 1) "Result: ${steps.last().result}" else "Results:\n${results(from)}" }
+                    else {
+                        if (fail.second.startsWith("stopped after")) return Outcome.Failed(fail.second, steps)
+                        bad++; lastError = fail.second
+                        if (bad >= TRIES) return Outcome.Failed("$TRIES failed answers in a row; last: ${fail.second}", steps)
+                        msg = if (list.size == 1) feedback(fail.second) else
+                            (if (fail.first > 0) "Results:\n${results(from)}\n" else "") + "Tool error at call ${fail.first + 1}: ${fail.second}. " +
+                                "The calls after it were not run. Answer with exactly one corrected line of JSON."
                     }
                 }
             }

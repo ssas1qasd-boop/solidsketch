@@ -3,15 +3,21 @@ package com.solidsketchapp.app.ai
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** AI agents (owner 2026-12-02): a request with several tasks, or "N agents: ...", is first planned by the model as a JSON
- *  list of tasks; each task becomes one agent with its own conversation. Plain Kotlin (org.json) for the JVM tests.
+/** AI agents (owner 2026-12-02; 2026-12-03: up to 50, the number only from the user's message, [AiCount]): the request is
+ *  planned by the model as a JSON list of exactly that many tasks; each task becomes one agent with its own conversation.
+ *  Plain Kotlin (org.json) for the JVM tests.
  *
  *  Plan format (one line of JSON):
- *  {"tasks":[{"title":"short title","task":"what to do","tools":["createBox",...],"target":{"body":"Box 1"}}, ...]}
+ *  {"tasks":[{"title":"short title","task":"what to do","tools":["createBox",...],"target":{"body":"Box 1"},
+ *             "calls":[{"tool":"createBox",...},...]}, ...], "fewer":"<why fewer tasks than agents>"}
  *  target: {"body":"<name>"} an existing body, or {"region":[x, y, z, size]} a cube of side size (mm) centred at x, y, z
- *  (new bodies go there). */
+ *  (new bodies go there). "calls" (optional): the agent's whole list of tool calls, run without asking the model again
+ *  unless one fails. "fewer" (optional): why the request has fewer separate parts than the agents asked for. */
 object AiPlan {
-    const val MAX_AGENTS = 4
+    const val MAX_AGENTS = AiCount.MAX
+    /** Up to this many agents the planner also writes each agent's calls; above it, each agent writes its own calls in its
+     *  first answer (all agents decode at the same time, so that is faster than one long plan). */
+    const val CALLS_IN_PLAN = 8
 
     /** Where an agent works: a body by name, or a region (centre + side, mm). */
     sealed class Target {
@@ -21,78 +27,65 @@ object AiPlan {
         }
     }
 
-    data class Task(val title: String, val task: String, val tools: List<String>, val target: Target)
+    data class Task(val title: String, val task: String, val tools: List<String>, val target: Target, val calls: List<AiAgent.Call> = emptyList())
 
     sealed class Result {
-        data class Plan(val tasks: List<Task>) : Result()
+        /** [fewer]: null when the plan has as many tasks as agents asked for, else the planner's reason ("" if it gave none). */
+        data class Plan(val tasks: List<Task>, val fewer: String? = null) : Result()
         data class Invalid(val why: String) : Result()
     }
 
     private fun f(v: Double) = if (v == Math.rint(v)) v.toLong().toString() else "%.1f".format(java.util.Locale.US, v)
 
-    private val NUMBER_WORDS = mapOf("two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6,
-        "اثنين" to 2, "اتنين" to 2, "ثلاثة" to 3, "تلاتة" to 3, "ثلاث" to 3, "تلات" to 3, "أربعة" to 4, "اربعة" to 4, "أربع" to 4, "اربع" to 4)
-
-    /** The number of agents the user names ("3 agents", "three agents", "3 وكلاء"), or 0. */
-    /** Arabic-Indic and Persian digits as 0-9 (a request typed in Arabic: "٣ وكلاء"). */
-    fun digits(s: String) = s.map { c -> when (c) { in '\u0660'..'\u0669' -> '0' + (c - '\u0660'); in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0'); else -> c } }.joinToString("")
-
-    fun namedCount(text: String): Int {
-        val t = digits(text.lowercase())
-        Regex("""(\d+)\s*(agents?|tasks?|وكلاء|وكيل|ايجنت|إيجنت|مهام|مهمات|مهمة)""").find(t)?.let { return it.groupValues[1].toInt() }
-        Regex("""(\p{L}+)\s+(agents|tasks|وكلاء|مهام|مهمات)""").find(t)?.let { m -> NUMBER_WORDS[m.groupValues[1]]?.let { return it } }
-        return 0
-    }
-
     /** The answer's language: Arabic when the request is written in Arabic. */
     fun language(text: String) = if (text.any { it in '\u0600'..'\u06FF' }) "Arabic" else "English"
 
-    /** The request's separate tasks when it lists them (numbered lines, "1." / "1)" / "-" items, or ";"), else empty. */
+    /** The request's separate parts when it lists them (numbered lines, "1." / "1)" / "-" items, ";" or "؛"), else empty. */
     fun listedTasks(text: String): List<String> {
-        val body = text.substringAfter(':', text).takeIf { namedCount(text) > 0 } ?: text
+        val named = AiCount.read(text).asked > 0
+        val body = text.substringAfter(':', text).takeIf { named } ?: text
         val lines = body.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val items = lines.filter { Regex("""^(\d+[.)-]|[-•*])\s*\S""").containsMatchIn(it) }
         if (items.size >= 2) return items.map { it.replace(Regex("""^(\d+[.)-]|[-•*])\s*"""), "") }
         val inline = Regex("""\s*\d+[.)]\s+""").split(body).map { it.trim().trimEnd(',', ';') }.filter { it.isNotEmpty() }
         if (Regex("""\d+[.)]\s+\S""").findAll(body).count() >= 2 && inline.size >= 2) return inline
-        val seps = if (namedCount(text) > 0) charArrayOf(';', '؛', '،') else charArrayOf(';', '؛')
+        val seps = if (named) charArrayOf(';', '؛', '،') else charArrayOf(';', '؛')
         val semi = body.split(*seps).map { it.trim() }.filter { it.isNotEmpty() }
         return if (semi.size >= 2) semi else emptyList()
     }
 
-    /** Should this request be planned into agents? (several listed tasks, or a number of agents named) */
-    fun wantsAgents(text: String): Boolean = namedCount(text) >= 2 || listedTasks(text).size >= 2
-
-    /** The planner's instructions; [bodies] lists the model's bodies ("Box 1: 40 x 30 x 20 mm at x .., y .., z ..");
-     *  [notes]: what the request's attachments did ("the file .. was loaded as .."), listed with the bodies, never in the
-     *  request (a note after the last listed task became part of that task, owner 2026-12-03). */
-    fun prompt(request: String, bodies: String, notes: List<String> = emptyList()): String = buildString {
-        append("You split a CAD request of SolidSketch into independent tasks, one per agent (at most $MAX_AGENTS).\n")
+    /** The planner's instructions for [n] agents; [bodies] lists the model's bodies ("Box 1: 40 x 30 x 20 mm at x .., y ..,
+     *  z .."); [notes]: what the request's attachments did, listed with the bodies, never in the request (owner 2026-12-03). */
+    fun prompt(request: String, bodies: String, n: Int, notes: List<String> = emptyList()): String = buildString {
+        append("You split a CAD request of SolidSketch into independent tasks, one per agent.\n")
+        append("The user asks for $n agents: make exactly $n tasks. Only if the request has fewer than $n separate parts, make ")
+        append("one task per part and add \"fewer\":\"<why, one short sentence>\". Never make more than $n tasks.\n")
         append("Each task works on ONE target: an existing body, or an empty region where it makes new bodies. Different tasks ")
         append("must have different targets that do not overlap, so the agents can work at the same time.\n")
         append("Answer with exactly ONE line of JSON and nothing else:\n")
         append("{\"tasks\":[{\"title\":\"<3 to 6 words>\",\"task\":\"<the full instruction for this agent>\",")
-        append("\"tools\":[\"<tool>\",...],\"target\":{\"body\":\"<body name>\"} or {\"region\":[x,y,z,size]}}]}\n")
-        append("Tools: ").append(AiAgent.TOOLS.joinToString(", ") { it.name }).append(".\n")
+        append("\"tools\":[\"<tool>\",...],\"target\":{\"body\":\"<body name>\"} or {\"region\":[x,y,z,size]}")
+        if (n <= CALLS_IN_PLAN) append(",\"calls\":[{\"tool\":\"<name>\",<arguments>},...]")
+        append("}]}\n")
+        if (n <= CALLS_IN_PLAN) append("\"calls\" is the task's whole list of tool calls (arguments as below), inside its target; leave it out if you cannot write it yet.\n")
+        append("Tools:\n")
+        for (t in AiAgent.TOOLS) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
         append("Units mm, Z up, ground z = 0. Bodies now: ").append(bodies.ifEmpty { "none" }).append('\n')
-        for (n in notes) append("Just now: ").append(n).append('\n')
-        val n = namedCount(request)
-        if (n > 0) append("The user asks for $n agents: make exactly $n tasks (at most $MAX_AGENTS).\n")
+        for (x in notes) append("Just now: ").append(x).append('\n')
         append("The user wrote in ${language(request)}: write each title and task in ${language(request)}; keep the JSON keys and tool names in English.\n")
         append("Request: ").append(request)
     }
 
-    /** The plan in the model's answer, checked: 1..[MAX_AGENTS] tasks, each with a title, a task, known tools and a target;
-     *  a named body must exist ([bodyExists]). With [wanted] > 0 the count must match. */
-    fun parse(answer: String, bodyExists: (String) -> Boolean, wanted: Int = 0): Result {
+    /** The plan in the model's answer, checked: 1..[wanted] tasks (at most [MAX_AGENTS]), each with a title, a task, known
+     *  tools and a target; a named body must exist ([bodyExists]). Fewer than [wanted] is allowed (the chat says so). */
+    fun parse(answer: String, bodyExists: (String) -> Boolean, wanted: Int = MAX_AGENTS): Result {
         val s = answer.indexOf('{'); val e = answer.lastIndexOf('}')
         if (s < 0 || e <= s) return Result.Invalid("the plan is not JSON")
         val o = try { JSONObject(answer.substring(s, e + 1)) } catch (x: Exception) { return Result.Invalid("the plan's JSON could not be read (${x.message})") }
         val arr: JSONArray = o.optJSONArray("tasks") ?: o.optJSONArray("agents") ?: return Result.Invalid("the plan has no \"tasks\" list")
         if (arr.length() == 0) return Result.Invalid("the plan has no tasks")
         if (arr.length() > MAX_AGENTS) return Result.Invalid("the plan has ${arr.length()} tasks; at most $MAX_AGENTS agents")
-        if (wanted in 2..MAX_AGENTS && arr.length() != wanted) return Result.Invalid("the plan has ${arr.length()} tasks, not the $wanted agents asked for")
-        if (wanted > MAX_AGENTS) return Result.Invalid("$wanted agents were asked for; at most $MAX_AGENTS")
+        if (arr.length() > wanted) return Result.Invalid("the plan has ${arr.length()} tasks, more than the $wanted agents asked for")
         val names = AiAgent.TOOLS.map { it.name }.toSet()
         val tasks = ArrayList<Task>()
         for (i in 0 until arr.length()) {
@@ -120,8 +113,11 @@ object AiPlan {
                 }
                 else -> return Result.Invalid("task ${i + 1}: the target needs \"body\" or \"region\"")
             }
-            tasks.add(Task(title.take(48), task, tools, target))
+            // the planned calls: all valid, or none (then the agent asks the model)
+            val calls = t.optJSONArray("calls")?.let { AiAgent.calls(it) } ?: emptyList()
+            tasks.add(Task(title.take(48), task, tools, target, calls))
         }
-        return Result.Plan(tasks)
+        val fewer = if (tasks.size < wanted) o.optString("fewer", "").trim() else null
+        return Result.Plan(tasks, fewer)
     }
 }

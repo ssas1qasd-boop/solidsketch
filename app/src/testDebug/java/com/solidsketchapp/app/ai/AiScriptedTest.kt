@@ -70,7 +70,7 @@ class AiScriptedTest {
     }
 
     @Test fun thePlanGivesEachTaskItsTools() {
-        val p = JSONObject(AiScripted.plan(AiPlan.prompt("٣ وكلاء: لوح قاعدة بمسمارين؛ تلات كور في صف؛ ارسم وردة", "Extrusion 1: 10 x 10 x 10 mm at x 0, y 0, z 0")))
+        val p = JSONObject(AiScripted.plan(AiPlan.prompt("٣ وكلاء: لوح قاعدة بمسمارين؛ تلات كور في صف؛ ارسم وردة", "Extrusion 1: 10 x 10 x 10 mm at x 0, y 0, z 0", 3)))
         val t = p.getJSONArray("tasks")
         assertEquals(3, t.length())
         assertEquals("لوح قاعدة بمسمارين", t.getJSONObject(0).getString("title"))
@@ -78,5 +78,38 @@ class AiScriptedTest {
         assertEquals("createSphere", t.getJSONObject(1).getJSONArray("tools").getString(0))
         val parsed = AiPlan.parse(p.toString(), { false }, 3)
         assertTrue(parsed.toString(), parsed is AiPlan.Result.Plan)
+    }
+
+    @Test fun fiftyAgentsEachWithTheSameWorkInAGrid() {
+        val req = "٥٠ وكيل: كل وكيل يعمل تلات كور في صف"
+        val n = AiCount.read(req).agents
+        assertEquals(50, n)
+        val p = JSONObject(AiScripted.plan(AiPlan.prompt(req, "", n)))
+        val t = p.getJSONArray("tasks")
+        assertEquals(50, t.length())
+        val regions = (0 until 50).map { t.getJSONObject(it).getJSONObject("target").getJSONArray("region").let { r -> r.getDouble(0) to r.getDouble(1) } }
+        assertEquals("every agent has its own region", 50, regions.toSet().size)
+        assertTrue(AiPlan.parse(p.toString(), { false }, 50) is AiPlan.Result.Plan)
+    }
+
+    /** The guide's requests (docs/guide/ai-many): the number read from the text, every agent its own task in a grid. */
+    @Test fun theGuideRequestsGiveOneTaskPerAgent() {
+        for ((req, want) in listOf("10 agents, each: a base plate with two pins; three spheres in a row" to 10,
+                "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين" to 20, "50 agents, each: three spheres in a row" to 50)) {
+            val n = AiCount.read(req).agents
+            assertEquals(req, want, n)
+            val t = JSONObject(AiScripted.plan(AiPlan.prompt(req, "", n))).getJSONArray("tasks")
+            assertEquals(req, want, t.length())
+            val kinds = (0 until t.length()).map { AiScripted.kind(t.getJSONObject(it).getString("task")) }
+            if (want < 50) assertEquals(req, setOf(AiScripted.Kind.PLATE, AiScripted.Kind.SPHERES), kinds.toSet())
+            else assertEquals("three spheres in a row", t.getJSONObject(49).getString("title"))
+        }
+    }
+
+    @Test fun fewerPartsThanAgentsSaySo() {
+        val req = "10 agents: a plate with two pins; three spheres in a row"
+        val p = AiPlan.parse(AiScripted.plan(AiPlan.prompt(req, "", AiCount.read(req).agents)), { false }, 10) as AiPlan.Result.Plan
+        assertEquals(2, p.tasks.size)
+        assertTrue(p.fewer!!.contains("2"))
     }
 }
