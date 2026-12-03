@@ -57,13 +57,14 @@ N=0
 # cmd <label> <command> [args...]: broadcast, wait for its SSTEST line ($WAIT s at most), record it
 cmd() {
   local label=$1 c=$2; shift 2
-  local before; before=$(grep -c "SSTEST" "$OUT/logcat.txt" || true)
+  local before; before=$(grep -ac "SSTEST" "$OUT/logcat.txt" || true)
   local t0; t0=$(date +%s.%N)
   adb shell am broadcast -a $PKG.TEST -p $PKG --es cmd "$c" --es args "'$*'" > /dev/null
   local line=""
   if [ -n "${DEAD:-}" ]; then LAST_LINE="(skipped: the app is not running)"; LAST_RES=fail; LAST_DT=0; echo fail; return; fi
   for i in $(seq 1 $WAIT); do
-    line=$(grep "SSTEST" "$OUT/logcat.txt" | sed -n "$((before + 1)),\$p" | grep "SSTEST.*: $c " | tail -1)
+    # -a: logcat cuts a long line, maybe inside an Arabic letter; plain grep then calls the file binary and prints nothing
+    line=$(grep -a "SSTEST" "$OUT/logcat.txt" | sed -n "$((before + 1)),\$p" | grep -a "SSTEST.*: $c " | tail -1)
     [ -n "$line" ] && break; sleep 1
     [ $((i % 10)) = 0 ] && adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1
     # the app died: stop waiting (run 6 lost hours waiting 300 s on every command); every later command is skipped
@@ -233,10 +234,11 @@ elif [ "$PLAN" = many ]; then  # ---- 50 agents at once (owner 2026-12-03): the 
   quick "open the crankshaft" open crankshaft.ss
   cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
   sh_() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/many-$1.png"; }
-  geo() { local l=$1 sp=$2 cy=$3 bx=$4; local g; g=$(echo "$LAST_LINE" | sed 's/.*bodies: //')
-    local ns nc nb; ns=$(echo "$g" | grep -o 'Sphere [0-9]* 30x30x30' | wc -l); nc=$(echo "$g" | grep -o 'Cylinder [0-9]* 10x10x30' | wc -l); nb=$(echo "$g" | grep -o 'Box [0-9]* 100x80x8' | wc -l)
+  # the counts from the app itself (150+ bodies: the send line is cut by logcat before its bodies list ends)
+  geo() { local l=$1 sp=$2 cy=$3 bx=$4; cmd ai-geo ai-geo > /dev/null; local g=$LAST_LINE
+    local ns nc nb; ns=$(echo "$g" | grep -ao 'spheres=[0-9]*' | cut -d= -f2); nc=$(echo "$g" | grep -ao 'pins=[0-9]*' | cut -d= -f2); nb=$(echo "$g" | grep -ao 'plates=[0-9]*' | cut -d= -f2)
     N=$((N + 1)); [ "$ns" = "$sp" ] && [ "$nc" = "$cy" ] && [ "$nb" = "$bx" ] && r=ok || r=fail
-    printf '| %d | %s | %s | 0 | spheres d30: %s (want %s) · pins d10 h30: %s (want %s) · plates 100x80x8: %s (want %s) |\n' $N "$l" $r $ns $sp $nc $cy $nb $bx >> "$OUT/steps.md"; }
+    printf '| %d | %s | %s | 0 | spheres d30: %s (want %s) · pins d10 h30: %s (want %s) · plates 100x80x8: %s (want %s) |\n' $N "$l" $r "$ns" $sp "$nc" $cy "$nb" $bx >> "$OUT/steps.md"; }
   quick "scripted model (TEST model, not Gemma; 1.5 s per answer, every agent at the same time)" ai-fake 1500
   quick "chat open" ai-chat open
   quick "English typed: '50 agents, each makes three spheres in a row'" ai-type "$(printf '%s' "50 agents, each makes three spheres in a row" | base64 -w0)"; sh_ 01-typed-en

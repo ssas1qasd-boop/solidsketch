@@ -821,6 +821,11 @@ class EditorActivity : ComponentActivity() {
                 }
                 // ⋮ > Developer > Agents benchmark, run to the end (the emulator: the TEST model)
                 "ai-bench" -> { aiChat.open = false; benchOpen = true; benchStart { done(benchTable.isNotEmpty(), benchTable.lines().take(8).joinToString(" / ")) } }
+                // the bodies by kind and size, short (the emulator's 50-agent plan: 150+ bodies do not fit in one log line)
+                "ai-geo" -> { fun size(b: Extruder.Body) = b.bounds.let { bb -> (0..2).joinToString("x") { "%.0f".format(java.util.Locale.US, bb[3 + it] - bb[it]) } }
+                    val shown = extruder.bodies.filter { !it.hidden }
+                    fun n(kind: String, sz: String) = shown.count { it.name.startsWith(kind) && size(it) == sz }
+                    done(true, "spheres=${n("Sphere", "30x30x30")} pins=${n("Cylinder", "10x10x30")} plates=${n("Box", "100x80x8")} all=${shown.size}") }
                 "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
