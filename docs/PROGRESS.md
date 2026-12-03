@@ -7,7 +7,11 @@ the one engine (`AiService` OPEN/SEND/CLOSE per session; LiteRT-LM 0.20 keeps a 
 context for its turn; swap fallback from `AiSessionBook`), run by `ai/AiAgents` (model one agent at a time, fair lock = round
 robin; geometry on each agent's own thread; overlapping targets in order; cancel). Each agent may use only its target and the
 bodies it makes; its changes are one undo step recorded when it finishes (`History.recordBodies`). UI `ai/AiChatUi.kt`.
-JVM `AiAgentsTest` (10). Emulator plan `ag` (scripted model). Next: the CI APK for the phone (real Gemma from Download).
+JVM `AiAgentsTest` (14). Emulator plans `ag` (guide, scripted model) and `chat` (1080x2340, 3-button + gesture navigation).
+2026-12-03 phone-test fixes done: opaque Claude-style chat above nav bar and keyboard, "+" (Camera/Photos/Files; .ss/.stl/.step/.dxf
+loaded), model line (unpacking %, ready; Send waits), file access only when the model is not packed, reference robot drawable
+everywhere, debug opens straight into the editor (tools in ⋮ > Developer), no banner, Arabic requests/answers. Release check OK.
+Next: owner rebuilds on the PC (git pull, assembleDebug with the packed model) and tests the real Gemma plan, speed, memory, images.
 **NOW (2026-11-29): M10 Sky mode. K0, K1, K2 delivered (docs/sky/K2-REPORT.md, APK 26-sky-k2). Next: four parallel agents (docs/sky/AGENTS.md: A K3+K5, B K4, C K6, D K7+K8) on branches sky-a..sky-d, then merge and K9.**
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
 AI-0 works on the phone (NPU, 32.5 tokens/s). AI-0d: model inside the debug APK (built on the PC). AI-1: all tools + AgentLoop. Details under Next step.**
