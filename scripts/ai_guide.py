@@ -125,7 +125,7 @@ def main(run, out, run_id):
     w('On the phone, Gemma 4 E2B on the NPU writes the plan and the tool calls itself, so:\n'
       '- the plan\'s titles, sizes and positions are Gemma\'s own and can differ from run to run; when its plan is not valid, the chat says so and the request runs as one agent;\n'
       '- each model turn takes as long as Gemma needs (about 1 to 4 s for one JSON line at about 30 tokens/s), not a fixed %d ms;\n'
-      '- each agent keeps its own conversation on the one loaded model (LiteRT-LM sessions); the chat shows the memory each new conversation added.\n' % tr1['thinkMs'])
+      '- each agent keeps its own conversation on the one loaded model (llama.cpp parallel sequences); the chat shows the memory each new conversation added.\n' % tr1['thinkMs'])
     w('## 1. Before: the model and the request\n')
     w('The request, typed in the chat exactly as:\n\n```\n%s\n```\n' % tr1['request'])
     w('The model before the request (the crankshaft, and the cube the test puts beside it):\n')

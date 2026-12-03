@@ -22,8 +22,8 @@ jobs:
       - name: local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
       - run: bash scripts/fetch_deps.sh
-      - name: Qualcomm NPU libraries for the AI panel (AI-0c; debug only, git-ignored)
-        run: bash scripts/fetch_qnn_libs.sh
+      - name: llama.cpp + Hexagon libraries from GenieX for the AI engine (debug only, git-ignored)
+        run: bash scripts/fetch_geniex.sh
       - name: OpenCASCADE arm64 from the cache
         id: occt
         uses: actions/cache/restore@v4

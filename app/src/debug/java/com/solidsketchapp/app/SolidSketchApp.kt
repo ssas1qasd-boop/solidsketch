@@ -2,20 +2,18 @@ package com.solidsketchapp.app
 
 import android.app.Application
 
-/** AI-0 (owner 2026-11-24), debug builds only (declared in the debug manifest; the release has no Application class):
- *  the Qualcomm QNN runtime's search paths, set in every process (the :ai process loads the NPU) before anything loads it.
- *  The app's own nativeLibraryDir first, so the bundled QNN 2.44.0 libraries win over the phone's /vendor copies
- *  (LiteRT-LM issue #2226: /vendor's libQnnSystem 1.7.0 is too old for this model). */
+/** Debug builds only (declared in the debug manifest; the release has no Application class): where the Hexagon DSP side
+ *  finds its library. llama.cpp's Hexagon backend (GenieX's libggml-hexagon.so) loads libggml-htp-v79.so on the NPU through
+ *  FastRPC, which looks in ADSP_LIBRARY_PATH: the app's own nativeLibraryDir first (debug packaging extracts the .so files
+ *  there), then the phone's DSP folders. Set in every process before anything loads it. */
 class SolidSketchApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        // AI-0b: the library set picked in the AI panel goes first (the :ai process restarts when it changes)
-        val (adsp, ld) = com.solidsketchapp.app.ai.AiNpuSets.paths(this, com.solidsketchapp.app.ai.AiNpuSets.current(this))
+        val lib = applicationInfo.nativeLibraryDir
         try {
-            android.system.Os.setenv("ADSP_LIBRARY_PATH", adsp, true)
-            android.system.Os.setenv("LD_LIBRARY_PATH", ld, true)
+            android.system.Os.setenv("ADSP_LIBRARY_PATH", "$lib;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp", true)
         } catch (e: Exception) {
-            android.util.Log.w("SsAi", "could not set the QNN paths: $e")
+            android.util.Log.w("SsAi", "could not set ADSP_LIBRARY_PATH: $e")
         }
     }
 }

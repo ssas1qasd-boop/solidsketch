@@ -9,54 +9,37 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.SystemClock
-import com.google.ai.edge.litertlm.Backend
-import com.google.ai.edge.litertlm.Content
-import com.google.ai.edge.litertlm.Contents
-import com.google.ai.edge.litertlm.Conversation
-import com.google.ai.edge.litertlm.ConversationConfig
-import com.google.ai.edge.litertlm.Engine
-import com.google.ai.edge.litertlm.EngineConfig
-import com.google.ai.edge.litertlm.ExperimentalFlags
-import com.google.ai.edge.litertlm.MessageCallback
 import java.io.File
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
-/** AI-0: Gemma 4 E2B on the Qualcomm NPU, in its own process (:ai, debug manifest). A failed NPU set-up can end in a native
- *  abort (LiteRT-LM #2226); then only this process dies and the Editor shows why. The backend is NPU, chosen once per
- *  process, with no fallback to the GPU or the CPU. */
-@OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
+/** The AI engine (owner 2026-12-03, debug builds only): Gemma 4 E2B (GGUF) on llama.cpp from Qualcomm AI Hub GenieX, on the
+ *  Hexagon NPU, in its own process (:ai) so a native abort cannot take the editor down. ONE model copy; every agent has its
+ *  own sequence and all agents decode in the same steps ([AiBatch]); the planner has a context of its own on the same model.
+ *  Requests carry an id ("req"), so many agents can wait for their answers at the same time. */
 class AiService : Service() {
     companion object {
-        const val MODEL = "/sdcard/Download/gemma-4-E2B-it_qualcomm_sm8750.litertlm"
+        const val MODEL_NAME = "gemma-4-E2B_q4_0-it.gguf"
+        const val MODEL = "/sdcard/Download/$MODEL_NAME"
         const val LOAD = 1; const val SEND = 2; const val RESTART = 3
-        /** AI agents: one conversation per agent ("session"): OPEN (session, system), CLOSE, CANCEL; SEND with "session". */
-        const val OPEN = 4; const val CLOSE = 5; const val CANCEL = 6
-        const val STATE = 10; const val TOKEN = 11; const val DONE = 12; const val ERROR = 13; const val OPENED = 14
+        const val OPEN = 4; const val CLOSE = 5; const val CANCEL = 6; const val STATS = 7
+        const val STATE = 10; const val DONE = 12; const val ERROR = 13; const val OPENED = 14; const val STATS_REPLY = 15
+        /** Sequences for agents (50 + room for the benchmark's own), tokens per agent, tokens per decode step. */
+        const val SEQS = 52; const val CTX = 2048; const val BATCH = 1024; const val PLAN_CTX = 8192
     }
 
-    private val worker = Executors.newSingleThreadExecutor()
-    private var engine: Engine? = null
-    private var conv: Conversation? = null
-    @Volatile private var state = "idle"  // idle, loading, ready, failed
+    private val loader = Executors.newSingleThreadExecutor()
+    private val waiters = Executors.newCachedThreadPool()
+    @Volatile private var agents: AiBatch? = null
+    @Volatile private var planner: AiBatch? = null
+    @Volatile private var state = "idle"  // idle, copying, loading, ready, failed
     @Volatile private var error = ""
     @Volatile private var loadMs = 0L
-    @Volatile private var delegate: String? = null
     @Volatile private var fileProblem = false
-    @Volatile private var diag = ""
     @Volatile private var progress = -1
     @Volatile private var modelInfo = ""
-    /** The model is packed in the APK (no file access needed), and it accepts pictures (LiteRT-LM's input modalities). */
+    @Volatile private var device = ""
     @Volatile private var packedModel = false
-    @Volatile private var vision = false
     private val waiting = mutableListOf<Messenger>()
-    // ---- AI agents: one conversation per agent on the one engine ("native"), or one at a time re-made from the agent's
-    // own history ("swap") when the engine cannot hold a second one ----
-    private val convs = HashMap<String, Conversation>()
-    private val book = AiSessionBook()
-    @Volatile private var sessionMode = "native"
-    private var live: String? = null  // swap: whose conversation is made now
-    @Volatile private var current: Conversation? = null  // the conversation writing an answer now (CANCEL)
 
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { m -> handle(m); true })
     override fun onBind(intent: Intent?): IBinder = messenger.binder
@@ -66,41 +49,81 @@ class AiService : Service() {
     }
 
     private fun stateBundle() = Bundle().apply {
-        putString("state", state); putString("error", error); putLong("loadMs", loadMs); putString("backend", "NPU")
-        putString("delegate", delegate)
-        putString("diag", diag); putString("libset", AiNpuSets.current(this@AiService))
-        putInt("progress", progress); putString("model", modelInfo)
-        putBoolean("packed", packedModel); putBoolean("vision", vision)
+        putString("state", state); putString("error", error); putLong("loadMs", loadMs)
+        putString("device", device); putInt("progress", progress); putString("model", modelInfo)
+        putBoolean("packed", packedModel); putBoolean("vision", false)
+        if (state == "failed") putString("diag", diagnostics())
     }
+
+    /** The planner's sessions end in "-plan" (a long context of their own); everything else is an agent. */
+    private fun batchFor(session: String) = if (session.endsWith("-plan")) planner else agents
 
     private fun handle(m: Message) {
         val to = m.replyTo
+        val d = m.data
         when (m.what) {
             LOAD -> {
-                // a missing model or permission can be fixed and retried; an engine failure stays (one backend per process)
                 if (state == "failed" && fileProblem) state = "idle"
-                if (state == "idle") { state = "loading"; worker.execute { load() } }
+                if (state == "idle") { state = "loading"; loader.execute { load() } }
                 if (state == "loading" || state == "copying") synchronized(waiting) { waiting.add(to) }
                 reply(to, STATE, stateBundle())
             }
-            // AI-0b: a new library set takes a new process (one backend per process)
             RESTART -> android.os.Process.killProcess(android.os.Process.myPid())
-            SEND -> {
-                val text = m.data.getString("text") ?: ""
-                val sid = m.data.getString("session")
-                val img = m.data.getString("image")
-                worker.execute { if (sid == null) send(text, to) else sendTo(sid, text, to, img) }
+            OPEN -> {
+                val sid = d.getString("session") ?: ""; val sys = d.getString("system") ?: ""; val req = d.getLong("req")
+                waiters.execute {
+                    val b = batchFor(sid)
+                    if (b == null) reply(to, ERROR, Bundle().apply { putLong("req", req); putString("error", notReady()) })
+                    else { b.open(sid, sys); reply(to, OPENED, Bundle().apply { putLong("req", req); putString("session", sid) }) }
+                }
             }
-            OPEN -> { val sid = m.data.getString("session") ?: ""; val sys = m.data.getString("system") ?: ""; worker.execute { open(sid, sys, to) } }
-            CLOSE -> { val sid = m.data.getString("session") ?: ""; worker.execute { closeSession(sid) } }
-            CANCEL -> try { current?.cancelProcess() } catch (t: Throwable) { }
+            SEND -> {
+                val sid = d.getString("session") ?: ""; val text = d.getString("text") ?: ""; val req = d.getLong("req")
+                waiters.execute {
+                    val b = batchFor(sid)
+                    if (b == null) { reply(to, ERROR, Bundle().apply { putLong("req", req); putString("error", notReady()) }); return@execute }
+                    val a = b.send(sid, text)
+                    if (a.error != null && a.error != "cancelled") reply(to, ERROR, Bundle().apply { putLong("req", req); putString("error", a.error) })
+                    else reply(to, DONE, Bundle().apply {
+                        putLong("req", req); putString("session", sid); putString("text", a.text)
+                        putInt("tokens", a.tokens); putLong("firstMs", a.firstTokenMs); putLong("ms", a.ms)
+                    })
+                }
+            }
+            CLOSE -> { val sid = d.getString("session") ?: ""; waiters.execute { batchFor(sid)?.close(sid) } }
+            CANCEL -> { val sid = d.getString("session") ?: ""; batchFor(sid)?.cancel(sid) }
+            STATS -> reply(to, STATS_REPLY, statsBundle().apply { putLong("req", d.getLong("req")) })
         }
     }
+
+    private fun notReady() = if (state == "failed") error else "The model is not loaded yet"
+
+    /** The engine's counters and memory (for the benchmark). */
+    private fun statsBundle() = Bundle().apply {
+        val s = agents?.stats
+        putLong("steps", s?.steps ?: 0); putLong("rowsIn", s?.rowsIn ?: 0); putLong("tokensOut", s?.tokensOut ?: 0)
+        putLong("decodeMs", (s?.decodeNs ?: 0) / 1_000_000); putInt("maxRows", s?.maxRows ?: 0); putInt("maxWriting", s?.maxWriting ?: 0)
+        val rt = Runtime.getRuntime()
+        putLong("javaKb", (rt.totalMemory() - rt.freeMemory()) / 1024)
+        putLong("nativeKb", android.os.Debug.getNativeHeapAllocatedSize() / 1024)
+        putLong("pssKb", android.os.Debug.getPss())
+        putString("device", device); putString("devices", if (LlamaNative.loadError.isEmpty()) LlamaNative.devices() else "")
+        putString("npuLog", npuLines())
+    }
+
+    /** What llama.cpp / ggml said about the devices (the Hexagon session, the layers it took). */
+    private fun npuLines(): String = try {
+        LlamaNative.log().lineSequence().filter { l ->
+            listOf("ggml-hex", "HTP", "offload", "offloaded", "device", "CPU_REPACK", "buffer size", "KV").any { l.contains(it) }
+        }.toList().takeLast(40).joinToString("\n")
+    } catch (t: Throwable) { "" }
 
     private fun load() {
         val t0 = SystemClock.elapsedRealtime()
         try {
-            // AI-0d: the model packed in the APK (joined into files/model, sha256-checked once); else the Download folder
+            if (LlamaNative.loadError.isNotEmpty()) error(LlamaNative.loadError)
+            LlamaNative.openLibs().let { if (it.isNotEmpty()) error(it) }
+            // the model packed in the APK (joined into files/model, sha256-checked once); else the Download folder
             val packed = AiModel.inApk(this)
             packedModel = packed != null
             val path = if (packed != null) {
@@ -120,183 +143,44 @@ class AiService : Service() {
             fileProblem = true
             if (!f.exists()) error("Model not found: $path")
             if (!f.canRead()) error("Cannot read $path (permission denied): allow \"All files access\" for SolidSketch")
+            val magic = ByteArray(4).also { b -> f.inputStream().use { it.read(b) } }
+            if (String(magic, Charsets.ISO_8859_1) != "GGUF") error("$path is not a GGUF model (header ${magic.joinToString(" ") { "%02x".format(it) }})")
             fileProblem = false
-            // AI-0d: a file that is not LiteRT-LM makes litertlm 0.20's JNI throw a message with raw bytes, which aborts
-            // the whole process ("input is not valid Modified UTF-8"); check the magic first and say it plainly
-            val magic = ByteArray(8).also { b -> f.inputStream().use { it.read(b) } }
-            if (String(magic, Charsets.ISO_8859_1) != "LITERTLM")
-                error("$path is not a LiteRT-LM model (header ${magic.joinToString(" ") { "%02x".format(it) }}, expected LITERTLM)")
-            ExperimentalFlags.enableConversationConstrainedDecoding = false
-            ExperimentalFlags.enableBenchmark = true
-            val set = AiNpuSets.current(this)
-            val lib = AiNpuSets.prepare(this, set)
-            android.util.Log.i("SsAi", "loading ${f.length()} bytes on NPU, library set $set, dir $lib")
-            val e = Engine(EngineConfig(modelPath = path, backend = Backend.NPU(nativeLibraryDir = lib),
-                visionBackend = Backend.CPU(), audioBackend = Backend.CPU(), cacheDir = cacheDir.path))
-            e.initialize()
-            engine = e
-            conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = null))  // AI-1: all tools
-            vision = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.inputModalities().vision } } catch (t: Throwable) { false }
-            android.util.Log.i("SsAi", "model input: vision $vision")
+            val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+            android.util.Log.i("SsAi", "loading ${f.length()} bytes, devices:\n${LlamaNative.devices()}")
+            LlamaNative.load(path, SEQS, CTX, BATCH, threads, "auto", PLAN_CTX).let { if (it.isNotEmpty()) error(it) }
+            device = LlamaNative.info().split('\t').getOrNull(2) ?: ""
+            modelInfo += "\n" + LlamaNative.info().replace('\t', ' ')
+            agents = AiBatch(LlamaNative.Ctx(0), SEQS, CTX, BATCH)
+            planner = AiBatch(LlamaNative.Ctx(1), 1, PLAN_CTX, BATCH, maxNewDefault = 6000)
             loadMs = SystemClock.elapsedRealtime() - t0
-            delegate = delegateLine()
-            diag = diagnostics()
             state = "ready"
         } catch (t: Throwable) {
             loadMs = SystemClock.elapsedRealtime() - t0
-            error = describe(t)
-            android.util.Log.e("SsAi", "NPU load failed: $error", t)
-            diag = diagnostics()
+            error = t.message ?: t.toString()
+            android.util.Log.e("SsAi", "model load failed: $error", t)
             state = "failed"
         }
         val ws = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
         for (w in ws) reply(w, STATE, stateBundle())
     }
 
-    /** The state to every Editor waiting for the load (the copy progress). */
     private fun tell() {
         val ws = synchronized(waiting) { waiting.toList() }
         for (w in ws) reply(w, STATE, stateBundle())
     }
 
-    private fun send(text: String, to: Messenger?) {
-        val c = conv ?: run { reply(to, ERROR, Bundle().apply { putString("error", if (state == "failed") error else "The model is not loaded yet") }); return }
-        val done = CountDownLatch(1)
-        val all = StringBuilder()
-        c.sendMessageAsync(text, object : MessageCallback {
-            override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
-                val chunk = message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text }
-                all.append(chunk)
-                reply(to, TOKEN, Bundle().apply { putString("text", chunk) })
-            }
-            override fun onDone() {
-                val b = try { c.getBenchmarkInfo() } catch (e: Throwable) { null }
-                reply(to, DONE, Bundle().apply {
-                    putString("text", all.toString())
-                    putDouble("ttft", b?.timeToFirstTokenInSecond ?: -1.0)
-                    putDouble("tps", b?.lastDecodeTokensPerSecond ?: -1.0)
-                })
-                done.countDown()
-            }
-            override fun onError(t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); done.countDown() }
-        })
-        done.await()
+    /** The model, the devices and the last lines of llama.cpp's log (shown under "Model"). */
+    private fun diagnostics(): String = buildString {
+        append(modelInfo).append('\n')
+        if (LlamaNative.loadError.isNotEmpty()) append(LlamaNative.loadError).append('\n')
+        else try { append("devices:\n").append(LlamaNative.devices()) } catch (t: Throwable) { }
+        append("--- llama.cpp log ---\n")
+        try { append(LlamaNative.log().lineSequence().toList().takeLast(120).joinToString("\n")) } catch (t: Throwable) { }
     }
-
-    /** Memory now: PSS and native heap (kB), for the per-agent cost. */
-    private fun mem(): Pair<Long, Long> {
-        val pss = android.os.Debug.getPss()
-        return pss to android.os.Debug.getNativeHeapAllocatedSize() / 1024
-    }
-
-    private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList()) = ConversationConfig(
-        systemInstruction = Contents.of(system), samplerConfig = null,
-        initialMessages = history.map { if (it.user) com.google.ai.edge.litertlm.Message.user(it.text) else com.google.ai.edge.litertlm.Message.model(it.text) })
-
-    /** AI agents: a conversation of its own for [sid]. Native: a new conversation on the engine (LiteRT-LM keeps each
-     *  session's context and restores it for its turn); if the engine refuses a second one, swap mode from then on. */
-    private fun open(sid: String, system: String, to: Messenger?) {
-        val e = engine
-        if (e == null) { reply(to, ERROR, Bundle().apply { putString("error", if (state == "failed") error else "The model is not loaded yet") }); return }
-        val (pss0, nat0) = mem()
-        book.open(sid, system)
-        var why = ""
-        if (sessionMode == "native") {
-            try { convs[sid] = e.createConversation(config(system)) }
-            catch (t: Throwable) {
-                why = describe(t)
-                android.util.Log.w("SsAi", "a second conversation failed, swap mode: $why")
-                sessionMode = "swap"
-                // swap: only one conversation lives at a time; the others are re-made from their history on their turn
-                for ((k, c) in convs) if (k != live) try { c.close() } catch (x: Throwable) { }
-                convs.keys.retainAll(setOfNotNull(live))
-            }
-        }
-        val (pss1, nat1) = mem()
-        android.util.Log.i("SsAi", "session $sid opened ($sessionMode): pss +${pss1 - pss0} kB, native +${nat1 - nat0} kB, ${convs.size} live")
-        reply(to, OPENED, Bundle().apply {
-            putString("session", sid); putString("mode", sessionMode); putString("why", why)
-            putLong("pssKb", pss1); putLong("pssDeltaKb", pss1 - pss0); putLong("nativeDeltaKb", nat1 - nat0); putInt("live", convs.size)
-        })
-    }
-
-    private fun closeSession(sid: String) {
-        try { convs.remove(sid)?.close() } catch (t: Throwable) { }
-        if (live == sid) live = null
-        book.close(sid)
-    }
-
-    /** One turn of [sid]'s own conversation. */
-    private fun sendTo(sid: String, text: String, to: Messenger?, image: String? = null) {
-        val e = engine ?: run { reply(to, ERROR, Bundle().apply { putString("error", "The model is not loaded yet") }); return }
-        if (!book.has(sid)) { reply(to, ERROR, Bundle().apply { putString("error", "no session $sid") }); return }
-        val c = try {
-            if (sessionMode == "native") convs[sid] ?: e.createConversation(config(book.system(sid))).also { convs[sid] = it }
-            else {
-                if (live != sid) {  // swap: this agent's conversation from its own history only
-                    live?.let { try { convs.remove(it)?.close() } catch (t: Throwable) { } }
-                    convs[sid] = e.createConversation(config(book.system(sid), book.history(sid))); live = sid
-                }
-                convs[sid]!!
-            }
-        } catch (t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); return }
-        book.add(sid, true, text)
-        val done = CountDownLatch(1)
-        val all = StringBuilder()
-        current = c
-        val cb = object : MessageCallback {
-            override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
-                all.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
-            }
-            override fun onDone() {
-                book.add(sid, false, all.toString())
-                val b = try { c.getBenchmarkInfo() } catch (e: Throwable) { null }
-                val (pss, nat) = mem()
-                reply(to, DONE, Bundle().apply {
-                    putString("text", all.toString()); putString("session", sid); putString("mode", sessionMode)
-                    putDouble("ttft", b?.timeToFirstTokenInSecond ?: -1.0)
-                    putDouble("tps", b?.lastDecodeTokensPerSecond ?: -1.0)
-                    putLong("pssKb", pss); putLong("nativeKb", nat)
-                })
-                done.countDown()
-            }
-            override fun onError(t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); done.countDown() }
-        }
-        // a picture goes with the turn only when the model reads pictures (the chat says so otherwise)
-        if (image != null && vision) c.sendMessageAsync(Contents.of(listOf(Content.ImageFile(image), Content.Text(text))), cb)
-        else c.sendMessageAsync(text, cb)
-        done.await()
-        current = null
-    }
-
-    /** The exception and its causes, as one line each (shown on the screen as they are). */
-    private fun describe(t: Throwable): String {
-        val out = StringBuilder()
-        var c: Throwable? = t
-        while (c != null) { if (out.isNotEmpty()) out.append("\ncaused by "); out.append(c.javaClass.name).append(": ").append(c.message); c = c.cause }
-        return out.toString()
-    }
-
-    /** AI-0b: the libraries and paths, then the last 200 log lines of this process with the NPU tags. */
-    private fun diagnostics(): String {
-        val keys = listOf("LiteRt", "litert", "LITERT", "QNN", "Qnn", "qnn", "tflite", "TfLite", "DispatchDelegate", "adsprpc", "SsAi",
-            "dsp", "DSP", "F libc", "F DEBUG")
-        val log = try {
-            Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "--pid=${android.os.Process.myPid()}", "-t", "8000"))
-                .inputStream.bufferedReader().readLines().filter { l -> keys.any { l.contains(it) } }.takeLast(200)
-        } catch (e: Exception) { listOf("(could not read the log: $e)") }
-        return modelInfo + "\n" + AiNpuSets.describe(this, AiNpuSets.current(this)) + "--- log (" + log.size + " lines) ---\n" + log.joinToString("\n")
-    }
-
-    /** AI-0d: the DispatchDelegate line of this process's log (LiteRT writes "Replacing 1 out of 1 node(s) with delegate
-     *  (DispatchDelegate) node, ..."), "" when there is none. */
-    private fun delegateLine(): String = try {
-        Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "--pid=${android.os.Process.myPid()}")).inputStream
-            .bufferedReader().useLines { AiTool.delegateLine(it) }
-    } catch (e: Exception) { "" }
 
     override fun onDestroy() {
-        try { convs.values.forEach { it.close() }; conv?.close(); engine?.close() } catch (e: Throwable) { }
+        try { agents?.shutdown(); planner?.shutdown(); LlamaNative.free() } catch (e: Throwable) { }
         super.onDestroy()
     }
 }

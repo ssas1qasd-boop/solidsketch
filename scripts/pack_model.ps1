@@ -1,19 +1,19 @@
 # AI-0d (owner 2026-11-26): puts the Gemma model into the debug APK. Run in PowerShell from the project folder:
 #   powershell -ExecutionPolicy Bypass -File scripts\pack_model.ps1 [-Model <path>] [-PartBytes 1073741824]
-# Default model path: %USERPROFILE%\Downloads\gemma-4-E2B-it_qualcomm_sm8750.litertlm
+# Default model path: %USERPROFILE%\Downloads\gemma-4-E2B_q4_0-it.gguf
 # Checks the size and sha256 (Hugging Face litert-community/gemma-4-E2B-it-litert-lm, commit 6b78abd0), splits it into parts of
-# 1 GiB (assets over 2 GiB are not safe on Android) in app\src\debug\assets\model\ as partNNN.litertlm (stored uncompressed,
-# noCompress "litertlm") + manifest.tsv. The app joins the parts into its files folder on the first start and checks the sha256
+# 1 GiB (assets over 2 GiB are not safe on Android) in app\src\debug\assets\model\ as partNNN.gguf (stored uncompressed,
+# noCompress "gguf") + manifest.tsv. The app joins the parts into its files folder on the first start and checks the sha256
 # again. Same output as scripts/pack_model.sh. Safe to run again (temporary folder, .done marker last). Git-ignored.
 param(
-  [string]$Model = (Join-Path $env:USERPROFILE "Downloads\gemma-4-E2B-it_qualcomm_sm8750.litertlm"),
+  [string]$Model = (Join-Path $env:USERPROFILE "Downloads\gemma-4-E2B_q4_0-it.gguf"),
   [long]$PartBytes = 1073741824
 )
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)
-$Name = "gemma-4-E2B-it_qualcomm_sm8750.litertlm"
-$Size = 3016294400
-$Sha = "41dd675fbe735b6029012b5576a5716bac614fd8156de0128db4c9dff3cebd4e"
+$Name = "gemma-4-E2B_q4_0-it.gguf"
+$Size = 3349516256
+$Sha = "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
 $Out = "app\src\debug\assets\model"
 if (-not (Test-Path $Model)) { throw "Model not found: $Model" }
 $len = (Get-Item $Model).Length
@@ -31,7 +31,7 @@ $buf = New-Object byte[] (4MB)
 $i = 0
 try {
   while ($in.Position -lt $in.Length) {
-    $pname = "part{0:D3}.litertlm" -f $i
+    $pname = "part{0:D3}.gguf" -f $i
     $ppath = Join-Path (Resolve-Path $tmp) $pname
     $o = [System.IO.File]::Create($ppath)
     $left = [Math]::Min($PartBytes, $in.Length - $in.Position)

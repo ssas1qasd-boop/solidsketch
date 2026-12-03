@@ -10,39 +10,32 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
-/** AI-0: the Editor's side of [AiService] (process :ai). [onState] runs on the main thread. [ask] blocks: call it from a
- *  worker. If the :ai process dies (a native abort in the NPU set-up), the pending call fails with the log lines. */
+/** The Editor's side of [AiService] (process :ai). [onState] runs on the main thread. [open] / [ask] block: call them from
+ *  workers; many agents may wait at the same time (each request has its own id). If the :ai process dies, every pending
+ *  call fails with the log lines. */
 class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) {
-    class Stats(val ttft: Double, val tps: Double)
-
     @Volatile var last: Bundle = Bundle().apply { putString("state", "idle") }; private set
-    @Volatile var stats: Stats? = null; private set
     private var service: Messenger? = null
     private var bound = false
-    @Volatile private var pending: CountDownLatch? = null
-    @Volatile private var answer: String? = null
-    @Volatile private var failure: String? = null
     @Volatile private var restarting = false
-    /** The :ai process died on its own: the binding brings the service back, but it must not load again by itself
-     *  (a load that crashes would crash again and again). A library-set switch or "Load again" loads. */
+    /** The :ai process died on its own: it must not load again by itself (a crashing load would crash again). */
     @Volatile private var crashed = false
+
+    private class Pending { val latch = CountDownLatch(1); @Volatile var reply: Bundle? = null; @Volatile var error: String? = null }
+    private val pending = ConcurrentHashMap<Long, Pending>()
+    private val ids = AtomicLong()
 
     private val incoming = Messenger(Handler(Looper.getMainLooper()) { m ->
         when (m.what) {
             AiService.STATE -> { last = m.data; onState(m.data) }
-            AiService.DONE -> {
-                stats = Stats(m.data.getDouble("ttft"), m.data.getDouble("tps"))
-                answer = m.data.getString("text") ?: ""; pending?.countDown()
-            }
-            AiService.ERROR -> { failure = m.data.getString("error") ?: "unknown error"; pending?.countDown() }
-            AiService.OPENED -> {
-                sessionMode = m.data.getString("mode") ?: sessionMode
-                m.data.getString("why")?.takeIf { it.isNotEmpty() }?.let { swapWhy = it }
-                lastOpen = m.data; pending?.countDown()
-            }
+            AiService.DONE, AiService.OPENED, AiService.STATS_REPLY ->
+                pending.remove(m.data.getLong("req"))?.let { it.reply = m.data; it.latch.countDown() }
+            AiService.ERROR -> pending.remove(m.data.getLong("req"))?.let { it.error = m.data.getString("error") ?: "unknown error"; it.latch.countDown() }
         }
         true
     })
@@ -55,19 +48,19 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
         }
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
-            if (restarting) {  // AI-0b: the new library set; the binding brings the service back and it loads again
+            if (restarting) {
                 last = Bundle().apply { putString("state", "loading"); putString("error", "") }
                 onState(last); return
             }
             crashed = true
-            val why = "The AI process stopped (native crash in the NPU set-up?).\n" + crashLog()
+            val why = "The AI process stopped (native crash in llama.cpp / the NPU set-up?).\n" + crashLog()
             last = Bundle().apply { putString("state", "failed"); putString("error", why) }
             onState(last)
-            failure = why; pending?.countDown()
+            for (p in pending.values) { p.error = why; p.latch.countDown() }
+            pending.clear()
         }
     }
 
-    /** Starts the service (and the model load in the background). */
     fun start() {
         if (!bound) bound = ctx.bindService(Intent(ctx, AiService::class.java), conn, Context.BIND_AUTO_CREATE)
         else load()
@@ -75,12 +68,8 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
 
     fun load() { send(AiService.LOAD, Bundle()) }
 
-    /** "Load again" after a crash: a fresh :ai process (the backend is chosen once per process). */
-    fun retry() { restartWith(AiNpuSets.current(ctx)) }
-
-    /** AI-0b: use library set [set]: the :ai process ends and starts again with it. */
-    fun restartWith(set: String) {
-        AiNpuSets.choose(ctx, set)
+    /** "Load again" after a crash: a fresh :ai process. */
+    fun retry() {
         if (service == null) { start(); return }
         restarting = true
         send(AiService.RESTART, Bundle())
@@ -92,52 +81,33 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
         try { service?.send(Message.obtain(null, what).also { it.data = b; it.replyTo = incoming }) } catch (e: Exception) { }
     }
 
-    /** AI agents: how the engine holds the agents' conversations ("native": one conversation each on the one engine;
-     *  "swap": one at a time, re-made from the agent's own history), and why swap was needed. */
-    @Volatile var sessionMode = "native"; private set
-    @Volatile var swapWhy = ""; private set
-    @Volatile var lastOpen: Bundle? = null; private set
-    private val sessionLock = Any()
-
-    private fun call(what: Int, b: Bundle, wait: Long): Bundle? {
+    private fun call(what: Int, b: Bundle, waitS: Long): Bundle {
         if (service == null) error((last.getString("error") ?: "").ifEmpty { "The AI service is not connected" })
-        val l = CountDownLatch(1)
-        answer = null; failure = null; lastOpen = null; pending = l
-        send(what, b)
-        if (!l.await(wait, TimeUnit.SECONDS)) error("No answer from the model in $wait s")
-        failure?.let { error(it) }
-        return lastOpen
+        val id = ids.incrementAndGet()
+        val p = Pending().also { pending[id] = it }
+        send(what, b.apply { putLong("req", id) })
+        if (!p.latch.await(waitS, TimeUnit.SECONDS)) { pending.remove(id); error("No answer from the model in $waitS s") }
+        p.error?.let { error(it) }
+        return p.reply ?: Bundle()
     }
 
-    /** A conversation of its own for [session]; returns the OPENED bundle (mode, memory). */
-    fun open(session: String, system: String): Bundle? = synchronized(sessionLock) {
-        call(AiService.OPEN, Bundle().apply { putString("session", session); putString("system", system) }, 60)
-    }
+    /** A sequence of its own for [session] (waits while all are taken). */
+    fun open(session: String, system: String): Bundle =
+        call(AiService.OPEN, Bundle().apply { putString("session", session); putString("system", system) }, 600)
 
-    /** One turn of [session]'s own conversation (one model call at a time: the agents' scheduler takes turns). */
-    fun ask(session: String, text: String, image: String? = null): String = synchronized(sessionLock) {
-        call(AiService.SEND, Bundle().apply { putString("session", session); putString("text", text); if (image != null) putString("image", image) }, 180)
-        answer ?: ""
-    }
+    /** One turn of [session]'s own conversation; the DONE bundle has text, tokens, firstMs, ms. */
+    fun turn(session: String, text: String): Bundle =
+        call(AiService.SEND, Bundle().apply { putString("session", session); putString("text", text) }, 900)
+
+    fun ask(session: String, text: String): String = turn(session, text).getString("text") ?: ""
 
     fun close(session: String) { send(AiService.CLOSE, Bundle().apply { putString("session", session) }) }
-    /** Stops the answer being written now. */
-    fun cancel() { send(AiService.CANCEL, Bundle()) }
+    fun cancel(session: String) { send(AiService.CANCEL, Bundle().apply { putString("session", session) }) }
+    fun stats(): Bundle = call(AiService.STATS, Bundle(), 10)
 
-    /** One turn of the conversation; throws with the exact error text. */
-    fun ask(text: String): String {
-        if (service == null) error((last.getString("error") ?: "").ifEmpty { "The AI service is not connected" })
-        val l = CountDownLatch(1)
-        answer = null; failure = null; pending = l
-        send(AiService.SEND, Bundle().apply { putString("text", text) })
-        if (!l.await(180, TimeUnit.SECONDS)) error("No answer from the model in 180 s")
-        failure?.let { error(it) }
-        return answer ?: ""
-    }
-
-    /** The last lines of this app's log that tell why the :ai process ended (same app, so readable). */
+    /** The last lines of this app's log that tell why the :ai process ended. */
     private fun crashLog(): String = try {
-        val keys = listOf("SsAi", "LiteRt", "litert", "Qnn", "QNN", "Dispatch", "Abort", "abort", "F libc", "F DEBUG", "FATAL")
+        val keys = listOf("SsAi", "ggml", "llama", "Abort", "abort", "F libc", "F DEBUG", "FATAL")
         val lines = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "brief", "-t", "2000")).inputStream.bufferedReader()
             .readLines().filter { l -> keys.any { l.contains(it) } }
         lines.takeLast(20).joinToString("\n").ifEmpty { "(no log lines found)" }

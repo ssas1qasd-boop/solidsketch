@@ -50,10 +50,11 @@ Api api;
 bool libsOk = false;
 std::string libsError;
 llama_model *model = nullptr;
-llama_context *ctx = nullptr;
+// two contexts on the one model: 0 = the agents (one sequence each), 1 = the planner (one long sequence)
+llama_context *ctxs[2] = {nullptr, nullptr};
 const llama_vocab *vocab = nullptr;
-llama_batch batch{};
-int batchCap = 0;
+llama_batch batches[2]{};
+int batchCap[2] = {0, 0};
 std::string usedDevice;
 std::mutex logMu;
 std::deque<std::string> logLines;
@@ -154,12 +155,26 @@ JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_devices(JNI
     return env->NewStringUTF(out.c_str());
 }
 
+static llama_context *makeCtx(int nSeq, int nCtx, int nBatch, int nThreads) {
+    llama_context_params cp = api.context_default_params();
+    cp.n_seq_max = (uint32_t) nSeq;
+    cp.n_ctx = (uint32_t) nSeq * (uint32_t) nCtx;
+    cp.n_batch = (uint32_t) nBatch;
+    cp.n_ubatch = (uint32_t) (nBatch < 512 ? nBatch : 512);
+    cp.n_threads = nThreads; cp.n_threads_batch = nThreads;
+    cp.kv_unified = false;  // each agent's sequence has its own part of the cache (attention only over its own tokens)
+    cp.no_perf = true;
+    return api.init_from_model(model, cp);
+}
+
 // Loads the model once. device: "npu" (the Hexagon device, all layers), "cpu", or "auto" (NPU if there is one).
-// nSeq sequences (one per agent) of nCtx tokens each. "" = ok, else why not.
+// Context 0: nSeq sequences (one per agent) of nCtx tokens each; context 1: the planner, one sequence of planCtx tokens.
+// "" = ok, else why not.
 JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_load(JNIEnv *env, jclass, jstring jpath, jint nSeq,
-                                                                        jint nCtx, jint nBatch, jint nThreads, jstring jdev) {
+                                                                        jint nCtx, jint nBatch, jint nThreads, jstring jdev,
+                                                                        jint planCtx) {
     if (!libsOk) return env->NewStringUTF(libsError.empty() ? "libraries not opened" : libsError.c_str());
-    if (ctx) return env->NewStringUTF("");
+    if (ctxs[0]) return env->NewStringUTF("");
     std::string path = jstr(env, jpath), dev = jstr(env, jdev);
     ggml_backend_dev_t htp = nullptr;
     for (size_t i = 0; i < api.dev_count(); i++) {
@@ -183,18 +198,14 @@ JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_load(JNIEnv
     model = api.model_load(path.c_str(), mp);
     if (!model) return env->NewStringUTF(("llama.cpp could not load " + path).c_str());
     vocab = api.get_vocab(model);
-    llama_context_params cp = api.context_default_params();
-    cp.n_seq_max = (uint32_t) nSeq;
-    cp.n_ctx = (uint32_t) nSeq * (uint32_t) nCtx;
-    cp.n_batch = (uint32_t) nBatch;
-    cp.n_ubatch = (uint32_t) (nBatch < 512 ? nBatch : 512);
-    cp.n_threads = nThreads; cp.n_threads_batch = nThreads;
-    cp.kv_unified = false;  // each agent's sequence has its own part of the cache
-    cp.no_perf = true;
-    ctx = api.init_from_model(model, cp);
-    if (!ctx) { api.model_free(model); model = nullptr; return env->NewStringUTF("llama.cpp could not make the context (memory?)"); }
-    batchCap = nBatch;
-    batch = api.batch_init(batchCap, 0, 1);
+    ctxs[0] = makeCtx(nSeq, nCtx, nBatch, nThreads);
+    ctxs[1] = ctxs[0] ? makeCtx(1, planCtx, nBatch, nThreads) : nullptr;
+    if (!ctxs[0] || !ctxs[1]) {
+        for (auto &c : ctxs) if (c) { api.free_ctx(c); c = nullptr; }
+        api.model_free(model); model = nullptr;
+        return env->NewStringUTF("llama.cpp could not make the contexts (memory?)");
+    }
+    for (int i = 0; i < 2; i++) { batchCap[i] = nBatch; batches[i] = api.batch_init(nBatch, 0, 1); }
     return env->NewStringUTF("");
 }
 
@@ -219,10 +230,12 @@ JNIEXPORT jintArray JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_tokenize(
 }
 
 // One decode step: token i at position pos[i] of sequence seq[i]; logits wanted where want[i]. 0 = ok.
-JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_decode(JNIEnv *env, jclass, jintArray jtok, jintArray jpos,
-                                                                        jintArray jseq, jbooleanArray jwant) {
+JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_decode(JNIEnv *env, jclass, jint c, jintArray jtok,
+                                                                        jintArray jpos, jintArray jseq, jbooleanArray jwant) {
+    if (c < 0 || c > 1 || !ctxs[c]) return -101;
     jsize n = env->GetArrayLength(jtok);
-    if (n <= 0 || n > batchCap) return -100;
+    if (n <= 0 || n > batchCap[c]) return -100;
+    llama_batch &batch = batches[c];
     std::vector<jint> tok(n), pos(n), seq(n);
     std::vector<jboolean> want(n);
     env->GetIntArrayRegion(jtok, 0, n, tok.data());
@@ -235,12 +248,13 @@ JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_decode(JNIEnv 
         batch.n_seq_id[i] = 1; batch.seq_id[i][0] = seq[i];
         batch.logits[i] = want[i] ? 1 : 0;
     }
-    return api.decode(ctx, batch);
+    return api.decode(ctxs[c], batch);
 }
 
 // Greedy: the most likely next token after batch row i (the JSON tool protocol wants the surest token).
-JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_argmax(JNIEnv *, jclass, jint i) {
-    const float *l = api.logits_ith(ctx, i);
+JNIEXPORT jint JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_argmax(JNIEnv *, jclass, jint c, jint i) {
+    if (c < 0 || c > 1 || !ctxs[c]) return -1;
+    const float *l = api.logits_ith(ctxs[c], i);
     if (!l) return -1;
     int nv = api.n_tokens(vocab), best = 0;
     for (int k = 1; k < nv; k++) if (l[k] > l[best]) best = k;
@@ -262,9 +276,9 @@ JNIEXPORT jbyteArray JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_piece(JN
 }
 
 // Forgets sequence seq from position p0 on (p0 = 0: the whole agent).
-JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_seqRm(JNIEnv *, jclass, jint seq, jint p0) {
-    if (!ctx) return JNI_FALSE;
-    return api.seq_rm(api.get_memory(ctx), seq, p0, -1) ? JNI_TRUE : JNI_FALSE;
+JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_seqRm(JNIEnv *, jclass, jint c, jint seq, jint p0) {
+    if (c < 0 || c > 1 || !ctxs[c]) return JNI_FALSE;
+    return api.seq_rm(api.get_memory(ctxs[c]), seq, p0, -1) ? JNI_TRUE : JNI_FALSE;
 }
 
 // The last lines llama.cpp and ggml wrote (which devices took the layers, the Hexagon set-up).
@@ -276,8 +290,10 @@ JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_log(JNIEnv 
 }
 
 JNIEXPORT void JNICALL Java_com_solidsketchapp_app_ai_LlamaNative_free(JNIEnv *, jclass) {
-    if (batchCap) { api.batch_free(batch); batchCap = 0; }
-    if (ctx) { api.free_ctx(ctx); ctx = nullptr; }
+    for (int i = 0; i < 2; i++) {
+        if (batchCap[i]) { api.batch_free(batches[i]); batchCap[i] = 0; }
+        if (ctxs[i]) { api.free_ctx(ctxs[i]); ctxs[i] = nullptr; }
+    }
     if (model) { api.model_free(model); model = nullptr; }
 }
 

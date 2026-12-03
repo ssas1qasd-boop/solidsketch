@@ -5,7 +5,11 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <application android:name=".SolidSketchApp">
-        <!-- AI-0: Gemma 4 E2B on the NPU in its own process, so a native abort there cannot take the editor down -->
+        <!-- AI engine (2026-12-03): llama.cpp's Hexagon and OpenCL backends need these vendor libraries (as GenieX's AAR) -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <uses-native-library android:name="libadsprpc.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <!-- the AI engine (Gemma 4 E2B on llama.cpp) in its own process, so a native abort there cannot take the editor down -->
         <service
             android:name=".ai.AiService"
             android:exported="false"

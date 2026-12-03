@@ -650,7 +650,6 @@ class EditorActivity : ComponentActivity() {
                 // bug 1: the camera distance set (the view zoomed far out, as rec1)
                 "cam-dist" -> { cam[SsView.DIST] = args[0].toDouble(); redraw(); done(true, "") }
                 "sky" -> sky.test(args, filesDir) { ok, d -> done(ok, d) }  // M10: Sky on | off, orbit, key, replay
-                "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
                 "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
                 // AI-1: the AgentLoop on the real geometry with a scripted LLM (the emulator has no model): plate, hole, turn,
                 // move, shell, list; one undo step for the whole request
@@ -4107,17 +4106,17 @@ class EditorActivity : ComponentActivity() {
     private var aiInput by mutableStateOf("Make a box 40 mm wide, 30 mm deep and 20 mm high")
     private var aiClient: AiClient? = null
     private var aiDiag by mutableStateOf("")
-    private var aiSet by mutableStateOf(com.solidsketchapp.app.ai.AiNpuSets.MAVEN)
+    private var aiDevice by mutableStateOf("")
     private var aiDiagOpen by mutableStateOf(true)
     private var aiProgress by mutableStateOf(-1)
 
     private fun aiStart() {
         if (!AiTool.ENABLED) return
-        aiSet = com.solidsketchapp.app.ai.AiNpuSets.current(this)
         val c = aiClient ?: AiClient(this) { b ->
             aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: ""
             aiProgress = b.getInt("progress", -1)
             aiPacked = b.getBoolean("packed", aiPacked); aiVision = b.getBoolean("vision", aiVision)
+            aiDevice = b.getString("device") ?: aiDevice
             b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
         }.also { aiClient = it }
         c.start()
@@ -4152,13 +4151,12 @@ class EditorActivity : ComponentActivity() {
         aiBusy = true
         aiLog = aiLog + "You: $text"
         Thread {
-            val out = try { AiAgent.run(text, { c.ask(it) }, AiHost(text)) }
+            val out = try { c.open("panel", AiAgent.SYSTEM_PROMPT); AiAgent.run(text, { c.ask("panel", it) }, AiHost(text)) }
                 catch (e: Throwable) { AiAgent.Outcome.Failed(e.message ?: e.toString(), emptyList()) }
             runOnUiThread {
                 aiBusy = false
                 val st = c.last
-                val s = c.stats
-                val head = AiTool.statsText("NPU", st.getLong("loadMs"), s?.ttft ?: -1.0, s?.tps ?: -1.0, st.getString("delegate"))
+                val head = "Gemma 4 E2B · llama.cpp on ${st.getString("device")?.ifEmpty { null } ?: "?"} · loaded in ${st.getLong("loadMs")} ms"
                 val calls = out.steps.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + "${it.call}: ${it.result}" }
                 aiLog = aiLog + (head + (if (calls.isEmpty()) "" else "\n$calls") + "\n" + when (out) {
                     is AiAgent.Outcome.Done -> "Model: ${out.answer}"
@@ -4374,8 +4372,8 @@ class EditorActivity : ComponentActivity() {
     private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = when {
         aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · TEST model (scripted, not Gemma: the emulator has no NPU)", true)
         aiState == "copying" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %", false)
-        aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model on the NPU…", false)
-        aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B on the NPU" + (if (aiVision) " · reads pictures" else " · text only"), true)
+        aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model (llama.cpp)…", false)
+        aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B · llama.cpp on ${aiDevice.ifEmpty { "?" }} · text only", true)
         aiState == "failed" -> com.solidsketchapp.app.ai.AiModelLine("The model did not load: ${aiError.lineSequence().firstOrNull() ?: ""} (Model for details)", false, true,
             askFileAccess = !aiPacked && !aiAccess)
         else -> com.solidsketchapp.app.ai.AiModelLine("Starting the model…", false, askFileAccess = !aiPacked && !aiAccess)
@@ -4413,14 +4411,10 @@ class EditorActivity : ComponentActivity() {
         aiFakeModel?.let { return it }
         val c = aiClient ?: return null
         return object : com.solidsketchapp.app.ai.AiAgents.Model {
-            override fun open(id: String, system: String) {
-                val b = c.open(id, system)
-                if (b != null) android.util.Log.i("SsAi", "agent session $id: ${b.getString("mode")}, pss +${b.getLong("pssDeltaKb")} kB, native +${b.getLong("nativeDeltaKb")} kB")
-                b?.let { o -> runOnUiThread { aiChat.status = "Sessions: ${o.getString("mode")} · ${o.getInt("live")} live · +${o.getLong("pssDeltaKb") / 1024} MB for the last one" } }
-            }
+            override fun open(id: String, system: String) { c.open(id, system) }
             override fun send(id: String, text: String) = c.ask(id, text)
             override fun close(id: String) = c.close(id)
-            override fun cancel(id: String) = c.cancel()
+            override fun cancel(id: String) = c.cancel(id)
         }
     }
 
@@ -4437,33 +4431,17 @@ class EditorActivity : ComponentActivity() {
         val run = "r${++aiRunNo}"
         Thread {
             val notes = ArrayList<String>()
-            var image: String? = null
             for (a in atts) when (a.kind) {
                 com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE -> try { notes.add(aiLoadFile(a)) }
                     catch (t: Throwable) { aiBot((if (ar) "مقدرتش أفتح " else "Could not load ") + "${a.name}: ${t.message}") }
                 com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PICTURE -> {
                     runOnUiThread { a.thumb?.let { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Picture(it, a.name)) } }
-                    if (aiVision && aiFakeModel == null && a.bytes != null) {
-                        image = java.io.File(cacheDir, "ai-picture-$run.jpg").also { it.writeBytes(a.bytes) }.path
-                    } else aiBot(if (ar) "الموديل ده (Gemma 4 E2B على الـ NPU) بيقرا نص بس، فالصورة ما اتبعتتلوش." else
-                        "This model (Gemma 4 E2B on the NPU) reads text only, so the picture was not sent to it.")
+                    aiBot(if (ar) "الموديل ده (Gemma 4 E2B) بيقرا نص بس، فالصورة ما اتبعتتلوش." else
+                        "This model (Gemma 4 E2B) reads text only, so the picture was not sent to it.")
                 }
             }
-            aiRun(typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }, run, if (image == null) model else aiWithImage(model, image), notes)
+            aiRun(typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }, run, model, notes)
         }.start()
-    }
-
-    /** The first model turn of the request (the plan, or the only agent's first turn) gets the picture. */
-    private fun aiWithImage(m: com.solidsketchapp.app.ai.AiAgents.Model, path: String) = object : com.solidsketchapp.app.ai.AiAgents.Model {
-        @Volatile var pending: String? = path
-        override fun open(id: String, system: String) = m.open(id, system)
-        override fun send(id: String, text: String): String {
-            val img = pending; pending = null
-            val c = aiClient
-            return if (img != null && c != null && aiFakeModel == null) c.ask(id, text, img) else m.send(id, text)
-        }
-        override fun close(id: String) = m.close(id)
-        override fun cancel(id: String) = m.cancel(id)
     }
 
     private fun aiBot(t: String) = runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t)) }
@@ -4621,13 +4599,13 @@ class EditorActivity : ComponentActivity() {
     private fun AiDialog() {
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
         AlertDialog(onDismissRequest = { aiOpen = false },
-            title = { Text("AI assistant · Gemma 4 E2B · NPU") },
+            title = { Text("AI assistant · Gemma 4 E2B · llama.cpp") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(when (aiState) {
                         "copying" -> "Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %"
-                        "loading" -> "Loading the model on the NPU…"
-                        "ready" -> "Model ready (NPU)"
+                        "loading" -> "Loading the model (llama.cpp)…"
+                        "ready" -> "Model ready ($aiDevice)"
                         "failed" -> "The model did not load:"
                         else -> "Not loaded"
                     }, fontSize = 13.sp)
@@ -4636,17 +4614,7 @@ class EditorActivity : ComponentActivity() {
                         Modifier.heightIn(min = 48.dp)) { Text("Load again (new AI process)") }
                     // owner 2026-12-03: only when the model is not packed in the APK and must be read from Download
                     if (!aiAccess && !aiPacked) TextButton(onClick = { aiAskAccess() }, Modifier.heightIn(min = 48.dp)) { Text("Allow file access (to read the model)") }
-                    // AI-0b: the Qualcomm library set (the :ai process restarts; no CPU/GPU fallback)
-                    Text("NPU libraries:", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                    Row {
-                        for (set in listOf(com.solidsketchapp.app.ai.AiNpuSets.MAVEN, com.solidsketchapp.app.ai.AiNpuSets.PR407)) {
-                            TextButton(onClick = {
-                                if (aiState != "loading" && !aiBusy) { aiSet = set; aiDiag = ""; aiError = ""; aiState = "loading"; aiClient?.restartWith(set) }
-                            }, Modifier.heightIn(min = 48.dp)) {
-                                Text((if (aiSet == set) "● " else "○ ") + com.solidsketchapp.app.ai.AiNpuSets.label(set), fontSize = 12.sp)
-                            }
-                        }
-                    }
+                    if (aiDevice.isNotEmpty()) Text("Device: $aiDevice", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     if (aiDiag.isNotEmpty()) {
                         TextButton(onClick = { aiDiagOpen = !aiDiagOpen }, Modifier.heightIn(min = 48.dp)) {
                             Text((if (aiDiagOpen) "▾ " else "▸ ") + "Diagnostics (libraries, paths, last 200 log lines)")
