@@ -96,10 +96,11 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
         call(AiService.OPEN, Bundle().apply { putString("session", session); putString("system", system) }, 600)
 
     /** One turn of [session]'s own conversation; the DONE bundle has text, tokens, firstMs, ms. */
-    fun turn(session: String, text: String): Bundle =
-        call(AiService.SEND, Bundle().apply { putString("session", session); putString("text", text) }, 900)
+    fun turn(session: String, text: String, jpeg: ByteArray? = null): Bundle =
+        call(AiService.SEND, Bundle().apply { putString("session", session); putString("text", text); jpeg?.let { putByteArray("jpeg", it) } }, 900)
 
-    fun ask(session: String, text: String): String = turn(session, text).getString("text") ?: ""
+    /** [jpeg]: a picture for this turn only (at most 512 px, so it stays small for the Binder). */
+    fun ask(session: String, text: String, jpeg: ByteArray? = null): String = turn(session, text, jpeg).getString("text") ?: ""
 
     fun close(session: String) { send(AiService.CLOSE, Bundle().apply { putString("session", session) }) }
     fun cancel(session: String) { send(AiService.CANCEL, Bundle().apply { putString("session", session) }) }

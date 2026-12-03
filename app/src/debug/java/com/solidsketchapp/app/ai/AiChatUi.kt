@@ -191,7 +191,17 @@ fun AiAgentChip(a: AiAgents.Agent, tick: Int, onCancel: (AiAgents.Agent) -> Unit
 }
 
 /** What the chat shows about the model (owner 2026-12-03): unpacking progress, loading, ready, or why not. */
-class AiModelLine(val text: String, val ready: Boolean, val error: Boolean = false, val askFileAccess: Boolean = false)
+class AiModelLine(val text: String, val ready: Boolean, val error: Boolean = false, val askFileAccess: Boolean = false) {
+    companion object {
+        /** Owner 2026-12-03: "Qwen3-VL-4B · llama.cpp on HTP0" (the NPU) or "... on CPU"; the engine's device text is
+         *  "NPU HTP0 (description)" or "CPU". Without the vision part: "· text only". */
+        fun qwen(device: String, vision: Boolean): String {
+            val d = if (device.startsWith("NPU ")) device.removePrefix("NPU ").substringBefore(' ').ifEmpty { "NPU" }
+                else if (device.isBlank()) "?" else "CPU"
+            return "Qwen3-VL-4B · llama.cpp on $d" + if (vision) "" else " · text only (no vision part)"
+        }
+    }
+}
 
 /** The chat sheet: opaque, header, model line, bubbles and the agents' chips, attachments, the "+" menu and the input bar
  *  (the Claude app's: a round Send on the left, the text box in the middle, "+" on the right). It sits above the

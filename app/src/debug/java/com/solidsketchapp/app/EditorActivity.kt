@@ -4191,7 +4191,7 @@ class EditorActivity : ComponentActivity() {
             dismissButton = { TextButton(onClick = { pasteDxf = null }, Modifier.heightIn(min = 48.dp)) { Text("Cancel") } })
     }
 
-    // ---- AI-0 (owner 2026-11-24): Gemma 4 E2B on the Qualcomm NPU, one tool createBox. Debug builds only. ----
+    // ---- AI-0 (owner 2026-11-24; Qwen3-VL-4B since 2026-12-03) on the Qualcomm NPU. Debug builds only. ----
     private var aiOpen by mutableStateOf(false)
     private var aiState by mutableStateOf("idle")
     private var aiError by mutableStateOf("")
@@ -4251,7 +4251,7 @@ class EditorActivity : ComponentActivity() {
             runOnUiThread {
                 aiBusy = false
                 val st = c.last
-                val head = "Gemma 4 E2B · llama.cpp on ${st.getString("device")?.ifEmpty { null } ?: "?"} · loaded in ${st.getLong("loadMs")} ms"
+                val head = com.solidsketchapp.app.ai.AiModelLine.qwen(st.getString("device") ?: "", st.getBoolean("vision")) + " · loaded in ${st.getLong("loadMs")} ms"
                 val calls = out.steps.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + "${it.call}: ${it.result}" }
                 aiLog = aiLog + (head + (if (calls.isEmpty()) "" else "\n$calls") + "\n" + when (out) {
                     is AiAgent.Outcome.Done -> "Model: ${out.answer}"
@@ -4457,7 +4457,7 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** Emulator: the TEST model (ai/AiScripted, not Gemma): the plan makes one task per listed part, and each agent does what
+    /** Emulator: the TEST model (ai/AiScripted, not Qwen): the plan makes one task per listed part, and each agent does what
      *  its task says (spheres, a plate with pins, hollow) or says it cannot (a cross); [think] ms per answer. */
     private fun aiScripted(think: Long) = object : com.solidsketchapp.app.ai.AiAgents.Model {
         val agents = java.util.Collections.synchronizedMap(HashMap<String, com.solidsketchapp.app.ai.AiScripted.Agent>())
@@ -4471,10 +4471,10 @@ class EditorActivity : ComponentActivity() {
 
     /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */
     private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = when {
-        aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · TEST model (scripted, not Gemma: the emulator has no NPU)", true)
+        aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · TEST model (scripted, not Qwen: the emulator has no NPU)", true)
         aiState == "copying" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %", false)
         aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model (llama.cpp)…", false)
-        aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B · llama.cpp on ${aiDevice.ifEmpty { "?" }} · text only", true)
+        aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · " + com.solidsketchapp.app.ai.AiModelLine.qwen(aiDevice, aiVision), true)
         aiState == "failed" -> com.solidsketchapp.app.ai.AiModelLine("The model did not load: ${aiError.lineSequence().firstOrNull() ?: ""} (Model for details)", false, true,
             askFileAccess = !aiPacked && !aiAccess)
         else -> com.solidsketchapp.app.ai.AiModelLine("Starting the model…", false, askFileAccess = !aiPacked && !aiAccess)
@@ -4482,7 +4482,7 @@ class EditorActivity : ComponentActivity() {
     private var aiRunNo = 0
     /** Emulator / tests: a trace of the run (model turns, tool calls, waits) for the user guide. */
     @Volatile private var aiTrace: ((String, org.json.JSONObject) -> Unit)? = null
-    /** Emulator / tests: a scripted model instead of Gemma (no NPU on the emulator). */
+    /** Emulator / tests: a scripted model instead of Qwen (no NPU on the emulator). */
     private var aiFakeModel: com.solidsketchapp.app.ai.AiAgents.Model? = null
 
     /** One agent's share of the model: the bodies it may use (its target, then what it makes) and the originals of the
@@ -4507,13 +4507,27 @@ class EditorActivity : ComponentActivity() {
         "${b.name}: ${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} mm at x ${f((bb[0] + bb[3]) / 2)}, y ${f((bb[1] + bb[4]) / 2)}, z ${f(bb[2])}"
     }
 
-    /** The model's side for the agents: Gemma through the :ai process (one conversation per agent), or the test script. */
+    /** E (owner 2026-12-03): the picture sent with the request; the FIRST model turn of the run takes it (the planner's,
+     *  or the single agent's), so it goes only into that one sequence. */
+    @Volatile private var aiPicture: ByteArray? = null
+    @Volatile var aiPictureTakenBy: String? = null
+    private fun aiTakePicture(id: String): ByteArray? = synchronized(this) { aiPicture?.also { aiPicture = null; aiPictureTakenBy = id } }
+
+    /** At most 512 px on the long side, JPEG (the model makes it about 256 image tokens). */
+    private fun aiJpeg512(full: ByteArray): ByteArray? = try {
+        var bm = android.graphics.BitmapFactory.decodeByteArray(full, 0, full.size)!!
+        val k = 512.0 / maxOf(bm.width, bm.height)
+        if (k < 1) bm = android.graphics.Bitmap.createScaledBitmap(bm, maxOf(1, (bm.width * k).toInt()), maxOf(1, (bm.height * k).toInt()), true)
+        java.io.ByteArrayOutputStream().also { bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    } catch (t: Throwable) { null }
+
+    /** The model's side for the agents: Qwen3-VL through the :ai process (one sequence per agent), or the test script. */
     private fun aiModel(): com.solidsketchapp.app.ai.AiAgents.Model? {
         aiFakeModel?.let { return it }
         val c = aiClient ?: return null
         return object : com.solidsketchapp.app.ai.AiAgents.Model {
             override fun open(id: String, system: String) { c.open(id, system) }
-            override fun send(id: String, text: String) = c.ask(id, text)
+            override fun send(id: String, text: String) = c.ask(id, text, aiTakePicture(id))
             override fun close(id: String) = c.close(id)
             override fun cancel(id: String) = c.cancel(id)
         }
@@ -4554,8 +4568,12 @@ class EditorActivity : ComponentActivity() {
                     catch (t: Throwable) { aiBot((if (ar) "مقدرتش أفتح " else "Could not load ") + "${a.name}: ${t.message}") }
                 com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PICTURE -> {
                     runOnUiThread { a.thumb?.let { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Picture(it, a.name)) } }
-                    aiBot(if (ar) "الموديل ده (Gemma 4 E2B) بيقرا نص بس، فالصورة ما اتبعتتلوش." else
-                        "This model (Gemma 4 E2B) reads text only, so the picture was not sent to it.")
+                    val j = a.bytes?.let { aiJpeg512(it) }
+                    when {
+                        j == null -> aiBot(if (ar) "مقدرتش أقرا الصورة ${a.name}" else "The picture ${a.name} could not be read")
+                        aiPicture != null -> aiBot(if (ar) "صورة واحدة بس في كل طلب: ${a.name} ما اتبعتتش" else "One picture per request: ${a.name} was not sent")
+                        else -> { aiPicture = j; aiPictureTakenBy = null; aiLogLine("picture", "${a.name}: ${j.size} bytes (at most 512 px)") }
+                    }
                 }
             }
             aiRun(typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }, run, model, notes)
@@ -4796,7 +4814,7 @@ class EditorActivity : ComponentActivity() {
     private fun AiDialog() {
         val clip = androidx.compose.ui.platform.LocalClipboardManager.current
         AlertDialog(onDismissRequest = { aiOpen = false },
-            title = { Text("AI assistant · Gemma 4 E2B · llama.cpp") },
+            title = { Text("AI assistant · Qwen3-VL-4B · llama.cpp") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(when (aiState) {
@@ -7271,7 +7289,7 @@ class EditorActivity : ComponentActivity() {
     private var benchLine by mutableStateOf("")
     private var benchTable by mutableStateOf("")
 
-    /** The agents benchmark's model side: Gemma through the :ai process, or (emulator) the TEST model in this process. */
+    /** The agents benchmark's model side: Qwen3-VL through the :ai process, or (emulator) the TEST model in this process. */
     private fun benchEngine(): com.solidsketchapp.app.ai.AiBench.Engine? {
         aiFakeModel?.let { m -> return object : com.solidsketchapp.app.ai.AiBench.Engine {
             override fun open(id: String, system: String) = m.open(id, system)
@@ -7307,7 +7325,7 @@ class EditorActivity : ComponentActivity() {
             val t = com.solidsketchapp.app.ai.AiBench.table(rows)
             android.util.Log.i("SsAi", "agents benchmark\n$t")
             runOnUiThread { benchTable = t; benchRunning = false
-                if (rows.isNotEmpty()) benchLine = "Model: ${if (aiFakeModel != null) "TEST model (scripted, not Gemma)" else "Gemma 4 E2B Q4_0 · llama.cpp"} · request: " +
+                if (rows.isNotEmpty()) benchLine = "Model: ${if (aiFakeModel != null) "TEST model (scripted, not Qwen)" else "Qwen3-VL-4B Q4_0 · llama.cpp"} · request: " +
                     com.solidsketchapp.app.ai.AiBench.REQUEST
                 then?.invoke() }
         }.start()

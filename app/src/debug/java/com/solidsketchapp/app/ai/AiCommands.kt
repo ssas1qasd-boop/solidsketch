@@ -2,7 +2,7 @@ package com.solidsketchapp.app.ai
 
 /** The command dictionary (owner 2026-12-03, point 10; docs/ai/COMMANDS.md). One table, three layers:
  *  a) [promptBlock]: examples request -> exact tool call (English and Arabic) and question -> listBodies -> answer, put in
- *     the agent's system prompt so Gemma learns the one format;
+ *     the agent's system prompt so the model learns the one format;
  *  b) [REGEX]: the only lines the model may write (constrained decoding: LiteRT-LM ResponseFormat REGEX);
  *  c) [parse]: explicit commands run directly by the app, without the model; several commands separated by ";", "then",
  *     "ثم" run in order. Anything the parser does not fully understand goes to the model.

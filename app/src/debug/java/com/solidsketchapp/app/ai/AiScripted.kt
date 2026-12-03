@@ -3,7 +3,7 @@ package com.solidsketchapp.app.ai
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The emulator's TEST model (not Gemma; the emulator has no NPU), owner 2026-12-03: it follows each task, in English and in
+/** The emulator's TEST model (not Qwen; the emulator has no NPU), owner 2026-12-03: it follows each task, in English and in
  *  Arabic, so the pictures show what was asked. Spheres / كور -> three createSphere in a row; a plate with pins / لوح +
  *  مسمارين -> a plate box and two cylinders standing on it; hollow / فرّغ -> shell of the target body; anything else ->
  *  {"cannot": ...} (the agent fails: a cross). Plain Kotlin for the JVM tests (AiScriptedTest). */

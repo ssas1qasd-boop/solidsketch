@@ -105,4 +105,10 @@ class AiPhoneAnswersTest {
         for (q in listOf("make a box", "3 agents: journals")) assertFalse(q, AiFormats.isQuestion(q))
         assertEquals(AiCommands.Result.Direct(listOf("{\"tool\":\"listBodies\"}"), listOf(AiAgent.Call.ListBodies)), AiCommands.parse("where?"))
     }
+
+    @Test fun b_theModelLineSaysQwenAndWhere() {
+        assertEquals("Qwen3-VL-4B · llama.cpp on HTP0", AiModelLine.qwen("NPU HTP0 (Hexagon V79)", true))
+        assertEquals("Qwen3-VL-4B · llama.cpp on CPU", AiModelLine.qwen("CPU", true))
+        assertEquals("Qwen3-VL-4B · llama.cpp on CPU · text only (no vision part)", AiModelLine.qwen("CPU", false))
+    }
 }

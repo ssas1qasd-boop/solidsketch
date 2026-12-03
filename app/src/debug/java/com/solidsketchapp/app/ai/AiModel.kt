@@ -10,15 +10,16 @@ import java.security.MessageDigest
  *    part  <name> <bytes> <sha256>   (in order)
  *  On the first start the parts are joined into files/model/<name> (llama.cpp maps a real file), each part and the whole
  *  file checked with sha256; a marker file keeps the checked sha so later starts only compare the size and the marker.
- *  Without the assets the app reads the model from Download as before. */
+ *  Without the assets the app reads the model from Download as before.
+ *  Owner 2026-12-03 (Qwen3-VL): the vision part (mmproj) is packed the same way in mmproj/ and unpacked to files/mmproj/. */
 object AiModel {
     const val DIR = "model"
-    private const val MANIFEST = "$DIR/manifest.tsv"
+    const val MMPROJ_DIR = "mmproj"
 
     class Part(val name: String, val size: Long, val sha: String)
-    class Manifest(val name: String, val size: Long, val sha: String, val parts: List<Part>)
+    class Manifest(val name: String, val size: Long, val sha: String, val parts: List<Part>, val dir: String = DIR)
 
-    fun parse(lines: List<String>): Manifest? {
+    fun parse(lines: List<String>, dir: String = DIR): Manifest? {
         var model: Array<String>? = null
         val parts = ArrayList<Part>()
         for (l in lines) {
@@ -31,15 +32,15 @@ object AiModel {
         }
         val m = model ?: return null
         if (parts.isEmpty() || parts.sumOf { it.size } != m[2].toLong()) return null
-        return Manifest(m[1], m[2].toLong(), m[3].lowercase(), parts)
+        return Manifest(m[1], m[2].toLong(), m[3].lowercase(), parts, dir)
     }
 
     /** The manifest packed in the APK, or null (the model is not in this APK). */
-    fun inApk(ctx: Context): Manifest? = try {
-        ctx.assets.open(MANIFEST).bufferedReader().readLines().let { parse(it) }
+    fun inApk(ctx: Context, dir: String = DIR): Manifest? = try {
+        ctx.assets.open("$dir/manifest.tsv").bufferedReader().readLines().let { parse(it, dir) }
     } catch (e: Exception) { null }
 
-    fun target(ctx: Context, m: Manifest) = File(File(ctx.filesDir, DIR), m.name)
+    fun target(ctx: Context, m: Manifest) = File(File(ctx.filesDir, m.dir), m.name)
     private fun marker(f: File) = File(f.path + ".sha256")
 
     /** True when the copy in files/model is complete and was checked. */
@@ -67,7 +68,7 @@ object AiModel {
                 for (p in m.parts) {
                     val one = MessageDigest.getInstance("SHA-256")
                     var n = 0L
-                    ctx.assets.open("$DIR/${p.name}").use { i ->
+                    ctx.assets.open("${m.dir}/${p.name}").use { i ->
                         while (true) {
                             val k = i.read(buf); if (k < 0) break
                             out.write(buf, 0, k); one.update(buf, 0, k); all.update(buf, 0, k)
