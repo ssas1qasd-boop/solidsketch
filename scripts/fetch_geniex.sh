@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # AI engine (debug builds only, owner 2026-12-03): llama.cpp + the GGML Hexagon backend, as built in Qualcomm AI Hub
 # GenieX 0.12.0 (Android AAR on Maven Central, BSD-3-Clause; the .so files carry the Qualcomm terms in docs/LICENSES.md).
-# Takes 8 libraries out of the AAR into app/src/debug/jniLibs/arm64-v8a/ (git-ignored). Safe to run again:
+# Takes 9 libraries (llama.cpp, ggml, the Hexagon backend, libmtmd = pictures) out of the AAR into app/src/debug/jniLibs/arm64-v8a/ (git-ignored). Safe to run again:
 # download to .part, sha256 check, then rename; every library size + sha256 checked; .done marker written last.
-# Optional: --model  also downloads the Gemma 4 E2B QAT Q4_0 GGUF (3.35 GB) to third_party/models/ (for pack_model.sh).
+# Optional: --model  also downloads Qwen3-VL-4B-Instruct Q4_0 (2.38 GB) and its mmproj F16 (0.84 GB) to third_party/models/
+# (for pack_model.sh), from Hugging Face unsloth/Qwen3-VL-4B-Instruct-GGUF (Apache-2.0; docs/ai/QWEN3VL.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VER=0.12.0
 AAR_URL="https://repo1.maven.org/maven2/com/qualcomm/qti/geniex-android/$VER/geniex-android-$VER.aar"
 AAR_SHA=a758c08c5a5e6ad93cead3ff933c91fb64ff13bb8dd91054c3238ebe6da4b645
-MODEL_URL="https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf"
-MODEL_NAME=gemma-4-E2B_q4_0-it.gguf
-MODEL_SIZE=3349516256
-MODEL_SHA=fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634
+HF=https://huggingface.co/unsloth/Qwen3-VL-4B-Instruct-GGUF/resolve/main
+# name size sha256
+MODELS="Qwen3-VL-4B-Instruct-Q4_0.gguf 2375774496 09965766e92778b591ab9da5209463b843d000449b38d909055b399d8dbd3d76
+mmproj-F16.gguf 836180640 1b9f4e92f0fbda14d7d7b58baed86039b8a980fe503d9d6a9393f25c0028f1fc"
 OUT=app/src/debug/jniLibs/arm64-v8a
 CACHE=third_party/geniex
 # name size sha256
@@ -23,7 +24,8 @@ libggml-cpu.so 874312 90337cf6867012ee27cce8fce6daa79c1933738896ad55500d87565da7
 libggml-opencl.so 4503720 7a2df28577fb55fa36641358817ae3e5b8fe6ec44c56815a1bfd1d954ceb89fe
 libggml-hexagon.so 1036328 61bb650ae7ef205a4279cd318a56ec94026b0a3dd1c64de561893bce14456051
 libggml-htp-v79.so 951184 bdf408aa124a57a282440358d77adb0760ec915a96d3ea2a75a25bbbaa2b99c6
-libggml-htp-v81.so 967572 82144b0bd100faeba0e86797b37befc52d0b77e51f0945cb442217ded73fa71b"
+libggml-htp-v81.so 967572 82144b0bd100faeba0e86797b37befc52d0b77e51f0945cb442217ded73fa71b
+libmtmd.so 1558440 8ca566f3bf9b679a98ad187e1b24be48dfda2ca2bd3434a889439ab0554f6d40"
 
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -c1-64; else shasum -a 256 "$1" | cut -c1-64; fi; }
 size() { wc -c < "$1" | tr -d ' '; }
@@ -77,12 +79,14 @@ fi
 
 if [ "${1:-}" = "--model" ]; then
   mkdir -p third_party/models
-  M=third_party/models/$MODEL_NAME
-  if [ -f "$M" ] && [ "$(size "$M")" = "$MODEL_SIZE" ] && [ -f "$M.done" ]; then echo "OK: model already in $M"
-  else
-    get "$MODEL_URL" "$M" "$MODEL_SHA"
-    [ "$(size "$M")" = "$MODEL_SIZE" ] || { echo "PROBLEM: $M size"; exit 1; }
-    echo "$MODEL_SHA $(date -u +%F)" > "$M.done"
-    echo "OK: model in $M"
-  fi
+  # the old Gemma GGUF is not used any more
+  rm -f third_party/models/gemma-4-E2B_q4_0-it.gguf third_party/models/gemma-4-E2B_q4_0-it.gguf.done
+  while read -r name sz sh; do
+    M=third_party/models/$name
+    if [ -f "$M" ] && [ "$(size "$M")" = "$sz" ] && [ -f "$M.done" ]; then echo "OK: already in $M"; continue; fi
+    get "$HF/$name" "$M" "$sh"
+    [ "$(size "$M")" = "$sz" ] || { echo "PROBLEM: $M size"; exit 1; }
+    echo "$sh $(date -u +%F)" > "$M.done"
+    echo "OK: $M"
+  done <<< "$MODELS"
 fi

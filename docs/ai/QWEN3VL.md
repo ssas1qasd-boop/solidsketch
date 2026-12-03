@@ -47,7 +47,8 @@ GGUF headers read from Hugging Face). **NOT VERIFIED (phone only): NPU use, spee
   no "Result:" lines, no fences, no `tool_calls` arrays.
 - Arabic: GBNF works on Unicode code points, so `[^"\\]` takes Arabic letters in an answer. A JVM test checks the same
   language as a regex with Arabic answers; the phone shows the real one.
-- The planner is constrained too, by its own grammar (the plan JSON).
+- The planner writes freely (no grammar): its plan JSON is checked by `AiPlan.parse`; a bad plan gets one short line
+  and the request runs as one agent.
 - Without the grammar (if the sampler cannot be made), the parser still takes Qwen's native
   `<tool_call>{"name":...,"arguments":{...}}</tool_call>`, code fences, `tool_calls` arrays and string arguments.
 
