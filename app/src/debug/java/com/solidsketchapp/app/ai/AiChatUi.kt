@@ -149,9 +149,9 @@ fun AiAgentMarker(size: Dp, outline: Color = AI_CYAN, robot: Color = AI_CYAN) {
 
 /** The assistant's button of the reference: a black rounded square, thin grey border, white robot. */
 @Composable
-fun AiAssistantButton(size: Dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(Color(0xFF1B1B1D)).border(1.dp, Color(0xFF4A4A4E), RoundedCornerShape(size * 0.24f))
-        .clickable { onClick() }.testTag("ai-fab"), contentAlignment = Alignment.Center) {
+fun AiAssistantButton(size: Dp, onClick: (() -> Unit)?) {
+    val m = Modifier.size(size).clip(RoundedCornerShape(size * 0.24f)).background(Color(0xFF1B1B1D)).border(1.dp, Color(0xFF4A4A4E), RoundedCornerShape(size * 0.24f))
+    Box(if (onClick != null) m.clickable { onClick() }.testTag("ai-fab") else m, contentAlignment = Alignment.Center) {
         AiRobot(Modifier.size(size * 0.92f), Color(0xFFF0F0F0))
     }
 }
@@ -204,7 +204,7 @@ fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose:
             .clickable(enabled = false) {}  // opaque to touches too: nothing under the sheet reacts
             .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp).testTag("ai-sheet")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AiAgentMarker(32.dp)
+                AiAssistantButton(32.dp, null)  // the reference video's header: the assistant's black square, white robot
                 Text("AI Assistant", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp))
                 Spacer(Modifier.weight(1f))
                 Text("Model", color = AI_TEAL, fontSize = 13.sp, modifier = Modifier.heightIn(min = 48.dp).clickable { onModel() }.padding(horizontal = 10.dp, vertical = 14.dp))
