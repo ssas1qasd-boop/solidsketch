@@ -1,6 +1,6 @@
 [
  {
-  "label": "phone answer 1: fenced tool_calls, arguments as strings -> 3 cylinders made in order, then 'rotate journal' a tool error (the calls after it not run)",
+  "label": "phone answer 1: fenced tool_calls, string arguments -> 3 cylinders made in order, 'rotate journal' a tool error -> a cross, no tick",
   "request": "journals: three cylinders d 50 h 40 at x -100, 0 and 100, y 0, z 40, then rotate each about y by 90",
   "path": "model",
   "canned": {
@@ -8,7 +8,7 @@
     "```json\n{\"tool_calls\":[{\"tool\":\"createCylinder\",\"arguments\":\"50 40 -100 0 40\"},{\"tool\":\"createCylinder\",\"arguments\":\"50 40 0 0 40\"},{\"tool\":\"createCylinder\",\"arguments\":\"50 40 100 0 40\"},{\"tool\":\"rotate\",\"arguments\":\"journal 90 y\"},{\"tool\":\"createBox\",\"arguments\":\"20 60 100 -70 -30 30\"}]}\n```"
    ]
   },
-  "expect": "bodies\\(3\\).*Cylinder",
+  "expect": "states \\[FAILED\\].*a step failed: rotate.*bodies\\(3\\)",
   "no": "Exception|tool_calls"
  },
  {

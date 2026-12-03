@@ -111,4 +111,19 @@ class AiPhoneAnswersTest {
         assertEquals("Qwen3-VL-4B · llama.cpp on CPU", AiModelLine.qwen("CPU", true))
         assertEquals("Qwen3-VL-4B · llama.cpp on CPU · text only (no vision part)", AiModelLine.qwen("CPU", false))
     }
+
+    @Test fun c5_aFailedRotateFollowedByDoneIsACross() {
+        // emulator run 47144511432: the phone's tool_calls made 3 cylinders, "rotate journal" failed, then "done" got a tick
+        val model = AiAgentsTest.FakeModel({ _, turn, _ -> if (turn == 1) phoneToolCalls else "{\"answer\":\"done\"}" })
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+        val a = ag.agents(listOf(AiPlan.Task("Journals", "three cylinders d 50 h 40, rotate each", listOf("createCylinder", "rotate"), AiPlan.Target.Region(0.0, 0.0, 0.0, 300.0))), "t") { null }
+        val host = object : AiAgent.Host {
+            override fun beginChange() {}
+            override fun exec(call: AiAgent.Call): String =
+                if (call is AiAgent.Call.Rotate) throw IllegalArgumentException("no body \"journal\"") else "created \"Cylinder 1\""
+        }
+        assertTrue(ag.runAll(a, { host }, 20))
+        assertEquals(a[0].line(), AiAgents.State.FAILED, a[0].state)
+        assertTrue(a[0].line(), a[0].line().contains("a step failed: rotate"))
+    }
 }

@@ -163,6 +163,12 @@ class AiAgents(private val model: Model, private val listener: Listener,
                 out is AiAgent.Outcome.Done && !madeSomething(out) && !AiFormats.isQuestion(a.task.task) ->
                     finish(a, State.FAILED, AiAgent.Outcome.Failed(if (ar) "ما اتعملش أي جسم: النموذج كتب كلام بس" else
                         "nothing was made: the model only wrote text", out.steps))
+                // a call that failed and was never done right after it (phone: "rotate journal", then "done"): no tick
+                out is AiAgent.Outcome.Done && out.steps.lastOrNull { it.call.changes }?.ok == false -> {
+                    val bad = out.steps.last { it.call.changes && !it.ok }
+                    finish(a, State.FAILED, AiAgent.Outcome.Failed((if (ar) "خطوة ما اتنفذتش: " else "a step failed: ") +
+                        AiFormats.short("${bad.call.javaClass.simpleName.lowercase()}: ${bad.result}"), out.steps))
+                }
                 out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)
                 else -> finish(a, State.FAILED, out)
             }
