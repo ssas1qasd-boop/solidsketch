@@ -126,4 +126,14 @@ class AiPhoneAnswersTest {
         assertEquals(a[0].line(), AiAgents.State.FAILED, a[0].state)
         assertTrue(a[0].line(), a[0].line().contains("a step failed: rotate"))
     }
+
+    @Test fun c6_theTenMetreBoxCrossSaysTheSizeLimit() {
+        // emulator run 47153018502: the cross said "the model only wrote text" instead of the size limit
+        val model = AiAgentsTest.FakeModel({ _, turn, _ -> if (turn == 1) "{\"tool\":\"createBox\",\"w\":10000,\"d\":10000,\"h\":10000}" else "{\"answer\":\"done\"}" })
+        val ag = AiAgents(model, object : AiAgents.Listener { override fun changed(a: AiAgents.Agent) {} })
+        val a = ag.agents(listOf(AiPlan.Task("Big", "make one big box", listOf("createBox"), AiPlan.Target.Region(0.0, 0.0, 0.0, 300.0))), "t") { null }
+        assertTrue(ag.runAll(a, { AiAgentsTest.FakeHost(1, AiAgentsTest.Spans(), 1) }, 20))
+        assertEquals(AiAgents.State.FAILED, a[0].state)
+        assertTrue(a[0].line(), a[0].line().contains("2000"))
+    }
 }

@@ -163,7 +163,8 @@ object AiAgent {
 
     sealed class Outcome {
         abstract val steps: List<Step>
-        data class Done(val answer: String, override val steps: List<Step>) : Outcome()
+        /** [error]: the last refused answer or tool error before the final answer ("" = none). */
+        data class Done(val answer: String, override val steps: List<Step>, val error: String = "") : Outcome()
         data class Failed(val error: String, override val steps: List<Step>) : Outcome()
     }
 
@@ -197,7 +198,7 @@ object AiAgent {
         }
         while (true) {
             when (val p = validate(llm(msg))) {
-                is Parsed.Answer -> return Outcome.Done(p.text, steps)
+                is Parsed.Answer -> return Outcome.Done(p.text, steps, lastError)
                 is Parsed.Cannot -> return Outcome.Failed(p.text, steps)
                 is Parsed.Invalid -> {
                     bad++; lastError = p.error

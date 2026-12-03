@@ -161,8 +161,9 @@ class AiAgents(private val model: Model, private val listener: Listener,
                 a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
                 // C5: a tick only when the agent's calls really changed bodies (or it was a question, answered from the bodies)
                 out is AiAgent.Outcome.Done && !madeSomething(out) && !AiFormats.isQuestion(a.task.task) ->
-                    finish(a, State.FAILED, AiAgent.Outcome.Failed(if (ar) "ما اتعملش أي جسم: النموذج كتب كلام بس" else
-                        "nothing was made: the model only wrote text", out.steps))
+                    finish(a, State.FAILED, AiAgent.Outcome.Failed((out.steps.lastOrNull { !it.ok }?.result ?: out.error.ifEmpty { null })?.let {  // the tool's own reason
+                        (if (ar) "ما اتعملش أي جسم: " else "nothing was made: ") + AiFormats.short(it) }
+                        ?: if (ar) "ما اتعملش أي جسم: النموذج كتب كلام بس" else "nothing was made: the model only wrote text", out.steps))
                 // a call that failed and was never done right after it (phone: "rotate journal", then "done"): no tick
                 out is AiAgent.Outcome.Done && out.steps.lastOrNull { it.call.changes }?.ok == false -> {
                     val bad = out.steps.last { it.call.changes && !it.ok }

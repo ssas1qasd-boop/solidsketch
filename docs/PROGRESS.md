@@ -11,9 +11,9 @@ invented Result lines stripped, short human errors), plan target none/new/empty/
 changed bodies, 0.1-2000 mm, history as context, Developer > Share AI log. Benchmark + crankshaft/question/picture checked on
 the bodies (`ai/AiBenchExtras`). Emulator plan `qwen` (cases in `tests/ai/phone_answers.json`). PC steps `docs/ai/PC-BUILD.md`.
 Commits 6b7de96, 6f2482c, a76a83e, ef79ddf, 4f0addc. Verified: JVM ai.* tests, compileDebugKotlin + native build.
-Emulator run 47144511432 (`qwen`) in progress.
+Emulator run 47153018502 (`qwen`): 55/55 ok, no crash (9 phone/Qwen cases, direct path, AI log, picture, 3/10/50 EN+AR, benchmark).
 NOT VERIFIED (phone only): NPU use, speed, memory, the vision part on the phone, answer quality, Arabic through the grammar.
-**Next:** look at run 47144511432 (shots + video), fix what fails, send files; then the owner builds per PC-BUILD.md.
+**Next:** the owner builds per `docs/ai/PC-BUILD.md`, runs Developer > Agents benchmark on the phone, sends the table + Share AI log.
 ## Half done
 - Nothing. GMP/MPFR still deferred (see Decisions); not part of this benchmark.
 

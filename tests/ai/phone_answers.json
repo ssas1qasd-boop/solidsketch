@@ -32,7 +32,7 @@
     "{\"tool\":\"createBox\",\"w\":10000,\"d\":10000,\"h\":10000}"
    ]
   },
-  "expect": "FAILED",
+  "expect": "FAILED.*nothing was made: .*2000",
   "no": "10000x"
  },
  {
