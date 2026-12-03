@@ -35,7 +35,7 @@ class AiSkillsTest {
 
     @Test fun pdfDrawingLoadsDrawingReadingNotTheCrankExampleForTheCrank() {
         val c = AiSkills.choose(load(), "build this crankshaft drawing", listOf("application/pdf"), 4000)
-        assertTrue(c.note, c.skills.size <= AiSkills.MAX_BODIES)
+        assertTrue(c.note, c.skills.count { it.name != AiSkills.LEARNED } <= AiSkills.MAX_BODIES)  // learned-rules takes no place (ladder fix 1)
         assertFalse(c.note, c.skills.any { it.name == "crankshaft-example" })
         val c2 = AiSkills.choose(load().filter { !it.always }, "make this part", listOf("application/pdf"), 4000)
         assertTrue(c2.note, c2.skills.any { it.name == "drawing-reading" })

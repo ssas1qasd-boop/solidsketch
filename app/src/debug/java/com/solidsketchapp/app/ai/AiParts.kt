@@ -106,11 +106,11 @@ object AiParts {
         return bolt
     }
 
-    /** A hexagon nut: across flats [s], height [m], from z [z] up, axis through (x, y), drilled [hole], [chamfer]° on both
-     *  faces starting at diameter s. The thread: [bolt] (kept, not freed) subtracted if given, else a tap M[d] x [pitch]
-     *  with the same helix as a bolt whose end is at [zEnd]. */
+    /** A hexagon nut blank: across flats [s], height [m], from z [z] up, axis through (x, y), drilled [hole], [chamfer]° on
+     *  both faces starting at diameter s. Threaded only by subtracting [bolt] (kept, not freed) when given; the tool hexNut
+     *  makes the blank and the model taps it with subtractKeep (COMMANDS.md part B), as the owner's build. */
     fun hexNut(d: Double, pitch: Double, s: Double, m: Double, hole: Double, chamfer: Double, z: Double,
-               x: Double = 0.0, y: Double = 0.0, bolt: Long = 0L, zEnd: Double = z + m): Long {
+               x: Double = 0.0, y: Double = 0.0, bolt: Long = 0L): Long {
         require(hole < s && hole > 0) { "the hole must be 0..s" }
         var nut = hexPrism(s, m, x, y, z)
         if (chamfer > 0) {
@@ -119,10 +119,7 @@ object AiParts {
         }
         nut = op(nut, ok(SsNative.cylinder(x, y, z - 1, hole / 2, m + 2, 64), "hole"), SUBTRACT, "hole")
         if (bolt != 0L) return op(nut, SsNative.retain(bolt), SUBTRACT, "nut thread")
-        val top = maxOf(zEnd, z + m + pitch)
-        val rod = op(revolve(doubleArrayOf(0.0, z - 1, d / 2, z - 1, d / 2, top, 0.0, top), x, y),
-            threadGroove(d, pitch, top - (z - 1), top, x, y), SUBTRACT, "tap")
-        return op(nut, rod, SUBTRACT, "nut thread")
+        return nut
     }
 
     /** A new body for a creating composite call: (mesh, kind for the name, what was made), or null for other calls. */
@@ -131,7 +128,7 @@ object AiParts {
         is AiAgent.Call.HexBolt -> Triple(hexBolt(c.d, c.pitch, c.L, c.b, c.s, c.k, c.endChamfer, c.headChamfer, c.x, c.y, c.z), "Bolt",
             "M${f(c.d)} x ${f(c.pitch)} x ${f(c.L)}, thread ${f(c.b)}, head s ${f(c.s)} k ${f(c.k)}")
         is AiAgent.Call.HexNut -> Triple(hexNut(c.d, c.pitch, c.s, c.m, c.hole, c.chamfer, c.z, c.x, c.y), "Nut",
-            "M${f(c.d)} s ${f(c.s)} m ${f(c.m)}, hole ${f(c.hole)}, z ${f(c.z)}..${f(c.z + c.m)}")
+            "M${f(c.d)} s ${f(c.s)} m ${f(c.m)}, hole ${f(c.hole)}, z ${f(c.z)}..${f(c.z + c.m)}, not threaded yet: subtractKeep it with the bolt")
         else -> null
     }
 

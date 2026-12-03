@@ -15,6 +15,7 @@ import java.io.File
 object AiSkills {
     const val MAX_BODIES = 2
     const val ASSET_DIR = "ai/skills"
+    const val LEARNED = "learned-rules"
 
     data class Skill(
         val name: String,
@@ -95,7 +96,8 @@ object AiSkills {
             all.filter { !it.always && !excluded(it) && score(it) > 0 }.sortedByDescending { score(it) }
         val picked = ArrayList<Skill>(); var used = 0; val skipped = ArrayList<String>()
         for (s in ordered) {
-            if (picked.size >= MAX_BODIES) { skipped += s.name; continue }
+            // learned-rules is a short list of lessons: it never takes one of the [MAX_BODIES] places (else it never loads with a PDF)
+            if (picked.count { it.name != LEARNED } >= MAX_BODIES && s.name != LEARNED) { skipped += s.name; continue }
             if (picked.isNotEmpty() && used + s.tokens > budgetTokens) { skipped += s.name; continue }
             picked += s; used += s.tokens
         }

@@ -267,6 +267,8 @@ object AiAgent {
         var bad = 0
         var lastError = ""
         var begun = false
+        // tool layer (ladder 06, 08): bodies used up by a combine, and the bodies this request made and still has
+        val usedUp = HashMap<String, String>(); val made = LinkedHashSet<String>()
         while (true) {
             val said = llm(msg)
             var p0 = validate(said)
@@ -275,6 +277,13 @@ object AiAgent {
             val big = (p0 as? Parsed.Tool)?.call?.let(::bigSize) ?: 0.0
             if (big > ASK_MM && !confirmed(user)) p0 = Parsed.Invalid("${big.toInt()} mm is above $ASK_MM mm: ask the user first with " +
                 "{\"answer\":\"That is ${big.toInt()} mm - sure?\"} and build only after the yes")
+            (p0 as? Parsed.Tool)?.call?.let { c -> if (c is Call.Delete) {
+                val n = c.body.trim()
+                val gone = usedUp.entries.firstOrNull { it.key.equals(n, true) }
+                if (gone != null) p0 = Parsed.Invalid("\"${gone.key}\" was already used up: it is part of \"${gone.value}\" now; nothing to delete. If the part is finished, answer")
+                else if (made.size == 1 && (n.equals("last", true) || made.first().equals(n, true)))
+                    p0 = Parsed.Invalid("\"${made.first()}\" is the part you are building; deleting it leaves nothing. If it is finished, answer")
+            } }
             when (val p = p0) {
                 is Parsed.Answer -> return Outcome.Done(p.text, steps)
                 is Parsed.Cannot -> return Outcome.Failed(p.text, steps)
@@ -289,6 +298,10 @@ object AiAgent {
                     msg = try {
                         val r = host.exec(p.call)
                         steps.add(Step(p.call, r, true)); bad = 0
+                        Regex("created \"([^\"]+)\"").find(r)?.let { made += it.groupValues[1] }
+                        val pc = p.call
+                        if (pc is Call.Combine) { usedUp[pc.with.trim()] = pc.target.trim(); made.removeAll { it.equals(pc.with.trim(), true) } }
+                        if (pc is Call.Delete) made.removeAll { it.equals(pc.body.trim(), true) }
                         "Result: $r"
                     } catch (e: Exception) {
                         val err = e.message ?: e.toString()

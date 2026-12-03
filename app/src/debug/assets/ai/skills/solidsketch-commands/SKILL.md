@@ -1,7 +1,7 @@
 ---
 name: solidsketch-commands
 description: Turn a chat request into SolidSketch tool calls (make, change, move, show, ask about bodies). Loaded for every modelling request.
-version: 1
+version: 2
 load: always
 triggers: box, cylinder, sphere, move, rotate, union, subtract, shell, delete, where, show, صندوق, اسطوانة, كرة, حرك, لف, فين
 ---
@@ -33,12 +33,21 @@ Use only the tools and keys of the tool list (reference/COMMANDS.md). Numbers ar
 - "move it out" with no distance → 30 mm along +X, and say so.
 
 ## 4. Shapes from several steps (recipes, part B of reference/COMMANDS.md)
-- plate with a hole → createBox, createCylinder (same height, at the hole centre), combine subtract.
-- tube / washer → createCylinder (outer), createCylinder (inner, 2 longer, z −1), combine subtract.
-- hollow box → createBox, shell.
-- twisted cube, thread, hexagon, chamfer, fillet, revolve → only with the tools of those names; if missing → {"cannot":...}
-  naming the missing tool and the manual way.
+Build EVERY feature the drawing or request names, one call per turn; {"answer"} only after the last one.
+A hole, slot or bore is a body subtracted; a tube is two cylinders subtracted; never shell for a tube.
+- plate a × b × t with hole Ø d → createBox w a d b h t; createCylinder d, h t (same z, at the hole centre);
+  combine subtract target "Box 1" with "Cylinder 2".
+- tube Ø D / Ø d × L → createCylinder D, L; createCylinder d, L + 2 at z −1; combine subtract.
+- hexagon s × h → createPrism sides 6, af s, h. Head below z = 0: z −h.
+- hexagon head + shank → createPrism (head); createCylinder (shank, z = head top); combine union.
+- c × 45° end chamfer → chamfer body, c, edges "top" (or "bottom"), deg 45.
+- 30° chamfer from Ø s on a hexagon → chamfer body, c 0, edges "top"/"bottom"/"both", deg 30.
+- thread M d × P, length b → thread body, d, P, b, from "top".
+- bolt M d × P × L (b, s, k) + nut (s, m) at z → hexBolt d P L b s k endChamfer headChamfer (z 0 = head face);
+  hexNut d P s m hole chamfer z; subtractKeep target "Nut 2" with "Bolt 1". 3 calls, then {"answer"}.
+- twisted cube, fillet, revolve → only with the tools of those names; if missing → {"cannot":...}.
 
 ## 5. Never
 - Never write "Result:" lines, never two lines, never a size the user did not give (except the 20 mm defaults).
 - Never retry the same failing call; after one tool error, fix it or answer {"cannot"}.
+- Never delete a body you made for this task; never say a feature is made when no call made it.

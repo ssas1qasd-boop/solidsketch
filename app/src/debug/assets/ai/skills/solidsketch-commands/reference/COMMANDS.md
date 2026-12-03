@@ -20,15 +20,15 @@ grammar (AiCommands.REGEX), the dictionary and a test. Until a tool exists the m
 | select | body | add |
 | frame | body | add |
 | undo | none | add |
-| createPrism | sides, af (across flats), h, x?, y?, z? | add (hexagon heads and nuts) |
-| chamfer | body, c, edges ("top", "bottom", "both", "all") | add |
+| createPrism | sides (4/6/8), af (across flats), h, x?, y?, z? | now (corners on X) |
+| chamfer | body, c, edges ("top", "bottom", "both"), deg (45; c 0 + deg 30 = hexagon 30° from Ø s) | now |
 | fillet | body, r, edges | add |
 | revolve | profile [[x,z],...], axis, deg, op (new/add/cut), target? | add |
-| thread | body, d, pitch, length, from ("top"/"bottom"), hand (r/l) | add (helical revolve of a 60° V, cut) |
-| subtractKeep | target, with | add (subtract and keep the tool body, for tapping a nut) |
+| thread | body, d, pitch, length, from ("top"/"bottom"), hand ("r") | now (helical revolve of a 60° V, cut) |
+| subtractKeep | target, with | now (subtract and keep the tool body, for tapping a nut) |
 | twist | body, axis, turns | add |
-| hexBolt | d, pitch, L, b, s, k, endChamfer, headChamfer, x?, y?, z? | add (macro: head + shank + chamfers + thread, exact) |
-| hexNut | d, pitch, s, m, hole, chamfer, x?, y?, z? | add (macro: hex + hole + both chamfers; tap it with subtractKeep) |
+| hexBolt | d, pitch, L, b, s, k, endChamfer, headChamfer, x?, y?, z? | now (macro: head + shank + chamfers + thread, exact; z = head face) |
+| hexNut | d, pitch, s, m, hole, chamfer, x?, y?, z? | now (macro: hex + hole + both chamfers; tap it with subtractKeep) |
 
 ## B. Recipes
 
@@ -39,9 +39,9 @@ grammar (AiCommands.REGEX), the dictionary and a test. Until a tool exists the m
 | hollow box | createBox → shell t |
 | hex bolt head s × k | createPrism sides 6, af s, h k |
 | shank on the head | createCylinder d, L at z = head top → combine union |
-| end chamfer | chamfer body c edges "top" |
+| end chamfer | chamfer body c edges "top" deg 45 |
 | thread M d × P, length b | thread body d pitch P length b from "top" hand "r" |
-| nut s × m with hole | createPrism 6, af s, h m → createCylinder hole → combine subtract → chamfer "both" |
+| nut s × m with hole | createPrism 6, af s, h m → createCylinder hole → combine subtract → chamfer c 0 "both" deg 30 |
 | tapped nut | subtractKeep target nut with bolt |
 | bolt M d × P × L, b, s, k + nut | hexBolt (values from the drawing) → hexNut at z → subtractKeep target nut with bolt |
 

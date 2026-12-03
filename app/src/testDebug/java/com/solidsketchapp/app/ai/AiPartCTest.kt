@@ -73,4 +73,23 @@ class AiPartCTest {
             assertTrue(l, AiCommands.allowed(l)); assertTrue(l, AiAgent.validate(l) is AiAgent.Parsed.Tool)
         }
     }
+
+    /** Ladder 06 / 08 (real Gemma): after a union it deleted the used-up body, then the finished part. */
+    @Test fun deletingAUsedUpBodyOrTheOnlyPartIsRefused() {
+        val sent = ArrayList<String>(); val ran = ArrayList<AiAgent.Call>()
+        val answers = listOf("""{"tool":"createPrism","sides":6,"af":19,"h":8,"x":0,"y":0,"z":-8}""", """{"tool":"createCylinder","d":12,"h":80}""",
+            """{"tool":"combine","op":"union","target":"Prism 1","with":"Cylinder 2"}""", """{"tool":"delete","body":"Cylinder 2"}""",
+            """{"tool":"delete","body":"Prism 1"}""", """{"answer":"done"}""").iterator()
+        var n = 0
+        val out = AiAgent.run("drawing", { m -> sent += m; answers.next() }, object : AiAgent.Host {
+            override fun beginChange() {}
+            override fun exec(call: AiAgent.Call): String { ran += call; return when (call) {
+                is AiAgent.Call.Prism -> "created \"Prism ${++n}\" (...)"; is AiAgent.Call.Cylinder -> "created \"Cylinder ${++n}\" (...)"
+                else -> "ok" } }
+        }, 20)
+        assertTrue(out is AiAgent.Outcome.Done)
+        assertTrue(ran.none { it is AiAgent.Call.Delete })
+        assertTrue(sent[4], sent[4].contains("already used up"))
+        assertTrue(sent[5], sent[5].contains("the part you are building"))
+    }
 }
