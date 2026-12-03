@@ -63,6 +63,9 @@ class AiCountTest {
         assertTrue(AiCount.read("ستين وكيل").capped)
         assertFalse(AiCount.read("50 agents").capped)
         assertTrue(AiCount.limitLine(r, false).contains("50"))
+        // the emulator run's two requests (plan many)
+        assertEquals(60, AiCount.read("٦٠ وكيل: كل وكيل يعمل لوح قاعدة بمسمارين").asked)
+        assertEquals(50, AiCount.read("50 agents, each makes three spheres in a row").agents)
         assertTrue(AiCount.limitLine(r, true).contains("٥٠") || AiCount.limitLine(r, true).contains("50"))
     }
 }

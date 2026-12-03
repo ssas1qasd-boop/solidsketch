@@ -802,13 +802,13 @@ class EditorActivity : ComponentActivity() {
                     aiChatSend()
                     val t0 = System.currentTimeMillis()
                     fun check() {
-                        if (aiChat.busy || System.currentTimeMillis() - t0 < 2500) { if (System.currentTimeMillis() - t0 < 240000) glView.postDelayed({ check() }, 400) else done(false, "timeout"); return }
+                        if (aiChat.busy || System.currentTimeMillis() - t0 < 2500) { if (System.currentTimeMillis() - t0 < (args.getOrNull(1)?.toLongOrNull() ?: 240) * 1000) glView.postDelayed({ check() }, 400) else done(false, "timeout"); return }
                         glView.postDelayed({
                             val lines = aiChat.msgs.drop(before).joinToString(" | ") { m -> when (m) {
                                 is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
                                 is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} ${m.agents.map { it.label }}"; is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString(" / ")
                                 is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }
-                            val want = args.getOrNull(0)?.split(',')?.map { com.solidsketchapp.app.ai.AiAgents.State.valueOf(it) }
+                            val want = args.getOrNull(0)?.takeIf { it != "all" }?.split(',')?.map { com.solidsketchapp.app.ai.AiAgents.State.valueOf(it) }
                             val states = aiChat.agents.map { it.state }
                             val ok = aiChat.agents.isNotEmpty() && if (want != null) states == want else states.all { it == com.solidsketchapp.app.ai.AiAgents.State.DONE }
                             // the geometry: each body with its kind and size, so the run says how many spheres and pins were made
@@ -4547,7 +4547,7 @@ class EditorActivity : ComponentActivity() {
         if (sc.committed) return
         // the camera shows the finished agent's result; when the last one finishes, all of them
         val rest = aiScopes.keys.filter { it !== a && it.state.ordinal < com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal }
-        if (rest.isEmpty()) aiFrameAll(aiScopes.keys.toList(), true) else aiFrame(a, true)
+        if (rest.isEmpty()) aiFrameAll(aiScopes.keys.toList(), true) else aiFrame(a, true, working = rest.size)
         sc.committed = true
         if (a.state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED) {
             if (sc.changed) extruder.setBodies(sc.revert(extruder.bodies))
@@ -4562,8 +4562,11 @@ class EditorActivity : ComponentActivity() {
     }
 
     private var aiFrameAt = 0L
-    /** The camera frames the agent the model works for (at most every 1.2 s, so it does not jump). */
-    private fun aiFrame(a: com.solidsketchapp.app.ai.AiAgents.Agent, force: Boolean = false) = aiFrameAll(listOf(a), force)
+    /** The camera frames the agent the model works for (at most every 1.2 s, so it does not jump), only while 1 to 4 agents
+     *  work; with more it frames the whole work area (all the agents) (owner 2026-12-03). */
+    private fun aiFrame(a: com.solidsketchapp.app.ai.AiAgents.Agent, force: Boolean = false,
+                        working: Int = aiScopes.keys.count { it.state.ordinal < com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal }) =
+        if (com.solidsketchapp.app.ai.AiCrowd.follow(working)) aiFrameAll(listOf(a), force) else aiFrameAll(aiScopes.keys.toList(), force)
 
     /** The camera frames [agents]' targets and what they made ([force]: now, not at most every 1.2 s). */
     private fun aiFrameAll(agents: List<com.solidsketchapp.app.ai.AiAgents.Agent>, force: Boolean = false) {

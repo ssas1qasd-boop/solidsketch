@@ -225,6 +225,40 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
   done
   adb shell wm size reset; adb shell wm density reset
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after chat: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = many ]; then  # ---- 50 agents at once (owner 2026-12-03): the TEST model (not Gemma), the UI with many agents ----
+  STEP_FILES=""
+  adb shell wm size 1080x2340; adb shell wm density 420; sleep 2
+  adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; sleep 4
+  adb shell pkill -INT screenrecord || true; sleep 3  # a new recording piece at the phone's size
+  quick "open the crankshaft" open crankshaft.ss
+  cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  sh_() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/many-$1.png"; }
+  geo() { local l=$1 sp=$2 cy=$3 bx=$4; local g; g=$(echo "$LAST_LINE" | sed 's/.*bodies: //')
+    local ns nc nb; ns=$(echo "$g" | grep -o 'Sphere [0-9]* 30x30x30' | wc -l); nc=$(echo "$g" | grep -o 'Cylinder [0-9]* 10x10x30' | wc -l); nb=$(echo "$g" | grep -o 'Box [0-9]* 100x80x8' | wc -l)
+    N=$((N + 1)); [ "$ns" = "$sp" ] && [ "$nc" = "$cy" ] && [ "$nb" = "$bx" ] && r=ok || r=fail
+    printf '| %d | %s | %s | 0 | spheres d30: %s (want %s) · pins d10 h30: %s (want %s) · plates 100x80x8: %s (want %s) |\n' $N "$l" $r $ns $sp $nc $cy $nb $bx >> "$OUT/steps.md"; }
+  quick "scripted model (TEST model, not Gemma; 1.5 s per answer, every agent at the same time)" ai-fake 1500
+  quick "chat open" ai-chat open
+  quick "English typed: '50 agents, each makes three spheres in a row'" ai-type "$(printf '%s' "50 agents, each makes three spheres in a row" | base64 -w0)"; sh_ 01-typed-en
+  midshot many-02-split 4; midshot many-03-working 9; midshot many-04-working 16; midshot many-05-working 26
+  ( sleep 20; adb shell input swipe 400 1880 400 1640 600; sleep 2; adb exec-out screencap -p > "$OUT/shots/many-06-strip-scrolled.png" ) & MIDPIDS+=($!)
+  WAIT=600; quick "Send (English): 50 agents at once, each 3 spheres (TEST model, not Gemma)" ai-send-wait all 540; WAIT=300
+  geo "English result: 50 x 3 = 150 spheres" 150 0 0
+  for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+  sh_ 07-summary-en 3
+  cmd ai-chat ai-chat close > /dev/null; sh_ 08-all-done-en 2
+  quick "chat open again" ai-chat open
+  quick "Arabic typed: 60 agents (over the limit), each a base plate with two pins" ai-type "$(printf '%s' "٦٠ وكيل: كل وكيل يعمل لوح قاعدة بمسمارين" | base64 -w0)"; sh_ 09-typed-ar
+  midshot many-10-limit-ar 3; midshot many-11-working-ar 10; midshot many-12-working-ar 20
+  WAIT=600; quick "Send (Arabic, 60 asked): the chat says the limit is 50; 50 agents, each a plate with 2 pins (TEST model)" ai-send-wait all 540; WAIT=300
+  echo "$LAST_LINE" | grep -q "والحد 50" && r=ok || r=fail; N=$((N + 1))
+  printf '| %d | %s | %s | 0 | %s |\n' $N "the chat says 60 is over the limit and 50 work" $r "$(echo "$LAST_LINE" | grep -o 'bot: طلبت[^|]*' | head -1)" >> "$OUT/steps.md"
+  geo "after the Arabic request: 50 more plates with 2 pins each" 150 100 50
+  for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+  sh_ 13-summary-ar 3
+  cmd ai-chat ai-chat close > /dev/null; sh_ 14-all-done-ar 2
+  adb shell wm size reset; adb shell wm density reset
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after many: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
   # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
   # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.
