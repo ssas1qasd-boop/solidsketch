@@ -4510,6 +4510,9 @@ class EditorActivity : ComponentActivity() {
     /** E (owner 2026-12-03): the picture sent with the request; the FIRST model turn of the run takes it (the planner's,
      *  or the single agent's), so it goes only into that one sequence. */
     @Volatile private var aiPicture: ByteArray? = null
+    /** F: every model turn of the chat path while the benchmark runs: tokens, ms, ms to the first token, start time. */
+    @Volatile private var aiTurnRec: MutableList<LongArray>? = null
+    @Volatile private var aiLastAnswers = ""
     @Volatile var aiPictureTakenBy: String? = null
     private fun aiTakePicture(id: String): ByteArray? = synchronized(this) { aiPicture?.also { aiPicture = null; aiPictureTakenBy = id } }
 
@@ -4523,11 +4526,23 @@ class EditorActivity : ComponentActivity() {
 
     /** The model's side for the agents: Qwen3-VL through the :ai process (one sequence per agent), or the test script. */
     private fun aiModel(): com.solidsketchapp.app.ai.AiAgents.Model? {
-        aiFakeModel?.let { return it }
+        aiFakeModel?.let { m -> return object : com.solidsketchapp.app.ai.AiAgents.Model {
+            override fun open(id: String, system: String) = m.open(id, system)
+            override fun send(id: String, text: String): String {
+                aiTakePicture(id); val t0 = System.currentTimeMillis(); val a = m.send(id, text); val ms = System.currentTimeMillis() - t0
+                aiTurnRec?.add(longArrayOf((a.length + 3) / 4L, ms, ms, t0)); return a
+            }
+            override fun close(id: String) = m.close(id)
+            override fun cancel(id: String) = m.cancel(id)
+        } }
         val c = aiClient ?: return null
         return object : com.solidsketchapp.app.ai.AiAgents.Model {
             override fun open(id: String, system: String) { c.open(id, system) }
-            override fun send(id: String, text: String) = c.ask(id, text, aiTakePicture(id))
+            override fun send(id: String, text: String): String {
+                val t0 = System.currentTimeMillis(); val b = c.turn(id, text, aiTakePicture(id))
+                aiTurnRec?.add(longArrayOf(b.getInt("tokens").toLong(), b.getLong("ms"), b.getLong("firstMs"), t0))
+                return b.getString("text") ?: ""
+            }
             override fun close(id: String) = c.close(id)
             override fun cancel(id: String) = c.cancel(id)
         }
@@ -4727,6 +4742,7 @@ class EditorActivity : ComponentActivity() {
         ag.start(list, { a -> AiHost(a.task.task, aiScopes[a]) }) { all ->
             runOnUiThread {
                 aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Lines(all.map { it.line() }))
+                aiLastAnswers = all.joinToString("\n") { (it.outcome as? com.solidsketchapp.app.ai.AiAgent.Outcome.Done)?.answer ?: it.line() }
                 aiPrev = "Earlier in this chat the user asked: \"${text.take(300)}\"; the result: " + all.joinToString("; ") { it.line() }.take(600)
                 all.forEach { aiLogLine("agent ${it.n} end", "${it.state}: ${it.line()}" + (it.detail?.let { d -> "\n  details: $d" } ?: "")) }
                 aiChat.busy = false; aiChat.tick++
@@ -7315,6 +7331,66 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    private fun benchBodies() = extruder.bodies.filter { !it.hidden }.map {
+        com.solidsketchapp.app.ai.AiBenchExtras.Body(it.name, it.bounds.copyOf(), try { SsNative.volume(it.mesh) } catch (t: Throwable) { 0.0 })
+    }
+
+    /** The built-in drawing for the picture request: a plate 100 x 60, 10 thick, two holes 15 across, 25 from each end. */
+    private fun benchDrawing(): ByteArray {
+        val bm = android.graphics.Bitmap.createBitmap(640, 420, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(bm); cv.drawColor(android.graphics.Color.WHITE)
+        val pen = android.graphics.Paint().apply { color = android.graphics.Color.BLACK; strokeWidth = 4f; style = android.graphics.Paint.Style.STROKE; isAntiAlias = true }
+        val txt = android.graphics.Paint().apply { color = android.graphics.Color.BLACK; textSize = 30f; isAntiAlias = true }
+        val k = 4f; val x0 = 120f; val y0 = 90f  // 4 px per mm
+        cv.drawRect(x0, y0, x0 + 100 * k, y0 + 60 * k, pen)
+        cv.drawCircle(x0 + 25 * k, y0 + 30 * k, 7.5f * k, pen); cv.drawCircle(x0 + 75 * k, y0 + 30 * k, 7.5f * k, pen)
+        cv.drawLine(x0, y0 - 30, x0 + 100 * k, y0 - 30, pen); cv.drawText("100", x0 + 50 * k - 25, y0 - 40, txt)
+        cv.drawLine(x0 - 30, y0, x0 - 30, y0 + 60 * k, pen); cv.drawText("60", x0 - 85, y0 + 30 * k + 10, txt)
+        cv.drawText("2 x Ø15", x0 + 25 * k - 50, y0 + 30 * k + 60, txt)
+        cv.drawText("25", x0 + 12 * k - 15, y0 + 60 * k + 40, txt)
+        cv.drawText("plate, thickness 10 mm (all in mm)", x0 - 60, y0 + 60 * k + 85, txt)
+        return java.io.ByteArrayOutputStream().also { bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    /** One real request through the chat path; waits for its end, then the app checks the bodies. */
+    private fun benchExtra(name: String, text: String, clear: Boolean, picture: ByteArray?,
+                           check: (List<com.solidsketchapp.app.ai.AiBenchExtras.Body>, List<com.solidsketchapp.app.ai.AiBenchExtras.Body>, String) -> com.solidsketchapp.app.ai.AiBenchExtras.Check): com.solidsketchapp.app.ai.AiBenchExtras.Row {
+        val model = aiModel() ?: error("the model is not ready")
+        if (clear) onUi { clearModel() }
+        val before = onUi { benchBodies() }
+        val rec = java.util.Collections.synchronizedList(ArrayList<LongArray>()); aiTurnRec = rec
+        aiPicture = picture; aiLastAnswers = ""
+        onUi { aiChat.busy = true; aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User("[benchmark] $text")); aiLogBook.setLength(0); aiLogLine("request", "[benchmark] $text") }
+        val t0 = System.currentTimeMillis()
+        try { aiRun(text, "b${++aiRunNo}", model) } catch (t: Throwable) { onUi { aiChat.busy = false } }
+        while (onUi { aiChat.busy } && System.currentTimeMillis() - t0 < 20 * 60_000L) Thread.sleep(200)
+        val wall = System.currentTimeMillis() - t0
+        aiTurnRec = null; aiPicture = null
+        val after = onUi { benchBodies() }
+        val turns = rec.toList()
+        val pss = try { aiClient?.stats()?.getLong("pssKb") ?: android.os.Debug.getPss() } catch (t: Throwable) { 0L }
+        val c = check(before, after, aiLastAnswers)
+        aiLogLine("benchmark", "$name: ${if (c.right) "right" else "wrong"}: ${c.why}")
+        return com.solidsketchapp.app.ai.AiBenchExtras.Row(name, c,
+            turns.minOfOrNull { it[3] + it[2] }?.let { it - t0 } ?: 0,
+            turns.filter { it[1] > 0 }.map { it[0] * 1000.0 / it[1] }.average().let { if (it.isNaN()) 0.0 else it },
+            if (wall > 0) turns.sumOf { it[0] } * 1000.0 / wall else 0.0, wall, onUi { aiChat.agents.size }, pss / 1024.0,
+            if (aiFakeModel != null) "TEST model" else com.solidsketchapp.app.ai.AiModelLine.qwen(aiDevice, aiVision).substringAfter("on ").substringBefore(" "))
+    }
+
+    private fun benchExtras(progress: (String) -> Unit): List<com.solidsketchapp.app.ai.AiBenchExtras.Row> {
+        val x = com.solidsketchapp.app.ai.AiBenchExtras
+        progress("crankshaft request (3 agents)…")
+        val r1 = benchExtra("crankshaft", x.CRANK, true, null) { _, a, _ -> x.crank(a) }
+        progress("question…")
+        val r2 = benchExtra("question", x.QUESTION, false, null) { b, a, ans -> x.question(b, a, ans) }
+        progress("picture: make this part…")
+        val r3 = benchExtra("picture", x.PICTURE, true, benchDrawing()) { _, a, _ -> x.plate(a) }
+        progress("done")
+        return listOf(r1, r2, r3)
+    }
+
+    private var extrasToo = true
     private fun benchStart(sizes: List<Int> = com.solidsketchapp.app.ai.AiBench.SIZES, then: (() -> Unit)? = null) {
         if (benchRunning) return
         val e = benchEngine() ?: run { benchLine = "The model is not ready (${aiState}${if (aiError.isNotEmpty()) ": " + aiError.lineSequence().first() else ""})"; return }
@@ -7322,7 +7398,11 @@ class EditorActivity : ComponentActivity() {
         Thread {
             val rows = try { com.solidsketchapp.app.ai.AiBench(e).run(sizes) { l -> runOnUiThread { benchLine = l } } }
                 catch (t: Throwable) { runOnUiThread { benchLine = "Stopped: ${t.message}" }; emptyList() }
-            val t = com.solidsketchapp.app.ai.AiBench.table(rows)
+            // F (owner 2026-12-03): the crankshaft, a question about it and a picture, through the chat's own path
+            val extras = if (!extrasToo) emptyList() else try { benchExtras { l -> runOnUiThread { benchLine = l } } }
+                catch (t: Throwable) { runOnUiThread { benchLine = "Requests stopped: ${t.message}" }; emptyList() }
+            val t = com.solidsketchapp.app.ai.AiBench.table(rows) +
+                if (extras.isEmpty()) "" else "\n" + com.solidsketchapp.app.ai.AiBenchExtras.table(extras)
             android.util.Log.i("SsAi", "agents benchmark\n$t")
             runOnUiThread { benchTable = t; benchRunning = false
                 if (rows.isNotEmpty()) benchLine = "Model: ${if (aiFakeModel != null) "TEST model (scripted, not Qwen)" else "Qwen3-VL-4B Q4_0 · llama.cpp"} · request: " +
