@@ -63,7 +63,7 @@
   "request": "3 agents: journals: three cylinders d 50 h 40 at x -100, 0 and 100, y 0, z 40, then rotate each about y by 90; webs: four boxes w 20 d 60 h 100 at x -70, -30, 30 and 70, y 0, z 30; pins: two cylinders d 40 h 20 at x -50 and 50, y 0, z 90, then rotate each about y by 90",
   "path": "model",
   "canned": {
-   "plan": "{\"tasks\":[{\"title\":\"Create three cylinders\",\"task\":\"Create three cylinders with diameter 50 and height 40 at positions x=-100, 0, and 100, y=0, z=40. Then rotate each cylinder by 90 degrees around the y-axis.\",\"tools\":[\"createCylinder\",\"rotate\"],\"target\":{\"body\":\"none\"}},{\"title\":\"Create four boxes\",\"task\":\"Create four boxes w 20 d 60 h 100 at x -70, -30, 30 and 70, y 0, z 30\",\"tools\":[\"createBox\"],\"target\":{}},{\"title\":\"Create two pins\",\"task\":\"Create two cylinders d 40 h 20 at x -50 and 50, y 0, z 90, then rotate each about y by 90\",\"tools\":[\"createCylinder\",\"rotate\"]}]}",
+   "plan": "{\"tasks\":[{\"title\":\"Create three cylinders\",\"task\":\"Create three cylinders with diameter 50 and height 40 at positions x=-100, 0, and 100, y=0, z=40. Then rotate each cylinder by 90 degrees around the y-axis.\",\"tools\":[\"createCylinder\",\"rotate\"],\"target\":{\"body\":\"none\"}},{\"title\":\"Create four boxes\",\"task\":\"Create four boxes w 20 d 60 h 100 at x -70, -30, 30 and 70, y 0, z 30\",\"tools\":[\"createBox\"],\"target\":{}},{\"title\":\"Create two pins\",\"task\":\"",
    "answers": [
     "{\"tool\":\"createSphere\",\"d\":20}"
    ]
@@ -80,7 +80,7 @@
     "<tool_call>\n{\"name\": \"createCylinder\", \"arguments\": {\"d\": 50, \"h\": 40, \"x\": -100, \"y\": 0, \"z\": 40}}\n</tool_call>\n<tool_call>\n{\"name\": \"rotate\", \"arguments\": {\"body\": \"last\", \"axis\": \"y\", \"deg\": 90}}\n</tool_call>"
    ]
   },
-  "expect": "states \\[DONE\\].*Cylinder \\d+ 40x50x50",
+  "expect": "states \\[DONE\\].*Cylinder [0-9]+ 40x50x50",
   "no": "Exception"
  },
  {

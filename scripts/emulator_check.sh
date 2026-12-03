@@ -276,14 +276,14 @@ elif [ "$PLAN" = qwen ]; then  # ---- owner 2026-12-03 (G): the phone's bad answ
     [ -n "${3:-}" ] && echo "$LAST_LINE" | grep -qaE "$3" && r=fail
     printf '| %d | %s | %s | 0 | %s |\n' $N "check: $1" $r "$(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //; s/|/·/g' | cut -c1-600)" >> "$OUT/steps.md"; }
   quick "chat open" ai-chat open
-  i=0
+  qi=0
   while IFS=$'\t' read -r -u 3 label req canned exp no path; do  # fd 3: adb would eat stdin
-    i=$((i + 1))
+    qi=$((qi + 1))
     cmd clear clear-all > /dev/null
     quick "canned model: $label" ai-canned "$canned"
     WAIT=300; quick "send: $(printf '%s' "$req" | base64 -d | cut -c1-80)" ai-say "$req" "$path"
     expect "$label" "$exp" "$no"
-    sh_ "$(printf %02d $i)-case" 1
+    sh_ "$(printf %02d $qi)-case" 1
   done 3< <(python3 -c '
 import json,base64,sys
 b=lambda s: base64.b64encode(s.encode()).decode()
