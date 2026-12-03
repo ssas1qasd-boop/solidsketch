@@ -26,6 +26,7 @@
             android:exported="true"
             android:label="Editor"
             android:theme="@android:style/Theme.Material.NoActionBar"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density" />
     </application>
 </manifest>

@@ -101,3 +101,24 @@ extern "C" JNIEXPORT void JNICALL Java_com_solidsketchapp_app_SsOcct_stepFree(JN
     (void)h;
 #endif
 }
+
+// AI agents ("+" > Files): the solids of a STEP file as mesh handles (empty, and lastError(), if none).
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_SsOcct_stepRead(JNIEnv *env, jclass, jstring path) {
+#ifdef SS_HAVE_OCCT
+    const char *p = env->GetStringUTFChars(path, nullptr);
+    std::vector<ss_mesh *> out(64);
+    char err[256] = "";
+    const int n = ss_step_read_meshes(p, out.data(), static_cast<int>(out.size()), err, sizeof err);
+    env->ReleaseStringUTFChars(path, p);
+    g_err = n > 0 ? "" : (err[0] ? err : "The STEP file could not be read");
+    jlongArray r = env->NewLongArray(n);
+    std::vector<jlong> h(n);
+    for (int i = 0; i < n; ++i) h[i] = reinterpret_cast<jlong>(out[i]);
+    if (n > 0) env->SetLongArrayRegion(r, 0, n, h.data());
+    return r;
+#else
+    (void)path;
+    g_err = "STEP import needs the exact engine, which is not in this build";
+    return env->NewLongArray(0);
+#endif
+}

@@ -85,7 +85,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
 
         fun system(a: Agent): String = AiAgent.SYSTEM_PROMPT + "\nYou are Agent ${a.n} of ${a.of}. Do only this task: ${a.task.task}\n" +
             "Work only on ${a.task.target}" + (if (a.task.target is AiPlan.Target.Body) " (and bodies you create)" else
-            " (make new bodies there)") + "; never change other bodies. Tools you need: ${a.task.tools.joinToString(", ")}."
+            " (make new bodies there)") + "; never change other bodies. Tools you need: ${a.task.tools.joinToString(", ")}.\n" +
+            "Write your final {\"answer\"} in ${AiPlan.language(a.task.task + a.task.title)}."
     }
 
     /** Makes the agents for [tasks] ([boxOf]: a target's box, or null if unknown) and the overlap order. */

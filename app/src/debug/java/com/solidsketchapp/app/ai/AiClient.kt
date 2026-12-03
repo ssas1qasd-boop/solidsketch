@@ -115,8 +115,8 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     }
 
     /** One turn of [session]'s own conversation (one model call at a time: the agents' scheduler takes turns). */
-    fun ask(session: String, text: String): String = synchronized(sessionLock) {
-        call(AiService.SEND, Bundle().apply { putString("session", session); putString("text", text) }, 180)
+    fun ask(session: String, text: String, image: String? = null): String = synchronized(sessionLock) {
+        call(AiService.SEND, Bundle().apply { putString("session", session); putString("text", text); if (image != null) putString("image", image) }, 180)
         answer ?: ""
     }
 

@@ -34,12 +34,18 @@ object AiPlan {
         "اثنين" to 2, "اتنين" to 2, "ثلاثة" to 3, "تلاتة" to 3, "ثلاث" to 3, "تلات" to 3, "أربعة" to 4, "اربعة" to 4, "أربع" to 4, "اربع" to 4)
 
     /** The number of agents the user names ("3 agents", "three agents", "3 وكلاء"), or 0. */
+    /** Arabic-Indic and Persian digits as 0-9 (a request typed in Arabic: "٣ وكلاء"). */
+    fun digits(s: String) = s.map { c -> when (c) { in '\u0660'..'\u0669' -> '0' + (c - '\u0660'); in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0'); else -> c } }.joinToString("")
+
     fun namedCount(text: String): Int {
-        val t = text.lowercase()
-        Regex("""(\d+)\s*(agents?|وكلاء|وكيل|ايجنت|إيجنت)""").find(t)?.let { return it.groupValues[1].toInt() }
-        Regex("""(\p{L}+)\s+(agents|وكلاء)""").find(t)?.let { m -> NUMBER_WORDS[m.groupValues[1]]?.let { return it } }
+        val t = digits(text.lowercase())
+        Regex("""(\d+)\s*(agents?|tasks?|وكلاء|وكيل|ايجنت|إيجنت|مهام|مهمات|مهمة)""").find(t)?.let { return it.groupValues[1].toInt() }
+        Regex("""(\p{L}+)\s+(agents|tasks|وكلاء|مهام|مهمات)""").find(t)?.let { m -> NUMBER_WORDS[m.groupValues[1]]?.let { return it } }
         return 0
     }
+
+    /** The answer's language: Arabic when the request is written in Arabic. */
+    fun language(text: String) = if (text.any { it in '\u0600'..'\u06FF' }) "Arabic" else "English"
 
     /** The request's separate tasks when it lists them (numbered lines, "1." / "1)" / "-" items, or ";"), else empty. */
     fun listedTasks(text: String): List<String> {
@@ -49,7 +55,8 @@ object AiPlan {
         if (items.size >= 2) return items.map { it.replace(Regex("""^(\d+[.)-]|[-•*])\s*"""), "") }
         val inline = Regex("""\s*\d+[.)]\s+""").split(body).map { it.trim().trimEnd(',', ';') }.filter { it.isNotEmpty() }
         if (Regex("""\d+[.)]\s+\S""").findAll(body).count() >= 2 && inline.size >= 2) return inline
-        val semi = body.split(';', '؛').map { it.trim() }.filter { it.isNotEmpty() }
+        val seps = if (namedCount(text) > 0) charArrayOf(';', '؛', '،') else charArrayOf(';', '؛')
+        val semi = body.split(*seps).map { it.trim() }.filter { it.isNotEmpty() }
         return if (semi.size >= 2) semi else emptyList()
     }
 
@@ -68,6 +75,7 @@ object AiPlan {
         append("Units mm, Z up, ground z = 0. Bodies now: ").append(bodies.ifEmpty { "none" }).append('\n')
         val n = namedCount(request)
         if (n > 0) append("The user asks for $n agents: make exactly $n tasks (at most $MAX_AGENTS).\n")
+        append("The user wrote in ${language(request)}: write each title and task in ${language(request)}; keep the JSON keys and tool names in English.\n")
         append("Request: ").append(request)
     }
 

@@ -198,6 +198,51 @@ class AiAgentsTest {
         assertFalse(AiPlan.wantsAgents("1 agent please: a box"))
     }
 
+    // ---- Arabic (owner 2026-12-03): the reference video's request was Arabic ----
+    @Test fun anArabicRequestIsPlannedAndAnsweredInArabic() {
+        val req = "عندي ٣ مهمات، عاوز كل مهمة ينفذها وكيل لوحده: الوكيل الأول قاعدة بمسمارين، والتاني فرّغ المكعب، والتالت تلات كور"
+        assertEquals(3, AiPlan.namedCount(req))
+        assertEquals(3, AiPlan.namedCount("3 وكلاء: قاعدة؛ مكعب؛ كور"))
+        assertTrue(AiPlan.wantsAgents(req))
+        assertEquals("Arabic", AiPlan.language(req)); assertEquals("English", AiPlan.language("3 agents: a box"))
+        assertTrue(AiPlan.prompt(req, "").contains("write each title and task in Arabic"))
+        // an Arabic plan parses (titles in Arabic, keys and tools in English)
+        val p = AiPlan.parse("""{"tasks":[{"title":"قاعدة بمسمارين","task":"اعمل قاعدة 100 × 80 × 8","tools":["createBox","createCylinder"],"target":{"region":[0,0,0,140]}},""" +
+            """{"title":"فرّغ المكعب","task":"فرّغ Box 1 لسمك 3 مم","tools":["shell"],"target":{"body":"Box 1"}},""" +
+            """{"title":"تلات كور","task":"تلات كور قطرها 30","tools":["createSphere"],"target":{"region":[-170,0,0,150]}}]}""", ::exists, 3)
+        p as AiPlan.Result.Plan
+        assertEquals("فرّغ المكعب", p.tasks[1].title)
+        val a = AiAgents.Agent(2, 3, p.tasks[1], null, "s")
+        assertTrue(AiAgents.system(a).contains("in Arabic"))
+    }
+
+    // ---- "+" > Files: STL ----
+    @Test fun stlFilesBecomeOnePointPerCorner() {
+        val ascii = """solid cube
+facet normal 0 0 1
+ outer loop
+  vertex 0 0 0
+  vertex 1 0 0
+  vertex 0 1 0
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+  vertex 1 0 0
+  vertex 1 1 0
+  vertex 0 1 0
+ endloop
+endfacet
+endsolid cube"""
+        val (vp, tv) = AiFiles.stl(ascii.toByteArray())
+        assertEquals(4, vp.size / 3); assertEquals(6, tv.size)
+        val bb = java.nio.ByteBuffer.allocate(84 + 50).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bb.position(80); bb.putInt(1); bb.position(84 + 12)
+        for (v in floatArrayOf(0f, 0f, 0f, 2f, 0f, 0f, 0f, 3f, 0f)) bb.putFloat(v)
+        val (vp2, tv2) = AiFiles.stl(bb.array())
+        assertEquals(listOf(0, 1, 2), tv2.toList()); assertEquals(2.0, vp2[3], 1e-9); assertEquals(3.0, vp2[7], 1e-9)
+    }
+
     // ---- the swap fallback keeps contexts apart ----
     @Test fun theSessionBookKeepsEachAgentsTurnsApart() {
         val book = AiSessionBook()

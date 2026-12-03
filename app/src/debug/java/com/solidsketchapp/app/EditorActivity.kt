@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.animation.LinearInterpolator
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -81,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import com.solidsketchapp.app.ai.AiClient
 import com.solidsketchapp.app.ai.AiTool
 import com.solidsketchapp.app.ai.AiAgent
@@ -517,6 +519,7 @@ class EditorActivity : ComponentActivity() {
         SsFold.open = prefs.getBoolean("panelOpen", false)  // web ss.panelOpen: folded is the default
         SsFold.save = { prefs.edit().putBoolean("panelOpen", it).apply() }
         restoreAutosave()  // step 7.3 (web load at start)
+        enableEdgeToEdge()  // owner 2026-12-03: the chat sits above the navigation bar and the keyboard (insets)
         setContent {
             // left to right on every phone language, like the web build (an Arabic phone would mirror rows and the keypad)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -4082,6 +4085,7 @@ class EditorActivity : ComponentActivity() {
         val c = aiClient ?: AiClient(this) { b ->
             aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: ""
             aiProgress = b.getInt("progress", -1)
+            aiPacked = b.getBoolean("packed", aiPacked); aiVision = b.getBoolean("vision", aiVision)
             b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
         }.also { aiClient = it }
         c.start()
@@ -4247,6 +4251,91 @@ class EditorActivity : ComponentActivity() {
 
     // ---- AI agents (owner 2026-12-02): the assistant as a chat that can split a request into agents ----
     private val aiChat = com.solidsketchapp.app.ai.AiChat()
+    /** The model is packed in the APK (no file access needed); it reads pictures (both from the :ai process). */
+    private var aiPacked by mutableStateOf(com.solidsketchapp.app.ai.AiModel.inApk(this) != null)
+    private var aiVision by mutableStateOf(false)
+
+    // "+" in the chat (owner 2026-12-03): Camera, Photos, Files; each attachment a chip above the text box
+    private val aiCameraPicker = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        if (bmp != null) aiAddPicture(bmp, "Camera photo")
+    }
+    private val aiPhotoPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { u ->
+        if (u != null) Thread {
+            val bmp = try { contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it) } } catch (e: Throwable) { null }
+            runOnUiThread { if (bmp != null) aiAddPicture(bmp, displayName(u) ?: "Photo") else toast("The picture could not be read") }
+        }.start()
+    }
+    private val aiFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) aiAddFile(u) }
+
+    private fun aiAddPicture(bmp: android.graphics.Bitmap, name: String) {
+        val small = android.graphics.Bitmap.createScaledBitmap(bmp, 96, (96f * bmp.height / bmp.width).toInt().coerceAtLeast(1), true)
+        val png = java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        aiChat.attachments.add(com.solidsketchapp.app.ai.AiChat.Attachment(com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PICTURE, name, null,
+            small.asImageBitmap(), png))
+    }
+
+    private val AI_FILE_TYPES = listOf("ss", "dxf", "stl", "step", "stp")
+    private fun aiAddFile(u: Uri) {
+        val name = displayName(u) ?: "file"
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext !in AI_FILE_TYPES) { toast("The assistant reads .ss, .dxf, .stl and .step files"); return }
+        aiChat.attachments.add(com.solidsketchapp.app.ai.AiChat.Attachment(com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE, name, u))
+    }
+
+    private fun aiPick(what: String) {
+        try {
+            when (what) {
+                "camera" -> aiCameraPicker.launch(null)
+                "photos" -> aiPhotoPicker.launch("image/*")
+                else -> aiFilePicker.launch(arrayOf("*/*"))
+            }
+        } catch (e: Throwable) { toast("Could not open the picker: ${e.message}") }
+    }
+
+    /** A file attached in the chat, loaded into the model (worker thread): .ss bodies are added, .stl and .step solids become
+     *  bodies, .dxf goes into the sketch. Returns what the request says about it. */
+    private fun aiLoadFile(a: com.solidsketchapp.app.ai.AiChat.Attachment): String {
+        val name = a.name
+        val bytes = (a.uri?.let { contentResolver.openInputStream(it) } ?: error("$name could not be read")).use { it.readBytes() }
+        val base = name.substringBeforeLast('.').take(24).ifEmpty { "Part" }
+        fun addAll(meshes: List<Long>): String = onUi {
+            step("AI: $name")
+            val made = meshes.mapIndexed { i, m -> extruder.namedBody(m, if (meshes.size == 1) base else "$base ${i + 1}") }
+            extruder.setBodies(extruder.bodies + made)
+            for (m in meshes) SsNative.free(m)
+            redraw()
+            "the file \"$name\" was loaded into the model as ${made.joinToString { "\"${it.name}\"" }}"
+        }
+        return when (name.substringAfterLast('.').lowercase()) {
+            "ss" -> {
+                val (list, _) = bodiesOf(SsDoc.decode(bytes).doc)
+                addAll(list.map { it.mesh })
+            }
+            "stl" -> {
+                val (vp, tv) = com.solidsketchapp.app.ai.AiFiles.stl(bytes)
+                val m = SsFile.body(vp, tv); if (m == 0L) error("$name: not a closed solid")
+                addAll(listOf(m))
+            }
+            "step", "stp" -> {
+                val f = java.io.File(cacheDir, "ai-import.step"); f.writeBytes(bytes)
+                val ms = SsOcct.stepRead(f.path).toList(); f.delete()
+                if (ms.isEmpty()) error("$name: ${SsOcct.lastError()}")
+                addAll(ms)
+            }
+            else -> onUi { importDxf(String(bytes, Charsets.ISO_8859_1)); "the file \"$name\" was loaded as sketch lines (DXF)" }
+        }
+    }
+
+    /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */
+    private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = when {
+        aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready (test model: the emulator has no NPU)", true)
+        aiState == "copying" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %", false)
+        aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model on the NPU…", false)
+        aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B on the NPU" + (if (aiVision) " · reads pictures" else " · text only"), true)
+        aiState == "failed" -> com.solidsketchapp.app.ai.AiModelLine("The model did not load: ${aiError.lineSequence().firstOrNull() ?: ""} (Model for details)", false, true,
+            askFileAccess = !aiPacked && !aiAccess)
+        else -> com.solidsketchapp.app.ai.AiModelLine("Starting the model…", false, askFileAccess = !aiPacked && !aiAccess)
+    }
     private var aiRunNo = 0
     /** Emulator / tests: a trace of the run (model turns, tool calls, waits) for the user guide. */
     @Volatile private var aiTrace: ((String, org.json.JSONObject) -> Unit)? = null
@@ -4292,14 +4381,46 @@ class EditorActivity : ComponentActivity() {
     }
 
     private fun aiChatSend() {
-        val text = aiChat.input.trim()
-        if (text.isEmpty() || aiChat.busy) return
+        val typed = aiChat.input.trim()
+        val atts = aiChat.attachments.toList()
+        if ((typed.isEmpty() && atts.isEmpty()) || aiChat.busy) return
+        if (!aiModelLine().ready) return
         val model = aiModel() ?: run { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("The model is not loaded: ${aiError.ifEmpty { aiState }}")); return }
-        aiChat.input = ""
-        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User(text))
+        val ar = com.solidsketchapp.app.ai.AiChat.arabic(typed)
+        aiChat.input = ""; aiChat.attachments.clear(); aiChat.plusOpen = false
+        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User(typed.ifEmpty { atts.joinToString { it.name } }))
         aiChat.busy = true
         val run = "r${++aiRunNo}"
-        Thread { aiRun(text, run, model) }.start()
+        Thread {
+            val notes = ArrayList<String>()
+            var image: String? = null
+            for (a in atts) when (a.kind) {
+                com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE -> try { notes.add(aiLoadFile(a)) }
+                    catch (t: Throwable) { aiBot((if (ar) "مقدرتش أفتح " else "Could not load ") + "${a.name}: ${t.message}") }
+                com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PICTURE -> {
+                    runOnUiThread { a.thumb?.let { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Picture(it, a.name)) } }
+                    if (aiVision && aiFakeModel == null && a.bytes != null) {
+                        image = java.io.File(cacheDir, "ai-picture-$run.jpg").also { it.writeBytes(a.bytes) }.path
+                    } else aiBot(if (ar) "الموديل ده (Gemma 4 E2B على الـ NPU) بيقرا نص بس، فالصورة ما اتبعتتلوش." else
+                        "This model (Gemma 4 E2B on the NPU) reads text only, so the picture was not sent to it.")
+                }
+            }
+            val text = (typed + if (notes.isEmpty()) "" else "\n(" + notes.joinToString("; ") + ")").trim()
+            aiRun(text, run, if (image == null) model else aiWithImage(model, image))
+        }.start()
+    }
+
+    /** The first model turn of the request (the plan, or the only agent's first turn) gets the picture. */
+    private fun aiWithImage(m: com.solidsketchapp.app.ai.AiAgents.Model, path: String) = object : com.solidsketchapp.app.ai.AiAgents.Model {
+        @Volatile var pending: String? = path
+        override fun open(id: String, system: String) = m.open(id, system)
+        override fun send(id: String, text: String): String {
+            val img = pending; pending = null
+            val c = aiClient
+            return if (img != null && c != null && aiFakeModel == null) c.ask(id, text, img) else m.send(id, text)
+        }
+        override fun close(id: String) = m.close(id)
+        override fun cancel(id: String) = m.cancel(id)
     }
 
     private fun aiBot(t: String) = runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t)) }
@@ -4309,7 +4430,7 @@ class EditorActivity : ComponentActivity() {
         fun whole() = listOf(AiPlan.Task(text.take(40), text, com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
         val tasks = try {
             if (!AiPlan.wantsAgents(text)) whole() else {
-                runOnUiThread { aiChat.status = "Planning the agents…" }
+                runOnUiThread { aiChat.status = if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "بخطّط للوكلاء…" else "Planning the agents…" }
                 val names = onUi { extruder.bodies.filter { !it.hidden }.map { it.name.lowercase() }.toSet() }
                 val sid = "$run-plan"
                 model.open(sid, "You plan CAD work for SolidSketch. Answer with one line of JSON only.")
@@ -4318,7 +4439,8 @@ class EditorActivity : ComponentActivity() {
                 aiTrace?.invoke("plan", org.json.JSONObject().put("t0", t0).put("t1", System.currentTimeMillis()).put("answer", ans))
                 when (val p = AiPlan.parse(ans, { it.trim().lowercase() in names }, AiPlan.namedCount(text))) {
                     is AiPlan.Result.Plan -> p.tasks
-                    is AiPlan.Result.Invalid -> { aiBot("The plan was not valid (${p.why}). I'll do it as one agent."); whole() }
+                    is AiPlan.Result.Invalid -> { aiBot(if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "الخطة مش سليمة (${p.why}). هعملها بوكيل واحد." else
+                        "The plan was not valid (${p.why}). I'll do it as one agent."); whole() }
                 }
             }
         } catch (t: Throwable) { aiBot("Planning failed (${t.message}). I'll do it as one agent."); whole() }
@@ -4347,8 +4469,9 @@ class EditorActivity : ComponentActivity() {
             for (a in l) aiScopes[a] = AgentScope(a, aiTargetIds(a))
             aiChat.agents = l; aiChat.splitAt = System.currentTimeMillis(); aiChat.status = ""
             aiTrace?.invoke("split", org.json.JSONObject().put("agents", l.size))
+            val ar = com.solidsketchapp.app.ai.AiChat.arabic(text)
             aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Agents(
-                if (l.size == 1) "On it:" else "I'll split this into ${l.size} agents, each with its own task:", l))
+                if (l.size == 1) (if (ar) "حاضر:" else "On it:") else if (ar) "هقسّمها على ${l.size} وكلاء، كل وكيل ليه مهمته:" else "I'll split this into ${l.size} agents, each with its own task:", l))
             // the chips show for a moment, then the model with the agents at work; the robot button brings the chat back
             if (l.size > 1) glView.postDelayed({ if (aiChat.running) { aiChat.open = false; aiChat.splitAt = System.currentTimeMillis() } }, 2200)
             l
@@ -4451,7 +4574,8 @@ class EditorActivity : ComponentActivity() {
                     if (aiError.isNotEmpty()) Text(aiError, fontSize = 11.sp, color = Color(0xFFD32F2F))
                     if (aiState == "failed" && !aiBusy) TextButton(onClick = { aiDiag = ""; aiError = ""; aiState = "loading"; aiClient?.retry() },
                         Modifier.heightIn(min = 48.dp)) { Text("Load again (new AI process)") }
-                    if (!aiAccess) TextButton(onClick = { aiAskAccess() }, Modifier.heightIn(min = 48.dp)) { Text("Allow file access (to read the model)") }
+                    // owner 2026-12-03: only when the model is not packed in the APK and must be read from Download
+                    if (!aiAccess && !aiPacked) TextButton(onClick = { aiAskAccess() }, Modifier.heightIn(min = 48.dp)) { Text("Allow file access (to read the model)") }
                     // AI-0b: the Qualcomm library set (the :ai process restarts; no CPU/GPU fallback)
                     Text("NPU libraries:", fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                     Row {
@@ -6812,12 +6936,13 @@ class EditorActivity : ComponentActivity() {
             if (devOpen) DeveloperDialog()
             // AI agents: the agents on the model, the assistant's button, the chat
             if (AiTool.ENABLED) {
-                val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 42).toFloat(), (cam[SsView.HEIGHT] - 196).toFloat())
+                val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 40).toFloat(), (cam[SsView.HEIGHT] - 212).toFloat())
                 com.solidsketchapp.app.ai.AiAgentsOverlay(aiChat, fab, { p -> SsView.project(cam, p) }, version, { aiCancel(it) })
                 if (!aiChat.open && (aiChat.msgs.isNotEmpty() || aiChat.agents.isNotEmpty()))
                     com.solidsketchapp.app.ai.AiFabAt(fab) { aiChat.open = true }
-                if (aiChat.open) com.solidsketchapp.app.ai.AiChatOverlay(aiChat, aiFakeModel != null || aiState == "ready",
-                    onSend = { aiChatSend() }, onClose = { aiChat.open = false }, onCancel = { aiCancel(it) }, onModel = { aiOpen = true })
+                if (aiChat.open) com.solidsketchapp.app.ai.AiChatOverlay(aiChat, aiModelLine(),
+                    onSend = { aiChatSend() }, onClose = { aiChat.open = false; aiChat.plusOpen = false }, onCancel = { aiCancel(it) }, onModel = { aiOpen = true },
+                    onPick = { aiPick(it) }, onFileAccess = { aiAskAccess() })
             }
             if (aiOpen) AiDialog()
             }  // M10 K0: end of the normal UI (hidden while Sky is on)

@@ -46,6 +46,9 @@ class AiService : Service() {
     @Volatile private var diag = ""
     @Volatile private var progress = -1
     @Volatile private var modelInfo = ""
+    /** The model is packed in the APK (no file access needed), and it accepts pictures (LiteRT-LM's input modalities). */
+    @Volatile private var packedModel = false
+    @Volatile private var vision = false
     private val waiting = mutableListOf<Messenger>()
     // ---- AI agents: one conversation per agent on the one engine ("native"), or one at a time re-made from the agent's
     // own history ("swap") when the engine cannot hold a second one ----
@@ -67,6 +70,7 @@ class AiService : Service() {
         putString("delegate", delegate)
         putString("diag", diag); putString("libset", AiNpuSets.current(this@AiService))
         putInt("progress", progress); putString("model", modelInfo)
+        putBoolean("packed", packedModel); putBoolean("vision", vision)
     }
 
     private fun handle(m: Message) {
@@ -84,7 +88,8 @@ class AiService : Service() {
             SEND -> {
                 val text = m.data.getString("text") ?: ""
                 val sid = m.data.getString("session")
-                worker.execute { if (sid == null) send(text, to) else sendTo(sid, text, to) }
+                val img = m.data.getString("image")
+                worker.execute { if (sid == null) send(text, to) else sendTo(sid, text, to, img) }
             }
             OPEN -> { val sid = m.data.getString("session") ?: ""; val sys = m.data.getString("system") ?: ""; worker.execute { open(sid, sys, to) } }
             CLOSE -> { val sid = m.data.getString("session") ?: ""; worker.execute { closeSession(sid) } }
@@ -97,6 +102,7 @@ class AiService : Service() {
         try {
             // AI-0d: the model packed in the APK (joined into files/model, sha256-checked once); else the Download folder
             val packed = AiModel.inApk(this)
+            packedModel = packed != null
             val path = if (packed != null) {
                 if (!AiModel.ready(this, packed)) { state = "copying"; tell() }
                 val p = AiModel.ensure(this, packed) { done, total ->
@@ -130,6 +136,8 @@ class AiService : Service() {
             e.initialize()
             engine = e
             conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = null))  // AI-1: all tools
+            vision = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.inputModalities().vision } } catch (t: Throwable) { false }
+            android.util.Log.i("SsAi", "model input: vision $vision")
             loadMs = SystemClock.elapsedRealtime() - t0
             delegate = delegateLine()
             diag = diagnostics()
@@ -219,7 +227,7 @@ class AiService : Service() {
     }
 
     /** One turn of [sid]'s own conversation. */
-    private fun sendTo(sid: String, text: String, to: Messenger?) {
+    private fun sendTo(sid: String, text: String, to: Messenger?, image: String? = null) {
         val e = engine ?: run { reply(to, ERROR, Bundle().apply { putString("error", "The model is not loaded yet") }); return }
         if (!book.has(sid)) { reply(to, ERROR, Bundle().apply { putString("error", "no session $sid") }); return }
         val c = try {
@@ -236,7 +244,7 @@ class AiService : Service() {
         val done = CountDownLatch(1)
         val all = StringBuilder()
         current = c
-        c.sendMessageAsync(text, object : MessageCallback {
+        val cb = object : MessageCallback {
             override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                 all.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
             }
@@ -253,7 +261,10 @@ class AiService : Service() {
                 done.countDown()
             }
             override fun onError(t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); done.countDown() }
-        })
+        }
+        // a picture goes with the turn only when the model reads pictures (the chat says so otherwise)
+        if (image != null && vision) c.sendMessageAsync(Contents.of(listOf(Content.ImageFile(image), Content.Text(text))), cb)
+        else c.sendMessageAsync(text, cb)
         done.await()
         current = null
     }

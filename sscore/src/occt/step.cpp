@@ -3,6 +3,8 @@
 #include "ss_brep.h"
 #include "brep_internal.hpp"
 
+#include <cmath>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -170,6 +172,34 @@ extern "C" int ss_step_read_info(const char *path, int *solids, double *volume, 
         if (bbox && !box.IsVoid()) box.Get(bbox[0], bbox[1], bbox[2], bbox[3], bbox[4], bbox[5]);
         return 1;
     } catch (...) {
+        return 0;
+    }
+}
+
+extern "C" int ss_step_read_meshes(const char *path, ss_mesh **out, int max, char *err, int err_cap) {
+    try {
+        STEPControl_Reader r;
+        if (r.ReadFile(path) != IFSelect_RetDone) { say(err, err_cap, "The STEP file could not be read"); return 0; }
+        r.TransferRoots();
+        const TopoDS_Shape shape = r.OneShape();
+        int n = 0;
+        char merr[256] = "";
+        for (TopExp_Explorer e(shape, TopAbs_SOLID); e.More() && n < max; e.Next()) {
+            Bnd_Box box;
+            BRepBndLib::Add(e.Current(), box);
+            if (box.IsVoid()) continue;
+            double x0, y0, z0, x1, y1, z1;
+            box.Get(x0, y0, z0, x1, y1, z1);
+            ss_brep b;
+            b.solid = e.Current();
+            b.diag = std::max(1e-6, std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0)));
+            ss_mesh *m = ss_brep_to_mesh(&b, 150000, nullptr, nullptr, merr, sizeof merr);
+            if (m) out[n++] = m;
+        }
+        if (n == 0) say(err, err_cap, merr[0] ? merr : "The STEP file has no solid");
+        return n;
+    } catch (...) {
+        say(err, err_cap, "The STEP file could not be read");
         return 0;
     }
 }

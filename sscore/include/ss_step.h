@@ -30,6 +30,9 @@ void ss_step_set_cancel(ss_step *s, ss_cancel *c);
 int ss_step_add(ss_step *s, const ss_mesh *m, ss_step_body *b);
 /* Writes the file: AP214 (AP214IS), unit mm. 1 on success; err (may be NULL) gets the reason otherwise. */
 int ss_step_write(ss_step *s, const char *path, char *err, int err_cap);
+/* AI agents (owner 2026-12-03, "+" > Files): the solids of a STEP file as meshes (each with ss_brep_to_mesh, 150 000
+ * triangles at most); writes up to [max] handles into [out] and returns how many (0 and [err] if none). */
+int ss_step_read_meshes(const char *path, ss_mesh **out, int max, char *err, int err_cap);
 /* Reads a STEP file back (host tests): solids, total volume, bounding box (min x y z, max x y z). 1 on success. */
 int ss_step_read_info(const char *path, int *solids, double *volume, double bbox[6]);
 #ifdef __cplusplus

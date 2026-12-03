@@ -18,5 +18,7 @@ object SsOcct {
     /** M8 gap 4: a cancel token (SsNative.cancelNew; 0: none) that stepAdd polls (then it fails with "Cancelled"). */
     @JvmStatic external fun stepSetCancel(step: Long, cancel: Long)
 
+    /** AI agents ("+" > Files): the solids of a STEP file as mesh handles (empty: lastError()). */
+    @JvmStatic external fun stepRead(path: String): LongArray
     @JvmStatic external fun lastError(): String
 }
