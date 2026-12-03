@@ -165,8 +165,8 @@ private fun stateColor(a: AiAgents.Agent) = when (a.state) {
 
 private fun finished(a: AiAgents.Agent) = a.state.ordinal >= AiAgents.State.DONE.ordinal
 
-private fun mark(a: AiAgents.Agent) = when (a.state) {
-    AiAgents.State.DONE -> "✓"; AiAgents.State.FAILED -> "!"; AiAgents.State.CANCELLED -> "✕"
+internal fun mark(s: AiAgents.State) = when (s) {
+    AiAgents.State.DONE -> "✓"; AiAgents.State.FAILED -> "✗"; AiAgents.State.CANCELLED -> "✕"
     AiAgents.State.THINKING -> "…"; else -> ""
 }
 
@@ -184,7 +184,7 @@ fun AiAgentChip(a: AiAgents.Agent, tick: Int, onCancel: (AiAgents.Agent) -> Unit
             LinearProgressIndicator(progress = { a.progress.toFloat() }, modifier = Modifier.width(if (compact) 72.dp else 120.dp).padding(top = 3.dp),
                 color = if (finished(a)) stateColor(a) else AI_CYAN, trackColor = Color(0xFF33404F))
         }
-        val m = mark(a)
+        val m = mark(a.state)
         if (m.isNotEmpty()) Text(m, color = stateColor(a), fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -338,7 +338,7 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
                 drawArc(AI_CYAN, -90f, (360 * a.progress).toFloat().coerceAtLeast(20f), false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
                     topLeft = Offset(-4.dp.toPx(), -4.dp.toPx()), size = Size(size.width + 8.dp.toPx(), size.height + 8.dp.toPx()))
             }
-            val m = mark(a)
+            val m = mark(a.state)
             if (m.isNotEmpty() && finished(a)) Box(Modifier.align(Alignment.TopEnd).offset(6.dp, (-6).dp).size(18.dp)
                 .background(stateColor(a), CircleShape), contentAlignment = Alignment.Center) { Text(m, color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
         }
