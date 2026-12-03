@@ -326,7 +326,7 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
     // owner 2026-12-03 (up to 50 agents): markers only for agents whose target is on screen, one marker for a group that overlaps
     val byN = agents.associateBy { it.n }
     val groups = AiCrowd.groups(agents.map { a -> a.n to a.box?.let { b -> project(DoubleArray(3) { (b[it] + b[3 + it]) / 2 }) }
-        ?.let { c -> floatArrayOf(c[0].toFloat(), c[1].toFloat()) } }, sw, fab.y - 40f)
+        ?.let { c -> floatArrayOf(c[0].toFloat(), c[1].toFloat()) } }, sw, fab.y - 40f, near = 60f)
     for ((i, g) in groups.withIndex()) {
         val ms = g.agents.mapNotNull { byN[it] }
         val goal = Offset(g.x, g.y)
@@ -354,8 +354,8 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
         }
         if (k >= 1f) {
             // the label pill under the marker, kept whole on screen (estimated width: about 6.3 dp a character)
-            val label = if (ms.size == 1) ms[0].label else (if (AiChat.arabic(ms[0].label)) "${ms.size} وكلاء" else "${ms.size} agents") +
-                " · " + ms.count { finished(it) } + "/" + ms.size
+            // a group: only done / total under it (its badge has the count); longer labels ran into the next group's (run 47106260542)
+            val label = if (ms.size == 1) ms[0].label else "${ms.count { finished(it) }}/${ms.size}"
             val w = (label.length * 6.3f + 16f).coerceAtMost(sw - 16f)
             val lx = (p.x - w / 2).coerceIn(8f, sw - w - 8f)
             Text(label, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.offset(lx.dp, p.y.dp + 26.dp).widthIn(max = w.dp)

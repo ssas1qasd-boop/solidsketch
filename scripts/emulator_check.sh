@@ -242,8 +242,9 @@ elif [ "$PLAN" = many ]; then  # ---- 50 agents at once (owner 2026-12-03): the 
   quick "scripted model (TEST model, not Gemma; 1.5 s per answer, every agent at the same time)" ai-fake 1500
   quick "chat open" ai-chat open
   quick "English typed: '50 agents, each makes three spheres in a row'" ai-type "$(printf '%s' "50 agents, each makes three spheres in a row" | base64 -w0)"; sh_ 01-typed-en
-  midshot many-02-split 4; midshot many-03-working 9; midshot many-04-working 16; midshot many-05-working 26
-  ( sleep 20; adb shell input swipe 400 1880 400 1640 600; sleep 2; adb exec-out screencap -p > "$OUT/shots/many-06-strip-scrolled.png" ) & MIDPIDS+=($!)
+  midshot many-02-split 4; midshot many-03-working 8; midshot many-04-working 15; midshot many-05-working 22
+  # inside the strip (its chips are at about y 1520..1860 px on 1080x2340), while the agents still work
+  ( sleep 11; adb shell input swipe 400 1800 400 1560 600; sleep 1; adb exec-out screencap -p > "$OUT/shots/many-06-strip-scrolled.png" ) & MIDPIDS+=($!)
   WAIT=600; quick "Send (English): 50 agents at once, each 3 spheres (TEST model, not Gemma)" ai-send-wait all 540; WAIT=300
   geo "English result: 50 x 3 = 150 spheres" 150 0 0
   for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
