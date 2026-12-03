@@ -191,7 +191,8 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
     quick "[$nav] scripted model (the emulator has no NPU; 2.5 s per answer, so the agents can be seen at work)" ai-fake 2500
     quick "[$nav] chat open, keyboard closed" ai-chat open; sh_ $nav-1-kb-closed
     quick "[$nav] tap the text box: keyboard open" ai-focus; sh_ $nav-2-kb-open
-    adb shell input text "2%sagents:%sa%splate%swith%stwo%spins\;%sthree%sspheres%sin%sa%srow"; sh_ $nav-3-typed-en
+    # typed in pieces: one long "input text" lost its last letters on run 47026790132
+    for w in "2%sagents:%s" "a%splate%swith%stwo%spins\;%s" "three%sspheres%s" "in%sa%srow"; do adb shell input text "$w"; sleep 1; done; sh_ $nav-3-typed-en
     quick "[$nav] + menu open" ai-plus; sh_ $nav-4-plus-menu
     quick "[$nav] + menu closed" ai-plus close
     quick "[$nav] wedge.stl attached (chip)" ai-attach ai-wedge.stl; sh_ $nav-5-attached

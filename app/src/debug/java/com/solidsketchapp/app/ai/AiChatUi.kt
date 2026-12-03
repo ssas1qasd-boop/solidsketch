@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -266,6 +267,8 @@ private fun AiInputBar(chat: AiChat, ready: Boolean, onSend: () -> Unit, onPlus:
         val focus = remember { androidx.compose.ui.focus.FocusRequester() }
         val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         LaunchedEffect(chat.focusTick) { if (chat.focusTick > 0) { focus.requestFocus(); keyboard?.show() } }
+        // the chat closes (X, or the agents start): the keyboard goes too, or the editor stays squeezed above it
+        DisposableEffect(Unit) { onDispose { keyboard?.hide() } }
         Box(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
             if (chat.input.isEmpty()) Text("Type a message", color = AI_GREY, fontSize = 16.sp)
             BasicTextField(chat.input, { chat.input = it }, Modifier.fillMaxWidth().focusRequester(focus).testTag("ai-input"), maxLines = 5,
