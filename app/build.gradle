@@ -105,3 +105,12 @@ androidComponents {
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 }
+
+// AI skills loop (2026-12-03): JVM tests load build/host/jni/libsscore_jni.so (scripts/host_jni.sh, Linux) so the AI's
+// geometry tests and the ai_loop harness run the APK's own sscore code; tests that need it are skipped when it is absent.
+tasks.withType(Test).configureEach {
+    systemProperty 'java.library.path', rootProject.file('build/host/jni').absolutePath
+    systemProperty 'ss.root', rootProject.projectDir.absolutePath
+    environment 'AI_LOOP', System.getenv('AI_LOOP') ?: ''
+    maxHeapSize = '2g'
+}

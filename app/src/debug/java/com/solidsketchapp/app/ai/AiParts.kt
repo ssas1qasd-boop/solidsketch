@@ -1,0 +1,135 @@
+package com.solidsketchapp.app.ai
+
+import com.solidsketchapp.app.SsMove
+import com.solidsketchapp.app.SsNative
+import kotlin.math.PI
+import kotlin.math.tan
+
+/** AI skills loop (owner 2026-12-03, "the bolt MUST pass" point 2): composite tools, one call = one finished feature, built
+ *  in code from the app's own sscore calls (box, cylinder, revolve, helix revolve, booleans), so the model never has to plan
+ *  the geometry. The same code runs in the APK and in the JVM tests / ai_loop harness (scripts/host_jni.sh).
+ *  Every function returns a new mesh handle (free with SsNative.free) or throws with the reason. Z is the axis; a hexagon
+ *  has its corners on X (bounding box s / cos 30 in X, s in Y), as the owner's bolt-m12.ss. */
+object AiParts {
+    const val UNION = 0
+    const val SUBTRACT = 1
+    const val INTERSECT = 2
+    /** Thread depth per pitch: M12 x 1.75 -> depth 1.0, root D10.0 (the owner's bolt-m12.ss). */
+    const val DEPTH_PER_PITCH = 1.0 / 1.75
+    /** The V profile's base along the axis per pitch: the owner's V is 1.6 wide for pitch 1.75 (60° flanks, so it reaches
+     *  0.39 above the major diameter; the turns must not overlap). */
+    const val BASE_PER_PITCH = 1.6 / 1.75
+
+    private val FRAME = doubleArrayOf(0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+    private fun frameAt(x: Double, y: Double) = FRAME.copyOf().also { it[0] = x; it[1] = y }
+
+    private fun ok(m: Long, what: String): Long {
+        if (m == 0L) error("$what failed: ${SsNative.lastError().ifEmpty { SsMove.revolveError() }}")
+        return m
+    }
+
+    /** a op b; frees a and b. */
+    fun op(a: Long, b: Long, op: Int, what: String): Long {
+        try { return ok(SsNative.booleanOp(a, b, op), what) } finally { SsNative.free(a); SsNative.free(b) }
+    }
+
+    /** A closed (r, z) loop turned 360° about the vertical axis through (x, y). */
+    fun revolve(loop: DoubleArray, x: Double = 0.0, y: Double = 0.0): Long =
+        ok(SsMove.revolve(loop, 360.0, 0.0, frameAt(x, y)), "revolve")
+
+    /** A regular hexagon prism: across flats [s], height [h], base centre (x, y, z). */
+    fun hexPrism(s: Double, h: Double, x: Double = 0.0, y: Double = 0.0, z: Double = 0.0): Long {
+        require(s > 0 && h > 0) { "s and h must be > 0" }
+        fun slab(deg: Double): Long {
+            val b = ok(SsNative.box(x - s, y - s / 2, z, 2 * s, s, h), "box")
+            if (deg == 0.0) return b
+            try { return ok(SsMove.transform(b, AiGeom.rotationAbout(doubleArrayOf(x, y, z), 'z', deg)), "rotate") } finally { SsNative.free(b) }
+        }
+        return op(op(slab(0.0), slab(60.0), INTERSECT, "hexagon"), slab(120.0), INTERSECT, "hexagon")
+    }
+
+    /** The solid that keeps a body and cuts a conical chamfer at the face z = [zf]: the cone starts at diameter [d] on the
+     *  face and makes [deg] with it; [up] = the body lies above the face (a bottom face), else below (a top face).
+     *  [rMax]: the body's largest radius; [len]: its length along Z. */
+    fun chamferCutter(zf: Double, d: Double, deg: Double, up: Boolean, rMax: Double, len: Double, x: Double, y: Double): Long {
+        require(d > 0 && deg > 0 && deg < 90) { "chamfer: d > 0 and 0 < deg < 90" }
+        val s = if (up) 1.0 else -1.0
+        val r0 = d / 2; val big = rMax + 1.0; val far = len + 1.0
+        val zc = (big - r0) * tan(deg * PI / 180)  // where the cone reaches the outer radius
+        val loop = if (zc < far) doubleArrayOf(0.0, zf, r0, zf, big, zf + s * zc, big, zf + s * far, 0.0, zf + s * far)
+            else doubleArrayOf(0.0, zf, r0, zf, r0 + far / tan(deg * PI / 180), zf + s * far, 0.0, zf + s * far)
+        return revolve(if (up) loop else flip(loop), x, y)
+    }
+
+    /** The same loop in the other direction (so it stays counter-clockwise in (r, z)). */
+    private fun flip(l: DoubleArray): DoubleArray {
+        val n = l.size / 2
+        return DoubleArray(l.size) { i -> l[2 * (n - 1 - i / 2) + i % 2] }
+    }
+
+    /** [body] (freed) with a chamfer on its top (top = true) or bottom face, about the vertical axis through its centre. */
+    fun chamfer(body: Long, top: Boolean, d: Double, deg: Double): Long {
+        val bb = SsMove.bounds(body) ?: run { SsNative.free(body); error("chamfer: the body has no bounds") }
+        val x = (bb[0] + bb[3]) / 2; val y = (bb[1] + bb[4]) / 2
+        val rMax = Math.hypot(bb[3] - bb[0], bb[4] - bb[1]) / 2
+        val c = try { chamferCutter(if (top) bb[5] else bb[2], d, deg, !top, rMax, bb[5] - bb[2], x, y) } catch (e: Throwable) { SsNative.free(body); throw e }
+        return op(body, c, INTERSECT, "chamfer")
+    }
+
+    /** The helical V groove of an external thread (to subtract): major diameter [d], [pitch], from z [zTop] down [length]
+     *  (a negative [length] goes up from zTop), on the axis through (x, y). Profile: 60° V, tip at the root (d - 2 depth),
+     *  [BASE_PER_PITCH] x pitch wide (above the major diameter) (the owner's build: helical revolve height -60, 34.3 turns). */
+    fun threadGroove(d: Double, pitch: Double, length: Double, zTop: Double, x: Double = 0.0, y: Double = 0.0,
+                     depth: Double = DEPTH_PER_PITCH * pitch): Long {
+        require(d > 2 * depth && pitch > 0 && length != 0.0) { "thread: d > 2 depth, pitch > 0, length != 0" }
+        val root = d / 2 - depth; val hw = BASE_PER_PITCH * pitch / 2
+        val out = root + hw / tan(PI / 6)  // 60° V
+        val loop = doubleArrayOf(root, zTop, out, zTop - hw, out, zTop + hw)
+        val turns = Math.abs(length) / pitch
+        return ok(SsMove.revolve(loop, 360.0 * turns, -length, frameAt(x, y)), "thread")
+    }
+
+    /** A hexagon head bolt (ISO 4017 style), axis Z through (x, y), [z] = the head's bearing face (head z - k .. z, shank
+     *  z .. z + L): thread M[d] x [pitch] over the last [b] mm, end chamfer [endChamfer] x 45°, head chamfer [headChamfer]°
+     *  starting at diameter [s] on the head's top. */
+    fun hexBolt(d: Double, pitch: Double, L: Double, b: Double, s: Double, k: Double, endChamfer: Double, headChamfer: Double,
+                x: Double = 0.0, y: Double = 0.0, z: Double = 0.0): Long {
+        require(s > d) { "the head (s $s) must be wider than the shank (d $d)" }
+        require(b in 0.0..L) { "the thread length b must be 0..L" }
+        var head = hexPrism(s, k, x, y, z - k)
+        if (headChamfer > 0) head = op(head, chamferCutter(z - k, s, headChamfer, true, s, k, x, y), INTERSECT, "head chamfer")
+        val r = d / 2; val e = endChamfer.coerceIn(0.0, r * 0.9)
+        val shankLoop = if (e > 0) doubleArrayOf(0.0, z - 0.01, r, z - 0.01, r, z + L - e, r - e, z + L, 0.0, z + L)
+            else doubleArrayOf(0.0, z - 0.01, r, z - 0.01, r, z + L, 0.0, z + L)
+        var bolt = op(head, revolve(shankLoop, x, y), UNION, "head + shank")
+        if (b > 0) bolt = op(bolt, threadGroove(d, pitch, b, z + L, x, y), SUBTRACT, "thread")
+        return bolt
+    }
+
+    /** A hexagon nut: across flats [s], height [m], from z [z] up, axis through (x, y), drilled [hole], [chamfer]° on both
+     *  faces starting at diameter s. The thread: [bolt] (kept, not freed) subtracted if given, else a tap M[d] x [pitch]
+     *  with the same helix as a bolt whose end is at [zEnd]. */
+    fun hexNut(d: Double, pitch: Double, s: Double, m: Double, hole: Double, chamfer: Double, z: Double,
+               x: Double = 0.0, y: Double = 0.0, bolt: Long = 0L, zEnd: Double = z + m): Long {
+        require(hole < s && hole > 0) { "the hole must be 0..s" }
+        var nut = hexPrism(s, m, x, y, z)
+        if (chamfer > 0) {
+            nut = op(nut, chamferCutter(z, s, chamfer, true, s, m, x, y), INTERSECT, "nut chamfer")
+            nut = op(nut, chamferCutter(z + m, s, chamfer, false, s, m, x, y), INTERSECT, "nut chamfer")
+        }
+        nut = op(nut, ok(SsNative.cylinder(x, y, z - 1, hole / 2, m + 2, 64), "hole"), SUBTRACT, "hole")
+        if (bolt != 0L) return op(nut, SsNative.retain(bolt), SUBTRACT, "nut thread")
+        val top = maxOf(zEnd, z + m + pitch)
+        val rod = op(revolve(doubleArrayOf(0.0, z - 1, d / 2, z - 1, d / 2, top, 0.0, top), x, y),
+            threadGroove(d, pitch, top - (z - 1), top, x, y), SUBTRACT, "tap")
+        return op(nut, rod, SUBTRACT, "nut thread")
+    }
+
+    /** "x x y x z mm at x, y, z min..max, volume v mm3" (the text the model gets back, same as the editor's AiHost). */
+    fun describe(mesh: Long): String {
+        val bb = SsMove.bounds(mesh) ?: return "?"
+        fun f(v: Double) = "%.1f".format(java.util.Locale.US, v)
+        return "${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} mm at x ${f((bb[0] + bb[3]) / 2)}, " +
+            "y ${f((bb[1] + bb[4]) / 2)}, z ${f(bb[2])}..${f(bb[5])}, volume ${f(Math.abs(SsNative.volume(mesh)))} mm3"
+    }
+}
