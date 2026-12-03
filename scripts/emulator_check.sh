@@ -181,11 +181,14 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
   sh_() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/chat-$1.png"; }
   quick "chat before the model is ready (Send disabled, model line)" ai-chat open; sh_ 01-not-ready
   cmd ai-chat ai-chat close > /dev/null
-  quick "scripted model (the emulator has no NPU)" ai-fake 900
   AR=$(printf '%s' "٢ وكلاء: لوح قاعدة بمسمارين؛ تلات كور في صف" | base64 -w0)
   for nav in threebutton gestural; do
     adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$nav; sleep 4
     log "navigation: $nav"
+    # a navigation-mode change is a configuration change: the editor is made again, so the model and the test model again
+    quick "[$nav] open the crankshaft" open crankshaft.ss
+    cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+    quick "[$nav] scripted model (the emulator has no NPU)" ai-fake 900
     quick "[$nav] chat open, keyboard closed" ai-chat open; sh_ $nav-1-kb-closed
     quick "[$nav] tap the text box: keyboard open" ai-focus; sh_ $nav-2-kb-open
     adb shell input text "2%sagents:%sa%splate%swith%stwo%spins\;%sthree%sspheres%sin%sa%srow"; sh_ $nav-3-typed-en
