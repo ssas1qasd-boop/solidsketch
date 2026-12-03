@@ -11,6 +11,8 @@ JVM `AiAgentsTest` (14). Emulator plans `ag` (guide, scripted model) and `chat` 
 2026-12-03 phone-test fixes done: opaque Claude-style chat above nav bar and keyboard, "+" (Camera/Photos/Files; .ss/.stl/.step/.dxf
 loaded), model line (unpacking %, ready; Send waits), file access only when the model is not packed, reference robot drawable
 everywhere, debug opens straight into the editor (tools in ⋮ > Developer), no banner, Arabic requests/answers. Release check OK.
+Emulator `chat` uses a TEST model (`ai/AiScripted`, not Gemma) that follows each task (spheres x3 / plate + 2 pins / shell); a task
+it cannot do answers {"cannot":..} = FAILED with a ✗ (marker, chip, summary). JVM AiScriptedTest 5, AiMarkTest 1.
 Next: owner rebuilds on the PC (git pull, assembleDebug with the packed model) and tests the real Gemma plan, speed, memory, images.
 **NOW (2026-11-29): M10 Sky mode. K0, K1, K2 delivered (docs/sky/K2-REPORT.md, APK 26-sky-k2). Next: four parallel agents (docs/sky/AGENTS.md: A K3+K5, B K4, C K6, D K7+K8) on branches sky-a..sky-d, then merge and K9.**
 **NOW (2026-11-24): AI-0 on branch `ai-npu` (from `m9`, owner's order, before M10): Gemma 4 E2B on the S25 Ultra NPU.
