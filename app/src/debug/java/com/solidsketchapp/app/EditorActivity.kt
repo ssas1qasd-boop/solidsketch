@@ -6995,6 +6995,12 @@ class EditorActivity : ComponentActivity() {
                 com.solidsketchapp.app.ai.AiAgentsOverlay(aiChat, fab, { p -> SsView.project(cam, p) }, version, { aiCancel(it) })
                 if (!aiChat.open && (aiChat.msgs.isNotEmpty() || aiChat.agents.isNotEmpty()))
                     com.solidsketchapp.app.ai.AiFabAt(fab) { aiChat.open = true }
+                // the chat closed (X, or the agents start): the keyboard closes from the window too (run 47029244633: after the
+                // Arabic send it stayed open and the editor stayed squeezed above it)
+                androidx.compose.runtime.LaunchedEffect(aiChat.open) { if (!aiChat.open) {
+                    currentFocus?.clearFocus()
+                    (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(window.decorView.windowToken, 0)
+                } }
                 if (aiChat.open) com.solidsketchapp.app.ai.AiChatOverlay(aiChat, aiModelLine(),
                     onSend = { aiChatSend() }, onClose = { aiChat.open = false; aiChat.plusOpen = false }, onCancel = { aiCancel(it) }, onModel = { aiOpen = true },
                     onPick = { aiPick(it) }, onFileAccess = { aiAskAccess() })

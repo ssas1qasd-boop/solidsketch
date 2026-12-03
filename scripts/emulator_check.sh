@@ -197,16 +197,23 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
     quick "[$nav] + menu closed" ai-plus close
     quick "[$nav] wedge.stl attached (chip)" ai-attach ai-wedge.stl; sh_ $nav-5-attached
     midshot chat-$nav-6-split 5; midshot chat-$nav-7-agents 10; midshot chat-$nav-8-agents 15
+    ( sleep 9; echo "$nav en $(adb shell dumpsys input_method | grep -m1 -o 'mInputShown=[a-z]*')" >> "$OUT/ime.txt" ) & MIDPIDS+=($!)
     WAIT=240; quick "[$nav] Send (English): plan, agents, summary" ai-send-wait; WAIT=300
     for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
     sh_ $nav-9-summary 3
     quick "[$nav] tap the text box again" ai-focus
     quick "[$nav] Arabic typed (right to left)" ai-type "$AR"; sh_ $nav-10-typed-ar
     midshot chat-$nav-11-agents-ar 10
+    ( sleep 9; echo "$nav ar $(adb shell dumpsys input_method | grep -m1 -o 'mInputShown=[a-z]*')" >> "$OUT/ime.txt" ) & MIDPIDS+=($!)
     WAIT=240; quick "[$nav] Send (Arabic): plan, agents, Arabic summary" ai-send-wait; WAIT=300
     for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
     sh_ $nav-12-summary-ar 3
     cmd ai-chat ai-chat close > /dev/null; sh_ $nav-13-button-strip 1
+  done
+  # the keyboard is closed while the agents work (the chat is closed then)
+  for k in "threebutton en" "threebutton ar" "gestural en" "gestural ar"; do
+    l=$(grep "^$k " "$OUT/ime.txt" 2>/dev/null); N=$((N + 1)); echo "$l" | grep -q "mInputShown=false" && r=ok || r=fail
+    printf '| %d | %s | %s | 0 | %s |\n' $N "keyboard closed while the agents work ($k)" $r "${l:-no dumpsys line}" >> "$OUT/steps.md"
   done
   adb shell wm size reset; adb shell wm density reset
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after chat: OK" || log "PROBLEM: the app is not running"
