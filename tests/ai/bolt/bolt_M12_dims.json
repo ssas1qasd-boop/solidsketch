@@ -1,0 +1,24 @@
+{
+ "drawing": "BN-M12-01 · Hexagon head bolt M12 x 1.75 x 80 + hexagon nut M12",
+ "source": "bolt.mp4 (10 steps) + bolt-m12.ss (SolidSketch Android, 2026-11-17), geometry measured on the .ss mesh",
+ "units": "mm", "projection": "1st angle", "axis": "Z; z = 0 on the head bearing face; head top z = -8; bolt end z = 80",
+ "bolt": {
+  "head": {"shape": "regular hexagon", "across_flats": 19, "across_corners": 21.94, "height": 8, "z": [-8, 0],
+           "chamfer": {"angle_deg": 30, "start_diameter": 19, "face": "head top (z = -8)", "corner_z": -7.15}},
+  "shank": {"diameter": 12, "z": [0, 80], "end_chamfer": "1.5 x 45 deg (D12 at z 78.5 to D9 at z 80)"},
+  "thread": {"designation": "M12 x 1.75 RH", "pitch": 1.75, "length": 60, "z": [20, 80], "profile": "symmetric 60 deg V",
+             "depth": 1.0, "major_diameter": 12, "root_diameter": 10.0, "crest_flat": 0.6,
+             "build": "V profile drawn 1.6 high (0.6 run-out above D12), helical revolve height -60 = 34.3 turns, subtract"}
+ },
+ "nut": {"shape": "regular hexagon", "across_flats": 19, "height": 7, "z": [40, 47], "hole_drill": 10.1,
+         "thread": "M12 x 1.75 by subtracting the bolt (keep originals)",
+         "chamfer": {"angle_deg": 30, "start_diameter": 19, "faces": "both"},
+         "build_note": "made on a plane 10 mm out, then moved to z = 40"},
+ "steps": ["hexagon s19 extrude 8", "circle D12 on head face extrude 80", "chamfer 1.5 on the shank end",
+           "head chamfer: 30 deg triangle (base 2.4) revolved, subtracted", "thread profile: 60 deg V, pitch 1.75",
+           "helical revolve height -60, 34.3 turns, subtract (RH)", "section view check",
+           "nut: plane 10 out, hexagon 19 + hole D10.1, extrude 7", "nut chamfers: one triangle mirrored, revolved, subtracted",
+           "nut thread: subtract the bolt, keep originals"],
+ "check": {"bodies": 2, "bolt_bbox": [21.94, 19, 88], "bolt_volume_mm3": 10789.5, "nut_bbox": [21.94, 19, 7], "nut_volume_mm3": 1464.6,
+           "tolerance": "0.5 % (helical mesh)"}
+}

@@ -1,0 +1,172 @@
+package com.solidsketchapp.app.ai
+
+import android.content.Context
+import java.io.File
+
+/** AI skills (owner 2026-12-03, docs/ai/SKILLS-LOOP.md): packs of text the model reads and follows.
+ *  - Built-in skills are in the APK: app/src/debug/assets/ai/skills/<name>/SKILL.md (+ reference/ files). Every build
+ *    packs them automatically (they are plain assets); nothing to register.
+ *  - On start, [install] copies the built-ins to filesDir/ai/skills/builtin when their version is newer, so the
+ *    learned-rules skill can grow on the phone. The user's own skills live in filesDir/ai/skills/user (added from the
+ *    "AI skills…" screen); a user skill with the same name wins.
+ *  - [choose] picks the skills for one request in code (no model): "load: always" ones, then trigger / attachment matches,
+ *    at most [MAX_BODIES] bodies within the token budget; a skill whose "exclude" words appear in the request is skipped.
+ *  Skills are text only: nothing in them is ever run. */
+object AiSkills {
+    const val MAX_BODIES = 2
+    const val ASSET_DIR = "ai/skills"
+
+    data class Skill(
+        val name: String,
+        val description: String,
+        val version: Int,
+        val always: Boolean,
+        val triggers: List<String>,
+        val attach: List<String>,
+        val exclude: List<String>,
+        val body: String,
+        val refs: Map<String, String>,
+        val builtin: Boolean,
+    ) {
+        val tokens: Int get() = approxTokens(body)
+    }
+
+    /** About 4 characters per token (good enough for the budget; the log shows the real prompt size). */
+    fun approxTokens(s: String) = (s.length + 3) / 4
+
+    // ---- pure parsing (JVM-tested in AiSkillsTest) ----
+
+    /** Splits "---\nkey: value\n---\nbody" into the header map and the body. No header -> empty map, whole text. */
+    fun parse(text: String): Pair<Map<String, String>, String> {
+        val t = text.replace("\r\n", "\n")
+        if (!t.startsWith("---\n")) return emptyMap<String, String>() to t.trim()
+        val end = t.indexOf("\n---", 4)
+        if (end < 0) return emptyMap<String, String>() to t.trim()
+        val head = LinkedHashMap<String, String>()
+        for (line in t.substring(4, end).lines()) {
+            val i = line.indexOf(':')
+            if (i > 0) head[line.substring(0, i).trim()] = line.substring(i + 1).trim()
+        }
+        val bodyStart = t.indexOf('\n', end + 1).let { if (it < 0) t.length else it + 1 }
+        return head to t.substring(bodyStart).trim()
+    }
+
+    fun list(v: String?): List<String> = v?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+
+    fun build(skillMd: String, refs: Map<String, String>, builtin: Boolean): Skill? {
+        val (h, body) = parse(skillMd)
+        val name = h["name"] ?: return null
+        val desc = h["description"] ?: return null
+        return Skill(name, desc, h["version"]?.toIntOrNull() ?: 1, h["load"] == "always",
+            list(h["triggers"]), list(h["attach"]), list(h["exclude"]), body, refs, builtin)
+    }
+
+    /** One section of a reference file: from the heading line that starts with "## <id>" or "<id>" (e.g. "E", "A1",
+     *  "Part 2") to the next heading of the same level. Null if not found. */
+    fun section(text: String, id: String): String? {
+        val lines = text.replace("\r\n", "\n").lines()
+        val start = lines.indexOfFirst { l ->
+            val s = l.trimStart('#', ' ')
+            l.startsWith("#") && (s.startsWith("$id.") || s.startsWith("$id ") || s == id)
+        }
+        if (start < 0) return null
+        val level = lines[start].takeWhile { it == '#' }.length
+        var end = lines.size
+        for (i in start + 1 until lines.size) {
+            val l = lines[i]
+            val lv = l.takeWhile { it == '#' }.length
+            if (lv in 1..level) { end = i; break }
+        }
+        return lines.subList(start, end).joinToString("\n").trim()
+    }
+
+    /** The skills for one request: always-loaded first, then matches by trigger word or attachment type; skip a skill
+     *  whose exclude words appear; at most [MAX_BODIES] within [budgetTokens] (the first one is kept even if too big,
+     *  and [Choice.note] says so for the AI log). */
+    data class Choice(val skills: List<Skill>, val note: String)
+
+    fun choose(all: List<Skill>, request: String, attachMimes: List<String>, budgetTokens: Int): Choice {
+        val req = request.lowercase()
+        fun excluded(s: Skill) = s.exclude.any { req.contains(it.lowercase()) }
+        fun mimeOk(s: Skill) = s.attach.any { p -> attachMimes.any { m ->
+            if (p.endsWith("/*")) m.startsWith(p.dropLast(1)) else m == p } }
+        fun score(s: Skill) = s.triggers.count { req.contains(it.lowercase()) } + if (mimeOk(s)) 3 else 0
+        val ordered = all.filter { it.always && !excluded(it) } +
+            all.filter { !it.always && !excluded(it) && score(it) > 0 }.sortedByDescending { score(it) }
+        val picked = ArrayList<Skill>(); var used = 0; val skipped = ArrayList<String>()
+        for (s in ordered) {
+            if (picked.size >= MAX_BODIES) { skipped += s.name; continue }
+            if (picked.isNotEmpty() && used + s.tokens > budgetTokens) { skipped += s.name; continue }
+            picked += s; used += s.tokens
+        }
+        val note = "skills: " + (if (picked.isEmpty()) "none" else picked.joinToString(", ") { it.name }) +
+            " (~$used tokens of $budgetTokens)" + (if (skipped.isEmpty()) "" else "; not loaded: " + skipped.joinToString(", "))
+        return Choice(picked, note)
+    }
+
+    /** The block added to the system prompt. */
+    fun promptBlock(c: Choice): String = buildString {
+        for (s in c.skills) {
+            append("\n# Skill: ").append(s.name).append('\n').append(s.body).append('\n')
+            if (s.refs.isNotEmpty()) append("(reference files: ").append(s.refs.keys.joinToString(", "))
+                .append("; ask one section with {\"read_skill\":\"").append(s.name).append("\",\"section\":\"<heading>\"})\n")
+        }
+    }
+
+    // ---- Android: load and install ----
+
+    private fun readAssetSkill(ctx: Context, dir: String): Skill? {
+        val am = ctx.assets
+        val md = try { am.open("$ASSET_DIR/$dir/SKILL.md").bufferedReader().readText() } catch (e: Exception) { return null }
+        val refs = LinkedHashMap<String, String>()
+        val names = try { am.list("$ASSET_DIR/$dir/reference") ?: emptyArray() } catch (e: Exception) { emptyArray() }
+        for (n in names) try { refs["reference/$n"] = am.open("$ASSET_DIR/$dir/reference/$n").bufferedReader().readText() } catch (_: Exception) {}
+        return build(md, refs, true)
+    }
+
+    private fun readDirSkill(d: File, builtin: Boolean): Skill? {
+        val md = File(d, "SKILL.md"); if (!md.isFile) return null
+        val refs = LinkedHashMap<String, String>()
+        File(d, "reference").listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { refs["reference/${it.name}"] = it.readText() }
+        return build(md.readText(), refs, builtin)
+    }
+
+    fun root(ctx: Context) = File(ctx.filesDir, ASSET_DIR)
+
+    /** Copies each built-in skill from the APK to filesDir/ai/skills/builtin/<name> when it is missing or older.
+     *  The learned-rules skill keeps the phone's learned lines: only its header and intro are refreshed. */
+    fun install(ctx: Context): String {
+        val out = File(root(ctx), "builtin"); out.mkdirs()
+        val dirs = try { ctx.assets.list(ASSET_DIR) ?: emptyArray() } catch (e: Exception) { emptyArray() }
+        val done = ArrayList<String>()
+        for (dir in dirs) {
+            val apk = readAssetSkill(ctx, dir) ?: continue
+            val dst = File(out, apk.name)
+            val have = readDirSkill(dst, true)
+            if (have != null && have.version >= apk.version) continue
+            val keepRules = if (apk.name == "learned-rules" && have != null) section(have.body, "Rules") else null
+            dst.mkdirs(); File(dst, "reference").mkdirs()
+            var md = ctx.assets.open("$ASSET_DIR/$dir/SKILL.md").bufferedReader().readText()
+            if (keepRules != null && !keepRules.contains("(none yet)")) md = md.substringBefore("## Rules").trimEnd() + "\n\n" + keepRules + "\n"
+            File(dst, "SKILL.md").writeText(md)
+            for ((k, v) in apk.refs) File(dst, k).writeText(v)
+            done += "${apk.name} v${apk.version}"
+        }
+        return if (done.isEmpty()) "skills up to date" else "skills installed: " + done.joinToString(", ")
+    }
+
+    /** Every skill: installed built-ins, then the user's (same name replaces). Disabled names come from the Skills screen. */
+    fun all(ctx: Context, disabled: Set<String> = emptySet()): List<Skill> {
+        val map = LinkedHashMap<String, Skill>()
+        File(root(ctx), "builtin").listFiles()?.sortedBy { it.name }?.forEach { d -> readDirSkill(d, true)?.let { map[it.name] = it } }
+        File(root(ctx), "user").listFiles()?.sortedBy { it.name }?.forEach { d -> readDirSkill(d, false)?.let { map[it.name] = it } }
+        return map.values.filter { it.name !in disabled }
+    }
+
+    /** The self-rules loop and the Skills screen add one learned rule (one line, general words). */
+    fun addLearnedRule(ctx: Context, rule: String, proof: String) {
+        val f = File(root(ctx), "builtin/learned-rules/SKILL.md"); if (!f.isFile) return
+        val line = "- " + rule.replace('\n', ' ').trim() + " (" + proof.replace('\n', ' ').trim() + ")"
+        f.writeText(f.readText().replace("(none yet)\n", "").replace("(none yet)", "").trimEnd() + "\n" + line + "\n")
+    }
+}

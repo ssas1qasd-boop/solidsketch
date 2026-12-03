@@ -1,0 +1,47 @@
+# Tool reference for solidsketch-commands (branch ai-agents-skills)
+
+One line per turn. Keys in this order. Body names as listBodies shows them, or "last".
+Status: [now] = in AiAgent.TOOLS today; [add] = Claude Code adds it on this branch (docs/ai/SKILLS-LOOP.md), with the
+grammar (AiCommands.REGEX), the dictionary and a test. Until a tool exists the model answers {"cannot"}.
+
+## A. Tools
+
+| Tool | Keys | Status |
+|---|---|---|
+| createBox | w, d, h, x?, y?, z? | now |
+| createCylinder | d, h, x?, y?, z? (axis Z) | now |
+| createSphere | d, x?, y?, z? | now |
+| move | body, dx, dy, dz | now |
+| rotate | body, axis (x/y/z), deg | now |
+| combine | op (union/subtract/intersect), target, with | now |
+| shell | body, t | now |
+| delete | body | now |
+| listBodies | none | now |
+| select | body | add |
+| frame | body | add |
+| undo | none | add |
+| createPrism | sides, af (across flats), h, x?, y?, z? | add (hexagon heads and nuts) |
+| chamfer | body, c, edges ("top", "bottom", "both", "all") | add |
+| fillet | body, r, edges | add |
+| revolve | profile [[x,z],...], axis, deg, op (new/add/cut), target? | add |
+| thread | body, d, pitch, length, from ("top"/"bottom"), hand (r/l) | add (helical revolve of a 60° V, cut) |
+| subtractKeep | target, with | add (subtract and keep the tool body, for tapping a nut) |
+| twist | body, axis, turns | add |
+
+## B. Recipes
+
+| Shape | Calls |
+|---|---|
+| plate a × b × t with hole d | createBox a,b,t → createCylinder d,t → combine subtract target box with cylinder |
+| tube D/d × L | createCylinder D,L → createCylinder d,L+2 at z −1 → combine subtract |
+| hollow box | createBox → shell t |
+| hex bolt head s × k | createPrism sides 6, af s, h k |
+| shank on the head | createCylinder d, L at z = head top → combine union |
+| end chamfer | chamfer body c edges "top" |
+| thread M d × P, length b | thread body d pitch P length b from "top" hand "r" |
+| nut s × m with hole | createPrism 6, af s, h m → createCylinder hole → combine subtract → chamfer "both" |
+| tapped nut | subtractKeep target nut with bolt |
+
+## C. App side (not the model)
+The body list with [last] and [selected] goes before each request; "20" → 20 and "createBox(...)" → createBox are
+repaired once before an error; sizes above 1000 mm need the user's yes; the chat shows the answer, never raw JSON.
