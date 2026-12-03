@@ -50,6 +50,24 @@ model never counts as a pass.
    thread visible, the nut on the bolt at z 40–47. Compare frames of the emulator recording with `tests/ai/bolt/bolt.mp4`
    (head, chamfers, thread, nut, final 3D) and put them side by side in `docs/ai/bolt-compare.png`.
 
+## The bolt MUST pass (owner 2026-12-03): no stopping at "Gemma cannot"
+"Gemma E2B could not" is never an end state. When it fails, make the job smaller for the model until it passes, in this
+order, re-running the ladder after each change:
+1. The numbers never come from pixels: AiPdf text + a code pass that pulls the parts-list / title-block values
+   (`M12 × 1.75 × 80, b = 60, s = 19, k = 8`, `m = 7`, `Ø10.1`, `1.5 × 45°`, `30°`) into a short "values found" list
+   given to the model with the request.
+2. Composite tools (one call = one finished feature, built in code, exact): `hexPrism`, `chamfer`, `thread`,
+   `subtractKeep`, and the macros `hexBolt(d, pitch, L, b, s, k, endChamfer, headChamfer)` and
+   `hexNut(d, pitch, s, m, hole, chamfer, z)`. Each with the grammar, the dictionary, a JVM test and the volumes of
+   bolt-m12.ss as the test's answer.
+3. One feature per turn: the agent gets "now the head", "now the shank" … from the planner, not the whole drawing.
+4. Few-shot: the solved ladder steps (drawing values → the calls) go into learned-rules as examples, short.
+5. More turns: MAX_STEPS 20 for drawing tasks; TRIES 3 per step with the exact tool error sent back.
+6. The planner splits the bolt and the nut into 2 agents.
+Pass = the real Gemma 4 E2B file writes the calls (the TEST model and a code path without the model do not count),
+3 runs in a row, each matching bolt-m12.ss (2 bodies, volumes ± 0.5 %, nut z 40–47, thread present). Report each
+change made and the run that proved it.
+
 ## Step 3 · Deliver (Claude Code → owner)
 - Commit small, push `ai-agents-skills`. Report a table: ladder step, pass, calls, tools added, rules kept.
 - Send: the emulator recording of the bolt run, bolt-compare.png, the final skills as zips

@@ -27,6 +27,8 @@ grammar (AiCommands.REGEX), the dictionary and a test. Until a tool exists the m
 | thread | body, d, pitch, length, from ("top"/"bottom"), hand (r/l) | add (helical revolve of a 60° V, cut) |
 | subtractKeep | target, with | add (subtract and keep the tool body, for tapping a nut) |
 | twist | body, axis, turns | add |
+| hexBolt | d, pitch, L, b, s, k, endChamfer, headChamfer, x?, y?, z? | add (macro: head + shank + chamfers + thread, exact) |
+| hexNut | d, pitch, s, m, hole, chamfer, x?, y?, z? | add (macro: hex + hole + both chamfers; tap it with subtractKeep) |
 
 ## B. Recipes
 
@@ -41,6 +43,7 @@ grammar (AiCommands.REGEX), the dictionary and a test. Until a tool exists the m
 | thread M d × P, length b | thread body d pitch P length b from "top" hand "r" |
 | nut s × m with hole | createPrism 6, af s, h m → createCylinder hole → combine subtract → chamfer "both" |
 | tapped nut | subtractKeep target nut with bolt |
+| bolt M d × P × L, b, s, k + nut | hexBolt (values from the drawing) → hexNut at z → subtractKeep target nut with bolt |
 
 ## C. App side (not the model)
 The body list with [last] and [selected] goes before each request; "20" → 20 and "createBox(...)" → createBox are
