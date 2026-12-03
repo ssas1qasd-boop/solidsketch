@@ -62,6 +62,22 @@ jobs:
           rm -rf third_party/occt-build* third_party/*/build ~/.gradle/caches/build-cache-* || true
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
           df -h /home/runner
+      - name: SKILLS-LOOP plan bolt - the real Gemma 4 E2B CPU build, cached
+        if: inputs.plan == 'bolt'
+        uses: actions/cache@v4
+        with: { path: gemma-model, key: gemma-4-E2B-it-litertlm-cpu }
+      - uses: actions/setup-python@v5
+        if: inputs.plan == 'bolt'
+        with: { python-version: '3.13' }
+      - name: SKILLS-LOOP plan bolt - start the Gemma server on the runner (the emulator reaches it through adb reverse)
+        if: inputs.plan == 'bolt'
+        run: |
+          mkdir -p gemma-model logs emulator-out
+          [ -s gemma-model/gemma-4-E2B-it.litertlm ] || { curl -fL --retry 4 -o gemma-model/m.part https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm && mv gemma-model/m.part gemma-model/gemma-4-E2B-it.litertlm; }
+          ls -l gemma-model
+          pip install -q litert-lm==0.20.1
+          nohup python3 -I tools/ai_loop/gemma_server.py --model gemma-model/gemma-4-E2B-it.litertlm --port 8765 --log logs/ai_loop_turns.jsonl > emulator-out/gemma_server.log 2>&1 &
+          for i in $(seq 1 120); do curl -s localhost:8765/info && break; sleep 5; done
       - name: Emulator check
         uses: reactivecircus/android-emulator-runner@v2
         with:
