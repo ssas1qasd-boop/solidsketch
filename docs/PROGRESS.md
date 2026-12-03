@@ -7,7 +7,7 @@ from GenieX 0.12.0's libraries (`scripts/fetch_geniex.sh`), one model, one seque
 user's text only (`ai/AiCount`); planner makes exactly N tasks (or says "fewer") and may carry each agent's calls; geometry on
 a CPU pool. 50-agent UI (`ai/AiCrowd`: on-screen markers grouped, scrolling strip "N of M agents working", camera follows only
 1-4). ⋮ > Developer > Agents benchmark (`ai/AiBench`). PC steps: `docs/ai/PC-BUILD.md`; report: `docs/ai/GENIEX.md`.
-Verified: JVM Ai* tests, assembleDebug (55.7 MB without the model), emulator plans `many` + `chat` (TEST model).
+Verified: JVM Ai* tests, assembleDebug (55.7 MB without the model), release check, emulator runs 47115321228 (`many`: 50 agents, 150 spheres; 60 asked -> limit line, 50 plates + 100 pins; benchmark table) and 47106275883 (`chat`), TEST model.
 NOT VERIFIED (phone only): NPU use, real speed and memory with many agents, plan quality, the 52x2048 KV size.
 **Next:** owner builds per `docs/ai/PC-BUILD.md`, runs the Agents benchmark on the phone, sends the table.
 
