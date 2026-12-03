@@ -71,7 +71,7 @@ class AiService : Service() {
         putString("delegate", delegate)
         putString("diag", diag); putString("libset", AiNpuSets.current(this@AiService))
         putInt("progress", progress); putString("model", modelInfo)
-        putBoolean("packed", packedModel); putBoolean("vision", vision)
+        putBoolean("packed", packedModel); putBoolean("vision", vision); putInt("ctx", ctxTokens)
     }
 
     private fun handle(m: Message) {
@@ -97,6 +97,9 @@ class AiService : Service() {
             CANCEL -> try { current?.cancelProcess() } catch (t: Throwable) { }
         }
     }
+
+    /** The model's context in tokens (ModelInfo.maxContextTokens), -1 if unknown. */
+    @Volatile private var ctxTokens = -1
 
     private fun load() {
         val t0 = SystemClock.elapsedRealtime()
@@ -138,6 +141,9 @@ class AiService : Service() {
             engine = e
             conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = null))  // AI-1: all tools
             vision = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.inputModalities().vision } } catch (t: Throwable) { false }
+            // SKILLS-LOOP 1.2: the real context of this model file (the skills block must fit in it with the turns)
+            ctxTokens = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.maxContextTokens() } } catch (t: Throwable) { -1 }
+            android.util.Log.i("SsAi", "model context: $ctxTokens tokens")
             android.util.Log.i("SsAi", "model input: vision $vision")
             loadMs = SystemClock.elapsedRealtime() - t0
             delegate = delegateLine()

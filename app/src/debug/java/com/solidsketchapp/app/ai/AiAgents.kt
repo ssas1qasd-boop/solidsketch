@@ -14,6 +14,11 @@ import java.util.concurrent.locks.ReentrantLock
  *  - Agents whose targets overlap ([boxes] intersect, or the same body) run one after the other, in plan order.
  *  - [Agent.cancel] stops an agent at its next model turn or tool call (and asks the model to stop its current answer). */
 class AiAgents(private val model: Model, private val listener: Listener) {
+    /** SKILLS-LOOP: the skills block for an agent's system prompt (AiSkills.promptBlock of its choice). */
+    var skills: (Agent) -> String = { "" }
+    /** Part C: the body list put before an agent's task (AiAgent.bodyList), or "". */
+    var bodies: () -> String = { "" }
+
     /** The model's side: one conversation per id, sharing one loaded model. */
     interface Model {
         fun open(id: String, system: String)
@@ -128,7 +133,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         if (a.cancelled) { finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", emptyList())); return }
         a.cancelHook = { if (thinking === a) model.cancel(a.session) }
         try {
-            model.open(a.session, system(a))
+            model.open(a.session, system(a) + skills(a))
             val llm: (String) -> String = { msg ->
                 if (a.cancelled) throw Cancelled()
                 a.state = State.WAITING; listener.changed(a)
@@ -155,7 +160,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
                     finally { a.steps++; listener.tool(a, call, res, ok, t0, System.currentTimeMillis()); listener.changed(a) }
                 }
             }
-            val out = try { AiAgent.run(a.task.task, llm, counted) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
+            val first = bodies().let { if (it.isEmpty()) a.task.task else "$it\nTask: ${a.task.task}" }
+            val out = try { AiAgent.run(first, llm, counted, AiAgent.maxSteps(a.task.task)) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
             when {
                 a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
                 out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)

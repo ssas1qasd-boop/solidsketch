@@ -12,6 +12,14 @@ import org.json.JSONObject
 object AiAgent {
     const val TRIES = 3
     const val MAX_STEPS = 8
+    /** SKILLS-LOOP: a drawing task (a bolt is ~10 calls) gets more turns. */
+    const val MAX_STEPS_DRAWING = 20
+    /** Part C: sizes above this need the user's yes (the model asks first). */
+    const val ASK_MM = 1000.0
+    /** A drawing / multi-feature task: more steps ([MAX_STEPS_DRAWING]). */
+    fun maxSteps(task: String): Int = if (Regex("(?i)drawing|pdf|bolt|nut|thread|chamfer|hex|رسم|مسمار|صامول|سن ").containsMatchIn(task)) MAX_STEPS_DRAWING else MAX_STEPS
+    /** The user's words say yes to a big size ("yes", "sure", "confirm", "أيوه", "نعم", "أكيد"). */
+    fun confirmed(user: String) = Regex("(?i)\\b(yes|sure|confirm(ed)?|ok)\\b|أيوه|ايوه|نعم|أكيد|اكيد|تمام").containsMatchIn(user)
     const val MIN_MM = 0.1
     const val MAX_MM = 10000.0
     const val MAX_POS = 100000.0
@@ -30,6 +38,17 @@ object AiAgent {
         data class Shell(val body: String, val t: Double) : Call()
         data class Delete(val body: String) : Call()
         object ListBodies : Call() { override val changes = false; override fun toString() = "ListBodies" }
+        /** SKILLS-LOOP composite tools (AiParts): one call = one finished feature. */
+        data class Prism(val sides: Int, val af: Double, val h: Double, val x: Double, val y: Double, val z: Double) : Call()
+        data class Chamfer(val body: String, val c: Double, val edges: String, val deg: Double) : Call()
+        data class Thread(val body: String, val d: Double, val pitch: Double, val length: Double, val from: String, val hand: Char) : Call()
+        data class SubtractKeep(val target: String, val with: String) : Call()
+        data class HexBolt(val d: Double, val pitch: Double, val L: Double, val b: Double, val s: Double, val k: Double,
+                           val endChamfer: Double, val headChamfer: Double, val x: Double, val y: Double, val z: Double) : Call()
+        data class HexNut(val d: Double, val pitch: Double, val s: Double, val m: Double, val hole: Double, val chamfer: Double,
+                          val x: Double, val y: Double, val z: Double) : Call()
+        /** {"read_skill":"<name>","section":"<id>"}: a reference section of a loaded skill (AiSkills.section). */
+        data class ReadSkill(val skill: String, val section: String) : Call() { override val changes = false }
     }
 
     class Spec(val name: String, val args: String, val what: String)
@@ -43,7 +62,14 @@ object AiAgent {
         Spec("combine", "op (union|subtract|intersect), target, with", "target op with; the result keeps the target's name, the \"with\" body is used up"),
         Spec("shell", "body, t (mm)", "hollows a body to wall thickness t (closed)"),
         Spec("delete", "body", "removes a body"),
-        Spec("listBodies", "", "the bodies with their sizes"))
+        Spec("listBodies", "", "the bodies with their sizes"),
+        Spec("createPrism", "sides (4|6|8), af (across flats, mm), h, x, y, z (optional, base centre)", "a regular prism (hexagon heads and nuts: sides 6); corners on X"),
+        Spec("chamfer", "body, c (mm), edges (top|bottom|both), deg (optional, 45)", "cuts the round edge of a face: a cone starting c inside the body's outline (c 0 + deg 30: the 30° chamfer of a hexagon head or nut)"),
+        Spec("thread", "body, d, pitch, length (mm), from (top|bottom), hand (r)", "cuts an outer thread M d x pitch, length from that end (60° V)"),
+        Spec("subtractKeep", "target, with", "target minus with, and \"with\" stays (tapping a nut with its bolt)"),
+        Spec("hexBolt", "d, pitch, L, b, s, k, endChamfer, headChamfer (deg), x, y, z (optional: z = head bearing face)",
+            "a finished hexagon bolt: head s x k above z-k..z, shank d x L, thread b long at the end, chamfers"),
+        Spec("hexNut", "d, pitch, s, m, hole, chamfer (deg), x, y, z (optional: z = bottom face)", "a finished hexagon nut m high with a drilled hole and both chamfers (tap it: subtractKeep target nut with the bolt)"))
 
     val SYSTEM_PROMPT: String = buildString {
         append("You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\n")
@@ -77,8 +103,9 @@ object AiAgent {
         }
         if (json.has("cannot")) return Parsed.Cannot(json.optString("cannot"))
         if (json.has("answer")) return Parsed.Answer(json.optString("answer"))
+        if (json.has("read_skill")) return Parsed.Tool(Call.ReadSkill(json.optString("read_skill"), json.optString("section", "")))
         val tool = json.optString("tool", json.optString("name", ""))
-        if (tool.isEmpty()) return Parsed.Answer(answer.trim())
+        if (tool.isEmpty()) return Parsed.Invalid("write a tool call {\"tool\":...} or the final {\"answer\":\"...\"}")
         val a = json.optJSONObject("args") ?: json.optJSONObject("arguments") ?: json
         return try { Parsed.Tool(call(tool, a)) } catch (e: Bad) { Parsed.Invalid(e.message ?: "invalid call") }
     }
@@ -123,6 +150,39 @@ object AiAgent {
         "shell" -> Call.Shell(body(a), size(a, "t"))
         "delete" -> Call.Delete(body(a))
         "listBodies" -> Call.ListBodies
+        "createPrism" -> {
+            val n = num(a, "sides", 3.0, 12.0, 6.0).toInt()
+            if (n !in listOf(4, 6, 8)) throw Bad("\"sides\" must be 4, 6 or 8")
+            Call.Prism(n, size(a, "af"), size(a, "h"), pos(a, "x"), pos(a, "y"), pos(a, "z"))
+        }
+        "chamfer" -> {
+            val e = a.optString("edges", "top").lowercase().let { if (it == "all") "both" else it }
+            if (e !in listOf("top", "bottom", "both")) throw Bad("\"edges\" must be top, bottom or both")
+            val c = num(a, "c", 0.0, MAX_MM); val deg = num(a, "deg", 1.0, 89.0, 45.0)
+            if (c == 0.0 && deg == 45.0) throw Bad("c 0 needs a deg below 45 (e.g. 30 for a hexagon head)")
+            Call.Chamfer(body(a), c, e, deg)
+        }
+        "thread" -> {
+            val from = a.optString("from", "top").lowercase()
+            if (from !in listOf("top", "bottom")) throw Bad("\"from\" must be top or bottom")
+            val hand = a.optString("hand", "r").lowercase().firstOrNull() ?: 'r'
+            if (hand != 'r') throw Bad("only right-hand threads (hand r)")
+            Call.Thread(body(a), size(a, "d"), num(a, "pitch", 0.2, 10.0), size(a, "length"), from, hand)
+        }
+        "subtractKeep" -> {
+            val t = body(a, "target"); val u = body(a, "with")
+            if (t.equals(u, ignoreCase = true)) throw Bad("target and with must be two different bodies")
+            Call.SubtractKeep(t, u)
+        }
+        "hexBolt" -> Call.HexBolt(size(a, "d"), num(a, "pitch", 0.2, 10.0), size(a, "L"), num(a, "b", 0.0, MAX_MM), size(a, "s"),
+            size(a, "k"), num(a, "endChamfer", 0.0, 50.0, 0.0), num(a, "headChamfer", 0.0, 60.0, 0.0), pos(a, "x"), pos(a, "y"), pos(a, "z")).also {
+            if (it.s <= it.d) throw Bad("s (across flats) must be bigger than d")
+            if (it.b > it.L) throw Bad("the thread length b must not be longer than L")
+        }
+        "hexNut" -> Call.HexNut(size(a, "d"), num(a, "pitch", 0.2, 10.0), size(a, "s"), size(a, "m"), size(a, "hole"),
+            num(a, "chamfer", 0.0, 60.0, 0.0), pos(a, "x"), pos(a, "y"), pos(a, "z")).also {
+            if (it.hole >= it.s) throw Bad("the hole must be smaller than s")
+        }
         else -> throw Bad("unknown tool \"$tool\"; the tools are ${TOOLS.joinToString(", ") { it.name }}")
     }
 
@@ -145,14 +205,77 @@ object AiAgent {
 
     /** The AgentLoop: ask, validate, run, send the result back, until the model answers, [TRIES] invalid answers in a row,
      *  or [MAX_STEPS] calls. */
-    fun run(user: String, llm: (String) -> String, host: Host): Outcome {
+    /** Each tool's keys in order (for the repairs of positional calls). */
+    val KEYS = mapOf("createBox" to listOf("w", "d", "h", "x", "y", "z"), "createCylinder" to listOf("d", "h", "x", "y", "z"),
+        "createSphere" to listOf("d", "x", "y", "z"), "move" to listOf("body", "dx", "dy", "dz"), "rotate" to listOf("body", "axis", "deg"),
+        "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(),
+        "createPrism" to listOf("sides", "af", "h", "x", "y", "z"), "chamfer" to listOf("body", "c", "edges", "deg"),
+        "thread" to listOf("body", "d", "pitch", "length", "from", "hand"), "subtractKeep" to listOf("target", "with"),
+        "hexBolt" to listOf("d", "pitch", "L", "b", "s", "k", "endChamfer", "headChamfer", "x", "y", "z"),
+        "hexNut" to listOf("d", "pitch", "s", "m", "hole", "chamfer", "x", "y", "z"))
+
+    /** Part C: the usual slips turned into the one JSON line, or null: createBox(20, 30, 40) / createBox(w=20, ...),
+     *  ["createBox", 20, 30, 40], {"tool":"createBox","args":[20, 30, 40]} and code fences. Used once per bad answer. */
+    fun repair(answer: String): String? {
+        val t = answer.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        fun build(tool: String, vals: List<String>): String? {
+            val keys = KEYS[tool] ?: return null
+            val o = JSONObject().put("tool", tool)
+            var i = 0
+            for (v in vals.map { it.trim().trim('"', '\'') }.filter { it.isNotEmpty() }) {
+                val kv = Regex("^([A-Za-z]+)\\s*[=:]\\s*(.+)$").find(v)
+                val (k, x) = if (kv != null) kv.groupValues[1] to kv.groupValues[2].trim().trim('"', '\'') else (keys.getOrNull(i++) ?: return null) to v
+                o.put(k, x.toDoubleOrNull() ?: x)
+            }
+            return o.toString()
+        }
+        Regex("^([A-Za-z]+)\\s*\\((.*)\\)\\s*;?$", RegexOption.DOT_MATCHES_ALL).find(t)?.let { m ->
+            return build(m.groupValues[1], if (m.groupValues[2].isBlank()) emptyList() else m.groupValues[2].split(','))
+        }
+        if (t.startsWith("[")) return try {
+            val a = org.json.JSONArray(t); build(a.getString(0), (1 until a.length()).map { a.get(it).toString() })
+        } catch (e: Exception) { null }
+        return try {
+            val o = JSONObject(t.substring(t.indexOf('{'), t.lastIndexOf('}') + 1))
+            val arr = o.optJSONArray("args") ?: o.optJSONArray("arguments") ?: return null
+            build(o.optString("tool", o.optString("name")), (0 until arr.length()).map { arr.get(it).toString() })
+        } catch (e: Exception) { null }
+    }
+
+    /** Part C: the biggest new size of a call (mm), for the 1000 mm question. */
+    fun bigSize(c: Call): Double = when (c) {
+        is Call.Box -> maxOf(c.w, c.d, c.h); is Call.Cylinder -> maxOf(c.dia, c.h); is Call.Sphere -> c.dia
+        is Call.Prism -> maxOf(c.af, c.h); is Call.HexBolt -> maxOf(c.L + c.k, c.s); is Call.HexNut -> maxOf(c.s, c.m)
+        else -> 0.0
+    }
+
+    /** Part C: the body list sent before each request: "Bodies: "Box 1" 20 x ... [selected]; "Bolt 2" ... [last]". */
+    fun bodyList(bodies: List<Pair<String, String>>, selected: String?): String =
+        if (bodies.isEmpty()) "Bodies: none" else "Bodies: " + bodies.mapIndexed { i, (n, d) ->
+            "\"$n\": $d" + (if (n == selected) " [selected]" else "") + (if (i == bodies.size - 1) " [last]" else "")
+        }.joinToString("; ")
+
+    /** Part C: the skills' context budget: what the context leaves after the base prompt and room for the turns. */
+    fun skillsBudget(ctxTokens: Int): Int {
+        val ctx = if (ctxTokens > 0) ctxTokens else 4096
+        return (ctx * 6 / 10 - AiSkills.approxTokens(SYSTEM_PROMPT)).coerceAtLeast(300)
+    }
+
+    fun run(user: String, llm: (String) -> String, host: Host, maxSteps: Int = MAX_STEPS): Outcome {
         val steps = ArrayList<Step>()
         var msg = user
         var bad = 0
         var lastError = ""
         var begun = false
         while (true) {
-            when (val p = validate(llm(msg))) {
+            val said = llm(msg)
+            var p0 = validate(said)
+            if (p0 is Parsed.Invalid || (p0 is Parsed.Answer && KEYS.keys.any { said.trimStart('`', ' ', '[', '"').startsWith(it) }))
+                repair(said)?.let { r -> validate(r).let { if (it is Parsed.Tool) p0 = it } }
+            val big = (p0 as? Parsed.Tool)?.call?.let(::bigSize) ?: 0.0
+            if (big > ASK_MM && !confirmed(user)) p0 = Parsed.Invalid("${big.toInt()} mm is above $ASK_MM mm: ask the user first with " +
+                "{\"answer\":\"That is ${big.toInt()} mm - sure?\"} and build only after the yes")
+            when (val p = p0) {
                 is Parsed.Answer -> return Outcome.Done(p.text, steps)
                 is Parsed.Cannot -> return Outcome.Failed(p.text, steps)
                 is Parsed.Invalid -> {
@@ -161,7 +284,7 @@ object AiAgent {
                     msg = feedback(p.error)
                 }
                 is Parsed.Tool -> {
-                    if (steps.size >= MAX_STEPS) return Outcome.Failed("stopped after $MAX_STEPS tool calls", steps)
+                    if (steps.size >= maxSteps) return Outcome.Failed("stopped after $maxSteps tool calls", steps)
                     if (p.call.changes && !begun) { host.beginChange(); begun = true }
                     msg = try {
                         val r = host.exec(p.call)

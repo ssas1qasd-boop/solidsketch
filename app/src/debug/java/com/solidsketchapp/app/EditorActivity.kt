@@ -4137,9 +4137,28 @@ class EditorActivity : ComponentActivity() {
             aiState = b.getString("state") ?: "idle"; aiError = b.getString("error") ?: ""
             aiProgress = b.getInt("progress", -1)
             aiPacked = b.getBoolean("packed", aiPacked); aiVision = b.getBoolean("vision", aiVision)
+            b.getInt("ctx", -1).let { if (it > 0) aiCtx = it }
             b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
         }.also { aiClient = it }
         c.start()
+        // SKILLS-LOOP 1.2: the built-in skills to filesDir (keeps the learned rules)
+        Thread { val line = try { com.solidsketchapp.app.ai.AiSkills.install(this) } catch (t: Throwable) { "skills install failed: ${t.message}" }
+            android.util.Log.i("SsAi", line); aiSkillsLine = line }.start()
+    }
+
+    /** The model's context (tokens) as the :ai process measured it; -1 until known. */
+    @Volatile private var aiCtx = -1
+    @Volatile private var aiSkillsLine = ""
+    /** Skills switched off on the AI skills screen. */
+    private fun aiSkillsOff(): Set<String> = prefs.getStringSet("aiSkillsOff", emptySet()) ?: emptySet()
+    private fun aiSkillsAll() = com.solidsketchapp.app.ai.AiSkills.all(this, aiSkillsOff())
+
+    /** Part C: the visible (or an agent's own) bodies as the model sees them, with [last] and [selected]. */
+    private fun aiBodyList(list: List<Extruder.Body>): String {
+        fun f(v: Double) = "%.1f".format(java.util.Locale.US, v)
+        return AiAgent.bodyList(list.map { b -> val bb = b.bounds
+            b.name to "${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} mm at x ${f((bb[0] + bb[3]) / 2)}, y ${f((bb[1] + bb[4]) / 2)}, z ${f(bb[2])}..${f(bb[5])}" },
+            selBody?.name)
     }
 
     private fun aiFileAccess(): Boolean =
@@ -4294,9 +4313,29 @@ class EditorActivity : ComponentActivity() {
                 SsNative.free(m)
                 onUi { extruder.bodies.firstOrNull { it.id == b.id }?.let { scope?.keep(it) }; extruder.setBodies(extruder.bodies.filter { it.id != b.id }); "deleted \"${b.name}\"" }
             }
-            AiAgent.Call.ListBodies -> onUi {
-                mine().joinToString("; ") { "\"${it.name}\": ${size(it.mesh)}" }.ifEmpty { "no bodies" }
+            AiAgent.Call.ListBodies -> onUi { aiBodyList(mine()) }
+            is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut -> {
+                val (m, kind, what) = com.solidsketchapp.app.ai.AiParts.make(call)!!
+                add(m, kind, what)
             }
+            is AiAgent.Call.Chamfer, is AiAgent.Call.Thread -> {
+                val (b, m) = take((call as? AiAgent.Call.Chamfer)?.body ?: (call as AiAgent.Call.Thread).body)
+                try {
+                    val (r, what) = com.solidsketchapp.app.ai.AiParts.change(call, m)!!
+                    replace(b, r, "\"${b.name}\": $what")
+                } finally { SsNative.free(m) }
+            }
+            is AiAgent.Call.SubtractKeep -> {
+                val (t, tm) = take(call.target)
+                val (u, um) = try { take(call.with) } catch (e: Exception) { SsNative.free(tm); throw e }
+                try {
+                    if (t.id == u.id) error("target and with are the same body")
+                    val r = SsNative.booleanOp(tm, um, UbRules.SUBTRACT)
+                    if (r == 0L) error("subtract failed: ${SsNative.lastError()}")
+                    replace(t, r, "\"${t.name}\" = ${t.name} minus ${u.name} (\"${u.name}\" kept)")
+                } finally { SsNative.free(tm); SsNative.free(um) }
+            }
+            is AiAgent.Call.ReadSkill -> com.solidsketchapp.app.ai.AiSkills.read(aiSkillsAll(), call.skill, call.section)
         }
     }
 
@@ -4533,7 +4572,8 @@ class EditorActivity : ComponentActivity() {
     private fun aiBot(t: String) = runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t)) }
 
     /** A request: planned into agents when it lists several tasks or names a number of agents, else one agent. */
-    private fun aiRun(text: String, run: String, model: com.solidsketchapp.app.ai.AiAgents.Model, notes: List<String> = emptyList()) {
+    private fun aiRun(text: String, run: String, model: com.solidsketchapp.app.ai.AiAgents.Model, notes: List<String> = emptyList(),
+                      mimes: List<String> = emptyList()) {
         // the attachments' notes go with the bodies to the planner, and after the task to a single agent
         fun whole() = listOf(AiPlan.Task(text.take(40), (text + notes.joinToString("") { "\n($it)" }), com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
         val tasks = try {
@@ -4572,6 +4612,15 @@ class EditorActivity : ComponentActivity() {
                 aiTrace?.invoke("waits", org.json.JSONObject().put("agent", a.n).put("for", other.n))
             }
         })
+        // SKILLS-LOOP 1.2: each agent's skills within the real context budget; the body list before its task
+        val all = try { aiSkillsAll() } catch (t: Throwable) { emptyList() }
+        ag.skills = { a ->
+            val c = com.solidsketchapp.app.ai.AiSkills.choose(all, a.task.task, mimes, com.solidsketchapp.app.ai.AiAgent.skillsBudget(aiCtx))
+            android.util.Log.i("SsAi", "agent ${a.n}: ${c.note} (context $aiCtx tokens)")
+            aiTrace?.invoke("skills", org.json.JSONObject().put("agent", a.n).put("note", c.note).put("ctx", aiCtx))
+            com.solidsketchapp.app.ai.AiSkills.promptBlock(c)
+        }
+        ag.bodies = { onUi { aiBodyList(extruder.bodies.filter { !it.hidden }) } }
         val list = onUi {
             val l = ag.agents(tasks, run) { tg -> aiBox(tg) }
             for (a in l) aiScopes[a] = AgentScope(a, aiTargetIds(a))

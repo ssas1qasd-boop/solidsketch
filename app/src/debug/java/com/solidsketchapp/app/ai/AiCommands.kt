@@ -44,7 +44,27 @@ object AiCommands {
         Entry("where is Box 1?", "فين Box 1؟",
             """{"tool":"listBodies"}"""),
         Entry("list bodies", "اعرض الأجسام",
-            """{"tool":"listBodies"}"""))
+            """{"tool":"listBodies"}"""),
+        // SKILLS-LOOP composite tools (one call = one finished feature, AiParts)
+        Entry("createPrism sides 6 af 19 h 8 z -8", "منشور sides 6 af 19 h 8 z -8",
+            """{"tool":"createPrism","sides":6,"af":19,"h":8,"x":0,"y":0,"z":-8}"""),
+        Entry("chamfer Cylinder 2 c 1.5 edges top", "شطف Cylinder 2 c 1.5 edges top",
+            """{"tool":"chamfer","body":"Cylinder 2","c":1.5,"edges":"top","deg":45}"""),
+        Entry("thread Cylinder 2 d 12 pitch 1.75 length 60 from top", "سن Cylinder 2 d 12 pitch 1.75 length 60 from top",
+            """{"tool":"thread","body":"Cylinder 2","d":12,"pitch":1.75,"length":60,"from":"top","hand":"r"}"""),
+        Entry("subtractKeep Prism 3 with Bolt 1", "subtractKeep Prism 3 with Bolt 1",
+            """{"tool":"subtractKeep","target":"Prism 3","with":"Bolt 1"}"""),
+        Entry("hexBolt d 12 pitch 1.75 L 80 b 60 s 19 k 8 endChamfer 1.5 headChamfer 30", "مسمار hexBolt d 12 pitch 1.75 L 80 b 60 s 19 k 8 endChamfer 1.5 headChamfer 30",
+            """{"tool":"hexBolt","d":12,"pitch":1.75,"L":80,"b":60,"s":19,"k":8,"endChamfer":1.5,"headChamfer":30,"x":0,"y":0,"z":0}"""),
+        Entry("hexNut d 12 pitch 1.75 s 19 m 7 hole 10.1 chamfer 30 z 40", "صامولة hexNut d 12 pitch 1.75 s 19 m 7 hole 10.1 chamfer 30 z 40",
+            """{"tool":"hexNut","d":12,"pitch":1.75,"s":19,"m":7,"hole":10.1,"chamfer":30,"x":0,"y":0,"z":40}"""))
+
+    /** Arabic names of the composite tools. */
+    private val AR_TOOL = mapOf("منشور" to "createPrism", "شطف" to "chamfer", "سن" to "thread", "مسمار" to "hexBolt",
+        "صامولة" to "hexNut", "صاموله" to "hexNut")
+
+    /** The composite tools written as "<tool> key value ..." (any order, keys as in [AiAgent.KEYS]). */
+    val KEYED = listOf("createPrism", "chamfer", "thread", "subtractKeep", "hexBolt", "hexNut")
 
     /** "union all" (the first visible body with each of the others, in order) needs the body list; see [parse]. */
     const val UNION_ALL_EN = "union all"
@@ -83,6 +103,13 @@ object AiCommands {
         "\\{\"tool\":\"shell\",${k("body", BODY)},${k("t", NUM)}\\}",
         "\\{\"tool\":\"delete\",${k("body", BODY)}\\}",
         "\\{\"tool\":\"listBodies\"\\}",
+        "\\{\"tool\":\"createPrism\",${k("sides", "(4|6|8)")},${k("af", NUM)},${k("h", NUM)}$POS\\}",
+        "\\{\"tool\":\"chamfer\",${k("body", BODY)},${k("c", NUM)},${k("edges", "\"(top|bottom|both)\"")},${k("deg", NUM)}\\}",
+        "\\{\"tool\":\"thread\",${k("body", BODY)},${k("d", NUM)},${k("pitch", NUM)},${k("length", NUM)},${k("from", "\"(top|bottom)\"")},${k("hand", "\"r\"")}\\}",
+        "\\{\"tool\":\"subtractKeep\",${k("target", BODY)},${k("with", BODY)}\\}",
+        "\\{\"tool\":\"hexBolt\",${k("d", NUM)},${k("pitch", NUM)},${k("L", NUM)},${k("b", NUM)},${k("s", NUM)},${k("k", NUM)},${k("endChamfer", NUM)},${k("headChamfer", NUM)}$POS\\}",
+        "\\{\"tool\":\"hexNut\",${k("d", NUM)},${k("pitch", NUM)},${k("s", NUM)},${k("m", NUM)},${k("hole", NUM)},${k("chamfer", NUM)}$POS\\}",
+        "\\{\"read_skill\":\"[a-z-]{1,40}\",\"section\":\"[^\"\\\\\\n]{1,60}\"\\}",
         "\\{\"answer\":$TEXT\\}",
         "\\{\"cannot\":$TEXT\\}").joinToString("|", "(", ")")
 
@@ -146,7 +173,7 @@ object AiCommands {
         if (parts.isEmpty()) return Result.Model
         val lines = ArrayList<String>()
         for (p in parts) {
-            try { lines += part(norm(p), bodies) }
+            try { lines += keyed(p) ?: part(norm(p), bodies) }
             catch (e: NotCommand) { return Result.Model }
             catch (e: Wrong) { return Result.Bad(p, e.message ?: "") }
         }
@@ -157,6 +184,55 @@ object AiCommands {
             else -> return Result.Model
         }
         return Result.Direct(lines, calls)
+    }
+
+    /** "hexBolt d 12 pitch 1.75 L 80 ..." / "chamfer Cylinder 2 c 1.5 edges top": a composite tool with key value pairs
+     *  (a body name is the words up to the next key). Null if the text does not start with one of [KEYED]. */
+    private fun keyed(text: String): List<String>? {
+        val t = text.trim().split(Regex("\\s+")).dropWhile { it.lowercase() in FILLER }
+        var i = 1
+        val tool = KEYED.firstOrNull { it.equals(t.firstOrNull(), ignoreCase = true) }
+            ?: AR_TOOL[t.firstOrNull()]?.also { if (it.equals(t.getOrNull(1), ignoreCase = true)) i = 2 } ?: return null
+        val keys = AiAgent.KEYS[tool]!!
+        val o = org.json.JSONObject().put("tool", tool)
+        fun key(w: String) = keys.firstOrNull { it.equals(w, ignoreCase = true) } ?: if (w.equals("with", true)) "with" else null
+        if (tool == "subtractKeep" || keys.first() == "body") {  // the first name is the body / target
+            val stop = keys.toSet() + "with"
+            val w = ArrayList<String>(); while (i < t.size && key(t[i]) == null) w += t[i++]
+            if (w.isEmpty()) throw Wrong("name the body: " + TABLE.first { it.call.contains("\"$tool\"") }.en)
+            o.put(keys.first(), w.joinToString(" "))
+            if (stop.isEmpty()) return null
+        }
+        while (i < t.size) {
+            val k = key(t[i]) ?: throw NotCommand()
+            i++
+            val w = ArrayList<String>(); while (i < t.size && key(t[i]) == null) w += t[i++]
+            val v = w.joinToString(" ")
+            if (v.isEmpty()) throw Wrong("give a value for $k")
+            o.put(k, v.toDoubleOrNull() ?: v)
+        }
+        val call = when (val v = AiAgent.validate(o.toString())) {
+            is AiAgent.Parsed.Tool -> v.call
+            is AiAgent.Parsed.Invalid -> throw Wrong(v.error)
+            else -> throw NotCommand()
+        }
+        return listOf(line(call) ?: o.toString())
+    }
+
+    /** The exact grammar line of a composite call (keys in order, optional keys written out), or null for others. */
+    fun line(c: AiAgent.Call): String? {
+        fun pos(x: Double, y: Double, z: Double) = ",\"x\":${f(x)},\"y\":${f(y)},\"z\":${f(z)}"
+        return when (c) {
+            is AiAgent.Call.Prism -> "{\"tool\":\"createPrism\",\"sides\":${c.sides},\"af\":${f(c.af)},\"h\":${f(c.h)}${pos(c.x, c.y, c.z)}}"
+            is AiAgent.Call.Chamfer -> "{\"tool\":\"chamfer\",\"body\":\"${c.body}\",\"c\":${f(c.c)},\"edges\":\"${c.edges}\",\"deg\":${f(c.deg)}}"
+            is AiAgent.Call.Thread -> "{\"tool\":\"thread\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"length\":${f(c.length)},\"from\":\"${c.from}\",\"hand\":\"${c.hand}\"}"
+            is AiAgent.Call.SubtractKeep -> "{\"tool\":\"subtractKeep\",\"target\":\"${c.target}\",\"with\":\"${c.with}\"}"
+            is AiAgent.Call.HexBolt -> "{\"tool\":\"hexBolt\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"L\":${f(c.L)},\"b\":${f(c.b)},\"s\":${f(c.s)},\"k\":${f(c.k)}," +
+                "\"endChamfer\":${f(c.endChamfer)},\"headChamfer\":${f(c.headChamfer)}${pos(c.x, c.y, c.z)}}"
+            is AiAgent.Call.HexNut -> "{\"tool\":\"hexNut\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"s\":${f(c.s)},\"m\":${f(c.m)},\"hole\":${f(c.hole)}," +
+                "\"chamfer\":${f(c.chamfer)}${pos(c.x, c.y, c.z)}}"
+            else -> null
+        }
     }
 
     private fun title(name: String) = if (name == "last") name else name.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }

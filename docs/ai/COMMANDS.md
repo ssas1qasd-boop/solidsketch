@@ -37,9 +37,16 @@ Owner 2026-12-03, point 10. One dictionary, in one Kotlin table (`app/src/debug/
 | `delete Sphere 3` | `امسح Sphere 3` | `{"tool":"delete","body":"Sphere 3"}` |
 | `where is Box 1?` | `فين Box 1؟` | `{"tool":"listBodies"}` |
 | `list bodies` | `اعرض الأجسام` | `{"tool":"listBodies"}` |
+| `createPrism sides 6 af 19 h 8 z -8` | `منشور sides 6 af 19 h 8 z -8` | `{"tool":"createPrism","sides":6,"af":19,"h":8,"x":0,"y":0,"z":-8}` |
+| `chamfer Cylinder 2 c 1.5 edges top` | `شطف Cylinder 2 c 1.5 edges top` | `{"tool":"chamfer","body":"Cylinder 2","c":1.5,"edges":"top","deg":45}` |
+| `thread Cylinder 2 d 12 pitch 1.75 length 60 from top` | `سن Cylinder 2 d 12 pitch 1.75 length 60 from top` | `{"tool":"thread","body":"Cylinder 2","d":12,"pitch":1.75,"length":60,"from":"top","hand":"r"}` |
+| `subtractKeep Prism 3 with Bolt 1` | `subtractKeep Prism 3 with Bolt 1` | `{"tool":"subtractKeep","target":"Prism 3","with":"Bolt 1"}` |
+| `hexBolt d 12 pitch 1.75 L 80 b 60 s 19 k 8 endChamfer 1.5 headChamfer 30` | `مسمار hexBolt d 12 pitch 1.75 L 80 b 60 s 19 k 8 endChamfer 1.5 headChamfer 30` | `{"tool":"hexBolt","d":12,"pitch":1.75,"L":80,"b":60,"s":19,"k":8,"endChamfer":1.5,"headChamfer":30,"x":0,"y":0,"z":0}` |
+| `hexNut d 12 pitch 1.75 s 19 m 7 hole 10.1 chamfer 30 z 40` | `صامولة hexNut d 12 pitch 1.75 s 19 m 7 hole 10.1 chamfer 30 z 40` | `{"tool":"hexNut","d":12,"pitch":1.75,"s":19,"m":7,"hole":10.1,"chamfer":30,"x":0,"y":0,"z":40}` |
 | `union all` | `ادمج الكل` | one `combine` union per body: the first visible body with each of the others, in order |
 
 ## What the parser understands
+- Composite tools (SKILLS-LOOP): `createPrism`, `chamfer`, `thread`, `subtractKeep`, `hexBolt`, `hexNut` (or منشور, شطف, سن, مسمار, صامولة) followed by key value pairs in any order; a body name runs up to the next key.
 
 - Shapes: `box` / `cube` / `صندوق` / `مكعب`: `w` (`width`, `عرض`), `d` (`depth`, `عمق`), `h` (`height`, `ارتفاع`), or `box 40 x 30 x 10`.
   `cylinder` / `اسطوانة`: `d` (`dia`, `diameter`, `قطر`) or `radius` (`نصف قطر`), `h`. `sphere` / `كرة`: `d` or `radius`.

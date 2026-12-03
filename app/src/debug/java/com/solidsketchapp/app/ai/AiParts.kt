@@ -125,6 +125,51 @@ object AiParts {
         return op(nut, rod, SUBTRACT, "nut thread")
     }
 
+    /** A new body for a creating composite call: (mesh, kind for the name, what was made), or null for other calls. */
+    fun make(c: AiAgent.Call): Triple<Long, String, String>? = when (c) {
+        is AiAgent.Call.Prism -> Triple(prism(c.sides, c.af, c.h, c.x, c.y, c.z), "Prism", "${c.sides} sides, af ${c.af}, h ${c.h} mm")
+        is AiAgent.Call.HexBolt -> Triple(hexBolt(c.d, c.pitch, c.L, c.b, c.s, c.k, c.endChamfer, c.headChamfer, c.x, c.y, c.z), "Bolt",
+            "M${f(c.d)} x ${f(c.pitch)} x ${f(c.L)}, thread ${f(c.b)}, head s ${f(c.s)} k ${f(c.k)}")
+        is AiAgent.Call.HexNut -> Triple(hexNut(c.d, c.pitch, c.s, c.m, c.hole, c.chamfer, c.z, c.x, c.y), "Nut",
+            "M${f(c.d)} s ${f(c.s)} m ${f(c.m)}, hole ${f(c.hole)}, z ${f(c.z)}..${f(c.z + c.m)}")
+        else -> null
+    }
+
+    /** [m] (kept) changed by a Chamfer or Thread call: a new mesh and what was done, or null for other calls. */
+    fun change(c: AiAgent.Call, m: Long): Pair<Long, String>? = when (c) {
+        is AiAgent.Call.Chamfer -> {
+            val bb = SsMove.bounds(m) ?: error("the body has no bounds")
+            val d0 = minOf(bb[3] - bb[0], bb[4] - bb[1]) - 2 * c.c
+            if (d0 <= 0) error("c ${c.c} is too big for a body ${f(minOf(bb[3] - bb[0], bb[4] - bb[1]))} wide")
+            var r = SsNative.retain(m)
+            if (c.edges != "bottom") r = chamfer(r, true, d0, c.deg)
+            if (c.edges != "top") r = chamfer(r, false, d0, c.deg)
+            r to "chamfered ${c.edges} (${f(c.c)} mm, ${f(c.deg)}°)"
+        }
+        is AiAgent.Call.Thread -> {
+            val bb = SsMove.bounds(m) ?: error("the body has no bounds")
+            if (c.length > bb[5] - bb[2] + 1e-6) error("length ${f(c.length)} is longer than the body (${f(bb[5] - bb[2])} mm)")
+            val top = c.from == "top"
+            val g = threadGroove(c.d, c.pitch, if (top) c.length else -c.length, if (top) bb[5] else bb[2], (bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2)
+            op(SsNative.retain(m), g, SUBTRACT, "thread") to "thread M${f(c.d)} x ${f(c.pitch)}, ${f(c.length)} mm from the ${c.from}"
+        }
+        else -> null
+    }
+
+    /** A regular prism with [n] sides (4, 6, 8): across flats [af], height [h], base centre (x, y, z), a corner on X. */
+    fun prism(n: Int, af: Double, h: Double, x: Double, y: Double, z: Double): Long {
+        if (n == 6) return hexPrism(af, h, x, y, z)
+        require(n == 4 || n == 8) { "sides must be 4, 6 or 8" }
+        fun slab(deg: Double): Long {
+            val b = ok(SsNative.box(x - af / 2, y - af / 2, z, af, af, h), "box")
+            if (deg == 0.0) return b
+            try { return ok(SsMove.transform(b, AiGeom.rotationAbout(doubleArrayOf(x, y, z), 'z', deg)), "rotate") } finally { SsNative.free(b) }
+        }
+        return if (n == 4) slab(0.0) else op(slab(0.0), slab(45.0), INTERSECT, "octagon")
+    }
+
+    private fun f(v: Double) = AiCommands.f(v)
+
     /** "x x y x z mm at x, y, z min..max, volume v mm3" (the text the model gets back, same as the editor's AiHost). */
     fun describe(mesh: Long): String {
         val bb = SsMove.bounds(mesh) ?: return "?"

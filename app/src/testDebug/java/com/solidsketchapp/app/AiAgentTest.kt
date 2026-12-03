@@ -31,6 +31,7 @@ class AiAgentTest {
                 is Call.Shell -> "shelled ${need(call.body)}"
                 is Call.Delete -> { val b = need(call.body); bodies.remove(b); "deleted $b" }
                 Call.ListBodies -> bodies.keys.joinToString()
+                else -> "${call.javaClass.simpleName} ${++n}".also { bodies[it] = "part" }.let { "created $it" }
             }
         }
     }

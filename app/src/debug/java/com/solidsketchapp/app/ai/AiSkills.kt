@@ -113,6 +113,20 @@ object AiSkills {
         }
     }
 
+    /** The answer to {"read_skill":<skill>,"section":<id>}: that section from the skill's reference files (or its body),
+     *  else an error naming what exists (sent back to the model). */
+    fun read(all: List<Skill>, skill: String, id: String): String {
+        val s = all.firstOrNull { it.name.equals(skill.trim(), true) }
+            ?: error("no skill \"$skill\"; the skills are ${all.joinToString(", ") { it.name }}")
+        for (t in s.refs.values + s.body) section(t, id.trim())?.let { return it.take(4000) }
+        val heads = (s.refs.values + s.body).flatMap { t -> t.lines().filter { it.startsWith("## ") }.map { it.removePrefix("## ").take(30) } }
+        error("no section \"$id\" in $skill; sections: ${heads.take(20).joinToString("; ")}")
+    }
+
+    /** Every skill in a folder of skill folders (the JVM tests and the ai_loop harness read app/src/debug/assets/ai/skills). */
+    fun fromDir(dir: File, builtin: Boolean = true): List<Skill> =
+        dir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.mapNotNull { readDirSkill(it, builtin) } ?: emptyList()
+
     // ---- Android: load and install ----
 
     private fun readAssetSkill(ctx: Context, dir: String): Skill? {
