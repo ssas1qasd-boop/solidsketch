@@ -225,6 +225,27 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
   done
   adb shell wm size reset; adb shell wm density reset
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after chat: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = cmd ]; then  # ---- point 10 (owner 2026-12-03): the command dictionary, direct commands without the model ----
+  STEP_FILES=""
+  cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
+  quick "scripted model (only the vague request reaches it; the emulator has no NPU)" ai-fake 1500
+  quick "chat open" ai-chat open
+  say() { local label=$1 text=$2 path=$3 shotname=$4
+    WAIT=260; quick "$label" ai-say "$(printf '%s' "$text" | base64 -w0)" "$path"; WAIT=300
+    sleep 2; adb exec-out screencap -p > "$OUT/shots/$shotname.png"; }
+  say "where? (question -> listBodies, direct)" "where?" direct cmd-01-where
+  say "delete last (direct): the crankshaft goes" "delete last" direct cmd-02-delete-last
+  say "three English commands (; and then): cylinder, box, rotate last" \
+    "cylinder d 50 h 40 at x -100 y 0 z 40; box w 20 d 60 h 100 at x 70 y -30 z 0 then rotate last about y by 90" direct cmd-03-three-en
+  say "Arabic, two commands (ثم): a sphere, then union all" "كرة قطر ٣٠ عند x 0 y 0 z 50 ثم ادمج الكل" direct cmd-04-ar-sphere-union-all
+  cmd ai-chat ai-chat close > /dev/null; cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/cmd-05-union-view.png"
+  quick "Undo: the Arabic message was one undo step (3 bodies again)" undo
+  cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/cmd-06-after-undo.png"
+  quick "chat open" ai-chat open
+  say "list bodies after Undo (3: Cylinder, Box, Sphere)" "list bodies" direct cmd-06b-list-after-undo
+  say "Arabic question: فين؟ (direct)" "فين؟" direct cmd-07-where-ar
+  say "a command with a missing value: told, not guessed" "box w 20 d 60" bad cmd-08-missing-h
+  say "a vague request goes to the model (TEST model here)" "make a phone stand" model cmd-09-vague-to-model
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
   # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
   # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.

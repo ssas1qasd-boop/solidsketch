@@ -15,7 +15,7 @@ Owner 2026-12-03, point 10. One dictionary, in one Kotlin table (`app/src/debug/
    (fast and exact). Several commands separated by `;`, `؛`, a new line, `then`, `ثم`, `بعدين` or `وبعدين` run in order, as one
    undo step. If any part is not a command, the whole message goes to the model. A command with a wrong or missing value is
    answered with the reason (the model is not asked). The chat says which path was used: "Direct command (no model)" or
-   "Gemma (not a dictionary command)".
+   "→ the model (not a dictionary command)".
 
 ## The entries
 

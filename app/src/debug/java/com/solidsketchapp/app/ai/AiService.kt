@@ -18,6 +18,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.ResponseFormat
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -126,7 +127,7 @@ class AiService : Service() {
             val magic = ByteArray(8).also { b -> f.inputStream().use { it.read(b) } }
             if (String(magic, Charsets.ISO_8859_1) != "LITERTLM")
                 error("$path is not a LiteRT-LM model (header ${magic.joinToString(" ") { "%02x".format(it) }}, expected LITERTLM)")
-            ExperimentalFlags.enableConversationConstrainedDecoding = false
+            ExperimentalFlags.enableConversationConstrainedDecoding = true  // point 10b: the agents' grammar
             ExperimentalFlags.enableBenchmark = true
             val set = AiNpuSets.current(this)
             val lib = AiNpuSets.prepare(this, set)
@@ -189,8 +190,14 @@ class AiService : Service() {
         return pss to android.os.Debug.getNativeHeapAllocatedSize() / 1024
     }
 
+    /** Point 10b: agent sessions (system prompt = the agent's) answer under the command grammar ([AiCommands.REGEX]) while
+     *  the engine takes it; after the first refusal the grammar is off for the rest of the process (the chat says so). */
+    @Volatile private var grammar = true
+    private fun constrained(system: String) = grammar && system.startsWith(AiAgent.SYSTEM_PROMPT)
+    private val format by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiCommands.REGEX) }
+
     private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList()) = ConversationConfig(
-        systemInstruction = Contents.of(system), samplerConfig = null,
+        systemInstruction = Contents.of(system), samplerConfig = null, enableResponseFormat = constrained(system),
         initialMessages = history.map { if (it.user) com.google.ai.edge.litertlm.Message.user(it.text) else com.google.ai.edge.litertlm.Message.model(it.text) })
 
     /** AI agents: a conversation of its own for [sid]. Native: a new conversation on the engine (LiteRT-LM keeps each
@@ -215,7 +222,7 @@ class AiService : Service() {
         val (pss1, nat1) = mem()
         android.util.Log.i("SsAi", "session $sid opened ($sessionMode): pss +${pss1 - pss0} kB, native +${nat1 - nat0} kB, ${convs.size} live")
         reply(to, OPENED, Bundle().apply {
-            putString("session", sid); putString("mode", sessionMode); putString("why", why)
+            putString("session", sid); putString("mode", sessionMode); putString("why", why); putBoolean("grammar", constrained(system))
             putLong("pssKb", pss1); putLong("pssDeltaKb", pss1 - pss0); putLong("nativeDeltaKb", nat1 - nat0); putInt("live", convs.size)
         })
     }
@@ -241,9 +248,10 @@ class AiService : Service() {
             }
         } catch (t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); return }
         book.add(sid, true, text)
-        val done = CountDownLatch(1)
+        var done = CountDownLatch(1)
         val all = StringBuilder()
         current = c
+        var useGrammar = constrained(book.system(sid))
         val cb = object : MessageCallback {
             override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                 all.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
@@ -260,12 +268,28 @@ class AiService : Service() {
                 })
                 done.countDown()
             }
-            override fun onError(t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); done.countDown() }
+            override fun onError(t: Throwable) {
+                if (useGrammar && all.isEmpty()) {  // the engine refused the grammar: say why once, then send the turn again without it
+                    android.util.Log.w("SsAi", "grammar refused, sending without it: ${describe(t)}")
+                    grammar = false; useGrammar = false
+                } else reply(to, ERROR, Bundle().apply { putString("error", describe(t)) })
+                done.countDown()
+            }
         }
         // a picture goes with the turn only when the model reads pictures (the chat says so otherwise)
-        if (image != null && vision) c.sendMessageAsync(Contents.of(listOf(Content.ImageFile(image), Content.Text(text))), cb)
-        else c.sendMessageAsync(text, cb)
+        fun go() {
+            val fmt = if (useGrammar) format else null
+            if (image != null && vision) c.sendMessageAsync(Contents.of(listOf(Content.ImageFile(image), Content.Text(text))), cb, emptyMap(), responseFormat = fmt)
+            else c.sendMessageAsync(text, cb, emptyMap(), responseFormat = fmt)
+        }
+        val tried = useGrammar
+        try { go() } catch (t: Throwable) {
+            if (!tried) throw t
+            android.util.Log.w("SsAi", "grammar refused, sending without it: ${describe(t)}"); grammar = false; useGrammar = false
+            done.countDown()
+        }
         done.await()
+        if (tried && !useGrammar) { done = CountDownLatch(1); all.setLength(0); go(); done.await() }
         current = null
     }
 
