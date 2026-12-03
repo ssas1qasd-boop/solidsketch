@@ -32,6 +32,14 @@ Do not merge PR #2. Steel/BIM plans untouched.
    Raise MAX_STEPS for drawing tasks (a bolt needs ~10 calls).
 
 ## Step 2 · The loop on the emulator (Claude Code, repeats until the bolt is right)
+Which Gemma file (owner 2026-12-03): the phone APK keeps `gemma-4-E2B-it_qualcomm_sm8750.litertlm` (NPU AOT for the
+S25 Ultra's Hexagon v79; it cannot run on the emulator or the host). For the loop use the SAME model's CPU build from
+the same repo: `litert-community/gemma-4-E2B-it-litert-lm` → `gemma-4-E2B-it.litertlm` (2.59 GB, Apache-2.0):
+- on the host / CI with the LiteRT-LM CLI (`uv tool install litert-lm` or `pip install litert-lm`), fed the exact
+  system prompt, skills block, grammar and tool results the app sends (a small harness in tools/ai_loop/), and
+- on the x86_64 emulator with the app's CPU backend when it is fast enough (say which one each run used).
+Download to .part, check the size, rename; cache it between CI runs; never commit it. The NPU build may answer a
+little differently: the 3 passing runs are on the CPU build; the phone run by the owner confirms the NPU build.
 Model: the real Gemma 4 E2B file if LiteRT-LM runs it on the emulator's CPU (or on the host); say which. The TEST
 model never counts as a pass.
 1. Ladder of drawings, each a small PDF made like `tests/ai/bolt/gen_bolt_pdf.py` with its ground-truth JSON in
