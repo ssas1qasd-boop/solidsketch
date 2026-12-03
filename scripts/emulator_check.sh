@@ -257,6 +257,7 @@ elif [ "$PLAN" = many ]; then  # ---- 50 agents at once (owner 2026-12-03): the 
   for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
   sh_ 13-summary-ar 3
   cmd ai-chat ai-chat close > /dev/null; sh_ 14-all-done-ar 2
+  WAIT=300; quick "⋮ > Developer > Agents benchmark: 1, 4, 8, 16, 32, 50 agents (TEST model, not Gemma)" ai-bench; sh_ 15-benchmark 2
   adb shell wm size reset; adb shell wm density reset
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after many: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----

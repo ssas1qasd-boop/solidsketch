@@ -56,7 +56,10 @@ else
   rm -f "$OUT/.done"
   get "$AAR_URL" "$CACHE/geniex-android-$VER.aar" "$AAR_SHA"
   TMP="$CACHE/x.tmp"; rm -rf "${TMP:?}"; mkdir -p "$TMP"
-  (cd "$TMP" && unzip -q "../geniex-android-$VER.aar" 'jni/arm64-v8a/*')
+  # unzip, else the JDK's jar (Git Bash on Windows may have no unzip)
+  NAMES=$(while read -r name sz sh; do printf 'jni/arm64-v8a/%s ' "$name"; done <<< "$LIBS")
+  if command -v unzip >/dev/null; then (cd "$TMP" && unzip -q "../geniex-android-$VER.aar" $NAMES)
+  else (cd "$TMP" && jar xf "../geniex-android-$VER.aar" $NAMES); fi
   while read -r name sz sh; do
     f="$TMP/jni/arm64-v8a/$name"
     [ -f "$f" ] || { echo "PROBLEM: $name missing in the AAR"; exit 1; }

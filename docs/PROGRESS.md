@@ -1,6 +1,16 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-12-03): branch `ai-geniex` (from ai-agents), owner's GenieX request A-E.** Engine = llama.cpp + Hexagon backend
+from GenieX 0.12.0's libraries (`scripts/fetch_geniex.sh`), one model, one sequence per agent, all in the same decode steps
+(`ai/AiBatch`, JNI `debug/cpp/ai/ss_ai.cpp`, `ai/LlamaNative`); LiteRT-LM, .litertlm, QNN removed. Agents 1..50 from the
+user's text only (`ai/AiCount`); planner makes exactly N tasks (or says "fewer") and may carry each agent's calls; geometry on
+a CPU pool. 50-agent UI (`ai/AiCrowd`: on-screen markers grouped, scrolling strip "N of M agents working", camera follows only
+1-4). ⋮ > Developer > Agents benchmark (`ai/AiBench`). PC steps: `docs/ai/PC-BUILD.md`; report: `docs/ai/GENIEX.md`.
+Verified: JVM Ai* tests, assembleDebug (55.7 MB without the model), emulator plans `many` + `chat` (TEST model).
+NOT VERIFIED (phone only): NPU use, real speed and memory with many agents, plan quality, the 52x2048 KV size.
+**Next:** owner builds per `docs/ai/PC-BUILD.md`, runs the Agents benchmark on the phone, sends the table.
+
 **NOW (2026-12-02): AI agents on branch `ai-agents` (from sky-ai1).** The assistant is a chat (⋮ > AI assistant); a request
 with several tasks or "N agents: ..." is planned by Gemma into at most 4 agents (`ai/AiPlan`), each with its own conversation on
 the one engine (`AiService` OPEN/SEND/CLOSE per session; LiteRT-LM 0.20 keeps a session list and restores each session's

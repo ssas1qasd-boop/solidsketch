@@ -819,6 +819,8 @@ class EditorActivity : ComponentActivity() {
                     }
                     check()
                 }
+                // ⋮ > Developer > Agents benchmark, run to the end (the emulator: the TEST model)
+                "ai-bench" -> { aiChat.open = false; benchOpen = true; benchStart { done(benchTable.isNotEmpty(), benchTable.lines().take(8).joinToString(" / ")) } }
                 "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
@@ -6965,6 +6967,7 @@ class EditorActivity : ComponentActivity() {
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
             if (devOpen) DeveloperDialog()
+            if (benchOpen) AgentsBenchDialog()
             // AI agents: the agents on the model, the assistant's button, the chat
             if (AiTool.ENABLED) {
                 val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 40).toFloat(), (cam[SsView.HEIGHT] - 305).toFloat())  // above the TOP / VIEW buttons (run 47021578750: it covered them)
@@ -7071,6 +7074,78 @@ class EditorActivity : ComponentActivity() {
     }
 
     private var devOpen by mutableStateOf(false)
+    private var benchOpen by mutableStateOf(false)
+    private var benchRunning by mutableStateOf(false)
+    private var benchLine by mutableStateOf("")
+    private var benchTable by mutableStateOf("")
+
+    /** The agents benchmark's model side: Gemma through the :ai process, or (emulator) the TEST model in this process. */
+    private fun benchEngine(): com.solidsketchapp.app.ai.AiBench.Engine? {
+        aiFakeModel?.let { m -> return object : com.solidsketchapp.app.ai.AiBench.Engine {
+            override fun open(id: String, system: String) = m.open(id, system)
+            override fun turn(id: String, text: String): com.solidsketchapp.app.ai.AiBench.Turn {
+                val t0 = System.currentTimeMillis(); val a = m.send(id, text); val ms = System.currentTimeMillis() - t0
+                return com.solidsketchapp.app.ai.AiBench.Turn((a.length + 3) / 4, ms, ms)
+            }
+            override fun close(id: String) = m.close(id)
+            override fun memory(): com.solidsketchapp.app.ai.AiBench.Memory { val rt = Runtime.getRuntime()
+                return com.solidsketchapp.app.ai.AiBench.Memory((rt.totalMemory() - rt.freeMemory()) / 1024, android.os.Debug.getNativeHeapAllocatedSize() / 1024,
+                    android.os.Debug.getPss(), "TEST model", "") }
+        } }
+        val c = aiClient ?: return null
+        if (aiState != "ready") return null
+        return object : com.solidsketchapp.app.ai.AiBench.Engine {
+            override fun open(id: String, system: String) { c.open(id, system) }
+            override fun turn(id: String, text: String): com.solidsketchapp.app.ai.AiBench.Turn { val b = c.turn(id, text)
+                return com.solidsketchapp.app.ai.AiBench.Turn(b.getInt("tokens"), b.getLong("ms"), b.getLong("firstMs")) }
+            override fun close(id: String) = c.close(id)
+            override fun memory(): com.solidsketchapp.app.ai.AiBench.Memory { val b = c.stats()
+                return com.solidsketchapp.app.ai.AiBench.Memory(b.getLong("javaKb"), b.getLong("nativeKb"), b.getLong("pssKb"),
+                    b.getString("device")?.ifEmpty { null } ?: "?", b.getString("npuLog") ?: "") }
+        }
+    }
+
+    private fun benchStart(sizes: List<Int> = com.solidsketchapp.app.ai.AiBench.SIZES, then: (() -> Unit)? = null) {
+        if (benchRunning) return
+        val e = benchEngine() ?: run { benchLine = "The model is not ready (${aiState}${if (aiError.isNotEmpty()) ": " + aiError.lineSequence().first() else ""})"; return }
+        benchRunning = true; benchTable = ""
+        Thread {
+            val rows = try { com.solidsketchapp.app.ai.AiBench(e).run(sizes) { l -> runOnUiThread { benchLine = l } } }
+                catch (t: Throwable) { runOnUiThread { benchLine = "Stopped: ${t.message}" }; emptyList() }
+            val t = com.solidsketchapp.app.ai.AiBench.table(rows)
+            android.util.Log.i("SsAi", "agents benchmark\n$t")
+            runOnUiThread { benchTable = t; benchRunning = false
+                if (rows.isNotEmpty()) benchLine = "Model: ${if (aiFakeModel != null) "TEST model (scripted, not Gemma)" else "Gemma 4 E2B Q4_0 · llama.cpp"} · request: " +
+                    com.solidsketchapp.app.ai.AiBench.REQUEST
+                then?.invoke() }
+        }.start()
+    }
+
+    /** ⋮ > Developer > Agents benchmark (owner 2026-12-03): a table to screenshot. */
+    @Composable
+    private fun AgentsBenchDialog() {
+        val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+        AlertDialog(onDismissRequest = { if (!benchRunning) benchOpen = false }, title = { Text("Agents benchmark") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("The same request with 1, 4, 8, 16, 32 and 50 agents at once on one model (one sequence each). " +
+                        "Model turns only; geometry is not timed. NPU MB = the Hexagon buffers llama.cpp reported (n/a: none).", fontSize = 12.sp)
+                    if (benchLine.isNotEmpty()) Text(benchLine, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    if (benchTable.isNotEmpty()) Box(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState())) {
+                        Text(benchTable, fontSize = 10.sp, lineHeight = 13.sp, softWrap = false,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
+            },
+            confirmButton = {
+                Row {
+                    if (benchTable.isNotEmpty()) TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString("$benchLine\n\n$benchTable")); toast("Copied") },
+                        Modifier.heightIn(min = 48.dp)) { Text("Copy") }
+                    TextButton(onClick = { benchStart() }, Modifier.heightIn(min = 48.dp), enabled = !benchRunning) { Text(if (benchRunning) "Running…" else "Start") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { benchOpen = false }, Modifier.heightIn(min = 48.dp), enabled = !benchRunning) { Text("Close") } })
+    }
 
     /** ⋮ > Developer (owner 2026-12-03): the web build (license skipped, or with the real gate), the engine benchmark, the
      *  3D viewer, the native core self-test and the frame / memory overlay. Nothing of these was deleted. */
@@ -7084,6 +7159,7 @@ class EditorActivity : ComponentActivity() {
                     item("Web build (license skipped)") { startActivity(android.content.Intent(this@EditorActivity, MainActivity::class.java).putExtra("ss.dev.web", true)) }
                     item("Web build with the real license gate") {
                         startActivity(android.content.Intent(this@EditorActivity, MainActivity::class.java).putExtra("ss.dev.web", true).putExtra("ss.dev.realGate", true)) }
+                    if (AiTool.ENABLED) item("Agents benchmark") { benchOpen = true }
                     item("Engine benchmark") { startActivity(android.content.Intent(this@EditorActivity, BenchmarkActivity::class.java)) }
                     item("3D viewer") { startActivity(android.content.Intent(this@EditorActivity, ViewerActivity::class.java)) }
                     item("Native core self-test") { NativeSelfTestDialog.show(this@EditorActivity, null) }
