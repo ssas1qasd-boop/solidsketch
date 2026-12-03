@@ -4468,21 +4468,37 @@ class EditorActivity : ComponentActivity() {
 
     private fun aiBot(t: String) = runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t)) }
 
-    /** A request: planned into agents when it lists several tasks or names a number of agents, else one agent. */
+    /** A request: as many agents as the user's message names (AiCount, owner 2026-12-03; none = one agent, at most 50);
+     *  two or more are planned by the model into exactly that many tasks (fewer only when the request has fewer parts). */
     private fun aiRun(text: String, run: String, model: com.solidsketchapp.app.ai.AiAgents.Model, notes: List<String> = emptyList()) {
         // the attachments' notes go with the bodies to the planner, and after the task to a single agent
         fun whole() = listOf(AiPlan.Task(text.take(40), (text + notes.joinToString("") { "\n($it)" }), com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
+        val ar0 = com.solidsketchapp.app.ai.AiChat.arabic(text)
+        val count = com.solidsketchapp.app.ai.AiCount.read(text)
+        if (count.capped) aiBot(com.solidsketchapp.app.ai.AiCount.limitLine(count, ar0))
         val tasks = try {
-            if (!AiPlan.wantsAgents(text)) whole() else {
+            if (count.agents < 2) whole() else {
                 runOnUiThread { aiChat.status = if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "بخطّط للوكلاء…" else "Planning the agents…" }
                 val names = onUi { extruder.bodies.filter { !it.hidden }.map { it.name.lowercase() }.toSet() }
                 val sid = "$run-plan"
                 model.open(sid, "You plan CAD work for SolidSketch. Answer with one line of JSON only.")
                 val t0 = System.currentTimeMillis()
-                val ans = try { model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() }, notes)) } finally { model.close(sid) }
-                aiTrace?.invoke("plan", org.json.JSONObject().put("t0", t0).put("t1", System.currentTimeMillis()).put("answer", ans))
-                when (val p = AiPlan.parse(ans, { it.trim().lowercase() in names }, AiPlan.namedCount(text))) {
-                    is AiPlan.Result.Plan -> p.tasks
+                var plan: AiPlan.Result
+                try {
+                    var ans = model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() }, count.agents, notes))
+                    plan = AiPlan.parse(ans, { it.trim().lowercase() in names }, count.agents)
+                    if (plan is AiPlan.Result.Invalid) {  // one more try with the reason
+                        ans = model.send(sid, "The plan is not valid: ${plan.why}. Answer again with exactly one corrected line of JSON.")
+                        plan = AiPlan.parse(ans, { it.trim().lowercase() in names }, count.agents)
+                    }
+                    aiTrace?.invoke("plan", org.json.JSONObject().put("t0", t0).put("t1", System.currentTimeMillis()).put("answer", ans))
+                } finally { model.close(sid) }
+                when (val p = plan) {
+                    is AiPlan.Result.Plan -> {
+                        p.fewer?.let { why -> aiBot(if (ar0) "طلبت ${count.agents} وكيل، بس الطلب فيه ${p.tasks.size} أجزاء بس، فهيشتغل ${p.tasks.size}" + (if (why.isNotEmpty()) ": $why" else ".")
+                            else "You asked for ${count.agents} agents, but the request has only ${p.tasks.size} separate parts, so ${p.tasks.size} will work" + (if (why.isNotEmpty()) ": $why" else ".")) }
+                        p.tasks
+                    }
                     is AiPlan.Result.Invalid -> { aiBot(if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "الخطة مش سليمة (${p.why}). هعملها بوكيل واحد." else
                         "The plan was not valid (${p.why}). I'll do it as one agent."); whole() }
                 }

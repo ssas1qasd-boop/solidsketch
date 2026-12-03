@@ -42,6 +42,12 @@ class AiCountTest {
         assertEquals(1, n("وكيل واحد يعمل صندوق"))
     }
 
+    @Test fun tasksCountOnlyWhenEachHasItsOwnAgent() {
+        assertEquals(3, n("عندي ٣ مهمات، عاوز كل مهمة ينفذها وكيل لوحده: قاعدة؛ مكعب؛ كور"))
+        assertEquals(4, n("4 tasks, one agent each: a; b; c; d"))
+        assertEquals(1, n("do these 3 tasks: a; b; c"))
+    }
+
     @Test fun noNumberIsOneAgent() {
         assertEquals(1, n("Make a box 40 mm wide"))
         assertEquals(1, n("a plate with 2 pins; three spheres in a row"))

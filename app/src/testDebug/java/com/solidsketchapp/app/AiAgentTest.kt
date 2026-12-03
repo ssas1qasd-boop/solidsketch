@@ -104,6 +104,38 @@ class AiAgentTest {
         assertEquals(0, host.begins)  // listBodies changes nothing: no undo step
     }
 
+    @Test fun severalCallsInOneAnswer() {
+        val llm = FakeLlm("""{"calls":[{"tool":"createSphere","d":30,"x":-50},{"tool":"createSphere","d":30},{"tool":"createSphere","d":30,"x":50}]}""",
+            """{"answer":"three spheres"}""")
+        val host = FakeHost()
+        val out = AiAgent.run("three spheres in a row", llm, host)
+        assertTrue(out is AiAgent.Outcome.Done)
+        assertEquals(3, out.steps.size); assertEquals(2, llm.sent.size); assertEquals(1, host.begins)
+        assertTrue(llm.sent[1].contains("Sphere 1") && llm.sent[1].contains("Sphere 3"))
+    }
+
+    @Test fun aFailingCallInABatchStopsItAndGoesBack() {
+        val llm = FakeLlm("""{"calls":[{"tool":"createBox","w":10,"d":10,"h":10},{"tool":"shell","body":"Box 9","t":1},{"tool":"createSphere","d":5}]}""",
+            """{"tool":"shell","body":"Box 1","t":1}""", """{"answer":"ok"}""")
+        val host = FakeHost()
+        val out = AiAgent.run("hollow box", llm, host)
+        assertTrue(out is AiAgent.Outcome.Done)
+        assertTrue(llm.sent[1].contains("call 2") && llm.sent[1].contains("no body"))
+        assertEquals(listOf("Box 1"), host.bodies.keys.toList())  // the sphere after the failed call was not made
+    }
+
+    @Test fun plannedCallsRunWithoutTheModelUnlessOneFails() {
+        val host = FakeHost()
+        val none = FakeLlm()
+        val out = AiAgent.run("row", none, host, listOf(Call.Sphere(30.0, -50.0, 0.0, 0.0), Call.Sphere(30.0, 0.0, 0.0, 0.0)))
+        assertTrue(out is AiAgent.Outcome.Done); assertEquals(0, none.sent.size); assertEquals(2, out.steps.size)
+        val llm = FakeLlm("""{"tool":"shell","body":"Box 1","t":1}""", """{"answer":"fixed"}""")
+        val host2 = FakeHost()
+        val out2 = AiAgent.run("hollow", llm, host2, listOf(Call.Box(10.0, 10.0, 10.0, 0.0, 0.0, 0.0), Call.Shell("Box 7", 1.0)))
+        assertTrue(out2 is AiAgent.Outcome.Done); assertEquals(2, llm.sent.size)
+        assertTrue(llm.sent[0].startsWith("hollow") && llm.sent[0].contains("Box 7") && llm.sent[0].contains("created Box 1"))
+    }
+
     @Test fun promptListsEveryTool() {
         for (t in AiAgent.TOOLS) assertTrue(t.name, AiAgent.SYSTEM_PROMPT.contains("- ${t.name}("))
     }

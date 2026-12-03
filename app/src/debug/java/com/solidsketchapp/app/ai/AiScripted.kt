@@ -33,25 +33,33 @@ object AiScripted {
             B(v[1].trim(), v[2].toDouble(), v[3].toDouble(), v[4].toDouble(), v[5].toDouble(), v[6].toDouble(), v[7].toDouble()) }.toList()
     }
 
-    /** The planner's answer for [prompt] (AiPlan.prompt): one task per listed part, each in its own region beside the model
-     *  (+Y), or on the body it names; titles in the request's words. */
+    /** The planner's answer for [prompt] (AiPlan.prompt): exactly the asked number of tasks. One task per listed part;
+     *  when the request gives every agent the same work ("each"/"every"/"كل وكيل"), that part for every agent; else, with
+     *  fewer parts than agents, one task per part and "fewer". Regions in a grid beside the model (+Y); titles in the
+     *  request's words. */
     fun plan(prompt: String): String {
         val req = prompt.substringAfterLast("Request: ").trim()
-        val n = AiPlan.namedCount(req).takeIf { it in 1..AiPlan.MAX_AGENTS } ?: AiPlan.MAX_AGENTS
-        val parts = AiPlan.listedTasks(req).ifEmpty { listOf(req) }.take(n)
+        val n = Regex("""asks for (\d+) agents""").find(prompt)?.groupValues?.get(1)?.toInt() ?: 1
+        val listed = AiPlan.listedTasks(req).ifEmpty { listOf(req.substringAfter(':', req).trim()) }
+        val each = Regex("""\b(each|every)\b|كل وكيل|كل واحد""").containsMatchIn(req.lowercase())
+        val parts = if (each && listed.size < n) List(n) { listed[it % listed.size] } else listed.take(n)
         val bs = bodies(prompt)
         val x0 = if (bs.isEmpty()) 0.0 else (bs.minOf { it.x - it.w / 2 } + bs.maxOf { it.x + it.w / 2 }) / 2
         val y0 = (if (bs.isEmpty()) 0.0 else bs.maxOf { it.y + it.d / 2 }) + 120
         val z0 = if (bs.isEmpty()) 0.0 else bs.minOf { it.z }
+        val cols = if (parts.size <= 4) parts.size else Math.ceil(Math.sqrt(parts.size.toDouble())).toInt()
         val tasks = JSONArray()
         parts.forEachIndexed { i, p ->
             val k = kind(p)
             val named = bs.lastOrNull { p.contains(it.name, true) } ?: if (k == Kind.HOLLOW) bs.lastOrNull() else null
+            val c = i % cols; val r = i / cols
             val target = if (named != null && k == Kind.HOLLOW) JSONObject().put("body", named.name)
-                else JSONObject().put("region", JSONArray(listOf(Math.rint(x0 + (i - (parts.size - 1) / 2.0) * 180), Math.rint(y0), z0, 160.0)))
+                else JSONObject().put("region", JSONArray(listOf(Math.rint(x0 + (c - (cols - 1) / 2.0) * 180), Math.rint(y0 + r * 180), z0, 160.0)))
             tasks.put(JSONObject().put("title", p.take(40)).put("task", p).put("tools", JSONArray(tools(k))).put("target", target))
         }
-        return JSONObject().put("tasks", tasks).toString()
+        val out = JSONObject().put("tasks", tasks)
+        if (parts.size < n) out.put("fewer", if (AiPlan.language(req) == "Arabic") "الطلب فيه ${parts.size} أجزاء بس" else "the request has only ${parts.size} parts")
+        return out.toString()
     }
 
     /** One agent's turns, from its system prompt (AiAgents.system): its task and its target. */

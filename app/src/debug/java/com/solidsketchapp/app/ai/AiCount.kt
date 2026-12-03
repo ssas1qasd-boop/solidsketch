@@ -11,6 +11,9 @@ object AiCount {
 
     private val KEYWORDS = setOf("agent", "agents", "وكلاء", "الوكلاء", "وكلا", "وكيل", "الوكيل", "وكيلين", "ايجنت", "ايجنتس", "ايجنتات")
     private val CONNECTORS = setOf("and", "و")
+    /** "N tasks" counts only when the message also gives each task its own agent ("كل مهمة ينفذها وكيل", "one agent each"). */
+    private val PER = setOf("each", "per", "لكل")
+    private val TASKS = setOf("tasks", "task", "مهام", "مهمات", "مهمه", "مهمتين")
 
     private val WORDS: Map<String, Int> = HashMap<String, Int>().apply {
         val en = listOf("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
@@ -91,7 +94,13 @@ object AiCount {
         val toks = TOKEN.findAll(norm(text)).map { it.value }.toList()
         for ((k, t) in toks.withIndex()) {
             if (t !in KEYWORDS) continue
+            if ((t == "agent" || t == "وكيل") && toks.getOrNull(k + 1) in PER) continue  // "one agent each": the tasks give the number
             val n = numberNear(toks, k, -1) ?: numberNear(toks, k, 1) ?: if (t == "وكيلين") 2 else null
+            if (n != null && n > 0) return Result(minOf(n, MAX), n)
+        }
+        if (toks.any { it in KEYWORDS }) for ((k, t) in toks.withIndex()) {
+            if (t !in TASKS) continue
+            val n = numberNear(toks, k, -1) ?: if (t == "مهمتين") 2 else null
             if (n != null && n > 0) return Result(minOf(n, MAX), n)
         }
         return Result(1, 0)

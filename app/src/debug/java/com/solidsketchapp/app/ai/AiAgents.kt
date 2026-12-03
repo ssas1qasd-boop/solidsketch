@@ -3,18 +3,19 @@ package com.solidsketchapp.app.ai
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.locks.ReentrantLock
 
 /** AI agents (owner 2026-12-02): runs a plan's tasks as agents. Plain Kotlin, so the JVM tests run it with a fake model.
  *
  *  - Each agent has its own conversation ([Model.open] with its own id): only its own task and results are in it.
- *  - One model (one NPU): [Model.send] is called for one agent at a time; the lock is fair, so waiting agents take turns
- *    (round robin). An agent's geometry ([AiAgent.Host.exec]) runs on that agent's own thread, outside the lock, so it runs
- *    while the model thinks for the next agent.
+ *  - One model copy decodes all agents at once (owner 2026-12-03: llama.cpp parallel sequences, one per agent): every agent
+ *    calls [Model.send] from its own thread at the same time; the engine batches them into the same decode steps.
+ *  - Geometry ([AiAgent.Host.exec]) runs on a CPU thread pool of [geomThreads] threads (default: the cores) with a queue.
  *  - Agents whose targets overlap ([boxes] intersect, or the same body) run one after the other, in plan order.
  *  - [Agent.cancel] stops an agent at its next model turn or tool call (and asks the model to stop its current answer). */
-class AiAgents(private val model: Model, private val listener: Listener) {
-    /** The model's side: one conversation per id, sharing one loaded model. */
+class AiAgents(private val model: Model, private val listener: Listener,
+               geomThreads: Int = Runtime.getRuntime().availableProcessors()) {
+    private val geom = java.util.concurrent.Executors.newFixedThreadPool(maxOf(1, geomThreads)) { r -> Thread(r, "ai-geom").also { it.isDaemon = true } }
+    /** The model's side: one conversation per id, sharing one loaded model; [send] is called from many threads at once. */
     interface Model {
         fun open(id: String, system: String)
         fun send(id: String, text: String): String
@@ -67,9 +68,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         override fun toString() = "Agent $n ($state, ${task.target})"
     }
 
-    private val modelLock = ReentrantLock(true)
-    @Volatile private var thinking: Agent? = null
-    /** The order in which agents got the model (for the tests: round robin). */
+    /** The order in which agents' turns started (trace). */
     val turns: MutableList<Int> = java.util.Collections.synchronizedList(ArrayList())
 
     companion object {
@@ -126,20 +125,15 @@ class AiAgents(private val model: Model, private val listener: Listener) {
     private fun runOne(a: Agent, host: AiAgent.Host) {
         for (d in a.after) { listener.waits(a, d); while (!d.done.await(100, TimeUnit.MILLISECONDS)) if (a.cancelled) break }
         if (a.cancelled) { finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", emptyList())); return }
-        a.cancelHook = { if (thinking === a) model.cancel(a.session) }
+        a.cancelHook = { if (a.state == State.THINKING) model.cancel(a.session) }
         try {
             model.open(a.session, system(a))
             val llm: (String) -> String = { msg ->
                 if (a.cancelled) throw Cancelled()
-                a.state = State.WAITING; listener.changed(a)
-                modelLock.lock()
-                val answer = try {
-                    if (a.cancelled) throw Cancelled()
-                    thinking = a; turns.add(a.n)
-                    a.state = State.THINKING; listener.changed(a); listener.turn(a)
-                    val t0 = System.currentTimeMillis()
-                    model.send(a.session, msg).also { listener.turnEnd(a, msg, it, t0, System.currentTimeMillis()) }
-                } finally { thinking = null; modelLock.unlock() }
+                turns.add(a.n)
+                a.state = State.THINKING; listener.changed(a); listener.turn(a)
+                val t0 = System.currentTimeMillis()
+                val answer = model.send(a.session, msg).also { listener.turnEnd(a, msg, it, t0, System.currentTimeMillis()) }
                 if (a.cancelled) throw Cancelled()
                 answer
             }
@@ -148,14 +142,18 @@ class AiAgents(private val model: Model, private val listener: Listener) {
                 override fun exec(call: AiAgent.Call): String {
                     if (a.cancelled) throw Cancelled()
                     a.state = State.WORKING; listener.changed(a)
-                    val t0 = System.currentTimeMillis()
-                    var res = ""; var ok = false
-                    try { res = host.exec(call); ok = true; return res }
-                    catch (t: Throwable) { res = t.message ?: t.toString(); throw t }
-                    finally { a.steps++; listener.tool(a, call, res, ok, t0, System.currentTimeMillis()); listener.changed(a) }
+                    // the geometry pool's queue: at most geomThreads calls build at once
+                    val f = geom.submit(java.util.concurrent.Callable {
+                        val t0 = System.currentTimeMillis()
+                        var res = ""; var ok = false
+                        try { res = host.exec(call); ok = true; res }
+                        catch (t: Throwable) { res = t.message ?: t.toString(); throw t }
+                        finally { a.steps++; listener.tool(a, call, res, ok, t0, System.currentTimeMillis()); listener.changed(a) }
+                    })
+                    return try { f.get() } catch (e: java.util.concurrent.ExecutionException) { throw (e.cause as? Exception) ?: RuntimeException(e.cause) }
                 }
             }
-            val out = try { AiAgent.run(a.task.task, llm, counted) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
+            val out = try { AiAgent.run(a.task.task, llm, counted, a.task.calls) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
             when {
                 a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
                 out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)
