@@ -4520,7 +4520,7 @@ class EditorActivity : ComponentActivity() {
                 return
             }
             else -> aiLastPath = "model"
-        }
+        } else aiLastPath = "model"  // an attachment always goes to the model (bolt run: the path was empty)
         if (!aiModelLine().ready) return
         val model = aiModel() ?: run { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("The model is not loaded: ${aiError.ifEmpty { aiState }}")); return }
         val ar = com.solidsketchapp.app.ai.AiChat.arabic(typed)

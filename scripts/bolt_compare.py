@@ -19,21 +19,21 @@ for t in (5, 60, 100, 128):
 right = []
 for n in ("bolt-1-2-chat", "bolt-1-3-front", "bolt-1-3-side", "bolt-1-3-iso"):
     p = os.path.join(out_dir, "shots", n + ".png")
-    if os.path.exists(p): right.append((f"emulator, real Gemma: {n}", fit(Image.open(p).convert("RGB"))))
+    if os.path.exists(p): right.append(("emulator: " + n.split("-")[-1], fit(Image.open(p).convert("RGB"))))
 meas = []
 for line in open(os.path.join(out_dir, "steps.md"), encoding="utf-8"):
-    if "measure" in line: meas.append(re.sub(r"\s+", " ", line.split("|")[5]).strip()[:230])
+    if "ai-measure" in line: meas += [re.sub(r"\s+", " ", m).replace(" bbox", ":") for m in re.findall(r"(?:Bolt|Nut) \d+ bbox [^;·]+", line)]
 cw = max(im.width for _, im in left + right) + 20
 rows = max(len(left), len(right))
-W = cw * 2 + 40; Ht = 70 + rows * (H + 50) + 40 + 32 * len(meas) * 2
+W = cw * 2 + 40; Ht = 80 + rows * (H + 50) + 60 + 30 * len(meas)
 img = Image.new("RGB", (W, Ht), "white"); d = ImageDraw.Draw(img)
-d.text((20, 18), "Left: tests/ai/bolt/bolt.mp4 (owner).  Right: emulator, plan bolt, Gemma 4 E2B CPU build, the app's own agents.", fill="black", font=fb)
+d.text((20, 8), "Left: owner's bolt.mp4", fill="black", font=fb); d.text((20, 38), "Right: emulator + real Gemma 4 E2B (CPU)", fill="black", font=fb)
 for col, items in ((0, left), (1, right)):
     for i, (cap, im) in enumerate(items):
-        x = 20 + col * (cw + 20); y = 70 + i * (H + 50)
+        x = 20 + col * (cw + 20); y = 80 + i * (H + 50)
         d.text((x, y), cap, fill="black", font=f); img.paste(im, (x, y + 30))
-y = 70 + rows * (H + 50) + 10
+y = 80 + rows * (H + 50) + 10
+d.text((20, y), "ai-measure, 3 runs (truth: bolt 10789.5, nut 1464.6, z 40..47):", fill="black", font=f); y += 30
 for i, m in enumerate(meas):
-    d.text((20, y), f"run {i + 1}: {m[:115]}", fill="black", font=f); y += 30
-    if len(m) > 115: d.text((60, y), m[115:], fill="black", font=f); y += 30
+    d.text((20, y), f"run {i // 2 + 1}: {m}", fill="black", font=f); y += 30
 img.save(dst); print(dst, img.size)

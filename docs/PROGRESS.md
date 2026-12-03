@@ -5,8 +5,8 @@
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
 JVM AI tests green. Step 2 done: ladder 30/30 with the real Gemma 4 E2B CPU build on the host, bolt 3/3 in a row
 (docs/ai/LADDER-RESULTS.md, rules in docs/ai/rules/log.md). Step 3: skills zips in dist/skills, docs/ai/PC-BUILD.md; emulator
-plan `bolt` (Gemma server on the CI runner, adb reverse) running as run 47180566594; then docs/ai/bolt-compare.png.
-Phone (NPU build, speed, real answers): NOT VERIFIED. Next: check the run's video/shots, make bolt-compare.png, report.
+plan `bolt` on CI run 47180566594: bolt 3/3 in the app with real Gemma (docs/ai/bolt-compare.png).
+Phone (NPU build, speed, real answers): NOT VERIFIED. Next: owner builds on the PC (docs/ai/PC-BUILD.md) and tests on the phone.
 **NOW (2026-12-02): AI agents on branch `ai-agents` (from sky-ai1).** The assistant is a chat (⋮ > AI assistant); a request
 with several tasks or "N agents: ..." is planned by Gemma into at most 4 agents (`ai/AiPlan`), each with its own conversation on
 the one engine (`AiService` OPEN/SEND/CLOSE per session; LiteRT-LM 0.20 keeps a session list and restores each session's

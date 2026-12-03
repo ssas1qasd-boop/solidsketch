@@ -20,3 +20,10 @@ Rules kept = rows of docs/ai/rules/log.md that the step needed (0 = none).
 Total: 30/30. The bolt (10): 2 bodies, bolt 10789.5 mm³ and nut 1464.6 mm³ within ±0.5 %, nut z 40..47, thread present, 3 runs in a row.
 
 Phone (NPU build, speed, real answers): NOT VERIFIED.
+
+## Emulator (CI run 47180566594, plan `bolt`)
+The app on Android 15 x86_64, the same Gemma CPU build served on the runner (adb reverse), PDF attached in the chat,
+"Model the part in the attached drawing." 3 runs: each 2 bodies, bolt 21.94 x 19 x 88 z −8..80 volume 10797.0 (+0.07 %),
+nut z 40..47 volume 1464.9 (+0.02 %), threaded; about 69 s per run. No crash or ANR. The steps showed "fail" only because the
+path label stayed empty for an attachment (test hook, fixed in EditorActivity.aiChatSend). Recording:
+dist/bolt-emulator-gemma-2026-12-03.mp4. Side by side with bolt.mp4: docs/ai/bolt-compare.png.
