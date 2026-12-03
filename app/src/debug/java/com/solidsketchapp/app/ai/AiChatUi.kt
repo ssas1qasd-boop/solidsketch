@@ -215,7 +215,9 @@ fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose:
                 modifier = Modifier.heightIn(min = 48.dp).clickable { onFileAccess() }.padding(vertical = 14.dp))
             if (chat.status.isNotEmpty()) Text(chat.status, color = AI_GREY, fontSize = 11.sp)
             val list = rememberLazyListState()
-            LaunchedEffect(chat.msgs.size, chat.tick) { if (chat.msgs.isNotEmpty()) list.animateScrollToItem(chat.msgs.size - 1) }
+            // the end of the last message in view, also after the keyboard opens (the list gets shorter; emulator run 47021578750)
+            val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+            LaunchedEffect(chat.msgs.size, chat.tick, imeBottom) { if (chat.msgs.isNotEmpty()) list.animateScrollToItem(chat.msgs.size - 1, 100_000) }
             LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 60.dp).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(chat.msgs) { m -> AiBubble(m, chat.tick, onCancel) }
             }

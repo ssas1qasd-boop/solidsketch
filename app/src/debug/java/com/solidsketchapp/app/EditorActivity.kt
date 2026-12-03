@@ -6991,7 +6991,7 @@ class EditorActivity : ComponentActivity() {
             if (devOpen) DeveloperDialog()
             // AI agents: the agents on the model, the assistant's button, the chat
             if (AiTool.ENABLED) {
-                val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 40).toFloat(), (cam[SsView.HEIGHT] - 212).toFloat())
+                val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 40).toFloat(), (cam[SsView.HEIGHT] - 305).toFloat())  // above the TOP / VIEW buttons (run 47021578750: it covered them)
                 com.solidsketchapp.app.ai.AiAgentsOverlay(aiChat, fab, { p -> SsView.project(cam, p) }, version, { aiCancel(it) })
                 if (!aiChat.open && (aiChat.msgs.isNotEmpty() || aiChat.agents.isNotEmpty()))
                     com.solidsketchapp.app.ai.AiFabAt(fab) { aiChat.open = true }
