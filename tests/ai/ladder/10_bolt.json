@@ -1,0 +1,34 @@
+{
+ "drawing": "Bolt M12 \u00d7 1.75 \u00d7 80 + nut M12 (tests/ai/bolt)",
+ "pdf": "../bolt/Bolt_M12_drawing.pdf",
+ "units": "mm",
+ "bodies": 2,
+ "check": [
+  {
+   "bbox": [
+    21.94,
+    19,
+    88
+   ],
+   "z": [
+    -8,
+    80
+   ],
+   "volume": 10789.5,
+   "thread": true
+  },
+  {
+   "bbox": [
+    21.94,
+    19,
+    7
+   ],
+   "z": [
+    40,
+    47
+   ],
+   "volume": 1464.6
+  }
+ ],
+ "tolerance_pc": 0.5
+}

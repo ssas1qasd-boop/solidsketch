@@ -111,6 +111,7 @@ androidComponents {
 tasks.withType(Test).configureEach {
     systemProperty 'java.library.path', rootProject.file('build/host/jni').absolutePath
     systemProperty 'ss.root', rootProject.projectDir.absolutePath
-    environment 'AI_LOOP', System.getenv('AI_LOOP') ?: ''
+    System.getenv().each { k, v -> if (k.startsWith('AI_LOOP')) environment k, v }
+    if (System.getenv('AI_LOOP')) outputs.upToDateWhen { false }
     maxHeapSize = '2g'
 }

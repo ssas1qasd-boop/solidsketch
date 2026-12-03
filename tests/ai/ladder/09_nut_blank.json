@@ -1,0 +1,20 @@
+{
+ "drawing": "Nut blank s 19 \u00d7 7, hole \u00d810.1, chamfers 30\u00b0",
+ "units": "mm",
+ "bodies": 1,
+ "check": [
+  {
+   "bbox": [
+    21.939310229205777,
+    19,
+    7
+   ],
+   "z": [
+    0,
+    7
+   ],
+   "volume": 1612.7256413154191
+  }
+ ],
+ "tolerance_pc": 0.5
+}

@@ -1,0 +1,20 @@
+{
+ "drawing": "Shank \u00d812 \u00d7 80 with end chamfer 1.5 \u00d7 45\u00b0",
+ "units": "mm",
+ "bodies": 1,
+ "check": [
+  {
+   "bbox": [
+    12,
+    12,
+    80
+   ],
+   "z": [
+    0,
+    80
+   ],
+   "volume": 9008.90963325043
+  }
+ ],
+ "tolerance_pc": 0.5
+}

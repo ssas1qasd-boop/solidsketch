@@ -1,0 +1,20 @@
+{
+ "drawing": "Hexagon head s 19 \u00d7 8, chamfer 30\u00b0",
+ "units": "mm",
+ "bodies": 1,
+ "check": [
+  {
+   "bbox": [
+    21.939310229205777,
+    19,
+    8
+   ],
+   "z": [
+    0,
+    8
+   ],
+   "volume": 2493.6357263405134
+  }
+ ],
+ "tolerance_pc": 0.5
+}
