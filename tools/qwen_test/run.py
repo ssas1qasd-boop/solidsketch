@@ -150,8 +150,11 @@ def agent(task, world, image=None, schema=None, max_turns=30):
 def drawing():
     from PIL import Image, ImageDraw, ImageFont
     im = Image.new("RGB", (900, 620), "white"); d = ImageDraw.Draw(im)
-    try: f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 26)
-    except Exception: f = ImageFont.load_default()
+    f = None
+    for fp in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf"):
+        try: f = ImageFont.truetype(fp, 26); break
+        except Exception: pass
+    f = f or ImageFont.load_default()
     x0, y0, x1, y1 = 150, 140, 750, 500                      # 120 x 72 mm at 5 px/mm
     d.rectangle([x0, y0, x1, y1], outline="black", width=4)
     for cx in (x0 + 100, x1 - 100):                          # holes 20 mm from the ends, centred, d 12 mm
@@ -181,8 +184,10 @@ def check_crank(w):
 
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8')
+    extra = os.environ.get("QWEN_ARGS", "").split()        # e.g. QWEN_ARGS="-ngl 99" on a PC with an NVIDIA card
     srv = subprocess.Popen([SERVER, "-m", MODEL, "--mmproj", MMPROJ, "-c", "16384", "--jinja", "--port", "8080",
-                            "-t", str(os.cpu_count())], stdout=open("server.log", "w"), stderr=subprocess.STDOUT)
+                            "-t", str(os.cpu_count())] + extra, stdout=open("server.log", "w"), stderr=subprocess.STDOUT)
     for _ in range(300):
         try:
             urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=5).read(); break
