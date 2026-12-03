@@ -92,6 +92,19 @@ class AiScriptedTest {
         assertTrue(AiPlan.parse(p.toString(), { false }, 50) is AiPlan.Result.Plan)
     }
 
+    /** The guide's requests (docs/guide/ai-many): the number read from the text, every agent its own task in a grid. */
+    @Test fun theGuideRequestsGiveOneTaskPerAgent() {
+        for ((req, want) in listOf("10 agents, each: a base plate with two pins; three spheres in a row" to 10,
+                "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين" to 20, "50 agents, each makes three spheres in a row" to 50)) {
+            val n = AiCount.read(req).agents
+            assertEquals(req, want, n)
+            val t = JSONObject(AiScripted.plan(AiPlan.prompt(req, "", n))).getJSONArray("tasks")
+            assertEquals(req, want, t.length())
+            val kinds = (0 until t.length()).map { AiScripted.kind(t.getJSONObject(it).getString("task")) }
+            if (want < 50) assertEquals(req, setOf(AiScripted.Kind.PLATE, AiScripted.Kind.SPHERES), kinds.toSet())
+        }
+    }
+
     @Test fun fewerPartsThanAgentsSaySo() {
         val req = "10 agents: a plate with two pins; three spheres in a row"
         val p = AiPlan.parse(AiScripted.plan(AiPlan.prompt(req, "", AiCount.read(req).agents)), { false }, 10) as AiPlan.Result.Plan

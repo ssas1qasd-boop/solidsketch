@@ -263,6 +263,24 @@ elif [ "$PLAN" = many ]; then  # ---- 50 agents at once (owner 2026-12-03): the 
   WAIT=300; quick "⋮ > Developer > Agents benchmark: 1, 4, 8, 16, 32, 50 agents (TEST model, not Gemma)" ai-bench; sh_ 15-benchmark 2
   adb shell wm size reset; adb shell wm density reset
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after many: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = guide-many ]; then  # ---- the guide of the new way (owner 2026-12-03, docs/guide/ai-many; TEST model, not Gemma) ----
+  # three requests typed in the chat: 10 agents (English), 20 agents with agent 7 cancelled (Arabic), 50 agents; one Undo between.
+  # scripts/ai_many_guide.py makes the recording, the stills and STEPS.md from this run.
+  STEP_FILES="ai-many-1.json ai-undo.json ai-many-2.json ai-many-3.json"
+  cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  quick "scripted model (TEST model, not Gemma; 2.5 s per answer, all agents at the same time)" ai-fake 2500
+  b64() { printf '%s' "$1" | base64 -w0; }
+  # the strip scrolled by a finger while the agents work (its chips are about y 1560..1900 on 1080x2400)
+  ( sleep 13; log "guide strip swipe"; adb shell input swipe 400 1860 400 1600 700 ) & MIDPIDS+=($!)
+  WAIT=500; quick "1: '10 agents, each: a base plate with two pins; three spheres in a row'" ai-guide-run ai-many-1.json "$(b64 "10 agents, each: a base plate with two pins; three spheres in a row")"
+  for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+  cmd ai-chat ai-chat close > /dev/null; sleep 2
+  quick "one Undo: the last finished agent's step only" ai-undo1; sleep 3
+  WAIT=500; quick "2: Arabic, 20 agents, agent 7 cancelled 5 s after the split" ai-guide-run ai-many-2.json "$(b64 "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين")" 7 5000
+  cmd ai-chat ai-chat close > /dev/null; sleep 2
+  WAIT=500; quick "3: '50 agents, each makes three spheres in a row'" ai-guide-run ai-many-3.json "$(b64 "50 agents, each makes three spheres in a row")"
+  cmd ai-chat ai-chat close > /dev/null; sleep 3
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after guide-many: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
   # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
   # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.

@@ -821,6 +821,74 @@ class EditorActivity : ComponentActivity() {
                 }
                 // ⋮ > Developer > Agents benchmark, run to the end (the emulator: the TEST model)
                 "ai-bench" -> { aiChat.open = false; benchOpen = true; benchStart { done(benchTable.isNotEmpty(), benchTable.lines().take(8).joinToString(" / ")) } }
+                // the guide of the new way (owner 2026-12-03, docs/guide/ai-many): a request typed in the chat and sent as a user
+                // would, on the TEST model (ai-fake first); a trace of the run: how the number was read, the planner's answer, each
+                // agent's conversation, tool calls and results, the chat's lines, the bodies before and after.
+                // args: trace file, request (base64), [agent to cancel, ms after the split]
+                "ai-guide-run" -> {
+                    val file = args[0]
+                    val req = String(android.util.Base64.decode(args[1], android.util.Base64.DEFAULT), Charsets.UTF_8)
+                    val cancelN = args.getOrNull(2)?.toIntOrNull(); val cancelMs = args.getOrNull(3)?.toLongOrNull() ?: 6000L
+                    val inner = aiFakeModel ?: run { done(false, "ai-fake first"); return }
+                    debugOverlay = false
+                    val events = org.json.JSONArray()
+                    fun ev(kind: String, o: org.json.JSONObject = org.json.JSONObject()) = synchronized(events) { events.put(o.put("t", System.currentTimeMillis()).put("kind", kind)) }
+                    fun bodiesJson() = org.json.JSONArray().apply { for (b in extruder.bodies.filter { !it.hidden }) put(org.json.JSONObject()
+                        .put("name", b.name).put("bounds", org.json.JSONArray(b.bounds.map { Math.round(it * 100) / 100.0 })).put("volume", Math.round(abs(SsNative.volume(b.mesh)) * 10) / 10.0)) }
+                    val count = com.solidsketchapp.app.ai.AiCount.read(req)
+                    val trace = org.json.JSONObject().put("request", req).put("count", org.json.JSONObject().put("asked", count.asked)
+                        .put("agents", count.agents).put("capped", count.capped)).put("before", bodiesJson())
+                    val convo = java.util.Collections.synchronizedMap(LinkedHashMap<String, MutableList<String>>())
+                    aiFakeModel = object : com.solidsketchapp.app.ai.AiAgents.Model {
+                        override fun open(id: String, system: String) { convo[id] = java.util.Collections.synchronizedList(mutableListOf("SYSTEM: $system")); inner.open(id, system) }
+                        override fun send(id: String, text: String): String {
+                            convo.getOrPut(id) { java.util.Collections.synchronizedList(mutableListOf()) }.add("USER: $text")
+                            val a = inner.send(id, text)
+                            convo[id]!!.add("MODEL: $a")
+                            if (id.endsWith("-plan")) { trace.put("planPrompt", text); trace.put("plan", a); ev("plan") }
+                            return a
+                        }
+                        override fun close(id: String) = inner.close(id)
+                        override fun cancel(id: String) = inner.cancel(id)
+                    }
+                    aiTrace = { kind, o -> ev(kind, o) }
+                    val before = aiChat.msgs.size
+                    aiChat.input = ""; aiChat.open = true; ev("chat-open")
+                    glView.postDelayed({ aiChat.input = req; ev("typed") }, 1800)
+                    glView.postDelayed({ ev("send"); aiChatSend() }, 3600)
+                    var cancelled = false
+                    val t0 = System.currentTimeMillis()
+                    fun check() {
+                        val ag = aiChat.agents
+                        if (cancelN != null && !cancelled && ag.size >= cancelN && aiChat.busy) {
+                            val split = synchronized(events) { (0 until events.length()).map { events.getJSONObject(it) }.firstOrNull { it.getString("kind") == "split" }?.getLong("t") }
+                            if (split != null && System.currentTimeMillis() - split >= cancelMs) {
+                                cancelled = true; ev("cancel", org.json.JSONObject().put("agent", cancelN)); aiCancel(ag[cancelN - 1]) }
+                        }
+                        if (System.currentTimeMillis() - t0 < 6000 || aiChat.busy || ag.isEmpty()) {
+                            if (System.currentTimeMillis() - t0 < 400000) glView.postDelayed({ check() }, 250) else done(false, "timeout"); return }
+                        glView.postDelayed({
+                            ev("end")
+                            trace.put("after", bodiesJson()).put("historySteps", org.json.JSONArray(history.steps()))
+                                .put("chat", org.json.JSONArray(aiChat.msgs.drop(before).map { m -> when (m) {
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} " + m.agents.joinToString(" | ") { it.label }
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString("\n")
+                                    is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }))
+                                .put("agents", org.json.JSONArray().apply { for (a in ag) put(org.json.JSONObject().put("n", a.n).put("title", a.task.title)
+                                    .put("task", a.task.task).put("tools", org.json.JSONArray(a.task.tools)).put("target", a.task.target.toString())
+                                    .put("state", a.state.name).put("line", a.line()).put("calls", a.steps).put("waitsFor", org.json.JSONArray(a.after.map { it.n }))
+                                    .put("session", a.session).put("conversation", org.json.JSONArray(convo[a.session] ?: emptyList<String>()))) })
+                                .put("events", events)
+                            java.io.File(filesDir, file).writeText(trace.toString(1))
+                            aiTrace = null; aiFakeModel = inner
+                            val st = ag.groupingBy { it.state.name }.eachCount()
+                            done(ag.size == count.agents && (cancelN == null || ag[cancelN - 1].state == com.solidsketchapp.app.ai.AiAgents.State.CANCELLED),
+                                "agents ${ag.size} (asked ${count.asked}) $st · bodies ${extruder.bodies.count { !it.hidden }} · trace $file")
+                        }, 4500)  // the chat's summary opens 2.5 s after the last agent
+                    }
+                    glView.postDelayed({ check() }, 1000)
+                }
                 // the bodies by kind and size, short (the emulator's 50-agent plan: 150+ bodies do not fit in one log line)
                 "ai-geo" -> { fun size(b: Extruder.Body) = b.bounds.let { bb -> (0..2).joinToString("x") { "%.0f".format(java.util.Locale.US, bb[3 + it] - bb[it]) } }
                     val shown = extruder.bodies.filter { !it.hidden }
