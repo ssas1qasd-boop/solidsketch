@@ -495,7 +495,7 @@ class EditorActivity : ComponentActivity() {
         renderer = EditorRenderer()
         aiStart()  // AI-0: the model loads in the background (process :ai)
         autoTurn = prefs.getBoolean(AUTO_TURN, true)
-        debugOverlay = prefs.getBoolean(DEBUG_OVERLAY, true)  // M9-C
+        debugOverlay = prefs.getBoolean(DEBUG_OVERLAY, false)  // M9-C; off by default (owner 2026-12-03)
         glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(3)
             setEGLConfigChooser(Antialiased())
@@ -6809,6 +6809,7 @@ class EditorActivity : ComponentActivity() {
             if (debugOverlay) DebugOverlay()  // M9-C
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
+            if (devOpen) DeveloperDialog()
             // AI agents: the agents on the model, the assistant's button, the chat
             if (AiTool.ENABLED) {
                 val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 42).toFloat(), (cam[SsView.HEIGHT] - 196).toFloat())
@@ -6874,12 +6875,6 @@ class EditorActivity : ComponentActivity() {
                     menu = false
                     zoomTo(null)  // web: m-reset
                 })
-                // M9-C: the debug overlay (this editor exists only in debug builds)
-                DropdownMenuItem(text = { Text("Debug overlay: ${if (debugOverlay) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
-                    debugOverlay = !debugOverlay
-                    prefs.edit().putBoolean(DEBUG_OVERLAY, debugOverlay).apply()
-                    menu = false
-                })
                 // M9 items 22-23
                 if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiChat.open = true; aiAccess = aiFileAccess() })
                 DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
@@ -6907,8 +6902,36 @@ class EditorActivity : ComponentActivity() {
                     menu = false
                     clearModel()
                 })
+                // owner 2026-12-03: the debug tools that used to be on the start screen, in one place (debug builds only)
+                DropdownMenuItem(text = { Text("Developer") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; devOpen = true })
             }
         }
+    }
+
+    private var devOpen by mutableStateOf(false)
+
+    /** ⋮ > Developer (owner 2026-12-03): the web build (license skipped, or with the real gate), the engine benchmark, the
+     *  3D viewer, the native core self-test and the frame / memory overlay. Nothing of these was deleted. */
+    @Composable
+    private fun DeveloperDialog() {
+        @Composable fun item(label: String, onClick: () -> Unit) =
+            TextButton(onClick = { devOpen = false; onClick() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label, Modifier.fillMaxWidth()) }
+        AlertDialog(onDismissRequest = { devOpen = false }, title = { Text("Developer") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    item("Web build (license skipped)") { startActivity(android.content.Intent(this@EditorActivity, MainActivity::class.java).putExtra("ss.dev.web", true)) }
+                    item("Web build with the real license gate") {
+                        startActivity(android.content.Intent(this@EditorActivity, MainActivity::class.java).putExtra("ss.dev.web", true).putExtra("ss.dev.realGate", true)) }
+                    item("Engine benchmark") { startActivity(android.content.Intent(this@EditorActivity, BenchmarkActivity::class.java)) }
+                    item("3D viewer") { startActivity(android.content.Intent(this@EditorActivity, ViewerActivity::class.java)) }
+                    item("Native core self-test") { NativeSelfTestDialog.show(this@EditorActivity, null) }
+                    item("Frame / memory overlay: ${if (debugOverlay) "on" else "off"}") {
+                        debugOverlay = !debugOverlay
+                        prefs.edit().putBoolean(DEBUG_OVERLAY, debugOverlay).apply()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { devOpen = false }, Modifier.heightIn(min = 48.dp)) { Text("Close") } })
     }
 
     /** web ssSaveDialog (#ss-save): the file name first (default the last name, "model"), then Android's save picker. */

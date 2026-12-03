@@ -11,4 +11,9 @@ final class EditorLauncher {
     private EditorLauncher() {}
 
     static void addButton(Activity activity, LinearLayout row) {}
+
+    /** Release: the web build with its license gate, always (no redirect). */
+    static boolean redirect(Activity activity) { return false; }
+
+    static boolean realGate(Activity activity) { return true; }
 }

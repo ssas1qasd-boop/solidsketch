@@ -47,70 +47,24 @@ public class MainActivity extends Activity {
     private static final int PICK_FILE = 1;
 
     private WebView web;
-    private TextView bypassBanner;  // debug builds only, while the license gate is skipped
     private ValueCallback<Uri[]> pendingChooser;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // owner 2026-12-03: debug builds open straight into the native editor (release: EditorLauncher.redirect is false)
+        if (BuildConfig.DEBUG && EditorLauncher.redirect(this)) return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         web = new WebView(this);
         FrameLayout root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
         setContentView(root);
-        // Debug builds only: skip the license gate (see app/src/debug/.../LicenseBypass.java). Release: LicenseBypass is a
-        // stub that always returns false, so the gate runs exactly as in the web build.
-        if (BuildConfig.DEBUG && LicenseBypass.install(web)) {
-            float dp = getResources().getDisplayMetrics().density;
-            bypassBanner = new TextView(this);
-            bypassBanner.setText("DEBUG – license skipped");
-            bypassBanner.setTextColor(Color.WHITE);
-            bypassBanner.setTextSize(11);
-            bypassBanner.setBackgroundColor(Color.rgb(200, 30, 30));
-            bypassBanner.setPadding((int) (8 * dp), (int) (2 * dp), (int) (8 * dp), (int) (2 * dp));
-            root.addView(bypassBanner, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.START));
-        }
-        if (BuildConfig.DEBUG) {
-            // debug: the 3D test viewer is always one tap away, with or without the self-test dialog
-            float dp = getResources().getDisplayMetrics().density;
-            Button viewer = new Button(this);
-            viewer.setText("3D viewer");
-            viewer.setAllCaps(false);
-            viewer.setMinHeight((int) (48 * dp));
-            viewer.setMinimumHeight((int) (48 * dp));
-            viewer.setOnClickListener(v -> startActivity(new Intent(this, ViewerActivity.class)));
-            // owner 2026-11-17: the debug buttons no longer sit over the web build's tool strip: one 48 dp "DBG" button at
-            // the left edge, halfway down, opens them as a column beside it (debug builds only; release has none)
-            LinearLayout tools = new LinearLayout(this);
-            tools.setOrientation(LinearLayout.VERTICAL);
-            BenchmarkLauncher.addButton(this, tools);  // debug: "Benchmark"; release: nothing
-            EditorLauncher.addButton(this, tools);     // debug: "Editor" (milestone 5); release: nothing
-            tools.addView(viewer);
-            tools.setVisibility(View.GONE);
-            LinearLayout dbg = new LinearLayout(this);
-            dbg.setOrientation(LinearLayout.HORIZONTAL);
-            dbg.setGravity(Gravity.CENTER_VERTICAL);
-            Button toggle = new Button(this);
-            toggle.setText("DBG");
-            toggle.setAllCaps(false);
-            toggle.setTextSize(11);
-            toggle.setAlpha(0.7f);
-            toggle.setMinWidth((int) (48 * dp));
-            toggle.setMinimumWidth((int) (48 * dp));
-            toggle.setMinHeight((int) (48 * dp));
-            toggle.setMinimumHeight((int) (48 * dp));
-            toggle.setOnClickListener(v -> tools.setVisibility(tools.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-            dbg.addView(toggle);
-            dbg.addView(tools);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.START);
-            root.addView(dbg, lp);
-            NativeSelfTestDialog.show(this, bypassBanner == null ? null : () -> {
-                // run the real gate (real key, real server) until the app is restarted
-                bypassBanner.setVisibility(View.GONE);
-                LicenseBypass.disableAndReload(web);
-            });
-        }
+        // Debug builds only: skip the license gate (see app/src/debug/.../LicenseBypass.java), unless ⋮ > Developer asked
+        // for the real gate. No banner (owner 2026-12-03). Release: LicenseBypass is a stub that always returns false, so
+        // the gate runs exactly as in the web build. The debug tools (benchmark, 3D viewer, self-test) are in the
+        // editor's ⋮ > Developer.
+        if (BuildConfig.DEBUG && !EditorLauncher.realGate(this)) LicenseBypass.install(web);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
