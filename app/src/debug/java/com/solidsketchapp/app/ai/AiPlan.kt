@@ -63,8 +63,10 @@ object AiPlan {
     /** Should this request be planned into agents? (several listed tasks, or a number of agents named) */
     fun wantsAgents(text: String): Boolean = namedCount(text) >= 2 || listedTasks(text).size >= 2
 
-    /** The planner's instructions; [bodies] lists the model's bodies ("Box 1: 40 x 30 x 20 mm at x .., y .., z ..") */
-    fun prompt(request: String, bodies: String): String = buildString {
+    /** The planner's instructions; [bodies] lists the model's bodies ("Box 1: 40 x 30 x 20 mm at x .., y .., z ..");
+     *  [notes]: what the request's attachments did ("the file .. was loaded as .."), listed with the bodies, never in the
+     *  request (a note after the last listed task became part of that task, owner 2026-12-03). */
+    fun prompt(request: String, bodies: String, notes: List<String> = emptyList()): String = buildString {
         append("You split a CAD request of SolidSketch into independent tasks, one per agent (at most $MAX_AGENTS).\n")
         append("Each task works on ONE target: an existing body, or an empty region where it makes new bodies. Different tasks ")
         append("must have different targets that do not overlap, so the agents can work at the same time.\n")
@@ -73,6 +75,7 @@ object AiPlan {
         append("\"tools\":[\"<tool>\",...],\"target\":{\"body\":\"<body name>\"} or {\"region\":[x,y,z,size]}}]}\n")
         append("Tools: ").append(AiAgent.TOOLS.joinToString(", ") { it.name }).append(".\n")
         append("Units mm, Z up, ground z = 0. Bodies now: ").append(bodies.ifEmpty { "none" }).append('\n')
+        for (n in notes) append("Just now: ").append(n).append('\n')
         val n = namedCount(request)
         if (n > 0) append("The user asks for $n agents: make exactly $n tasks (at most $MAX_AGENTS).\n")
         append("The user wrote in ${language(request)}: write each title and task in ${language(request)}; keep the JSON keys and tool names in English.\n")

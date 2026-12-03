@@ -4460,8 +4460,7 @@ class EditorActivity : ComponentActivity() {
                         "This model (Gemma 4 E2B on the NPU) reads text only, so the picture was not sent to it.")
                 }
             }
-            val text = (typed + if (notes.isEmpty()) "" else "\n(" + notes.joinToString("; ") + ")").trim()
-            aiRun(text, run, if (image == null) model else aiWithImage(model, image))
+            aiRun(typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }, run, if (image == null) model else aiWithImage(model, image), notes)
         }.start()
     }
 
@@ -4481,8 +4480,9 @@ class EditorActivity : ComponentActivity() {
     private fun aiBot(t: String) = runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t)) }
 
     /** A request: planned into agents when it lists several tasks or names a number of agents, else one agent. */
-    private fun aiRun(text: String, run: String, model: com.solidsketchapp.app.ai.AiAgents.Model) {
-        fun whole() = listOf(AiPlan.Task(text.take(40), text, com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
+    private fun aiRun(text: String, run: String, model: com.solidsketchapp.app.ai.AiAgents.Model, notes: List<String> = emptyList()) {
+        // the attachments' notes go with the bodies to the planner, and after the task to a single agent
+        fun whole() = listOf(AiPlan.Task(text.take(40), (text + notes.joinToString("") { "\n($it)" }), com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
         val tasks = try {
             if (!AiPlan.wantsAgents(text)) whole() else {
                 runOnUiThread { aiChat.status = if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "بخطّط للوكلاء…" else "Planning the agents…" }
@@ -4490,7 +4490,7 @@ class EditorActivity : ComponentActivity() {
                 val sid = "$run-plan"
                 model.open(sid, "You plan CAD work for SolidSketch. Answer with one line of JSON only.")
                 val t0 = System.currentTimeMillis()
-                val ans = try { model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() })) } finally { model.close(sid) }
+                val ans = try { model.send(sid, AiPlan.prompt(text, onUi { aiBodiesText() }, notes)) } finally { model.close(sid) }
                 aiTrace?.invoke("plan", org.json.JSONObject().put("t0", t0).put("t1", System.currentTimeMillis()).put("answer", ans))
                 when (val p = AiPlan.parse(ans, { it.trim().lowercase() in names }, AiPlan.namedCount(text))) {
                     is AiPlan.Result.Plan -> p.tasks

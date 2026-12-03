@@ -188,20 +188,20 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
     # a navigation-mode change is a configuration change: the editor is made again, so the model and the test model again
     quick "[$nav] open the crankshaft" open crankshaft.ss
     cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
-    quick "[$nav] scripted model (the emulator has no NPU)" ai-fake 900
+    quick "[$nav] scripted model (the emulator has no NPU; 2.5 s per answer, so the agents can be seen at work)" ai-fake 2500
     quick "[$nav] chat open, keyboard closed" ai-chat open; sh_ $nav-1-kb-closed
     quick "[$nav] tap the text box: keyboard open" ai-focus; sh_ $nav-2-kb-open
     adb shell input text "2%sagents:%sa%splate%swith%stwo%spins\;%sthree%sspheres%sin%sa%srow"; sh_ $nav-3-typed-en
     quick "[$nav] + menu open" ai-plus; sh_ $nav-4-plus-menu
     quick "[$nav] + menu closed" ai-plus close
     quick "[$nav] wedge.stl attached (chip)" ai-attach ai-wedge.stl; sh_ $nav-5-attached
-    midshot chat-$nav-6-split 3; midshot chat-$nav-7-agents 8; midshot chat-$nav-8-agents 13
+    midshot chat-$nav-6-split 5; midshot chat-$nav-7-agents 10; midshot chat-$nav-8-agents 15
     WAIT=240; quick "[$nav] Send (English): plan, agents, summary" ai-send-wait; WAIT=300
     for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
     sh_ $nav-9-summary 3
     quick "[$nav] tap the text box again" ai-focus
     quick "[$nav] Arabic typed (right to left)" ai-type "$AR"; sh_ $nav-10-typed-ar
-    midshot chat-$nav-11-agents-ar 8
+    midshot chat-$nav-11-agents-ar 10
     WAIT=240; quick "[$nav] Send (Arabic): plan, agents, Arabic summary" ai-send-wait; WAIT=300
     for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
     sh_ $nav-12-summary-ar 3

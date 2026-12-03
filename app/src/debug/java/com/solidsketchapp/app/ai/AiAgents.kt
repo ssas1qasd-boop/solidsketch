@@ -50,7 +50,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         internal val stop = AtomicBoolean(false)
         internal var cancelHook: (() -> Unit)? = null
         val cancelled get() = stop.get()
-        val label get() = "Agent $n · ${task.title}"
+        /** The title isolated (U+2068..U+2069), so an Arabic title keeps its place in "Agent N · <title>: <answer>". */
+        val label get() = "Agent $n · \u2068${task.title}\u2069"
         /** 0..1: grows with each tool call, 1 when finished. */
         val progress: Double get() = when (state) {
             State.DONE, State.FAILED, State.CANCELLED -> 1.0
@@ -59,7 +60,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         fun cancel() { if (stop.compareAndSet(false, true)) cancelHook?.invoke() }
         /** One line for the chat at the end. */
         fun line(): String = when (val o = outcome) {
-            is AiAgent.Outcome.Done -> "✓ $label: ${o.answer.ifEmpty { "done" }}"
+            is AiAgent.Outcome.Done -> "✓ $label: \u2068${o.answer.ifEmpty { "done" }}\u2069"
             is AiAgent.Outcome.Failed -> if (state == State.CANCELLED) "✗ $label: cancelled" else "✗ $label: ${o.error}"
             null -> "… $label"
         }

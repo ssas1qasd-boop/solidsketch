@@ -216,6 +216,23 @@ class AiAgentsTest {
         assertTrue(AiAgents.system(a).contains("in Arabic"))
     }
 
+    // ---- owner 2026-12-03, emulator run 47019381124: an attached file's note became part of the last task, and an
+    // Arabic title broke the order of "Agent N · <title>: <answer>" in the summary ----
+    @Test fun aFileNoteGoesToTheBodiesNotIntoTheLastTask() {
+        val req = "2 agents: a plate with two pins; three spheres in a row"
+        val note = "the file \"ai-wedge.stl\" was loaded into the model as \"ai-wedge 24\""
+        val pr = AiPlan.prompt(req, "Extrusion 1: 1 x 1 x 1 mm", listOf(note))
+        assertTrue(pr.trimEnd().endsWith("Request: $req"))
+        assertTrue(pr.contains("Bodies now: Extrusion 1: 1 x 1 x 1 mm\nJust now: $note"))
+        assertEquals(listOf("a plate with two pins", "three spheres in a row"), AiPlan.listedTasks(req))
+    }
+
+    @Test fun anArabicTitleStaysInPlaceInTheSummaryLine() {
+        val t = AiPlan.Task("لوح قاعدة بمسمارين", "لوح", listOf("createBox"), AiPlan.Target.Region(0.0, 0.0, 0.0, 10.0))
+        val a = AiAgents.Agent(1, 2, t, null, "s")
+        assertEquals("Agent 1 · \u2068لوح قاعدة بمسمارين\u2069", a.label)
+    }
+
     // ---- "+" > Files: STL ----
     @Test fun stlFilesBecomeOnePointPerCorner() {
         val ascii = """solid cube

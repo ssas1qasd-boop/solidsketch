@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -196,7 +197,7 @@ class AiModelLine(val text: String, val ready: Boolean, val error: Boolean = fal
 @Composable
 fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose: () -> Unit, onCancel: (AiAgents.Agent) -> Unit,
                   onModel: () -> Unit, onPick: (String) -> Unit, onFileAccess: () -> Unit) {
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).windowInsetsPadding(WindowInsets.statusBars)) {
         val hgt = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = hgt)
             .background(AI_PANEL, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
