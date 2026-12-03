@@ -13,7 +13,7 @@ object AiAgent {
     const val TRIES = 3
     const val MAX_STEPS = 24
     const val MIN_MM = 0.1
-    const val MAX_MM = 10000.0
+    const val MAX_MM = 2000.0  // owner 2026-12-03 (phone test: "where?" made a 10,000 mm box)
     const val MAX_POS = 100000.0
 
     /** A validated tool call. Sizes and positions in mm, angles in degrees. Positions: the base centre of a box or a
@@ -29,6 +29,8 @@ object AiAgent {
         data class Combine(val op: String, val target: String, val with: String) : Call()
         data class Shell(val body: String, val t: Double) : Call()
         data class Delete(val body: String) : Call()
+        /** Joins every body (the agent's own ones) into the first one, when it runs. */
+        object UnionAll : Call() { override fun toString() = "UnionAll" }
         object ListBodies : Call() { override val changes = false; override fun toString() = "ListBodies" }
     }
 
@@ -41,6 +43,7 @@ object AiAgent {
         Spec("move", "body, dx, dy, dz (mm)", "moves a body"),
         Spec("rotate", "body, axis (x|y|z), deg", "turns a body about its own centre"),
         Spec("combine", "op (union|subtract|intersect), target, with", "target op with; the result keeps the target's name, the \"with\" body is used up"),
+        Spec("unionAll", "", "joins all the bodies into the first one"),
         Spec("shell", "body, t (mm)", "hollows a body to wall thickness t (closed)"),
         Spec("delete", "body", "removes a body"),
         Spec("listBodies", "", "the bodies with their sizes"))
@@ -55,7 +58,8 @@ object AiAgent {
         append("After each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\n")
         append("Tools:\n")
         for (t in TOOLS) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
-        append("Bodies are named as listBodies shows them; \"last\" means the newest body. Sizes $MIN_MM to $MAX_MM mm.")
+        append("Bodies are named as listBodies shows them; \"last\" means the newest body. Sizes $MIN_MM to $MAX_MM mm.\n")
+        append(AiCommands.promptBlock())  // owner 2026-12-03 C7a: the command dictionary's examples
     }
 
     sealed class Parsed {
@@ -69,7 +73,8 @@ object AiAgent {
     }
 
     /** ToolValidator for every tool. */
-    fun validate(answer: String): Parsed {
+    fun validate(answer0: String): Parsed {
+        val answer = AiFormats.normalize(answer0)  // C4 C5: fences, <tool_call>, tool_calls, string arguments; no invented results
         val start = answer.indexOf('{')
         val end = answer.lastIndexOf('}')
         if (start < 0 || end <= start) return Parsed.Answer(answer.trim())
@@ -143,6 +148,7 @@ object AiAgent {
         "shell" -> Call.Shell(body(a), size(a, "t"))
         "delete" -> Call.Delete(body(a))
         "listBodies" -> Call.ListBodies
+        "unionAll" -> Call.UnionAll
         else -> throw Bad("unknown tool \"$tool\"; the tools are ${TOOLS.joinToString(", ") { it.name }}")
     }
 

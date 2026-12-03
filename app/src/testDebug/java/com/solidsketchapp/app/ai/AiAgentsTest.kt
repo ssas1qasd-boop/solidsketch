@@ -192,7 +192,8 @@ class AiAgentsTest {
         assertTrue(why("""{"tasks":[$four]}""", 3).contains("more than the 3 agents"))
         assertTrue(why("""{"tasks":[{"title":"x","tools":["fly"],"target":{"body":"Box 1"}}]}""").contains("unknown tool"))
         assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"body":"Box 9"}}]}""").contains("no body"))
-        assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"]}]}""").contains("no target"))
+        // owner 2026-12-03 C1: no target = a task that makes new bodies, in a free region of its own
+        assertTrue(AiPlan.parse("""{"tasks":[{"title":"x","tools":["shell"]}]}""", ::exists) is AiPlan.Result.Plan)
         assertTrue(why("""{"tasks":[{"title":"x","tools":["shell"],"target":{"region":[1,2,3]}}]}""").contains("x, y, z, size"))
     }
 

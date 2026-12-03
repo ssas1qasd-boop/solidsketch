@@ -31,6 +31,7 @@ class AiAgentTest {
                 is Call.Shell -> "shelled ${need(call.body)}"
                 is Call.Delete -> { val b = need(call.body); bodies.remove(b); "deleted $b" }
                 Call.ListBodies -> bodies.keys.joinToString()
+                Call.UnionAll -> { val k = bodies.keys.toList(); k.drop(1).forEach { bodies.remove(it) }; "${k.first()} = union of ${k.size}" }
             }
         }
     }

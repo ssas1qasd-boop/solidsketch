@@ -45,6 +45,8 @@ class AiAgents(private val model: Model, private val listener: Listener,
         @Volatile var state = State.WAITING; internal set
         @Volatile var steps = 0; internal set
         @Volatile var outcome: AiAgent.Outcome? = null; internal set
+        /** The full error text behind a short reason (for the AI log, never the chat). */
+        @Volatile var detail: String? = null; internal set
         /** Agents this one waits for (their targets overlap). */
         val after = ArrayList<Agent>()
         internal val done = CountDownLatch(1)
@@ -154,19 +156,28 @@ class AiAgents(private val model: Model, private val listener: Listener,
                 }
             }
             val out = try { AiAgent.run(a.task.task, llm, counted, a.task.calls) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
+            val ar = AiPlan.language(a.task.task + a.task.title) == "Arabic"
             when {
                 a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
+                // C5: a tick only when the agent's calls really changed bodies (or it was a question, answered from the bodies)
+                out is AiAgent.Outcome.Done && !madeSomething(out) && !AiFormats.isQuestion(a.task.task) ->
+                    finish(a, State.FAILED, AiAgent.Outcome.Failed(if (ar) "ما اتعملش أي جسم: النموذج كتب كلام بس" else
+                        "nothing was made: the model only wrote text", out.steps))
                 out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)
                 else -> finish(a, State.FAILED, out)
             }
         } catch (c: Cancelled) {
             finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", emptyList()))
         } catch (t: Throwable) {
-            finish(a, State.FAILED, AiAgent.Outcome.Failed(t.message ?: t.toString(), emptyList()))
+            a.detail = t.stackTraceToString().take(4000)  // C3: the AI log has it; the chat gets a short reason
+            finish(a, State.FAILED, AiAgent.Outcome.Failed(AiFormats.human(t, AiPlan.language(a.task.task) == "Arabic"), emptyList()))
         } finally {
             try { model.close(a.session) } catch (t: Throwable) { }
         }
     }
+
+    /** At least one call that changes bodies ran without an error. */
+    private fun madeSomething(o: AiAgent.Outcome) = o.steps.any { it.ok && it.call.changes }
 
     private fun finish(a: Agent, s: State, o: AiAgent.Outcome) { a.outcome = o; a.state = s; listener.changed(a) }
 }

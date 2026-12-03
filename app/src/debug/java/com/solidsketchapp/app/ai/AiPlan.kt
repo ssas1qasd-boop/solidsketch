@@ -78,7 +78,21 @@ object AiPlan {
 
     /** The plan in the model's answer, checked: 1..[wanted] tasks (at most [MAX_AGENTS]), each with a title, a task, known
      *  tools and a target; a named body must exist ([bodyExists]). Fewer than [wanted] is allowed (the chat says so). */
-    fun parse(answer: String, bodyExists: (String) -> Boolean, wanted: Int = MAX_AGENTS): Result {
+    val NEW_WORDS = setOf("", "none", "new", "null", "nothing", "-", "n/a", "empty", "new body", "new bodies")
+    const val FREE_SIZE = 300.0
+
+    /** Gives each free-region task (x = NaN) its own region in a row beside [occupied] boxes and the other regions. */
+    fun placeFree(tasks: List<Task>, occupied: List<DoubleArray>): List<Task> {
+        val taken = ArrayList(occupied)
+        tasks.forEach { t -> (t.target as? Target.Region)?.takeIf { !it.x.isNaN() }?.let { taken.add(AiAgents.regionBox(it)) } }
+        var x = (taken.maxOfOrNull { it[3] } ?: -FREE_SIZE / 2 - 50) + 50 + FREE_SIZE / 2
+        return tasks.map { t ->
+            val r = t.target as? Target.Region
+            if (r == null || !r.x.isNaN()) t else t.copy(target = Target.Region(x, 0.0, FREE_SIZE / 2, FREE_SIZE)).also { x += FREE_SIZE + 50 }
+        }
+    }
+
+    fun parse(answer: String, bodyExists: (String) -> Boolean, wanted: Int = MAX_AGENTS, occupied: List<DoubleArray> = emptyList()): Result {
         val s = answer.indexOf('{'); val e = answer.lastIndexOf('}')
         if (s < 0 || e <= s) return Result.Invalid("the plan is not JSON")
         val o = try { JSONObject(answer.substring(s, e + 1)) } catch (x: Exception) { return Result.Invalid("the plan's JSON could not be read (${x.message})") }
@@ -97,8 +111,12 @@ object AiPlan {
             val tools = (0 until ta.length()).map { ta.optString(it) }
             if (tools.isEmpty()) return Result.Invalid("task ${i + 1} names no tools")
             tools.firstOrNull { it !in names }?.let { return Result.Invalid("task ${i + 1} names an unknown tool \"$it\"") }
-            val tg = t.optJSONObject("target") ?: return Result.Invalid("task ${i + 1} has no target")
+            // C1: no target, an empty one, or "none" / "new": a task that only makes new bodies gets a free region of its own
+            val tg = t.optJSONObject("target") ?: JSONObject()
             val target = when {
+                tg.length() == 0 || (tg.has("body") && tg.optString("body").trim().lowercase() in NEW_WORDS) ||
+                    (tg.opt("region") is String && tg.optString("region").trim().lowercase() in NEW_WORDS) ->
+                    Target.Region(Double.NaN, 0.0, 0.0, FREE_SIZE)
                 tg.has("body") -> {
                     val n = tg.optString("body").trim()
                     if (n.isEmpty() || !bodyExists(n)) return Result.Invalid("task ${i + 1}: there is no body \"$n\"")
@@ -118,6 +136,6 @@ object AiPlan {
             tasks.add(Task(title.take(48), task, tools, target, calls))
         }
         val fewer = if (tasks.size < wanted) o.optString("fewer", "").trim() else null
-        return Result.Plan(tasks, fewer)
+        return Result.Plan(placeFree(tasks, occupied), fewer)
     }
 }
