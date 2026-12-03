@@ -793,11 +793,23 @@ class EditorActivity : ComponentActivity() {
                 // the cursor in the text box (the real keyboard opens), text set (adb cannot type Arabic), the + menu,
                 // a file attached as from Files, Send (as the button) and wait until the agents are done
                 "ai-fake" -> { aiFakeModel = aiScripted(args.getOrNull(0)?.toLongOrNull() ?: 900L); done(true, "scripted model") }
+                // SKILLS-LOOP recording: the REAL Gemma 4 E2B CPU build on the PC (tools/ai_loop/gemma_server.py, adb reverse)
+                "ai-remote" -> Thread {
+                    val r = com.solidsketchapp.app.ai.AiRemote(args.getOrNull(0) ?: "http://127.0.0.1:8765")
+                    val info = try { r.info() } catch (t: Throwable) { null }
+                    runOnUiThread {
+                        if (info == null) done(false, "no model server") else {
+                            aiRemote = r; aiFakeModel = r; aiVision = true; aiCtx = info.optInt("ctx", -1)
+                            aiRemoteName = info.optString("model"); done(true, "remote ${info}")
+                        }
+                    }
+                }.start()
                 "ai-focus" -> { aiChat.open = true; aiChat.focusTick++; glView.postDelayed({ done(true, "focus") }, 1200) }
                 "ai-type" -> { aiChat.input = String(android.util.Base64.decode(args[0], android.util.Base64.DEFAULT), Charsets.UTF_8); done(true, aiChat.input) }
                 "ai-plus" -> { aiChat.plusOpen = args.getOrNull(0) != "close"; done(true, "plus ${aiChat.plusOpen}") }
                 "ai-attach" -> { val f = java.io.File(filesDir, args[0]); if (!f.exists()) done(false, "no ${f.name}") else {
-                    aiChat.attachments.add(com.solidsketchapp.app.ai.AiChat.Attachment(com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE, f.name, Uri.fromFile(f)))
+                    aiChat.attachments.add(com.solidsketchapp.app.ai.AiChat.Attachment(if (f.name.endsWith(".pdf")) com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PDF
+                        else com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE, f.name, Uri.fromFile(f)))
                     done(true, "attached ${f.name}") } }
                 "ai-send-wait" -> {
                     val before = aiChat.msgs.size
@@ -828,7 +840,7 @@ class EditorActivity : ComponentActivity() {
                     aiChatSend()
                     val t0 = System.currentTimeMillis()
                     fun check() {
-                        if ((aiChat.busy || System.currentTimeMillis() - t0 < 1500) && System.currentTimeMillis() - t0 < 240000) { glView.postDelayed({ check() }, 300); return }
+                        if ((aiChat.busy || System.currentTimeMillis() - t0 < 1500) && System.currentTimeMillis() - t0 < (args.getOrNull(2)?.toLongOrNull() ?: 240) * 1000) { glView.postDelayed({ check() }, 300); return }
                         val lines = aiChat.msgs.drop(before).joinToString(" | ") { m -> when (m) {
                             is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
                             is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} ${m.agents.map { it.label }}"; is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString(" / ")
@@ -839,6 +851,10 @@ class EditorActivity : ComponentActivity() {
                     }
                     check()
                 }
+                // SKILLS-LOOP: each visible body's box, z range and volume (the plan checks them against bolt-m12.ss)
+                "ai-measure" -> done(true, extruder.bodies.filter { !it.hidden }.joinToString("; ") { b -> val bb = b.bounds
+                    fun f(v: Double) = "%.2f".format(java.util.Locale.US, v)
+                    "${b.name} bbox ${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} z ${f(bb[2])}..${f(bb[5])} volume ${"%.1f".format(java.util.Locale.US, abs(SsNative.volume(b.mesh)))}" })
                 "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
@@ -4368,7 +4384,10 @@ class EditorActivity : ComponentActivity() {
     private fun aiAddFile(u: Uri) {
         val name = displayName(u) ?: "file"
         val ext = name.substringAfterLast('.', "").lowercase()
-        if (ext !in AI_FILE_TYPES) { toast("The assistant reads .ss, .dxf, .stl and .step files"); return }
+        if (ext == "pdf" || contentResolver.getType(u) == "application/pdf") {  // SKILLS-LOOP 1.4: a drawing
+            aiChat.attachments.add(com.solidsketchapp.app.ai.AiChat.Attachment(com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PDF, name, u)); return
+        }
+        if (ext !in AI_FILE_TYPES) { toast("The assistant reads .pdf drawings and .ss, .dxf, .stl and .step files"); return }
         aiChat.attachments.add(com.solidsketchapp.app.ai.AiChat.Attachment(com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE, name, u))
     }
 
@@ -4430,6 +4449,7 @@ class EditorActivity : ComponentActivity() {
 
     /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */
     private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = when {
+        aiRemote != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B, CPU build on the PC ($aiRemoteName) · not the NPU", true)
         aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · TEST model (scripted, not Gemma: the emulator has no NPU)", true)
         aiState == "copying" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %", false)
         aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model on the NPU…", false)
@@ -4441,6 +4461,9 @@ class EditorActivity : ComponentActivity() {
     private var aiRunNo = 0
     /** Emulator / tests: a trace of the run (model turns, tool calls, waits) for the user guide. */
     @Volatile private var aiTrace: ((String, org.json.JSONObject) -> Unit)? = null
+    /** Emulator recording: the real Gemma CPU build on the PC (hook "ai-remote"); also set as [aiFakeModel]. */
+    private var aiRemote: com.solidsketchapp.app.ai.AiRemote? = null
+    private var aiRemoteName = ""
     /** Emulator / tests: a scripted model instead of Gemma (no NPU on the emulator). */
     private var aiFakeModel: com.solidsketchapp.app.ai.AiAgents.Model? = null
 
@@ -4509,7 +4532,26 @@ class EditorActivity : ComponentActivity() {
         Thread {
             val notes = ArrayList<String>()
             var image: String? = null
+            var drawing: String? = null  // SKILLS-LOOP 1.4: the PDF's page text (AiDrawing.request adds the values found)
+            val mimes = ArrayList<String>()
             for (a in atts) when (a.kind) {
+                com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PDF -> try {
+                    val pages = com.solidsketchapp.app.ai.AiPdf.read(this, a.uri!!)
+                    mimes += "application/pdf"
+                    drawing = (drawing ?: "") + com.solidsketchapp.app.ai.AiPdf.textBlock(pages)
+                    android.util.Log.i("SsAi", "pdf ${a.name}: ${pages.size} pages, ${pages.sumOf { it.text.size }} text items")
+                    val first = pages.firstOrNull()
+                    if (first != null) runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Picture(
+                        android.graphics.Bitmap.createScaledBitmap(first.picture, 96, (96f * first.picture.height / first.picture.width).toInt().coerceAtLeast(1), true).asImageBitmap(), a.name)) }
+                    // the model reads one picture per request (the first turn): page 1 whole (AiPdf's crops stay for a later turn)
+                    if (first != null && aiVision && (aiFakeModel == null || aiRemote != null) && image == null) {
+                        val f = java.io.File(cacheDir, "ai-pdf-$run.jpg")
+                        f.outputStream().use { first.picture.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+                        image = f.path; mimes += "image/jpeg"
+                    }
+                    if (pages.all { it.text.isEmpty() }) aiBot(if (ar) "الـ PDF ده مالوش نص (أندرويد أقدم من 15 أو رسمة متصورة): الأرقام هتيجي من الصورة بس." else
+                        "This PDF gave no text (Android before 15, or a scanned drawing): the numbers can only come from the picture.")
+                } catch (t: Throwable) { aiBot((if (ar) "مقدرتش أقرا " else "Could not read ") + "${a.name}: ${t.message}") }
                 com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE -> try { notes.add(aiLoadFile(a)) }
                     catch (t: Throwable) { aiBot((if (ar) "مقدرتش أفتح " else "Could not load ") + "${a.name}: ${t.message}") }
                 com.solidsketchapp.app.ai.AiChat.Attachment.Kind.PICTURE -> {
@@ -4520,7 +4562,9 @@ class EditorActivity : ComponentActivity() {
                         "This model (Gemma 4 E2B on the NPU) reads text only, so the picture was not sent to it.")
                 }
             }
-            aiRun(typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }, run, if (image == null) model else aiWithImage(model, image), notes)
+            val ask = drawing?.let { com.solidsketchapp.app.ai.AiDrawing.request(typed.ifEmpty { "Model the part in the attached drawing." }, it) }
+                ?: typed.ifEmpty { if (ar) "استخدم الملف المرفق" else "Use the attached file" }
+            aiRun(ask, run, if (image == null) model else aiWithImage(model, image), notes, mimes)
         }.start()
     }
 
@@ -4531,6 +4575,7 @@ class EditorActivity : ComponentActivity() {
         override fun send(id: String, text: String): String {
             val img = pending; pending = null
             val c = aiClient
+            aiRemote?.let { r -> if (img != null) return r.send(id, text, img) }
             return if (img != null && c != null && aiFakeModel == null) c.ask(id, text, img) else m.send(id, text)
         }
         override fun close(id: String) = m.close(id)
@@ -4577,7 +4622,8 @@ class EditorActivity : ComponentActivity() {
         // the attachments' notes go with the bodies to the planner, and after the task to a single agent
         fun whole() = listOf(AiPlan.Task(text.take(40), (text + notes.joinToString("") { "\n($it)" }), com.solidsketchapp.app.ai.AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
         val tasks = try {
-            if (!AiPlan.wantsAgents(text)) whole() else {
+            // a drawing is one agent (the harness's 3 passing bolt runs are one agent; its text lists would look like tasks)
+            if (!AiPlan.wantsAgents(text) || "application/pdf" in mimes) whole() else {
                 runOnUiThread { aiChat.status = if (com.solidsketchapp.app.ai.AiChat.arabic(text)) "بخطّط للوكلاء…" else "Planning the agents…" }
                 val names = onUi { extruder.bodies.filter { !it.hidden }.map { it.name.lowercase() }.toSet() }
                 val sid = "$run-plan"
@@ -4772,6 +4818,73 @@ class EditorActivity : ComponentActivity() {
                 }
             },
             dismissButton = { TextButton(onClick = { aiOpen = false }, Modifier.heightIn(min = 48.dp)) { Text("Close") } })
+    }
+
+    /** SKILLS-LOOP 1.5: ⋮ > AI skills…: each skill on/off, name, description, version, tokens, built-in/user; Open, Export (.zip),
+     *  Delete (user skills); Add a .md or .zip (header checked, text files only). */
+    @Composable
+    private fun SkillsDialog() {
+        val tick = skillsTick
+        val all = remember(tick) { try { com.solidsketchapp.app.ai.AiSkills.install(this); com.solidsketchapp.app.ai.AiSkills.all(this) } catch (t: Throwable) { emptyList() } }
+        val off = remember(tick) { aiSkillsOff() }
+        val shown = skillShown
+        if (shown != null) {
+            AlertDialog(onDismissRequest = { skillShown = null }, title = { Text(shown.name) },
+                text = { Text("v${shown.version} · ~${shown.tokens} tokens · ${if (shown.builtin) "built-in" else "user"}\n\n" + shown.body +
+                    shown.refs.keys.joinToString("") { "\n• $it" }, fontSize = 12.sp, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = { TextButton(onClick = { skillShown = null }, Modifier.heightIn(min = 48.dp)) { Text("Close") } })
+            return
+        }
+        AlertDialog(onDismissRequest = { skillsOpen = false },
+            title = { Text("AI skills") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Loaded into the assistant when a request needs them (at most 2 + learned rules, within the model's context). " +
+                        aiSkillsLine, fontSize = 12.sp)
+                    for (sk in all) {
+                        val on = sk.name !in off
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${sk.name}  v${sk.version} · ~${sk.tokens} tok · ${if (sk.builtin) "built-in" else "user"}",
+                                    fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                androidx.compose.material3.Switch(checked = on, onCheckedChange = { v ->
+                                    prefs.edit().putStringSet("aiSkillsOff", if (v) off - sk.name else off + sk.name).apply(); skillsTick++ })
+                            }
+                            Text(sk.description, fontSize = 12.sp)
+                            Row {
+                                TextButton(onClick = { skillShown = sk }, Modifier.heightIn(min = 48.dp)) { Text("Open") }
+                                TextButton(onClick = { skillExport = sk; try { skillOutPicker.launch("${sk.name}.zip") } catch (t: Throwable) { toast("${t.message}") } },
+                                    Modifier.heightIn(min = 48.dp)) { Text("Export") }
+                                if (!sk.builtin) TextButton(onClick = {
+                                    com.solidsketchapp.app.ai.AiSkills.deleteUser(this@EditorActivity, sk.name); toast("Deleted ${sk.name}"); skillsTick++ },
+                                    Modifier.heightIn(min = 48.dp)) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { skillsOpen = false }, Modifier.heightIn(min = 48.dp)) { Text("Done") } },
+            dismissButton = { TextButton(onClick = { try { skillInPicker.launch(arrayOf("text/markdown", "text/plain", "application/zip", "application/octet-stream")) }
+                catch (t: Throwable) { toast("${t.message}") } }, Modifier.heightIn(min = 48.dp)) { Text("Add (.md / .zip)…") } })
+    }
+
+    private var skillsOpen by mutableStateOf(false)
+    private var skillsTick by mutableStateOf(0)
+    private var skillShown by mutableStateOf<com.solidsketchapp.app.ai.AiSkills.Skill?>(null)
+    private var skillExport: com.solidsketchapp.app.ai.AiSkills.Skill? = null
+    private val skillInPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) Thread {
+            val msg = try {
+                val bytes = contentResolver.openInputStream(u)!!.use { it.readBytes() }
+                "Added skill " + com.solidsketchapp.app.ai.AiSkills.addUser(this, displayName(u) ?: "skill.md", bytes)
+            } catch (t: Throwable) { "Not added: ${t.message}" }
+            runOnUiThread { toast(msg); skillsTick++ }
+        }.start()
+    }
+    private val skillOutPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
+        val sk = skillExport
+        if (u != null && sk != null) try { contentResolver.openOutputStream(u)!!.use { com.solidsketchapp.app.ai.AiSkills.exportZip(sk, it) }; toast("Exported ${sk.name}.zip") }
+        catch (t: Throwable) { toast("Export failed: ${t.message}") }
     }
 
     /** web m-help, in the app's words. */
@@ -7090,6 +7203,7 @@ class EditorActivity : ComponentActivity() {
             if (debugOverlay) DebugOverlay()  // M9-C
             if (pasteDxf != null) PasteDxfDialog()
             if (helpOpen) HelpDialog()
+            if (skillsOpen) SkillsDialog()
             if (devOpen) DeveloperDialog()
             // AI agents: the agents on the model, the assistant's button, the chat
             if (AiTool.ENABLED) {
@@ -7121,6 +7235,8 @@ class EditorActivity : ComponentActivity() {
     private fun Menu() {
         Box {
             SsIconButton("⋮", true) { menu = true }
+            // SKILLS-LOOP 1.5: the items are English; in an Arabic system language keep them left to right (the "…" at the end)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // M10 K0: Sky mode (all menus hidden; the "Sky ON" switch turns it off)
                 DropdownMenuItem(text = { Text("Sky mode on") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
@@ -7165,6 +7281,7 @@ class EditorActivity : ComponentActivity() {
                 })
                 // M9 items 22-23
                 if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI assistant") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; aiChat.open = true; aiAccess = aiFileAccess() })
+                if (AiTool.ENABLED) DropdownMenuItem(text = { Text("AI skills…", maxLines = 1) }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; skillsOpen = true; skillsTick++ })
                 DropdownMenuItem(text = { Text("Gestures & help") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; helpOpen = true })
                 DropdownMenuItem(text = { Text("Keep sketch when leaving: ${if (keepSketch) "on" else "off"}") }, modifier = Modifier.heightIn(min = 48.dp), onClick = {
                     keepSketch = !keepSketch
@@ -7192,6 +7309,7 @@ class EditorActivity : ComponentActivity() {
                 })
                 // owner 2026-12-03: the debug tools that used to be on the start screen, in one place (debug builds only)
                 DropdownMenuItem(text = { Text("Developer") }, modifier = Modifier.heightIn(min = 48.dp), onClick = { menu = false; devOpen = true })
+            }
             }
         }
     }

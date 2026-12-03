@@ -246,6 +246,24 @@ elif [ "$PLAN" = cmd ]; then  # ---- point 10 (owner 2026-12-03): the command di
   say "Arabic question: فين؟ (direct)" "فين؟" direct cmd-07-where-ar
   say "a command with a missing value: told, not guessed" "box w 20 d 60" bad cmd-08-missing-h
   say "a vague request goes to the model (TEST model here)" "make a phone stand" model cmd-09-vague-to-model
+elif [ "$PLAN" = bolt ]; then  # ---- SKILLS-LOOP (owner 2026-12-03): the bolt drawing in the chat, 3 runs, REAL Gemma ----
+  # The model: gemma-4-E2B-it.litertlm (CPU build, same repo as the phone's sm8750 NPU file) served by the workflow on this
+  # runner (tools/ai_loop/gemma_server.py), reached through adb reverse; the app's own agents, grammar, skills and geometry.
+  STEP_FILES=""
+  adb reverse tcp:8765 tcp:8765
+  adb shell "run-as $PKG sh -c 'cat > files/Bolt_M12_drawing.pdf'" < tests/ai/bolt/Bolt_M12_drawing.pdf
+  quick "the real Gemma 4 E2B (CPU build) on the runner" ai-remote http://127.0.0.1:8765
+  for r in 1 2 3; do
+    cmd clear clear-all > /dev/null; cmd view view iso > /dev/null
+    cmd chat ai-chat open > /dev/null; sleep 2
+    quick "run $r: attach Bolt_M12_drawing.pdf" ai-attach Bolt_M12_drawing.pdf; shot bolt-$r-1-attached
+    WAIT=1500; quick "run $r: 'Model the part in the attached drawing.'" ai-say "$(printf 'Model the part in the attached drawing.' | base64 -w0)" model 1400; WAIT=300
+    sleep 3; shot bolt-$r-2-chat
+    quick "run $r: measure (want 2 bodies: bolt 21.94 x 19 x 88 z -8..80 vol 10789.5; nut 21.94 x 19 x 7 z 40..47 vol 1464.6)" ai-measure
+    cmd chat ai-chat close > /dev/null
+    for v in front side iso; do cmd v view $v > /dev/null; cmd fit fit > /dev/null; sleep 2; shot bolt-$r-3-$v; done
+  done
+  cp "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" "$OUT/ai-turns.txt" 2>/dev/null || echo "no server log" > "$OUT/ai-turns.txt"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
   # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
   # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.

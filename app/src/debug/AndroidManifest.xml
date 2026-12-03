@@ -4,7 +4,7 @@
     <!-- AI-0 (debug only): read the Gemma model from Download -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <application android:name=".SolidSketchApp">
+    <application android:name=".SolidSketchApp" android:networkSecurityConfig="@xml/ai_loop_network">
         <!-- AI-0: Gemma 4 E2B on the NPU in its own process, so a native abort there cannot take the editor down -->
         <service
             android:name=".ai.AiService"

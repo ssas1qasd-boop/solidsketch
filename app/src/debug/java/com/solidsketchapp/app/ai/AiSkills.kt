@@ -179,6 +179,62 @@ object AiSkills {
         return map.values.filter { it.name !in disabled }
     }
 
+    // ---- the AI skills screen (SKILLS-LOOP 1.5) ----
+
+    /** A user skill from a .md (SKILL.md alone) or a .zip (SKILL.md + reference .md files, text files only, any folder prefix).
+     *  Checks the header (name, description) and the files; installs to filesDir/ai/skills/user/<name>. Returns the
+     *  skill's name, or throws with the reason shown to the user. */
+    fun addUser(ctx: Context, fileName: String, bytes: ByteArray): String {
+        val files = LinkedHashMap<String, String>()
+        if (fileName.lowercase().endsWith(".zip")) {
+            java.util.zip.ZipInputStream(bytes.inputStream()).use { z ->
+                var e = z.nextEntry; var total = 0
+                while (e != null) {
+                    if (!e.isDirectory) {
+                        val n = e.name.replace('\\', '/')
+                        if (n.contains("..")) error("bad path in the zip: ${e.name}")
+                        if (!Regex("(?i).*\\.(md|txt)$").matches(n)) error("only text files (.md, .txt) may be in a skill: ${e.name}")
+                        val data = z.readBytes(); total += data.size
+                        if (total > 512 * 1024) error("the skill is too big (over 512 kB of text)")
+                        files[n] = String(data, Charsets.UTF_8)
+                    }
+                    e = z.nextEntry
+                }
+            }
+        } else if (fileName.lowercase().endsWith(".md")) files["SKILL.md"] = String(bytes, Charsets.UTF_8)
+        else error("a skill is a .md file or a .zip of text files")
+        val mdKey = files.keys.filter { it.substringAfterLast('/') == "SKILL.md" }.minByOrNull { it.length } ?: error("no SKILL.md in the file")
+        val prefix = mdKey.removeSuffix("SKILL.md")
+        val refs = files.filterKeys { it != mdKey && it.startsWith(prefix) }.mapKeys { (k, _) ->
+            "reference/" + k.removePrefix(prefix).removePrefix("reference/").replace('/', '_') }
+        val sk = build(files[mdKey]!!, refs, false) ?: error("SKILL.md needs a header with name: and description:")
+        if (!Regex("[a-z0-9][a-z0-9-]{0,39}").matches(sk.name)) error("name must be lower-case letters, digits and -, e.g. my-parts")
+        val dst = File(root(ctx), "user/${sk.name}")
+        dst.deleteRecursively(); File(dst, "reference").mkdirs()
+        File(dst, "SKILL.md").writeText(files[mdKey]!!)
+        for ((k, v) in refs) File(dst, k).writeText(v)
+        return sk.name
+    }
+
+    /** Deletes a user skill (built-ins cannot be deleted, only switched off). */
+    fun deleteUser(ctx: Context, name: String): Boolean = File(root(ctx), "user/$name").let { it.isDirectory && it.deleteRecursively() }
+
+    /** A skill as a .zip (<name>/SKILL.md + <name>/reference/...), the format Add takes and ai_skills_check.py --zip writes. */
+    fun exportZip(s: Skill, out: java.io.OutputStream) {
+        java.util.zip.ZipOutputStream(out).use { z ->
+            val md = buildString {
+                append("---\nname: ").append(s.name).append("\ndescription: ").append(s.description).append("\nversion: ").append(s.version)
+                append("\nload: ").append(if (s.always) "always" else "match")
+                if (s.triggers.isNotEmpty()) append("\ntriggers: ").append(s.triggers.joinToString(", "))
+                if (s.attach.isNotEmpty()) append("\nattach: ").append(s.attach.joinToString(", "))
+                if (s.exclude.isNotEmpty()) append("\nexclude: ").append(s.exclude.joinToString(", "))
+                append("\n---\n").append(s.body)
+            }
+            z.putNextEntry(java.util.zip.ZipEntry("${s.name}/SKILL.md")); z.write(md.toByteArray()); z.closeEntry()
+            for ((k, v) in s.refs) { z.putNextEntry(java.util.zip.ZipEntry("${s.name}/$k")); z.write(v.toByteArray()); z.closeEntry() }
+        }
+    }
+
     /** The self-rules loop and the Skills screen add one learned rule (one line, general words). */
     fun addLearnedRule(ctx: Context, rule: String, proof: String) {
         val f = File(root(ctx), "builtin/learned-rules/SKILL.md"); if (!f.isFile) return

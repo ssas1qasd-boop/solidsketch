@@ -68,6 +68,10 @@ class H(BaseHTTPRequestHandler):
                 with lock:
                     c = convs[sid]
                     fmt = litert_lm.ResponseFormat.regex(req["regex"]) if req.get("regex") else None
+                    if req.get("image_b64"):  # the app on the emulator sends the picture's bytes
+                        import base64, tempfile
+                        f = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False); f.write(base64.b64decode(req["image_b64"])); f.close()
+                        req["image"] = f.name
                     if req.get("image"):
                         msg = {"role": "user", "content": [{"type": "image", "path": req["image"]}, {"type": "text", "text": req["text"]}]}
                     else:

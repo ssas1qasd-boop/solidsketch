@@ -91,7 +91,7 @@ class AiChat {
 
     /** Something attached before Send: a file loaded into the model, or a picture. */
     class Attachment(val kind: Kind, val name: String, val uri: android.net.Uri?, val thumb: ImageBitmap? = null, val bytes: ByteArray? = null) {
-        enum class Kind { FILE, PICTURE }
+        enum class Kind { FILE, PICTURE, PDF }
     }
 
     val msgs = mutableStateListOf<Msg>()
