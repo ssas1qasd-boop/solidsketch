@@ -791,6 +791,16 @@ class EditorActivity : ComponentActivity() {
                 // AI chat checks (owner 2026-12-03): a scripted model for any request (titles in the request's language),
                 // the cursor in the text box (the real keyboard opens), text set (adb cannot type Arabic), the + menu,
                 // a file attached as from Files, Send (as the button) and wait until the agents are done
+                // owner 2026-12-03 (G): a model that gives the exact answers seen on the phone (or Qwen-style ones), from
+                // base64 JSON {"plan": "...", "answers": ["...", ...], "throw": "cancel"}; each agent gets the answers in order
+                "ai-canned" -> { aiFakeModel = aiCanned(org.json.JSONObject(String(android.util.Base64.decode(args[0], android.util.Base64.DEFAULT), Charsets.UTF_8)))
+                    done(true, "canned model") }
+                // E on the emulator: the built-in drawing (plate 100 x 60, two holes) added as if from "+" > Photos
+                "ai-picture" -> { val j = benchDrawing(); val bm = android.graphics.BitmapFactory.decodeByteArray(j, 0, j.size)
+                    aiAddPicture(bm, "plate-drawing.jpg"); done(true, "picture ${j.size} bytes") }
+                // C8 on the emulator: the AI log of the last request into files/ai-log.txt (the run pulls it)
+                "ai-log-file" -> { java.io.File(filesDir, "ai-log.txt").writeText(aiLogBook.toString()); done(aiLogBook.isNotEmpty(), "${aiLogBook.length} chars") }
+                "ai-picture-taken" -> done(aiPictureTakenBy != null, "picture taken by ${aiPictureTakenBy ?: "nobody"}")
                 "ai-fake" -> { aiFakeModel = aiScripted(args.getOrNull(0)?.toLongOrNull() ?: 900L); done(true, "scripted model") }
                 "ai-focus" -> { aiChat.open = true; aiChat.focusTick++; glView.postDelayed({ done(true, "focus") }, 1200) }
                 "ai-type" -> { aiChat.input = String(android.util.Base64.decode(args[0], android.util.Base64.DEFAULT), Charsets.UTF_8); done(true, aiChat.input) }
@@ -4467,6 +4477,21 @@ class EditorActivity : ComponentActivity() {
             return if (id.endsWith("-plan")) com.solidsketchapp.app.ai.AiScripted.plan(text) else agents[id]!!.next()
         }
         override fun close(id: String) { agents.remove(id) }
+    }
+
+    /** G: a scripted model that answers with given texts (the phone's bad answers, Qwen's own format). */
+    private fun aiCanned(j: org.json.JSONObject) = object : com.solidsketchapp.app.ai.AiAgents.Model {
+        val answers = (0 until (j.optJSONArray("answers")?.length() ?: 0)).map { j.getJSONArray("answers").getString(it) }
+        val at = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        override fun open(id: String, system: String) { at[id] = 0 }
+        override fun send(id: String, text: String): String {
+            Thread.sleep(600)
+            if (id.endsWith("-plan")) return j.optString("plan", "{}")
+            if (j.optString("throw") == "cancel") throw java.util.concurrent.CancellationException("Task cancelled")
+            val i = at[id] ?: 0; at[id] = i + 1
+            return answers.getOrNull(i) ?: "{\"answer\":\"done\"}"
+        }
+        override fun close(id: String) { at.remove(id) }
     }
 
     /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */

@@ -263,6 +263,72 @@ elif [ "$PLAN" = many ]; then  # ---- 50 agents at once (owner 2026-12-03): the 
   WAIT=300; quick "⋮ > Developer > Agents benchmark: 1, 4, 8, 16, 32, 50 agents (TEST model, not Gemma)" ai-bench; sh_ 15-benchmark 2
   adb shell wm size reset; adb shell wm density reset
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after many: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = qwen ]; then  # ---- owner 2026-12-03 (G): the phone's bad answers + Qwen-style answers, then 3/10/50 agents EN+AR ----
+  STEP_FILES="ai-log.txt"
+  adb shell wm size 1080x2340; adb shell wm density 420; sleep 2
+  adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton; sleep 4
+  adb shell pkill -INT screenrecord || true; sleep 3
+  cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
+  sh_() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/qwen-$1.png"; }
+  expect() {  # label regex [not-regex]: checks the last ai-say line
+    N=$((N + 1)); local r=ok
+    echo "$LAST_LINE" | grep -qaE "$2" || r=fail
+    [ -n "${3:-}" ] && echo "$LAST_LINE" | grep -qaE "$3" && r=fail
+    printf '| %d | %s | %s | 0 | %s |\n' $N "check: $1" $r "$(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //; s/|/·/g' | cut -c1-600)" >> "$OUT/steps.md"; }
+  quick "chat open" ai-chat open
+  i=0
+  while IFS=$'\t' read -r label req canned exp no path; do
+    i=$((i + 1))
+    cmd clear clear-all > /dev/null
+    quick "canned model: $label" ai-canned "$canned"
+    WAIT=300; quick "send: $(printf '%s' "$req" | base64 -d | cut -c1-80)" ai-say "$req" "$path"
+    expect "$label" "$exp" "$no"
+    sh_ "$(printf %02d $i)-case" 1
+  done < <(python3 -c '
+import json,base64,sys
+b=lambda s: base64.b64encode(s.encode()).decode()
+for c in json.load(open("tests/ai/phone_answers.json")):
+    print("\t".join([c["label"], b(c["request"]), b(json.dumps(c["canned"])), c["expect"], c["no"], c["path"]]))')
+  # C7: the dictionary path (no model) and C6: "where?" is a question
+  cmd clear clear-all > /dev/null
+  quick "dictionary: cylinder + rotate, run directly (no model)" ai-say "$(printf '%s' "cylinder d 50 h 40 at x -100 y 0 z 40 then rotate last about y by 90" | base64 -w0)" direct
+  expect "direct path, one cylinder turned (40x50x50)" "path direct.*40x50x50"
+  quick "dictionary (Arabic): where? -> listBodies" ai-say "$(printf '%s' "فين؟" | base64 -w0)" direct
+  expect "a question makes nothing" "path direct.*bodies\(1\)"
+  sh_ 20-direct 1
+  # C8: the AI log of the last model request
+  cmd clear clear-all > /dev/null
+  quick "canned model for the log" ai-canned "$(printf '%s' '{"answers":["{\"tool\":\"createSphere\",\"d\":20}"]}' | base64 -w0)"
+  quick "send: a sphere (for the AI log)" ai-say "$(printf '%s' "a small ball please" | base64 -w0)" model
+  quick "Developer > Share AI log (written to files/ai-log.txt here)" ai-log-file
+  # E: a picture from "+" goes with the request (the TEST model cannot see it; the check is that its first turn got it)
+  cmd clear clear-all > /dev/null
+  quick "canned model: the plate from the drawing" ai-canned "$(printf '%s' '{"answers":["{\"tool\":\"createBox\",\"w\":100,\"d\":60,\"h\":10}"]}' | base64 -w0)"
+  quick "+ > Photos: the drawing of a plate with two holes" ai-picture; sh_ 21-picture-attached 1
+  quick "send: make this part (with the picture)" ai-say "$(printf '%s' "make this part" | base64 -w0)" model
+  expect "the picture is shown in the chat" "picture plate-drawing"
+  quick "the model's first turn took the picture" ai-picture-taken
+  sh_ 22-picture-sent 1
+  # D: 3, 10 and 50 agents, English and Arabic, on the scripted TEST model (all at the same time)
+  quick "scripted model (TEST model, not Qwen; 1.5 s per answer)" ai-fake 1500
+  for n in 3 10 50; do
+    cmd clear clear-all > /dev/null
+    quick "English: $n agents" ai-type "$(printf '%s' "$n agents, each makes three spheres in a row" | base64 -w0)"
+    midshot "qwen-agents-$n-en-working" 8
+    WAIT=600; quick "Send (English): $n agents, 3 spheres each" ai-send-wait all 540; WAIT=300
+    for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+    sh_ "agents-$n-en-done" 2
+    cmd clear clear-all > /dev/null
+    ar=$(python3 -c "print('$n'.translate(str.maketrans('0123456789','٠١٢٣٤٥٦٧٨٩')))")
+    quick "Arabic: $n agents" ai-type "$(printf '%s' "$ar وكيل: كل وكيل يعمل لوح قاعدة بمسمارين" | base64 -w0)"
+    midshot "qwen-agents-$n-ar-working" 8
+    WAIT=600; quick "Send (Arabic): $n agents, a plate with 2 pins each" ai-send-wait all 540; WAIT=300
+    for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+    sh_ "agents-$n-ar-done" 2
+  done
+  WAIT=1500; quick "⋮ > Developer > Agents benchmark: 1..50 agents + crankshaft, question, picture (TEST model)" ai-bench; WAIT=300; sh_ 30-benchmark 2
+  adb shell wm size reset; adb shell wm density reset
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after qwen: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = guide-many ]; then  # ---- the guide of the new way (owner 2026-12-03, docs/guide/ai-many; TEST model, not Gemma) ----
   # three requests typed in the chat: 10 agents (English), 20 agents with agent 7 cancelled (Arabic), 50 agents; one Undo between.
   # scripts/ai_many_guide.py makes the recording, the stills and STEPS.md from this run.

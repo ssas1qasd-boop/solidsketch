@@ -1,0 +1,112 @@
+[
+ {
+  "label": "phone answer 1: fenced tool_calls, arguments as strings -> 3 cylinders made in order, then 'rotate journal' a tool error (the calls after it not run)",
+  "request": "journals: three cylinders d 50 h 40 at x -100, 0 and 100, y 0, z 40, then rotate each about y by 90",
+  "path": "model",
+  "canned": {
+   "answers": [
+    "```json\n{\"tool_calls\":[{\"tool\":\"createCylinder\",\"arguments\":\"50 40 -100 0 40\"},{\"tool\":\"createCylinder\",\"arguments\":\"50 40 0 0 40\"},{\"tool\":\"createCylinder\",\"arguments\":\"50 40 100 0 40\"},{\"tool\":\"rotate\",\"arguments\":\"journal 90 y\"},{\"tool\":\"createBox\",\"arguments\":\"20 60 100 -70 -30 30\"}]}\n```"
+   ]
+  },
+  "expect": "bodies\\(3\\).*Cylinder",
+  "no": "Exception|tool_calls"
+ },
+ {
+  "label": "phone answer 2: 200 invented 'Result: Box n' lines, 0 bodies -> a cross 'nothing was made', no tick",
+  "request": "make the crankshaft parts",
+  "path": "model",
+  "canned": {
+   "answers": [
+    "Result: Box 1\nResult: Box 2\nResult: Box 3\nResult: Box 4\nResult: Box 5\nResult: Box 6\nResult: Box 7\nResult: Box 8\nResult: Box 9\nResult: Box 10\nResult: Box 11\nResult: Box 12\nResult: Box 13\nResult: Box 14\nResult: Box 15\nResult: Box 16\nResult: Box 17\nResult: Box 18\nResult: Box 19\nResult: Box 20\nResult: Box 21\nResult: Box 22\nResult: Box 23\nResult: Box 24\nResult: Box 25\nResult: Box 26\nResult: Box 27\nResult: Box 28\nResult: Box 29\nResult: Box 30\nResult: Box 31\nResult: Box 32\nResult: Box 33\nResult: Box 34\nResult: Box 35\nResult: Box 36\nResult: Box 37\nResult: Box 38\nResult: Box 39\nResult: Box 40\nResult: Box 41\nResult: Box 42\nResult: Box 43\nResult: Box 44\nResult: Box 45\nResult: Box 46\nResult: Box 47\nResult: Box 48\nResult: Box 49\nResult: Box 50\nResult: Box 51\nResult: Box 52\nResult: Box 53\nResult: Box 54\nResult: Box 55\nResult: Box 56\nResult: Box 57\nResult: Box 58\nResult: Box 59\nResult: Box 60\nResult: Box 61\nResult: Box 62\nResult: Box 63\nResult: Box 64\nResult: Box 65\nResult: Box 66\nResult: Box 67\nResult: Box 68\nResult: Box 69\nResult: Box 70\nResult: Box 71\nResult: Box 72\nResult: Box 73\nResult: Box 74\nResult: Box 75\nResult: Box 76\nResult: Box 77\nResult: Box 78\nResult: Box 79\nResult: Box 80\nResult: Box 81\nResult: Box 82\nResult: Box 83\nResult: Box 84\nResult: Box 85\nResult: Box 86\nResult: Box 87\nResult: Box 88\nResult: Box 89\nResult: Box 90\nResult: Box 91\nResult: Box 92\nResult: Box 93\nResult: Box 94\nResult: Box 95\nResult: Box 96\nResult: Box 97\nResult: Box 98\nResult: Box 99\nResult: Box 100\nResult: Box 101\nResult: Box 102\nResult: Box 103\nResult: Box 104\nResult: Box 105\nResult: Box 106\nResult: Box 107\nResult: Box 108\nResult: Box 109\nResult: Box 110\nResult: Box 111\nResult: Box 112\nResult: Box 113\nResult: Box 114\nResult: Box 115\nResult: Box 116\nResult: Box 117\nResult: Box 118\nResult: Box 119\nResult: Box 120\nResult: Box 121\nResult: Box 122\nResult: Box 123\nResult: Box 124\nResult: Box 125\nResult: Box 126\nResult: Box 127\nResult: Box 128\nResult: Box 129\nResult: Box 130\nResult: Box 131\nResult: Box 132\nResult: Box 133\nResult: Box 134\nResult: Box 135\nResult: Box 136\nResult: Box 137\nResult: Box 138\nResult: Box 139\nResult: Box 140\nResult: Box 141\nResult: Box 142\nResult: Box 143\nResult: Box 144\nResult: Box 145\nResult: Box 146\nResult: Box 147\nResult: Box 148\nResult: Box 149\nResult: Box 150\nResult: Box 151\nResult: Box 152\nResult: Box 153\nResult: Box 154\nResult: Box 155\nResult: Box 156\nResult: Box 157\nResult: Box 158\nResult: Box 159\nResult: Box 160\nResult: Box 161\nResult: Box 162\nResult: Box 163\nResult: Box 164\nResult: Box 165\nResult: Box 166\nResult: Box 167\nResult: Box 168\nResult: Box 169\nResult: Box 170\nResult: Box 171\nResult: Box 172\nResult: Box 173\nResult: Box 174\nResult: Box 175\nResult: Box 176\nResult: Box 177\nResult: Box 178\nResult: Box 179\nResult: Box 180\nResult: Box 181\nResult: Box 182\nResult: Box 183\nResult: Box 184\nResult: Box 185\nResult: Box 186\nResult: Box 187\nResult: Box 188\nResult: Box 189\nResult: Box 190\nResult: Box 191\nResult: Box 192\nResult: Box 193\nResult: Box 194\nResult: Box 195\nResult: Box 196\nResult: Box 197\nResult: Box 198\nResult: Box 199\nResult: Box 200\nThe requested operations have been executed. Three cylinders were created and rotated, four boxes were created, and two cylinders were created and rotated. No combination or deletion was performed as per the instructions."
+   ]
+  },
+  "expect": "FAILED.*nothing was made|nothing was made.*FAILED",
+  "no": "states \\[DONE|Result: Box 2"
+ },
+ {
+  "label": "phone answer 3: the 10000 mm box -> a tool error (0.1..2000 mm), a cross",
+  "request": "make one big box",
+  "path": "model",
+  "canned": {
+   "answers": [
+    "{\"tool\":\"createBox\",\"w\":10000,\"d\":10000,\"h\":10000}"
+   ]
+  },
+  "expect": "FAILED",
+  "no": "10000x"
+ },
+ {
+  "label": "phone answer 4: CancellationException inside the model -> 'stopped before it finished', no Java text",
+  "request": "make a bracket",
+  "path": "model",
+  "canned": {
+   "throw": "cancel"
+  },
+  "expect": "stopped before it finished",
+  "no": "java\\.|Exception"
+ },
+ {
+  "label": "phone answer 5: the plan with target none / {} / missing (crankshaft, 3 agents) -> accepted, 3 agents each in a free region",
+  "request": "3 agents: journals: three cylinders d 50 h 40 at x -100, 0 and 100, y 0, z 40, then rotate each about y by 90; webs: four boxes w 20 d 60 h 100 at x -70, -30, 30 and 70, y 0, z 30; pins: two cylinders d 40 h 20 at x -50 and 50, y 0, z 90, then rotate each about y by 90",
+  "path": "model",
+  "canned": {
+   "plan": "{\"tasks\":[{\"title\":\"Create three cylinders\",\"task\":\"Create three cylinders with diameter 50 and height 40 at positions x=-100, 0, and 100, y=0, z=40. Then rotate each cylinder by 90 degrees around the y-axis.\",\"tools\":[\"createCylinder\",\"rotate\"],\"target\":{\"body\":\"none\"}},{\"title\":\"Create four boxes\",\"task\":\"Create four boxes w 20 d 60 h 100 at x -70, -30, 30 and 70, y 0, z 30\",\"tools\":[\"createBox\"],\"target\":{}},{\"title\":\"Create two pins\",\"task\":\"Create two cylinders d 40 h 20 at x -50 and 50, y 0, z 90, then rotate each about y by 90\",\"tools\":[\"createCylinder\",\"rotate\"]}]}",
+   "answers": [
+    "{\"tool\":\"createSphere\",\"d\":20}"
+   ]
+  },
+  "expect": "states \\[DONE, DONE, DONE\\]",
+  "no": "no target|not valid"
+ },
+ {
+  "label": "phone answer 6: a cut-off plan JSON -> one short line, no raw JSON in the chat, one agent",
+  "request": "3 agents: journals: three cylinders d 50 h 40 at x -100, 0 and 100, y 0, z 40, then rotate each about y by 90; webs: four boxes w 20 d 60 h 100 at x -70, -30, 30 and 70, y 0, z 30; pins: two cylinders d 40 h 20 at x -50 and 50, y 0, z 90, then rotate each about y by 90",
+  "path": "model",
+  "canned": {
+   "plan": "{\"tasks\":[{\"title\":\"Create three cylinders\",\"task\":\"Create three cylinders with diameter 50 and height 40 at positions x=-100, 0, and 100, y=0, z=40. Then rotate each cylinder by 90 degrees around the y-axis.\",\"tools\":[\"createCylinder\",\"rotate\"],\"target\":{\"body\":\"none\"}},{\"title\":\"Create four boxes\",\"task\":\"Create four boxes w 20 d 60 h 100 at x -70, -30, 30 and 70, y 0, z 30\",\"tools\":[\"createBox\"],\"target\":{}},{\"title\":\"Create two pins\",\"task\":\"Create two cylinders d 40 h 20 at x -50 and 50, y 0, z 90, then rotate each about y by 90\",\"tools\":[\"createCylinder\",\"rotate\"]}]}",
+   "answers": [
+    "{\"tool\":\"createSphere\",\"d\":20}"
+   ]
+  },
+  "expect": "plan was not valid",
+  "no": "\\{\"tasks\"|\"title\""
+ },
+ {
+  "label": "Qwen answer 1: native <tool_call> blocks -> cylinder made and turned, a tick",
+  "request": "journal cylinder please",
+  "path": "model",
+  "canned": {
+   "answers": [
+    "<tool_call>\n{\"name\": \"createCylinder\", \"arguments\": {\"d\": 50, \"h\": 40, \"x\": -100, \"y\": 0, \"z\": 40}}\n</tool_call>\n<tool_call>\n{\"name\": \"rotate\", \"arguments\": {\"body\": \"last\", \"axis\": \"y\", \"deg\": 90}}\n</tool_call>"
+   ]
+  },
+  "expect": "states \\[DONE\\].*Cylinder \\d+ 40x50x50",
+  "no": "Exception"
+ },
+ {
+  "label": "Qwen answer 2: {\"calls\":[...]} in Arabic request -> both bodies, a tick",
+  "request": "اعمل حامل موبايل بسيط",
+  "path": "model",
+  "canned": {
+   "answers": [
+    "{\"calls\":[{\"tool\":\"createBox\",\"w\":80,\"d\":60,\"h\":8},{\"tool\":\"createBox\",\"w\":80,\"d\":8,\"h\":60,\"x\":0,\"y\":26,\"z\":8}]}",
+    "{\"answer\":\"اتعمل الحامل\"}"
+   ]
+  },
+  "expect": "states \\[DONE\\].*80x60x8",
+  "no": "Exception"
+ },
+ {
+  "label": "Qwen answer 3: a question -> listBodies then an answer, nothing made, a tick",
+  "request": "how many bodies are there?",
+  "path": "model",
+  "canned": {
+   "answers": [
+    "{\"tool\":\"listBodies\"}",
+    "{\"answer\":\"There are 2 bodies.\"}"
+   ]
+  },
+  "expect": "states \\[DONE\\]",
+  "no": "Exception"
+ }
+]
