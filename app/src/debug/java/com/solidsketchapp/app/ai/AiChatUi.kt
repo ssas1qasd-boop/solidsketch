@@ -172,9 +172,9 @@ private fun mark(a: AiAgents.Agent) = when (a.state) {
 /** One agent's chip ("Agent 1 · title"); long press cancels it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AiAgentChip(a: AiAgents.Agent, tick: Int, onCancel: (AiAgents.Agent) -> Unit, compact: Boolean = false) {
+fun AiAgentChip(a: AiAgents.Agent, tick: Int, onCancel: (AiAgents.Agent) -> Unit, compact: Boolean = false, modifier: Modifier = Modifier) {
     @Suppress("UNUSED_VARIABLE") val t = tick
-    Row(Modifier.heightIn(min = 48.dp).background(Color(0xFF17202B), RoundedCornerShape(10.dp)).border(1.dp, if (finished(a)) stateColor(a) else AI_CYAN.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+    Row(modifier.heightIn(min = 48.dp).background(Color(0xFF17202B), RoundedCornerShape(10.dp)).border(1.dp, if (finished(a)) stateColor(a) else AI_CYAN.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
         .combinedClickable(onClick = {}, onLongClick = { onCancel(a) }).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         AiAgentMarker(28.dp, if (a.state == AiAgents.State.CANCELLED || a.state == AiAgents.State.FAILED) AI_RED else AI_CYAN)
@@ -351,8 +351,10 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
         val working = agents.count { !finished(it) }
         Text(if (working > 0) "$working of ${agents.size} agents working at the same time" else "${agents.size} agents finished",
             color = AI_GREY, fontSize = 11.sp)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (a in agents) AiAgentChip(a, chat.tick, onCancel, compact = true)
+        // two chips per row, each half the strip: every chip whole on screen (the guide run 47023955261 cut the third one)
+        for (row in agents.chunked(2)) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (a in row) AiAgentChip(a, chat.tick, onCancel, compact = true, modifier = Modifier.weight(1f))
+            if (row.size == 1 && agents.size > 2) Spacer(Modifier.weight(1f))
         }
     }
 }
