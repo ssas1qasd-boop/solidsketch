@@ -85,16 +85,19 @@ PhysX, and the Sun msun notice. No source disclosure, no linking restrictions.
 What BSL-1.0 requires: keep the license text with source copies; binary-only distribution needs no notice (it will
 still be listed on the licenses screen). No source disclosure, no linking restrictions.
 
-## AI-0, debug builds only (owner 2026-11-24): Gemma 4 E2B on the Qualcomm NPU
+## AI engine, debug builds only (owner 2026-12-03, branch ai-geniex): llama.cpp from Qualcomm AI Hub GenieX, many agents at once
+GenieX's own C/Kotlin API runs one sequence per model handle (its llama_cpp plugin always uses seq_id 0), so the app calls
+the llama.cpp C API of GenieX's bundled libraries directly (parallel sequences in one decode step). Report: `docs/ai/GENIEX.md`.
+
 | Dependency | Version | License | How it is used |
 |---|---|---|---|
-| com.google.ai.edge.litertlm:litertlm-android (+ litert, litert-gpu 2.4.0, gson 2.14.0, kotlin-reflect, kotlinx-coroutines) | 0.20.0 | Apache-2.0 | `debugImplementation`: runs the model in process `:ai` |
-| com.google.ai.edge.litert:litert-npu-runtime-qualcomm (`libLiteRtDispatch_Qualcomm.so`, `libLiteRtCompilerPlugin_Qualcomm.so`) | 2.4.0 | Apache-2.0 (Maven POM) | `debugImplementation`: the NPU dispatch for LiteRT |
-| Gemma 4 E2B model `gemma-4-E2B-it_qualcomm_sm8750.litertlm` | commit 6b78abd0 of litert-community/gemma-4-E2B-it-litert-lm | Apache-2.0 | NOT in the APK: read from the phone's Download folder |
-| Qualcomm QAIRT 2.52.0 runtime (`libQnnSystem.so` System API 1.16.0, `libQnnHtp.so`, `libQnnHtpV79Skel.so`, `libQnnHtpV79Stub.so`), official, Maven Central `com.qualcomm.qti:qnn-runtime:2.52.0` (AAR sha256 02fb79bc…) | 2.52.0.261104115025 | **"Qualcomm AI Hub Model License" (POM): OWNER DECISION before any release** | debug `jniLibs` only, the default NPU set (AI-0c, 2026-11-25); `scripts/fetch_qnn_libs.sh`, git-ignored |
-| `libGemmaModelConstraintProvider.so` (jniLibs, default set; constrained decoding is off but LiteRT-LM may load it), from google-ai-edge/litert-samples commit 895b13b (PR #407), sha256 45ca57e5… | from that commit | **origin/terms not stated in the sample: OWNER DECISION before any release** | debug only |
-| Gemma 4 E2B model inside the debug APK (AI-0d, `scripts/pack_model.ps1`, 3 parts in `assets/model/`) | sha256 41dd675f… | Apache-2.0 (model card) | debug only, git-ignored; built on the owner's PC (`docs/BUILD-ON-PC.md`) |
-| Qualcomm QNN 2.44.0 runtime, PR #407 set only (debug "PR #407" choice) (`libQnnHtp.so`, `libQnnHtpV79Skel.so`, `libQnnHtpV79Stub.so`, `libQnnSystem.so`) + `libGemmaModelConstraintProvider.so`, from google-ai-edge/litert-samples commit 895b13b (PR #407) | QNN 2.44.0 | **Qualcomm AI Engine Direct SDK licence, redistribution terms unclear: OWNER DECISION before any release** | debug `jniLibs` only (`scripts/fetch_qnn_libs.sh`, git-ignored); release builds contain none of it |
+| Qualcomm AI Hub GenieX Android AAR `com.qualcomm.qti:geniex-android` (Maven Central), only these files from `jni/arm64-v8a/`: `libllama.so`, `libggml.so`, `libggml-base.so`, `libggml-cpu.so`, `libggml-opencl.so`, `libggml-hexagon.so`, `libggml-htp-v79.so`, `libggml-htp-v81.so` | 0.12.0 (AAR sha256 in `scripts/fetch_geniex.sh`) | GenieX code BSD-3-Clause; the POM also names the **"Qualcomm Terms of Use"** for the AAR: **OWNER DECISION before any release** | debug `jniLibs` only, fetched by `scripts/fetch_geniex.sh`, git-ignored; release builds contain none of it |
+| llama.cpp / ggml (the source of those libraries; the app compiles against its headers `llama.h`, `ggml*.h`, copied into `app/src/debug/cpp/llama/` with its LICENSE) | commit 93cf736a (the one GenieX 0.12.0 pins) | MIT | debug JNI library `ss_ai` loads `libllama.so` with dlopen |
+| Gemma 4 E2B instruct, QAT Q4_0 GGUF `gemma-4-E2B_q4_0-it.gguf` from huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf (3,349,516,256 bytes, sha256 fa401b55…) | as published 2026 | Apache-2.0 (model card; Gemma 4 licence page ai.google.dev/gemma/docs/gemma_4_license) | debug only: packed into the debug APK on the owner's PC (2 parts), or read from Download (CI/emulator APK); git-ignored |
+
+Removed on 2026-12-03 (owner): LiteRT-LM (`litertlm-android` 0.20.0), `litert-npu-runtime-qualcomm` 2.4.0, the `.litertlm`
+model and its packing, the QNN/QAIRT 2.44.0 and 2.52.0 runtimes (`libQnn*.so`) and `libGemmaModelConstraintProvider.so`.
+GenieX's llama.cpp path does not use QNN (only GenieX's other runtime, `qairt`, does; the app does not use it).
 
 ## Planned (not added yet)
 | Dependency | License | Milestone | Notes |
