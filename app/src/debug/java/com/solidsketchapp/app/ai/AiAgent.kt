@@ -50,6 +50,7 @@ object AiAgent {
         append("Work in steps. Each answer is exactly ONE line of JSON and nothing else:\n")
         append("- a tool call: {\"tool\":\"<name>\", <arguments>}\n")
         append("- when the task is done: {\"answer\":\"<short reply to the user>\"}\n")
+        append("- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\n")
         append("After each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\n")
         append("Tools:\n")
         for (t in TOOLS) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
@@ -60,6 +61,8 @@ object AiAgent {
         data class Tool(val call: Call) : Parsed()
         data class Invalid(val error: String) : Parsed()
         data class Answer(val text: String) : Parsed()
+        /** {"cannot":"<why>"}: the model says it cannot do the task with these tools; the request fails (a cross, not a tick). */
+        data class Cannot(val text: String) : Parsed()
     }
 
     /** ToolValidator for every tool. */
@@ -71,6 +74,7 @@ object AiAgent {
             return if (TOOLS.any { answer.contains(it.name) }) Parsed.Invalid("the JSON could not be read (${e.message})")
             else Parsed.Answer(answer.trim())
         }
+        if (json.has("cannot")) return Parsed.Cannot(json.optString("cannot"))
         if (json.has("answer")) return Parsed.Answer(json.optString("answer"))
         val tool = json.optString("tool", json.optString("name", ""))
         if (tool.isEmpty()) return Parsed.Answer(answer.trim())
@@ -149,6 +153,7 @@ object AiAgent {
         while (true) {
             when (val p = validate(llm(msg))) {
                 is Parsed.Answer -> return Outcome.Done(p.text, steps)
+                is Parsed.Cannot -> return Outcome.Failed(p.text, steps)
                 is Parsed.Invalid -> {
                     bad++; lastError = p.error
                     if (bad >= TRIES) return Outcome.Failed("$TRIES invalid answers in a row; last: $lastError", steps)

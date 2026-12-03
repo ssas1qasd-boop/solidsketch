@@ -809,8 +809,13 @@ class EditorActivity : ComponentActivity() {
                                 is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
                                 is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} ${m.agents.map { it.label }}"; is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString(" / ")
                                 is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }
-                            val ok = aiChat.agents.isNotEmpty() && aiChat.agents.all { it.state == com.solidsketchapp.app.ai.AiAgents.State.DONE }
-                            done(ok, "$lines · bodies ${extruder.bodies.filter { !it.hidden }.map { it.name }}")
+                            val want = args.getOrNull(0)?.split(',')?.map { com.solidsketchapp.app.ai.AiAgents.State.valueOf(it) }
+                            val states = aiChat.agents.map { it.state }
+                            val ok = aiChat.agents.isNotEmpty() && if (want != null) states == want else states.all { it == com.solidsketchapp.app.ai.AiAgents.State.DONE }
+                            // the geometry: each body with its kind and size, so the run says how many spheres and pins were made
+                            val geo = extruder.bodies.filter { !it.hidden }.joinToString("; ") { b -> val bb = b.bounds
+                                "${b.name} ${"%.0f".format(java.util.Locale.US, bb[3] - bb[0])}x${"%.0f".format(java.util.Locale.US, bb[4] - bb[1])}x${"%.0f".format(java.util.Locale.US, bb[5] - bb[2])}" }
+                            done(ok, "states $states · $lines · bodies: $geo")
                         }, 3000)
                     }
                     check()
@@ -4353,37 +4358,21 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** Emulator: a scripted model for any request: the plan makes one task per listed part (or the number of agents asked
-     *  for), each in its own region beside the model, titled from the request (its language); each agent makes one box and
-     *  answers in the request's language. */
+    /** Emulator: the TEST model (ai/AiScripted, not Gemma): the plan makes one task per listed part, and each agent does what
+     *  its task says (spheres, a plate with pins, hollow) or says it cannot (a cross); [think] ms per answer. */
     private fun aiScripted(think: Long) = object : com.solidsketchapp.app.ai.AiAgents.Model {
-        val req = java.util.Collections.synchronizedMap(HashMap<String, String>())
-        val turns = java.util.Collections.synchronizedMap(HashMap<String, Int>())
-        override fun open(id: String, system: String) { req[id] = system; turns[id] = 0 }
+        val agents = java.util.Collections.synchronizedMap(HashMap<String, com.solidsketchapp.app.ai.AiScripted.Agent>())
+        override fun open(id: String, system: String) { if (!id.endsWith("-plan")) agents[id] = com.solidsketchapp.app.ai.AiScripted.Agent(system) }
         override fun send(id: String, text: String): String {
             Thread.sleep(think)
-            val k = (turns[id] ?: 0) + 1; turns[id] = k
-            if (id.endsWith("-plan")) {
-                val r = text.substringAfterLast("Request: ")
-                val parts = AiPlan.listedTasks(r).ifEmpty { listOf(r) }.take(AiPlan.namedCount(r).takeIf { it in 1..AiPlan.MAX_AGENTS } ?: AiPlan.MAX_AGENTS)
-                val cb = onUi { extruder.bodies.filter { !it.hidden }.map { it.bounds }.reduceOrNull { x, y -> DoubleArray(6) { if (it < 3) min(x[it], y[it]) else max(x[it], y[it]) } } }
-                val y0 = (cb?.get(4) ?: 0.0) + 120; val x0 = ((cb?.get(0) ?: 0.0) + (cb?.get(3) ?: 0.0)) / 2
-                return org.json.JSONObject().put("tasks", org.json.JSONArray().apply { parts.forEachIndexed { i, p ->
-                    put(org.json.JSONObject().put("title", p.take(36)).put("task", p).put("tools", org.json.JSONArray(listOf("createBox")))
-                        .put("target", org.json.JSONObject().put("region", org.json.JSONArray(listOf(x0 + (i - (parts.size - 1) / 2.0) * 150, y0, 0.0, 120.0))))) } }).toString()
-            }
-            val sys = req[id] ?: ""
-            val r = Regex("""region at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)""").find(sys)
-            val ar = sys.contains("answer\"} in Arabic")
-            return if (k == 1 && r != null) """{"tool":"createBox","w":60,"d":50,"h":${20 + 10 * (id.substringAfterLast('-').toIntOrNull() ?: 1)},"x":${r.groupValues[1]},"y":${r.groupValues[2]},"z":0}"""
-                else """{"answer":"${if (ar) "خلصت" else "done"}"}"""
+            return if (id.endsWith("-plan")) com.solidsketchapp.app.ai.AiScripted.plan(text) else agents[id]!!.next()
         }
-        override fun close(id: String) {}
+        override fun close(id: String) { agents.remove(id) }
     }
 
     /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */
     private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = when {
-        aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready (test model: the emulator has no NPU)", true)
+        aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · TEST model (scripted, not Gemma: the emulator has no NPU)", true)
         aiState == "copying" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %", false)
         aiState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model on the NPU…", false)
         aiState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B on the NPU" + (if (aiVision) " · reads pictures" else " · text only"), true)

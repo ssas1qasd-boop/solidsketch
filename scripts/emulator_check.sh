@@ -181,7 +181,13 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
   sh_() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/chat-$1.png"; }
   quick "chat before the model is ready (Send disabled, model line)" ai-chat open; sh_ 01-not-ready
   cmd ai-chat ai-chat close > /dev/null
-  AR=$(printf '%s' "٢ وكلاء: لوح قاعدة بمسمارين؛ تلات كور في صف" | base64 -w0)
+  # the third task is one the test model cannot do: that agent must end with a cross, not a tick (owner 2026-12-03)
+  AR=$(printf '%s' "٣ وكلاء: لوح قاعدة بمسمارين؛ تلات كور في صف؛ ارسم وردة" | base64 -w0)
+  # geo <label>: the bodies the last send left, by kind (Sphere / Cylinder / Box), against the expected counts
+  geo() { local l=$1 sp=$2 cy=$3 bx=$4; local g; g=$(echo "$LAST_LINE" | sed 's/.*bodies: //')
+    local ns nc nb; ns=$(echo "$g" | grep -o 'Sphere [0-9]* 30x30x30' | wc -l); nc=$(echo "$g" | grep -o 'Cylinder [0-9]* 10x10x30' | wc -l); nb=$(echo "$g" | grep -o 'Box [0-9]* 100x80x8' | wc -l)
+    N=$((N + 1)); [ "$ns" = "$sp" ] && [ "$nc" = "$cy" ] && [ "$nb" = "$bx" ] && r=ok || r=fail
+    printf '| %d | %s | %s | 0 | spheres d30: %s (want %s) · pins d10 h30: %s (want %s) · plates 100x80x8: %s (want %s) |\n' $N "$l" $r $ns $sp $nc $cy $nb $bx >> "$OUT/steps.md"; }
   for nav in threebutton gestural; do
     adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$nav; sleep 4
     log "navigation: $nav"
@@ -198,14 +204,16 @@ elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's sc
     quick "[$nav] wedge.stl attached (chip)" ai-attach ai-wedge.stl; sh_ $nav-5-attached
     midshot chat-$nav-6-split 5; midshot chat-$nav-7-agents 10; midshot chat-$nav-8-agents 15
     ( sleep 9; echo "$nav en $(adb shell dumpsys input_method | grep -m1 -o 'mInputShown=[a-z]*')" >> "$OUT/ime.txt" ) & MIDPIDS+=($!)
-    WAIT=240; quick "[$nav] Send (English): plan, agents, summary" ai-send-wait; WAIT=300
+    WAIT=240; quick "[$nav] Send (English): plan, agents, summary (TEST model, not Gemma)" ai-send-wait DONE,DONE; WAIT=300
+    geo "[$nav] English result: 3 spheres in a row, a plate with 2 pins" 3 2 1
     for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
     sh_ $nav-9-summary 3
     quick "[$nav] tap the text box again" ai-focus
     quick "[$nav] Arabic typed (right to left)" ai-type "$AR"; sh_ $nav-10-typed-ar
     midshot chat-$nav-11-agents-ar 10
     ( sleep 9; echo "$nav ar $(adb shell dumpsys input_method | grep -m1 -o 'mInputShown=[a-z]*')" >> "$OUT/ime.txt" ) & MIDPIDS+=($!)
-    WAIT=240; quick "[$nav] Send (Arabic): plan, agents, Arabic summary" ai-send-wait; WAIT=300
+    WAIT=240; quick "[$nav] Send (Arabic, 3 tasks): plate + pins and spheres done, the rose a cross (TEST model, not Gemma)" ai-send-wait DONE,DONE,FAILED; WAIT=300
+    geo "[$nav] after the Arabic request: 3 more spheres, one more plate with 2 pins, nothing for the rose" 6 4 2
     for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
     sh_ $nav-12-summary-ar 3
     cmd ai-chat ai-chat close > /dev/null; sh_ $nav-13-button-strip 1
