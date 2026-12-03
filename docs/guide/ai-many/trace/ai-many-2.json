@@ -1,0 +1,4078 @@
+{
+ "request": "٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين",
+ "count": {
+  "asked": 20,
+  "agents": 20,
+  "capped": false
+ },
+ "before": [
+  {
+   "name": "Extrusion 1",
+   "bounds": [
+    -193,
+    -50,
+    5,
+    157,
+    50,
+    115
+   ],
+   "volume": 1112579.1
+  },
+  {
+   "name": "Box 24",
+   "bounds": [
+    22,
+    310,
+    5,
+    122,
+    390,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 25",
+   "bounds": [
+    187,
+    335,
+    5,
+    217,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 26",
+   "bounds": [
+    -173,
+    155,
+    5,
+    -143,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 27",
+   "bounds": [
+    -338,
+    130,
+    5,
+    -238,
+    210,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 28",
+   "bounds": [
+    22,
+    130,
+    5,
+    122,
+    210,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 29",
+   "bounds": [
+    -338,
+    490,
+    5,
+    -238,
+    570,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 30",
+   "bounds": [
+    -173,
+    335,
+    5,
+    -143,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 31",
+   "bounds": [
+    187,
+    155,
+    5,
+    217,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 32",
+   "bounds": [
+    -338,
+    310,
+    5,
+    -238,
+    390,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Cylinder 34",
+   "bounds": [
+    32,
+    320,
+    13,
+    42,
+    330,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 35",
+   "bounds": [
+    237,
+    335,
+    5,
+    267,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 36",
+   "bounds": [
+    -328,
+    140,
+    13,
+    -318,
+    150,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 37",
+   "bounds": [
+    -123,
+    155,
+    5,
+    -93,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 38",
+   "bounds": [
+    -328,
+    500,
+    13,
+    -318,
+    510,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 39",
+   "bounds": [
+    32,
+    140,
+    13,
+    42,
+    150,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 40",
+   "bounds": [
+    -123,
+    335,
+    5,
+    -93,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 41",
+   "bounds": [
+    -328,
+    320,
+    13,
+    -318,
+    330,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 42",
+   "bounds": [
+    237,
+    155,
+    5,
+    267,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 44",
+   "bounds": [
+    102,
+    370,
+    13,
+    112,
+    380,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 45",
+   "bounds": [
+    287,
+    335,
+    5,
+    317,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 46",
+   "bounds": [
+    -73,
+    155,
+    5,
+    -43,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 47",
+   "bounds": [
+    -258,
+    190,
+    13,
+    -248,
+    200,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 48",
+   "bounds": [
+    -258,
+    550,
+    13,
+    -248,
+    560,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 49",
+   "bounds": [
+    102,
+    190,
+    13,
+    112,
+    200,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 50",
+   "bounds": [
+    -73,
+    335,
+    5,
+    -43,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 51",
+   "bounds": [
+    -258,
+    370,
+    13,
+    -248,
+    380,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 52",
+   "bounds": [
+    287,
+    155,
+    5,
+    317,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  }
+ ],
+ "planPrompt": "You split a CAD request of SolidSketch into independent tasks, one per agent.\nThe user asks for 20 agents: make exactly 20 tasks. Only if the request has fewer than 20 separate parts, make one task per part and add \"fewer\":\"<why, one short sentence>\". Never make more than 20 tasks.\nEach task works on ONE target: an existing body, or an empty region where it makes new bodies. Different tasks must have different targets that do not overlap, so the agents can work at the same time.\nAnswer with exactly ONE line of JSON and nothing else:\n{\"tasks\":[{\"title\":\"<3 to 6 words>\",\"task\":\"<the full instruction for this agent>\",\"tools\":[\"<tool>\",...],\"target\":{\"body\":\"<body name>\"} or {\"region\":[x,y,z,size]}}]}\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nUnits mm, Z up, ground z = 0. Bodies now: Extrusion 1: 350 x 100 x 110 mm at x -18, y 0, z 5; Box 24: 100 x 80 x 8 mm at x 72, y 350, z 5; Sphere 25: 30 x 30 x 30 mm at x 202, y 350, z 5; Sphere 26: 30 x 30 x 30 mm at x -158, y 170, z 5; Box 27: 100 x 80 x 8 mm at x -288, y 170, z 5; Box 28: 100 x 80 x 8 mm at x 72, y 170, z 5; Box 29: 100 x 80 x 8 mm at x -288, y 530, z 5; Sphere 30: 30 x 30 x 30 mm at x -158, y 350, z 5; Sphere 31: 30 x 30 x 30 mm at x 202, y 170, z 5; Box 32: 100 x 80 x 8 mm at x -288, y 350, z 5; Cylinder 34: 10 x 10 x 30 mm at x 37, y 325, z 13; Sphere 35: 30 x 30 x 30 mm at x 252, y 350, z 5; Cylinder 36: 10 x 10 x 30 mm at x -323, y 145, z 13; Sphere 37: 30 x 30 x 30 mm at x -108, y 170, z 5; Cylinder 38: 10 x 10 x 30 mm at x -323, y 505, z 13; Cylinder 39: 10 x 10 x 30 mm at x 37, y 145, z 13; Sphere 40: 30 x 30 x 30 mm at x -108, y 350, z 5; Cylinder 41: 10 x 10 x 30 mm at x -323, y 325, z 13; Sphere 42: 30 x 30 x 30 mm at x 252, y 170, z 5; Cylinder 44: 10 x 10 x 30 mm at x 107, y 375, z 13; Sphere 45: 30 x 30 x 30 mm at x 302, y 350, z 5; Sphere 46: 30 x 30 x 30 mm at x -58, y 170, z 5; Cylinder 47: 10 x 10 x 30 mm at x -253, y 195, z 13; Cylinder 48: 10 x 10 x 30 mm at x -253, y 555, z 13; Cylinder 49: 10 x 10 x 30 mm at x 107, y 195, z 13; Sphere 50: 30 x 30 x 30 mm at x -58, y 350, z 5; Cylinder 51: 10 x 10 x 30 mm at x -253, y 375, z 13; Sphere 52: 30 x 30 x 30 mm at x 302, y 170, z 5\nThe user wrote in Arabic: write each title and task in Arabic; keep the JSON keys and tool names in English.\nRequest: ٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين",
+ "plan": "{\"tasks\":[{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-370,690,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-190,690,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-10,690,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[170,690,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[350,690,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-370,870,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-190,870,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-10,870,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[170,870,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[350,870,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-370,1050,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-190,1050,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-10,1050,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[170,1050,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[350,1050,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-370,1230,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-190,1230,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-10,1230,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[170,1230,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[350,1230,5,160]}}]}",
+ "after": [
+  {
+   "name": "Extrusion 1",
+   "bounds": [
+    -193,
+    -50,
+    5,
+    157,
+    50,
+    115
+   ],
+   "volume": 1112579.1
+  },
+  {
+   "name": "Box 24",
+   "bounds": [
+    22,
+    310,
+    5,
+    122,
+    390,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 25",
+   "bounds": [
+    187,
+    335,
+    5,
+    217,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 26",
+   "bounds": [
+    -173,
+    155,
+    5,
+    -143,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 27",
+   "bounds": [
+    -338,
+    130,
+    5,
+    -238,
+    210,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 28",
+   "bounds": [
+    22,
+    130,
+    5,
+    122,
+    210,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 29",
+   "bounds": [
+    -338,
+    490,
+    5,
+    -238,
+    570,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 30",
+   "bounds": [
+    -173,
+    335,
+    5,
+    -143,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 31",
+   "bounds": [
+    187,
+    155,
+    5,
+    217,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 32",
+   "bounds": [
+    -338,
+    310,
+    5,
+    -238,
+    390,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Cylinder 34",
+   "bounds": [
+    32,
+    320,
+    13,
+    42,
+    330,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 35",
+   "bounds": [
+    237,
+    335,
+    5,
+    267,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 36",
+   "bounds": [
+    -328,
+    140,
+    13,
+    -318,
+    150,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 37",
+   "bounds": [
+    -123,
+    155,
+    5,
+    -93,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 38",
+   "bounds": [
+    -328,
+    500,
+    13,
+    -318,
+    510,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 39",
+   "bounds": [
+    32,
+    140,
+    13,
+    42,
+    150,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 40",
+   "bounds": [
+    -123,
+    335,
+    5,
+    -93,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 41",
+   "bounds": [
+    -328,
+    320,
+    13,
+    -318,
+    330,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 42",
+   "bounds": [
+    237,
+    155,
+    5,
+    267,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 44",
+   "bounds": [
+    102,
+    370,
+    13,
+    112,
+    380,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 45",
+   "bounds": [
+    287,
+    335,
+    5,
+    317,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 46",
+   "bounds": [
+    -73,
+    155,
+    5,
+    -43,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 47",
+   "bounds": [
+    -258,
+    190,
+    13,
+    -248,
+    200,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 48",
+   "bounds": [
+    -258,
+    550,
+    13,
+    -248,
+    560,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 49",
+   "bounds": [
+    102,
+    190,
+    13,
+    112,
+    200,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 50",
+   "bounds": [
+    -73,
+    335,
+    5,
+    -43,
+    365,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 51",
+   "bounds": [
+    -258,
+    370,
+    13,
+    -248,
+    380,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 52",
+   "bounds": [
+    287,
+    155,
+    5,
+    317,
+    185,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 54",
+   "bounds": [
+    -435,
+    675,
+    5,
+    -405,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 55",
+   "bounds": [
+    120,
+    1010,
+    5,
+    220,
+    1090,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 56",
+   "bounds": [
+    120,
+    650,
+    5,
+    220,
+    730,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 57",
+   "bounds": [
+    285,
+    675,
+    5,
+    315,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 58",
+   "bounds": [
+    105,
+    855,
+    5,
+    135,
+    885,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 59",
+   "bounds": [
+    105,
+    1215,
+    5,
+    135,
+    1245,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 60",
+   "bounds": [
+    -420,
+    1190,
+    5,
+    -320,
+    1270,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 61",
+   "bounds": [
+    -255,
+    1215,
+    5,
+    -225,
+    1245,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 62",
+   "bounds": [
+    300,
+    1190,
+    5,
+    400,
+    1270,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 63",
+   "bounds": [
+    -75,
+    1035,
+    5,
+    -45,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 64",
+   "bounds": [
+    285,
+    1035,
+    5,
+    315,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 65",
+   "bounds": [
+    -75,
+    675,
+    5,
+    -45,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 67",
+   "bounds": [
+    -240,
+    650,
+    5,
+    -140,
+    730,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Sphere 68",
+   "bounds": [
+    -435,
+    1035,
+    5,
+    -405,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Box 69",
+   "bounds": [
+    -60,
+    1190,
+    5,
+    40,
+    1270,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 70",
+   "bounds": [
+    -60,
+    830,
+    5,
+    40,
+    910,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 71",
+   "bounds": [
+    -420,
+    830,
+    5,
+    -320,
+    910,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 72",
+   "bounds": [
+    -240,
+    1010,
+    5,
+    -140,
+    1090,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Box 73",
+   "bounds": [
+    300,
+    830,
+    5,
+    400,
+    910,
+    13
+   ],
+   "volume": 64000
+  },
+  {
+   "name": "Cylinder 74",
+   "bounds": [
+    130,
+    1020,
+    13,
+    140,
+    1030,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 75",
+   "bounds": [
+    -385,
+    675,
+    5,
+    -355,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 76",
+   "bounds": [
+    130,
+    660,
+    13,
+    140,
+    670,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 77",
+   "bounds": [
+    335,
+    675,
+    5,
+    365,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 78",
+   "bounds": [
+    155,
+    855,
+    5,
+    185,
+    885,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 79",
+   "bounds": [
+    155,
+    1215,
+    5,
+    185,
+    1245,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 80",
+   "bounds": [
+    -410,
+    1200,
+    13,
+    -400,
+    1210,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 81",
+   "bounds": [
+    310,
+    1200,
+    13,
+    320,
+    1210,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 82",
+   "bounds": [
+    -205,
+    1215,
+    5,
+    -175,
+    1245,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 83",
+   "bounds": [
+    -25,
+    1035,
+    5,
+    5,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 84",
+   "bounds": [
+    335,
+    1035,
+    5,
+    365,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 85",
+   "bounds": [
+    -25,
+    675,
+    5,
+    5,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 86",
+   "bounds": [
+    -230,
+    660,
+    13,
+    -220,
+    670,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 87",
+   "bounds": [
+    -385,
+    1035,
+    5,
+    -355,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 88",
+   "bounds": [
+    -50,
+    1200,
+    13,
+    -40,
+    1210,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 89",
+   "bounds": [
+    -50,
+    840,
+    13,
+    -40,
+    850,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 90",
+   "bounds": [
+    -410,
+    840,
+    13,
+    -400,
+    850,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 91",
+   "bounds": [
+    310,
+    840,
+    13,
+    320,
+    850,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 92",
+   "bounds": [
+    -230,
+    1020,
+    13,
+    -220,
+    1030,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 93",
+   "bounds": [
+    200,
+    1070,
+    13,
+    210,
+    1080,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 94",
+   "bounds": [
+    200,
+    710,
+    13,
+    210,
+    720,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 95",
+   "bounds": [
+    -335,
+    675,
+    5,
+    -305,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 96",
+   "bounds": [
+    205,
+    855,
+    5,
+    235,
+    885,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 97",
+   "bounds": [
+    385,
+    675,
+    5,
+    415,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 98",
+   "bounds": [
+    -340,
+    1250,
+    13,
+    -330,
+    1260,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 99",
+   "bounds": [
+    205,
+    1215,
+    5,
+    235,
+    1245,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 100",
+   "bounds": [
+    380,
+    1250,
+    13,
+    390,
+    1260,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 101",
+   "bounds": [
+    -155,
+    1215,
+    5,
+    -125,
+    1245,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 102",
+   "bounds": [
+    25,
+    1035,
+    5,
+    55,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 103",
+   "bounds": [
+    25,
+    675,
+    5,
+    55,
+    705,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Sphere 104",
+   "bounds": [
+    385,
+    1035,
+    5,
+    415,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 105",
+   "bounds": [
+    -160,
+    710,
+    13,
+    -150,
+    720,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Sphere 106",
+   "bounds": [
+    -335,
+    1035,
+    5,
+    -305,
+    1065,
+    35
+   ],
+   "volume": 14036.5
+  },
+  {
+   "name": "Cylinder 107",
+   "bounds": [
+    20,
+    1250,
+    13,
+    30,
+    1260,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 108",
+   "bounds": [
+    20,
+    890,
+    13,
+    30,
+    900,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 109",
+   "bounds": [
+    -340,
+    890,
+    13,
+    -330,
+    900,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 110",
+   "bounds": [
+    380,
+    890,
+    13,
+    390,
+    900,
+    43
+   ],
+   "volume": 2352.4
+  },
+  {
+   "name": "Cylinder 111",
+   "bounds": [
+    -160,
+    1070,
+    13,
+    -150,
+    1080,
+    43
+   ],
+   "volume": 2352.4
+  }
+ ],
+ "historySteps": [
+  "Open model.ss",
+  "AI agent 7: a base plate with two pins",
+  "AI agent 8: three spheres in a row",
+  "AI agent 2: three spheres in a row",
+  "AI agent 1: a base plate with two pins",
+  "AI agent 3: a base plate with two pins",
+  "AI agent 9: a base plate with two pins",
+  "AI agent 5: a base plate with two pins",
+  "AI agent 6: three spheres in a row",
+  "AI agent 4: three spheres in a row",
+  "AI agent 4: لوح قاعدة بمسمارين",
+  "AI agent 14: لوح قاعدة بمسمارين",
+  "AI agent 1: تلات كور في صف",
+  "AI agent 5: تلات كور في صف",
+  "AI agent 9: تلات كور في صف",
+  "AI agent 16: لوح قاعدة بمسمارين",
+  "AI agent 20: لوح قاعدة بمسمارين",
+  "AI agent 19: تلات كور في صف",
+  "AI agent 17: تلات كور في صف",
+  "AI agent 13: تلات كور في صف",
+  "AI agent 3: تلات كور في صف",
+  "AI agent 15: تلات كور في صف",
+  "AI agent 2: لوح قاعدة بمسمارين",
+  "AI agent 8: لوح قاعدة بمسمارين",
+  "AI agent 18: لوح قاعدة بمسمارين",
+  "AI agent 11: تلات كور في صف",
+  "AI agent 6: لوح قاعدة بمسمارين",
+  "AI agent 10: لوح قاعدة بمسمارين",
+  "AI agent 12: لوح قاعدة بمسمارين"
+ ],
+ "chat": [
+  "you: ٢٠ وكيل، كل وكيل: تلات كور في صف؛ لوح قاعدة بمسمارين",
+  "bot: هقسّمها على 20 وكلاء، كل وكيل ليه مهمته: Agent 1 · ⁨تلات كور في صف⁩ | Agent 2 · ⁨لوح قاعدة بمسمارين⁩ | Agent 3 · ⁨تلات كور في صف⁩ | Agent 4 · ⁨لوح قاعدة بمسمارين⁩ | Agent 5 · ⁨تلات كور في صف⁩ | Agent 6 · ⁨لوح قاعدة بمسمارين⁩ | Agent 7 · ⁨تلات كور في صف⁩ | Agent 8 · ⁨لوح قاعدة بمسمارين⁩ | Agent 9 · ⁨تلات كور في صف⁩ | Agent 10 · ⁨لوح قاعدة بمسمارين⁩ | Agent 11 · ⁨تلات كور في صف⁩ | Agent 12 · ⁨لوح قاعدة بمسمارين⁩ | Agent 13 · ⁨تلات كور في صف⁩ | Agent 14 · ⁨لوح قاعدة بمسمارين⁩ | Agent 15 · ⁨تلات كور في صف⁩ | Agent 16 · ⁨لوح قاعدة بمسمارين⁩ | Agent 17 · ⁨تلات كور في صف⁩ | Agent 18 · ⁨لوح قاعدة بمسمارين⁩ | Agent 19 · ⁨تلات كور في صف⁩ | Agent 20 · ⁨لوح قاعدة بمسمارين⁩",
+  "✓ Agent 1 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 2 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 3 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 4 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 5 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 6 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✗ Agent 7 · ⁨تلات كور في صف⁩: cancelled\n✓ Agent 8 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 9 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 10 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 11 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 12 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 13 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 14 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 15 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 16 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 17 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 18 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩\n✓ Agent 19 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩\n✓ Agent 20 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩"
+ ],
+ "agents": [
+  {
+   "n": 1,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at -370, 690, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 1 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-1",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 1 of 20. Do only this task: تلات كور في صف\nWork only on region at -370, 690, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-420,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 54\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-370,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 75\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-320,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 95\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at -190, 690, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 2 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-2",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 2 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at -190, 690, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-190,\"y\":690,\"z\":5}",
+    "USER: Result: created \"Box 67\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-225,\"y\":665,\"z\":13}",
+    "USER: Result: created \"Cylinder 86\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-155,\"y\":715,\"z\":13}",
+    "USER: Result: created \"Cylinder 105\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at -10, 690, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 3 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-3",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 3 of 20. Do only this task: تلات كور في صف\nWork only on region at -10, 690, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-60,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 65\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-10,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 85\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":40,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 103\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at 170, 690, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 4 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-4",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 4 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at 170, 690, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":170,\"y\":690,\"z\":5}",
+    "USER: Result: created \"Box 56\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":135,\"y\":665,\"z\":13}",
+    "USER: Result: created \"Cylinder 76\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":205,\"y\":715,\"z\":13}",
+    "USER: Result: created \"Cylinder 94\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at 350, 690, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 5 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-5",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 5 of 20. Do only this task: تلات كور في صف\nWork only on region at 350, 690, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":300,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 57\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":350,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 77\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":400,\"y\":690,\"z\":20}",
+    "USER: Result: created \"Sphere 97\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at -370, 870, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 6 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-6",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 6 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at -370, 870, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-370,\"y\":870,\"z\":5}",
+    "USER: Result: created \"Box 71\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-405,\"y\":845,\"z\":13}",
+    "USER: Result: created \"Cylinder 90\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-335,\"y\":895,\"z\":13}",
+    "USER: Result: created \"Cylinder 109\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at -190, 870, 5 (160 mm)",
+   "state": "CANCELLED",
+   "line": "✗ Agent 7 · ⁨تلات كور في صف⁩: cancelled",
+   "calls": 1,
+   "waitsFor": [],
+   "session": "r2-agent-7",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 7 of 20. Do only this task: تلات كور في صف\nWork only on region at -190, 870, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-240,\"y\":870,\"z\":20}",
+    "USER: Result: created \"Sphere 66\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-190,\"y\":870,\"z\":20}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at -10, 870, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 8 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-8",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 8 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at -10, 870, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-10,\"y\":870,\"z\":5}",
+    "USER: Result: created \"Box 70\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-45,\"y\":845,\"z\":13}",
+    "USER: Result: created \"Cylinder 89\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":25,\"y\":895,\"z\":13}",
+    "USER: Result: created \"Cylinder 108\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at 170, 870, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 9 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-9",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 9 of 20. Do only this task: تلات كور في صف\nWork only on region at 170, 870, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":120,\"y\":870,\"z\":20}",
+    "USER: Result: created \"Sphere 58\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":170,\"y\":870,\"z\":20}",
+    "USER: Result: created \"Sphere 78\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":220,\"y\":870,\"z\":20}",
+    "USER: Result: created \"Sphere 96\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at 350, 870, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 10 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-10",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 10 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at 350, 870, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":350,\"y\":870,\"z\":5}",
+    "USER: Result: created \"Box 73\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":315,\"y\":845,\"z\":13}",
+    "USER: Result: created \"Cylinder 91\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":385,\"y\":895,\"z\":13}",
+    "USER: Result: created \"Cylinder 110\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at -370, 1050, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 11 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-11",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 11 of 20. Do only this task: تلات كور في صف\nWork only on region at -370, 1050, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-420,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 68\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-370,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 87\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-320,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 106\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at -190, 1050, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 12 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-12",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 12 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at -190, 1050, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-190,\"y\":1050,\"z\":5}",
+    "USER: Result: created \"Box 72\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-225,\"y\":1025,\"z\":13}",
+    "USER: Result: created \"Cylinder 92\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-155,\"y\":1075,\"z\":13}",
+    "USER: Result: created \"Cylinder 111\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at -10, 1050, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 13 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-13",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 13 of 20. Do only this task: تلات كور في صف\nWork only on region at -10, 1050, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-60,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 63\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-10,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 83\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":40,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 102\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at 170, 1050, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 14 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-14",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 14 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at 170, 1050, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":170,\"y\":1050,\"z\":5}",
+    "USER: Result: created \"Box 55\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":135,\"y\":1025,\"z\":13}",
+    "USER: Result: created \"Cylinder 74\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":205,\"y\":1075,\"z\":13}",
+    "USER: Result: created \"Cylinder 93\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at 350, 1050, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 15 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-15",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 15 of 20. Do only this task: تلات كور في صف\nWork only on region at 350, 1050, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":300,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 64\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":350,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 84\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":400,\"y\":1050,\"z\":20}",
+    "USER: Result: created \"Sphere 104\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at -370, 1230, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 16 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-16",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 16 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at -370, 1230, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-370,\"y\":1230,\"z\":5}",
+    "USER: Result: created \"Box 60\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-405,\"y\":1205,\"z\":13}",
+    "USER: Result: created \"Cylinder 80\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-335,\"y\":1255,\"z\":13}",
+    "USER: Result: created \"Cylinder 98\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at -190, 1230, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 17 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-17",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 17 of 20. Do only this task: تلات كور في صف\nWork only on region at -190, 1230, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-240,\"y\":1230,\"z\":20}",
+    "USER: Result: created \"Sphere 61\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-190,\"y\":1230,\"z\":20}",
+    "USER: Result: created \"Sphere 82\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":-140,\"y\":1230,\"z\":20}",
+    "USER: Result: created \"Sphere 101\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at -10, 1230, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 18 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-18",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 18 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at -10, 1230, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-10,\"y\":1230,\"z\":5}",
+    "USER: Result: created \"Box 69\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-45,\"y\":1205,\"z\":13}",
+    "USER: Result: created \"Cylinder 88\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":25,\"y\":1255,\"z\":13}",
+    "USER: Result: created \"Cylinder 107\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "تلات كور في صف",
+   "task": "تلات كور في صف",
+   "tools": [
+    "createSphere"
+   ],
+   "target": "region at 170, 1230, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 19 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-19",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 19 of 20. Do only this task: تلات كور في صف\nWork only on region at 170, 1230, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createSphere.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: تلات كور في صف",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":120,\"y\":1230,\"z\":20}",
+    "USER: Result: created \"Sphere 59\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":170,\"y\":1230,\"z\":20}",
+    "USER: Result: created \"Sphere 79\" (d 30.0 mm)",
+    "MODEL: {\"tool\":\"createSphere\",\"d\":30,\"x\":220,\"y\":1230,\"z\":20}",
+    "USER: Result: created \"Sphere 99\" (d 30.0 mm)",
+    "MODEL: {\"answer\":\"تلات كور في صف\"}"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "لوح قاعدة بمسمارين",
+   "task": "لوح قاعدة بمسمارين",
+   "tools": [
+    "createBox",
+    "createCylinder"
+   ],
+   "target": "region at 350, 1230, 5 (160 mm)",
+   "state": "DONE",
+   "line": "✓ Agent 20 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "calls": 3,
+   "waitsFor": [],
+   "session": "r2-agent-20",
+   "conversation": [
+    "SYSTEM: You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\nWork in steps. Each answer is exactly ONE line of JSON and nothing else:\n- a tool call: {\"tool\":\"<name>\", <arguments>}\n- several tool calls, run in order (best: ALL the calls of your task in one answer): {\"calls\":[{\"tool\":\"<name>\", <arguments>}, ...]}\n- when the task is done: {\"answer\":\"<short reply to the user>\"}\n- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\nAfter each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\nTools:\n- createBox(w, d, h (mm), x, y, z (optional, base centre)): a new box w wide (X), d deep (Y), h high (Z)\n- createCylinder(d, h (mm), x, y, z (optional, base centre)): a new upright cylinder of diameter d and height h\n- createSphere(d (mm), x, y, z (optional, centre)): a new sphere of diameter d\n- move(body, dx, dy, dz (mm)): moves a body\n- rotate(body, axis (x|y|z), deg): turns a body about its own centre\n- combine(op (union|subtract|intersect), target, with): target op with; the result keeps the target's name, the \"with\" body is used up\n- shell(body, t (mm)): hollows a body to wall thickness t (closed)\n- delete(body): removes a body\n- listBodies(): the bodies with their sizes\nBodies are named as listBodies shows them; \"last\" means the newest body. Sizes 0.1 to 10000.0 mm.\nYou are Agent 20 of 20. Do only this task: لوح قاعدة بمسمارين\nWork only on region at 350, 1230, 5 (160 mm) (make new bodies there); never change other bodies. Tools you need: createBox, createCylinder.\nWrite your final {\"answer\"} in Arabic.",
+    "USER: لوح قاعدة بمسمارين",
+    "MODEL: {\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":350,\"y\":1230,\"z\":5}",
+    "USER: Result: created \"Box 62\" (100.0 x 80.0 x 8.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":315,\"y\":1205,\"z\":13}",
+    "USER: Result: created \"Cylinder 81\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":385,\"y\":1255,\"z\":13}",
+    "USER: Result: created \"Cylinder 100\" (d 10.0, h 30.0 mm)",
+    "MODEL: {\"answer\":\"لوح قاعدة عليه مسمارين\"}"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "t": 1796307197857,
+   "kind": "chat-open"
+  },
+  {
+   "t": 1796307199658,
+   "kind": "typed"
+  },
+  {
+   "t": 1796307201457,
+   "kind": "send"
+  },
+  {
+   "t": 1796307203987,
+   "kind": "plan"
+  },
+  {
+   "t0": 1796307201459,
+   "t1": 1796307203987,
+   "answer": "{\"tasks\":[{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-370,690,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-190,690,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-10,690,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[170,690,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[350,690,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-370,870,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-190,870,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-10,870,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[170,870,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[350,870,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-370,1050,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-190,1050,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-10,1050,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[170,1050,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[350,1050,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-370,1230,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[-190,1230,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[-10,1230,5,160]}},{\"title\":\"تلات كور في صف\",\"task\":\"تلات كور في صف\",\"tools\":[\"createSphere\"],\"target\":{\"region\":[170,1230,5,160]}},{\"title\":\"لوح قاعدة بمسمارين\",\"task\":\"لوح قاعدة بمسمارين\",\"tools\":[\"createBox\",\"createCylinder\"],\"target\":{\"region\":[350,1230,5,160]}}]}",
+   "t": 1796307203987,
+   "kind": "plan"
+  },
+  {
+   "agents": 20,
+   "t": 1796307203989,
+   "kind": "split"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307204087,
+   "kind": "frame"
+  },
+  {
+   "agent": 1,
+   "t0": 1796307203990,
+   "t1": 1796307206490,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-420,\"y\":690,\"z\":20}",
+   "t": 1796307206490,
+   "kind": "turn"
+  },
+  {
+   "agent": 5,
+   "t0": 1796307203991,
+   "t1": 1796307206493,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":300,\"y\":690,\"z\":20}",
+   "t": 1796307206493,
+   "kind": "turn"
+  },
+  {
+   "agent": 14,
+   "t0": 1796307203992,
+   "t1": 1796307206493,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":170,\"y\":1050,\"z\":5}",
+   "t": 1796307206493,
+   "kind": "turn"
+  },
+  {
+   "agent": 15,
+   "t0": 1796307203993,
+   "t1": 1796307206493,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":300,\"y\":1050,\"z\":20}",
+   "t": 1796307206493,
+   "kind": "turn"
+  },
+  {
+   "agent": 3,
+   "t0": 1796307203993,
+   "t1": 1796307206493,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-60,\"y\":690,\"z\":20}",
+   "t": 1796307206493,
+   "kind": "turn"
+  },
+  {
+   "agent": 7,
+   "t0": 1796307203994,
+   "t1": 1796307206494,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-240,\"y\":870,\"z\":20}",
+   "t": 1796307206494,
+   "kind": "turn"
+  },
+  {
+   "agent": 4,
+   "t0": 1796307203994,
+   "t1": 1796307206494,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":170,\"y\":690,\"z\":5}",
+   "t": 1796307206494,
+   "kind": "turn"
+  },
+  {
+   "agent": 9,
+   "t0": 1796307203995,
+   "t1": 1796307206495,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":120,\"y\":870,\"z\":20}",
+   "t": 1796307206495,
+   "kind": "turn"
+  },
+  {
+   "agent": 6,
+   "t0": 1796307203995,
+   "t1": 1796307206496,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-370,\"y\":870,\"z\":5}",
+   "t": 1796307206496,
+   "kind": "turn"
+  },
+  {
+   "agent": 8,
+   "t0": 1796307203994,
+   "t1": 1796307206496,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-10,\"y\":870,\"z\":5}",
+   "t": 1796307206496,
+   "kind": "turn"
+  },
+  {
+   "agent": 10,
+   "t0": 1796307203996,
+   "t1": 1796307206496,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":350,\"y\":870,\"z\":5}",
+   "t": 1796307206496,
+   "kind": "turn"
+  },
+  {
+   "agent": 11,
+   "t0": 1796307203996,
+   "t1": 1796307206498,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-420,\"y\":1050,\"z\":20}",
+   "t": 1796307206498,
+   "kind": "turn"
+  },
+  {
+   "agent": 12,
+   "t0": 1796307203997,
+   "t1": 1796307206498,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-190,\"y\":1050,\"z\":5}",
+   "t": 1796307206498,
+   "kind": "turn"
+  },
+  {
+   "agent": 2,
+   "t0": 1796307203997,
+   "t1": 1796307206498,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-190,\"y\":690,\"z\":5}",
+   "t": 1796307206498,
+   "kind": "turn"
+  },
+  {
+   "agent": 18,
+   "t0": 1796307204000,
+   "t1": 1796307206502,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-10,\"y\":1230,\"z\":5}",
+   "t": 1796307206502,
+   "kind": "turn"
+  },
+  {
+   "agent": 13,
+   "t0": 1796307203997,
+   "t1": 1796307206502,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-60,\"y\":1050,\"z\":20}",
+   "t": 1796307206502,
+   "kind": "turn"
+  },
+  {
+   "agent": 20,
+   "t0": 1796307204002,
+   "t1": 1796307206502,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":350,\"y\":1230,\"z\":5}",
+   "t": 1796307206503,
+   "kind": "turn"
+  },
+  {
+   "agent": 19,
+   "t0": 1796307204002,
+   "t1": 1796307206503,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":120,\"y\":1230,\"z\":20}",
+   "t": 1796307206504,
+   "kind": "turn"
+  },
+  {
+   "agent": 16,
+   "t0": 1796307204001,
+   "t1": 1796307206507,
+   "sent": "لوح قاعدة بمسمارين",
+   "answer": "{\"tool\":\"createBox\",\"w\":100,\"d\":80,\"h\":8,\"x\":-370,\"y\":1230,\"z\":5}",
+   "t": 1796307206507,
+   "kind": "turn"
+  },
+  {
+   "agent": 17,
+   "t0": 1796307204002,
+   "t1": 1796307206507,
+   "sent": "تلات كور في صف",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-240,\"y\":1230,\"z\":20}",
+   "t": 1796307206507,
+   "kind": "turn"
+  },
+  {
+   "agent": 1,
+   "call": "Sphere(dia=30.0, x=-420.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 54\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307206491,
+   "t1": 1796307206524,
+   "t": 1796307206524,
+   "kind": "tool"
+  },
+  {
+   "agent": 14,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=170.0, y=1050.0, z=5.0)",
+   "result": "created \"Box 55\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307206524,
+   "t1": 1796307206526,
+   "t": 1796307206526,
+   "kind": "tool"
+  },
+  {
+   "agent": 4,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=170.0, y=690.0, z=5.0)",
+   "result": "created \"Box 56\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307206524,
+   "t1": 1796307206529,
+   "t": 1796307206529,
+   "kind": "tool"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307206539,
+   "kind": "frame"
+  },
+  {
+   "agent": 5,
+   "call": "Sphere(dia=30.0, x=300.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 57\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307206526,
+   "t1": 1796307206722,
+   "t": 1796307206722,
+   "kind": "tool"
+  },
+  {
+   "agent": 9,
+   "call": "Sphere(dia=30.0, x=120.0, y=870.0, z=20.0)",
+   "result": "created \"Sphere 58\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307206529,
+   "t1": 1796307206747,
+   "t": 1796307206747,
+   "kind": "tool"
+  },
+  {
+   "agent": 19,
+   "call": "Sphere(dia=30.0, x=120.0, y=1230.0, z=20.0)",
+   "result": "created \"Sphere 59\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307206722,
+   "t1": 1796307206895,
+   "t": 1796307206895,
+   "kind": "tool"
+  },
+  {
+   "agent": 16,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=-370.0, y=1230.0, z=5.0)",
+   "result": "created \"Box 60\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307206747,
+   "t1": 1796307206910,
+   "t": 1796307206910,
+   "kind": "tool"
+  },
+  {
+   "agent": 20,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=350.0, y=1230.0, z=5.0)",
+   "result": "created \"Box 62\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307206910,
+   "t1": 1796307207082,
+   "t": 1796307207083,
+   "kind": "tool"
+  },
+  {
+   "agent": 17,
+   "call": "Sphere(dia=30.0, x=-240.0, y=1230.0, z=20.0)",
+   "result": "created \"Sphere 61\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307206895,
+   "t1": 1796307207174,
+   "t": 1796307207174,
+   "kind": "tool"
+  },
+  {
+   "agent": 13,
+   "call": "Sphere(dia=30.0, x=-60.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 63\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307207083,
+   "t1": 1796307207215,
+   "t": 1796307207215,
+   "kind": "tool"
+  },
+  {
+   "agent": 15,
+   "call": "Sphere(dia=30.0, x=300.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 64\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307207174,
+   "t1": 1796307207442,
+   "t": 1796307207443,
+   "kind": "tool"
+  },
+  {
+   "agent": 3,
+   "call": "Sphere(dia=30.0, x=-60.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 65\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307207215,
+   "t1": 1796307207608,
+   "t": 1796307207608,
+   "kind": "tool"
+  },
+  {
+   "agent": 2,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=-190.0, y=690.0, z=5.0)",
+   "result": "created \"Box 67\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307207608,
+   "t1": 1796307207620,
+   "t": 1796307207620,
+   "kind": "tool"
+  },
+  {
+   "agent": 7,
+   "call": "Sphere(dia=30.0, x=-240.0, y=870.0, z=20.0)",
+   "result": "created \"Sphere 66\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307207443,
+   "t1": 1796307207643,
+   "t": 1796307207643,
+   "kind": "tool"
+  },
+  {
+   "agent": 11,
+   "call": "Sphere(dia=30.0, x=-420.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 68\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307207620,
+   "t1": 1796307207778,
+   "t": 1796307207779,
+   "kind": "tool"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307207820,
+   "kind": "frame"
+  },
+  {
+   "agent": 18,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=-10.0, y=1230.0, z=5.0)",
+   "result": "created \"Box 69\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307207643,
+   "t1": 1796307207823,
+   "t": 1796307207823,
+   "kind": "tool"
+  },
+  {
+   "agent": 6,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=-370.0, y=870.0, z=5.0)",
+   "result": "created \"Box 71\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307207823,
+   "t1": 1796307207879,
+   "t": 1796307207879,
+   "kind": "tool"
+  },
+  {
+   "agent": 8,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=-10.0, y=870.0, z=5.0)",
+   "result": "created \"Box 70\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307207779,
+   "t1": 1796307207891,
+   "t": 1796307207891,
+   "kind": "tool"
+  },
+  {
+   "agent": 12,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=-190.0, y=1050.0, z=5.0)",
+   "result": "created \"Box 72\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307207882,
+   "t1": 1796307207940,
+   "t": 1796307207940,
+   "kind": "tool"
+  },
+  {
+   "agent": 10,
+   "call": "Box(w=100.0, d=80.0, h=8.0, x=350.0, y=870.0, z=5.0)",
+   "result": "created \"Box 73\" (100.0 x 80.0 x 8.0 mm)",
+   "ok": true,
+   "t0": 1796307207891,
+   "t1": 1796307207956,
+   "t": 1796307207956,
+   "kind": "tool"
+  },
+  {
+   "agent": 14,
+   "t0": 1796307206526,
+   "t1": 1796307209026,
+   "sent": "Result: created \"Box 55\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":135,\"y\":1025,\"z\":13}",
+   "t": 1796307209026,
+   "kind": "turn"
+  },
+  {
+   "agent": 14,
+   "call": "Cylinder(dia=10.0, h=30.0, x=135.0, y=1025.0, z=13.0)",
+   "result": "created \"Cylinder 74\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209026,
+   "t1": 1796307209028,
+   "t": 1796307209028,
+   "kind": "tool"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307209029,
+   "kind": "frame"
+  },
+  {
+   "agent": 1,
+   "t0": 1796307206529,
+   "t1": 1796307209029,
+   "sent": "Result: created \"Sphere 54\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-370,\"y\":690,\"z\":20}",
+   "t": 1796307209029,
+   "kind": "turn"
+  },
+  {
+   "agent": 4,
+   "t0": 1796307206532,
+   "t1": 1796307209038,
+   "sent": "Result: created \"Box 56\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":135,\"y\":665,\"z\":13}",
+   "t": 1796307209039,
+   "kind": "turn"
+  },
+  {
+   "agent": 4,
+   "call": "Cylinder(dia=10.0, h=30.0, x=135.0, y=665.0, z=13.0)",
+   "result": "created \"Cylinder 76\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209039,
+   "t1": 1796307209046,
+   "t": 1796307209046,
+   "kind": "tool"
+  },
+  {
+   "agent": 1,
+   "call": "Sphere(dia=30.0, x=-370.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 75\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209030,
+   "t1": 1796307209046,
+   "t": 1796307209046,
+   "kind": "tool"
+  },
+  {
+   "agent": 7,
+   "t": 1796307209156,
+   "kind": "cancel"
+  },
+  {
+   "agent": 9,
+   "t0": 1796307206747,
+   "t1": 1796307209248,
+   "sent": "Result: created \"Sphere 58\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":170,\"y\":870,\"z\":20}",
+   "t": 1796307209248,
+   "kind": "turn"
+  },
+  {
+   "agent": 5,
+   "t0": 1796307206727,
+   "t1": 1796307209280,
+   "sent": "Result: created \"Sphere 57\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":350,\"y\":690,\"z\":20}",
+   "t": 1796307209280,
+   "kind": "turn"
+  },
+  {
+   "agent": 9,
+   "call": "Sphere(dia=30.0, x=170.0, y=870.0, z=20.0)",
+   "result": "created \"Sphere 78\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209268,
+   "t1": 1796307209403,
+   "t": 1796307209403,
+   "kind": "tool"
+  },
+  {
+   "agent": 5,
+   "call": "Sphere(dia=30.0, x=350.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 77\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209325,
+   "t1": 1796307209403,
+   "t": 1796307209403,
+   "kind": "tool"
+  },
+  {
+   "agent": 19,
+   "t0": 1796307206906,
+   "t1": 1796307209406,
+   "sent": "Result: created \"Sphere 59\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":170,\"y\":1230,\"z\":20}",
+   "t": 1796307209406,
+   "kind": "turn"
+  },
+  {
+   "agent": 16,
+   "t0": 1796307206928,
+   "t1": 1796307209428,
+   "sent": "Result: created \"Box 60\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-405,\"y\":1205,\"z\":13}",
+   "t": 1796307209428,
+   "kind": "turn"
+  },
+  {
+   "agent": 20,
+   "t0": 1796307207091,
+   "t1": 1796307209635,
+   "sent": "Result: created \"Box 62\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":315,\"y\":1205,\"z\":13}",
+   "t": 1796307209635,
+   "kind": "turn"
+  },
+  {
+   "agent": 19,
+   "call": "Sphere(dia=30.0, x=170.0, y=1230.0, z=20.0)",
+   "result": "created \"Sphere 79\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209407,
+   "t1": 1796307209638,
+   "t": 1796307209638,
+   "kind": "tool"
+  },
+  {
+   "agent": 16,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-405.0, y=1205.0, z=13.0)",
+   "result": "created \"Cylinder 80\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209428,
+   "t1": 1796307209662,
+   "t": 1796307209662,
+   "kind": "tool"
+  },
+  {
+   "agent": 17,
+   "t0": 1796307207209,
+   "t1": 1796307209709,
+   "sent": "Result: created \"Sphere 61\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-190,\"y\":1230,\"z\":20}",
+   "t": 1796307209709,
+   "kind": "turn"
+  },
+  {
+   "agent": 13,
+   "t0": 1796307207221,
+   "t1": 1796307209731,
+   "sent": "Result: created \"Sphere 63\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-10,\"y\":1050,\"z\":20}",
+   "t": 1796307209731,
+   "kind": "turn"
+  },
+  {
+   "agent": 20,
+   "call": "Cylinder(dia=10.0, h=30.0, x=315.0, y=1205.0, z=13.0)",
+   "result": "created \"Cylinder 81\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209662,
+   "t1": 1796307209798,
+   "t": 1796307209799,
+   "kind": "tool"
+  },
+  {
+   "agent": 17,
+   "call": "Sphere(dia=30.0, x=-190.0, y=1230.0, z=20.0)",
+   "result": "created \"Sphere 82\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209731,
+   "t1": 1796307209878,
+   "t": 1796307209878,
+   "kind": "tool"
+  },
+  {
+   "agent": 13,
+   "call": "Sphere(dia=30.0, x=-10.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 83\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209799,
+   "t1": 1796307209941,
+   "t": 1796307209941,
+   "kind": "tool"
+  },
+  {
+   "agent": 15,
+   "t0": 1796307207445,
+   "t1": 1796307209945,
+   "sent": "Result: created \"Sphere 64\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":350,\"y\":1050,\"z\":20}",
+   "t": 1796307209945,
+   "kind": "turn"
+  },
+  {
+   "agent": 3,
+   "t0": 1796307207643,
+   "t1": 1796307210173,
+   "sent": "Result: created \"Sphere 65\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-10,\"y\":690,\"z\":20}",
+   "t": 1796307210173,
+   "kind": "turn"
+  },
+  {
+   "agent": 7,
+   "t0": 1796307207643,
+   "t1": 1796307210263,
+   "sent": "Result: created \"Sphere 66\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-190,\"y\":870,\"z\":20}",
+   "t": 1796307210263,
+   "kind": "turn"
+  },
+  {
+   "agent": 2,
+   "t0": 1796307207643,
+   "t1": 1796307210264,
+   "sent": "Result: created \"Box 67\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-225,\"y\":665,\"z\":13}",
+   "t": 1796307210264,
+   "kind": "turn"
+  },
+  {
+   "agent": 7,
+   "state": "CANCELLED",
+   "line": "✗ Agent 7 · ⁨تلات كور في صف⁩: cancelled",
+   "created": [
+    "Sphere 66"
+   ],
+   "changed": [],
+   "t": 1796307210287,
+   "kind": "finished"
+  },
+  {
+   "agent": 15,
+   "call": "Sphere(dia=30.0, x=350.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 84\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307209978,
+   "t1": 1796307210291,
+   "t": 1796307210291,
+   "kind": "tool"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307210311,
+   "kind": "frame"
+  },
+  {
+   "agent": 11,
+   "t0": 1796307207843,
+   "t1": 1796307210343,
+   "sent": "Result: created \"Sphere 68\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-370,\"y\":1050,\"z\":20}",
+   "t": 1796307210343,
+   "kind": "turn"
+  },
+  {
+   "agent": 18,
+   "t0": 1796307207867,
+   "t1": 1796307210372,
+   "sent": "Result: created \"Box 69\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-45,\"y\":1205,\"z\":13}",
+   "t": 1796307210372,
+   "kind": "turn"
+  },
+  {
+   "agent": 8,
+   "t0": 1796307207907,
+   "t1": 1796307210412,
+   "sent": "Result: created \"Box 70\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-45,\"y\":845,\"z\":13}",
+   "t": 1796307210412,
+   "kind": "turn"
+  },
+  {
+   "agent": 2,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-225.0, y=665.0, z=13.0)",
+   "result": "created \"Cylinder 86\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210291,
+   "t1": 1796307210413,
+   "t": 1796307210413,
+   "kind": "tool"
+  },
+  {
+   "agent": 3,
+   "call": "Sphere(dia=30.0, x=-10.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 85\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210264,
+   "t1": 1796307210415,
+   "t": 1796307210415,
+   "kind": "tool"
+  },
+  {
+   "agent": 6,
+   "t0": 1796307207891,
+   "t1": 1796307210417,
+   "sent": "Result: created \"Box 71\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-405,\"y\":845,\"z\":13}",
+   "t": 1796307210417,
+   "kind": "turn"
+  },
+  {
+   "agent": 10,
+   "t0": 1796307207957,
+   "t1": 1796307210458,
+   "sent": "Result: created \"Box 73\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":315,\"y\":845,\"z\":13}",
+   "t": 1796307210458,
+   "kind": "turn"
+  },
+  {
+   "agent": 12,
+   "t0": 1796307207957,
+   "t1": 1796307210462,
+   "sent": "Result: created \"Box 72\" (100.0 x 80.0 x 8.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-225,\"y\":1025,\"z\":13}",
+   "t": 1796307210462,
+   "kind": "turn"
+  },
+  {
+   "agent": 18,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-45.0, y=1205.0, z=13.0)",
+   "result": "created \"Cylinder 88\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210415,
+   "t1": 1796307210494,
+   "t": 1796307210495,
+   "kind": "tool"
+  },
+  {
+   "agent": 11,
+   "call": "Sphere(dia=30.0, x=-370.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 87\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210413,
+   "t1": 1796307210506,
+   "t": 1796307210506,
+   "kind": "tool"
+  },
+  {
+   "agent": 8,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-45.0, y=845.0, z=13.0)",
+   "result": "created \"Cylinder 89\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210495,
+   "t1": 1796307210555,
+   "t": 1796307210556,
+   "kind": "tool"
+  },
+  {
+   "agent": 6,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-405.0, y=845.0, z=13.0)",
+   "result": "created \"Cylinder 90\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210510,
+   "t1": 1796307210608,
+   "t": 1796307210608,
+   "kind": "tool"
+  },
+  {
+   "agent": 10,
+   "call": "Cylinder(dia=10.0, h=30.0, x=315.0, y=845.0, z=13.0)",
+   "result": "created \"Cylinder 91\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210562,
+   "t1": 1796307210609,
+   "t": 1796307210609,
+   "kind": "tool"
+  },
+  {
+   "agent": 12,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-225.0, y=1025.0, z=13.0)",
+   "result": "created \"Cylinder 92\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307210608,
+   "t1": 1796307210807,
+   "t": 1796307210807,
+   "kind": "tool"
+  },
+  {
+   "agent": 14,
+   "t0": 1796307209028,
+   "t1": 1796307211540,
+   "sent": "Result: created \"Cylinder 74\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":205,\"y\":1075,\"z\":13}",
+   "t": 1796307211540,
+   "kind": "turn"
+  },
+  {
+   "agent": 4,
+   "t0": 1796307209047,
+   "t1": 1796307211547,
+   "sent": "Result: created \"Cylinder 76\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":205,\"y\":715,\"z\":13}",
+   "t": 1796307211547,
+   "kind": "turn"
+  },
+  {
+   "agent": 1,
+   "t0": 1796307209046,
+   "t1": 1796307211547,
+   "sent": "Result: created \"Sphere 75\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-320,\"y\":690,\"z\":20}",
+   "t": 1796307211547,
+   "kind": "turn"
+  },
+  {
+   "agent": 14,
+   "call": "Cylinder(dia=10.0, h=30.0, x=205.0, y=1075.0, z=13.0)",
+   "result": "created \"Cylinder 93\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307211548,
+   "t1": 1796307211559,
+   "t": 1796307211559,
+   "kind": "tool"
+  },
+  {
+   "agent": 4,
+   "call": "Cylinder(dia=10.0, h=30.0, x=205.0, y=715.0, z=13.0)",
+   "result": "created \"Cylinder 94\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307211548,
+   "t1": 1796307211560,
+   "t": 1796307211560,
+   "kind": "tool"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307211601,
+   "kind": "frame"
+  },
+  {
+   "agent": 1,
+   "call": "Sphere(dia=30.0, x=-320.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 95\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307211559,
+   "t1": 1796307211810,
+   "t": 1796307211810,
+   "kind": "tool"
+  },
+  {
+   "agent": 9,
+   "t0": 1796307209404,
+   "t1": 1796307211908,
+   "sent": "Result: created \"Sphere 78\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":220,\"y\":870,\"z\":20}",
+   "t": 1796307211908,
+   "kind": "turn"
+  },
+  {
+   "agent": 5,
+   "t0": 1796307209438,
+   "t1": 1796307211941,
+   "sent": "Result: created \"Sphere 77\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":400,\"y\":690,\"z\":20}",
+   "t": 1796307211941,
+   "kind": "turn"
+  },
+  {
+   "agent": 9,
+   "call": "Sphere(dia=30.0, x=220.0, y=870.0, z=20.0)",
+   "result": "created \"Sphere 96\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212004,
+   "t1": 1796307212181,
+   "t": 1796307212181,
+   "kind": "tool"
+  },
+  {
+   "agent": 5,
+   "call": "Sphere(dia=30.0, x=400.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 97\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212008,
+   "t1": 1796307212208,
+   "t": 1796307212208,
+   "kind": "tool"
+  },
+  {
+   "agent": 19,
+   "t0": 1796307209704,
+   "t1": 1796307212209,
+   "sent": "Result: created \"Sphere 79\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":220,\"y\":1230,\"z\":20}",
+   "t": 1796307212209,
+   "kind": "turn"
+  },
+  {
+   "agent": 16,
+   "t0": 1796307209704,
+   "t1": 1796307212209,
+   "sent": "Result: created \"Cylinder 80\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-335,\"y\":1255,\"z\":13}",
+   "t": 1796307212209,
+   "kind": "turn"
+  },
+  {
+   "agent": 16,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-335.0, y=1255.0, z=13.0)",
+   "result": "created \"Cylinder 98\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212209,
+   "t1": 1796307212304,
+   "t": 1796307212304,
+   "kind": "tool"
+  },
+  {
+   "agent": 20,
+   "t0": 1796307209801,
+   "t1": 1796307212310,
+   "sent": "Result: created \"Cylinder 81\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":385,\"y\":1255,\"z\":13}",
+   "t": 1796307212310,
+   "kind": "turn"
+  },
+  {
+   "agent": 20,
+   "call": "Cylinder(dia=10.0, h=30.0, x=385.0, y=1255.0, z=13.0)",
+   "result": "created \"Cylinder 100\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212311,
+   "t1": 1796307212386,
+   "t": 1796307212386,
+   "kind": "tool"
+  },
+  {
+   "agent": 17,
+   "t0": 1796307209906,
+   "t1": 1796307212409,
+   "sent": "Result: created \"Sphere 82\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-140,\"y\":1230,\"z\":20}",
+   "t": 1796307212409,
+   "kind": "turn"
+  },
+  {
+   "agent": 19,
+   "call": "Sphere(dia=30.0, x=220.0, y=1230.0, z=20.0)",
+   "result": "created \"Sphere 99\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212209,
+   "t1": 1796307212410,
+   "t": 1796307212410,
+   "kind": "tool"
+  },
+  {
+   "agent": 13,
+   "t0": 1796307209957,
+   "t1": 1796307212467,
+   "sent": "Result: created \"Sphere 83\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":40,\"y\":1050,\"z\":20}",
+   "t": 1796307212467,
+   "kind": "turn"
+  },
+  {
+   "agent": 17,
+   "call": "Sphere(dia=30.0, x=-140.0, y=1230.0, z=20.0)",
+   "result": "created \"Sphere 101\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212409,
+   "t1": 1796307212627,
+   "t": 1796307212627,
+   "kind": "tool"
+  },
+  {
+   "agent": 13,
+   "call": "Sphere(dia=30.0, x=40.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 102\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212468,
+   "t1": 1796307212734,
+   "t": 1796307212735,
+   "kind": "tool"
+  },
+  {
+   "agent": 3,
+   "t0": 1796307210415,
+   "t1": 1796307212920,
+   "sent": "Result: created \"Sphere 85\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":40,\"y\":690,\"z\":20}",
+   "t": 1796307212920,
+   "kind": "turn"
+  },
+  {
+   "agent": 15,
+   "t0": 1796307210372,
+   "t1": 1796307212924,
+   "sent": "Result: created \"Sphere 84\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":400,\"y\":1050,\"z\":20}",
+   "t": 1796307212924,
+   "kind": "turn"
+  },
+  {
+   "agent": 2,
+   "t0": 1796307210413,
+   "t1": 1796307212947,
+   "sent": "Result: created \"Cylinder 86\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-155,\"y\":715,\"z\":13}",
+   "t": 1796307212947,
+   "kind": "turn"
+  },
+  {
+   "agent": 11,
+   "t0": 1796307210507,
+   "t1": 1796307213007,
+   "sent": "Result: created \"Sphere 87\" (d 30.0 mm)",
+   "answer": "{\"tool\":\"createSphere\",\"d\":30,\"x\":-320,\"y\":1050,\"z\":20}",
+   "t": 1796307213007,
+   "kind": "turn"
+  },
+  {
+   "agent": 18,
+   "t0": 1796307210529,
+   "t1": 1796307213039,
+   "sent": "Result: created \"Cylinder 88\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":25,\"y\":1255,\"z\":13}",
+   "t": 1796307213039,
+   "kind": "turn"
+  },
+  {
+   "agent": 15,
+   "call": "Sphere(dia=30.0, x=400.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 104\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212935,
+   "t1": 1796307213057,
+   "t": 1796307213058,
+   "kind": "tool"
+  },
+  {
+   "agent": 3,
+   "call": "Sphere(dia=30.0, x=40.0, y=690.0, z=20.0)",
+   "result": "created \"Sphere 103\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307212920,
+   "t1": 1796307213091,
+   "t": 1796307213091,
+   "kind": "tool"
+  },
+  {
+   "agent": 8,
+   "t0": 1796307210557,
+   "t1": 1796307213120,
+   "sent": "Result: created \"Cylinder 89\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":25,\"y\":895,\"z\":13}",
+   "t": 1796307213120,
+   "kind": "turn"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307213126,
+   "kind": "frame"
+  },
+  {
+   "agent": 6,
+   "t0": 1796307210609,
+   "t1": 1796307213147,
+   "sent": "Result: created \"Cylinder 90\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-335,\"y\":895,\"z\":13}",
+   "t": 1796307213147,
+   "kind": "turn"
+  },
+  {
+   "agent": 10,
+   "t0": 1796307210614,
+   "t1": 1796307213148,
+   "sent": "Result: created \"Cylinder 91\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":385,\"y\":895,\"z\":13}",
+   "t": 1796307213148,
+   "kind": "turn"
+  },
+  {
+   "agent": 2,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-155.0, y=715.0, z=13.0)",
+   "result": "created \"Cylinder 105\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307213058,
+   "t1": 1796307213158,
+   "t": 1796307213158,
+   "kind": "tool"
+  },
+  {
+   "agent": 11,
+   "call": "Sphere(dia=30.0, x=-320.0, y=1050.0, z=20.0)",
+   "result": "created \"Sphere 106\" (d 30.0 mm)",
+   "ok": true,
+   "t0": 1796307213091,
+   "t1": 1796307213271,
+   "t": 1796307213271,
+   "kind": "tool"
+  },
+  {
+   "agent": 18,
+   "call": "Cylinder(dia=10.0, h=30.0, x=25.0, y=1255.0, z=13.0)",
+   "result": "created \"Cylinder 107\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307213158,
+   "t1": 1796307213331,
+   "t": 1796307213331,
+   "kind": "tool"
+  },
+  {
+   "agent": 8,
+   "call": "Cylinder(dia=10.0, h=30.0, x=25.0, y=895.0, z=13.0)",
+   "result": "created \"Cylinder 108\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307213271,
+   "t1": 1796307213344,
+   "t": 1796307213344,
+   "kind": "tool"
+  },
+  {
+   "agent": 12,
+   "t0": 1796307210854,
+   "t1": 1796307213362,
+   "sent": "Result: created \"Cylinder 92\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"tool\":\"createCylinder\",\"d\":10,\"h\":30,\"x\":-155,\"y\":1075,\"z\":13}",
+   "t": 1796307213363,
+   "kind": "turn"
+  },
+  {
+   "agent": 6,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-335.0, y=895.0, z=13.0)",
+   "result": "created \"Cylinder 109\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307213331,
+   "t1": 1796307213436,
+   "t": 1796307213436,
+   "kind": "tool"
+  },
+  {
+   "agent": 10,
+   "call": "Cylinder(dia=10.0, h=30.0, x=385.0, y=895.0, z=13.0)",
+   "result": "created \"Cylinder 110\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307213344,
+   "t1": 1796307213556,
+   "t": 1796307213556,
+   "kind": "tool"
+  },
+  {
+   "agent": 12,
+   "call": "Cylinder(dia=10.0, h=30.0, x=-155.0, y=1075.0, z=13.0)",
+   "result": "created \"Cylinder 111\" (d 10.0, h 30.0 mm)",
+   "ok": true,
+   "t0": 1796307213467,
+   "t1": 1796307213725,
+   "t": 1796307213725,
+   "kind": "tool"
+  },
+  {
+   "agent": 4,
+   "t0": 1796307211560,
+   "t1": 1796307214060,
+   "sent": "Result: created \"Cylinder 94\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307214060,
+   "kind": "turn"
+  },
+  {
+   "agent": 4,
+   "state": "DONE",
+   "line": "✓ Agent 4 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 56",
+    "Cylinder 76",
+    "Cylinder 94"
+   ],
+   "changed": [],
+   "t": 1796307214061,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307214062,
+   "kind": "frame"
+  },
+  {
+   "agent": 14,
+   "t0": 1796307211560,
+   "t1": 1796307214066,
+   "sent": "Result: created \"Cylinder 93\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307214066,
+   "kind": "turn"
+  },
+  {
+   "agent": 14,
+   "state": "DONE",
+   "line": "✓ Agent 14 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 55",
+    "Cylinder 74",
+    "Cylinder 93"
+   ],
+   "changed": [],
+   "t": 1796307214067,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307214070,
+   "kind": "frame"
+  },
+  {
+   "agent": 1,
+   "t0": 1796307211839,
+   "t1": 1796307214340,
+   "sent": "Result: created \"Sphere 95\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307214340,
+   "kind": "turn"
+  },
+  {
+   "agent": 1,
+   "state": "DONE",
+   "line": "✓ Agent 1 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 54",
+    "Sphere 75",
+    "Sphere 95"
+   ],
+   "changed": [],
+   "t": 1796307214340,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307214341,
+   "kind": "frame"
+  },
+  {
+   "agent": 5,
+   "t0": 1796307212215,
+   "t1": 1796307214724,
+   "sent": "Result: created \"Sphere 97\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307214724,
+   "kind": "turn"
+  },
+  {
+   "agent": 5,
+   "state": "DONE",
+   "line": "✓ Agent 5 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 57",
+    "Sphere 77",
+    "Sphere 97"
+   ],
+   "changed": [],
+   "t": 1796307214724,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307214730,
+   "kind": "frame"
+  },
+  {
+   "agent": 9,
+   "t0": 1796307212258,
+   "t1": 1796307214808,
+   "sent": "Result: created \"Sphere 96\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307214809,
+   "kind": "turn"
+  },
+  {
+   "agent": 16,
+   "t0": 1796307212304,
+   "t1": 1796307214812,
+   "sent": "Result: created \"Cylinder 98\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307214812,
+   "kind": "turn"
+  },
+  {
+   "agent": 9,
+   "state": "DONE",
+   "line": "✓ Agent 9 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 58",
+    "Sphere 78",
+    "Sphere 96"
+   ],
+   "changed": [],
+   "t": 1796307214825,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307214837,
+   "kind": "frame"
+  },
+  {
+   "agent": 16,
+   "state": "DONE",
+   "line": "✓ Agent 16 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 60",
+    "Cylinder 80",
+    "Cylinder 98"
+   ],
+   "changed": [],
+   "t": 1796307214838,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307214844,
+   "kind": "frame"
+  },
+  {
+   "agent": 20,
+   "t0": 1796307212386,
+   "t1": 1796307214900,
+   "sent": "Result: created \"Cylinder 100\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307214900,
+   "kind": "turn"
+  },
+  {
+   "agent": 19,
+   "t0": 1796307212412,
+   "t1": 1796307214919,
+   "sent": "Result: created \"Sphere 99\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307214919,
+   "kind": "turn"
+  },
+  {
+   "agent": 20,
+   "state": "DONE",
+   "line": "✓ Agent 20 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 62",
+    "Cylinder 81",
+    "Cylinder 100"
+   ],
+   "changed": [],
+   "t": 1796307214999,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307215000,
+   "kind": "frame"
+  },
+  {
+   "agent": 19,
+   "state": "DONE",
+   "line": "✓ Agent 19 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 59",
+    "Sphere 79",
+    "Sphere 99"
+   ],
+   "changed": [],
+   "t": 1796307215002,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307215004,
+   "kind": "frame"
+  },
+  {
+   "agent": 17,
+   "t0": 1796307212635,
+   "t1": 1796307215176,
+   "sent": "Result: created \"Sphere 101\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307215176,
+   "kind": "turn"
+  },
+  {
+   "agent": 17,
+   "state": "DONE",
+   "line": "✓ Agent 17 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 61",
+    "Sphere 82",
+    "Sphere 101"
+   ],
+   "changed": [],
+   "t": 1796307215219,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307215220,
+   "kind": "frame"
+  },
+  {
+   "agent": 13,
+   "t0": 1796307212739,
+   "t1": 1796307215255,
+   "sent": "Result: created \"Sphere 102\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307215255,
+   "kind": "turn"
+  },
+  {
+   "agent": 13,
+   "state": "DONE",
+   "line": "✓ Agent 13 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 63",
+    "Sphere 83",
+    "Sphere 102"
+   ],
+   "changed": [],
+   "t": 1796307215324,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307215325,
+   "kind": "frame"
+  },
+  {
+   "agent": 3,
+   "t0": 1796307213092,
+   "t1": 1796307215600,
+   "sent": "Result: created \"Sphere 103\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307215600,
+   "kind": "turn"
+  },
+  {
+   "agent": 3,
+   "state": "DONE",
+   "line": "✓ Agent 3 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 65",
+    "Sphere 85",
+    "Sphere 103"
+   ],
+   "changed": [],
+   "t": 1796307215601,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307215610,
+   "kind": "frame"
+  },
+  {
+   "agent": 15,
+   "t0": 1796307213058,
+   "t1": 1796307215637,
+   "sent": "Result: created \"Sphere 104\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307215637,
+   "kind": "turn"
+  },
+  {
+   "agent": 2,
+   "t0": 1796307213159,
+   "t1": 1796307215686,
+   "sent": "Result: created \"Cylinder 105\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307215687,
+   "kind": "turn"
+  },
+  {
+   "agent": 15,
+   "state": "DONE",
+   "line": "✓ Agent 15 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 64",
+    "Sphere 84",
+    "Sphere 104"
+   ],
+   "changed": [],
+   "t": 1796307215734,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307215738,
+   "kind": "frame"
+  },
+  {
+   "agent": 2,
+   "state": "DONE",
+   "line": "✓ Agent 2 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 67",
+    "Cylinder 86",
+    "Cylinder 105"
+   ],
+   "changed": [],
+   "t": 1796307215755,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307215758,
+   "kind": "frame"
+  },
+  {
+   "agent": 11,
+   "t0": 1796307213271,
+   "t1": 1796307215774,
+   "sent": "Result: created \"Sphere 106\" (d 30.0 mm)",
+   "answer": "{\"answer\":\"تلات كور في صف\"}",
+   "t": 1796307215774,
+   "kind": "turn"
+  },
+  {
+   "agent": 8,
+   "t0": 1796307213345,
+   "t1": 1796307215845,
+   "sent": "Result: created \"Cylinder 108\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307215845,
+   "kind": "turn"
+  },
+  {
+   "agent": 18,
+   "t0": 1796307213346,
+   "t1": 1796307215848,
+   "sent": "Result: created \"Cylinder 107\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307215848,
+   "kind": "turn"
+  },
+  {
+   "agent": 8,
+   "state": "DONE",
+   "line": "✓ Agent 8 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 70",
+    "Cylinder 89",
+    "Cylinder 108"
+   ],
+   "changed": [],
+   "t": 1796307215911,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    8
+   ],
+   "t": 1796307215911,
+   "kind": "frame"
+  },
+  {
+   "agent": 18,
+   "state": "DONE",
+   "line": "✓ Agent 18 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 69",
+    "Cylinder 88",
+    "Cylinder 107"
+   ],
+   "changed": [],
+   "t": 1796307215915,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    18
+   ],
+   "t": 1796307215915,
+   "kind": "frame"
+  },
+  {
+   "agent": 11,
+   "state": "DONE",
+   "line": "✓ Agent 11 · ⁨تلات كور في صف⁩: ⁨تلات كور في صف⁩",
+   "created": [
+    "Sphere 68",
+    "Sphere 87",
+    "Sphere 106"
+   ],
+   "changed": [],
+   "t": 1796307215916,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    11
+   ],
+   "t": 1796307215916,
+   "kind": "frame"
+  },
+  {
+   "agent": 6,
+   "t0": 1796307213458,
+   "t1": 1796307215979,
+   "sent": "Result: created \"Cylinder 109\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307215979,
+   "kind": "turn"
+  },
+  {
+   "agent": 10,
+   "t0": 1796307213556,
+   "t1": 1796307216058,
+   "sent": "Result: created \"Cylinder 110\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307216058,
+   "kind": "turn"
+  },
+  {
+   "agent": 6,
+   "state": "DONE",
+   "line": "✓ Agent 6 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 71",
+    "Cylinder 90",
+    "Cylinder 109"
+   ],
+   "changed": [],
+   "t": 1796307216094,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    6
+   ],
+   "t": 1796307216095,
+   "kind": "frame"
+  },
+  {
+   "agent": 10,
+   "state": "DONE",
+   "line": "✓ Agent 10 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 73",
+    "Cylinder 91",
+    "Cylinder 110"
+   ],
+   "changed": [],
+   "t": 1796307216176,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    10
+   ],
+   "t": 1796307216176,
+   "kind": "frame"
+  },
+  {
+   "agent": 12,
+   "t0": 1796307213729,
+   "t1": 1796307216239,
+   "sent": "Result: created \"Cylinder 111\" (d 10.0, h 30.0 mm)",
+   "answer": "{\"answer\":\"لوح قاعدة عليه مسمارين\"}",
+   "t": 1796307216239,
+   "kind": "turn"
+  },
+  {
+   "agent": 12,
+   "state": "DONE",
+   "line": "✓ Agent 12 · ⁨لوح قاعدة بمسمارين⁩: ⁨لوح قاعدة عليه مسمارين⁩",
+   "created": [
+    "Box 72",
+    "Cylinder 92",
+    "Cylinder 111"
+   ],
+   "changed": [],
+   "t": 1796307216358,
+   "kind": "finished"
+  },
+  {
+   "agents": [
+    1,
+    14,
+    20,
+    19,
+    7,
+    13,
+    9,
+    5,
+    10,
+    12,
+    4,
+    3,
+    8,
+    17,
+    18,
+    6,
+    11,
+    2,
+    16,
+    15
+   ],
+   "t": 1796307216360,
+   "kind": "frame"
+  },
+  {
+   "t": 1796307216364,
+   "kind": "all-done"
+  },
+  {
+   "t": 1796307221061,
+   "kind": "end"
+  }
+ ]
+}
