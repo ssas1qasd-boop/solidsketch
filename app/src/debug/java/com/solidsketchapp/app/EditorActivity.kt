@@ -788,6 +788,33 @@ class EditorActivity : ComponentActivity() {
                         "undo $name: ${before.size} -> ${after.size} bodies $after")
                 }
                 // AI agents: cancel agent [n] of the running request (long press on its chip)
+                // AI chat checks (owner 2026-12-03): a scripted model for any request (titles in the request's language),
+                // the cursor in the text box (the real keyboard opens), text set (adb cannot type Arabic), the + menu,
+                // a file attached as from Files, Send (as the button) and wait until the agents are done
+                "ai-fake" -> { aiFakeModel = aiScripted(args.getOrNull(0)?.toLongOrNull() ?: 900L); done(true, "scripted model") }
+                "ai-focus" -> { aiChat.open = true; aiChat.focusTick++; glView.postDelayed({ done(true, "focus") }, 1200) }
+                "ai-type" -> { aiChat.input = String(android.util.Base64.decode(args[0], android.util.Base64.DEFAULT), Charsets.UTF_8); done(true, aiChat.input) }
+                "ai-plus" -> { aiChat.plusOpen = args.getOrNull(0) != "close"; done(true, "plus ${aiChat.plusOpen}") }
+                "ai-attach" -> { val f = java.io.File(filesDir, args[0]); if (!f.exists()) done(false, "no ${f.name}") else {
+                    aiChat.attachments.add(com.solidsketchapp.app.ai.AiChat.Attachment(com.solidsketchapp.app.ai.AiChat.Attachment.Kind.FILE, f.name, Uri.fromFile(f)))
+                    done(true, "attached ${f.name}") } }
+                "ai-send-wait" -> {
+                    val before = aiChat.msgs.size
+                    aiChatSend()
+                    val t0 = System.currentTimeMillis()
+                    fun check() {
+                        if (aiChat.busy || System.currentTimeMillis() - t0 < 2500) { if (System.currentTimeMillis() - t0 < 240000) glView.postDelayed({ check() }, 400) else done(false, "timeout"); return }
+                        glView.postDelayed({
+                            val lines = aiChat.msgs.drop(before).joinToString(" | ") { m -> when (m) {
+                                is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
+                                is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} ${m.agents.map { it.label }}"; is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString(" / ")
+                                is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }
+                            val ok = aiChat.agents.isNotEmpty() && aiChat.agents.all { it.state == com.solidsketchapp.app.ai.AiAgents.State.DONE }
+                            done(ok, "$lines · bodies ${extruder.bodies.filter { !it.hidden }.map { it.name }}")
+                        }, 3000)
+                    }
+                    check()
+                }
                 "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
@@ -4324,6 +4351,34 @@ class EditorActivity : ComponentActivity() {
             }
             else -> onUi { importDxf(String(bytes, Charsets.ISO_8859_1)); "the file \"$name\" was loaded as sketch lines (DXF)" }
         }
+    }
+
+    /** Emulator: a scripted model for any request: the plan makes one task per listed part (or the number of agents asked
+     *  for), each in its own region beside the model, titled from the request (its language); each agent makes one box and
+     *  answers in the request's language. */
+    private fun aiScripted(think: Long) = object : com.solidsketchapp.app.ai.AiAgents.Model {
+        val req = java.util.Collections.synchronizedMap(HashMap<String, String>())
+        val turns = java.util.Collections.synchronizedMap(HashMap<String, Int>())
+        override fun open(id: String, system: String) { req[id] = system; turns[id] = 0 }
+        override fun send(id: String, text: String): String {
+            Thread.sleep(think)
+            val k = (turns[id] ?: 0) + 1; turns[id] = k
+            if (id.endsWith("-plan")) {
+                val r = text.substringAfterLast("Request: ")
+                val parts = AiPlan.listedTasks(r).ifEmpty { listOf(r) }.take(AiPlan.namedCount(r).takeIf { it in 1..AiPlan.MAX_AGENTS } ?: AiPlan.MAX_AGENTS)
+                val cb = onUi { extruder.bodies.filter { !it.hidden }.map { it.bounds }.reduceOrNull { x, y -> DoubleArray(6) { if (it < 3) min(x[it], y[it]) else max(x[it], y[it]) } } }
+                val y0 = (cb?.get(4) ?: 0.0) + 120; val x0 = ((cb?.get(0) ?: 0.0) + (cb?.get(3) ?: 0.0)) / 2
+                return org.json.JSONObject().put("tasks", org.json.JSONArray().apply { parts.forEachIndexed { i, p ->
+                    put(org.json.JSONObject().put("title", p.take(36)).put("task", p).put("tools", org.json.JSONArray(listOf("createBox")))
+                        .put("target", org.json.JSONObject().put("region", org.json.JSONArray(listOf(x0 + (i - (parts.size - 1) / 2.0) * 150, y0, 0.0, 120.0))))) } }).toString()
+            }
+            val sys = req[id] ?: ""
+            val r = Regex("""region at (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)""").find(sys)
+            val ar = sys.contains("answer\"} in Arabic")
+            return if (k == 1 && r != null) """{"tool":"createBox","w":60,"d":50,"h":${20 + 10 * (id.substringAfterLast('-').toIntOrNull() ?: 1)},"x":${r.groupValues[1]},"y":${r.groupValues[2]},"z":0}"""
+                else """{"answer":"${if (ar) "خلصت" else "done"}"}"""
+        }
+        override fun close(id: String) {}
     }
 
     /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */

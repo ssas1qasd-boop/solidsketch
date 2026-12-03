@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -103,6 +104,8 @@ class AiChat {
     var tick by mutableIntStateOf(0)
     var splitAt by mutableLongStateOf(0L)
     var status by mutableStateOf("")
+    /** Goes up to put the cursor in the text box and open the keyboard (a tap on the box does the same). */
+    var focusTick by mutableIntStateOf(0)
 
     val running get() = agents.any { it.state != AiAgents.State.DONE && it.state != AiAgents.State.FAILED && it.state != AiAgents.State.CANCELLED }
 
@@ -257,9 +260,12 @@ private fun AiInputBar(chat: AiChat, ready: Boolean, onSend: () -> Unit, onPlus:
             contentAlignment = Alignment.Center) {
             Text("↑", color = if (can) Color(0xFF1E2430) else Color(0xFF7D8796), fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
+        val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        LaunchedEffect(chat.focusTick) { if (chat.focusTick > 0) { focus.requestFocus(); keyboard?.show() } }
         Box(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) {
             if (chat.input.isEmpty()) Text("Type a message", color = AI_GREY, fontSize = 16.sp)
-            BasicTextField(chat.input, { chat.input = it }, Modifier.fillMaxWidth().testTag("ai-input"), maxLines = 5,
+            BasicTextField(chat.input, { chat.input = it }, Modifier.fillMaxWidth().focusRequester(focus).testTag("ai-input"), maxLines = 5,
                 textStyle = TextStyle(color = Color.White, fontSize = 16.sp, textDirection = TextDirection.Content), cursorBrush = SolidColor(AI_CYAN))
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable { onPlus() }.testTag("ai-plus"), contentAlignment = Alignment.Center) {

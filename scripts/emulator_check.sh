@@ -162,6 +162,50 @@ elif [ "$PLAN" = m9mid ]; then
   ui history ui-history
   ui body-panel ui-body "ui-fold 1"
   ui sketch-panel ui-line "ui-fold 1"
+elif [ "$PLAN" = chat ]; then  # ---- AI chat (owner 2026-12-03): the phone's screen, 3-button and gesture navigation ----
+  STEP_FILES=""
+  adb shell settings put secure show_ime_with_hard_keyboard 1  # the soft keyboard shows like on the phone
+  adb shell "run-as $PKG sh -c 'cat > files/ai-wedge.stl'" < tests/models/ai-wedge.stl
+  adb shell wm size 1080x2340; adb shell wm density 420; sleep 2
+  adb shell pkill -INT screenrecord || true; sleep 3  # a new recording piece at the phone's size
+  log "navigation overlays: $(adb shell cmd overlay list | grep -i navbar | tr -d '\r' | tr '\n' ' ')"
+  # the app from the launcher icon (MainActivity): straight into the editor, no launcher buttons, no self-test, no banner
+  adb shell am force-stop $PKG; sleep 2
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 10
+  FOCUS=$(adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r'); log "after the launcher icon: $FOCUS"
+  adb exec-out screencap -p > "$OUT/shots/chat-00-start-from-icon.png"
+  N=$((N + 1)); echo "$FOCUS" | grep -q EditorActivity && r=ok || r=fail
+  printf '| %d | %s | %s | 0 | %s |\n' $N "App icon opens the editor directly" $r "$(echo "$FOCUS" | sed 's/|/·/g')" >> "$OUT/steps.md"
+  quick "open the crankshaft" open crankshaft.ss
+  cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null
+  sh_() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/chat-$1.png"; }
+  quick "chat before the model is ready (Send disabled, model line)" ai-chat open; sh_ 01-not-ready
+  cmd ai-chat ai-chat close > /dev/null
+  quick "scripted model (the emulator has no NPU)" ai-fake 900
+  AR=$(printf '%s' "٢ وكلاء: لوح قاعدة بمسمارين؛ تلات كور في صف" | base64 -w0)
+  for nav in threebutton gestural; do
+    adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.$nav; sleep 4
+    log "navigation: $nav"
+    quick "[$nav] chat open, keyboard closed" ai-chat open; sh_ $nav-1-kb-closed
+    quick "[$nav] tap the text box: keyboard open" ai-focus; sh_ $nav-2-kb-open
+    adb shell input text "2%sagents:%sa%splate%swith%stwo%spins\;%sthree%sspheres%sin%sa%srow"; sh_ $nav-3-typed-en
+    quick "[$nav] + menu open" ai-plus; sh_ $nav-4-plus-menu
+    quick "[$nav] + menu closed" ai-plus close
+    quick "[$nav] wedge.stl attached (chip)" ai-attach ai-wedge.stl; sh_ $nav-5-attached
+    midshot chat-$nav-6-split 3; midshot chat-$nav-7-agents 8; midshot chat-$nav-8-agents 13
+    WAIT=240; quick "[$nav] Send (English): plan, agents, summary" ai-send-wait; WAIT=300
+    for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+    sh_ $nav-9-summary 3
+    quick "[$nav] tap the text box again" ai-focus
+    quick "[$nav] Arabic typed (right to left)" ai-type "$AR"; sh_ $nav-10-typed-ar
+    midshot chat-$nav-11-agents-ar 8
+    WAIT=240; quick "[$nav] Send (Arabic): plan, agents, Arabic summary" ai-send-wait; WAIT=300
+    for p in "${MIDPIDS[@]}"; do wait "$p"; done; MIDPIDS=()
+    sh_ $nav-12-summary-ar 3
+    cmd ai-chat ai-chat close > /dev/null; sh_ $nav-13-button-strip 1
+  done
+  adb shell wm size reset; adb shell wm density reset
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after chat: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
   # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
   # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.
