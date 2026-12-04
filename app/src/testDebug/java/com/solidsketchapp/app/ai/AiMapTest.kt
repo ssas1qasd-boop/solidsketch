@@ -121,6 +121,21 @@ class AiMapTest {
         assertTrue(r[7], r[7].contains("leaves 2 bodies") && r[7].contains("T4 (bore)"))
     }
 
+    /** Loop map-3 (flange-001): the drawing states no body count, so the loose bore cylinder passed map_done; the parts
+     *  list (one numbered row per body) gives the count. */
+    @Test fun partsListGivesTheBodyCount() {
+        val fl = AiDrawing.request("Model the part in the attached drawing.", "p1 (51,112): Disc Ø60, thickness 20, from z = 0 to 20.\n" +
+            "p1 (51,142): Bore Ø17 through disc and hub.\np1 (51,185): Parts list\np1 (51,201): N Part / size\n" +
+            "p1 (51,215): 1 Flange Ø60 × 20, bore Ø17\np1 (76,575): 40")
+        val talk = Script(mapOf("-map" to mutableListOf(
+            """{"map":"disc","main":"body","call":{"tool":"createCylinder","d":60,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"map":"bore","main":"body","call":{"tool":"createCylinder","d":17,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"map_done":true}""", """{"ask":"stop"}""")))
+        AiMap(talk, object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }, null).run(fl, "s", "", { "" })
+        val r = talk.sent.map { it.second }
+        assertTrue(r[3], r[3].contains("leaves 2 bodies") && r[3].contains("drawing has 1"))
+    }
+
     @Test fun onlyDrawingRequestsUseTheMap() {
         assertTrue(AiMap.applies(request))
         assertTrue(!AiMap.applies("make a box 20 x 20 x 20"))

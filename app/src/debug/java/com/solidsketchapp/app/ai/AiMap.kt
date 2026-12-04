@@ -174,7 +174,17 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         return null
     }
 
-    private fun wantBodies() = Regex("\\b(One|one|\\d+) bod(y|ies)\\b").find(drawing)?.groupValues?.get(1)?.let { if (it.equals("one", true)) 1 else it.toInt() }
+    /** The drawing's body count: "One body" / "2 bodies", else the rows of its parts list (one numbered row per body:
+     *  loop map-3, flange-001 states no count). */
+    private fun wantBodies(): Int? {
+        Regex("\\b(One|one|\\d+) bod(y|ies)\\b").find(drawing)?.groupValues?.get(1)?.let { return if (it.equals("one", true)) 1 else it.toInt() }
+        val lines = drawing.lines().map { it.replace(Regex("^p\\d+ \\([\\d.]+,[\\d.]+\\): "), "").trim() }
+        val head = lines.indexOfFirst { Regex("^N\\s+Part").containsMatchIn(it) }
+        if (head < 0) return null
+        var n = 0
+        for (l in lines.drop(head + 1)) { if (Regex("^${n + 1}\\s+\\S").containsMatchIn(l)) n++ else break }
+        return n.takeIf { it > 0 }
+    }
 
     /** Loop map-2 (flange-001: the bore was a new cylinder that no task cut away): at map_done, the bodies the map leaves
      *  against the drawing's body count; the refusal names the bodies no task joins or cuts. */
