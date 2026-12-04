@@ -56,6 +56,9 @@ class AiCommandsTest {
         // the z2c factory (2026-12-04): revolve, loft, sweep, fillet, chamferEdges, mirror and the patterns were refused by the grammar
         for (l in listOf("{\"tool\":\"revolve\",\"profile\":[[15,-10],[40,-10],[40,10],[15,10]],\"deg\":120,\"x\":0,\"y\":0}",
                 "{\"tool\":\"loft\",\"sections\":[[0,40],[30,20]],\"x\":0,\"y\":0,\"smooth\":false}",
+                // z2c gate (2026-12-04): an outline section [z,x1,y1,x2,y2,x3,y3,...] was refused by the grammar (list(2) only)
+                "{\"tool\":\"loft\",\"sections\":[[0,-15,-15,15,-15,15,15,-15,15],[60,24]],\"x\":0,\"y\":0,\"smooth\":false}",
+                "{\"tool\":\"loft\",\"sections\":[[-7.5,42.5,-6,47.5,-6,47.5,6],[7.5,84,-6,96,-6,96,6],[20,8]],\"x\":1.5,\"y\":0,\"smooth\":true}",
                 "{\"tool\":\"sweep\",\"d\":8,\"path\":[[0,0,0],[0,0,40],[30,0,40]],\"round\":10}",
                 "{\"tool\":\"sweep\",\"profile\":[[0,0],[4,0],[4,2],[0,2]],\"path\":[[0,0,0],[0,0,40]],\"round\":0}",
                 "{\"tool\":\"fillet\",\"body\":\"Box 1\",\"r\":2,\"edges\":\"vertical\"}",

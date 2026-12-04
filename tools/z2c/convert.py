@@ -430,18 +430,27 @@ def sweep_path(path, near):
     e0, a0, _ = order[0]; t0 = unit([float(c) for c in e0.tangentAt(0).toTuple()])
     if math.dist([float(c) for c in e0.startPoint().toTuple()], a0) > 1e-6: t0 = [-c for c in unit([float(c) for c in e0.tangentAt(1).toTuple()])]
     if all(k == "LINE" for k in kinds): return [order[0][1]] + [b for _, _, b in order], 0.0, t0
+    # lines and arcs of one radius, every join tangent: the corners of the arcs' end tangents (an arc of 120 deg or more
+    # in pieces) and that radius: the app rounds each corner with it, which gives the same arcs back (exact)
     radii = {round(e.radius(), 9) for e, _, _ in order if e.geomType() == "CIRCLE"}
-    if kinds[0] == kinds[-1] == "LINE" and set(kinds) <= {"LINE", "CIRCLE"} and len(radii) == 1 and \
-            all(kinds[i] == "LINE" or (kinds[i - 1] == kinds[i + 1] == "LINE") for i in range(1, len(kinds) - 1)):
-        pts = [order[0][1]]
-        for i in range(1, len(order) - 1):
-            if kinds[i] != "CIRCLE": continue
-            (_, a0, a1), (_, b0, b1) = order[i - 1], order[i + 1]
-            da, db = unit(sub(a1, a0)), unit(sub(b1, b0)); w = sub(b0, a1); c = dot(da, db)
-            if abs(1 - c * c) < 1e-12: raise Unsupported("a sweep path arc between parallel lines")
-            s = (dot(w, da) - c * dot(w, db)) / (1 - c * c)   # the corner: line a carried on to where it meets line b
-            pts.append([a1[j] + s * da[j] for j in range(3)])
-        pts.append(order[-1][2]); r = next(iter(radii))
+    def tan_at(e, a, end):   # unit tangent along the path's direction at the edge's start (end=False) or end
+        u = 1 if end else 0; t = unit([float(c) for c in e.tangentAt(u).toTuple()])
+        fwd = math.dist([float(c) for c in e.startPoint().toTuple()], a) < 1e-6
+        if not fwd: t = [-c for c in unit([float(c) for c in e.tangentAt(1 - u).toTuple()])]
+        return t
+    g1 = set(kinds) <= {"LINE", "CIRCLE"} and len(radii) == 1 and \
+        all(dot(tan_at(order[i - 1][0], order[i - 1][1], True), tan_at(order[i][0], order[i][1], False)) > 1 - 1e-9 for i in range(1, len(order)))
+    if g1:
+        pts = [order[0][1]]; r = next(iter(radii))
+        for e, a, b in order:
+            if e.geomType() == "LINE": continue
+            c = [float(q) for q in e.arcCenter().toTuple()]; ta = tan_at(e, a, False)
+            ang = e.Length() / r; k = max(1, int(math.ceil(math.degrees(ang) / 119.0))); h = ang / k
+            fwd = math.dist([float(q) for q in e.startPoint().toTuple()], a) < 1e-6
+            for i in range(k):   # piece i: from angle i h to (i + 1) h along the path; its corner is on the middle radius
+                pm = [float(q) for q in e.positionAt(((i + 0.5) / k) if fwd else (1 - (i + 0.5) / k)).toTuple()]
+                dm = unit(sub(pm, c)); pts.append([c[j] + dm[j] * r / math.cos(h / 2) for j in range(3)])
+        pts.append(order[-1][2])
         if any(math.dist(pts[i], pts[i - 1]) < 1e-6 for i in range(1, len(pts))): raise Unsupported("a sweep path with a zero leg")
         return pts, r, t0
     bb = path.BoundingBox(); step = max(bb.DiagonalLength / 400, 1e-3); pts = [start]

@@ -92,6 +92,8 @@ object AiCommands {
     private fun k(key: String, v: String) = "\"$key\":$v"
     private const val V3 = "\\[$NUM,$NUM,$NUM\\]"
     /** sketchExtrude: a list of groups of [n] numbers, maybe empty. */
+    // a loft's sections: [z,d] or [z,x1,y1,x2,y2,...] each (AiAgent.validate checks the sizes); list(2) refused outlines
+    private val SECTIONS = "\\[\\[$NUM(,$NUM)+\\](,\\[$NUM(,$NUM)+\\])+\\]"
     private fun list(n: Int): String { val g = (1..n).joinToString(",", "\\[", "\\]") { NUM }; return "\\[($g(,$g)*)?\\]" }
     private const val POS = "(,\"x\":$NUM,\"y\":$NUM,\"z\":$NUM)?"
 
@@ -120,7 +122,7 @@ object AiCommands {
         "\\{\"tool\":\"hexBolt\",${k("d", NUM)},${k("pitch", NUM)},${k("L", NUM)},${k("b", NUM)},${k("s", NUM)},${k("k", NUM)},${k("endChamfer", NUM)},${k("headChamfer", NUM)}$POS\\}",
         "\\{\"tool\":\"hexNut\",${k("d", NUM)},${k("pitch", NUM)},${k("s", NUM)},${k("m", NUM)},${k("hole", NUM)},${k("chamfer", NUM)}$POS\\}",
         "\\{\"tool\":\"revolve\",\"profile\":${list(2)},${k("deg", NUM)},${k("x", NUM)},${k("y", NUM)}\\}",
-        "\\{\"tool\":\"loft\",\"sections\":${list(2)},${k("x", NUM)},${k("y", NUM)},${k("smooth", "(true|false)")}\\}",
+        "\\{\"tool\":\"loft\",\"sections\":$SECTIONS,${k("x", NUM)},${k("y", NUM)},${k("smooth", "(true|false)")}\\}",
         "\\{\"tool\":\"sweep\",(${k("d", NUM)}|\"profile\":${list(2)}),\"path\":${list(3)},${k("round", NUM)}\\}",
         "\\{\"tool\":\"(fillet\",${k("body", BODY)},${k("r", NUM)}|chamferEdges\",${k("body", BODY)},${k("c", NUM)}),${k("edges", "\"(all|top|bottom|vertical)\"")}\\}",
         "\\{\"tool\":\"mirror\",${k("body", BODY)},${k("plane", "\"[xyz]\"")},${k("at", NUM)}\\}",

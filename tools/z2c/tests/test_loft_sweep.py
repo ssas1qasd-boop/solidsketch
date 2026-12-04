@@ -54,6 +54,15 @@ assert sorted(map(tuple, c["profile"])) == [(-1, -2), (-1, 2), (1, -2), (1, 2)],
 r = run("path = cq.Workplane('XZ').lineTo(0, 10)\nresult = cq.Workplane('XY').circle(2).sweep(path).translate((5, 0, 0))")
 assert r["calls"][0]["path"] == [[5, 0, 0], [5, 0, 10]], r["calls"]; ok += 1
 
+# a single arc of 90 deg, radius 20 (a block bent round): its two end tangents' corner and round 20 (exact, 3 points)
+r = run("path = cq.Workplane('XY').radiusArc((20, 20), 20).wire()\nresult = cq.Workplane('XZ').rect(4, 2).sweep(path)")
+c = r["calls"][0]; assert c["round"] == 20 and len(c["path"]) == 3, c
+assert c["path"][0] == [0, 0, 0] and c["path"][2] == [20, 20, 0] and c["path"][1] == [0, 20, 0], c; ok += 1
+
+# a half circle (180 deg) is split in two: 4 points, round 10
+r = run("path = cq.Workplane('XY').radiusArc((20, 0), 10).wire()\nresult = cq.Workplane('XZ').circle(1).sweep(path)")
+c = r["calls"][0]; assert c["round"] == 10 and len(c["path"]) == 4, c; ok += 1
+
 refused("path = cq.Workplane('XZ').lineTo(0, 10)\nresult = cq.Workplane('XY').workplane(offset=3).circle(2).sweep(path)",
         "a sweep section away from the path start"); ok += 1
 print(f"loft / sweep: {ok}/{ok}")
