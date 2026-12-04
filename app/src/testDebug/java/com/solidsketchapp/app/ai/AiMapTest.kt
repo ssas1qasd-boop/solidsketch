@@ -133,18 +133,31 @@ class AiMapTest {
         val r = mapOnly(request, bu,
             """{"task":"T1","ref":"BU2","name":"again","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""",
             """{"task":"T2","ref":"BU1","name":"same ref","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"B1","name":"bore","call":{"tool":"hole","body":"T1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T2","ref":"B1","name":"bore","call":{"tool":"hole","body":"P9","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"task":"T3","ref":"B1","name":"bore","call":{"tool":"hole","body":"T1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"task":"T3","ref":"B1","name":"bore","call":{"tool":"hole","body":"P9","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
             """{"task":"T3.1","ref":"B1","name":"bore","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T2","ref":"B1","name":"bore","frame":{"in":"Q1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T2","ref":"B1","name":"bore","after":"T7","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""")
+            """{"task":"T3","ref":"B1","name":"bore","frame":{"in":"Q1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"task":"T3","ref":"B1","name":"bore","after":"T7","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""")
         assertTrue(r[2], r[2].contains("T1 is already in the map"))
-        assertTrue(r[3], r[3].contains("BU1 is already used by T1") && r[3].contains("BU2"))
-        assertTrue(r[4], r[4].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1)"))
-        assertTrue(r[5], r[5].contains("\"body\":\"P9\" is not a part of this map (BU1)"))
-        assertTrue(r[6], r[6].contains("T3.1 is a sub-task of T3"))
+        assertTrue(r[3], r[3].startsWith("Added T2 BU2") && r[3].contains("id BU2 given by the app: BU1 was taken"))
+        assertTrue(r[4], r[4].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1, BU2)"))
+        assertTrue(r[5], r[5].contains("\"body\":\"P9\" is not a part of this map (BU1, BU2)"))
+        assertTrue(r[6], r[6].contains("T3.1 is a sub-task of T3"))  // T3.1 before T3
         assertTrue(r[7], r[7].contains("frame \"in\":\"Q1\" is not a part"))
         assertTrue(r[8], r[8].contains("\"after\":\"T7\" is not an earlier task"))
+    }
+
+    /** Loop map-8: the hole took its plate's id (P1), then P2 as both its id and its body; the first part was framed
+     *  in itself. The app gives the hole the next free H id, and a frame inside itself is the world. */
+    @Test fun appGivesIdsWhenTheModelsAreTakenOrSelfReferring() {
+        val pl = AiDrawing.request("Model the part in the attached drawing.", "Plate 45 × 40 × 5, 1 through hole Ø7 at x = 0, y = 0.\nOne body.")
+        val r = mapOnly(pl,
+            """{"task":"T1","ref":"P1","name":"plate","frame":{"in":"P1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createBox","w":45,"d":40,"h":5,"x":0,"y":0,"z":0}}""",
+            """{"task":"T2","ref":"P1","name":"hole","call":{"tool":"hole","body":"P1","d":7,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"task":"T3","ref":"U1","name":"join","call":{"tool":"combine","op":"union","target":"U1","with":"P1"}}""")
+        assertTrue(r[1], r[1].startsWith("Added T1 P1"))
+        assertTrue(r[2], r[2].startsWith("Added T2 H1") && r[2].contains("id H1 given by the app"))
+        assertTrue(r[3], r[3].contains("\"target\":\"U1\" is this task's own id"))
     }
 
     @Test fun askWhenAValueIsMissing() {

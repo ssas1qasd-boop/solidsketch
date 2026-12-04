@@ -47,6 +47,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         const val SYSTEM = "You are the PLANNER of SolidSketch, a CAD app (mm, Z up, ground z = 0). You read a drawing and write its task map, " +
             "one task per answer, ONE line of JSON:\n" +
             "- {\"task\":\"T1\",\"ref\":\"D1\",\"name\":\"disc\",\"row\":1,\"call\":{<the one tool call that does it>}}\n" +
+            "  e.g. {\"task\":\"T1\",\"ref\":\"PL1\",\"name\":\"plate\",\"call\":{\"tool\":\"createBox\",...}} then " +
+            "{\"task\":\"T2\",\"ref\":\"H1\",\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"PL1\",...}}: ref is THIS task's new id, \"body\" the part it acts on\n" +
             "- optional keys, in this order after name: \"on\":\"<part id it acts on>\", \"after\":\"<task that must be done first>\", " +
             "\"row\":<parts-list row or balloon, 0 = none>, \"frame\":{\"in\":\"<parent id, empty = world>\",\"at\":[x,y,z],\"axis\":[ax,ay,az],\"deg\":a}\n" +
             "- most parts need no group: every task has a call. ONLY when the drawing repeats a set of parts: a group line with no call " +
@@ -99,9 +101,13 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         /** Numbers a map line may use without a calc: small constants of the tools (none, centre, quarter turns, axes). */
         private val FREE = setOf(0.0, 90.0, 180.0, 270.0, 360.0, 45.0, 30.0, 1.0, 2.0)
         private val BODY_KEYS = listOf("target", "with", "body")
+        /** The id type of a feature or change, for ids the app gives. */
+        private val TOOL_PREFIX = mapOf("hole" to "H", "holeCircle" to "HC", "keyway" to "K", "chamfer" to "C", "thread" to "TH",
+            "combine" to "U", "subtractKeep" to "U", "shell" to "SH", "delete" to "X")
     }
 
     private val known = HashSet<Double>()
+    private var renamed = ""
     private var drawing = ""
     private fun learn(text: String) { for (m in NUM.findAll(text)) m.value.toDoubleOrNull()?.let { known += Math.round(it * 1000) / 1000.0 } }
     private fun isKnown(v: Double): Boolean { val r = Math.round(v * 1000) / 1000.0; return r in FREE || -r in FREE || r in known || -r in known }
@@ -160,7 +166,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                         val n0 = tasks.size
                         val e = try { addTask(o) } catch (x: Exception) { x.message ?: "bad map line" }
                         when {
-                            e == null -> "Added ${tasks.drop(n0).joinToString(", ") { "${it.id} ${it.ref}" }} (${tasks[n0].name}). Next task ${nextTask()}, or {\"map_done\":true} after the last one."
+                            e == null -> "Added ${tasks.drop(n0).joinToString(", ") { "${it.id} ${it.ref}" }} (${tasks[n0].name})$renamed. Next task ${nextTask()}, or {\"map_done\":true} after the last one."
                             // loop map-5 (flange-001 wrote the refused chamfer 3 times): a feature the drawing does not name is
                             // dropped, not an error to repeat
                             e.startsWith("SKIP:") -> "Not added: ${e.removePrefix("SKIP:")}. Next task ${nextTask()}, or {\"map_done\":true} if every feature of the drawing has its task."
@@ -183,13 +189,23 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
 
     /** Checks and adds a map line (or a repeated group); the reason when it is refused. */
     private fun addTask(o: JSONObject): String? {
-        val id = o.getString("task"); val ref = o.getString("ref")
+        val id = o.getString("task"); var ref = o.getString("ref")
         if (!TASK_ID.matches(id)) return "\"task\":\"$id\" must be T1, T2, T2.1 ..."
         if (tasks.any { it.id == id }) return "$id is already in the map (${tasks.first { it.id == id }.name}); the next task is ${nextTask()}"
         if (id.contains('.') && tasks.none { it.id == id.substringBeforeLast('.') }) return "$id is a sub-task of ${id.substringBeforeLast('.')}, which is not in the map"
         if (!REF_ID.matches(ref)) return "\"ref\":\"$ref\" must be a short id by type and number (J1, P1, W1, H1 ...)"
-        if (task(ref) != null) return "$ref is already used by ${task(ref)!!.id}; give this part the next free id (${nextRef(REF_ID.find(ref)!!.groupValues[1])})"
-        val frame = try { AiFrame.parse(o.optJSONObject("frame")) } catch (e: Exception) { return "frame: ${e.message}" }
+        // loop map-8 (plate-001: the hole took the plate's id P1 as its own, then P2 as both its id and its body): the app
+        // gives the id when the model's is taken or names the part the task acts on; the model is told the id it got
+        val call0 = o.optJSONObject("call")
+        val wrote = ref
+        if (task(ref) != null || (call0 != null && BODY_KEYS.any { call0.optString(it) == ref })) {
+            val pre = TOOL_PREFIX[call0?.optString("tool")] ?: REF_ID.find(ref)!!.groupValues[1]
+            ref = nextRef(pre)
+            if (call0 != null) for (k in BODY_KEYS) if (call0.optString(k) == wrote && task(wrote) == null) return "\"$k\":\"$wrote\" is this task's own id; \"$k\" names the part it acts on (${refs()})"
+        }
+        renamed = if (ref != wrote) " (id $ref given by the app: $wrote was taken)" else ""
+        // loop map-8 (bushing-001: T1 P1 with "in":"P1"): a frame inside itself means the world
+        val frame = try { AiFrame.parse(o.optJSONObject("frame")).let { if (it.parent == wrote) it.copy(parent = "") else it } } catch (e: Exception) { return "frame: ${e.message}" }
         if (frame.parent.isNotEmpty() && task(frame.parent) == null) return "frame \"in\":\"${frame.parent}\" is not a part of this map (${refs()})"
         val after = o.optString("after")
         if (after.isNotEmpty() && tasks.none { it.id == after }) return "\"after\":\"$after\" is not an earlier task"
