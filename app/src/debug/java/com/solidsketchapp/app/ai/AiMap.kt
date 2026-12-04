@@ -186,7 +186,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("=")) } }
                         catch (e: Exception) { "Tool error: calc: ${e.message}" }
                     o.optBoolean("map_done") -> {
-                        if (++p < pages.size) "Drawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\nAdd its tasks, then {\"map_done\":true}."
+                        // data gate (10 DeepCAD maps): each part of the drawing takes its own map_done; a new part is new input
+                        if (++p < pages.size) { rep = 0; lastSaid = ""; "Drawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\nAdd its tasks, then {\"map_done\":true}." }
                         else if (tasks.isEmpty()) "Map error: the map has no task yet; write the first task's line."
                         else mapLeftover()?.let { "Map error: $it" } ?: run { save(); log += "map done: ${tasks.size} tasks"; return null }
                     }

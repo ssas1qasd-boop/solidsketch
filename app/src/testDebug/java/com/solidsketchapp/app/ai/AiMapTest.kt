@@ -221,6 +221,16 @@ class AiMapTest {
         assertTrue(r[1], r[1].startsWith("Map error: the createCylinder call: \"d\" must be a number"))
     }
 
+    /** Data gate (AiMistakeFactoryTest, 10 DeepCAD maps): a drawing of 3+ parts needs one map_done per part; the repeat
+     *  guard must not end the map on the 3rd map_done, since each one was answered with a new part of the drawing. */
+    @Test fun eachDrawingPartTakesItsOwnMapDone() {
+        val d = AiDrawing.request("Model the part in the attached drawing.", "1. Sketch 1: outline: circle centre (0, 0) r 2 (Ø4).\n" +
+            "   Extrude 0 to 3 along the normal: new body.\nOne body.\n" + "Drawing notes continue here.\n".repeat(130))
+        val r = mapOnly(d, """{"name":"sketch extrude","call":{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[],"circles":[[0,0,2]],"arcs":[],"from":0,"to":3,"op":"new"}}""",
+            """{"map_done":true}""", """{"map_done":true}""", """{"map_done":true}""")
+        assertTrue(r.joinToString("\n"), r[1].startsWith("Added T1") && r.size == 4 && r.none { it.startsWith("You wrote") })
+    }
+
     /** Factory check (AiMistakeFactoryTest): 22 correct DeepCAD maps were refused at map_done because a sketch circle
      *  gives its radius (r 2) and the drawing its Ø (Ø4). */
     @Test fun sketchCirclesCoverTheirDiameter() {
