@@ -9,7 +9,14 @@ on:
         required: false
         default: ''
 jobs:
+  # AI plan Phase 10: plan=train-<mode> runs .github/workflows/train.yml from the same branch instead of the emulator
+  train:
+    if: startsWith(inputs.plan, 'train-')
+    uses: ./.github/workflows/train.yml
+    with: { mode: "${{ inputs.plan }}" }
+    secrets: inherit
   emulator:
+    if: ${{ !startsWith(inputs.plan, 'train-') }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:  # Fix 3: one OpenCASCADE prefix, cached by version and ABI (x86_64 only here; development is arm64)

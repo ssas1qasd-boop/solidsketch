@@ -1,0 +1,26 @@
+# AI plan Phase 10 (owner 2026-12-04): training on Kaggle. The Kaggle API token is the GitHub secret MON2, given to the Kaggle
+# CLI as KAGGLE_API_TOKEN; it is never printed, committed or put in the app. Started through emulator.yml (plan=train-<mode>),
+# which calls this file from the same branch: train-check = the token works and the base model is reachable.
+name: Train
+on:
+  workflow_call:
+    inputs:
+      mode: { type: string, required: true }
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.MON2 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Kaggle CLI
+        run: pip install -q "kaggle>=1.7" > /dev/null && kaggle --version
+      - name: Check the token and the base model (nothing of the token printed)
+        if: inputs.mode == 'train-check'
+        run: bash tools/train/check.sh 2>&1 | tee check.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: train-out, path: "*.txt", if-no-files-found: ignore }
