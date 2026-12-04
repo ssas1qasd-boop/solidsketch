@@ -1248,6 +1248,10 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-12-04 (DeepCAD / factory):** no extrude limit (crowded drawings go over more sheets); no skip for
+  size: a model over 10 m or tiny is scaled uniformly to about 200 mm (app keeps MAX_MM = 10000); skip only when the
+  model's own data is inconsistent (box vs steps). Every skip and every scaled model (factor) is logged in
+  `docs/ai/SPOT-CHECK.md`. Done: `AiDeepCad.TINY_MM` = 5 mm, also scaled when an extrude is under 0.1 mm.
 - **Owner, 2026-12-04 (AI plan work, replaces CLAUDE.md's "stop after three attempts"):** never stop on a problem; keep
   going until it is solved. Each new attempt uses a different approach (log what was tried and why it failed; never repeat
   a fix). Anything that truly needs the owner (key, licence, payment) goes in the report while all other work continues.
