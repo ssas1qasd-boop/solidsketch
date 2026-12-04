@@ -116,22 +116,32 @@ ss_mesh *skin(const std::vector<std::vector<V>> &rings, char *err, int cap) {
 // the path with each corner replaced by an arc of radius r (smaller where the edges are short), web "Round corners"
 std::vector<V> roundPath(const std::vector<V> &P, double r) {
     if (r <= 0 || P.size() < 3) return P;
-    std::vector<V> out{P.front()};
-    for (std::size_t i = 1; i + 1 < P.size(); ++i) {
+    // each corner's tangent length r tan(turn / 2); where two corners want more of a leg than it has, they share it in
+    // proportion (an end leg is the corner's alone): r is kept wherever the legs allow it (z2c 2026-12-04: an arc written
+    // as its corner + round takes both legs whole; the old 0.49-of-a-leg cap made it a smaller arc)
+    const std::size_t n = P.size();
+    std::vector<double> want(n, 0.0), turn(n, 0.0);
+    for (std::size_t i = 1; i + 1 < n; ++i) {
         const V d1 = unit(sub(P[i], P[i - 1])), d2 = unit(sub(P[i + 1], P[i]));
-        const double th = std::acos(std::max(-1.0, std::min(1.0, dot(d1, d2))));  // the turn
-        if (th < 1e-6 || th > kPi - 1e-6) { out.push_back(P[i]); continue; }
+        turn[i] = std::acos(std::max(-1.0, std::min(1.0, dot(d1, d2))));
+        if (turn[i] >= 1e-6 && turn[i] <= kPi - 1e-6) want[i] = r * std::tan(turn[i] / 2);
+    }
+    std::vector<V> out{P.front()};
+    auto put_pt = [&](const V &q) { if (len(sub(q, out.back())) > 1e-9) out.push_back(q); };
+    for (std::size_t i = 1; i + 1 < n; ++i) {
+        const V d1 = unit(sub(P[i], P[i - 1])), d2 = unit(sub(P[i + 1], P[i]));
+        const double th = turn[i];
+        if (want[i] <= 0) { put_pt(P[i]); continue; }
         const double l1 = len(sub(P[i], P[i - 1])), l2 = len(sub(P[i + 1], P[i]));
-        double t = r * std::tan(th / 2);
-        t = std::min({t, 0.49 * l1, 0.49 * l2});
+        const double t = std::min({want[i], l1 * want[i] / (want[i] + want[i - 1]), l2 * want[i] / (want[i] + want[i + 1])});
         const double rr = t / std::tan(th / 2);
         const V A = sub(P[i], mul(d1, t));
         const V axis = unit(cross(d1, d2));
         const V C = add(A, mul(unit(cross(axis, d1)), rr));  // the centre, on the inside of the turn
-        const int k = std::max(2, static_cast<int>(std::ceil(th / (2 * kPi / 48))));
-        for (int j = 0; j <= k; ++j) out.push_back(add(C, rotate(sub(A, C), axis, th * j / k)));
+        const int k = std::max(2, static_cast<int>(std::ceil(th / (2 * kPi / 96))));  // 3.75 deg steps (z2c: within 0.1 % of the true arc)
+        for (int j = 0; j <= k; ++j) put_pt(add(C, rotate(sub(A, C), axis, th * j / k)));
     }
-    out.push_back(P.back());
+    put_pt(P.back());
     return out;
 }
 
@@ -155,8 +165,10 @@ std::vector<V> resample(const std::vector<V> &l, int n) {
 extern "C" ss_mesh *ss_sweep(const double *profile, int n, const double *path, int m, double round_r, char *err, int err_cap) {
     if (err && err_cap > 0) err[0] = 0;
     if (!profile || !path || n < 3 || m < 2) { put(err, err_cap, "Tap one profile and the path edges to sweep it along"); return nullptr; }
-    const std::vector<V> prof = loop(profile, n);
+    std::vector<V> prof = loop(profile, n);
     std::vector<V> P = points(path, m);
+    // a profile turning clockwise seen along the path gave an inside-out skin ("invalid geometry"): turn it to match
+    if (prof.size() >= 3 && P.size() >= 2 && dot(newell(prof), sub(P[1], P[0])) < 0) std::reverse(prof.begin(), prof.end());
     if (prof.size() < 3 || P.size() < 2) { put(err, err_cap, "Tap one profile and the path edges to sweep it along"); return nullptr; }
     P = roundPath(P, round_r);
     std::vector<std::vector<V>> rings{prof};

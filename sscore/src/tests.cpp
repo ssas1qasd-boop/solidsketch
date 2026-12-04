@@ -851,6 +851,12 @@ const std::vector<Case> &test_cases() {
         {"sweep: the same L path with Round corners r 8: area x rounded centre-line length (Pappus), within 0.1 %", [] {
              const double r = 8, Lc = (20 - r) + (30 - r) + kPi / 2 * r;  // the arc's polygon is a little shorter
              return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 20, 30, 0, 20}, r, 100 * Lc, 1e-3); }},
+        {"sweep: the same square turned clockwise (seen along the path) = 2000 (z2c 2026-12-04: was invalid geometry)", [] {
+             std::vector<double> q = square(0, 0, 0, 10), cw;
+             for (int i = 3; i >= 0; --i) cw.insert(cw.end(), q.begin() + 3 * i, q.begin() + 3 * i + 3);
+             return sweep_case(cw, {0, 0, 0, 0, 0, 20}, 0, 2000, 1e-9); }},
+        {"sweep: a quarter bend r 20 whose round takes both legs whole (corner + round, z2c arcs): area x (pi/2) r, within 0.2 %", [] {
+             return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 20, 20, 0, 20}, 20, 100 * kPi / 2 * 20, 2e-3); }},
         {"sweep: a path along the profile's plane is refused", [] {
              Outcome o = checks(); char err[256] = "";
              const std::vector<double> pr = square(0, 0, 0, 10), pa = {0, 0, 0, 10, 0, 0};
