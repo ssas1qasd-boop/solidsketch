@@ -7,12 +7,15 @@ on:
   workflow_call:
     inputs:
       mode: { type: string, required: true }
+      z2c_turns_run: { type: string, required: false, default: '' }
 jobs:
   train:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
       KAGGLE_API_TOKEN: ${{ secrets.MON2 }}
+      GH_TOKEN: ${{ github.token }}
+      Z2C_TURNS_RUN: ${{ inputs.z2c_turns_run }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

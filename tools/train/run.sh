@@ -23,6 +23,14 @@ line=$(grep "synthetic mistake" logs/turns.log | tail -1); echo "$line"
 read -r all ok < <(head -1 build/ai_train/clean_maps.txt | sed -E 's/^([0-9]+) factory maps, ([0-9]+) accepted.*/\1 \2/')
 [ "$all" = "$ok" ] && [ "$all" -gt 1000 ] || { echo "PROBLEM: data gate: $ok of $all maps accepted"; head -20 build/ai_train/clean_maps.txt; exit 1; }
 echo "$line" | grep -q "task runs failed 0" || { echo "PROBLEM: data gate: a task run failed"; exit 1; }
+# owner 2026-12-05 "add Zero-to-CAD": the z2c-turns CI run's turn shards (Z2C_TURNS_RUN = its run id) join the turns here,
+# before the exam gate and mix.py; mix.py keeps every right/task turn and caps the fixes.
+if [ -n "${Z2C_TURNS_RUN:-}" ]; then
+  rm -rf build/z2c/tshards; mkdir -p build/z2c/tshards
+  gh run download "$Z2C_TURNS_RUN" -p 'z2c-turns-[0-9]*' -D build/z2c/tshards || { echo "PROBLEM: z2c turns download"; exit 1; }
+  python3 tools/z2c/merge_turns.py build/ai_train build/z2c/tshards/z2c-turns-*/build/z2c/turns || exit 1
+  python3 tools/z2c/turns_summary.py build/z2c/tshards/z2c-turns-*/build/z2c/turns
+fi
 # exam gate (owner 2026-12-04): nothing from the CS-4L60 exam answer (skills that exclude CS-4L60) in the training data
 exam=$(grep -l "^exclude:.*CS-4L60" app/src/debug/assets/ai/skills/*/SKILL.md | xargs -n1 dirname | xargs -n1 basename)
 for n in $exam; do grep -q "\"sample\": *\"$n\"" build/ai_train/turns.jsonl && { echo "PROBLEM: exam gate: $n is in the training turns"; exit 1; }; done

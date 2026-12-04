@@ -8,12 +8,17 @@ on:
         description: 'Plan word (k3, k5, k6, ...); empty = scripts/emulator_plan'
         required: false
         default: ''
+      z2c_run:
+        description: 'train-run only: run id of a z2c-turns run whose turns join the training data'
+        required: false
+        default: ''
 jobs:
   # AI plan Phase 10: plan=train-<mode> runs .github/workflows/train.yml from the same branch instead of the emulator
   train:
     if: startsWith(inputs.plan, 'train-')
     uses: ./.github/workflows/train.yml
-    with: { mode: "${{ inputs.plan }}" }
+    with: { mode: "${{ inputs.plan }}", z2c_turns_run: "${{ inputs.z2c_run }}" }
+    permissions: { actions: read, contents: read }
     secrets: inherit
   # Zero-to-CAD conversion in 10 parallel jobs (.github/workflows/z2c.yml)
   z2c:
