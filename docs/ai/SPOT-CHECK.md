@@ -173,3 +173,7 @@ DeepCAD ring, counterbored bushing). Table: docs/ai/spot-round2-replay.md.
 Chat round 2 (24 runs 47279098970…47279186335) ran on the code before the id map: per plan item 10 their results are a
 baseline only. Run 47279141501 failed on a Maven download (HTTP 4xx for error_prone_annotations 2.3.1, not the app);
 rerun with --failed.
+
+Chat round 3 (final map code c86efa5, 240 samples of tests/ai/spot/chat.txt, 24 runs 47292024414…47292219002): the
+per-family pre-training baseline. Two of the 240 (plate-011, flange-012) were also host-loop test samples (tested once
+each, not tuned on).
