@@ -16,6 +16,7 @@ jobs:
       KAGGLE_API_TOKEN: ${{ secrets.MON2 }}
       GH_TOKEN: ${{ github.token }}
       Z2C_TURNS_RUN: ${{ inputs.z2c_turns_run }}
+      TRAIN_TAG: ${{ inputs.z2c_turns_run != '' && 'v3' || 'v2' }}   # v3 = factory + DeepCAD + Zero-to-CAD
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,7 +46,12 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-v2 2>&1 | tee pushed.txt
-      - name: Smoke run (owner 2026-12-05) - 500 rows, 1 epoch, 50 held-out turns, base scored again, on the v2 dataset
+      - name: Next session of the full run (owner 2026-12-05) - pushes v3 again on its checkpoint when a session has ended
+        if: inputs.mode == 'train-resume'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/resume.sh "$U" solidsketch-ai-train-v3 solidsketch-lora-v3 2>&1 | tee resumed.txt
+      - name: Smoke run (owner 2026-12-05) - about 100 rows, 16 held-out turns, base scored again, two processes, on the v2 dataset
         if: inputs.mode == 'train-smoke'
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')

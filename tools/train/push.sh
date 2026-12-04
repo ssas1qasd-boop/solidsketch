@@ -2,14 +2,17 @@
 # Pushes the private LoRA kernel tools/train/kernel/train.py as <kernel> on <dataset> (the eval turns always come from
 # version 1's dataset solidsketch-ai-train, so every version is scored on the same 150). Used by run.sh and by
 # plan=train-push (push the kernels again on the datasets already on Kaggle, no new data).
-# Usage: bash tools/train/push.sh <user> <dataset> <kernel> [full|smoke]   (owner 2026-12-05: smoke = 500 rows, 50 turns)
+# Usage: bash tools/train/push.sh <user> <dataset> <kernel> [full|smoke] [checkpoint dataset]
+# (owner 2026-12-05: smoke = about 100 rows; the checkpoint dataset = the session before's resume point, tools/train/resume.sh)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; DS=$2; KN=$3; MODE=${4:-full}
+U=$1; DS=$2; KN=$3; MODE=${4:-full}; CK=${5:-}
 SRC="\"$U/$DS\""; [ "$DS" = solidsketch-ai-train ] || SRC="$SRC,\"$U/solidsketch-ai-train\""
+[ -z "$CK" ] || SRC="$SRC,\"$U/$CK\""
 K=build/kaggle/kernel-$KN; rm -rf "${K:?}"; mkdir -p $K; sed 's/^TRAIN_DS = "solidsketch-ai-train"/TRAIN_DS = "'$DS'"/' tools/train/kernel/train.py > $K/train.py
 grep -q "^TRAIN_DS = \"$DS\"" $K/train.py || { echo "PROBLEM: dataset name not set in train.py"; exit 1; }
 sed -i 's/^MODE = "full"$/MODE = "'$MODE'"/' $K/train.py; grep -q "^MODE = \"$MODE\"$" $K/train.py || { echo "PROBLEM: MODE not set"; exit 1; }
+sed -i 's/^RESUME_DS = ""$/RESUME_DS = "'$CK'"/' $K/train.py; grep -q "^RESUME_DS = \"$CK\"$" $K/train.py || { echo "PROBLEM: RESUME_DS not set"; exit 1; }
 # owner 2026-12-04: the base score is computed once (a run's eval_base.json, committed as tools/train/eval_base.json) and reused
 [ -f tools/train/eval_base.json ] && python3 tools/train/embed_base.py tools/train/eval_base.json $K/train.py
 cat > $K/kernel-metadata.json <<JSON

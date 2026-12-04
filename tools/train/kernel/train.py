@@ -4,32 +4,45 @@ google/gemma-4/transformers/gemma-4-e2b-it/1. Loss only on the answer (the promp
 saves the adapter every SAVE_EVERY steps and at the end to /kaggle/working. Exact-answer score on EVAL_N held-out turns
 (spot chat samples, never trained) before and after, in /kaggle/working/eval.json: the gate keeps the model only if better.
 No key or token here: the kernel reads only its attached inputs."""
-import base64, collections, glob, gzip, hashlib, json, os, random, subprocess, sys, time
+import base64, collections, glob, gzip, hashlib, json, os, random, shutil, subprocess, sys, time
 
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
+# Owner 2026-12-05: both T4s truly in parallel = one process per GPU (torchrun). The first process (no LOCAL_RANK) installs,
+# then starts torchrun on this same file; each rank trains on its half of every step and the LoRA gradients are summed
+# (all_reduce), so all ranks keep the same weights. The threads before this ran the two GPUs in turn (smoke: 57 s/step).
+LAUNCHER = "LOCAL_RANK" not in os.environ
+if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
 import torch
 import torch.nn.functional as F
+import torch.distributed as dist
 from peft import LoraConfig, get_peft_model
 
-T0 = time.time()
+T0 = float(os.environ.get("SS_T0") or time.time()); os.environ["SS_T0"] = str(T0)   # the ranks keep the launcher's start
+RANK = int(os.environ.get("RANK", 0)); WORLD = int(os.environ.get("WORLD_SIZE", 1)); LOCAL = int(os.environ.get("LOCAL_RANK", 0))
 # push.sh sets MODE to "smoke" for the smoke run (owner 2026-12-05)
 MODE = "full"
 def settings(mode):
     """smoke: 500 rows, 1 epoch, 50 held-out turns, the base scored again (to see its answers), about 30 min end to end.
     full: sized from the smoke run's step time to end in about 6 h; the saved base score is reused (tests/test_two_gpu.py)."""
-    if mode == "smoke": return {"TRAIN_N": 500, "EPOCHS": 1, "EVAL_N": 50, "REUSE_BASE": False, "TIME_H": 1.5, "SAVE_EVERY": 25}
-    return {"TRAIN_N": 1400, "EPOCHS": 1, "EVAL_N": 150, "REUSE_BASE": True, "TIME_H": 6, "SAVE_EVERY": 25}
+    # owner 2026-12-05 (after DDP): smoke about 10-15 min, about 100 rows; full = the whole mix, 6 h sessions that resume
+    if mode == "smoke": return {"TRAIN_N": 96, "EPOCHS": 1, "EVAL_N": 16, "REUSE_BASE": False, "TIME_H": 0.75, "SAVE_EVERY": 4}
+    return {"TRAIN_N": None, "EPOCHS": 1, "EVAL_N": 150, "REUSE_BASE": True, "TIME_H": 6, "SAVE_EVERY": 25}
 S = settings(MODE); TRAIN_N, EPOCHS, EVAL_N, TIME_H, SAVE_EVERY = S["TRAIN_N"], S["EPOCHS"], S["EVAL_N"], S["TIME_H"], S["SAVE_EVERY"]
 MAXLEN = 3072; ACC = 8; LR = 1e-4   # ACC examples per optimizer step, split over the GPUs
 OUT = "/kaggle/working"
 log = open(f"{OUT}/train.log", "a")
-def say(*a):
-    s = f"[{(time.time() - T0) / 60:6.1f} min] " + " ".join(str(x) for x in a); print(s, flush=True); log.write(s + "\n"); log.flush()
+def say(*a, every_rank=False):
+    """Rank 0 logs (file + stdout); with every_rank=True the other ranks print too, marked with their rank."""
+    if RANK and not every_rank: return
+    s = f"[{(time.time() - T0) / 60:6.1f} min]{f' [rank {RANK}]' if WORLD > 1 else ''} " + " ".join(str(x) for x in a)
+    print(s, flush=True)
+    if not RANK: log.write(s + "\n"); log.flush()
 
 mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/config.json", recursive=True))[0])
 # run.sh writes the run's own dataset and the eval dataset here. Owner 2026-12-04: every version is scored on the same 150
 # held-out turns, the ones of version 1's dataset (solidsketch-ai-train), so versions compare side by side.
 TRAIN_DS = "solidsketch-ai-train"; EVAL_DS = "solidsketch-ai-train"
+# push.sh names the checkpoint dataset of the session before (tools/train/resume.sh); empty = start from the beginning
+RESUME_DS = ""
 # Owner 2026-12-04: the base score does not change. push.sh puts the saved one (tools/train/eval_base.json) here; it is
 # reused when its eval set is the same 150 turns, so a run scores only the trained model (tools/train/tests/test_base.py).
 BASE = ""
@@ -47,7 +60,17 @@ data = ds_dir(TRAIN_DS, "train"); edata = ds_dir(EVAL_DS, "eval")
 if not torch.cuda.is_available():   # Kaggle gave no GPU (quota, or the account cannot use one): stop with the reason
     say("STOP: no GPU in this session (Kaggle gave none). Check `kaggle quota` and the account's GPU access."); sys.exit(2)
 NGPU = torch.cuda.device_count()
-say("mode", MODE, S, "model", mdir, "data", data, "eval", edata, "gpus", NGPU, torch.cuda.get_device_name(0))
+if LAUNCHER and NGPU > 1:
+    script = os.path.abspath(globals().get("__file__") or "/kaggle/src/script.py")
+    if not os.path.isfile(script): say("STOP: this script's own file is not found, torchrun cannot start it:", script); sys.exit(4)
+    say(f"starting {NGPU} processes, one per GPU (torchrun) on", script)
+    r = subprocess.run([sys.executable, "-m", "torch.distributed.run", "--standalone", f"--nproc_per_node={NGPU}", script])
+    say("torchrun ended with", r.returncode); sys.exit(r.returncode)
+torch.cuda.set_device(LOCAL)
+if WORLD > 1:
+    import datetime
+    dist.init_process_group("nccl", timeout=datetime.timedelta(hours=2))   # the eval shards can end minutes apart
+say("mode", MODE, S, "model", mdir, "data", data, "eval", edata, "gpus", NGPU, "processes", WORLD, torch.cuda.get_device_name(0))
 from transformers import AutoTokenizer
 tok = AutoTokenizer.from_pretrained(mdir)
 bf16 = torch.cuda.is_bf16_supported(); dt = torch.bfloat16 if bf16 else torch.float16
@@ -69,8 +92,8 @@ class _Cls:
     def from_pretrained(self, dev): return self.cls.from_pretrained(mdir, torch_dtype=dt, device_map={"": dev})
 CLASSES = [_Cls(AutoModelForCausalLM), _Cls(AutoModelForImageTextToText)]
 def load(gpu):
-    m = load_first(CLASSES, gpu, lambda: (gc.collect(), torch.cuda.empty_cache()), say)
-    say(f"loaded {type(m).__name__} on cuda:{gpu}: {torch.cuda.memory_allocated(gpu) / 2 ** 30:.1f} GB")
+    m = load_first(CLASSES, gpu, lambda: (gc.collect(), torch.cuda.empty_cache()), lambda *a: say(*a, every_rank=True))
+    say(f"loaded {type(m).__name__} on cuda:{gpu}: {torch.cuda.memory_allocated(gpu) / 2 ** 30:.1f} GB", every_rank=True)
     m.gradient_checkpointing_enable(); m.enable_input_require_grads()
     m = get_peft_model(m, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
         target_modules=r"^(?!.*(vision|audio)).*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$"))
@@ -89,35 +112,48 @@ def smi():
                                 "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20).stdout
     except Exception: return ""
 def shards(xs, k): return [xs[i::k] for i in range(k)]
-def add_grads(dst, others):
-    """Each other copy's LoRA gradients added onto copy 0's (same order of parameters), then cleared."""
+def flat_grads(ps):
+    """The LoRA gradients as one flat tensor (zeros where a parameter got none), for one all_reduce per step."""
+    return torch.cat([(p.grad if p.grad is not None else torch.zeros_like(p)).reshape(-1) for p in ps])
+def set_grads(ps, flat):
+    i = 0
+    for p in ps: n = p.numel(); p.grad = flat[i:i + n].view_as(p).clone(); i += n
+def sync_grads(ps, reduce):
+    """Every rank's LoRA gradients summed (reduce = dist.all_reduce): the same as one GPU doing all the step's examples
+    (tests/test_two_gpu.py). Each rank then takes the same optimizer step, so the weights stay the same everywhere."""
+    if reduce is None: return
+    f = flat_grads(ps); reduce(f); set_grads(ps, f)
+def agree(flag):
+    """True on every rank when it is true on any (the time limit must stop all ranks at the same step)."""
+    if WORLD == 1: return bool(flag)
+    t = torch.tensor([1.0 if flag else 0.0], device="cuda"); dist.all_reduce(t, op=dist.ReduceOp.MAX); return bool(t.item())
+def total(*xs):
+    if WORLD == 1: return list(xs)
+    t = torch.tensor([float(x) for x in xs], device="cuda"); dist.all_reduce(t); return t.tolist()
+def save_state(d, model, opt, scaler, meta):
+    """The resume point (owner 2026-12-05: the full run goes on across Kaggle sessions): adapter + optimizer + scaler +
+    position, written next to d first and then moved in, so a stop while saving leaves the last good one."""
+    tmp = d + ".tmp"; shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp)
+    model.save_pretrained(tmp); torch.save({"opt": opt.state_dict(), "scaler": scaler.state_dict()}, f"{tmp}/opt.pt")
+    json.dump(meta, open(f"{tmp}/state.json", "w"), indent=1)
+    shutil.rmtree(d, ignore_errors=True); os.replace(tmp, d)
+def load_state(d, model, opt, scaler):
+    from peft import set_peft_model_state_dict
+    from safetensors.torch import load_file
+    set_peft_model_state_dict(model, load_file(f"{d}/adapter_model.safetensors", device="cpu"))
+    st = torch.load(f"{d}/opt.pt", map_location="cpu", weights_only=False)
+    opt.load_state_dict(st["opt"]); scaler.load_state_dict(st["scaler"])
+    return json.load(open(f"{d}/state.json"))
+def train_sig(enc):
+    """The training order, so a resumed session checks it continues the same list (same data, same pick)."""
+    return hashlib.sha256(json.dumps([[len(i), n] for i, n in enc]).encode()).hexdigest()[:16]
+model = load(LOCAL); models = [model]
+trainable = [p for p in model.parameters() if p.requires_grad]
+if WORLD > 1:   # every rank starts from rank 0's LoRA
     with torch.no_grad():
-        for ps in others:
-            for d, o in zip(dst, ps):
-                if o.grad is None: continue
-                if d.grad is None: d.grad = o.grad.to(d.device).clone()
-                else: d.grad += o.grad.to(d.device)
-                o.grad = None
-def copy_params(src, others):
-    with torch.no_grad():
-        for ps in others:
-            for s_, o in zip(src, ps): o.copy_(s_.to(o.device))
-models = [load(i) for i in range(NGPU)]; model = models[0]
-trainable = [[p for p in m.parameters() if p.requires_grad] for m in models]
-copy_params(trainable[0], trainable[1:])   # every copy starts from copy 0's LoRA
-model.print_trainable_parameters()
-import threading
-def on_gpus(fn, parts):
-    """fn(i, part) on GPU i for each part, in threads (CUDA work runs outside the GIL); returns their results."""
-    out = [None] * len(parts); err = []
-    def go(i):
-        try: torch.cuda.set_device(i); out[i] = fn(i, parts[i])
-        except BaseException as e: err.append(e)
-    ts = [threading.Thread(target=go, args=(i,)) for i in range(len(parts))]
-    for t in ts: t.start()
-    for t in ts: t.join()
-    if err: raise err[0]
-    return out
+        for p in trainable: dist.broadcast(p.data, 0)
+if not RANK: model.print_trainable_parameters()
+REDUCE = (lambda t: dist.all_reduce(t)) if WORLD > 1 else None
 
 def rows(name): return [json.loads(l) for l in open(f"{edata if name == 'eval' else data}/{name}.jsonl", encoding="utf-8")]
 def as_ids(x):
@@ -148,14 +184,16 @@ def same(a, b):
 def score(ev, tag):
     t0 = time.time()
     @torch.no_grad()
-    def gen(i, part):
-        m = models[i]; m.eval(); got = []
+    def gen(part):
+        model.eval(); got = []
         for r in part:
-            ids = torch.tensor([prompt_ids(r["messages"])], device=f"cuda:{i}")
-            out = m.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
+            ids = torch.tensor([prompt_ids(r["messages"])], device="cuda")
+            out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
             got.append(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip())
-        m.train(); return got
-    parts = shards(list(range(len(ev))), NGPU); res = on_gpus(lambda i, p: gen(i, [ev[j] for j in p]), parts)
+        model.train(); return got
+    parts = shards(list(range(len(ev))), WORLD); mine = gen([ev[j] for j in parts[RANK]])
+    res = [mine]
+    if WORLD > 1: res = [None] * WORLD; dist.all_gather_object(res, mine)
     answer = {}
     for p, g in zip(parts, res): answer.update(zip(p, g))
     ok = 0; kinds = {}; seen = []
@@ -163,7 +201,7 @@ def score(ev, tag):
         got = answer[j]; good = same(got, r["messages"][1]["content"]); ok += good
         k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
         seen.append({"kind": r["kind"], "got": got, "want": r["messages"][1]["content"]})
-    say(f"eval {tag}: {ok}/{len(ev)} exact in {(time.time() - t0) / 60:.1f} min on {NGPU} GPU(s)", kinds)
+    say(f"eval {tag}: {ok}/{len(ev)} exact in {(time.time() - t0) / 60:.1f} min on {WORLD} GPU(s)", kinds)
     for k in kinds:   # 3 answers per kind in the log; all of them in eval.json for tools/train/metrics.py
         for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
     return {"exact": ok, "n": len(ev), "by_kind": kinds, "rows": seen}
@@ -184,42 +222,66 @@ def pick(rows, n, rnd):
 
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
-train = pick(rows("train"), TRAIN_N, rnd)
-sig = eval_sig(ev); base = cached_base(BASE, sig) if S["REUSE_BASE"] else None
+all_train = rows("train"); train = pick(all_train, TRAIN_N or len(all_train), rnd)
+enc = [x for x in (encode(r) for r in train) if x[1] < len(x[0])] * EPOCHS   # the prompt alone fills MAXLEN: nothing to learn
+sig = eval_sig(ev); tsig = train_sig(enc)
+opt = torch.optim.AdamW(trainable, lr=LR)
+scaler = torch.cuda.amp.GradScaler(enabled=not bf16); scaler.scale(torch.ones((), device="cuda"))   # its scale exists
+state = {"step": 0, "seen": 0, "of": len(enc), "train_sig": tsig, "sessions": 0, "done": False}
+if RESUME_DS:
+    hits = [f for f in glob.glob("/kaggle/input/**/state.json", recursive=True) if f"/{RESUME_DS}/" in f]
+    if not hits: say(f"STOP: resume dataset {RESUME_DS} has no state.json"); sys.exit(3)
+    state = load_state(os.path.dirname(sorted(hits)[0]), model, opt, scaler)
+    if state["train_sig"] != tsig: say("STOP: the checkpoint was made on another training list", state); sys.exit(3)
+    say(f"resumed: step {state['step']}, {state['seen']} of {state['of']} examples, session {state['sessions'] + 1}")
+state["sessions"] += 1
+base = cached_base(BASE, sig) if S["REUSE_BASE"] else None
 if base: say(f"eval base: reused, {base['exact']}/{base['n']} exact (saved, same 150 turns)")
-else:
-    base = score(ev, "base"); base["sig"] = sig; json.dump(base, open(f"{OUT}/eval_base.json", "w"), indent=1)
+elif state["seen"] == 0:
+    base = score(ev, "base"); base["sig"] = sig
+    if not RANK: json.dump(base, open(f"{OUT}/eval_base.json", "w"), indent=1)
 res = {"base": base}
-opt = torch.optim.AdamW(trainable[0], lr=LR)
-scaler = torch.cuda.amp.GradScaler(enabled=not bf16); scaler.scale(torch.ones((), device="cuda:0"))   # its scale exists
-for m in models: m.train()
-step = 0; seen = 0; run = 0.0; t_train = time.time(); n_tok = 0
+model.train()
+step0 = state["step"]; run = 0.0; t_train = time.time(); n_tok = 0; n_ex = 0
 deadline = T0 + TIME_H * 3600 - 30 * 60   # leave 30 min for the last eval and save
-def part_loss(i, part):
-    """One GPU's share of a step: answer-only loss, scaled like GradScaler does, backward on that copy."""
-    tot = 0.0; ntok = 0; sc = scaler.get_scale()
+def part_loss(part):
+    """This rank's share of a step: answer-only loss, scaled by the GradScaler, backward."""
+    tot = 0.0; ntok = 0
     for ids, n_prompt in part:
         with torch.autocast("cuda", dtype=dt):
-            loss = answer_loss(models[i], ids, n_prompt, dev=f"cuda:{i}") / ACC
-        (loss * sc).backward(); tot += loss.item(); ntok += len(ids)
+            loss = answer_loss(model, ids, n_prompt) / ACC
+        scaler.scale(loss).backward(); tot += loss.item(); ntok += len(ids)
     return tot, ntok
-stop = False
-for ep in range(EPOCHS):
-    enc = [x for x in (encode(r) for r in train) if x[1] < len(x[0])]   # the prompt alone fills MAXLEN: nothing to learn
-    for b in range(0, len(enc), ACC):
-        if time.time() > deadline: say("time budget reached"); stop = True; break
-        batch = enc[b:b + ACC]; got = on_gpus(part_loss, shards(batch, NGPU))
-        add_grads(trainable[0], trainable[1:])
-        scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(trainable[0], 1.0)
-        scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True); copy_params(trainable[0], trainable[1:])
-        step += 1; seen += len(batch); run += sum(x[0] for x in got); n_tok += sum(x[1] for x in got)
-        if step % 5 == 0:
-            el = time.time() - t_train
-            say(f"epoch {ep + 1} step {step}/{EPOCHS * -(-len(enc) // ACC)} ({seen} examples) loss {run / 5:.4f} "
-                f"{el / step:.1f} s/step = {step / el:.3f} steps/s, {n_tok / seen:.0f} tokens/example | {gpu_use(smi())}"); run = 0.0
-        if step % SAVE_EVERY == 0: model.save_pretrained(f"{OUT}/adapter-{step}"); say(f"checkpoint adapter-{step}")
-    if stop: break
-res["train_s_per_step"] = (time.time() - t_train) / max(1, step); res["gpus"] = NGPU; res["mode"] = MODE
-model.save_pretrained(f"{OUT}/adapter"); tok.save_pretrained(f"{OUT}/adapter")
-res["trained"] = score(ev, "trained"); res["steps"] = step; res["examples"] = seen; res["of"] = len(train)
-json.dump(res, open(f"{OUT}/eval.json", "w"), indent=1); say("done", res["base"]["exact"], "->", res["trained"]["exact"])
+stopped = False
+for b in range(state["seen"], len(enc), ACC):
+    if agree(time.time() > deadline): say("time budget reached for this session"); stopped = True; break
+    batch = enc[b:b + ACC]; tot, ntok = part_loss(shards(batch, WORLD)[RANK])
+    sync_grads(trainable, REDUCE)
+    scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+    scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True)
+    tot, ntok = total(tot, ntok)
+    state["step"] += 1; state["seen"] = b + len(batch); run += tot; n_tok += ntok; n_ex += len(batch)
+    k = state["step"] - step0
+    if k % 5 == 0:
+        el = time.time() - t_train
+        say(f"step {state['step']}/{-(-len(enc) // ACC)} ({state['seen']} of {len(enc)} examples) loss {run / 5:.4f} "
+            f"{el / k:.1f} s/step = {k / el:.3f} steps/s, {n_tok / n_ex:.0f} tokens/example | {gpu_use(smi())}"); run = 0.0
+    if k % SAVE_EVERY == 0 and not RANK: save_state(f"{OUT}/resume", model, opt, scaler, state); say(f"checkpoint at step {state['step']}")
+state["done"] = not stopped
+k = state["step"] - step0
+res.update({"train_s_per_step": (time.time() - t_train) / max(1, k), "gpus": WORLD, "mode": MODE, "steps": state["step"],
+            "examples": state["seen"], "of": len(enc), "sessions": state["sessions"]})
+if not RANK:
+    save_state(f"{OUT}/resume", model, opt, scaler, state)
+    if MODE == "smoke":   # the resume path on Kaggle's own libraries: load the point just saved, the weights must match
+        before = [p.detach().clone() for p in trainable]; load_state(f"{OUT}/resume", model, opt, scaler)
+        say("resume check:", "OK" if all(torch.equal(x, p) for x, p in zip(before, trainable)) else "PROBLEM: weights differ")
+    json.dump(state, open(f"{OUT}/progress.json", "w"), indent=1)
+if not state["done"]:   # the next session (tools/train/resume.sh) goes on from OUT/resume; scored once training ends
+    say(f"session {state['sessions']} ends at {state['seen']} of {len(enc)} examples; next: resume")
+else:
+    if not RANK: model.save_pretrained(f"{OUT}/adapter"); tok.save_pretrained(f"{OUT}/adapter")
+    if base is None: base = score(ev, "base"); base["sig"] = sig; res["base"] = base
+    res["trained"] = score(ev, "trained")
+    if not RANK: json.dump(res, open(f"{OUT}/eval.json", "w"), indent=1); say("done", res["base"]["exact"], "->", res["trained"]["exact"])
+if WORLD > 1: dist.barrier(); dist.destroy_process_group()

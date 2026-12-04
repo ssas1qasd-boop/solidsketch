@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
 # owner 2026-12-04: version 1 (solidsketch-lora, trained on data with 6 CS-4L60 exam-answer turns: never for the CS-4L60
 # demo, never shipped) and version 2 (solidsketch-lora-v2, clean), side by side on the same 150 held-out turns
-for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-smoke; do
+for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-v3 solidsketch-lora-smoke; do
   echo "== $KN"; kaggle kernels status "$U/$KN" 2>&1 | tee -a status.txt
   # owner 2026-12-04: a running kernel's live log (steps done / total, time left); the CLI's logs command, last 8 KB
   if grep -Eq "/$KN has status \"KernelWorkerStatus.RUNNING" status.txt; then
@@ -16,6 +16,8 @@ for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-smoke; do
     mkdir -p "kaggle-out/$KN"; kaggle kernels output "$U/$KN" -p "kaggle-out/$KN" 2>&1 | tail -2
     [ -f "kaggle-out/$KN/train.log" ] && tail -40 "kaggle-out/$KN/train.log" > "train-log-$KN.txt"
     [ -f "kaggle-out/$KN/eval.json" ] && cp "kaggle-out/$KN/eval.json" "eval-$KN.txt" && python3 tools/train/samples.py "kaggle-out/$KN/eval.json" > "samples-$KN.txt"
+    [ -f "kaggle-out/$KN/progress.json" ] && cp "kaggle-out/$KN/progress.json" "progress-$KN.txt"   # resume point (sessions)
+    rm -rf "kaggle-out/$KN/resume"   # the checkpoint goes to Kaggle (resume.sh), not into the CI artifact
     [ -f "kaggle-out/$KN/eval_base.json" ] && cp "kaggle-out/$KN/eval_base.json" "eval-base-$KN.txt"   # -> tools/train/eval_base.json
     L="kaggle-out/$KN/$KN.log"; [ -f "$L" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(''.join(e.get('data','') for e in d)[-6000:])" "$L" > "kernel-log-$KN.txt" 2>/dev/null
   fi
