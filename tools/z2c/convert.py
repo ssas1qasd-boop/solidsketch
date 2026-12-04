@@ -92,6 +92,13 @@ def install(cq):
         return put(s, Node("prim", kindname="Sphere", calls=[{"tool": "createSphere", "d": 2 * radius, "x": p[0], "y": p[1], "z": p[2]}]))
     S.Solid.makeSphere = classmethod(makeSphere)
 
+    o_cone = S.Solid.makeCone.__func__
+    def makeCone(cls, radius1, radius2, height, pnt=S.Vector(0, 0, 0), dir=S.Vector(0, 0, 1), angleDegrees=360):
+        s = o_cone(cls, radius1, radius2, height, pnt, dir, angleDegrees)
+        if abs(angleDegrees - 360) > 1e-9: raise Unsupported("a part cone")
+        return put(s, Node("prim", kindname="Revolve", calls=[cone_call(radius1, radius2, height, vec(pnt), vec(dir))]))
+    S.Solid.makeCone = classmethod(makeCone)
+
     o_ext = S.Solid.extrudeLinear.__func__
     def extrudeLinear(cls, *a, **k):
         s = o_ext(cls, *a, **k)
@@ -110,7 +117,7 @@ def install(cq):
         return put(s, Node("prim", kindname="Revolve", calls=[revolve_call(face, ang, vec(p0), vec(p1))]))
     S.Solid.revolve = classmethod(revolve)
 
-    for name in ("makeLoft", "sweep", "extrudeLinearWithRotation", "makeCone", "makeTorus", "makeWedge", "sweep_multi"):
+    for name in ("makeLoft", "sweep", "extrudeLinearWithRotation", "makeTorus", "makeWedge", "sweep_multi"):
         if hasattr(S.Solid, name):
             orig = getattr(S.Solid, name).__func__
             def bad(cls, *a, _n=name, _o=orig, **k):
@@ -287,18 +294,45 @@ def extrude_call(face, vn):
             "from": min(0, to), "to": max(0, to), "op": "new"}
 
 
+def edge_points(e):
+    """An edge as points from its start to its end: a line as its two ends, a curve every 3 degrees or so (the volume is
+    then within about 0.1 % of the true curve)."""
+    if e.geomType() == "LINE": return [list(e.startPoint().toTuple()), list(e.endPoint().toTuple())]
+    n = 48
+    if e.geomType() == "CIRCLE":
+        ang = e.Length() / max(e.radius(), 1e-12); n = max(4, int(math.ceil(math.degrees(ang) / 3)))
+    return [list(e.positionAt(i / n).toTuple()) for i in range(n + 1)]
+
+
+def chain(edges):
+    """The wire's edges as one closed loop of points (each edge turned to follow the previous one)."""
+    segs = [edge_points(e) for e in edges]; loop = segs.pop(0)
+    while segs:
+        end = loop[-1]
+        for i, q in enumerate(segs):
+            if math.dist(q[0], end) < 1e-6: loop += q[1:]; segs.pop(i); break
+            if math.dist(q[-1], end) < 1e-6: loop += q[::-1][1:]; segs.pop(i); break
+        else: raise Unsupported("a revolve profile that is not one chain of edges")
+    if math.dist(loop[0], loop[-1]) < 1e-6: loop.pop()
+    return loop
+
+
 def revolve_call(face, ang, p0, p1):
     ax = unit(sub(p1, p0))
     if abs(abs(ax[2]) - 1) > 1e-9: raise Unsupported("a revolve about an axis that is not vertical")
-    pts = []
-    for e in face.outerWire().Edges():
-        if e.geomType() != "LINE": raise Unsupported(f"a revolve profile with a {e.geomType()} edge")
-        q = [float(c) for c in e.startPoint().toTuple()]
-        r = math.hypot(q[0] - p0[0], q[1] - p0[1]); pts.append([r, q[2]])
     if face.innerWires(): raise Unsupported("a revolve profile with holes")
-    if ax[2] < 0: ang = ang  # turning the other way gives the same full ring; a part ring would differ
     if abs(ang - 360) > 1e-9 and ax[2] < 0: raise Unsupported("a part revolve about -Z")
+    pts = [[math.hypot(q[0] - p0[0], q[1] - p0[1]), q[2]] for q in chain(face.outerWire().Edges())]
     return {"tool": "revolve", "profile": pts, "deg": ang, "x": p0[0], "y": p0[1]}
+
+
+def cone_call(r1, r2, h, p, d):
+    ax = unit(d)
+    if abs(abs(ax[2]) - 1) > 1e-9: raise Unsupported("a cone on an axis that is not vertical")
+    z0, z1 = (p[2], p[2] + h) if ax[2] > 0 else (p[2] - h, p[2])
+    ra, rb = (r1, r2) if ax[2] > 0 else (r2, r1)
+    prof = [[0, z0]] + ([[ra, z0]] if ra > 1e-9 else []) + ([[rb, z1]] if rb > 1e-9 else []) + [[0, z1]]
+    return {"tool": "revolve", "profile": prof, "deg": 360, "x": p[0], "y": p[1]}
 
 
 def matrix_between(a, b):
@@ -338,6 +372,16 @@ def xf_call(c, m):
     def V(p): return [sum(R[i][j] * p[j] for j in range(3)) for i in range(3)]
     ident = all(abs(R[i][j] - (1 if i == j else 0)) < 1e-9 for i in range(3) for j in range(3))
     t = c["tool"]; c = dict(c)
+    if not ident and t == "createSphere":
+        p = P([c["x"], c["y"], c["z"]]); c["x"], c["y"], c["z"] = p; return c
+    if not ident and t == "createCylinder" and abs(R[2][2] - 1) >= 1e-9:   # a turned cylinder: a circle sketch on its base
+        c = {"tool": "sketchExtrude", "origin": [c["x"], c["y"], c["z"]], "u": [1, 0, 0], "v": [0, 1, 0], "lines": [],
+             "circles": [[0, 0, c["d"] / 2]], "arcs": [], "from": 0, "to": c["h"], "op": "new"}; t = "sketchExtrude"
+    if not ident and t == "createBlock" and not (abs(R[2][2] - 1) < 1e-9 and all(abs(R[i][j]) < 1e-9 or abs(abs(R[i][j]) - 1) < 1e-9 for i in range(2) for j in range(2))):
+        x0, x1, y0, y1 = c["x0"], c["x1"], c["y0"], c["y1"]   # a turned block: its outline on its bottom face
+        c = {"tool": "sketchExtrude", "origin": [0, 0, c["z0"]], "u": [1, 0, 0], "v": [0, 1, 0],
+             "lines": [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]], "circles": [], "arcs": [],
+             "from": 0, "to": c["z1"] - c["z0"], "op": "new"}; t = "sketchExtrude"
     if t == "sketchExtrude":
         c["origin"] = P(c["origin"]); c["u"] = V(c["u"]); c["v"] = V(c["v"]); return c
     if not ident:

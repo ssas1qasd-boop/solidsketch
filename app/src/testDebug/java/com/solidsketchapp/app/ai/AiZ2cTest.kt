@@ -1,0 +1,33 @@
+package com.solidsketchapp.app.ai
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Zero-to-CAD sample -> factory sample (AiZ2c): every number of a call is on the drawing, and each body is named by the
+ *  step that made it, with the host's "<Kind> <n>" counter. */
+class AiZ2cTest {
+    private val json = """{"uuid":"091a8806-51bf","split":"train","ops":["revolve","fillet/chamfer","holes/threads"],"calls":[
+        {"tool":"revolve","profile":[[15,-10],[40,-10],[40,10],[15,10]],"deg":120,"x":0,"y":0},
+        {"tool":"chamferEdges","body":"Revolve 1","c":2,"edges":"all"},
+        {"tool":"createCylinder","d":4,"h":73.9939,"x":12,"y":9,"z":-63.9939},
+        {"tool":"combine","op":"subtract","target":"Revolve 1","with":"Cylinder 2"},
+        {"tool":"sketchExtrude","origin":[0,0,10],"u":[1,0,0],"v":[0,1,0],"lines":[[-5,-3,5,-3],[5,-3,5,3],[5,3,-5,3],[-5,3,-5,-3]],"circles":[],"arcs":[],"from":0,"to":2,"op":"new"},
+        {"tool":"combine","op":"subtract","target":"Revolve 1","with":"Extrude 3"}],
+        "truth":{"volume":27906.4,"bbox":[-19,0,-10,39.95,40,10],"bodies":1}}"""
+
+    @Test fun everyNumberIsOnTheDrawing() {
+        val s = AiZ2c.sample(JSONObject(json), 0)
+        assertEquals(6, s.calls.size)
+        val text = s.notes.joinToString("\n")
+        for (w in listOf("(15, -10)", "(40, 10)", "120°", "chamfer 2", "Ø4", "73.99", "(12, 9, -63.99)", "the body of step 3 cut from the body of step 1",
+            "line (-5, -3) to (5, -3)", "Extrude 0 to 2", "the body of step 5 cut from the body of step 1")) assertTrue("missing $w in\n$text", w in text)
+        assertEquals(27906.4, s.formula!!, 1e-9)
+        assertEquals(listOf(-19.0, 0.0, -10.0, 39.95, 40.0, 10.0), AiDeepCad.bbox(s)!!.toList())
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun aBodyNoStepMadeIsRefused() {
+        AiZ2c.sample(JSONObject(json.replace("\"with\":\"Cylinder 2\"", "\"with\":\"Cylinder 9\"")), 0)
+    }
+}

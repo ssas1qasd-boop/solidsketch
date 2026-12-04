@@ -24,6 +24,7 @@ class AiFactoryTest {
     private val count = System.getenv("AI_FACTORY_N")?.toIntOrNull() ?: 2
     private val out = File(root, System.getenv("AI_FACTORY_OUT") ?: "build/ai_factory")
     private val deepcadData = File(root, "tests/ai/factory/deepcad/data")
+    private val z2cData = File(root, System.getenv("AI_Z2C_DIR") ?: "build/z2c/conv")
     private val families = System.getenv("AI_FACTORY_FAMILIES")?.split(',')?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }
         ?: (AiFactory.FAMILIES + if (File(deepcadData, ".done").isFile) listOf("deepcad") else emptyList())
     private val colors = intArrayOf(6069997, 13402329, 3381555, 15761536)
@@ -164,6 +165,24 @@ class AiFactoryTest {
                 rows += "| deepcad | $ok of $tried converted (test split, any number of extrudes) | $ok | box = DeepCAD ± 1 % | ${if (tried == 0) 0 else ms / tried} | " +
                     "skipped: ${skipped.entries.sortedByDescending { it.value }.take(6).joinToString(", ") { "${it.key} ${it.value}" }}; ${why.joinToString(" · ").replace("|", "/")} |"
                 println("factory deepcad: $ok ok of $tried tried, skipped $skipped ${why.joinToString(" · ")}")
+                continue
+            }
+            if (fam == "z2c") {
+                // Zero-to-CAD (docs/ai/ZERO-TO-CAD.md): tools/z2c/convert.py's samples; volume = CadQuery's ± 0.5 %, box ± 1 %
+                val files = (z2cData.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).sortedBy { it.name }
+                val log = ArrayList<String>()
+                for (f in files) {
+                    if (ok >= count) break
+                    val t0 = System.currentTimeMillis(); tried++
+                    val p = try { val s = AiZ2c.sample(JSONObject(f.readText()), ok)
+                        run(s, File(out, "z2c/%05d".format(ok)), "ZC-${f.name.take(8)}", AiDeepCad.bbox(s)) } catch (e: Throwable) { listOf("${e.javaClass.simpleName}: ${e.message}") }
+                    ms += System.currentTimeMillis() - t0
+                    if (p.isEmpty()) ok++ else { val k = p[0].substringBefore(' ').take(30); skipped.merge(k, 1, Int::plus); log += "| ${f.name.take(8)} | ${p.joinToString("; ").replace("|", "/").take(300)} |" }
+                }
+                out.mkdirs(); File(out, "z2c_log.md").writeText("## Zero-to-CAD: samples that failed the build/check gate (${log.size} of $tried)\n\n| Sample | Why |\n|---|---|\n" + log.joinToString("\n") + "\n")
+                rows += "| z2c | $ok of $tried | $ok | CadQuery volume ± 0.5 %, box ± 1 % | ${if (tried == 0) 0 else ms / tried} | " +
+                    "failed: ${skipped.entries.sortedByDescending { it.value }.take(6).joinToString(", ") { "${it.key} ${it.value}" }} |"
+                println("factory z2c: $ok ok of $tried, failed $skipped")
                 continue
             }
             var formulaN = 0
