@@ -303,8 +303,8 @@ def extrude_call(face, vn):
             pts = [(dot(sub(list(q.toTuple()), o), u), dot(sub(list(q.toTuple()), o), v)) for q in (e.positionAt(i / 200) for i in range(201))]
             keep = simplify(pts, tol)
             for i in range(len(keep) - 1): lines.append([keep[i][0], keep[i][1], keep[i + 1][0], keep[i + 1][1]])
-    # an outline with one gap (CadQuery's spline() does not start at the current point): closed by a line; the volume
-    # check then says whether that is what OCC made. More gaps: dropped.
+    # an outline with one gap (CadQuery's spline() does not start at the pen): closed by a line. OCC's own face from it
+    # is not always that, so the factory's volume check (CadQuery's volume ± 0.5 %) drops the ones that differ. More gaps: dropped.
     ends = Counter()
     for l in lines: ends[(round(l[0], 6), round(l[1], 6))] += 1; ends[(round(l[2], 6), round(l[3], 6))] += 1
     for a in arcs: ends[(round(a[0], 6), round(a[1], 6))] += 1; ends[(round(a[2], 6), round(a[3], 6))] += 1
@@ -344,7 +344,9 @@ def revolve_call(face, ang, p0, p1):
     if abs(abs(ax[2]) - 1) > 1e-9: raise Unsupported("a revolve about an axis that is not vertical")
     if face.innerWires(): raise Unsupported("a revolve profile with holes")
     if abs(ang - 360) > 1e-9 and ax[2] < 0: raise Unsupported("a part revolve about -Z")
-    pts = [[math.hypot(q[0] - p0[0], q[1] - p0[1]), q[2]] for q in chain(face.outerWire().Edges())]
+    pts = [(math.hypot(q[0] - p0[0], q[1] - p0[1]), q[2]) for q in chain(face.outerWire().Edges())]
+    tol = max(1e-3, 5e-4 * face.BoundingBox().DiagonalLength)
+    pts = [list(p) for p in simplify(pts + [pts[0]], tol)[:-1]]
     return {"tool": "revolve", "profile": pts, "deg": ang, "x": p0[0], "y": p0[1]}
 
 
