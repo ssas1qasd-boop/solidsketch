@@ -12,13 +12,49 @@ import kotlin.math.sin
 /** AI plan Phase 1, second source (owner 2026-12-03): a DeepCAD model (cad_json: sketches + extrudes from public Onshape
  *  documents, MIT, https://github.com/ChrisWu1997/DeepCAD; tests and examples only, never in the APK) turned into the
  *  app's sketch + extrude calls ([AiAgent.Call.SketchExtrude]). Rules as DeepCAD's own cadlib/visualize.py: one body,
- *  NewBody / Join = union, Cut = subtract, Intersect = intersect; one side 0..e1, symmetric -e1..e1, two sides -e2..e1.
+ *  NewBody / Join = union, Cut = subtract, Intersect = intersect; one side 0..e1, symmetric -e1..e1, two sides -e2..e1
+ *  (side two always opposite side one, also when e1 < 0, as the stored boxes show).
  *  Metres become mm; arcs become lines every 6° (the app's sketch has lines and circles). */
 object AiDeepCad {
     class Unsupported(why: String) : Exception(why)
 
-    /** The model as a factory sample (name = its DeepCAD id). */
+    /** Owner 2026-12-04: no model is skipped for its size. A model whose largest size is over the app's 10 m, under
+     *  [TINY_MM], or with an extrude shorter than the app's [AiAgent.MIN_MM], is scaled uniformly so its largest size
+     *  is about 200 mm (factor to 3 significant figures); shape and steps are kept. */
+    const val TINY_MM = 5.0
+    private var k = 1.0
+
+    /** The scale factor [sample] used for the last model (1 = not scaled). */
+    var lastScale = 1.0; private set
+
+    /** The model as a factory sample (name = its DeepCAD id), scaled when its size needs it (see [TINY_MM]). */
     fun sample(id: String, d: JSONObject, n: Int): AiFactory.Sample {
+        k = 1.0
+        val s1 = build(id, d, n, 1.0)
+        val (big, shortest) = extent(s1.calls)
+        if (big <= AiAgent.MAX_MM && big >= TINY_MM && shortest >= AiAgent.MIN_MM) { lastScale = 1.0; return s1 }
+        val f = 200.0 / big; val e = Math.floor(Math.log10(f)) - 2; val fac = Math.round(f / Math.pow(10.0, e)) * Math.pow(10.0, e)
+        k = fac
+        try { return build(id, d, n, fac).also { lastScale = fac } } finally { k = 1.0 }
+    }
+
+    /** The largest size (mm) of the box round every extrude of [calls], and the shortest extrude. */
+    private fun extent(calls: List<AiAgent.Call>): Pair<Double, Double> {
+        val lo = DoubleArray(3) { Double.MAX_VALUE }; val hi = DoubleArray(3) { -Double.MAX_VALUE }; var shortest = Double.MAX_VALUE
+        for (c in calls) { c as AiAgent.Call.SketchExtrude
+            var x0 = Double.MAX_VALUE; var x1 = -x0; var y0 = x0; var y1 = -x0
+            for (i in 0 until c.lines.size / 2) { x0 = minOf(x0, c.lines[2 * i]); x1 = maxOf(x1, c.lines[2 * i]); y0 = minOf(y0, c.lines[2 * i + 1]); y1 = maxOf(y1, c.lines[2 * i + 1]) }
+            for (i in 0 until c.circles.size / 3) { val r = c.circles[3 * i + 2]
+                x0 = minOf(x0, c.circles[3 * i] - r); x1 = maxOf(x1, c.circles[3 * i] + r); y0 = minOf(y0, c.circles[3 * i + 1] - r); y1 = maxOf(y1, c.circles[3 * i + 1] + r) }
+            val u = c.u; val v = c.v; val nn = doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            for (x in listOf(x0, x1)) for (y in listOf(y0, y1)) for (z in listOf(c.from, c.to)) for (j in 0..2) {
+                val q = c.origin[j] + x * u[j] + y * v[j] + z * nn[j]; lo[j] = minOf(lo[j], q); hi[j] = maxOf(hi[j], q) }
+            shortest = minOf(shortest, c.to - c.from)
+        }
+        return maxOf(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) to shortest
+    }
+
+    private fun build(id: String, d: JSONObject, n: Int, scale: Double): AiFactory.Sample {
         val ents = d.getJSONObject("entities"); val seq = d.getJSONArray("sequence")
         val calls = ArrayList<AiAgent.Call>(); val notes = ArrayList<String>(); val feats = JSONArray()
         var sketchNo = 0; val sketchNames = HashMap<String, Int>()
@@ -31,9 +67,10 @@ object AiDeepCad {
             val e2 = if (type == "TwoSidesFeatureExtentType") mm(e.getJSONObject("extent_two").getJSONObject("distance").getDouble("value")) else 0.0
             for (t in listOf("extent_one", "extent_two")) e.optJSONObject(t)?.optJSONObject("taper_angle")?.let { if (abs(it.optDouble("value", 0.0)) > 1e-9) throw Unsupported("tapered extrude") }
             val (from, to) = when (type) { "OneSideFeatureExtentType" -> 0.0 to e1; "SymmetricFeatureExtentType" -> -abs(e1) to abs(e1)
-                "TwoSidesFeatureExtentType" -> -e2 to e1; else -> throw Unsupported("extent $type") }
-            if (abs(to - from) < AiAgent.MIN_MM) throw Unsupported("zero-length extrude")
-            if (maxOf(abs(from), abs(to)) > AiAgent.MAX_MM) throw Unsupported("over the app's 10 m size")
+                // side two goes the other way from side one (a negative e1 flips side one: 0096/00969646 spans e1..+e2)
+                "TwoSidesFeatureExtentType" -> { val b2 = if (e1 >= 0) -e2 else e2; minOf(0.0, e1, b2) to maxOf(0.0, e1, b2) }
+                else -> throw Unsupported("extent $type") }
+            if (abs(to - from) < 1e-9) throw Unsupported("zero-length extrude")
             val opName = e.getString("operation")
             val profs = e.getJSONArray("profiles")
             for (p in 0 until profs.length()) {
@@ -79,7 +116,8 @@ object AiDeepCad {
         val bb = d.optJSONObject("properties")?.optJSONObject("bounding_box")
         if (bb != null) feats.put(JSONObject().put("type", "deepcad_bounding_box_mm").put("min", JSONArray(v3(bb.getJSONObject("min_point")).map { mm(it) }))
             .put("max", JSONArray(v3(bb.getJSONObject("max_point")).map { mm(it) })))
-        val wrapped = wrap(notes)
+        if (scale != 1.0) feats.put(JSONObject().put("type", "deepcad_scale").put("factor", scale))
+        val wrapped = wrap((if (scale != 1.0) listOf("Scaled ×${AiSheet.num3(scale)} from the DeepCAD model (owner rule: largest size about 200 mm); shape and steps kept.") else emptyList()) + notes)
         return AiFactory.Sample("deepcad", n, "DeepCAD model $id", wrapped + "One body. Source: DeepCAD (MIT), public Onshape model $id.",
             listOf("Part $id: ${calls.size} sketch extrude${if (calls.size == 1) "" else "s"}"), feats, calls, null, 1)
     }
@@ -92,7 +130,7 @@ object AiDeepCad {
         return null
     }
 
-    private fun mm(m: Double) = Math.round(m * 1000 * 1e6) / 1e6
+    private fun mm(m: Double) = Math.round(m * 1000 * k * 1e6) / 1e6
     private fun v3(o: JSONObject) = doubleArrayOf(o.getDouble("x"), o.getDouble("y"), o.getDouble("z"))
     private fun xy(o: JSONObject) = doubleArrayOf(mm(o.getDouble("x")), mm(o.getDouble("y")))
 

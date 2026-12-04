@@ -15,7 +15,7 @@ import java.io.File
  *  drawing.pdf (AiSheet), part.ss (SsDoc), features.json, calls.jsonl, truth.json, then the check: the calls read back
  *  from calls.jsonl through AiAgent.validate, replayed on a fresh host, must give the .ss bodies (count, box ± 0.05,
  *  volume ± 0.5 %), and the formula volume where the family has one (± 0.5 %). DeepCAD samples (when
- *  scripts/fetch_deepcad.sh has run): the test split in order, models of at most 6 extrudes; the built box must match
+ *  scripts/fetch_deepcad.sh has run): the test split in order, any number of extrudes, scaled when too big or tiny (AiDeepCad.TINY_MM); the built box must match
  *  DeepCAD's own bounding box (± max(0.5 mm, 1 %)); models the converter cannot take are counted by reason.
  *    default: 2 samples per family into build/ai_factory (a normal unit test)
  *    AI_FACTORY_N=200 AI_FACTORY_OUT=tests/ai/factory [AI_FACTORY_FAMILIES=plate,deepcad]: the full set + REPORT.md */
@@ -101,21 +101,31 @@ class AiFactoryTest {
             if (fam == "deepcad") {
                 val split = File(deepcadData, "data/train_val_test_split.json")
                 val ids = System.getenv("AI_FACTORY_DC_IDS")?.let { JSONArray(it.split(',')) } ?: JSONObject(split.readText()).getJSONArray("test")
-                var i = 0; val allWhy = ArrayList<String>()
-                while (ok < count && i < ids.length()) {
+                var i = 0; val allWhy = ArrayList<String>(); val skipLog = ArrayList<String>(); val scaledLog = ArrayList<String>(); var maxCalls = 0
+                // owner 2026-12-04: the models the old rules skipped (over 6 extrudes, over 10 m) are added: with N = 200 the
+                // walk covers at least the 227 ids the old 200-sample run tried
+                val oldRange = if (count >= 200 && System.getenv("AI_FACTORY_DC_IDS") == null) 227 else 0
+                while ((ok < count || i < oldRange) && i < ids.length()) {
                     val id = ids.getString(i++); val f = File(deepcadData, "cad_json/$id.json"); if (!f.isFile) { skipped.merge("no file", 1, Int::plus); continue }
                     val t0 = System.currentTimeMillis()
-                    val s = try { AiDeepCad.sample(id.replace('/', '-'), JSONObject(f.readText()), ok) } catch (e: AiDeepCad.Unsupported) { skipped.merge(e.message ?: "?", 1, Int::plus); continue }
-                    if (s.calls.size > 6) { skipped.merge("over 6 extrudes", 1, Int::plus); continue }
+                    val s = try { AiDeepCad.sample(id.replace('/', '-'), JSONObject(f.readText()), ok) } catch (e: AiDeepCad.Unsupported) {
+                        skipped.merge(e.message ?: "?", 1, Int::plus); skipLog += "| $id | ${e.message} |"; continue }
                     tried++
-                    val dir = File(out, "deepcad/%03d".format(ok))
+                    val dir = File(out, "deepcad/%03d".format(ok)); val scale = AiDeepCad.lastScale
                     val p = try { run(s, dir, "DC-${id.replace('/', '-')}", AiDeepCad.bbox(s)) } catch (e: Throwable) { listOf("${e.javaClass.simpleName}: ${e.message}") }
                     ms += System.currentTimeMillis() - t0
-                    if (p.isEmpty()) ok++ else { skipped.merge(if (p[0].startsWith("box ")) "DeepCAD's stored box differs from its own sequence" else "build/check: " + p[0].substringBefore(':').take(40), 1, Int::plus); if (why.size < 3) why += "$id: ${p.joinToString("; ").take(160)}"; allWhy += "$id: ${p.joinToString("; ")}" }
+                    if (p.isEmpty() && scale != 1.0) scaledLog += "| $id | %03d | ×${AiSheet.num3(scale)} | ${s.calls.size} |".format(ok)
+                    if (p.isEmpty()) { ok++; maxCalls = maxOf(maxCalls, s.calls.size) } else { skipped.merge(if (p[0].startsWith("box ")) "DeepCAD's stored box differs from its own sequence" else "build/check: " + p[0].substringBefore(':').take(40), 1, Int::plus); if (why.size < 3) why += "$id: ${p.joinToString("; ").take(160)}"; allWhy += "$id: ${p.joinToString("; ")}"
+                        skipLog += "| $id | ${if (p[0].startsWith("box ")) "DeepCAD's stored box differs from its own sequence: " else "build/check: "}${p.joinToString("; ").replace("|", "/")} |" }
                 }
                 out.mkdirs(); File(out, "deepcad_skips.txt").writeText(allWhy.joinToString("\n", postfix = "\n"))
+                File(out, "deepcad_log.md").writeText("## DeepCAD: every skip and every scaled model\n\nOwner rules 2026-12-04: no extrude limit; " +
+                    "no skip for size (scaled uniformly to about 200 mm when over 10 m, under ${AiSheet.num(AiDeepCad.TINY_MM)} mm, or with an extrude under " +
+                    "${AiAgent.MIN_MM} mm); skipped only when the model's own data is inconsistent. Test split in order until $count built; most extrudes in one model: $maxCalls.\n\n" +
+                    "### Skipped (${skipLog.size})\n\n| DeepCAD id | Why |\n|---|---|\n" + skipLog.joinToString("\n") +
+                    "\n\n### Scaled (${scaledLog.size})\n\n| DeepCAD id | Sample | Factor | Extrudes |\n|---|---|---|---|\n" + scaledLog.joinToString("\n") + "\n")
                 if (ok < count) fails++
-                rows += "| deepcad | $ok of $tried converted (test split, ≤ 6 extrudes) | $ok | box = DeepCAD ± 1 % | ${if (tried == 0) 0 else ms / tried} | " +
+                rows += "| deepcad | $ok of $tried converted (test split, any number of extrudes) | $ok | box = DeepCAD ± 1 % | ${if (tried == 0) 0 else ms / tried} | " +
                     "skipped: ${skipped.entries.sortedByDescending { it.value }.take(6).joinToString(", ") { "${it.key} ${it.value}" }}; ${why.joinToString(" · ").replace("|", "/")} |"
                 println("factory deepcad: $ok ok of $tried tried, skipped $skipped ${why.joinToString(" · ")}")
                 continue

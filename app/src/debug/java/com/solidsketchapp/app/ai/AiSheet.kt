@@ -179,16 +179,34 @@ object AiSheet {
     /** One sheet. [notes]: the lines of text (all numbers the model needs); [parts]: parts list rows; [views]: name to its
      *  segments; [sizes]: per view, the overall width and height to dimension (mm). Returns the PDF bytes. */
     fun pdf(title: String, drawingNo: String, notes: List<String>, parts: List<String>, meshes: List<Mesh>): ByteArray {
-        val pg = Page(); val W = 595.28; val H = 841.89; val mm = 72 / 25.4
-        pg.line(10 * mm, 10 * mm, W - 10 * mm, 10 * mm, 0.8, false); pg.line(W - 10 * mm, 10 * mm, W - 10 * mm, H - 10 * mm, 0.8, false)
-        pg.line(W - 10 * mm, H - 10 * mm, 10 * mm, H - 10 * mm, 0.8, false); pg.line(10 * mm, H - 10 * mm, 10 * mm, 10 * mm, 0.8, false)
-        pg.text(18 * mm, H - 25 * mm, 15.0, title, bold = true)
-        pg.text(18 * mm, H - 32 * mm, 9.0, "Drawing $drawingNo - Sheet 1 - All dimensions in mm - Z up - third-angle views")
+        val W = 595.28; val H = 841.89; val mm = 72 / 25.4
+        // owner 2026-12-04: a crowded drawing goes over more sheets, never skipped. Sheet 1 keeps at least 120 mm for
+        // the views; the text lines that do not fit continue on sheets 2, 3, ...
+        val text = ArrayList<Pair<String, Boolean>>()  // (line, bold)
+        notes.forEach { text += it to false }
+        text += "" to false; text += "Parts list" to true; text += "N   Part / size" to false
+        parts.forEachIndexed { i, p -> text += "${i + 1}   $p" to false }
+        val step = 5.2 * mm
+        val first = ((H - 42 * mm - 25 * mm - 120 * mm) / step).toInt().coerceAtLeast(1)
+        val more = ((H - 42 * mm - 20 * mm) / step).toInt()
+        val rest = (text.size - first).coerceAtLeast(0)
+        val sheets = 1 + (rest + more - 1) / more
+        fun frame(pg: Page, n: Int) {
+            pg.line(10 * mm, 10 * mm, W - 10 * mm, 10 * mm, 0.8, false); pg.line(W - 10 * mm, 10 * mm, W - 10 * mm, H - 10 * mm, 0.8, false)
+            pg.line(W - 10 * mm, H - 10 * mm, 10 * mm, H - 10 * mm, 0.8, false); pg.line(10 * mm, H - 10 * mm, 10 * mm, 10 * mm, 0.8, false)
+            pg.text(18 * mm, H - 25 * mm, 15.0, title, bold = true)
+            pg.text(18 * mm, H - 32 * mm, 9.0, "Drawing $drawingNo - Sheet $n of $sheets - All dimensions in mm - Z up - third-angle views")
+        }
+        val pg = Page(); frame(pg, 1)
         var y = H - 42 * mm
-        for (t in notes) { pg.text(18 * mm, y, 9.0, t); y -= 5.2 * mm }
-        pg.text(18 * mm, y - 3 * mm, 10.0, "Parts list", bold = true); y -= 9 * mm
-        pg.text(18 * mm, y, 9.0, "N   Part / size"); y -= 5.2 * mm
-        for ((i, p) in parts.withIndex()) { pg.text(18 * mm, y, 9.0, "${i + 1}   $p"); y -= 5.2 * mm }
+        for ((t, bold) in text.take(first)) { pg.text(18 * mm, y, if (bold) 10.0 else 9.0, t, bold = bold); y -= step }
+        if (sheets > 1) { pg.text(18 * mm, y, 9.0, "(continued on sheet 2)"); y -= step }
+        val extra = ArrayList<Page>()
+        for (k in 1 until sheets) {
+            val p2 = Page(); frame(p2, k + 1); var y2 = H - 42 * mm
+            for ((t, bold) in text.drop(first + (k - 1) * more).take(more)) { p2.text(18 * mm, y2, if (bold) 10.0 else 9.0, t, bold = bold); y2 -= step }
+            extra += p2
+        }
         // views: Top above Front, Side right of Front (third angle), one scale for all
         val vs = listOf(FRONT, TOP, SIDE).associateWith { edges(meshes, it) }
         fun ext(v: View): DoubleArray {
@@ -220,28 +238,34 @@ object AiSheet {
             pg.line(dx, b, dx, t, 0.3, false); pg.line(l - 1.5 * mm, b, dx - 1.5 * mm, b, 0.3, false); pg.line(l - 1.5 * mm, t, dx - 1.5 * mm, t, 0.3, false)
             pg.text(dx - 1.2 * mm - width(num(e[3] - e[2]), 8.0), (b + t) / 2, 8.0, num(e[3] - e[2]))
         }
-        return write(pg.sb.toString())
+        return write(listOf(pg.sb.toString()) + extra.map { it.sb.toString() })
     }
+
+    /** [v] to 3 significant figures, as plain text. */
+    fun num3(v: Double): String = java.math.BigDecimal(v).round(java.math.MathContext(3)).stripTrailingZeros().toPlainString()
 
     fun num(v: Double): String { val r = Math.round(v * 100) / 100.0; return if (r == Math.rint(r)) r.toLong().toString() else r.toString() }
 
-    private fun write(content: String): ByteArray {
-        val objs = listOf(
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
-            null,
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    private fun write(contents: List<String>): ByteArray {
+        val n = contents.size  // objects: 1 catalog, 2 pages, 3 + 2 i page i, 4 + 2 i its content, then the two fonts
+        val f1 = 3 + 2 * n; val f2 = f1 + 1
+        val objs = ArrayList<Any>()
+        objs += "<< /Type /Catalog /Pages 2 0 R >>"
+        objs += "<< /Type /Pages /Kids [${(0 until n).joinToString(" ") { "${3 + 2 * it} 0 R" }}] /Count $n >>"
+        for ((i, c) in contents.withIndex()) {
+            objs += "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 $f1 0 R /F2 $f2 0 R >> >> /Contents ${4 + 2 * i} 0 R >>"
+            objs += java.io.ByteArrayOutputStream().also { o -> java.util.zip.DeflaterOutputStream(o).use { it.write(c.toByteArray(Charsets.ISO_8859_1)) } }.toByteArray()
+        }
+        objs += "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+        objs += "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
         val out = java.io.ByteArrayOutputStream()
         fun put(s: String) = out.write(s.toByteArray(Charsets.ISO_8859_1))
         put("%PDF-1.4\n%âãÏÓ\n")
         val offs = IntArray(objs.size)
-        val body = java.io.ByteArrayOutputStream().also { o -> java.util.zip.DeflaterOutputStream(o).use { it.write(content.toByteArray(Charsets.ISO_8859_1)) } }.toByteArray()
         for ((i, o) in objs.withIndex()) {
             offs[i] = out.size()
             put("${i + 1} 0 obj\n")
-            if (o != null) put(o) else { put("<< /Length ${body.size} /Filter /FlateDecode >>\nstream\n"); out.write(body); put("\nendstream") }
+            if (o is String) put(o) else { val body = o as ByteArray; put("<< /Length ${body.size} /Filter /FlateDecode >>\nstream\n"); out.write(body); put("\nendstream") }
             put("\nendobj\n")
         }
         val x = out.size()
