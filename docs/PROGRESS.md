@@ -1248,6 +1248,12 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-12-04 (AI plan work, replaces CLAUDE.md's "stop after three attempts"):** never stop on a problem; keep
+  going until it is solved. Each new attempt uses a different approach (log what was tried and why it failed; never repeat
+  a fix). Anything that truly needs the owner (key, licence, payment) goes in the report while all other work continues.
+  Phase 1 spot check: 10 random samples per family built in the app on the emulator from their PDFs through the chat,
+  compared with the host build; a difference is fixed in the code and re-checked on a new sample. After every later
+  phase: spot check 3 per family. Errors found and fixed: `docs/ai/SPOT-CHECK.md`.
 - **Owner, 2026-11-12 (Bend, step 6.6h, a deliberate addition beyond the web build v27 like the twist):** a Bend tool in
   milestone 6 as the agreed concept `docs/solidsketch-bend-concept.html`: a rotary-draw tube bend (the clamp before the
   start; an arc round the centre at R, the neutral axis's distance from it; the free leg at the angle; length along the
