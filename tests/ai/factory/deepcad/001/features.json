@@ -1,0 +1,30 @@
+{
+ "features": [
+  {
+   "op": "new",
+   "deepcad_extent": "OneSideFeatureExtentType",
+   "loops": 5,
+   "from": 0,
+   "id": "F1",
+   "to": 19.05,
+   "type": "sketch_extrude",
+   "sketch": 1
+  },
+  {
+   "min": [
+    -168.275,
+    -34.925,
+    0
+   ],
+   "max": [
+    168.275,
+    34.925,
+    19.05
+   ],
+   "type": "deepcad_bounding_box_mm"
+  }
+ ],
+ "family": "deepcad",
+ "title": "DeepCAD model 0081-00819758",
+ "n": 1
+}
