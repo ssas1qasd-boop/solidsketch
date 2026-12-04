@@ -6,7 +6,7 @@ named as the app's host names new bodies ("<Kind> <n>", one counter). A sample w
 dropped with its reason. Out: <out>/<uuid>.json {uuid, split, ops, calls, truth {volume, bbox, bodies}} and
 <out>/convert.md (counts and reasons).
 Usage (CadQuery venv, scripts/fetch_zero2cad.sh): python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv [limit]"""
-import json, math, multiprocessing as mp, os, sys, traceback
+import glob, json, math, multiprocessing as mp, os, sys, traceback
 from collections import Counter
 
 TOL = 1e-6
@@ -505,6 +505,8 @@ def convert(sample):
 
 def work(line):
     s = json.loads(line)
+    run = os.environ.get("Z2C_RUN")   # the stall watchdog's view: which sample this worker is on
+    if run: open(os.path.join(run, str(os.getpid())), "w").write(s["uuid"])
     try:
         return s["uuid"], s["split"], s["ops"], convert(s), None
     except Unsupported as e: return s["uuid"], s["split"], s["ops"], None, str(e)
@@ -527,11 +529,34 @@ def main():
         i, n = map(int, shard.split("/")); lines = lines[i::n]
     todo = [l for l in lines if json.loads(l)["uuid"] not in done]
     print(f"{len(lines)} samples, {len(lines) - len(todo)} done before, {len(todo)} to do", flush=True)
-    with mp.Pool(max(1, os.cpu_count() - 1), maxtasksperchild=50) as pool, open(log, "a", encoding="utf-8") as w:
-        for k, (uid, split, ops, res, err) in enumerate(pool.imap_unordered(work, todo, chunksize=4)):
-            if res: json.dump(res, open(os.path.join(out, uid + ".json"), "w"))
-            w.write(json.dumps({"uuid": uid, "split": split, "ops": ops, "ok": bool(res), "why": err}) + "\n"); w.flush()
-            if k % 500 == 499: print(f"{k + 1} of {len(todo)}", flush=True)
+    # stall watchdog (CI 2026-12-04: two shards hung for hours on one sample inside the kernel): no result for
+    # Z2C_STALL s -> the samples workers are still on are written as "timeout", the pool is killed, the rest goes on
+    stall = float(os.environ.get("Z2C_STALL", "300")); run = os.path.join(out, "running"); os.environ["Z2C_RUN"] = run
+    meta = {json.loads(l)["uuid"]: json.loads(l) for l in todo}; k = 0
+    while todo:
+        for f in glob.glob(os.path.join(run, "*")): os.remove(f)
+        os.makedirs(run, exist_ok=True); fin = set(); stuck = set(); stalled = False
+        pool = mp.Pool(max(1, os.cpu_count() - 1), maxtasksperchild=50)
+        with open(log, "a", encoding="utf-8") as w:
+            it = pool.imap_unordered(work, todo, chunksize=1)
+            while True:
+                try: uid, split, ops, res, err = it.next(timeout=stall)
+                except StopIteration: break
+                except mp.TimeoutError:
+                    stalled = True
+                    stuck = {open(f).read() for f in glob.glob(os.path.join(run, "*"))} - fin
+                    for u in stuck:
+                        w.write(json.dumps({"uuid": u, "split": meta[u]["split"], "ops": meta[u]["ops"], "ok": False, "why": "timeout"}) + "\n")
+                    w.flush(); print(f"stalled {stall:.0f} s on {sorted(stuck)}: written as timeout, going on", flush=True)
+                    break
+                fin.add(uid)
+                if res: json.dump(res, open(os.path.join(out, uid + ".json"), "w"))
+                w.write(json.dumps({"uuid": uid, "split": split, "ops": ops, "ok": bool(res), "why": err}) + "\n"); w.flush()
+                k += 1
+                if k % 500 == 0: print(f"{k} of {len(meta)}", flush=True)
+        pool.terminate(); pool.join()
+        if not stalled or not (fin or stuck): break   # done, or a stall with no progress (a lost task): rerun later
+        todo = [l for l in todo if json.loads(l)["uuid"] not in fin | stuck]
     why = Counter(); ok = Counter(); seen = Counter(); n = 0; good = 0
     for l in open(log, encoding="utf-8"):
         try: r = json.loads(l)
