@@ -77,6 +77,17 @@ def load(gpu):
     for p in m.parameters():
         if p.requires_grad: p.data = p.data.float()
     return m
+def gpu_use(csv):
+    """nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total CSV -> one line for the log."""
+    out = []
+    for l in csv.strip().splitlines():
+        i, u, mu, mt = [x.strip() for x in l.split(",")]
+        out.append(f"GPU{i} {u}% {int(mu) / 1024:.1f}/{int(mt) / 1024:.1f} GB")
+    return ", ".join(out) if out else "GPU use: n/a"
+def smi():
+    try: return subprocess.run(["nvidia-smi", "--query-gpu=index,utilization.gpu,memory.used,memory.total",
+                                "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=20).stdout
+    except Exception: return ""
 def shards(xs, k): return [xs[i::k] for i in range(k)]
 def add_grads(dst, others):
     """Each other copy's LoRA gradients added onto copy 0's (same order of parameters), then cleared."""
@@ -205,7 +216,7 @@ for ep in range(EPOCHS):
         if step % 5 == 0:
             el = time.time() - t_train
             say(f"epoch {ep + 1} step {step}/{EPOCHS * -(-len(enc) // ACC)} ({seen} examples) loss {run / 5:.4f} "
-                f"{el / step:.1f} s/step {n_tok / seen:.0f} tokens/example"); run = 0.0
+                f"{el / step:.1f} s/step = {step / el:.3f} steps/s, {n_tok / seen:.0f} tokens/example | {gpu_use(smi())}"); run = 0.0
         if step % SAVE_EVERY == 0: model.save_pretrained(f"{OUT}/adapter-{step}"); say(f"checkpoint adapter-{step}")
     if stop: break
 res["train_s_per_step"] = (time.time() - t_train) / max(1, step); res["gpus"] = NGPU; res["mode"] = MODE
