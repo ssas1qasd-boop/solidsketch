@@ -39,3 +39,5 @@ tests/ai/factory/deepcad/data/
 tests/ai/factory/z2c/
 tests/ai/factory/z2c-exam/
 tests/ai/factory/z2c_log.md
+tests/ai/factory/z2c-failed.tsv
+tests/ai/factory/z2c-running.txt
