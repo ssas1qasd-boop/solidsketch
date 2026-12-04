@@ -1248,6 +1248,12 @@ preview, negative offset -5, curved-face message passed. **Milestone 6 is NOT st
 - GPL-3 questions: CGAL (planned) and LibreDWG (in the web build). See `docs/LICENSES.md`.
 
 ## Decisions
+- **Owner, 2026-12-04 (do only AFTER Phase 1 is finished, the spot check done and the Phase 1 report sent):** drop
+  FllumaOne. Zero-to-CAD: take about 15,000 to end with 10,000 that convert and build, balanced by operation (at least
+  500 each with revolve, loft, sweep, shell, fillet/chamfer, patterns, holes/threads; the rest extrude); hold out
+  1,000 as an exam, never trained on. NIST: exam only. Everything else of the owner's earlier message on these sources
+  stays. That earlier message is NOT in this session's history: ask the owner for it in the Phase 1 report. Before use:
+  check each source's license (docs/LICENSES.md; ask if unclear).
 - **Owner, 2026-12-04 (DeepCAD / factory):** no extrude limit (crowded drawings go over more sheets); no skip for
   size: a model over 10 m or tiny is scaled uniformly to about 200 mm (app keeps MAX_MM = 10000); skip only when the
   model's own data is inconsistent (box vs steps). Every skip and every scaled model (factor) is logged in
