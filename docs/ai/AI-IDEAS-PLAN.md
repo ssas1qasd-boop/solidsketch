@@ -47,6 +47,8 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
     Synthetic mistake → fix: from correct factory maps, inject the most frequent mistakes (by the rule log), add the real
     refusal message the code gives, then the correct line. Correct by construction, so thousands of examples for free.
     A refusal message must name the exact cause and the fix; a generic "tool error" is split into specific messages.
+    Mix: mistake → fix examples (real + synthetic) are about 20–30 % of all training examples, balanced across rules;
+    the rest are right the first time, so Gemma learns to get it right first and to fix only when refused.
 
 ## Phase 1 · Data factory (the app makes its own examples)
 1. Families of parts with random parameters, in code:
