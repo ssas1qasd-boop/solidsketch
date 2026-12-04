@@ -14,11 +14,12 @@
 - TOOLS.md: 28 tools, one test each (AiToolsTest 32/32). New: revolve, loft, sweep, fillet, mirror, linearPattern, circularPattern.
 - User guide: 104 skill sections (37 with their tool line). They load only for a question; a question gets the small prompt it was trained on (AiGuideTest).
 - Zero-to-CAD: `scripts/fetch_zero2cad.sh` selects 15,000 + 1,000 exam (code columns only; CadQuery in a git-ignored venv).
-  - `tools/z2c/convert.py` traces each program at the kernel level: 234 of 300 train samples convert (cones, curved revolve outlines, splines as polylines, turned cylinders/blocks, chamfer, mirror, transforms).
-    - Still dropped: fillet of other edges 22, revolve not vertical 14, untraced compounds 10, twist extrude 6, sweep, loft.
-  - `AiZ2c.sample` (AiZ2cTest) turns a converted sample into a factory sample; factory family `z2c` (`AI_FACTORY_FAMILIES=z2c AI_Z2C_DIR=build/z2c/conv-t300`) checks volume (CadQuery ± 0.5 %) and box (± 1 %), map and agent grammar.
-  - The grammar now takes revolve, loft, sweep, fillet, chamferEdges, mirror, patterns (AiCommandsTest.theGrammarTakesEveryNewTool).
-  - Next exact step: read build/ai_factory/z2c_log.md, fix the top failures, then convert all of `build/z2c/select.jsonl` into `build/z2c/conv` and run the z2c factory on it.
+  - `tools/z2c/convert.py` traces each program at the kernel level and is safe to stop and rerun (`<out>/done.jsonl`).
+    - Train 300: 235 convert; 161 pass the factory gate (volume ± 0.5 %, box ± 1 %, both grammars). Failures: volume 40 (mostly one-gap spline outlines closed by a line), our chamfer/fillet refuses 20, box 7.
+  - `AiZ2c.sample` (AiZ2cTest 3/3) → factory family `z2c`: safe to rerun (`ok` marker per sample), exam samples go to `z2c-exam/` (never made into training turns).
+  - The grammar takes revolve, loft, sweep, fillet, chamferEdges, mirror, patterns (AiCommandsTest.theGrammarTakesEveryNewTool).
+  - Running: full conversion `build/z2c/venv/bin/python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv` (log logs/z2c-conv.log; rerun the same command if it stops).
+  - Next exact step: `AI_FACTORY_FAMILIES=z2c AI_FACTORY_N=11000 AI_Z2C_DIR=build/z2c/conv AI_FACTORY_OUT=tests/ai/factory bash gradlew -q testDebugUnitTest --tests '*AiFactoryTest.factory'` (rerun until done), then the data gate (AiMistakeFactoryTest.synthetic) and the mix.
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
 JVM AI tests green. Step 2 done: ladder 30/30 with the real Gemma 4 E2B CPU build on the host, bolt 3/3 in a row
