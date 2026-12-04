@@ -36,6 +36,15 @@ object AiZ2c {
                     val nrm = doubleArrayOf(c.u[1] * c.v[2] - c.u[2] * c.v[1], c.u[2] * c.v[0] - c.u[0] * c.v[2], c.u[0] * c.v[1] - c.u[1] * c.v[0])
                     "Sketch on the plane through ${pt(c.origin)}, x axis u ${pt(c.u)}, y axis v ${pt(c.v)}, normal ${pt(nrm)}: ${s.joinToString(", ")}.\n" +
                         "   Extrude ${num(c.from)} to ${num(c.to)} along the normal: new body." }
+                is AiAgent.Call.Loft -> { created("Loft")
+                    "Loft through ${c.sections.size} horizontal sections (" + (if (c.smooth) "smooth" else "straight") + "): " + c.sections.joinToString("; ") { s ->
+                        "z ${num(s[0])}: " + (if (s.size == 2) "circle Ø${num(s[1])} centred on (${num(c.x)}, ${num(c.y)})"
+                            else "outline " + (0 until (s.size - 1) / 2).joinToString(", ") { "(${num(s[1 + 2 * it])}, ${num(s[2 + 2 * it])})" }) } + ": new body." }
+                is AiAgent.Call.Sweep -> { created("Sweep")
+                    val path = (0 until c.path.size / 3).joinToString(", ") { pt(doubleArrayOf(c.path[3 * it], c.path[3 * it + 1], c.path[3 * it + 2])) }
+                    (if (c.d > 0) "Sweep a circle Ø${num(c.d)}" else "Sweep the section (u, v) " +
+                        (0 until c.profile.size / 2).joinToString(", ") { "(${num(c.profile[2 * it])}, ${num(c.profile[2 * it + 1])})" }) +
+                        " square to the path at its start, along the path $path, " + (if (c.round > 0) "corners rounded R${num(c.round)}" else "sharp corners") + ": new body." }
                 is AiAgent.Call.Combine -> "${ref(c.with)} " + when (c.op) { "union" -> "joined to"; "subtract" -> "cut from"; else -> "intersected with" } + " ${ref(c.target)}."
                 is AiAgent.Call.Fillet -> "${if (c.chamfer) "Chamfer" else "Round"} the ${c.edges} edges of ${ref(c.body)}: ${if (c.chamfer) "chamfer ${num(c.r)}" else "R${num(c.r)}"}."
                 is AiAgent.Call.Mirror -> "Mirror ${ref(c.body)} across ${c.plane} = ${num(c.at)} and join the copy."

@@ -117,7 +117,36 @@ def install(cq):
         return put(s, Node("prim", kindname="Revolve", calls=[revolve_call(face, ang, vec(p0), vec(p1))]))
     S.Solid.revolve = classmethod(revolve)
 
-    for name in ("makeLoft", "sweep", "extrudeLinearWithRotation", "makeTorus", "makeWedge", "sweep_multi"):
+    # loft: Workplane.loft calls the free loft() (cadquery.cq imports it); Solid.makeLoft is the older way in
+    o_loft = S.loft
+    def loft(s, cap=False, ruled=False, *a, **k):
+        r = o_loft(s, cap, ruled, *a, **k)
+        if not cap: raise Unsupported("a loft left open (no caps)")
+        return put(r, Node("prim", kindname="Loft", calls=[loft_call(list(s), ruled)]))
+    S.loft = loft; sys.modules["cadquery.cq"].loft = loft
+    o_mloft = S.Solid.makeLoft.__func__
+    def makeLoft(cls, listOfWire, ruled=False):
+        r = o_mloft(cls, listOfWire, ruled)
+        return put(r, Node("prim", kindname="Loft", calls=[loft_call(list(listOfWire), ruled)]))
+    S.Solid.makeLoft = classmethod(makeLoft)
+
+    # sweep: each wire on its own (CadQuery cuts the inner sweeps from the outer one: here a combine subtract)
+    o_sweep = S.Solid.sweep.__func__
+    def sweep(cls, *a, **k):
+        if isinstance(a[0], S.Face): outer, inner, rest = a[0].outerWire(), a[0].innerWires(), list(a[1:])
+        else: outer, inner, rest = a[0], list(a[1]), list(a[2:])
+        names = ["path", "makeSolid", "isFrenet", "mode", "transitionMode"]; opt = dict(zip(names, rest)); opt.update(k)
+        if not opt.get("makeSolid", True): raise Unsupported("a sweep that makes a shell")
+        if opt.get("mode") is not None: raise Unsupported("a sweep with a fixed normal or a second path")
+        path = cls._toWire(opt["path"]) if hasattr(cls, "_toWire") else opt["path"]
+        def one(w):
+            q = o_sweep(cls, w, [], *rest, **k)
+            return put(q, Node("prim", kindname="Sweep", calls=[sweep_call(w, path)]))
+        r = one(outer)
+        return r.cut(*[one(w) for w in inner]) if inner else r
+    S.Solid.sweep = classmethod(sweep)
+
+    for name in ("extrudeLinearWithRotation", "makeTorus", "makeWedge", "sweep_multi"):
         if hasattr(S.Solid, name):
             orig = getattr(S.Solid, name).__func__
             def bad(cls, *a, _n=name, _o=orig, **k):
@@ -339,6 +368,113 @@ def chain(edges):
     return loop
 
 
+def loft_call(shapes, ruled):
+    """Horizontal sections at rising z: a circle (one centre for all) as [z, d], anything else as [z, x1, y1, ...] in world
+    x, y (TOOLS.md loft). Two sections are straight; more: smooth unless ruled."""
+    from cadquery.occ_impl.shapes import Face, Vertex
+    secs = []
+    for sh in shapes:
+        if isinstance(sh, Vertex): raise Unsupported("a loft to a point")
+        if isinstance(sh, Face):
+            if sh.innerWires(): raise Unsupported("a loft section with holes")
+            sh = sh.outerWire()
+        es = sh.Edges(); bb = sh.BoundingBox(); tol = 1e-6 * max(1.0, bb.DiagonalLength)
+        if bb.zlen > tol: raise Unsupported("a loft not along Z")
+        z = (bb.zmin + bb.zmax) / 2
+        if len(es) == 1 and es[0].geomType() == "CIRCLE" and es[0].IsClosed():
+            c = [float(q) for q in es[0].arcCenter().toTuple()]; secs.append((z, "c", c, 2 * es[0].radius(), es))
+        else: secs.append((z, "p", None, None, es))
+    secs.sort(key=lambda t: t[0])
+    if any(secs[i][0] - secs[i - 1][0] < 1e-9 for i in range(1, len(secs))): raise Unsupported("a loft with two sections at one height")
+    cen = next((t[2] for t in secs if t[1] == "c"), [0.0, 0.0, 0.0])
+    out = []
+    for z, kind, c, d, es in secs:
+        if kind == "c" and math.hypot(c[0] - cen[0], c[1] - cen[1]) < 1e-9: out.append([z, d])
+        else:
+            loop = chain(es)
+            if len(loop) < 3: raise Unsupported("a loft section with fewer than 3 points")
+            out.append([z] + [v for q in loop for v in (q[0], q[1])])
+    return {"tool": "loft", "sections": out, "x": cen[0], "y": cen[1], "smooth": (not ruled) and len(out) > 2}
+
+
+def sweep_frame(p0, p1):
+    """The app's frame at a sweep's start (AiParts.sweep): t along the first leg, u = ref x t, v = t x u."""
+    t = unit(sub(p1, p0)); ref = [0, 0, 1] if abs(t[2]) < 0.9 else [1, 0, 0]
+    u = unit(cross(ref, t)); return t, u, cross(t, u)
+
+
+def simplify3(pts, tol):
+    if len(pts) < 3: return pts
+    a, b = pts[0], pts[-1]; ab = sub(b, a); L = math.sqrt(dot(ab, ab))
+    def dist(p): return math.dist(p, a) if L < 1e-12 else math.sqrt(max(0.0, dot(sub(p, a), sub(p, a)) - (dot(sub(p, a), ab) / L) ** 2))
+    i, dm = max(((i, dist(p)) for i, p in enumerate(pts[1:-1], 1)), key=lambda t: t[1])
+    if dm <= tol: return [a, b]
+    return simplify3(pts[:i + 1], tol)[:-1] + simplify3(pts[i:], tol)
+
+
+def sweep_path(path, near):
+    """The path as points from the end nearest the section, and a corner radius: lines -> their corners (round 0); lines
+    joined by tangent arcs of one radius -> the lines' corners and that radius; anything else -> points along it."""
+    es = list(path.Edges()); segs = []
+    for e in es: segs.append([e, [float(q) for q in e.startPoint().toTuple()], [float(q) for q in e.endPoint().toTuple()]])
+    ends = [p for _, a, b in segs for p in (a, b)]
+    free = [p for p in ends if sum(math.dist(p, q) < 1e-6 for q in ends) == 1]
+    if len(free) != 2: raise Unsupported("a sweep path that is closed or not one chain")
+    start = min(free, key=lambda p: math.dist(p, near)); order = []; cur = start
+    while segs:
+        for i, (e, a, b) in enumerate(segs):
+            if math.dist(a, cur) < 1e-6: order.append((e, a, b)); cur = b; segs.pop(i); break
+            if math.dist(b, cur) < 1e-6: order.append((e, b, a)); cur = a; segs.pop(i); break
+        else: raise Unsupported("a sweep path that is not one chain")
+    kinds = [e.geomType() for e, _, _ in order]
+    e0, a0, _ = order[0]; t0 = unit([float(c) for c in e0.tangentAt(0).toTuple()])
+    if math.dist([float(c) for c in e0.startPoint().toTuple()], a0) > 1e-6: t0 = [-c for c in unit([float(c) for c in e0.tangentAt(1).toTuple()])]
+    if all(k == "LINE" for k in kinds): return [order[0][1]] + [b for _, _, b in order], 0.0, t0
+    radii = {round(e.radius(), 9) for e, _, _ in order if e.geomType() == "CIRCLE"}
+    if kinds[0] == kinds[-1] == "LINE" and set(kinds) <= {"LINE", "CIRCLE"} and len(radii) == 1 and \
+            all(kinds[i] == "LINE" or (kinds[i - 1] == kinds[i + 1] == "LINE") for i in range(1, len(kinds) - 1)):
+        pts = [order[0][1]]
+        for i in range(1, len(order) - 1):
+            if kinds[i] != "CIRCLE": continue
+            (_, a0, a1), (_, b0, b1) = order[i - 1], order[i + 1]
+            da, db = unit(sub(a1, a0)), unit(sub(b1, b0)); w = sub(b0, a1); c = dot(da, db)
+            if abs(1 - c * c) < 1e-12: raise Unsupported("a sweep path arc between parallel lines")
+            s = (dot(w, da) - c * dot(w, db)) / (1 - c * c)   # the corner: line a carried on to where it meets line b
+            pts.append([a1[j] + s * da[j] for j in range(3)])
+        pts.append(order[-1][2]); r = next(iter(radii))
+        if any(math.dist(pts[i], pts[i - 1]) < 1e-6 for i in range(1, len(pts))): raise Unsupported("a sweep path with a zero leg")
+        return pts, r, t0
+    bb = path.BoundingBox(); step = max(bb.DiagonalLength / 400, 1e-3); pts = [start]
+    for e, a, b in order:
+        n = max(8, min(2000, int(math.ceil(e.Length() / step))))
+        q = [[float(c) for c in e.positionAt(i / n).toTuple()] for i in range(n + 1)]
+        if math.dist(q[0], a) > 1e-6: q = q[::-1]
+        pts += q[1:]
+    pts = simplify3(pts, max(1e-3, 5e-4 * bb.DiagonalLength))
+    L = math.dist(pts[0], pts[1])
+    if abs(dot(unit(sub(pts[1], pts[0])), t0) - 1) > 1e-9:   # a short first leg along the true start tangent: the app squares the section to it
+        pts.insert(1, [pts[0][j] + 0.5 * L * t0[j] for j in range(3)])
+    if len(pts) > 200: raise Unsupported("a sweep path too long to write (over 200 points)")
+    return pts, 0.0, t0
+
+
+def sweep_call(wire, path):
+    from cadquery.occ_impl.shapes import Face
+    face = Face.makeFromWires(wire); n = unit([float(c) for c in face.normalAt().toTuple()])
+    cen = [float(c) for c in face.Center().toTuple()]
+    pts, rr, t0 = sweep_path(path, cen); t, u, v = sweep_frame(pts[0], pts[1]); size = max(1.0, face.BoundingBox().DiagonalLength)
+    if abs(abs(dot(n, t0)) - 1) > 1e-6: raise Unsupported("a sweep section not square to the path's start")
+    if abs(dot(sub(cen, pts[0]), t)) > 1e-6 * size: raise Unsupported("a sweep section away from the path start")
+    es = wire.Edges()
+    if len(es) == 1 and es[0].geomType() == "CIRCLE" and es[0].IsClosed() and \
+            math.dist([float(c) for c in es[0].arcCenter().toTuple()], pts[0]) < 1e-6 * size:
+        return {"tool": "sweep", "d": 2 * es[0].radius(), "path": pts, "round": rr}
+    loop = [(dot(sub(q, pts[0]), u), dot(sub(q, pts[0]), v)) for q in chain(es)]
+    loop = [list(p) for p in simplify(loop + [loop[0]], max(1e-3, 5e-4 * size))[:-1]]
+    if len(loop) < 3: raise Unsupported("a sweep section with fewer than 3 points")
+    return {"tool": "sweep", "profile": loop, "path": pts, "round": rr}
+
+
 def revolve_call(face, ang, p0, p1):
     ax = unit(sub(p1, p0))
     if abs(abs(ax[2]) - 1) > 1e-9: raise Unsupported("a revolve about an axis that is not vertical")
@@ -396,6 +532,19 @@ def xf_call(c, m):
     def V(p): return [sum(R[i][j] * p[j] for j in range(3)) for i in range(3)]
     ident = all(abs(R[i][j] - (1 if i == j else 0)) < 1e-9 for i in range(3) for j in range(3))
     t = c["tool"]; c = dict(c)
+    if t == "loft":
+        if abs(R[2][2] - 1) > 1e-9: raise Unsupported("a loft turned off Z")
+        cx, cy, _ = P([c["x"], c["y"], 0])
+        c["sections"] = [[s[0] + T[2], s[1]] if len(s) == 2 else
+                         [s[0] + T[2]] + [w for k in range(1, len(s), 2) for w in P([s[k], s[k + 1], s[0]])[:2]] for s in c["sections"]]
+        c["x"], c["y"] = cx, cy; return c
+    if t == "sweep":
+        path = [P(p) for p in c["path"]]
+        if "profile" in c:   # the section's world points, moved, in the moved path's own frame
+            _, u, v = sweep_frame(c["path"][0], c["path"][1]); _, u2, v2 = sweep_frame(path[0], path[1]); p0 = c["path"][0]
+            wp = [P([p0[j] + u[j] * a + v[j] * b for j in range(3)]) for a, b in c["profile"]]
+            c["profile"] = [[dot(sub(q, path[0]), u2), dot(sub(q, path[0]), v2)] for q in wp]
+        c["path"] = path; return c
     if not ident and t == "createSphere":
         p = P([c["x"], c["y"], c["z"]]); c["x"], c["y"], c["z"] = p; return c
     if not ident and t == "createCylinder" and abs(R[2][2] - 1) >= 1e-9:   # a turned cylinder: a circle sketch on its base
@@ -428,7 +577,8 @@ def xf_call(c, m):
     return c
 
 
-KIND = {"createBlock": "Box", "createCylinder": "Cylinder", "createSphere": "Sphere", "sketchExtrude": "Extrude", "revolve": "Revolve"}
+KIND = {"createBlock": "Box", "createCylinder": "Cylinder", "createSphere": "Sphere", "sketchExtrude": "Extrude", "revolve": "Revolve",
+        "loft": "Loft", "sweep": "Sweep"}
 
 
 def emit(root):

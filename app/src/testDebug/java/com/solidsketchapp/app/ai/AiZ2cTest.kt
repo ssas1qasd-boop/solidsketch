@@ -34,6 +34,22 @@ class AiZ2cTest {
         assertEquals(-0.809, (s.calls[4] as AiAgent.Call.SketchExtrude).u[0], 1e-9)
     }
 
+    @Test fun loftAndSweepHaveTheirDrawingSteps() {
+        // owner 2026-12-04: Zero-to-CAD lofts and sweeps (tools/z2c/convert.py), each number on the drawing, bodies "Loft n" / "Sweep n"
+        val s = AiZ2c.sample(JSONObject("""{"uuid":"5e1f0c2a-0000","split":"train","ops":["loft","sweep"],"calls":[
+            {"tool":"loft","sections":[[0,-10,-5,10,-5,10,5,-10,5],[15,8]],"x":0,"y":0,"smooth":false},
+            {"tool":"sweep","d":4,"path":[[0,0,0],[0,0,20],[20,0,20]],"round":5},
+            {"tool":"sweep","profile":[[-1,-2],[1,-2],[1,2],[-1,2]],"path":[[30,0,0],[30,0,10]],"round":0},
+            {"tool":"combine","op":"union","target":"Loft 1","with":"Sweep 2"},
+            {"tool":"combine","op":"subtract","target":"Loft 1","with":"Sweep 3"}],
+            "truth":{"volume":1000,"bbox":[-10,-5,0,30,5,20],"bodies":1}}"""), 0)
+        val text = s.notes.joinToString("\n")
+        for (w in listOf("Loft through", "z 0: outline (-10, -5), (10, -5), (10, 5), (-10, 5)", "z 15: circle Ø8 centred on (0, 0)", "straight",
+            "Sweep a circle Ø4", "path (0, 0, 0), (0, 0, 20), (20, 0, 20)", "corners rounded R5",
+            "section (u, v) (-1, -2), (1, -2), (1, 2), (-1, 2)", "path (30, 0, 0), (30, 0, 10)", "sharp corners",
+            "the body of step 2 joined to the body of step 1", "the body of step 3 cut from the body of step 1")) assertTrue("missing $w in\n$text", w in text)
+    }
+
     @Test(expected = IllegalArgumentException::class) fun aBodyNoStepMadeIsRefused() {
         AiZ2c.sample(JSONObject(json.replace("\"with\":\"Cylinder 2\"", "\"with\":\"Cylinder 9\"")), 0)
     }
