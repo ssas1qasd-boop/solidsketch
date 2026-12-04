@@ -52,6 +52,23 @@ class AiCommandsTest {
             assertTrue(ok, AiCommands.allowed(ok))
     }
 
+    @Test fun theGrammarTakesEveryNewTool() {
+        // the z2c factory (2026-12-04): revolve, loft, sweep, fillet, chamferEdges, mirror and the patterns were refused by the grammar
+        for (l in listOf("{\"tool\":\"revolve\",\"profile\":[[15,-10],[40,-10],[40,10],[15,10]],\"deg\":120,\"x\":0,\"y\":0}",
+                "{\"tool\":\"loft\",\"sections\":[[0,40],[30,20]],\"x\":0,\"y\":0,\"smooth\":false}",
+                "{\"tool\":\"sweep\",\"d\":8,\"path\":[[0,0,0],[0,0,40],[30,0,40]],\"round\":10}",
+                "{\"tool\":\"sweep\",\"profile\":[[0,0],[4,0],[4,2],[0,2]],\"path\":[[0,0,0],[0,0,40]],\"round\":0}",
+                "{\"tool\":\"fillet\",\"body\":\"Box 1\",\"r\":2,\"edges\":\"vertical\"}",
+                "{\"tool\":\"chamferEdges\",\"body\":\"Extrude 1\",\"c\":0.5,\"edges\":\"all\"}",
+                "{\"tool\":\"mirror\",\"body\":\"Box 1\",\"plane\":\"x\",\"at\":0}",
+                "{\"tool\":\"linearPattern\",\"body\":\"Box 1\",\"n\":4,\"dx\":20,\"dy\":0,\"dz\":0}",
+                "{\"tool\":\"circularPattern\",\"body\":\"Box 1\",\"n\":6,\"x\":0,\"y\":0,\"deg\":360}")) {
+            val p = AiAgent.validate(l); assertTrue("$l -> $p", p is AiAgent.Parsed.Tool)
+            assertEquals(l, AiCommands.line((p as AiAgent.Parsed.Tool).call))
+            assertTrue("grammar: $l", AiCommands.allowed(l))
+        }
+    }
+
     @Test fun severalCommandsRunInOrder() {
         val en = direct("cylinder d 50 h 40 at x -100 y 0 z 40; box w 20 d 60 h 100 then rotate last about y by 90")
         assertEquals(listOf(

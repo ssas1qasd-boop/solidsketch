@@ -17,7 +17,7 @@ class Unsupported(Exception):
 
 
 def r6(v):
-    v = round(float(v), 4)
+    v = round(float(v), 3)   # the grammar takes 3 decimals
     return 0.0 if v == 0 else (int(v) if v == int(v) else v)
 
 
@@ -265,6 +265,16 @@ def plane_uv(n):
             u = unit(sub(ax, [n[k] * dot(ax, n) for k in range(3)])); return u, cross(n, u)
 
 
+def simplify(pts, tol):
+    """Douglas-Peucker: the fewest of pts whose polyline stays within tol of all of them (ends kept)."""
+    if len(pts) < 3: return pts
+    a, b = pts[0], pts[-1]; dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy)
+    def dist(p): return math.hypot(p[0] - a[0], p[1] - a[1]) if L < 1e-12 else abs(dx * (p[1] - a[1]) - dy * (p[0] - a[0])) / L
+    i, dm = max(((i, dist(p)) for i, p in enumerate(pts[1:-1], 1)), key=lambda t: t[1])
+    if dm <= tol: return [a, b]
+    return simplify(pts[:i + 1], tol)[:-1] + simplify(pts[i:], tol)
+
+
 def extrude_call(face, vn):
     from cadquery.occ_impl.shapes import Vector
     if face.geomType() != "PLANE": raise Unsupported("an extrude of a curved face")
@@ -288,7 +298,11 @@ def extrude_call(face, vn):
                 ccw = (am - a0) % (2 * math.pi) < (b0 - a0) % (2 * math.pi) or abs((b0 - a0) % (2 * math.pi)) < 1e-12
                 sweep = math.degrees((b0 - a0) % (2 * math.pi)) if ccw else -math.degrees((a0 - b0) % (2 * math.pi))
                 arcs.append([a[0], a[1], b[0], b[1], c[0], c[1], sweep])
-        else: raise Unsupported(f"a sketch edge of type {t}")
+        else:   # a spline or an ellipse: a polyline within 0.05 % of the sketch's size (Douglas-Peucker on 200 points)
+            bb = face.BoundingBox(); tol = max(1e-3, 5e-4 * bb.DiagonalLength)
+            pts = [(dot(sub(list(q.toTuple()), o), u), dot(sub(list(q.toTuple()), o), v)) for q in (e.positionAt(i / 200) for i in range(201))]
+            keep = simplify(pts, tol)
+            for i in range(len(keep) - 1): lines.append([keep[i][0], keep[i][1], keep[i + 1][0], keep[i + 1][1]])
     to = L if dot(d, n) > 0 else -L
     return {"tool": "sketchExtrude", "origin": o, "u": u, "v": v, "lines": lines, "circles": circles, "arcs": arcs,
             "from": min(0, to), "to": max(0, to), "op": "new"}

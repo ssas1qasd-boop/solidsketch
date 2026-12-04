@@ -119,6 +119,13 @@ object AiCommands {
         "\\{\"tool\":\"keyway\",${k("body", BODY)},${k("b", NUM)},${k("t1", NUM)},${k("length", NUM)},${k("z", NUM)}\\}",
         "\\{\"tool\":\"hexBolt\",${k("d", NUM)},${k("pitch", NUM)},${k("L", NUM)},${k("b", NUM)},${k("s", NUM)},${k("k", NUM)},${k("endChamfer", NUM)},${k("headChamfer", NUM)}$POS\\}",
         "\\{\"tool\":\"hexNut\",${k("d", NUM)},${k("pitch", NUM)},${k("s", NUM)},${k("m", NUM)},${k("hole", NUM)},${k("chamfer", NUM)}$POS\\}",
+        "\\{\"tool\":\"revolve\",\"profile\":${list(2)},${k("deg", NUM)},${k("x", NUM)},${k("y", NUM)}\\}",
+        "\\{\"tool\":\"loft\",\"sections\":${list(2)},${k("x", NUM)},${k("y", NUM)},${k("smooth", "(true|false)")}\\}",
+        "\\{\"tool\":\"sweep\",(${k("d", NUM)}|\"profile\":${list(2)}),\"path\":${list(3)},${k("round", NUM)}\\}",
+        "\\{\"tool\":\"(fillet\",${k("body", BODY)},${k("r", NUM)}|chamferEdges\",${k("body", BODY)},${k("c", NUM)}),${k("edges", "\"(all|top|bottom|vertical)\"")}\\}",
+        "\\{\"tool\":\"mirror\",${k("body", BODY)},${k("plane", "\"[xyz]\"")},${k("at", NUM)}\\}",
+        "\\{\"tool\":\"linearPattern\",${k("body", BODY)},${k("n", "[0-9]{1,2}")},${k("dx", NUM)},${k("dy", NUM)},${k("dz", NUM)}\\}",
+        "\\{\"tool\":\"circularPattern\",${k("body", BODY)},${k("n", "[0-9]{1,2}")},${k("x", NUM)},${k("y", NUM)},${k("deg", NUM)}\\}",
     )
     val REGEX: String = (TOOL_LINES + listOf(
         "\\{\"read_skill\":\"[a-z-]{1,40}\",\"section\":\"[^\"\\\\\\n]{1,60}\"\\}",
