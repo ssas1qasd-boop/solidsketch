@@ -20,6 +20,17 @@ class AiGuideTest {
         }
     }
 
+    @Test fun everyChapterAndWorkedExampleHasItsSections() {
+        // owner 2026-12-04: one section per tool and one per worked example; the two-column contents page hid chapters 3 and 4
+        // and the crankshaft project
+        val names = guide.map { it.name }
+        for (c in 1..4) assertTrue("chapter $c: ${names.filter { it.startsWith("guide-c$c-") }}", names.count { it.startsWith("guide-c$c-") } >= 3)
+        for (w in listOf("guide-c1-9-project-a-crankshaft", "guide-c4-a-the-drawing", "guide-c4-b-by-hand", "guide-c4-c-the-ai-assistant-builds",
+                "guide-c3-request-1-10-agents", "guide-c3-request-3-50-agents"))
+            assertTrue("$w missing", names.any { it.startsWith(w) })
+        assertTrue(guide.first { it.name.startsWith("guide-c4-b-by-hand") }.body.contains("{\"tool\":\"hexBolt\""))
+    }
+
     private fun pick(req: String) = AiSkills.choose(all, req, emptyList(), 2000).skills.map { it.name }
 
     @Test fun aQuestionLoadsItsSection() {

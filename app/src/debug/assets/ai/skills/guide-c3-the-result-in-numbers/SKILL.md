@@ -26,6 +26,4 @@ mm³, exactly the measured volume.
 The spheres Ø30 mm each, in a row along y with 50 mm between centres.
 Undo steps
 Each agent's changes become one undo step, named after the agent, in the order the agents finished: "AI
-agent 2: Hollow the cube", "AI agent 3: Three spheres", "AI agent 1: Base plate + pins". So one Undo takes
-back one agent's work, never half of it.
-CHAPTER 3 · AI ASSISTANT 
+agent 2: Hollow the cube", "AI agent 3: Three spheres", "AI agent 1: Base

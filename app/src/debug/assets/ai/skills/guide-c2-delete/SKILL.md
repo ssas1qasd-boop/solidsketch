@@ -12,8 +12,6 @@ Hold the thing, write X
 2 Write X beside it with another finger.
 Deleting the body hands its place to the nearest copy.
 SolidSketch Sky · User guide 2074
-Faces
-Pick one face of a body and work on it directly.
 
 Gemma's tool for this (docs/ai/TOOLS.md), one line:
 {"tool":"delete","body":"B1"}

@@ -13,5 +13,3 @@ Write Ex after drawing on a face
 3 Drag inwards for a hole.
 The height is measured along the face, not straight up.
 SolidSketch Sky · User guide 10
-Shaping a body
-Change the form of a body with your fingers. Every change stays editable.

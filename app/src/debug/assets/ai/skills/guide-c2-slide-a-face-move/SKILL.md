@@ -12,5 +12,3 @@ Select a face, write M then V, drag
 2 Write M then V and drag: the face slides in its own plane and pulls the
 shape with it.
 SolidSketch Sky · User guide 2276
-View and tools
-See, measure and keep your work.

@@ -40,8 +40,11 @@ TOOL = {
     "Chamfer": '{"tool":"chamfer","body":"B1","c":1,"edges":"top","deg":45}',
     "Shell": '{"tool":"shell","body":"B1","t":2}',
     "Delete": '{"tool":"delete","body":"B1"}',
+    # the worked example of chapter 4 (bolt and nut M12 x 80)
+    "B · By hand: the 10 steps": '{"tool":"hexBolt","d":12,"pitch":1.75,"L":80,"b":30,"s":18,"k":7.5,"endChamfer":1,"headChamfer":30,"x":0,"y":0,"z":0}',
+    "C · The AI assistant builds it from the PDF": '{"tool":"hexNut","d":12,"pitch":1.75,"s":18,"m":10.8,"hole":10.1,"chamfer":30,"x":0,"y":0,"z":40}',
 }
-STOP = set("a an the and or of to in on from by with your its it is as at for".split())
+STOP = set("a an the and or of to in on from by with your its it is as at for how what does do can where why which works work".split())
 
 
 def pages(pdf):
@@ -51,12 +54,25 @@ def pages(pdf):
 
 
 def toc(pg):
+    """Every entry of the two-column contents pages: a title then dots or wide space then its page number (either column)."""
     out = []
     for p in pg[1:4]:
-        for m in re.finditer(r'((?:[A-Z]|\d+\.|[A-Z] ·)[^.\n]{1,60}?)\s*\.{4,}', p):
-            t = re.sub(r"\s+", " ", m.group(1).strip())
-            if t not in out: out.append(t)
+        for line in p.splitlines():
+            for m in re.finditer(r'((?:[A-Z]|\d+\.)[^.\n]{2,70}?)\s*(?:\.{2,}\s*|\s{3,})(\d{1,3})(?=\s|$)', line):
+                t = re.sub(r"\s+", " ", m.group(1).strip())
+                if not t.startswith("Chapter") and t not in out: out.append(t)
     return out
+
+
+# body headings that differ from their contents entry
+ALIAS = {"Drawing BN-M12-01 · Sheet 1 · Title block and assembly": "A · The drawing (6 sheets)",
+         "By hand: the 10 steps": "B · By hand: the 10 steps",
+         "The AI assistant builds it from the PDF": "C · The AI assistant builds it from the PDF",
+         "The two ways side by side": "The old way and the new way compared",
+         "On your phone": "What is different on your phone",
+         "Behind the scenes: the plan": "Behind the scenes: the plan and the split",
+         "Behind the scenes: taking turns": "Behind the scenes: turns, Undo, cancel",
+         "Behind the scenes: the number, the plan, the results": "Behind the scenes: number, plan, results"}
 
 
 def chapter(page_no):
@@ -77,7 +93,11 @@ def main():
             if not s or s.startswith("SolidSketch · User Guide") or re.fullmatch(r"\d+", s): continue
             # chapter part headings ("2. Sketch"), not the numbered steps (they end with a full stop)
             if (re.fullmatch(r"\d+\. [A-Z][\w &/,:-]{0,40}", s) or re.fullmatch(r"(Chapter \d.*|Contents.*)", s)) and s not in titles: continue
-            if s in titles:
+            s = ALIAS.get(s, s)
+            m = re.fullmatch(r"(\d{2}) / 27 (.+)", s)   # the crankshaft project: one section per step (all 27 do not fit one)
+            if m:
+                cur = {"title": f"Crankshaft step {m.group(1)}: {m.group(2)}", "ch": chapter(i), "page": i, "lines": []}; secs.append(cur); continue
+            if s in titles and not (cur and cur["title"] == s):
                 cur = {"title": s, "ch": chapter(i), "page": i, "lines": []}; secs.append(cur); continue
             if cur: cur["lines"].append(s)
     for d in os.listdir(OUT):
@@ -85,15 +105,19 @@ def main():
     rows = []; seen = set()
     for s in secs:
         body = "\n".join(s["lines"]).strip()
-        if len(body) < 40: continue
+        if len(body) < (25 if s["title"].startswith("Crankshaft step") else 40): continue
         name = f"guide-c{s['ch'][1]}-{slug(s['title'])}"
         if name in seen: continue
         seen.add(name)
         words = [w for w in re.findall(r"[a-z0-9]+", s["title"].lower()) if w not in STOP and len(w) > 2]
         tool = TOOL.get(s["title"])
+        if not words: words = [s["title"].lower()]   # "How it works": the whole title as one phrase
+        if s["title"].startswith("Crankshaft step"):   # loads for the crankshaft project, not for a question about the tool
+            n, t = re.match(r"Crankshaft step (\d+): (.+)", s["title"]).groups()
+            words = ["crankshaft", f"crankshaft step {n}", f"step {n}", f"crankshaft {t.lower()}"]
         trig = words + ([re.search(r'"tool":"(\w+)"', tool).group(1).lower()] if tool else [])
         text = (f"---\nname: {name}\ndescription: User guide, chapter {s['ch'][1]} ({s['ch'][2]}), page {s['page']}: {s['title']}\n"
-                f"version: 1\nload: match\ntriggers: {', '.join(dict.fromkeys(trig))}\n---\n\n# {s['title']}\n{body[:1400]}\n")
+                f"version: 1\nload: match\ntriggers: {', '.join(dict.fromkeys(trig))}\n---\n\n# {s['title']}\n{body[:1300]}\n")
         if tool: text += f"\nGemma's tool for this (docs/ai/TOOLS.md), one line:\n{tool}\n"
         os.makedirs(os.path.join(OUT, name), exist_ok=True)
         open(os.path.join(OUT, name, "SKILL.md"), "w", encoding="utf-8").write(text)

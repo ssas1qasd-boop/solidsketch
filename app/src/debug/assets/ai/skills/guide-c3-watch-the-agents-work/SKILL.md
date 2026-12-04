@@ -3,7 +3,7 @@ name: guide-c3-watch-the-agents-work
 description: User guide, chapter 3 (AI assistant), page 83: Watch the agents work
 version: 1
 load: match
-triggers: watch, agents, work
+triggers: watch, agents
 ---
 
 # Watch the agents work

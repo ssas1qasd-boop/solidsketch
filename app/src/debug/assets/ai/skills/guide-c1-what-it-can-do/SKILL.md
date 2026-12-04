@@ -3,7 +3,7 @@ name: guide-c1-what-it-can-do
 description: User guide, chapter 1 (the native app), page 28: What it can do
 version: 1
 load: match
-triggers: what, can
+triggers: what it can do
 ---
 
 # What it can do

@@ -29,4 +29,4 @@ Request 1: 10 agents (continued)
 The chat opens again with one line Undo takes back one agent's work,
 per agent. the last to finish (agent 10's three
 spheres). The rest stays.
-CHAPTER 3 · AI ASSISTANT · PART B · THE NEW WAY
+CHAPTER 3 · AI ASSISTA

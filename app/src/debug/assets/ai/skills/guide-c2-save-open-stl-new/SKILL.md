@@ -30,7 +30,4 @@ NPU
 About the pictures
 They were recorded on the Android emulator, which has no AI chip, so a test model answered there from a
 fixed script, with a fixed thinking time. On your phone, Gemma 4 E2B on the NPU writes the plan and the
-steps itself: names, sizes and positions can differ, and speed depends on the phone. The chat, the agents,
-the geometry, Undo and cancel are the real app.
-How to ask
-Write the number of agents in your mes
+steps itself: names, sizes and positions can differ, and speed depends on the phone. The chat, the agent

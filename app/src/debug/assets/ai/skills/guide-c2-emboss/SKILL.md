@@ -12,5 +12,3 @@ Write I, draw on the top
 2 Draw on the top face with one finger: raised lines follow your strokes.
 3 Write any letter to finish.
 SolidSketch Sky · User guide 1569
-Copies and placing
-Make more bodies and put them together.
