@@ -35,6 +35,13 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
    frames; moving a parent moves its children. Checks report in the id's own frame ("P2 angle 90, drawing 180").
 10. Testing: never tune on the same few samples over and over; after a fix passes, test new, never-seen samples per
     family before any big run. Results from runs on older code are a baseline only.
+11. Skeleton from code: the code drafts the map skeleton from the drawing's parts list and dimension table (each Ø /
+    named feature is a candidate task with its numbers); Gemma confirms, orders and picks the type from that list
+    instead of inventing tasks. The map cannot close while a Ø or named feature of the drawing is unused.
+12. Rules vs training: before training, Gemma's pass rate is a baseline, not a goal. Do not keep adding refusal rules
+    round after round: at most 2 rounds of fixes on new samples per phase, then record the baseline per family and move
+    on; training raises the rate. Log every refusal rule with how often it fires; each firing becomes a
+    "mistake → fix" training example.
 
 ## Phase 1 · Data factory (the app makes its own examples)
 1. Families of parts with random parameters, in code:
@@ -58,6 +65,8 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
    downloaded by a script and not committed). The checker (sizes, volumes ± 0.5 %) uses the .ss.
 4. Uses: the ladder for every later test and few-shot examples for the skills.
 Check: 200 samples per family, every one rebuilt from its own calls to the same volume.
+Phase 1's goal is a sound system (map loop that never loops or crashes, a check that catches every mistake, clean
+training data), not a high Gemma pass rate; the chat pass rate per family is recorded as the pre-training baseline.
 
 ## Phase 2 · Videos become skills
 1. Read the step banners of the owner's recordings with OCR, e.g. "4/10 · Head chamfer: a 30° triangle, revolved and
