@@ -8,9 +8,13 @@ Applies to every drawing request (AiMap), the tools' check messages, resume (pla
 - **Parts and features:** a short type prefix + number, unique in the map:
   `J` journal, `P` pin, `W` web, `S` shaft/step, `D` disc, `HB` hub, `PL` plate, `BL` block, `BU` bushing, `F` flange,
   `H` hole, `HC` hole circle, `B` bore, `CB` counterbore, `K` keyway, `C` chamfer, `TH` thread, `BT` bolt, `N` nut,
-  `G` group (a frame with sub-parts, e.g. `THROW1`). Any other part: `X1`, `X2`, ...
+  `G` group (a frame with sub-parts, e.g. a crank throw: `G1`). Any other part: `X1`, `X2`, ...
 - Each part id is linked to the **body name in the app** (`"body":"Cylinder 3"`, filled in when it is built) and to the
   drawing's **parts-list row or balloon number** (`"row":1`, 0 when none).
+- **Gemma never writes an id** (plan item 8): the code gives the task id (next top task, or the group's next sub-task when
+  the frame is `"in"` a group) and the part id by type (from the first type word of the name: "bore and counterbore" → B,
+  "throw 1" group → G; a join/cut is U; nothing fits → X). The reply names them ("Added T2 H1 (hole) on PL1") and every
+  map turn ends with `Parts: T1 PL1 plate; T2 H1 hole on PL1`, so Gemma only picks a target, parent or `after` from it.
 - Tools take ids, never "the box", "last" or the newest body: `{"tool":"hole","body":"P1",...}`. The code turns the id
   into the body name.
 
@@ -21,17 +25,17 @@ origin `at` in the parent's frame, then a turn of `deg` about `axis` (through th
 numbers.
 - A part split into sub-parts gives each child's frame relative to its parent, not the part origin.
 - **Repeated groups:** one task list + a list of frames:
-  `{"task":"T6","repeat":"T2","ref":"THROW2","frame":{"in":"","at":[140,0,0],"axis":[1,0,0],"deg":180}}` copies T2 and
+  `{"name":"throw 2","frame":{"in":"","at":[140,0,0],"axis":[1,0,0],"deg":180},"repeat":"G1"}` copies group G1 and
   its sub-tasks; the copied parts get the next free ids of their type (W1, W2 → W3, W4).
 - Moving a parent frame moves all its children (the code applies the change to every built body below it).
 
 ## 3. Map line (one per answer)
 ```
-{"task":"T3.1","ref":"W1","name":"web 1","on":"","after":"T2","row":0,
- "frame":{"in":"THROW1","at":[0,0,-11.5],"axis":[0,0,1],"deg":0},
+{"name":"web 1","on":"","after":"T2","row":0,
+ "frame":{"in":"G1","at":[0,0,-11.5],"axis":[0,0,1],"deg":0},
  "call":{"tool":"createBlock","x0":-13,"x1":39.5,"y0":-13,"y1":13,"z0":0,"z1":7}}
 ```
-A group task has no call: `{"task":"T2","ref":"THROW1","name":"throw 1",...,"frame":{...}}`.
+The code answers "Added T2.1 W1 (web 1)" (G1 is task T2). A group task has no call: `{"name":"throw 1",...,"frame":{...}}`.
 
 ## 4. Checks (in the id's own frame)
 `W1 x0 map -13, yours -12`; `P2 deg map 180, drawing 90`; `"on":"P9" is not a part of this map`; `after T7 is not done`.

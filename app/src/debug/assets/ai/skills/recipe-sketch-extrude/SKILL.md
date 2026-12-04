@@ -1,14 +1,14 @@
 ---
 name: recipe-sketch-extrude
 description: Recipe for a drawing given as numbered sketches and extrudes (DeepCAD-style sheets): one sketchExtrude call per step.
-version: 3
+version: 4
 load: match
 triggers: sketch 1 on the plane, extrude, along the normal, outline:, deepcad
 ---
 
 # Recipe: numbered sketches and extrudes
 One sketchExtrude line per numbered step, in order; copy every number exactly as printed (never compute; if a sum is
-needed, {"tool":"calc","expr":"..."} first). FIRST = in the task map, the first part's id (ref, e.g. D1, PL1, BU1; never a task id like T1); in a task conversation, the body name that task gives.
+needed, {"tool":"calc","expr":"..."} first). FIRST = in the task map, the first part's id from the app's Parts list (e.g. D1, PL1, BU1; never a task id like T1); in a task conversation, the body name that task gives.
 - "plane through (a, b, c)" → "origin":[a,b,c]; "x axis u (..)" → "u"; "y axis v (..)" → "v".
 - "line (ax, ay) to (bx, by)" → one item [ax,ay,bx,by] of "lines".
 - "arc (sx, sy) to (ex, ey), centre (cx, cy), sweep s°" → one item [sx,sy,ex,ey,cx,cy,s] of "arcs".

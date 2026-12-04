@@ -56,11 +56,10 @@ class AiFactoryTest {
         return bad
     }
 
-    /** The sample's calls as map lines: each task gets a part id by type (the builder's tag, else by tool), and body names
+    /** The sample's calls as map lines: each task gets a name (the builder's tag, else by tool) and the part id the app would give, and body names
      *  become those ids; calc lines stay. The ids come from replaying the calls, so they match the bodies exactly. */
     private fun mapLines(s: AiFactory.Sample, lines: List<String>): List<String> {
         val h = AiLoopTest.Host(emptyList()); val refOf = HashMap<String, String>(); val cnt = HashMap<String, Int>(); val out = ArrayList<String>()
-        var k = 0
         fun byTool(c: AiAgent.Call): Pair<String, String> = when (c) {
             is AiAgent.Call.Combine -> "U" to (if (c.op == "union") "join" else if (c.op == "subtract") "cut" else "common part")
             is AiAgent.Call.SubtractKeep -> "U" to "tap"; is AiAgent.Call.Hole -> "H" to "hole"; is AiAgent.Call.HoleCircle -> "HC" to "hole circle"
@@ -74,12 +73,14 @@ class AiFactoryTest {
                 val call = (AiAgent.validate(l) as AiAgent.Parsed.Tool).call
                 val r = h.exec(call)
                 if (call is AiAgent.Call.Calc) { out += l; continue }
-                val (pre, name) = s.tags.getOrNull(i) ?: byTool(call)
+                val name = (s.tags.getOrNull(i) ?: byTool(call)).second
+                // plan item 8: the id the app gives (type from the name, as AiMap does), so the data matches the app
+                val pre = AiMap.prefixFor(name, org.json.JSONObject(l))
                 val ref = pre + cnt.merge(pre, 1, Int::plus)
                 Regex("created \"([^\"]+)\"").find(r)?.let { refOf[it.groupValues[1]] = ref }
                 val c = Regex("\"(body|target|with)\":\"([^\"]+)\"").replace(l) { m ->
                     "\"${m.groupValues[1]}\":\"${refOf[m.groupValues[2]] ?: error("no part id for body ${m.groupValues[2]}")}\"" }
-                out += "{\"task\":\"T${++k}\",\"ref\":\"$ref\",\"name\":\"$name\",\"call\":$c}"
+                out += "{\"name\":\"$name\",\"call\":$c}"
             }
         } finally { h.bodies.forEach { SsNative.free(it.mesh) } }
         return out

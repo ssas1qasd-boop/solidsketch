@@ -1,13 +1,13 @@
 ---
 name: recipe-l-bracket
 description: Recipe for an L-bracket (base + upright, holes) (AI plan Phase 1 factory family "l_bracket").
-version: 7
+version: 8
 load: match
 triggers: l-bracket, upright, bracket
 ---
 
 # Recipe: L-bracket
-One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = in the task map, the first part's id (ref, e.g. D1, PL1, BU1; never a task id like T1);
+One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = in the task map, the first part's id from the app's Parts list (e.g. D1, PL1, BU1; never a task id like T1);
 in a task conversation, the body name that task gives. Never invent a name.
 Two blocks (never one big box, never shell). Copy the drawing's "x = .. to ..", "z = .. to .."; width W centred on y = 0.
 Never compute in your head: any sum goes to {"tool":"calc","expr":"..."} first; copy its Result number.

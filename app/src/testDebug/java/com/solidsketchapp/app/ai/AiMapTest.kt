@@ -35,13 +35,13 @@ class AiMapTest {
         return talk.sent.filter { it.first.endsWith("-map") }.map { it.second }
     }
 
-    private val bu = """{"task":"T1","ref":"BU1","name":"outer cylinder","row":1,"call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}"""
-    private val bore = """{"task":"T2","ref":"B1","name":"bore and counterbore","on":"BU1","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":21,"cdepth":17}}"""
+    private val bu = """{"name":"bushing","row":1,"call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}"""
+    private val bore = """{"name":"bore and counterbore","on":"BU1","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":21,"cdepth":17}}"""
 
     @Test fun mapThenTaskByTask() {
         assumeTrue("host libsscore_jni.so", AiPartsTest.hostLib())
         val talk = Script(mapOf("-map" to mutableListOf(
-            """{"task":"T1","ref":"BU1","name":"outer cylinder","call":{"tool":"createCylinder","d":26,"h":41,"x":0,"y":0,"z":0}}""",  // 41: not on the drawing
+            """{"name":"bushing","call":{"tool":"createCylinder","d":26,"h":41,"x":0,"y":0,"z":0}}""",  // 41: not on the drawing
             bu, bore, """{"map_done":true}"""),
             "-T1" to mutableListOf("""{"tool":"createCylinder","d":26,"h":50,"x":0,"y":0,"z":0}""",  // wrong: the check says so
                 """{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}""", """{"answer":"T1 done"}"""),
@@ -53,11 +53,11 @@ class AiMapTest {
             assertTrue("$out", out is AiAgent.Outcome.Done)
             assertTrue(talk.sent.any { it.first == "s-map" && it.second.contains("41 is not on the drawing") })
             // the check names the part id and its frame
-            assertTrue(talk.sent.any { it.first == "s-T1" && it.second.contains("T1 BU1 outer cylinder: h map 54, yours 50 (in BU1's frame)") })
+            assertTrue(talk.sent.any { it.first == "s-T1" && it.second.contains("T1 BU1 bushing: h map 54, yours 50 (in BU1's frame)") })
             assertTrue(talk.sent.filter { it.first.startsWith("s-T") }.none { it.second.contains("Counterbore Ø21, depth 17") })
             // the task names its part, what it acts on, and gets the body name for the part id
             val t2 = talk.sent.first { it.first == "s-T2" }.second
-            assertTrue(t2, t2.contains("Map: T1 BU1 outer cylinder ✓, T2 B1 bore and counterbore ← now") && t2.contains("Task T2 (B1 bore and counterbore on BU1)") && t2.contains("\"body\":\"Cylinder 1\""))
+            assertTrue(t2, t2.contains("Map: T1 BU1 bushing ✓, T2 B1 bore and counterbore ← now") && t2.contains("Task T2 (B1 bore and counterbore on BU1)") && t2.contains("\"body\":\"Cylinder 1\""))
             assertTrue(talk.systems["s-map"]!!.startsWith(AiMap.SYSTEM) && AiMap.regexFor(talk.systems["s-map"]) == AiMap.REGEX)
             for (l in listOf(bu, bore)) assertTrue(l, Regex(AiMap.REGEX).matches(l))
             assertEquals(1, host.bodies.size)
@@ -83,9 +83,9 @@ class AiMapTest {
         val d = AiDrawing.request("Model the part in the attached drawing.", "Two throws. Pin Ø14 × 26 at throw 23.5; throw 1 at x = 40, throw 2 at x = 140, " +
             "turned 180° about X; web 46.5 × 24 × 7.\nParts list\nN Part / size\n1 Throw 1\n2 Throw 2")
         val talk = Script(mapOf("-map" to mutableListOf(
-            """{"task":"T1","ref":"THROW1","name":"throw 1","row":1,"frame":{"in":"","at":[40,0,0],"axis":[0,0,1],"deg":0}}""",
-            """{"task":"T1.1","ref":"P1","name":"pin","frame":{"in":"THROW1","at":[0,23.5,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createCylinder","d":14,"h":26,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"THROW2","name":"throw 2","row":2,"frame":{"in":"","at":[140,0,0],"axis":[1,0,0],"deg":180},"repeat":"T1"}""",
+            """{"name":"throw 1","row":1,"frame":{"in":"","at":[40,0,0],"axis":[0,0,1],"deg":0}}""",
+            """{"name":"pin","frame":{"in":"G1","at":[0,23.5,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createCylinder","d":14,"h":26,"x":0,"y":0,"z":0}}""",
+            """{"name":"throw 2","row":2,"frame":{"in":"","at":[140,0,0],"axis":[1,0,0],"deg":180},"repeat":"G1"}""",
             """{"map_done":true}"""),
             "-T1.1" to mutableListOf("""{"tool":"createCylinder","d":14,"h":26,"x":0,"y":0,"z":0}""", """{"answer":"done"}"""),
             "-T2.1" to mutableListOf("""{"tool":"createCylinder","d":14,"h":26,"x":0,"y":0,"z":0}""", """{"answer":"done"}""")))
@@ -94,15 +94,15 @@ class AiMapTest {
             val m = AiMap(talk, host, null)
             val out = m.run(d, "s", "", { "" })
             assertTrue("$out", out is AiAgent.Outcome.Done)
-            assertTrue(talk.sent.any { it.second.startsWith("Added T2 THROW2, T2.1 P2") })   // next free id of type P
+            assertTrue(talk.sent.any { it.second.startsWith("Added T2 G2, T2.1 P2") })   // next free id of type P
             assertEquals(listOf("T1", "T1.1", "T2", "T2.1"), m.tasks.map { it.id })
-            assertEquals("THROW2", m.tasks[3].frame.parent)
+            assertEquals("G2", m.tasks[3].frame.parent)
             fun box(i: Int) = SsMove.bounds(host.bodies[i].mesh)!!
             // P1: x 40 ± 7, y 23.5 ± 7, z 0..26; P2: x 140 ± 7, y -23.5 ± 7, z -26..0 (turned 180° about X)
             assertArrayEquals(doubleArrayOf(33.0, 16.5, 0.0, 47.0, 30.5, 26.0), box(0), 0.05)
             assertArrayEquals(doubleArrayOf(133.0, -30.5, -26.0, 147.0, -16.5, 0.0), box(1), 0.05)
             // moving THROW2 to x 100 moves P2 with it
-            m.moveFrame("THROW2", AiFrame("", doubleArrayOf(100.0, 0.0, 0.0), doubleArrayOf(1.0, 0.0, 0.0), 180.0))
+            m.moveFrame("G2", AiFrame("", doubleArrayOf(100.0, 0.0, 0.0), doubleArrayOf(1.0, 0.0, 0.0), 180.0))
             assertArrayEquals(doubleArrayOf(93.0, -30.5, -26.0, 107.0, -16.5, 0.0), box(1), 0.05)
             assertArrayEquals(doubleArrayOf(33.0, 16.5, 0.0, 47.0, 30.5, 26.0), box(0), 0.05)
         } finally { host.bodies.forEach { SsNative.free(it.mesh) } }
@@ -113,8 +113,8 @@ class AiMapTest {
         assumeTrue("host libsscore_jni.so", AiPartsTest.hostLib())
         val d = AiDrawing.request("Model the part in the attached drawing.", "Plate 60 × 40 × 5 at x = 100. Hole Ø8 through at 10 from its centre on X.\nOne body.")
         val talk = Script(mapOf("-map" to mutableListOf(
-            """{"task":"T1","ref":"PL1","name":"plate","frame":{"in":"","at":[100,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createBox","w":60,"d":40,"h":5,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"H1","name":"hole","on":"PL1","after":"T1","call":{"tool":"hole","body":"PL1","d":8,"axis":"z","x":10,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"name":"plate","frame":{"in":"","at":[100,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createBox","w":60,"d":40,"h":5,"x":0,"y":0,"z":0}}""",
+            """{"name":"hole","on":"PL1","after":"T1","call":{"tool":"hole","body":"PL1","d":8,"axis":"z","x":10,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
             """{"map_done":true}"""),
             "-T1" to mutableListOf("""{"tool":"createBox","w":60,"d":40,"h":5,"x":0,"y":0,"z":0}""", """{"answer":"done"}"""),
             "-T2" to mutableListOf("""{"tool":"hole","body":"Box 1","d":8,"axis":"z","x":10,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}""", """{"answer":"done"}""")))
@@ -129,43 +129,37 @@ class AiMapTest {
         } finally { host.bodies.forEach { SsNative.free(it.mesh) } }
     }
 
-    @Test fun idsAreCheckedInTheMap() {
+    /** Plan item 8 (owner 2026-12-04): the model never writes an id. The code gives the task id and the part id by type,
+     *  replies with them and lists the parts; a call that names an id not on that list is refused with the list. */
+    @Test fun idsAreGivenByTheCodeAndPickedFromTheList() {
+        val h = """"d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}"""
         val r = mapOnly(request, bu,
-            """{"task":"T1","ref":"BU2","name":"again","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"BU1","name":"same ref","call":{"tool":"createCylinder","d":26,"h":54,"x":30,"y":0,"z":0}}""",
-            """{"task":"T3","ref":"B1","name":"bore","call":{"tool":"hole","body":"T1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T3","ref":"B1","name":"bore","call":{"tool":"hole","body":"P9","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T3.1","ref":"B1","name":"bore","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T3","ref":"B1","name":"bore","frame":{"in":"Q1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T3","ref":"B1","name":"bore","after":"T7","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""")
-        assertTrue(r[2], r[2].contains("T1 is already in the map"))
-        assertTrue(r[3], r[3].startsWith("Added T2 BU2") && r[3].contains("id BU2 given by the app: BU1 was taken"))
-        assertTrue(r[4], r[4].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1, BU2)"))
-        assertTrue(r[5], r[5].contains("\"body\":\"P9\" is not a part of this map (BU1, BU2)"))
-        assertTrue(r[6], r[6].contains("T3.1 is a sub-task of T3"))  // T3.1 before T3
-        assertTrue(r[7], r[7].contains("frame \"in\":\"Q1\" is not a part"))
-        assertTrue(r[8], r[8].contains("\"after\":\"T7\" is not an earlier task"))
-    }
-
-    /** Loop map-8: the hole took its plate's id (P1), then P2 as both its id and its body; the first part was framed
-     *  in itself. The app gives the hole the next free H id, and a frame inside itself is the world. */
-    @Test fun appGivesIdsWhenTheModelsAreTakenOrSelfReferring() {
-        val pl = AiDrawing.request("Model the part in the attached drawing.", "Plate 45 × 40 × 5, 1 through hole Ø7 at x = 0, y = 0.\nOne body.")
-        val r = mapOnly(pl,
-            """{"task":"T1","ref":"P1","name":"plate","frame":{"in":"P1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createBox","w":45,"d":40,"h":5,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"P1","name":"hole","call":{"tool":"hole","body":"P1","d":7,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T3","ref":"U1","name":"join","call":{"tool":"combine","op":"union","target":"U1","with":"P1"}}""")
-        assertTrue(r[1], r[1].startsWith("Added T1 P1"))
-        assertTrue(r[2], r[2].startsWith("Added T2 H1") && r[2].contains("id H1 given by the app"))
-        assertTrue(r[3], r[3].contains("\"target\":\"U1\" is this task's own id"))
+            """{"name":"bore","call":{"tool":"hole","body":"T1",$h""",
+            """{"name":"bore","call":{"tool":"hole","body":"P9",$h""",
+            """{"name":"bore","frame":{"in":"Q1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"hole","body":"BU1",$h""",
+            """{"name":"bore","after":"T7","call":{"tool":"hole","body":"BU1",$h""",
+            """{"name":"bore","after":"T1","call":{"tool":"hole","body":"BU1",$h""",
+            """{"name":"through holes","call":{"tool":"hole","body":"BU1","d":11,"axis":"x","x":0,"y":0,"z":27,"depth":0,"cbore":0,"cdepth":0}}""")
+        assertTrue(r[1], r[1].startsWith("Added T1 BU1 (bushing).") && r[1].endsWith("Parts: T1 BU1 bushing"))
+        assertTrue(r[2], r[2].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1)"))
+        assertTrue(r[3], r[3].contains("\"body\":\"P9\" is not a part of this map (BU1)"))
+        assertTrue(r[4], r[4].contains("frame \"in\":\"Q1\" is not a part"))
+        assertTrue(r[5], r[5].contains("\"after\":\"T7\" is not an earlier task"))
+        assertTrue(r[6], r[6].startsWith("Added T2 B1 (bore) on BU1") && r[6].endsWith("Parts: T1 BU1 bushing; T2 B1 bore on BU1"))
+        assertTrue(r[7], r[7].startsWith("Added T3 H1 (through holes) on BU1"))
+        // the grammar has no place for an id written by the model
+        assertTrue(!Regex(AiMap.REGEX).matches("""{"task":"T1","ref":"BU1","name":"bushing","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}"""))
+        assertEquals("CB", AiMap.prefixFor("counterbore", JSONObject("""{"tool":"hole"}""")))
+        assertEquals("U", AiMap.prefixFor("cut bore", JSONObject("""{"tool":"combine"}""")))
+        assertEquals("G", AiMap.prefixFor("throw 1", null))
     }
 
     /** Loop map-10 (flange-001): after the right tasks the planner opened a group and wrote the whole flange again inside
      *  it, again and again. A group is dropped when the drawing repeats no set, and the same part twice is refused. */
     @Test fun groupsOnlyForRepeatedSetsAndNoSamePartTwice() {
         val r = mapOnly(request, bu,
-            """{"task":"T2","ref":"G1","name":"assembly","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
-            """{"task":"T2","ref":"BU2","name":"outer cylinder","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""")
+            """{"name":"assembly","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
+            """{"name":"outer cylinder","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""")
         assertTrue(r[2], r[2].startsWith("Not added: the drawing repeats no set of parts"))
         assertTrue(r[3], r[3].contains("same part as T1 BU1"))
     }
@@ -179,7 +173,7 @@ class AiMapTest {
     /** Loop 2026-12-04 (bushing-001): after "hole on T1" the planner joined T1 with the holes. A hole changes its part
      *  itself and makes no body: the refusal says so and points to map_done. */
     @Test fun joiningAFeatureToItsOwnBodyIsRefused() {
-        val r = mapOnly(request, bu, bore, """{"task":"T3","ref":"U1","name":"join","call":{"tool":"combine","op":"union","target":"BU1","with":"B1"}}""")
+        val r = mapOnly(request, bu, bore, """{"name":"join","call":{"tool":"combine","op":"union","target":"BU1","with":"B1"}}""")
         assertTrue(r[3], r[3].contains("B1 changed BU1's body") && r[3].contains("map_done"))
     }
 
@@ -189,11 +183,11 @@ class AiMapTest {
         val fl = AiDrawing.request("Model the part in the attached drawing.", "Disc Ø60, thickness 20, from z = 0 to 20.\n" +
             "Hub Ø26, height 34, on top of the disc (z = 20 to 54).\nBore Ø17 through disc and hub.\nOne body.")
         val r = mapOnly(fl,
-            """{"task":"T1","ref":"D1","name":"disc","call":{"tool":"createBox","w":60,"d":60,"h":20,"x":0,"y":0,"z":0}}""",
-            """{"task":"T1","ref":"D1","name":"disc","call":{"tool":"createCylinder","d":60,"h":20,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"B1","name":"bore","call":{"tool":"hole","body":"D1","d":17,"axis":"z","x":0,"y":0,"z":0,"depth":20,"cbore":0,"cdepth":0}}""",
-            """{"task":"T2","ref":"B1","name":"bore","call":{"tool":"hole","body":"D1","d":17,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
-            """{"task":"T3","ref":"X1","name":"end","call":{"tool":"delete","body":"D1"}}""")
+            """{"name":"disc","call":{"tool":"createBox","w":60,"d":60,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"name":"disc","call":{"tool":"createCylinder","d":60,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"name":"bore","call":{"tool":"hole","body":"D1","d":17,"axis":"z","x":0,"y":0,"z":0,"depth":20,"cbore":0,"cdepth":0}}""",
+            """{"name":"bore","call":{"tool":"hole","body":"D1","d":17,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"name":"end","call":{"tool":"delete","body":"D1"}}""")
         assertTrue(r[1], r[1].contains("createCylinder"))
         assertTrue(r[2], r[2].startsWith("Added T1 D1"))
         assertTrue(r[3], r[3].contains("depth 0"))
@@ -204,15 +198,15 @@ class AiMapTest {
     /** Loop map-2: joining several ids at once; a chamfer the drawing does not have; the bore as a loose cylinder. */
     @Test fun mapRefusesMultiJoinInventedFeaturesAndLooseBodies() {
         val r = mapOnly(request, bu, bore,
-            """{"task":"T3","ref":"CB1","name":"counterbore","call":{"tool":"hole","body":"BU1","d":21,"axis":"z","x":0,"y":0,"z":0,"depth":17,"cbore":0,"cdepth":0}}""",
-            """{"task":"T4","ref":"U1","name":"join","call":{"tool":"combine","op":"union","target":"BU1","with":"B1 CB1"}}""",
-            """{"task":"T4","ref":"C1","name":"edge","call":{"tool":"chamfer","body":"BU1","c":1,"edges":"top","deg":45}}""",
-            """{"task":"T4","ref":"X1","name":"bore","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""",
+            """{"name":"counterbore","call":{"tool":"hole","body":"BU1","d":21,"axis":"z","x":0,"y":0,"z":0,"depth":17,"cbore":0,"cdepth":0}}""",
+            """{"name":"join","call":{"tool":"combine","op":"union","target":"BU1","with":"B1 CB1"}}""",
+            """{"name":"edge","call":{"tool":"chamfer","body":"BU1","c":1,"edges":"top","deg":45}}""",
+            """{"name":"loose cylinder","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""",
             """{"map_done":true}""")
         assertTrue(r[4], r[4].contains("B1 and CB1 changed BU1's body"))
         assertTrue(r[5], r[5].startsWith("Not added: the drawing names no chamfer"))
         assertTrue(r[6], r[6].startsWith("Added T4 X1"))
-        assertTrue(r[7], r[7].contains("leaves 2 bodies") && r[7].contains("X1 (bore)") && r[7].contains("\"target\":\"BU1\",\"with\":\"X1\""))
+        assertTrue(r[7], r[7].contains("leaves 2 bodies") && r[7].contains("X1 (loose cylinder)") && r[7].contains("\"target\":\"BU1\",\"with\":\"X1\""))
     }
 
     /** Loop map-3 (flange-001): the drawing states no body count; the parts list (one numbered row per body) gives it. */
@@ -221,9 +215,9 @@ class AiMapTest {
             "p1 (51,142): Bore Ø17 through disc and hub.\np1 (51,185): Parts list\np1 (51,201): N Part / size\n" +
             "p1 (51,215): 1 Flange Ø60 × 20, bore Ø17\np1 (76,575): 40")
         val r = mapOnly(fl,
-            """{"task":"T1","ref":"D1","name":"disc","row":1,"call":{"tool":"createCylinder","d":60,"h":20,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"X1","name":"bore","row":2,"call":{"tool":"createCylinder","d":17,"h":20,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"X1","name":"bore","call":{"tool":"createCylinder","d":17,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"name":"disc","row":1,"call":{"tool":"createCylinder","d":60,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"name":"rod","row":2,"call":{"tool":"createCylinder","d":17,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"name":"rod","call":{"tool":"createCylinder","d":17,"h":20,"x":0,"y":0,"z":0}}""",
             """{"map_done":true}""")
         assertTrue(r[2], r[2].contains("\"row\":2 is not on the parts list (rows 1..1)"))
         assertTrue(r[4], r[4].contains("leaves 2 bodies") && r[4].contains("drawing has 1"))
@@ -231,11 +225,11 @@ class AiMapTest {
 
     /** Loop map-4/5: different refusals do not end the map, and a feature the drawing does not name is dropped. */
     @Test fun differentRefusalsDoNotEndTheMapAndInventedFeaturesAreDropped() {
-        val ch = """{"task":"T3","ref":"C1","name":"edge","call":{"tool":"chamfer","body":"BU1","c":1,"edges":"top","deg":45}}"""
+        val ch = """{"name":"edge","call":{"tool":"chamfer","body":"BU1","c":1,"edges":"top","deg":45}}"""
         val talk = Script(mapOf("-map" to mutableListOf(bu,
-            """{"task":"T2","ref":"X1","name":"bore","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""", ch, ch, ch,
+            """{"name":"rod","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""", ch, ch, ch,
             """{"map_done":true}""",
-            """{"task":"T3","ref":"U1","name":"cut","call":{"tool":"combine","op":"subtract","target":"BU1","with":"X1"}}""",
+            """{"name":"cut","call":{"tool":"combine","op":"subtract","target":"BU1","with":"X1"}}""",
             """{"map_done":true}"""),
             "-T" to MutableList(12) { """{"answer":"stop"}""" }))
         AiMap(talk, noHost, null).run(request, "s", "", { "" })
@@ -250,10 +244,10 @@ class AiMapTest {
      *  the number check with calc "140". A group must get its parts first, a bare-number calc teaches nothing, and an
      *  empty group cannot end the map. */
     @Test fun emptyGroupsAndBareNumberCalcAreRefused() {
-        val g1 = """{"task":"T1","ref":"G1","name":"set","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}"""
+        val g1 = """{"name":"set","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}"""
         val rep = AiDrawing.request("Model the part in the attached drawing.", drawing.replace("One body.", "Two identical sets. One body."))
         val r = mapOnly(rep, g1,
-            """{"task":"T2","ref":"G2","name":"set 2","frame":{"in":"G1","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
+            """{"name":"set 2","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
             """{"tool":"calc","expr":"140"}""",
             """{"map_done":true}""")
         assertTrue(r[2], r[2].contains("group T1 G1 has no part yet"))
