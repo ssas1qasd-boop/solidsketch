@@ -7,6 +7,25 @@ new branch per phase). Everything runs on the phone.
 - Each phase ends with a check that passes on the emulator, real model files, and a table. Phone results are NOT VERIFIED
   until the owner tests them.
 
+## Standing principle · Map, then task by task (owner 2026-12-04, for every part and every phase)
+Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zero-to-CAD parts, later phases):
+1. Map first: Gemma reads the drawing (the dimension table from the PDF text layer; the picture only if there is no text)
+   and writes a task map, plan.json, kept in a file and not in the context:
+   - main tasks first (for a crankshaft: journals, crankpins, webs, counterweights, flange, nose, holes / fillets);
+   - each main task split into small sub-tasks, each with its own numbers and position.
+   The map is the model's memory.
+2. One task at a time: each step gets only its own sub-task plus a one-line map summary (done / next). Earlier turns are
+   dropped from the context, so every task fits the phone's current context. Do not assume a bigger context; a bigger
+   NPU build is made only if a measured task still does not fit (log "model context: N" and the prompt size per turn).
+3. Check in code before a task is marked done in the map (position, Ø, length, offset). A difference goes back to Gemma as
+   a short exact message ("web 3 at x=85, model x=60"). A final check of the whole part against the drawing; Gemma never
+   says done unless it passes.
+4. Resume from the map after any stop or error; never redo done tasks.
+5. No arithmetic in Gemma's head: feature tools (hole, holeCircle, keyway, createBlock, hexBolt, crank tools...) and the
+   calc tool do every sum; Gemma copies the drawing's numbers into them.
+6. Never guess: a missing or unclear value, Gemma asks the user.
+7. Training data (Phase 10) is written the same way: map + tasks + tool calls with the drawing's numbers.
+
 ## Phase 1 · Data factory (the app makes its own examples)
 1. Families of parts with random parameters, in code:
    - box / plate with holes, flange, stepped shaft with keyway, bushing with counterbore;
@@ -66,17 +85,17 @@ Check: a bolt with a wrong shank length shows red exactly on the shank and names
 ## Phase 6 · The crankshaft by Gemma alone
 Gemma 4 E2B on its own builds the crankshaft from Crankshaft_CS-4L60_drawing_complete.pdf, with everything from
 phases 1–5 and the trained model of Phase 10.
-1. Feature by feature: the planner gives Gemma one feature at a time (journal, web, pin, mirror, nose, flange, fillets,
-   holes). The app keeps the body list and the done steps, so nothing is redone.
+1. Map, then task by task (the standing principle above): Gemma writes the crankshaft map (journal, web, pin, mirror,
+   nose, flange, fillets, holes), then builds one checked task at a time. The map keeps the body list and the done
+   steps, so nothing is redone.
 2. Each failure goes into the right layer:
    - a missing tool → a tool or macro (Phase 3);
    - a composed step → a recipe;
    - a reading mistake → a learned rule;
    - a pattern it keeps missing → training examples for the next Phase 10 run.
-3. The context must fit the phone's NPU build (4096 now, 8192 if the recompiled model passes): measure the prompt on
-   every turn and log it.
-Check: 1 body, 350 × 100 × 110, 1,112,579 mm³ ± 0.1 %, 3 runs in a row with the real Gemma; the emulator recording next
-to the crankshaft video.
+3. Every task fits the phone's current context (measured, see the standing principle).
+Check: 1 body, 350 × 100 × 110, 1,112,579 mm³ ± 0.1 %, 10 runs in a row with the real Gemma, all passing the code check
+(100 %); the emulator recording next to the crankshaft video.
 
 ## Phase 7 · Sketch by hand + words
 In the spirit of the "second order drawings" rule:
