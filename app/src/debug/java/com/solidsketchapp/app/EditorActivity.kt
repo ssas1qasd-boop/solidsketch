@@ -851,6 +851,26 @@ class EditorActivity : ComponentActivity() {
                     }
                     check()
                 }
+                // AI plan Phase 1 spot check: a factory sample's calls.jsonl run on this editor's own AI host, without the model
+                // (the file's names "Box 1" ... mapped to the names this editor gives)
+                "ai-replay" -> { val f = java.io.File(filesDir, args[0]); if (!f.exists()) done(false, "no ${f.name}") else Thread {
+                    val host = AiHost("replay ${f.name}"); val names = HashMap<String, String>(); var made = 0; var err = ""
+                    try {
+                        host.beginChange()
+                        for (l in f.readLines().filter { it.isNotBlank() }) {
+                            val j = org.json.JSONObject(l)
+                            for (k in listOf("body", "target", "with")) if (j.has(k)) j.put(k, names[j.getString(k)] ?: j.getString(k))
+                            val p = AiAgent.validate(j.toString()) as? AiAgent.Parsed.Tool ?: error("not a tool line: $l")
+                            val c = p.call
+                            val kind = when (c) { is AiAgent.Call.Box -> "Box"; is AiAgent.Call.Cylinder -> "Cylinder"; is AiAgent.Call.Sphere -> "Sphere"
+                                is AiAgent.Call.Prism -> "Prism"; is AiAgent.Call.HexBolt -> "Bolt"; is AiAgent.Call.HexNut -> "Nut"
+                                is AiAgent.Call.SketchExtrude -> if (c.op == "new") "Extrude" else null; else -> null }
+                            val r = host.exec(c)
+                            if (kind != null) { made++; Regex("created \"([^\"]+)\"").find(r)?.let { names["$kind $made"] = it.groupValues[1] } }
+                        }
+                    } catch (t: Throwable) { err = t.message ?: t.javaClass.simpleName }
+                    runOnUiThread { redraw(); done(err.isEmpty(), if (err.isEmpty()) "replayed ${f.name}: $made bodies made" else "replay ${f.name} failed: $err") }
+                }.start() }
                 // SKILLS-LOOP: each visible body's box, z range and volume (the plan checks them against bolt-m12.ss)
                 "ai-measure" -> done(true, extruder.bodies.filter { !it.hidden }.joinToString("; ") { b -> val bb = b.bounds
                     fun f(v: Double) = "%.2f".format(java.util.Locale.US, v)

@@ -246,6 +246,32 @@ elif [ "$PLAN" = cmd ]; then  # ---- point 10 (owner 2026-12-03): the command di
   say "Arabic question: فين؟ (direct)" "فين؟" direct cmd-07-where-ar
   say "a command with a missing value: told, not guessed" "box w 20 d 60" bad cmd-08-missing-h
   say "a vague request goes to the model (TEST model here)" "make a phone stand" model cmd-09-vague-to-model
+elif [ "${PLAN#spot-}" != "$PLAN" ]; then  # ---- AI plan Phase 1 spot check (owner 2026-12-04): 10 random samples per family ----
+  # spot-replay: each sample's calls.jsonl on the editor's own AI host (no model); spot-chat-a / -b: its PDF in the chat with
+  # the real Gemma 4 E2B CPU build on the runner (adb reverse), "Model the part in the attached drawing.". ai-measure after each;
+  # scripts/spot_compare.py compares with the host build (truth.json).
+  STEP_FILES=""
+  case $PLAN in spot-chat-a) FAMS="plate flange stepped_shaft bushing";; spot-chat-b) FAMS="bolt_nut l_bracket crank_shaft";; *) FAMS="";; esac
+  [ "$PLAN" != spot-replay ] && { adb reverse tcp:8765 tcp:8765; quick "the real Gemma 4 E2B (CPU build) on the runner" ai-remote http://127.0.0.1:8765; }
+  for id in $(cat tests/ai/spot/list.txt); do
+    fam=${id%-*}
+    if [ "$PLAN" = spot-replay ]; then
+      adb shell "run-as $PKG sh -c 'cat > files/$id.calls.jsonl'" < tests/ai/spot/$id.calls.jsonl
+      cmd clear clear-all > /dev/null
+      WAIT=600; quick "R $id replay" ai-replay $id.calls.jsonl; WAIT=300
+      quick "R $id measure" ai-measure
+    else
+      case " $FAMS " in *" $fam "*) ;; *) continue;; esac
+      adb shell "run-as $PKG sh -c 'cat > files/$id.pdf'" < tests/ai/spot/$id.pdf
+      cmd clear clear-all > /dev/null; cmd view view iso > /dev/null
+      cmd chat ai-chat open > /dev/null; sleep 1
+      quick "C $id attach" ai-attach $id.pdf
+      WAIT=660; quick "C $id chat" ai-say "$(printf 'Model the part in the attached drawing.' | base64 -w0)" model 600; WAIT=300
+      quick "C $id measure" ai-measure
+      cmd chat ai-chat close > /dev/null; cmd fit fit > /dev/null; sleep 1; shot "spot-$id"
+    fi
+  done
+  [ "$PLAN" != spot-replay ] && cp "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" "$OUT/ai-turns.txt" 2>/dev/null || true
 elif [ "$PLAN" = bolt ]; then  # ---- SKILLS-LOOP (owner 2026-12-03): the bolt drawing in the chat, 3 runs, REAL Gemma ----
   # The model: gemma-4-E2B-it.litertlm (CPU build, same repo as the phone's sm8750 NPU file) served by the workflow on this
   # runner (tools/ai_loop/gemma_server.py), reached through adb reverse; the app's own agents, grammar, skills and geometry.

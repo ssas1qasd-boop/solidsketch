@@ -63,14 +63,14 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
           df -h /home/runner
       - name: SKILLS-LOOP plan bolt - the real Gemma 4 E2B CPU build, cached
-        if: inputs.plan == 'bolt'
+        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
         uses: actions/cache@v4
         with: { path: gemma-model, key: gemma-4-E2B-it-litertlm-cpu }
       - uses: actions/setup-python@v5
-        if: inputs.plan == 'bolt'
+        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
         with: { python-version: '3.13' }
       - name: SKILLS-LOOP plan bolt - start the Gemma server on the runner (the emulator reaches it through adb reverse)
-        if: inputs.plan == 'bolt'
+        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
         run: |
           mkdir -p gemma-model logs emulator-out
           [ -s gemma-model/gemma-4-E2B-it.litertlm ] || { curl -fL --retry 4 -o gemma-model/m.part https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm && mv gemma-model/m.part gemma-model/gemma-4-E2B-it.litertlm; }
