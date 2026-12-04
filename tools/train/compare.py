@@ -3,6 +3,8 @@
 (right = map line, task = task call, fix = mistake -> fix, howto = user guide question). A missing eval.json: "running".
 Usage: python3 tools/train/compare.py v1/eval.json v2/eval.json"""
 import json, os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+from metrics import table
 
 NAMES = {"right": "map line", "task": "task call", "fix": "fix", "howto": "user guide question"}
 
@@ -28,6 +30,16 @@ def main(paths):
     for k in [None] + kinds:
         print(f"| {'all 150' if k is None else NAMES.get(k, k)} | {cell(base, 'base', k)} | " +
               " | ".join(cell(v, "trained", k) for v in vs) + " |")
+    # owner 2026-12-04: progress below a full exact match (tools/train/metrics.py), from the saved answers
+    for i, v in enumerate(vs):
+        for st in ("base", "trained"):
+            if not v or st not in v or "rows" not in v[st]: continue
+            print(f"\n{'Base' if st == 'base' else f'v{i + 1} trained'}: valid line / right tool / right target+ids / numbers ±0.01 / exact")
+            print("| Kind | n | valid | tool | ids | numbers | exact |"); print("|---|---|---|---|---|---|---|")
+            t = table(v[st]["rows"])
+            for k in sorted(t, key=lambda k: list(NAMES).index(k) if k in NAMES else 9):
+                print(f"| {NAMES.get(k, k)} | {t[k]['n']} | " + " | ".join("–" if t[k][m] is None else str(t[k][m])
+                                                                     for m in ("valid", "tool", "ids", "nums", "exact")) + " |")
     print("\nv1 was trained on data with 6 CS-4L60 exam-answer turns: never used for the CS-4L60 demo, never shipped.")
 
 

@@ -12,6 +12,7 @@ for KN in solidsketch-lora solidsketch-lora-v2; do
     mkdir -p "kaggle-out/$KN"; kaggle kernels output "$U/$KN" -p "kaggle-out/$KN" 2>&1 | tail -2
     [ -f "kaggle-out/$KN/train.log" ] && tail -40 "kaggle-out/$KN/train.log" > "train-log-$KN.txt"
     [ -f "kaggle-out/$KN/eval.json" ] && cp "kaggle-out/$KN/eval.json" "eval-$KN.txt"
+    [ -f "kaggle-out/$KN/eval_base.json" ] && cp "kaggle-out/$KN/eval_base.json" "eval-base-$KN.txt"   # -> tools/train/eval_base.json
     L="kaggle-out/$KN/$KN.log"; [ -f "$L" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(''.join(e.get('data','') for e in d)[-6000:])" "$L" > "kernel-log-$KN.txt" 2>/dev/null
   fi
 done

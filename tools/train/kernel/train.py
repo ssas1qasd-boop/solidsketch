@@ -4,7 +4,7 @@ google/gemma-4/transformers/gemma-4-e2b-it/1. Loss only on the answer (the promp
 saves the adapter every SAVE_EVERY steps and at the end to /kaggle/working. Exact-answer score on EVAL_N held-out turns
 (spot chat samples, never trained) before and after, in /kaggle/working/eval.json: the gate keeps the model only if better.
 No key or token here: the kernel reads only its attached inputs."""
-import glob, json, os, random, subprocess, sys, time
+import base64, glob, gzip, hashlib, json, os, random, subprocess, sys, time
 
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
 import torch
@@ -22,6 +22,16 @@ mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/conf
 # run.sh writes the run's own dataset and the eval dataset here. Owner 2026-12-04: every version is scored on the same 150
 # held-out turns, the ones of version 1's dataset (solidsketch-ai-train), so versions compare side by side.
 TRAIN_DS = "solidsketch-ai-train"; EVAL_DS = "solidsketch-ai-train"
+# Owner 2026-12-04: the base score does not change. push.sh puts the saved one (tools/train/eval_base.json) here; it is
+# reused when its eval set is the same 150 turns, so a run scores only the trained model (tools/train/tests/test_base.py).
+BASE = ""
+def eval_sig(ev):
+    return hashlib.sha256(json.dumps([[r["kind"], r["messages"][0]["content"], r["messages"][1]["content"]] for r in ev],
+                                     ensure_ascii=False).encode()).hexdigest()
+def cached_base(blob, sig):
+    if not blob: return None
+    b = json.loads(gzip.decompress(base64.b64decode(blob)))
+    return b if b.get("sig") == sig else None
 def ds_dir(slug, name):
     hits = [f for f in glob.glob(f"/kaggle/input/**/{name}.jsonl", recursive=True) if f"/{slug}/" in f]
     return os.path.dirname(sorted(hits)[0])
@@ -81,15 +91,20 @@ def score(ev, tag):
         got = tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
         good = same(got, r["messages"][1]["content"]); ok += good
         k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
-        if sum(1 for x in seen if x["kind"] == k) < 3: seen.append({"kind": k, "got": got[:400], "want": r["messages"][1]["content"][:400]})
+        seen.append({"kind": r["kind"], "got": got, "want": r["messages"][1]["content"]})
     model.train(); say(f"eval {tag}: {ok}/{len(ev)} exact", kinds)
-    for x in seen: say("  sample", json.dumps(x, ensure_ascii=False))
-    return {"exact": ok, "n": len(ev), "by_kind": kinds, "samples": seen}
+    for k in kinds:   # 3 answers per kind in the log; all of them in eval.json for tools/train/metrics.py
+        for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
+    return {"exact": ok, "n": len(ev), "by_kind": kinds, "rows": seen}
 
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
 train = rows("train"); rnd.shuffle(train)
-res = {"base": score(ev, "base")}
+sig = eval_sig(ev); base = cached_base(BASE, sig)
+if base: say(f"eval base: reused, {base['exact']}/{base['n']} exact (saved, same 150 turns)")
+else:
+    base = score(ev, "base"); base["sig"] = sig; json.dump(base, open(f"{OUT}/eval_base.json", "w"), indent=1)
+res = {"base": base}
 opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR)
 scaler = torch.cuda.amp.GradScaler(enabled=not bf16)
 model.train(); step = 0; seen = 0; run = 0.0
