@@ -46,7 +46,8 @@ for i in ids:
         if mode == 'C' and 'chat' in e: why = (why + ' · ' if why else '') + ('' if not why else 'answer: ' + re.sub(r'.*bot: ', '', e['chat'][1])[:160])
         res[(mode, i)] = why
 print('# Phase 1 spot check: app on the emulator vs the host build\n')
-print('10 random samples per family (scripts/spot_pick.py, seed 20261204). **Replay** = the sample\'s calls.jsonl on the editor\'s own AI host')
+_sd = (open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../tests/ai/spot/seed.txt')).read().split() if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../tests/ai/spot/seed.txt')) else ['20261204', '10'])
+print(f'{_sd[1]} random samples per family (scripts/spot_pick.py, seed {_sd[0]}). **Replay** = the sample\'s calls.jsonl on the editor\'s own AI host')
 print('(no model): the app\'s geometry against the host\'s. **Chat** = the sample\'s PDF in the chat, "Model the part in the attached drawing.",')
 print('real Gemma 4 E2B CPU build on the CI runner. Pass = same body count, each host body matched (box and z ± 0.05 mm, volume ± 0.5 %).\n')
 print('| Family | Replay pass | Chat pass |\n|---|---|---|')
