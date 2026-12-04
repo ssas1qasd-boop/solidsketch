@@ -28,7 +28,7 @@ class AiRemote(private val url: String) : AiAgents.Model {
     override fun send(id: String, text: String): String = send(id, text, null)
     fun send(id: String, text: String, imagePath: String?): String {
         val req = JSONObject().put("id", id).put("text", text)
-        if (systems[id]?.startsWith(AiAgent.SYSTEM_PROMPT) == true) req.put("regex", AiCommands.REGEX)
+        AiMap.regexFor(systems[id])?.let { req.put("regex", it) }  // map lines or command lines
         if (imagePath != null) req.put("image_b64", android.util.Base64.encodeToString(java.io.File(imagePath).readBytes(), android.util.Base64.NO_WRAP))
         return call("/send", req).getString("text")
     }

@@ -1,0 +1,78 @@
+package com.solidsketchapp.app.ai
+
+import com.solidsketchapp.app.SsNative
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/** Owner 2026-12-04, "Map, then task by task" (AiMap): a scripted model writes the map, then does one task per
+ *  conversation; the code checks each call against the map, refuses numbers that are not on the drawing, keeps
+ *  plan.json and resumes from it. */
+class AiMapTest {
+    private val root = File(System.getProperty("ss.root") ?: "..")
+    private val drawing = "Bushing Ø26 × 54 with counterbore\nBushing Ø26, length 54 along Z, from z = 0 to 54.\nBore Ø11 through.\n" +
+        "Counterbore Ø21, depth 17, from the top face (z = 54).\nOne body."
+    private val request = AiDrawing.request("Model the part in the attached drawing.", drawing)
+
+    /** Answers per conversation: the map's, then each task's ("-T1", "-T2"), in order; records what each was sent. */
+    private class Script(val lines: Map<String, MutableList<String>>) : AiMap.Talk {
+        val sent = ArrayList<Pair<String, String>>(); val systems = HashMap<String, String>()
+        override fun open(id: String, system: String) { systems[id] = system }
+        override fun close(id: String) {}
+        override fun send(id: String, text: String): String { sent += id to text
+            return lines.entries.first { id.endsWith(it.key) }.value.removeAt(0) }
+    }
+
+    private val map = mutableListOf(
+        """{"map":"outer cylinder","main":"body","call":{"tool":"createCylinder","d":26,"h":41,"x":0,"y":0,"z":0}}""",  // 41: not on the drawing
+        """{"map":"outer cylinder","main":"body","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""",
+        """{"map":"bore and counterbore","main":"holes","call":{"tool":"hole","body":"T1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":21,"cdepth":17}}""",
+        """{"map_done":true}""")
+
+    @Test fun mapThenTaskByTask() {
+        assumeTrue("host libsscore_jni.so", AiPartsTest.hostLib())
+        val talk = Script(mapOf("-map" to map,
+            "-T1" to mutableListOf("""{"tool":"createCylinder","d":26,"h":50,"x":0,"y":0,"z":0}""",  // wrong: the check says so
+                """{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}""", """{"answer":"T1 done"}"""),
+            "-T2" to mutableListOf("""{"tool":"hole","body":"Cylinder 1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":21,"cdepth":17}""", """{"answer":"T2 done"}""")))
+        val host = AiLoopTest.Host(emptyList())
+        val plan = File.createTempFile("plan", ".json").also { it.delete() }
+        try {
+            val out = AiMap(talk, host, plan).run(request, "s", "", { "" })
+            assertTrue("$out", out is AiAgent.Outcome.Done)
+            // the invented 41 was refused in the map; T1's wrong h was refused by the check, with the exact difference
+            assertTrue(talk.sent.any { it.first == "s-map" && it.second.contains("41 is not on the drawing") })
+            assertTrue(talk.sent.any { it.first == "s-T1" && it.second.contains("h map 54, yours 50") })
+            // each task got only its own task and the one-line map, never the drawing text
+            assertTrue(talk.sent.filter { it.first.startsWith("s-T") }.none { it.second.contains("Counterbore Ø21, depth 17") })
+            assertTrue(talk.sent.first { it.first == "s-T2" }.second.contains("Map: T1 outer cylinder ✓, T2 bore and counterbore ← now"))
+            assertTrue(talk.systems["s-map"]!!.startsWith(AiMap.SYSTEM) && AiMap.regexFor(talk.systems["s-map"]) == AiMap.REGEX)
+            // the map line grammar accepts the map lines
+            assertTrue(Regex(AiMap.REGEX).matches("""{"map":"bore and counterbore","main":"holes","call":{"tool":"hole","body":"T1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":21,"cdepth":17}}"""))
+            assertEquals(1, host.bodies.size)
+            val want = AiLoopTest.Host(emptyList())
+            try {
+                for (l in File(root, "tests/ai/factory/bushing/001/calls.jsonl").readLines().filter { it.isNotBlank() }) want.exec((AiAgent.validate(l) as AiAgent.Parsed.Tool).call)
+                assertEquals(Math.abs(SsNative.volume(want.bodies[0].mesh)), Math.abs(SsNative.volume(host.bodies[0].mesh)), 1.0)
+            } finally { want.bodies.forEach { SsNative.free(it.mesh) } }
+            // plan.json has both tasks done; a second run resumes and asks the model nothing
+            assertTrue(plan.readText().contains("\"done\": true"))
+            val again = Script(emptyMap())
+            val out2 = AiMap(again, host, plan).run(request, "s", "", { "" })
+            assertTrue("$out2", out2 is AiAgent.Outcome.Done && again.sent.isEmpty())
+        } finally { host.bodies.forEach { SsNative.free(it.mesh) }; plan.delete() }
+    }
+
+    @Test fun askWhenAValueIsMissing() {
+        val talk = Script(mapOf("-map" to mutableListOf("""{"ask":"The drawing gives no length for the bushing. How long is it?"}""")))
+        val out = AiMap(talk, object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }, null).run(request, "s", "", { "" })
+        assertTrue("$out", out is AiAgent.Outcome.Done && (out as AiAgent.Outcome.Done).answer.startsWith("The drawing gives no length"))
+    }
+
+    @Test fun onlyDrawingRequestsUseTheMap() {
+        assertTrue(AiMap.applies(request))
+        assertTrue(!AiMap.applies("make a box 20 x 20 x 20"))
+    }
+}

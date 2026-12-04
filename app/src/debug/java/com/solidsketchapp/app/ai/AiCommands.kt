@@ -96,7 +96,8 @@ object AiCommands {
     private const val POS = "(,\"x\":$NUM,\"y\":$NUM,\"z\":$NUM)?"
 
     /** b) Every line the model may write: one tool call of the dictionary (keys in this order), an answer or a "cannot". */
-    val REGEX: String = listOf(
+    /** The tool lines alone (the map grammar of [AiMap] puts one inside each map line). */
+    val TOOL_LINES: List<String> = listOf(
         "\\{\"tool\":\"createBox\",${k("w", NUM)},${k("d", NUM)},${k("h", NUM)}$POS\\}",
         "\\{\"tool\":\"createBlock\",${k("x0", NUM)},${k("x1", NUM)},${k("y0", NUM)},${k("y1", NUM)},${k("z0", NUM)},${k("z1", NUM)}\\}",
         "\\{\"tool\":\"createCylinder\",${k("d", NUM)},${k("h", NUM)}$POS\\}",
@@ -118,9 +119,11 @@ object AiCommands {
         "\\{\"tool\":\"keyway\",${k("body", BODY)},${k("b", NUM)},${k("t1", NUM)},${k("length", NUM)},${k("z", NUM)}\\}",
         "\\{\"tool\":\"hexBolt\",${k("d", NUM)},${k("pitch", NUM)},${k("L", NUM)},${k("b", NUM)},${k("s", NUM)},${k("k", NUM)},${k("endChamfer", NUM)},${k("headChamfer", NUM)}$POS\\}",
         "\\{\"tool\":\"hexNut\",${k("d", NUM)},${k("pitch", NUM)},${k("s", NUM)},${k("m", NUM)},${k("hole", NUM)},${k("chamfer", NUM)}$POS\\}",
+    )
+    val REGEX: String = (TOOL_LINES + listOf(
         "\\{\"read_skill\":\"[a-z-]{1,40}\",\"section\":\"[^\"\\\\\\n]{1,60}\"\\}",
         "\\{\"answer\":$TEXT\\}",
-        "\\{\"cannot\":$TEXT\\}").joinToString("|", "(", ")")
+        "\\{\"cannot\":$TEXT\\}")).joinToString("|", "(", ")")
 
     private val REGEX_J = Regex(REGEX)
     fun allowed(line: String) = REGEX_J.matches(line)

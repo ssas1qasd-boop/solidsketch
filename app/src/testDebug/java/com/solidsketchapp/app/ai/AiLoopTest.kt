@@ -36,7 +36,7 @@ class AiLoopTest {
         override fun open(id: String, system: String) { systems[id] = system; post("/open", JSONObject().put("id", id).put("system", system)) }
         override fun send(id: String, text: String): String {
             val req = JSONObject().put("id", id).put("text", text)
-            if (systems[id]?.startsWith(AiAgent.SYSTEM_PROMPT) == true) req.put("regex", AiCommands.REGEX)
+            AiMap.regexFor(systems[id])?.let { req.put("regex", it) }
             pending?.let { req.put("image", it); pending = null }  // the first turn gets the page picture (aiWithImage)
             return post("/send", req).getString("text")
         }

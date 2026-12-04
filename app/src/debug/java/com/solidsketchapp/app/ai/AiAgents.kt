@@ -18,6 +18,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
     var skills: (Agent) -> String = { "" }
     /** Part C: the body list put before an agent's task (AiAgent.bodyList), or "". */
     var bodies: () -> String = { "" }
+    /** Where drawing requests keep their task map (AiMap plan-<hash>.json), or null (not kept). */
+    var mapDir: java.io.File? = null
 
     /** The model's side: one conversation per id, sharing one loaded model. */
     interface Model {
@@ -37,6 +39,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         fun turnEnd(a: Agent, sent: String, answer: String, t0: Long, t1: Long) {}
         /** Trace: one tool call of [a] on its own thread ([t0]..[t1], wall clock ms). */
         fun tool(a: Agent, call: AiAgent.Call, result: String, ok: Boolean, t0: Long, t1: Long) {}
+        /** Trace: [a]'s task map lines (AiMap.log: map turns, checks, done tasks). */
+        fun mapLog(a: Agent, lines: List<String>) {}
         /** Trace: [a] waits for [other] (their targets overlap). */
         fun waits(a: Agent, other: Agent) {}
     }
@@ -133,6 +137,46 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         if (a.cancelled) { finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", emptyList())); return }
         a.cancelHook = { if (thinking === a) model.cancel(a.session) }
         try {
+            // owner 2026-12-04: a drawing request goes "map, then task by task" (AiMap), each task in its own conversation
+            if (AiMap.applies(a.task.task)) {
+                val talk = object : AiMap.Talk {
+                    override fun open(id: String, system: String) = model.open(id, system)
+                    override fun close(id: String) = model.close(id)
+                    override fun send(id: String, text: String): String {
+                        if (a.cancelled) throw Cancelled()
+                        a.state = State.WAITING; listener.changed(a)
+                        modelLock.lock()
+                        val answer = try {
+                            if (a.cancelled) throw Cancelled()
+                            thinking = a; turns.add(a.n); a.state = State.THINKING; listener.changed(a); listener.turn(a)
+                            val t0 = System.currentTimeMillis()
+                            model.send(id, text).also { listener.turnEnd(a, text, it, t0, System.currentTimeMillis()) }
+                        } finally { thinking = null; modelLock.unlock() }
+                        if (a.cancelled) throw Cancelled()
+                        return answer
+                    }
+                }
+                val counted = object : AiAgent.Host {
+                    override fun beginChange() { if (a.cancelled) throw Cancelled(); host.beginChange() }
+                    override fun exec(call: AiAgent.Call): String {
+                        if (a.cancelled) throw Cancelled()
+                        a.state = State.WORKING; listener.changed(a)
+                        val t0 = System.currentTimeMillis(); var res = ""; var ok = false
+                        try { res = host.exec(call); ok = true; return res } catch (t: Throwable) { res = t.message ?: t.toString(); throw t }
+                        finally { a.steps++; listener.tool(a, call, res, ok, t0, System.currentTimeMillis()); listener.changed(a) }
+                    }
+                }
+                val file = mapDir?.let { java.io.File(it, "plan-" + Integer.toHexString(a.task.task.hashCode()) + ".json") }
+                val m = AiMap(talk, counted, file)
+                val out = try { m.run(a.task.task, a.session, skills(a), bodies) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
+                listener.mapLog(a, m.log)
+                when {
+                    a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
+                    out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)
+                    else -> finish(a, State.FAILED, out)
+                }
+                return
+            }
             model.open(a.session, system(a) + skills(a))
             val llm: (String) -> String = { msg ->
                 if (a.cancelled) throw Cancelled()

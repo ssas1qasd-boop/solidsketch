@@ -6,7 +6,7 @@ package com.solidsketchapp.app.ai
  *  gets for an attached drawing. Plain Kotlin: the app (AiPdf text) and the ai_loop harness (pdftotext) use the same code. */
 object AiDrawing {
     /** Text longer than this is cut (the agent's context also holds the skills and the turns). */
-    const val MAX_TEXT = 1800
+    const val MAX_TEXT = 12000  // the whole drawing; AiMap reads it in pages of [AiMap.PAGE] (owner 2026-12-04: map, then task by task)
 
     private val N = "(\\d+(?:[.,]\\d+)?)"
     private val X = "\\s*[×xX*]\\s*"

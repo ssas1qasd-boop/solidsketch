@@ -199,8 +199,9 @@ class AiService : Service() {
     /** Point 10b: agent sessions (system prompt = the agent's) answer under the command grammar ([AiCommands.REGEX]) while
      *  the engine takes it; after the first refusal the grammar is off for the rest of the process (the chat says so). */
     @Volatile private var grammar = true
-    private fun constrained(system: String) = grammar && system.startsWith(AiAgent.SYSTEM_PROMPT)
+    private fun constrained(system: String) = grammar && AiMap.regexFor(system) != null
     private val format by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiCommands.REGEX) }
+    private val mapFormat by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiMap.REGEX) }  // owner 2026-12-04: the map lines
 
     private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList()) = ConversationConfig(
         systemInstruction = Contents.of(system), samplerConfig = null, enableResponseFormat = constrained(system),
@@ -284,7 +285,7 @@ class AiService : Service() {
         }
         // a picture goes with the turn only when the model reads pictures (the chat says so otherwise)
         fun go() {
-            val fmt = if (useGrammar) format else null
+            val fmt = if (!useGrammar) null else if (book.system(sid).startsWith(AiMap.SYSTEM)) mapFormat else format
             if (image != null && vision) c.sendMessageAsync(Contents.of(listOf(Content.ImageFile(image), Content.Text(text))), cb, emptyMap(), responseFormat = fmt)
             else c.sendMessageAsync(text, cb, emptyMap(), responseFormat = fmt)
         }
