@@ -51,14 +51,26 @@ say("mode", MODE, S, "model", mdir, "data", data, "eval", edata, "gpus", NGPU, t
 from transformers import AutoTokenizer
 tok = AutoTokenizer.from_pretrained(mdir)
 bf16 = torch.cuda.is_bf16_supported(); dt = torch.bfloat16 if bf16 else torch.float16
+def load_first(classes, gpu, free, note):
+    """Each class in turn on "cuda:<gpu>"; a failed try frees its memory (smoke 2026-12-05: CausalLM took 9.4 GB on GPU 1,
+    failed, and the fallback ran out of memory). The class that worked moves first for the next GPU (tests/test_load.py)."""
+    for c in list(classes):
+        try:
+            m = c.from_pretrained(f"cuda:{gpu}")
+            classes.remove(c); classes.insert(0, c); return m
+        except Exception as e:
+            why = repr(e)[:300]
+        note(f"{getattr(c, '__name__', c)} failed on cuda:{gpu}:", why); free()   # outside except: its frames are gone
+    raise SystemExit(f"no model class loads on cuda:{gpu}")
+import gc
+from transformers import AutoModelForCausalLM, AutoModelForImageTextToText
+class _Cls:
+    def __init__(self, cls): self.cls = cls; self.__name__ = cls.__name__
+    def from_pretrained(self, dev): return self.cls.from_pretrained(mdir, torch_dtype=dt, device_map={"": dev})
+CLASSES = [_Cls(AutoModelForCausalLM), _Cls(AutoModelForImageTextToText)]
 def load(gpu):
-    try:
-        from transformers import AutoModelForCausalLM
-        m = AutoModelForCausalLM.from_pretrained(mdir, torch_dtype=dt, device_map={"": gpu})
-    except Exception as e:
-        say("CausalLM failed:", repr(e)[:300], "-> ImageTextToText")
-        from transformers import AutoModelForImageTextToText
-        m = AutoModelForImageTextToText.from_pretrained(mdir, torch_dtype=dt, device_map={"": gpu})
+    m = load_first(CLASSES, gpu, lambda: (gc.collect(), torch.cuda.empty_cache()), say)
+    say(f"loaded {type(m).__name__} on cuda:{gpu}: {torch.cuda.memory_allocated(gpu) / 2 ** 30:.1f} GB")
     m.gradient_checkpointing_enable(); m.enable_input_require_grads()
     m = get_peft_model(m, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
         target_modules=r"^(?!.*(vision|audio)).*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$"))
