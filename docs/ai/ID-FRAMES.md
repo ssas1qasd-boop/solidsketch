@@ -1,0 +1,50 @@
+# Fixed ids and frames in the map (owner 2026-12-04)
+
+Applies to every drawing request (AiMap), the tools' check messages, resume (plan.json) and the training data.
+
+## 1. Ids
+- **Tasks:** `T1`, `T1.1`, `T1.2`, ... (a dot = a sub-task of that task). Each task says what it acts on and what must be
+  done first: `"on":"P1"`, `"after":"T3"`.
+- **Parts and features:** a short type prefix + number, unique in the map:
+  `J` journal, `P` pin, `W` web, `S` shaft/step, `D` disc, `HB` hub, `PL` plate, `BL` block, `BU` bushing, `F` flange,
+  `H` hole, `HC` hole circle, `B` bore, `CB` counterbore, `K` keyway, `C` chamfer, `TH` thread, `BT` bolt, `N` nut,
+  `G` group (a frame with sub-parts, e.g. `THROW1`). Any other part: `X1`, `X2`, ...
+- Each part id is linked to the **body name in the app** (`"body":"Cylinder 3"`, filled in when it is built) and to the
+  drawing's **parts-list row or balloon number** (`"row":1`, 0 when none).
+- Tools take ids, never "the box", "last" or the newest body: `{"tool":"hole","body":"P1",...}`. The code turns the id
+  into the body name.
+
+## 2. Frames
+Every id has a frame: `"frame":{"in":"<parent id or empty = world>","at":[x,y,z],"axis":[ax,ay,az],"deg":a}`:
+origin `at` in the parent's frame, then a turn of `deg` about `axis` (through that origin). The call's numbers are
+**local** (in the id's own frame). The code composes parent frames into world positions; Gemma never adds or turns
+numbers.
+- A part split into sub-parts gives each child's frame relative to its parent, not the part origin.
+- **Repeated groups:** one task list + a list of frames:
+  `{"task":"T6","repeat":"T2","ref":"THROW2","frame":{"in":"","at":[140,0,0],"axis":[1,0,0],"deg":180}}` copies T2 and
+  its sub-tasks; the copied parts get the next free ids of their type (W1, W2 → W3, W4).
+- Moving a parent frame moves all its children (the code applies the change to every built body below it).
+
+## 3. Map line (one per answer)
+```
+{"task":"T3.1","ref":"W1","name":"web 1","on":"","after":"T2","row":0,
+ "frame":{"in":"THROW1","at":[0,0,-11.5],"axis":[0,0,1],"deg":0},
+ "call":{"tool":"createBlock","x0":-13,"x1":39.5,"y0":-13,"y1":13,"z0":0,"z1":7}}
+```
+A group task has no call: `{"task":"T2","ref":"THROW1","name":"throw 1",...,"frame":{...}}`.
+
+## 4. Checks (in the id's own frame)
+`W1 x0 map -13, yours -12`; `P2 deg map 180, drawing 90`; `"on":"P9" is not a part of this map`; `after T7 is not done`.
+
+## Task map of this work
+| Task | What | Check |
+|---|---|---|
+| F1 | This design + task map | doc |
+| F2 | AiFrame: compose frames, world point/vector, matrix for SsMove.transform, inverse | unit tests (turns, nesting, 180°) |
+| F3 | Map line parser/validator: ids unique, type prefix, parent/on/after exist, row on the parts list, local numbers on the drawing | AiMapTest |
+| F4 | Run: ids → body names, build local then place by the world frame; features (hole...) with local points → world; check messages per id | AiMapTest with the host lib |
+| F5 | Repeat groups (copy sub-tasks, next free ids) and moving a parent frame | AiMapTest |
+| F6 | Planner prompt + grammar + recipes/skills: ids and frames | AiSkillsTest, AiRecipeChoiceTest |
+| F7 | plan.json + resume with ids and body links | AiMapTest resume |
+| F8 | Training data: factory maps with ids and frames (calls.jsonl → map.jsonl) | factory REPORT |
+| F9 | Loop with real Gemma on development samples, then the spot chat | SPOT-CHECK.md |
