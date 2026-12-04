@@ -34,6 +34,21 @@ class AiMistakeFactoryTest {
         }
     }
     private class Stop : RuntimeException()
+
+    /** Serves the map lines, then answers every task with the map's call (the task prompt's own call), for the task turns. */
+    private class Full(val lines: List<String>) : AiMap.Talk {
+        private var i = 0; private val sys = HashMap<String, String>()
+        val tasks = ArrayList<Pair<Pair<String, String>, String>>()
+        override fun open(id: String, system: String) { sys[id] = system }
+        override fun close(id: String) {}
+        override fun send(id: String, text: String): String {
+            if (id.endsWith("-map")) return if (i < lines.size) lines[i++] else """{"ask":"end of script"}"""
+            val want = Regex("""\): (\{.*\})\nDo only this task""").find(text)?.groupValues?.get(1)
+                ?: return """{"answer":"${id.substringAfterLast('-')} done"}"""
+            tasks += (sys[id]!! to text) to want
+            return want
+        }
+    }
     private val noHost = object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }
 
     /** The map's replies to [lines] (reply i answers line i); the last reply is cut when the map closed. */
@@ -185,7 +200,7 @@ class AiMistakeFactoryTest {
             turns.write(JSONObject().put("sample", label).put("split", if (id in evalIds) "eval" else "train").put("kind", kind)
                 .put("sys", h).put("prompt", sp.second).put("answer", answer).toString()); turns.write("\n")
         }
-        val clean = ArrayList<String>(); var cleanOk = 0; var n = 0; var notRefused = 0
+        val clean = ArrayList<String>(); var cleanOk = 0; var n = 0; var notRefused = 0; var taskFail = 0
         try {
             for (dir in samples) {
                 val m = File(dir, "map.jsonl").readLines().filter { it.isNotBlank() }
@@ -198,6 +213,11 @@ class AiMistakeFactoryTest {
                 if (bad != null) continue
                 val all = m + List(6) { """{"map_done":true}""" }
                 last!!.prompts.forEachIndexed { i, sp -> turn(label, "right", sp, all[i]) }
+                // the task turns: each task is its own fresh conversation with only its tool
+                val full = Full(all); val h = AiLoopTest.Host(emptyList())
+                try { if (AiMap(full, h, null).run(req, "s", "", { "" }) !is AiAgent.Outcome.Done) taskFail++ } catch (e: Throwable) { taskFail++ }
+                finally { h.bodies.forEach { SsNative.free(it.mesh) } }
+                full.tasks.forEach { (sp, a) -> turn(label, "task", sp, a) }
                 val objs = m.map { JSONObject(it) }
                 for (k in m.indices) {
                     if (!m[k].startsWith("{\"name\"")) continue   // calc lines stay as they are
@@ -213,7 +233,7 @@ class AiMistakeFactoryTest {
         } finally { ex.close(); turns.close()
             File(outDir, "systems.json").writeText(JSONObject(systems as Map<*, *>).toString()) }
         File(outDir, "clean_maps.txt").writeText("${samples.size} factory maps, $cleanOk accepted as they are\n" + clean.joinToString("\n", postfix = "\n"))
-        println("synthetic mistake -> fix: $n examples, $notRefused injected lines not refused; clean maps $cleanOk/${samples.size}")
+        println("synthetic mistake -> fix: $n examples, $notRefused injected lines not refused; clean maps $cleanOk/${samples.size}, task runs failed $taskFail")
         assertTrue("no factory maps under $dirArg", samples.isNotEmpty())
     }
 }
