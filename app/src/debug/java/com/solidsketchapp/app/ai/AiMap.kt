@@ -99,6 +99,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         /** Numbers a map line may use without a calc: small constants of the tools (none, centre, quarter turns, axes). */
         private val FREE = setOf(0.0, 90.0, 180.0, 270.0, 360.0, 45.0, 30.0, 1.0, 2.0)
         private val BODY_KEYS = listOf("target", "with", "body")
+        /** Drawing words that need a tool in the map (loop map-12). */
+        private val REQUIRED = listOf(Regex("threaded by the bolt|nut minus bolt", RegexOption.IGNORE_CASE) to "subtractKeep",
+            Regex("key\\s?way", RegexOption.IGNORE_CASE) to "keyway", Regex("equally spaced|\\bPCD\\b", RegexOption.IGNORE_CASE) to "holeCircle")
         /** Words of a drawing that repeats a set of parts (groups are only for those). */
         private val REPEATED = Regex("\\b(throw|set|group|unit) [2-9]\\b|\\b(two|three|four|five|six|[2-9]) (identical|equal|same) |\\brepeat|\\bsame as\\b|\\bidentical\\b|\\b(two|three|four|[2-9]) throws\\b", RegexOption.IGNORE_CASE)
         /** The id type of a feature or change, for ids the app gives. */
@@ -168,7 +171,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     o.has("ask") -> return AiAgent.Outcome.Done(o.getString("ask"), emptyList())
                     // loop map-7 (plate-001: calc "140", then 140 in a frame): a calc of a bare number teaches nothing
                     o.optString("tool") == "calc" && NUM.matches(o.optString("expr").trim()) ->
-                        "Map error: calc of a single number adds nothing; use the drawing's own numbers, or calc a sum of them."
+                        // loop map-12 (deepcad-010 asked calc "13.5" three times): say where the number can go
+                        if (isKnown(o.optString("expr").trim().toDouble())) "Map error: ${o.optString("expr").trim()} is on the drawing already: write it as it is in the next task's call (no calc needed)."
+                        else "Map error: calc of a single number adds nothing; use the drawing's own numbers, or calc a sum of them."
                     o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("=")) } }
                         catch (e: Exception) { "Tool error: calc: ${e.message}" }
                     o.optBoolean("map_done") -> {
@@ -236,6 +241,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         // loop map-2 (flange-001 added chamfers, a thread and a hex bolt the drawing does not have)
         FEATURE_WORDS[call.optString("tool")]?.let { (word, re) -> if (!re.containsMatchIn(drawing))
             return "SKIP:the drawing names no $word, so that task is not added (map only the features the drawing lists)" }
+        // loop map-12 (four families wrote "body":"T1 BU1", copied from the parts list): one id of the list in the value is that id
+        for (k in BODY_KEYS) if (call.has(k)) { val v = call.getString(k).trim()
+            if (v.contains(' ')) v.split(Regex("[\\s\\[\\]()]+")).filter { w -> task(w) != null }.distinct().singleOrNull()?.let { call.put(k, it) } }
         for (k in BODY_KEYS) if (call.has(k)) {
             val r = call.getString(k)
             if (TASK_ID.matches(r)) return "\"$k\":\"$r\" is a task id; name the part by its id (${refs()})"
@@ -252,6 +260,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val p = AiAgent.validate(call.toString())
         if (p !is AiAgent.Parsed.Tool) return (p as? AiAgent.Parsed.Invalid)?.error ?: "the call is not a tool call"
         AiAgent.roundAsBox(p.call, AiAgent.diameters(drawing))?.let { return it }
+        // loop map-12 (flange-010: "Disc Ø145, thickness 16" as a 145 x 16 x 30 box): a box side that is a drawing Ø
+        ((p.call as? AiAgent.Call.Block)?.box() ?: p.call as? AiAgent.Call.Box)?.let { b ->
+            listOf(b.w, b.d).firstOrNull { it in AiAgent.diameters(drawing) && drawing.contains(Regex("(Disc|Hub|Bushing|Shaft|Step|Journal|Pin|Flange|Cylinder|Rod|Boss)[^\\n]{0,20}[ØΦ⌀]\\s*${Regex.escape(AiCommands.f(it))}(?![\\d.])", RegexOption.IGNORE_CASE)) }
+                ?.let { return "the drawing gives a round part Ø${AiCommands.f(it)}: write it with createCylinder (d ${AiCommands.f(it)}, h its length or thickness), not a box" } }
         // loop 2026-12-04 (flange-001: "Bore Ø17 through disc and hub" mapped as depth 20)
         if (p.call is AiAgent.Call.Hole && p.call.depth > 0) {
             val d = AiCommands.f(p.call.d)
@@ -285,8 +297,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun notOnDrawing(bad: List<Double>) = "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
     private fun frameNumbers(f: AiFrame) = f.at.toList() + f.axis.toList() + f.deg
     private fun refs() = tasks.filter { it.call != null }.joinToString(", ") { it.ref }.ifEmpty { "none yet" }
-    /** The map so far, one entry per task: "T1 PL1 plate; T2 H1 hole on PL1". */
-    private fun partList() = tasks.joinToString("; ") { "${it.id} ${it.ref} ${it.name}" + (if (it.on.isNotEmpty()) " on ${it.on}" else if (it.call == null) " (group)" else "") }
+    /** The map so far, id first (loop map-12: "T1 BU1 ..." was copied whole as a body): "PL1 plate [T1]; H1 hole on PL1 [T2]". */
+    private fun partList() = tasks.joinToString("; ") { "${it.ref} ${it.name}" + (if (it.on.isNotEmpty()) " on ${it.on}" else if (it.call == null) " (group)" else "") + " [${it.id}]" }
     private fun nextRef(prefix: String) = prefix + ((tasks.mapNotNull { REF_ID.find(it.ref)?.takeIf { m -> m.groupValues[1] == prefix }?.groupValues?.get(2)?.toInt() }.maxOrNull() ?: 0) + 1)
 
     /** A repeated group: group task [of] and its sub-tasks again under [ref] with [frame]; copied parts get the next free
@@ -334,7 +346,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun mapLeftover(): String? {
         // loop map-9: an empty group adds nothing; it is dropped, not refused
         emptyGroup()?.let { g -> tasks.remove(g); log += "dropped empty group ${g.id} ${g.ref}"; return mapLeftover() }
-        val want = wantBodies() ?: return null
+        val want = wantBodies() ?: return coverage()
         val alive = LinkedHashSet<String>()
         for (t in tasks) { val c = t.call ?: continue; val tool = c.optString("tool")
             when {
@@ -342,12 +354,24 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 tool == "delete" -> alive.remove(root(c.optString("body")))
                 !c.has("body") && !c.has("target") && tool != "calc" && tool != "listBodies" -> alive += t.ref
             } }
-        if (alive.size == want) return null
+        if (alive.size == want) return coverage()
         val names = alive.joinToString { r -> "$r (${task(r)!!.name})" }
         val a = alive.toList()
         return if (alive.size > want) "the map leaves ${alive.size} bodies ($names) but the drawing has $want: add the combine that joins or cuts each extra body, " +
             "e.g. {\"name\":\"...\",\"call\":{\"tool\":\"combine\",\"op\":\"subtract or union\",\"target\":\"${a[0]}\",\"with\":\"${a[1]}\"}}, then {\"map_done\":true}"
         else "the map leaves ${alive.size} bodies but the drawing has $want: add the missing body's task"
+    }
+
+    /** At map_done, after the body count: the drawing's Ø and named features that no task covers; null when all are. */
+    private fun coverage(): String? {
+        // loop map-12 (bushing-010 ended after the cylinder; bolt_nut-010 drilled the nut Ø8, not Ø6.6, and left out
+        // subtractKeep): every Ø of the drawing and every feature it names has a task
+        val used = tasks.mapNotNull { it.call }.flatMap { numbers(it) }.map { Math.round(it * 1000) / 1000.0 }.toSet()
+        val unused = AiAgent.diameters(drawing).filter { it !in used }
+        if (unused.isNotEmpty()) return "the drawing has ${unused.joinToString { "Ø" + AiCommands.f(it) }} that no task uses: add the task for each (copy the line of the drawing that gives it), then {\"map_done\":true}"
+        REQUIRED.firstOrNull { (re, tool) -> re.containsMatchIn(drawing) && tasks.none { it.call?.optString("tool") == tool } }
+            ?.let { (re, tool) -> return "the drawing says \"${re.find(drawing)!!.value}\": add its $tool task, then {\"map_done\":true}" }
+        return null
     }
 
     /** The part whose body [ref] ends up in (a hole, move or combine on D1 works on D1's body). */

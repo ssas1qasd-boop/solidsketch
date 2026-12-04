@@ -140,12 +140,12 @@ class AiMapTest {
             """{"name":"bore","after":"T7","call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"bore","after":"T1","call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"through holes","call":{"tool":"hole","body":"BU1","d":11,"axis":"x","x":0,"y":0,"z":17,"depth":0,"cbore":0,"cdepth":0}}""")
-        assertTrue(r[1], r[1].startsWith("Added T1 BU1 (bushing).") && r[1].endsWith("Parts: T1 BU1 bushing"))
+        assertTrue(r[1], r[1].startsWith("Added T1 BU1 (bushing).") && r[1].endsWith("Parts: BU1 bushing [T1]"))
         assertTrue(r[2], r[2].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1)"))
         assertTrue(r[3], r[3].contains("\"body\":\"P9\" is not a part of this map (BU1)"))
         assertTrue(r[4], r[4].contains("frame \"in\":\"Q1\" is not a part"))
         assertTrue(r[5], r[5].contains("\"after\":\"T7\" is not an earlier task"))
-        assertTrue(r[6], r[6].startsWith("Added T2 B1 (bore) on BU1") && r[6].endsWith("Parts: T1 BU1 bushing; T2 B1 bore on BU1"))
+        assertTrue(r[6], r[6].startsWith("Added T2 B1 (bore) on BU1") && r[6].endsWith("Parts: BU1 bushing [T1]; B1 bore on BU1 [T2]"))
         assertTrue(r[7], r[7].startsWith("Added T3 H1 (through holes) on BU1"))
         // the grammar has no place for an id written by the model
         assertTrue(!Regex(AiMap.REGEX).matches("""{"task":"T1","ref":"BU1","name":"bushing","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}"""))
@@ -165,6 +165,27 @@ class AiMapTest {
         // loop map-11 (flange-001): the same bore again on the same part
         val r2 = mapOnly(request, bu, bore, bore)
         assertTrue(r2[3], r2[3].contains("same feature as T2 B1"))
+    }
+
+    /** Loop map-12 (new samples 010): "body":"T1 BU1" copied from the parts list; map_done after the cylinder alone
+     *  (bore Ø8 and counterbore Ø18 missing); calc of a drawing number; the disc Ø145 as a 145 x 16 box; the nut left
+     *  unthreaded. */
+    @Test fun copiedListEntriesMissingDiametersAndFeatures() {
+        val r = mapOnly(request, bu,
+            """{"name":"bore","call":{"tool":"hole","body":"T1 BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"map_done":true}""",
+            """{"tool":"calc","expr":"21"}""")
+        assertTrue(r[2], r[2].startsWith("Added T2 B1 (bore) on BU1"))
+        assertTrue(r[3], r[3].contains("the drawing has Ø21 that no task uses"))
+        assertTrue(r[4], r[4].contains("21 is on the drawing already"))
+        val fl = AiDrawing.request("Model the part in the attached drawing.", "Disc Ø145, thickness 16, from z = 0 to 16.\nOne body.")
+        val f = mapOnly(fl, """{"name":"flange","call":{"tool":"createBox","w":145,"d":16,"h":16,"x":0,"y":0,"z":0}}""")
+        assertTrue(f[1], f[1].contains("round part Ø145: write it with createCylinder"))
+        val bn = AiDrawing.request("Model the part in the attached drawing.", "Bolt M8 × 1.25 × 40, s = 13, k = 5.3.\nNut M8 s = 13, m = 6.8, hole Ø6.6 at z = 19.\n" +
+            "The nut is threaded by the bolt (nut minus bolt, bolt kept): 2 bodies.")
+        val b = mapOnly(bn, """{"name":"bolt","call":{"tool":"hexBolt","d":8,"pitch":1.25,"L":40,"b":0,"s":13,"k":5.3,"endChamfer":0,"headChamfer":30,"x":0,"y":0,"z":0}}""",
+            """{"name":"nut","call":{"tool":"hexNut","d":8,"pitch":1.25,"s":13,"m":6.8,"hole":6.6,"chamfer":30,"x":0,"y":0,"z":19}}""", """{"map_done":true}""")
+        assertTrue(b[3], b[3].contains("threaded by the bolt\": add its subtractKeep task"))
     }
 
     @Test fun askWhenAValueIsMissing() {
@@ -233,6 +254,8 @@ class AiMapTest {
             """{"name":"rod","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""", ch, ch, ch,
             """{"map_done":true}""",
             """{"name":"cut","call":{"tool":"combine","op":"subtract","target":"BU1","with":"X1"}}""",
+            """{"map_done":true}""",
+            """{"name":"counterbore","call":{"tool":"hole","body":"BU1","d":21,"axis":"z","x":0,"y":0,"z":54,"depth":17,"cbore":0,"cdepth":0}}""",
             """{"map_done":true}"""),
             "-T" to MutableList(12) { """{"answer":"stop"}""" }))
         AiMap(talk, noHost, null).run(request, "s", "", { "" })
