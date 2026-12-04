@@ -44,6 +44,9 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
     "mistake → fix" training example, kept only if the accepted line acts on the same part and feature (same F / id)
     as the refused one and that task then passed the code check; the rest are dropped (kept / dropped reported per
     rule, top 5 rules by firings in each phase report).
+    Synthetic mistake → fix: from correct factory maps, inject the most frequent mistakes (by the rule log), add the real
+    refusal message the code gives, then the correct line. Correct by construction, so thousands of examples for free.
+    A refusal message must name the exact cause and the fix; a generic "tool error" is split into specific messages.
 
 ## Phase 1 · Data factory (the app makes its own examples)
 1. Families of parts with random parameters, in code:

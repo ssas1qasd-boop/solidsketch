@@ -34,6 +34,11 @@ RULES = OrderedDict([
     ("delete-the-part", r"deleting it removes the part"),
     ("not-on-drawing", r"(is|are) not on the drawing: copy the drawing's number"),
     ("repeat-bad", r"\"repeat\":"),
+    ("line-no-key", r"the line has no \""),
+    ("line-key-type", r"\" must be a "),
+    ("tool-value", r"the \w+ call: |is out of range: give|must be a number|\" is missing|must be bigger than"),
+    ("old-id-taken", r"is already used by T"),
+    ("old-with-needs-id", r"\"with\" must name an earlier task's body"),
     ("tool-invalid", r"^Map error: "),
     ("calc-error", r"^Tool error: calc"),
 ])
@@ -91,10 +96,11 @@ def task_passed(turns):
 
 
 def main(argv):
-    files, since, out = [], 0.0, "build/map-rules"
+    files, since, out, synth = [], 0.0, "build/map-rules", None
     i = 0
     while i < len(argv):
         if argv[i] == "--since": since = float(argv[i + 1]); i += 2
+        elif argv[i] == "--synthetic": synth = argv[i + 1]; i += 2
         elif argv[i] == "--out": out = argv[i + 1]; i += 2
         else: files.append(argv[i]); i += 1
     recs = []
@@ -144,6 +150,17 @@ def main(argv):
         w.write("| Rule | Fired | Kept (mistake -> fix) | Dropped |\n|---|---|---|---|\n")
         for r, n in counts.most_common(): w.write(f"| {r} | {n} | {kept[r]} | {dropped[r]} |\n")
         w.write(f"\n{len(runs)} map runs, {sum(counts.values())} refusals, {sum(kept.values())} kept, {sum(dropped.values())} dropped.\n")
+    if synth:
+        # synthetic mistake -> fix (AiMistakeFactoryTest): examples per rule the code gave and per injected mistake
+        per_rule, per_kind = Counter(), Counter()
+        for line in open(synth, encoding="utf-8"):
+            e = json.loads(line); per_rule[rule_of(e["check"])] += 1; per_kind[e["kind"]] += 1
+        with open(os.path.join(out, "map-rules.md"), "a", encoding="utf-8") as w:
+            w.write("\n## Synthetic mistake -> fix (factory maps, one injected mistake each)\n\n| Rule (the code's refusal) | Examples |\n|---|---|\n")
+            for r, n in per_rule.most_common(): w.write(f"| {r} | {n} |\n")
+            w.write("\n| Injected mistake | Examples |\n|---|---|\n")
+            for k, n in per_kind.most_common(): w.write(f"| {k} | {n} |\n")
+            w.write(f"\n{sum(per_rule.values())} synthetic examples.\n")
     print(open(os.path.join(out, "map-rules.md")).read())
 
 

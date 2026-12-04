@@ -1,0 +1,115 @@
+package com.solidsketchapp.app.ai
+
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+
+/** Plan item 12 (owner 2026-12-04): synthetic "mistake -> fix" examples. From each factory sample's correct map
+ *  (map.jsonl), one known mistake is injected at a time (the top refusal rules of the rule log: unknown part, task id as a
+ *  part, same part twice, combine with several bodies, map_done too early (body count / unused Ø / missing feature),
+ *  round part as a box, a number not on the drawing, depth on a through hole, an invented feature, a group with no
+ *  repeated set); the real AiMap answers it with its refusal message, then the correct line follows. Kept only when the
+ *  code refused the mistake and then accepted the correct line, so every example is correct by construction.
+ *  Also checks that every correct factory map is accepted as it is (the map must not refuse the right answer).
+ *    AI_MISTAKES=tests/ai/factory [AI_MISTAKES_OUT=build/ai_train] : writes mistake_fix_synthetic.jsonl + clean_maps.txt */
+class AiMistakeFactoryTest {
+    private val root = File(System.getProperty("ss.root") ?: "..")
+    private val user = "Model the part in the attached drawing."
+
+    /** Serves the map lines; a task conversation ends the run (only the map is wanted). */
+    private class Lines(val lines: List<String>) : AiMap.Talk {
+        val sent = ArrayList<String>(); private var i = 0
+        override fun open(id: String, system: String) {}
+        override fun close(id: String) {}
+        override fun send(id: String, text: String): String {
+            if (!id.endsWith("-map")) throw Stop()
+            sent += text
+            return if (i < lines.size) lines[i++] else """{"ask":"end of script"}"""
+        }
+    }
+    private class Stop : RuntimeException()
+    private val noHost = object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }
+
+    /** The map's replies to [lines] (reply i answers line i); the last reply is cut when the map closed. */
+    private fun replies(req: String, lines: List<String>): List<String> {
+        val t = Lines(lines)
+        try { AiMap(t, noHost, null).run(req, "s", "", { "" }) } catch (_: Stop) {}
+        return t.sent.drop(1)
+    }
+
+    private fun text(pdf: File): String {
+        val out = File(root, "build/ai_mistakes/" + pdf.parentFile.parentFile.name + "-" + pdf.parentFile.name).apply { parentFile.mkdirs() }
+        val p = ProcessBuilder("python3", "-I", File(root, "tools/ai_loop/pdf_text.py").path, pdf.path, out.path).redirectErrorStream(true).start()
+        val log = p.inputStream.bufferedReader().readText(); check(p.waitFor() == 0) { log }
+        return File(out.path + ".txt").readText()
+    }
+
+    private fun refused(r0: String): Boolean { val r = r0.removePrefix(SAME); return r.startsWith("Map error") || r.startsWith("Not added") || r.startsWith("Tool error") }
+    private val SAME = "You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n"
+
+    /** The mistakes that fit at line [k] of [m] (the correct map), as (kind, mistake line); the fix is m[k]. */
+    private fun mistakes(m: List<JSONObject>, k: Int, drawing: String): List<Pair<String, String>> {
+        val out = ArrayList<Pair<String, String>>()
+        val o = m[k]; val c = o.optJSONObject("call") ?: return out
+        fun with(f: (JSONObject) -> Unit) = JSONObject(o.toString()).also { f(it.getJSONObject("call")) }.let { line(it) }
+        val creates = (0 until k).filter { m[it].optJSONObject("call")?.let { c2 -> !c2.has("body") && !c2.has("target") && c2.optString("tool") != "calc" } == true }
+        for (key in listOf("body", "target")) if (c.has(key)) {
+            out += "unknown part" to with { it.put(key, "Q9") }
+            out += "task id as part" to with { it.put(key, "T1") }
+        }
+        if (c.optString("tool") == "combine" && creates.size >= 2) out += "several bodies in with" to with { it.put("with", c.getString("with") + " " + c.getString("target")) }
+        if (creates.isNotEmpty() && creates.last() == k - 1) out += "same part twice" to line(m[k - 1])
+        out += "map_done too early" to """{"map_done":true}"""
+        if (c.optString("tool") == "createCylinder") out += "round part as a box" to line(JSONObject().put("name", o.getString("name"))
+            .put("call", JSONObject().put("tool", "createBox").put("w", c.get("d")).put("d", c.get("d")).put("h", c.get("h")).put("x", c.get("x")).put("y", c.get("y")).put("z", c.get("z"))))
+        listOf("h", "d", "w", "L", "depth", "x1", "z1").firstOrNull { c.has(it) && c.optDouble(it, 0.0) > 3 }?.let { kk ->
+            out += "number not on the drawing" to with { it.put(kk, Math.round((c.getDouble(kk) + 0.7) * 10) / 10.0) } }
+        if (c.optString("tool") == "hole" && c.optDouble("depth", 1.0) == 0.0) out += "depth on a through hole" to with { it.put("depth", 10) }
+        if (!Regex("chamfer", RegexOption.IGNORE_CASE).containsMatchIn(drawing) && creates.isNotEmpty())
+            out += "invented feature" to line(JSONObject().put("name", "edge chamfer").put("call", JSONObject().put("tool", "chamfer").put("body", "X1").put("c", 1).put("edges", "top").put("deg", 45)))
+        if (k == 0) out += "group with no repeated set" to """{"name":"assembly","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}"""
+        return out
+    }
+
+    /** One line in the map grammar's key order (org.json on the host does not keep key order). */
+    private fun line(o: JSONObject): String {
+        val c = o.optJSONObject("call") ?: return o.toString()
+        val p = AiAgent.validate(c.toString()) as? AiAgent.Parsed.Tool ?: return o.toString()
+        return "{\"name\":" + JSONObject.quote(o.getString("name")) + ",\"call\":" + AiFactory.json(p.call) + "}"
+    }
+
+    @Test fun synthetic() {
+        val dirArg = System.getenv("AI_MISTAKES"); assumeTrue("set AI_MISTAKES to the factory dir", dirArg != null)
+        val outDir = File(root, System.getenv("AI_MISTAKES_OUT") ?: "build/ai_train").apply { mkdirs() }
+        val samples = File(root, dirArg!!).walkTopDown().filter { it.name == "map.jsonl" }.map { it.parentFile }.sortedBy { it.path }.toList()
+        val ex = File(outDir, "mistake_fix_synthetic.jsonl").bufferedWriter()
+        val clean = ArrayList<String>(); var cleanOk = 0; var n = 0; var notRefused = 0
+        try {
+            for (dir in samples) {
+                val m = File(dir, "map.jsonl").readLines().filter { it.isNotBlank() }
+                val drawing = text(File(dir, "drawing.pdf")); val req = AiDrawing.request(user, drawing)
+                val label = dir.parentFile.name + "/" + dir.name
+                // the correct map must be accepted as it is
+                val ok = replies(req, m + """{"map_done":true}""")
+                val bad = ok.withIndex().firstOrNull { refused(it.value) }
+                if (bad == null && ok.size == m.size) cleanOk++ else clean += "$label: line ${bad?.index?.plus(1)} ${m.getOrNull(bad?.index ?: -1)?.take(120)} -> ${bad?.value?.lineSequence()?.first()?.take(200)}"
+                if (bad != null) continue
+                val objs = m.map { JSONObject(it) }
+                for (k in m.indices) {
+                    if (!m[k].startsWith("{\"name\"")) continue   // calc lines stay as they are
+                    for ((kind, mistake) in mistakes(objs, k, drawing)) {
+                        val r = replies(req, m.subList(0, k) + mistake + m[k])
+                        if (r.size < k + 2 || !refused(r[k]) || refused(r[k + 1])) { notRefused++; continue }
+                        ex.write(JSONObject().put("sample", label).put("kind", kind).put("k", k).put("mistake", mistake)
+                            .put("check", r[k].removePrefix(SAME).substringBefore("\nParts:")).put("fix", m[k]).toString()); ex.write("\n"); n++
+                    }
+                }
+            }
+        } finally { ex.close() }
+        File(outDir, "clean_maps.txt").writeText("${samples.size} factory maps, $cleanOk accepted as they are\n" + clean.joinToString("\n", postfix = "\n"))
+        println("synthetic mistake -> fix: $n examples, $notRefused injected lines not refused; clean maps $cleanOk/${samples.size}")
+        assertTrue("no factory maps under $dirArg", samples.isNotEmpty())
+    }
+}

@@ -192,7 +192,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     }
                     o.has("name") -> {
                         val n0 = tasks.size
-                        val e = try { addTask(o) } catch (x: Exception) { x.message ?: "bad map line" }
+                        val e = try { addTask(o) } catch (x: Exception) { lineError(x) }
                         when {
                             e == null -> "Added ${tasks.drop(n0).joinToString(", ") { "${it.id} ${it.ref}" }} (${tasks[n0].name})${tasks[n0].on.let { if (it.isEmpty()) "" else " on $it" }}. Next task's line, or {\"map_done\":true} after the last one."
                             // loop map-5 (flange-001 wrote the refused chamfer 3 times): a feature the drawing does not name is
@@ -269,7 +269,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 return "$ch changed $t's body itself and made no new body; there is nothing to join. If every feature of the drawing has its task, answer {\"map_done\":true}" }
         }
         val p = AiAgent.validate(call.toString())
-        if (p !is AiAgent.Parsed.Tool) return (p as? AiAgent.Parsed.Invalid)?.error ?: "the call is not a tool call"
+        // plan item 12: name the tool with the cause (the generic "tool error" split into exact messages)
+        if (p !is AiAgent.Parsed.Tool) return "the ${call.optString("tool").ifEmpty { "call" }} call: " + ((p as? AiAgent.Parsed.Invalid)?.error ?: "\"call\" must be one tool call {\"tool\":...}")
         AiAgent.roundAsBox(p.call, AiAgent.diameters(drawing))?.let { return it }
         // loop map-12 (flange-010: "Disc Ø145, thickness 16" as a 145 x 16 x 30 box): a box side that is a drawing Ø
         ((p.call as? AiAgent.Call.Block)?.box() ?: p.call as? AiAgent.Call.Box)?.let { b ->
@@ -396,6 +397,14 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             val ns = NUM.findAll(l.replace(Regex("(ISO|DIN)\\s*\\d+"), "")).mapNotNull { it.value.toDoubleOrNull() }.map { Math.abs(it) }.filter { it != 0.0 }.toList()
             ns.isNotEmpty() && ns.count { it in used || -it in used } * 2 < ns.size
         }
+    }
+
+    /** Plan item 12: a line that could not be read, as its exact cause and fix (not a generic error). */
+    private fun lineError(x: Exception): String {
+        val m = x.message ?: ""
+        Regex("JSONObject\\[\"(\\w+)\"] not found").find(m)?.let { return "the line has no \"${it.groupValues[1]}\": a task line is {\"name\":\"<what it is>\",\"call\":{<one tool call>}}" }
+        Regex("JSONObject\\[\"(\\w+)\"] is not a (\\w+)").find(m)?.let { return "\"${it.groupValues[1]}\" must be a ${it.groupValues[2].removePrefix("JSON").lowercase().replace("object", "{...} object").replace("array", "[...] list")}" }
+        return if (m.isEmpty()) "the line could not be read (${x.javaClass.simpleName}); write {\"name\":\"<what it is>\",\"call\":{<one tool call>}}" else m
     }
 
     /** At map_done, after the body count: the drawing's Ø and named features that no task covers; null when all are. */
