@@ -1,0 +1,140 @@
+# Phase 1 spot check and errors log
+
+Owner rules: after the host factory, 10 random samples per family are built in the app on the emulator from their PDFs
+through the chat and compared with the host build; any difference is fixed in the code, rebuilt on the host and
+re-checked on a new sample (never by moving the build to the emulator). Repeat 3 per family after every later phase.
+Phone results: NOT VERIFIED (emulator and host only).
+
+## Round 1 (2026-12-04, CI runs 47259392952 replay, 47259396398 chat a, 47259399882 chat b)
+
+10 random samples per family (scripts/spot_pick.py, seed 20261204). **Replay** = the sample's calls.jsonl on the editor's own AI host
+(no model): the app's geometry against the host's. **Chat** = the sample's PDF in the chat, "Model the part in the attached drawing.",
+real Gemma 4 E2B CPU build on the CI runner. Pass = same body count, each host body matched (box and z ± 0.05 mm, volume ± 0.5 %).
+
+| Family | Replay pass | Chat pass |
+|---|---|---|
+| plate | 10/10 | 8/10 |
+| flange | 10/10 | 0/10 |
+| stepped_shaft | 10/10 | 0/10 |
+| bushing | 10/10 | 0/10 |
+| bolt_nut | 10/10 | 10/10 |
+| l_bracket | 10/10 | 0/10 |
+| crank_shaft | 10/10 | 0/10 |
+| deepcad | 10/10 | – (sketchExtrude is not in the model's tool list) |
+
+## Differences
+
+| Sample | Mode | Difference |
+|---|---|---|
+| plate-093 | chat | bodies 4, host 1: Box 35 vol 76107.9, Box 38 vol 76107.9, Box 41 vol 76107.9, Box 44 vol 76107.9 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| plate-100 | chat | bodies 6, host 1: Box 49 vol 43400.0, Cylinder 50 vol 759.0, Cylinder 51 vol 759.0, Cylinder 52 vol 759.0, Cylinder 53 vol 759.0, Cylinder 54 vol 7.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| flange-024 | chat | bodies 3, host 1: Box 73 vol 253575.0, Cylinder 74 vol 81773.0, Box 76 vol 253575.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| flange-074 | chat | bodies 5, host 1: Box 77 vol 7979.0, Cylinder 78 vol 12690.5, Box 80 vol 7979.0, Cylinder 81 vol 12690.5, Box 83 vol 7979.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| flange-085 | chat | bodies 2, host 1: Box 92 vol 95304.0, Box 102 vol 275.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| flange-093 | chat | bodies 3, host 1: Box 103 vol 309868.0, Box 106 vol 380033.3, Box 107 vol 332800.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: The tool error indicates that 'Box 1 |
+| flange-103 | chat | bodies 3, host 1: Box 108 vol 102900.0, Cylinder 109 vol 24474.5, Box 111 vol 102900.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| flange-115 | chat | bodies 5, host 1: Box 112 vol 405000.0, Box 114 vol 359142.1, Box 116 vol 405000.0, Box 117 vol 405000.0, Box 118 vol 405000.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| flange-123 | chat | bodies 5, host 1: Box 123 vol 539406.0, Cylinder 124 vol 131346.1, Box 126 vol 539406.0, Cylinder 127 vol 131346.1, Box 129 vol 539406.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| flange-151 | chat | bodies 5, host 1: Box 138 vol 570375.0, Box 140 vol 570375.0, Box 141 vol 570375.0, Box 143 vol 570375.0, Box 145 vol 570375.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| flange-188 | chat | Cylinder 1: host box [140, 140, 54] z [0, 54] vol 343324.2; app Box 152 box [54.0, 140.0, 140.0] z [0.0, 54.0] vol 131876.8 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✓ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: ⁨The part is finished.⁩ · bodies(1): |
+| flange-196 | chat | bodies 3, host 1: Box 155 vol 72000.0, Cylinder 156 vol 14754.3, Box 157 vol 72000.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-067 | chat | Cylinder 1: host box [46, 46, 90] z [0, 90] vol 127640.2; app Box 158 box [46.0, 46.0, 90.0] z [0.0, 90.0] vol 129269.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-069 | chat | bodies 5, host 1: Box 161 vol 263673.0, Cylinder 162 vol 99365.9, Cylinder 163 vol 22771.3, Cylinder 164 vol 22645.9, Cylinder 165 vol 13251.9 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-070 | chat | bodies 5, host 1: Box 167 vol 390160.0, Cylinder 168 vol 106015.3, Cylinder 169 vol 18819.3, Cylinder 170 vol 27664.4, Cylinder 171 vol 15808.2 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-106 | chat | bodies 4, host 1: Box 173 vol 355734.0, Cylinder 174 vol 108399.1, Cylinder 175 vol 91085.4, Cylinder 176 vol 39630.3 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-115 | chat | Cylinder 1: host box [28, 28, 50] z [0, 50] vol 19438.6; app Box 178 box [28.0, 40.0, 50.0] z [0.0, 50.0] vol 32082.2 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-131 | chat | bodies 2, host 1: Box 181 vol 54880.0, Cylinder 182 vol 30738.2 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-134 | chat | Cylinder 1: host box [46, 46, 55] z [0, 55] vol 73039.3; app Cylinder 185 box [46.0, 46.0, 55.0] z [0.0, 55.0] vol 73944.1 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: target and with must be two differen |
+| stepped_shaft-141 | chat | Cylinder 1: host box [24, 24, 75] z [0, 75] vol 23761.1; app Box 187 box [24.0, 24.0, 75.0] z [0.0, 75.0] vol 38589.3 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| stepped_shaft-151 | chat | Cylinder 1: host box [26, 26, 135] z [0, 135] vol 33137.5; app Box 190 box [26.0, 26.0, 135.0] z [0.0, 135.0] vol 1453.4 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✓ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: ⁨The stepped shaft model is complete |
+| stepped_shaft-199 | chat | bodies 4, host 1: Box 195 vol 250532.0, Cylinder 196 vol 99554.0, Cylinder 197 vol 25092.4, Cylinder 198 vol 40649.7 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| bushing-040 | chat | bodies 2, host 1: Cylinder 200 vol 47043.5, Cylinder 201 vol 19760.3 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✓ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: ⁨The part is finished.⁩ · bodies(2): |
+| bushing-047 | chat | bodies 0, host 1 · answer: (no answer in 660 s) |
+| bushing-132 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| bushing-133 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| bushing-144 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| bushing-149 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| bushing-162 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| bushing-177 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| bushing-183 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| bushing-197 | chat | bodies 0, host 1 · answer: (skipped: the app is not running) |
+| l_bracket-039 | chat | bodies 5, host 1: Box 44 vol 137999.1, Box 46 vol 174249.1, Box 48 vol 174249.1, Box 50 vol 174249.1, Box 52 vol 174249.1 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-048 | chat | bodies 5, host 1: Box 54 vol 403464.0, Box 56 vol 403464.0, Box 58 vol 403464.0, Box 60 vol 403464.0, Box 62 vol 403464.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-069 | chat | bodies 5, host 1: Box 64 vol 466452.0, Cylinder 65 vol 1855.3, Box 66 vol 466452.0, Cylinder 67 vol 1855.3, Box 68 vol 466452.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-094 | chat | bodies 2, host 1: Box 74 vol 290158.0, Box 76 vol 443625.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| l_bracket-096 | chat | bodies 6, host 1: Box 77 vol 54600.0, Box 79 vol 54600.0, Box 80 vol 54600.0, Box 82 vol 54600.0, Box 84 vol 54600.0, Box 86 vol 54600.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-134 | chat | bodies 6, host 1: Box 91 vol 135000.0, Box 92 vol 135000.0, Box 93 vol 135000.0, Box 94 vol 135000.0, Box 95 vol 135000.0, Box 96 vol 13.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-143 | chat | bodies 5, host 1: Box 111 vol 417646.0, Box 113 vol 418198.0, Box 115 vol 418198.0, Box 117 vol 418198.0, Box 119 vol 418198.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-155 | chat | bodies 5, host 1: Box 121 vol 251108.0, Cylinder 122 vol 422.6, Box 123 vol 318500.0, Cylinder 124 vol 422.6, Box 125 vol 318500.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-197 | chat | bodies 5, host 1: Box 134 vol 234467.7, Box 136 vol 234467.7, Box 138 vol 234467.7, Box 140 vol 234467.7, Box 142 vol 234467.7 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| l_bracket-198 | chat | bodies 5, host 1: Box 144 vol 154152.0, Cylinder 145 vol 451.7, Box 146 vol 204000.0, Box 147 vol 204000.0, Box 148 vol 204000.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: stopped after 20 tool calls · bodies |
+| crank_shaft-029 | chat | bodies 3, host 1: Box 162 vol 131040.0, Cylinder 163 vol 18552.7, Sphere 164 vol 5535.6 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| crank_shaft-085 | chat | Cylinder 1: host box [50.5, 24, 140] z [0, 140] vol 52796.6; app Box 165 box [24.0, 71.75, 94.0] z [227.0, 321.0] vol 25212.1 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| crank_shaft-103 | chat | Cylinder 1: host box [75.5, 54, 122] z [0, 122] vol 225971.9; app Box 168 box [54.0, 109.25, 122.0] z [0.0, 122.0] vol 204578.2 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 failed answers in a row; last: no  |
+| crank_shaft-119 | chat | Cylinder 1: host box [65.5, 36, 76] z [0, 76] vol 96050.6; app Box 171 box [36.0, 45.0, 94.25] z [0.0, 45.0] vol 39879.7 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| crank_shaft-120 | chat | Cylinder 1: host box [87.5, 52, 110] z [0, 110] vol 238541.7; app Box 174 box [52.0, 110.0, 142.25] z [0.0, 110.0] vol 139176.2 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: ta |
+| crank_shaft-177 | chat | Cylinder 1: host box [47, 24, 90] z [0, 90] vol 55157; app Box 178 box [24.0, 50.0, 66.5] z [0.0, 50.0] vol 48320.0 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 failed answers in a row; last: no  |
+| crank_shaft-178 | chat | Cylinder 1: host box [89.5, 48, 138] z [0, 138] vol 202547.4; app Box 183 box [48.0, 80.0, 130.25] z [276.0, 356.0] vol 95411.5 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✓ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: ⁨The model of the crank shaft is com |
+| crank_shaft-183 | chat | Cylinder 1: host box [59, 36, 86] z [0, 86] vol 85503.1; app Box 186 box [34.0, 36.0, 84.5] z [20.0, 54.0] vol 35424.6 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| crank_shaft-189 | chat | Cylinder 1: host box [60, 38, 124] z [0, 124] vol 120775.7; app Box 189 box [38.0, 45.0, 64.0] z [0.0, 45.0] vol 51317.9 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 invalid answers in a row; last: gi |
+| crank_shaft-192 | chat | Cylinder 1: host box [88, 58, 110] z [0, 110] vol 244621.9; app Box 194 box [58.0, 88.0, 128.0] z [0.0, 88.0] vol 176009.9 · answer: On it: [Agent 1 · ⁨Model the part in the attached drawing. / ⁩] · ✗ Agent 1 · ⁨Model the part in the attached drawing. / ⁩: 3 failed answers in a row; last: no  |
+
+
+## Errors found and fixed
+
+Each row: what was found, the attempts (each a different approach), the fix, the test that failed first.
+
+| # | Found by | Problem | Attempts (why each failed) | Fix | Test |
+|---|---|---|---|---|---|
+| 1 | factory, DeepCAD 0071/00718514 | A body read back from its .ss had 78.54 mm³; built 82.81 (exact area 82.82 mm² × 1 mm). The app's Open uses the same path. | (a) checked Simplify in `ss_mesh_decode`: off, still 78.54, so not the cause. (b) split points by fans joined only through two-triangle edges: fixed 0071 but broke 0015 and 0028 (no longer closed solids), because the two ends of an edge could be split differently. (c) pair triangles by angle round the edge: 0071 failed again, because some "four-triangle" edges were welded slivers (a, b, a) and others were coplanar ties. | `ss_mesh_encode`: drop triangles with a repeated point; at an edge with more than two triangles sort them by angle (ties: closing before opening), pair across the solid, copy points per fan joined through those pairs (as the web build's Manifold mesh keeps a pinch). | `SsRoundTripTest` (0071, 0015, 0028): 78.54 before, 82.82 after |
+| 2 | factory, DeepCAD 0096/00969646 | A 61 m model stopped the converter with an exception. | (a) skipped as "over 10 m": replaced by the owner's rule (no skip for size). | Scaled uniformly to about 200 mm (×0.00273), built and added; factor logged. | deepcad_log.md "Scaled" |
+| 3 | owner rule check on 0096 after scaling | Two-sided extrude with a negative first side built as e1..−e2 (−67.06..−6.10 m); DeepCAD's stored box says −67.06..+6.10. DeepCAD's own Python (cadlib/visualize.py) would give −67.06..0, so it is wrong there too. | – | Side two always opposite side one: from = min(0, e1, b), to = max(0, e1, b), b = −e2 if e1 ≥ 0 else e2. 0096 and 2 more models now match their stored box (skips 22 → 20). | factory box check |
+| 4 | owner rule (no extrude limit) | Models with more than 6 extrudes were skipped; a long step list would not fit on one sheet. | – | Limit removed; AiSheet puts text that does not fit on sheets 2, 3, … (views keep 120 mm on sheet 1). 10 models with 7–9 extrudes added. | DC-0095-00953096 drawing: 2 sheets, looked at |
+
+| 5 | spot check round 1, bushing-047 (emulator) | The app crashed (EditorRenderer.drawMesh: position 3 > limit 0) after the model subtracted a box from an identical box: the empty result was kept as a body. The rest of the run was skipped. | – | AI combine / subtractKeep / sketchExtrude refuse an empty result (as the UI's boolean, "Result is empty"); the renderer skips an empty body. | AiEmptyResultTest |
+| 6 | spot check round 1, l_bracket-039 / flange / crank runs | The model repeated the same create (box, shell, hole, subtract) until the step limit. | – | AiAgent refuses an exact repeat of an earlier create, naming the body it made. | AiAgentTest.repeatedCreateIsRefused |
+| 7 | spot check round 1, chat 0/10 on flange, stepped shaft, bushing, L-bracket, crank shaft (plate 8/10; bolt_nut 10/10 has a recipe) | The model read the drawing but did not know how to compose the part. | (a) baseline on development samples (not in the spot list), no recipe: 4 of 4 fail (l_bracket 17 bodies; crank shapes wrong). | A recipe skill per family (formulas from the drawing's numbers + one worked example from a development sample), loaded by the drawing's own words; MAX_BODIES 3. | AiRecipeChoiceTest; loop on development samples (below) |
+
+## DeepCAD: every skip and every scaled model (factory, owner rules 2026-12-04)
+
+Owner rules 2026-12-04: no extrude limit; no skip for size (scaled uniformly to about 200 mm when over 10 m, under 5 mm, or with an extrude under 0.1 mm); skipped only when the model's own data is inconsistent. Test split in order until 200 built; most extrudes in one model: 9.
+
+### Skipped (20)
+
+| DeepCAD id | Why |
+|---|---|
+| 0044/00440420 | DeepCAD's stored box differs from its own sequence: box [-227.04, -400.0, -115.06, 226.96, 0.0, 115.02] vs DeepCAD [-613.04, -400.0, -310.5, 626.96, 20.0, 310.5] |
+| 0020/00201600 | DeepCAD's stored box differs from its own sequence: box [-9.52, -9.52, 0.0, 9.53, 9.53, 25.4] vs DeepCAD [-9.52, -9.52, 6.35, 9.53, 9.53, 25.4] |
+| 0062/00628109 | DeepCAD's stored box differs from its own sequence: box [-80.49, -59.95, 0.0, 65.54, 117.85, 101.6] vs DeepCAD [-112.26, -59.95, 0.0, -23.36, 117.85, 101.6] |
+| 0032/00323599 | DeepCAD's stored box differs from its own sequence: box [0.0, 0.0, 0.0, 129.4, 101.79, 12.75] vs DeepCAD [-5.0, 0.0, 0.0, 129.4, 101.79, 12.75] |
+| 0019/00195595 | DeepCAD's stored box differs from its own sequence: box [-33.34, -17.97, 0.0, 33.34, 26.48, 25.4] vs DeepCAD [-33.34, -17.97, 0.0, 33.34, 26.48, 63.5] |
+| 0005/00054185 | DeepCAD's stored box differs from its own sequence: box [-8.99, -9.0, 0.0, 9.0, 9.0, 12.0] vs DeepCAD [-9.0, -9.0, 0.0, 9.0, 9.0, 14.0] |
+| 0034/00349358 | DeepCAD's stored box differs from its own sequence: box [0.0, 0.0, 0.0, 69.85, 44.45, 3.18] vs DeepCAD [0.0, 0.0, 0.0, 69.85, 44.45, 53.98] |
+| 0070/00700252 | DeepCAD's stored box differs from its own sequence: box [-5.55, -6.41, 0.0, 5.56, 6.41, 2.5] vs DeepCAD [-5.55, -6.41, 0.0, 5.56, 6.41, 3.5] |
+| 0048/00486618 | DeepCAD's stored box differs from its own sequence: box [-107.98, -24.38, -47.7, 44.42, 0.0, 55.93] vs DeepCAD [-107.98, -17.02, -47.7, 44.42, 11.43, 55.93] |
+| 0047/00479292 | DeepCAD's stored box differs from its own sequence: box [0.0, 0.0, 0.0, 100.0, 50.0, 30.0] vs DeepCAD [0.0, 0.0, 0.0, 100.0, 50.0, 80.0] |
+| 0004/00042414 | DeepCAD's stored box differs from its own sequence: box [-90.0, -10.4, -10.0, 90.0, 10.4, 39.0] vs DeepCAD [-113.0, -10.4, -10.0, 90.0, 10.4, 80.0] |
+| 0076/00767229 | DeepCAD's stored box differs from its own sequence: box [-8.49, -8.5, -9.0, 8.5, 8.5, 11.0] vs DeepCAD [-8.5, -8.5, 0.0, 8.5, 8.5, 11.0] |
+| 0009/00091786 | DeepCAD's stored box differs from its own sequence: box [-5.75, -7.5, -7.5, 12.75, 7.5, 25.5] vs DeepCAD [-5.75, -17.5, -7.5, 12.75, 7.5, 25.5] |
+| 0084/00844239 | DeepCAD's stored box differs from its own sequence: box [0.0, -24.42, 0.0, 28.15, 0.0, 38.0] vs DeepCAD [0.0, -38.0, 0.0, 38.0, 0.0, 38.0] |
+| 0058/00586508 | DeepCAD's stored box differs from its own sequence: box [-37.63, -60.0, -26.72, 4.37, 0.0, 27.53] vs DeepCAD [-37.63, -64.0, -26.72, 4.37, 0.0, 27.53] |
+| 0071/00711177 | DeepCAD's stored box differs from its own sequence: box [-603.01, -30.0, -592.65, 196.99, 0.0, 607.35] vs DeepCAD [-647.51, -99.72, -612.65, 241.49, 325.0, 627.35] |
+| 0044/00446108 | DeepCAD's stored box differs from its own sequence: box [-29.37, -6.35, -52.49, 29.08, 12.7, 41.23] vs DeepCAD [-29.37, -6.35, -52.49, 29.08, 31.75, 41.23] |
+| 0026/00269476 | DeepCAD's stored box differs from its own sequence: box [-716.51, -150.0, -709.14, 2198.49, 0.0, 540.86] vs DeepCAD [-866.51, -2650.0, -859.14, 2198.49, 0.0, 540.86] |
+| 0032/00326432 | DeepCAD's stored box differs from its own sequence: box [0.0, -66.13, -63.22, 25.4, 75.73, 58.62] vs DeepCAD [0.0, -66.13, -63.22, 50.8, 75.73, 58.62] |
+| 0031/00310401 | DeepCAD's stored box differs from its own sequence: box [-2.99, -3.0, 0.0, 3.0, 3.0, 20.0] vs DeepCAD [-3.0, -3.0, 0.0, 3.0, 3.0, 21.0] |
+
+### Scaled (3)
+
+| DeepCAD id | Sample | Factor | Extrudes |
+|---|---|---|---|
+| 0096/00969646 | 108 | ×0.00273 | 2 |
+| 0091/00918795 | 158 | ×0.0186 | 1 |
+| 0032/00327377 | 185 | ×0.0149 | 1 |
+
+Evidence that each skip is DeepCAD's own inconsistency (checked one by one): 15 of the 20 have sketches or profiles that
+no extrude uses (the sequence lost features the stored box still holds): 0062, 0032/00323599, 0019, 0034, 0048, 0047, 0004,
+0076, 0009, 0058, 0071/00711177, 0044/00446108, 0026, 0032/00326432, 0031. The other 5 are single-step models whose box
+cannot come from their one extrude: 0044/00440420 (one 400 mm extrude of a 454 × 230 profile, box 1240 × 420 × 621),
+0020 (5 + 6.35 mm stack, box starts at 6.35), 0005 (5 + 7 mm, box 14), 0070 (2.5 mm extrude, box 3.5), 0084 (28.15 × 24.42
+profile, box 38 × 38). DeepCAD's own rebuild (cadlib) agrees with ours where it was checked (0062: arc side).
