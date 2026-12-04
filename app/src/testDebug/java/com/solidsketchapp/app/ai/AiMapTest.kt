@@ -154,6 +154,17 @@ class AiMapTest {
         assertTrue("$out", talk.sent.any { it.first.endsWith("-T1") })  // the map was finished; T1's conversation started
     }
 
+    /** Loop map-5 (flange-001): the refused chamfer came back 3 times and ended the map; a feature the drawing does not
+     *  name is now dropped ("Not added"), never counted as a repeated error. */
+    @Test fun featureNotOnTheDrawingIsDroppedNotRepeated() {
+        val ch = """{"map":"edge","main":"body","call":{"tool":"chamfer","body":"T1","c":1,"edges":"top","deg":45}}"""
+        val talk = Script(mapOf("-map" to mutableListOf(map[1], ch, ch, ch, ch, """{"map_done":true}"""),
+            "-T1" to MutableList(12) { """{"answer":"stop"}""" }))
+        AiMap(talk, object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }, null).run(request, "s", "", { "" })
+        assertTrue(talk.sent.filter { it.first.endsWith("-map") }.drop(2).take(4).all { it.second.startsWith("Not added") })
+        assertTrue(talk.sent.any { it.first.endsWith("-T1") })
+    }
+
     @Test fun onlyDrawingRequestsUseTheMap() {
         assertTrue(AiMap.applies(request))
         assertTrue(!AiMap.applies("make a box 20 x 20 x 20"))

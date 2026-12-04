@@ -124,6 +124,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     o.has("map") && o.has("call") -> {
                         val e = addTask(o)
                         if (e == null) { bad = 0; "Added T${tasks.size} (${tasks.last().name}). Next task T${tasks.size + 1}, or {\"map_done\":true} after the last one." }
+                        // loop map-5 (flange-001 wrote the refused chamfer 3 times): a feature the drawing does not name is
+                        // dropped, not an error to repeat
+                        else if (e.startsWith("SKIP:")) "Not added: ${e.removePrefix("SKIP:")}. Next task T${tasks.size + 1}, or {\"map_done\":true} if every feature of the drawing has its task."
                         else { bad++; "Map error: $e. Write that task again." }
                     }
                     else -> { bad++; "Map error: write a map line, calc, map_done or ask." }
@@ -149,7 +152,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         }
         // loop map-2 (flange-001 added chamfers, a thread and a hex bolt the drawing does not have)
         FEATURE_WORDS[call.optString("tool")]?.let { (word, re) -> if (!re.containsMatchIn(drawing))
-            return "the drawing names no $word: map only the features the drawing lists. If every one has its task, answer {\"map_done\":true}" }
+            return "SKIP:the drawing names no $word, so that task is not added (map only the features the drawing lists)" }
         for (k in listOf("target", "with", "body")) if (call.has(k)) {
             val r = call.getString(k); val m = Regex("^T(\\d+)$").find(r) ?: return "\"$k\" must name an earlier task's body by its id (T1, T2, ...)"
             if (m.groupValues[1].toInt() !in 1..tasks.size) return "\"$k\":\"$r\" is not an earlier task (T1..T${tasks.size})"
