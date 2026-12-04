@@ -125,6 +125,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     }
 
     private val known = HashSet<Double>()
+    /** The numbers of the map's calc lines and their results (they use drawing numbers too: "100/2"). */
+    private val calcNumbers = ArrayList<Double>()
     private var drawing = ""
     private fun learn(text: String) { for (m in NUM.findAll(text)) m.value.toDoubleOrNull()?.let { known += Math.round(it * 1000) / 1000.0 } }
     private fun isKnown(v: Double): Boolean { val r = Math.round(v * 1000) / 1000.0; return r in FREE || -r in FREE || r in known || -r in known }
@@ -183,7 +185,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                         // loop map-12 (deepcad-010 asked calc "13.5" three times): say where the number can go
                         if (isKnown(o.optString("expr").trim().toDouble())) "Map error: ${o.optString("expr").trim()} is known already (on the drawing or a calc result): write it as it is in the next task's call (no calc needed)."
                         else "Map error: calc of a single number adds nothing; use the drawing's own numbers, or calc a sum of them."
-                    o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("=")) } }
+                    o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("="))
+                            NUM.findAll(it).forEach { n -> n.value.toDoubleOrNull()?.let { v -> calcNumbers += v } } } }
                         catch (e: Exception) { "Tool error: calc: ${e.message}" }
                     o.optBoolean("map_done") -> {
                         // data gate (10 DeepCAD maps): each part of the drawing takes its own map_done; a new part is new input
@@ -427,8 +430,56 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val sketchD = tasks.mapNotNull { it.call }.flatMap { sketchDiameters(it) }
         val unused = AiAgent.diameters(drawing).filter { d -> d !in used && sketchD.none { Math.abs(it - d) <= 0.0101 } }
         if (unused.isNotEmpty()) return "the drawing has ${unused.joinToString { "Ø" + AiCommands.f(it) }} that no task uses: add the task for each (copy the line of the drawing that gives it), then {\"map_done\":true}"
+        // check gate (1,366 injected "map_done too early" made a different part): each Ø as many times as the drawing has it
+        for ((d, n) in repeats()) {
+            val have = tasks.mapNotNull { it.call }.sumOf { c -> val sk = sketchDiameters(c).count { Math.abs(it - d) <= 0.0101 }
+                when { sk > 0 -> sk; numbers(c).none { Math.abs(it - d) < 1e-6 } -> 0; c.optString("tool") == "holeCircle" -> c.optInt("n", 1); else -> 1 } }
+            if (have < n) return "the drawing has Ø${AiCommands.f(d)} $n times but the map has it $have times: add the task for each one left (copy its line of the drawing), then {\"map_done\":true}"
+        }
+        // and every number of the drawing's feature lines (a 2nd web at z = 97, the upright's 120)
+        unusedNumber()?.let { (v, l) -> return "the drawing's ${AiCommands.f(v)} (\"${l.take(100)}\") is in no task: add the task it belongs to, then {\"map_done\":true}" }
         REQUIRED.firstOrNull { (re, tool) -> re.containsMatchIn(drawing) && tasks.none { it.call?.optString("tool") == tool } }
             ?.let { (re, tool) -> return "the drawing says \"${re.find(drawing)!!.value}\": add its $tool task, then {\"map_done\":true}" }
+        return null
+    }
+
+    /** The drawing's feature lines: before the parts list, without the title, sheet, scale, view and source lines. */
+    private fun featureLines(): List<String> {
+        val out = ArrayList<String>(); var first = true
+        for (raw in drawing.lines()) {
+            val l = raw.replace(Regex("^p\\d+ \\([\\d.]+,[\\d.]+\\): "), "").trim()
+            if (Regex("^(Parts list|N\\s+Part)").containsMatchIn(l)) break
+            if (l.isEmpty() || NUM.matches(l)) continue
+            if (first) { first = false; continue }   // the title line
+            if (l.contains(" view") || l.startsWith("Scale") || Regex("Drawing .*Sheet").containsMatchIn(l)) continue
+            out += l.substringBefore("Source:")
+        }
+        return out
+    }
+
+    /** Ø -> how many times the drawing has it: "4 through holes Ø6", "2 holes Ø10", "3 holes Ø7", "Ø50 ... z = 0 to 45 and
+     *  z = 117 to 162" (positions joined by "and"); summed over the feature lines. */
+    private fun repeats(): Map<Double, Int> {
+        val out = HashMap<Double, Int>()
+        for (l in featureLines()) for (d in AiAgent.diameters(l).distinct()) {
+            val n = Regex("\\b(\\d+)\\s+(?:through\\s+)?holes?\\b|\\b(\\d+)\\s*[×x]\\s*[ØΦ⌀]").find(l)?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).toInt() }
+                ?: (1 + Regex("\\band\\s+[xyz]\\s*=").findAll(l).count())
+            out[d] = (out[d] ?: 0) + n
+        }
+        return out
+    }
+
+    /** The first number of a feature line that no task, calc or sketch Ø uses (not 0, ISO/DIN numbers, thread names or
+     *  angles), with its line. */
+    private fun unusedNumber(): Pair<Double, String>? {
+        val used = tasks.mapNotNull { it.call }.flatMap { numbers(it) + sketchDiameters(it) }.map { Math.abs(it) } + calcNumbers.map { Math.abs(it) }
+        for (l in featureLines()) {
+            val t = l.replace(Regex("(ISO|DIN)\\s*\\d+"), "").replace(Regex("\\bM\\d+(\\.\\d+)?"), "").replace(Regex("-?\\d+(\\.\\d+)?\\s*°"), "")
+                // counts and step numbers are no sizes: "4 through holes", "4 × Ø6", "2 bodies", "1. Sketch 1", "Step 2"
+                .replace(Regex("\\b\\d+\\s+(through\\s+)?(holes?|bod(y|ies)|throws?)\\b|\\b\\d+\\s*[×x]\\s*(?=[ØΦ⌀])|^\\d+\\.\\s|\\b(Sketch|Step|part|Sheet)\\s+\\d+", RegexOption.IGNORE_CASE), "")
+            for (m in NUM.findAll(t)) { val v = Math.abs(m.value.toDoubleOrNull() ?: continue); if (v == 0.0) continue
+                if (used.none { Math.abs(it - v) <= 0.0101 }) return v to l }
+        }
         return null
     }
 

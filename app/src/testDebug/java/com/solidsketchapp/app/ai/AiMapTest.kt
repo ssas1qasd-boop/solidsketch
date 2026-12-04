@@ -221,6 +221,34 @@ class AiMapTest {
         assertTrue(r[1], r[1].startsWith("Map error: the createCylinder call: \"d\" must be a number"))
     }
 
+    /** Check gate (owner 2026-12-04): map_done before the last of a repeated feature was accepted (1,366 injected
+     *  "map_done too early" made a different part: the 4th plate hole, a 2nd web or journal, a DeepCAD step). The map
+     *  must cover each Ø as many times as the drawing has it, and every number of the drawing's feature lines. */
+    @Test fun mapDoneNeedsEveryRepeatAndEveryNumber() {
+        val plate = AiDrawing.request("Model the part in the attached drawing.", "Plate 135 × 70 × 8, 4 × Ø6\n" +
+            "Plate 135 × 70 × 8: length 135 (X), width 70 (Y), thickness 8 (Z).\nBase on z = 0, centred on the origin.\n" +
+            "4 through holes Ø6 at x = -59.5, y = -27; x = 59.5, y = -27; x = 59.5, y = 27; x = -59.5, y = 27.\nParts list\n")
+        fun hole(x: Double, y: Double) = """{"name":"hole","call":{"tool":"hole","body":"PL1","d":6,"axis":"z","x":$x,"y":$y,"z":0,"depth":0,"cbore":0,"cdepth":0}}"""
+        val box = """{"name":"plate","call":{"tool":"createBox","w":135,"d":70,"h":8,"x":0,"y":0,"z":0}}"""
+        val r = mapOnly(plate, box, hole(-59.5, -27.0), hole(59.5, -27.0), hole(59.5, 27.0), """{"map_done":true}""")
+        assertTrue(r.last(), r.last().startsWith("Map error: the drawing has Ø6 4 times"))
+        val ok = mapOnly(plate, box, hole(-59.5, -27.0), hole(59.5, -27.0), hole(59.5, 27.0), hole(-59.5, 27.0), """{"map_done":true}""")
+        assertTrue(ok.joinToString("\n"), ok.size == 6 && ok.none { it.startsWith("Map error") })
+        val lb = AiDrawing.request("Model the part in the attached drawing.", "L-bracket 145 × 120 × 100, t 4\n" +
+            "L-bracket, thickness 4 everywhere, width 100 (Y), centred on y = 0.\n" +
+            "Base: length 145 along +X from x = 0, z = 0 to 4. Upright: at x = 0 to 4, height 120 (z = 0 to 120).\nParts list\n")
+        val r2 = mapOnly(lb, """{"tool":"calc","expr":"100/2"}""", """{"name":"base","call":{"tool":"createBlock","x0":0,"x1":145,"y0":-50,"y1":50,"z0":0,"z1":4}}""", """{"map_done":true}""")
+        assertTrue(r2.last(), r2.last().startsWith("Map error: the drawing's 120 (") )
+    }
+
+    /** Clean refusal (owner 2026-12-04): a refused line changes nothing; the correct line right after it is accepted. */
+    @Test fun aRefusedLineLeavesNothingBehind() {
+        val r = mapOnly(request, """{"name":"bushing","row":1,"call":{"tool":"createCylinder","d":26,"h":99,"x":0,"y":0,"z":0}}""", bu, bore)
+        assertTrue(r[1], r[1].startsWith("Map error") || r[1].startsWith("Not added"))
+        assertTrue(r[2], r[2].startsWith("Added T1 BU1 "))
+        assertTrue(r[3], r[3].startsWith("Added T2 B1 "))
+    }
+
     /** Data gate (AiMistakeFactoryTest, 10 DeepCAD maps): a drawing of 3+ parts needs one map_done per part; the repeat
      *  guard must not end the map on the 3rd map_done, since each one was answered with a new part of the drawing. */
     @Test fun eachDrawingPartTakesItsOwnMapDone() {

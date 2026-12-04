@@ -214,6 +214,9 @@ Updated by the owner 2026-12-04:
    Group them by rule; build the part with each mistake and compare with the correct part (final check). Same geometry
    → harmless. Different geometry that the final check also misses → fix the check (a test that fails first) until no
    injected mistake that changes the part can pass. Groups and counts in each phase report.
+   Clean refusal (owner 2026-12-04): a refused line changes nothing (map, bodies, ids, frames). A correct line right
+   after a refused mistake must be accepted; any case where it is not is a bug, fixed with a test that fails first,
+   until every correct fix after a mistake is accepted.
 3. Then 2 → 3 → 4 → 5, one after another, with no recurring training loop (owner 2026-12-04).
    A second training run after Phase 5 with all the data so far (Zero-to-CAD, own successes, mistake → fix).
 4. Then 6 (the crankshaft) → 7 → 8 → 9, one after another.
