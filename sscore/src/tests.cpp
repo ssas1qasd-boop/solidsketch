@@ -1192,6 +1192,11 @@ const std::vector<Case> &test_cases() {
              const double V = ss_mesh_volume(b.get());
              return shell_case(b, 1, n, p, V - (324 - prism(4, 1, 64)) * 9, 0.03);
          }},
+        {"shell: the Zero-to-CAD L block 60 x 35 x 80, closed, wall 1 (crashed the app in the level set: z2c a9c4479f, 2026-12-04), within 2 %", [] {
+             P L = own(ss_boolean(box(-30, -15, 0, 60, 30, 80).get(), box(-30, 15, 0, 10, 5, 80).get(), SS_UNION));
+             // inner: 58 x 28 + 8 x 5 (the step), 78 high; the reflex corner rounds by r 1 at most
+             return shell_case(L, 1, nullptr, nullptr, (60 * 30 + 10 * 5) * 80 - (58 * 28 + 8 * 5) * 78, 0.02);
+         }},
         {"shell: a wall too thick for the body is refused with the web's message", [] {
              Outcome o;
              char err[256] = "";

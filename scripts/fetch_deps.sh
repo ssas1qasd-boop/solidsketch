@@ -50,6 +50,11 @@ download "https://github.com/elalish/manifold/releases/download/v$MANIFOLD_V/man
   "manifold-$MANIFOLD_V.tar.gz" db2a8e7aac6abac12fe54fa7b055d24741362b5706fee6f5c5b8f0bccd2de4ec
 M=manifold-$MANIFOLD_V
 unpack manifold "$M.tar.gz" "$M/src/*" "$M/include/*" "$M/LICENSE" "$M/AUTHORS"
+# SolidSketch patch (2026-12-04, found by Zero-to-CAD): CreateLevelSet read vertPos[-1] when its table filled before any
+# vert moved (a thin shell crashed the app). Applied once; the marker line says it is in (also on an existing unpack).
+if ! grep -q "SolidSketch patch (2026-12-04)" "$TP/manifold/src/sdf.cpp"; then
+  patch -p1 -d "$TP/manifold" < scripts/patches/manifold-3.5.4-levelset-empty.patch || { echo "PROBLEM: Manifold patch"; exit 1; }
+fi
 
 # Clipper2 (M10 Fix 2, owner 2026-11-29; Boost Software License 1.0): the commit Manifold 3.5.4 pins for its CrossSection
 # (cmake/manifoldDeps.cmake GIT_TAG), so the APK holds one Clipper2 for Manifold and skycore. Only CPP/Clipper2Lib + LICENSE.

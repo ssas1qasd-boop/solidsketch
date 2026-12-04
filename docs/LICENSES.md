@@ -64,6 +64,8 @@ at compile time (`releaseCompileOnly`, which the Compose compiler plugin needs);
 |---|---|---|---|---|
 | Manifold | 3.5.4 (released 2026-09-25) | Apache-2.0 | github.com/elalish/manifold/releases v3.5.4, `manifold-3.5.4.tar.gz` (db2a8e7aac6abac12fe54fa7b055d24741362b5706fee6f5c5b8f0bccd2de4ec, same as GitHub's published asset digest) | second boolean engine for the M4 benchmark; its `src/` + `include/` compiled statically into `libsscore_jni.so`. Built **without** its optional dependencies: no TBB (`MANIFOLD_PAR=-1`), no CrossSection (so no Clipper2), no Tracy, no Python/WASM bindings. |
 
+**Modified file (Apache-2.0 section 4b):** `src/sdf.cpp` is changed by `scripts/patches/manifold-3.5.4-levelset-empty.patch` (2026-12-04: `CreateLevelSet` read `vertPos[-1]` when its hash table filled before any vertex moved; the change is marked "SolidSketch patch" in the file). No other Manifold file is changed.
+
 Third-party code that ships inside Manifold's own sources (all permissive, all compiled in with it):
 | File in Manifold | Origin | License |
 |---|---|---|

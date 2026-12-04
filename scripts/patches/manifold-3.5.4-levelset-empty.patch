@@ -1,0 +1,23 @@
+--- a/src/sdf.cpp
++++ b/src/sdf.cpp
+@@ -548,10 +548,16 @@
+         MakeEmpty(Error::Cancelled);
+         return;
+       }
+-      const vec3 lastVert = vertPos[index[0] - 1];
+-      const uint64_t lastIndex =
+-          EncodeIndex(ivec4(ivec3((lastVert - origin) / spacing), 1), gridPow);
+-      const double ratio = static_cast<double>(maxIndex) / lastIndex;
++      // SolidSketch patch (2026-12-04): the table can fill before any vert has
++      // moved (index[0] == 0, e.g. a thin shell cavity), and vertPos[-1] was
++      // read. Then there is no last vert to estimate from: double the table.
++      double ratio = 1e9;
++      if (index[0] > 0) {
++        const vec3 lastVert = vertPos[index[0] - 1];
++        const uint64_t lastIndex = EncodeIndex(
++            ivec4(ivec3((lastVert - origin) / spacing), 1), gridPow);
++        ratio = static_cast<double>(maxIndex) / std::max<uint64_t>(1, lastIndex);
++      }
+ 
+       if (ratio > 1000)  // do not trust the ratio if it is too large
+         tableSize *= 2;
