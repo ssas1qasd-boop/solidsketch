@@ -37,6 +37,11 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           { bash tools/train/push.sh "$U" solidsketch-ai-train solidsketch-lora; bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-v2; } 2>&1 | tee pushed.txt
+      - name: Push v2 only (when the GPU session limit refused it)
+        if: inputs.mode == 'train-push-v2'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-v2 2>&1 | tee pushed.txt
       - name: Kernel status and output
         if: inputs.mode == 'train-pull'
         run: bash tools/train/pull.sh 2>&1 | tee pull.txt
