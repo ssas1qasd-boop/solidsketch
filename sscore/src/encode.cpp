@@ -21,6 +21,7 @@
 #include <initializer_list>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <vector>
 
 namespace PMP = CGAL::Polygon_mesh_processing;
@@ -50,6 +51,57 @@ void put_u32(unsigned char *p, std::uint32_t u) {
     for (int k = 0; k < 4; ++k) p[k] = static_cast<unsigned char>(u >> (8 * k));
 }
 
+// Topo welds points by position (picking needs that), so where a body pinches (two parts touching along an edge or at
+// a point) an edge gets four triangles and Manifold's import misreads it (DeepCAD 0071/00718514 read back 4 mm³ short).
+// The web build writes Manifold's own mesh, which keeps such a point as separate copies: do the same. Around each point
+// the triangles are grouped into fans joined by edges that have exactly two triangles; every fan after the first gets
+// its own copy of the point.
+void split_pinches(std::vector<double> &P, std::vector<int> &I) {
+    const int nt = static_cast<int>(I.size() / 3), nv = static_cast<int>(P.size() / 3);
+    const auto key = [](int a, int b) { return (static_cast<std::uint64_t>(std::min(a, b)) << 32) | static_cast<std::uint32_t>(std::max(a, b)); };
+    std::unordered_map<std::uint64_t, int> uses;
+    for (int t = 0; t < nt; ++t)
+        for (int k = 0; k < 3; ++k) ++uses[key(I[3 * t + k], I[3 * t + (k + 1) % 3])];
+    bool any = false;
+    for (const auto &e : uses) any |= e.second != 2;
+    if (!any) return;
+    std::vector<std::vector<int>> around(nv);  // corner numbers (3 t + k) at each point
+    for (int c = 0; c < 3 * nt; ++c) around[I[c]].push_back(c);
+    std::vector<std::pair<int, int>> moves;  // (corner, fan > 0) found on the original numbers, applied after
+    for (int v = 0; v < nv; ++v) {
+        const std::vector<int> &cs = around[v];
+        if (cs.size() < 2) continue;
+        std::vector<int> group(cs.size(), -1);
+        int groups = 0;
+        for (std::size_t s0 = 0; s0 < cs.size(); ++s0) {
+            if (group[s0] >= 0) continue;
+            group[s0] = groups;
+            std::vector<std::size_t> todo{s0};
+            while (!todo.empty()) {
+                const int c = cs[todo.back()];
+                todo.pop_back();
+                const int t = c / 3, k = c % 3;
+                for (int o : {I[3 * t + (k + 1) % 3], I[3 * t + (k + 2) % 3]}) {
+                    if (uses[key(v, o)] != 2) continue;  // only through a two-triangle edge
+                    for (std::size_t s1 = 0; s1 < cs.size(); ++s1) {
+                        if (group[s1] >= 0) continue;
+                        const int t1 = cs[s1] / 3;
+                        if (I[3 * t1] == o || I[3 * t1 + 1] == o || I[3 * t1 + 2] == o) group[s1] = groups, todo.push_back(s1);
+                    }
+                }
+            }
+            ++groups;
+        }
+        for (int g = 1; g < groups; ++g) {
+            const int copy = static_cast<int>(P.size() / 3);
+            P.insert(P.end(), {P[3 * v], P[3 * v + 1], P[3 * v + 2]});
+            for (std::size_t s1 = 0; s1 < cs.size(); ++s1)
+                if (group[s1] == g) moves.emplace_back(cs[s1], copy);
+        }
+    }
+    for (const auto &m : moves) I[m.first] = m.second;
+}
+
 } // namespace
 
 int ss_mesh_encode(const ss_mesh *m, double **vp, int *nv, int **tv, int *nt) {
@@ -64,15 +116,18 @@ int ss_mesh_encode(const ss_mesh *m, double **vp, int *nv, int **tv, int *nt) {
     try {
         const ss::Topo *T = ss::topo_of(m);
         if (!T) throw std::runtime_error("no mesh");
-        double *a = copy_out(T->P);
-        int *b = copy_out(T->I);
+        std::vector<double> P = T->P;
+        std::vector<int> I = T->I;
+        split_pinches(P, I);
+        double *a = copy_out(P);
+        int *b = copy_out(I);
         if (!a || !b) {
             std::free(a), std::free(b);
             ss::set_error(SS_ERR_MEMORY, "Out of memory");
             return 0;
         }
         *vp = a, *tv = b;
-        *nv = static_cast<int>(T->P.size() / 3), *nt = static_cast<int>(T->I.size() / 3);
+        *nv = static_cast<int>(P.size() / 3), *nt = static_cast<int>(I.size() / 3);
         ss::set_error(SS_OK, "");
         return 1;
     } catch (const std::exception &e) {

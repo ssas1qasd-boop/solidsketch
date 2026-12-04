@@ -59,12 +59,12 @@ class AiFactoryTest {
     /** One sample: build, write the five files, check. Returns the problems (empty = passed). */
     private fun run(s: AiFactory.Sample, dir: File, drawingNo: String, bbox: DoubleArray?): List<String> {
         val problems = ArrayList<String>()
-        val lines = s.lines()
+        val lines = s.lines(); var vol0 = 0.0
         val h = build(lines)
         try {
             if (h.bodies.size != s.bodies) problems += "bodies ${h.bodies.size}, want ${s.bodies}"
             val meshes = h.bodies.map { AiSheet.Mesh(SsFile.points(it.mesh)!!, SsFile.triangles(it.mesh)!!) }
-            val vol = h.bodies.sumOf { got(it.mesh).volume }
+            val vol = h.bodies.sumOf { got(it.mesh).volume }; vol0 = vol
             if (s.formula != null && Math.abs(vol - s.formula) > s.formula * 0.005) problems += "volume ${r2(vol)} vs formula ${r2(s.formula)}"
             if (bbox != null && h.bodies.size == 1) { val g = got(h.bodies[0].mesh).bbox
                 val size = maxOf(bbox[3] - bbox[0], bbox[4] - bbox[1], bbox[5] - bbox[2])
@@ -89,7 +89,7 @@ class AiFactoryTest {
             val m = SsFile.body(b.vp, b.tv); require(m != 0L) { "${b.name}: not a closed solid in the .ss" }
             got(m).also { SsNative.free(m) } }
         val h2 = build(File(dir, "calls.jsonl").readLines().filter { it.isNotBlank() })
-        try { problems += compare(h2, ref) } finally { h2.bodies.forEach { SsNative.free(it.mesh) } }
+        try { problems += compare(h2, ref).map { "$it (first build ${r2(vol0)})" } } finally { h2.bodies.forEach { SsNative.free(it.mesh) } }
         return problems
     }
 
@@ -100,8 +100,8 @@ class AiFactoryTest {
             var ok = 0; var ms = 0L; val why = ArrayList<String>(); var tried = 0; val skipped = HashMap<String, Int>()
             if (fam == "deepcad") {
                 val split = File(deepcadData, "data/train_val_test_split.json")
-                val ids = JSONObject(split.readText()).getJSONArray("test")
-                var i = 0
+                val ids = System.getenv("AI_FACTORY_DC_IDS")?.let { JSONArray(it.split(',')) } ?: JSONObject(split.readText()).getJSONArray("test")
+                var i = 0; val allWhy = ArrayList<String>()
                 while (ok < count && i < ids.length()) {
                     val id = ids.getString(i++); val f = File(deepcadData, "cad_json/$id.json"); if (!f.isFile) { skipped.merge("no file", 1, Int::plus); continue }
                     val t0 = System.currentTimeMillis()
@@ -111,8 +111,9 @@ class AiFactoryTest {
                     val dir = File(out, "deepcad/%03d".format(ok))
                     val p = try { run(s, dir, "DC-${id.replace('/', '-')}", AiDeepCad.bbox(s)) } catch (e: Throwable) { listOf("${e.javaClass.simpleName}: ${e.message}") }
                     ms += System.currentTimeMillis() - t0
-                    if (p.isEmpty()) ok++ else { skipped.merge(if (p[0].startsWith("box ")) "DeepCAD's stored box differs from its own sequence" else "build/check: " + p[0].substringBefore(':').take(40), 1, Int::plus); if (why.size < 3) why += "$id: ${p.joinToString("; ").take(160)}" }
+                    if (p.isEmpty()) ok++ else { skipped.merge(if (p[0].startsWith("box ")) "DeepCAD's stored box differs from its own sequence" else "build/check: " + p[0].substringBefore(':').take(40), 1, Int::plus); if (why.size < 3) why += "$id: ${p.joinToString("; ").take(160)}"; allWhy += "$id: ${p.joinToString("; ")}" }
                 }
+                out.mkdirs(); File(out, "deepcad_skips.txt").writeText(allWhy.joinToString("\n", postfix = "\n"))
                 if (ok < count) fails++
                 rows += "| deepcad | $ok of $tried converted (test split, ≤ 6 extrudes) | $ok | box = DeepCAD ± 1 % | ${if (tried == 0) 0 else ms / tried} | " +
                     "skipped: ${skipped.entries.sortedByDescending { it.value }.take(6).joinToString(", ") { "${it.key} ${it.value}" }}; ${why.joinToString(" · ").replace("|", "/")} |"
