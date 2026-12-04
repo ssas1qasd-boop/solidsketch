@@ -15,8 +15,8 @@ object AiZ2c {
         fun pt(a: DoubleArray) = a.joinToString(", ", "(", ")") { num(it) }
         for (i in 0 until lines.length()) {
             val line = lines.getJSONObject(i).toString()
-            val c = (AiAgent.validate(AiFactory.json((AiAgent.validate(line) as? AiAgent.Parsed.Tool ?: throw IllegalArgumentException("call ${i + 1}: ${AiAgent.validate(line)}")).call))
-                as AiAgent.Parsed.Tool).call
+            val c0 = (AiAgent.validate(line) as? AiAgent.Parsed.Tool ?: throw IllegalArgumentException("call ${i + 1}: ${AiAgent.validate(line)}")).call
+            val c = (AiAgent.validate(AiFactory.json(c0)).let { it as? AiAgent.Parsed.Tool ?: throw IllegalArgumentException("call ${i + 1} written back: $it") }).call
             calls += c; val k = calls.size
             fun ref(body: String) = "the body of step ${stepOf[body] ?: throw IllegalArgumentException("no step for $body")}"
             fun created(kind: String) { made++; stepOf["$kind $made"] = k }

@@ -10,14 +10,15 @@
   - longest example about 3,186 tokens.
 - The first Kaggle run started with `gh workflow run emulator.yml --ref ai-agents-skills -f plan=train-run`. It makes the data on the runner, passes the data gate, uploads a private dataset and pushes the private kernel `solidsketch-lora` (LoRA on google/gemma-4/transformers/gemma-4-e2b-it/1, T4).
   - Get the result with `-f plan=train-pull`. It has the exact score base → trained on 150 held-out turns in eval.json.
-  - The CI run in progress (47310585954) started before the guide questions were added; the next run includes them.
+  - CI run 47310585954 failed: the runner had no pdftotext. Fixed (poppler-utils); rerun 47315426212 in progress (includes the guide questions).
 - TOOLS.md: 28 tools, one test each (AiToolsTest 32/32). New: revolve, loft, sweep, fillet, mirror, linearPattern, circularPattern.
 - User guide: 104 skill sections (37 with their tool line). They load only for a question; a question gets the small prompt it was trained on (AiGuideTest).
 - Zero-to-CAD: `scripts/fetch_zero2cad.sh` selects 15,000 + 1,000 exam (code columns only; CadQuery in a git-ignored venv).
-  - `tools/z2c/convert.py` (WIP) traces each program at the kernel level.
-    - First 300: 4 convert.
-    - Dropped (top): chamfer of chosen edges 108; geometry copies (transformGeometry / mirror) 77; untraced compounds 35; revolve with arcs 16 / not vertical 10; sweep, cone, open shell.
-  - Next exact step: an edge-chamfer tool plus the "vertical" fillet edges in Kotlin (test first); copies and mirror in the converter; revolve about X/Y and arc profiles; then rerun `build/z2c/venv/bin/python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv`, then the data and check gates.
+  - `tools/z2c/convert.py` traces each program at the kernel level: 234 of 300 train samples convert (cones, curved revolve outlines, splines as polylines, turned cylinders/blocks, chamfer, mirror, transforms).
+    - Still dropped: fillet of other edges 22, revolve not vertical 14, untraced compounds 10, twist extrude 6, sweep, loft.
+  - `AiZ2c.sample` (AiZ2cTest) turns a converted sample into a factory sample; factory family `z2c` (`AI_FACTORY_FAMILIES=z2c AI_Z2C_DIR=build/z2c/conv-t300`) checks volume (CadQuery ± 0.5 %) and box (± 1 %), map and agent grammar.
+  - The grammar now takes revolve, loft, sweep, fillet, chamferEdges, mirror, patterns (AiCommandsTest.theGrammarTakesEveryNewTool).
+  - Next exact step: read build/ai_factory/z2c_log.md, fix the top failures, then convert all of `build/z2c/select.jsonl` into `build/z2c/conv` and run the z2c factory on it.
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
 JVM AI tests green. Step 2 done: ladder 30/30 with the real Gemma 4 E2B CPU build on the host, bolt 3/3 in a row
