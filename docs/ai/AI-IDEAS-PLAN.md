@@ -155,6 +155,20 @@ owner for a KAGGLE_USERNAME secret. Never print it, never commit it, never put i
    - send the owner one line: "new model ready, eval X → Y";
    - send the PC build steps that swap the model file.
 5. Respect the weekly GPU quota (about 30 h); one run at a time; if the quota is out, wait for the reset and say so.
+6. How Gemma learns better (owner 2026-12-04). The code check sorts every example, so no human labelling is needed:
+   - Own successes: every run that passes the check (emulator, factory, later the phone logs) becomes a training example
+     in Gemma's own style.
+   - Mistake → fix: a failed step + the check message + the step that then passed becomes an example, so Gemma learns
+     to fix from the first check message instead of looping.
+   - Preference pairs (DPO): the same step done right and wrong (sorted by the check) teach it to avoid its usual mistakes.
+   - Skills trained apart: drawing → dimension table, table → map, task → tool call; eval reported per skill.
+   - Easy to hard: box → plate → bushing → flange → stepped shaft → L-bracket → crankshaft, then DeepCAD and Zero-to-CAD.
+   - Weak spots first: the check logs failures by task type; the next run adds more examples of the worst types.
+   - Same part, many drawing styles: other views, scales, inches, Arabic labels, hand-drawn style, so it learns to read,
+     not to remember our sheets.
+   - "Ask" examples: drawings with a missing dimension whose right answer is a question to the user.
+   - From the owner: every correction on the phone becomes a learned rule at once and a training example in the next run.
+   Together 1–3 make a weekly self-improving loop: try → check sorts → train on the result → gate keeps it only if better.
 Qwen3.5-9B the same way later, only if the owner asks.
 
 ## Order
