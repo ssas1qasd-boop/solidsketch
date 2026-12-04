@@ -102,8 +102,11 @@ object AiDeepCad {
                 val op = if (calls.isEmpty()) "new" else when (opName) { "NewBodyFeatureOperation", "JoinFeatureOperation" -> "union"
                     "CutFeatureOperation" -> "subtract"; "IntersectFeatureOperation" -> "intersect"; else -> throw Unsupported("operation $opName") }
                 if (calls.isEmpty() && opName != "NewBodyFeatureOperation" && opName != "JoinFeatureOperation") throw Unsupported("first extrude is $opName")
-                calls += AiAgent.Call.SketchExtrude(origin, u, v, lines.toDoubleArray(), circles.toDoubleArray(), minOf(from, to), maxOf(from, to), op,
+                val call = AiAgent.Call.SketchExtrude(origin, u, v, lines.toDoubleArray(), circles.toDoubleArray(), minOf(from, to), maxOf(from, to), op,
                     if (op == "new") "" else "Extrude 1", arcs.toDoubleArray())
+                // the same join/cut twice in a row changes nothing (DeepCAD 060, 191): keep one, so the map has no repeated line
+                if (op != "new" && calls.isNotEmpty() && AiFactory.json(calls.last()) == AiFactory.json(call)) continue
+                calls += call
                 val nrm = doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
                 notes += "${calls.size}. Sketch $no on the plane through (${origin.joinToString(", ") { n3(it) }}), " +
                     "x axis u (${u.joinToString(", ") { n3(it) }}), y axis v (${v.joinToString(", ") { n3(it) }}), normal (${nrm.joinToString(", ") { n3(r3(it)) }}): ${said.joinToString("; ")}."

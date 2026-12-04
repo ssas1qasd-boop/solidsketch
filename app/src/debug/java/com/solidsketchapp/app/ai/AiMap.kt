@@ -421,9 +421,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun coverage(): String? {
         // loop map-12 (bushing-010 ended after the cylinder; bolt_nut-010 drilled the nut Ø8, not Ø6.6, and left out
         // subtractKeep): every Ø of the drawing and every feature it names has a task
-        val used = (tasks.mapNotNull { it.call }.flatMap { numbers(it) } + tasks.mapNotNull { it.call }.flatMap { sketchDiameters(it) })
-            .map { Math.round(it * 1000) / 1000.0 }.toSet()
-        val unused = AiAgent.diameters(drawing).filter { it !in used }
+        val used = tasks.mapNotNull { it.call }.flatMap { numbers(it) }.map { Math.round(it * 1000) / 1000.0 }.toSet()
+        // a sketch radius printed to 0.01 mm gives its Ø to ± 0.01 (r 3.18 for Ø6.35)
+        val sketchD = tasks.mapNotNull { it.call }.flatMap { sketchDiameters(it) }
+        val unused = AiAgent.diameters(drawing).filter { d -> d !in used && sketchD.none { Math.abs(it - d) <= 0.0101 } }
         if (unused.isNotEmpty()) return "the drawing has ${unused.joinToString { "Ø" + AiCommands.f(it) }} that no task uses: add the task for each (copy the line of the drawing that gives it), then {\"map_done\":true}"
         REQUIRED.firstOrNull { (re, tool) -> re.containsMatchIn(drawing) && tasks.none { it.call?.optString("tool") == tool } }
             ?.let { (re, tool) -> return "the drawing says \"${re.find(drawing)!!.value}\": add its $tool task, then {\"map_done\":true}" }

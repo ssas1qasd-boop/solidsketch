@@ -230,6 +230,11 @@ class AiMapTest {
             """{"map_done":true}""")
         assertTrue(r[1], r[1].startsWith("Added T1"))
         assertTrue(r.joinToString("\n"), r.size == 2)   // map_done closed the map (no refusal, no further turn)
+        // a radius printed to 0.01 mm: r 3.18 covers Ø6.35
+        val d2 = AiDrawing.request("Model the part in the attached drawing.", "1. Sketch 1: circle centre (0, 0) r 3.18 (Ø6.35).\n   Extrude 0 to 3 along the normal: new body.\nOne body.")
+        val r2 = mapOnly(d2, """{"name":"sketch extrude","call":{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[],"circles":[[0,0,3.18]],"arcs":[],"from":0,"to":3,"op":"new"}}""",
+            """{"map_done":true}""")
+        assertTrue(r2.joinToString("\n"), r2.size == 2)
     }
 
     @Test fun askWhenAValueIsMissing() {

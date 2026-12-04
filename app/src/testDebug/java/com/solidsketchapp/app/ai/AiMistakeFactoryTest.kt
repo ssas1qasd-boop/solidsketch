@@ -33,10 +33,14 @@ class AiMistakeFactoryTest {
     private val noHost = object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }
 
     /** The map's replies to [lines] (reply i answers line i); the last reply is cut when the map closed. */
-    private fun replies(req: String, lines: List<String>): List<String> {
-        val t = Lines(lines)
-        try { AiMap(t, noHost, null).run(req, "s", "", { "" }) } catch (_: Stop) {}
-        return t.sent.drop(1)
+    private fun replies(req: String, lines: List<String>): List<String> = run(req, lines).first
+
+    /** The replies and whether the map closed (the task phase began). A drawing of several pages needs one map_done per
+     *  page, so the closing map_done is repeated. */
+    private fun run(req: String, lines: List<String>): Pair<List<String>, Boolean> {
+        val t = Lines(lines); var closed = false
+        try { AiMap(t, noHost, null).run(req, "s", "", { "" }) } catch (_: Stop) { closed = true }
+        return t.sent.drop(1) to closed
     }
 
     private fun text(pdf: File): String {
@@ -92,9 +96,9 @@ class AiMistakeFactoryTest {
                 val drawing = text(File(dir, "drawing.pdf")); val req = AiDrawing.request(user, drawing)
                 val label = dir.parentFile.name + "/" + dir.name
                 // the correct map must be accepted as it is
-                val ok = replies(req, m + """{"map_done":true}""")
+                val (ok, closed) = run(req, m + List(6) { """{"map_done":true}""" })
                 val bad = ok.withIndex().firstOrNull { refused(it.value) }
-                if (bad == null && ok.size == m.size) cleanOk++ else clean += "$label: line ${bad?.index?.plus(1)} ${m.getOrNull(bad?.index ?: -1)?.take(120)} -> ${bad?.value?.lineSequence()?.first()?.take(200)}"
+                if (bad == null && closed) cleanOk++ else clean += "$label: line ${bad?.index?.plus(1)} ${m.getOrNull(bad?.index ?: -1)?.take(120)} -> ${bad?.value?.lineSequence()?.first()?.take(200) ?: "map ended after ${ok.size} of ${m.size} lines: ${ok.lastOrNull()?.lineSequence()?.first()?.take(200)}"}"
                 if (bad != null) continue
                 val objs = m.map { JSONObject(it) }
                 for (k in m.indices) {

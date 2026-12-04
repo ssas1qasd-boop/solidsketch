@@ -207,6 +207,9 @@ Updated by the owner 2026-12-04:
    - building the Zero-to-CAD data (15,000 → 10,000 that build, balanced by operation, 1,000 held out as exam).
    Do not wait for phases 2–5. Each later run adds new data (Zero-to-CAD, own successes, mistake → fix) and is kept only
    if the gate improves.
+   Data gate (owner 2026-12-04), before every training run and for every new data source (Zero-to-CAD included): all
+   correct maps must pass the map check (100 %). If any is refused, fix the data first; no training until it passes.
+   The count is in each phase report.
 3. Then 2 → 3 → 4 → 5, one after another, with no recurring training loop (owner 2026-12-04).
    A second training run after Phase 5 with all the data so far (Zero-to-CAD, own successes, mistake → fix).
 4. Then 6 (the crankshaft) → 7 → 8 → 9, one after another.
