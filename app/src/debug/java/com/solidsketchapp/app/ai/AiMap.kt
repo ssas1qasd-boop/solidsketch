@@ -204,6 +204,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                             // loop map-5 (flange-001 wrote the refused chamfer 3 times): a feature the drawing does not name is
                             // dropped, not an error to repeat
                             e.startsWith("SKIP:") -> "Not added: ${e.removePrefix("SKIP:")}. Next task's line, or {\"map_done\":true} if every feature of the drawing has its task."
+                            e.contains("this one is extra") -> "Map error: $e"
                             else -> "Map error: $e. Write that task again."
                         }
                     }
@@ -248,8 +249,6 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         emptyGroup()?.let { g -> if (!id.startsWith("${g.id}.")) return "group ${g.id} ${g.ref} has no part yet: write its first part with a call and \"frame\":{\"in\":\"${g.ref}\",...}, " +
             "or, if the drawing does not repeat a set of parts, write each part as a task with a call (no group)" }
         if (call == null) { tasks += Task(id, ref, o.getString("name"), "", after, row, frame, null); return null }
-        // plan item 11: one Ø more than the drawing has is refused here (a refused line leaves nothing behind)
-        countProblem(tasks.mapNotNull { it.call } + call, overOnly = true)?.let { return it }
         // loop map-2 (bushing-001: combine T1 with "T2 T3", the holes on T1)
         if (call.optString("tool") == "combine" && call.optString("with").trim().contains(Regex("[\\s,]"))) {
             val ws = call.getString("with").split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
@@ -300,6 +299,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         // same bore H1..H9): the same feature on the same part too
         val key = same(call, fr)
         tasks.firstOrNull { it.call != null && same(it.call, it.frame) == key }?.let { return "this is the same ${if (on.isEmpty()) "part" else "feature"} as ${it.id} ${it.ref} (${it.name}), already in the map; write the NEXT feature of the drawing, or {\"map_done\":true}" }
+        // plan item 11: one Ø more than the drawing has is refused here, after the other checks (a refused line leaves nothing behind)
+        countProblem(tasks.mapNotNull { it.call } + call, overOnly = true)?.let { return it }
         tasks += Task(id, ref, o.getString("name"), on, after, row, fr, call)
         return null
     }
@@ -447,9 +448,13 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
      *  check); null when all match. A call counts a Ø when it is its d / cbore (holeCircle: n of them) or a sketch circle. */
     private fun countProblem(calls: List<JSONObject>, overOnly: Boolean = false): String? {
         for ((d, n) in repeats()) {
+            // a bore and its counterbore drilled as two holes at one place make that Ø once
+            val places = HashSet<String>()
             val have = calls.sumOf { c -> val sk = sketchDiameters(c).count { Math.abs(it - d) <= 0.0101 }
-                val dia = listOf("d", "cbore").any { k -> c.has(k) && Math.abs(c.optDouble(k, -1.0) - d) < 1e-6 }
-                when { sk > 0 -> sk; !dia -> 0; c.optString("tool") == "holeCircle" -> c.optInt("n", 1); else -> 1 } }
+                val dia = listOf("d", "cbore", "hole").any { k -> c.has(k) && Math.abs(c.optDouble(k, -1.0) - d) < 1e-6 }
+                when { sk > 0 -> sk; !dia -> 0; c.optString("tool") == "holeCircle" -> c.optInt("n", 1)
+                    c.optString("tool") == "hole" -> if (places.add(listOf("body", "axis", "x", "y", "z").joinToString { c.opt(it).toString() })) 1 else 0
+                    else -> 1 } }
             if (have < n && !overOnly) return "the drawing has Ø${AiCommands.f(d)} $n times but the map has it $have times: add the task for each one left (copy its line of the drawing), then {\"map_done\":true}"
             if (have > n) return "the drawing has Ø${AiCommands.f(d)} $n times but the map would have it $have times: this one is extra; write the next task, or {\"map_done\":true}"
         }
@@ -465,6 +470,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             if (l.isEmpty() || NUM.matches(l)) continue
             if (first) { first = false; continue }   // the title line
             if (l.contains(" view") || l.startsWith("Scale") || Regex("Drawing .*Sheet").containsMatchIn(l)) continue
+            if (l.startsWith("DeepCAD model")) continue
             out += l.substringBefore("Source:")
         }
         return out
@@ -489,8 +495,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val used = tasks.mapNotNull { it.call }.flatMap { numbers(it) + sketchDiameters(it) }.map { Math.abs(it) } + calcNumbers.map { Math.abs(it) }
         for (l in featureLines()) {
             val t = l.replace(Regex("(ISO|DIN)\\s*\\d+"), "").replace(Regex("\\bM\\d+(\\.\\d+)?"), "").replace(Regex("-?\\d+(\\.\\d+)?\\s*°"), "")
+                // the end of a range is a sum the tools make (z = 20 to 26.8 is the start + m), and t1 / x0 are names
+                .replace(Regex("\\bto\\s+-?\\d+(\\.\\d+)?"), "to").replace(Regex("\\b[A-Za-z]+\\d+(\\.\\d+)?\\b"), "")
                 // counts and step numbers are no sizes: "4 through holes", "4 × Ø6", "2 bodies", "1. Sketch 1", "Step 2"
-                .replace(Regex("\\b\\d+\\s+(through\\s+)?(holes?|bod(y|ies)|throws?)\\b|\\b\\d+\\s*[×x]\\s*(?=[ØΦ⌀])|^\\d+\\.\\s|\\b(Sketch|Step|part|Sheet)\\s+\\d+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("\\b\\d+\\s+(through\\s+)?(holes?|bod(y|ies)|throws?|places)\\b|\\b\\d+\\s*[×x]\\s*(?=[ØΦ⌀])|^\\d+\\.\\s|\\b(Sketch|Step|part|Sheet)\\s+\\d+", RegexOption.IGNORE_CASE), "")
             for (m in NUM.findAll(t)) { val v = Math.abs(m.value.toDoubleOrNull() ?: continue); if (v == 0.0) continue
                 if (used.none { Math.abs(it - v) <= 0.0101 }) return v to l }
         }

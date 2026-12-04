@@ -139,7 +139,7 @@ class AiMapTest {
             """{"name":"bore","frame":{"in":"Q1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"bore","after":"T7","call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"bore","after":"T1","call":{"tool":"hole","body":"BU1",$h""",
-            """{"name":"through holes","call":{"tool":"hole","body":"BU1","d":11,"axis":"x","x":0,"y":0,"z":17,"depth":0,"cbore":0,"cdepth":0}}""")
+            """{"name":"through holes","call":{"tool":"hole","body":"BU1","d":21,"axis":"z","x":0,"y":0,"z":54,"depth":17,"cbore":0,"cdepth":0}}""")
         assertTrue(r[1], r[1].startsWith("Added T1 BU1 (bushing).") && r[1].contains("Parts: BU1 bushing [T1]\n"))
         assertTrue(r[2], r[2].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1)"))
         assertTrue(r[3], r[3].contains("\"body\":\"P9\" is not a part of this map (BU1)"))
@@ -254,7 +254,7 @@ class AiMapTest {
         // one too many
         val two = req("Ø8 through, 2 places, at y = 20, x = ±40 (y = -20 is free).")
         val three = mapOnly(two, box, hole(-40), hole(40), hole(40, -20), done)
-        assertTrue(three.joinToString("\n"), three.any { it.contains("Ø8 2 times but the map has it 3 times") })
+        assertTrue(three.joinToString("\n"), three.any { it.contains("Ø8 2 times but the map would have it 3 times: this one is extra") })
         val ok = mapOnly(two, box, hole(-40), hole(40), done)
         assertTrue(ok.joinToString("\n"), ok.size == 4 && ok.none { it.startsWith("Map error") })
     }
@@ -330,12 +330,13 @@ class AiMapTest {
             """{"name":"counterbore","call":{"tool":"hole","body":"BU1","d":21,"axis":"z","x":0,"y":0,"z":0,"depth":17,"cbore":0,"cdepth":0}}""",
             """{"name":"join","call":{"tool":"combine","op":"union","target":"BU1","with":"B1 CB1"}}""",
             """{"name":"edge","call":{"tool":"chamfer","body":"BU1","c":1,"edges":"top","deg":45}}""",
-            """{"name":"loose cylinder","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""",
+            """{"name":"loose block","call":{"tool":"createBox","w":54,"d":17,"h":54,"x":0,"y":0,"z":0}}""",
             """{"map_done":true}""")
         assertTrue(r[4], r[4].contains("B1 and CB1 changed BU1's body"))
         assertTrue(r[5], r[5].startsWith("Not added: the drawing names no chamfer"))
-        assertTrue(r[6], r[6].startsWith("Added T4 X1"))
-        assertTrue(r[7], r[7].contains("leaves 2 bodies") && r[7].contains("X1 (loose cylinder)") && r[7].contains("\"target\":\"BU1\",\"with\":\"X1\""))
+        assertTrue(r[6], r[6].startsWith("Added T4 "))
+        val loose = r[6].removePrefix("Added T4 ").substringBefore(" ")
+        assertTrue(r[7], r[7].contains("leaves 2 bodies") && r[7].contains("$loose (loose block)") && r[7].contains("\"target\":\"BU1\",\"with\":\"$loose\""))
     }
 
     /** Loop map-3 (flange-001): the drawing states no body count; the parts list (one numbered row per body) gives it. */
