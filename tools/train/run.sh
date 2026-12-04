@@ -23,6 +23,10 @@ line=$(grep "synthetic mistake" logs/turns.log | tail -1); echo "$line"
 read -r all ok < <(head -1 build/ai_train/clean_maps.txt | sed -E 's/^([0-9]+) factory maps, ([0-9]+) accepted.*/\1 \2/')
 [ "$all" = "$ok" ] && [ "$all" -gt 1000 ] || { echo "PROBLEM: data gate: $ok of $all maps accepted"; head -20 build/ai_train/clean_maps.txt; exit 1; }
 echo "$line" | grep -q "task runs failed 0" || { echo "PROBLEM: data gate: a task run failed"; exit 1; }
+# exam gate (owner 2026-12-04): nothing from the CS-4L60 exam answer (skills that exclude CS-4L60) in the training data
+exam=$(grep -l "^exclude:.*CS-4L60" app/src/debug/assets/ai/skills/*/SKILL.md | xargs -n1 dirname | xargs -n1 basename)
+for n in $exam; do grep -q "\"sample\": *\"$n\"" build/ai_train/turns.jsonl && { echo "PROBLEM: exam gate: $n is in the training turns"; exit 1; }; done
+echo "exam gate: none of $(echo $exam | wc -w) exam-answer skills in the turns"
 python3 tools/train/mix.py build/ai_train build/ai_train/mix | tee mix.md
 echo "== Kaggle dataset (private) and kernel (private)"
 D=build/kaggle/data; rm -rf "${D:?}"; mkdir -p $D; cp build/ai_train/mix/train.jsonl build/ai_train/mix/eval.jsonl build/ai_train/mix/mix.md $D/

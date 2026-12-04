@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-21-keyway-8-4
 description: User guide, chapter 1 (the native app), page 49: Crankshaft step 21: Keyway 8 × 4
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 21, step 21, crankshaft keyway 8 × 4
+triggers: step 21 keyway 8 × 4, step 21
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 21: Keyway 8 × 4

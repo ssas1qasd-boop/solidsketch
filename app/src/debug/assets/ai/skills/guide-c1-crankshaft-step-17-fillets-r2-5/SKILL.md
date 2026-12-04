@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-17-fillets-r2-5
 description: User guide, chapter 1 (the native app), page 47: Crankshaft step 17: Fillets R2.5
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 17, step 17, crankshaft fillets r2.5
+triggers: step 17 fillets r2.5, step 17
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 17: Fillets R2.5

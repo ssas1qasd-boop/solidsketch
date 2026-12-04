@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-13-nose-and-seal-step
 description: User guide, chapter 1 (the native app), page 45: Crankshaft step 13: Nose and seal step
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 13, step 13, crankshaft nose and seal step
+triggers: step 13 nose and seal step, step 13
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 13: Nose and seal step

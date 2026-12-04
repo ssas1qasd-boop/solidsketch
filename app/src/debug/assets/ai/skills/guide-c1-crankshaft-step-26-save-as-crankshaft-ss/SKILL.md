@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-26-save-as-crankshaft-ss
 description: User guide, chapter 1 (the native app), page 51: Crankshaft step 26: Save as crankshaft.ss
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 26, step 26, crankshaft save as crankshaft.ss
+triggers: step 26
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 26: Save as crankshaft.ss

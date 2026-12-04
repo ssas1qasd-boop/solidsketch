@@ -4,6 +4,7 @@ description: User guide, chapter 1 (the native app), page 52: The check
 version: 1
 load: match
 triggers: check
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # The check

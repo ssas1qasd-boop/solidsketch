@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-06-web-w3-turned-180
 description: User guide, chapter 1 (the native app), page 41: Crankshaft step 06: Web W3 · turned 180°
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 06, step 06, crankshaft web w3 · turned 180°
+triggers: step 6 web w3 · turned 180°, step 06
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 06: Web W3 · turned 180°

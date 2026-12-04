@@ -44,6 +44,7 @@ TOOL = {
     "B · By hand: the 10 steps": '{"tool":"hexBolt","d":12,"pitch":1.75,"L":80,"b":30,"s":18,"k":7.5,"endChamfer":1,"headChamfer":30,"x":0,"y":0,"z":0}',
     "C · The AI assistant builds it from the PDF": '{"tool":"hexNut","d":12,"pitch":1.75,"s":18,"m":10.8,"hole":10.1,"chamfer":30,"x":0,"y":0,"z":40}',
 }
+CRANK = {"9. Project: a crankshaft in 27 steps", "The drawing CS-4L60", "The check"}
 STOP = set("a an the and or of to in on from by with your its it is as at for how what does do can where why which works work".split())
 
 
@@ -112,12 +113,17 @@ def main():
         words = [w for w in re.findall(r"[a-z0-9]+", s["title"].lower()) if w not in STOP and len(w) > 2]
         tool = TOOL.get(s["title"])
         if not words: words = [s["title"].lower()]   # "How it works": the whole title as one phrase
-        if s["title"].startswith("Crankshaft step"):   # loads for the crankshaft project, not for a question about the tool
+        # owner 2026-12-04: the crankshaft project is the CS-4L60 exam answer, excluded like crankshaft-example (never loaded for
+        # a crankshaft request, never in the training data: AiSkills.trainable)
+        crank = s["title"].startswith("Crankshaft step") or s["title"] in CRANK
+        if s["title"].startswith("Crankshaft step"):
             n, t = re.match(r"Crankshaft step (\d+): (.+)", s["title"]).groups()
-            words = ["crankshaft", f"crankshaft step {n}", f"step {n}", f"crankshaft {t.lower()}"]
+            words = [f"step {int(n)} {t.lower()}", f"step {n}"]   # never a bare tool word: "how do I mirror" loads the Mirror section
+        words = [w for w in words if not re.search(r"crank|cs-4l60", w)] or [s["title"].lower()]
         trig = words + ([re.search(r'"tool":"(\w+)"', tool).group(1).lower()] if tool else [])
         text = (f"---\nname: {name}\ndescription: User guide, chapter {s['ch'][1]} ({s['ch'][2]}), page {s['page']}: {s['title']}\n"
-                f"version: 1\nload: match\ntriggers: {', '.join(dict.fromkeys(trig))}\n---\n\n# {s['title']}\n{body[:1300]}\n")
+                f"version: 1\nload: match\ntriggers: {', '.join(dict.fromkeys(trig))}\n"
+                + ("exclude: crank, crankshaft, كرنك, CS-4L60\n" if crank else "") + f"---\n\n# {s['title']}\n{body[:1300]}\n")
         if tool: text += f"\nGemma's tool for this (docs/ai/TOOLS.md), one line:\n{tool}\n"
         os.makedirs(os.path.join(OUT, name), exist_ok=True)
         open(os.path.join(OUT, name, "SKILL.md"), "w", encoding="utf-8").write(text)

@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-08-web-w4
 description: User guide, chapter 1 (the native app), page 42: Crankshaft step 08: Web W4
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 08, step 08, crankshaft web w4
+triggers: step 8 web w4, step 08
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 08: Web W4

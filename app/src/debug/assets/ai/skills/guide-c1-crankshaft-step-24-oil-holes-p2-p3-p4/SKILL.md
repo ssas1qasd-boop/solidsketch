@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-24-oil-holes-p2-p3-p4
 description: User guide, chapter 1 (the native app), page 50: Crankshaft step 24: Oil holes · P2, P3, P4
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 24, step 24, crankshaft oil holes · p2, p3, p4
+triggers: step 24 oil holes · p2, p3, p4, step 24
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 24: Oil holes · P2, P3, P4

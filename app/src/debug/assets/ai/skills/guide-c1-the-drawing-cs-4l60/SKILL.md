@@ -4,6 +4,7 @@ description: User guide, chapter 1 (the native app), page 30: The drawing CS-4L6
 version: 1
 load: match
 triggers: drawing, 4l60
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # The drawing CS-4L60

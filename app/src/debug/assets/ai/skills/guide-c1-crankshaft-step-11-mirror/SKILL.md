@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-11-mirror
 description: User guide, chapter 1 (the native app), page 44: Crankshaft step 11: Mirror
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 11, step 11, crankshaft mirror
+triggers: step 11 mirror, step 11
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 11: Mirror

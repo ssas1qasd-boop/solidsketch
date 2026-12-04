@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-02-web-w1-2d-3d-and-back
 description: User guide, chapter 1 (the native app), page 39: Crankshaft step 02: Web W1: 2D, 3D and back
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 02, step 02, crankshaft web w1: 2d, 3d and back
+triggers: step 2 web w1: 2d, 3d and back, step 02
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 02: Web W1: 2D, 3D and back

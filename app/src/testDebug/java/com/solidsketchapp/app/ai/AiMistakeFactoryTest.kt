@@ -233,7 +233,7 @@ class AiMistakeFactoryTest {
             // the user guide's "how do I ..." sections (owner 2026-12-04): a question, the section it loads, the steps as the answer.
             // Every tenth section is held out (eval). The question's own system: the head, no tools, the chosen section.
             val skills = AiSkills.fromDir(File(root, "app/src/debug/assets/ai/skills"))
-            for (g in skills.filter { it.name.startsWith("guide-") }) {
+            for (g in AiSkills.trainable(skills).filter { it.name.startsWith("guide-") }) {   // never the CS-4L60 exam answer
                 val title = g.body.lines().first { it.startsWith("# ") }.removePrefix("# ").trim()
                 val steps = g.body.substringAfter("# $title\n").substringBefore("\nGemma's tool for this").trim()
                 for (q in listOf("How do I use $title?", "How can I do \"$title\" in SolidSketch?", "ازاي أعمل $title؟")) {

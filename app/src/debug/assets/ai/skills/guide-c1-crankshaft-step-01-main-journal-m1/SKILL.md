@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-01-main-journal-m1
 description: User guide, chapter 1 (the native app), page 39: Crankshaft step 01: Main journal M1
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 01, step 01, crankshaft main journal m1
+triggers: step 1 main journal m1, step 01
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 01: Main journal M1

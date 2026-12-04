@@ -88,6 +88,11 @@ object AiSkills {
 
     private val QUESTION = Regex("\\b(how|what|where|why|which|can i|is there)\\b|ازاي|إزاي|ازّاي|كيف|ايه|إيه|فين")
 
+    /** Owner 2026-12-04: a skill that holds the CS-4L60 exam answer (crankshaft-example, the guide's crankshaft project)
+     *  excludes "CS-4L60"; it never goes into the training data. */
+    fun examAnswer(s: Skill) = s.exclude.any { it.equals("CS-4L60", ignoreCase = true) }
+    fun trainable(all: List<Skill>) = all.filter { !examAnswer(it) }
+
     fun choose(all: List<Skill>, request: String, attachMimes: List<String>, budgetTokens: Int): Choice {
         val req = request.lowercase()
         fun excluded(s: Skill) = s.exclude.any { req.contains(it.lowercase()) }

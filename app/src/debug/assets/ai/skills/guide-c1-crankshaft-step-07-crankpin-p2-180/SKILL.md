@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-07-crankpin-p2-180
 description: User guide, chapter 1 (the native app), page 42: Crankshaft step 07: Crankpin P2 · 180°
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 07, step 07, crankshaft crankpin p2 · 180°
+triggers: step 07
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 07: Crankpin P2 · 180°

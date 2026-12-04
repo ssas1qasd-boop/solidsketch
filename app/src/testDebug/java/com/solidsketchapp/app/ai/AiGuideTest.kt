@@ -31,6 +31,20 @@ class AiGuideTest {
         assertTrue(guide.first { it.name.startsWith("guide-c4-b-by-hand") }.body.contains("{\"tool\":\"hexBolt\""))
     }
 
+    @Test fun theCrankshaftSectionsAreTheExamAnswer() {
+        // owner 2026-12-04: the guide's crankshaft project is the CS-4L60 exam answer, excluded like crankshaft-example:
+        // never loaded for a crankshaft / CS-4L60 request, never in the training data
+        val crank = guide.filter { it.name.startsWith("guide-c1-9-project") || it.name == "guide-c1-the-drawing-cs-4l60" ||
+            it.name.startsWith("guide-c1-crankshaft-step-") || it.name == "guide-c1-the-check" }
+        assertEquals(crank.map { it.name }.toString(), 30, crank.size)
+        for (r in listOf("Build the crankshaft CS-4L60 from this drawing", "how do I make the crankshaft web?", "ازاي أعمل عمود الكرنك؟",
+                "crankshaft step 11", "How do I check the CS-4L60 volume?"))
+            assertTrue("$r -> ${pick(r)}", pick(r).none { n -> crank.any { it.name == n } })
+        assertTrue(crank.all { AiSkills.examAnswer(it) })
+        assertTrue(AiSkills.trainable(all).none { s -> crank.any { it.name == s.name } || s.name == "crankshaft-example" })
+        assertTrue(AiSkills.trainable(all).any { it.name == "guide-c1-mirror" })
+    }
+
     private fun pick(req: String) = AiSkills.choose(all, req, emptyList(), 2000).skills.map { it.name }
 
     @Test fun aQuestionLoadsItsSection() {

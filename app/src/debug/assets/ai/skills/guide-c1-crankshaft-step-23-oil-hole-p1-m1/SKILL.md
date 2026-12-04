@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-23-oil-hole-p1-m1
 description: User guide, chapter 1 (the native app), page 50: Crankshaft step 23: Oil hole · P1 → M1
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 23, step 23, crankshaft oil hole · p1 → m1
+triggers: step 23 oil hole · p1 → m1, step 23
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 23: Oil hole · P1 → M1

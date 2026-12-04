@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-19-flywheel-bolt-holes-6
 description: User guide, chapter 1 (the native app), page 48: Crankshaft step 19: Flywheel bolt holes · 6 ×
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 19, step 19, crankshaft flywheel bolt holes · 6 ×
+triggers: step 19 flywheel bolt holes · 6 ×, step 19
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 19: Flywheel bolt holes · 6 ×

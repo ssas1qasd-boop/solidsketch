@@ -3,7 +3,8 @@ name: guide-c1-9-project-a-crankshaft-in-27-steps
 description: User guide, chapter 1 (the native app), page 30: 9. Project: a crankshaft in 27 steps
 version: 1
 load: match
-triggers: project, crankshaft, steps
+triggers: project, steps
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # 9. Project: a crankshaft in 27 steps

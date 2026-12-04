@@ -3,7 +3,8 @@ name: guide-c1-crankshaft-step-10-union-the-half-crank
 description: User guide, chapter 1 (the native app), page 43: Crankshaft step 10: Union the half crank
 version: 1
 load: match
-triggers: crankshaft, crankshaft step 10, step 10, crankshaft union the half crank
+triggers: step 10
+exclude: crank, crankshaft, كرنك, CS-4L60
 ---
 
 # Crankshaft step 10: Union the half crank
