@@ -221,12 +221,16 @@ object AiParts {
             val ids = (0 until com.solidsketchapp.app.SsFaces.chainCount(m)).filter { i ->
                 val ch = com.solidsketchapp.app.SsFaces.chain(m, i) ?: return@filter false
                 val zs = (4 until ch.size step 3).map { ch[it + 2] }
-                when (c.edges) { "top" -> zs.all { Math.abs(it - bb[5]) < tol }; "bottom" -> zs.all { Math.abs(it - bb[2]) < tol }; else -> true }
+                val xs = (4 until ch.size step 3).map { ch[it] }; val ys = (4 until ch.size step 3).map { ch[it + 1] }
+                when (c.edges) { "top" -> zs.all { Math.abs(it - bb[5]) < tol }; "bottom" -> zs.all { Math.abs(it - bb[2]) < tol }
+                    // a straight vertical edge: every point over the first one
+                    "vertical" -> zs.max() - zs.min() > tol && xs.all { Math.abs(it - xs[0]) < tol } && ys.all { Math.abs(it - ys[0]) < tol }
+                    else -> true }
             }
             if (ids.isEmpty()) error("the body has no ${c.edges} edges to round")
-            val res = SsMove.filletEdges(m, ids.toIntArray(), false, c.r, c.r, 0.0, 0.0, false)
-            if (res[0] == 0L) error("fillet failed: ${SsMove.filletError()}")
-            res[0] to "${ids.size} ${c.edges} edges rounded R${f(c.r)}"
+            val res = SsMove.filletEdges(m, ids.toIntArray(), c.chamfer, c.r, c.r, 0.0, 0.0, false)
+            if (res[0] == 0L) error("${if (c.chamfer) "chamfer" else "fillet"} failed: ${SsMove.filletError()}")
+            res[0] to (if (c.chamfer) "${ids.size} ${c.edges} edges chamfered ${f(c.r)}" else "${ids.size} ${c.edges} edges rounded R${f(c.r)}")
         }
         is AiAgent.Call.Mirror -> {
             val n = DoubleArray(3).also { it["xyz".indexOf(c.plane)] = 1.0 }

@@ -36,11 +36,20 @@ def install(cq):
 
     def node(s):
         n = reg.get(key(s))
+        if n is None and hasattr(s, "Solids"):
+            # a wrapper round known solids (findSolid's compound, a cast): its solids' nodes
+            sol = [x for x in s.Solids() if key(x) != key(s)]
+            ns = [reg.get(key(x)) for x in sol]
+            if sol and all(ns): n = ns[0] if len(ns) == 1 else Node("group", items=ns)
         if n is None: raise Unsupported(f"a solid made by an operation we do not trace ({type(s).__name__})")
         return n
 
     def put(s, n):
         reg[key(s)] = n
+        try:   # a result compound holding one solid: that solid is the same body
+            sol = s.Solids() if hasattr(s, "Solids") else []
+            if len(sol) == 1: reg[key(sol[0])] = n
+        except Exception: pass
         return s
 
     def vec(v): return [float(v.x), float(v.y), float(v.z)]
@@ -108,8 +117,8 @@ def install(cq):
                 raise Unsupported(f"{_n} (not converted yet)")
             setattr(S.Solid, name, classmethod(bad))
 
-    def boolop(opname, ours):
-        o = getattr(S.Shape, opname)
+    def boolop(opname, ours, cls=S.Shape):
+        o = cls.__dict__[opname]
         def f(self, *others, **k):
             r = o(self, *others, **k)
             def flat(n): return [z for it in n.items for z in flat(it)] if n.kind == "group" else [n]
@@ -118,8 +127,9 @@ def install(cq):
             for x in others:
                 for z in flat(node(x)): n = Node("bool", op=ours, a=n, b=z)
             return put(r, n)
-        setattr(S.Shape, opname, f)
-    boolop("fuse", "union"); boolop("cut", "subtract"); boolop("intersect", "intersect")
+        setattr(cls, opname, f)
+    for cls in (S.Shape, S.Compound):   # Compound has its own fuse / cut / intersect
+        boolop("fuse", "union", cls); boolop("cut", "subtract", cls); boolop("intersect", "intersect", cls)
 
     o_fil = S.Mixin3D.fillet
     def fillet(self, radius, edgeList):
@@ -127,8 +137,12 @@ def install(cq):
         return put(r, Node("fillet", a=node(self), r=radius, edges=edge_class(self, edgeList)))
     S.Mixin3D.fillet = fillet
 
-    def no_chamfer(self, *a, **k): raise Unsupported("chamfer of chosen edges (not converted yet)")
-    S.Mixin3D.chamfer = no_chamfer
+    o_ch = S.Mixin3D.chamfer
+    def chamfer(self, length, length2, edgeList):
+        r = o_ch(self, length, length2, edgeList)
+        if length2 is not None and abs(length2 - length) > 1e-9: raise Unsupported("a chamfer with two lengths")
+        return put(r, Node("chamfer", a=node(self), r=length, edges=edge_class(self, edgeList)))
+    S.Mixin3D.chamfer = chamfer
 
     o_shell = S.Mixin3D.hollow   # CadQuery 2.8: Workplane.shell -> Solid.hollow(faces, thickness, ...)
     def shell(self, faceList, thickness, *a, **k):
@@ -149,8 +163,45 @@ def install(cq):
             m = matrix_between(self, r)
             return put(r, Node("xf", a=n, m=m))
         setattr(S.Shape, name, f)
-    for name in ("moved", "located", "translate", "rotate", "mirror"):
+    for name in ("moved", "located"):
         mover(name)
+    from OCP.gp import gp_Trsf, gp_Vec, gp_Ax1, gp_Pnt, gp_Dir
+    def keep(name):   # the same solid as a new OCC object
+        o = getattr(S.Shape, name)
+        def f(self, *a, **k):
+            r = o(self, *a, **k)
+            try: return put(r, node(self))
+            except Unsupported: return r
+        setattr(S.Shape, name, f)
+    for name in ("clean", "fix"): keep(name)
+    o_tr = S.Shape.translate
+    def translate(self, vector):
+        r = o_tr(self, vector)
+        try: n = node(self)
+        except Unsupported: return r
+        v = S.Vector(vector); t = gp_Trsf(); t.SetTranslation(gp_Vec(v.x, v.y, v.z))
+        return put(r, Node("xf", a=n, m=[[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]))
+    S.Shape.translate = translate
+    o_rot = S.Shape.rotate
+    def rotate(self, startVector, endVector, angleDegrees):
+        r = o_rot(self, startVector, endVector, angleDegrees)
+        try: n = node(self)
+        except Unsupported: return r
+        a = S.Vector(startVector); b = S.Vector(endVector); t = gp_Trsf()
+        t.SetRotation(gp_Ax1(gp_Pnt(a.x, a.y, a.z), gp_Dir(b.x - a.x, b.y - a.y, b.z - a.z)), math.radians(angleDegrees))
+        return put(r, Node("xf", a=n, m=[[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]))
+    S.Shape.rotate = rotate
+    o_mir = S.Shape.mirror
+    def mirror(self, mirrorPlane="XY", basePointVector=(0, 0, 0)):
+        r = o_mir(self, mirrorPlane, basePointVector)
+        try: n = node(self)
+        except Unsupported: return r
+        nv = {"XY": (0, 0, 1), "YX": (0, 0, 1), "XZ": (0, 1, 0), "ZX": (0, 1, 0), "YZ": (1, 0, 0), "ZY": (1, 0, 0)}.get(mirrorPlane) \
+            if isinstance(mirrorPlane, str) else S.Vector(mirrorPlane).toTuple()
+        ax, sg = axis_of(S.Vector(*nv)); b = S.Vector(basePointVector)
+        if ax is None: raise Unsupported("a mirror across a slanted plane")
+        return put(r, Node("mirrored", a=n, plane=ax, at=[b.x, b.y, b.z]["xyz".index(ax)]))
+    S.Shape.mirror = mirror
     o_copy = S.Shape.copy
     def copy(self, *a, **k):
         r = o_copy(self, *a, **k)
@@ -326,12 +377,19 @@ def emit(root):
         if n.kind == "prim":
             c = n.calls[0] if m is None else xf_call(n.calls[0], m)
             return new_body(c)
+        if n.kind == "bool" and n.op == "union" and n.b.kind == "mirrored" and n.b.a is n.a:
+            if m is not None: raise Unsupported("a mirrored body moved")
+            a = build(n.a, m); out.append({"tool": "mirror", "body": a, "plane": n.b.plane, "at": n.b.at}); return a
         if n.kind == "bool":
             a = build(n.a, m); b = build(n.b, m)
             out.append({"tool": "combine", "op": n.op, "target": a, "with": b}); return a
         if n.kind == "fillet":
             if m is not None and n.edges != "all" and abs(m[2][2] - 1) > 1e-9: raise Unsupported("a fillet turned")
             a = build(n.a, m); out.append({"tool": "fillet", "body": a, "r": n.r, "edges": n.edges}); return a
+        if n.kind == "chamfer":
+            if m is not None and n.edges != "all" and abs(m[2][2] - 1) > 1e-9: raise Unsupported("a chamfer turned")
+            a = build(n.a, m); out.append({"tool": "chamferEdges", "body": a, "c": n.r, "edges": n.edges}); return a
+        if n.kind == "mirrored": raise Unsupported("a mirror image on its own (not joined to its original)")
         if n.kind == "shell":
             a = build(n.a, m); out.append({"tool": "shell", "body": a, "t": n.t}); return a
         if n.kind == "group":

@@ -48,6 +48,14 @@ class AiToolsTest {
         // four top edges 80 mm long lose r²(1 - π/4) each mm; the corners take a little less
         assertTrue("volume $v", v < 4000 - 60 && v > 4000 - 80 * 4 * (1 - Math.PI / 4) - 5); assertEquals(10.0, b[5], 1e-6)
     }
+    @Test fun filletVertical() {
+        val v = run("""{"tool":"createBox","w":20,"d":20,"h":10}""", """{"tool":"fillet","body":"Box 1","r":2,"edges":"vertical"}""").first
+        near(4000 - 4 * 10 * 4 * (1 - Math.PI / 4), v, 0.002)   // four vertical edges 10 long, r²(1 - π/4) per mm
+    }
+    @Test fun chamferEdges() {
+        val v = run("""{"tool":"createBox","w":20,"d":20,"h":10}""", """{"tool":"chamferEdges","body":"Box 1","c":1,"edges":"top"}""").first
+        near(4000 - 80 * 0.5 + 4.0 / 3, v, 1e-6)   // c²/2 per mm of the 80 mm rim, less the 4 corner pyramids (c³/3 each)
+    }
     @Test fun mirror() {
         val (v, b) = run("""{"tool":"createBox","w":10,"d":10,"h":10,"x":5}""", """{"tool":"mirror","body":"Box 1","plane":"x","at":0}""")
         near(2000.0, v, 1e-6); assertEquals(-10.0, b[0], 1e-6); assertEquals(10.0, b[3], 1e-6)

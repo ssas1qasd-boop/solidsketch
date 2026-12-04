@@ -1,0 +1,54 @@
+package com.solidsketchapp.app.ai
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Zero-to-CAD samples (docs/ai/ZERO-TO-CAD.md): tools/z2c/convert.py's calls (world numbers, the host's body names) as a
+ *  factory sample. The drawing gives one numbered step per call with every number of that call, the way the DeepCAD
+ *  drawings do; the check volume is CadQuery's own (± 0.5 %), the box CadQuery's (± 1 %). Never committed. */
+object AiZ2c {
+    fun sample(o: JSONObject, n: Int): AiFactory.Sample {
+        val id = o.getString("uuid").take(8)
+        val calls = ArrayList<AiAgent.Call>(); val notes = ArrayList<String>(); val stepOf = HashMap<String, Int>()
+        val lines = o.getJSONArray("calls"); var made = 0
+        fun num(v: Double) = AiSheet.num(Math.round(v * 100) / 100.0 + 0.0)
+        fun pt(a: DoubleArray) = a.joinToString(", ", "(", ")") { num(it) }
+        for (i in 0 until lines.length()) {
+            val line = lines.getJSONObject(i).toString()
+            val c = (AiAgent.validate(AiFactory.json((AiAgent.validate(line) as? AiAgent.Parsed.Tool ?: throw IllegalArgumentException("call ${i + 1}: ${AiAgent.validate(line)}")).call))
+                as AiAgent.Parsed.Tool).call
+            calls += c; val k = calls.size
+            fun ref(body: String) = "the body of step ${stepOf[body] ?: throw IllegalArgumentException("no step for $body")}"
+            fun created(kind: String) { made++; stepOf["$kind $made"] = k }
+            notes += "$k. " + when (c) {
+                is AiAgent.Call.Block -> { created("Box"); "Block x ${num(c.x0)} to ${num(c.x1)}, y ${num(c.y0)} to ${num(c.y1)}, z ${num(c.z0)} to ${num(c.z1)}: new body." }
+                is AiAgent.Call.Cylinder -> { created("Cylinder"); "Cylinder Ø${num(c.dia)}, height ${num(c.h)}, base centre ${pt(doubleArrayOf(c.x, c.y, c.z))}: new body." }
+                is AiAgent.Call.Sphere -> { created("Sphere"); "Sphere Ø${num(c.dia)}, centre ${pt(doubleArrayOf(c.x, c.y, c.z))}: new body." }
+                is AiAgent.Call.Revolve -> { created("Revolve")
+                    "Revolve the outline (r, z) " + (0 until c.profile.size / 2).joinToString(", ") { "(${num(c.profile[2 * it])}, ${num(c.profile[2 * it + 1])})" } +
+                        " by ${num(c.deg)}° about the vertical axis through (${num(c.x)}, ${num(c.y)}): new body." }
+                is AiAgent.Call.SketchExtrude -> { created("Extrude")
+                    val s = ArrayList<String>()
+                    for (q in 0 until c.lines.size / 4) s += "line (${num(c.lines[4 * q])}, ${num(c.lines[4 * q + 1])}) to (${num(c.lines[4 * q + 2])}, ${num(c.lines[4 * q + 3])})"
+                    for (q in 0 until c.arcs.size / 7) s += "arc (${num(c.arcs[7 * q])}, ${num(c.arcs[7 * q + 1])}) to (${num(c.arcs[7 * q + 2])}, ${num(c.arcs[7 * q + 3])}) " +
+                        "centre (${num(c.arcs[7 * q + 4])}, ${num(c.arcs[7 * q + 5])}) sweep ${num(c.arcs[7 * q + 6])}°"
+                    for (q in 0 until c.circles.size / 3) s += "circle centre (${num(c.circles[3 * q])}, ${num(c.circles[3 * q + 1])}) radius ${num(c.circles[3 * q + 2])}"
+                    val nrm = doubleArrayOf(c.u[1] * c.v[2] - c.u[2] * c.v[1], c.u[2] * c.v[0] - c.u[0] * c.v[2], c.u[0] * c.v[1] - c.u[1] * c.v[0])
+                    "Sketch on the plane through ${pt(c.origin)}, x axis u ${pt(c.u)}, y axis v ${pt(c.v)}, normal ${pt(nrm)}: ${s.joinToString(", ")}.\n" +
+                        "   Extrude ${num(c.from)} to ${num(c.to)} along the normal: new body." }
+                is AiAgent.Call.Combine -> "${ref(c.with)} " + when (c.op) { "union" -> "joined to"; "subtract" -> "cut from"; else -> "intersected with" } + " ${ref(c.target)}."
+                is AiAgent.Call.Fillet -> "${if (c.chamfer) "Chamfer" else "Round"} the ${c.edges} edges of ${ref(c.body)}: ${if (c.chamfer) "chamfer ${num(c.r)}" else "R${num(c.r)}"}."
+                is AiAgent.Call.Mirror -> "Mirror ${ref(c.body)} across ${c.plane} = ${num(c.at)} and join the copy."
+                is AiAgent.Call.Shell -> "Hollow ${ref(c.body)} to a wall of ${num(c.t)}, closed."
+                else -> throw IllegalArgumentException("no drawing step for ${c.javaClass.simpleName}")
+            }
+            // a step that changes a body keeps that body's step for later steps (the host keeps the target's name)
+        }
+        val t = o.getJSONObject("truth"); val bb = t.getJSONArray("bbox")
+        val feats = JSONArray().put(JSONObject().put("type", "deepcad_bounding_box_mm")
+            .put("min", JSONArray(listOf(bb.getDouble(0), bb.getDouble(1), bb.getDouble(2)))).put("max", JSONArray(listOf(bb.getDouble(3), bb.getDouble(4), bb.getDouble(5)))))
+            .put(JSONObject().put("type", "z2c").put("uuid", o.getString("uuid")).put("ops", o.getJSONArray("ops")).put("split", o.getString("split")))
+        return AiFactory.Sample("z2c", n, "Zero-to-CAD model $id", notes.flatMap { it.split("\n") } + "One body. Source: Zero-to-CAD 1M (Apache-2.0), sample $id.",
+            listOf("Part $id: ${calls.size} steps"), feats, calls, t.getDouble("volume"), 1)
+    }
+}

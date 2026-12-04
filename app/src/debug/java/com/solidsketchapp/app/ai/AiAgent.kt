@@ -61,8 +61,8 @@ object AiAgent {
          *  swept along [path] (x, y, z, ...); [round] > 0 rounds the path's corners. */
         class Sweep(val profile: DoubleArray, val d: Double, val path: DoubleArray, val round: Double) : Call() {
             override fun toString() = "Sweep(${profile.toList()}, $d, ${path.toList()}, $round)" }
-        /** Rounds the [edges] (top | bottom | all) of [body] with radius [r]. */
-        data class Fillet(val body: String, val r: Double, val edges: String) : Call()
+        /** Rounds the [edges] (top | bottom | vertical | all) of [body] with radius [r]; [chamfer]: cuts them flat by r instead. */
+        data class Fillet(val body: String, val r: Double, val edges: String, val chamfer: Boolean = false) : Call()
         /** [body] joined with its mirror image across the plane [plane] = [at] (plane x: the plane x = at). */
         data class Mirror(val body: String, val plane: Char, val at: Double) : Call()
         /** [body] joined with n - 1 copies, copy k moved by k (dx, dy, dz). */
@@ -146,7 +146,8 @@ object AiAgent {
         Spec("revolve", "profile [[r,z],...] (closed outline, r >= 0), deg (optional, 360), x, y (optional, axis)", "a new body: the outline turned about the vertical axis (shafts, pulleys, turned parts)"),
         Spec("loft", "sections [[z,d] or [z,x1,y1,x2,y2,...],...] (bottom to top), x, y (optional, centre of the circles), smooth (optional, false)", "a new body through the sections in order (a circle of d, or a closed outline, at each height z)"),
         Spec("sweep", "d (a round section) or profile [[u,v],...] (round the path's start, square to its first leg), path [[x,y,z],...], round (optional, corner radius)", "a new body: the section carried along the path (pipes, handles, springs)"),
-        Spec("fillet", "body, r (mm), edges (top|bottom|all)", "rounds those edges of the body with radius r"),
+        Spec("fillet", "body, r (mm), edges (top|bottom|vertical|all)", "rounds those edges of the body with radius r"),
+        Spec("chamferEdges", "body, c (mm), edges (top|bottom|vertical|all)", "cuts those edges of the body flat, c along each face (45°)"),
         Spec("mirror", "body, plane (x|y|z), at (mm)", "the body joined with its mirror image across the plane x = at (or y, z)"),
         Spec("linearPattern", "body, n, dx, dy, dz (mm, the step)", "the body and n - 1 copies, each one step further, joined"),
         Spec("circularPattern", "body, n, x, y (axis), deg (optional, 360)", "the body and n - 1 copies turned about the vertical axis through x, y, equally spaced round deg, joined"),
@@ -361,10 +362,10 @@ object AiAgent {
             if (pr.isNotEmpty() && pr.size < 6) throw Bad("\"profile\" needs at least 3 points [u,v]")
             Call.Sweep(pr, d, path, num(a, "round", 0.0, MAX_MM, 0.0))
         }
-        "fillet" -> {
+        "fillet", "chamferEdges" -> {
             val e = a.optString("edges", "top").lowercase().let { if (it == "both") "all" else it }
-            if (e !in listOf("top", "bottom", "all")) throw Bad("\"edges\" must be top, bottom or all")
-            Call.Fillet(body(a), size(a, "r"), e)
+            if (e !in listOf("top", "bottom", "vertical", "all")) throw Bad("\"edges\" must be top, bottom, vertical or all")
+            if (tool == "fillet") Call.Fillet(body(a), size(a, "r"), e) else Call.Fillet(body(a), size(a, "c"), e, chamfer = true)
         }
         "mirror" -> {
             val pl = a.optString("plane", "").lowercase()
@@ -417,7 +418,7 @@ object AiAgent {
         "hexBolt" to listOf("d", "pitch", "L", "b", "s", "k", "endChamfer", "headChamfer", "x", "y", "z"),
         "hexNut" to listOf("d", "pitch", "s", "m", "hole", "chamfer", "x", "y", "z"),
         "revolve" to listOf("profile", "deg", "x", "y"), "loft" to listOf("sections", "x", "y", "smooth"), "sweep" to listOf("d", "profile", "path", "round"),
-        "fillet" to listOf("body", "r", "edges"), "mirror" to listOf("body", "plane", "at"), "linearPattern" to listOf("body", "n", "dx", "dy", "dz"),
+        "fillet" to listOf("body", "r", "edges"), "chamferEdges" to listOf("body", "c", "edges"), "mirror" to listOf("body", "plane", "at"), "linearPattern" to listOf("body", "n", "dx", "dy", "dz"),
         "circularPattern" to listOf("body", "n", "x", "y", "deg"))
 
     /** Part C: the usual slips turned into the one JSON line, or null: createBox(20, 30, 40) / createBox(w=20, ...),
