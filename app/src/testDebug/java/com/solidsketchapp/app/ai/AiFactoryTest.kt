@@ -173,11 +173,15 @@ class AiFactoryTest {
                 val log = ArrayList<String>()
                 for (f in files) {
                     if (ok >= count) break
+                    // safe to stop and run again: a sample that passed has its "ok" file; exam samples (Zero-to-CAD test split)
+                    // go to z2c-exam, which the training turns never read
+                    val o = JSONObject(f.readText()); val dir = File(out, (if (o.optString("split") == "exam") "z2c-exam/" else "z2c/") + f.name.take(8))
+                    if (File(dir, "ok").isFile) { ok++; tried++; continue }
                     val t0 = System.currentTimeMillis(); tried++
-                    val p = try { val s = AiZ2c.sample(JSONObject(f.readText()), ok)
-                        run(s, File(out, "z2c/%05d".format(ok)), "ZC-${f.name.take(8)}", AiDeepCad.bbox(s)) } catch (e: Throwable) { listOf("${e.javaClass.simpleName}: ${e.message}") }
+                    val p = try { val s = AiZ2c.sample(o, ok)
+                        run(s, dir, "ZC-${f.name.take(8)}", AiDeepCad.bbox(s)) } catch (e: Throwable) { listOf("${e.javaClass.simpleName}: ${e.message}") }
                     ms += System.currentTimeMillis() - t0
-                    if (p.isEmpty()) ok++ else { val k = p[0].substringBefore(' ').take(30); skipped.merge(k, 1, Int::plus); log += "| ${f.name.take(8)} | ${p.joinToString("; ").replace("|", "/").take(300)} |" }
+                    if (p.isEmpty()) { ok++; File(dir, "ok").writeText("") } else { dir.deleteRecursively(); val k = p[0].substringBefore(' ').take(30); skipped.merge(k, 1, Int::plus); log += "| ${f.name.take(8)} | ${p.joinToString("; ").replace("|", "/").take(300)} |" }
                 }
                 out.mkdirs(); File(out, "z2c_log.md").writeText("## Zero-to-CAD: samples that failed the build/check gate (${log.size} of $tried)\n\n| Sample | Why |\n|---|---|\n" + log.joinToString("\n") + "\n")
                 rows += "| z2c | $ok of $tried | $ok | CadQuery volume ± 0.5 %, box ± 1 % | ${if (tried == 0) 0 else ms / tried} | " +

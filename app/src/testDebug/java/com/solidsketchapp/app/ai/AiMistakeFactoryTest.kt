@@ -187,7 +187,7 @@ class AiMistakeFactoryTest {
     @Test fun synthetic() {
         val dirArg = System.getenv("AI_MISTAKES"); assumeTrue("set AI_MISTAKES to the factory dir", dirArg != null)
         val outDir = File(root, System.getenv("AI_MISTAKES_OUT") ?: "build/ai_train").apply { mkdirs() }
-        val samples = File(root, dirArg!!).walkTopDown().filter { it.name == "map.jsonl" }.map { it.parentFile }.sortedBy { it.path }.toList()
+        val samples = File(root, dirArg!!).walkTopDown().filter { it.name == "map.jsonl" && "z2c-exam" !in it.path }.map { it.parentFile }.sortedBy { it.path }.toList()
         val ex = File(outDir, "mistake_fix_synthetic.jsonl").bufferedWriter()
         // Phase 10 training turns, exactly as AiMap prompts the model (fresh context per line): the right answer of every
         // turn of every correct map, and each refused mistake's next turn (with the refusal) answered by the fix.
