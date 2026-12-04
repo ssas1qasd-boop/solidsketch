@@ -221,6 +221,17 @@ class AiMapTest {
         assertTrue(r[1], r[1].startsWith("Map error: the createCylinder call: \"d\" must be a number"))
     }
 
+    /** Factory check (AiMistakeFactoryTest): 22 correct DeepCAD maps were refused at map_done because a sketch circle
+     *  gives its radius (r 2) and the drawing its Ø (Ø4). */
+    @Test fun sketchCirclesCoverTheirDiameter() {
+        val d = AiDrawing.request("Model the part in the attached drawing.", "1. Sketch 1: outline: line (10, -15) to (10, 15), circle centre (0, 15) r 2 (Ø4).\n" +
+            "   Extrude 0 to 3 along the normal: new body.\nOne body.")
+        val r = mapOnly(d, """{"name":"sketch extrude","call":{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[[10,-15,10,15]],"circles":[[0,15,2]],"arcs":[],"from":0,"to":3,"op":"new"}}""",
+            """{"map_done":true}""")
+        assertTrue(r[1], r[1].startsWith("Added T1"))
+        assertTrue(r.joinToString("\n"), r.size == 2)   // map_done closed the map (no refusal, no further turn)
+    }
+
     @Test fun askWhenAValueIsMissing() {
         val talk = Script(mapOf("-map" to mutableListOf("""{"ask":"The drawing gives no length for the bushing. How long is it?"}""")))
         val out = AiMap(talk, noHost, null).run(request, "s", "", { "" })

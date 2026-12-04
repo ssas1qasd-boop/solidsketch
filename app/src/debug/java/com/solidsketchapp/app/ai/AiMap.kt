@@ -399,6 +399,16 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         }
     }
 
+    /** The Ø of a sketch's circles ([cx, cy, r]) and arcs (centre to start): the factory's DeepCAD maps were refused at
+     *  map_done ("Ø4 that no task uses") because a circle gives its radius. */
+    private fun sketchDiameters(c: JSONObject): List<Double> {
+        if (c.optString("tool") != "sketchExtrude") return emptyList()
+        val out = ArrayList<Double>()
+        c.optJSONArray("circles")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { q -> if (q.length() >= 3) out += 2 * q.getDouble(2) } }
+        c.optJSONArray("arcs")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { q -> if (q.length() >= 6) out += 2 * Math.hypot(q.getDouble(0) - q.getDouble(4), q.getDouble(1) - q.getDouble(5)) } }
+        return out
+    }
+
     /** Plan item 12: a line that could not be read, as its exact cause and fix (not a generic error). */
     private fun lineError(x: Exception): String {
         val m = x.message ?: ""
@@ -411,7 +421,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun coverage(): String? {
         // loop map-12 (bushing-010 ended after the cylinder; bolt_nut-010 drilled the nut Ø8, not Ø6.6, and left out
         // subtractKeep): every Ø of the drawing and every feature it names has a task
-        val used = tasks.mapNotNull { it.call }.flatMap { numbers(it) }.map { Math.round(it * 1000) / 1000.0 }.toSet()
+        val used = (tasks.mapNotNull { it.call }.flatMap { numbers(it) } + tasks.mapNotNull { it.call }.flatMap { sketchDiameters(it) })
+            .map { Math.round(it * 1000) / 1000.0 }.toSet()
         val unused = AiAgent.diameters(drawing).filter { it !in used }
         if (unused.isNotEmpty()) return "the drawing has ${unused.joinToString { "Ø" + AiCommands.f(it) }} that no task uses: add the task for each (copy the line of the drawing that gives it), then {\"map_done\":true}"
         REQUIRED.firstOrNull { (re, tool) -> re.containsMatchIn(drawing) && tasks.none { it.call?.optString("tool") == tool } }

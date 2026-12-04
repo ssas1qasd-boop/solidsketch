@@ -134,7 +134,9 @@ object AiDeepCad {
     /** mm, 3 decimals: the numbers on the drawing and in the calls are the same (owner 2026-12-04: copy, never compute). */
     private fun mm(m: Double) = r3(m * 1000 * k)
     private fun r3(v: Double) = Math.round(v * 1000) / 1000.0 + 0.0
-    private fun n3(v: Double): String { val r = r3(v); return if (r == Math.rint(r)) r.toLong().toString() else r.toString() }
+    /** A value as the drawing prints it: the same 2 decimals as the calls (AiFactory.json), so the map's number check
+     *  finds every call number on the drawing (the factory check refused 118 DeepCAD maps with 3-decimal notes). */
+    private fun n3(v: Double): String = AiSheet.num(r3(v))
     private fun p2(p: DoubleArray) = "(${n3(p[0])}, ${n3(p[1])})"
     private fun v3(o: JSONObject) = doubleArrayOf(o.getDouble("x"), o.getDouble("y"), o.getDouble("z"))
     private fun xy(o: JSONObject) = doubleArrayOf(mm(o.getDouble("x")), mm(o.getDouble("y")))

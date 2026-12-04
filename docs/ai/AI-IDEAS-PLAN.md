@@ -50,6 +50,16 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
     Mix: mistake → fix examples (real + synthetic) are about 20–30 % of all training examples, balanced across rules;
     the rest are right the first time, so Gemma learns to get it right first and to fix only when refused.
 
+## Gemma's tools and the user guide (owner 2026-12-04)
+- Every operation the app has is in Gemma's tool list, with one test each, recorded in docs/ai/TOOLS.md: shapes, sketch
+  + extrude, revolve, loft, sweep, shell, linear / circular pattern, mirror, fillet, chamfer, holes, threads, combine /
+  subtract, the feature tools (hole, holeCircle, keyway, hexBolt, hexNut, createBlock) and calc. Done before converting
+  Zero-to-CAD. The crank tools come in Phase 6.
+- The user guide (docs/guide/SolidSketch_User_Guide_small.pdf, 117 pages) is split into small skill sections (one per
+  tool, one per worked example), each with the UI steps mapped to Gemma's tool calls. Only the section a task needs is
+  loaded (chosen by its words). The worked examples (e.g. the M12 bolt chapter) are map examples; the "how do I..."
+  sections become training data, so Gemma can also answer the owner's questions about using the app.
+
 ## Phase 1 · Data factory (the app makes its own examples)
 1. Families of parts with random parameters, in code:
    - box / plate with holes, flange, stepped shaft with keyway, bushing with counterbore;
