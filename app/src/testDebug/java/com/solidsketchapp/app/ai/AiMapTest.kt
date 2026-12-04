@@ -136,6 +136,24 @@ class AiMapTest {
         assertTrue(r[3], r[3].contains("leaves 2 bodies") && r[3].contains("drawing has 1"))
     }
 
+    /** Loop map-4 (flange-001): two different refusals then a refused map_done ended the map; now only the same refused
+     *  answer 3 times does, and the loose-body refusal shows the combine to add (main body as target). */
+    @Test fun differentRefusalsDoNotEndTheMap() {
+        val talk = Script(mapOf("-map" to mutableListOf(map[1],
+            """{"map":"bore","main":"body","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""",
+            """{"map":"edge","main":"body","call":{"tool":"chamfer","body":"T1","c":1,"edges":"top","deg":45}}""",
+            """{"map":"edge","main":"body","call":{"tool":"chamfer","body":"T1","c":1,"edges":"top","deg":45}}""",
+            """{"map_done":true}""",
+            """{"map":"cut","main":"body","call":{"tool":"combine","op":"subtract","target":"T1","with":"T2"}}""",
+            """{"map_done":true}"""),
+            "-T1" to MutableList(12) { """{"answer":"stop"}""" }))
+        val out = AiMap(talk, object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }, null).run(request, "s", "", { "" })
+        val r = talk.sent.map { it.second }
+        assertTrue(r[5], r[5].contains("\"target\":\"T1\",\"with\":\"T2\""))
+        assertTrue(r[6], r[6].startsWith("Added T3"))
+        assertTrue("$out", talk.sent.any { it.first.endsWith("-T1") })  // the map was finished; T1's conversation started
+    }
+
     @Test fun onlyDrawingRequestsUseTheMap() {
         assertTrue(AiMap.applies(request))
         assertTrue(!AiMap.applies("make a box 20 x 20 x 20"))

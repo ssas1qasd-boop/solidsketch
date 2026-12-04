@@ -106,7 +106,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         try {
             var p = 0
             var msg = "$user\nDrawing text (part 1 of ${pages.size}):\n${pages[0]}\nWrite the map: first task T1."
-            var bad = 0
+            var bad = 0; var same = 0; var lastBad = ""
             for (turn in 0 until MAP_TURNS) {
                 val said = model.send(ms, msg)
                 log += "map> $said"
@@ -128,7 +128,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     }
                     else -> { bad++; "Map error: write a map line, calc, map_done or ask." }
                 }
-                if (bad >= 3) return AiAgent.Outcome.Failed("map: 3 bad answers in a row; last: $msg", emptyList())
+                // loop map-4 (flange-001: two chamfer refusals, then a refused map_done ended the map): only the SAME refused
+                // answer 3 times in a row ends it; different refused answers mean the model is working through the refusals
+                if (msg.startsWith("Map error") || msg.startsWith("Tool error")) { same = if (said.trim() == lastBad) same + 1 else 1; lastBad = said.trim() } else same = 0
+                if (same >= 3) return AiAgent.Outcome.Failed("map: the same refused answer 3 times; last: $msg", emptyList())
             }
             return AiAgent.Outcome.Failed("map: more than $MAP_TURNS turns", emptyList())
         } finally { model.close(ms) }
@@ -199,7 +202,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             } }
         if (alive.size == want) return null
         val names = alive.joinToString { id -> "$id (${tasks.first { it.id == id }.name})" }
-        return if (alive.size > want) "the map leaves ${alive.size} bodies ($names) but the drawing has $want: add the combine that joins or cuts each extra body (next T${tasks.size + 1}), then {\"map_done\":true}"
+        val a = alive.toList()
+        return if (alive.size > want) "the map leaves ${alive.size} bodies ($names) but the drawing has $want: add the combine that joins or cuts each extra body, " +
+            "e.g. {\"map\":\"...\",\"main\":\"...\",\"call\":{\"tool\":\"combine\",\"op\":\"subtract or union\",\"target\":\"${a[0]}\",\"with\":\"${a[1]}\"}} (next T${tasks.size + 1}), then {\"map_done\":true}"
         else "the map leaves ${alive.size} bodies but the drawing has $want: add the missing body's task (next T${tasks.size + 1})"
     }
 
