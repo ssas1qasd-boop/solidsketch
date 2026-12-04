@@ -20,3 +20,5 @@ a = KaggleApi(); a.authenticate()
 u = a.config_values.get("username") or a.get_config_value("username")
 print("username:", u if u else "NONE (the token gives no user name)")
 PY
+echo "== weekly accelerator quota"
+kaggle quota 2>&1 | tail -8

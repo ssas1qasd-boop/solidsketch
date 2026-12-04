@@ -25,6 +25,8 @@ def ds_dir(slug, name):
     hits = [f for f in glob.glob(f"/kaggle/input/**/{name}.jsonl", recursive=True) if f"/{slug}/" in f]
     return os.path.dirname(sorted(hits)[0])
 data = ds_dir(TRAIN_DS, "train"); edata = ds_dir(EVAL_DS, "eval")
+if not torch.cuda.is_available():   # Kaggle gave no GPU (quota, or the account cannot use one): stop with the reason
+    say("STOP: no GPU in this session (Kaggle gave none). Check `kaggle quota` and the account's GPU access."); sys.exit(2)
 say("model", mdir, "data", data, "eval", edata, "gpu", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none")
 from transformers import AutoTokenizer
 tok = AutoTokenizer.from_pretrained(mdir)

@@ -46,4 +46,4 @@ cat > $K/kernel-metadata.json <<JSON
  "dataset_sources":["$U/$DS","$U/solidsketch-ai-train"],"model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],
  "competition_sources":[],"kernel_sources":[]}
 JSON
-kaggle kernels push -p $K 2>&1 | tail -3 | tee push.txt
+kaggle kernels push -p $K --accelerator NvidiaTeslaT4 2>&1 | tail -3 | tee push.txt
