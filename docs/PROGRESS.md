@@ -10,7 +10,8 @@
   - longest example about 3,186 tokens.
 - The first Kaggle run started with `gh workflow run emulator.yml --ref ai-agents-skills -f plan=train-run`. It makes the data on the runner, passes the data gate, uploads a private dataset and pushes the private kernel `solidsketch-lora` (LoRA on google/gemma-4/transformers/gemma-4-e2b-it/1, T4).
   - Get the result with `-f plan=train-pull`. It has the exact score base → trained on 150 held-out turns in eval.json.
-  - CI run 47310585954 failed: the runner had no pdftotext. Fixed (poppler-utils); rerun 47315426212 in progress (includes the guide questions).
+  - Kernel version 1 (CI 47315426212) is INVALID: its data had 6 how-to turns from guide-c1-the-check / guide-c1-the-drawing-cs-4l60 (the CS-4L60 exam answer). Fixed: the 30 crankshaft guide sections exclude crank / CS-4L60 like crankshaft-example, AiSkills.trainable drops them, and run.sh has an exam gate. Version 2 = the clean run.
+- User guide: 150 sections (docs/ai/GUIDE-SECTIONS.md); the crankshaft project ones are exam answers (never loaded for a crankshaft request, never trained).
 - TOOLS.md: 28 tools, one test each (AiToolsTest 32/32). New: revolve, loft, sweep, fillet, mirror, linearPattern, circularPattern.
 - User guide: 104 skill sections (37 with their tool line). They load only for a question; a question gets the small prompt it was trained on (AiGuideTest).
 - Zero-to-CAD: `scripts/fetch_zero2cad.sh` selects 15,000 + 1,000 exam (code columns only; CadQuery in a git-ignored venv).
