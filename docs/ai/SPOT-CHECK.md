@@ -138,3 +138,10 @@ no extrude uses (the sequence lost features the stored box still holds): 0062, 0
 cannot come from their one extrude: 0044/00440420 (one 400 mm extrude of a 454 × 230 profile, box 1240 × 420 × 621),
 0020 (5 + 6.35 mm stack, box starts at 6.35), 0005 (5 + 7 mm, box 14), 0070 (2.5 mm extrude, box 3.5), 0084 (28.15 × 24.42
 profile, box 38 × 38). DeepCAD's own rebuild (cadlib) agrees with ours where it was checked (0062: arc side).
+
+## Map, then task by task (AiMap), host loop with real Gemma, development samples only
+
+| Try | Approach | plate-001 | bushing-001 | flange-001 | Notes |
+|---|---|---|---|---|---|
+| map-1 | AiMap as built (map conversation, then one checked task per conversation) | PASS | FAIL | FAIL | bushing: map wrote combine T1 with "T2 T3" (holes) 3× → 3 bad answers. flange: disc Ø60 as a box, through bore depth 20, map ended with delete T3 (the part) |
+| map-2 | 4 map checks, each refusal says why: joining a feature to its own body (→ map_done), square box of a drawing Ø (→ createCylinder), "Ø.. through" with depth > 0 (→ depth 0), deleting the part the map builds. Tests AiMapTest fail before, pass after | … | … | … | logs/loop-map2.txt |
