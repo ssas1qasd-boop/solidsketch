@@ -116,8 +116,11 @@ class AiMistakeFactoryTest {
                         if (!m[k].startsWith("{\"name\"")) continue
                         for ((kind, mistake) in mistakes(objs, k, drawing)) {
                             val r = replies(req, m.subList(0, k) + mistake + m[k])
-                            if (r.size < k + 2 || refused(r[k])) continue
-                            val c = count.getOrPut(kind) { IntArray(4) }; c[0]++
+                            val c = count.getOrPut(kind) { IntArray(6) }
+                            // the mistake was refused: an example, or (the correct line then refused too) a dropped one
+                            if (r.size > k && refused(r[k])) { if (r.size < k + 2 || refused(r[k + 1])) { c[4]++
+                                if (c[4] <= 3) println("DROPPED $kind $label k=$k: ${r[k + 1 - (if (r.size < k + 2) 1 else 0)].lineSequence().first().take(200)}") } else c[5]++; continue }
+                            c[0]++   // accepted (r.size <= k: the map closed on it)
                             val early = mistake.contains("map_done")
                             val lines = if (early) m.subList(0, k) else m.subList(0, k) + mistake + m.subList(k + 1, m.size)
                             val (rr, closed) = run(req, lines + List(6) { """{"map_done":true}""" })
@@ -131,10 +134,10 @@ class AiMistakeFactoryTest {
                 } finally { good.bodies.forEach { SsNative.free(it.mesh) } }
             }
         } finally { holes.close() }
-        val t = StringBuilder("| Injected mistake | Accepted by the map | Caught by the final check | Same part (harmless) | Different part (hole) |\n|---|---|---|---|---|\n")
-        for ((k, c) in count) t.append("| $k | ${c[0]} | ${c[1]} | ${c[2]} | ${c[3]} |\n")
-        val tot = IntArray(4).also { a -> count.values.forEach { c -> for (i in 0..3) a[i] += c[i] } }
-        t.append("| all | ${tot[0]} | ${tot[1]} | ${tot[2]} | ${tot[3]} |\n")
+        val t = StringBuilder("| Injected mistake | Refused (example) | Refused, correct line then refused too (dropped) | Accepted by the map | Caught by the final check | Same part (harmless) | Different part (hole) |\n|---|---|---|---|---|---|---|\n")
+        for ((k, c) in count) t.append("| $k | ${c[5]} | ${c[4]} | ${c[0]} | ${c[1]} | ${c[2]} | ${c[3]} |\n")
+        val tot = IntArray(6).also { a -> count.values.forEach { c -> for (i in 0..5) a[i] += c[i] } }
+        t.append("| all | ${tot[5]} | ${tot[4]} | ${tot[0]} | ${tot[1]} | ${tot[2]} | ${tot[3]} |\n")
         File(outDir, "check_gate.md").writeText(t.toString()); println(t)
     }
 
