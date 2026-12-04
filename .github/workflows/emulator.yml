@@ -19,9 +19,14 @@ jobs:
   z2c:
     if: inputs.plan == 'z2c-convert'
     uses: ./.github/workflows/z2c.yml
+  # Zero-to-CAD training turns from the z2c artifacts (.github/workflows/z2c-turns.yml)
+  z2c-turns:
+    if: inputs.plan == 'z2c-turns'
+    permissions: { actions: read, contents: read }
+    uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && inputs.plan != 'z2c-convert' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:  # Fix 3: one OpenCASCADE prefix, cached by version and ABI (x86_64 only here; development is arm64)
