@@ -185,3 +185,12 @@ Fixed on the way: DeepCAD notes printed 3 decimals vs the calls' 2; a sketch cir
 same join/cut twice in a row (one kept, geometry the same); the repeat guard ended the map on the 3rd map_done of a 3-part drawing (fixed in AiMap, test eachDrawingPartTakesItsOwnMapDone).
 Synthetic mistake -> fix: 33,108 examples (1,465 injected lines not refused, dropped); per rule in build/map-rules/map-rules.md.
 Replay on the final code: CI runs 47297611166, 47297623114, 47297634877, 47297646312 (spot-replay-1of4..4of4).
+
+## Chat round 3 = Phase 1 baseline (code c86efa5, before the repeat-count rule), replay on 700054f
+
+Table: docs/ai/spot-round3.md. Replay 1607/1607. Chat (30 new samples per family, real Gemma 4 E2B CPU on the runners):
+plate 23/30, bushing 19/30, stepped_shaft 2/30, flange 0/30, bolt_nut 0/30, l_bracket 0/30, crank_shaft 0/30, deepcad 0/30.
+Why the 154 failures stopped: map over the turn limit 26; the same answer 3 times 65+ (mostly a repeated calc or combine);
+the model server failed 37 (21 RESOURCE_EXHAUSTED = context full, 16 FAILED_PRECONDITION); the rest wrong size or place.
+Plate's 7 wrong parts said "done" with a hole missing: the hole the repeat-count rule (check gate) now refuses.
+This is the pre-training baseline; it is not tuned further (plan item 12).
