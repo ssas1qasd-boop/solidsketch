@@ -53,24 +53,77 @@ void put_u32(unsigned char *p, std::uint32_t u) {
 
 // Topo welds points by position (picking needs that), so where a body pinches (two parts touching along an edge or at
 // a point) an edge gets four triangles and Manifold's import misreads it (DeepCAD 0071/00718514 read back 4 mm³ short).
-// The web build writes Manifold's own mesh, which keeps such a point as separate copies: do the same. Around each point
-// the triangles are grouped into fans joined by edges that have exactly two triangles; every fan after the first gets
-// its own copy of the point.
+// The web build writes Manifold's own mesh, which keeps such a point as separate copies: do the same. Welding can
+// also turn a sliver into a triangle with a repeated point; it is dropped. At an edge with
+// more than two triangles they are sorted by angle round the edge and paired across the solid (each part its own
+// manifold, as Manifold keeps a pinch); then round each point the triangles are grouped into fans joined only through
+// two-triangle edges or those pairs, and every fan after the first gets its own copy of the point.
 void split_pinches(std::vector<double> &P, std::vector<int> &I) {
+    {  // welding can leave a sliver as a triangle with a repeated point (a, b, a): no area, its edges cancel; drop it
+        std::size_t w = 0;
+        for (std::size_t t = 0; t + 2 < I.size(); t += 3)
+            if (I[t] != I[t + 1] && I[t + 1] != I[t + 2] && I[t] != I[t + 2]) I[w] = I[t], I[w + 1] = I[t + 1], I[w + 2] = I[t + 2], w += 3;
+        I.resize(w);
+    }
     const int nt = static_cast<int>(I.size() / 3), nv = static_cast<int>(P.size() / 3);
     const auto key = [](int a, int b) { return (static_cast<std::uint64_t>(std::min(a, b)) << 32) | static_cast<std::uint32_t>(std::max(a, b)); };
-    std::unordered_map<std::uint64_t, int> uses;
+    std::unordered_map<std::uint64_t, std::vector<int>> tris;  // edge -> triangles on it
     for (int t = 0; t < nt; ++t)
-        for (int k = 0; k < 3; ++k) ++uses[key(I[3 * t + k], I[3 * t + (k + 1) % 3])];
+        for (int k = 0; k < 3; ++k) tris[key(I[3 * t + k], I[3 * t + (k + 1) % 3])].push_back(t);
+    std::unordered_map<std::uint64_t, int> partner;  // (edge, triangle) -> the triangle it pairs with there
+    const auto pk = [](std::uint64_t e, int t) { return e * 1000003u ^ static_cast<std::uint64_t>(t); };
     bool any = false;
-    for (const auto &e : uses) any |= e.second != 2;
+    for (const auto &kv : tris) {
+        const std::vector<int> &ts = kv.second;
+        if (ts.size() == 2) continue;
+        if (ts.size() % 2) return;  // an open edge: not a solid, leave it as it is
+        any = true;
+        const int a = static_cast<int>(kv.first >> 32), b = static_cast<int>(kv.first & 0xffffffffu);
+        const double ex = P[3 * b] - P[3 * a], ey = P[3 * b + 1] - P[3 * a + 1], ez = P[3 * b + 2] - P[3 * a + 2];
+        const double el = std::sqrt(ex * ex + ey * ey + ez * ez);
+        if (!(el > 0)) return;
+        const double e[3] = {ex / el, ey / el, ez / el};
+        struct R { double ang; int t, s; };
+        std::vector<R> rs;
+        double r0[3] = {0, 0, 0};
+        for (int t : ts) {
+            int q = -1, s = -1;
+            for (int k = 0; k < 3; ++k) {
+                const int u = I[3 * t + k], w = I[3 * t + (k + 1) % 3];
+                if (u == a && w == b) s = 1;
+                if (u != a && u != b) q = u;
+            }
+            double d[3] = {P[3 * q] - P[3 * a], P[3 * q + 1] - P[3 * a + 1], P[3 * q + 2] - P[3 * a + 2]};
+            const double de = d[0] * e[0] + d[1] * e[1] + d[2] * e[2];
+            for (int i = 0; i < 3; ++i) d[i] -= de * e[i];
+            if (rs.empty()) std::copy(d, d + 3, r0);
+            const double c[3] = {r0[1] * d[2] - r0[2] * d[1], r0[2] * d[0] - r0[0] * d[2], r0[0] * d[1] - r0[1] * d[0]};
+            rs.push_back({std::atan2(c[0] * e[0] + c[1] * e[1] + c[2] * e[2], r0[0] * d[0] + r0[1] * d[1] + r0[2] * d[2]), t, s});
+        }
+        // two parts touching flat across a plane give two triangles at one angle: the one closing a part (+1) first
+        std::sort(rs.begin(), rs.end(), [](const R &x, const R &y) { return std::abs(x.ang - y.ang) > 1e-9 ? x.ang < y.ang : x.s > y.s; });
+        // a triangle wound b->a (s = -1) has the solid on its larger-angle side, one wound a->b on its smaller-angle
+        // side: pair each s = -1 with the next one round, which must be s = +1
+        const std::size_t n = rs.size();
+        std::size_t first = n;
+        for (std::size_t i = 0; i < n; ++i)
+            if (rs[i].s < 0 && rs[(i + 1) % n].s > 0) { first = i; break; }
+        if (first == n) return;
+        for (std::size_t j = 0; j < n; j += 2) {
+            const R &x = rs[(first + j) % n], &y = rs[(first + j + 1) % n];
+            if (x.s > 0 || y.s < 0) return;  // not alternating: leave it
+            partner[pk(kv.first, x.t)] = y.t, partner[pk(kv.first, y.t)] = x.t;
+        }
+    }
     if (!any) return;
     std::vector<std::vector<int>> around(nv);  // corner numbers (3 t + k) at each point
     for (int c = 0; c < 3 * nt; ++c) around[I[c]].push_back(c);
-    std::vector<std::pair<int, int>> moves;  // (corner, fan > 0) found on the original numbers, applied after
+    std::vector<std::pair<int, int>> moves;  // (corner, copy) found on the original numbers, applied after
     for (int v = 0; v < nv; ++v) {
         const std::vector<int> &cs = around[v];
         if (cs.size() < 2) continue;
+        std::unordered_map<int, std::size_t> slot;  // triangle -> its corner's place in cs
+        for (std::size_t i = 0; i < cs.size(); ++i) slot[cs[i] / 3] = i;
         std::vector<int> group(cs.size(), -1);
         int groups = 0;
         for (std::size_t s0 = 0; s0 < cs.size(); ++s0) {
@@ -82,12 +135,13 @@ void split_pinches(std::vector<double> &P, std::vector<int> &I) {
                 todo.pop_back();
                 const int t = c / 3, k = c % 3;
                 for (int o : {I[3 * t + (k + 1) % 3], I[3 * t + (k + 2) % 3]}) {
-                    if (uses[key(v, o)] != 2) continue;  // only through a two-triangle edge
-                    for (std::size_t s1 = 0; s1 < cs.size(); ++s1) {
-                        if (group[s1] >= 0) continue;
-                        const int t1 = cs[s1] / 3;
-                        if (I[3 * t1] == o || I[3 * t1 + 1] == o || I[3 * t1 + 2] == o) group[s1] = groups, todo.push_back(s1);
-                    }
+                    const std::uint64_t ek = key(v, o);
+                    const std::vector<int> &on = tris[ek];
+                    int next = -1;
+                    if (on.size() == 2) next = on[0] == t ? on[1] : on[0];
+                    else { const auto it = partner.find(pk(ek, t)); if (it != partner.end()) next = it->second; }
+                    const auto sl = slot.find(next);
+                    if (next >= 0 && sl != slot.end() && group[sl->second] < 0) group[sl->second] = groups, todo.push_back(sl->second);
                 }
             }
             ++groups;

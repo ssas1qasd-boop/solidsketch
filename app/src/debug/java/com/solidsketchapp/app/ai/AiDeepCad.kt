@@ -33,6 +33,7 @@ object AiDeepCad {
             val (from, to) = when (type) { "OneSideFeatureExtentType" -> 0.0 to e1; "SymmetricFeatureExtentType" -> -abs(e1) to abs(e1)
                 "TwoSidesFeatureExtentType" -> -e2 to e1; else -> throw Unsupported("extent $type") }
             if (abs(to - from) < AiAgent.MIN_MM) throw Unsupported("zero-length extrude")
+            if (maxOf(abs(from), abs(to)) > AiAgent.MAX_MM) throw Unsupported("over the app's 10 m size")
             val opName = e.getString("operation")
             val profs = e.getJSONArray("profiles")
             for (p in 0 until profs.length()) {
