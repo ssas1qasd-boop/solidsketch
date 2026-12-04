@@ -143,10 +143,17 @@ object AiDeepCad {
      *  clockwise from start to end), the direction DeepCAD's start / end angles and normal give. */
     private fun arc(c: JSONObject): DoubleArray {
         val s = xy(c.getJSONObject("start_point")); val e = xy(c.getJSONObject("end_point")); val ctr = xy(c.getJSONObject("center_point"))
-        val sw = abs(Math.toDegrees(c.getDouble("end_angle") - c.getDouble("start_angle")))
-        val a0 = atan2(s[1] - ctr[1], s[0] - ctr[0]); val r = hypot(s[0] - ctr[0], s[1] - ctr[1])
-        fun miss(sign: Double): Double { val t = a0 + Math.toRadians(sign * sw); return hypot(ctr[0] + r * cos(t) - e[0], ctr[1] + r * sin(t) - e[1]) }
-        return doubleArrayOf(s[0], s[1], e[0], e[1], ctr[0], ctr[1], r3(if (miss(1.0) <= miss(-1.0)) sw else -sw))
+        // DeepCAD: point(t) = centre + r (cos t ref + sin t perp), perp = normal x ref, t from start_angle to end_angle
+        // (counter-clockwise in the plane when the normal is +Z); the arc runs from whichever end point(start_angle) is at
+        val a0 = c.getDouble("start_angle"); val a1 = c.getDouble("end_angle"); val sw = abs(Math.toDegrees(a1 - a0))
+        val ref = c.getJSONObject("reference_vector").let { doubleArrayOf(it.getDouble("x"), it.getDouble("y")) }
+        val nz = c.getJSONObject("normal").getDouble("z").let { if (it < 0) -1.0 else 1.0 }
+        val perp = doubleArrayOf(-ref[1] * nz, ref[0] * nz); val r = mm(c.getDouble("radius"))
+        val p0 = doubleArrayOf(ctr[0] + r * (cos(a0) * ref[0] + sin(a0) * perp[0]), ctr[1] + r * (cos(a0) * ref[1] + sin(a0) * perp[1]))
+        val ccw = (if (a1 >= a0) 1.0 else -1.0) * nz  // the turn from a0 to a1 in the plane
+        val fromS = hypot(p0[0] - s[0], p0[1] - s[1]) <= hypot(p0[0] - e[0], p0[1] - e[1])
+        val sign = if (fromS) ccw else -ccw
+        return doubleArrayOf(s[0], s[1], e[0], e[1], ctr[0], ctr[1], r3(sign * sw))
     }
 
     /** Long note lines cut to about 120 characters for the sheet. */

@@ -3,28 +3,28 @@
   {
    "op": "new",
    "deepcad_extent": "OneSideFeatureExtentType",
-   "loops": 3,
+   "loops": 1,
    "from": 0,
    "id": "F1",
-   "to": 3,
+   "to": 25.4,
    "type": "sketch_extrude",
    "sketch": 1
   },
   {
    "min": [
-    -10,
-    -3,
-    -25
+    -95.958,
+    -25.4,
+    -28.975
    ],
    "max": [
-    10,
+    22.423,
     0,
-    25
+    34.787
    ],
    "type": "deepcad_bounding_box_mm"
   }
  ],
  "family": "deepcad",
- "title": "DeepCAD model 0023-00239323",
+ "title": "DeepCAD model 0042-00420729",
  "n": 2
 }

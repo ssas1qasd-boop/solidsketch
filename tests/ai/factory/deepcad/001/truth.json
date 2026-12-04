@@ -5,7 +5,7 @@
  "tolerance_pc": 0.5,
  "units": "mm",
  "check": [{
-  "volume": 410708.2,
+  "volume": 410701.6,
   "bbox": [
    336.55,
    69.84,
