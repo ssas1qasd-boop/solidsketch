@@ -1,13 +1,13 @@
 ---
 name: recipe-stepped-shaft
 description: Recipe for a stepped shaft with a keyway (AI plan Phase 1 factory family "stepped_shaft").
-version: 5
+version: 6
 load: match
 triggers: stepped shaft, keyway, step 1, din 6885
 ---
 
 # Recipe: stepped shaft with keyway
-One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = T1 in the task map (the first task's id);
+One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = in the task map, the first part's id (ref, e.g. D1, PL1, BU1; never a task id like T1);
 in a task conversation, the body name that task gives. Never invent a name.
 Never compute in your head: any sum goes to {"tool":"calc","expr":"..."} first; copy its Result number.
 1. {"tool":"createCylinder","d":<step 1 Ø>,"h":<step 1 length>,"x":0,"y":0,"z":0}
