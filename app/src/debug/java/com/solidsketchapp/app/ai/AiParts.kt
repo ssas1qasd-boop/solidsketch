@@ -135,11 +135,12 @@ object AiParts {
     /** The body a changing composite call works on. */
     fun changedBody(c: AiAgent.Call): String = when (c) {
         is AiAgent.Call.Chamfer -> c.body; is AiAgent.Call.Thread -> c.body; is AiAgent.Call.Hole -> c.body
-        is AiAgent.Call.HoleCircle -> c.body; is AiAgent.Call.Keyway -> c.body; else -> error("not a changing call")
+        is AiAgent.Call.HoleCircle -> c.body; is AiAgent.Call.Keyway -> c.body; is AiAgent.Call.Place -> c.body; else -> error("not a changing call")
     }
 
     /** [m] (kept) changed by a Chamfer or Thread call: a new mesh and what was done, or null for other calls. */
     fun change(c: AiAgent.Call, m: Long): Pair<Long, String>? = when (c) {
+        is AiAgent.Call.Place -> SsMove.transform(m, c.m.toDoubleArray()).also { if (it == 0L) error("placing failed") } to "placed by its frame"
         is AiAgent.Call.Chamfer -> {
             val bb = SsMove.bounds(m) ?: error("the body has no bounds")
             val d0 = minOf(bb[3] - bb[0], bb[4] - bb[1]) - 2 * c.c

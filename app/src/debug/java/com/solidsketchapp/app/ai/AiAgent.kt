@@ -61,6 +61,9 @@ object AiAgent {
         /** A keyway [b] wide (Y), [t1] deep into the shaft's +X side, [length] long from [z] up; the shaft radius there is
          *  read from the body. */
         data class Keyway(val body: String, val b: Double, val t1: Double, val length: Double, val z: Double) : Call()
+        /** Not a model tool: the map code places a body built in its local frame by the world matrix [m] (4 x 4,
+         *  column-major; docs/ai/ID-FRAMES.md). */
+        data class Place(val body: String, val m: List<Double>) : Call()
         data class HexBolt(val d: Double, val pitch: Double, val L: Double, val b: Double, val s: Double, val k: Double,
                            val endChamfer: Double, val headChamfer: Double, val x: Double, val y: Double, val z: Double) : Call()
         data class HexNut(val d: Double, val pitch: Double, val s: Double, val m: Double, val hole: Double, val chamfer: Double,

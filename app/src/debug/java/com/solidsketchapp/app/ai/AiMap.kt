@@ -4,22 +4,36 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/** Owner 2026-12-04, standing principle "Map, then task by task" (docs/ai/AI-IDEAS-PLAN.md), for every drawing request:
- *  1. Map: the model reads the drawing (in pages of [PAGE] characters) and writes the task map one task per answer,
- *     {"map":"<task>","main":"<main task>","call":{<one tool line>}}; a later task names the body an earlier one made by
- *     its id (T1, T2, ...). Every number must be on the drawing, minus one, or a calc result (never guessed or computed in
+/** Owner 2026-12-04, standing principle "Map, then task by task" (docs/ai/AI-IDEAS-PLAN.md), with fixed ids and frames
+ *  (docs/ai/ID-FRAMES.md), for every drawing request:
+ *  1. Map: the model reads the drawing (in pages of [PAGE] characters) and writes the task map one task per answer:
+ *     {"task":"T2.1","ref":"W1","name":"web 1","on":"","after":"T1","row":0,"frame":{"in":"THROW1","at":[x,y,z],
+ *     "axis":[ax,ay,az],"deg":a},"call":{<one tool line, local values, bodies named by part ids>}}. A group task has no
+ *     call; {"task":"T6","ref":"THROW2","name":"...","frame":{...},"repeat":"T2"} copies group T2 and its sub-tasks with
+ *     the next free ids. Every number must be on the drawing, minus one, or a calc result (never guessed or worked out in
  *     the head); {"ask":"..."} when a value is missing. The map is kept in plan.json, not in the context.
- *  2. One task at a time: a fresh conversation per task that gets only that task and a one-line map summary.
- *  3. The code checks each call against the map before the task is marked done ("T3 web: x0 map -13, yours -12").
+ *  2. One task at a time: a fresh conversation per task that gets only that task (local values) and a one-line map summary.
+ *  3. The code checks each call against the map in the id's own frame ("W1 x0 map -13, yours -12"), then turns it into
+ *     world positions (the model never adds or turns numbers).
  *  4. A stopped request resumes from plan.json (done tasks whose bodies still exist are not redone).
  *  5. Final check: every task done and the drawing's body count. */
 class AiMap(private val model: Talk, private val host: AiAgent.Host, private val file: File?) {
     /** The model's side: [open] a conversation with a system prompt, [send] a turn, [close] it. */
     interface Talk { fun open(id: String, system: String); fun send(id: String, text: String): String; fun close(id: String) }
 
-    class Task(val id: String, val name: String, val main: String, val call: JSONObject) {
+    /** A map task: [id] T1 / T1.2, [ref] the part or feature id it makes (J1, H1, THROW1), [on] the part it acts on,
+     *  [after] the task that must be done first, [row] the parts-list row or balloon (0 = none), [frame] its frame,
+     *  [call] its tool call in local values (null for a group), [body] the app's body name once built. */
+    class Task(val id: String, val ref: String, val name: String, val on: String, val after: String, val row: Int,
+               val frame: AiFrame, val call: JSONObject?) {
         var done = false; var body: String? = null
-        fun json(): JSONObject = JSONObject().put("id", id).put("task", name).put("main", main).put("call", call).put("done", done).put("body", body ?: JSONObject.NULL)
+        fun json(): JSONObject = JSONObject().put("task", id).put("ref", ref).put("name", name).put("on", on).put("after", after).put("row", row)
+            .put("frame", frame.json()).put("call", call ?: JSONObject.NULL).put("done", done).put("body", body ?: JSONObject.NULL)
+        companion object {
+            fun of(o: JSONObject) = Task(o.getString("task"), o.getString("ref"), o.getString("name"), o.optString("on"), o.optString("after"),
+                o.optInt("row"), AiFrame.parse(o.optJSONObject("frame")), o.optJSONObject("call")).also { t ->
+                t.done = o.optBoolean("done"); t.body = o.optString("body").takeIf { b -> b.isNotEmpty() && b != "null" } }
+        }
     }
 
     val tasks = ArrayList<Task>()
@@ -32,14 +46,26 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         const val TASK_TRIES = 2
         const val SYSTEM = "You are the PLANNER of SolidSketch, a CAD app (mm, Z up, ground z = 0). You read a drawing and write its task map, " +
             "one task per answer, ONE line of JSON:\n" +
-            "- {\"map\":\"<short task name>\",\"main\":\"<main task it belongs to>\",\"call\":{<the one tool call that does it>}}\n" +
+            "- {\"task\":\"T1\",\"ref\":\"D1\",\"name\":\"disc\",\"row\":1,\"call\":{<the one tool call that does it>}}\n" +
+            "- optional keys, in this order after name: \"on\":\"<part id it acts on>\", \"after\":\"<task that must be done first>\", " +
+            "\"row\":<parts-list row or balloon, 0 = none>, \"frame\":{\"in\":\"<parent id, empty = world>\",\"at\":[x,y,z],\"axis\":[ax,ay,az],\"deg\":a}\n" +
+            "- a group of sub-parts: {\"task\":\"T2\",\"ref\":\"THROW1\",\"name\":\"throw 1\",\"frame\":{...}} (no call), then its sub-tasks T2.1, T2.2 ... with \"in\":\"THROW1\"\n" +
+            "- the same group again: {\"task\":\"T6\",\"ref\":\"THROW2\",\"name\":\"throw 2\",\"frame\":{\"in\":\"\",\"at\":[140,0,0],\"axis\":[1,0,0],\"deg\":180},\"repeat\":\"T2\"}\n" +
             "- {\"tool\":\"calc\",\"expr\":\"...\"} for ANY value you would work out; copy its Result number into the next task\n" +
             "- {\"map_done\":true} after the last task of the drawing text you were given\n" +
             "- {\"ask\":\"<question>\"} when a value the part needs is not on the drawing (never guess)\n" +
-            "Tasks are numbered T1, T2, ... in order; a call names the body an earlier task made by that task's id (\"target\":\"T1\").\n" +
-            "Main tasks first, each split into small tasks with their own numbers and position. Copy the drawing's numbers exactly.\n"
-        val REGEX: String = (AiCommands.TOOL_LINES.map { "\\{\"map\":\"[^\"\\\\\\n]{1,60}\",\"main\":\"[^\"\\\\\\n]{1,60}\",\"call\":$it\\}" } +
-            listOf("\\{\"tool\":\"calc\",\"expr\":\"[-+*/^(). 0-9a-z×]{1,120}\"\\}", "\\{\"map_done\":true\\}", "\\{\"ask\":\"[^\"\\\\\\n]{1,400}\"\\}"))
+            "Ids: tasks T1, T2, T2.1 ...; every part or feature gets a short id by type, never reused: J journal, P pin, W web, S shaft step, " +
+            "D disc, HB hub, PL plate, BL block, BU bushing, H hole, HC hole circle, B bore, K keyway, C chamfer, TH thread, BT bolt, N nut, " +
+            "G or a name+number for a group, X other. A call names bodies by these ids (\"body\":\"P1\", \"target\":\"D1\"), never by a task id.\n" +
+            "Frames: write each part's numbers in its OWN frame (its frame's origin and axis), copied from the drawing; the app turns them " +
+            "into world positions. A feature's frame is the part it acts on unless you give one.\n"
+        private const val N = "-?\\d{1,5}(?:\\.\\d{1,3})?"
+        private const val TID = "T\\d{1,3}(?:\\.\\d{1,3}){0,3}"
+        private const val RID = "[A-Z]{1,6}\\d{1,3}"
+        private const val FRAME = "\\{\"in\":\"(?:$RID)?\",\"at\":\\[$N,$N,$N\\],\"axis\":\\[$N,$N,$N\\],\"deg\":$N\\}"
+        private const val HEAD = "\\{\"task\":\"$TID\",\"ref\":\"$RID\",\"name\":\"[^\"\\\\\\n]{1,60}\"(?:,\"on\":\"(?:$RID)?\")?(?:,\"after\":\"(?:$TID)?\")?(?:,\"row\":\\d{1,3})?(?:,\"frame\":$FRAME)?"
+        val REGEX: String = (AiCommands.TOOL_LINES.map { "$HEAD,\"call\":$it\\}" } +
+            listOf("$HEAD,\"repeat\":\"$TID\"\\}", "$HEAD\\}", "\\{\"tool\":\"calc\",\"expr\":\"[-+*/^(). 0-9a-z×]{1,120}\"\\}", "\\{\"map_done\":true\\}", "\\{\"ask\":\"[^\"\\\\\\n]{1,400}\"\\}"))
             .joinToString("|", "(", ")")
         fun systemPrompt(): String = SYSTEM + "Tools for \"call\":\n" + AiAgent.TOOLS.filter { it.name != "listBodies" && it.name != "calc" }
             .joinToString("") { "- ${it.name}(${it.args}): ${it.what}\n" }
@@ -56,7 +82,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         fun applies(task: String) = task.contains("\nDrawing text:\n")
 
         private val NUM = Regex("-?\\d+(?:\\.\\d+)?")
-        /** Numbers a map call may use without a calc: small constants of the tools (none, centre, quarter turns). */
+        private val TASK_ID = Regex("^$TID$"); private val REF_ID = Regex("^([A-Z]{1,6})(\\d{1,3})$")
         /** A feature tool is mapped only when the drawing names that feature. */
         private val FEATURE_WORDS = mapOf(
             "chamfer" to ("chamfer" to Regex("chamfer", RegexOption.IGNORE_CASE)),
@@ -69,13 +95,18 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             "holeCircle" to ("hole circle (PCD)" to Regex("PCD|bolt circle|equally spaced", RegexOption.IGNORE_CASE)),
             "createSphere" to ("sphere" to Regex("sphere|ball|\\bSR", RegexOption.IGNORE_CASE)),
             "createPrism" to ("hexagon or prism" to Regex("hex|prism|across flats", RegexOption.IGNORE_CASE)))
+        /** Numbers a map line may use without a calc: small constants of the tools (none, centre, quarter turns, axes). */
         private val FREE = setOf(0.0, 90.0, 180.0, 270.0, 360.0, 45.0, 30.0, 1.0, 2.0)
+        private val BODY_KEYS = listOf("target", "with", "body")
     }
 
     private val known = HashSet<Double>()
     private var drawing = ""
     private fun learn(text: String) { for (m in NUM.findAll(text)) m.value.toDoubleOrNull()?.let { known += Math.round(it * 1000) / 1000.0 } }
-    private fun isKnown(v: Double): Boolean { val r = Math.round(v * 1000) / 1000.0; return r in FREE || r in known || -r in known }
+    private fun isKnown(v: Double): Boolean { val r = Math.round(v * 1000) / 1000.0; return r in FREE || -r in FREE || r in known || -r in known }
+
+    private fun task(ref: String) = tasks.firstOrNull { it.ref == ref }
+    private fun frames(): Map<String, AiFrame> = tasks.associate { it.ref to it.frame }
 
     /** Runs [request] (an AiDrawing.request text) for agent session [sid] with [skills] (the skills block). */
     fun run(request: String, sid: String, skills: String, bodies: () -> String): AiAgent.Outcome {
@@ -95,7 +126,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val have = Regex("\"([^\"]+)\": ").findAll(host.exec(AiAgent.Call.ListBodies)).count()
         if (want != null && have != want) return AiAgent.Outcome.Failed("final check: $have bodies, the drawing says $want", steps)
         log += "final check passed: ${tasks.size} tasks, $have bodies"
-        return AiAgent.Outcome.Done("Done: ${tasks.size} tasks, all checked (${tasks.joinToString(", ") { it.name }}).", steps)
+        return AiAgent.Outcome.Done("Done: ${tasks.size} tasks, all checked (${tasks.joinToString(", ") { "${it.id} ${it.ref} ${it.name}" }}).", steps)
     }
 
     /** The map conversation; null when the map is complete, else the outcome (a question or a failure). */
@@ -106,30 +137,33 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         try {
             var p = 0
             var msg = "$user\nDrawing text (part 1 of ${pages.size}):\n${pages[0]}\nWrite the map: first task T1."
-            var bad = 0; var same = 0; var lastBad = ""
+            var same = 0; var lastBad = ""
             for (turn in 0 until MAP_TURNS) {
                 val said = model.send(ms, msg)
                 log += "map> $said"
                 val o = try { JSONObject(said.substring(said.indexOf('{'), said.lastIndexOf('}') + 1)) } catch (e: Exception) { null }
                 msg = when {
-                    o == null -> { bad++; "Map error: write one line of JSON (a map line, calc, map_done or ask)." }
+                    o == null -> "Map error: write one line of JSON (a map line, calc, map_done or ask)."
                     o.has("ask") -> return AiAgent.Outcome.Done(o.getString("ask"), emptyList())
                     o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("=")) } }
-                        catch (e: Exception) { bad++; "Tool error: calc: ${e.message}" }
+                        catch (e: Exception) { "Tool error: calc: ${e.message}" }
                     o.optBoolean("map_done") -> {
-                        if (++p < pages.size) "Drawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\nAdd its tasks (next T${tasks.size + 1}), then {\"map_done\":true}."
-                        else if (tasks.isEmpty()) { bad++; "Map error: the map has no task yet; write T1." }
-                        else mapLeftover()?.let { bad++; "Map error: $it" } ?: run { save(); log += "map done: ${tasks.size} tasks"; return null }
+                        if (++p < pages.size) "Drawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\nAdd its tasks (next ${nextTask()}), then {\"map_done\":true}."
+                        else if (tasks.isEmpty()) "Map error: the map has no task yet; write T1."
+                        else mapLeftover()?.let { "Map error: $it" } ?: run { save(); log += "map done: ${tasks.size} tasks"; return null }
                     }
-                    o.has("map") && o.has("call") -> {
-                        val e = addTask(o)
-                        if (e == null) { bad = 0; "Added T${tasks.size} (${tasks.last().name}). Next task T${tasks.size + 1}, or {\"map_done\":true} after the last one." }
-                        // loop map-5 (flange-001 wrote the refused chamfer 3 times): a feature the drawing does not name is
-                        // dropped, not an error to repeat
-                        else if (e.startsWith("SKIP:")) "Not added: ${e.removePrefix("SKIP:")}. Next task T${tasks.size + 1}, or {\"map_done\":true} if every feature of the drawing has its task."
-                        else { bad++; "Map error: $e. Write that task again." }
+                    o.has("task") -> {
+                        val n0 = tasks.size
+                        val e = try { addTask(o) } catch (x: Exception) { x.message ?: "bad map line" }
+                        when {
+                            e == null -> "Added ${tasks.drop(n0).joinToString(", ") { "${it.id} ${it.ref}" }} (${tasks[n0].name}). Next task ${nextTask()}, or {\"map_done\":true} after the last one."
+                            // loop map-5 (flange-001 wrote the refused chamfer 3 times): a feature the drawing does not name is
+                            // dropped, not an error to repeat
+                            e.startsWith("SKIP:") -> "Not added: ${e.removePrefix("SKIP:")}. Next task ${nextTask()}, or {\"map_done\":true} if every feature of the drawing has its task."
+                            else -> "Map error: $e. Write that task again."
+                        }
                     }
-                    else -> { bad++; "Map error: write a map line, calc, map_done or ask." }
+                    else -> "Map error: write a map line, calc, map_done or ask."
                 }
                 // loop map-4 (flange-001: two chamfer refusals, then a refused map_done ended the map): only the SAME refused
                 // answer 3 times in a row ends it; different refused answers mean the model is working through the refusals
@@ -140,23 +174,46 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         } finally { model.close(ms) }
     }
 
-    /** Checks and adds a map line; the reason when it is refused. */
+    /** The next top-level task id. */
+    private fun nextTask() = "T${(tasks.maxOfOrNull { it.id.removePrefix("T").substringBefore('.').toInt() } ?: 0) + 1}"
+
+    /** Checks and adds a map line (or a repeated group); the reason when it is refused. */
     private fun addTask(o: JSONObject): String? {
-        val call = o.getJSONObject("call")
+        val id = o.getString("task"); val ref = o.getString("ref")
+        if (!TASK_ID.matches(id)) return "\"task\":\"$id\" must be T1, T2, T2.1 ..."
+        if (tasks.any { it.id == id }) return "$id is already in the map (${tasks.first { it.id == id }.name}); the next task is ${nextTask()}"
+        if (id.contains('.') && tasks.none { it.id == id.substringBeforeLast('.') }) return "$id is a sub-task of ${id.substringBeforeLast('.')}, which is not in the map"
+        if (!REF_ID.matches(ref)) return "\"ref\":\"$ref\" must be a short id by type and number (J1, P1, W1, H1 ...)"
+        if (task(ref) != null) return "$ref is already used by ${task(ref)!!.id}; give this part the next free id (${nextRef(REF_ID.find(ref)!!.groupValues[1])})"
+        val frame = try { AiFrame.parse(o.optJSONObject("frame")) } catch (e: Exception) { return "frame: ${e.message}" }
+        if (frame.parent.isNotEmpty() && task(frame.parent) == null) return "frame \"in\":\"${frame.parent}\" is not a part of this map (${refs()})"
+        val after = o.optString("after")
+        if (after.isNotEmpty() && tasks.none { it.id == after }) return "\"after\":\"$after\" is not an earlier task"
+        val row = o.optInt("row")
+        if (row > 0) { val rows = partsRows(); if (rows != null && row > rows) return "\"row\":$row is not on the parts list (rows 1..$rows)" }
+        frameNumbers(frame).filter { !isKnown(it) }.let { if (it.isNotEmpty()) return notOnDrawing(it) }
+
+        if (o.has("repeat")) return repeat(o.getString("repeat"), id, ref, o.getString("name"), after, row, frame)
+        val call = o.optJSONObject("call")
+        if (call == null) { tasks += Task(id, ref, o.getString("name"), "", after, row, frame, null); return null }
         // loop map-2 (bushing-001: combine T1 with "T2 T3", the holes on T1)
         if (call.optString("tool") == "combine" && call.optString("with").trim().contains(Regex("[\\s,]"))) {
             val ws = call.getString("with").split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
-            return if (ws.all { Regex("^T\\d+$").matches(it) } && ws.all { root(it) == root(call.optString("target")) })
+            return if (ws.all { task(it) != null } && ws.all { root(it) == root(call.optString("target")) })
                 "${ws.joinToString(" and ")} changed ${root(call.optString("target"))}'s body itself and made no new body; there is nothing to join. If every feature of the drawing has its task, answer {\"map_done\":true}"
             else "\"with\" names ONE body: write one combine per body"
         }
         // loop map-2 (flange-001 added chamfers, a thread and a hex bolt the drawing does not have)
         FEATURE_WORDS[call.optString("tool")]?.let { (word, re) -> if (!re.containsMatchIn(drawing))
             return "SKIP:the drawing names no $word, so that task is not added (map only the features the drawing lists)" }
-        for (k in listOf("target", "with", "body")) if (call.has(k)) {
-            val r = call.getString(k); val m = Regex("^T(\\d+)$").find(r) ?: return "\"$k\" must name an earlier task's body by its id (T1, T2, ...)"
-            if (m.groupValues[1].toInt() !in 1..tasks.size) return "\"$k\":\"$r\" is not an earlier task (T1..T${tasks.size})"
+        for (k in BODY_KEYS) if (call.has(k)) {
+            val r = call.getString(k)
+            if (TASK_ID.matches(r)) return "\"$k\":\"$r\" is a task id; name the part by its id (${refs()})"
+            val p = task(r) ?: return "\"$k\":\"$r\" is not a part of this map (${refs()})"
+            if (p.call == null) return "\"$k\":\"$r\" is a group (no body); name one of its parts"
         }
+        val on = o.optString("on").ifEmpty { call.optString("body").ifEmpty { call.optString("target") } }
+        if (on.isNotEmpty() && task(on) == null) return "\"on\":\"$on\" is not a part of this map (${refs()})"
         if (call.optString("tool") == "combine") {
             val t = root(call.getString("target")); val w = root(call.getString("with"))
             if (t == w) { val ch = call.getString(if (call.getString("with") != t) "with" else "target")
@@ -173,17 +230,43 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         }
         // loop 2026-12-04 (flange-001 ended the map with delete T3, the part itself)
         if (call.optString("tool") == "delete") { val r = root(call.getString("body"))
-            if (tasks.any { it.call.optString("tool") != "delete" && root(it.id) == r && it.id != r }) return "$r is the part this map builds; deleting it removes the part. If every feature of the drawing has its task, answer {\"map_done\":true}" }
-        val bad = numbers(call).filter { !isKnown(it) }
-        if (bad.isNotEmpty()) return "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
-        tasks += Task("T${tasks.size + 1}", o.getString("map"), o.getString("main"), call)
+            if (tasks.any { it.call != null && it.call.optString("tool") != "delete" && root(it.ref) == r && it.ref != r }) return "$r is the part this map builds; deleting it removes the part. If every feature of the drawing has its task, answer {\"map_done\":true}" }
+        numbers(call).filter { !isKnown(it) }.let { if (it.isNotEmpty()) return notOnDrawing(it) }
+        // a feature's frame is the part it acts on unless the line gives one
+        val fr = if (o.has("frame") || on.isEmpty()) frame else AiFrame(on, AiFrame.WORLD.at, AiFrame.WORLD.axis, 0.0)
+        tasks += Task(id, ref, o.getString("name"), on, after, row, fr, call)
         return null
     }
 
-    /** The drawing's body count: "One body" / "2 bodies", else the rows of its parts list (one numbered row per body:
-     *  loop map-3, flange-001 states no count). */
-    private fun wantBodies(): Int? {
-        Regex("\\b(One|one|\\d+) bod(y|ies)\\b").find(drawing)?.groupValues?.get(1)?.let { return if (it.equals("one", true)) 1 else it.toInt() }
+    private fun notOnDrawing(bad: List<Double>) = "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
+    private fun frameNumbers(f: AiFrame) = f.at.toList() + f.axis.toList() + f.deg
+    private fun refs() = tasks.filter { it.call != null }.joinToString(", ") { it.ref }.ifEmpty { "none yet" }
+    private fun nextRef(prefix: String) = prefix + ((tasks.mapNotNull { REF_ID.find(it.ref)?.takeIf { m -> m.groupValues[1] == prefix }?.groupValues?.get(2)?.toInt() }.maxOrNull() ?: 0) + 1)
+
+    /** A repeated group: group task [of] and its sub-tasks again under [ref] with [frame]; copied parts get the next free
+     *  ids of their type, and every reference inside the group follows. */
+    private fun repeat(of: String, id: String, ref: String, name: String, after: String, row: Int, frame: AiFrame): String? {
+        val g = tasks.firstOrNull { it.id == of } ?: return "\"repeat\":\"$of\" is not a task of this map"
+        if (g.call != null) return "\"repeat\":\"$of\" is not a group (it has a call); repeat a group task"
+        val subs = tasks.filter { it.id.startsWith("$of.") }
+        if (subs.isEmpty()) return "group $of has no sub-tasks yet"
+        val refMap = HashMap<String, String>(); refMap[g.ref] = ref
+        val added = ArrayList<Task>()
+        fun put(t: Task) { tasks += t; added += t }
+        try {
+            put(Task(id, ref, name, "", after, row, frame, null))
+            for (s in subs) {
+                val nr = nextRef(REF_ID.find(s.ref)!!.groupValues[1]); refMap[s.ref] = nr
+                val c = s.call?.let { JSONObject(it.toString()) }?.also { c -> for (k in BODY_KEYS) if (c.has(k)) c.put(k, refMap[c.getString(k)] ?: c.getString(k)) }
+                val f = s.frame.copy(parent = refMap[s.frame.parent] ?: s.frame.parent)
+                put(Task(id + s.id.removePrefix(of), nr, s.name, refMap[s.on] ?: s.on, if (s.after.startsWith("$of.") || s.after == of) id + s.after.removePrefix(of) else s.after, s.row, f, c))
+            }
+        } catch (e: Exception) { tasks.removeAll(added.toSet()); throw e }
+        return null
+    }
+
+    /** Rows of the drawing's parts list (one numbered row per body), or null when it has none. */
+    private fun partsRows(): Int? {
         val lines = drawing.lines().map { it.replace(Regex("^p\\d+ \\([\\d.]+,[\\d.]+\\): "), "").trim() }
         val head = lines.indexOfFirst { Regex("^N\\s+Part").containsMatchIn(it) }
         if (head < 0) return null
@@ -192,30 +275,36 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         return n.takeIf { it > 0 }
     }
 
+    /** The drawing's body count: "One body" / "2 bodies", else the rows of its parts list (loop map-3, flange-001). */
+    private fun wantBodies(): Int? {
+        Regex("\\b(One|one|\\d+) bod(y|ies)\\b").find(drawing)?.groupValues?.get(1)?.let { return if (it.equals("one", true)) 1 else it.toInt() }
+        return partsRows()
+    }
+
     /** Loop map-2 (flange-001: the bore was a new cylinder that no task cut away): at map_done, the bodies the map leaves
-     *  against the drawing's body count; the refusal names the bodies no task joins or cuts. */
+     *  against the drawing's body count; the refusal names the parts no task joins or cuts. */
     private fun mapLeftover(): String? {
         val want = wantBodies() ?: return null
         val alive = LinkedHashSet<String>()
-        for (t in tasks) { val c = t.call; val tool = c.optString("tool")
+        for (t in tasks) { val c = t.call ?: continue; val tool = c.optString("tool")
             when {
                 tool == "combine" -> c.optString("with").split(Regex("[\\s,]+")).forEach { alive.remove(root(it)) }
                 tool == "delete" -> alive.remove(root(c.optString("body")))
-                !c.has("body") && !c.has("target") && tool != "calc" && tool != "listBodies" -> alive += t.id
+                !c.has("body") && !c.has("target") && tool != "calc" && tool != "listBodies" -> alive += t.ref
             } }
         if (alive.size == want) return null
-        val names = alive.joinToString { id -> "$id (${tasks.first { it.id == id }.name})" }
+        val names = alive.joinToString { r -> "$r (${task(r)!!.name})" }
         val a = alive.toList()
         return if (alive.size > want) "the map leaves ${alive.size} bodies ($names) but the drawing has $want: add the combine that joins or cuts each extra body, " +
-            "e.g. {\"map\":\"...\",\"main\":\"...\",\"call\":{\"tool\":\"combine\",\"op\":\"subtract or union\",\"target\":\"${a[0]}\",\"with\":\"${a[1]}\"}} (next T${tasks.size + 1}), then {\"map_done\":true}"
-        else "the map leaves ${alive.size} bodies but the drawing has $want: add the missing body's task (next T${tasks.size + 1})"
+            "e.g. {\"task\":\"${nextTask()}\",\"ref\":\"${nextRef("U")}\",\"name\":\"...\",\"call\":{\"tool\":\"combine\",\"op\":\"subtract or union\",\"target\":\"${a[0]}\",\"with\":\"${a[1]}\"}}, then {\"map_done\":true}"
+        else "the map leaves ${alive.size} bodies but the drawing has $want: add the missing body's task (next ${nextTask()})"
     }
 
-    /** The task that made the body task [id] works on (a hole, move or combine on T1 works on T1's body). */
-    private fun root(id: String): String {
-        val c = tasks.firstOrNull { it.id == id }?.call ?: return id
+    /** The part whose body [ref] ends up in (a hole, move or combine on D1 works on D1's body). */
+    private fun root(ref: String): String {
+        val c = task(ref)?.call ?: return ref
         val r = c.optString("body").ifEmpty { if (c.optString("tool") == "combine") c.optString("target") else "" }
-        return if (r.isEmpty() || r == id) id else root(r)
+        return if (r.isEmpty() || r == ref) ref else root(r)
     }
 
     private fun numbers(o: Any?): List<Double> = when (o) {
@@ -225,14 +314,11 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         else -> emptyList()
     }
 
-    /** [t]'s call with task ids turned into body names. */
-    private fun resolved(t: Task): JSONObject {
-        val c = JSONObject(t.call.toString())
-        for (k in listOf("target", "with", "body")) if (c.has(k)) {
-            val ref = tasks.firstOrNull { it.id == c.getString(k) }
-            c.put(k, ref?.body ?: c.getString(k))
-        }
-        return c
+    /** [c] with part ids turned into the app's body names. */
+    private fun named(c: JSONObject): JSONObject {
+        val r = JSONObject(c.toString())
+        for (k in BODY_KEYS) if (r.has(k)) r.put(k, task(root(r.getString(k)))?.body ?: r.getString(k))
+        return r
     }
 
     /** The first differences between the map's call [want] and the model's [got] ("x0 map -13, yours -12"), or "". */
@@ -248,10 +334,40 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         return out.take(3).joinToString("; ")
     }
 
+    private fun identity(m: DoubleArray) = (0 until 16).all { Math.abs(m[it] - (if (it % 5 == 0) 1.0 else 0.0)) < 1e-12 }
+
+    /** [c] (local values in [t]'s frame) in world values; for a new body, the matrix that places it (null = none). */
+    private fun world(t: Task, c: AiAgent.Call): Pair<AiAgent.Call, DoubleArray?> {
+        val m = AiFrame.world(t.ref, frames())
+        if (identity(m)) return c to null
+        fun axisOf(v: DoubleArray): Char {
+            val i = (0 until 3).maxByOrNull { Math.abs(v[it]) }!!
+            require(Math.abs(Math.abs(v[i]) - 1) < 1e-9) { "${t.ref}: its frame turns the ${c.javaClass.simpleName.lowercase()} off the x, y and z axes; the tool works along x, y or z only" }
+            return "xyz"[i]
+        }
+        fun unit(a: Char) = DoubleArray(3) { if ("xyz"[it] == a) 1.0 else 0.0 }
+        val nc: AiAgent.Call? = when (c) {
+            is AiAgent.Call.Hole -> { val p = AiFrame.point(m, doubleArrayOf(c.x, c.y, c.z)); c.copy(axis = axisOf(AiFrame.vector(m, unit(c.axis))), x = p[0], y = p[1], z = p[2]) }
+            is AiAgent.Call.HoleCircle -> { axisOf(AiFrame.vector(m, unit('z'))).let { require(it == 'z') { "${t.ref}: a hole circle drills along z; its frame turns z to $it" } }
+                val p = AiFrame.point(m, doubleArrayOf(c.x, c.y, 0.0)); val a = AiFrame.vector(m, doubleArrayOf(1.0, 0.0, 0.0))
+                c.copy(x = p[0], y = p[1], angle = c.angle + Math.toDegrees(Math.atan2(a[1], a[0]))) }
+            is AiAgent.Call.Keyway -> { require((0 until 12).all { Math.abs(m[it] - (if (it % 5 == 0) 1.0 else 0.0)) < 1e-12 } && Math.abs(m[12]) < 1e-9 && Math.abs(m[13]) < 1e-9) { "${t.ref}: a keyway frame may only move along z" }
+                c.copy(z = c.z + m[14]) }
+            // a sketch on a plane: its plane goes into the world; the result needs no placing
+            is AiAgent.Call.SketchExtrude -> AiAgent.Call.SketchExtrude(AiFrame.point(m, c.origin), AiFrame.vector(m, c.u), AiFrame.vector(m, c.v), c.lines, c.circles, c.from, c.to, c.op, c.target, c.arcs)
+            is AiAgent.Call.Combine, is AiAgent.Call.Delete, is AiAgent.Call.Shell, is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.SubtractKeep -> c
+            is AiAgent.Call.Move, is AiAgent.Call.Rotate -> throw IllegalArgumentException("${t.ref}: give the part a frame instead of moving or turning it")
+            else -> null   // a new body: built in its local frame, then placed
+        }
+        return if (nc == null) c to m else nc to null
+    }
+
     /** One task in its own conversation; null when done and checked, else why it failed. */
     private fun taskPhase(t: Task, sid: String, skills: String, bodies: () -> String, steps: ArrayList<AiAgent.Step>): String? {
-        val want = resolved(t)
-        val summary = "Map: " + tasks.joinToString(", ") { "${it.id} ${it.name}" + (if (it.done) " ✓" else if (it === t) " ← now" else "") }
+        if (t.after.isNotEmpty() && tasks.firstOrNull { it.id == t.after }?.done != true) return "${t.id} ${t.ref} needs ${t.after} first, which is not done"
+        if (t.call == null) { t.done = true; save(); log += "done ${t.id} ${t.ref} (group frame)"; return null }
+        val want = named(t.call)
+        val summary = "Map: " + tasks.joinToString(", ") { "${it.id} ${it.ref} ${it.name}" + (if (it.done) " ✓" else if (it === t) " ← now" else "") }
         val ts = "$sid-${t.id}"
         var lastWhy = ""
         for (attempt in 1..TASK_TRIES) {
@@ -263,15 +379,19 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                         if (!call.changes) return host.exec(call)
                         if (t.done) error("${t.id} is done; answer {\"answer\":\"${t.id} done\"}")
                         val d = differ(want, call)
-                        if (d.isNotEmpty()) { log += "check ${t.id}: $d"; error("${t.id} ${t.name}: $d. Use the map's call") }
-                        val r = host.exec(call)
+                        if (d.isNotEmpty()) { log += "check ${t.id} ${t.ref}: $d"; error("${t.id} ${t.ref} ${t.name}: $d (in ${t.ref}'s frame). Use the map's call") }
+                        val (wc, place) = world(t, call)
+                        var r = host.exec(wc)
+                        val made = Regex("created \"([^\"]+)\"").find(r)?.groupValues?.get(1)
+                        if (place != null && made != null) r += "; " + host.exec(AiAgent.Call.Place(made, place.toList()))
                         t.done = true
-                        t.body = Regex("created \"([^\"]+)\"").find(r)?.groupValues?.get(1) ?: want.optString("target").ifEmpty { want.optString("body") }.ifEmpty { null }
-                        save(); log += "done ${t.id} ${t.name} -> ${t.body}"
+                        t.body = made ?: task(root(t.ref))?.body
+                        save(); log += "done ${t.id} ${t.ref} ${t.name} -> ${t.body}"
                         return r
                     }
                 }
-                val first = bodies().let { if (it.isEmpty()) "" else "$it\n" } + summary + "\nTask ${t.id} (${t.name}, part of ${t.main}): " + want.toString() +
+                val first = bodies().let { if (it.isEmpty()) "" else "$it\n" } + summary + "\nTask ${t.id} (${t.ref} ${t.name}" +
+                    (if (t.on.isNotEmpty()) " on ${t.on}" else "") + (if (t.after.isNotEmpty()) ", after ${t.after}" else "") + "): " + want.toString() +
                     "\nDo only this task now: that one tool call (calc first if a value needs a sum), then {\"answer\":\"${t.id} done\"}."
                 val out = AiAgent.run(first, { model.send(ts, it) }, checked, 4)
                 steps += out.steps
@@ -279,7 +399,23 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 lastWhy = when (out) { is AiAgent.Outcome.Failed -> out.error; is AiAgent.Outcome.Done -> "answered \"${out.answer.take(80)}\" before the call" }
             } finally { model.close(ts) }
         }
-        return "${t.id} ${t.name} not done after $TASK_TRIES tries: $lastWhy"
+        return "${t.id} ${t.ref} ${t.name} not done after $TASK_TRIES tries: $lastWhy"
+    }
+
+    /** Owner 2026-12-04: moving a parent frame moves all its children. Sets [ref]'s frame and moves every built body
+     *  whose frame is [ref] or below it by the change (new world · old world⁻¹). */
+    fun moveFrame(ref: String, frame: AiFrame) {
+        val t = task(ref) ?: throw IllegalArgumentException("$ref is not a part of this map")
+        val before = tasks.associate { it.ref to AiFrame.world(it.ref, frames()) }
+        val i = tasks.indexOf(t)
+        tasks[i] = Task(t.id, t.ref, t.name, t.on, t.after, t.row, frame, t.call).also { it.done = t.done; it.body = t.body }
+        val after = frames()
+        fun under(r: String): Boolean { var c: String? = r; while (!c.isNullOrEmpty()) { if (c == ref) return true; c = after[c]?.parent }; return false }
+        for (b in tasks) if (b.done && under(b.ref) && b.call != null && b.body != null && root(b.ref) == b.ref) {
+            val delta = AiFrame.mul(AiFrame.world(b.ref, after), AiFrame.inverse(before[b.ref]!!))
+            if (!identity(delta)) host.exec(AiAgent.Call.Place(b.body!!, delta.toList()))
+        }
+        save()
     }
 
     private fun save() {
@@ -294,8 +430,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         if (!f.isFile) return false
         return try {
             val a = JSONObject(f.readText()).getJSONArray("tasks")
-            val list = (0 until a.length()).map { val o = a.getJSONObject(it)
-                Task(o.getString("id"), o.getString("task"), o.getString("main"), o.getJSONObject("call")).also { t -> t.done = o.optBoolean("done"); t.body = o.optString("body").takeIf { b -> b.isNotEmpty() && b != "null" } } }
+            val list = (0 until a.length()).map { Task.of(a.getJSONObject(it)) }
             val names = host.exec(AiAgent.Call.ListBodies)
             if (list.none { it.done } || list.filter { it.done }.any { it.body != null && !names.contains("\"${it.body}\"") }) { f.delete(); false }
             else { tasks.clear(); tasks += list; log += "resumed: ${list.count { it.done }} of ${list.size} done"; true }

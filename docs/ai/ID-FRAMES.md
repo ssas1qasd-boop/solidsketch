@@ -39,12 +39,16 @@ A group task has no call: `{"task":"T2","ref":"THROW1","name":"throw 1",...,"fra
 ## Task map of this work
 | Task | What | Check |
 |---|---|---|
-| F1 | This design + task map | doc |
-| F2 | AiFrame: compose frames, world point/vector, matrix for SsMove.transform, inverse | unit tests (turns, nesting, 180°) |
-| F3 | Map line parser/validator: ids unique, type prefix, parent/on/after exist, row on the parts list, local numbers on the drawing | AiMapTest |
-| F4 | Run: ids → body names, build local then place by the world frame; features (hole...) with local points → world; check messages per id | AiMapTest with the host lib |
-| F5 | Repeat groups (copy sub-tasks, next free ids) and moving a parent frame | AiMapTest |
+| F1 ✓ | This design + task map | doc |
+| F2 ✓ | AiFrame: compose frames, world point/vector, matrix for SsMove.transform, inverse | unit tests (turns, nesting, 180°) |
+| F3 ✓ | Map line parser/validator: ids unique, type prefix, parent/on/after exist, row on the parts list, local numbers on the drawing | AiMapTest |
+| F4 ✓ | Run: ids → body names, build local then place by the world frame; features (hole...) with local points → world; check messages per id | AiMapTest with the host lib |
+| F5 ✓ | Repeat groups (copy sub-tasks, next free ids) and moving a parent frame | AiMapTest |
 | F6 | Planner prompt + grammar + recipes/skills: ids and frames | AiSkillsTest, AiRecipeChoiceTest |
-| F7 | plan.json + resume with ids and body links | AiMapTest resume |
+| F7 ✓ | plan.json + resume with ids and body links | AiMapTest resume |
 | F8 | Training data: factory maps with ids and frames (calls.jsonl → map.jsonl) | factory REPORT |
 | F9 | Loop with real Gemma on development samples, then the spot chat | SPOT-CHECK.md |
+
+Status 2026-12-04: F1–F5 and F7 done (AiFrame, AiMap, internal Place call in both hosts; AiFrameTest 3, AiMapTest 11, whole
+unit suite green). Limits: hole/holeCircle/keyway frames must keep the tool's axis on x, y or z (a tilted drill is refused
+with the reason). Next: F6 (recipes/skills with ids and frames), F8 (factory maps), F9 (loop with real Gemma).

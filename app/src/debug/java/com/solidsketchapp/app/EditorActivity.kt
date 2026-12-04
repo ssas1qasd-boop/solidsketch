@@ -4358,7 +4358,7 @@ class EditorActivity : ComponentActivity() {
                 val (m, kind, what) = com.solidsketchapp.app.ai.AiParts.make(call)!!
                 add(m, kind, what)
             }
-            is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.Hole, is AiAgent.Call.HoleCircle, is AiAgent.Call.Keyway -> {
+            is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.Hole, is AiAgent.Call.HoleCircle, is AiAgent.Call.Keyway, is AiAgent.Call.Place -> {
                 val (b, m) = take(com.solidsketchapp.app.ai.AiParts.changedBody(call))
                 try {
                     val (r, what) = com.solidsketchapp.app.ai.AiParts.change(call, m)!!
