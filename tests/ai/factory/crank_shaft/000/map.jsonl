@@ -1,0 +1,12 @@
+{"name":"journal 1","call":{"tool":"createCylinder","d":50,"h":45,"x":0,"y":0,"z":0}}
+{"tool":"calc","expr":"58/2"}
+{"tool":"calc","expr":"45 + 20"}
+{"name":"web","call":{"tool":"createBlock","x0":-29,"x1":59.5,"y0":-29,"y1":29,"z0":45,"z1":65}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"J1","with":"W1"}}
+{"name":"pin","call":{"tool":"createCylinder","d":36,"h":32,"x":37.5,"y":0,"z":65}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"J1","with":"P1"}}
+{"tool":"calc","expr":"97 + 20"}
+{"name":"web","call":{"tool":"createBlock","x0":-29,"x1":59.5,"y0":-29,"y1":29,"z0":97,"z1":117}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"J1","with":"W2"}}
+{"name":"journal 2","call":{"tool":"createCylinder","d":50,"h":45,"x":0,"y":0,"z":117}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"J1","with":"J2"}}

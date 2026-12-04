@@ -1,0 +1,4 @@
+{"name":"step 1","call":{"tool":"createCylinder","d":32,"h":60,"x":0,"y":0,"z":0}}
+{"name":"step 2","call":{"tool":"createCylinder","d":26,"h":20,"x":0,"y":0,"z":60}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"S1","with":"S2"}}
+{"name":"keyway","call":{"tool":"keyway","body":"S1","b":10,"t1":5,"length":16,"z":22}}

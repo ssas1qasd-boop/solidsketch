@@ -1,0 +1,6 @@
+{"name":"step 1","call":{"tool":"createCylinder","d":54,"h":15,"x":0,"y":0,"z":0}}
+{"name":"step 2","call":{"tool":"createCylinder","d":46,"h":55,"x":0,"y":0,"z":15}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"S1","with":"S2"}}
+{"name":"step 3","call":{"tool":"createCylinder","d":34,"h":40,"x":0,"y":0,"z":70}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"S1","with":"S3"}}
+{"name":"keyway","call":{"tool":"keyway","body":"S1","b":14,"t1":5.5,"length":44,"z":20.5}}

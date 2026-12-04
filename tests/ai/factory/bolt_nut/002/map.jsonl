@@ -1,0 +1,3 @@
+{"name":"hex bolt","call":{"tool":"hexBolt","d":8,"pitch":1.25,"L":80,"b":22,"s":13,"k":5.3,"endChamfer":1,"headChamfer":30,"x":0,"y":0,"z":0}}
+{"name":"hex nut","call":{"tool":"hexNut","d":8,"pitch":1.25,"s":13,"m":6.8,"hole":6.6,"chamfer":30,"x":0,"y":0,"z":60}}
+{"name":"tap","call":{"tool":"subtractKeep","target":"N1","with":"BT1"}}

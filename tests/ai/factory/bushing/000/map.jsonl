@@ -1,0 +1,2 @@
+{"name":"bushing","call":{"tool":"createCylinder","d":66,"h":56,"x":0,"y":0,"z":0}}
+{"name":"bore and counterbore","call":{"tool":"hole","body":"BU1","d":24,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":34,"cdepth":11}}
