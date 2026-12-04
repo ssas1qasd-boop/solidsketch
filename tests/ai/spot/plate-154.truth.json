@@ -1,0 +1,20 @@
+{
+ "formula_volume": 17615.15489993525,
+ "bodies": 1,
+ "drawing": "Plate 90 × 40 × 5, 2 × Ø7",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 17615.8,
+  "bbox": [
+   90,
+   40,
+   5
+  ],
+  "name": "Box 1",
+  "z": [
+   0,
+   5
+  ]
+ }]
+}

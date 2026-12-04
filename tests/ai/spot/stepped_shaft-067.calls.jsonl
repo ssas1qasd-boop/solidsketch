@@ -1,0 +1,5 @@
+{"tool":"createCylinder","d":46,"h":40,"x":0,"y":0,"z":0}
+{"tool":"createCylinder","d":40,"h":50,"x":0,"y":0,"z":40}
+{"tool":"combine","op":"union","target":"Cylinder 1","with":"Cylinder 2"}
+{"tool":"createBox","w":7,"d":12,"h":26,"x":18.5,"y":0,"z":52}
+{"tool":"combine","op":"subtract","target":"Cylinder 1","with":"Box 3"}
