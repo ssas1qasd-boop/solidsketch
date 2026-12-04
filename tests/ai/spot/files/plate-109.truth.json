@@ -1,0 +1,20 @@
+{
+ "formula_volume": 157692.74388142145,
+ "bodies": 1,
+ "drawing": "Plate 195 × 140 × 6, 4 × Ø18",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 157702.5,
+  "bbox": [
+   195,
+   140,
+   6
+  ],
+  "name": "Box 1",
+  "z": [
+   0,
+   6
+  ]
+ }]
+}

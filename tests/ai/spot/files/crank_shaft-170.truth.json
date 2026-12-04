@@ -1,0 +1,20 @@
+{
+ "formula_volume": 93942.89868541612,
+ "bodies": 1,
+ "drawing": "Crank shaft, 1 throw 35",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 93867.8,
+  "bbox": [
+   69,
+   38,
+   98
+  ],
+  "name": "Cylinder 1",
+  "z": [
+   0,
+   98
+  ]
+ }]
+}

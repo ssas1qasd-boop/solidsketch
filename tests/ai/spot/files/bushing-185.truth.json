@@ -1,0 +1,20 @@
+{
+ "formula_volume": 34112.98382900476,
+ "bodies": 1,
+ "drawing": "Bushing Ø38 × 38 with counterbore",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 34058.2,
+  "bbox": [
+   38,
+   38,
+   38
+  ],
+  "name": "Cylinder 1",
+  "z": [
+   0,
+   38
+  ]
+ }]
+}

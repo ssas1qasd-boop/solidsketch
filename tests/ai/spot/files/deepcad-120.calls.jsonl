@@ -1,0 +1,6 @@
+{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[[-60,-25,60,-25],[60,-25,60,25],[-60,25,60,25],[-60,-25,-60,25]],"circles":[],"arcs":[],"from":0,"to":50,"op":"new"}
+{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[[-60,-25,60,-25],[60,-25,60,25],[-60,25,60,25],[-60,-25,-60,25]],"circles":[],"arcs":[],"from":0,"to":50,"op":"union","target":"Extrude 1"}
+{"tool":"sketchExtrude","origin":[49.94,-19.97,50],"u":[1,0,0],"v":[0,1,0],"lines":[],"circles":[[-9.94,19.97,10]],"arcs":[],"from":0,"to":100,"op":"union","target":"Extrude 1"}
+{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,0,1],"lines":[[-60.12,0,59.88,0],[59.88,0,-60.12,-120],[-60.12,0,-60.12,-120]],"circles":[],"arcs":[],"from":-5,"to":5,"op":"union","target":"Extrude 1"}
+{"tool":"sketchExtrude","origin":[49.94,-19.97,50],"u":[1,0,0],"v":[0,1,0],"lines":[[10.06,34.97,10.06,4.97]],"circles":[[-9.94,19.97,10]],"arcs":[[10.06,34.97,10.06,4.97,-9.94,19.97,286.26]],"from":0,"to":3,"op":"union","target":"Extrude 1"}
+{"tool":"sketchExtrude","origin":[49.94,-19.97,50],"u":[1,0,0],"v":[0,1,0],"lines":[[10.06,34.97,10.06,4.97]],"circles":[],"arcs":[[10.06,34.97,10.06,4.97,-9.94,19.97,-73.74]],"from":0,"to":3,"op":"union","target":"Extrude 1"}

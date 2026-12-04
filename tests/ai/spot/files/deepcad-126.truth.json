@@ -1,0 +1,20 @@
+{
+ "formula_volume": null,
+ "bodies": 1,
+ "drawing": "DeepCAD model 0027-00275668",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 398476.5,
+  "bbox": [
+   130.41,
+   50.8,
+   120.36
+  ],
+  "name": "Extrude 1",
+  "z": [
+   -32.83,
+   87.53
+  ]
+ }]
+}

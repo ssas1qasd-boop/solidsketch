@@ -1,0 +1,2 @@
+{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,0,1],"lines":[],"circles":[[0,0,20]],"arcs":[],"from":0,"to":25,"op":"new"}
+{"tool":"sketchExtrude","origin":[0,-25,0],"u":[1,0,0],"v":[0,0,1],"lines":[],"circles":[[0,0,15]],"arcs":[],"from":-20,"to":0,"op":"subtract","target":"Extrude 1"}

@@ -1,0 +1,5 @@
+{"tool":"createBox","w":85,"d":50,"h":5,"x":0,"y":0,"z":0}
+{"tool":"hole","body":"Box 1","d":7,"axis":"z","x":-34.5,"y":-17,"z":0,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"hole","body":"Box 1","d":7,"axis":"z","x":34.5,"y":-17,"z":0,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"hole","body":"Box 1","d":7,"axis":"z","x":34.5,"y":17,"z":0,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"hole","body":"Box 1","d":7,"axis":"z","x":-34.5,"y":17,"z":0,"depth":0,"cbore":0,"cdepth":0}

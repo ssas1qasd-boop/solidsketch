@@ -1,0 +1,20 @@
+{
+ "formula_volume": 23250.593983271185,
+ "bodies": 1,
+ "drawing": "Stepped shaft Ø22 / Ø12 with keyway",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 23213.8,
+  "bbox": [
+   22,
+   22,
+   80
+  ],
+  "name": "Cylinder 1",
+  "z": [
+   0,
+   80
+  ]
+ }]
+}

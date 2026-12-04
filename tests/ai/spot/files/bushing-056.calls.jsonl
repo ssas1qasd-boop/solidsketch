@@ -1,0 +1,2 @@
+{"tool":"createCylinder","d":56,"h":37,"x":0,"y":0,"z":0}
+{"tool":"hole","body":"Cylinder 1","d":28,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":41,"cdepth":12}

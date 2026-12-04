@@ -1,0 +1,6 @@
+{"tool":"createCylinder","d":30,"h":25,"x":0,"y":0,"z":0}
+{"tool":"createCylinder","d":26,"h":40,"x":0,"y":0,"z":25}
+{"tool":"combine","op":"union","target":"Cylinder 1","with":"Cylinder 2"}
+{"tool":"createCylinder","d":14,"h":30,"x":0,"y":0,"z":65}
+{"tool":"combine","op":"union","target":"Cylinder 1","with":"Cylinder 3"}
+{"tool":"keyway","body":"Cylinder 1","b":8,"t1":4,"length":18,"z":36}

@@ -1,0 +1,20 @@
+{
+ "formula_volume": 226552.30124988916,
+ "bodies": 1,
+ "drawing": "Plate 135 × 90 × 19, 2 × Ø12",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 226559.2,
+  "bbox": [
+   135,
+   90,
+   19
+  ],
+  "name": "Box 1",
+  "z": [
+   0,
+   19
+  ]
+ }]
+}

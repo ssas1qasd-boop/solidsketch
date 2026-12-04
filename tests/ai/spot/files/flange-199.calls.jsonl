@@ -1,0 +1,5 @@
+{"tool":"createCylinder","d":90,"h":25,"x":0,"y":0,"z":0}
+{"tool":"createCylinder","d":52,"h":32,"x":0,"y":0,"z":25}
+{"tool":"combine","op":"union","target":"Cylinder 1","with":"Cylinder 2"}
+{"tool":"hole","body":"Cylinder 1","d":24,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"holeCircle","body":"Cylinder 1","n":6,"d":11,"pcd":72,"x":0,"y":0,"angle":0,"depth":0}

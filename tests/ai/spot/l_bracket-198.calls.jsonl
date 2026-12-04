@@ -1,7 +1,0 @@
-{"tool":"createBox","w":80,"d":30,"h":9,"x":40,"y":0,"z":0}
-{"tool":"createBox","w":9,"d":30,"h":76,"x":4.5,"y":0,"z":9}
-{"tool":"combine","op":"union","target":"Box 1","with":"Box 2"}
-{"tool":"createCylinder","d":8,"h":11,"x":44.5,"y":-7.5,"z":-1}
-{"tool":"combine","op":"subtract","target":"Box 1","with":"Cylinder 3"}
-{"tool":"createCylinder","d":8,"h":11,"x":44.5,"y":7.5,"z":-1}
-{"tool":"combine","op":"subtract","target":"Box 1","with":"Cylinder 4"}

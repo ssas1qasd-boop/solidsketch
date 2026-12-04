@@ -1,0 +1,6 @@
+{"expr":"55/2","tool":"calc"}
+{"tool":"createBlock","x0":0,"x1":70,"y0":-27.5,"y1":27.5,"z0":0,"z1":13}
+{"tool":"createBlock","x0":0,"x1":13,"y0":-27.5,"y1":27.5,"z0":0,"z1":65}
+{"tool":"combine","op":"union","target":"Box 1","with":"Box 2"}
+{"tool":"hole","body":"Box 1","d":14,"axis":"z","x":41.5,"y":-13.75,"z":0,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"hole","body":"Box 1","d":14,"axis":"z","x":41.5,"y":13.75,"z":0,"depth":0,"cbore":0,"cdepth":0}

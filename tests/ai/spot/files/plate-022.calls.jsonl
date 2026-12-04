@@ -1,0 +1,2 @@
+{"tool":"createBox","w":160,"d":115,"h":24,"x":0,"y":0,"z":0}
+{"tool":"hole","body":"Box 1","d":16,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}

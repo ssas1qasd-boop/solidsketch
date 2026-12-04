@@ -1,0 +1,8 @@
+{"expr":"75/2","tool":"calc"}
+{"tool":"createBlock","x0":0,"x1":45,"y0":-37.5,"y1":37.5,"z0":0,"z1":5}
+{"tool":"createBlock","x0":0,"x1":5,"y0":-37.5,"y1":37.5,"z0":0,"z1":65}
+{"tool":"combine","op":"union","target":"Box 1","with":"Box 2"}
+{"tool":"hole","body":"Box 1","d":4,"axis":"z","x":25,"y":-18.75,"z":0,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"hole","body":"Box 1","d":4,"axis":"z","x":25,"y":18.75,"z":0,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"hole","body":"Box 1","d":4,"axis":"x","x":0,"y":-18.75,"z":35,"depth":0,"cbore":0,"cdepth":0}
+{"tool":"hole","body":"Box 1","d":4,"axis":"x","x":0,"y":18.75,"z":35,"depth":0,"cbore":0,"cdepth":0}

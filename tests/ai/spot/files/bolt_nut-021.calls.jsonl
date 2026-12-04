@@ -1,0 +1,3 @@
+{"tool":"hexBolt","d":8,"pitch":1.25,"L":60,"b":22,"s":13,"k":5.3,"endChamfer":1,"headChamfer":30,"x":0,"y":0,"z":0}
+{"tool":"hexNut","d":8,"pitch":1.25,"s":13,"m":6.8,"hole":6.6,"chamfer":30,"x":0,"y":0,"z":51}
+{"tool":"subtractKeep","target":"Nut 2","with":"Bolt 1"}

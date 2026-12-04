@@ -1,0 +1,20 @@
+{
+ "formula_volume": 30090.959834246438,
+ "bodies": 1,
+ "drawing": "Bushing Ø40 × 33 with counterbore",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 30042.6,
+  "bbox": [
+   40,
+   40,
+   33
+  ],
+  "name": "Cylinder 1",
+  "z": [
+   0,
+   33
+  ]
+ }]
+}

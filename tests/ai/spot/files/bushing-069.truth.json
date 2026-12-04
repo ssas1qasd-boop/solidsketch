@@ -1,0 +1,20 @@
+{
+ "formula_volume": 91278.97455005144,
+ "bodies": 1,
+ "drawing": "Bushing Ø52 × 60 with counterbore",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 91132.4,
+  "bbox": [
+   52,
+   52,
+   60
+  ],
+  "name": "Cylinder 1",
+  "z": [
+   0,
+   60
+  ]
+ }]
+}

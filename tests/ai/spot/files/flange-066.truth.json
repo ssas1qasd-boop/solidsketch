@@ -1,0 +1,20 @@
+{
+ "formula_volume": 362736.14176511153,
+ "bodies": 1,
+ "drawing": "Flange Ø195 with hub Ø108",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 362153.7,
+  "bbox": [
+   195,
+   195,
+   32
+  ],
+  "name": "Cylinder 1",
+  "z": [
+   0,
+   32
+  ]
+ }]
+}

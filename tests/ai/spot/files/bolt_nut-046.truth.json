@@ -1,0 +1,35 @@
+{
+ "formula_volume": null,
+ "bodies": 2,
+ "drawing": "Hex bolt M8 × 1.25 × 80 with nut M8",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [
+  {
+   "volume": 4653.4,
+   "bbox": [
+    15.01,
+    13,
+    85.3
+   ],
+   "name": "Bolt 1",
+   "z": [
+    -5.3,
+    80
+   ]
+  },
+  {
+   "volume": 687.1,
+   "bbox": [
+    15.01,
+    13,
+    6.8
+   ],
+   "name": "Nut 2",
+   "z": [
+    61,
+    67.8
+   ]
+  }
+ ]
+}

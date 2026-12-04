@@ -1,0 +1,20 @@
+{
+ "formula_volume": 108070.92441557832,
+ "bodies": 1,
+ "drawing": "Stepped shaft Ø46 / Ø34 / Ø24 / Ø16 with keyway",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 107897.8,
+  "bbox": [
+   46,
+   46,
+   165
+  ],
+  "name": "Cylinder 1",
+  "z": [
+   0,
+   165
+  ]
+ }]
+}
