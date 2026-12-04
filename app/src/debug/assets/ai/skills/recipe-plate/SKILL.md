@@ -1,7 +1,7 @@
 ---
 name: recipe-plate
 description: Recipe for a flat plate with through holes (AI plan Phase 1 factory family "plate").
-version: 3
+version: 4
 load: match
 triggers: plate, through hole, centred on the origin
 exclude: flange, bracket, bushing
@@ -10,6 +10,7 @@ exclude: flange, bracket, bushing
 # Recipe: plate with holes
 One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = the exact name the first
 Result gave (for example "Cylinder 1"); never invent a name.
+Never compute in your head: any sum goes to {"tool":"calc","expr":"..."} first; copy its Result number.
 1. {"tool":"createBox","w":<length>,"d":<width>,"h":<thickness>,"x":0,"y":0,"z":0}
 2. Each hole at (x, y): {"tool":"hole","body":"FIRST","d":<hole Ø>,"axis":"z","x":<x>,"y":<y>,"z":0,"depth":0,"cbore":0,"cdepth":0}
 3. {"answer":"..."} after the last hole.

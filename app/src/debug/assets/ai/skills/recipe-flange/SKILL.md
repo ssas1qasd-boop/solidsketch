@@ -1,7 +1,7 @@
 ---
 name: recipe-flange
 description: Recipe for a flange (disc + hub + bore + holes on a PCD) (AI plan Phase 1 factory family "flange").
-version: 3
+version: 4
 load: match
 triggers: flange, hub, pcd, bore
 exclude: bushing
@@ -10,6 +10,7 @@ exclude: bushing
 # Recipe: flange
 One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = the exact name the first
 Result gave (for example "Cylinder 1"); never invent a name.
+Never compute in your head: any sum goes to {"tool":"calc","expr":"..."} first; copy its Result number.
 1. {"tool":"createCylinder","d":<disc Ø>,"h":<disc thickness>,"x":0,"y":0,"z":0}
 2. {"tool":"createCylinder","d":<hub Ø>,"h":<hub height>,"x":0,"y":0,"z":<disc thickness>}
 3. {"tool":"combine","op":"union","target":"FIRST","with":"<the hub cylinder>"}

@@ -37,6 +37,8 @@ object AiAgent {
         data class Combine(val op: String, val target: String, val with: String) : Call()
         data class Shell(val body: String, val t: Double) : Call()
         data class Delete(val body: String) : Call()
+        /** Owner 2026-12-04: {"tool":"calc","expr":"..."} (AiCalc): a number, nothing changes. */
+        data class Calc(val expr: String) : Call() { override val changes = false }
         object ListBodies : Call() { override val changes = false; override fun toString() = "ListBodies" }
         /** SKILLS-LOOP composite tools (AiParts): one call = one finished feature. */
         data class Prism(val sides: Int, val af: Double, val h: Double, val x: Double, val y: Double, val z: Double) : Call()
@@ -82,6 +84,7 @@ object AiAgent {
         Spec("shell", "body, t (mm)", "hollows a body to wall thickness t (closed)"),
         Spec("delete", "body", "removes a body"),
         Spec("listBodies", "", "the bodies with their sizes"),
+        Spec("calc", "expr (+ - * / ^ ( ), sqrt sin cos tan in degrees, pi)", "the number of a sum: use it for EVERY value you would compute; copy the drawing's numbers into it"),
         Spec("createPrism", "sides (4|6|8), af (across flats, mm), h, x, y, z (optional, base centre)", "a regular prism (hexagon heads and nuts: sides 6); corners on X"),
         Spec("chamfer", "body, c (mm), edges (top|bottom|both), deg (optional, 45)", "cuts the round edge of a face: a cone starting c inside the body's outline (c 0 + deg 30: the 30° chamfer of a hexagon head or nut)"),
         Spec("thread", "body, d, pitch, length (mm), from (top|bottom), hand (r)", "cuts an outer thread M d x pitch, length from that end (60° V)"),
@@ -174,6 +177,13 @@ object AiAgent {
         "shell" -> Call.Shell(body(a), size(a, "t"))
         "delete" -> Call.Delete(body(a))
         "listBodies" -> Call.ListBodies
+        "calc" -> {
+            val e = a.optString("expr", "").trim()
+            if (e.isEmpty()) throw Bad("\"expr\" is missing (for example \"46/2 - 5.5\")")
+            if (e.length > 120) throw Bad("\"expr\" is too long (120 characters at most)")
+            try { AiCalc.eval(e) } catch (x: IllegalStateException) { throw Bad("calc: ${x.message}") }
+            Call.Calc(e)
+        }
         "createPrism" -> {
             val n = num(a, "sides", 3.0, 12.0, 6.0).toInt()
             if (n !in listOf(4, 6, 8)) throw Bad("\"sides\" must be 4, 6 or 8")
@@ -272,7 +282,7 @@ object AiAgent {
     /** Each tool's keys in order (for the repairs of positional calls). */
     val KEYS = mapOf("createBox" to listOf("w", "d", "h", "x", "y", "z"), "createCylinder" to listOf("d", "h", "x", "y", "z"),
         "createSphere" to listOf("d", "x", "y", "z"), "createBlock" to listOf("x0", "x1", "y0", "y1", "z0", "z1"), "move" to listOf("body", "dx", "dy", "dz"), "rotate" to listOf("body", "axis", "deg"),
-        "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(),
+        "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(), "calc" to listOf("expr"),
         "createPrism" to listOf("sides", "af", "h", "x", "y", "z"), "chamfer" to listOf("body", "c", "edges", "deg"),
         "thread" to listOf("body", "d", "pitch", "length", "from", "hand"), "subtractKeep" to listOf("target", "with"),
         "hole" to listOf("body", "d", "axis", "x", "y", "z", "depth", "cbore", "cdepth"),
@@ -370,7 +380,7 @@ object AiAgent {
                     msg = feedback(p.error)
                 }
                 is Parsed.Tool -> {
-                    if (steps.size >= maxSteps) return Outcome.Failed("stopped after $maxSteps tool calls", steps)
+                    if (steps.size >= 2 * maxSteps || (p.call.changes && steps.count { it.call.changes } >= maxSteps)) return Outcome.Failed("stopped after $maxSteps tool calls", steps)
                     if (p.call.changes && !begun) { host.beginChange(); begun = true }
                     msg = try {
                         val r = host.exec(p.call)

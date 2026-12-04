@@ -4351,6 +4351,7 @@ class EditorActivity : ComponentActivity() {
                 SsNative.free(m)
                 onUi { extruder.bodies.firstOrNull { it.id == b.id }?.let { scope?.keep(it) }; extruder.setBodies(extruder.bodies.filter { it.id != b.id }); "deleted \"${b.name}\"" }
             }
+            is AiAgent.Call.Calc -> com.solidsketchapp.app.ai.AiCalc.result(call.expr)
             AiAgent.Call.ListBodies -> onUi { aiBodyList(mine()) }
             is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut -> {
                 val (m, kind, what) = com.solidsketchapp.app.ai.AiParts.make(call)!!

@@ -78,6 +78,7 @@ class AiLoopTest {
             }
             is AiAgent.Call.Shell -> take(call.body).let { b -> set(b, SsMove.shell(b.mesh, call.t, null, null), "shelled \"${b.name}\" to ${call.t} mm walls") }
             is AiAgent.Call.Delete -> take(call.body).let { b -> bodies.remove(b); SsNative.free(b.mesh); "deleted \"${b.name}\"" }
+            is AiAgent.Call.Calc -> AiCalc.result(call.expr)
             AiAgent.Call.ListBodies -> bodies.joinToString("; ") { "\"${it.name}\": ${AiParts.describe(it.mesh)}" }.ifEmpty { "no bodies" }
             is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut -> AiParts.make(call)!!.let { (m, k, w) -> add(m, k, w) }
             is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.Hole, is AiAgent.Call.HoleCircle, is AiAgent.Call.Keyway -> take(AiParts.changedBody(call)).let { b ->

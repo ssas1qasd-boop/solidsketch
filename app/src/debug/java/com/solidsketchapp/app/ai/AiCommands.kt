@@ -104,6 +104,7 @@ object AiCommands {
         "\\{\"tool\":\"shell\",${k("body", BODY)},${k("t", NUM)}\\}",
         "\\{\"tool\":\"delete\",${k("body", BODY)}\\}",
         "\\{\"tool\":\"listBodies\"\\}",
+        "\\{\"tool\":\"calc\",\"expr\":\"[-+*/^(). 0-9a-z×]{1,120}\"\\}",
         "\\{\"tool\":\"createPrism\",${k("sides", "(4|6|8)")},${k("af", NUM)},${k("h", NUM)}$POS\\}",
         "\\{\"tool\":\"chamfer\",${k("body", BODY)},${k("c", NUM)},${k("edges", "\"(top|bottom|both)\"")},${k("deg", NUM)}\\}",
         "\\{\"tool\":\"thread\",${k("body", BODY)},${k("d", NUM)},${k("pitch", NUM)},${k("length", NUM)},${k("from", "\"(top|bottom)\"")},${k("hand", "\"r\"")}\\}",

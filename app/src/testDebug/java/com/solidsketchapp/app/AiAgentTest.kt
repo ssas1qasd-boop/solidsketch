@@ -137,7 +137,7 @@ class AiAgentTest {
     }
 
     @Test fun stepLimit() {
-        val llm = FakeLlm(*Array(AiAgent.MAX_STEPS + 1) { """{"tool":"listBodies"}""" })
+        val llm = FakeLlm(*Array(2 * AiAgent.MAX_STEPS + 1) { """{"tool":"listBodies"}""" })  // calls that change nothing: 2 x the limit (calc)
         val host = FakeHost()
         val out = AiAgent.run("loop", llm, host)
         assertTrue(out is AiAgent.Outcome.Failed && out.error.contains("stopped after"))

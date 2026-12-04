@@ -1,7 +1,7 @@
 ---
 name: solidsketch-commands
 description: Turn a chat request into SolidSketch tool calls (make, change, move, show, ask about bodies). Loaded for every modelling request.
-version: 2
+version: 3
 load: always
 triggers: box, cylinder, sphere, move, rotate, union, subtract, shell, delete, where, show, صندوق, اسطوانة, كرة, حرك, لف, فين
 ---
@@ -10,6 +10,13 @@ triggers: box, cylinder, sphere, move, rotate, union, subtract, shell, delete, w
 
 Each answer is ONE line of JSON: a tool call, {"answer":"..."} when done, or {"cannot":"..."} when the tools cannot do it.
 Use only the tools and keys of the tool list (reference/COMMANDS.md). Numbers are plain numbers (20, not "20").
+
+## Numbers: copy, never compute (owner 2026-12-04)
+Copy every number exactly as the drawing or the user wrote it. For ANY value you would work out (a half, a sum, a
+centre, R × cos, …) first call {"tool":"calc","expr":"<the sum with the drawing's numbers>"}, then copy the number
+from its Result ("46/2 - 5.5 = 17.5") into the next call. Never do arithmetic in your head.
+Prefer the tool that takes the drawing's numbers as they are: createBlock (x0..x1, y0..y1, z0..z1), hole, holeCircle,
+keyway, hexBolt, hexNut.
 
 ## 1. Request type first
 - QUESTION ("where?", "how big?", "what is there?"): {"tool":"listBodies"}, then {"answer":...} from the Result.
@@ -35,9 +42,8 @@ Use only the tools and keys of the tool list (reference/COMMANDS.md). Numbers ar
 ## 4. Shapes from several steps (recipes, part B of reference/COMMANDS.md)
 Build EVERY feature the drawing or request names, one call per turn; {"answer"} only after the last one.
 A hole, slot or bore is a body subtracted; a tube is two cylinders subtracted; never shell for a tube.
-- plate a × b × t with hole Ø d → createBox w a d b h t; createCylinder d, h t (same z, at the hole centre);
-  combine subtract target "Box 1" with "Cylinder 2".
-- tube Ø D / Ø d × L → createCylinder D, L; createCylinder d, L + 2 at z −1; combine subtract.
+- plate a × b × t with hole Ø d at (x, y) → createBox w a d b h t; hole body "Box 1", d, axis "z", x, y, depth 0.
+- tube Ø D / Ø d × L → createCylinder D, L; hole body "Cylinder 1", d, axis "z", x 0, y 0, depth 0 (through).
 - hexagon s × h → createPrism sides 6, af s, h. Head below z = 0: z −h.
 - hexagon head + shank → createPrism (head); createCylinder (shank, z = head top); combine union.
 - c × 45° end chamfer → chamfer body, c, edges "top" (or "bottom"), deg 45.
