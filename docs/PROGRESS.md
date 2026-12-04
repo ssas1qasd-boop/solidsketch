@@ -19,7 +19,7 @@
     - Train 300: 235 convert; 161 pass the factory gate (volume ± 0.5 %, box ± 1 %, both grammars). Failures: volume 40 (mostly one-gap spline outlines closed by a line), our chamfer/fillet refuses 20, box 7.
   - `AiZ2c.sample` (AiZ2cTest 3/3) → factory family `z2c`: safe to rerun (`ok` marker per sample), exam samples go to `z2c-exam/` (never made into training turns).
   - The grammar takes revolve, loft, sweep, fillet, chamferEdges, mirror, patterns (AiCommandsTest.theGrammarTakesEveryNewTool).
-  - Running: full conversion `build/z2c/venv/bin/python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv` (log logs/z2c-conv.log; rerun the same command if it stops).
+  - Running: conversion of all 16,000 in 10 CI jobs (owner OK; `-f plan=z2c-convert`, run 47325645781; artifacts 3 days, never committed). Merge: download `z2c-conv-*` into build/z2c/ci and copy into build/z2c/conv-ci. The PC converted 1,652 (1,051 ok) before; the factory gate runs on those now (resumable).
   - Next exact step: `AI_FACTORY_FAMILIES=z2c AI_FACTORY_N=11000 AI_Z2C_DIR=build/z2c/conv AI_FACTORY_OUT=tests/ai/factory bash gradlew -q testDebugUnitTest --tests '*AiFactoryTest.factory'` (rerun until done), then the data gate (AiMistakeFactoryTest.synthetic) and the mix.
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
