@@ -171,18 +171,28 @@ class AiFactoryTest {
                 // Zero-to-CAD (docs/ai/ZERO-TO-CAD.md): tools/z2c/convert.py's samples; volume = CadQuery's ± 0.5 %, box ± 1 %
                 val files = (z2cData.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).sortedBy { it.name }
                 val log = ArrayList<String>()
+                // scripts/z2c_gate.sh: the sample being built is in z2c-running.txt; a sample that fails (or that the script's
+                // watchdog stopped: a native call that never returns) is in z2c-failed.tsv at once, so a rerun skips it
+                out.mkdirs(); val running = File(out, "z2c-running.txt"); val failFile = File(out, "z2c-failed.tsv")
+                val failed = HashMap<String, String>()
+                if (failFile.isFile) failFile.readLines().forEach { l -> val q = l.split('\t', limit = 2); if (q.size == 2) failed[q[0]] = q[1] }
                 for (f in files) {
                     if (ok >= count) break
                     // safe to stop and run again: a sample that passed has its "ok" file; exam samples (Zero-to-CAD test split)
                     // go to z2c-exam, which the training turns never read
                     val o = JSONObject(f.readText()); val dir = File(out, (if (o.optString("split") == "exam") "z2c-exam/" else "z2c/") + f.name.take(8))
                     if (File(dir, "ok").isFile) { ok++; tried++; continue }
+                    val w0 = failed[f.name.take(8)]
+                    if (w0 != null) { tried++; skipped.merge(w0.substringBefore(' ').take(30), 1, Int::plus); log += "| ${f.name.take(8)} | $w0 |"; continue }
+                    running.writeText(f.name.take(8))
                     val t0 = System.currentTimeMillis(); tried++
                     val p = try { val s = AiZ2c.sample(o, ok)
                         run(s, dir, "ZC-${f.name.take(8)}", AiDeepCad.bbox(s)) } catch (e: Throwable) { listOf("${e.javaClass.simpleName}: ${e.message}") }
                     ms += System.currentTimeMillis() - t0
-                    if (p.isEmpty()) { ok++; File(dir, "ok").writeText("") } else { dir.deleteRecursively(); val k = p[0].substringBefore(' ').take(30); skipped.merge(k, 1, Int::plus); log += "| ${f.name.take(8)} | ${p.joinToString("; ").replace("|", "/").take(300)} |" }
+                    if (p.isEmpty()) { ok++; File(dir, "ok").writeText("") } else { dir.deleteRecursively(); val k = p[0].substringBefore(' ').take(30); skipped.merge(k, 1, Int::plus)
+                        val w = p.joinToString("; ").replace("|", "/").replace("\n", " ").take(300); log += "| ${f.name.take(8)} | $w |"; failFile.appendText("${f.name.take(8)}\t$w\n") }
                 }
+                running.writeText("")
                 out.mkdirs(); File(out, "z2c_log.md").writeText("## Zero-to-CAD: samples that failed the build/check gate (${log.size} of $tried)\n\n| Sample | Why |\n|---|---|\n" + log.joinToString("\n") + "\n")
                 rows += "| z2c | $ok of $tried | $ok | CadQuery volume ± 0.5 %, box ± 1 % | ${if (tried == 0) 0 else ms / tried} | " +
                     "failed: ${skipped.entries.sortedByDescending { it.value }.take(6).joinToString(", ") { "${it.key} ${it.value}" }} |"

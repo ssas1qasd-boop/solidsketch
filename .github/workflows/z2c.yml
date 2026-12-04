@@ -2,6 +2,8 @@
 # deterministic pick as on the PC), then N jobs convert one shard each (tools/z2c/convert.py, Z2C_SHARD=i/N). The data is
 # never committed: the picked samples and the converted calls are short-lived CI artifacts only (3 days), downloaded
 # into the git-ignored build/z2c/conv. Started through emulator.yml with plan=z2c-convert.
+# Owner 2026-12-04: more sweep and loft (they pass least), a larger exam; each shard also runs the build/check gate
+# (scripts/z2c_gate.sh, with its watchdog) and the summary job counts per operation after the gate (tools/z2c/summary.py).
 name: Z2C
 on:
   workflow_call: {}
@@ -14,26 +16,47 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Pick the samples
-        run: bash scripts/fetch_zero2cad.sh && wc -l build/z2c/select.jsonl
+        env: { Z2C_QUOTA: "sweep=3200,loft=1400,revolve=1000,shell=1000" }
+        run: bash scripts/fetch_zero2cad.sh 24000 2000 && wc -l build/z2c/select.jsonl
       - uses: actions/upload-artifact@v4
         with: { name: z2c-select, path: build/z2c/select.jsonl, retention-days: 3 }
   convert:
     needs: select
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350
     strategy:
       fail-fast: false
-      matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }
+      matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - uses: actions/download-artifact@v4
         with: { name: z2c-select, path: build/z2c }
-      - name: Convert shard ${{ matrix.shard }} of 10
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Convert shard ${{ matrix.shard }} of 16
         run: |
           python3 -m venv build/z2c/venv && build/z2c/venv/bin/pip install -q cadquery > /dev/null
-          Z2C_SHARD=${{ matrix.shard }}/10 build/z2c/venv/bin/python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv | tail -25
+          Z2C_SHARD=${{ matrix.shard }}/16 Z2C_STALL=300 build/z2c/venv/bin/python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv | tail -25
+      - name: Build/check gate on this shard
+        run: |
+          mkdir -p logs; bash scripts/fetch_deps.sh > logs/fetch_deps.log 2>&1 && bash scripts/host_jni.sh > logs/host_jni.log 2>&1 \
+            || { tail -20 logs/fetch_deps.log logs/host_jni.log; exit 1; }
+          Z2C_GATE_STALL=300 bash scripts/z2c_gate.sh build/z2c/conv build/z2c/gate
+          echo "passed: $(ls build/z2c/gate/z2c 2>/dev/null | wc -l) training, $(ls build/z2c/gate/z2c-exam 2>/dev/null | wc -l) exam"; grep stalled logs/z2c-gate.log || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "z2c-conv-${{ matrix.shard }}", path: build/z2c/conv/, retention-days: 3 }
+        with: { name: "z2c-shard-${{ matrix.shard }}", path: "build/z2c/conv/\nbuild/z2c/gate/", retention-days: 3 }
+  summary:
+    needs: convert
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "z2c-shard-*", path: build/z2c/shards }
+      - name: Per operation after the gate
+        run: python3 tools/z2c/summary.py build/z2c/shards/z2c-shard-* | tee z2c-summary.md
+      - uses: actions/upload-artifact@v4
+        with: { name: z2c-summary, path: z2c-summary.md, retention-days: 3 }

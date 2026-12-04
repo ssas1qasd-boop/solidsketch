@@ -12,6 +12,9 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "build/z2c"
 TOTAL = int(sys.argv[2]) if len(sys.argv) > 2 else 15000
 EXAM = int(sys.argv[3]) if len(sys.argv) > 3 else 1000
 PER_OP = int(sys.argv[4]) if len(sys.argv) > 4 else 700   # the plan wants at least 500 of each that build; conversion loses some
+# owner 2026-12-04: more of the operations that pass less often (sweep ~17 %, loft ~42 % of those picked pass the gate):
+# Z2C_QUOTA="sweep=3200,loft=1400" overrides PER_OP for those operations
+QUOTA = {k: int(v) for k, v in (x.split("=") for x in os.environ.get("Z2C_QUOTA", "").split(",") if x)}
 REPO = "0x3/Zero-To-CAD-1m"
 OPS = {"revolve": r"\.revolve\(", "loft": r"\.loft\(", "sweep": r"\.sweep\(", "shell": r"\.shell\(",
        "fillet/chamfer": r"\.(fillet|chamfer)\(", "patterns": r"\.(polarArray|rarray|mirror)\(|for \w+ in range",
@@ -46,13 +49,14 @@ def main():
             w.write(json.dumps({"uuid": u, "split": "exam", "file": name, "ops": ops_of(c), "code": c}) + "\n"); exam += 1
         if exam >= EXAM: break
     have = {k: 0 for k in list(OPS) + ["extrude"]}; n = 0; read = 0
-    extrude_cap = TOTAL - PER_OP * len(OPS)   # the rest plain extrudes, so the special ops are not drowned
+    want = {k: QUOTA.get(k, PER_OP) for k in OPS}
+    extrude_cap = max(0, TOTAL - sum(want.values()))   # the rest plain extrudes, so the special ops are not drowned
     for name in files("train"):
         for u, c in rows(name):
             if n >= TOTAL: break
             read += 1; o = ops_of(c)
-            full = all(have[k] >= PER_OP for k in OPS)   # every quota met: the rest is taken as it comes
-            need = full or any(have[k] < PER_OP for k in o if k != "extrude") or (o == ["extrude"] and have["extrude"] < extrude_cap)
+            full = all(have[k] >= want[k] for k in OPS)   # every quota met: the rest is taken as it comes
+            need = full or any(have[k] < want[k] for k in o if k != "extrude") or (o == ["extrude"] and have["extrude"] < extrude_cap)
             if not need: continue
             for k in o: have[k] += 1
             w.write(json.dumps({"uuid": u, "split": "train", "file": name, "ops": o, "code": c}) + "\n"); n += 1
