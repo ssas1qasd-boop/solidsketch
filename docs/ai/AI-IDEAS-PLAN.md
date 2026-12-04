@@ -182,7 +182,8 @@ owner for a KAGGLE_USERNAME secret. Never print it, never commit it, never put i
      not to remember our sheets.
    - "Ask" examples: drawings with a missing dimension whose right answer is a question to the user.
    - From the owner: every correction on the phone becomes a learned rule at once and a training example in the next run.
-   Together 1–3 make a weekly self-improving loop: try → check sorts → train on the result → gate keeps it only if better.
+   Each training run uses all of these on the data collected so far; the gate keeps it only if better. No recurring
+   weekly loop: runs happen at the points named in the Order section.
 Qwen3.5-9B the same way later, only if the owner asks.
 
 ## Order
@@ -194,5 +195,6 @@ Updated by the owner 2026-12-04:
    - building the Zero-to-CAD data (15,000 → 10,000 that build, balanced by operation, 1,000 held out as exam).
    Do not wait for phases 2–5. Each later run adds new data (Zero-to-CAD, own successes, mistake → fix) and is kept only
    if the gate improves.
-3. Then 2 → 3 → 4 → 5, with training runs repeating weekly (train → test on new samples → collect → train again).
-4. Then 6 (the crankshaft), then 7 / 8 / 9 in any order.
+3. Then 2 → 3 → 4 → 5, one after another, with no recurring training loop (owner 2026-12-04).
+   A second training run after Phase 5 with all the data so far (Zero-to-CAD, own successes, mistake → fix).
+4. Then 6 (the crankshaft) → 7 → 8 → 9, one after another.
