@@ -38,12 +38,4 @@ if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then
   kaggle datasets version -p $D -m "mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
 else kaggle datasets create -p $D -q 2>&1 | tail -2; fi
 for i in $(seq 1 40); do s=$(kaggle datasets status "$U/$DS" 2>&1 || true); echo "dataset: $s"; [ "$s" = ready ] && break; sleep 30; done
-K=build/kaggle/kernel; rm -rf "${K:?}"; mkdir -p $K; sed 's/^TRAIN_DS = "solidsketch-ai-train"/TRAIN_DS = "'$DS'"/' tools/train/kernel/train.py > $K/train.py
-grep -q "^TRAIN_DS = \"$DS\"" $K/train.py || { echo "PROBLEM: dataset name not set in train.py"; exit 1; }
-cat > $K/kernel-metadata.json <<JSON
-{"id":"$U/$KN","title":"$KN","code_file":"train.py","language":"python","kernel_type":"script",
- "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"NvidiaTeslaT4",
- "dataset_sources":["$U/$DS","$U/solidsketch-ai-train"],"model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],
- "competition_sources":[],"kernel_sources":[]}
-JSON
-kaggle kernels push -p $K --accelerator NvidiaTeslaT4 2>&1 | tail -3 | tee push.txt
+bash tools/train/push.sh "$U" "$DS" "$KN"
