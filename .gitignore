@@ -34,3 +34,8 @@ app/src/debug/assets/model/
 tests/ai/factory/*/[0-9][0-9][0-9]/
 !tests/ai/factory/*/00[0-2]/
 tests/ai/factory/deepcad/data/
+
+# Zero-to-CAD data (owner 2026-12-04: never committed)
+tests/ai/factory/z2c/
+tests/ai/factory/z2c-exam/
+tests/ai/factory/z2c_log.md
