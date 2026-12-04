@@ -4,9 +4,14 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-kaggle kernels status "$U/solidsketch-lora" 2>&1 | tee status.txt
-mkdir -p kaggle-out
-kaggle kernels output "$U/solidsketch-lora" -p kaggle-out 2>&1 | tail -3
-[ -f kaggle-out/train.log ] && tail -40 kaggle-out/train.log > train-log.txt
-[ -f kaggle-out/eval.json ] && cp kaggle-out/eval.json eval.txt
-ls -la kaggle-out | head -30 > out-files.txt
+# owner 2026-12-04: version 1 (solidsketch-lora, trained on data with 6 CS-4L60 exam-answer turns: never for the CS-4L60
+# demo, never shipped) and version 2 (solidsketch-lora-v2, clean), side by side on the same 150 held-out turns
+for KN in solidsketch-lora solidsketch-lora-v2; do
+  echo "== $KN"; kaggle kernels status "$U/$KN" 2>&1 | tee -a status.txt
+  if grep -q "$KN\" has status \"KernelWorkerStatus.COMPLETE" status.txt; then
+    mkdir -p "kaggle-out/$KN"; kaggle kernels output "$U/$KN" -p "kaggle-out/$KN" 2>&1 | tail -2
+    [ -f "kaggle-out/$KN/train.log" ] && tail -40 "kaggle-out/$KN/train.log" > "train-log-$KN.txt"
+    [ -f "kaggle-out/$KN/eval.json" ] && cp "kaggle-out/$KN/eval.json" "eval-$KN.txt"
+  fi
+done
+python3 tools/train/compare.py kaggle-out/solidsketch-lora/eval.json kaggle-out/solidsketch-lora-v2/eval.json | tee compare.txt

@@ -18,8 +18,14 @@ def say(*a):
     s = f"[{(time.time() - T0) / 60:6.1f} min] " + " ".join(str(x) for x in a); print(s, flush=True); log.write(s + "\n"); log.flush()
 
 mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/config.json", recursive=True))[0])
-data = os.path.dirname(sorted(glob.glob("/kaggle/input/**/train.jsonl", recursive=True))[0])
-say("model", mdir, "data", data, "gpu", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none")
+# run.sh writes the run's own dataset and the eval dataset here. Owner 2026-12-04: every version is scored on the same 150
+# held-out turns, the ones of version 1's dataset (solidsketch-ai-train), so versions compare side by side.
+TRAIN_DS = "solidsketch-ai-train"; EVAL_DS = "solidsketch-ai-train"
+def ds_dir(slug, name):
+    hits = [f for f in glob.glob(f"/kaggle/input/**/{name}.jsonl", recursive=True) if f"/{slug}/" in f]
+    return os.path.dirname(sorted(hits)[0])
+data = ds_dir(TRAIN_DS, "train"); edata = ds_dir(EVAL_DS, "eval")
+say("model", mdir, "data", data, "eval", edata, "gpu", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none")
 from transformers import AutoTokenizer
 tok = AutoTokenizer.from_pretrained(mdir)
 bf16 = torch.cuda.is_bf16_supported(); dt = torch.bfloat16 if bf16 else torch.float16
@@ -37,7 +43,7 @@ for p in model.parameters():
     if p.requires_grad: p.data = p.data.float()
 model.print_trainable_parameters()
 
-def rows(name): return [json.loads(l) for l in open(f"{data}/{name}.jsonl", encoding="utf-8")]
+def rows(name): return [json.loads(l) for l in open(f"{edata if name == 'eval' else data}/{name}.jsonl", encoding="utf-8")]
 def prompt_ids(m): return tok.apply_chat_template([m[0]], add_generation_prompt=True, tokenize=True)
 def encode(r):
     # the template's own end-of-turn tokens: the full chat must start with the prompt (checked), the rest is the answer

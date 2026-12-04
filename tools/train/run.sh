@@ -29,17 +29,21 @@ for n in $exam; do grep -q "\"sample\": *\"$n\"" build/ai_train/turns.jsonl && {
 echo "exam gate: none of $(echo $exam | wc -w) exam-answer skills in the turns"
 python3 tools/train/mix.py build/ai_train build/ai_train/mix | tee mix.md
 echo "== Kaggle dataset (private) and kernel (private)"
+# owner 2026-12-04: each version has its own dataset and kernel (version 1 = solidsketch-ai-train / solidsketch-lora keeps
+# running); all are scored on version 1's 150 held-out turns
+TAG=${TRAIN_TAG:-v2}; DS=solidsketch-ai-train-$TAG; KN=solidsketch-lora-$TAG
 D=build/kaggle/data; rm -rf "${D:?}"; mkdir -p $D; cp build/ai_train/mix/train.jsonl build/ai_train/mix/eval.jsonl build/ai_train/mix/mix.md $D/
-printf '{"title":"solidsketch-ai-train","id":"%s/solidsketch-ai-train","licenses":[{"name":"other"}]}\n' "$U" > $D/dataset-metadata.json
-if kaggle datasets status "$U/solidsketch-ai-train" > /dev/null 2>&1; then
+printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > $D/dataset-metadata.json
+if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then
   kaggle datasets version -p $D -m "mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
 else kaggle datasets create -p $D -q 2>&1 | tail -2; fi
-for i in $(seq 1 40); do s=$(kaggle datasets status "$U/solidsketch-ai-train" 2>&1 || true); echo "dataset: $s"; [ "$s" = ready ] && break; sleep 30; done
-K=build/kaggle/kernel; rm -rf "${K:?}"; mkdir -p $K; cp tools/train/kernel/train.py $K/
+for i in $(seq 1 40); do s=$(kaggle datasets status "$U/$DS" 2>&1 || true); echo "dataset: $s"; [ "$s" = ready ] && break; sleep 30; done
+K=build/kaggle/kernel; rm -rf "${K:?}"; mkdir -p $K; sed 's/^TRAIN_DS = "solidsketch-ai-train"/TRAIN_DS = "'$DS'"/' tools/train/kernel/train.py > $K/train.py
+grep -q "^TRAIN_DS = \"$DS\"" $K/train.py || { echo "PROBLEM: dataset name not set in train.py"; exit 1; }
 cat > $K/kernel-metadata.json <<JSON
-{"id":"$U/solidsketch-lora","title":"solidsketch-lora","code_file":"train.py","language":"python","kernel_type":"script",
+{"id":"$U/$KN","title":"$KN","code_file":"train.py","language":"python","kernel_type":"script",
  "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"NvidiaTeslaT4",
- "dataset_sources":["$U/solidsketch-ai-train"],"model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],
+ "dataset_sources":["$U/$DS","$U/solidsketch-ai-train"],"model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],
  "competition_sources":[],"kernel_sources":[]}
 JSON
 kaggle kernels push -p $K 2>&1 | tail -3 | tee push.txt
