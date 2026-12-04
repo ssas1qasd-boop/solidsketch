@@ -41,7 +41,9 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
 12. Rules vs training: before training, Gemma's pass rate is a baseline, not a goal. Do not keep adding refusal rules
     round after round: at most 2 rounds of fixes on new samples per phase, then record the baseline per family and move
     on; training raises the rate. Log every refusal rule with how often it fires; each firing becomes a
-    "mistake → fix" training example.
+    "mistake → fix" training example, kept only if the accepted line acts on the same part and feature (same F / id)
+    as the refused one and that task then passed the code check; the rest are dropped (kept / dropped reported per
+    rule, top 5 rules by firings in each phase report).
 
 ## Phase 1 · Data factory (the app makes its own examples)
 1. Families of parts with random parameters, in code:
