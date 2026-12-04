@@ -177,3 +177,11 @@ rerun with --failed.
 Chat round 3 (final map code c86efa5, 240 samples of tests/ai/spot/chat.txt, 24 runs 47292024414…47292219002): the
 per-family pre-training baseline. Two of the 240 (plate-011, flange-012) were also host-loop test samples (tested once
 each, not tuned on).
+
+## Data gate (plan, owner 2026-12-04), commit 700054f
+
+Every correct factory map through the real map check (AiMistakeFactoryTest, `AI_MISTAKES=tests/ai/factory`): **1607 of 1607 accepted**.
+Fixed on the way: DeepCAD notes printed 3 decimals vs the calls' 2; a sketch circle's r covers its Ø (±0.0101); DeepCAD 060/191 had the
+same join/cut twice in a row (one kept, geometry the same); the repeat guard ended the map on the 3rd map_done of a 3-part drawing (fixed in AiMap, test eachDrawingPartTakesItsOwnMapDone).
+Synthetic mistake -> fix: 33,108 examples (1,465 injected lines not refused, dropped); per rule in build/map-rules/map-rules.md.
+Replay on the final code: CI runs 47297611166, 47297623114, 47297634877, 47297646312 (spot-replay-1of4..4of4).
