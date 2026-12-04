@@ -10,13 +10,17 @@ object AiZ2c {
     fun sample(o: JSONObject, n: Int): AiFactory.Sample {
         val id = o.getString("uuid").take(8)
         val calls = ArrayList<AiAgent.Call>(); val notes = ArrayList<String>(); val stepOf = HashMap<String, Int>()
-        val lines = o.getJSONArray("calls"); var made = 0
-        fun num(v: Double) = AiSheet.num(Math.round(v * 100) / 100.0 + 0.0)
+        val lines = o.getJSONArray("calls"); var made = 0; val seenLines = HashSet<String>()
+        // owner 2026-12-05: each number exactly as the map line writes it (the call read back from AiFactory.json: 2 decimals
+        // for positions, 3 for directions and the AiCommands tools); rounding to 2 here made the map refuse 0.966 / 1.124
+        fun num(v: Double) = java.math.BigDecimal.valueOf(Math.round(v * 1e6) / 1e6 + 0.0).stripTrailingZeros().toPlainString()
         fun pt(a: DoubleArray) = a.joinToString(", ", "(", ")") { num(it) }
         for (i in 0 until lines.length()) {
             val line = lines.getJSONObject(i).toString()
             val c0 = (AiAgent.validate(line) as? AiAgent.Parsed.Tool ?: throw IllegalArgumentException("call ${i + 1}: ${AiAgent.validate(line)}")).call
             val c = (AiAgent.validate(AiFactory.json(c0)).let { it as? AiAgent.Parsed.Tool ?: throw IllegalArgumentException("call ${i + 1} written back: $it") }).call
+            if (lines.getJSONObject(i).toString() in seenLines) throw IllegalArgumentException("call ${i + 1} repeats an earlier call: the map refuses a line written twice")
+            seenLines += lines.getJSONObject(i).toString()
             calls += c; val k = calls.size
             fun ref(body: String) = "the body of step ${stepOf[body] ?: throw IllegalArgumentException("no step for $body")}"
             fun created(kind: String) { made++; stepOf["$kind $made"] = k }
@@ -57,7 +61,9 @@ object AiZ2c {
         val feats = JSONArray().put(JSONObject().put("type", "deepcad_bounding_box_mm")
             .put("min", JSONArray(listOf(bb.getDouble(0), bb.getDouble(1), bb.getDouble(2)))).put("max", JSONArray(listOf(bb.getDouble(3), bb.getDouble(4), bb.getDouble(5)))))
             .put(JSONObject().put("type", "z2c").put("uuid", o.getString("uuid")).put("ops", o.getJSONArray("ops")).put("split", o.getString("split")))
-        return AiFactory.Sample("z2c", n, "Zero-to-CAD model $id", notes.flatMap { it.split("\n") } + "One body. Source: Zero-to-CAD 1M (Apache-2.0), sample $id.",
+        // owner 2026-12-05: no id in the title (its digits were read as a drawing number); lines wrapped at a space (a long
+        // step line was broken inside 31.64 on the sheet). The id stays in the source line, which the map checks skip.
+        return AiFactory.Sample("z2c", n, "Zero-to-CAD model", AiDeepCad.wrap(notes.flatMap { it.split("\n") }) + "One body. Source: Zero-to-CAD 1M (Apache-2.0), sample $id.",
             listOf("Part $id: ${calls.size} steps"), feats, calls, t.getDouble("volume"), 1)
     }
 }

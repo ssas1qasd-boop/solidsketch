@@ -162,7 +162,7 @@ object AiDeepCad {
     }
 
     /** Long note lines cut to about 120 characters for the sheet. */
-    private fun wrap(lines: List<String>): List<String> = lines.flatMap { l ->
+    fun wrap(lines: List<String>): List<String> = lines.flatMap { l ->
         if (l.length <= 120) listOf(l) else { val o = ArrayList<String>(); var cur = ""
             for (w in l.split(' ')) { if (cur.length + w.length + 1 > 120) { o += cur; cur = "   $w" } else cur = if (cur.isEmpty()) w else "$cur $w" }
             if (cur.isNotBlank()) o += cur; o } }

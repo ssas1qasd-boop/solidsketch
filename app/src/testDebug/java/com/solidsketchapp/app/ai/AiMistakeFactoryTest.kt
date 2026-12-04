@@ -201,13 +201,20 @@ class AiMistakeFactoryTest {
                 .put("sys", h).put("prompt", sp.second).put("answer", answer).toString()); turns.write("\n")
         }
         val clean = ArrayList<String>(); var cleanOk = 0; var n = 0; var notRefused = 0; var taskFail = 0
+        // owner 2026-12-05, Zero-to-CAD turns in 16 CI shards: AI_TURNS_NO_GUIDE=1 leaves out the user-guide questions (one
+        // shard set has them), AI_TURNS_MAX_S = a sample whose correct map takes longer to build keeps its map and task turns
+        // but gets no mistake turns (each mistake rebuilds the map up to that line: a heavy part would hold the shard for hours)
+        val noGuide = System.getenv("AI_TURNS_NO_GUIDE") == "1"; val maxS = System.getenv("AI_TURNS_MAX_S")?.toDoubleOrNull()
+        var heavy = 0
         try {
             for (dir in samples) {
                 val m = File(dir, "map.jsonl").readLines().filter { it.isNotBlank() }
                 val drawing = text(File(dir, "drawing.pdf")); val req = AiDrawing.request(user, drawing)
                 val label = dir.parentFile.name + "/" + dir.name
                 // the correct map must be accepted as it is
+                val t0 = System.nanoTime()
                 val (ok, closed) = run(req, m + List(6) { """{"map_done":true}""" })
+                val slow = maxS != null && (System.nanoTime() - t0) / 1e9 > maxS; if (slow) heavy++
                 val bad = ok.withIndex().firstOrNull { refused(it.value) }
                 if (bad == null && closed) cleanOk++ else clean += "$label: line ${bad?.index?.plus(1)} ${m.getOrNull(bad?.index ?: -1)?.take(120)} -> ${bad?.value?.lineSequence()?.first()?.take(200) ?: "map ended after ${ok.size} of ${m.size} lines: ${ok.lastOrNull()?.lineSequence()?.first()?.take(200)}"}"
                 if (bad != null) continue
@@ -220,6 +227,7 @@ class AiMistakeFactoryTest {
                 full.tasks.forEach { (sp, a) -> turn(label, "task", sp, a) }
                 val objs = m.map { JSONObject(it) }
                 for (k in m.indices) {
+                    if (slow) break
                     if (!m[k].startsWith("{\"name\"")) continue   // calc lines stay as they are
                     for ((kind, mistake) in mistakes(objs, k, drawing)) {
                         val r = replies(req, m.subList(0, k) + mistake + m[k])
@@ -233,7 +241,7 @@ class AiMistakeFactoryTest {
             // the user guide's "how do I ..." sections (owner 2026-12-04): a question, the section it loads, the steps as the answer.
             // Every tenth section is held out (eval). The question's own system: the head, no tools, the chosen section.
             val skills = AiSkills.fromDir(File(root, "app/src/debug/assets/ai/skills"))
-            for (g in AiSkills.trainable(skills).filter { it.name.startsWith("guide-") }) {   // never the CS-4L60 exam answer
+            for (g in AiSkills.trainable(skills).filter { it.name.startsWith("guide-") && !noGuide }) {   // never the CS-4L60 exam answer
                 val title = g.body.lines().first { it.startsWith("# ") }.removePrefix("# ").trim()
                 val steps = g.body.substringAfter("# $title\n").substringBefore("\nGemma's tool for this").trim()
                 for (q in listOf("How do I use $title?", "How can I do \"$title\" in SolidSketch?", "ازاي أعمل $title؟")) {
@@ -249,7 +257,7 @@ class AiMistakeFactoryTest {
         } finally { ex.close(); turns.close()
             File(outDir, "systems.json").writeText(JSONObject(systems as Map<*, *>).toString()) }
         File(outDir, "clean_maps.txt").writeText("${samples.size} factory maps, $cleanOk accepted as they are\n" + clean.joinToString("\n", postfix = "\n"))
-        println("synthetic mistake -> fix: $n examples, $notRefused injected lines not refused; clean maps $cleanOk/${samples.size}, task runs failed $taskFail")
+        println("synthetic mistake -> fix: $n examples, $notRefused injected lines not refused; clean maps $cleanOk/${samples.size}, task runs failed $taskFail; heavy (no mistake turns) $heavy")
         assertTrue("no factory maps under $dirArg", samples.isNotEmpty())
     }
 }
