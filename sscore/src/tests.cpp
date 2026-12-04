@@ -857,6 +857,19 @@ const std::vector<Case> &test_cases() {
              return sweep_case(cw, {0, 0, 0, 0, 0, 20}, 0, 2000, 1e-9); }},
         {"sweep: a quarter bend r 20 whose round takes both legs whole (corner + round, z2c arcs): area x (pi/2) r, within 0.2 %", [] {
              return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 20, 20, 0, 20}, 20, 100 * kPi / 2 * 20, 2e-3); }},
+        {"sweep: the Zero-to-CAD bent block: a 12 x 14 outline (clockwise) along 4 points, round 34 (an arc of r 34 in two corners) = area x arc", [] {
+             // app fix found by Zero-to-CAD (2026-12-04): this failed with "Operation produced invalid geometry" (a clockwise
+             // section), and with the section turned the 0.49-of-a-leg cap made the arc smaller. The arc: (0,0) to (60,0), centre
+             // (30,-16), r 34; its end tangents meet the top tangent at (9.6,18) and (50.4,18). Section square to the first leg
+             // t = (16,30)/34: u = (-30,16,0)/34, v = (0,0,1); corners (u,v) (6,-7), (-6,-7), (-6,7), (6,7) (clockwise).
+             const double r = 34, th = 2 * std::atan2(30.0, 16.0);
+             std::vector<double> prof;
+             for (const auto &ab : std::vector<std::array<double, 2>>{{6, -7}, {-6, -7}, {-6, 7}, {6, 7}})
+                 prof.insert(prof.end(), {-30.0 / 34 * ab[0], 16.0 / 34 * ab[0], ab[1]});
+             return sweep_case(prof, {0, 0, 0, 9.6, 18, 0, 50.4, 18, 0, 60, 0, 0}, r, 12 * 14 * r * th, 2e-3); }},
+        {"sweep: Round keeps the radius asked when the legs allow it: an L path 40 + 40, r 30 (tangent 30 < 40) = area x centre line", [] {
+             const double r = 30, Lc = (40 - r) + (40 - r) + kPi / 2 * r;
+             return sweep_case(square(0, 0, 0, 10), {0, 0, 0, 0, 0, 40, 40, 0, 40}, r, 100 * Lc, 1e-3); }},
         {"sweep: a path along the profile's plane is refused", [] {
              Outcome o = checks(); char err[256] = "";
              const std::vector<double> pr = square(0, 0, 0, 10), pa = {0, 0, 0, 10, 0, 0};
