@@ -1,0 +1,26 @@
+{
+ "features": [
+  {
+   "d": 66,
+   "id": "F1",
+   "type": "cylinder",
+   "l": 56
+  },
+  {
+   "through": true,
+   "d": 24,
+   "id": "F2",
+   "type": "bore"
+  },
+  {
+   "face": "top",
+   "depth": 11,
+   "d": 34,
+   "id": "F3",
+   "type": "counterbore"
+  }
+ ],
+ "family": "bushing",
+ "title": "Bushing Ø66 × 56 with counterbore",
+ "n": 0
+}

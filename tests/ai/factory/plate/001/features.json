@@ -1,0 +1,22 @@
+{
+ "features": [
+  {
+   "t": 5,
+   "w": 40,
+   "id": "F1",
+   "type": "box",
+   "l": 45
+  },
+  {
+   "through": true,
+   "d": 7,
+   "x": 0,
+   "y": 0,
+   "id": "F2",
+   "type": "hole"
+  }
+ ],
+ "family": "plate",
+ "title": "Plate 45 × 40 × 5, 1 × Ø7",
+ "n": 1
+}

@@ -1,0 +1,124 @@
+# SolidSketch AI: the next plan (owner 2026-12-03)
+
+Start this only after the bolt passes (docs/ai/SKILLS-LOOP.md). Work on the same branch line (ai-agents-skills, then a
+new branch per phase). Everything runs on the phone.
+- Gemma 4 E2B does everything itself (owner 2026-12-04): no second model for now (Bonsai is out of this plan), no PC,
+  no cloud. Its help comes from the skills, recipes, macros and references of phases 1–4 and the training of Phase 10.
+- Each phase ends with a check that passes on the emulator, real model files, and a table. Phone results are NOT VERIFIED
+  until the owner tests them.
+
+## Phase 1 · Data factory (the app makes its own examples)
+1. Families of parts with random parameters, in code:
+   - box / plate with holes, flange, stepped shaft with keyway, bushing with counterbore;
+   - hex bolt + nut (M5–M20, real ISO / DIN sizes), L-bracket, crank-like shafts.
+2. For each sample the app builds the part, then writes:
+   - the drawing (the app's own drawing export → PDF, same style as tests/ai/bolt/Bolt_M12_drawing.pdf);
+   - the .ss;
+   - the feature table;
+   - the exact tool calls.
+   Second source (owner approved 2026-12-03): the DeepCAD dataset of real human CAD designs (sketch + extrude
+   sequences).
+   - Before use, open its repository's LICENSE file and confirm it is MIT; write the license and link in
+     docs/LICENSES.md. If it is not MIT, stop and tell the owner.
+   - Convert each sequence to the app's sketch / extrude commands, build it, write the drawing PDF, and keep the
+     sequence as the right answer.
+   - Use it for tests and examples only; it never ships in the APK.
+   Fusion 360 Gallery is NOT used (owner decision 2026-12-04).
+   No YouTube or other web videos (terms and copyright).
+3. Store them in tests/ai/factory/<family>/<n>/ (DeepCAD samples in tests/ai/factory/deepcad/, with the data
+   downloaded by a script and not committed). The checker (sizes, volumes ± 0.5 %) uses the .ss.
+4. Uses: the ladder for every later test and few-shot examples for the skills.
+Check: 200 samples per family, every one rebuilt from its own calls to the same volume.
+
+## Phase 2 · Videos become skills
+1. Read the step banners of the owner's recordings with OCR, e.g. "4/10 · Head chamfer: a 30° triangle, revolved and
+   subtracted". The step number, the title and the values typed on screen (the keypad numbers) give the step list.
+   Start with tests/ai/bolt/bolt.mp4 and the crankshaft video.
+2. Turn the list into a recipe skill (skills/recipes/<part>.md).
+3. Check it by replaying the recipe in the app and comparing with the saved .ss of that video.
+Check: bolt.mp4 → a recipe that rebuilds bolt-m12.ss (2 bodies, volumes ± 0.5 %) without the model.
+
+## Phase 3 · The app makes its own commands (tool synthesis)
+1. Every solution that took several steps and passed becomes a parametric macro, e.g. hexNut(d, s, m, hole, chamfer):
+   - from the solved calls, find which numbers came from the drawing; they become the parameters;
+   - the rest are formulas of them, or constants.
+2. Keep a macro only if it rebuilds 5 random parameter sets from Phase 1 to the right volumes.
+3. Then add it to the tools, the grammar, the dictionary and the commands skill, and bump the skill version.
+4. Log every macro made, kept or dropped, and why.
+Check: hexBolt and hexNut made automatically from the bolt solution, equal to the hand-written ones.
+
+## Phase 4 · Offline reference library (search without internet)
+1. JSON tables in a "references" skill:
+   - ISO 4014 / 4017 / DIN 931 bolts, ISO 4032 / DIN 934 nuts (s, k, m, e, chamfers);
+   - metric coarse and fine pitches, tap drills, washers, keyways (DIN 6885), common fits, standard chamfers.
+2. A lookup tool: {"tool":"lookup","table":"iso4032","key":"M12"} → the row.
+3. When the drawing gives only "M12", the model fills the missing values from the table and marks them "from table".
+4. Search the owner's own models too: .ss names + feature tables, "like the bolt from yesterday".
+Check: a bolt drawing with only "M12 × 80" gives the full bolt from the tables.
+
+## Phase 5 · Color overlay on the drawing
+1. After building, the app draws the model as the same views (silhouettes, hidden lines) and lays them over the
+   owner's PDF page: green where they match, red where they differ.
+2. A tap on red shows the dimension and the feature id.
+3. The same overlay is the checker's re-projection test.
+Check: a bolt with a wrong shank length shows red exactly on the shank and names the dimension.
+
+## Phase 6 · The crankshaft by Gemma alone
+Gemma 4 E2B on its own builds the crankshaft from Crankshaft_CS-4L60_drawing_complete.pdf, with everything from
+phases 1–5 and the trained model of Phase 10.
+1. Feature by feature: the planner gives Gemma one feature at a time (journal, web, pin, mirror, nose, flange, fillets,
+   holes). The app keeps the body list and the done steps, so nothing is redone.
+2. Each failure goes into the right layer:
+   - a missing tool → a tool or macro (Phase 3);
+   - a composed step → a recipe;
+   - a reading mistake → a learned rule;
+   - a pattern it keeps missing → training examples for the next Phase 10 run.
+3. The context must fit the phone's NPU build (4096 now, 8192 if the recompiled model passes): measure the prompt on
+   every turn and log it.
+Check: 1 body, 350 × 100 × 110, 1,112,579 mm³ ± 0.1 %, 3 runs in a row with the real Gemma; the emulator recording next
+to the crankshaft video.
+
+## Phase 7 · Sketch by hand + words
+In the spirit of the "second order drawings" rule:
+- the owner draws a rough shape with a finger and says e.g. "flange 100, 6 holes on 75";
+- Gemma turns it into exact features: the gesture gives the place and orientation, the words give the numbers.
+Check: a rough circle + that sentence gives the exact flange at the circle's centre.
+
+## Phase 8 · Photo of a real part + a coin
+A photo with a coin or a ruler in it:
+- the model estimates the sizes from the known size of the coin and makes a first model marked "approximate";
+- the owner corrects the numbers.
+Check: a photographed 20 mm cube gives 20 ± 1 mm.
+
+## Phase 9 · "Like yesterday's bolt, but M16"
+Every passing part is saved with its parameters (Phase 3 macro + values). "Like X but Y" changes the value and rebuilds,
+with no heavy model.
+Check: "like the bolt but M16" gives the ISO M16 bolt from Phase 4 tables.
+
+## Phase 10 · Automatic training on Kaggle (no owner action after the one-time key)
+The owner added the Kaggle API token as the GitHub secret `MON2` (2026-12-04). The workflow passes it to the Kaggle CLI as
+`KAGGLE_API_TOKEN: ${{ secrets.MON2 }}`. If the CLI refuses it (an older key that needs a username), stop and ask the
+owner for a KAGGLE_USERNAME secret. Never print it, never commit it, never put it in the app.
+1. Workflow .github/workflows/train.yml (manual run + after Phase 1 data changes). It:
+   - builds train.jsonl / eval.jsonl from the factory and the logged runs (request + PDF text + skills block + body list
+     → the correct calls); eval = samples never trained on;
+   - pushes a private Kaggle kernel with `kaggle kernels push` (GPU T4 x2 or P100, internet on): LoRA on Gemma 4 E2B,
+     the checkpoints saved to the kernel output so a stopped session continues;
+   - waits (`kaggle kernels status`), then pulls the output (`kaggle kernels output`).
+2. Then, on the CI runner:
+   - merge the adapter;
+   - export .litertlm with litert-torch export_hf;
+   - build the NPU AOT for sm8750 with QAIRT (license: the owner decides before any paid release).
+3. Gate:
+   - run the factory eval with the new model (CPU build) against the current one;
+   - keep it only if it passes more samples with fewer skill tokens;
+   - otherwise drop it and log why.
+4. A kept model goes to a release asset (never into git). Then:
+   - send the owner one line: "new model ready, eval X → Y";
+   - send the PC build steps that swap the model file.
+5. Respect the weekly GPU quota (about 30 h); one run at a time; if the quota is out, wait for the reset and say so.
+Qwen3.5-9B the same way later, only if the owner asks.
+
+## Order
+1 → 2 → 3 → 4 → 5 → 10 (training) → 6 (the crankshaft), then 7 / 8 / 9 in any order. Phase 10 can start once Phase 1 has
+data and the Kaggle secrets exist.

@@ -1,0 +1,42 @@
+{
+ "features": [
+  {
+   "d": 50,
+   "z": 0,
+   "id": "F1",
+   "type": "journal",
+   "l": 45
+  },
+  {
+   "t": 20,
+   "w": 58,
+   "z": 45,
+   "id": "F2",
+   "type": "web",
+   "l": 88.5
+  },
+  {
+   "d": 36,
+   "throw": 37.5,
+   "z": 65,
+   "id": "F3",
+   "type": "pin",
+   "l": 32
+  },
+  {
+   "mirror_of": "F2",
+   "z": 97,
+   "id": "F4",
+   "type": "web"
+  },
+  {
+   "mirror_of": "F1",
+   "z": 117,
+   "id": "F5",
+   "type": "journal"
+  }
+ ],
+ "family": "crank_shaft",
+ "title": "Crank shaft, 1 throw 37.5",
+ "n": 0
+}

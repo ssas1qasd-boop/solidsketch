@@ -1,0 +1,39 @@
+{
+ "features": [
+  {
+   "d": 54,
+   "z": 0,
+   "id": "F1",
+   "type": "step",
+   "l": 15
+  },
+  {
+   "d": 46,
+   "z": 15,
+   "id": "F2",
+   "type": "step",
+   "l": 55
+  },
+  {
+   "d": 34,
+   "z": 70,
+   "id": "F3",
+   "type": "step",
+   "l": 40
+  },
+  {
+   "b": 14,
+   "side": "+X",
+   "ends": "square",
+   "z": 20.5,
+   "id": "F4",
+   "type": "keyway",
+   "l": 44,
+   "t1": 5.5,
+   "on": "F2"
+  }
+ ],
+ "family": "stepped_shaft",
+ "title": "Stepped shaft Ø54 / Ø46 / Ø34 with keyway",
+ "n": 1
+}

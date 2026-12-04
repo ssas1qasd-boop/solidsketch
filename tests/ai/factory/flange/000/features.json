@@ -1,0 +1,33 @@
+{
+ "features": [
+  {
+   "d": 65,
+   "t": 8,
+   "id": "F1",
+   "type": "disc"
+  },
+  {
+   "d": 30,
+   "h": 19,
+   "id": "F2",
+   "type": "hub"
+  },
+  {
+   "through": true,
+   "d": 14,
+   "id": "F3",
+   "type": "bore"
+  },
+  {
+   "pcd": 48,
+   "start_deg": 0,
+   "d": 7,
+   "id": "F4",
+   "type": "hole_circle",
+   "n": 3
+  }
+ ],
+ "family": "flange",
+ "title": "Flange Ø65 with hub Ø30",
+ "n": 0
+}

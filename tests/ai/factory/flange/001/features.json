@@ -1,0 +1,33 @@
+{
+ "features": [
+  {
+   "d": 60,
+   "t": 20,
+   "id": "F1",
+   "type": "disc"
+  },
+  {
+   "d": 26,
+   "h": 34,
+   "id": "F2",
+   "type": "hub"
+  },
+  {
+   "through": true,
+   "d": 17,
+   "id": "F3",
+   "type": "bore"
+  },
+  {
+   "pcd": 44,
+   "start_deg": 0,
+   "d": 9,
+   "id": "F4",
+   "type": "hole_circle",
+   "n": 8
+  }
+ ],
+ "family": "flange",
+ "title": "Flange Ø60 with hub Ø26",
+ "n": 1
+}

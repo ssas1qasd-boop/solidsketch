@@ -1,0 +1,53 @@
+{
+ "features": [
+  {
+   "t": 14,
+   "w": 90,
+   "id": "F1",
+   "type": "base",
+   "l": 150
+  },
+  {
+   "at": "x = 0",
+   "t": 14,
+   "h": 75,
+   "id": "F2",
+   "type": "upright"
+  },
+  {
+   "d": 9,
+   "x": 82,
+   "y": -22.5,
+   "id": "F3",
+   "type": "hole",
+   "axis": "Z"
+  },
+  {
+   "d": 9,
+   "x": 82,
+   "y": 22.5,
+   "id": "F4",
+   "type": "hole",
+   "axis": "Z"
+  },
+  {
+   "d": 9,
+   "y": -22.5,
+   "z": 44.5,
+   "id": "F5",
+   "type": "hole",
+   "axis": "X"
+  },
+  {
+   "d": 9,
+   "y": 22.5,
+   "z": 44.5,
+   "id": "F6",
+   "type": "hole",
+   "axis": "X"
+  }
+ ],
+ "family": "l_bracket",
+ "title": "L-bracket 150 × 75 × 90, t 14",
+ "n": 2
+}

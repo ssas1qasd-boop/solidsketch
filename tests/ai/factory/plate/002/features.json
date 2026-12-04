@@ -1,0 +1,22 @@
+{
+ "features": [
+  {
+   "t": 12,
+   "w": 105,
+   "id": "F1",
+   "type": "box",
+   "l": 105
+  },
+  {
+   "through": true,
+   "d": 13,
+   "x": 0,
+   "y": 0,
+   "id": "F2",
+   "type": "hole"
+  }
+ ],
+ "family": "plate",
+ "title": "Plate 105 × 105 × 12, 1 × Ø13",
+ "n": 2
+}

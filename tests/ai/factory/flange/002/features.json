@@ -1,0 +1,33 @@
+{
+ "features": [
+  {
+   "d": 120,
+   "t": 16,
+   "id": "F1",
+   "type": "disc"
+  },
+  {
+   "d": 56,
+   "h": 38,
+   "id": "F2",
+   "type": "hub"
+  },
+  {
+   "through": true,
+   "d": 32,
+   "id": "F3",
+   "type": "bore"
+  },
+  {
+   "pcd": 88,
+   "start_deg": 0,
+   "d": 11,
+   "id": "F4",
+   "type": "hole_circle",
+   "n": 4
+  }
+ ],
+ "family": "flange",
+ "title": "Flange Ø120 with hub Ø56",
+ "n": 2
+}

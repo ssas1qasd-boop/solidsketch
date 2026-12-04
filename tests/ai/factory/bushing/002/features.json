@@ -1,0 +1,26 @@
+{
+ "features": [
+  {
+   "d": 22,
+   "id": "F1",
+   "type": "cylinder",
+   "l": 59
+  },
+  {
+   "through": true,
+   "d": 12,
+   "id": "F2",
+   "type": "bore"
+  },
+  {
+   "face": "top",
+   "depth": 14,
+   "d": 17,
+   "id": "F3",
+   "type": "counterbore"
+  }
+ ],
+ "family": "bushing",
+ "title": "Bushing Ø22 × 59 with counterbore",
+ "n": 2
+}

@@ -1,0 +1,46 @@
+{
+ "features": [
+  {
+   "t": 8,
+   "w": 70,
+   "id": "F1",
+   "type": "box",
+   "l": 135
+  },
+  {
+   "through": true,
+   "d": 6,
+   "x": -59.5,
+   "y": -27,
+   "id": "F2",
+   "type": "hole"
+  },
+  {
+   "through": true,
+   "d": 6,
+   "x": 59.5,
+   "y": -27,
+   "id": "F3",
+   "type": "hole"
+  },
+  {
+   "through": true,
+   "d": 6,
+   "x": 59.5,
+   "y": 27,
+   "id": "F4",
+   "type": "hole"
+  },
+  {
+   "through": true,
+   "d": 6,
+   "x": -59.5,
+   "y": 27,
+   "id": "F5",
+   "type": "hole"
+  }
+ ],
+ "family": "plate",
+ "title": "Plate 135 × 70 × 8, 4 × Ø6",
+ "n": 0
+}

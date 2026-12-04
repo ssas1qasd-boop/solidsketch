@@ -1,0 +1,32 @@
+{
+ "features": [
+  {
+   "d": 32,
+   "z": 0,
+   "id": "F1",
+   "type": "step",
+   "l": 60
+  },
+  {
+   "d": 26,
+   "z": 60,
+   "id": "F2",
+   "type": "step",
+   "l": 20
+  },
+  {
+   "b": 10,
+   "side": "+X",
+   "ends": "square",
+   "z": 22,
+   "id": "F3",
+   "type": "keyway",
+   "l": 16,
+   "t1": 5,
+   "on": "F1"
+  }
+ ],
+ "family": "stepped_shaft",
+ "title": "Stepped shaft Ø32 / Ø26 with keyway",
+ "n": 0
+}

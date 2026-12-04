@@ -30,3 +30,7 @@ third_party/qnn-runtime-*/
 .claude/worktrees/
 __pycache__/
 app/src/debug/assets/model/
+# AI plan Phase 1: the factory keeps samples 000-002 of each family in git; scripts/ai_factory.sh makes the rest
+tests/ai/factory/*/[0-9][0-9][0-9]/
+!tests/ai/factory/*/00[0-2]/
+tests/ai/factory/deepcad/data/

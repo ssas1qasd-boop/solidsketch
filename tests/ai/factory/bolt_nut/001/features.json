@@ -1,0 +1,39 @@
+{
+ "features": [
+  {
+   "standard": "ISO 4014",
+   "end_chamfer": 1,
+   "b": 22,
+   "s": 13,
+   "size": "M8",
+   "d": 8,
+   "id": "F1",
+   "pitch": 1.25,
+   "k": 5.3,
+   "type": "hex_bolt",
+   "L": 60,
+   "head_chamfer_deg": 30
+  },
+  {
+   "standard": "ISO 4032",
+   "hole": 6.6,
+   "s": 13,
+   "size": "M8",
+   "chamfer_deg": 30,
+   "z": 52,
+   "id": "F2",
+   "type": "hex_nut",
+   "m": 6.8
+  },
+  {
+   "how": "nut minus bolt, bolt kept",
+   "from": "F1",
+   "id": "F3",
+   "type": "thread",
+   "on": "F2"
+  }
+ ],
+ "family": "bolt_nut",
+ "title": "Hex bolt M8 × 1.25 × 60 with nut M8",
+ "n": 1
+}
