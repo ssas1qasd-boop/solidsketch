@@ -10,7 +10,7 @@ for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-smoke; do
   echo "== $KN"; kaggle kernels status "$U/$KN" 2>&1 | tee -a status.txt
   # owner 2026-12-04: a running kernel's live log (steps done / total, time left); the CLI's logs command, last 8 KB
   if grep -Eq "/$KN has status \"KernelWorkerStatus.RUNNING" status.txt; then
-    timeout 120 kaggle kernels logs "$U/$KN" > "live-$KN.raw" 2>&1; tail -c 8000 "live-$KN.raw" > "live-log-$KN.txt"; rm -f "live-$KN.raw"
+    timeout 90 kaggle kernels logs -f "$U/$KN" > "live-$KN.raw" 2>&1; tail -c 8000 "live-$KN.raw" > "live-log-$KN.txt"; rm -f "live-$KN.raw"
   fi
   if grep -Eq "/$KN has status \"KernelWorkerStatus.(COMPLETE|ERROR)" status.txt; then
     mkdir -p "kaggle-out/$KN"; kaggle kernels output "$U/$KN" -p "kaggle-out/$KN" 2>&1 | tail -2
