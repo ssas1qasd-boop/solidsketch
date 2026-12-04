@@ -103,6 +103,24 @@ class AiMapTest {
         assertTrue(r[5], r[5].contains("T1 is the part"))
     }
 
+    /** Loop map-2: bushing joined "T2 T3" (holes on T1); flange added a chamfer the drawing does not have, and ended the
+     *  map with the bore as a loose cylinder (2 bodies, the drawing says one). */
+    @Test fun mapRefusesMultiJoinInventedFeaturesAndLooseBodies() {
+        val talk = Script(mapOf("-map" to mutableListOf(map[1], map[2],
+            """{"map":"counterbore","main":"holes","call":{"tool":"hole","body":"T1","d":21,"axis":"z","x":0,"y":0,"z":0,"depth":17,"cbore":0,"cdepth":0}}""",
+            """{"map":"join","main":"body","call":{"tool":"combine","op":"union","target":"T1","with":"T2 T3"}}""",
+            """{"map":"edge","main":"body","call":{"tool":"chamfer","body":"T1","c":1,"edges":"top","deg":45}}""",
+            """{"map":"bore","main":"body","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""",
+            """{"map_done":true}""",
+            """{"ask":"stop"}""")))
+        AiMap(talk, object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }, null).run(request, "s", "", { "" })
+        val r = talk.sent.map { it.second }
+        assertTrue(r[4], r[4].contains("T2 and T3 changed T1's body"))
+        assertTrue(r[5], r[5].contains("names no chamfer"))
+        assertTrue(r[6], r[6].startsWith("Added T4"))
+        assertTrue(r[7], r[7].contains("leaves 2 bodies") && r[7].contains("T4 (bore)"))
+    }
+
     @Test fun onlyDrawingRequestsUseTheMap() {
         assertTrue(AiMap.applies(request))
         assertTrue(!AiMap.applies("make a box 20 x 20 x 20"))

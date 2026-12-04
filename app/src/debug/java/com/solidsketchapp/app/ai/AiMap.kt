@@ -57,6 +57,18 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
 
         private val NUM = Regex("-?\\d+(?:\\.\\d+)?")
         /** Numbers a map call may use without a calc: small constants of the tools (none, centre, quarter turns). */
+        /** A feature tool is mapped only when the drawing names that feature. */
+        private val FEATURE_WORDS = mapOf(
+            "chamfer" to ("chamfer" to Regex("chamfer", RegexOption.IGNORE_CASE)),
+            "thread" to ("thread" to Regex("thread|\\bM\\d", RegexOption.IGNORE_CASE)),
+            "hexBolt" to ("bolt" to Regex("bolt", RegexOption.IGNORE_CASE)),
+            "hexNut" to ("nut" to Regex("\\bnut", RegexOption.IGNORE_CASE)),
+            "subtractKeep" to ("nut" to Regex("\\bnut", RegexOption.IGNORE_CASE)),
+            "shell" to ("shell or wall" to Regex("shell|wall", RegexOption.IGNORE_CASE)),
+            "keyway" to ("keyway" to Regex("key\\s?way", RegexOption.IGNORE_CASE)),
+            "holeCircle" to ("hole circle (PCD)" to Regex("PCD|bolt circle|equally spaced", RegexOption.IGNORE_CASE)),
+            "createSphere" to ("sphere" to Regex("sphere|ball|\\bSR", RegexOption.IGNORE_CASE)),
+            "createPrism" to ("hexagon or prism" to Regex("hex|prism|across flats", RegexOption.IGNORE_CASE)))
         private val FREE = setOf(0.0, 90.0, 180.0, 270.0, 360.0, 45.0, 30.0, 1.0, 2.0)
     }
 
@@ -79,7 +91,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             if (r != null) return AiAgent.Outcome.Failed(r, steps)
         }
         // final check: every task done, the drawing's body count
-        val want = Regex("\\b(One|one|\\d+) bod(y|ies)\\b").find(page)?.groupValues?.get(1)?.let { if (it.equals("one", true)) 1 else it.toInt() }
+        val want = wantBodies()
         val have = Regex("\"([^\"]+)\": ").findAll(host.exec(AiAgent.Call.ListBodies)).count()
         if (want != null && have != want) return AiAgent.Outcome.Failed("final check: $have bodies, the drawing says $want", steps)
         log += "final check passed: ${tasks.size} tasks, $have bodies"
@@ -107,7 +119,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     o.optBoolean("map_done") -> {
                         if (++p < pages.size) "Drawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\nAdd its tasks (next T${tasks.size + 1}), then {\"map_done\":true}."
                         else if (tasks.isEmpty()) { bad++; "Map error: the map has no task yet; write T1." }
-                        else { save(); log += "map done: ${tasks.size} tasks"; return null }
+                        else mapLeftover()?.let { bad++; "Map error: $it" } ?: run { save(); log += "map done: ${tasks.size} tasks"; return null }
                     }
                     o.has("map") && o.has("call") -> {
                         val e = addTask(o)
@@ -125,6 +137,16 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     /** Checks and adds a map line; the reason when it is refused. */
     private fun addTask(o: JSONObject): String? {
         val call = o.getJSONObject("call")
+        // loop map-2 (bushing-001: combine T1 with "T2 T3", the holes on T1)
+        if (call.optString("tool") == "combine" && call.optString("with").trim().contains(Regex("[\\s,]"))) {
+            val ws = call.getString("with").split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+            return if (ws.all { Regex("^T\\d+$").matches(it) } && ws.all { root(it) == root(call.optString("target")) })
+                "${ws.joinToString(" and ")} changed ${root(call.optString("target"))}'s body itself and made no new body; there is nothing to join. If every feature of the drawing has its task, answer {\"map_done\":true}"
+            else "\"with\" names ONE body: write one combine per body"
+        }
+        // loop map-2 (flange-001 added chamfers, a thread and a hex bolt the drawing does not have)
+        FEATURE_WORDS[call.optString("tool")]?.let { (word, re) -> if (!re.containsMatchIn(drawing))
+            return "the drawing names no $word: map only the features the drawing lists. If every one has its task, answer {\"map_done\":true}" }
         for (k in listOf("target", "with", "body")) if (call.has(k)) {
             val r = call.getString(k); val m = Regex("^T(\\d+)$").find(r) ?: return "\"$k\" must name an earlier task's body by its id (T1, T2, ...)"
             if (m.groupValues[1].toInt() !in 1..tasks.size) return "\"$k\":\"$r\" is not an earlier task (T1..T${tasks.size})"
@@ -150,6 +172,25 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         if (bad.isNotEmpty()) return "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
         tasks += Task("T${tasks.size + 1}", o.getString("map"), o.getString("main"), call)
         return null
+    }
+
+    private fun wantBodies() = Regex("\\b(One|one|\\d+) bod(y|ies)\\b").find(drawing)?.groupValues?.get(1)?.let { if (it.equals("one", true)) 1 else it.toInt() }
+
+    /** Loop map-2 (flange-001: the bore was a new cylinder that no task cut away): at map_done, the bodies the map leaves
+     *  against the drawing's body count; the refusal names the bodies no task joins or cuts. */
+    private fun mapLeftover(): String? {
+        val want = wantBodies() ?: return null
+        val alive = LinkedHashSet<String>()
+        for (t in tasks) { val c = t.call; val tool = c.optString("tool")
+            when {
+                tool == "combine" -> c.optString("with").split(Regex("[\\s,]+")).forEach { alive.remove(root(it)) }
+                tool == "delete" -> alive.remove(root(c.optString("body")))
+                !c.has("body") && !c.has("target") && tool != "calc" && tool != "listBodies" -> alive += t.id
+            } }
+        if (alive.size == want) return null
+        val names = alive.joinToString { id -> "$id (${tasks.first { it.id == id }.name})" }
+        return if (alive.size > want) "the map leaves ${alive.size} bodies ($names) but the drawing has $want: add the combine that joins or cuts each extra body (next T${tasks.size + 1}), then {\"map_done\":true}"
+        else "the map leaves ${alive.size} bodies but the drawing has $want: add the missing body's task (next T${tasks.size + 1})"
     }
 
     /** The task that made the body task [id] works on (a hole, move or combine on T1 works on T1's body). */
