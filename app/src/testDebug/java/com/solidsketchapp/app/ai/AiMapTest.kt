@@ -139,7 +139,7 @@ class AiMapTest {
             """{"name":"bore","frame":{"in":"Q1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"bore","after":"T7","call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"bore","after":"T1","call":{"tool":"hole","body":"BU1",$h""",
-            """{"name":"through holes","call":{"tool":"hole","body":"BU1","d":11,"axis":"x","x":0,"y":0,"z":27,"depth":0,"cbore":0,"cdepth":0}}""")
+            """{"name":"through holes","call":{"tool":"hole","body":"BU1","d":11,"axis":"x","x":0,"y":0,"z":17,"depth":0,"cbore":0,"cdepth":0}}""")
         assertTrue(r[1], r[1].startsWith("Added T1 BU1 (bushing).") && r[1].endsWith("Parts: T1 BU1 bushing"))
         assertTrue(r[2], r[2].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1)"))
         assertTrue(r[3], r[3].contains("\"body\":\"P9\" is not a part of this map (BU1)"))
@@ -162,6 +162,9 @@ class AiMapTest {
             """{"name":"outer cylinder","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""")
         assertTrue(r[2], r[2].startsWith("Not added: the drawing repeats no set of parts"))
         assertTrue(r[3], r[3].contains("same part as T1 BU1"))
+        // loop map-11 (flange-001): the same bore again on the same part
+        val r2 = mapOnly(request, bu, bore, bore)
+        assertTrue(r2[3], r2[3].contains("same feature as T2 B1"))
     }
 
     @Test fun askWhenAValueIsMissing() {

@@ -48,7 +48,7 @@ The code answers "Added T2.1 W1 (web 1)" (G1 is task T2). A group task has no ca
 | F3 ✓ | Map line parser/validator: ids unique, type prefix, parent/on/after exist, row on the parts list, local numbers on the drawing | AiMapTest |
 | F4 ✓ | Run: ids → body names, build local then place by the world frame; features (hole...) with local points → world; check messages per id | AiMapTest with the host lib |
 | F5 ✓ | Repeat groups (copy sub-tasks, next free ids) and moving a parent frame | AiMapTest |
-| F6 | Planner prompt + grammar + recipes/skills: ids and frames | AiSkillsTest, AiRecipeChoiceTest |
+| F6 ✓ | Planner prompt + grammar + recipes/skills: ids and frames | AiSkillsTest, AiRecipeChoiceTest |
 | F7 ✓ | plan.json + resume with ids and body links | AiMapTest resume |
 | F8 | Training data: factory maps with ids and frames (calls.jsonl → map.jsonl) | factory REPORT |
 | F9 | Loop with real Gemma on development samples, then the spot chat | SPOT-CHECK.md |

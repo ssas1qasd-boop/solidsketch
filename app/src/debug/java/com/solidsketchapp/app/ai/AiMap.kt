@@ -176,7 +176,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                         else if (tasks.isEmpty()) "Map error: the map has no task yet; write the first task's line."
                         else mapLeftover()?.let { "Map error: $it" } ?: run { save(); log += "map done: ${tasks.size} tasks"; return null }
                     }
-                    o.has("task") -> {
+                    o.has("name") -> {
                         val n0 = tasks.size
                         val e = try { addTask(o) } catch (x: Exception) { x.message ?: "bad map line" }
                         when {
@@ -264,11 +264,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         numbers(call).filter { !isKnown(it) }.let { if (it.isNotEmpty()) return notOnDrawing(it) }
         // a feature's frame is the part it acts on unless the line gives one
         val fr = if (o.has("frame") || on.isEmpty()) frame else AiFrame(on, AiFrame.WORLD.at, AiFrame.WORLD.axis, 0.0)
-        // loop map-10: the same part again (same tool, numbers and world place) is refused
-        if (on.isEmpty()) {
-            val key = same(call, fr)
-            tasks.firstOrNull { it.call != null && it.on.isEmpty() && same(it.call, it.frame) == key }?.let { return "this is the same part as ${it.id} ${it.ref} (${it.name}), already in the map; write the NEXT feature of the drawing, or {\"map_done\":true}" }
-        }
+        // loop map-10: the same part again (same tool, numbers and world place) is refused; map-11 (flange-001 added the
+        // same bore H1..H9): the same feature on the same part too
+        val key = same(call, fr)
+        tasks.firstOrNull { it.call != null && same(it.call, it.frame) == key }?.let { return "this is the same ${if (on.isEmpty()) "part" else "feature"} as ${it.id} ${it.ref} (${it.name}), already in the map; write the NEXT feature of the drawing, or {\"map_done\":true}" }
         tasks += Task(id, ref, o.getString("name"), on, after, row, fr, call)
         return null
     }
