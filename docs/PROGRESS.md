@@ -1,6 +1,16 @@
 # Progress
 
 ## Current milestone
+**NOW (2026-12-04): AI plan Phase 1 (data factory + spot check) on `ai-agents-skills`; owner additions of 2026-12-04 being done
+before the Phase 1 report.** Done: factory 7 × 200 + DeepCAD; spot round 1 (docs/ai/SPOT-CHECK.md, errors 1–7); feature tools
+hole / holeCircle / keyway / createBlock, calc (model copies numbers, calc for every sum; rule in skills + recipes), square box
+of a drawing Ø refused, sketchExtrude in the model's tools (arcs start/end/centre/sweep), recipe-sketch-extrude; factory and
+DeepCAD calls written with the feature tools + calc, numbers as on the drawing; spot scripts for round 2 (replay every sample in
+shards spot-replay-<k>of<n>, chat 30 per family spot-chat-<family>-<k>of<n>, app restarted when it stops, per-family report).
+Development loop (real Gemma, host, recipes v3): 9 of 18 (plate, stepped shaft, bushing 3/3).
+Next exact step: factory rebuild (`bash scripts/ai_factory.sh 200`) → `python3 scripts/spot_pick.py 20261205 30` → commit
+tests/ai/spot → dispatch spot-replay-1of4..4of4 and spot-chat-<family>-1of3..3of3 → `python3 scripts/spot_compare.py <dirs>`.
+Then the Phase 1 report (ask the owner for the earlier FllumaOne/Zero-to-CAD/NIST message). Zero-to-CAD waits for the report.
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
 JVM AI tests green. Step 2 done: ladder 30/30 with the real Gemma 4 E2B CPU build on the host, bolt 3/3 in a row
