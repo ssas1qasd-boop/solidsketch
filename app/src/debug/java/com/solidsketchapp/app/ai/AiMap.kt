@@ -410,11 +410,11 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
 
     /** The Ø of a sketch's circles ([cx, cy, r]) and arcs (centre to start): the factory's DeepCAD maps were refused at
      *  map_done ("Ø4 that no task uses") because a circle gives its radius. */
-    private fun sketchDiameters(c: JSONObject): List<Double> {
+    private fun sketchDiameters(c: JSONObject, arcs: Boolean = true): List<Double> {
         if (c.optString("tool") != "sketchExtrude") return emptyList()
         val out = ArrayList<Double>()
         c.optJSONArray("circles")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { q -> if (q.length() >= 3) out += 2 * q.getDouble(2) } }
-        c.optJSONArray("arcs")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { q -> if (q.length() >= 6) out += 2 * Math.hypot(q.getDouble(0) - q.getDouble(4), q.getDouble(1) - q.getDouble(5)) } }
+        if (arcs) c.optJSONArray("arcs")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { q -> if (q.length() >= 6) out += 2 * Math.hypot(q.getDouble(0) - q.getDouble(4), q.getDouble(1) - q.getDouble(5)) } }
         return out
     }
 
@@ -450,7 +450,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         for ((d, n) in repeats()) {
             // a bore and its counterbore drilled as two holes at one place make that Ø once
             val places = HashSet<String>()
-            val have = calls.sumOf { c -> val sk = sketchDiameters(c).count { Math.abs(it - d) <= 0.0101 }
+            // an arc prints no Ø on the drawing (DeepCAD 054: an arc of r 21 beside the circle Ø42), so only circles count
+            val have = calls.sumOf { c -> val sk = sketchDiameters(c, arcs = false).count { Math.abs(it - d) <= 0.0101 }
                 // a nut's d is its thread size (M8), not a Ø on the drawing
                 val dia = listOf("d", "cbore", "hole").filter { !(it == "d" && c.optString("tool") == "hexNut") }.any { k -> c.has(k) && Math.abs(c.optDouble(k, -1.0) - d) < 1e-6 }
                 when { sk > 0 -> sk; !dia -> 0; c.optString("tool") == "holeCircle" -> c.optInt("n", 1)
@@ -499,7 +500,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     /** The first number of a feature line that no task, calc or sketch Ø uses (not 0, ISO/DIN numbers, thread names or
      *  angles), with its line. */
     private fun unusedNumber(): Pair<Double, String>? {
-        val used = tasks.mapNotNull { it.call }.flatMap { numbers(it) + sketchDiameters(it) }.map { Math.abs(it) } + calcNumbers.map { Math.abs(it) }
+        val signed = tasks.mapNotNull { it.call }.flatMap { numbers(it) + sketchDiameters(it) } + calcNumbers
+        val used = signed.map { Math.abs(it) }
         for (l in featureLines()) {
             val t = l.replace(Regex("(ISO|DIN)\\s*\\d+"), "").replace(Regex("\\bM\\d+(\\.\\d+)?"), "").replace(Regex("-?\\d+(\\.\\d+)?\\s*°"), "")
                 // the end of a range is a sum the tools make (z = 20 to 26.8 is the start + m), and t1 / x0 are names
@@ -508,7 +510,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 .replace(Regex("\\b\\d+\\s+(through\\s+)?(holes?|bod(y|ies)|throws?|places)\\b|\\b\\d+\\s*[×x]\\s*(?=[ØΦ⌀])|^\\d+\\.\\s|\\b(Sketch|Step|part|Sheet)\\s+\\d+", RegexOption.IGNORE_CASE), "")
             for (m in NUM.findAll(t)) { val v = Math.abs(m.value.toDoubleOrNull() ?: continue); if (v == 0.0) continue
                 // a size the tool takes as two coordinates (a web 88.5 long from x = -29 to 59.5) is their difference
-                if (used.none { Math.abs(it - v) <= 0.0101 } && used.none { a -> used.any { b -> Math.abs(Math.abs(a - b) - v) <= 0.0101 } }) return v to l }
+                if (used.none { Math.abs(it - v) <= 0.0101 } && signed.none { a -> signed.any { b -> Math.abs(Math.abs(a - b) - v) <= 0.0101 } }) return v to l }
         }
         return null
     }

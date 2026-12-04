@@ -270,6 +270,23 @@ class AiMapTest {
         assertTrue(both.joinToString("\n"), both.size == 3 && both.none { it.startsWith("Map error") })
     }
 
+    /** Data gate (173 crank maps, DeepCAD 054): a size given as two coordinates either side of 0 (web 88.5 from x = -29 to
+     *  59.5) is their difference; an arc of a sketch prints no Ø, so it does not count as one more Ø42. */
+    @Test fun signedDifferencesAndArcsAreNoExtraDiameters() {
+        val web = AiDrawing.request("Model the part in the attached drawing.", "Web 88.5 × 58 × 20\n" +
+            "Web: block 88.5 (X) × 58 (Y) × 20 (Z), x = -29 to 59.5, y = -29 to 29, z = 0 to 20.\nParts list\n")
+        val r = mapOnly(web, """{"name":"web","call":{"tool":"createBlock","x0":-29,"x1":59.5,"y0":-29,"y1":29,"z0":0,"z1":20}}""", """{"map_done":true}""")
+        assertTrue(r.joinToString("\n"), r.size == 2 && r.none { it.startsWith("Map error") })
+        val dc = AiDrawing.request("Model the part in the attached drawing.", "DeepCAD model 0000-2\n" +
+            "1. Sketch 1 on the plane through (0, 0, 0), x axis u (1, 0, 0), y axis v (0, 1, 0), normal (0, 0, 1): outline: circle centre (0, 0) r 21 (Ø42).\n" +
+            "   Extrude 0 to 10 along the normal: new body.\n" +
+            "2. Sketch 2 on the plane through (0, 0, 0), x axis u (1, 0, 0), y axis v (0, 1, 0), normal (0, 0, 1): outline: line (-21, 0) to (21, 0), arc (21, 0) to (-21, 0), centre (0, 0), sweep 180°.\n" +
+            "   Extrude 0 to 30 along the normal: joined.\nOne body.\nParts list\n")
+        val r2 = mapOnly(dc, """{"name":"sketch extrude","call":{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[],"circles":[[0,0,21]],"arcs":[],"from":0,"to":10,"op":"new"}}""",
+            """{"name":"sketch extrude","call":{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[[-21,0,21,0]],"circles":[],"arcs":[[21,0,-21,0,0,0,180]],"from":0,"to":30,"op":"union","target":"X1"}}""", """{"map_done":true}""")
+        assertTrue(r2.joinToString("\n"), r2.size == 3 && r2.none { it.startsWith("Map error") })
+    }
+
     /** Clean refusal (owner 2026-12-04): a refused line changes nothing; the correct line right after it is accepted. */
     @Test fun aRefusedLineLeavesNothingBehind() {
         val r = mapOnly(request, """{"name":"bushing","row":1,"call":{"tool":"createCylinder","d":26,"h":99,"x":0,"y":0,"z":0}}""", bu, bore)
