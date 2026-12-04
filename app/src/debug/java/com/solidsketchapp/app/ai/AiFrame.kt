@@ -22,9 +22,13 @@ data class AiFrame(val parent: String, val at: DoubleArray, val axis: DoubleArra
         fun parse(o: JSONObject?): AiFrame {
             if (o == null) return WORLD
             fun v(k: String, d: DoubleArray) = o.optJSONArray(k)?.let { a -> require(a.length() == 3) { "\"$k\" needs 3 numbers" }; DoubleArray(3) { a.getDouble(it) } } ?: d
-            val ax = v("axis", WORLD.axis)
-            require(Math.sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]) > 1e-9) { "\"axis\" must not be [0,0,0]" }
-            return AiFrame(o.optString("in", ""), v("at", WORLD.at), ax, o.optDouble("deg", 0.0))
+            var ax = v("axis", WORLD.axis); val deg = o.optDouble("deg", 0.0)
+            // loop map-9 (flange-001 wrote "axis":[0,0,0],"deg":0 three times): no turn needs no axis
+            if (Math.sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]) < 1e-9) {
+                require(Math.abs(deg) < 1e-9) { "\"axis\" must not be [0,0,0] when \"deg\" turns" }
+                ax = WORLD.axis
+            }
+            return AiFrame(o.optString("in", ""), v("at", WORLD.at), ax, deg)
         }
 
         fun translation(t: DoubleArray) = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, t[0], t[1], t[2], 1.0)

@@ -244,12 +244,11 @@ class AiMapTest {
         val r = mapOnly(request, g1,
             """{"task":"T2","ref":"G2","name":"set 2","frame":{"in":"G1","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
             """{"tool":"calc","expr":"140"}""",
-            """{"map_done":true}""",
-            """{"task":"T1.1","ref":"BU1","name":"outer cylinder","frame":{"in":"G1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""")
+            """{"map_done":true}""")
         assertTrue(r[2], r[2].contains("group T1 G1 has no part yet"))
         assertTrue(r[3], r[3].contains("calc of a single number adds nothing"))
-        assertTrue(r[4], r[4].contains("group T1 G1 has no part"))
-        assertTrue(r[5], r[5].startsWith("Added T1.1 BU1"))
+        // map_done drops the empty group (loop map-9), then the map is empty
+        assertTrue(r[4], r[4].contains("the map has no task yet") || r[4].contains("leaves 0 bodies"))
     }
 
     @Test fun onlyDrawingRequestsUseTheMap() {

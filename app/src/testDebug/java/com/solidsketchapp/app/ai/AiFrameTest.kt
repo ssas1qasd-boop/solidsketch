@@ -38,6 +38,9 @@ class AiFrameTest {
         val p = AiFrame.parse(JSONObject("""{"in":"J1","at":[1,2,3],"axis":[0,1,0],"deg":45}"""))
         assertTrue(p == AiFrame("J1", doubleArrayOf(1.0, 2.0, 3.0), doubleArrayOf(0.0, 1.0, 0.0), 45.0))
         assertTrue(AiFrame.parse(null) == AiFrame.WORLD)
+        // loop map-9: "axis":[0,0,0] with no turn is the default axis; with a turn it is refused
+        assertTrue(AiFrame.parse(JSONObject("""{"in":"","at":[0,0,0],"axis":[0,0,0],"deg":0}""")) == AiFrame.WORLD)
+        assertTrue(runCatching { AiFrame.parse(JSONObject("""{"axis":[0,0,0],"deg":90}""")) }.isFailure)
         assertTrue(runCatching { AiFrame.world("A", mapOf("A" to f("B", 0.0, 0.0, 0.0), "B" to f("A", 0.0, 0.0, 0.0))) }.isFailure)
     }
 }

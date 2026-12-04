@@ -310,7 +310,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     /** Loop map-2 (flange-001: the bore was a new cylinder that no task cut away): at map_done, the bodies the map leaves
      *  against the drawing's body count; the refusal names the parts no task joins or cuts. */
     private fun mapLeftover(): String? {
-        emptyGroup()?.let { return "group ${it.id} ${it.ref} has no part; write its parts (${it.id}.1 ...) or leave groups out" }
+        // loop map-9: an empty group adds nothing; it is dropped, not refused
+        emptyGroup()?.let { g -> tasks.remove(g); log += "dropped empty group ${g.id} ${g.ref}"; return mapLeftover() }
         val want = wantBodies() ?: return null
         val alive = LinkedHashSet<String>()
         for (t in tasks) { val c = t.call ?: continue; val tool = c.optString("tool")
