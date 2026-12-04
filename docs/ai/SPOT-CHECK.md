@@ -162,3 +162,7 @@ profile, box 38 × 38). DeepCAD's own rebuild (cadlib) agrees with ours where it
 CI runs 47274831998, 47274840818, 47274849661, 47274857719 (plans spot-replay-1of4..4of4): **1,607 of 1,607 pass**
 (7 families × 200, DeepCAD 207). No crash, no ANR, no FATAL in logcat. Checked by eye: video end frames (plate with 4 holes,
 DeepCAD ring, counterbored bushing). Table: docs/ai/spot-round2-replay.md.
+
+Chat round 2 (24 runs 47279098970…47279186335) ran on the code before the id map: per plan item 10 their results are a
+baseline only. Run 47279141501 failed on a Maven download (HTTP 4xx for error_prone_annotations 2.3.1, not the app);
+rerun with --failed.
