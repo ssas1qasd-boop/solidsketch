@@ -1,0 +1,775 @@
+{
+ "exact": 0,
+ "n": 150,
+ "by_kind": {
+  "fix": [
+   0,
+   115
+  ],
+  "task": [
+   0,
+   13
+  ],
+  "right": [
+   0,
+   21
+  ],
+  "howto": [
+   0,
+   1
+  ]
+ },
+ "rows": [
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": \"createBlock\",\n    \"on\": \"PL1\"\n  },\n  {\n    \"name\": \"F2 Step 2\",\n    \"call\": \"createBlock\",\n    \"on\": \"PL1\",\n    \"after\": \"S1 step 1\"\n  },\n  {\n    \"name\": \"F3 Step 3\",\n    \"call\": \"createBlock\",\n    \"on\": \"PL1\",\n    \"after\": \"F2 Step 2\"\n  },\n  {\n    \"name\": \"F4 Step 4\",\n    \"call\": \"createBlock\",\n    \"on\": \"PL1\",\n    \"after\": \"F3 Step 3\"\n  }\n]\n```",
+   "want": "{\"name\":\"step 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":32,\"h\":15,\"x\":0,\"y\":0,\"z\":25}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"combine\",\"target\":\"Cylinder 1\",\"with\":\"Cylinder 3\"}\n{\"answer\":\"T5 done\"}",
+   "want": "{\"op\":\"union\",\"with\":\"Cylinder 3\",\"tool\":\"combine\",\"target\":\"Cylinder 1\"}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"BT1 hex bolt\",\"call\":\"hexBolt(d=8, pitch=1.25, L=35, b=22, s=13, k=5.3, endChamfer=45, headChamfer=30, x=51, y=60, z=-5.3)\"}",
+   "want": "{\"name\":\"hex nut\",\"call\":{\"tool\":\"hexNut\",\"d\":8,\"pitch\":1.25,\"s\":13,\"m\":6.8,\"hole\":6.6,\"chamfer\":30,\"x\":0,\"y\":0,\"z\":16}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"type\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 44, \"z0\": 0, \"z1\": 35}}},\n  {\"name\": \"W1 web\", \"call\": {\"type\": \"createBlock\", \"args\": {\"x0\": -26, \"x1\": 85, \"y0\": 0, \"y1\": 52, \"z0\": 35, \"z1\": 55}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"type\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1 journal 1\", \"with\": \"T9 U4 (join)\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"type\": \"createCylinder\", \"args\": {\"d\": 40, \"h\": 16, \"x\": 61, \"y\": 0, \"z\": 55}}},",
+   "want": "{\"map_done\":true}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"T1 hex bolt\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 84, \"z0\": -5.3, \"z1\": 0}}},\n  {\"name\": \"T2 hex nut\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 112, \"y1\": 142, \"z0\": 25, \"z1\": 31.8}}}\n]\n```",
+   "want": "{\"name\":\"tap\",\"call\":{\"tool\":\"subtractKeep\",\"target\":\"N1\",\"with\":\"BT1\"}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"combine\",\"target\":\"Cylinder 1\",\"with\":\"Cylinder 2\"}\n{\"answer\":\"T3 done\"}",
+   "want": "{\"op\":\"union\",\"with\":\"Cylinder 2\",\"tool\":\"combine\",\"target\":\"Cylinder 1\"}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"X1 sketch extrude\", \"call\": {\"tool\": \"sketchExtrude\", \"expr\": \"origin=[0,0,0], u=[0,1,0], v=[0,0,1], lines=[[1,0,0,0]], from='new', to='new', op='new', target='new'}},\n  {\"name\": \"X2 sketch extrude subtract on X1\", \"call\": {\"tool\": \"sketchExtrude\", \"expr\": \"origin=[114.3,0,0], u=[0,1,0], v=[0,0,1], lines=[[1,0,0,0]], from='new', to='new', op='subtract', target='PL1'}},\n  {\"name\": \"X3 sketch extrude subtract on X1\", \"call\": {\"tool\": \"sketchExtrude\", \"expr\": \"origin=[-114.3,0,0], u=[0,-1,0], v=[0,0,1], lines=[[1,0,0,0]], from='new', to='new', op='subtract', target='PL",
+   "want": "{\"name\":\"sketch extrude subtract\",\"call\":{\"tool\":\"sketchExtrude\",\"origin\":[-114.3,0,0],\"u\":[0,-1,0],\"v\":[0,0,1],\"lines\":[],\"circles\":[[0,0,14.28]],\"arcs\":[],\"from\":-6.35,\"to\":0,\"op\":\"subtract\",\"target\":\"X1\"}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": 0, \"x1\": 145, \"y0\": -47.5, \"y1\": 47.5, \"z0\": 0, \"z1\": 8}}},\n  {\"name\": \"BL2 upright\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": 0, \"x1\": 8, \"y0\": -47.5, \"y1\": 47.5, \"z0\": 0, \"z1\": 95}}},\n  {\"name\": \"BL1 holes\", \"on\": \"BL1\", \"after\": \"BL1 base\", \"row\": 0, \"frame\": {\"in\": \"BL1\", \"at\": [76.5, 0, 0], \"axis\": \"x\"}},\n  {\"name\": \"BL1 holes\", \"on\": \"BL1\", \"after\": \"BL1 base\", \"row\": 0, \"frame\": {\"in\": \"BL1\", \"at\":",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"BL1\",\"with\":\"BL2\"}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"combine\",\"target\":\"Cylinder 1\",\"with\":\"Box 4\"}\n{\"answer\":\"T7 done\"}",
+   "want": "{\"op\":\"union\",\"with\":\"Box 4\",\"tool\":\"combine\",\"target\":\"Cylinder 1\"}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"PL1 plate\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -51,\n        \"x1\": 51,\n        \"y0\": -18.5,\n        \"y1\": 18.5,\n        \"z0\": 0,\n        \"z1\": 15\n      }\n    }\n  },\n  {\n    \"name\": \"H1 hole on PL1\",\n    \"on\": \"PL1\",\n    \"call\": {\n      \"hole\": {\n        \"body\": \"PL1\",\n        \"d\": 19,\n        \"axis\": \"z\",\n        \"x\": -51,\n        \"y\": -18.5,\n        \"z\": 0,\n        \"depth\": 0\n      }\n    }\n  },\n  {\n    \"name\": \"H2 hole on PL1\",\n    \"on\": \"PL1\",\n    \"call\": {\n      \"hole\": {\n        \"body\": \"PL1\",",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"PL1\",\"d\":19,\"axis\":\"z\",\"x\":51,\"y\":18.5,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 32, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"J1 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 32, \"z0\": 84, \"z1\": 134}}},\n  {\"name\": \"Webs\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -20, \"x1\": 36, \"y0\": 0, \"y1\": 40, \"z0\": 50, \"z1\": 59}}},\n  {\"name\": \"Webs\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -20, \"x1\": 36, \"",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-20,\"x1\":36,\"y0\":-20,\"y1\":20,\"z0\":50,\"z1\":59}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"Shaft Step 1 (\u00d858)\",\"call\":{\"createBlock\":{ \"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 60, \"z0\": 0, \"z1\": 55 }}}",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":58,\"h\":55,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 0,\n        \"z0\": 0,\n        \"z1\": 20\n      }\n    }\n  },\n  {\n    \"name\": \"S2 step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 0,\n        \"z0\": 20,\n        \"z1\": 70\n      }\n    }\n  },\n  {\n    \"name\": \"Keyway on step 2\",\n    \"on\": \"S2 step 2\",\n    \"after\": \"S2 step 2\",\n    \"row\": 0,",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"S1\",\"with\":\"S2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"Disc\",\"call\":{\"createBlock\":{ \"x0\": 0, \"x1\": 85, \"y0\": 0, \"y1\": 85, \"z0\": 0, \"z1\": 19 }}}",
+   "want": "{\"name\":\"disc\",\"call\":{\"tool\":\"createCylinder\",\"d\":85,\"h\":19,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 24, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -16, \"x1\": 30.5, \"y0\": 0, \"y1\": 32, \"z0\": 50, \"z1\": 58}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1 journal 1\", \"with\": \"W1 web\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 18, \"h\": 40, \"x\": 17.5, \"y\": 0, \"z\": 58",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W2\"}}"
+  },
+  {
+   "kind": "fix:several bodies in with",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 36,\n        \"z0\": 0,\n        \"z1\": 35\n      }\n    }\n  },\n  {\n    \"name\": \"W1 web\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -22,\n        \"x1\": 66,\n        \"y0\": 0,\n        \"y1\": 44,\n        \"z0\": 35,\n        \"z1\": 49\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on J1\",\n    \"on\": \"J1\",\n    \"after\": \"J1 journal 1\",\n    \"call\": {\n      \"combine\": {\n        \"op\": \"union\",\n        \"target\": \"J1",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"P1\"}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Plate 50 \u00d7 45 \u00d7 22\",\n    \"call\": {\n      \"createBlock\": [\n        51,\n        0,\n        45,\n        22\n      ]\n    }\n  }\n]\n```",
+   "want": "{\"name\":\"plate\",\"call\":{\"tool\":\"createBox\",\"w\":50,\"d\":45,\"h\":22,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": 0, \"x1\": 150, \"y0\": -22.5, \"y1\": 22.5, \"z0\": 0, \"z1\": 8}}},\n  {\"name\": \"BL2 upright\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": 0, \"x1\": 8, \"y0\": -22.5, \"y1\": 22.5, \"z0\": 0, \"z1\": 120}}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"type\": \"combine\", \"params\": {\"op\": \"union\", \"target\": \"BL1\", \"with\": \"BL2\"}}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"type\": \"hole\", \"params\": {\"body\": \"BL1\", \"d\": 6, \"axis\": \"x\", \"x\": 79, \"y\": 0, \"z\":",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":6,\"axis\":\"x\",\"x\":0,\"y\":-11.25,\"z\":64,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"disc\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 60, \"y0\": 0, \"y1\": 60, \"z0\": 0, \"z1\": 18}}},\n  {\"name\": \"hub\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 26, \"y0\": 0, \"y1\": 26, \"z0\": 18, \"z1\": 40}}},\n  {\"name\": \"join\", \"on\": \"D1\", \"after\": \"disc\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"D1\", \"with\": \"hub\"}}}\n]\n```",
+   "want": "{\"name\":\"bore\",\"call\":{\"tool\":\"hole\",\"body\":\"D1\",\"d\":11,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 46, \"z0\": 0, \"z1\": 40}}},\n  {\"name\": \"J1 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 46, \"z0\": 88, \"z1\": 128}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -27, \"x1\": 71, \"y0\": 0, \"y1\": 54, \"z0\": 40, \"z1\": 50}}},\n  {\"name\": \"W2 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -27, \"x1\": 71",
+   "want": "{\"name\":\"journal 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":46,\"h\":40,\"x\":0,\"y\":0,\"z\":88}}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"BL1 base\",\"call\":\"createBlock(0, 70, 10, 12, 0, 12)\"}",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"BL1\",\"with\":\"BL2\"}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"PL1 plate\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -20,\n        \"x1\": 20,\n        \"y0\": -15,\n        \"y1\": 15,\n        \"z0\": 0,\n        \"z1\": 11\n      }\n    }\n  },\n  {\n    \"name\": \"H1 hole on PL1\",\n    \"on\": \"PL1\",\n    \"after\": \"T1\",\n    \"row\": 0,\n    \"frame\": {\n      \"in\": \"PL1\",\n      \"at\": [\n        -11,\n        -6,\n        0\n      ],\n      \"axis\": [\n        0,\n        0,\n        1\n      ]\n    },\n    \"call\": {\n      \"hole\": {\n        \"body\": \"PL1\",\n        \"d\": 9,\n        \"axis\": \"z\",\n        \"x\": -11,\n        \"y\": -6,",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"PL1\",\"d\":9,\"axis\":\"z\",\"x\":11,\"y\":-6,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 145,\n        \"y0\": -47.5,\n        \"y1\": 47.5,\n        \"z0\": 0,\n        \"z1\": 8\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 8,\n        \"y0\": -47.5,\n        \"y1\": 47.5,\n        \"z0\": 0,\n        \"z1\": 95\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on BL1\",\n    \"after\": \"BL1 base\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 145,",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":13,\"axis\":\"x\",\"x\":0,\"y\":-23.75,\"z\":51.5,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 145, \"y0\": -47.5, \"y1\": 47.5, \"z0\": 0, \"z1\": 8}}},\n  {\"name\": \"BL2 upright\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 8, \"y0\": -47.5, \"y1\": 47.5, \"z0\": 0, \"z1\": 95}}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"BL1\", \"with\": \"BL2\"}}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"BL1\", \"d\": 13, \"axis\": \"x\", \"x\": 76.5, \"y\": 0, \"",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":13,\"axis\":\"x\",\"x\":0,\"y\":23.75,\"z\":51.5,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Shaft Step 1 (\u00d826)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 26,\n        \"z0\": 0,\n        \"z1\": 55\n      }\n    }\n  },\n  {\n    \"name\": \"Shaft Step 2 (\u00d820)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 20,\n        \"z0\": 55,\n        \"z1\": 100\n      }\n    }\n  },\n  {\n    \"name\": \"Keyway on Step 1\",\n    \"on\": \"PL1\",\n    \"after\": \"T1\",\n    \"frame\": {\n      \"in\": \"PL1\",\n      \"at\":",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":26,\"h\":55,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 15, \"y0\": -15, \"y1\": 15, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"J1 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 15, \"y0\": -15, \"y1\": 15, \"z0\": 93, \"z1\": 118}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -20, \"x1\": 64.5, \"y0\": -20, \"y1\": 40, \"z0\": 25, \"z1\": 74}}},\n  {\"name\": \"F2 Crank pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 30, \"",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W1\"}}"
+  },
+  {
+   "kind": "fix:group with no repeated set",
+   "got": "```json\n{\"name\":\"Shaft Step 1 (\u00d842, L25)\",\"call\":\"createBlock(51,51,0,0,0,25)\"}\n{\"name\":\"Shaft Step 2 (\u00d832, L15)\",\"call\":\"createBlock(51,51,25,0,25,40)\"}\n{\"name\":\"Shaft Step 3 (\u00d824, L20)\",\"call\":\"createBlock(51,51,40,0,40,60)\"}\n{\"name\":\"Shaft Step 4 (\u00d816, L35)\",\"call\":\"createBlock(51,51,60,0,60,95)\"}\n{\"name\":\"Keyway on Step 4\",\"call\":\"createBlock(51,51,63,0,63,29)\"}\n{\"map_done\":true}\n```",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":42,\"h\":25,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 145,\n        \"y0\": -47.5,\n        \"y1\": 47.5,\n        \"z0\": 0,\n        \"z1\": 8\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 8,\n        \"y0\": -47.5,\n        \"y1\": 47.5,\n        \"z0\": 0,\n        \"z1\": 95\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on BL1\",\n    \"after\": \"BL1 base\",\n    \"call\": {\n      \"combine\": {\n        \"op\": \"union\",\n        \"target\": \"BL1\",\n        \"with\": \"",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":13,\"axis\":\"x\",\"x\":0,\"y\":-23.75,\"z\":51.5,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"N1 hex nut\",\"call\":{\"hexNut\":{\"d\":8,\"pitch\":1.25,\"s\":13,\"m\":6.8,\"hole\":{\"d\":6.6,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":51,\"depth\":0},\"chamfer\":30,\"x\":51,\"y\":84,\"z\":51}}}",
+   "want": "{\"name\":\"tap\",\"call\":{\"tool\":\"subtractKeep\",\"target\":\"N1\",\"with\":\"BT1\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"D1 disc\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 100, \"y0\": 0, \"y1\": 100, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"HB1 hub\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 58, \"x1\": 58, \"y0\": 0, \"y1\": 58, \"z0\": 25, \"z1\": 63}}},\n  {\"name\": \"U1 join on D1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"D1\", \"with\": \"HB1\"}}},\n  {\"name\": \"B1 bore on D1\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"D1\", \"d\": 25, \"axis\": \"z\", \"x\": 0, \"y\": 0, \"z\": 0, \"depth\":",
+   "want": "{\"name\":\"hole circle\",\"call\":{\"tool\":\"holeCircle\",\"body\":\"D1\",\"n\":4,\"d\":8,\"pcd\":80,\"x\":0,\"y\":0,\"angle\":0,\"depth\":0}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Shaft Step 1 (\u00d848)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 48,\n        \"z0\": 0,\n        \"z1\": 45\n      }\n    }\n  },\n  {\n    \"name\": \"Shaft Step 2 (\u00d838)\",\n    \"after\": \"Shaft Step 1 (\u00d848)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 38,\n        \"y1\": 76,\n        \"z0\": 45,\n        \"z1\": 90\n      }\n    }\n  },\n  {\n    \"name\": \"Shaft Step 3 (\u00d826)\",\n    \"after\": \"Shaft Step 2 (\u00d838)\",\n    \"",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":48,\"h\":45,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -19, \"x1\": 18.5, \"y0\": 0, \"y1\": 38, \"z0\": 0, \"z1\": 35}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -19, \"x1\": 32.5, \"y0\": 0, \"y1\": 38, \"z0\": 35, \"z1\": 82}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1 journal 1\", \"with\": \"W1 web\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 20, \"h\": 34, \"x\": 18.5, \"y\": 0, \"z\":",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"P1\"}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"hole\",\"body\":\"Cylinder 1\",\"d\":38,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}\n{\"answer\":\"T4 done\"}",
+   "want": "{\"cdepth\":0,\"cbore\":0,\"depth\":0,\"d\":38,\"x\":0,\"y\":0,\"z\":0,\"body\":\"Cylinder 1\",\"axis\":\"z\",\"tool\":\"hole\"}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"disc\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 170,\n        \"y0\": 0,\n        \"y1\": 170,\n        \"z0\": 0,\n        \"z1\": 23\n      }\n    },\n    \"frame\": {\n      \"in\": \"world\",\n      \"at\": [\n        51,\n        112,\n        0\n      ],\n      \"axis\": [\n        0,\n        0,\n        1\n      ]\n    }\n  },\n  {\n    \"name\": \"hub\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 92,\n        \"y0\": 0,\n        \"y1\": 92,\n        \"z0\": 23,\n        \"z1\": 45\n      }",
+   "want": "{\"name\":\"hole circle\",\"call\":{\"tool\":\"holeCircle\",\"body\":\"D1\",\"n\":7,\"d\":6,\"pcd\":132,\"x\":0,\"y\":0,\"angle\":0,\"depth\":0}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"S1 step 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 0, \"z1\": 20}}},\n  {\"name\": \"S2 step 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 20, \"z1\": 70}}},\n  {\"name\": \"U1 join on S1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"S1 step 1\", \"with\": \"S2 step 2\"}}}\n]\n```",
+   "want": "{\"name\":\"keyway\",\"call\":{\"tool\":\"keyway\",\"body\":\"S1\",\"b\":6,\"t1\":3.5,\"length\":14,\"z\":38}}"
+  },
+  {
+   "kind": "fix:group with no repeated set",
+   "got": "```json\n[\n  {\"name\": \"Disc\", \"call\": {\"type\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 51, \"y1\": 51, \"z0\": 0, \"z1\": 18}}},\n  {\"name\": \"Hub\", \"call\": {\"type\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 51, \"y1\": 51, \"z0\": 18, \"z1\": 34}}},\n  {\"name\": \"Bore\", \"call\": {\"type\": \"hole\", \"args\": {\"body\": \"PL1\", \"d\": 21, \"axis\": \"z\", \"x\": 51, \"y\": 51, \"z\": 0, \"depth\": 18}}},\n  {\"name\": \"Holes\", \"call\": {\"type\": \"holeCircle\", \"args\": {\"body\": \"PL1\", \"n\": 7, \"d\": 8, \"pcd\": [5",
+   "want": "{\"name\":\"disc\",\"call\":{\"tool\":\"createCylinder\",\"d\":80,\"h\":18,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"S1 step 1 [T1]\", \"call\": {\"type\": \"createBlock\", \"x0\": 0, \"x1\": 52, \"y0\": 0, \"y1\": 52, \"z0\": 0, \"z1\": 30}},\n  {\"name\": \"S2 step 2 [T2]\", \"call\": {\"type\": \"createBlock\", \"x0\": 0, \"x1\": 46, \"y0\": 0, \"y1\": 46, \"z0\": 30, \"z1\": 60}},\n  {\"name\": \"U1 join on S1 [T3]\", \"call\": {\"type\": \"combine\", \"op\": \"union\", \"target\": \"PL1\", \"with\": \"T1\"}},\n  {\"name\": \"S3 step 3 [T4]\", \"call\": {\"type\": \"createBlock\", \"x0\": 0, \"x1\": 38, \"y0\": 0, \"y1\": 38, \"z0\": 60, \"z",
+   "want": "{\"name\":\"keyway\",\"call\":{\"tool\":\"keyway\",\"body\":\"S1\",\"b\":10,\"t1\":5,\"length\":34,\"z\":63}}"
+  },
+  {
+   "kind": "fix:depth on a through hole",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 115, \"y0\": 0, \"y1\": 40, \"z0\": 0, \"z1\": 13}}},\n  {\"name\": \"BL2 upright\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 13, \"y0\": 0, \"y1\": 40, \"z0\": 0, \"z1\": 30}}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"tool\": \"move\", \"args\": {\"body\": \"BL2\", \"dx\": 0, \"dy\": 0, \"dz\": 13}}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"BL1\", \"d\": 5, \"axis\": \"x\", \"x\": 64, \"y\": 10, \"z\": 0,",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":5,\"axis\":\"x\",\"x\":0,\"y\":-10,\"z\":21.5,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"createBox\",\"w\":160,\"d\":85,\"h\":14,\"x\":0,\"y\":0,\"z\":0}\n{\"answer\":\"T1 done\"}",
+   "want": "{\"d\":85,\"w\":160,\"h\":14,\"x\":0,\"y\":0,\"z\":0,\"tool\":\"createBox\"}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Shaft Step 1 (\u00d832, L20)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 32,\n        \"z0\": 0,\n        \"z1\": 20\n      }\n    },\n    \"frame\": {\n      \"in\": \"world\",\n      \"at\": [\n        51,\n        0,\n        0\n      ],\n      \"axis\": [\n        0,\n        0,\n        1\n      ]\n    }\n  },\n  {\n    \"name\": \"Shaft Step 2 (\u00d822, L30)\",\n    \"after\": \"Shaft Step 1 (\u00d832, L20)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\":",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":32,\"h\":20,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"Bushing \u00d862 \u00d7 43, bore \u00d829, counterbore \u00d842 \u00d7 7\", \"call\": {\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 84, \"z0\": 0, \"z1\": 43}}}\n]\n```",
+   "want": "{\"map_done\":true}"
+  },
+  {
+   "kind": "fix:round part as a box",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"tool\": \"createCylinder\",\n      \"d\": 42,\n      \"h\": 45,\n      \"x\": 0,\n      \"y\": 0,\n      \"z\": 103\n    }\n  },\n  {\n    \"name\": \"W1 web\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"x0\": -25,\n      \"x1\": 44.5,\n      \"y0\": 0,\n      \"y1\": 69.5,\n      \"z0\": 45,\n      \"z1\": 85\n    }\n  },\n  {\n    \"name\": \"U1 join on J1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"op\": \"union\",\n      \"target\": \"J1 journal 1\",\n      \"with\": \"W1 web\"\n    },\n    \"after\": \"J1 journal 1\"",
+   "want": "{\"name\":\"journal 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":42,\"h\":45,\"x\":0,\"y\":0,\"z\":103}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"PL1 plate\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -52.5,\n        \"x1\": 52.5,\n        \"y0\": -52.5,\n        \"y1\": 52.5,\n        \"z0\": 0,\n        \"z1\": 23\n      }\n    }\n  },\n  {\n    \"name\": \"H1 hole on PL1\",\n    \"on\": \"PL1\",\n    \"call\": {\n      \"hole\": {\n        \"body\": \"PL1\",\n        \"d\": 19,\n        \"axis\": \"z\",\n        \"x\": -33.5,\n        \"y\": -33.5,\n        \"z\": 0,\n        \"depth\": 0\n      }\n    }\n  },\n  {\n    \"name\": \"H2 hole on PL1\",\n    \"on\": \"PL1\",\n    \"call\": {\n      \"hole\": {\n        \"body\":",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"PL1\",\"d\":19,\"axis\":\"z\",\"x\":33.5,\"y\":33.5,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 145,\n        \"y0\": -37.5,\n        \"y1\": 37.5,\n        \"z0\": 0,\n        \"z1\": 11\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 11,\n        \"y0\": -37.5,\n        \"y1\": 37.5,\n        \"z0\": 0,\n        \"z1\": 75\n      }\n    }\n  },\n  {\n    \"name\": \"BL1\",\n    \"on\": \"BL1\",\n    \"after\": \"BL1 base\",\n    \"frame\": {\n      \"in\": \"BL1\"\n    }\n  },\n  {\n    \"name",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"BL1\",\"with\":\"BL2\"}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(51, 51, 44, 36, 0, 25)\"\n    }\n  },\n  {\n    \"name\": \"S2 step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(51, 51, 36, 28, 25, 25)\"\n    },\n    \"after\": \"S1 step 1\"\n  },\n  {\n    \"name\": \"S3 step 3\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(51, 51, 28, 24, 50, 25)\"\n    },\n    \"after\": \"S2 step 2\"\n  },\n  {\n    \"name\": \"S4 step 4\",\n    \"call\": {\n      \"tool",
+   "want": "{\"name\":\"step 3\",\"call\":{\"tool\":\"createCylinder\",\"d\":28,\"h\":25,\"x\":0,\"y\":0,\"z\":50}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"D1 disc\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 100, \"y0\": 0, \"y1\": 100, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"HB1 hub\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51 + 58, \"y0\": 0, \"y1\": 58, \"z0\": 25, \"z1\": 25 + 38}}},\n  {\"name\": \"U1 join on D1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"D1\", \"with\": \"HB1\"}}},\n  {\"name\": \"B1 bore on D1\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"D1\", \"d\": 25, \"axis\": \"z\", \"x\": 50, \"y\": 50",
+   "want": "{\"name\":\"hole circle\",\"call\":{\"tool\":\"holeCircle\",\"body\":\"D1\",\"n\":4,\"d\":8,\"pcd\":80,\"x\":0,\"y\":0,\"angle\":0,\"depth\":0}}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"Keyway on step 1\",\"on\":\"S1\",\"frame\":{\"in\":\"S1\",\"at\":[51,186],\"axis\":[0,0,1]}}",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"S1\",\"with\":\"S4\"}}"
+  },
+  {
+   "kind": "fix:depth on a through hole",
+   "got": "{\"name\":\"PL1 plate\",\"call\":{\"createBlock\":{ \"x0\": -84.5, \"x1\": 84.5, \"y0\": -62, \"y1\": 62, \"z0\": 0, \"z1\": 12 }}}",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"PL1\",\"d\":5,\"axis\":\"z\",\"x\":-84.5,\"y\":-62,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -28,\n        \"x1\": 56,\n        \"y0\": 0,\n        \"y1\": 48,\n        \"z0\": 0,\n        \"z1\": 50\n      }\n    }\n  },\n  {\n    \"name\": \"J1 journal 2\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -28,\n        \"x1\": 56,\n        \"y0\": 0,\n        \"y1\": 48,\n        \"z0\": 90,\n        \"z1\": 140\n      }\n    }\n  },\n  {\n    \"name\": \"Web 1\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -28,\n        \"x1\": 56,\n        \"y0\": 0,\n        \"y1\":",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-28,\"x1\":56,\"y0\":-28,\"y1\":28,\"z0\":50,\"z1\":56}}"
+  },
+  {
+   "kind": "fix:group with no repeated set",
+   "got": "```json\n[\n  {\"name\": \"Bushing \u00d844 \u00d7 32\", \"call\": {\"type\": \"createBlock\", \"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 84, \"z0\": 0, \"z1\": 32}},\n  {\"name\": \"Bore \u00d818\", \"on\": \"PL1\", \"call\": {\"type\": \"hole\", \"body\": \"PL1\", \"d\": 18, \"axis\": \"z\", \"x\": 51, \"y\": 60, \"z\": 0, \"depth\": 2}},\n  {\"name\": \"Counterbore \u00d822\", \"on\": \"PL1\", \"call\": {\"type\": \"hole\", \"body\": \"PL1\", \"d\": 22, \"axis\": \"z\", \"x\": 51, \"y\": 84, \"z\": 32, \"depth\": 2, \"cbore\": 0, \"cdepth\": 2}}\n]\n```",
+   "want": "{\"name\":\"bushing\",\"call\":{\"tool\":\"createCylinder\",\"d\":44,\"h\":32,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"expr\": \"createBlock(0, 145, 0, 65, 0)\"}},\n  {\"name\": \"BL2 upright\", \"call\": {\"tool\": \"createBlock\", \"expr\": \"createBlock(0, 6, 0, 65, 0)\"}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"tool\": \"move\", \"expr\": \"move(\\\"BL2\\\", 0, 0, 65)\"}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"tool\": \"hole\", \"expr\": \"hole(\\\"BL1\\\", 5, \\\"z\\\", 75.5, 0, 35.5, 0)\"}},\n  {\"name\": \"H2 hole on BL1\", \"call\": {\"tool\": \"hole\", \"expr\": \"hole(\\\"BL1\\\", 5, \\\"x\\\", 0, 12.5, 35.5, 0)\"}},\n  {\"name\": \"map",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":5,\"axis\":\"x\",\"x\":0,\"y\":-12.5,\"z\":35.5,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 50, \"y0\": 0, \"y1\": 55, \"z0\": 0, \"z1\": 14}}},\n  {\"name\": \"BL2 upright\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 14, \"y0\": 0, \"y1\": 55, \"z0\": 0, \"z1\": 55}}},\n  {\"name\": \"U1 join on BL1\", \"after\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 32, \"x1\": 32, \"y0\": -12.5, \"y1\": 12.5, \"z0\": 0, \"z1\": 14}}}},\n  {\"name\": \"F2 Base\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"BL1 base\",",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":5,\"axis\":\"z\",\"x\":32,\"y\":-12.5,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": -29, \"x1\": 53, \"y0\": 0, \"y1\": 50, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"W1 web\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": -29, \"x1\": 80, \"y0\": 0, \"y1\": 58, \"z0\": 50, \"z1\": 100}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"type\": \"combine\", \"params\": {\"op\": \"union\", \"target\": \"U1\", \"with\": \"J1\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"type\": \"createCylinder\", \"params\": {\"d\": 46, \"h\": 38, \"x\": 53, \"y\": 0, \"z\": 56}}},\n  {\"name\": \"",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -28, \"x1\": 84.5, \"y0\": 0, \"y1\": 56, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"J1 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -28, \"x1\": 84.5, \"y0\": 0, \"y1\": 56, \"z0\": 112, \"z1\": 162}}},\n  {\"name\": \"W1 web 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -28, \"x1\": 84.5, \"y0\": 0, \"y1\": 56, \"z0\": 50, \"z1\": 61}}},\n  {\"name\": \"W1 web 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\":",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-28,\"x1\":84.5,\"y0\":-28,\"y1\":28,\"z0\":101,\"z1\":112}}"
+  },
+  {
+   "kind": "fix:round part as a box",
+   "got": "{\"name\":\"p1\",\"call\":{\"tool\":\"createCylinder\",\"d\":140,\"h\":12,\"x\":0,\"y\":0,\"z\":0}}",
+   "want": "{\"name\":\"disc\",\"call\":{\"tool\":\"createCylinder\",\"d\":140,\"h\":12,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:round part as a box",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"tool\": \"createCylinder\",\n      \"d\": 30,\n      \"h\": 40,\n      \"x\": 0,\n      \"y\": 0,\n      \"z\": 64\n    }\n  },\n  {\n    \"name\": \"W1 web\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"x0\": -19,\n      \"x1\": 55,\n      \"y0\": 0,\n      \"y1\": 38,\n      \"z0\": 40,\n      \"z1\": 47\n    },\n    \"after\": \"T1\"\n  },\n  {\n    \"name\": \"U1 join on J1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"op\": \"union\",\n      \"target\": \"J1 journal 1\",\n      \"with\": \"W1 web\"\n    },\n    \"after\": \"T1\"",
+   "want": "{\"name\":\"journal 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":30,\"h\":40,\"x\":0,\"y\":0,\"z\":64}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"expr\": \"createBlock(0, 115, 0, 40, 0, 13)\"}},\n  {\"name\": \"BL2 upright\", \"call\": {\"tool\": \"createBlock\", \"expr\": \"createBlock(0, 13, 0, 30, 0, 115)\"}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"tool\": \"move\", \"expr\": \"move(\\\"BL2\\\", 0, 0, 13)\"}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"tool\": \"hole\", \"expr\": \"hole(\\\"BL1\\\", 5, \\\"z\\\", 64, 0, 21.5, 0, 0)\"}},\n  {\"name\": \"H2 hole on BL1\", \"call\": {\"tool\": \"hole\", \"expr\": \"hole(\\\"BL1\\\", 5, \\\"z\\\", 64, 40, 21.5,",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":5,\"axis\":\"x\",\"x\":0,\"y\":-10,\"z\":21.5,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 42, \"z0\": 0, \"z1\": 20}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -25, \"x1\": 65, \"y0\": 0, \"y1\": 50, \"z0\": 20, \"z1\": 27}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1 journal 1\", \"with\": \"W1 web\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 18, \"h\": 10, \"x\": 52, \"y\": 0, \"z\": 27}}},\n  {\"",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-25,\"x1\":65,\"y0\":-25,\"y1\":25,\"z0\":37,\"z1\":44}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"BT1 hex bolt\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 84, \"z0\": -5.3, \"z1\": 0}}},\n  {\"name\": \"F4 Nut ISO 4032 M8\", \"call\": {\"tool\": \"hexNut\", \"args\": {\"d\": 8, \"pitch\": 1.25, \"s\": 13, \"m\": 6.8, \"hole\": 6.6, \"chamfer\": 30, \"x\": 51, \"y\": 84, \"z\": 32}}},\n  {\"name\": \"F5 The nut is threaded by the bolt (nut minus bolt, bolt kept)\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"subtract\", \"target\": \"F4 Nut ISO 4032 M8\", \"with\": \"BT1 hex bolt\"}}}\n]\n```",
+   "want": "{\"name\":\"hex nut\",\"call\":{\"tool\":\"hexNut\",\"d\":8,\"pitch\":1.25,\"s\":13,\"m\":6.8,\"hole\":6.6,\"chamfer\":30,\"x\":0,\"y\":0,\"z\":32}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"disc\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 51, \"y1\": 51, \"z0\": 0, \"z1\": 19}}},\n  {\"name\": \"hub\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 51, \"y1\": 51, \"z0\": 19, \"z1\": 44}}},\n  {\"name\": \"join\", \"on\": \"D1\", \"after\": \"disc\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"D1\", \"with\": \"hub\"}}},\n  {\"name\": \"bore\", \"on\": \"D1\", \"after\": \"join\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"D1\", \"d\": 23, \"axis\": \"z\", \"x\": 51, \"y",
+   "want": "{\"map_done\":true}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"hole\",\"body\":\"Cylinder 1\",\"d\":58,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}\n{\"answer\":\"T4 done\"}",
+   "want": "{\"cdepth\":0,\"cbore\":0,\"depth\":0,\"d\":58,\"x\":0,\"y\":0,\"z\":0,\"body\":\"Cylinder 1\",\"axis\":\"z\",\"tool\":\"hole\"}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"createCylinder\",\"d\":22,\"h\":25,\"x\":0,\"y\":0,\"z\":0}\n{\"answer\":\"T1 done\"}",
+   "want": "{\"d\":22,\"h\":25,\"x\":0,\"y\":0,\"z\":0,\"tool\":\"createCylinder\"}"
+  },
+  {
+   "kind": "fix:depth on a through hole",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 45,\n        \"y0\": -37.5,\n        \"y1\": 37.5,\n        \"z0\": 0,\n        \"z1\": 5\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 45,\n        \"y0\": -37.5,\n        \"y1\": 37.5,\n        \"z0\": 5,\n        \"z1\": 65\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on BL1\",\n    \"after\": \"T1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"args\": {",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":4,\"axis\":\"x\",\"x\":0,\"y\":-18.75,\"z\":35,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n{\"name\":\"S1 step 1\",\"call\":{\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 0, \"z1\": 30}}}\n{\"name\":\"S2 step 2\",\"call\":{\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 30, \"z1\": 80}}}\n{\"name\":\"S3 step 3\",\"call\":{\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 80, \"z1\": 140}}}\n{\"name\":\"Keyway on step 3\",\"call\":{\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 10, \"z0\": 86, \"z1\": 134}}}\n{\"map",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"S1\",\"with\":\"S2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"Bushing \u00d868 \u00d7 24\", \"call\": {\"type\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 84, \"z0\": 0, \"z1\": 24}}},\n  {\"name\": \"F2 Bore \u00d838 through\", \"call\": {\"type\": \"hole\", \"args\": {\"body\": \"BU1\", \"d\": 38, \"axis\": \"z\", \"x\": 51, \"y\": 60, \"z\": 0, \"depth\": 0}}},\n  {\"name\": \"F3 Counterbore \u00d844\", \"call\": {\"type\": \"hole\", \"args\": {\"body\": \"BU1\", \"d\": 44, \"axis\": \"z\", \"x\": 51, \"y\": 84, \"z\": 24, \"depth\": 3}}}\n]\n```",
+   "want": "{\"name\":\"bore and counterbore\",\"call\":{\"tool\":\"hole\",\"body\":\"BU1\",\"d\":38,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":44,\"cdepth\":3}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 28,\n        \"z0\": 0,\n        \"z1\": 35\n      }\n    }\n  },\n  {\n    \"name\": \"S2 step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 20,\n        \"z0\": 35,\n        \"z1\": 90\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on S1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"args\": {\n        \"op\": \"union\",\n        \"",
+   "want": "{\"name\":\"keyway\",\"call\":{\"tool\":\"keyway\",\"body\":\"S1\",\"b\":6,\"t1\":3.5,\"length\":44,\"z\":40.5}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"D1 disc\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 200, \"y0\": 0, \"y1\": 200, \"z0\": 0, \"z1\": 15}}},\n  {\"name\": \"F2 Hub \u00d8102\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 102, \"y0\": 0, \"y1\": 102, \"z0\": 15, \"z1\": 52}}},\n  {\"name\": \"F3 Bore \u00d847\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"D1\", \"d\": 47, \"axis\": \"z\", \"x\": 0, \"y\": 0, \"z\": 0, \"depth\": 37}}},\n  {\"name\": \"F4 8 holes \u00d85\", \"call\": {\"tool\": \"holeCircle\", \"args\": {\"body\": \"D1\", \"n",
+   "want": "{\"name\":\"hub\",\"call\":{\"tool\":\"createCylinder\",\"d\":102,\"h\":37,\"x\":0,\"y\":0,\"z\":15}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -19, \"x1\": 18.5, \"y0\": 0, \"y1\": 38, \"z0\": 0, \"z1\": 35}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -19, \"x1\": 32.5, \"y0\": 0, \"y1\": 38, \"z0\": 35, \"z1\": 95}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1 journal 1\", \"with\": \"W1 web\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 20, \"h\": 34, \"x\": 18.5, \"y\": 0, \"z\":",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"Crank shaft\",\"call\":{ \"createBlock\": {\"x0\": -29, \"x1\": 80, \"y0\": 0, \"y1\": 58, \"z0\": 0, \"z1\": 109} }}",
+   "want": "{\"name\":\"journal 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":50,\"h\":50,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"expr\": \"createBlock(0, 150, 0, 115, 0)\"}},\n  {\"name\": \"BL2 upright\", \"call\": {\"tool\": \"createBlock\", \"expr\": \"createBlock(0, 4, 0, 115, 0)\"}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"tool\": \"move\", \"expr\": \"move(\\\"BL2\\\", 77, 0, 59.5)\"}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"tool\": \"hole\", \"expr\": \"hole(\\\"BL1\\\", 10, \\\"z\\\", 77, 0, 59.5, 0, 0)\"}}\n]\n```",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":10,\"axis\":\"z\",\"x\":77,\"y\":20,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"createBox\",\"w\":105,\"d\":70,\"h\":19,\"x\":0,\"y\":0,\"z\":0}\n{\"answer\":\"T1 done\"}",
+   "want": "{\"d\":70,\"w\":105,\"h\":19,\"x\":0,\"y\":0,\"z\":0,\"tool\":\"createBox\"}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 28, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -18, \"x1\": 52, \"y0\": 0, \"y1\": 36, \"z0\": 25, \"z1\": 87}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1 journal 1\", \"with\": \"T9 U4\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 16, \"h\": 34, \"x\": 40, \"y\": 0, \"z\": 39}}},",
+   "want": "{\"map_done\":true}"
+  },
+  {
+   "kind": "fix:group with no repeated set",
+   "got": "```json\n[\n  {\"name\": \"p1\", \"call\": {\"tool\": \"createBox\", \"args\": {\"w\": 78.43, \"d\": 27, \"h\": 90.17, \"x\": 0, \"y\": 0, \"z\": 0}}}\n]\n```",
+   "want": "{\"name\":\"sketch extrude\",\"call\":{\"tool\":\"sketchExtrude\",\"origin\":[0,0,0],\"u\":[1,0,0],\"v\":[0,1,0],\"lines\":[],\"circles\":[[0,0,39.22]],\"arcs\":[],\"from\":0,\"to\":90.17,\"op\":\"new\"}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"createBlock\",\"x0\":0,\"x1\":70,\"y0\":-27.5,\"y1\":27.5,\"z0\":0,\"z1\":7}\n{\"answer\":\"T1 done\"}",
+   "want": "{\"z0\":0,\"y0\":-27.5,\"z1\":7,\"x0\":0,\"y1\":27.5,\"x1\":70,\"tool\":\"createBlock\"}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"S1 step 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 0, \"z1\": 45}}},\n  {\"name\": \"S2 step 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 45, \"z1\": 90}}},\n  {\"name\": \"S3 step 3\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 0, \"z0\": 90, \"z1\": 105}}},\n  {\"name\": \"U1 join on S1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"S1 step",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"S1\",\"with\":\"S3\"}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 28, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"J1 journal 1\", \"frame\": {\"in\": \"J1\", \"at\": [51, 0, 0], \"axis\": [0, 0, 1]}},\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 28, \"z0\": 87, \"z1\": 112}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -18, \"x1\": 52, \"y0\": 0, \"y1\": 36, \"z0\": 2",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W2\"}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"disc\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 140,\n        \"y0\": 0,\n        \"y1\": 140,\n        \"z0\": 0,\n        \"z1\": 23\n      }\n    }\n  },\n  {\n    \"name\": \"hub\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 78,\n        \"y0\": 0,\n        \"y1\": 78,\n        \"z0\": 23,\n        \"z1\": 50\n      }\n    }\n  },\n  {\n    \"name\": \"join on disc\",\n    \"on\": \"D1\",\n    \"after\": \"disc\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"args\": {\n        \"op",
+   "want": "{\"name\":\"hole circle\",\"call\":{\"tool\":\"holeCircle\",\"body\":\"D1\",\"n\":7,\"d\":13,\"pcd\":110,\"x\":0,\"y\":0,\"angle\":0,\"depth\":0}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Plate 185 \u00d7 140 \u00d7 12\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -84.5,\n        \"x1\": 84.5,\n        \"y0\": -62,\n        \"y1\": 62,\n        \"z0\": 0,\n        \"z1\": 12\n      }\n    }\n  },\n  {\n    \"name\": \"Hole 1\",\n    \"on\": \"PL1\",\n    \"call\": {\n      \"hole\": {\n        \"body\": \"PL1\",\n        \"d\": 5,\n        \"axis\": \"z\",\n        \"x\": -84.5,\n        \"y\": -62,\n        \"z\": 0,\n        \"depth\": 12\n      }\n    }\n  },\n  {\n    \"name\": \"Hole 2\",\n    \"on\": \"PL1\",\n    \"call\": {\n      \"hole\": {\n        \"body",
+   "want": "{\"name\":\"plate\",\"call\":{\"tool\":\"createBox\",\"w\":185,\"d\":140,\"h\":12,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"type\": \"createBlock\",\n      \"x0\": -15,\n      \"x1\": 31,\n      \"y0\": 0,\n      \"y1\": 30,\n      \"z0\": 50,\n      \"z1\": 13\n    },\n    \"on\": \"PL1\"\n  },\n  {\n    \"name\": \"F2 Crank pin \u00d814\",\n    \"call\": {\n      \"type\": \"createCylinder\",\n      \"d\": 14,\n      \"h\": 40,\n      \"x\": 20,\n      \"y\": 0,\n      \"z\": 63\n    },\n    \"on\": \"PL1\"\n  }\n]\n```",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-15,\"x1\":31,\"y0\":-15,\"y1\":15,\"z0\":50,\"z1\":63}}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "```json\n{\"name\":\"J1 journal 1\",\"call\":{\"createBlock\":{ \"x0\": -12, \"x1\": 36, \"y0\": 0, \"y1\": 24, \"z0\": 0, \"z1\": 25 }}}\n```",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"J2\"}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51 + 46,\n        \"y0\": 0,\n        \"y1\": 46,\n        \"z0\": 0,\n        \"z1\": 40\n      }\n    }\n  },\n  {\n    \"name\": \"W1 web\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -27,\n        \"x1\": -27 + 98,\n        \"y0\": 0,\n        \"y1\": 54,\n        \"z0\": 40,\n        \"z1\": 50\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on J1\",\n    \"on\": \"J1\",\n    \"after\": \"J1 journal 1\",\n    \"call\": {\n      \"combine\": {\n        \"op\": \"union\",",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"J2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": -20,\n        \"x1\": 52,\n        \"y0\": 0,\n        \"y1\": 40,\n        \"z0\": 0,\n        \"z1\": 12\n      }\n    }\n  },\n  {\n    \"name\": \"F2 Crank pin \u00d812\",\n    \"call\": {\n      \"tool\": \"createCylinder\",\n      \"args\": {\n        \"d\": 12,\n        \"h\": 20,\n        \"x\": 42,\n        \"y\": 0,\n        \"z\": 57\n      }\n    }\n  },\n  {\n    \"name\": \"PL1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"args\": {\n        \"op\": \"union\",\n        \"target\": \"J1 journal 1\",\n        \"with\": \"F",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-20,\"x1\":52,\"y0\":-20,\"y1\":20,\"z0\":45,\"z1\":57}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"createCylinder\",\"d\":32,\"h\":45,\"x\":0,\"y\":0,\"z\":0}\n{\"answer\":\"T1 done\"}",
+   "want": "{\"d\":32,\"h\":45,\"x\":0,\"y\":0,\"z\":0,\"tool\":\"createCylinder\"}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": -15,\n        \"x1\": 16,\n        \"y0\": 0,\n        \"y1\": 22,\n        \"z0\": 0,\n        \"z1\": 20\n      }\n    }\n  },\n  {\n    \"name\": \"W1 web\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": -15,\n        \"x1\": 29,\n        \"y0\": 0,\n        \"y1\": 30,\n        \"z0\": 20,\n        \"z1\": 39\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on J1\",\n    \"on\": \"J1 journal 1\",\n    \"after\": \"T1\",\n    \"row\": 0\n  },",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"P1\"}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\n    \"name\": \"Hex bolt M8 x 1.25 x 80\",\n    \"call\": \"hexBolt(8, 1.25, 80, 22, 13, 5.3, 45, 30, 51, 112, -5.3)\"\n  },\n  {\n    \"name\": \"Hex nut M8\",\n    \"call\": \"hexNut(8, 1.25, 13, 6.8, 6.6, 30, 51, 142, 61)\"\n  },\n  {\n    \"name\": \"Nut minus bolt\",\n    \"call\": \"combine(\\\"subtract\\\", \\\"N1\\\", \\\"T1\\\")\"\n  }\n]\n```",
+   "want": "{\"name\":\"tap\",\"call\":{\"tool\":\"subtractKeep\",\"target\":\"N1\",\"with\":\"BT1\"}}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"disc\",\"call\":{\"createBlock\": {\"x0\": 0, \"x1\": 85, \"y0\": 0, \"y1\": 85, \"z0\": 0, \"z1\": 18}}}",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"D1\",\"with\":\"HB1\"}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 105,\n        \"y0\": 0,\n        \"y1\": 95,\n        \"z0\": 0,\n        \"z1\": 15\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 15,\n        \"y0\": 0,\n        \"y1\": 55,\n        \"z0\": 0,\n        \"z1\": 55\n      }\n    }\n  },\n  {\n    \"name\": \"F2 holes\",\n    \"on\": \"BL1\",\n    \"call\": {\n      \"tool\": \"holeCircle\",\n      \"args\": {\n        \"body\": \"BL1\",",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"BL1\",\"with\":\"BL2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"Shaft\",\"call\":{\"createBlock\":{ \"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 84, \"z0\": 0, \"z1\": 90 }}}",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":48,\"h\":35,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 28, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"J1 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 28, \"z0\": 87, \"z1\": 112}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -18, \"x1\": 52, \"y0\": 0, \"y1\": 36, \"z0\": 25, \"z1\": 39}}},\n  {\"name\": \"W2 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -18, \"x1\": 52",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-18,\"x1\":52,\"y0\":-18,\"y1\":18,\"z0\":73,\"z1\":87}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 60,\n        \"y1\": 84,\n        \"z0\": 0,\n        \"z1\": 15\n      }\n    }\n  },\n  {\n    \"name\": \"F2 Step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 84,\n        \"y1\": 104,\n        \"z0\": 15,\n        \"z1\": 35\n      }\n    }\n  },\n  {\n    \"name\": \"F3 Keyway on step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0",
+   "want": "{\"name\":\"step 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":16,\"h\":20,\"x\":0,\"y\":0,\"z\":15}}"
+  },
+  {
+   "kind": "fix:round part as a box",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createCylinder\",\n      \"d\": 26,\n      \"h\": 20,\n      \"x\": 51,\n      \"y\": 60,\n      \"z\": 0\n    }\n  },\n  {\n    \"name\": \"F2 Step 2\",\n    \"call\": {\n      \"tool\": \"createCylinder\",\n      \"d\": 18,\n      \"h\": 50,\n      \"x\": 51,\n      \"y\": 84,\n      \"z\": 20\n    }\n  },\n  {\n    \"name\": \"F3 Keyway on step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"x0\": 51,\n      \"x1\": 51 + 6,\n      \"y0\": 84,\n      \"y1\": 84 + 3.5,\n      \"z0\": 38,",
+   "want": "{\"name\":\"step 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":18,\"h\":50,\"x\":0,\"y\":0,\"z\":20}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 30, \"z0\": 0, \"z1\": 40}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -19, \"x1\": 55, \"y0\": 0, \"y1\": 38, \"z0\": 40, \"z1\": 47}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"move\", \"args\": {\"body\": \"W1\", \"dx\": 0, \"dy\": 0, \"dz\": 7}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 26, \"h\": 10, \"x\": 38, \"y\": 0, \"z\": 47}}},\n  {\"",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-19,\"x1\":55,\"y0\":-19,\"y1\":19,\"z0\":57,\"z1\":64}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Bushing \u00d868 \u00d7 21\",\n    \"call\": \"createBlock\",\n    \"on\": \"BU1\"\n  },\n  {\n    \"name\": \"Bore \u00d830 through\",\n    \"call\": \"hole\",\n    \"on\": \"BU1\",\n    \"after\": \"T1\"\n  },\n  {\n    \"name\": \"Counterbore \u00d842\",\n    \"call\": \"hole\",\n    \"on\": \"BU1\",\n    \"after\": \"T1\"\n  }\n]\n```",
+   "want": "{\"name\":\"bore and counterbore\",\"call\":{\"tool\":\"hole\",\"body\":\"BU1\",\"d\":30,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":42,\"cdepth\":6}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"X1\",\n    \"call\": {\n      \"tool\": \"sketchExtrude\",\n      \"expr\": \"origin [0,0,0], u [0,1,0], v [0,0,1], lines [], circles [[0,0,19.05], [0,0,12.7]], from, to, new\"\n    }\n  },\n  {\n    \"name\": \"X2\",\n    \"on\": \"X1\",\n    \"after\": \"X1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"expr\": \"subtract, target:X1, with:X2\"\n    }\n  },\n  {\n    \"name\": \"X3\",\n    \"on\": \"X1\",\n    \"after\": \"X1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"expr\": \"subtract, target:X1, with:X3\"\n    }\n  },\n  {\n    \"name\": \"X4\",\n    \"on\": \"X1\",",
+   "want": "{\"name\":\"sketch extrude subtract\",\"call\":{\"tool\":\"sketchExtrude\",\"origin\":[114.3,0,0],\"u\":[0,1,0],\"v\":[0,0,1],\"lines\":[],\"circles\":[[0,0,14.28]],\"arcs\":[],\"from\":-6.35,\"to\":0,\"op\":\"subtract\",\"target\":\"X1\"}}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"F2 Bore\",\"on\":\"BU1\",\"hole\":\"BU1\",\"axis\":\"z\",\"x\":51,\"y\":60,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}",
+   "want": "{\"name\":\"bore and counterbore\",\"call\":{\"tool\":\"hole\",\"body\":\"BU1\",\"d\":29,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":40,\"cdepth\":8}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"journal 1\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -17,\n        \"x1\": 26.5,\n        \"y0\": 0,\n        \"y1\": 34,\n        \"z0\": 0,\n        \"z1\": 20\n      }\n    }\n  },\n  {\n    \"name\": \"web 1\",\n    \"on\": \"J1\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -17,\n        \"x1\": 26.5,\n        \"y0\": 0,\n        \"y1\": 34,\n        \"z0\": 20,\n        \"z1\": 32\n      }\n    }\n  },\n  {\n    \"name\": \"join on J1\",\n    \"on\": \"J1\",\n    \"after\": \"T1\",\n    \"call\": {\n      \"combine\": {\n        \"op\": \"union\",",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"BL1 base\",\"call\":\"createBlock(0,70,0,50,0,12)\"}",
+   "want": "{\"name\":\"upright\",\"call\":{\"tool\":\"createBlock\",\"x0\":0,\"x1\":12,\"y0\":-20,\"y1\":20,\"z0\":0,\"z1\":50}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": 0, \"x1\": 70, \"y0\": 0, \"y1\": 55, \"z0\": 0, \"z1\": 7}}},\n  {\"name\": \"BL2 upright\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": 0, \"x1\": 7, \"y0\": 0, \"y1\": 35, \"z0\": 0, \"z1\": 35}}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"type\": \"combine\", \"params\": {\"op\": \"union\", \"target\": \"BL1\", \"with\": \"BL2\"}}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"type\": \"hole\", \"params\": {\"body\": \"BL1\", \"d\": 5, \"axis\": \"x\", \"x\": 38.5, \"y\": 0, \"z\": 0, \"depth\": 0, \"",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":5,\"axis\":\"x\",\"x\":0,\"y\":-13.75,\"z\":21,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:several bodies in with",
+   "got": "```json\n[\n  {\n    \"name\": \"disc\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 51,\n        \"y1\": 51,\n        \"z0\": 0,\n        \"z1\": 9\n      }\n    },\n    \"frame\": {\n      \"in\": \"world\",\n      \"at\": [\n        51,\n        51,\n        0\n      ],\n      \"axis\": [\n        0,\n        0,\n        1\n      ]\n    }\n  },\n  {\n    \"name\": \"hub\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 51,\n        \"y1\": 51,\n        \"z0\": 9,\n        \"z1\": 32\n      }",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"D1\",\"with\":\"HB1\"}}"
+  },
+  {
+   "kind": "fix:several bodies in with",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 26,\n        \"z0\": 0,\n        \"z1\": 55\n      }\n    }\n  },\n  {\n    \"name\": \"S2 step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 20,\n        \"z0\": 55,\n        \"z1\": 100\n      }\n    }\n  },\n  {\n    \"name\": \"F3 Keyway on step 1\",\n    \"on\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"S1\",\"with\":\"S2\"}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\"name\": \"L-bracket\", \"call\": {\"type\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 45, \"y0\": -20, \"y1\": 20, \"z0\": 0, \"z1\": 75}}}\n]\n```",
+   "want": "{\"name\":\"base\",\"call\":{\"tool\":\"createBlock\",\"x0\":0,\"x1\":45,\"y0\":-20,\"y1\":20,\"z0\":0,\"z1\":6}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"L-bracket 110 \u00d7 90 \u00d7 35\",\"call\":{\"createBlock\":{ \"x0\": 0, \"x1\": 110, \"y0\": -17.5, \"y1\": 17.5, \"z0\": 0, \"z1\": 90 }}}",
+   "want": "{\"name\":\"base\",\"call\":{\"tool\":\"createBlock\",\"x0\":0,\"x1\":110,\"y0\":-17.5,\"y1\":17.5,\"z0\":0,\"z1\":9}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n{\"name\":\"S1 step 1\",\"call\":{\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 60, \"y1\": 84, \"z0\": 0, \"z1\": 55}}}\n{\"name\":\"S2 step 2\",\"call\":{\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 84, \"y1\": 110, \"z0\": 55, \"z1\": 110}}}\n{\"name\":\"T3 join on S1\",\"call\":{\"combine\": {\"op\":\"union\",\"target\":\"S1 step 1\",\"with\":\"S2 step 2\"}}}\n{\"name\":\"F3 Keyway on step 1\",\"call\":{\"createBlock\": {\"x0\": 51, \"x1\": 51, \"y0\": 84, \"y1\": 112, \"z0\": 8.5, \"z1\": 46.5}}}\n{\"map_done\":true}\n```",
+   "want": "{\"name\":\"keyway\",\"call\":{\"tool\":\"keyway\",\"body\":\"S1\",\"b\":16,\"t1\":6,\"length\":38,\"z\":8.5}}"
+  },
+  {
+   "kind": "fix:several bodies in with",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 38,\n        \"z0\": 0,\n        \"z1\": 15\n      }\n    }\n  },\n  {\n    \"name\": \"J1 journal 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 38,\n        \"z0\": 81,\n        \"z1\": 96\n      }\n    }\n  },\n  {\n    \"name\": \"W1 web\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": -23,\n        \"",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W1\"}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Crank shaft journals \u00d850 x 50 (z=0 to 50)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -29,\n        \"x1\": 53,\n        \"y0\": -25,\n        \"y1\": 25,\n        \"z0\": 0,\n        \"z1\": 50\n      }\n    }\n  },\n  {\n    \"name\": \"Crank shaft journals \u00d850 x 50 (z=100 to 150)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": -29,\n        \"x1\": 53,\n        \"y0\": -25,\n        \"y1\": 25,\n        \"z0\": 100,\n        \"z1\": 150\n      }\n    }\n  },\n  {\n    \"name\": \"Crank shaft pin \u00d846 x 38 (z=56 to 9",
+   "want": "{\"name\":\"journal 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":50,\"h\":50,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 65,\n        \"y0\": -20,\n        \"y1\": 20,\n        \"z0\": 0,\n        \"z1\": 5\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 5,\n        \"y0\": -20,\n        \"y1\": 20,\n        \"z0\": 0,\n        \"z1\": 70\n      }\n    }\n  },\n  {\n    \"name\": \"Hole_BL1_1\",\n    \"on\": \"BL1\",\n    \"call\": {\n      \"hole\": {\n        \"d\": 10,\n        \"axis\": \"x\",\n        \"x\": 35,\n        \"y\":",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"BL1\",\"with\":\"BL2\"}}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"J1 journal 1\",\"call\":{\"createBlock\": [51, 51, 0, 35, 0, 35]}}",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W1\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 35, \"y0\": 0, \"y1\": 30, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 35, \"y0\": 0, \"y1\": 30, \"z0\": 25, \"z1\": 36}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"W1\", \"with\": \"J1 journal 1\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 22, \"h\": 28, \"x\": 20, \"y\": 0, \"z\": 36}}},\n  {\"name",
+   "want": "{\"name\":\"journal 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":22,\"h\":25,\"x\":0,\"y\":0,\"z\":75}}"
+  },
+  {
+   "kind": "fix:round part as a box",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"tool\": \"createCylinder\",\n      \"d\": 32,\n      \"h\": 25,\n      \"x\": 0,\n      \"y\": 0,\n      \"z\": 93\n    }\n  },\n  {\n    \"name\": \"W1 web\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"x0\": -20,\n      \"x1\": 64.5,\n      \"y0\": 0,\n      \"y1\": 40,\n      \"z0\": 25,\n      \"z1\": 93\n    },\n    \"on\": \"J1 journal 1\"\n  },\n  {\n    \"name\": \"U1 join on J1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"op\": \"union\",\n      \"target\": \"J1 journal 1\",\n      \"with\": \"W1 web\"\n    },\n    \"after",
+   "want": "{\"name\":\"journal 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":32,\"h\":25,\"x\":0,\"y\":0,\"z\":93}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\n    \"name\": \"Bushing \u00d830 \u00d7 50\",\n    \"call\": \"createBlock\",\n    \"on\": \"PL1\"\n  },\n  {\n    \"name\": \"Bore \u00d815 through\",\n    \"call\": \"hole\",\n    \"on\": \"PL1\",\n    \"axis\": \"z\",\n    \"x\": 51,\n    \"y\": 60,\n    \"z\": 0,\n    \"depth\": 50,\n    \"cbore\": 0\n  },\n  {\n    \"name\": \"Counterbore \u00d825 \u00d7 4\",\n    \"call\": \"hole\",\n    \"on\": \"PL1\",\n    \"axis\": \"z\",\n    \"x\": 51,\n    \"y\": 84,\n    \"z\": 50,\n    \"depth\": 4,\n    \"cbore\": 0\n  }\n]\n```",
+   "want": "{\"name\":\"bore and counterbore\",\"call\":{\"tool\":\"hole\",\"body\":\"BU1\",\"d\":15,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":25,\"cdepth\":4}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 20, \"y0\": 0, \"y1\": 0, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 15, \"y0\": 0, \"y1\": 30, \"z0\": 50, \"z1\": 63}}},\n  {\"name\": \"W2 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 15, \"x1\": 31, \"y0\": 0, \"y1\": 30, \"z0\": 50, \"z1\": 63}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 14, \"h\": 40, \"x\":",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"W2\"}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\n    \"name\": \"J1 journal 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(51, 51 + 22, 0, 22, 35)\"\n    }\n  },\n  {\n    \"name\": \"J1 journal 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(51, 51 + 22, 91, 112, 35)\"\n    }\n  },\n  {\n    \"name\": \"Crank pin\",\n    \"call\": {\n      \"tool\": \"createCylinder\",\n      \"expr\": \"createCylinder(22, 28, 32, 0, 49)\"\n    }\n  },\n  {\n    \"name\": \"Web 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(-15, 47, 35, 35 +",
+   "want": "{\"tool\":\"calc\",\"expr\":\"35 + 14\"}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"createCylinder\",\"d\":24,\"h\":60,\"x\":0,\"y\":0,\"z\":0}\n{\"answer\":\"T1 done\"}",
+   "want": "{\"d\":24,\"h\":60,\"x\":0,\"y\":0,\"z\":0,\"tool\":\"createCylinder\"}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "{\"name\":\"BL1 base\",\"call\":\"createBlock(0, 105, 0, 40, 0, 10)\"}",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"BL1\",\"with\":\"BL2\"}}"
+  },
+  {
+   "kind": "fix:depth on a through hole",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 120,\n        \"y0\": -12.5,\n        \"y1\": 12.5,\n        \"z0\": 0,\n        \"z1\": 7\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 7,\n        \"y0\": -12.5,\n        \"y1\": 12.5,\n        \"z0\": 0,\n        \"z1\": 45\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on BL1\",\n    \"after\": \"BL1 base\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"args\":",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":5,\"axis\":\"x\",\"x\":0,\"y\":-6.25,\"z\":26,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"Disc\",\"call\":{\"createBlock\":{ \"x0\": 0, \"x1\": 100, \"y0\": 0, \"y1\": 100, \"z0\": 0, \"z1\": 25 }}}",
+   "want": "{\"name\":\"disc\",\"call\":{\"tool\":\"createCylinder\",\"d\":100,\"h\":25,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"D1 disc\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 200, \"y0\": 0, \"y1\": 200, \"z0\": 0, \"z1\": 15}}},\n  {\"name\": \"HB1 hub\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 102, \"y0\": 0, \"y1\": 102, \"z0\": 15, \"z1\": 52}}},\n  {\"name\": \"U1 join on D1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"D1\", \"with\": \"HB1\"}}}\n]\n```",
+   "want": "{\"name\":\"bore\",\"call\":{\"tool\":\"hole\",\"body\":\"D1\",\"d\":47,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:group with no repeated set",
+   "got": "```json\n[\n  {\"name\": \"Hex bolt M8 \u00d7 1.25 \u00d7 50\", \"call\": {\"type\": \"hexBolt\", \"d\": 8, \"pitch\": 1.25, \"L\": 50, \"b\": 22, \"s\": 13, \"k\": 5.3, \"x\": 51, \"y\": 60, \"z\": -5.3, \"endChamfer\": 45, \"headChamfer\": 30}},\n  {\"name\": \"Hex nut M8\", \"call\": {\"type\": \"hexNut\", \"d\": 8, \"pitch\": 1.25, \"s\": 13, \"m\": 6.8, \"hole\": 6.6, \"chamfer\": 30, \"x\": 51, \"y\": 84, \"z\": 29}},\n  {\"name\": \"Nut minus bolt\", \"call\": {\"type\": \"subtractKeep\", \"target\": \"p1\", \"with\": \"p1\"}},\n  {\"name\": \"1 Hex bolt M8 \u00d7 1",
+   "want": "{\"name\":\"hex bolt\",\"call\":{\"tool\":\"hexBolt\",\"d\":8,\"pitch\":1.25,\"L\":50,\"b\":22,\"s\":13,\"k\":5.3,\"endChamfer\":1,\"headChamfer\":30,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\n    \"name\": \"Bushing \u00d872 \u00d7 47\",\n    \"call\": \"createBlock(51, 51, 0, 0, 0, 47)\"\n  },\n  {\n    \"name\": \"B1 bore and counterbore on BU1\",\n    \"on\": \"PL1\",\n    \"after\": \"T1\",\n    \"call\": \"hole(PL1, 29, \\\"z\\\", 51, 0, 0, 4)\"\n  }\n]\n```",
+   "want": "{\"map_done\":true}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 145,\n        \"y0\": -47.5,\n        \"y1\": 47.5,\n        \"z0\": 0,\n        \"z1\": 8\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 0,\n        \"x1\": 8,\n        \"y0\": -47.5,\n        \"y1\": 47.5,\n        \"z0\": 0,\n        \"z1\": 95\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on BL1\",\n    \"after\": \"BL1 base\",\n    \"call\": {\n      \"combine\": {\n        \"op\": \"union\",\n        \"target\": \"BL1\",\n        \"with\": \"",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":13,\"axis\":\"z\",\"x\":76.5,\"y\":23.75,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -20, \"x1\": 24, \"y0\": 0, \"y1\": 32, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -20, \"x1\": 36, \"y0\": 0, \"y1\": 40, \"z0\": 50, \"z1\": 59}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1\", \"with\": \"W1\"}}},\n  {\"name\": \"P1 pin\", \"call\": {\"tool\": \"createCylinder\", \"args\": {\"d\": 16, \"h\": 16, \"x\": 24, \"y\": 0, \"z\": 59}}},\n  {\"name\": \"U",
+   "want": "{\"name\":\"journal 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":32,\"h\":50,\"x\":0,\"y\":0,\"z\":84}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"type\": \"createBlock\", \"params\": {\"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 38, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"F2 Crank pin\", \"call\": {\"type\": \"createCylinder\", \"params\": {\"d\": 20, \"h\": 28, \"x\": 34.5, \"y\": 0, \"z\": 70}}}\n]\n```",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-23,\"x1\":48.5,\"y0\":-23,\"y1\":23,\"z0\":50,\"z1\":70}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"Shaft Step 1 (\u00d848)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 48,\n        \"z0\": 0,\n        \"z1\": 35\n      }\n    },\n    \"frame\": {\n      \"in\": \"world\",\n      \"at\": [\n        51,\n        0,\n        0\n      ],\n      \"axis\": [\n        0,\n        0,\n        1\n      ]\n    }\n  },\n  {\n    \"name\": \"Shaft Step 2 (\u00d844)\",\n    \"call\": {\n      \"createBlock\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 44,\n        \"z0\": 35,\n        \"z1\": 90\n      }\n    },",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":48,\"h\":35,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 24,\n        \"z0\": 0,\n        \"z1\": 15\n      }\n    }\n  },\n  {\n    \"name\": \"S2 step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 24,\n        \"y1\": 40,\n        \"z0\": 15,\n        \"z1\": 40\n      }\n    }\n  },\n  {\n    \"name\": \"S3 step 3\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,",
+   "want": "{\"name\":\"step 3\",\"call\":{\"tool\":\"createCylinder\",\"d\":12,\"h\":25,\"x\":0,\"y\":0,\"z\":40}}"
+  },
+  {
+   "kind": "fix:unknown part",
+   "got": "```json\n[\n  {\"name\": \"Hex bolt M8 x 1.25 x 45\", \"call\": {\"tool\": \"hexBolt\", \"args\": {\"d\": 8, \"pitch\": 1.25, \"L\": 45, \"b\": 22, \"s\": 13, \"k\": 5.3, \"x\": 51, \"y\": 60, \"z\": -5.3, \"endChamfer\": 45, \"headChamfer\": 30}}},\n  {\"name\": \"Hex nut M8\", \"call\": {\"tool\": \"hexNut\", \"args\": {\"d\": 8, \"pitch\": 1.25, \"s\": 13, \"m\": 6.8, \"hole\": 6.6, \"chamfer\": 30, \"x\": 51, \"y\": 84, \"z\": 38}}},\n  {\"name\": \"N Part / size\", \"call\": {\"tool\": \"move\", \"args\": {\"body\": \"BT1\", \"dx\": 0, \"dy\": 0, \"",
+   "want": "{\"name\":\"tap\",\"call\":{\"tool\":\"subtractKeep\",\"target\":\"N1\",\"with\":\"BT1\"}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"createCylinder\",\"d\":16,\"h\":35,\"x\":0,\"y\":0,\"z\":83}\n{\"answer\":\"T8 done\"}",
+   "want": "{\"d\":16,\"h\":35,\"x\":0,\"y\":0,\"z\":83,\"tool\":\"createCylinder\"}"
+  },
+  {
+   "kind": "fix:several bodies in with",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1 [T1]\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(51, 51, 0, 20, 34)\"\n    }\n  },\n  {\n    \"name\": \"S2 step 2 [T2]\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"expr\": \"createBlock(51, 51, 20, 40, 26)\"\n    }\n  },\n  {\n    \"name\": \"F3 Keyway on step 2\",\n    \"on\": \"S2 step 2 [T2]\",\n    \"after\": \"S2 step 2 [T2]\",\n    \"frame\": {\n      \"in\": \"S2 step 2 [T2]\",\n      \"at\": [\n        51,\n        156,\n        25\n      ],\n      \"axis\": [\n        0,\n        0,\n        0\n      ],\n      \"deg\":",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"S1\",\"with\":\"S2\"}}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\"name\": \"D1 disc\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 200, \"y0\": 0, \"y1\": 200, \"z0\": 0, \"z1\": 15}}},\n  {\"name\": \"HB1 hub\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 102, \"y0\": 0, \"y1\": 102, \"z0\": 15, \"z1\": 52}}},\n  {\"name\": \"U1 join on D1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"D1\", \"with\": \"HB1\"}}}\n]\n```",
+   "want": "{\"name\":\"bore\",\"call\":{\"tool\":\"hole\",\"body\":\"D1\",\"d\":47,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "task",
+   "got": "{\"tool\":\"combine\",\"target\":\"Cylinder 1\",\"with\":\"Cylinder 2\"}\n{\"answer\":\"T3 done\"}",
+   "want": "{\"op\":\"union\",\"with\":\"Cylinder 2\",\"tool\":\"combine\",\"target\":\"Cylinder 1\"}"
+  },
+  {
+   "kind": "fix:number not on the drawing",
+   "got": "```json\n[\n  {\n    \"name\": \"D1 disc\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 140,\n        \"y0\": 0,\n        \"y1\": 23,\n        \"z0\": 0,\n        \"z1\": 23\n      }\n    }\n  },\n  {\n    \"name\": \"HB1 hub\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 78,\n        \"y0\": 0,\n        \"y1\": 27,\n        \"z0\": 23,\n        \"z1\": 50\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on D1\",\n    \"after\": \"T1 disc\",\n    \"on\": \"D1\",\n    \"call\": {\n      \"tool\": \"hole\",",
+   "want": "{\"name\":\"bore\",\"call\":{\"tool\":\"hole\",\"body\":\"D1\",\"d\":35,\"axis\":\"z\",\"x\":0,\"y\":0,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"type\": \"createBlock\", \"args\": {\"x0\": -12, \"x1\": 39.5, \"y0\": 0, \"y1\": 24, \"z0\": 0, \"z1\": 118}}},\n  {\"name\": \"F2 Crank pin\", \"call\": {\"type\": \"createCylinder\", \"args\": {\"d\": 14, \"h\": 26, \"x\": 28.5, \"y\": 0, \"z\": 46}}}\n]\n```",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-12,\"x1\":39.5,\"y0\":-12,\"y1\":12,\"z0\":35,\"z1\":46}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n{\"name\":\"F1 Step 1\",\"call\":\"createBlock(51,51,0,44,0,25)\"}\n```",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":44,\"h\":25,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"p1\",\"call\":{\"sketchExtrude\":{\"origin\":[0,0,0],\"u\":[1,0,0],\"v\":[0,0,1],\"lines\":[[-65.41,0],[0,-65.41],[-65.41,0],[0,65.41],[65.41,0],[0,65.41]],\"from\":\"world\",\"to\":\"new\",\"op\":\"new\"}}}",
+   "want": "{\"name\":\"sketch extrude\",\"call\":{\"tool\":\"sketchExtrude\",\"origin\":[0,0,0],\"u\":[1,0,0],\"v\":[0,0,1],\"lines\":[[65.41,0,0,-65.41],[0,-65.41,-65.41,0],[-65.41,0,0,65.41],[65.41,0,0,65.41]],\"circles\":[],\"arcs\":[],\"from\":-38.9,\"to\":38.9,\"op\":\"new\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"Hex bolt M8 \u00d7 1.25 \u00d7 55\",\"call\":{\"hexBolt\":\"M8,1.25,55,22,13,5.3,1,30,51,112\"}}",
+   "want": "{\"name\":\"hex bolt\",\"call\":{\"tool\":\"hexBolt\",\"d\":8,\"pitch\":1.25,\"L\":55,\"b\":22,\"s\":13,\"k\":5.3,\"endChamfer\":1,\"headChamfer\":30,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:group with no repeated set",
+   "got": "```json\n[\n  {\"name\": \"Bushing \u00d820 \u00d7 46 with counterbore\", \"call\": {\"type\": \"createBlock\", \"x0\": 51, \"x1\": 51, \"y0\": 0, \"y1\": 20, \"z0\": 0, \"z1\": 46}},\n  {\"name\": \"Bore \u00d87 through\", \"on\": \"PL1\", \"call\": {\"type\": \"hole\", \"body\": \"PL1\", \"d\": 7, \"axis\": \"z\", \"x\": 51, \"y\": 10, \"z\": 0, \"depth\": 46}},\n  {\"name\": \"Counterbore \u00d814 \u00d7 7\", \"on\": \"PL1\", \"call\": {\"type\": \"hole\", \"body\": \"PL1\", \"d\": 14, \"axis\": \"z\", \"x\": 51, \"y\": 10, \"z\": 46, \"depth\": 7, \"cbore\": 0, \"cdepth\": 7}}\n]\n```",
+   "want": "{\"name\":\"bushing\",\"call\":{\"tool\":\"createCylinder\",\"d\":20,\"h\":46,\"x\":0,\"y\":0,\"z\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -28, \"x1\": 40, \"y0\": 0, \"y1\": 48, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"J1 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -28, \"x1\": 40, \"y0\": 0, \"y1\": 48, \"z0\": 90, \"z1\": 140}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -28, \"x1\": 56, \"y0\": 0, \"y1\": 84, \"z0\": 50, \"z1\": 84}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1 journal",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-28,\"x1\":56,\"y0\":-28,\"y1\":28,\"z0\":84,\"z1\":90}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"BL1 base\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 140, \"y0\": -45, \"y1\": 45, \"z0\": 0, \"z1\": 8}}},\n  {\"name\": \"BL2 upright\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 8, \"y0\": -45, \"y1\": 45, \"z0\": 0, \"z1\": 110}}},\n  {\"name\": \"U1 join on BL1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"BL1\", \"with\": \"BL2\"}}},\n  {\"name\": \"H1 hole on BL1\", \"call\": {\"tool\": \"hole\", \"args\": {\"body\": \"BL1\", \"d\": 14, \"axis\": \"x\", \"x\": 74, \"y\": 0, \"z\": 0, \"depth\":",
+   "want": "{\"map_done\":true}"
+  },
+  {
+   "kind": "fix:same part twice",
+   "got": "```json\n{\"name\":\"J1 journal 1\",\"call\":{\"createBlock\":null,\"x0\":51,\"x1\":51,\"y0\":0,\"y1\":32,\"z0\":0,\"z1\":45}}\n```",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"J2\"}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"T1 hex bolt\", \"call\": {\"type\": \"hexBolt\", \"d\": 8, \"pitch\": 1.25, \"L\": 80, \"b\": 22, \"s\": 13, \"k\": 5.3, \"x\": 51, \"y\": 60, \"z\": -5.3, \"endChamfer\": 45, \"headChamfer\": 30}},\n  {\"name\": \"T2 hex nut\", \"call\": {\"type\": \"hexNut\", \"d\": 8, \"pitch\": 1.25, \"s\": 13, \"m\": 6.8, \"hole\": 6.6, \"chamfer\": 30, \"x\": 51, \"y\": 84, \"z\": 61}},\n  {\"name\": \"T1 and T2 assembly\", \"call\": {\"type\": \"subtractKeep\", \"target\": \"T2\", \"with\": \"T1\"}}\n]\n```",
+   "want": "{\"name\":\"tap\",\"call\":{\"tool\":\"subtractKeep\",\"target\":\"N1\",\"with\":\"BT1\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -23, \"x1\": 48.5, \"y0\": 0, \"y1\": 46, \"z0\": 0, \"z1\": 50}}},\n  {\"name\": \"J1 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -23, \"x1\": 48.5, \"y0\": 0, \"y1\": 46, \"z0\": 118, \"z1\": 168}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -23, \"x1\": 48.5, \"y0\": 0, \"y1\": 71.5, \"z0\": 50, \"z1\": 98}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"",
+   "want": "{\"name\":\"web\",\"call\":{\"tool\":\"createBlock\",\"x0\":-23,\"x1\":48.5,\"y0\":-23,\"y1\":23,\"z0\":98,\"z1\":118}}"
+  },
+  {
+   "kind": "howto",
+   "got": "{\"tool\":\"guide-c1-circle\",\"center\":[0,0,0],\"point\":[10,0,0]}\n{\"answer\":\"Tap the centre and then a point on the rim of the circle.\"}",
+   "want": "{\"answer\":\"A circle from its centre and a point on the rim.\\n1. Tap Circle.\\n2. Tap the centre, then a point on the rim.\\nTip Tap the radius label to type an exact size.\"}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"disc\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 75,\n        \"y0\": 0,\n        \"y1\": 75,\n        \"z0\": 0,\n        \"z1\": 17\n      }\n    }\n  },\n  {\n    \"name\": \"hub\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 42,\n        \"y0\": 0,\n        \"y1\": 42,\n        \"z0\": 17,\n        \"z1\": 31\n      }\n    }\n  },\n  {\n    \"name\": \"join on disc\",\n    \"on\": \"D1\",\n    \"after\": \"disc\",\n    \"call\": {\n      \"tool\": \"hole\",\n      \"args\": {\n        \"body\": \"D",
+   "want": "{\"name\":\"hole circle\",\"call\":{\"tool\":\"holeCircle\",\"body\":\"D1\",\"n\":3,\"d\":9,\"pcd\":58,\"x\":0,\"y\":0,\"angle\":0,\"depth\":0}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 22, \"y0\": 0, \"y1\": 0, \"z0\": 0, \"z1\": 35}}},\n  {\"name\": \"J2 journal 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 0, \"x1\": 22, \"y0\": 0, \"y1\": 0, \"z0\": 91, \"z1\": 126}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 47, \"y0\": 0, \"y1\": 30, \"z0\": 35, \"z1\": 49}}},\n  {\"name\": \"W2 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -15, \"x1\": 47, \"y0",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"J1\",\"with\":\"J2\"}}"
+  },
+  {
+   "kind": "fix:task id as part",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 24,\n        \"z0\": 0,\n        \"z1\": 40\n      }\n    }\n  },\n  {\n    \"name\": \"S2 step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 51,\n        \"x1\": 51,\n        \"y0\": 0,\n        \"y1\": 14,\n        \"z0\": 40,\n        \"z1\": 95\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on S1\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"args\": {\n        \"op\": \"union\",\n        \"",
+   "want": "{\"name\":\"keyway\",\"call\":{\"tool\":\"keyway\",\"body\":\"S1\",\"b\":5,\"t1\":3,\"length\":24,\"z\":55.5}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "```json\n[\n  {\"name\": \"S1 step 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51 + 28, \"y0\": 0, \"y1\": 28, \"z0\": 0, \"z1\": 45}}},\n  {\"name\": \"S2 step 2\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51 + 24, \"y0\": 0, \"y1\": 24, \"z0\": 45, \"z1\": 105}}},\n  {\"name\": \"F3 Step 3\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": 51, \"x1\": 51 + 20, \"y0\": 0, \"y1\": 20, \"z0\": 105, \"z1\": 165}}},\n  {\"name\": \"F4 Step 4\", \"call\": {\"tool\": \"createBlock\",",
+   "want": "{\"name\":\"join\",\"call\":{\"tool\":\"combine\",\"op\":\"union\",\"target\":\"S1\",\"with\":\"S2\"}}"
+  },
+  {
+   "kind": "fix:map_done too early",
+   "got": "{\"name\":\"L-bracket 145 \u00d7 95 \u00d7 95\",\"call\":{\"createBlock\":{x0:0,x1:145,y0:0,y1:95,z0:0,z1:95}}}",
+   "want": "{\"name\":\"base\",\"call\":{\"tool\":\"createBlock\",\"x0\":0,\"x1\":145,\"y0\":-47.5,\"y1\":47.5,\"z0\":0,\"z1\":8}}"
+  },
+  {
+   "kind": "right",
+   "got": "```json\n[\n  {\"name\": \"J1 journal 1\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -26, \"x1\": 70, \"y0\": 0, \"y1\": 52, \"z0\": 0, \"z1\": 25}}},\n  {\"name\": \"W1 web\", \"call\": {\"tool\": \"createBlock\", \"args\": {\"x0\": -26, \"x1\": 70, \"y0\": 0, \"y1\": 52, \"z0\": 25, \"z1\": 31}}},\n  {\"name\": \"U1 join on J1\", \"call\": {\"tool\": \"combine\", \"args\": {\"op\": \"union\", \"target\": \"J1\", \"with\": \"W1\"}}}\n]\n```",
+   "want": "{\"name\":\"pin\",\"call\":{\"tool\":\"createCylinder\",\"d\":36,\"h\":14,\"x\":48,\"y\":0,\"z\":31}}"
+  },
+  {
+   "kind": "fix:invented feature",
+   "got": "```json\n[\n  {\n    \"name\": \"S1 step 1\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 50,\n        \"y0\": 0,\n        \"y1\": 50,\n        \"z0\": 0,\n        \"z1\": 30\n      }\n    }\n  },\n  {\n    \"name\": \"S1 step 2\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 46,\n        \"y0\": 0,\n        \"y1\": 46,\n        \"z0\": 30,\n        \"z1\": 50\n      }\n    }\n  },\n  {\n    \"name\": \"S1 step 3\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x",
+   "want": "{\"name\":\"step 2\",\"call\":{\"tool\":\"createCylinder\",\"d\":46,\"h\":20,\"x\":0,\"y\":0,\"z\":30}}"
+  },
+  {
+   "kind": "fix:depth on a through hole",
+   "got": "```json\n[\n  {\n    \"name\": \"BL1 base\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 70,\n        \"y0\": 0,\n        \"y1\": 55,\n        \"z0\": 0,\n        \"z1\": 7\n      }\n    }\n  },\n  {\n    \"name\": \"BL2 upright\",\n    \"call\": {\n      \"tool\": \"createBlock\",\n      \"args\": {\n        \"x0\": 0,\n        \"x1\": 7,\n        \"y0\": 0,\n        \"y1\": 35,\n        \"z0\": 0,\n        \"z1\": 35\n      }\n    }\n  },\n  {\n    \"name\": \"U1 join on BL1\",\n    \"after\": \"BL1 base\",\n    \"call\": {\n      \"tool\": \"combine\",\n      \"args\": {\n        \"op\": \"intersect\",",
+   "want": "{\"name\":\"hole\",\"call\":{\"tool\":\"hole\",\"body\":\"BL1\",\"d\":5,\"axis\":\"z\",\"x\":38.5,\"y\":13.75,\"z\":0,\"depth\":0,\"cbore\":0,\"cdepth\":0}}"
+  },
+  {
+   "kind": "fix:group with no repeated set",
+   "got": "```json\n{\"name\":\"Shaft Step 1 (\u00d834, L20)\",\"call\":\"createBlock(51,0,0,0,20)\"}\n```",
+   "want": "{\"name\":\"step 1\",\"call\":{\"tool\":\"createCylinder\",\"d\":34,\"h\":20,\"x\":0,\"y\":0,\"z\":0}}"
+  }
+ ],
+ "sig": "7437e948c0ddfb780ce689e4c1162b9c92245dbfd0a7b5d775b1fb9e86b2b4de"
+}

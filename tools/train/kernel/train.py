@@ -4,7 +4,7 @@ google/gemma-4/transformers/gemma-4-e2b-it/1. Loss only on the answer (the promp
 saves the adapter every SAVE_EVERY steps and at the end to /kaggle/working. Exact-answer score on EVAL_N held-out turns
 (spot chat samples, never trained) before and after, in /kaggle/working/eval.json: the gate keeps the model only if better.
 No key or token here: the kernel reads only its attached inputs."""
-import base64, glob, gzip, hashlib, json, os, random, subprocess, sys, time
+import base64, collections, glob, gzip, hashlib, json, os, random, subprocess, sys, time
 
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
 import torch
@@ -12,7 +12,7 @@ import torch.nn.functional as F
 from peft import LoraConfig, get_peft_model
 
 T0 = time.time()
-TIME_H = float(os.environ.get("TIME_H", "8.5")); SAVE_EVERY = 250; EVAL_N = 150; MAXLEN = 3072; ACC = 8; LR = 1e-4
+TIME_H = float(os.environ.get("TIME_H", "6")); SAVE_EVERY = 25; TRAIN_N = int(os.environ.get("TRAIN_N", "1400")); EVAL_N = 150; MAXLEN = 3072; ACC = 8; LR = 1e-4
 OUT = "/kaggle/working"
 log = open(f"{OUT}/train.log", "a")
 def say(*a):
@@ -97,9 +97,23 @@ def score(ev, tag):
         for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
     return {"exact": ok, "n": len(ev), "by_kind": kinds, "rows": seen}
 
+def pick(rows, n, rnd):
+    """Owner 2026-12-04: v2 v5 saw 1,816 of 19,764 rows in 8 h (about 1.8 min a step of 8): train on a planned TRAIN_N
+    rows that fit about 6 h, each kind its share and at least one row of each, shuffled."""
+    if n >= len(rows): out = list(rows); rnd.shuffle(out); return out
+    by = collections.defaultdict(list)
+    for r in rows: by[r["kind"]].append(r)
+    want = {k: max(1, round(n * len(v) / len(rows))) for k, v in by.items()}
+    while sum(want.values()) > n: want[max(want, key=want.get)] -= 1
+    while sum(want.values()) < n: want[max(by, key=lambda k: len(by[k]) - want[k])] += 1
+    out = []
+    for k in sorted(by): v = list(by[k]); rnd.shuffle(v); out += v[:want[k]]
+    rnd.shuffle(out); return out
+
+
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
-train = rows("train"); rnd.shuffle(train)
+train = pick(rows("train"), TRAIN_N, rnd)
 sig = eval_sig(ev); base = cached_base(BASE, sig)
 if base: say(f"eval base: reused, {base['exact']}/{base['n']} exact (saved, same 150 turns)")
 else:
