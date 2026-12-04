@@ -4,7 +4,4 @@
 set -u
 [ -n "${KAGGLE_API_TOKEN:-}" ] || { echo "PROBLEM: KAGGLE_API_TOKEN is empty (secret MON2 not passed)"; exit 1; }
 echo "== kernels (mine)"; kaggle kernels list --mine --page-size 5 2>&1 | head -8
-echo "== models: gemma"; kaggle models list --owner google --search gemma 2>&1 | head -20
-for m in google/gemma-4 google/gemma-3n; do
-  echo "== instances of $m"; kaggle models instances list "$m" 2>&1 | head -20 || true
-done
+echo "== instances of google/gemma-4 (csv)"; kaggle models instances list google/gemma-4 --csv 2>&1 | cut -c1-160 | head -30
