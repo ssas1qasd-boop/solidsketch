@@ -27,6 +27,13 @@ class AiZ2cTest {
         assertEquals(listOf(-19.0, 0.0, -10.0, 39.95, 40.0, 10.0), AiDeepCad.bbox(s)!!.toList())
     }
 
+    @Test fun aTurnedSketchPlaneReadsBack() {
+        // z2c factory: u (-0.809, 0.588, 0) was written back with 2 decimals and was then no longer a unit vector
+        val t = json.replace("\"u\":[1,0,0],\"v\":[0,1,0]", "\"u\":[-0.809,0.588,0],\"v\":[-0.588,-0.809,0]")
+        val s = AiZ2c.sample(JSONObject(t), 0)
+        assertEquals(-0.809, (s.calls[4] as AiAgent.Call.SketchExtrude).u[0], 1e-9)
+    }
+
     @Test(expected = IllegalArgumentException::class) fun aBodyNoStepMadeIsRefused() {
         AiZ2c.sample(JSONObject(json.replace("\"with\":\"Cylinder 2\"", "\"with\":\"Cylinder 9\"")), 0)
     }

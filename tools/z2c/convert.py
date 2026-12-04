@@ -303,6 +303,14 @@ def extrude_call(face, vn):
             pts = [(dot(sub(list(q.toTuple()), o), u), dot(sub(list(q.toTuple()), o), v)) for q in (e.positionAt(i / 200) for i in range(201))]
             keep = simplify(pts, tol)
             for i in range(len(keep) - 1): lines.append([keep[i][0], keep[i][1], keep[i + 1][0], keep[i + 1][1]])
+    # an outline with one gap (CadQuery's spline() does not start at the current point): closed by a line; the volume
+    # check then says whether that is what OCC made. More gaps: dropped.
+    ends = Counter()
+    for l in lines: ends[(round(l[0], 6), round(l[1], 6))] += 1; ends[(round(l[2], 6), round(l[3], 6))] += 1
+    for a in arcs: ends[(round(a[0], 6), round(a[1], 6))] += 1; ends[(round(a[2], 6), round(a[3], 6))] += 1
+    odd = [p for p, k in ends.items() if k % 2]
+    if len(odd) == 2: lines.append([odd[0][0], odd[0][1], odd[1][0], odd[1][1]])
+    elif odd: raise Unsupported("a sketch outline with several gaps")
     to = L if dot(d, n) > 0 else -L
     return {"tool": "sketchExtrude", "origin": o, "u": u, "v": v, "lines": lines, "circles": circles, "arcs": arcs,
             "from": min(0, to), "to": max(0, to), "op": "new"}

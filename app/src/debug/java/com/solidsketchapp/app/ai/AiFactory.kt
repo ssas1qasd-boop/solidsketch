@@ -81,8 +81,9 @@ object AiFactory {
             is AiAgent.Call.Delete -> "{\"tool\":\"delete\",\"body\":\"${c.body}\"}"
             is AiAgent.Call.SketchExtrude -> {
                 fun v3(a: DoubleArray) = "[${f(a[0])},${f(a[1])},${f(a[2])}]"
+                fun dir(a: DoubleArray) = a.joinToString(",", "[", "]") { AiCommands.f(it) }   // 3 decimals: a turned u, v stays a unit vector
                 fun groups(a: DoubleArray, n: Int) = (0 until a.size / n).joinToString(",", "[", "]") { i -> (0 until n).joinToString(",", "[", "]") { f(a[n * i + it]) } }
-                "{\"tool\":\"sketchExtrude\",\"origin\":${v3(c.origin)},\"u\":${v3(c.u)},\"v\":${v3(c.v)},\"lines\":${groups(c.lines, 4)}," +
+                "{\"tool\":\"sketchExtrude\",\"origin\":${v3(c.origin)},\"u\":${dir(c.u)},\"v\":${dir(c.v)},\"lines\":${groups(c.lines, 4)}," +
                     "\"circles\":${groups(c.circles, 3)},\"arcs\":${groups(c.arcs, 7)},\"from\":${f(c.from)},\"to\":${f(c.to)},\"op\":\"${c.op}\"" +
                     (if (c.op == "new") "" else ",\"target\":\"${c.target}\"") + "}"
             }
