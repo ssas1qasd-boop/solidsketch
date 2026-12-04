@@ -1,14 +1,20 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-12-04): AI plan Phase 1 DONE on `ai-agents-skills` (report in docs/ai/SPOT-CHECK.md, last sections).**
-Gates on the final map code: data gate 1607/1607 correct maps accepted; check gate 0 injected mistakes that change the part
-(docs/ai/check-gate.md); clean refusal 0; replay 1607/1607; chat baseline (round 3, docs/ai/spot-round3.md) plate 23/30,
-bushing 19/30, stepped_shaft 2/30, the other five 0/30. Rule log + synthetic counts: docs/ai/map-rules.md (34,362 synthetic).
-Gate commands: `AI_MISTAKES=tests/ai/factory bash scripts/gradlew.sh -q --max-workers=2 testDebugUnitTest --tests '*AiMistakeFactoryTest*'`
-(build/ai_train/clean_maps.txt, check_gate.md). Next exact step (plan Order 2, in parallel): the first Kaggle run
-(.github/workflows/train.yml, secret MON2, data gate first, mix 20–30 % mistake→fix) and Zero-to-CAD data (license first; TOOLS.md
-+ user-guide skill sections before converting it).
+**NOW (2026-12-04, later): Phase 10 + Zero-to-CAD prep on `ai-agents-skills`.**
+- Context: every map line and task runs in a fresh conversation, under 80 % of 4096 tokens (test everyMapLineAndTaskFitsThePhoneContext).
+- Gates on this code: data gate 1607/1607; check gate 0 holes (211 accepted map_done, all caught by the final check).
+- Training mix (`tools/train/mix.py`):
+  - map lines 8,320; task calls 6,224; user-guide questions 234;
+  - mistake→fix 25 %, balanced over 10 rules;
+  - longest example about 3,186 tokens.
+- The first Kaggle run started with `gh workflow run emulator.yml --ref ai-agents-skills -f plan=train-run`. It makes the data on the runner, passes the data gate, uploads a private dataset and pushes the private kernel `solidsketch-lora` (LoRA on google/gemma-4/transformers/gemma-4-e2b-it/1, T4).
+  - Get the result with `-f plan=train-pull`. It has the exact score base → trained on 150 held-out turns in eval.json.
+  - The CI run in progress (47310585954) started before the guide questions were added; the next run includes them.
+- TOOLS.md: 28 tools, one test each (AiToolsTest 32/32). New: revolve, loft, sweep, fillet, mirror, linearPattern, circularPattern.
+- User guide: 104 skill sections (37 with their tool line). They load only for a question; a question gets the small prompt it was trained on (AiGuideTest).
+- Zero-to-CAD: `scripts/fetch_zero2cad.sh` selects 15,000 + 1,000 exam (code columns only; CadQuery in a git-ignored venv).
+  - Next exact step: write `tools/z2c/convert.py` (plan in docs/ai/ZERO-TO-CAD.md), then the data gate and the check gate on it.
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
 JVM AI tests green. Step 2 done: ladder 30/30 with the real Gemma 4 E2B CPU build on the host, bolt 3/3 in a row
