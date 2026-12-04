@@ -1,5 +1,2 @@
 {"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}
-{"tool":"createCylinder","d":11,"h":56,"x":0,"y":0,"z":-1}
-{"tool":"combine","op":"subtract","target":"Cylinder 1","with":"Cylinder 2"}
-{"tool":"createCylinder","d":21,"h":18,"x":0,"y":0,"z":37}
-{"tool":"combine","op":"subtract","target":"Cylinder 1","with":"Cylinder 3"}
+{"tool":"hole","body":"Cylinder 1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":21,"cdepth":17}
