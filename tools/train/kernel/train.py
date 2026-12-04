@@ -1,0 +1,83 @@
+"""AI plan Phase 10, first Kaggle run (private kernel): LoRA on Gemma 4 E2B-it with the factory + DeepCAD training mix.
+Input: the private dataset (train.jsonl, eval.jsonl from tools/train/mix.py) and the Kaggle model
+google/gemma-4/transformers/gemma-4-e2b-it/1. Loss only on the answer (the prompt is masked). Stops at TIME_H hours,
+saves the adapter every SAVE_EVERY steps and at the end to /kaggle/working. Exact-answer score on EVAL_N held-out turns
+(spot chat samples, never trained) before and after, in /kaggle/working/eval.json: the gate keeps the model only if better.
+No key or token here: the kernel reads only its attached inputs."""
+import glob, json, os, random, subprocess, sys, time
+
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
+import torch
+from peft import LoraConfig, get_peft_model
+
+T0 = time.time()
+TIME_H = float(os.environ.get("TIME_H", "8.5")); SAVE_EVERY = 250; EVAL_N = 150; MAXLEN = 3072; ACC = 8; LR = 1e-4
+OUT = "/kaggle/working"
+log = open(f"{OUT}/train.log", "a")
+def say(*a):
+    s = f"[{(time.time() - T0) / 60:6.1f} min] " + " ".join(str(x) for x in a); print(s, flush=True); log.write(s + "\n"); log.flush()
+
+mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/config.json", recursive=True))[0])
+data = os.path.dirname(sorted(glob.glob("/kaggle/input/**/train.jsonl", recursive=True))[0])
+say("model", mdir, "data", data, "gpu", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "none")
+from transformers import AutoTokenizer
+tok = AutoTokenizer.from_pretrained(mdir)
+bf16 = torch.cuda.is_bf16_supported(); dt = torch.bfloat16 if bf16 else torch.float16
+try:
+    from transformers import AutoModelForCausalLM
+    model = AutoModelForCausalLM.from_pretrained(mdir, torch_dtype=dt, device_map={"": 0})
+except Exception as e:
+    say("CausalLM failed:", repr(e)[:300], "-> ImageTextToText")
+    from transformers import AutoModelForImageTextToText
+    model = AutoModelForImageTextToText.from_pretrained(mdir, torch_dtype=dt, device_map={"": 0})
+model.gradient_checkpointing_enable(); model.enable_input_require_grads()
+model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
+    target_modules=r"^(?!.*(vision|audio)).*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$"))
+for p in model.parameters():
+    if p.requires_grad: p.data = p.data.float()
+model.print_trainable_parameters()
+
+def rows(name): return [json.loads(l) for l in open(f"{data}/{name}.jsonl", encoding="utf-8")]
+def prompt_ids(m): return tok.apply_chat_template([m[0]], add_generation_prompt=True, tokenize=True)
+def encode(r):
+    # the template's own end-of-turn tokens: the full chat must start with the prompt (checked), the rest is the answer
+    p = prompt_ids(r["messages"]); full = tok.apply_chat_template(r["messages"][:2], tokenize=True)
+    if full[:len(p)] != p: raise SystemExit("chat template: the full chat does not start with the prompt")
+    return full[:MAXLEN], ([-100] * len(p) + full[len(p):])[:MAXLEN]
+
+def same(a, b):
+    try: return json.loads(a) == json.loads(b)
+    except Exception: return a.strip() == b.strip()
+@torch.no_grad()
+def score(ev, tag):
+    model.eval(); ok = 0; kinds = {}
+    for r in ev:
+        ids = torch.tensor([prompt_ids(r["messages"])], device="cuda")
+        out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False)
+        got = tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
+        good = same(got, r["messages"][1]["content"]); ok += good
+        k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
+    model.train(); say(f"eval {tag}: {ok}/{len(ev)} exact", kinds); return {"exact": ok, "n": len(ev), "by_kind": kinds}
+
+rnd = random.Random(1)
+ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
+train = rows("train"); rnd.shuffle(train)
+res = {"base": score(ev, "base")}
+opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR)
+scaler = torch.cuda.amp.GradScaler(enabled=not bf16)
+model.train(); step = 0; seen = 0; run = 0.0
+deadline = T0 + TIME_H * 3600 - 30 * 60   # leave 30 min for the last eval and save
+for r in train:
+    if time.time() > deadline: say("time budget reached"); break
+    ids, lab = encode(r)
+    with torch.autocast("cuda", dtype=dt):
+        loss = model(input_ids=torch.tensor([ids], device="cuda"), labels=torch.tensor([lab], device="cuda")).loss / ACC
+    scaler.scale(loss).backward(); run += loss.item(); seen += 1
+    if seen % ACC == 0:
+        scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True); step += 1
+        if step % 25 == 0: say(f"step {step} ({seen} examples) loss {run / 25:.4f}"); run = 0.0
+        if step % SAVE_EVERY == 0: model.save_pretrained(f"{OUT}/adapter-{step}")
+model.save_pretrained(f"{OUT}/adapter"); tok.save_pretrained(f"{OUT}/adapter")
+res["trained"] = score(ev, "trained"); res["steps"] = step; res["examples"] = seen; res["of"] = len(train)
+json.dump(res, open(f"{OUT}/eval.json", "w"), indent=1); say("done", res["base"]["exact"], "->", res["trained"]["exact"])

@@ -1,6 +1,7 @@
 # AI plan Phase 10 (owner 2026-12-04): training on Kaggle. The Kaggle API token is the GitHub secret MON2, given to the Kaggle
 # CLI as KAGGLE_API_TOKEN; it is never printed, committed or put in the app. Started through emulator.yml (plan=train-<mode>),
-# which calls this file from the same branch: train-check = the token works and the base model is reachable.
+# which calls this file from the same branch: train-check = the token works and the base model is reachable; train-run =
+# make the data on this runner, upload it as a private dataset, push the private LoRA kernel; train-pull = its result.
 name: Train
 on:
   workflow_call:
@@ -18,6 +19,27 @@ jobs:
         with: { python-version: '3.11' }
       - name: Kaggle CLI
         run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
+      - uses: actions/setup-java@v4
+        if: inputs.mode == 'train-run'
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        if: inputs.mode == 'train-run'
+      - name: Data, private dataset and kernel
+        if: inputs.mode == 'train-run'
+        run: |
+          sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+          bash tools/train/run.sh 2>&1 | tee run.txt; exit ${PIPESTATUS[0]}
+      - name: Kernel status and output
+        if: inputs.mode == 'train-pull'
+        run: bash tools/train/pull.sh 2>&1 | tee pull.txt
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.mode != 'train-check'
+        with:
+          name: train-logs
+          if-no-files-found: ignore
+          path: |
+            logs/*.log
+            kaggle-out/
       - name: Check the token and the base model (nothing of the token printed)
         if: inputs.mode == 'train-check'
         run: bash tools/train/check.sh 2>&1 | tee check.txt

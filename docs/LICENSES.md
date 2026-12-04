@@ -114,3 +114,11 @@ still be listed on the licenses screen). No source disclosure, no linking restri
 - Provide (or offer) the source of the exact LGPL library version used, including any changes we make.
 - Allow the user to replace the library with a modified version: do not prevent relinking (no obfuscation of the
   interface, and the .so files stay separate). Reverse engineering for debugging such changes must not be forbidden.
+
+## Phase 10 training (owner 2026-12-04): Kaggle, CI only, nothing in the app or the repo
+| Item | Version | Licence | Use |
+|---|---|---|---|
+| Kaggle CLI (`kaggle`, with `six`) | >= 1.7 | Apache-2.0 (six: MIT) | CI runner only (`.github/workflows/train.yml`); token = secret MON2, never printed or committed |
+| Gemma 4 E2B-it, Kaggle `google/gemma-4/transformers/gemma-4-e2b-it/1` | 1 | Apache-2.0 (model card, as above) | base model of the private LoRA kernel (`tools/train/kernel/train.py`) |
+| Hugging Face `transformers`, `peft`, `accelerate` | latest at kernel run | Apache-2.0 | inside the private Kaggle kernel only |
+| Training mix (factory + DeepCAD turns) | made on the runner | ours + DeepCAD MIT | private Kaggle dataset `solidsketch-ai-train`; never committed (public repo) |
