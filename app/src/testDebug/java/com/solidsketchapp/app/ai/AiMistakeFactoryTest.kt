@@ -22,12 +22,14 @@ class AiMistakeFactoryTest {
 
     /** Serves the map lines; a task conversation ends the run (only the map is wanted). */
     private class Lines(val lines: List<String>) : AiMap.Talk {
-        val sent = ArrayList<String>(); private var i = 0
-        override fun open(id: String, system: String) {}
+        val sent = ArrayList<String>(); private var i = 0; private var sys = ""
+        /** Each map turn's whole prompt (system, message), for the training examples. */
+        val prompts = ArrayList<Pair<String, String>>()
+        override fun open(id: String, system: String) { sys = system }
         override fun close(id: String) {}
         override fun send(id: String, text: String): String {
             if (!id.endsWith("-map")) throw Stop()
-            sent += AiMap.reply(text)
+            sent += AiMap.reply(text); prompts += sys to text
             return if (i < lines.size) lines[i++] else """{"ask":"end of script"}"""
         }
     }
@@ -36,11 +38,12 @@ class AiMistakeFactoryTest {
 
     /** The map's replies to [lines] (reply i answers line i); the last reply is cut when the map closed. */
     private fun replies(req: String, lines: List<String>): List<String> = run(req, lines).first
+    private var last: Lines? = null
 
     /** The replies and whether the map closed (the task phase began). A drawing of several pages needs one map_done per
      *  page, so the closing map_done is repeated. */
     private fun run(req: String, lines: List<String>): Pair<List<String>, Boolean> {
-        val t = Lines(lines); var closed = false
+        val t = Lines(lines).also { last = it }; var closed = false
         try { AiMap(t, noHost, null).run(req, "s", "", { "" }) } catch (_: Stop) { closed = true }
         return t.sent.drop(1) to closed
     }
@@ -171,6 +174,17 @@ class AiMistakeFactoryTest {
         val outDir = File(root, System.getenv("AI_MISTAKES_OUT") ?: "build/ai_train").apply { mkdirs() }
         val samples = File(root, dirArg!!).walkTopDown().filter { it.name == "map.jsonl" }.map { it.parentFile }.sortedBy { it.path }.toList()
         val ex = File(outDir, "mistake_fix_synthetic.jsonl").bufferedWriter()
+        // Phase 10 training turns, exactly as AiMap prompts the model (fresh context per line): the right answer of every
+        // turn of every correct map, and each refused mistake's next turn (with the refusal) answered by the fix.
+        // Eval = the spot chat samples (tests/ai/spot/chat.txt), never trained on. Systems are stored once (by hash).
+        val evalIds = File(root, "tests/ai/spot/chat.txt").takeIf { it.exists() }?.readText()?.split(Regex("\\s+"))?.toSet() ?: emptySet()
+        val turns = File(outDir, "turns.jsonl").bufferedWriter(); val systems = LinkedHashMap<String, String>()
+        fun turn(label: String, kind: String, sp: Pair<String, String>, answer: String) {
+            val h = Integer.toHexString(sp.first.hashCode()); systems[h] = sp.first
+            val id = label.replace('/', '-')
+            turns.write(JSONObject().put("sample", label).put("split", if (id in evalIds) "eval" else "train").put("kind", kind)
+                .put("sys", h).put("prompt", sp.second).put("answer", answer).toString()); turns.write("\n")
+        }
         val clean = ArrayList<String>(); var cleanOk = 0; var n = 0; var notRefused = 0
         try {
             for (dir in samples) {
@@ -182,18 +196,22 @@ class AiMistakeFactoryTest {
                 val bad = ok.withIndex().firstOrNull { refused(it.value) }
                 if (bad == null && closed) cleanOk++ else clean += "$label: line ${bad?.index?.plus(1)} ${m.getOrNull(bad?.index ?: -1)?.take(120)} -> ${bad?.value?.lineSequence()?.first()?.take(200) ?: "map ended after ${ok.size} of ${m.size} lines: ${ok.lastOrNull()?.lineSequence()?.first()?.take(200)}"}"
                 if (bad != null) continue
+                val all = m + List(6) { """{"map_done":true}""" }
+                last!!.prompts.forEachIndexed { i, sp -> turn(label, "right", sp, all[i]) }
                 val objs = m.map { JSONObject(it) }
                 for (k in m.indices) {
                     if (!m[k].startsWith("{\"name\"")) continue   // calc lines stay as they are
                     for ((kind, mistake) in mistakes(objs, k, drawing)) {
                         val r = replies(req, m.subList(0, k) + mistake + m[k])
                         if (r.size < k + 2 || !refused(r[k]) || refused(r[k + 1])) { notRefused++; continue }
+                        turn(label, "fix:$kind", last!!.prompts[k + 1], m[k])
                         ex.write(JSONObject().put("sample", label).put("kind", kind).put("k", k).put("mistake", mistake)
                             .put("check", r[k].removePrefix(SAME).substringBefore("\nParts:")).put("fix", m[k]).toString()); ex.write("\n"); n++
                     }
                 }
             }
-        } finally { ex.close() }
+        } finally { ex.close(); turns.close()
+            File(outDir, "systems.json").writeText(JSONObject(systems as Map<*, *>).toString()) }
         File(outDir, "clean_maps.txt").writeText("${samples.size} factory maps, $cleanOk accepted as they are\n" + clean.joinToString("\n", postfix = "\n"))
         println("synthetic mistake -> fix: $n examples, $notRefused injected lines not refused; clean maps $cleanOk/${samples.size}")
         assertTrue("no factory maps under $dirArg", samples.isNotEmpty())
