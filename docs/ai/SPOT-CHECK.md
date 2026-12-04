@@ -148,4 +148,10 @@ profile, box 38 × 38). DeepCAD's own rebuild (cadlib) agrees with ours where it
 | map-3 | combine with several ids → feature message or "one combine per body"; a feature tool only when the drawing names it (chamfer, thread/M, bolt, nut, shell/wall, keyway, PCD, sphere, hex); map_done refused while the map leaves more/fewer bodies than the drawing, naming the loose ones | PASS | PASS | FAIL | flange: chamfer refused (map_done after), but the loose bore cylinder passed map_done: the flange drawing states no body count → 2 bodies |
 | map-4 | body count from the parts list (one numbered row per body) when the drawing states none | PASS | PASS | FAIL | flange: the loose-body refusal fired at map_done, but it was the 3rd refusal in a row (2 chamfer, 1 map_done) → map ended |
 | map-5 | only the SAME refused answer 3× ends the map (turn cap 60 stays); the loose-body refusal shows the combine line (main body target, loose body with) | PASS | PASS | FAIL | flange: the combine hint worked at once (T6 subtract T1 with T4); then the same refused chamfer (hub) 3× ended the map |
-| map-6 | a feature the drawing does not name is dropped ("Not added …, next task"), not an error the model can repeat | … | … | … | logs/loop-map6.txt |
+| map-6 | a feature the drawing does not name is dropped ("Not added …, next task"), not an error the model can repeat | PASS | PASS | PASS | 3 of 3; flange map: cylinder after the Ø refusal, subtract after the loose-body hint |
+
+## Round 2 replay (all samples, no model), 2026-12-04
+
+CI runs 47274831998, 47274840818, 47274849661, 47274857719 (plans spot-replay-1of4..4of4): **1,607 of 1,607 pass**
+(7 families × 200, DeepCAD 207). No crash, no ANR, no FATAL in logcat. Checked by eye: video end frames (plate with 4 holes,
+DeepCAD ring, counterbored bushing). Table: docs/ai/spot-round2-replay.md.
