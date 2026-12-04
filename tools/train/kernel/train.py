@@ -46,10 +46,19 @@ for p in model.parameters():
 model.print_trainable_parameters()
 
 def rows(name): return [json.loads(l) for l in open(f"{edata if name == 'eval' else data}/{name}.jsonl", encoding="utf-8")]
-def prompt_ids(m): return tok.apply_chat_template([m[0]], add_generation_prompt=True, tokenize=True)
+def as_ids(x):
+    """apply_chat_template(tokenize=True) gives a list, a list of lists, a BatchEncoding / dict with input_ids, or a
+    tokenizers.Encoding depending on the transformers version: always a flat list of int (tools/train/tests/test_ids.py)."""
+    if isinstance(x, dict) or (hasattr(x, "keys") and "input_ids" in x): x = x["input_ids"]
+    if hasattr(x, "ids"): x = x.ids
+    if hasattr(x, "tolist"): x = x.tolist()
+    x = list(x)
+    if x and not isinstance(x[0], int): x = as_ids(x[0])
+    return [int(i) for i in x]
+def prompt_ids(m): return as_ids(tok.apply_chat_template([m[0]], add_generation_prompt=True, tokenize=True))
 def encode(r):
     # the template's own end-of-turn tokens: the full chat must start with the prompt (checked), the rest is the answer
-    p = prompt_ids(r["messages"]); full = tok.apply_chat_template(r["messages"][:2], tokenize=True)
+    p = prompt_ids(r["messages"]); full = as_ids(tok.apply_chat_template(r["messages"][:2], tokenize=True))
     if full[:len(p)] != p: raise SystemExit("chat template: the full chat does not start with the prompt")
     return full[:MAXLEN], ([-100] * len(p) + full[len(p):])[:MAXLEN]
 
