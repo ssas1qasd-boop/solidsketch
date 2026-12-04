@@ -24,10 +24,12 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
         if: inputs.mode == 'train-run'
+        with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: Data, private dataset and kernel
         if: inputs.mode == 'train-run'
         run: |
           sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           bash tools/train/run.sh 2>&1 | tee run.txt; exit ${PIPESTATUS[0]}
       - name: Kernel status and output
         if: inputs.mode == 'train-pull'
