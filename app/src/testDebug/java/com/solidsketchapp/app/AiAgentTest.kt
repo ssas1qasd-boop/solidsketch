@@ -91,6 +91,20 @@ class AiAgentTest {
         assertEquals(listOf(true, false, true), out.steps.map { it.ok })
     }
 
+    /** Spot check 2026-12-04 (l_bracket-039: box, shell, hole, subtract, then the same 4 calls again and again): the exact
+     *  same create as an earlier one is refused with a Tool error that names the body it made; nothing is built twice. */
+    @Test fun repeatedCreateIsRefused() {
+        val llm = FakeLlm(
+            """{"tool":"createBox","w":90,"d":65,"h":90,"x":0,"y":0,"z":0}""",
+            """{"tool":"createBox","w":90,"d":65,"h":90,"x":0,"y":0,"z":0}""",
+            """{"answer":"Done."}""")
+        val host = FakeHost()
+        val out = AiAgent.run("L-bracket", llm, host)
+        assertTrue(out is AiAgent.Outcome.Done)
+        assertEquals(listOf("Box 1"), host.bodies.keys.toList())
+        assertTrue(llm.sent[2], llm.sent[2].startsWith("Tool error:") && llm.sent[2].contains("Box 1"))
+    }
+
     @Test fun threeInvalidAnswersEndTheRequest() {
         val llm = FakeLlm("""{"tool":"createBox","w":1}""", """{"tool":"nope"}""", """{"tool":"createBox","w":1,"d":1}""")
         val out = AiAgent.run("x", llm, FakeHost())

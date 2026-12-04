@@ -294,6 +294,9 @@ object AiAgent {
         var begun = false
         // tool layer (ladder 06, 08): bodies used up by a combine, and the bodies this request made and still has
         val usedUp = HashMap<String, String>(); val made = LinkedHashSet<String>()
+        // spot check 2026-12-04 (l_bracket-039 made the same box, shell and hole again and again): an exact repeat of an
+        // earlier create is refused; it names the body it made
+        val created = HashMap<Call, String>()
         while (true) {
             val said = llm(msg)
             var p0 = validate(said)
@@ -309,6 +312,9 @@ object AiAgent {
                 else if (made.size == 1 && (n.equals("last", true) || made.first().equals(n, true)))
                     p0 = Parsed.Invalid("\"${made.first()}\" is the part you are building; deleting it leaves nothing. If it is finished, answer")
             } }
+            (p0 as? Parsed.Tool)?.call?.let { c -> created[c]?.let { was ->
+                p0 = Parsed.Invalid("this is the same call that already made \"$was\"; that feature is built. Build the NEXT feature " +
+                    "the drawing names, or answer if every feature is made") } }
             when (val p = p0) {
                 is Parsed.Answer -> return Outcome.Done(p.text, steps)
                 is Parsed.Cannot -> return Outcome.Failed(p.text, steps)
@@ -324,6 +330,8 @@ object AiAgent {
                         val r = host.exec(p.call)
                         steps.add(Step(p.call, r, true)); bad = 0
                         Regex("created \"([^\"]+)\"").find(r)?.let { made += it.groupValues[1] }
+                        if (p.call is Call.Box || p.call is Call.Cylinder || p.call is Call.Sphere || p.call is Call.Prism)
+                            Regex("created \"?([A-Za-z]+ \\d+)").find(r)?.let { created[p.call] = it.groupValues[1] }
                         val pc = p.call
                         if (pc is Call.Combine) { usedUp[pc.with.trim()] = pc.target.trim(); made.removeAll { it.equals(pc.with.trim(), true) } }
                         if (pc is Call.Delete) made.removeAll { it.equals(pc.body.trim(), true) }
