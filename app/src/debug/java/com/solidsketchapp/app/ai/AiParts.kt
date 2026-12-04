@@ -132,6 +132,12 @@ object AiParts {
         else -> null
     }
 
+    /** The body a changing composite call works on. */
+    fun changedBody(c: AiAgent.Call): String = when (c) {
+        is AiAgent.Call.Chamfer -> c.body; is AiAgent.Call.Thread -> c.body; is AiAgent.Call.Hole -> c.body
+        is AiAgent.Call.HoleCircle -> c.body; is AiAgent.Call.Keyway -> c.body; else -> error("not a changing call")
+    }
+
     /** [m] (kept) changed by a Chamfer or Thread call: a new mesh and what was done, or null for other calls. */
     fun change(c: AiAgent.Call, m: Long): Pair<Long, String>? = when (c) {
         is AiAgent.Call.Chamfer -> {
@@ -150,7 +156,56 @@ object AiParts {
             val g = threadGroove(c.d, c.pitch, if (top) c.length else -c.length, if (top) bb[5] else bb[2], (bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2)
             op(SsNative.retain(m), g, SUBTRACT, "thread") to "thread M${f(c.d)} x ${f(c.pitch)}, ${f(c.length)} mm from the ${c.from}"
         }
+        is AiAgent.Call.Hole -> {
+            val bb = SsMove.bounds(m) ?: error("the body has no bounds")
+            val i = "xyz".indexOf(c.axis); val lo = bb[i]; val hi = bb[3 + i]
+            if (c.depth > hi - lo + 1e-6) error("depth ${f(c.depth)} is deeper than the body (${f(hi - lo)} mm along ${c.axis})")
+            fun drill(d: Double, depth: Double): Long {
+                val a = if (depth <= 0) lo - 1 else hi - depth; val b = hi + 1
+                val p = doubleArrayOf(c.x, c.y, c.z); p[i] = (a + b) / 2
+                val cyl = ok(SsNative.cylinder(p[0], p[1], p[2] - (b - a) / 2, d / 2, b - a, 64), "hole")
+                if (c.axis == 'z') return cyl
+                try { return ok(SsMove.transform(cyl, AiGeom.rotationAbout(p, if (c.axis == 'x') 'y' else 'x', 90.0)), "rotate") } finally { SsNative.free(cyl) }
+            }
+            var r = op(SsNative.retain(m), drill(c.d, c.depth), SUBTRACT, "hole")
+            if (c.cbore > 0) r = op(r, drill(c.cbore, c.cdepth), SUBTRACT, "counterbore")
+            r to "hole Ø${f(c.d)} along ${c.axis} " + (if (c.depth > 0) "${f(c.depth)} deep" else "through") +
+                (if (c.cbore > 0) ", counterbore Ø${f(c.cbore)} x ${f(c.cdepth)}" else "")
+        }
+        is AiAgent.Call.HoleCircle -> {
+            val bb = SsMove.bounds(m) ?: error("the body has no bounds")
+            val a = if (c.depth <= 0) bb[2] - 1 else bb[5] - c.depth; val h = bb[5] + 1 - a
+            var r = SsNative.retain(m)
+            for (k in 0 until c.n) {
+                val t = Math.toRadians(c.angle + 360.0 * k / c.n)
+                r = op(r, ok(SsNative.cylinder(c.x + c.pcd / 2 * Math.cos(t), c.y + c.pcd / 2 * Math.sin(t), a, c.d / 2, h, 64), "hole"), SUBTRACT, "hole ${k + 1}")
+            }
+            r to "${c.n} holes Ø${f(c.d)} on PCD ${f(c.pcd)} " + (if (c.depth > 0) "${f(c.depth)} deep" else "through")
+        }
+        is AiAgent.Call.Keyway -> {
+            val rad = shaftRadius(m, c.z, c.z + c.length)
+            if (c.t1 >= rad) error("t1 ${f(c.t1)} is not less than the shaft radius there (${f(rad)} mm)")
+            val w = c.t1 + 2
+            op(SsNative.retain(m), ok(SsNative.box(rad - c.t1, -c.b / 2, c.z, w, c.b, c.length), "keyway"), SUBTRACT, "keyway") to
+                "keyway ${f(c.b)} x ${f(c.t1)} deep, z ${f(c.z)}..${f(c.z + c.length)} on the Ø${f(2 * rad)} part"
+        }
         else -> null
+    }
+
+    /** The largest distance from the Z axis of the points of [m]'s triangles that reach into z0..z1 (a shaft's radius
+     *  along a keyway). */
+    private fun shaftRadius(m: Long, z0: Double, z1: Double): Double {
+        val p = com.solidsketchapp.app.SsFile.points(m) ?: error("the body has no points")
+        val t = com.solidsketchapp.app.SsFile.triangles(m) ?: error("the body has no triangles")
+        var best = 0.0
+        for (k in 0 until t.size / 3) {
+            var lo = Double.MAX_VALUE; var hi = -Double.MAX_VALUE
+            for (q in 0..2) { val z = p[3 * t[3 * k + q] + 2]; lo = minOf(lo, z); hi = maxOf(hi, z) }
+            if (hi <= z0 + 1e-6 || lo >= z1 - 1e-6) continue
+            for (q in 0..2) { val i = 3 * t[3 * k + q]; best = maxOf(best, Math.hypot(p[i], p[i + 1])) }
+        }
+        if (best <= 0) error("the body has nothing between z ${f(z0)} and ${f(z1)}")
+        return best
     }
 
     /** A regular prism with [n] sides (4, 6, 8): across flats [af], height [h], base centre (x, y, z), a corner on X. */

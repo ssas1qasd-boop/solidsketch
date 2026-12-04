@@ -1,7 +1,7 @@
 ---
 name: recipe-crank-shaft
 description: Recipe for a one-throw crank-like shaft (journals, webs as blocks, pin) (AI plan Phase 1 factory family "crank_shaft").
-version: 2
+version: 3
 load: match
 triggers: crank shaft, crank pin, journals, webs, throw
 exclude: CS-4L60, crankshaft
@@ -21,7 +21,7 @@ Make one part, then join it at once (create, union, create, union ...). Never a 
 7. {"tool":"combine","op":"union","target":"FIRST","with":"<that box>"}
 8. {"tool":"createCylinder","d":<journal Ø>,"h":<journal length>,"x":0,"y":0,"z":<second journal z from>}
 9. {"tool":"combine","op":"union","target":"FIRST","with":"<that cylinder>"}
-10. {"answer":"..."}. One body.
+10. {"answer":"..."} right after step 9: two webs, one pin, two journals, nothing more. One body.
 Example: journals Ø32 × 15 (z 0, z 71), webs 82 × 40 × 16 from x -20 to 62 (x 21) at z 15 and 55, pin Ø24 × 24 at x 46, z 31 →
 {"tool":"createCylinder","d":32,"h":15,"x":0,"y":0,"z":0}
 {"tool":"createBox","w":82,"d":40,"h":16,"x":21,"y":0,"z":15}

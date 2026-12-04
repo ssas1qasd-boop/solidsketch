@@ -107,6 +107,9 @@ object AiCommands {
         "\\{\"tool\":\"chamfer\",${k("body", BODY)},${k("c", NUM)},${k("edges", "\"(top|bottom|both)\"")},${k("deg", NUM)}\\}",
         "\\{\"tool\":\"thread\",${k("body", BODY)},${k("d", NUM)},${k("pitch", NUM)},${k("length", NUM)},${k("from", "\"(top|bottom)\"")},${k("hand", "\"r\"")}\\}",
         "\\{\"tool\":\"subtractKeep\",${k("target", BODY)},${k("with", BODY)}\\}",
+        "\\{\"tool\":\"hole\",${k("body", BODY)},${k("d", NUM)},${k("axis", "\"[zxy]\"")},${k("x", NUM)},${k("y", NUM)},${k("z", NUM)},${k("depth", NUM)},${k("cbore", NUM)},${k("cdepth", NUM)}\\}",
+        "\\{\"tool\":\"holeCircle\",${k("body", BODY)},${k("n", "[0-9]{1,2}")},${k("d", NUM)},${k("pcd", NUM)},${k("x", NUM)},${k("y", NUM)},${k("angle", NUM)},${k("depth", NUM)}\\}",
+        "\\{\"tool\":\"keyway\",${k("body", BODY)},${k("b", NUM)},${k("t1", NUM)},${k("length", NUM)},${k("z", NUM)}\\}",
         "\\{\"tool\":\"hexBolt\",${k("d", NUM)},${k("pitch", NUM)},${k("L", NUM)},${k("b", NUM)},${k("s", NUM)},${k("k", NUM)},${k("endChamfer", NUM)},${k("headChamfer", NUM)}$POS\\}",
         "\\{\"tool\":\"hexNut\",${k("d", NUM)},${k("pitch", NUM)},${k("s", NUM)},${k("m", NUM)},${k("hole", NUM)},${k("chamfer", NUM)}$POS\\}",
         "\\{\"read_skill\":\"[a-z-]{1,40}\",\"section\":\"[^\"\\\\\\n]{1,60}\"\\}",
@@ -226,6 +229,9 @@ object AiCommands {
             is AiAgent.Call.Prism -> "{\"tool\":\"createPrism\",\"sides\":${c.sides},\"af\":${f(c.af)},\"h\":${f(c.h)}${pos(c.x, c.y, c.z)}}"
             is AiAgent.Call.Chamfer -> "{\"tool\":\"chamfer\",\"body\":\"${c.body}\",\"c\":${f(c.c)},\"edges\":\"${c.edges}\",\"deg\":${f(c.deg)}}"
             is AiAgent.Call.Thread -> "{\"tool\":\"thread\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"length\":${f(c.length)},\"from\":\"${c.from}\",\"hand\":\"${c.hand}\"}"
+            is AiAgent.Call.Hole -> "{\"tool\":\"hole\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"axis\":\"${c.axis}\"${pos(c.x, c.y, c.z)},\"depth\":${f(c.depth)},\"cbore\":${f(c.cbore)},\"cdepth\":${f(c.cdepth)}}"
+            is AiAgent.Call.HoleCircle -> "{\"tool\":\"holeCircle\",\"body\":\"${c.body}\",\"n\":${c.n},\"d\":${f(c.d)},\"pcd\":${f(c.pcd)},\"x\":${f(c.x)},\"y\":${f(c.y)},\"angle\":${f(c.angle)},\"depth\":${f(c.depth)}}"
+            is AiAgent.Call.Keyway -> "{\"tool\":\"keyway\",\"body\":\"${c.body}\",\"b\":${f(c.b)},\"t1\":${f(c.t1)},\"length\":${f(c.length)},\"z\":${f(c.z)}}"
             is AiAgent.Call.SubtractKeep -> "{\"tool\":\"subtractKeep\",\"target\":\"${c.target}\",\"with\":\"${c.with}\"}"
             is AiAgent.Call.HexBolt -> "{\"tool\":\"hexBolt\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"L\":${f(c.L)},\"b\":${f(c.b)},\"s\":${f(c.s)},\"k\":${f(c.k)}," +
                 "\"endChamfer\":${f(c.endChamfer)},\"headChamfer\":${f(c.headChamfer)}${pos(c.x, c.y, c.z)}}"

@@ -43,6 +43,18 @@ object AiAgent {
         data class Chamfer(val body: String, val c: Double, val edges: String, val deg: Double) : Call()
         data class Thread(val body: String, val d: Double, val pitch: Double, val length: Double, val from: String, val hand: Char) : Call()
         data class SubtractKeep(val target: String, val with: String) : Call()
+        /** AI plan Phase 1 feature tools (the arithmetic in code, not in the model): a round hole of [d] cut into [body]
+         *  along [axis] at the position (x, y) for z, (y, z) for x, (x, z) for y, from the body's top (+ side) [depth] deep
+         *  (0 = through the whole body); [cbore] > 0 adds a counterbore of that diameter [cdepth] deep from the same face. */
+        data class Hole(val body: String, val d: Double, val axis: Char, val x: Double, val y: Double, val z: Double,
+                        val depth: Double, val cbore: Double, val cdepth: Double) : Call()
+        /** [n] vertical holes of [d] on a circle of diameter [pcd] round (x, y), the first at [angle]° from +X, [depth] from
+         *  the top (0 = through). */
+        data class HoleCircle(val body: String, val n: Int, val d: Double, val pcd: Double, val x: Double, val y: Double,
+                              val angle: Double, val depth: Double) : Call()
+        /** A keyway [b] wide (Y), [t1] deep into the shaft's +X side, [length] long from [z] up; the shaft radius there is
+         *  read from the body. */
+        data class Keyway(val body: String, val b: Double, val t1: Double, val length: Double, val z: Double) : Call()
         data class HexBolt(val d: Double, val pitch: Double, val L: Double, val b: Double, val s: Double, val k: Double,
                            val endChamfer: Double, val headChamfer: Double, val x: Double, val y: Double, val z: Double) : Call()
         data class HexNut(val d: Double, val pitch: Double, val s: Double, val m: Double, val hole: Double, val chamfer: Double,
@@ -72,6 +84,11 @@ object AiAgent {
         Spec("createPrism", "sides (4|6|8), af (across flats, mm), h, x, y, z (optional, base centre)", "a regular prism (hexagon heads and nuts: sides 6); corners on X"),
         Spec("chamfer", "body, c (mm), edges (top|bottom|both), deg (optional, 45)", "cuts the round edge of a face: a cone starting c inside the body's outline (c 0 + deg 30: the 30° chamfer of a hexagon head or nut)"),
         Spec("thread", "body, d, pitch, length (mm), from (top|bottom), hand (r)", "cuts an outer thread M d x pitch, length from that end (60° V)"),
+        Spec("hole", "body, d, axis (z|x|y), x, y, z (centre; the coordinate along the axis is not used), depth (0 = through), cbore (0 = none), cdepth",
+            "drills a round hole into the body from its top (+ side), with an optional counterbore cbore x cdepth"),
+        Spec("holeCircle", "body, n, d, pcd, x, y (circle centre), angle (first hole, deg from +X), depth (0 = through)",
+            "drills n vertical holes of d on the circle pcd (bolt circle)"),
+        Spec("keyway", "body, b, t1, length, z (start)", "cuts a keyway b wide and t1 deep into the +X side of a shaft along Z, from z to z + length"),
         Spec("subtractKeep", "target, with", "target minus with, and \"with\" stays (tapping a nut with its bolt)"),
         Spec("hexBolt", "d, pitch, L, b, s, k, endChamfer, headChamfer (deg), x, y, z (optional: z = head bearing face)",
             "a finished hexagon bolt: head s x k above z-k..z, shank d x L, thread b long at the end, chamfers"),
@@ -194,6 +211,20 @@ object AiAgent {
             if (Math.abs(to - from) < MIN_MM) throw Bad("from and to must differ")
             Call.SketchExtrude(vec("origin", 3), u, v, lines, circles, minOf(from, to), maxOf(from, to), op, if (op == "new") "" else body(a, "target"))
         }
+        "hole" -> {
+            val ax = a.optString("axis", "z").lowercase().firstOrNull() ?: 'z'
+            if (ax !in "xyz") throw Bad("\"axis\" must be z, x or y")
+            val cb = num(a, "cbore", 0.0, MAX_MM, 0.0); val d = size(a, "d")
+            if (cb > 0 && cb <= d) throw Bad("cbore must be bigger than d (or 0 for none)")
+            Call.Hole(body(a), d, ax, pos(a, "x"), pos(a, "y"), pos(a, "z"), num(a, "depth", 0.0, MAX_MM, 0.0), cb,
+                if (cb > 0) size(a, "cdepth") else num(a, "cdepth", 0.0, MAX_MM, 0.0))
+        }
+        "holeCircle" -> {
+            val n = num(a, "n", 1.0, 64.0).toInt()
+            Call.HoleCircle(body(a), n, size(a, "d"), size(a, "pcd"), pos(a, "x"), pos(a, "y"), num(a, "angle", -360.0, 360.0, 0.0),
+                num(a, "depth", 0.0, MAX_MM, 0.0))
+        }
+        "keyway" -> Call.Keyway(body(a), size(a, "b"), size(a, "t1"), size(a, "length"), pos(a, "z"))
         "subtractKeep" -> {
             val t = body(a, "target"); val u = body(a, "with")
             if (t.equals(u, ignoreCase = true)) throw Bad("target and with must be two different bodies")
@@ -236,6 +267,8 @@ object AiAgent {
         "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(),
         "createPrism" to listOf("sides", "af", "h", "x", "y", "z"), "chamfer" to listOf("body", "c", "edges", "deg"),
         "thread" to listOf("body", "d", "pitch", "length", "from", "hand"), "subtractKeep" to listOf("target", "with"),
+        "hole" to listOf("body", "d", "axis", "x", "y", "z", "depth", "cbore", "cdepth"),
+        "holeCircle" to listOf("body", "n", "d", "pcd", "x", "y", "angle", "depth"), "keyway" to listOf("body", "b", "t1", "length", "z"),
         "hexBolt" to listOf("d", "pitch", "L", "b", "s", "k", "endChamfer", "headChamfer", "x", "y", "z"),
         "hexNut" to listOf("d", "pitch", "s", "m", "hole", "chamfer", "x", "y", "z"))
 
