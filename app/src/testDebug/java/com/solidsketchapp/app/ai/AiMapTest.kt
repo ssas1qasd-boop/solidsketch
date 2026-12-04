@@ -215,6 +215,12 @@ class AiMapTest {
         assertTrue(talk.sent[2].second, talk.sent[2].second.startsWith("You wrote that same line already"))
     }
 
+    /** Plan item 12: the generic tool error is split; the refusal names the tool and the exact cause. */
+    @Test fun toolErrorsNameTheToolAndTheCause() {
+        val r = mapOnly(request, """{"name":"bushing","call":{"tool":"createCylinder","d":"big","h":54,"x":0,"y":0,"z":0}}""")
+        assertTrue(r[1], r[1].startsWith("Map error: the createCylinder call: \"d\" must be a number"))
+    }
+
     @Test fun askWhenAValueIsMissing() {
         val talk = Script(mapOf("-map" to mutableListOf("""{"ask":"The drawing gives no length for the bushing. How long is it?"}""")))
         val out = AiMap(talk, noHost, null).run(request, "s", "", { "" })
