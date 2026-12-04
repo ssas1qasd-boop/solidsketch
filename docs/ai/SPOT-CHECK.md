@@ -194,3 +194,13 @@ Why the 154 failures stopped: map over the turn limit 26; the same answer 3 time
 the model server failed 37 (21 RESOURCE_EXHAUSTED = context full, 16 FAILED_PRECONDITION); the rest wrong size or place.
 Plate's 7 wrong parts said "done" with a hole missing: the hole the repeat-count rule (check gate) now refuses.
 This is the pre-training baseline; it is not tuned further (plan item 12).
+
+## Gates on the final map code (owner 2026-12-04), commit after "signed coordinate differences"
+
+- Data gate: 1607 of 1607 correct factory maps accepted.
+- Check gate (docs/ai/check-gate.md): 34,573 injected mistakes; 34,362 refused at their line (each a synthetic example),
+  211 "map_done too early" passed the line (a new drawing part) and were all caught by the final check; 0 change the part.
+  Fixed on the way (tests first): repeat counts per Ø (6× Ø8, n holes, n places, "and z ="), equal not just present (extra
+  refused at its line, missing at map_done, final check); every feature-line number used (range ends and labels excepted,
+  sizes as signed coordinate differences); one sketchExtrude per numbered sketch step; nut d is the thread size; arcs are no Ø.
+- Clean refusal: a correct line right after a refused mistake was refused 0 times (test aRefusedLineLeavesNothingBehind).

@@ -1,18 +1,14 @@
 # Progress
 
 ## Current milestone
-**NOW (2026-12-04): AI plan Phase 1 (data factory + spot check) on `ai-agents-skills`; owner additions of 2026-12-04 being done
-before the Phase 1 report.** Done: factory 7 × 200 + DeepCAD; spot round 1 (docs/ai/SPOT-CHECK.md, errors 1–7); feature tools
-hole / holeCircle / keyway / createBlock, calc (model copies numbers, calc for every sum; rule in skills + recipes), square box
-of a drawing Ø refused, sketchExtrude in the model's tools (arcs start/end/centre/sweep), recipe-sketch-extrude; factory and
-DeepCAD calls written with the feature tools + calc, numbers as on the drawing; spot scripts for round 2 (replay every sample in
-shards spot-replay-<k>of<n>, chat 30 per family spot-chat-<family>-<k>of<n>, app restarted when it stops, per-family report).
-Development loop (real Gemma, host, recipes v3): 9 of 18 (plate, stepped shaft, bushing 3/3).
-Map, then task by task (AiMap, owner standing principle) is the path for every drawing request. Factory rebuilt (7 × 200 pass,
-DeepCAD 207/227). Spot samples committed (1607 replay, 240 chat). Replay CI runs 47274831998, 47274840818, 47274849661,
-47274857719 (spot-replay-1of4..4of4). Next exact step: host loop with the map on development samples (logs/loop-map1.txt) →
-dispatch spot-chat-<family>-1of3..3of3 → `gh run download` each → `python3 scripts/spot_compare.py <dirs>`.
-Then the Phase 1 report (ask the owner for the earlier FllumaOne/Zero-to-CAD/NIST message). Zero-to-CAD waits for the report.
+**NOW (2026-12-04): AI plan Phase 1 DONE on `ai-agents-skills` (report in docs/ai/SPOT-CHECK.md, last sections).**
+Gates on the final map code: data gate 1607/1607 correct maps accepted; check gate 0 injected mistakes that change the part
+(docs/ai/check-gate.md); clean refusal 0; replay 1607/1607; chat baseline (round 3, docs/ai/spot-round3.md) plate 23/30,
+bushing 19/30, stepped_shaft 2/30, the other five 0/30. Rule log + synthetic counts: docs/ai/map-rules.md (34,362 synthetic).
+Gate commands: `AI_MISTAKES=tests/ai/factory bash scripts/gradlew.sh -q --max-workers=2 testDebugUnitTest --tests '*AiMistakeFactoryTest*'`
+(build/ai_train/clean_maps.txt, check_gate.md). Next exact step (plan Order 2, in parallel): the first Kaggle run
+(.github/workflows/train.yml, secret MON2, data gate first, mix 20–30 % mistake→fix) and Zero-to-CAD data (license first; TOOLS.md
++ user-guide skill sections before converting it).
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
 JVM AI tests green. Step 2 done: ladder 30/30 with the real Gemma 4 E2B CPU build on the host, bolt 3/3 in a row
