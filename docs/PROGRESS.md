@@ -8,8 +8,10 @@ of a drawing Ø refused, sketchExtrude in the model's tools (arcs start/end/cent
 DeepCAD calls written with the feature tools + calc, numbers as on the drawing; spot scripts for round 2 (replay every sample in
 shards spot-replay-<k>of<n>, chat 30 per family spot-chat-<family>-<k>of<n>, app restarted when it stops, per-family report).
 Development loop (real Gemma, host, recipes v3): 9 of 18 (plate, stepped shaft, bushing 3/3).
-Next exact step: factory rebuild (`bash scripts/ai_factory.sh 200`) → `python3 scripts/spot_pick.py 20261205 30` → commit
-tests/ai/spot → dispatch spot-replay-1of4..4of4 and spot-chat-<family>-1of3..3of3 → `python3 scripts/spot_compare.py <dirs>`.
+Map, then task by task (AiMap, owner standing principle) is the path for every drawing request. Factory rebuilt (7 × 200 pass,
+DeepCAD 207/227). Spot samples committed (1607 replay, 240 chat). Replay CI runs 47274831998, 47274840818, 47274849661,
+47274857719 (spot-replay-1of4..4of4). Next exact step: host loop with the map on development samples (logs/loop-map1.txt) →
+dispatch spot-chat-<family>-1of3..3of3 → `gh run download` each → `python3 scripts/spot_compare.py <dirs>`.
 Then the Phase 1 report (ask the owner for the earlier FllumaOne/Zero-to-CAD/NIST message). Zero-to-CAD waits for the report.
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
