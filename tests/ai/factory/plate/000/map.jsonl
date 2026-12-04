@@ -1,0 +1,5 @@
+{"name":"plate","call":{"tool":"createBox","w":135,"d":70,"h":8,"x":0,"y":0,"z":0}}
+{"name":"hole","call":{"tool":"hole","body":"PL1","d":6,"axis":"z","x":-59.5,"y":-27,"z":0,"depth":0,"cbore":0,"cdepth":0}}
+{"name":"hole","call":{"tool":"hole","body":"PL1","d":6,"axis":"z","x":59.5,"y":-27,"z":0,"depth":0,"cbore":0,"cdepth":0}}
+{"name":"hole","call":{"tool":"hole","body":"PL1","d":6,"axis":"z","x":59.5,"y":27,"z":0,"depth":0,"cbore":0,"cdepth":0}}
+{"name":"hole","call":{"tool":"hole","body":"PL1","d":6,"axis":"z","x":-59.5,"y":27,"z":0,"depth":0,"cbore":0,"cdepth":0}}

@@ -1,0 +1,2 @@
+{"name":"plate","call":{"tool":"createBox","w":105,"d":105,"h":12,"x":0,"y":0,"z":0}}
+{"name":"hole","call":{"tool":"hole","body":"PL1","d":13,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}

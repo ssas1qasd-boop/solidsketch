@@ -1,0 +1,5 @@
+{"name":"disc","call":{"tool":"createCylinder","d":65,"h":8,"x":0,"y":0,"z":0}}
+{"name":"hub","call":{"tool":"createCylinder","d":30,"h":19,"x":0,"y":0,"z":8}}
+{"name":"join","call":{"tool":"combine","op":"union","target":"D1","with":"HB1"}}
+{"name":"bore","call":{"tool":"hole","body":"D1","d":14,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}
+{"name":"hole circle","call":{"tool":"holeCircle","body":"D1","n":3,"d":7,"pcd":48,"x":0,"y":0,"angle":0,"depth":0}}
