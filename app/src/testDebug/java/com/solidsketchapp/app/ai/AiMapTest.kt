@@ -257,6 +257,17 @@ class AiMapTest {
         assertTrue(three.joinToString("\n"), three.any { it.contains("Ø8 2 times but the map would have it 3 times: this one is extra") })
         val ok = mapOnly(two, box, hole(-40), hole(40), done)
         assertTrue(ok.joinToString("\n"), ok.size == 4 && ok.none { it.startsWith("Map error") })
+        // check gate: a DeepCAD drawing of 2 numbered sketch steps closed after the first (same outline, other extent)
+        val dc = AiDrawing.request("Model the part in the attached drawing.", "DeepCAD model 0000-1\n" +
+            "1. Sketch 1 on the plane through (0, 0, 0), x axis u (1, 0, 0), y axis v (0, 1, 0), normal (0, 0, 1): outline: circle centre (0, 0) r 5 (Ø10).\n" +
+            "   Extrude 0 to 10 along the normal: new body.\n" +
+            "2. Sketch 1 on the plane through (0, 0, 0), x axis u (1, 0, 0), y axis v (0, 1, 0), normal (0, 0, 1): outline: circle centre (0, 0) r 5 (Ø10).\n" +
+            "   Extrude 0 to 30 along the normal: joined.\nOne body.\nParts list\n")
+        fun sk(to: Int, op: String) = """{"name":"sketch extrude","call":{"tool":"sketchExtrude","origin":[0,0,0],"u":[1,0,0],"v":[0,1,0],"lines":[],"circles":[[0,0,5]],"arcs":[],"from":0,"to":$to,"op":"$op"${if (op == "new") "" else ",\"target\":\"X1\""}}}"""
+        val one = mapOnly(dc, sk(10, "new"), done)
+        assertTrue(one.last(), one.last().startsWith("Map error: the drawing has Ø10 2 times") || one.last().startsWith("Map error: the drawing has 2 sketch steps"))
+        val both = mapOnly(dc, sk(10, "new"), sk(30, "union"), done)
+        assertTrue(both.joinToString("\n"), both.size == 3 && both.none { it.startsWith("Map error") })
     }
 
     /** Clean refusal (owner 2026-12-04): a refused line changes nothing; the correct line right after it is accepted. */

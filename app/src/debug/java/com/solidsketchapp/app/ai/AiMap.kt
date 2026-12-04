@@ -451,13 +451,19 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             // a bore and its counterbore drilled as two holes at one place make that Ø once
             val places = HashSet<String>()
             val have = calls.sumOf { c -> val sk = sketchDiameters(c).count { Math.abs(it - d) <= 0.0101 }
-                val dia = listOf("d", "cbore", "hole").any { k -> c.has(k) && Math.abs(c.optDouble(k, -1.0) - d) < 1e-6 }
+                // a nut's d is its thread size (M8), not a Ø on the drawing
+                val dia = listOf("d", "cbore", "hole").filter { !(it == "d" && c.optString("tool") == "hexNut") }.any { k -> c.has(k) && Math.abs(c.optDouble(k, -1.0) - d) < 1e-6 }
                 when { sk > 0 -> sk; !dia -> 0; c.optString("tool") == "holeCircle" -> c.optInt("n", 1)
                     c.optString("tool") == "hole" -> if (places.add(listOf("body", "axis", "x", "y", "z").joinToString { c.opt(it).toString() })) 1 else 0
                     else -> 1 } }
             if (have < n && !overOnly) return "the drawing has Ø${AiCommands.f(d)} $n times but the map has it $have times: add the task for each one left (copy its line of the drawing), then {\"map_done\":true}"
             if (have > n) return "the drawing has Ø${AiCommands.f(d)} $n times but the map would have it $have times: this one is extra; write the next task, or {\"map_done\":true}"
         }
+        // numbered sketch steps ("2. Sketch 1 on the plane ..."): one sketchExtrude each (a missing DeepCAD step)
+        val steps = Regex("(?m)^(?:p\\d+ \\([\\d.]+,[\\d.]+\\): )?\\d+\\.\\s+Sketch\\b").findAll(drawing).count()
+        if (steps > 0) { val have = calls.count { it.optString("tool") == "sketchExtrude" }
+            if (have > steps) return "the drawing has $steps sketch steps but the map would have $have sketchExtrude tasks: this one is extra; write the next task, or {\"map_done\":true}"
+            if (have < steps && !overOnly) return "the drawing has $steps sketch steps but the map has $have sketchExtrude tasks: add the task for each step left, then {\"map_done\":true}" }
         return null
     }
 
@@ -481,9 +487,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun repeats(): Map<Double, Int> {
         val out = HashMap<Double, Int>()
         for (l in featureLines()) for (d in AiAgent.diameters(l).distinct()) {
+            val k = Regex("[ØΦ⌀]\\s*(\\d+(?:\\.\\d+)?)").findAll(l).count { it.groupValues[1].toDouble() == d }   // DeepCAD: one "(Ø4.06)" per circle
             val n = Regex("\\b(\\d+)\\s+(?:through\\s+)?holes?\\b|\\b(\\d+)\\s*[×x]\\s*[ØΦ⌀]").find(l)?.let { (it.groupValues[1].ifEmpty { it.groupValues[2] }).toInt() }
                 ?: Regex("\\b(\\d+)\\s+places\\b").find(l)?.groupValues?.get(1)?.toInt()
-                ?: (1 + Regex("\\band\\s+[xyz]\\s*=").findAll(l).count())
+                ?: maxOf(k, 1 + Regex("\\band\\s+[xyz]\\s*=").findAll(l).count())
             out[d] = (out[d] ?: 0) + n
         }
         return out
@@ -500,7 +507,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 // counts and step numbers are no sizes: "4 through holes", "4 × Ø6", "2 bodies", "1. Sketch 1", "Step 2"
                 .replace(Regex("\\b\\d+\\s+(through\\s+)?(holes?|bod(y|ies)|throws?|places)\\b|\\b\\d+\\s*[×x]\\s*(?=[ØΦ⌀])|^\\d+\\.\\s|\\b(Sketch|Step|part|Sheet)\\s+\\d+", RegexOption.IGNORE_CASE), "")
             for (m in NUM.findAll(t)) { val v = Math.abs(m.value.toDoubleOrNull() ?: continue); if (v == 0.0) continue
-                if (used.none { Math.abs(it - v) <= 0.0101 }) return v to l }
+                // a size the tool takes as two coordinates (a web 88.5 long from x = -29 to 59.5) is their difference
+                if (used.none { Math.abs(it - v) <= 0.0101 } && used.none { a -> used.any { b -> Math.abs(Math.abs(a - b) - v) <= 0.0101 } }) return v to l }
         }
         return null
     }
