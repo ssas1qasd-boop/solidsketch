@@ -241,6 +241,24 @@ class AiMapTest {
         assertTrue(r2.last(), r2.last().startsWith("Map error: the drawing's 120 (") )
     }
 
+    /** Plan item 11 (owner 2026-12-04): the made count must EQUAL the drawing's count (6× Ø8, 4 holes, n on PCD, 2 places). */
+    @Test fun repeatCountsMustBeEqual() {
+        fun req(l: String) = AiDrawing.request("Model the part in the attached drawing.", "Plate 100 × 60 × 10\n" +
+            "Plate 100 × 60 × 10: length 100 (X), width 60 (Y), thickness 10 (Z), on z = 0, centred.\n$l\nParts list\n")
+        val box = """{"name":"plate","call":{"tool":"createBox","w":100,"d":60,"h":10,"x":0,"y":0,"z":0}}"""
+        fun hole(x: Int, y: Int = 20) = """{"name":"hole","call":{"tool":"hole","body":"PL1","d":8,"axis":"z","x":$x,"y":$y,"z":0,"depth":0,"cbore":0,"cdepth":0}}"""
+        val done = """{"map_done":true}"""
+        // 6× Ø8 written as a count with no space; 2 made
+        val six = mapOnly(req("6× Ø8 through at y = 20, x = -40 to 40."), box, hole(-40), hole(40), done)
+        assertTrue(six.last(), six.last().startsWith("Map error: the drawing has Ø8 6 times but the map has it 2 times"))
+        // one too many
+        val two = req("Ø8 through, 2 places, at y = 20, x = ±40 (y = -20 is free).")
+        val three = mapOnly(two, box, hole(-40), hole(40), hole(40, -20), done)
+        assertTrue(three.joinToString("\n"), three.any { it.contains("Ø8 2 times but the map has it 3 times") })
+        val ok = mapOnly(two, box, hole(-40), hole(40), done)
+        assertTrue(ok.joinToString("\n"), ok.size == 4 && ok.none { it.startsWith("Map error") })
+    }
+
     /** Clean refusal (owner 2026-12-04): a refused line changes nothing; the correct line right after it is accepted. */
     @Test fun aRefusedLineLeavesNothingBehind() {
         val r = mapOnly(request, """{"name":"bushing","row":1,"call":{"tool":"createCylinder","d":26,"h":99,"x":0,"y":0,"z":0}}""", bu, bore)

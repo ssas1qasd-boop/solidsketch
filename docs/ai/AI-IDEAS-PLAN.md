@@ -38,6 +38,9 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
 11. Skeleton from code: the code drafts the map skeleton from the drawing's parts list and dimension table (each Ø /
     named feature is a candidate task with its numbers); Gemma confirms, orders and picks the type from that list
     instead of inventing tasks. The map cannot close while a Ø or named feature of the drawing is unused.
+    Coverage counts repeats, not just presence: the count is read from the drawing (6× Ø8, 4 holes, n on PCD,
+    2 places...) and map_done is refused until the made count equals it; the final check also compares the count of
+    holes / features per Ø.
 12. Rules vs training: before training, Gemma's pass rate is a baseline, not a goal. Do not keep adding refusal rules
     round after round: at most 2 rounds of fixes on new samples per phase, then record the baseline per family and move
     on; training raises the rate. Log every refusal rule with how often it fires; each firing becomes a
