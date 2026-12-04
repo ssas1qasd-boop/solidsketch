@@ -13,7 +13,7 @@ import java.io.File
  *    at most [MAX_BODIES] bodies within the token budget; a skill whose "exclude" words appear in the request is skipped.
  *  Skills are text only: nothing in them is ever run. */
 object AiSkills {
-    const val MAX_BODIES = 2
+    const val MAX_BODIES = 3  // 2026-12-04: commands + drawing-reading + a part recipe (spot check)
     const val ASSET_DIR = "ai/skills"
     const val LEARNED = "learned-rules"
 
