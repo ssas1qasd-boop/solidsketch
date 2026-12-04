@@ -181,5 +181,13 @@ owner for a KAGGLE_USERNAME secret. Never print it, never commit it, never put i
 Qwen3.5-9B the same way later, only if the owner asks.
 
 ## Order
-1 → 2 → 3 → 4 → 5 → 10 (training) → 6 (the crankshaft), then 7 / 8 / 9 in any order. Phase 10 can start once Phase 1 has
-data and the Kaggle secrets exist.
+Updated by the owner 2026-12-04:
+1. Phase 1 to its report (at most 2 more map rounds on new samples, baseline per family, the 240 chat run on the final
+   code, the 1,600 map replay, the report).
+2. Right after the Phase 1 report, in parallel:
+   - the first Phase 10 training run on Kaggle (MON2) with the factory + DeepCAD map data;
+   - building the Zero-to-CAD data (15,000 → 10,000 that build, balanced by operation, 1,000 held out as exam).
+   Do not wait for phases 2–5. Each later run adds new data (Zero-to-CAD, own successes, mistake → fix) and is kept only
+   if the gate improves.
+3. Then 2 → 3 → 4 → 5, with training runs repeating weekly (train → test on new samples → collect → train again).
+4. Then 6 (the crankshaft), then 7 / 8 / 9 in any order.
