@@ -512,22 +512,35 @@ def work(line):
 
 
 def main():
+    """Safe to stop and run again: each sample's outcome is appended to <out>/done.jsonl, and samples already there are
+    skipped. convert.md is the table over all of done.jsonl."""
     src, out = sys.argv[1], sys.argv[2]; limit = int(sys.argv[3]) if len(sys.argv) > 3 else 10 ** 9
-    os.makedirs(out, exist_ok=True)
+    os.makedirs(out, exist_ok=True); log = os.path.join(out, "done.jsonl")
+    done = set()
+    if os.path.exists(log):
+        for l in open(log, encoding="utf-8"):
+            try: done.add(json.loads(l)["uuid"])
+            except ValueError: pass   # a line cut off by a stop
     lines = [l for l in open(src, encoding="utf-8")][:limit]
-    why = Counter(); ok = Counter(); seen = Counter()
-    with mp.Pool(max(1, os.cpu_count() - 1), maxtasksperchild=50) as pool:
-        for uid, split, ops, res, err in pool.imap_unordered(work, lines, chunksize=4):
-            for o in ops: seen[o] += 1
-            if res:
-                json.dump(res, open(os.path.join(out, uid + ".json"), "w")); [ok.update([o]) for o in ops]
-            else: why[err] += 1
+    todo = [l for l in lines if json.loads(l)["uuid"] not in done]
+    print(f"{len(lines)} samples, {len(lines) - len(todo)} done before, {len(todo)} to do", flush=True)
+    with mp.Pool(max(1, os.cpu_count() - 1), maxtasksperchild=50) as pool, open(log, "a", encoding="utf-8") as w:
+        for k, (uid, split, ops, res, err) in enumerate(pool.imap_unordered(work, todo, chunksize=4)):
+            if res: json.dump(res, open(os.path.join(out, uid + ".json"), "w"))
+            w.write(json.dumps({"uuid": uid, "split": split, "ops": ops, "ok": bool(res), "why": err}) + "\n"); w.flush()
+            if k % 500 == 499: print(f"{k + 1} of {len(todo)}", flush=True)
+    why = Counter(); ok = Counter(); seen = Counter(); n = 0; good = 0
+    for l in open(log, encoding="utf-8"):
+        try: r = json.loads(l)
+        except ValueError: continue
+        n += 1; good += r["ok"]
+        for o in r["ops"]: seen[o] += 1; ok[o] += r["ok"]
+        if not r["ok"]: why[r["why"]] += 1
     with open(os.path.join(out, "convert.md"), "w") as w:
-        w.write(f"{sum(why.values()) + sum(1 for _ in os.listdir(out) if _.endswith('.json'))} read, "
-                f"{sum(1 for _ in os.listdir(out) if _.endswith('.json'))} converted\n\n| Operation | Read | Converted |\n|---|---|---|\n")
+        w.write(f"{n} read, {good} converted\n\n| Operation | Read | Converted |\n|---|---|---|\n")
         for o in seen: w.write(f"| {o} | {seen[o]} | {ok[o]} |\n")
         w.write("\n| Dropped because | Samples |\n|---|---|\n")
-        for k, v in why.most_common(40): w.write(f"| {k} | {v} |\n")
+        for k2, v in why.most_common(40): w.write(f"| {k2} | {v} |\n")
     print(open(os.path.join(out, "convert.md")).read())
 
 
