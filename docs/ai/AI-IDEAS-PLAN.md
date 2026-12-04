@@ -210,6 +210,10 @@ Updated by the owner 2026-12-04:
    Data gate (owner 2026-12-04), before every training run and for every new data source (Zero-to-CAD included): all
    correct maps must pass the map check (100 %). If any is refused, fix the data first; no training until it passes.
    The count is in each phase report.
+   Check gate (owner 2026-12-04): every injected mistake the map check does not refuse is a hole in the guarantee.
+   Group them by rule; build the part with each mistake and compare with the correct part (final check). Same geometry
+   → harmless. Different geometry that the final check also misses → fix the check (a test that fails first) until no
+   injected mistake that changes the part can pass. Groups and counts in each phase report.
 3. Then 2 → 3 → 4 → 5, one after another, with no recurring training loop (owner 2026-12-04).
    A second training run after Phase 5 with all the data so far (Zero-to-CAD, own successes, mistake → fix).
 4. Then 6 (the crankshaft) → 7 → 8 → 9, one after another.

@@ -1,5 +1,7 @@
 package com.solidsketchapp.app.ai
 
+import com.solidsketchapp.app.SsMove
+import com.solidsketchapp.app.SsNative
 import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -82,6 +84,83 @@ class AiMistakeFactoryTest {
         val c = o.optJSONObject("call") ?: return o.toString()
         val p = AiAgent.validate(c.toString()) as? AiAgent.Parsed.Tool ?: return o.toString()
         return "{\"name\":" + JSONObject.quote(o.getString("name")) + ",\"call\":" + AiFactory.json(p.call) + "}"
+    }
+
+    /** Check gate (plan, owner 2026-12-04): each injected mistake the map accepts is a hole unless it is harmless. The mistake
+     *  takes the place of the correct line (the model was not told, so it goes on with the rest of the map); the map must
+     *  then still close (map_done coverage + body count = the final check), and the part built from those calls is compared
+     *  with the correct part (body count, box ± 0.05, volume ± 0.5 %). Writes check_gate.md + check_gate_holes.jsonl. */
+    @Test fun checkGate() {
+        val dirArg = System.getenv("AI_MISTAKES"); assumeTrue("set AI_MISTAKES to the factory dir", dirArg != null)
+        val outDir = File(root, System.getenv("AI_MISTAKES_OUT") ?: "build/ai_train").apply { mkdirs() }
+        val samples = File(root, dirArg!!).walkTopDown().filter { it.name == "map.jsonl" }.map { it.parentFile }.sortedBy { it.path }.toList()
+        val only = System.getenv("AI_GATE_ONLY")
+        val count = java.util.TreeMap<String, IntArray>()   // kind -> [accepted, caught by the final check, harmless, hole]
+        val holes = File(outDir, "check_gate_holes.jsonl").bufferedWriter()
+        try {
+            for (dir in samples) {
+                val label = dir.parentFile.name + "/" + dir.name
+                if (only != null && !label.startsWith(only)) continue
+                val m = File(dir, "map.jsonl").readLines().filter { it.isNotBlank() }
+                val calls = File(dir, "calls.jsonl").readLines().filter { it.isNotBlank() }
+                if (calls.size != m.size) continue
+                val drawing = text(File(dir, "drawing.pdf")); val req = AiDrawing.request(user, drawing)
+                val objs = m.map { JSONObject(it) }
+                // map ids -> the app's body names, from the correct map against its calls
+                val names = HashMap<String, String>()
+                for (j in m.indices) { val a = objs[j].optJSONObject("call") ?: continue; val b = JSONObject(calls[j])
+                    for (key in listOf("body", "target", "with")) if (a.has(key) && b.has(key)) names[a.getString(key)] = b.getString(key) }
+                val good = build(calls) ?: continue
+                try {
+                    for (k in m.indices) {
+                        if (!m[k].startsWith("{\"name\"")) continue
+                        for ((kind, mistake) in mistakes(objs, k, drawing)) {
+                            val r = replies(req, m.subList(0, k) + mistake + m[k])
+                            if (r.size < k + 2 || refused(r[k])) continue
+                            val c = count.getOrPut(kind) { IntArray(4) }; c[0]++
+                            val early = mistake.contains("map_done")
+                            val lines = if (early) m.subList(0, k) else m.subList(0, k) + mistake + m.subList(k + 1, m.size)
+                            val (rr, closed) = run(req, lines + List(6) { """{"map_done":true}""" })
+                            if (!closed || rr.any { refused(it) }) { c[1]++; continue }
+                            val bad = if (early) calls.subList(0, k) else calls.subList(0, k) + callOf(mistake, names) + calls.subList(k + 1, calls.size)
+                            val diff = build(bad)?.let { h -> try { diff(h, good) } finally { h.bodies.forEach { SsNative.free(it.mesh) } } } ?: "does not build"
+                            if (diff == null) c[2]++ else { c[3]++
+                                holes.write(JSONObject().put("sample", label).put("kind", kind).put("k", k).put("mistake", mistake).put("fix", m[k]).put("diff", diff).toString()); holes.write("\n") }
+                        }
+                    }
+                } finally { good.bodies.forEach { SsNative.free(it.mesh) } }
+            }
+        } finally { holes.close() }
+        val t = StringBuilder("| Injected mistake | Accepted by the map | Caught by the final check | Same part (harmless) | Different part (hole) |\n|---|---|---|---|---|\n")
+        for ((k, c) in count) t.append("| $k | ${c[0]} | ${c[1]} | ${c[2]} | ${c[3]} |\n")
+        val tot = IntArray(4).also { a -> count.values.forEach { c -> for (i in 0..3) a[i] += c[i] } }
+        t.append("| all | ${tot[0]} | ${tot[1]} | ${tot[2]} | ${tot[3]} |\n")
+        File(outDir, "check_gate.md").writeText(t.toString()); println(t)
+    }
+
+    /** A map line's call with the map ids turned into the app's body names (an unknown id stays: the call then fails). */
+    private fun callOf(line: String, names: Map<String, String>): String {
+        val c = JSONObject(line).getJSONObject("call")
+        for (key in listOf("body", "target", "with")) if (c.has(key)) c.put(key, names[c.getString(key)] ?: c.getString(key))
+        return c.toString()
+    }
+
+    private fun build(lines: List<String>): AiLoopTest.Host? {
+        val h = AiLoopTest.Host(emptyList())
+        return try { for (l in lines) { val p = AiAgent.validate(l) as AiAgent.Parsed.Tool; h.exec(p.call) }; h }
+        catch (e: Throwable) { h.bodies.forEach { SsNative.free(it.mesh) }; null }
+    }
+
+    /** null = the same part (body count, box ± 0.05, volume ± 0.5 %), else what differs. */
+    private fun diff(a: AiLoopTest.Host, b: AiLoopTest.Host): String? {
+        if (a.bodies.size != b.bodies.size) return "bodies ${a.bodies.size} vs ${b.bodies.size}"
+        for (i in a.bodies.indices) {
+            val ba = SsMove.bounds(a.bodies[i].mesh)!!; val bb = SsMove.bounds(b.bodies[i].mesh)!!
+            val va = Math.abs(SsNative.volume(a.bodies[i].mesh)); val vb = Math.abs(SsNative.volume(b.bodies[i].mesh))
+            if ((0..5).any { Math.abs(ba[it] - bb[it]) > 0.05 }) return "body ${i + 1} box ${ba.toList()} vs ${bb.toList()}"
+            if (Math.abs(va - vb) > vb * 0.005) return "body ${i + 1} volume ${Math.round(va)} vs ${Math.round(vb)}"
+        }
+        return null
     }
 
     @Test fun synthetic() {
