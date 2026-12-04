@@ -8,6 +8,7 @@ import glob, json, os, random, subprocess, sys, time
 
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
 import torch
+import torch.nn.functional as F
 from peft import LoraConfig, get_peft_model
 
 T0 = time.time()
@@ -60,21 +61,30 @@ def encode(r):
     # the template's own end-of-turn tokens: the full chat must start with the prompt (checked), the rest is the answer
     p = prompt_ids(r["messages"]); full = as_ids(tok.apply_chat_template(r["messages"][:2], tokenize=True))
     if full[:len(p)] != p: raise SystemExit("chat template: the full chat does not start with the prompt")
-    return full[:MAXLEN], ([-100] * len(p) + full[len(p):])[:MAXLEN]
+    return full[:MAXLEN], len(p)
+def answer_loss(model, ids, n_prompt, dev="cuda"):
+    """Loss on the answer only, from the answer's own logits: the model's built-in loss turns the whole sequence's
+    logits (x 262k vocab) to float and ran out of memory on a T4 (tools/train/tests/test_loss.py)."""
+    k = len(ids) - n_prompt + 1
+    logits = model(input_ids=torch.tensor([ids], device=dev), logits_to_keep=k).logits[0, -k:-1]
+    return F.cross_entropy(logits.float(), torch.tensor(ids[n_prompt:], device=dev))
 
 def same(a, b):
     try: return json.loads(a) == json.loads(b)
     except Exception: return a.strip() == b.strip()
 @torch.no_grad()
 def score(ev, tag):
-    model.eval(); ok = 0; kinds = {}
+    model.eval(); ok = 0; kinds = {}; seen = []
     for r in ev:
         ids = torch.tensor([prompt_ids(r["messages"])], device="cuda")
-        out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False)
+        out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
         got = tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
         good = same(got, r["messages"][1]["content"]); ok += good
         k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
-    model.train(); say(f"eval {tag}: {ok}/{len(ev)} exact", kinds); return {"exact": ok, "n": len(ev), "by_kind": kinds}
+        if sum(1 for x in seen if x["kind"] == k) < 3: seen.append({"kind": k, "got": got[:400], "want": r["messages"][1]["content"][:400]})
+    model.train(); say(f"eval {tag}: {ok}/{len(ev)} exact", kinds)
+    for x in seen: say("  sample", json.dumps(x, ensure_ascii=False))
+    return {"exact": ok, "n": len(ev), "by_kind": kinds, "samples": seen}
 
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
@@ -86,9 +96,10 @@ model.train(); step = 0; seen = 0; run = 0.0
 deadline = T0 + TIME_H * 3600 - 30 * 60   # leave 30 min for the last eval and save
 for r in train:
     if time.time() > deadline: say("time budget reached"); break
-    ids, lab = encode(r)
+    ids, n_prompt = encode(r)
+    if n_prompt >= len(ids): continue   # the prompt alone fills MAXLEN: no answer left to learn
     with torch.autocast("cuda", dtype=dt):
-        loss = model(input_ids=torch.tensor([ids], device="cuda"), labels=torch.tensor([lab], device="cuda")).loss / ACC
+        loss = answer_loss(model, ids, n_prompt) / ACC
     scaler.scale(loss).backward(); run += loss.item(); seen += 1
     if seen % ACC == 0:
         scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
