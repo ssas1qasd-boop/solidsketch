@@ -1,15 +1,15 @@
 ---
 name: recipe-crank-shaft
 description: Recipe for a one-throw crank-like shaft (journals, webs as blocks, pin) (AI plan Phase 1 factory family "crank_shaft").
-version: 5
+version: 6
 load: match
 triggers: crank shaft, crank pin, journals, webs, throw
 exclude: CS-4L60, crankshaft
 ---
 
 # Recipe: crank-like shaft, one throw
-One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = the exact name the first
-Result gave (for example "Box 1"); never invent a name.
+One line per turn, in this order; put THIS drawing's numbers in place of <...>. FIRST = T1 in the task map (the first task's id);
+in a task conversation, the body name that task gives. Never invent a name.
 Five parts, each joined right after it is made. Copy the drawing's "z = .. to .." and "x = .. to ..". Never a sphere,
 never move. Never compute in your head: any sum goes to {"tool":"calc","expr":"..."} first; copy its Result number.
 0. {"tool":"calc","expr":"<web Y size>/2"} → h (y0 = -h, y1 = h); {"tool":"calc","expr":"<first web z> + <web Z size>"} → top1;
