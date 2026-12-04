@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""Zero-to-CAD -> our tool calls (docs/ai/ZERO-TO-CAD.md). Runs each CadQuery program with the real kernel and traces it at
+the kernel level (Solid.makeBox / makeCylinder / makeSphere / extrudeLinear / revolve, Shape.fuse / cut / intersect,
+fillet / shell, moves). Every solid is a node; the final solid's nodes are written out as our calls in world numbers,
+named as the app's host names new bodies ("<Kind> <n>", one counter). A sample with an operation we cannot say exactly is
+dropped with its reason. Out: <out>/<uuid>.json {uuid, split, ops, calls, truth {volume, bbox, bodies}} and
+<out>/convert.md (counts and reasons).
+Usage (CadQuery venv, scripts/fetch_zero2cad.sh): python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv [limit]"""
+import json, math, multiprocessing as mp, os, sys, traceback
+from collections import Counter
+
+TOL = 1e-6
+
+
+class Unsupported(Exception):
+    pass
+
+
+def r6(v):
+    v = round(float(v), 4)
+    return 0.0 if v == 0 else (int(v) if v == int(v) else v)
+
+
+# ---- nodes: how a solid was made ----
+class Node:
+    """kind: prim (calls in world numbers, kind for the name) | bool (op, a, b) | fillet (child, r, edges) |
+    shell (child, t) | xf (child, 4x4 row-major)."""
+    def __init__(self, kind, **k): self.kind = kind; self.__dict__.update(k)
+
+
+def install(cq):
+    from cadquery.occ_impl import shapes as S
+    reg = {}  # hash -> Node
+
+    def key(s): return s.hashCode() if hasattr(s, "hashCode") else hash(s)
+
+    def node(s):
+        n = reg.get(key(s))
+        if n is None: raise Unsupported(f"a solid made by an operation we do not trace ({type(s).__name__})")
+        return n
+
+    def put(s, n):
+        reg[key(s)] = n
+        return s
+
+    def vec(v): return [float(v.x), float(v.y), float(v.z)]
+
+    def axis_of(d):
+        d = vec(d); a = [abs(c) for c in d]; i = a.index(max(a))
+        if abs(a[i] - 1) > 1e-9 or sum(a) - a[i] > 1e-9: return None, 0
+        return "xyz"[i], (1 if d[i] > 0 else -1)
+
+    o_box = S.Solid.makeBox.__func__
+    def makeBox(cls, length, width, height, pnt=S.Vector(0, 0, 0), dir=S.Vector(0, 0, 1)):
+        s = o_box(cls, length, width, height, pnt, dir)
+        ax, sg = axis_of(dir)
+        if ax != "z" or sg < 0: raise Unsupported("a box not along +Z")
+        p = vec(pnt)
+        return put(s, Node("prim", kindname="Box", calls=[{"tool": "createBlock", "x0": p[0], "x1": p[0] + length, "y0": p[1], "y1": p[1] + width, "z0": p[2], "z1": p[2] + height}]))
+    S.Solid.makeBox = classmethod(makeBox)
+
+    o_cyl = S.Solid.makeCylinder.__func__
+    def makeCylinder(cls, radius, height, pnt=S.Vector(0, 0, 0), dir=S.Vector(0, 0, 1), angleDegrees=360):
+        s = o_cyl(cls, radius, height, pnt, dir, angleDegrees)
+        if abs(angleDegrees - 360) > 1e-9: raise Unsupported("a part cylinder")
+        ax, sg = axis_of(dir); p = vec(pnt)
+        if ax == "z":
+            z = p[2] if sg > 0 else p[2] - height
+            return put(s, Node("prim", kindname="Cylinder", calls=[{"tool": "createCylinder", "d": 2 * radius, "h": height, "x": p[0], "y": p[1], "z": z}]))
+        if ax is None: raise Unsupported("a cylinder on a slanted axis")
+        n = [0.0, 0.0, 0.0]; n["xyz".index(ax)] = 1.0
+        u, v = plane_uv(n); o = [n[k] * p["xyz".index(ax)] for k in range(3)]
+        cu, cv = dot(sub(p, o), u), dot(sub(p, o), v)
+        a, b = (0, height) if sg > 0 else (-height, 0)
+        return put(s, Node("prim", kindname="Extrude", calls=[{"tool": "sketchExtrude", "origin": o, "u": u, "v": v, "lines": [], "circles": [[cu, cv, radius]], "arcs": [], "from": a, "to": b, "op": "new"}]))
+    S.Solid.makeCylinder = classmethod(makeCylinder)
+
+    o_sph = S.Solid.makeSphere.__func__
+    def makeSphere(cls, radius, pnt=S.Vector(0, 0, 0), dir=S.Vector(0, 0, 1), angleDegrees1=0, angleDegrees2=90, angleDegrees3=360):
+        s = o_sph(cls, radius, pnt, dir, angleDegrees1, angleDegrees2, angleDegrees3)
+        if (angleDegrees1, angleDegrees2, angleDegrees3) != (-90, 90, 360): raise Unsupported("a part sphere")
+        p = vec(pnt)
+        return put(s, Node("prim", kindname="Sphere", calls=[{"tool": "createSphere", "d": 2 * radius, "x": p[0], "y": p[1], "z": p[2]}]))
+    S.Solid.makeSphere = classmethod(makeSphere)
+
+    o_ext = S.Solid.extrudeLinear.__func__
+    def extrudeLinear(cls, *a, **k):
+        s = o_ext(cls, *a, **k)
+        if k.get("taper", 0) or (len(a) >= 3 and not isinstance(a[2], S.Vector) and a[-1] not in (0, None) and isinstance(a[-1], (int, float))):
+            raise Unsupported("a tapered extrude")
+        if isinstance(a[0], S.Face): face, vn = a[0], a[1]
+        else: face, vn = S.Face.makeFromWires(a[0], list(a[1])), a[2]
+        return put(s, Node("prim", kindname="Extrude", calls=[extrude_call(face, vn)]))
+    S.Solid.extrudeLinear = classmethod(extrudeLinear)
+
+    o_rev = S.Solid.revolve.__func__
+    def revolve(cls, *a, **k):
+        s = o_rev(cls, *a, **k)
+        if isinstance(a[0], S.Face): face, ang, p0, p1 = a[0], a[1], a[2], a[3]
+        else: face, ang, p0, p1 = S.Face.makeFromWires(a[0], list(a[1])), a[2], a[3], a[4]
+        return put(s, Node("prim", kindname="Revolve", calls=[revolve_call(face, ang, vec(p0), vec(p1))]))
+    S.Solid.revolve = classmethod(revolve)
+
+    for name in ("makeLoft", "sweep", "extrudeLinearWithRotation", "makeCone", "makeTorus", "makeWedge", "sweep_multi"):
+        if hasattr(S.Solid, name):
+            orig = getattr(S.Solid, name).__func__
+            def bad(cls, *a, _n=name, _o=orig, **k):
+                raise Unsupported(f"{_n} (not converted yet)")
+            setattr(S.Solid, name, classmethod(bad))
+
+    def boolop(opname, ours):
+        o = getattr(S.Shape, opname)
+        def f(self, *others, **k):
+            r = o(self, *others, **k)
+            def flat(n): return [z for it in n.items for z in flat(it)] if n.kind == "group" else [n]
+            first = flat(node(self)); n = first[0]
+            for z in first[1:]: n = Node("bool", op="union", a=n, b=z)   # a group's solids are one body
+            for x in others:
+                for z in flat(node(x)): n = Node("bool", op=ours, a=n, b=z)
+            return put(r, n)
+        setattr(S.Shape, opname, f)
+    boolop("fuse", "union"); boolop("cut", "subtract"); boolop("intersect", "intersect")
+
+    o_fil = S.Mixin3D.fillet
+    def fillet(self, radius, edgeList):
+        r = o_fil(self, radius, edgeList)
+        return put(r, Node("fillet", a=node(self), r=radius, edges=edge_class(self, edgeList)))
+    S.Mixin3D.fillet = fillet
+
+    def no_chamfer(self, *a, **k): raise Unsupported("chamfer of chosen edges (not converted yet)")
+    S.Mixin3D.chamfer = no_chamfer
+
+    o_shell = S.Mixin3D.hollow   # CadQuery 2.8: Workplane.shell -> Solid.hollow(faces, thickness, ...)
+    def shell(self, faceList, thickness, *a, **k):
+        r = o_shell(self, faceList, thickness, *a, **k)
+        if list(faceList or []): raise Unsupported("a shell with open faces (not converted yet)")
+        if thickness > 0: raise Unsupported("a shell outwards")
+        return put(r, Node("shell", a=node(self), t=-thickness))
+    S.Mixin3D.hollow = shell
+
+    # moves: the same solid placed elsewhere
+    def mover(name):
+        o = getattr(S.Shape, name)
+        def f(self, *a, **k):
+            r = o(self, *a, **k)
+            if key(r) == key(self) or r is self: return r
+            try: n = node(self)
+            except Unsupported: return r
+            m = matrix_between(self, r)
+            return put(r, Node("xf", a=n, m=m))
+        setattr(S.Shape, name, f)
+    for name in ("moved", "located", "translate", "rotate", "mirror"):
+        mover(name)
+    o_copy = S.Shape.copy
+    def copy(self, *a, **k):
+        r = o_copy(self, *a, **k)
+        try: return put(r, node(self))   # the same solid, new OCC object
+        except Unsupported: return r
+    S.Shape.copy = copy
+    o_tf = S.Shape.transformShape
+    def transformShape(self, tMatrix):
+        r = o_tf(self, tMatrix)
+        try: n = node(self)
+        except Unsupported: return r
+        v = tMatrix.wrapped  # gp_GTrsf / gp_Trsf
+        m = [[v.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]
+        return put(r, Node("xf", a=n, m=m))
+    S.Shape.transformShape = transformShape
+    o_cmp = S.Compound.makeCompound.__func__
+    def makeCompound(cls, listOfShapes):
+        items = list(listOfShapes); r = o_cmp(cls, items)
+        try: return put(r, Node("group", items=[node(x) for x in items]))
+        except Unsupported: return r
+    S.Compound.makeCompound = classmethod(makeCompound)
+    # in-place moves keep the hash changing: re-register
+    for name in ("move", "locate"):
+        o = getattr(S.Shape, name)
+        def f(self, *a, _o=o, **k):
+            try: n = node(self)
+            except Unsupported: n = None
+            before = self.wrapped.Location().Transformation() if n else None
+            r = _o(self, *a, **k)
+            if n: put(self, Node("xf", a=n, m=trsf_delta(before, self.wrapped.Location().Transformation())))
+            return r
+        setattr(S.Shape, name, f)
+    # a cast (new Python object, same OCC shape) keeps its node
+    o_cast = S.Shape.cast.__func__
+    def cast(cls, obj, *a, **k):
+        r = o_cast(cls, obj, *a, **k)
+        return r
+    S.Shape.cast = classmethod(cast)
+    return reg, node
+
+
+# ---- small vector maths ----
+def sub(a, b): return [a[i] - b[i] for i in range(3)]
+def dot(a, b): return sum(a[i] * b[i] for i in range(3))
+def cross(a, b): return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+def unit(a):
+    l = math.sqrt(dot(a, a)); return [c / l for c in a]
+
+
+def plane_uv(n):
+    """u, v with u x v = n: u is the world axis most square to n (X first)."""
+    for ax in ([1, 0, 0], [0, 1, 0], [0, 0, 1]):
+        if abs(dot(ax, n)) < 1 - 1e-9:
+            u = unit(sub(ax, [n[k] * dot(ax, n) for k in range(3)])); return u, cross(n, u)
+
+
+def extrude_call(face, vn):
+    from cadquery.occ_impl.shapes import Vector
+    if face.geomType() != "PLANE": raise Unsupported("an extrude of a curved face")
+    n = unit([float(c) for c in face.normalAt().toTuple()]); d = [float(vn.x), float(vn.y), float(vn.z)]
+    L = math.sqrt(dot(d, d))
+    if L < 1e-9 or abs(abs(dot(unit(d), n)) - 1) > 1e-9: raise Unsupported("an extrude not square to its sketch")
+    u, v = plane_uv(n); p0 = [float(c) for c in face.Center().toTuple()]
+    o = [n[k] * dot(p0, n) for k in range(3)]
+    lines, circles, arcs = [], [], []
+    for e in face.Edges():
+        t = e.geomType()
+        a3 = [float(c) for c in e.startPoint().toTuple()]; b3 = [float(c) for c in e.endPoint().toTuple()]
+        a = (dot(sub(a3, o), u), dot(sub(a3, o), v)); b = (dot(sub(b3, o), u), dot(sub(b3, o), v))
+        if t == "LINE": lines.append([a[0], a[1], b[0], b[1]])
+        elif t == "CIRCLE":
+            c3 = [float(c) for c in e.arcCenter().toTuple()]; c = (dot(sub(c3, o), u), dot(sub(c3, o), v)); r = e.radius()
+            if e.IsClosed(): circles.append([c[0], c[1], r])
+            else:
+                m3 = [float(q) for q in e.positionAt(0.5).toTuple()]; m = (dot(sub(m3, o), u), dot(sub(m3, o), v))
+                a0 = math.atan2(a[1] - c[1], a[0] - c[0]); am = math.atan2(m[1] - c[1], m[0] - c[0]); b0 = math.atan2(b[1] - c[1], b[0] - c[0])
+                ccw = (am - a0) % (2 * math.pi) < (b0 - a0) % (2 * math.pi) or abs((b0 - a0) % (2 * math.pi)) < 1e-12
+                sweep = math.degrees((b0 - a0) % (2 * math.pi)) if ccw else -math.degrees((a0 - b0) % (2 * math.pi))
+                arcs.append([a[0], a[1], b[0], b[1], c[0], c[1], sweep])
+        else: raise Unsupported(f"a sketch edge of type {t}")
+    to = L if dot(d, n) > 0 else -L
+    return {"tool": "sketchExtrude", "origin": o, "u": u, "v": v, "lines": lines, "circles": circles, "arcs": arcs,
+            "from": min(0, to), "to": max(0, to), "op": "new"}
+
+
+def revolve_call(face, ang, p0, p1):
+    ax = unit(sub(p1, p0))
+    if abs(abs(ax[2]) - 1) > 1e-9: raise Unsupported("a revolve about an axis that is not vertical")
+    pts = []
+    for e in face.outerWire().Edges():
+        if e.geomType() != "LINE": raise Unsupported(f"a revolve profile with a {e.geomType()} edge")
+        q = [float(c) for c in e.startPoint().toTuple()]
+        r = math.hypot(q[0] - p0[0], q[1] - p0[1]); pts.append([r, q[2]])
+    if face.innerWires(): raise Unsupported("a revolve profile with holes")
+    if ax[2] < 0: ang = ang  # turning the other way gives the same full ring; a part ring would differ
+    if abs(ang - 360) > 1e-9 and ax[2] < 0: raise Unsupported("a part revolve about -Z")
+    return {"tool": "revolve", "profile": pts, "deg": ang, "x": p0[0], "y": p0[1]}
+
+
+def matrix_between(a, b):
+    """The move from a to b (both the same solid): from their locations."""
+    la = a.location().toTuple() if hasattr(a.location(), "toTuple") else None
+    from cadquery.occ_impl.geom import Matrix, Location
+    ta = Location(a.wrapped.Location()).wrapped.Transformation(); tb = Location(b.wrapped.Location()).wrapped.Transformation()
+    t = ta.Inverted().Multiplied(tb) if False else tb.Multiplied(ta.Inverted())
+    m = [[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]
+    if a.wrapped.TShape() != b.wrapped.TShape(): raise Unsupported("a move that copies the geometry (transformGeometry / mirror)")
+    return m
+
+
+def trsf_delta(ta, tb):
+    """The move tb * ta^-1 (gp_Trsf) as 3 x 4 rows."""
+    t = tb.Multiplied(ta.Inverted())
+    return [[t.Value(i, j) for j in range(1, 5)] for i in range(1, 4)]
+
+
+def edge_class(solid, edges):
+    bb = solid.BoundingBox(); allE = solid.Edges()
+    def hs(es): return {e.hashCode() for e in es}
+    want = hs(edges); tol = 1e-6 * max(1.0, bb.zlen)
+    top = [e for e in allE if all(abs(v.Z - bb.zmax) < tol for v in e.Vertices())]
+    bot = [e for e in allE if all(abs(v.Z - bb.zmin) < tol for v in e.Vertices())]
+    vert = [e for e in allE if e.geomType() == "LINE" and abs(abs(unit([float(c) for c in (e.endPoint() - e.startPoint()).toTuple()])[2]) - 1) < 1e-9]
+    for name, es in (("all", allE), ("top", top), ("bottom", bot), ("vertical", vert)):
+        if es and hs(es) == want: return name
+    raise Unsupported("a fillet of chosen edges that are not all / top / bottom / vertical")
+
+
+def xf_call(c, m):
+    """Call c (world numbers) moved by m (3 x 4 rows). Translation for all; a quarter turn about Z for blocks; any turn for
+    sketchExtrude (its plane turns)."""
+    R = [row[:3] for row in m]; T = [row[3] for row in m]
+    def P(p): return [sum(R[i][j] * p[j] for j in range(3)) + T[i] for i in range(3)]
+    def V(p): return [sum(R[i][j] * p[j] for j in range(3)) for i in range(3)]
+    ident = all(abs(R[i][j] - (1 if i == j else 0)) < 1e-9 for i in range(3) for j in range(3))
+    t = c["tool"]; c = dict(c)
+    if t == "sketchExtrude":
+        c["origin"] = P(c["origin"]); c["u"] = V(c["u"]); c["v"] = V(c["v"]); return c
+    if not ident:
+        zturn = abs(R[2][2] - 1) < 1e-9 and all(abs(R[i][j]) < 1e-9 or abs(abs(R[i][j]) - 1) < 1e-9 for i in range(2) for j in range(2))
+        if t in ("createCylinder", "revolve") and abs(R[2][2] - 1) < 1e-9:
+            p = P([c["x"], c["y"], c.get("z", 0)]); c["x"], c["y"] = p[0], p[1]
+            if "z" in c: c["z"] = p[2]
+            elif abs(T[2]) > 1e-9: c["profile"] = [[r, z + T[2]] for r, z in c["profile"]]
+            return c
+        if t == "createBlock" and zturn:
+            a = P([c["x0"], c["y0"], c["z0"]]); b = P([c["x1"], c["y1"], c["z1"]])
+            return {"tool": "createBlock", "x0": min(a[0], b[0]), "x1": max(a[0], b[0]), "y0": min(a[1], b[1]), "y1": max(a[1], b[1]), "z0": min(a[2], b[2]), "z1": max(a[2], b[2])}
+        raise Unsupported(f"{t} turned")
+    if t == "createBlock":
+        for k, i in (("x0", 0), ("x1", 0), ("y0", 1), ("y1", 1), ("z0", 2), ("z1", 2)): c[k] += T[i]
+    elif t in ("createCylinder", "createSphere"): c["x"] += T[0]; c["y"] += T[1]; c["z"] += T[2]
+    elif t == "revolve":
+        c["x"] += T[0]; c["y"] += T[1]; c["profile"] = [[r, z + T[2]] for r, z in c["profile"]]
+    else: raise Unsupported(f"{t} moved")
+    return c
+
+
+KIND = {"createBlock": "Box", "createCylinder": "Cylinder", "createSphere": "Sphere", "sketchExtrude": "Extrude", "revolve": "Revolve"}
+
+
+def emit(root):
+    out = []; count = [0]
+
+    def new_body(call):
+        out.append(call); count[0] += 1; return f"{KIND[call['tool']]} {count[0]}"
+
+    def build(n, m=None):
+        """Emits n's calls (moved by m) and returns its body name."""
+        if n.kind == "xf":
+            mm = n.m if m is None else compose(m, n.m)
+            return build(n.a, mm)
+        if n.kind == "prim":
+            c = n.calls[0] if m is None else xf_call(n.calls[0], m)
+            return new_body(c)
+        if n.kind == "bool":
+            a = build(n.a, m); b = build(n.b, m)
+            out.append({"tool": "combine", "op": n.op, "target": a, "with": b}); return a
+        if n.kind == "fillet":
+            if m is not None and n.edges != "all" and abs(m[2][2] - 1) > 1e-9: raise Unsupported("a fillet turned")
+            a = build(n.a, m); out.append({"tool": "fillet", "body": a, "r": n.r, "edges": n.edges}); return a
+        if n.kind == "shell":
+            a = build(n.a, m); out.append({"tool": "shell", "body": a, "t": n.t}); return a
+        if n.kind == "group":
+            a = build(n.items[0], m)
+            for it in n.items[1:]:
+                b = build(it, m); out.append({"tool": "combine", "op": "union", "target": a, "with": b})
+            return a
+        raise Unsupported(n.kind)
+    build(root)
+    return [round_call(c) for c in out]
+
+
+def compose(m1, m2):
+    """m1 after m2 (3 x 4 rows)."""
+    R = [[sum(m1[i][k] * m2[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    T = [sum(m1[i][k] * m2[k][3] for k in range(3)) + m1[i][3] for i in range(3)]
+    return [R[i] + [T[i]] for i in range(3)]
+
+
+def round_call(c):
+    def rr(x):
+        if isinstance(x, float): return r6(x)
+        if isinstance(x, list): return [rr(y) for y in x]
+        return x
+    return {k: rr(v) for k, v in c.items()}
+
+
+def convert(sample):
+    import cadquery as cq
+    reg, node = install(cq)
+    g = {"__name__": "z2c"}
+    exec(compile(sample["code"], "z2c", "exec"), g)
+    res = g.get("result")
+    if res is None: raise Unsupported("no result")
+    shape = res.val() if hasattr(res, "val") else res
+    solids = shape.Solids()
+    if len(solids) != 1: raise Unsupported(f"{len(solids)} solids in the result")
+    try: n = node(shape)
+    except Unsupported: n = node(solids[0])
+    calls = emit(n)
+    bb = shape.BoundingBox()
+    return {"uuid": sample["uuid"], "split": sample["split"], "ops": sample["ops"], "calls": calls,
+            "truth": {"volume": shape.Volume(), "bbox": [bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax], "bodies": 1}}
+
+
+def work(line):
+    s = json.loads(line)
+    try:
+        return s["uuid"], s["split"], s["ops"], convert(s), None
+    except Unsupported as e: return s["uuid"], s["split"], s["ops"], None, str(e)
+    except Exception as e: return s["uuid"], s["split"], s["ops"], None, f"error: {type(e).__name__}: {str(e)[:80]}"
+
+
+def main():
+    src, out = sys.argv[1], sys.argv[2]; limit = int(sys.argv[3]) if len(sys.argv) > 3 else 10 ** 9
+    os.makedirs(out, exist_ok=True)
+    lines = [l for l in open(src, encoding="utf-8")][:limit]
+    why = Counter(); ok = Counter(); seen = Counter()
+    with mp.Pool(max(1, os.cpu_count() - 1), maxtasksperchild=50) as pool:
+        for uid, split, ops, res, err in pool.imap_unordered(work, lines, chunksize=4):
+            for o in ops: seen[o] += 1
+            if res:
+                json.dump(res, open(os.path.join(out, uid + ".json"), "w")); [ok.update([o]) for o in ops]
+            else: why[err] += 1
+    with open(os.path.join(out, "convert.md"), "w") as w:
+        w.write(f"{sum(why.values()) + sum(1 for _ in os.listdir(out) if _.endswith('.json'))} read, "
+                f"{sum(1 for _ in os.listdir(out) if _.endswith('.json'))} converted\n\n| Operation | Read | Converted |\n|---|---|---|\n")
+        for o in seen: w.write(f"| {o} | {seen[o]} | {ok[o]} |\n")
+        w.write("\n| Dropped because | Samples |\n|---|---|\n")
+        for k, v in why.most_common(40): w.write(f"| {k} | {v} |\n")
+    print(open(os.path.join(out, "convert.md")).read())
+
+
+if __name__ == "__main__":
+    main()

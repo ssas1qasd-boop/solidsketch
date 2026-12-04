@@ -49,13 +49,15 @@ def main():
     extrude_cap = TOTAL - PER_OP * len(OPS)   # the rest plain extrudes, so the special ops are not drowned
     for name in files("train"):
         for u, c in rows(name):
+            if n >= TOTAL: break
             read += 1; o = ops_of(c)
-            need = any(have[k] < PER_OP for k in o if k != "extrude") or (o == ["extrude"] and have["extrude"] < extrude_cap)
+            full = all(have[k] >= PER_OP for k in OPS)   # every quota met: the rest is taken as it comes
+            need = full or any(have[k] < PER_OP for k in o if k != "extrude") or (o == ["extrude"] and have["extrude"] < extrude_cap)
             if not need: continue
             for k in o: have[k] += 1
             w.write(json.dumps({"uuid": u, "split": "train", "file": name, "ops": o, "code": c}) + "\n"); n += 1
         print(f"{name}: read {read}, kept {n}", {k: v for k, v in have.items()}, flush=True)
-        if n >= TOTAL or all(have[k] >= PER_OP for k in OPS) and have["extrude"] >= extrude_cap: break
+        if n >= TOTAL: break
     w.close(); os.replace(part, os.path.join(OUT, "select.jsonl"))
     with open(os.path.join(OUT, "select.md"), "w") as m:
         m.write(f"| Operation | Picked (train) |\n|---|---|\n" + "".join(f"| {k} | {v} |\n" for k, v in have.items()))

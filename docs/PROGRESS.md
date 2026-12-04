@@ -14,7 +14,10 @@
 - TOOLS.md: 28 tools, one test each (AiToolsTest 32/32). New: revolve, loft, sweep, fillet, mirror, linearPattern, circularPattern.
 - User guide: 104 skill sections (37 with their tool line). They load only for a question; a question gets the small prompt it was trained on (AiGuideTest).
 - Zero-to-CAD: `scripts/fetch_zero2cad.sh` selects 15,000 + 1,000 exam (code columns only; CadQuery in a git-ignored venv).
-  - Next exact step: write `tools/z2c/convert.py` (plan in docs/ai/ZERO-TO-CAD.md), then the data gate and the check gate on it.
+  - `tools/z2c/convert.py` (WIP) traces each program at the kernel level.
+    - First 300: 4 convert.
+    - Dropped (top): chamfer of chosen edges 108; geometry copies (transformGeometry / mirror) 77; untraced compounds 35; revolve with arcs 16 / not vertical 10; sweep, cone, open shell.
+  - Next exact step: an edge-chamfer tool plus the "vertical" fillet edges in Kotlin (test first); copies and mirror in the converter; revolve about X/Y and arc profiles; then rerun `build/z2c/venv/bin/python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv`, then the data and check gates.
 **NOW (2026-12-03): SKILLS-LOOP on branch `ai-agents-skills` (docs/ai/SKILLS-LOOP.md).** Step 1 done: skills wired (read_skill,
 ⋮ > AI skills… screen, PDF attach with values found, composite tools createPrism/chamfer/thread/subtractKeep/hexBolt/hexNut),
 JVM AI tests green. Step 2 done: ladder 30/30 with the real Gemma 4 E2B CPU build on the host, bolt 3/3 in a row
