@@ -44,6 +44,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     companion object {
         const val PAGE = 1500
         const val MAP_TURNS = 60
+        /** The most characters one map conversation keeps, system prompt and skills included (chat round 3: the 8,192-token
+         *  context was full at about 20,000 characters, 2.5 per token; the map's system prompt with skills was 11,956);
+         *  past it the conversation starts again with the map so far. */
+        const val MAP_CTX_CHARS = 17500
         const val TASK_TRIES = 2
         const val SYSTEM = "You are the PLANNER of SolidSketch, a CAD app (mm, Z up, ground z = 0). You read a drawing and write its task map, " +
             "one task per answer, ONE line of JSON:\n" +
@@ -161,7 +165,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun mapPhase(user: String, page: String, sid: String, skills: String): AiAgent.Outcome? {
         val pages = page.chunked(PAGE).ifEmpty { listOf("") }
         val ms = "$sid-map"
-        model.open(ms, systemPrompt() + skills)
+        val system = systemPrompt() + skills
+        model.open(ms, system)
         try {
             var p = 0
             // plan item 11: the code drafts the skeleton (the drawing's lines with a Ø, a size or a named feature); the model
@@ -171,8 +176,20 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 (if (sk.isEmpty()) "" else "Features of the drawing (one or more tasks each, no others): ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
                 "Write the map: the first task's line."
             var same = 0; var lastBad = ""; var rep = 0; var lastSaid = ""
+            var ctx = system.length; val calcLog = ArrayList<String>()
             for (turn in 0 until MAP_TURNS) {
+                // context (owner 2026-12-04): earlier turns are dropped before the conversation would fill the phone's context;
+                // the new start has the request, this drawing part, the features and the map so far (parts, calc results)
+                if (ctx + msg.length + 400 > MAP_CTX_CHARS) {
+                    model.close(ms); model.open(ms, system); ctx = system.length
+                    msg = "$user\nDrawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\n" +
+                        (if (sk.isEmpty()) "" else "Features of the drawing: ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
+                        "Earlier turns were dropped to save memory. The map so far: " + (if (tasks.isEmpty()) "no task yet" else "Parts: ${partList()}") +
+                        (if (calcLog.isEmpty()) "" else "; calc results: ${calcLog.takeLast(8).joinToString("; ") { it.takeLast(60) }}") + ".\nLast reply: " + msg
+                    log += "map: new start (context)"
+                }
                 val said = model.send(ms, msg)
+                ctx += msg.length + said.length
                 log += "map> $said"
                 // loop map-13 (l_bracket-011 sent calc "90/2" 57 times, each answered): the same answer 3 times in a row,
                 // accepted or not, ends the map; the 2nd time it is told so
@@ -187,7 +204,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                         // loop map-12 (deepcad-010 asked calc "13.5" three times): say where the number can go
                         if (isKnown(o.optString("expr").trim().toDouble())) "Map error: ${o.optString("expr").trim()} is known already (on the drawing or a calc result): write it as it is in the next task's call (no calc needed)."
                         else "Map error: calc of a single number adds nothing; use the drawing's own numbers, or calc a sum of them."
-                    o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("="))
+                    o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("=")); calcLog += it
                             NUM.findAll(it).forEach { n -> n.value.toDoubleOrNull()?.let { v -> calcNumbers += v } } } }
                         catch (e: Exception) { "Tool error: calc: ${e.message}" }
                     o.optBoolean("map_done") -> {

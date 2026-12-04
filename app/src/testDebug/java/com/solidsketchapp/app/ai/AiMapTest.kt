@@ -287,6 +287,32 @@ class AiMapTest {
         assertTrue(r2.joinToString("\n"), r2.size == 3 && r2.none { it.startsWith("Map error") })
     }
 
+    /** Context (owner 2026-12-04; chat round 3: 37 runs stopped at "8067 tokens in the context + 151 input >= 8192" or
+     *  "Prefill input length exceeds available state entries", all in the map conversation after 18–33 turns, about
+     *  20,000 characters): the map conversation keeps no more than AiMap.MAP_CTX_CHARS; when it would, it starts again
+     *  with the request, the drawing part and the map so far, and the map goes on with its parts and ids. */
+    @Test fun theMapConversationFitsThePhoneContext() {
+        class Counting(val lines: MutableList<String>) : AiMap.Talk {
+            var chars = 0; var most = 0; var opens = 0; val sent = ArrayList<String>()
+            override fun open(id: String, system: String) { if (id.endsWith("-map")) { chars = system.length; opens++ } }
+            override fun close(id: String) {}
+            override fun send(id: String, text: String): String {
+                if (!id.endsWith("-map")) throw IllegalStateException("task")
+                sent += text; val a = if (lines.isEmpty()) """{"ask":"stop"}""" else lines.removeAt(0)
+                chars += text.length + a.length; most = maxOf(most, chars); return a
+            }
+        }
+        // 50 different sums before the bore: far more turns than the 18 that filled the context
+        val calcs = (1..50).map { """{"tool":"calc","expr":"54 - $it${" + 0".repeat(40)}"}""" }   // long lines, as the real runs
+        val t = Counting((listOf(bu) + calcs + bore).toMutableList())
+        // skills as big as the real map's (system prompt + skills were 11,956 characters on CI)
+        try { AiMap(t, noHost, null).run(request, "s", "skill text. ".repeat(900), { "" }) } catch (_: IllegalStateException) {}
+        assertTrue("most ${t.most} chars in one map conversation", t.most <= AiMap.MAP_CTX_CHARS)
+        assertTrue("opens ${t.opens}", t.opens >= 2)
+        // after the new start the map still has BU1 and adds the bore on it
+        assertTrue(t.sent.last(), t.sent.last().contains("Added T2 B1 (bore and counterbore) on BU1"))
+    }
+
     /** Clean refusal (owner 2026-12-04): a refused line changes nothing; the correct line right after it is accepted. */
     @Test fun aRefusedLineLeavesNothingBehind() {
         val r = mapOnly(request, """{"name":"bushing","row":1,"call":{"tool":"createCylinder","d":26,"h":99,"x":0,"y":0,"z":0}}""", bu, bore)

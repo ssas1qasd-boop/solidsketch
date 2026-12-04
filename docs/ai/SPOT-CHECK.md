@@ -204,3 +204,11 @@ This is the pre-training baseline; it is not tuned further (plan item 12).
   refused at its line, missing at map_done, final check); every feature-line number used (range ends and labels excepted,
   sizes as signed coordinate differences); one sketchExtrude per numbered sketch step; nut d is the thread size; arcs are no Ø.
 - Clean refusal: a correct line right after a refused mistake was refused 0 times (test aRefusedLineLeavesNothingBehind).
+
+## Context (owner 2026-12-04)
+The 37 model-server failures of chat round 3 (21 RESOURCE_EXHAUSTED "8067 tokens in the context + 151 input >= 8192",
+16 FAILED_PRECONDITION "Prefill input length exceeds available state entries") were all the map conversation after 18–33
+turns (about 20,000 characters; its system prompt with skills alone is 11,956): old turns were never dropped. Fix: AiMap
+keeps one map conversation under MAP_CTX_CHARS = 17,500 characters (system prompt included); past it, the conversation starts
+again with the request, the drawing part, the features and the map so far (parts with ids, last calc results), and the map
+goes on. Test theMapConversationFitsThePhoneContext (fails on the old code: 23,934 characters in one conversation).

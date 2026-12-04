@@ -79,7 +79,19 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
    - Convert each sequence to the app's sketch / extrude commands, build it, write the drawing PDF, and keep the
      sequence as the right answer.
    - Use it for tests and examples only; it never ships in the APK.
-   Fusion 360 Gallery is NOT used (owner decision 2026-12-04).
+   Fusion 360 Gallery is NOT used (owner decision 2026-12-04). FllumaOne is NOT used.
+   Third source, after the Phase 1 report (owner 2026-12-04): Zero-to-CAD (huggingface 0x3/Zero-To-CAD-1m).
+   - Confirm its license (Apache-2.0) in docs/LICENSES.md first; download by script, never commit the data.
+   - Take about 15,000 to end with 10,000 that convert and build, balanced by operation (at least 500 each with
+     revolve, loft, sweep, shell, fillet / chamfer, patterns, holes / threads; the rest extrude). Hold out 1,000 as an
+     exam, never trained on.
+   - Convert each CadQuery program to the map format (plan.json with ids and frames + per-task calls with the
+     drawing's numbers and calc), build it, render the drawing PDF; it must pass the data gate (100 %) and the check
+     gate before any training use.
+   - Before converting: TOOLS.md done (every app operation in Gemma's tool list) and the user-guide skill sections.
+   NIST MBE PMI: exam only, never trained on.
+   Context (owner 2026-12-04): any chat that fills the context is a bug (old turns not dropped); fix it with a test
+   before the first training run, so every map task fits the phone's context.
    No YouTube or other web videos (terms and copyright).
 3. Store them in tests/ai/factory/<family>/<n>/ (DeepCAD samples in tests/ai/factory/deepcad/, with the data
    downloaded by a script and not committed). The checker (sizes, volumes ± 0.5 %) uses the .ss.
