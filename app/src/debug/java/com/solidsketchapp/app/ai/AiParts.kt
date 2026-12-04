@@ -229,7 +229,8 @@ object AiParts {
         val sk = com.solidsketchapp.app.SsSketch
         val h = sk.create()
         try {
-            for (i in 0 until c.lines.size / 4) sk.addLine(h, c.lines[4 * i], c.lines[4 * i + 1], c.lines[4 * i + 2], c.lines[4 * i + 3], 0)
+            val ls = c.segs
+            for (i in 0 until ls.size / 4) sk.addLine(h, ls[4 * i], ls[4 * i + 1], ls[4 * i + 2], ls[4 * i + 3], 0)
             for (i in 0 until c.circles.size / 3) sk.addCircle(h, c.circles[3 * i], c.circles[3 * i + 1], c.circles[3 * i + 2], 0)
             val r = sk.regions(h)
             try {
@@ -259,7 +260,8 @@ object AiParts {
         fun seg(ax: Double, ay: Double, bx: Double, by: Double) {
             if ((ay > y) != (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) n++
         }
-        for (i in 0 until c.lines.size / 4) seg(c.lines[4 * i], c.lines[4 * i + 1], c.lines[4 * i + 2], c.lines[4 * i + 3])
+        val ls = c.segs
+        for (i in 0 until ls.size / 4) seg(ls[4 * i], ls[4 * i + 1], ls[4 * i + 2], ls[4 * i + 3])
         for (i in 0 until c.circles.size / 3) { val cx = c.circles[3 * i]; val cy = c.circles[3 * i + 1]; val rr = c.circles[3 * i + 2]
             if (Math.hypot(x - cx, y - cy) < rr) n++ }
         return n

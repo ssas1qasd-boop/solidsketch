@@ -862,7 +862,7 @@ class EditorActivity : ComponentActivity() {
                             for (k in listOf("body", "target", "with")) if (j.has(k)) j.put(k, names[j.getString(k)] ?: j.getString(k))
                             val p = AiAgent.validate(j.toString()) as? AiAgent.Parsed.Tool ?: error("not a tool line: $l")
                             val c = p.call
-                            val kind = when (c) { is AiAgent.Call.Box -> "Box"; is AiAgent.Call.Cylinder -> "Cylinder"; is AiAgent.Call.Sphere -> "Sphere"
+                            val kind = when (c) { is AiAgent.Call.Box, is AiAgent.Call.Block -> "Box"; is AiAgent.Call.Cylinder -> "Cylinder"; is AiAgent.Call.Sphere -> "Sphere"
                                 is AiAgent.Call.Prism -> "Prism"; is AiAgent.Call.HexBolt -> "Bolt"; is AiAgent.Call.HexNut -> "Nut"
                                 is AiAgent.Call.SketchExtrude -> if (c.op == "new") "Extrude" else null; else -> null }
                             val r = host.exec(c)
@@ -4307,6 +4307,7 @@ class EditorActivity : ComponentActivity() {
         }
 
         override fun exec(call: AiAgent.Call): String = when (call) {
+            is AiAgent.Call.Block -> exec(call.box())
             is AiAgent.Call.Box -> add(SsNative.box(call.x - call.w / 2, call.y - call.d / 2, call.z, call.w, call.d, call.h), "Box",
                 "${call.w} x ${call.d} x ${call.h} mm")
             is AiAgent.Call.Cylinder -> add(SsNative.cylinder(call.x, call.y, call.z, call.dia / 2, call.h, 64), "Cylinder",

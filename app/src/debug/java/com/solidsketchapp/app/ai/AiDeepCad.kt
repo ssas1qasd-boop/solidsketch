@@ -3,6 +3,7 @@ package com.solidsketchapp.app.ai
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -14,7 +15,7 @@ import kotlin.math.sin
  *  app's sketch + extrude calls ([AiAgent.Call.SketchExtrude]). Rules as DeepCAD's own cadlib/visualize.py: one body,
  *  NewBody / Join = union, Cut = subtract, Intersect = intersect; one side 0..e1, symmetric -e1..e1, two sides -e2..e1
  *  (side two always opposite side one, also when e1 < 0, as the stored boxes show).
- *  Metres become mm; arcs become lines every 6° (the app's sketch has lines and circles). */
+ *  Metres become mm (3 decimals, the same on the drawing and in the calls); arcs stay arcs (start, end, centre, sweep). */
 object AiDeepCad {
     class Unsupported(why: String) : Exception(why)
 
@@ -43,7 +44,7 @@ object AiDeepCad {
         val lo = DoubleArray(3) { Double.MAX_VALUE }; val hi = DoubleArray(3) { -Double.MAX_VALUE }; var shortest = Double.MAX_VALUE
         for (c in calls) { c as AiAgent.Call.SketchExtrude
             var x0 = Double.MAX_VALUE; var x1 = -x0; var y0 = x0; var y1 = -x0
-            for (i in 0 until c.lines.size / 2) { x0 = minOf(x0, c.lines[2 * i]); x1 = maxOf(x1, c.lines[2 * i]); y0 = minOf(y0, c.lines[2 * i + 1]); y1 = maxOf(y1, c.lines[2 * i + 1]) }
+            val ls = c.segs; for (i in 0 until ls.size / 2) { x0 = minOf(x0, ls[2 * i]); x1 = maxOf(x1, ls[2 * i]); y0 = minOf(y0, ls[2 * i + 1]); y1 = maxOf(y1, ls[2 * i + 1]) }
             for (i in 0 until c.circles.size / 3) { val r = c.circles[3 * i + 2]
                 x0 = minOf(x0, c.circles[3 * i] - r); x1 = maxOf(x1, c.circles[3 * i] + r); y0 = minOf(y0, c.circles[3 * i + 1] - r); y1 = maxOf(y1, c.circles[3 * i + 1] + r) }
             val u = c.u; val v = c.v; val nn = doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
@@ -77,36 +78,36 @@ object AiDeepCad {
                 val ref = profs.getJSONObject(p); val sk = ents.getJSONObject(ref.getString("sketch"))
                 val no = sketchNames.getOrPut(ref.getString("sketch")) { ++sketchNo }
                 val tr = sk.getJSONObject("transform")
-                val origin = v3(tr.getJSONObject("origin")).map { mm(it) }.toDoubleArray(); val u = v3(tr.getJSONObject("x_axis")); val v = v3(tr.getJSONObject("y_axis"))
+                val origin = v3(tr.getJSONObject("origin")).map { mm(it) }.toDoubleArray()
+                val u = v3(tr.getJSONObject("x_axis")).map { r3(it) }.toDoubleArray(); val v = v3(tr.getJSONObject("y_axis")).map { r3(it) }.toDoubleArray()
                 val loops = sk.getJSONObject("profiles").getJSONObject(ref.getString("profile")).getJSONArray("loops")
-                val lines = ArrayList<Double>(); val circles = ArrayList<Double>(); val said = ArrayList<String>()
+                val lines = ArrayList<Double>(); val circles = ArrayList<Double>(); val arcs = ArrayList<Double>(); val said = ArrayList<String>()
                 for (li in 0 until loops.length()) {
                     val curves = loops.getJSONObject(li).getJSONArray("profile_curves")
-                    var nl = 0; var na = 0; val xs = ArrayList<Double>(); val ys = ArrayList<Double>()
+                    val ent = ArrayList<String>()
                     for (ci in 0 until curves.length()) {
                         val c = curves.getJSONObject(ci)
                         when (c.getString("type")) {
                             "Line3D" -> { val a = xy(c.getJSONObject("start_point")); val b = xy(c.getJSONObject("end_point"))
-                                if (hypot(b[0] - a[0], b[1] - a[1]) > 1e-6) { lines += listOf(a[0], a[1], b[0], b[1]); xs += listOf(a[0], b[0]); ys += listOf(a[1], b[1]); nl++ } }
-                            "Arc3D" -> { val pts = arc(c); for (i in 0 until pts.size - 1) { lines += listOf(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) }
-                                pts.forEach { xs += it[0]; ys += it[1] }; na++ }
+                                if (hypot(b[0] - a[0], b[1] - a[1]) > 1e-6) { lines += listOf(a[0], a[1], b[0], b[1]); ent += "line ${p2(a)} to ${p2(b)}" } }
+                            "Arc3D" -> { val q = arc(c); arcs += q.toList()
+                                ent += "arc ${p2(doubleArrayOf(q[0], q[1]))} to ${p2(doubleArrayOf(q[2], q[3]))}, centre ${p2(doubleArrayOf(q[4], q[5]))}, sweep ${n3(q[6])}°" }
                             "Circle3D" -> { val ctr = xy(c.getJSONObject("center_point")); val r = mm(c.getDouble("radius"))
-                                circles += listOf(ctr[0], ctr[1], r); said += "circle Ø${AiSheet.num(2 * r)} at (${AiSheet.num(ctr[0])}, ${AiSheet.num(ctr[1])})" }
+                                circles += listOf(ctr[0], ctr[1], r); said += "circle centre ${p2(ctr)} r ${n3(r)} (Ø${n3(2 * r)})" }
                             else -> throw Unsupported("curve ${c.getString("type")}")
                         }
                     }
-                    if (xs.isNotEmpty()) said += "outline of $nl line${if (nl == 1) "" else "s"}${if (na > 0) " and $na arc${if (na == 1) "" else "s"}" else ""}, " +
-                        "${AiSheet.num(xs.max() - xs.min())} × ${AiSheet.num(ys.max() - ys.min())} (x ${AiSheet.num(xs.min())} to ${AiSheet.num(xs.max())}, y ${AiSheet.num(ys.min())} to ${AiSheet.num(ys.max())})"
+                    if (ent.isNotEmpty()) said += "outline: " + ent.joinToString(", ")
                 }
                 val op = if (calls.isEmpty()) "new" else when (opName) { "NewBodyFeatureOperation", "JoinFeatureOperation" -> "union"
                     "CutFeatureOperation" -> "subtract"; "IntersectFeatureOperation" -> "intersect"; else -> throw Unsupported("operation $opName") }
                 if (calls.isEmpty() && opName != "NewBodyFeatureOperation" && opName != "JoinFeatureOperation") throw Unsupported("first extrude is $opName")
                 calls += AiAgent.Call.SketchExtrude(origin, u, v, lines.toDoubleArray(), circles.toDoubleArray(), minOf(from, to), maxOf(from, to), op,
-                    if (op == "new") "" else "Extrude 1")
+                    if (op == "new") "" else "Extrude 1", arcs.toDoubleArray())
                 val nrm = doubleArrayOf(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-                notes += "${calls.size}. Sketch $no on the plane through (${origin.joinToString(", ") { AiSheet.num(it) }}), " +
-                    "x axis (${u.joinToString(", ") { AiSheet.num(it) }}), normal (${nrm.joinToString(", ") { AiSheet.num(it) }}): ${said.joinToString("; ")}."
-                notes += "   Extrude ${AiSheet.num(minOf(from, to))} to ${AiSheet.num(maxOf(from, to))} along the normal: " +
+                notes += "${calls.size}. Sketch $no on the plane through (${origin.joinToString(", ") { n3(it) }}), " +
+                    "x axis u (${u.joinToString(", ") { n3(it) }}), y axis v (${v.joinToString(", ") { n3(it) }}), normal (${nrm.joinToString(", ") { n3(r3(it)) }}): ${said.joinToString("; ")}."
+                notes += "   Extrude ${n3(minOf(from, to))} to ${n3(maxOf(from, to))} along the normal: " +
                     when (op) { "new" -> "new body"; "union" -> "joined"; "subtract" -> "cut"; else -> "intersected" } + "."
                 feats.put(JSONObject().put("id", "F${calls.size}").put("type", "sketch_extrude").put("sketch", no).put("op", op)
                     .put("from", minOf(from, to)).put("to", maxOf(from, to)).put("loops", loops.length()).put("deepcad_extent", type))
@@ -130,23 +131,22 @@ object AiDeepCad {
         return null
     }
 
-    private fun mm(m: Double) = Math.round(m * 1000 * k * 1e6) / 1e6
+    /** mm, 3 decimals: the numbers on the drawing and in the calls are the same (owner 2026-12-04: copy, never compute). */
+    private fun mm(m: Double) = r3(m * 1000 * k)
+    private fun r3(v: Double) = Math.round(v * 1000) / 1000.0 + 0.0
+    private fun n3(v: Double): String { val r = r3(v); return if (r == Math.rint(r)) r.toLong().toString() else r.toString() }
+    private fun p2(p: DoubleArray) = "(${n3(p[0])}, ${n3(p[1])})"
     private fun v3(o: JSONObject) = doubleArrayOf(o.getDouble("x"), o.getDouble("y"), o.getDouble("z"))
     private fun xy(o: JSONObject) = doubleArrayOf(mm(o.getDouble("x")), mm(o.getDouble("y")))
 
-    /** An arc as points every 6° or less, ending exactly on its start and end points. */
-    private fun arc(c: JSONObject): List<DoubleArray> {
+    /** An arc as the drawing gives it: start, end, centre (mm, 3 decimals) and the signed sweep in degrees (+ counter-
+     *  clockwise from start to end), the direction DeepCAD's start / end angles and normal give. */
+    private fun arc(c: JSONObject): DoubleArray {
         val s = xy(c.getJSONObject("start_point")); val e = xy(c.getJSONObject("end_point")); val ctr = xy(c.getJSONObject("center_point"))
-        val r = mm(c.getDouble("radius")); val a0 = c.getDouble("start_angle"); val a1 = c.getDouble("end_angle")
-        val ref = c.getJSONObject("reference_vector").let { doubleArrayOf(it.getDouble("x"), it.getDouble("y")) }
-        val nz = c.getJSONObject("normal").getDouble("z").let { if (it < 0) -1.0 else 1.0 }
-        val perp = doubleArrayOf(-ref[1] * nz, ref[0] * nz)
-        val k = max(2, ceil(abs(a1 - a0) / Math.toRadians(6.0)).toInt())
-        val pts = (0..k).map { val t = a0 + (a1 - a0) * it / k; doubleArrayOf(ctr[0] + r * (cos(t) * ref[0] + sin(t) * perp[0]), ctr[1] + r * (cos(t) * ref[1] + sin(t) * perp[1])) }.toMutableList()
-        val fwd = hypot(pts[0][0] - s[0], pts[0][1] - s[1]) + hypot(pts[k][0] - e[0], pts[k][1] - e[1])
-        val back = hypot(pts[0][0] - e[0], pts[0][1] - e[1]) + hypot(pts[k][0] - s[0], pts[k][1] - s[1])
-        if (fwd <= back) { pts[0] = s; pts[k] = e } else { pts[0] = e; pts[k] = s }
-        return pts
+        val sw = abs(Math.toDegrees(c.getDouble("end_angle") - c.getDouble("start_angle")))
+        val a0 = atan2(s[1] - ctr[1], s[0] - ctr[0]); val r = hypot(s[0] - ctr[0], s[1] - ctr[1])
+        fun miss(sign: Double): Double { val t = a0 + Math.toRadians(sign * sw); return hypot(ctr[0] + r * cos(t) - e[0], ctr[1] + r * sin(t) - e[1]) }
+        return doubleArrayOf(s[0], s[1], e[0], e[1], ctr[0], ctr[1], r3(if (miss(1.0) <= miss(-1.0)) sw else -sw))
     }
 
     /** Long note lines cut to about 120 characters for the sheet. */

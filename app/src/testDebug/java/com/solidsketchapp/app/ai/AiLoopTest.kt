@@ -58,6 +58,7 @@ class AiLoopTest {
         private fun set(b: Body, m: Long, what: String): String { if (m == 0L) error(what.substringBefore(':') + " failed"); SsNative.free(b.mesh); b.mesh = m; return what }
         fun list() = AiAgent.bodyList(bodies.map { it.name to AiParts.describe(it.mesh).substringBefore(", volume") }, null)
         override fun exec(call: AiAgent.Call): String = when (call) {
+            is AiAgent.Call.Block -> exec(call.box())
             is AiAgent.Call.Box -> add(SsNative.box(call.x - call.w / 2, call.y - call.d / 2, call.z, call.w, call.d, call.h), "Box", "${call.w} x ${call.d} x ${call.h} mm")
             is AiAgent.Call.Cylinder -> add(SsNative.cylinder(call.x, call.y, call.z, call.dia / 2, call.h, 64), "Cylinder", "d ${call.dia}, h ${call.h} mm")
             is AiAgent.Call.Sphere -> add(SsNative.sphere(call.x, call.y, call.z, call.dia / 2, 48, 24), "Sphere", "d ${call.dia} mm")

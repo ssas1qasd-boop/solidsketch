@@ -30,6 +30,10 @@ object AiAgent {
         /** Changes the model (one undo step per request covers all of them). */
         open val changes = true
         data class Box(val w: Double, val d: Double, val h: Double, val x: Double, val y: Double, val z: Double) : Call()
+        /** createBlock: a box by the extents a drawing gives (x0..x1, y0..y1, z0..z1); runs as [box]. */
+        data class Block(val x0: Double, val x1: Double, val y0: Double, val y1: Double, val z0: Double, val z1: Double) : Call() {
+            fun box() = Box(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), (x0 + x1) / 2, (y0 + y1) / 2, minOf(z0, z1))
+        }
         data class Cylinder(val dia: Double, val h: Double, val x: Double, val y: Double, val z: Double) : Call()
         data class Sphere(val dia: Double, val x: Double, val y: Double, val z: Double) : Call()
         data class Move(val body: String, val dx: Double, val dy: Double, val dz: Double) : Call()
@@ -64,9 +68,28 @@ object AiAgent {
         /** AI plan Phase 1: the app's sketch + extrude. A profile of [lines] (ax, ay, bx, by each) and [circles] (cx, cy, r
          *  each) on the plane through [origin] spanned by unit [u], [v] (normal u x v), filled even-odd, extruded from
          *  [from] to [to] mm along the normal; [op] "new" makes a body, union / subtract / intersect change [target].
-         *  Not in the model's tool list yet (the factory and DeepCAD samples use it). */
+         *  [arcs]: sx, sy, ex, ey, cx, cy, sweep (degrees, + counter-clockwise) each, as a drawing gives them; cut into
+         *  lines every 6° or less ([segs]). In the model's tool list since 2026-12-04 (owner: DeepCAD chat). */
         class SketchExtrude(val origin: DoubleArray, val u: DoubleArray, val v: DoubleArray, val lines: DoubleArray, val circles: DoubleArray,
-                            val from: Double, val to: Double, val op: String, val target: String) : Call()
+                            val from: Double, val to: Double, val op: String, val target: String, val arcs: DoubleArray = DoubleArray(0)) : Call() {
+            /** [lines] and every arc as lines. */
+            val segs: DoubleArray by lazy {
+                val o = ArrayList<Double>(lines.toList())
+                for (i in 0 until arcs.size / 7) {
+                    val sx = arcs[7 * i]; val sy = arcs[7 * i + 1]; val ex = arcs[7 * i + 2]; val ey = arcs[7 * i + 3]
+                    val cx = arcs[7 * i + 4]; val cy = arcs[7 * i + 5]; val sw = Math.toRadians(arcs[7 * i + 6])
+                    val r = Math.hypot(sx - cx, sy - cy); val a0 = Math.atan2(sy - cy, sx - cx)
+                    val k = maxOf(2, Math.ceil(Math.abs(sw) / Math.toRadians(6.0) - 1e-9).toInt())
+                    var px = sx; var py = sy
+                    for (j in 1..k) {
+                        val t = a0 + sw * j / k
+                        val qx = if (j == k) ex else cx + r * Math.cos(t); val qy = if (j == k) ey else cy + r * Math.sin(t)
+                        o += listOf(px, py, qx, qy); px = qx; py = qy
+                    }
+                }
+                o.toDoubleArray()
+            }
+        }
         /** {"read_skill":"<name>","section":"<id>"}: a reference section of a loaded skill (AiSkills.section). */
         data class ReadSkill(val skill: String, val section: String) : Call() { override val changes = false }
     }
@@ -84,6 +107,8 @@ object AiAgent {
         Spec("shell", "body, t (mm)", "hollows a body to wall thickness t (closed)"),
         Spec("delete", "body", "removes a body"),
         Spec("listBodies", "", "the bodies with their sizes"),
+        Spec("sketchExtrude", "origin [x,y,z], u [x,y,z], v [x,y,z], lines [[ax,ay,bx,by],...], circles [[cx,cy,r],...], arcs [[sx,sy,ex,ey,cx,cy,sweep deg],...], from, to, op (new|union|subtract|intersect), target (not for new)",
+            "a sketch on the plane through origin (x axis u, y axis v, normal u x v) extruded from..to along the normal; copy the drawing's sketch list"),
         Spec("calc", "expr (+ - * / ^ ( ), sqrt sin cos tan in degrees, pi)", "the number of a sum: use it for EVERY value you would compute; copy the drawing's numbers into it"),
         Spec("createPrism", "sides (4|6|8), af (across flats, mm), h, x, y, z (optional, base centre)", "a regular prism (hexagon heads and nuts: sides 6); corners on X"),
         Spec("chamfer", "body, c (mm), edges (top|bottom|both), deg (optional, 45)", "cuts the round edge of a face: a cone starting c inside the body's outline (c 0 + deg 30: the 30° chamfer of a hexagon head or nut)"),
@@ -214,20 +239,25 @@ object AiAgent {
             val u = vec("u", 3); val v = vec("v", 3)
             if (Math.abs(Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) - 1) > 1e-3 || Math.abs(Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - 1) > 1e-3 ||
                 Math.abs(u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) > 1e-3) throw Bad("u and v must be unit vectors at right angles")
-            val lines = flat("lines", 4); val circles = flat("circles", 3)
-            if (lines.isEmpty() && circles.isEmpty()) throw Bad("the profile needs lines or circles")
+            val lines = flat("lines", 4); val circles = flat("circles", 3); val arcs = flat("arcs", 7)
+            if (lines.isEmpty() && circles.isEmpty() && arcs.isEmpty()) throw Bad("the profile needs lines, arcs or circles")
+            for (i in 0 until arcs.size / 7) {
+                val r0 = Math.hypot(arcs[7 * i] - arcs[7 * i + 4], arcs[7 * i + 1] - arcs[7 * i + 5]); val r1 = Math.hypot(arcs[7 * i + 2] - arcs[7 * i + 4], arcs[7 * i + 3] - arcs[7 * i + 5])
+                if (r0 < 1e-6 || Math.abs(r0 - r1) > maxOf(0.01, 0.001 * r0)) throw Bad("arc ${i + 1}: start and end must be the same distance from the centre")
+                if (Math.abs(arcs[7 * i + 6]) < 1e-6 || Math.abs(arcs[7 * i + 6]) > 360) throw Bad("arc ${i + 1}: sweep must be -360..360 degrees, not 0")
+            }
             val op = a.optString("op", "new").lowercase()
             if (op !in listOf("new", "union", "subtract", "intersect")) throw Bad("\"op\" must be new, union, subtract or intersect")
             val from = num(a, "from", -MAX_MM, MAX_MM, 0.0); val to = num(a, "to", -MAX_MM, MAX_MM)
             if (Math.abs(to - from) < MIN_MM) throw Bad("from and to must differ")
-            Call.SketchExtrude(vec("origin", 3), u, v, lines, circles, minOf(from, to), maxOf(from, to), op, if (op == "new") "" else body(a, "target"))
+            Call.SketchExtrude(vec("origin", 3), u, v, lines, circles, minOf(from, to), maxOf(from, to), op, if (op == "new") "" else body(a, "target"), arcs)
         }
         "createBlock" -> {
             val v = listOf("x0", "x1", "y0", "y1", "z0", "z1").map { pos(a, it).also { _ -> if (!a.has(it)) throw Bad("\"$it\" is missing") } }
             val w = Math.abs(v[1] - v[0]); val d = Math.abs(v[3] - v[2]); val h = Math.abs(v[5] - v[4])
             if (minOf(w, d, h) < MIN_MM) throw Bad("each extent needs two different values (x0 ≠ x1, y0 ≠ y1, z0 ≠ z1)")
             if (maxOf(w, d, h) > MAX_MM) throw Bad("sizes must be $MIN_MM..$MAX_MM mm")
-            Call.Box(w, d, h, (v[0] + v[1]) / 2, (v[2] + v[3]) / 2, minOf(v[4], v[5]))
+            Call.Block(v[0], v[1], v[2], v[3], v[4], v[5])
         }
         "hole" -> {
             val ax = a.optString("axis", "z").lowercase().firstOrNull() ?: 'z'
@@ -282,7 +312,7 @@ object AiAgent {
     /** Each tool's keys in order (for the repairs of positional calls). */
     val KEYS = mapOf("createBox" to listOf("w", "d", "h", "x", "y", "z"), "createCylinder" to listOf("d", "h", "x", "y", "z"),
         "createSphere" to listOf("d", "x", "y", "z"), "createBlock" to listOf("x0", "x1", "y0", "y1", "z0", "z1"), "move" to listOf("body", "dx", "dy", "dz"), "rotate" to listOf("body", "axis", "deg"),
-        "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(), "calc" to listOf("expr"),
+        "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(), "calc" to listOf("expr"), "sketchExtrude" to listOf("origin", "u", "v", "lines", "circles", "arcs", "from", "to", "op", "target"),
         "createPrism" to listOf("sides", "af", "h", "x", "y", "z"), "chamfer" to listOf("body", "c", "edges", "deg"),
         "thread" to listOf("body", "d", "pitch", "length", "from", "hand"), "subtractKeep" to listOf("target", "with"),
         "hole" to listOf("body", "d", "axis", "x", "y", "z", "depth", "cbore", "cdepth"),
@@ -320,7 +350,7 @@ object AiAgent {
 
     /** Part C: the biggest new size of a call (mm), for the 1000 mm question. */
     fun bigSize(c: Call): Double = when (c) {
-        is Call.Box -> maxOf(c.w, c.d, c.h); is Call.Cylinder -> maxOf(c.dia, c.h); is Call.Sphere -> c.dia
+        is Call.Box -> maxOf(c.w, c.d, c.h); is Call.Block -> c.box().let { maxOf(it.w, it.d, it.h) }; is Call.Cylinder -> maxOf(c.dia, c.h); is Call.Sphere -> c.dia
         is Call.Prism -> maxOf(c.af, c.h); is Call.HexBolt -> maxOf(c.L + c.k, c.s); is Call.HexNut -> maxOf(c.s, c.m)
         else -> 0.0
     }
@@ -365,7 +395,7 @@ object AiAgent {
                     p0 = Parsed.Invalid("\"${made.first()}\" is the part you are building; deleting it leaves nothing. If it is finished, answer")
             } }
             // spot check error 7 (flange "Disc Ø60" made as a 60 x 60 box): a square box whose side is a diameter of the text
-            (p0 as? Parsed.Tool)?.call?.let { c -> if (c is Call.Box && Math.abs(c.w - c.d) < 1e-6 && c.w in diameters)
+            (p0 as? Parsed.Tool)?.call?.let { c0 -> val c = if (c0 is Call.Block) c0.box() else c0; if (c is Call.Box && Math.abs(c.w - c.d) < 1e-6 && c.w in diameters)
                 p0 = Parsed.Invalid("the drawing gives Ø${AiCommands.f(c.w)}: a round part is a cylinder, " +
                     "{\"tool\":\"createCylinder\",\"d\":${AiCommands.f(c.w)},\"h\":${AiCommands.f(c.h)},\"x\":${AiCommands.f(c.x)},\"y\":${AiCommands.f(c.y)},\"z\":${AiCommands.f(c.z)}}, not a box") }
             (p0 as? Parsed.Tool)?.call?.let { c -> created[c]?.let { was ->
@@ -386,7 +416,7 @@ object AiAgent {
                         val r = host.exec(p.call)
                         steps.add(Step(p.call, r, true)); bad = 0
                         Regex("created \"([^\"]+)\"").find(r)?.let { made += it.groupValues[1] }
-                        if (p.call is Call.Box || p.call is Call.Cylinder || p.call is Call.Sphere || p.call is Call.Prism)
+                        if (p.call is Call.Box || p.call is Call.Block || p.call is Call.Cylinder || p.call is Call.Sphere || p.call is Call.Prism)
                             Regex("created \"?([A-Za-z]+ \\d+)").find(r)?.let { created[p.call] = it.groupValues[1] }
                         val pc = p.call
                         if (pc is Call.Combine) { usedUp[pc.with.trim()] = pc.target.trim(); made.removeAll { it.equals(pc.with.trim(), true) } }

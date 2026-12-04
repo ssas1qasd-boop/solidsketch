@@ -35,6 +35,8 @@ object AiFactory {
     }
     private fun cyl(d: Double, h: Double) = PI * d * d / 4 * h
     private fun n(v: Double) = AiSheet.num(v)
+    /** A value as the drawing prints it (2 decimals): the calls use exactly that number. */
+    private fun dn(v: Double) = n(v).toDouble()
 
     /** Names the bodies the way the app does ("Box 1", "Cylinder 2", ...): one counter for every body made. */
     private class B {
@@ -50,6 +52,13 @@ object AiFactory {
         fun bolt(c: AiAgent.Call.HexBolt): String { calls += c; return made("Bolt") }
         fun nut(c: AiAgent.Call.HexNut): String { calls += c; return made("Nut") }
         fun subtractKeep(t: String, w: String) { calls += AiAgent.Call.SubtractKeep(t, w) }
+        // owner 2026-12-04: the training calls use the feature tools and calc, numbers as the drawing gives them
+        fun block(x0: Double, x1: Double, y0: Double, y1: Double, z0: Double, z1: Double): String { calls += AiAgent.Call.Block(x0, x1, y0, y1, z0, z1); return made("Box") }
+        fun calc(expr: String): Double { calls += AiAgent.Call.Calc(expr); return Math.round(AiCalc.eval(expr) * 1e6) / 1e6 }
+        fun hole(body: String, d: Double, axis: Char, x: Double, y: Double, z: Double, cbore: Double = 0.0, cdepth: Double = 0.0) {
+            calls += AiAgent.Call.Hole(body, d, axis, x, y, z, 0.0, cbore, cdepth) }
+        fun holeCircle(body: String, n: Int, d: Double, pcd: Double) { calls += AiAgent.Call.HoleCircle(body, n, d, pcd, 0.0, 0.0, 0.0, 0.0) }
+        fun keyway(body: String, b: Double, t1: Double, length: Double, z: Double) { calls += AiAgent.Call.Keyway(body, b, t1, length, z) }
     }
     private fun feat(vararg kv: Pair<String, Any>) = JSONObject().apply { for ((k, v) in kv) put(k, v) }
 
@@ -70,7 +79,7 @@ object AiFactory {
                 fun v3(a: DoubleArray) = "[${f(a[0])},${f(a[1])},${f(a[2])}]"
                 fun groups(a: DoubleArray, n: Int) = (0 until a.size / n).joinToString(",", "[", "]") { i -> (0 until n).joinToString(",", "[", "]") { f(a[n * i + it]) } }
                 "{\"tool\":\"sketchExtrude\",\"origin\":${v3(c.origin)},\"u\":${v3(c.u)},\"v\":${v3(c.v)},\"lines\":${groups(c.lines, 4)}," +
-                    "\"circles\":${groups(c.circles, 3)},\"from\":${f(c.from)},\"to\":${f(c.to)},\"op\":\"${c.op}\"" +
+                    "\"circles\":${groups(c.circles, 3)},\"arcs\":${groups(c.arcs, 7)},\"from\":${f(c.from)},\"to\":${f(c.to)},\"op\":\"${c.op}\"" +
                     (if (c.op == "new") "" else ",\"target\":\"${c.target}\"") + "}"
             }
             else -> error("no line for $c")
@@ -86,7 +95,7 @@ object AiFactory {
         val holes = when (pattern) { 0 -> emptyList(); 1 -> listOf(0.0 to 0.0); 2 -> listOf(-l / 2 + e to 0.0, l / 2 - e to 0.0)
             else -> listOf(-l / 2 + e to -w / 2 + e, l / 2 - e to -w / 2 + e, l / 2 - e to w / 2 - e, -l / 2 + e to w / 2 - e) }
         val b = B(); val p = b.box(l, w, t, 0.0, 0.0, 0.0)
-        for ((x, y) in holes) b.cut(p, b.cyl(d, t + 2, x, y, -1.0))
+        for ((x, y) in holes) b.hole(p, d, 'z', dn(x), dn(y), 0.0)
         val notes = mutableListOf("Plate ${n(l)} × ${n(w)} × ${n(t)}: length ${n(l)} (X), width ${n(w)} (Y), thickness ${n(t)} (Z).",
             "Base on z = 0, centred on the origin.")
         if (holes.isNotEmpty()) notes += "${holes.size} through hole${if (holes.size > 1) "s" else ""} Ø${n(d)} at " +
@@ -104,9 +113,8 @@ object AiFactory {
         val bore = Math.round(hub * (0.4 + 0.3 * r.nextDouble())).toDouble()
         val pcd = Math.round((od + hub) / 4) * 2.0; val holes = 3 + r.nextInt(6)
         val hd = pick(r, 5.0, minOf(14.0, (od - hub) / 2 - 4, PI * pcd / holes - 4), 1.0)
-        val b = B(); val f0 = b.cyl(od, t, 0.0, 0.0, 0.0); b.union(f0, b.cyl(hub, hh, 0.0, 0.0, t)); b.cut(f0, b.cyl(bore, t + hh + 2, 0.0, 0.0, -1.0))
-        val pts = (0 until holes).map { val a = 2 * PI * it / holes; pcd / 2 * cos(a) to pcd / 2 * sin(a) }
-        for ((x, y) in pts) b.cut(f0, b.cyl(hd, t + 2, round3(x), round3(y), -1.0))
+        val b = B(); val f0 = b.cyl(od, t, 0.0, 0.0, 0.0); b.union(f0, b.cyl(hub, hh, 0.0, 0.0, t)); b.hole(f0, bore, 'z', 0.0, 0.0, 0.0)
+        b.holeCircle(f0, holes, hd, pcd)
         val f = JSONArray().put(feat("id" to "F1", "type" to "disc", "d" to od, "t" to t)).put(feat("id" to "F2", "type" to "hub", "d" to hub, "h" to hh))
             .put(feat("id" to "F3", "type" to "bore", "d" to bore, "through" to true))
             .put(feat("id" to "F4", "type" to "hole_circle", "n" to holes, "d" to hd, "pcd" to pcd, "start_deg" to 0))
@@ -144,8 +152,7 @@ object AiFactory {
             f.put(feat("id" to "F${i + 1}", "type" to "step", "d" to s[0], "l" to s[1], "z" to z)); z += s[1]
         }
         val z0 = seg.take(ki).sumOf { it[1] }; val kz = z0 + (seg[ki][1] - kl) / 2
-        val depthBox = kt + 2
-        b.cut(shaft, b.box(depthBox, kb, kl, kd / 2 - kt + depthBox / 2, 0.0, kz))
+        b.keyway(shaft, kb, kt, kl, dn(kz))
         f.put(feat("id" to "F${seg.size + 1}", "type" to "keyway", "on" to "F${ki + 1}", "b" to kb, "t1" to kt, "l" to kl, "z" to kz, "side" to "+X", "ends" to "square"))
         val notes = mutableListOf("Stepped shaft along Z, axis through the origin, starting at z = 0.")
         z = 0.0
@@ -161,7 +168,7 @@ object AiFactory {
         val bore = Math.round(od * (0.3 + 0.3 * r.nextDouble())).toDouble()
         val cb = minOf(Math.round(od * 0.85).toDouble() - 1, bore + pick(r, 4.0, 14.0, 1.0)); val cbd = pick(r, 2.0, maxOf(2.0, Math.floor(l / 3)), 1.0)
         val b = B(); val s = b.cyl(od, l, 0.0, 0.0, 0.0)
-        b.cut(s, b.cyl(bore, l + 2, 0.0, 0.0, -1.0)); b.cut(s, b.cyl(cb, cbd + 1, 0.0, 0.0, l - cbd))
+        b.hole(s, bore, 'z', 0.0, 0.0, 0.0, cb, cbd)
         val f = JSONArray().put(feat("id" to "F1", "type" to "cylinder", "d" to od, "l" to l)).put(feat("id" to "F2", "type" to "bore", "d" to bore, "through" to true))
             .put(feat("id" to "F3", "type" to "counterbore", "d" to cb, "depth" to cbd, "face" to "top"))
         return Sample("bushing", n, "Bushing Ø${n(od)} × ${n(l)} with counterbore", listOf(
@@ -206,12 +213,13 @@ object AiFactory {
     private fun lBracket(r: java.util.Random, n: Int): Sample {
         val a = pick(r, 40.0, 150.0, 5.0); val w = pick(r, 20.0, 100.0, 5.0); val t = pick(r, 4.0, 15.0, 1.0); val h = pick(r, 30.0, 120.0, 5.0)
         val hd = pick(r, 4.0, minOf(14.0, w / 3, (h - t) / 3), 1.0); val e = maxOf(hd, 8.0)
-        val b = B(); val base = b.box(a, w, t, a / 2, 0.0, 0.0); b.union(base, b.box(t, w, h - t, t / 2, 0.0, t))
+        val b = B(); val hw = b.calc("${n(w)}/2")
+        val base = b.block(0.0, a, -hw, hw, 0.0, t); b.union(base, b.block(0.0, t, -hw, hw, 0.0, h))
         val bh = listOf(t + (a - t) / 2 to -w / 4, t + (a - t) / 2 to w / 4).takeIf { a - t > 2 * e } ?: emptyList()
-        for ((x, y) in bh) b.cut(base, b.cyl(hd, t + 2, x, y, -1.0))
+        for ((x, y) in bh) b.hole(base, hd, 'z', dn(x), dn(y), 0.0)
         val zu = t + (h - t) / 2
         val uh = listOf(-w / 4, w / 4).takeIf { w > 4 * hd } ?: emptyList()
-        for (y in uh) { val c = b.cyl(hd, t + 2, t / 2, y, zu - (t + 2) / 2); b.rotate(c, 'y', 90.0); b.cut(base, c) }
+        for (y in uh) b.hole(base, hd, 'x', 0.0, dn(y), dn(zu))
         val f = JSONArray().put(feat("id" to "F1", "type" to "base", "l" to a, "w" to w, "t" to t)).put(feat("id" to "F2", "type" to "upright", "h" to h, "t" to t, "at" to "x = 0"))
         bh.forEach { (x, y) -> f.put(feat("id" to "F${f.length() + 1}", "type" to "hole", "d" to hd, "x" to x, "y" to y, "axis" to "Z")) }
         uh.forEach { y -> f.put(feat("id" to "F${f.length() + 1}", "type" to "hole", "d" to hd, "y" to y, "z" to zu, "axis" to "X")) }
@@ -230,10 +238,12 @@ object AiFactory {
         val ww = Math.ceil(maxOf(dj, dp) + 8); val wl = e + dj / 2 + dp / 2 + 8
         val wx = (e + dp / 2 + 4 - (dj / 2 + 4)) / 2  // web centre on X: from -(dj/2+4) to e + dp/2 + 4
         val b = B(); var z = 0.0
+        val x0 = dn(wx - wl / 2); val x1 = dn(wx + wl / 2)
         val s = b.cyl(dj, lj, 0.0, 0.0, z); z += lj
-        b.union(s, b.box(wl, ww, tw, wx, 0.0, z)); z += tw
+        val hw = b.calc("${n(ww)}/2")
+        b.union(s, b.block(x0, x1, -hw, hw, z, b.calc("${n(z)} + ${n(tw)}"))); z += tw
         b.union(s, b.cyl(dp, lp, e, 0.0, z)); z += lp
-        b.union(s, b.box(wl, ww, tw, wx, 0.0, z)); z += tw
+        b.union(s, b.block(x0, x1, -hw, hw, z, b.calc("${n(z)} + ${n(tw)}"))); z += tw
         b.union(s, b.cyl(dj, lj, 0.0, 0.0, z)); z += lj
         val f = JSONArray().put(feat("id" to "F1", "type" to "journal", "d" to dj, "l" to lj, "z" to 0)).put(feat("id" to "F2", "type" to "web", "l" to wl, "w" to ww, "t" to tw, "z" to lj))
             .put(feat("id" to "F3", "type" to "pin", "d" to dp, "l" to lp, "throw" to e, "z" to lj + tw)).put(feat("id" to "F4", "type" to "web", "mirror_of" to "F2", "z" to lj + tw + lp))

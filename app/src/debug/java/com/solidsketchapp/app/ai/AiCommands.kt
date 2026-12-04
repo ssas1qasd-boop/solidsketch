@@ -90,6 +90,9 @@ object AiCommands {
     private const val BODY = "\"[A-Za-z][A-Za-z0-9 ]{0,30}\""
     private const val TEXT = "\"[^\"\\\\\\n]{1,400}\""
     private fun k(key: String, v: String) = "\"$key\":$v"
+    private const val V3 = "\\[$NUM,$NUM,$NUM\\]"
+    /** sketchExtrude: a list of groups of [n] numbers, maybe empty. */
+    private fun list(n: Int): String { val g = (1..n).joinToString(",", "\\[", "\\]") { NUM }; return "\\[($g(,$g)*)?\\]" }
     private const val POS = "(,\"x\":$NUM,\"y\":$NUM,\"z\":$NUM)?"
 
     /** b) Every line the model may write: one tool call of the dictionary (keys in this order), an answer or a "cannot". */
@@ -104,6 +107,7 @@ object AiCommands {
         "\\{\"tool\":\"shell\",${k("body", BODY)},${k("t", NUM)}\\}",
         "\\{\"tool\":\"delete\",${k("body", BODY)}\\}",
         "\\{\"tool\":\"listBodies\"\\}",
+        "\\{\"tool\":\"sketchExtrude\",\"origin\":$V3,\"u\":$V3,\"v\":$V3,\"lines\":${list(4)},\"circles\":${list(3)},\"arcs\":${list(7)},${k("from", NUM)},${k("to", NUM)},(\"op\":\"new\"|\"op\":\"(union|subtract|intersect)\",${k("target", BODY)})\\}",
         "\\{\"tool\":\"calc\",\"expr\":\"[-+*/^(). 0-9a-z×]{1,120}\"\\}",
         "\\{\"tool\":\"createPrism\",${k("sides", "(4|6|8)")},${k("af", NUM)},${k("h", NUM)}$POS\\}",
         "\\{\"tool\":\"chamfer\",${k("body", BODY)},${k("c", NUM)},${k("edges", "\"(top|bottom|both)\"")},${k("deg", NUM)}\\}",
@@ -233,6 +237,8 @@ object AiCommands {
             is AiAgent.Call.Thread -> "{\"tool\":\"thread\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"length\":${f(c.length)},\"from\":\"${c.from}\",\"hand\":\"${c.hand}\"}"
             is AiAgent.Call.Hole -> "{\"tool\":\"hole\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"axis\":\"${c.axis}\"${pos(c.x, c.y, c.z)},\"depth\":${f(c.depth)},\"cbore\":${f(c.cbore)},\"cdepth\":${f(c.cdepth)}}"
             is AiAgent.Call.HoleCircle -> "{\"tool\":\"holeCircle\",\"body\":\"${c.body}\",\"n\":${c.n},\"d\":${f(c.d)},\"pcd\":${f(c.pcd)},\"x\":${f(c.x)},\"y\":${f(c.y)},\"angle\":${f(c.angle)},\"depth\":${f(c.depth)}}"
+            is AiAgent.Call.Block -> "{\"tool\":\"createBlock\",\"x0\":${f(c.x0)},\"x1\":${f(c.x1)},\"y0\":${f(c.y0)},\"y1\":${f(c.y1)},\"z0\":${f(c.z0)},\"z1\":${f(c.z1)}}"
+            is AiAgent.Call.Calc -> org.json.JSONObject().put("tool", "calc").put("expr", c.expr).toString()
             is AiAgent.Call.Keyway -> "{\"tool\":\"keyway\",\"body\":\"${c.body}\",\"b\":${f(c.b)},\"t1\":${f(c.t1)},\"length\":${f(c.length)},\"z\":${f(c.z)}}"
             is AiAgent.Call.SubtractKeep -> "{\"tool\":\"subtractKeep\",\"target\":\"${c.target}\",\"with\":\"${c.with}\"}"
             is AiAgent.Call.HexBolt -> "{\"tool\":\"hexBolt\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"L\":${f(c.L)},\"b\":${f(c.b)},\"s\":${f(c.s)},\"k\":${f(c.k)}," +

@@ -22,7 +22,7 @@ class AiAgentTest {
             fun need(b: String) = (if (b == "last") bodies.keys.lastOrNull() else bodies.keys.firstOrNull { it.equals(b, true) })
                 ?: error("no body \"$b\"; the bodies are ${bodies.keys}")
             return when (call) {
-                is Call.Box -> "Box ${++n}".also { bodies[it] = "box" }.let { "created $it" }
+                is Call.Box, is Call.Block -> "Box ${++n}".also { bodies[it] = "box" }.let { "created $it" }
                 is Call.Cylinder -> "Cylinder ${++n}".also { bodies[it] = "cyl" }.let { "created $it" }
                 is Call.Sphere -> "Sphere ${++n}".also { bodies[it] = "sph" }.let { "created $it" }
                 is Call.Combine -> { val t = need(call.target); val u = need(call.with); bodies.remove(u); "$t = $t ${call.op} $u" }
@@ -125,7 +125,7 @@ class AiAgentTest {
     /** createBlock: a box by the extents a drawing gives ("x = -13 to 39.5"), the same Box call. */
     @Test fun createBlockIsABoxByExtents() {
         val p = AiAgent.validate("""{"tool":"createBlock","x0":-13,"x1":39.5,"y0":-13,"y1":13,"z0":15,"z1":29}""")
-        assertEquals(AiAgent.Parsed.Tool(AiAgent.Call.Box(52.5, 26.0, 14.0, 13.25, 0.0, 15.0)), p)
+        assertEquals(AiAgent.Call.Box(52.5, 26.0, 14.0, 13.25, 0.0, 15.0), ((p as AiAgent.Parsed.Tool).call as AiAgent.Call.Block).box())
         assertTrue(com.solidsketchapp.app.ai.AiCommands.allowed("""{"tool":"createBlock","x0":-13,"x1":39.5,"y0":-13,"y1":13,"z0":15,"z1":29}"""))
         assertTrue(AiAgent.validate("""{"tool":"createBlock","x0":5,"x1":5,"y0":0,"y1":1,"z0":0,"z1":1}""") is AiAgent.Parsed.Invalid)
     }
