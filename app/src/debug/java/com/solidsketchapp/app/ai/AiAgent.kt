@@ -165,6 +165,15 @@ object AiAgent {
         for (t in TOOLS) if (t.name in tools) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
     }
 
+    /** A question answered from the user guide (owner 2026-12-04): when the chosen skills include a guide-* section, the
+     *  small prompt its training turns used (the head, no tools) with only the guide sections; else null (full prompt). */
+    fun questionSystem(skillsBlock: String): String? {
+        val parts = skillsBlock.split("\n# Skill: ").filter { it.isNotBlank() }
+        val guide = parts.filter { it.startsWith("guide-") }
+        if (guide.isEmpty()) return null
+        return systemFor(emptySet()) + guide.joinToString("") { "\n# Skill: $it" }
+    }
+
     val SYSTEM_PROMPT: String = buildString {
         append(SYSTEM_HEAD)
         append("Work in steps. Each answer is exactly ONE line of JSON and nothing else:\n")

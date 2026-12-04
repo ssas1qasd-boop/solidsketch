@@ -21,7 +21,7 @@ class AiSkillsTest {
         val all = load()
         assertEquals(setOf("solidsketch-commands", "drawing-reading", "shape-to-commands", "crankshaft-example", "learned-rules",
             "recipe-plate", "recipe-flange", "recipe-stepped-shaft", "recipe-bushing", "recipe-l-bracket", "recipe-crank-shaft", "recipe-sketch-extrude"),
-            all.map { it.name }.toSet())
+            all.map { it.name }.filter { !it.startsWith("guide-") }.toSet())   // guide-*: AiGuideTest
         for (s in all) {
             assertTrue("${s.name} description", s.description.length in 20..300)
             assertTrue("${s.name} body ${s.tokens} tokens", s.tokens <= 1500)

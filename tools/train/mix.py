@@ -18,7 +18,7 @@ def main(argv):
     for line in open(os.path.join(src, "turns.jsonl"), encoding="utf-8"):
         t = json.loads(line)
         if t["split"] == "eval": ev.append(t)
-        elif t["kind"] in ("right", "task"): right.append(t)
+        elif t["kind"] in ("right", "task", "howto"): right.append(t)
         else: fixes[t["kind"]].append(t)
     rnd = random.Random(seed)
     want = int(len(right) * share / (1 - share))
@@ -39,8 +39,9 @@ def main(argv):
     c = Counter(t["kind"] for t in picked)
     longest = max(len(systems[t["sys"]]) + len(t["prompt"]) + len(t["answer"]) for t in train + ev)
     with open(os.path.join(out, "mix.md"), "w", encoding="utf-8") as w:
-        nr = sum(t["kind"] == "right" for t in right)
-        w.write(f"| Part | Examples |\n|---|---|\n| map line right first time | {nr} |\n| task call (its own fresh context) | {len(right) - nr} |\n")
+        nk = Counter(t["kind"] for t in right)
+        w.write(f"| Part | Examples |\n|---|---|\n| map line right first time | {nk['right']} |\n| task call (its own fresh context) | {nk['task']} |\n"
+                f"| user guide question (how do I ...) | {nk['howto']} |\n")
         for k in sorted(c): w.write(f"| {k} | {c[k]} |\n")
         w.write(f"| mistake -> fix total | {len(picked)} ({100 * len(picked) / max(1, len(train)):.1f} %) |\n")
         w.write(f"| train | {len(train)} |\n| eval (spot chat samples, never trained) | {len(ev)} |\n")

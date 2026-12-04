@@ -177,7 +177,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
                 }
                 return
             }
-            model.open(a.session, system(a) + skills(a))
+            val block = skills(a)
+            model.open(a.session, AiAgent.questionSystem(block) ?: (system(a) + block))
             val llm: (String) -> String = { msg ->
                 if (a.cancelled) throw Cancelled()
                 a.state = State.WAITING; listener.changed(a)

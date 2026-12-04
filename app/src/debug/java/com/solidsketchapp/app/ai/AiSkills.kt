@@ -86,12 +86,17 @@ object AiSkills {
      *  and [Choice.note] says so for the AI log). */
     data class Choice(val skills: List<Skill>, val note: String)
 
+    private val QUESTION = Regex("\\b(how|what|where|why|which|can i|is there)\\b|ازاي|إزاي|ازّاي|كيف|ايه|إيه|فين")
+
     fun choose(all: List<Skill>, request: String, attachMimes: List<String>, budgetTokens: Int): Choice {
         val req = request.lowercase()
         fun excluded(s: Skill) = s.exclude.any { req.contains(it.lowercase()) }
         fun mimeOk(s: Skill) = s.attach.any { p -> attachMimes.any { m ->
             if (p.endsWith("/*")) m.startsWith(p.dropLast(1)) else m == p } }
-        fun score(s: Skill) = s.triggers.count { req.contains(it.lowercase()) } + if (mimeOk(s)) 3 else 0
+        // the user guide's sections (guide-*) answer questions about using the app; a modelling task keeps its context
+        val question = req.contains('?') || req.contains('؟') || QUESTION.containsMatchIn(req)
+        fun score(s: Skill) = if (s.name.startsWith("guide-") && !question) 0
+            else s.triggers.count { req.contains(it.lowercase()) } + if (mimeOk(s)) 3 else 0
         val ordered = all.filter { it.always && !excluded(it) } +
             all.filter { !it.always && !excluded(it) && score(it) > 0 }.sortedByDescending { score(it) }
         val picked = ArrayList<Skill>(); var used = 0; val skipped = ArrayList<String>()

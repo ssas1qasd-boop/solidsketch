@@ -230,6 +230,22 @@ class AiMistakeFactoryTest {
                     }
                 }
             }
+            // the user guide's "how do I ..." sections (owner 2026-12-04): a question, the section it loads, the steps as the answer.
+            // Every tenth section is held out (eval). The question's own system: the head, no tools, the chosen section.
+            val skills = AiSkills.fromDir(File(root, "app/src/debug/assets/ai/skills"))
+            for (g in skills.filter { it.name.startsWith("guide-") }) {
+                val title = g.body.lines().first { it.startsWith("# ") }.removePrefix("# ").trim()
+                val steps = g.body.substringAfter("# $title\n").substringBefore("\nGemma's tool for this").trim()
+                for (q in listOf("How do I use $title?", "How can I do \"$title\" in SolidSketch?", "ازاي أعمل $title؟")) {
+                    val c = AiSkills.choose(skills, q, emptyList(), 2000)
+                    if (c.skills.none { it.name == g.name }) continue
+                    val sys = AiAgent.systemFor(emptySet()) + AiSkills.promptBlock(AiSkills.Choice(listOf(g), ""))
+                    val split = if (Math.floorMod(g.name.hashCode(), 10) == 0) "eval" else "train"
+                    val h = Integer.toHexString(sys.hashCode()); systems[h] = sys
+                    turns.write(JSONObject().put("sample", g.name).put("split", split).put("kind", "howto").put("sys", h).put("prompt", q)
+                        .put("answer", JSONObject().put("answer", steps).toString()).toString()); turns.write("\n")
+                }
+            }
         } finally { ex.close(); turns.close()
             File(outDir, "systems.json").writeText(JSONObject(systems as Map<*, *>).toString()) }
         File(outDir, "clean_maps.txt").writeText("${samples.size} factory maps, $cleanOk accepted as they are\n" + clean.joinToString("\n", postfix = "\n"))
