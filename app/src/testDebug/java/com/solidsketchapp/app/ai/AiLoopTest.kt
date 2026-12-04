@@ -72,6 +72,7 @@ class AiLoopTest {
                 if (t === u) error("target and with are the same body")
                 val r = SsNative.booleanOp(t.mesh, u.mesh, when (call.op) { "union" -> 0; "subtract" -> 1; else -> 2 })
                 if (r == 0L) error("${call.op} failed: ${SsNative.lastError()}")
+                if (Math.abs(SsNative.volume(r)) < 1e-9) { SsNative.free(r); error("the result of ${call.op} is empty (nothing is left); nothing was changed") }
                 bodies.remove(u); SsNative.free(u.mesh)
                 set(t, r, "\"${t.name}\" = ${t.name} ${call.op} ${u.name} (\"${u.name}\" used up)")
             }
@@ -142,12 +143,16 @@ class AiLoopTest {
         val user = System.getenv("AI_LOOP_ASK") ?: "Model the part in the attached drawing."
         val out = File(root, "build/ai_loop").apply { mkdirs() }
         val results = File(out, "results.jsonl")
-        val ladder = File(root, "tests/ai/ladder").listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }
-            .filter { f -> steps.isEmpty() || steps.any { f.name.startsWith(it) } }
+        // AI_LOOP_SAMPLES=tests/ai/factory/l_bracket/005,...: factory samples (truth.json + drawing.pdf) instead of the ladder
+        val samples = (System.getenv("AI_LOOP_SAMPLES") ?: "").split(',').filter { it.isNotBlank() }.map { File(root, it) }
+        val ladder = if (samples.isNotEmpty()) samples.map { File(it, "truth.json") } else
+            File(root, "tests/ai/ladder").listFiles { f -> f.name.endsWith(".json") }!!.sortedBy { it.name }
+                .filter { f -> steps.isEmpty() || steps.any { f.name.startsWith(it) } }
         for (tf in ladder) {
             val truth = JSONObject(tf.readText())
-            val pdf = File(tf.parentFile, truth.optString("pdf", tf.name.removeSuffix(".json") + ".pdf"))
-            val (text, png) = drawingText(pdf, File(out, tf.name.removeSuffix(".json")))
+            val pdf = if (samples.isNotEmpty()) File(tf.parentFile, "drawing.pdf") else File(tf.parentFile, truth.optString("pdf", tf.name.removeSuffix(".json") + ".pdf"))
+            val label = if (samples.isNotEmpty()) "${tf.parentFile.parentFile.name}-${tf.parentFile.name}" else tf.name.removeSuffix(".json")
+            val (text, png) = drawingText(pdf, File(out, label))
             for (run in 1..runs) {
                 val host = Host(skills)
                 val image = if (System.getenv("AI_LOOP_IMAGE") == "0") null else png
@@ -168,12 +173,12 @@ class AiLoopTest {
                 ag.bodies = { host.list() }
                 val task = AiDrawing.request(user, text)
                 val tasks = listOf(AiPlan.Task(user.take(40), task, AiAgent.TOOLS.map { it.name }, AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)))
-                val agents = ag.agents(tasks, "loop-${tf.name.take(2)}-$run") { null }
+                val agents = ag.agents(tasks, "loop-${label.take(20)}-$run") { null }
                 val t0 = System.currentTimeMillis()
                 ag.runAll(agents, { host }, 1800)
                 val c = check(host, truth)
                 val calls = (0 until trace.length()).count { trace.getJSONObject(it).has("call") }
-                val rec = JSONObject().put("step", tf.name.removeSuffix(".json")).put("run", run).put("pass", c.pass).put("why", c.why)
+                val rec = JSONObject().put("step", label).put("run", run).put("pass", c.pass).put("why", c.why)
                     .put("got", c.got).put("calls", calls).put("ms", System.currentTimeMillis() - t0).put("skills", note)
                     .put("outcome", agents.joinToString { it.line() }).put("model", info.optString("model")).put("trace", trace)
                 results.appendText(rec.toString() + "\n")

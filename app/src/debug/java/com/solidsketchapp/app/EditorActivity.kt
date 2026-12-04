@@ -4333,6 +4333,8 @@ class EditorActivity : ComponentActivity() {
                     val op = when (call.op) { "union" -> UbRules.UNION; "subtract" -> UbRules.SUBTRACT; else -> UbRules.INTERSECT }
                     val r = SsNative.booleanOp(tm, um, op)
                     if (r == 0L) error("${call.op} failed: ${SsNative.lastError()}")
+                    // as the UI's boolean: an empty result is refused, nothing changes (spot check bushing-047: it crashed the view)
+                    if (kotlin.math.abs(SsNative.volume(r)) < 1e-9) { SsNative.free(r); error("the result of ${call.op} is empty (nothing is left); nothing was changed") }
                     replace(t, r, "\"${t.name}\" = ${t.name} ${call.op} ${u.name} (\"${u.name}\" used up)", u)
                 } finally { SsNative.free(tm); SsNative.free(um) }
             }
@@ -4368,6 +4370,7 @@ class EditorActivity : ComponentActivity() {
                     if (t.id == u.id) error("target and with are the same body")
                     val r = SsNative.booleanOp(tm, um, UbRules.SUBTRACT)
                     if (r == 0L) error("subtract failed: ${SsNative.lastError()}")
+                    if (kotlin.math.abs(SsNative.volume(r)) < 1e-9) { SsNative.free(r); error("the result of subtract is empty (nothing is left); nothing was changed") }
                     replace(t, r, "\"${t.name}\" = ${t.name} minus ${u.name} (\"${u.name}\" kept)")
                 } finally { SsNative.free(tm); SsNative.free(um) }
             }
@@ -4381,6 +4384,7 @@ class EditorActivity : ComponentActivity() {
                         val op = when (call.op) { "union" -> UbRules.UNION; "subtract" -> UbRules.SUBTRACT; else -> UbRules.INTERSECT }
                         val r = SsNative.booleanOp(tm, m, op)
                         if (r == 0L) error("${call.op} failed: ${SsNative.lastError()}")
+                        if (kotlin.math.abs(SsNative.volume(r)) < 1e-9) { SsNative.free(r); error("the result of ${call.op} is empty (nothing is left); nothing was changed") }
                         replace(t, r, "\"${t.name}\" ${call.op} profile extruded ${call.from}..${call.to} mm")
                     } finally { SsNative.free(tm); SsNative.free(m) }
                 }

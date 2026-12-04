@@ -369,6 +369,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
 
     /** Triangles with normals: x,y,z,nx,ny,nz per corner. */
     private fun drawMesh(buf: FloatBuffer, count: Int) {
+        if (count <= 0 || buf.limit() < 6) return  // an empty body draws nothing (spot check 2026-12-04: position(3) > limit 0 crashed)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glEnableVertexAttribArray(1)

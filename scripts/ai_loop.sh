@@ -14,7 +14,7 @@ if ! curl -sf localhost:$PORT/info > /dev/null; then
 fi
 mkdir -p build/ai_loop; : > build/ai_loop/last.jsonl
 before=$(wc -l < build/ai_loop/results.jsonl 2>/dev/null || echo 0)
-AI_LOOP=http://127.0.0.1:$PORT AI_LOOP_STEPS=$STEPS AI_LOOP_RUNS=$RUNS bash gradlew -q --max-workers=2 testDebugUnitTest --tests '*AiLoopTest*' > logs/ai_loop.log 2>&1 || { grep -E "^e:|FAILED" logs/ai_loop.log | head; exit 1; }
+AI_LOOP_SAMPLES=${SAMPLES:-} AI_LOOP=http://127.0.0.1:$PORT AI_LOOP_STEPS=$STEPS AI_LOOP_RUNS=$RUNS bash gradlew -q --max-workers=2 testDebugUnitTest --tests '*AiLoopTest*' > logs/ai_loop.log 2>&1 || { grep -E "^e:|FAILED" logs/ai_loop.log | head; exit 1; }
 tail -n +$((before + 1)) build/ai_loop/results.jsonl > build/ai_loop/last.jsonl
 python3 - <<'PY'
 import json
