@@ -132,7 +132,7 @@ class AiMapTest {
     @Test fun idsAreCheckedInTheMap() {
         val r = mapOnly(request, bu,
             """{"task":"T1","ref":"BU2","name":"again","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""",
-            """{"task":"T2","ref":"BU1","name":"same ref","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""",
+            """{"task":"T2","ref":"BU1","name":"same ref","call":{"tool":"createCylinder","d":26,"h":54,"x":30,"y":0,"z":0}}""",
             """{"task":"T3","ref":"B1","name":"bore","call":{"tool":"hole","body":"T1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
             """{"task":"T3","ref":"B1","name":"bore","call":{"tool":"hole","body":"P9","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
             """{"task":"T3.1","ref":"B1","name":"bore","call":{"tool":"hole","body":"BU1","d":11,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
@@ -158,6 +158,16 @@ class AiMapTest {
         assertTrue(r[1], r[1].startsWith("Added T1 P1"))
         assertTrue(r[2], r[2].startsWith("Added T2 H1") && r[2].contains("id H1 given by the app"))
         assertTrue(r[3], r[3].contains("\"target\":\"U1\" is this task's own id"))
+    }
+
+    /** Loop map-10 (flange-001): after the right tasks the planner opened a group and wrote the whole flange again inside
+     *  it, again and again. A group is dropped when the drawing repeats no set, and the same part twice is refused. */
+    @Test fun groupsOnlyForRepeatedSetsAndNoSamePartTwice() {
+        val r = mapOnly(request, bu,
+            """{"task":"T2","ref":"G1","name":"assembly","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
+            """{"task":"T2","ref":"BU2","name":"outer cylinder","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""")
+        assertTrue(r[2], r[2].startsWith("Not added: the drawing repeats no set of parts"))
+        assertTrue(r[3], r[3].contains("same part as T1 BU1"))
     }
 
     @Test fun askWhenAValueIsMissing() {
@@ -241,7 +251,8 @@ class AiMapTest {
      *  empty group cannot end the map. */
     @Test fun emptyGroupsAndBareNumberCalcAreRefused() {
         val g1 = """{"task":"T1","ref":"G1","name":"set","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}"""
-        val r = mapOnly(request, g1,
+        val rep = AiDrawing.request("Model the part in the attached drawing.", drawing.replace("One body.", "Two identical sets. One body."))
+        val r = mapOnly(rep, g1,
             """{"task":"T2","ref":"G2","name":"set 2","frame":{"in":"G1","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
             """{"tool":"calc","expr":"140"}""",
             """{"map_done":true}""")

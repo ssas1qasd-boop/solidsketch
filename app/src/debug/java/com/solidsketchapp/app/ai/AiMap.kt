@@ -101,6 +101,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         /** Numbers a map line may use without a calc: small constants of the tools (none, centre, quarter turns, axes). */
         private val FREE = setOf(0.0, 90.0, 180.0, 270.0, 360.0, 45.0, 30.0, 1.0, 2.0)
         private val BODY_KEYS = listOf("target", "with", "body")
+        /** Words of a drawing that repeats a set of parts (groups are only for those). */
+        private val REPEATED = Regex("\\b(throw|set|group|unit) [2-9]\\b|\\b(two|three|four|five|six|[2-9]) (identical|equal|same) |\\brepeat|\\bsame as\\b|\\bidentical\\b|\\b(two|three|four|[2-9]) throws\\b", RegexOption.IGNORE_CASE)
         /** The id type of a feature or change, for ids the app gives. */
         private val TOOL_PREFIX = mapOf("hole" to "H", "holeCircle" to "HC", "keyway" to "K", "chamfer" to "C", "thread" to "TH",
             "combine" to "U", "subtractKeep" to "U", "shell" to "SH", "delete" to "X")
@@ -213,8 +215,11 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         if (row > 0) { val rows = partsRows(); if (rows != null && row > rows) return "\"row\":$row is not on the parts list (rows 1..$rows)" }
         frameNumbers(frame).filter { !isKnown(it) }.let { if (it.isNotEmpty()) return notOnDrawing(it) }
 
-        if (o.has("repeat")) return repeat(o.getString("repeat"), id, ref, o.getString("name"), after, row, frame)
         val call = o.optJSONObject("call")
+        // loop map-10 (flange-001 copied the whole flange into groups G1..G4): groups only when the drawing repeats a set
+        if ((o.has("repeat") || call == null) && !REPEATED.containsMatchIn(drawing))
+            return "SKIP:the drawing repeats no set of parts, so no group is needed; write each part as a task with a call"
+        if (o.has("repeat")) return repeat(o.getString("repeat"), id, ref, o.getString("name"), after, row, frame)
         // loop map-7 (plate-001: 21 empty groups copied from the prompt): a group must get its parts before anything else
         emptyGroup()?.let { g -> if (!id.startsWith("${g.id}.")) return "group ${g.id} ${g.ref} has no part yet: write its first part ${g.id}.1 with a call and \"frame\":{\"in\":\"${g.ref}\",...}, " +
             "or, if the drawing does not repeat a set of parts, write each part as a task with a call (no group)" }
@@ -257,12 +262,24 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         numbers(call).filter { !isKnown(it) }.let { if (it.isNotEmpty()) return notOnDrawing(it) }
         // a feature's frame is the part it acts on unless the line gives one
         val fr = if (o.has("frame") || on.isEmpty()) frame else AiFrame(on, AiFrame.WORLD.at, AiFrame.WORLD.axis, 0.0)
+        // loop map-10: the same part again (same tool, numbers and world place) is refused
+        if (on.isEmpty()) {
+            val key = same(call, fr)
+            tasks.firstOrNull { it.call != null && it.on.isEmpty() && same(it.call, it.frame) == key }?.let { return "this is the same part as ${it.id} ${it.ref} (${it.name}), already in the map; write the NEXT feature of the drawing, or {\"map_done\":true}" }
+        }
         tasks += Task(id, ref, o.getString("name"), on, after, row, fr, call)
         return null
     }
 
     /** The last group task that has no sub-task yet, or null. */
     private fun emptyGroup() = tasks.lastOrNull { it.call == null }?.takeIf { g -> tasks.none { it.id.startsWith("${g.id}.") } }
+
+    /** A part's call and world place, for spotting the same part twice. */
+    private fun same(call: JSONObject, f: AiFrame): String {
+        val fs = frames().toMutableMap(); fs["?"] = f
+        val m = try { AiFrame.world("?", fs) } catch (e: Exception) { return call.toString() }
+        return AiFactory.json((AiAgent.validate(call.toString()) as? AiAgent.Parsed.Tool)?.call ?: return call.toString()) + m.joinToString { Math.round(it * 1000).toString() }
+    }
 
     private fun notOnDrawing(bad: List<Double>) = "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
     private fun frameNumbers(f: AiFrame) = f.at.toList() + f.axis.toList() + f.deg
