@@ -10,7 +10,7 @@ from collections import Counter, OrderedDict
 # rule id -> pattern of the map's reply (AiMap.kt); first match wins
 RULES = OrderedDict([
     ("no-json", r"^Map error: write one line of JSON"),
-    ("calc-drawing-number", r"is on the drawing already: write it as it is"),
+    ("calc-drawing-number", r"is on the drawing already: write it as it is|is known already \(on the drawing"),
     ("calc-bare-number", r"calc of a single number adds nothing"),
     ("map-empty", r"the map has no task yet"),
     ("unused-diameter", r"the drawing has .* that no task uses"),
@@ -47,6 +47,7 @@ def rule_of(msg):
 
 
 def refused(msg):
+    msg = msg.replace("You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n", "")
     return msg.startswith("Map error") or msg.startswith("Not added") or msg.startswith("Tool error")
 
 

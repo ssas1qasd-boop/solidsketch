@@ -177,7 +177,7 @@ class AiMapTest {
             """{"tool":"calc","expr":"21"}""")
         assertTrue(r[2], r[2].startsWith("Added T2 B1 (bore) on BU1"))
         assertTrue(r[3], r[3].contains("the drawing has Ø21 that no task uses"))
-        assertTrue(r[4], r[4].contains("21 is on the drawing already"))
+        assertTrue(r[4], r[4].contains("21 is known already"))
         val fl = AiDrawing.request("Model the part in the attached drawing.", "Disc Ø145, thickness 16, from z = 0 to 16.\nOne body.")
         val f = mapOnly(fl, """{"name":"flange","call":{"tool":"createBox","w":145,"d":16,"h":16,"x":0,"y":0,"z":0}}""")
         assertTrue(f[1], f[1].contains("round part Ø145: write it with createCylinder"))
@@ -203,6 +203,16 @@ class AiMapTest {
             "F2 Hub Ø78, height 30, on top of the disc (z = 16 to 46); F3 Bore Ø40 through disc and hub; F4 3 holes Ø5 through the disc, equally spaced on PCD 112, the first on +X\nWrite"))
         assertTrue(r[1], r[1].endsWith("Left from the drawing: F2 Hub Ø78, height 30, on top of the disc (z = 16 to 46); F3 Bore Ø40 through disc and hub; " +
             "F4 3 holes Ø5 through the disc, equally spaced on PCD 112, the first on +X"))
+    }
+
+    /** Loop map-13 (l_bracket-011 sent the same calc 57 times; each one was answered): the same answer twice is told
+     *  so, three times ends the map. */
+    @Test fun theSameAnswerThreeTimesEndsTheMap() {
+        val c = """{"tool":"calc","expr":"54/2"}"""
+        val talk = Script(mapOf("-map" to mutableListOf(c, c, c, """{"ask":"never reached"}""")))
+        val out = AiMap(talk, noHost, null).run(request, "s", "", { "" })
+        assertTrue("$out", out is AiAgent.Outcome.Failed && (out as AiAgent.Outcome.Failed).error.startsWith("map: the same answer 3 times"))
+        assertTrue(talk.sent[2].second, talk.sent[2].second.startsWith("You wrote that same line already"))
     }
 
     @Test fun askWhenAValueIsMissing() {
@@ -268,7 +278,7 @@ class AiMapTest {
     @Test fun differentRefusalsDoNotEndTheMapAndInventedFeaturesAreDropped() {
         val ch = """{"name":"edge","call":{"tool":"chamfer","body":"BU1","c":1,"edges":"top","deg":45}}"""
         val talk = Script(mapOf("-map" to mutableListOf(bu,
-            """{"name":"rod","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""", ch, ch, ch,
+            """{"name":"rod","call":{"tool":"createCylinder","d":11,"h":54,"x":0,"y":0,"z":0}}""", ch, ch,
             """{"map_done":true}""",
             """{"name":"cut","call":{"tool":"combine","op":"subtract","target":"BU1","with":"X1"}}""",
             """{"map_done":true}""",
@@ -277,9 +287,9 @@ class AiMapTest {
             "-T" to MutableList(12) { """{"answer":"stop"}""" }))
         AiMap(talk, noHost, null).run(request, "s", "", { "" })
         val r = talk.sent.filter { it.first.endsWith("-map") }.map { it.second }
-        assertTrue(r.subList(3, 6).all { it.startsWith("Not added") })
-        assertTrue(r[6], r[6].contains("\"target\":\"BU1\",\"with\":\"X1\""))
-        assertTrue(r[7], r[7].startsWith("Added T3 U1"))
+        assertTrue(r.subList(3, 5).all { it.startsWith("Not added") || it.contains("\nNot added") })
+        assertTrue(r[5], r[5].contains("\"target\":\"BU1\",\"with\":\"X1\""))
+        assertTrue(r[6], r[6].startsWith("Added T3 U1"))
         assertTrue(talk.sent.any { it.first.endsWith("-T1") })  // the map was finished; T1's conversation started
     }
 

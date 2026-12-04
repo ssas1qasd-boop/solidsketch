@@ -166,10 +166,14 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             var msg = "$user\nDrawing text (part 1 of ${pages.size}):\n${pages[0]}\n" +
                 (if (sk.isEmpty()) "" else "Features of the drawing (one or more tasks each, no others): ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
                 "Write the map: the first task's line."
-            var same = 0; var lastBad = ""
+            var same = 0; var lastBad = ""; var rep = 0; var lastSaid = ""
             for (turn in 0 until MAP_TURNS) {
                 val said = model.send(ms, msg)
                 log += "map> $said"
+                // loop map-13 (l_bracket-011 sent calc "90/2" 57 times, each answered): the same answer 3 times in a row,
+                // accepted or not, ends the map; the 2nd time it is told so
+                rep = if (said.trim() == lastSaid) rep + 1 else 1; lastSaid = said.trim()
+                if (rep >= 3) return AiAgent.Outcome.Failed("map: the same answer 3 times in a row: ${said.trim().take(120)}", emptyList())
                 val o = try { JSONObject(said.substring(said.indexOf('{'), said.lastIndexOf('}') + 1)) } catch (e: Exception) { null }
                 msg = when {
                     o == null -> "Map error: write one line of JSON (a map line, calc, map_done or ask)."
@@ -177,7 +181,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     // loop map-7 (plate-001: calc "140", then 140 in a frame): a calc of a bare number teaches nothing
                     o.optString("tool") == "calc" && NUM.matches(o.optString("expr").trim()) ->
                         // loop map-12 (deepcad-010 asked calc "13.5" three times): say where the number can go
-                        if (isKnown(o.optString("expr").trim().toDouble())) "Map error: ${o.optString("expr").trim()} is on the drawing already: write it as it is in the next task's call (no calc needed)."
+                        if (isKnown(o.optString("expr").trim().toDouble())) "Map error: ${o.optString("expr").trim()} is known already (on the drawing or a calc result): write it as it is in the next task's call (no calc needed)."
                         else "Map error: calc of a single number adds nothing; use the drawing's own numbers, or calc a sum of them."
                     o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("=")) } }
                         catch (e: Exception) { "Tool error: calc: ${e.message}" }
@@ -204,6 +208,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 if (msg.startsWith("Map error") || msg.startsWith("Tool error")) { same = if (said.trim() == lastBad) same + 1 else 1; lastBad = said.trim() } else same = 0
                 if (same >= 3) return AiAgent.Outcome.Failed("map: the same refused answer 3 times; last: $msg", emptyList())
                 // plan item 8: every turn lists the parts that exist, so the model picks ids from it
+                if (rep == 2) msg = "You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n$msg"
                 if (tasks.isNotEmpty() && !msg.startsWith("Result")) msg += "\nParts: ${partList()}"
                 if (tasks.isNotEmpty() && !msg.startsWith("Result")) left().let { l -> if (l.isNotEmpty()) msg += "\nLeft from the drawing: ${l.take(3).joinToString("; ") { "${it.first} ${it.second}" }}" }
             }
