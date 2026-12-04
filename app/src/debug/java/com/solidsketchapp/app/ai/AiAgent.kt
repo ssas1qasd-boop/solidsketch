@@ -367,6 +367,18 @@ object AiAgent {
         return (ctx * 6 / 10 - AiSkills.approxTokens(SYSTEM_PROMPT)).coerceAtLeast(300)
     }
 
+    /** The Ø values of a drawing text. */
+    fun diameters(text: String) = Regex("[ØΦ⌀]\\s*(\\d+(?:\\.\\d+)?)").findAll(text).mapNotNull { it.groupValues[1].toDoubleOrNull() }.toSet()
+
+    /** Spot check error 7 (flange "Disc Ø60" made as a 60 x 60 box): the refusal when [c0] is a square box whose side is
+     *  one of the drawing's [diameters]; null otherwise. */
+    fun roundAsBox(c0: Call, diameters: Set<Double>): String? {
+        val c = if (c0 is Call.Block) c0.box() else c0
+        if (c !is Call.Box || Math.abs(c.w - c.d) > 1e-6 || c.w !in diameters) return null
+        return "the drawing gives Ø${AiCommands.f(c.w)}: a round part is a cylinder, " +
+            "{\"tool\":\"createCylinder\",\"d\":${AiCommands.f(c.w)},\"h\":${AiCommands.f(c.h)},\"x\":${AiCommands.f(c.x)},\"y\":${AiCommands.f(c.y)},\"z\":${AiCommands.f(c.z)}}, not a box"
+    }
+
     fun run(user: String, llm: (String) -> String, host: Host, maxSteps: Int = MAX_STEPS): Outcome {
         val steps = ArrayList<Step>()
         var msg = user
@@ -378,7 +390,7 @@ object AiAgent {
         // spot check 2026-12-04 (l_bracket-039 made the same box, shell and hole again and again): an exact repeat of an
         // earlier create is refused; it names the body it made
         val created = HashMap<Call, String>()
-        val diameters = Regex("[ØΦ⌀]\\s*(\\d+(?:\\.\\d+)?)").findAll(user).mapNotNull { it.groupValues[1].toDoubleOrNull() }.toSet()
+        val diameters = diameters(user)
         while (true) {
             val said = llm(msg)
             var p0 = validate(said)
@@ -395,9 +407,7 @@ object AiAgent {
                     p0 = Parsed.Invalid("\"${made.first()}\" is the part you are building; deleting it leaves nothing. If it is finished, answer")
             } }
             // spot check error 7 (flange "Disc Ø60" made as a 60 x 60 box): a square box whose side is a diameter of the text
-            (p0 as? Parsed.Tool)?.call?.let { c0 -> val c = if (c0 is Call.Block) c0.box() else c0; if (c is Call.Box && Math.abs(c.w - c.d) < 1e-6 && c.w in diameters)
-                p0 = Parsed.Invalid("the drawing gives Ø${AiCommands.f(c.w)}: a round part is a cylinder, " +
-                    "{\"tool\":\"createCylinder\",\"d\":${AiCommands.f(c.w)},\"h\":${AiCommands.f(c.h)},\"x\":${AiCommands.f(c.x)},\"y\":${AiCommands.f(c.y)},\"z\":${AiCommands.f(c.z)}}, not a box") }
+            (p0 as? Parsed.Tool)?.call?.let { c -> roundAsBox(c, diameters)?.let { p0 = Parsed.Invalid(it) } }
             (p0 as? Parsed.Tool)?.call?.let { c -> created[c]?.let { was ->
                 p0 = Parsed.Invalid("this is the same call that already made \"$was\"; that feature is built. Build the NEXT feature " +
                     "the drawing names, or answer if every feature is made") } }

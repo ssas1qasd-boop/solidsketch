@@ -61,6 +61,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     }
 
     private val known = HashSet<Double>()
+    private var drawing = ""
     private fun learn(text: String) { for (m in NUM.findAll(text)) m.value.toDoubleOrNull()?.let { known += Math.round(it * 1000) / 1000.0 } }
     private fun isKnown(v: Double): Boolean { val r = Math.round(v * 1000) / 1000.0; return r in FREE || r in known || -r in known }
 
@@ -68,7 +69,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     fun run(request: String, sid: String, skills: String, bodies: () -> String): AiAgent.Outcome {
         val steps = ArrayList<AiAgent.Step>()
         val user = request.substringBefore("\nDrawing text:\n"); val page = request.substringAfter("\nDrawing text:\n")
-        learn(request)
+        learn(request); drawing = page
         if (!resume()) {
             mapPhase(user, page, sid, skills)?.let { return it }
         }
@@ -128,12 +129,34 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             val r = call.getString(k); val m = Regex("^T(\\d+)$").find(r) ?: return "\"$k\" must name an earlier task's body by its id (T1, T2, ...)"
             if (m.groupValues[1].toInt() !in 1..tasks.size) return "\"$k\":\"$r\" is not an earlier task (T1..T${tasks.size})"
         }
+        if (call.optString("tool") == "combine") {
+            val t = root(call.getString("target")); val w = root(call.getString("with"))
+            if (t == w) { val ch = call.getString(if (call.getString("with") != t) "with" else "target")
+                return "$ch changed $t's body itself and made no new body; there is nothing to join. If every feature of the drawing has its task, answer {\"map_done\":true}" }
+        }
         val p = AiAgent.validate(call.toString())
         if (p !is AiAgent.Parsed.Tool) return (p as? AiAgent.Parsed.Invalid)?.error ?: "the call is not a tool call"
+        AiAgent.roundAsBox(p.call, AiAgent.diameters(drawing))?.let { return it }
+        // loop 2026-12-04 (flange-001: "Bore Ø17 through disc and hub" mapped as depth 20)
+        if (p.call is AiAgent.Call.Hole && p.call.depth > 0) {
+            val d = AiCommands.f(p.call.d)
+            drawing.lines().firstOrNull { Regex("[ØΦ⌀]\\s*${Regex.escape(d)}(?![\\d.])").containsMatchIn(it) && it.contains("through", true) }
+                ?.let { return "the drawing says \"${it.trim()}\": a through hole has depth 0 (through the whole body)" }
+        }
+        // loop 2026-12-04 (flange-001 ended the map with delete T3, the part itself)
+        if (call.optString("tool") == "delete") { val r = root(call.getString("body"))
+            if (tasks.any { it.call.optString("tool") != "delete" && root(it.id) == r && it.id != r }) return "$r is the part this map builds; deleting it removes the part. If every feature of the drawing has its task, answer {\"map_done\":true}" }
         val bad = numbers(call).filter { !isKnown(it) }
         if (bad.isNotEmpty()) return "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
         tasks += Task("T${tasks.size + 1}", o.getString("map"), o.getString("main"), call)
         return null
+    }
+
+    /** The task that made the body task [id] works on (a hole, move or combine on T1 works on T1's body). */
+    private fun root(id: String): String {
+        val c = tasks.firstOrNull { it.id == id }?.call ?: return id
+        val r = c.optString("body").ifEmpty { if (c.optString("tool") == "combine") c.optString("target") else "" }
+        return if (r.isEmpty() || r == id) id else root(r)
     }
 
     private fun numbers(o: Any?): List<Double> = when (o) {

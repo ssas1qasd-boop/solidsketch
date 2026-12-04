@@ -71,6 +71,38 @@ class AiMapTest {
         assertTrue("$out", out is AiAgent.Outcome.Done && (out as AiAgent.Outcome.Done).answer.startsWith("The drawing gives no length"))
     }
 
+    /** Loop 2026-12-04 (bushing-001): after "hole T1" the planner wrote combine union T1 with "T2 T3" three times. A hole
+     *  changes T1 itself and makes no body: the refusal says so and points to map_done. */
+    @Test fun joiningAFeatureToItsOwnBodyIsRefused() {
+        val talk = Script(mapOf("-map" to mutableListOf(map[1], map[2],
+            """{"map":"join","main":"body","call":{"tool":"combine","op":"union","target":"T1","with":"T2"}}""",
+            """{"ask":"stop"}""")))
+        AiMap(talk, object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }, null).run(request, "s", "", { "" })
+        val last = talk.sent.last().second
+        assertTrue(last, last.contains("T2 changed T1's body") && last.contains("map_done"))
+    }
+
+    /** Loop 2026-12-04 (flange-001): the map made "Disc Ø60" a 60 x 60 box, the through bore 20 deep, and ended with
+     *  delete T3 (the part). Each is refused with the reason. */
+    @Test fun mapRefusesBoxDiscShallowThroughHoleAndDeletingThePart() {
+        val fl = AiDrawing.request("Model the part in the attached drawing.", "Disc Ø60, thickness 20, from z = 0 to 20.\n" +
+            "Hub Ø26, height 34, on top of the disc (z = 20 to 54).\nBore Ø17 through disc and hub.\nOne body.")
+        val talk = Script(mapOf("-map" to mutableListOf(
+            """{"map":"disc","main":"body","call":{"tool":"createBox","w":60,"d":60,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"map":"disc","main":"body","call":{"tool":"createCylinder","d":60,"h":20,"x":0,"y":0,"z":0}}""",
+            """{"map":"bore","main":"holes","call":{"tool":"hole","body":"T1","d":17,"axis":"z","x":0,"y":0,"z":0,"depth":20,"cbore":0,"cdepth":0}}""",
+            """{"map":"bore","main":"holes","call":{"tool":"hole","body":"T1","d":17,"axis":"z","x":0,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"map":"end","main":"end","call":{"tool":"delete","body":"T1"}}""",
+            """{"ask":"stop"}""")))
+        AiMap(talk, object : AiAgent.Host { override fun beginChange() {}; override fun exec(call: AiAgent.Call) = "no bodies" }, null).run(fl, "s", "", { "" })
+        val r = talk.sent.map { it.second }
+        assertTrue(r[1], r[1].contains("createCylinder"))
+        assertTrue(r[2], r[2].startsWith("Added T1"))
+        assertTrue(r[3], r[3].contains("depth 0"))
+        assertTrue(r[4], r[4].startsWith("Added T2"))
+        assertTrue(r[5], r[5].contains("T1 is the part"))
+    }
+
     @Test fun onlyDrawingRequestsUseTheMap() {
         assertTrue(AiMap.applies(request))
         assertTrue(!AiMap.applies("make a box 20 x 20 x 20"))
