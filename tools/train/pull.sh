@@ -8,7 +8,7 @@ U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K()
 # demo, never shipped) and version 2 (solidsketch-lora-v2, clean), side by side on the same 150 held-out turns
 for KN in solidsketch-lora solidsketch-lora-v2; do
   echo "== $KN"; kaggle kernels status "$U/$KN" 2>&1 | tee -a status.txt
-  if grep -Eq "$KN\" has status \"KernelWorkerStatus.(COMPLETE|ERROR)" status.txt; then
+  if grep -Eq "/$KN has status \"KernelWorkerStatus.(COMPLETE|ERROR)" status.txt; then
     mkdir -p "kaggle-out/$KN"; kaggle kernels output "$U/$KN" -p "kaggle-out/$KN" 2>&1 | tail -2
     [ -f "kaggle-out/$KN/train.log" ] && tail -40 "kaggle-out/$KN/train.log" > "train-log-$KN.txt"
     [ -f "kaggle-out/$KN/eval.json" ] && cp "kaggle-out/$KN/eval.json" "eval-$KN.txt"
