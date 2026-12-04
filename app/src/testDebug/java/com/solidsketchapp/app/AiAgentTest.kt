@@ -105,6 +105,31 @@ class AiAgentTest {
         assertTrue(llm.sent[2], llm.sent[2].startsWith("Tool error:") && llm.sent[2].contains("Box 1"))
     }
 
+    /** Spot check error 7 (approach e): flange-001/002/004 made the disc "Ø60" as a 60 x 60 box despite the recipe. */
+    @Test fun squareBoxOfADrawingDiameterIsRefused() {
+        val llm = FakeLlm(
+            """{"tool":"createBox","w":60,"d":60,"h":20,"x":0,"y":0,"z":0}""",
+            """{"tool":"createCylinder","d":60,"h":20,"x":0,"y":0,"z":0}""",
+            """{"answer":"Done."}""")
+        val host = FakeHost()
+        val out = AiAgent.run("Drawing text: Disc Ø60, thickness 20", llm, host)
+        assertTrue(out is AiAgent.Outcome.Done)
+        assertEquals(listOf("Cylinder 1"), host.bodies.keys.toList())
+        assertTrue(llm.sent[1], llm.sent[1].startsWith("Tool error:") && llm.sent[1].contains("createCylinder"))
+        // a square box with no such diameter is fine
+        val h2 = FakeHost()
+        AiAgent.run("Plate 60 x 60, hole Ø8", FakeLlm("""{"tool":"createBox","w":60,"d":60,"h":5,"x":0,"y":0,"z":0}""", """{"answer":"ok"}"""), h2)
+        assertEquals(1, h2.bodies.size)
+    }
+
+    /** createBlock: a box by the extents a drawing gives ("x = -13 to 39.5"), the same Box call. */
+    @Test fun createBlockIsABoxByExtents() {
+        val p = AiAgent.validate("""{"tool":"createBlock","x0":-13,"x1":39.5,"y0":-13,"y1":13,"z0":15,"z1":29}""")
+        assertEquals(AiAgent.Parsed.Tool(AiAgent.Call.Box(52.5, 26.0, 14.0, 13.25, 0.0, 15.0)), p)
+        assertTrue(com.solidsketchapp.app.ai.AiCommands.allowed("""{"tool":"createBlock","x0":-13,"x1":39.5,"y0":-13,"y1":13,"z0":15,"z1":29}"""))
+        assertTrue(AiAgent.validate("""{"tool":"createBlock","x0":5,"x1":5,"y0":0,"y1":1,"z0":0,"z1":1}""") is AiAgent.Parsed.Invalid)
+    }
+
     @Test fun threeInvalidAnswersEndTheRequest() {
         val llm = FakeLlm("""{"tool":"createBox","w":1}""", """{"tool":"nope"}""", """{"tool":"createBox","w":1,"d":1}""")
         val out = AiAgent.run("x", llm, FakeHost())

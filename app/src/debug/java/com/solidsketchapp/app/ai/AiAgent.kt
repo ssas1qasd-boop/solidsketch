@@ -73,6 +73,7 @@ object AiAgent {
 
     val TOOLS = listOf(
         Spec("createBox", "w, d, h (mm), x, y, z (optional, base centre)", "a new box w wide (X), d deep (Y), h high (Z)"),
+        Spec("createBlock", "x0, x1, y0, y1, z0, z1 (mm)", "a new box from x0 to x1, y0 to y1, z0 to z1 (the extents a drawing gives)"),
         Spec("createCylinder", "d, h (mm), x, y, z (optional, base centre)", "a new upright cylinder of diameter d and height h"),
         Spec("createSphere", "d (mm), x, y, z (optional, centre)", "a new sphere of diameter d"),
         Spec("move", "body, dx, dy, dz (mm)", "moves a body"),
@@ -211,6 +212,13 @@ object AiAgent {
             if (Math.abs(to - from) < MIN_MM) throw Bad("from and to must differ")
             Call.SketchExtrude(vec("origin", 3), u, v, lines, circles, minOf(from, to), maxOf(from, to), op, if (op == "new") "" else body(a, "target"))
         }
+        "createBlock" -> {
+            val v = listOf("x0", "x1", "y0", "y1", "z0", "z1").map { pos(a, it).also { _ -> if (!a.has(it)) throw Bad("\"$it\" is missing") } }
+            val w = Math.abs(v[1] - v[0]); val d = Math.abs(v[3] - v[2]); val h = Math.abs(v[5] - v[4])
+            if (minOf(w, d, h) < MIN_MM) throw Bad("each extent needs two different values (x0 ≠ x1, y0 ≠ y1, z0 ≠ z1)")
+            if (maxOf(w, d, h) > MAX_MM) throw Bad("sizes must be $MIN_MM..$MAX_MM mm")
+            Call.Box(w, d, h, (v[0] + v[1]) / 2, (v[2] + v[3]) / 2, minOf(v[4], v[5]))
+        }
         "hole" -> {
             val ax = a.optString("axis", "z").lowercase().firstOrNull() ?: 'z'
             if (ax !in "xyz") throw Bad("\"axis\" must be z, x or y")
@@ -263,7 +271,7 @@ object AiAgent {
      *  or [MAX_STEPS] calls. */
     /** Each tool's keys in order (for the repairs of positional calls). */
     val KEYS = mapOf("createBox" to listOf("w", "d", "h", "x", "y", "z"), "createCylinder" to listOf("d", "h", "x", "y", "z"),
-        "createSphere" to listOf("d", "x", "y", "z"), "move" to listOf("body", "dx", "dy", "dz"), "rotate" to listOf("body", "axis", "deg"),
+        "createSphere" to listOf("d", "x", "y", "z"), "createBlock" to listOf("x0", "x1", "y0", "y1", "z0", "z1"), "move" to listOf("body", "dx", "dy", "dz"), "rotate" to listOf("body", "axis", "deg"),
         "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(),
         "createPrism" to listOf("sides", "af", "h", "x", "y", "z"), "chamfer" to listOf("body", "c", "edges", "deg"),
         "thread" to listOf("body", "d", "pitch", "length", "from", "hand"), "subtractKeep" to listOf("target", "with"),
@@ -330,6 +338,7 @@ object AiAgent {
         // spot check 2026-12-04 (l_bracket-039 made the same box, shell and hole again and again): an exact repeat of an
         // earlier create is refused; it names the body it made
         val created = HashMap<Call, String>()
+        val diameters = Regex("[ØΦ⌀]\\s*(\\d+(?:\\.\\d+)?)").findAll(user).mapNotNull { it.groupValues[1].toDoubleOrNull() }.toSet()
         while (true) {
             val said = llm(msg)
             var p0 = validate(said)
@@ -345,6 +354,10 @@ object AiAgent {
                 else if (made.size == 1 && (n.equals("last", true) || made.first().equals(n, true)))
                     p0 = Parsed.Invalid("\"${made.first()}\" is the part you are building; deleting it leaves nothing. If it is finished, answer")
             } }
+            // spot check error 7 (flange "Disc Ø60" made as a 60 x 60 box): a square box whose side is a diameter of the text
+            (p0 as? Parsed.Tool)?.call?.let { c -> if (c is Call.Box && Math.abs(c.w - c.d) < 1e-6 && c.w in diameters)
+                p0 = Parsed.Invalid("the drawing gives Ø${AiCommands.f(c.w)}: a round part is a cylinder, " +
+                    "{\"tool\":\"createCylinder\",\"d\":${AiCommands.f(c.w)},\"h\":${AiCommands.f(c.h)},\"x\":${AiCommands.f(c.x)},\"y\":${AiCommands.f(c.y)},\"z\":${AiCommands.f(c.z)}}, not a box") }
             (p0 as? Parsed.Tool)?.call?.let { c -> created[c]?.let { was ->
                 p0 = Parsed.Invalid("this is the same call that already made \"$was\"; that feature is built. Build the NEXT feature " +
                     "the drawing names, or answer if every feature is made") } }

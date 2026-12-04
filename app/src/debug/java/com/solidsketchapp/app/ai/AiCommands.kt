@@ -95,6 +95,7 @@ object AiCommands {
     /** b) Every line the model may write: one tool call of the dictionary (keys in this order), an answer or a "cannot". */
     val REGEX: String = listOf(
         "\\{\"tool\":\"createBox\",${k("w", NUM)},${k("d", NUM)},${k("h", NUM)}$POS\\}",
+        "\\{\"tool\":\"createBlock\",${k("x0", NUM)},${k("x1", NUM)},${k("y0", NUM)},${k("y1", NUM)},${k("z0", NUM)},${k("z1", NUM)}\\}",
         "\\{\"tool\":\"createCylinder\",${k("d", NUM)},${k("h", NUM)}$POS\\}",
         "\\{\"tool\":\"createSphere\",${k("d", NUM)}$POS\\}",
         "\\{\"tool\":\"move\",${k("body", BODY)},${k("dx", NUM)},${k("dy", NUM)},${k("dz", NUM)}\\}",
