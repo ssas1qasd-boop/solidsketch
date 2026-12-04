@@ -223,6 +223,22 @@ class AiMapTest {
         assertTrue(talk.sent.any { it.first.endsWith("-T1") })  // the map was finished; T1's conversation started
     }
 
+    /** Loop map-7 (plate-001): the planner wrote empty groups again and again (copied from the prompt) and got 140 past
+     *  the number check with calc "140". A group must get its parts first, a bare-number calc teaches nothing, and an
+     *  empty group cannot end the map. */
+    @Test fun emptyGroupsAndBareNumberCalcAreRefused() {
+        val g1 = """{"task":"T1","ref":"G1","name":"set","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}"""
+        val r = mapOnly(request, g1,
+            """{"task":"T2","ref":"G2","name":"set 2","frame":{"in":"G1","at":[0,0,0],"axis":[0,0,1],"deg":0}}""",
+            """{"tool":"calc","expr":"140"}""",
+            """{"map_done":true}""",
+            """{"task":"T1.1","ref":"BU1","name":"outer cylinder","frame":{"in":"G1","at":[0,0,0],"axis":[0,0,1],"deg":0},"call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}""")
+        assertTrue(r[2], r[2].contains("group T1 G1 has no part yet"))
+        assertTrue(r[3], r[3].contains("calc of a single number adds nothing"))
+        assertTrue(r[4], r[4].contains("group T1 G1 has no part"))
+        assertTrue(r[5], r[5].startsWith("Added T1.1 BU1"))
+    }
+
     @Test fun onlyDrawingRequestsUseTheMap() {
         assertTrue(AiMap.applies(request))
         assertTrue(!AiMap.applies("make a box 20 x 20 x 20"))

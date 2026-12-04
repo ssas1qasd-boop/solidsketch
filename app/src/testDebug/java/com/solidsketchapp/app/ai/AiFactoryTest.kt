@@ -56,6 +56,35 @@ class AiFactoryTest {
         return bad
     }
 
+    /** The sample's calls as map lines: each task gets a part id by type (the builder's tag, else by tool), and body names
+     *  become those ids; calc lines stay. The ids come from replaying the calls, so they match the bodies exactly. */
+    private fun mapLines(s: AiFactory.Sample, lines: List<String>): List<String> {
+        val h = AiLoopTest.Host(emptyList()); val refOf = HashMap<String, String>(); val cnt = HashMap<String, Int>(); val out = ArrayList<String>()
+        var k = 0
+        fun byTool(c: AiAgent.Call): Pair<String, String> = when (c) {
+            is AiAgent.Call.Combine -> "U" to (if (c.op == "union") "join" else if (c.op == "subtract") "cut" else "common part")
+            is AiAgent.Call.SubtractKeep -> "U" to "tap"; is AiAgent.Call.Hole -> "H" to "hole"; is AiAgent.Call.HoleCircle -> "HC" to "hole circle"
+            is AiAgent.Call.Keyway -> "K" to "keyway"; is AiAgent.Call.Chamfer -> "C" to "chamfer"; is AiAgent.Call.Thread -> "TH" to "thread"
+            is AiAgent.Call.SketchExtrude -> "E" to (if (c.op == "new") "sketch extrude" else "sketch extrude ${c.op}")
+            is AiAgent.Call.Box, is AiAgent.Call.Block -> "BL" to "block"; is AiAgent.Call.Cylinder -> "S" to "cylinder"
+            is AiAgent.Call.HexBolt -> "BT" to "hex bolt"; is AiAgent.Call.HexNut -> "N" to "hex nut"; else -> "X" to "part"
+        }
+        try {
+            for ((i, l) in lines.withIndex()) {
+                val call = (AiAgent.validate(l) as AiAgent.Parsed.Tool).call
+                val r = h.exec(call)
+                if (call is AiAgent.Call.Calc) { out += l; continue }
+                val (pre, name) = s.tags.getOrNull(i) ?: byTool(call)
+                val ref = pre + cnt.merge(pre, 1, Int::plus)
+                Regex("created \"([^\"]+)\"").find(r)?.let { refOf[it.groupValues[1]] = ref }
+                val c = Regex("\"(body|target|with)\":\"([^\"]+)\"").replace(l) { m ->
+                    "\"${m.groupValues[1]}\":\"${refOf[m.groupValues[2]] ?: error("no part id for body ${m.groupValues[2]}")}\"" }
+                out += "{\"task\":\"T${++k}\",\"ref\":\"$ref\",\"name\":\"$name\",\"call\":$c}"
+            }
+        } finally { h.bodies.forEach { SsNative.free(it.mesh) } }
+        return out
+    }
+
     /** One sample: build, write the five files, check. Returns the problems (empty = passed). */
     private fun run(s: AiFactory.Sample, dir: File, drawingNo: String, bbox: DoubleArray?): List<String> {
         val problems = ArrayList<String>()
@@ -75,6 +104,12 @@ class AiFactoryTest {
             val doc = SsDoc.Doc(bodies.size + 1, bodies.size, SsDoc.Sketch.EMPTY, null, emptyList(), bodies)
             File(dir, "part.ss").writeBytes(SsDoc.encode(drawingNo.lowercase(), "2026-12-04T00:00:00Z", doc))
             File(dir, "calls.jsonl").writeText(lines.joinToString("\n", postfix = "\n"))
+            // owner 2026-12-04 (docs/ai/ID-FRAMES.md, F8): the same tasks as map lines with part ids, checked by the map grammar
+            val map = mapLines(s, lines); val re = Regex(AiMap.REGEX)
+            map.firstOrNull { !re.matches(it) }?.let { problems += "map line not in the map grammar: ${it.take(200)}" }
+            val cre = Regex(AiCommands.REGEX)
+            lines.firstOrNull { !cre.matches(it) }?.let { problems += "call line not in the agent grammar: ${it.take(200)}" }
+            File(dir, "map.jsonl").writeText(map.joinToString("\n", postfix = "\n"))
             File(dir, "features.json").writeText(JSONObject().put("family", s.family).put("n", s.n).put("title", s.title).put("features", s.features).toString(1))
             val truth = JSONArray()
             for (b in h.bodies) { val g = got(b.mesh)

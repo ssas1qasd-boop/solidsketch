@@ -241,7 +241,8 @@ object AiCommands {
             is AiAgent.Call.Hole -> "{\"tool\":\"hole\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"axis\":\"${c.axis}\"${pos(c.x, c.y, c.z)},\"depth\":${f(c.depth)},\"cbore\":${f(c.cbore)},\"cdepth\":${f(c.cdepth)}}"
             is AiAgent.Call.HoleCircle -> "{\"tool\":\"holeCircle\",\"body\":\"${c.body}\",\"n\":${c.n},\"d\":${f(c.d)},\"pcd\":${f(c.pcd)},\"x\":${f(c.x)},\"y\":${f(c.y)},\"angle\":${f(c.angle)},\"depth\":${f(c.depth)}}"
             is AiAgent.Call.Block -> "{\"tool\":\"createBlock\",\"x0\":${f(c.x0)},\"x1\":${f(c.x1)},\"y0\":${f(c.y0)},\"y1\":${f(c.y1)},\"z0\":${f(c.z0)},\"z1\":${f(c.z1)}}"
-            is AiAgent.Call.Calc -> org.json.JSONObject().put("tool", "calc").put("expr", c.expr).toString()
+            // key order fixed by hand: the host JVM's org.json does not keep it, and the grammar wants "tool" first
+            is AiAgent.Call.Calc -> "{\"tool\":\"calc\",\"expr\":" + org.json.JSONObject.quote(c.expr) + "}"
             is AiAgent.Call.Keyway -> "{\"tool\":\"keyway\",\"body\":\"${c.body}\",\"b\":${f(c.b)},\"t1\":${f(c.t1)},\"length\":${f(c.length)},\"z\":${f(c.z)}}"
             is AiAgent.Call.SubtractKeep -> "{\"tool\":\"subtractKeep\",\"target\":\"${c.target}\",\"with\":\"${c.with}\"}"
             is AiAgent.Call.HexBolt -> "{\"tool\":\"hexBolt\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"L\":${f(c.L)},\"b\":${f(c.b)},\"s\":${f(c.s)},\"k\":${f(c.k)}," +

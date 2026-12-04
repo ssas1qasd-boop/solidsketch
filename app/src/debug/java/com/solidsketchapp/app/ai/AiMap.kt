@@ -49,8 +49,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             "- {\"task\":\"T1\",\"ref\":\"D1\",\"name\":\"disc\",\"row\":1,\"call\":{<the one tool call that does it>}}\n" +
             "- optional keys, in this order after name: \"on\":\"<part id it acts on>\", \"after\":\"<task that must be done first>\", " +
             "\"row\":<parts-list row or balloon, 0 = none>, \"frame\":{\"in\":\"<parent id, empty = world>\",\"at\":[x,y,z],\"axis\":[ax,ay,az],\"deg\":a}\n" +
-            "- a group of sub-parts: {\"task\":\"T2\",\"ref\":\"THROW1\",\"name\":\"throw 1\",\"frame\":{...}} (no call), then its sub-tasks T2.1, T2.2 ... with \"in\":\"THROW1\"\n" +
-            "- the same group again: {\"task\":\"T6\",\"ref\":\"THROW2\",\"name\":\"throw 2\",\"frame\":{\"in\":\"\",\"at\":[140,0,0],\"axis\":[1,0,0],\"deg\":180},\"repeat\":\"T2\"}\n" +
+            "- most parts need no group: every task has a call. ONLY when the drawing repeats a set of parts: a group line with no call " +
+            "({\"task\":\"T2\",\"ref\":\"G1\",\"name\":\"<set>\",\"frame\":{...}}), then its parts T2.1, T2.2 ... with \"in\":\"G1\"; " +
+            "the next copy is one line {\"task\":\"T3\",\"ref\":\"G2\",\"name\":\"<set> 2\",\"frame\":{<its place from the drawing>},\"repeat\":\"T2\"}\n" +
             "- {\"tool\":\"calc\",\"expr\":\"...\"} for ANY value you would work out; copy its Result number into the next task\n" +
             "- {\"map_done\":true} after the last task of the drawing text you were given\n" +
             "- {\"ask\":\"<question>\"} when a value the part needs is not on the drawing (never guess)\n" +
@@ -145,6 +146,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 msg = when {
                     o == null -> "Map error: write one line of JSON (a map line, calc, map_done or ask)."
                     o.has("ask") -> return AiAgent.Outcome.Done(o.getString("ask"), emptyList())
+                    // loop map-7 (plate-001: calc "140", then 140 in a frame): a calc of a bare number teaches nothing
+                    o.optString("tool") == "calc" && NUM.matches(o.optString("expr").trim()) ->
+                        "Map error: calc of a single number adds nothing; use the drawing's own numbers, or calc a sum of them."
                     o.optString("tool") == "calc" -> try { "Result: " + AiCalc.result(o.getString("expr")).also { learn(it.substringAfter("=")) } }
                         catch (e: Exception) { "Tool error: calc: ${e.message}" }
                     o.optBoolean("map_done") -> {
@@ -195,6 +199,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
 
         if (o.has("repeat")) return repeat(o.getString("repeat"), id, ref, o.getString("name"), after, row, frame)
         val call = o.optJSONObject("call")
+        // loop map-7 (plate-001: 21 empty groups copied from the prompt): a group must get its parts before anything else
+        emptyGroup()?.let { g -> if (!id.startsWith("${g.id}.")) return "group ${g.id} ${g.ref} has no part yet: write its first part ${g.id}.1 with a call and \"frame\":{\"in\":\"${g.ref}\",...}, " +
+            "or, if the drawing does not repeat a set of parts, write each part as a task with a call (no group)" }
         if (call == null) { tasks += Task(id, ref, o.getString("name"), "", after, row, frame, null); return null }
         // loop map-2 (bushing-001: combine T1 with "T2 T3", the holes on T1)
         if (call.optString("tool") == "combine" && call.optString("with").trim().contains(Regex("[\\s,]"))) {
@@ -237,6 +244,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         tasks += Task(id, ref, o.getString("name"), on, after, row, fr, call)
         return null
     }
+
+    /** The last group task that has no sub-task yet, or null. */
+    private fun emptyGroup() = tasks.lastOrNull { it.call == null }?.takeIf { g -> tasks.none { it.id.startsWith("${g.id}.") } }
 
     private fun notOnDrawing(bad: List<Double>) = "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
     private fun frameNumbers(f: AiFrame) = f.at.toList() + f.axis.toList() + f.deg
@@ -284,6 +294,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     /** Loop map-2 (flange-001: the bore was a new cylinder that no task cut away): at map_done, the bodies the map leaves
      *  against the drawing's body count; the refusal names the parts no task joins or cuts. */
     private fun mapLeftover(): String? {
+        emptyGroup()?.let { return "group ${it.id} ${it.ref} has no part; write its parts (${it.id}.1 ...) or leave groups out" }
         val want = wantBodies() ?: return null
         val alive = LinkedHashSet<String>()
         for (t in tasks) { val c = t.call ?: continue; val tool = c.optString("tool")

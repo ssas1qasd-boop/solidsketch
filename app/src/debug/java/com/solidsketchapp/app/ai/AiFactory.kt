@@ -13,7 +13,9 @@ import kotlin.math.sqrt
  *  The builder (AiFactoryTest on the JVM, the app later) runs the calls on sscore, writes the .ss and the PDF. */
 object AiFactory {
     class Sample(val family: String, val n: Int, val title: String, val notes: List<String>, val parts: List<String>,
-                 val features: JSONArray, val calls: List<AiAgent.Call>, val formula: Double?, val bodies: Int) {
+                 val features: JSONArray, val calls: List<AiAgent.Call>, val formula: Double?, val bodies: Int,
+                 /** Owner 2026-12-04 (docs/ai/ID-FRAMES.md): per call, the part-id prefix and name for map.jsonl (null = by tool). */
+                 val tags: List<Pair<String, String>?> = emptyList()) {
         /** The calls as the agent writes them (one JSON line each), parsed back by AiAgent.validate. */
         fun lines(): List<String> = calls.map { json(it) }
     }
@@ -41,24 +43,26 @@ object AiFactory {
     /** Names the bodies the way the app does ("Box 1", "Cylinder 2", ...): one counter for every body made. */
     private class B {
         val calls = ArrayList<AiAgent.Call>(); private var id = 1
+        val tags = ArrayList<Pair<String, String>?>()
         private fun made(kind: String) = "$kind ${id++}"
-        fun box(w: Double, d: Double, h: Double, x: Double, y: Double, z: Double): String { calls += AiAgent.Call.Box(w, d, h, x, y, z); return made("Box") }
-        fun cyl(d: Double, h: Double, x: Double, y: Double, z: Double): String { calls += AiAgent.Call.Cylinder(d, h, x, y, z); return made("Cylinder") }
-        fun prism(sides: Int, af: Double, h: Double, x: Double, y: Double, z: Double): String { calls += AiAgent.Call.Prism(sides, af, h, x, y, z); return made("Prism") }
-        fun union(t: String, w: String) { calls += AiAgent.Call.Combine("union", t, w) }
-        fun cut(t: String, w: String) { calls += AiAgent.Call.Combine("subtract", t, w) }
-        fun rotate(b: String, axis: Char, deg: Double) { calls += AiAgent.Call.Rotate(b, axis, deg) }
-        fun chamfer(b: String, c: Double, edges: String, deg: Double) { calls += AiAgent.Call.Chamfer(b, c, edges, deg) }
-        fun bolt(c: AiAgent.Call.HexBolt): String { calls += c; return made("Bolt") }
-        fun nut(c: AiAgent.Call.HexNut): String { calls += c; return made("Nut") }
-        fun subtractKeep(t: String, w: String) { calls += AiAgent.Call.SubtractKeep(t, w) }
+        private fun add(c: AiAgent.Call, r: String? = null, nm: String? = null) { calls += c; tags += r?.let { it to (nm ?: it) } }
+        fun box(w: Double, d: Double, h: Double, x: Double, y: Double, z: Double, r: String? = null, nm: String? = null): String { add(AiAgent.Call.Box(w, d, h, x, y, z), r, nm); return made("Box") }
+        fun cyl(d: Double, h: Double, x: Double, y: Double, z: Double, r: String? = null, nm: String? = null): String { add(AiAgent.Call.Cylinder(d, h, x, y, z), r, nm); return made("Cylinder") }
+        fun prism(sides: Int, af: Double, h: Double, x: Double, y: Double, z: Double): String { add(AiAgent.Call.Prism(sides, af, h, x, y, z)); return made("Prism") }
+        fun union(t: String, w: String) { add(AiAgent.Call.Combine("union", t, w)) }
+        fun cut(t: String, w: String) { add(AiAgent.Call.Combine("subtract", t, w)) }
+        fun rotate(b: String, axis: Char, deg: Double) { add(AiAgent.Call.Rotate(b, axis, deg)) }
+        fun chamfer(b: String, c: Double, edges: String, deg: Double) { add(AiAgent.Call.Chamfer(b, c, edges, deg)) }
+        fun bolt(c: AiAgent.Call.HexBolt): String { add(c, "BT", "hex bolt"); return made("Bolt") }
+        fun nut(c: AiAgent.Call.HexNut): String { add(c, "N", "hex nut"); return made("Nut") }
+        fun subtractKeep(t: String, w: String) { add(AiAgent.Call.SubtractKeep(t, w)) }
         // owner 2026-12-04: the training calls use the feature tools and calc, numbers as the drawing gives them
-        fun block(x0: Double, x1: Double, y0: Double, y1: Double, z0: Double, z1: Double): String { calls += AiAgent.Call.Block(x0, x1, y0, y1, z0, z1); return made("Box") }
-        fun calc(expr: String): Double { calls += AiAgent.Call.Calc(expr); return Math.round(AiCalc.eval(expr) * 1e6) / 1e6 }
-        fun hole(body: String, d: Double, axis: Char, x: Double, y: Double, z: Double, cbore: Double = 0.0, cdepth: Double = 0.0) {
-            calls += AiAgent.Call.Hole(body, d, axis, x, y, z, 0.0, cbore, cdepth) }
-        fun holeCircle(body: String, n: Int, d: Double, pcd: Double) { calls += AiAgent.Call.HoleCircle(body, n, d, pcd, 0.0, 0.0, 0.0, 0.0) }
-        fun keyway(body: String, b: Double, t1: Double, length: Double, z: Double) { calls += AiAgent.Call.Keyway(body, b, t1, length, z) }
+        fun block(x0: Double, x1: Double, y0: Double, y1: Double, z0: Double, z1: Double, r: String? = null, nm: String? = null): String { add(AiAgent.Call.Block(x0, x1, y0, y1, z0, z1), r, nm); return made("Box") }
+        fun calc(expr: String): Double { add(AiAgent.Call.Calc(expr)); return Math.round(AiCalc.eval(expr) * 1e6) / 1e6 }
+        fun hole(body: String, d: Double, axis: Char, x: Double, y: Double, z: Double, cbore: Double = 0.0, cdepth: Double = 0.0, r: String = "H", nm: String = "hole") {
+            add(AiAgent.Call.Hole(body, d, axis, x, y, z, 0.0, cbore, cdepth), r, nm) }
+        fun holeCircle(body: String, n: Int, d: Double, pcd: Double) { add(AiAgent.Call.HoleCircle(body, n, d, pcd, 0.0, 0.0, 0.0, 0.0), "HC", "hole circle") }
+        fun keyway(body: String, b: Double, t1: Double, length: Double, z: Double) { add(AiAgent.Call.Keyway(body, b, t1, length, z), "K", "keyway") }
     }
     private fun feat(vararg kv: Pair<String, Any>) = JSONObject().apply { for ((k, v) in kv) put(k, v) }
 
@@ -94,7 +98,7 @@ object AiFactory {
         val pattern = r.nextInt(4)  // 0 none, 1 centre, 2 two on X, 3 four corners
         val holes = when (pattern) { 0 -> emptyList(); 1 -> listOf(0.0 to 0.0); 2 -> listOf(-l / 2 + e to 0.0, l / 2 - e to 0.0)
             else -> listOf(-l / 2 + e to -w / 2 + e, l / 2 - e to -w / 2 + e, l / 2 - e to w / 2 - e, -l / 2 + e to w / 2 - e) }
-        val b = B(); val p = b.box(l, w, t, 0.0, 0.0, 0.0)
+        val b = B(); val p = b.box(l, w, t, 0.0, 0.0, 0.0, "PL", "plate")
         for ((x, y) in holes) b.hole(p, d, 'z', dn(x), dn(y), 0.0)
         val notes = mutableListOf("Plate ${n(l)} × ${n(w)} × ${n(t)}: length ${n(l)} (X), width ${n(w)} (Y), thickness ${n(t)} (Z).",
             "Base on z = 0, centred on the origin.")
@@ -104,7 +108,7 @@ object AiFactory {
         holes.forEachIndexed { i, (x, y) -> f.put(feat("id" to "F${i + 2}", "type" to "hole", "d" to d, "x" to x, "y" to y, "through" to true)) }
         return Sample("plate", n, "Plate ${n(l)} × ${n(w)} × ${n(t)}" + if (holes.isEmpty()) "" else ", ${holes.size} × Ø${n(d)}", notes,
             listOf("Plate ${n(l)} × ${n(w)} × ${n(t)}" + if (holes.isEmpty()) "" else ", holes ${holes.size} × Ø${n(d)} through"),
-            f, b.calls, l * w * t - holes.size * cyl(d, t), 1)
+            f, b.calls, l * w * t - holes.size * cyl(d, t), 1, b.tags)
     }
 
     private fun flange(r: java.util.Random, n: Int): Sample {
@@ -113,7 +117,7 @@ object AiFactory {
         val bore = Math.round(hub * (0.4 + 0.3 * r.nextDouble())).toDouble()
         val pcd = Math.round((od + hub) / 4) * 2.0; val holes = 3 + r.nextInt(6)
         val hd = pick(r, 5.0, minOf(14.0, (od - hub) / 2 - 4, PI * pcd / holes - 4), 1.0)
-        val b = B(); val f0 = b.cyl(od, t, 0.0, 0.0, 0.0); b.union(f0, b.cyl(hub, hh, 0.0, 0.0, t)); b.hole(f0, bore, 'z', 0.0, 0.0, 0.0)
+        val b = B(); val f0 = b.cyl(od, t, 0.0, 0.0, 0.0, "D", "disc"); b.union(f0, b.cyl(hub, hh, 0.0, 0.0, t, "HB", "hub")); b.hole(f0, bore, 'z', 0.0, 0.0, 0.0, r = "B", nm = "bore")
         b.holeCircle(f0, holes, hd, pcd)
         val f = JSONArray().put(feat("id" to "F1", "type" to "disc", "d" to od, "t" to t)).put(feat("id" to "F2", "type" to "hub", "d" to hub, "h" to hh))
             .put(feat("id" to "F3", "type" to "bore", "d" to bore, "through" to true))
@@ -124,7 +128,7 @@ object AiFactory {
             "Bore Ø${n(bore)} through disc and hub.",
             "$holes holes Ø${n(hd)} through the disc, equally spaced on PCD ${n(pcd)}, the first on +X."),
             listOf("Flange Ø${n(od)} × ${n(t)}, hub Ø${n(hub)} × ${n(hh)}, bore Ø${n(bore)}, $holes × Ø${n(hd)} on PCD ${n(pcd)}"),
-            f, b.calls, cyl(od, t) + cyl(hub, hh) - cyl(bore, t + hh) - holes * cyl(hd, t), 1)
+            f, b.calls, cyl(od, t) + cyl(hub, hh) - cyl(bore, t + hh) - holes * cyl(hd, t), 1, b.tags)
     }
 
     /** DIN 6885 A keys: shaft over d -> width b, shaft keyway depth t1. */
@@ -148,7 +152,7 @@ object AiFactory {
         val b = B(); var z = 0.0; var shaft = ""
         val f = JSONArray()
         for ((i, s) in seg.withIndex()) {
-            val c = b.cyl(s[0], s[1], 0.0, 0.0, z); if (i == 0) shaft = c else b.union(shaft, c)
+            val c = b.cyl(s[0], s[1], 0.0, 0.0, z, "S", "step ${i + 1}"); if (i == 0) shaft = c else b.union(shaft, c)
             f.put(feat("id" to "F${i + 1}", "type" to "step", "d" to s[0], "l" to s[1], "z" to z)); z += s[1]
         }
         val z0 = seg.take(ki).sumOf { it[1] }; val kz = z0 + (seg[ki][1] - kl) / 2
@@ -160,22 +164,22 @@ object AiFactory {
         notes += "Keyway on step ${ki + 1} (DIN 6885 A, square ends): width ${n(kb)}, depth t1 = ${n(kt)}, length ${n(kl)}, on +X, z = ${n(kz)} to ${n(kz + kl)}."
         val vol = seg.sumOf { cyl(it[0], it[1]) } - keyArea(kd / 2, kb, kt) * kl
         return Sample("stepped_shaft", n, "Stepped shaft ${seg.joinToString(" / ") { "Ø" + n(it[0]) }} with keyway", notes,
-            listOf("Shaft, ${steps} steps, total length ${n(z)}, keyway ${n(kb)} × ${n(kt)} × ${n(kl)}"), f, b.calls, vol, 1)
+            listOf("Shaft, ${steps} steps, total length ${n(z)}, keyway ${n(kb)} × ${n(kt)} × ${n(kl)}"), f, b.calls, vol, 1, b.tags)
     }
 
     private fun bushing(r: java.util.Random, n: Int): Sample {
         val od = pick(r, 20.0, 80.0, 2.0); val l = pick(r, 15.0, 60.0, 1.0)
         val bore = Math.round(od * (0.3 + 0.3 * r.nextDouble())).toDouble()
         val cb = minOf(Math.round(od * 0.85).toDouble() - 1, bore + pick(r, 4.0, 14.0, 1.0)); val cbd = pick(r, 2.0, maxOf(2.0, Math.floor(l / 3)), 1.0)
-        val b = B(); val s = b.cyl(od, l, 0.0, 0.0, 0.0)
-        b.hole(s, bore, 'z', 0.0, 0.0, 0.0, cb, cbd)
+        val b = B(); val s = b.cyl(od, l, 0.0, 0.0, 0.0, "BU", "bushing")
+        b.hole(s, bore, 'z', 0.0, 0.0, 0.0, cb, cbd, "B", "bore and counterbore")
         val f = JSONArray().put(feat("id" to "F1", "type" to "cylinder", "d" to od, "l" to l)).put(feat("id" to "F2", "type" to "bore", "d" to bore, "through" to true))
             .put(feat("id" to "F3", "type" to "counterbore", "d" to cb, "depth" to cbd, "face" to "top"))
         return Sample("bushing", n, "Bushing Ø${n(od)} × ${n(l)} with counterbore", listOf(
             "Bushing Ø${n(od)}, length ${n(l)} along Z, from z = 0 to ${n(l)}, axis through the origin.",
             "Bore Ø${n(bore)} through.", "Counterbore Ø${n(cb)}, depth ${n(cbd)}, from the top face (z = ${n(l)})."),
             listOf("Bushing Ø${n(od)} × ${n(l)}, bore Ø${n(bore)}, counterbore Ø${n(cb)} × ${n(cbd)}"),
-            f, b.calls, cyl(od, l) - cyl(bore, l - cbd) - cyl(cb, cbd), 1)
+            f, b.calls, cyl(od, l) - cyl(bore, l - cbd) - cyl(cb, cbd), 1, b.tags)
     }
 
     /** ISO 261 coarse pitch, ISO 4014 / 4017 head (s, k), ISO 4032 nut (m). */
@@ -207,14 +211,14 @@ object AiFactory {
             "Nut ISO 4032 $name: s = ${n(s)}, m = ${n(m)}, hole Ø${n(hole)}, 30° chamfers both faces, on the bolt from z = ${n(zn)} to ${n(zn + m)}.",
             "The nut is threaded by the bolt (nut minus bolt, bolt kept): 2 bodies."),
             listOf("Hex bolt $name × ${n(p)} × ${n(l)}, b = ${n(bt)}, s = ${n(s)}, k = ${n(k)}", "Hex nut $name, s = ${n(s)}, m = ${n(m)}, z = ${n(zn)}"),
-            f, b.calls, null, 2)
+            f, b.calls, null, 2, b.tags)
     }
 
     private fun lBracket(r: java.util.Random, n: Int): Sample {
         val a = pick(r, 40.0, 150.0, 5.0); val w = pick(r, 20.0, 100.0, 5.0); val t = pick(r, 4.0, 15.0, 1.0); val h = pick(r, 30.0, 120.0, 5.0)
         val hd = pick(r, 4.0, minOf(14.0, w / 3, (h - t) / 3), 1.0); val e = maxOf(hd, 8.0)
         val b = B(); val hw = b.calc("${n(w)}/2")
-        val base = b.block(0.0, a, -hw, hw, 0.0, t); b.union(base, b.block(0.0, t, -hw, hw, 0.0, h))
+        val base = b.block(0.0, a, -hw, hw, 0.0, t, "BL", "base"); b.union(base, b.block(0.0, t, -hw, hw, 0.0, h, "BL", "upright"))
         val bh = listOf(t + (a - t) / 2 to -w / 4, t + (a - t) / 2 to w / 4).takeIf { a - t > 2 * e } ?: emptyList()
         for ((x, y) in bh) b.hole(base, hd, 'z', dn(x), dn(y), 0.0)
         val zu = t + (h - t) / 2
@@ -229,7 +233,7 @@ object AiFactory {
         if (uh.isNotEmpty()) notes += "Upright: 2 holes Ø${n(hd)} through along X, at z = ${n(zu)}, y = ±${n(w / 4)}."
         return Sample("l_bracket", n, "L-bracket ${n(a)} × ${n(h)} × ${n(w)}, t ${n(t)}", notes,
             listOf("L-bracket ${n(a)} × ${n(h)} × ${n(w)}, t = ${n(t)}, holes ${bh.size + uh.size} × Ø${n(hd)}"),
-            f, b.calls, a * w * t + t * w * (h - t) - (bh.size + uh.size) * cyl(hd, t), 1)
+            f, b.calls, a * w * t + t * w * (h - t) - (bh.size + uh.size) * cyl(hd, t), 1, b.tags)
     }
 
     private fun crankShaft(r: java.util.Random, n: Int): Sample {
@@ -239,12 +243,12 @@ object AiFactory {
         val wx = (e + dp / 2 + 4 - (dj / 2 + 4)) / 2  // web centre on X: from -(dj/2+4) to e + dp/2 + 4
         val b = B(); var z = 0.0
         val x0 = dn(wx - wl / 2); val x1 = dn(wx + wl / 2)
-        val s = b.cyl(dj, lj, 0.0, 0.0, z); z += lj
+        val s = b.cyl(dj, lj, 0.0, 0.0, z, "J", "journal 1"); z += lj
         val hw = b.calc("${n(ww)}/2")
-        b.union(s, b.block(x0, x1, -hw, hw, z, b.calc("${n(z)} + ${n(tw)}"))); z += tw
-        b.union(s, b.cyl(dp, lp, e, 0.0, z)); z += lp
-        b.union(s, b.block(x0, x1, -hw, hw, z, b.calc("${n(z)} + ${n(tw)}"))); z += tw
-        b.union(s, b.cyl(dj, lj, 0.0, 0.0, z)); z += lj
+        b.union(s, b.block(x0, x1, -hw, hw, z, b.calc("${n(z)} + ${n(tw)}"), "W", "web")); z += tw
+        b.union(s, b.cyl(dp, lp, e, 0.0, z, "P", "pin")); z += lp
+        b.union(s, b.block(x0, x1, -hw, hw, z, b.calc("${n(z)} + ${n(tw)}"), "W", "web")); z += tw
+        b.union(s, b.cyl(dj, lj, 0.0, 0.0, z, "J", "journal 2")); z += lj
         val f = JSONArray().put(feat("id" to "F1", "type" to "journal", "d" to dj, "l" to lj, "z" to 0)).put(feat("id" to "F2", "type" to "web", "l" to wl, "w" to ww, "t" to tw, "z" to lj))
             .put(feat("id" to "F3", "type" to "pin", "d" to dp, "l" to lp, "throw" to e, "z" to lj + tw)).put(feat("id" to "F4", "type" to "web", "mirror_of" to "F2", "z" to lj + tw + lp))
             .put(feat("id" to "F5", "type" to "journal", "mirror_of" to "F1", "z" to lj + 2 * tw + lp))
@@ -255,7 +259,7 @@ object AiFactory {
             "Crank pin Ø${n(dp)}, length ${n(lp)}, axis at x = ${n(e)} (throw ${n(e)}), z = ${n(lj + tw)} to ${n(lj + tw + lp)}.",
             "One body (all joined)."),
             listOf("Crank shaft: journals Ø${n(dj)} × ${n(lj)}, pin Ø${n(dp)} × ${n(lp)}, throw ${n(e)}, webs ${n(wl)} × ${n(ww)} × ${n(tw)}"),
-            f, b.calls, 2 * cyl(dj, lj) + cyl(dp, lp) + 2 * wl * ww * tw, 1)
+            f, b.calls, 2 * cyl(dj, lj) + cyl(dp, lp) + 2 * wl * ww * tw, 1, b.tags)
     }
 
     private fun round3(v: Double) = Math.round(v * 1000) / 1000.0

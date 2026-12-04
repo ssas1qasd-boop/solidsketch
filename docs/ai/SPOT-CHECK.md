@@ -150,6 +150,9 @@ profile, box 38 × 38). DeepCAD's own rebuild (cadlib) agrees with ours where it
 | map-5 | only the SAME refused answer 3× ends the map (turn cap 60 stays); the loose-body refusal shows the combine line (main body target, loose body with) | PASS | PASS | FAIL | flange: the combine hint worked at once (T6 subtract T1 with T4); then the same refused chamfer (hub) 3× ended the map |
 | map-6 | a feature the drawing does not name is dropped ("Not added …, next task"), not an error the model can repeat | PASS | PASS | PASS | 3 of 3; flange map: cylinder after the Ø refusal, subtract after the loose-body hint |
 
+| map-7 | ids and frames in the map (docs/ai/ID-FRAMES.md) | FAIL | FAIL | FAIL | plate: 21 empty groups THROW1..21 copied from the prompt example; 140 laundered with calc "140" |
+| map-8 | group/repeat lines only "when the drawing repeats a set of parts" (neutral example G1); a new group refused while the last has no part; empty group cannot end the map; calc of a bare number refused | … | … | … | logs/loop-map8.txt |
+
 ## Round 2 replay (all samples, no model), 2026-12-04
 
 CI runs 47274831998, 47274840818, 47274849661, 47274857719 (plans spot-replay-1of4..4of4): **1,607 of 1,607 pass**
