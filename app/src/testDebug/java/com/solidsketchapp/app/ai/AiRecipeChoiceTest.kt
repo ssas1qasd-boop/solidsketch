@@ -24,4 +24,14 @@ class AiRecipeChoiceTest {
         }
         assertEquals(bad.take(5).joinToString("\n"), 0, bad.size)
     }
+
+    /** A DeepCAD sheet (numbered sketches + extrudes) loads recipe-sketch-extrude and no family recipe. */
+    @Test fun deepcadLoadsTheSketchRecipe() {
+        val text = "DeepCAD model 0023-00239323\n1. Sketch 1 on the plane through (0, 0, 0), x axis u (1, 0, 0), y axis v (0, 0, 1), normal (0, -1, 0): " +
+            "outline: line (10, -15) to (10, 15), arc (10, 15) to (-10, 15), centre (0, 15), sweep 180°; circle centre (0, -15) r 2 (Ø4).\n" +
+            "   Extrude 0 to 3 along the normal: new body.\nOne body. Source: DeepCAD (MIT), public Onshape model 0023-00239323.\nParts list\nPart 0023-00239323: 1 sketch extrude"
+        val req = AiDrawing.request("Model the part in the attached drawing.", text)
+        val c = AiSkills.choose(skills, req, listOf("application/pdf"), AiAgent.skillsBudget(8192))
+        assertEquals(c.note, listOf("recipe-sketch-extrude"), c.skills.map { it.name }.filter { it.startsWith("recipe-") })
+    }
 }

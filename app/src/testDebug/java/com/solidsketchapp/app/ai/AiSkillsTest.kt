@@ -20,7 +20,7 @@ class AiSkillsTest {
     @Test fun everySkillParsesAndFitsTheBudget() {
         val all = load()
         assertEquals(setOf("solidsketch-commands", "drawing-reading", "shape-to-commands", "crankshaft-example", "learned-rules",
-            "recipe-plate", "recipe-flange", "recipe-stepped-shaft", "recipe-bushing", "recipe-l-bracket", "recipe-crank-shaft"),
+            "recipe-plate", "recipe-flange", "recipe-stepped-shaft", "recipe-bushing", "recipe-l-bracket", "recipe-crank-shaft", "recipe-sketch-extrude"),
             all.map { it.name }.toSet())
         for (s in all) {
             assertTrue("${s.name} description", s.description.length in 20..300)
