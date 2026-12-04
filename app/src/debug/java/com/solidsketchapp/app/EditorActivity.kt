@@ -4354,11 +4354,12 @@ class EditorActivity : ComponentActivity() {
             }
             is AiAgent.Call.Calc -> com.solidsketchapp.app.ai.AiCalc.result(call.expr)
             AiAgent.Call.ListBodies -> onUi { aiBodyList(mine()) }
-            is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut -> {
+            is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut, is AiAgent.Call.Revolve, is AiAgent.Call.Loft, is AiAgent.Call.Sweep -> {
                 val (m, kind, what) = com.solidsketchapp.app.ai.AiParts.make(call)!!
                 add(m, kind, what)
             }
-            is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.Hole, is AiAgent.Call.HoleCircle, is AiAgent.Call.Keyway, is AiAgent.Call.Place -> {
+            is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.Hole, is AiAgent.Call.HoleCircle, is AiAgent.Call.Keyway, is AiAgent.Call.Place,
+            is AiAgent.Call.Fillet, is AiAgent.Call.Mirror, is AiAgent.Call.LinearPattern, is AiAgent.Call.CircularPattern -> {
                 val (b, m) = take(com.solidsketchapp.app.ai.AiParts.changedBody(call))
                 try {
                     val (r, what) = com.solidsketchapp.app.ai.AiParts.change(call, m)!!

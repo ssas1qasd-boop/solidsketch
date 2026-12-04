@@ -33,6 +33,32 @@ object AiParts {
         try { return ok(SsNative.booleanOp(a, b, op), what) } finally { SsNative.free(a); SsNative.free(b) }
     }
 
+    /** TOOLS.md loft: each section [z, d] (64-point circle round x, y) or [z, x1, y1, ...] at height z. */
+    fun loft(c: AiAgent.Call.Loft): Long {
+        val pts = ArrayList<Double>(); val counts = IntArray(c.sections.size)
+        for ((i, s) in c.sections.withIndex()) {
+            if (s.size == 2) { for (k in 0 until 64) { val t = 2 * PI * k / 64; pts += c.x + s[1] / 2 * Math.cos(t); pts += c.y + s[1] / 2 * Math.sin(t); pts += s[0] }; counts[i] = 64 }
+            else { for (k in 0 until (s.size - 1) / 2) { pts += s[1 + 2 * k]; pts += s[2 + 2 * k]; pts += s[0] }; counts[i] = (s.size - 1) / 2 }
+        }
+        val m = SsMove.loft(pts.toDoubleArray(), counts, c.smooth)
+        if (m == 0L) error("loft failed: ${SsMove.sweepError()}")
+        return m
+    }
+
+    /** TOOLS.md sweep: the section (a circle of d, or u, v points) square to the path's first leg round its start. */
+    fun sweep(c: AiAgent.Call.Sweep): Long {
+        val p = c.path; val t = doubleArrayOf(p[3] - p[0], p[4] - p[1], p[5] - p[2]).let { v -> val l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+            if (l < 1e-9) error("the path's first two points are the same"); DoubleArray(3) { v[it] / l } }
+        val ref = if (Math.abs(t[2]) < 0.9) doubleArrayOf(0.0, 0.0, 1.0) else doubleArrayOf(1.0, 0.0, 0.0)
+        fun cross(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+        val u = cross(ref, t).let { v -> val l = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); DoubleArray(3) { v[it] / l } }; val v = cross(t, u)
+        val uv = if (c.d > 0) DoubleArray(128) { i -> val a = 2 * PI * (i / 2) / 64; if (i % 2 == 0) c.d / 2 * Math.cos(a) else c.d / 2 * Math.sin(a) } else c.profile
+        val prof = DoubleArray(uv.size / 2 * 3) { i -> val k = i / 3; val q = i % 3; p[q] + u[q] * uv[2 * k] + v[q] * uv[2 * k + 1] }
+        val m = SsMove.sweep(prof, p, c.round)
+        if (m == 0L) error("sweep failed: ${SsMove.sweepError()}")
+        return m
+    }
+
     /** A closed (r, z) loop turned 360° about the vertical axis through (x, y). */
     fun revolve(loop: DoubleArray, x: Double = 0.0, y: Double = 0.0): Long =
         ok(SsMove.revolve(loop, 360.0, 0.0, frameAt(x, y)), "revolve")
@@ -127,6 +153,10 @@ object AiParts {
         is AiAgent.Call.Prism -> Triple(prism(c.sides, c.af, c.h, c.x, c.y, c.z), "Prism", "${c.sides} sides, af ${c.af}, h ${c.h} mm")
         is AiAgent.Call.HexBolt -> Triple(hexBolt(c.d, c.pitch, c.L, c.b, c.s, c.k, c.endChamfer, c.headChamfer, c.x, c.y, c.z), "Bolt",
             "M${f(c.d)} x ${f(c.pitch)} x ${f(c.L)}, thread ${f(c.b)}, head s ${f(c.s)} k ${f(c.k)}")
+        is AiAgent.Call.Revolve -> Triple(ok(SsMove.revolve(c.profile, c.deg, 0.0, frameAt(c.x, c.y)), "revolve"), "Revolve",
+            "${c.profile.size / 2} points turned ${f(c.deg)}° about x ${f(c.x)}, y ${f(c.y)}")
+        is AiAgent.Call.Loft -> Triple(loft(c), "Loft", "${c.sections.size} sections, z ${f(c.sections.first()[0])}..${f(c.sections.last()[0])}")
+        is AiAgent.Call.Sweep -> Triple(sweep(c), "Sweep", (if (c.d > 0) "Ø${f(c.d)}" else "${c.profile.size / 2}-point section") + " along ${c.path.size / 3} points")
         is AiAgent.Call.HexNut -> Triple(hexNut(c.d, c.pitch, c.s, c.m, c.hole, c.chamfer, c.z, c.x, c.y), "Nut",
             "M${f(c.d)} s ${f(c.s)} m ${f(c.m)}, hole ${f(c.hole)}, z ${f(c.z)}..${f(c.z + c.m)}, not threaded yet: subtractKeep it with the bolt")
         else -> null
@@ -135,7 +165,9 @@ object AiParts {
     /** The body a changing composite call works on. */
     fun changedBody(c: AiAgent.Call): String = when (c) {
         is AiAgent.Call.Chamfer -> c.body; is AiAgent.Call.Thread -> c.body; is AiAgent.Call.Hole -> c.body
-        is AiAgent.Call.HoleCircle -> c.body; is AiAgent.Call.Keyway -> c.body; is AiAgent.Call.Place -> c.body; else -> error("not a changing call")
+        is AiAgent.Call.HoleCircle -> c.body; is AiAgent.Call.Keyway -> c.body; is AiAgent.Call.Place -> c.body
+        is AiAgent.Call.Fillet -> c.body; is AiAgent.Call.Mirror -> c.body; is AiAgent.Call.LinearPattern -> c.body
+        is AiAgent.Call.CircularPattern -> c.body; else -> error("not a changing call")
     }
 
     /** [m] (kept) changed by a Chamfer or Thread call: a new mesh and what was done, or null for other calls. */
@@ -182,6 +214,35 @@ object AiParts {
                 r = op(r, ok(SsNative.cylinder(c.x + c.pcd / 2 * Math.cos(t), c.y + c.pcd / 2 * Math.sin(t), a, c.d / 2, h, 64), "hole"), SUBTRACT, "hole ${k + 1}")
             }
             r to "${c.n} holes Ø${f(c.d)} on PCD ${f(c.pcd)} " + (if (c.depth > 0) "${f(c.depth)} deep" else "through")
+        }
+        is AiAgent.Call.Fillet -> {
+            val bb = SsMove.bounds(m) ?: error("the body has no bounds")
+            val tol = 1e-4 * maxOf(1.0, bb[5] - bb[2])
+            val ids = (0 until com.solidsketchapp.app.SsFaces.chainCount(m)).filter { i ->
+                val ch = com.solidsketchapp.app.SsFaces.chain(m, i) ?: return@filter false
+                val zs = (4 until ch.size step 3).map { ch[it + 2] }
+                when (c.edges) { "top" -> zs.all { Math.abs(it - bb[5]) < tol }; "bottom" -> zs.all { Math.abs(it - bb[2]) < tol }; else -> true }
+            }
+            if (ids.isEmpty()) error("the body has no ${c.edges} edges to round")
+            val res = SsMove.filletEdges(m, ids.toIntArray(), false, c.r, c.r, 0.0, 0.0, false)
+            if (res[0] == 0L) error("fillet failed: ${SsMove.filletError()}")
+            res[0] to "${ids.size} ${c.edges} edges rounded R${f(c.r)}"
+        }
+        is AiAgent.Call.Mirror -> {
+            val n = DoubleArray(3).also { it["xyz".indexOf(c.plane)] = 1.0 }
+            val cp = ok(SsMove.transform(m, SsMove.mirror(DoubleArray(3) { k -> n[k] * c.at }, n)), "mirror")
+            op(SsNative.retain(m), cp, UNION, "mirror") to "joined with its mirror image across ${c.plane} = ${f(c.at)}"
+        }
+        is AiAgent.Call.LinearPattern -> {
+            var r = SsNative.retain(m)
+            for (k in 1 until c.n) r = op(r, ok(SsMove.transform(m, SsMove.translation(doubleArrayOf(k * c.dx, k * c.dy, k * c.dz))), "copy"), UNION, "pattern copy ${k + 1}")
+            r to "${c.n} in a row, step (${f(c.dx)}, ${f(c.dy)}, ${f(c.dz)})"
+        }
+        is AiAgent.Call.CircularPattern -> {
+            val step = if (c.deg >= 360.0 - 1e-9) 360.0 / c.n else c.deg / (c.n - 1)
+            var r = SsNative.retain(m)
+            for (k in 1 until c.n) r = op(r, ok(SsMove.transform(m, AiGeom.rotationAbout(doubleArrayOf(c.x, c.y, 0.0), 'z', k * step)), "copy"), UNION, "pattern copy ${k + 1}")
+            r to "${c.n} round x ${f(c.x)}, y ${f(c.y)}, ${f(step)}° apart"
         }
         is AiAgent.Call.Keyway -> {
             val rad = shaftRadius(m, c.z, c.z + c.length)

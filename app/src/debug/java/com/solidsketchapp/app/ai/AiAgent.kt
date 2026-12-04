@@ -49,6 +49,27 @@ object AiAgent {
         data class Chamfer(val body: String, val c: Double, val edges: String, val deg: Double) : Call()
         data class Thread(val body: String, val d: Double, val pitch: Double, val length: Double, val from: String, val hand: Char) : Call()
         data class SubtractKeep(val target: String, val with: String) : Call()
+        /** TOOLS.md (owner 2026-12-04): the app's other operations as tools. A closed (r, z) [profile] (r, z, ...) turned
+         *  [deg] about the vertical axis through (x, y). */
+        class Revolve(val profile: DoubleArray, val deg: Double, val x: Double, val y: Double) : Call() {
+            override fun toString() = "Revolve(${profile.toList()}, $deg, $x, $y)" }
+        /** A loft through [sections] in order, each [z, d] (a circle of d round the Z axis through x, y) or
+         *  [z, x1, y1, x2, y2, ...] (a closed outline at height z); [smooth] a curve through them, else ruled. */
+        class Loft(val sections: List<DoubleArray>, val x: Double, val y: Double, val smooth: Boolean) : Call() {
+            override fun toString() = "Loft(${sections.map { it.toList() }}, $x, $y, $smooth)" }
+        /** A circle of [d] (or the closed [profile] u, v, ... in the plane square to the path's first leg, round its start)
+         *  swept along [path] (x, y, z, ...); [round] > 0 rounds the path's corners. */
+        class Sweep(val profile: DoubleArray, val d: Double, val path: DoubleArray, val round: Double) : Call() {
+            override fun toString() = "Sweep(${profile.toList()}, $d, ${path.toList()}, $round)" }
+        /** Rounds the [edges] (top | bottom | all) of [body] with radius [r]. */
+        data class Fillet(val body: String, val r: Double, val edges: String) : Call()
+        /** [body] joined with its mirror image across the plane [plane] = [at] (plane x: the plane x = at). */
+        data class Mirror(val body: String, val plane: Char, val at: Double) : Call()
+        /** [body] joined with n - 1 copies, copy k moved by k (dx, dy, dz). */
+        data class LinearPattern(val body: String, val n: Int, val dx: Double, val dy: Double, val dz: Double) : Call()
+        /** [body] joined with n - 1 copies turned about the vertical axis through (x, y): equally spaced round [deg] (360:
+         *  the full circle, n steps of 360 / n; less: n - 1 steps of deg / (n - 1)). */
+        data class CircularPattern(val body: String, val n: Int, val x: Double, val y: Double, val deg: Double) : Call()
         /** AI plan Phase 1 feature tools (the arithmetic in code, not in the model): a round hole of [d] cut into [body]
          *  along [axis] at the position (x, y) for z, (y, z) for x, (x, z) for y, from the body's top (+ side) [depth] deep
          *  (0 = through the whole body); [cbore] > 0 adds a counterbore of that diameter [cdepth] deep from the same face. */
@@ -122,6 +143,13 @@ object AiAgent {
             "drills n vertical holes of d on the circle pcd (bolt circle)"),
         Spec("keyway", "body, b, t1, length, z (start)", "cuts a keyway b wide and t1 deep into the +X side of a shaft along Z, from z to z + length"),
         Spec("subtractKeep", "target, with", "target minus with, and \"with\" stays (tapping a nut with its bolt)"),
+        Spec("revolve", "profile [[r,z],...] (closed outline, r >= 0), deg (optional, 360), x, y (optional, axis)", "a new body: the outline turned about the vertical axis (shafts, pulleys, turned parts)"),
+        Spec("loft", "sections [[z,d] or [z,x1,y1,x2,y2,...],...] (bottom to top), x, y (optional, centre of the circles), smooth (optional, false)", "a new body through the sections in order (a circle of d, or a closed outline, at each height z)"),
+        Spec("sweep", "d (a round section) or profile [[u,v],...] (round the path's start, square to its first leg), path [[x,y,z],...], round (optional, corner radius)", "a new body: the section carried along the path (pipes, handles, springs)"),
+        Spec("fillet", "body, r (mm), edges (top|bottom|all)", "rounds those edges of the body with radius r"),
+        Spec("mirror", "body, plane (x|y|z), at (mm)", "the body joined with its mirror image across the plane x = at (or y, z)"),
+        Spec("linearPattern", "body, n, dx, dy, dz (mm, the step)", "the body and n - 1 copies, each one step further, joined"),
+        Spec("circularPattern", "body, n, x, y (axis), deg (optional, 360)", "the body and n - 1 copies turned about the vertical axis through x, y, equally spaced round deg, joined"),
         Spec("hexBolt", "d, pitch, L, b, s, k, endChamfer, headChamfer (deg), x, y, z (optional: z = head bearing face)",
             "a finished hexagon bolt: head s x k above z-k..z, shank d x L, thread b long at the end, chamfers"),
         Spec("hexNut", "d, pitch, s, m, hole, chamfer (deg), x, y, z (optional: z = bottom face)", "a finished hexagon nut m high with a drilled hole and both chamfers (tap it: subtractKeep target nut with the bolt)"))
@@ -188,6 +216,15 @@ object AiAgent {
 
     private fun size(a: JSONObject, k: String) = num(a, k, MIN_MM, MAX_MM)
     private fun pos(a: JSONObject, k: String) = num(a, k, -MAX_POS, MAX_POS, 0.0)
+    /** [[a, b], ...] (n numbers each) as one flat list. */
+    private fun pairs(a: JSONObject, k: String, n: Int): DoubleArray {
+        val j = a.optJSONArray(k) ?: throw Bad("\"$k\" is missing")
+        val o = ArrayList<Double>()
+        for (i in 0 until j.length()) { val e = j.optJSONArray(i) ?: throw Bad("\"$k\": each point is a list of $n numbers")
+            if (e.length() != n) throw Bad("\"$k\": each point is a list of $n numbers")
+            for (q in 0 until n) o += e.optDouble(q, Double.NaN).also { if (it.isNaN() || Math.abs(it) > MAX_POS) throw Bad("\"$k\" has a bad number") } }
+        return o.toDoubleArray()
+    }
     private fun body(a: JSONObject, k: String = "body"): String {
         val v = a.optString(k, "").trim()
         if (v.isEmpty()) throw Bad("\"$k\" is missing: give a body name from listBodies, or \"last\"")
@@ -292,6 +329,43 @@ object AiAgent {
             if (t.equals(u, ignoreCase = true)) throw Bad("target and with must be two different bodies")
             Call.SubtractKeep(t, u)
         }
+        "revolve" -> {
+            val pr = pairs(a, "profile", 2)
+            if (pr.size < 6) throw Bad("\"profile\" needs at least 3 points [r,z]")
+            if ((0 until pr.size / 2).any { pr[2 * it] < -1e-9 }) throw Bad("r must not be negative (the axis is r = 0)")
+            Call.Revolve(pr, num(a, "deg", 1.0, 360.0, 360.0), pos(a, "x"), pos(a, "y"))
+        }
+        "loft" -> {
+            val j = a.optJSONArray("sections") ?: throw Bad("\"sections\" is missing")
+            if (j.length() < 2) throw Bad("a loft needs at least 2 sections")
+            val sec = (0 until j.length()).map { i -> val e = j.optJSONArray(i) ?: throw Bad("section ${i + 1} must be [z,d] or [z,x1,y1,...]")
+                DoubleArray(e.length()) { q -> e.optDouble(q, Double.NaN).also { v -> if (v.isNaN() || Math.abs(v) > MAX_POS) throw Bad("section ${i + 1} has a bad number") } }
+                    .also { if (it.size != 2 && (it.size < 7 || it.size % 2 == 0)) throw Bad("section ${i + 1} must be [z,d] or [z,x1,y1,x2,y2,x3,y3,...]")
+                        if (it.size == 2 && it[1] < MIN_MM) throw Bad("section ${i + 1}: d must be > 0") } }
+            if ((1 until sec.size).any { sec[it][0] <= sec[it - 1][0] }) throw Bad("the sections must go up: each z higher than the one before")
+            Call.Loft(sec, pos(a, "x"), pos(a, "y"), a.optBoolean("smooth", false))
+        }
+        "sweep" -> {
+            val path = pairs(a, "path", 3); if (path.size < 6) throw Bad("\"path\" needs at least 2 points [x,y,z]")
+            val pr = if (a.has("profile")) pairs(a, "profile", 2) else DoubleArray(0)
+            val d = if (pr.isEmpty()) size(a, "d") else 0.0
+            if (pr.isNotEmpty() && pr.size < 6) throw Bad("\"profile\" needs at least 3 points [u,v]")
+            Call.Sweep(pr, d, path, num(a, "round", 0.0, MAX_MM, 0.0))
+        }
+        "fillet" -> {
+            val e = a.optString("edges", "top").lowercase().let { if (it == "both") "all" else it }
+            if (e !in listOf("top", "bottom", "all")) throw Bad("\"edges\" must be top, bottom or all")
+            Call.Fillet(body(a), size(a, "r"), e)
+        }
+        "mirror" -> {
+            val pl = a.optString("plane", "").lowercase()
+            if (pl !in listOf("x", "y", "z")) throw Bad("\"plane\" must be x, y or z")
+            Call.Mirror(body(a), pl[0], pos(a, "at"))
+        }
+        "linearPattern" -> Call.LinearPattern(body(a), num(a, "n", 2.0, 100.0).toInt(), pos(a, "dx"), pos(a, "dy"), pos(a, "dz")).also {
+            if (it.dx == 0.0 && it.dy == 0.0 && it.dz == 0.0) throw Bad("give the step: at least one of dx, dy, dz")
+        }
+        "circularPattern" -> Call.CircularPattern(body(a), num(a, "n", 2.0, 360.0).toInt(), pos(a, "x"), pos(a, "y"), num(a, "deg", 1.0, 360.0, 360.0))
         "hexBolt" -> Call.HexBolt(size(a, "d"), num(a, "pitch", 0.2, 10.0), size(a, "L"), num(a, "b", 0.0, MAX_MM), size(a, "s"),
             size(a, "k"), num(a, "endChamfer", 0.0, 50.0, 0.0), num(a, "headChamfer", 0.0, 60.0, 0.0), pos(a, "x"), pos(a, "y"), pos(a, "z")).also {
             if (it.s <= it.d) throw Bad("s (across flats) must be bigger than d")
@@ -332,7 +406,10 @@ object AiAgent {
         "hole" to listOf("body", "d", "axis", "x", "y", "z", "depth", "cbore", "cdepth"),
         "holeCircle" to listOf("body", "n", "d", "pcd", "x", "y", "angle", "depth"), "keyway" to listOf("body", "b", "t1", "length", "z"),
         "hexBolt" to listOf("d", "pitch", "L", "b", "s", "k", "endChamfer", "headChamfer", "x", "y", "z"),
-        "hexNut" to listOf("d", "pitch", "s", "m", "hole", "chamfer", "x", "y", "z"))
+        "hexNut" to listOf("d", "pitch", "s", "m", "hole", "chamfer", "x", "y", "z"),
+        "revolve" to listOf("profile", "deg", "x", "y"), "loft" to listOf("sections", "x", "y", "smooth"), "sweep" to listOf("d", "profile", "path", "round"),
+        "fillet" to listOf("body", "r", "edges"), "mirror" to listOf("body", "plane", "at"), "linearPattern" to listOf("body", "n", "dx", "dy", "dz"),
+        "circularPattern" to listOf("body", "n", "x", "y", "deg"))
 
     /** Part C: the usual slips turned into the one JSON line, or null: createBox(20, 30, 40) / createBox(w=20, ...),
      *  ["createBox", 20, 30, 40], {"tool":"createBox","args":[20, 30, 40]} and code fences. Used once per bad answer. */

@@ -234,6 +234,7 @@ object AiCommands {
     /** The exact grammar line of a composite call (keys in order, optional keys written out), or null for others. */
     fun line(c: AiAgent.Call): String? {
         fun pos(x: Double, y: Double, z: Double) = ",\"x\":${f(x)},\"y\":${f(y)},\"z\":${f(z)}"
+        fun groups(a: DoubleArray, n: Int) = (0 until a.size / n).joinToString(",", "[", "]") { i -> (0 until n).joinToString(",", "[", "]") { f(a[n * i + it]) } }
         return when (c) {
             is AiAgent.Call.Prism -> "{\"tool\":\"createPrism\",\"sides\":${c.sides},\"af\":${f(c.af)},\"h\":${f(c.h)}${pos(c.x, c.y, c.z)}}"
             is AiAgent.Call.Chamfer -> "{\"tool\":\"chamfer\",\"body\":\"${c.body}\",\"c\":${f(c.c)},\"edges\":\"${c.edges}\",\"deg\":${f(c.deg)}}"
@@ -247,6 +248,13 @@ object AiCommands {
             is AiAgent.Call.SubtractKeep -> "{\"tool\":\"subtractKeep\",\"target\":\"${c.target}\",\"with\":\"${c.with}\"}"
             is AiAgent.Call.HexBolt -> "{\"tool\":\"hexBolt\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"L\":${f(c.L)},\"b\":${f(c.b)},\"s\":${f(c.s)},\"k\":${f(c.k)}," +
                 "\"endChamfer\":${f(c.endChamfer)},\"headChamfer\":${f(c.headChamfer)}${pos(c.x, c.y, c.z)}}"
+            is AiAgent.Call.Revolve -> "{\"tool\":\"revolve\",\"profile\":${groups(c.profile, 2)},\"deg\":${f(c.deg)},\"x\":${f(c.x)},\"y\":${f(c.y)}}"
+            is AiAgent.Call.Loft -> "{\"tool\":\"loft\",\"sections\":${c.sections.joinToString(",", "[", "]") { s -> s.joinToString(",", "[", "]") { f(it) } }},\"x\":${f(c.x)},\"y\":${f(c.y)},\"smooth\":${c.smooth}}"
+            is AiAgent.Call.Sweep -> "{\"tool\":\"sweep\"," + (if (c.d > 0) "\"d\":${f(c.d)}" else "\"profile\":${groups(c.profile, 2)}") + ",\"path\":${groups(c.path, 3)},\"round\":${f(c.round)}}"
+            is AiAgent.Call.Fillet -> "{\"tool\":\"fillet\",\"body\":\"${c.body}\",\"r\":${f(c.r)},\"edges\":\"${c.edges}\"}"
+            is AiAgent.Call.Mirror -> "{\"tool\":\"mirror\",\"body\":\"${c.body}\",\"plane\":\"${c.plane}\",\"at\":${f(c.at)}}"
+            is AiAgent.Call.LinearPattern -> "{\"tool\":\"linearPattern\",\"body\":\"${c.body}\",\"n\":${c.n},\"dx\":${f(c.dx)},\"dy\":${f(c.dy)},\"dz\":${f(c.dz)}}"
+            is AiAgent.Call.CircularPattern -> "{\"tool\":\"circularPattern\",\"body\":\"${c.body}\",\"n\":${c.n},\"x\":${f(c.x)},\"y\":${f(c.y)},\"deg\":${f(c.deg)}}"
             is AiAgent.Call.HexNut -> "{\"tool\":\"hexNut\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"s\":${f(c.s)},\"m\":${f(c.m)},\"hole\":${f(c.hole)}," +
                 "\"chamfer\":${f(c.chamfer)}${pos(c.x, c.y, c.z)}}"
             else -> null

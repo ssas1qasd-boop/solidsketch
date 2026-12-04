@@ -59,7 +59,8 @@ class AiAgentTest {
         assertTrue(err("""{"tool":"combine","op":"merge","target":"A","with":"B"}""").contains("union, subtract or intersect"))
         assertTrue(err("""{"tool":"combine","op":"union","target":"A","with":"a"}""").contains("two different"))
         assertTrue(err("""{"tool":"move","body":"A"}""").contains("at least one"))
-        assertTrue(err("""{"tool":"fillet","body":"A"}""").contains("unknown tool"))
+        assertTrue(err("""{"tool":"fillet","body":"A"}""").contains("\"r\" is missing"))   // TOOLS.md: fillet is a tool now
+        assertTrue(err("""{"tool":"emboss","body":"A"}""").contains("unknown tool"))
     }
 
     /** A plate with a hole: box, cylinder, subtract, answer; one undo step for the whole request. */

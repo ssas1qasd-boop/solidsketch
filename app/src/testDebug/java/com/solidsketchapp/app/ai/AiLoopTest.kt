@@ -81,8 +81,9 @@ class AiLoopTest {
             is AiAgent.Call.Delete -> take(call.body).let { b -> bodies.remove(b); SsNative.free(b.mesh); "deleted \"${b.name}\"" }
             is AiAgent.Call.Calc -> AiCalc.result(call.expr)
             AiAgent.Call.ListBodies -> bodies.joinToString("; ") { "\"${it.name}\": ${AiParts.describe(it.mesh)}" }.ifEmpty { "no bodies" }
-            is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut -> AiParts.make(call)!!.let { (m, k, w) -> add(m, k, w) }
-            is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.Hole, is AiAgent.Call.HoleCircle, is AiAgent.Call.Keyway, is AiAgent.Call.Place -> take(AiParts.changedBody(call)).let { b ->
+            is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut, is AiAgent.Call.Revolve, is AiAgent.Call.Loft, is AiAgent.Call.Sweep -> AiParts.make(call)!!.let { (m, k, w) -> add(m, k, w) }
+            is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.Hole, is AiAgent.Call.HoleCircle, is AiAgent.Call.Keyway, is AiAgent.Call.Place,
+            is AiAgent.Call.Fillet, is AiAgent.Call.Mirror, is AiAgent.Call.LinearPattern, is AiAgent.Call.CircularPattern -> take(AiParts.changedBody(call)).let { b ->
                 AiParts.change(call, b.mesh)!!.let { (m, w) -> set(b, m, "\"${b.name}\": $w") }
             }
             is AiAgent.Call.SubtractKeep -> {

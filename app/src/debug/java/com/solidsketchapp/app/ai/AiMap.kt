@@ -106,6 +106,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             "keyway" to ("keyway" to Regex("key\\s?way", RegexOption.IGNORE_CASE)),
             "holeCircle" to ("hole circle (PCD)" to Regex("PCD|bolt circle|equally spaced", RegexOption.IGNORE_CASE)),
             "createSphere" to ("sphere" to Regex("sphere|ball|\\bSR", RegexOption.IGNORE_CASE)),
+            "fillet" to ("fillet or round" to Regex("fillet|round|\\bR\\d", RegexOption.IGNORE_CASE)),
             "createPrism" to ("hexagon or prism" to Regex("hex|prism|across flats", RegexOption.IGNORE_CASE)))
         /** Numbers a map line may use without a calc: small constants of the tools (none, centre, quarter turns, axes). */
         private val FREE = setOf(0.0, 90.0, 180.0, 270.0, 360.0, 45.0, 30.0, 1.0, 2.0)
@@ -601,7 +602,12 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 c.copy(z = c.z + m[14]) }
             // a sketch on a plane: its plane goes into the world; the result needs no placing
             is AiAgent.Call.SketchExtrude -> AiAgent.Call.SketchExtrude(AiFrame.point(m, c.origin), AiFrame.vector(m, c.u), AiFrame.vector(m, c.v), c.lines, c.circles, c.from, c.to, c.op, c.target, c.arcs)
-            is AiAgent.Call.Combine, is AiAgent.Call.Delete, is AiAgent.Call.Shell, is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.SubtractKeep -> c
+            is AiAgent.Call.Combine, is AiAgent.Call.Delete, is AiAgent.Call.Shell, is AiAgent.Call.Chamfer, is AiAgent.Call.Thread, is AiAgent.Call.SubtractKeep,
+            is AiAgent.Call.Fillet, is AiAgent.Call.LinearPattern -> c
+            // a mirror plane and a pattern axis are points of the part: they move with a frame that only moves
+            is AiAgent.Call.Mirror, is AiAgent.Call.CircularPattern -> {
+                require((0 until 12).all { Math.abs(m[it] - (if (it % 5 == 0) 1.0 else 0.0)) < 1e-12 }) { "${t.ref}: a mirror or circular pattern frame may only move, not turn" }
+                if (c is AiAgent.Call.Mirror) c.copy(at = c.at + m[12 + "xyz".indexOf(c.plane)]) else (c as AiAgent.Call.CircularPattern).copy(x = c.x + m[12], y = c.y + m[13]) }
             is AiAgent.Call.Move, is AiAgent.Call.Rotate -> throw IllegalArgumentException("${t.ref}: give the part a frame instead of moving or turning it")
             else -> null   // a new body: built in its local frame, then placed
         }
