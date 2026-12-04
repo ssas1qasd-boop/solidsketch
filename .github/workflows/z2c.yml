@@ -1,0 +1,39 @@
+# Zero-to-CAD conversion in parallel (owner 2026-12-04): one job picks the samples (tools/z2c/fetch_select.py, the same
+# deterministic pick as on the PC), then N jobs convert one shard each (tools/z2c/convert.py, Z2C_SHARD=i/N). The data is
+# never committed: the picked samples and the converted calls are short-lived CI artifacts only (3 days), downloaded
+# into the git-ignored build/z2c/conv. Started through emulator.yml with plan=z2c-convert.
+name: Z2C
+on:
+  workflow_call: {}
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Pick the samples
+        run: bash scripts/fetch_zero2cad.sh && wc -l build/z2c/select.jsonl
+      - uses: actions/upload-artifact@v4
+        with: { name: z2c-select, path: build/z2c/select.jsonl, retention-days: 3 }
+  convert:
+    needs: select
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@v4
+        with: { name: z2c-select, path: build/z2c }
+      - name: Convert shard ${{ matrix.shard }} of 10
+        run: |
+          python3 -m venv build/z2c/venv && build/z2c/venv/bin/pip install -q cadquery > /dev/null
+          Z2C_SHARD=${{ matrix.shard }}/10 build/z2c/venv/bin/python -I tools/z2c/convert.py build/z2c/select.jsonl build/z2c/conv | tail -25
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "z2c-conv-${{ matrix.shard }}", path: build/z2c/conv/, retention-days: 3 }

@@ -15,8 +15,13 @@ jobs:
     uses: ./.github/workflows/train.yml
     with: { mode: "${{ inputs.plan }}" }
     secrets: inherit
+  # Zero-to-CAD conversion in 10 parallel jobs (.github/workflows/z2c.yml)
+  z2c:
+    if: inputs.plan == 'z2c-convert'
+    uses: ./.github/workflows/z2c.yml
+
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && inputs.plan != 'z2c-convert' }}
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:  # Fix 3: one OpenCASCADE prefix, cached by version and ABI (x86_64 only here; development is arm64)

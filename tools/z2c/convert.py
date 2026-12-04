@@ -522,6 +522,9 @@ def main():
             try: done.add(json.loads(l)["uuid"])
             except ValueError: pass   # a line cut off by a stop
     lines = [l for l in open(src, encoding="utf-8")][:limit]
+    shard = os.environ.get("Z2C_SHARD")   # "i/n": CI converts in n parallel jobs, job i takes every n-th sample
+    if shard:
+        i, n = map(int, shard.split("/")); lines = lines[i::n]
     todo = [l for l in lines if json.loads(l)["uuid"] not in done]
     print(f"{len(lines)} samples, {len(lines) - len(todo)} done before, {len(todo)} to do", flush=True)
     with mp.Pool(max(1, os.cpu_count() - 1), maxtasksperchild=50) as pool, open(log, "a", encoding="utf-8") as w:
