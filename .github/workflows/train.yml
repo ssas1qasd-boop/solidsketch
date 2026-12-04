@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: Kaggle CLI
-        run: pip install -q "kaggle>=1.7" > /dev/null && kaggle --version
+        run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
       - name: Check the token and the base model (nothing of the token printed)
         if: inputs.mode == 'train-check'
         run: bash tools/train/check.sh 2>&1 | tee check.txt
