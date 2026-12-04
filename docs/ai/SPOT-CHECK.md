@@ -153,7 +153,8 @@ profile, box 38 × 38). DeepCAD's own rebuild (cadlib) agrees with ours where it
 | map-7 | ids and frames in the map (docs/ai/ID-FRAMES.md) | FAIL | FAIL | FAIL | plate: 21 empty groups THROW1..21 copied from the prompt example; 140 laundered with calc "140" |
 | map-8 | group/repeat lines only "when the drawing repeats a set of parts" (neutral example G1); a new group refused while the last has no part; empty group cannot end the map; calc of a bare number refused | FAIL | FAIL | FAIL | ids confused: the hole took the plate's id P1 as its own, then P2 as both id and body; T1 framed in itself; a join's target = its own id |
 | map-9 | the app gives the id when the model's is taken or names the part it acts on (next free id by tool type: hole H, join U ...); a frame inside itself = world; target = own id refused with the reason; prompt example: T1 PL1 plate, T2 H1 hole on PL1 | PASS | PASS | FAIL | app-given ids worked ("id H1 given by the app"); flange: a group line with "axis":[0,0,0] 3× |
-| map-10 | zero axis with no turn = default z (refused only with a turn); an empty group at map_done is dropped, not refused | … | … | … | logs/loop-map10.txt |
+| map-10 | zero axis with no turn = default z (refused only with a turn); an empty group at map_done is dropped, not refused | PASS | PASS | FAIL: after its 4 right tasks the flange opened group G1 and wrote the whole flange again in nested groups G1..G4 until the turn limit | logs/loop-map10.txt |
+| map-11 | a group (or repeat) is refused when the drawing repeats no set (no "throw 2", "identical", "repeat" words); the same part again (same tool, numbers, world place) is refused | … | … | … | logs/loop-map11.txt |
 
 ## Round 2 replay (all samples, no model), 2026-12-04
 

@@ -25,6 +25,16 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
    calc tool do every sum; Gemma copies the drawing's numbers into them.
 6. Never guess: a missing or unclear value, Gemma asks the user.
 7. Training data (Phase 10) is written the same way: map + tasks + tool calls with the drawing's numbers.
+8. Ids: every task (T1, T1.1...) and every part (J1 journal, P1 pin, W1 web, H1 hole, B1 bore...) has a fixed id, linked
+   to the real body name in the app and to the drawing's parts-list row or balloon number. Gemma never writes an id: the
+   code gives the next free id by type and replies with it ("H1 created on PL1"); each turn lists the parts that exist
+   (id + type), so Gemma only picks a target or parent from that list. Tools, check messages, resume and training data
+   use the ids, never "the box" or "the newest body".
+9. Frames: each id stores its origin, axis / rotation and parent; children are placed relative to their parent. Gemma
+   writes local values only; code turns them into world positions. A repeated group is one task list + a list of
+   frames; moving a parent moves its children. Checks report in the id's own frame ("P2 angle 90, drawing 180").
+10. Testing: never tune on the same few samples over and over; after a fix passes, test new, never-seen samples per
+    family before any big run. Results from runs on older code are a baseline only.
 
 ## Phase 1 · Data factory (the app makes its own examples)
 1. Families of parts with random parameters, in code:
@@ -102,6 +112,15 @@ In the spirit of the "second order drawings" rule:
 - the owner draws a rough shape with a finger and says e.g. "flange 100, 6 holes on 75";
 - Gemma turns it into exact features: the gesture gives the place and orientation, the words give the numbers.
 Check: a rough circle + that sentence gives the exact flange at the circle's centre.
+
+Hand drawings on paper (photo or scan, no PDF text layer), owner 2026-12-04:
+1. Confirm table: Gemma reads the drawing and shows the dimension table it understood; the owner fixes any value with one
+   tap before anything is built (the "never guess" rule). Values it is unsure of are shown in a different colour.
+2. A drawing with no numbers: Gemma asks for them, it never guesses.
+3. Training data for free: the factory renders its drawings again in a hand-drawn style (handwriting font, wobbly
+   lines, not to scale, some dimensions left implicit), with the same correct calls; used in Phase 10.
+Check: 20 factory parts in hand-drawn style; after the confirm table every one builds to the factory volume ± 0.5 %;
+log how many values the owner had to fix.
 
 ## Phase 8 · Photo of a real part + a coin
 A photo with a coin or a ruler in it:
