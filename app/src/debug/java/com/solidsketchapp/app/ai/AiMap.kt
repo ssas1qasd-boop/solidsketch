@@ -44,10 +44,17 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     companion object {
         const val PAGE = 1500
         const val MAP_TURNS = 60
-        /** The most characters one map conversation keeps, system prompt and skills included (chat round 3: the 8,192-token
-         *  context was full at about 20,000 characters, 2.5 per token; the map's system prompt with skills was 11,956);
-         *  past it the conversation starts again with the map so far. */
-        const val MAP_CTX_CHARS = 17500
+        /** Room kept for one map message (request, drawing part of PAGE characters, reply, parts, what is left). */
+        const val MAP_MSG_CHARS = 3200
+        /** The line between a map turn's fixed part (request, drawing part, calc results) and the reply to the last line. */
+        const val HEAD_END = "—\n"
+        /** The reply part of a map turn's message (tests and logs). */
+        fun reply(prompt: String): String = if (prompt.contains("\n$HEAD_END")) prompt.substringAfter("\n$HEAD_END") else prompt
+        /** Context (owner 2026-12-04): every map line and every task starts a fresh conversation; its whole prompt (system,
+         *  skills, message) stays well under the phone NPU context, 4096 tokens until the phone value is measured: at most
+         *  80 % of it at 2.5 characters per token (chat round 3: 8,192 tokens were full at about 20,000 characters). */
+        const val CTX_TOKENS = 4096
+        const val PROMPT_CHARS = CTX_TOKENS * 8 / 10 * 5 / 2
         const val TASK_TRIES = 2
         const val SYSTEM = "You are the PLANNER of SolidSketch, a CAD app (mm, Z up, ground z = 0). You read a drawing and write its task map, " +
             "one task per answer, ONE line of JSON:\n" +
@@ -79,7 +86,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         fun regexFor(system: String?): String? = when {
             system == null -> null
             system.startsWith(SYSTEM) -> REGEX
-            system.startsWith(AiAgent.SYSTEM_PROMPT) -> AiCommands.REGEX
+            system.startsWith(AiAgent.SYSTEM_HEAD) -> AiCommands.REGEX
             else -> null
         }
 
@@ -165,31 +172,27 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun mapPhase(user: String, page: String, sid: String, skills: String): AiAgent.Outcome? {
         val pages = page.chunked(PAGE).ifEmpty { listOf("") }
         val ms = "$sid-map"
-        val system = systemPrompt() + skills
-        model.open(ms, system)
-        try {
+        val base = systemPrompt()
+        // only the skills that fit beside the map's grammar and one message (learned rules first, then the part's recipe)
+        val system = base + fitSkills(skills, PROMPT_CHARS - base.length - MAP_MSG_CHARS, listOf("learned-rules", "recipe-"))
+        run {
             var p = 0
             // plan item 11: the code drafts the skeleton (the drawing's lines with a Ø, a size or a named feature); the model
             // writes a task for each, in order, and does not invent others
             val sk = skeleton()
-            var msg = "$user\nDrawing text (part 1 of ${pages.size}):\n${pages[0]}\n" +
-                (if (sk.isEmpty()) "" else "Features of the drawing (one or more tasks each, no others): ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
+            var msg = (if (sk.isEmpty()) "" else "Features of the drawing (one or more tasks each, no others): ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
                 "Write the map: the first task's line."
             var same = 0; var lastBad = ""; var rep = 0; var lastSaid = ""
-            var ctx = system.length; val calcLog = ArrayList<String>()
+            val calcLog = ArrayList<String>()
             for (turn in 0 until MAP_TURNS) {
-                // context (owner 2026-12-04): earlier turns are dropped before the conversation would fill the phone's context;
-                // the new start has the request, this drawing part, the features and the map so far (parts, calc results)
-                if (ctx + msg.length + 400 > MAP_CTX_CHARS) {
-                    model.close(ms); model.open(ms, system); ctx = system.length
-                    msg = "$user\nDrawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\n" +
-                        (if (sk.isEmpty()) "" else "Features of the drawing: ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
-                        "Earlier turns were dropped to save memory. The map so far: " + (if (tasks.isEmpty()) "no task yet" else "Parts: ${partList()}") +
-                        (if (calcLog.isEmpty()) "" else "; calc results: ${calcLog.takeLast(8).joinToString("; ") { it.takeLast(60) }}") + ".\nLast reply: " + msg
-                    log += "map: new start (context)"
-                }
-                val said = model.send(ms, msg)
-                ctx += msg.length + said.length
+                // context (owner 2026-12-04, principle item 2): every map line is a fresh conversation with only the request,
+                // this part of the drawing, the calc results, and the last reply (with the parts so far and what is left)
+                val head = "$user\nDrawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\n" +
+                    (if (calcLog.isEmpty()) "" else "Calc results: ${calcLog.takeLast(4).joinToString("; ") { it.takeLast(60) }}\n") + HEAD_END
+                val prompt = head + msg
+                log += "context map turn ${turn + 1}: ${system.length + prompt.length} chars, about ${(system.length + prompt.length) * 2 / 5} tokens"
+                model.open(ms, system)
+                val said = try { model.send(ms, prompt) } finally { model.close(ms) }
                 log += "map> $said"
                 // loop map-13 (l_bracket-011 sent calc "90/2" 57 times, each answered): the same answer 3 times in a row,
                 // accepted or not, ends the map; the 2nd time it is told so
@@ -209,7 +212,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                         catch (e: Exception) { "Tool error: calc: ${e.message}" }
                     o.optBoolean("map_done") -> {
                         // data gate (10 DeepCAD maps): each part of the drawing takes its own map_done; a new part is new input
-                        if (++p < pages.size) { rep = 0; lastSaid = ""; "Drawing text (part ${p + 1} of ${pages.size}):\n${pages[p]}\nAdd its tasks, then {\"map_done\":true}." }
+                        if (p + 1 < pages.size) { p++; rep = 0; lastSaid = ""; "Now part ${p + 1} of ${pages.size} of the drawing (above): add its tasks, then {\"map_done\":true}." }
                         else if (tasks.isEmpty()) "Map error: the map has no task yet; write the first task's line."
                         else mapLeftover()?.let { "Map error: $it" } ?: run { save(); log += "map done: ${tasks.size} tasks"; return null }
                     }
@@ -233,11 +236,22 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 if (same >= 3) return AiAgent.Outcome.Failed("map: the same refused answer 3 times; last: $msg", emptyList())
                 // plan item 8: every turn lists the parts that exist, so the model picks ids from it
                 if (rep == 2) msg = "You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n$msg"
-                if (tasks.isNotEmpty() && !msg.startsWith("Result")) msg += "\nParts: ${partList()}"
-                if (tasks.isNotEmpty() && !msg.startsWith("Result")) left().let { l -> if (l.isNotEmpty()) msg += "\nLeft from the drawing: ${l.take(3).joinToString("; ") { "${it.first} ${it.second}" }}" }
+                // fresh context every line: the parts so far and what is left go with every reply
+                if (tasks.isNotEmpty()) msg += "\nParts: ${partList()}"
+                if (tasks.isNotEmpty()) left().let { l -> if (l.isNotEmpty()) msg += "\nLeft from the drawing: ${l.take(3).joinToString("; ") { "${it.first} ${it.second}" }}" }
             }
             return AiAgent.Outcome.Failed("map: more than $MAP_TURNS turns", emptyList())
-        } finally { model.close(ms) }
+        }
+    }
+
+    /** The skill sections of [skills] ("# Skill: <name>" blocks) whose name starts with one of [order], in that order,
+     *  while they fit in [room] characters. */
+    private fun fitSkills(skills: String, room: Int, order: List<String>): String {
+        val parts = skills.split(Regex("(?=\n?# Skill: )")).filter { it.isNotBlank() }
+        val out = StringBuilder()
+        for (o in order) for (sec in parts) { val name = sec.trim().removePrefix("# Skill:").trim().substringBefore('\n')
+            if (name.startsWith(o) && out.length + sec.length <= room) out.append(sec) }
+        return out.toString()
     }
 
     /** The next top-level task id. */
@@ -603,7 +617,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val ts = "$sid-${t.id}"
         var lastWhy = ""
         for (attempt in 1..TASK_TRIES) {
-            model.open(ts, AiAgent.SYSTEM_PROMPT + skills)
+            // context (owner 2026-12-04): a task's conversation has only its own tool (and calc), no skills
+            val tsys = AiAgent.systemFor(setOf(t.call.optString("tool"), "calc"))
+            model.open(ts, tsys)
             try {
                 val checked = object : AiAgent.Host {
                     override fun beginChange() = host.beginChange()
@@ -625,6 +641,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 val first = bodies().let { if (it.isEmpty()) "" else "$it\n" } + summary + "\nTask ${t.id} (${t.ref} ${t.name}" +
                     (if (t.on.isNotEmpty()) " on ${t.on}" else "") + (if (t.after.isNotEmpty()) ", after ${t.after}" else "") + "): " + want.toString() +
                     "\nDo only this task now: that one tool call (calc first if a value needs a sum), then {\"answer\":\"${t.id} done\"}."
+                log += "context ${t.id} try $attempt: ${tsys.length + first.length} chars, about ${(tsys.length + first.length) * 2 / 5} tokens"
                 val out = AiAgent.run(first, { model.send(ts, it) }, checked, 4)
                 steps += out.steps
                 if (t.done) return null

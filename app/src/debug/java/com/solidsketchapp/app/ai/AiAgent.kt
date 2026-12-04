@@ -126,8 +126,19 @@ object AiAgent {
             "a finished hexagon bolt: head s x k above z-k..z, shank d x L, thread b long at the end, chamfers"),
         Spec("hexNut", "d, pitch, s, m, hole, chamfer (deg), x, y, z (optional: z = bottom face)", "a finished hexagon nut m high with a drilled hole and both chamfers (tap it: subtractKeep target nut with the bolt)"))
 
+    /** The first line of every command-conversation system prompt (the grammar is chosen by it). */
+    const val SYSTEM_HEAD = "You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\n"
+
+    /** Context (owner 2026-12-04): a map task's system prompt with only its own [tools] and no examples. */
+    fun systemFor(tools: Collection<String>): String = buildString {
+        append(SYSTEM_HEAD)
+        append("Each answer is exactly ONE line of JSON: a tool call {\"tool\":\"<name>\", <arguments>}, then {\"answer\":\"<short reply>\"} when done.\n")
+        append("After a call you get \"Result: ...\" or \"Tool error: ...\" (fix the call).\nTools:\n")
+        for (t in TOOLS) if (t.name in tools) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
+    }
+
     val SYSTEM_PROMPT: String = buildString {
-        append("You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\n")
+        append(SYSTEM_HEAD)
         append("Work in steps. Each answer is exactly ONE line of JSON and nothing else:\n")
         append("- a tool call: {\"tool\":\"<name>\", <arguments>}\n")
         append("- when the task is done: {\"answer\":\"<short reply to the user>\"}\n")

@@ -27,7 +27,7 @@ class AiMistakeFactoryTest {
         override fun close(id: String) {}
         override fun send(id: String, text: String): String {
             if (!id.endsWith("-map")) throw Stop()
-            sent += text
+            sent += AiMap.reply(text)
             return if (i < lines.size) lines[i++] else """{"ask":"end of script"}"""
         }
     }

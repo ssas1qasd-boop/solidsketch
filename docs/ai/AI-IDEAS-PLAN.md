@@ -91,7 +91,11 @@ Gemma builds any part this way, simple or complex (bolt, flange, crankshaft, Zer
    - Before converting: TOOLS.md done (every app operation in Gemma's tool list) and the user-guide skill sections.
    NIST MBE PMI: exam only, never trained on.
    Context (owner 2026-12-04): any chat that fills the context is a bug (old turns not dropped); fix it with a test
-   before the first training run, so every map task fits the phone's context.
+   before the first training run, so every map task fits the phone's context. Do not wait for the limit: every new
+   task starts a fresh context with only the request, the page / dimension-table lines it needs, the one-line map
+   summary (done / next, part list with ids) and its own sub-task; all earlier turns are dropped at each task change.
+   The prompt size is measured per turn and kept well under the phone NPU context (budget 4096 until the phone value
+   is measured).
    No YouTube or other web videos (terms and copyright).
 3. Store them in tests/ai/factory/<family>/<n>/ (DeepCAD samples in tests/ai/factory/deepcad/, with the data
    downloaded by a script and not committed). The checker (sizes, volumes ± 0.5 %) uses the .ss.

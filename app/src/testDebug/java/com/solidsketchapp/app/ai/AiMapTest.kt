@@ -24,7 +24,7 @@ class AiMapTest {
         val sent = ArrayList<Pair<String, String>>(); val systems = HashMap<String, String>()
         override fun open(id: String, system: String) { systems[id] = system }
         override fun close(id: String) {}
-        override fun send(id: String, text: String): String { sent += id to text
+        override fun send(id: String, text: String): String { sent += id to AiMap.reply(text)
             return (lines.entries.firstOrNull { id.endsWith(it.key) } ?: lines.entries.first { id.contains(it.key) }).value.removeAt(0) }
     }
 
@@ -287,31 +287,35 @@ class AiMapTest {
         assertTrue(r2.joinToString("\n"), r2.size == 3 && r2.none { it.startsWith("Map error") })
     }
 
-    /** Context (owner 2026-12-04; chat round 3: 37 runs stopped at "8067 tokens in the context + 151 input >= 8192" or
-     *  "Prefill input length exceeds available state entries", all in the map conversation after 18–33 turns, about
-     *  20,000 characters): the map conversation keeps no more than AiMap.MAP_CTX_CHARS; when it would, it starts again
-     *  with the request, the drawing part and the map so far, and the map goes on with its parts and ids. */
-    @Test fun theMapConversationFitsThePhoneContext() {
-        class Counting(val lines: MutableList<String>) : AiMap.Talk {
-            var chars = 0; var most = 0; var opens = 0; val sent = ArrayList<String>()
-            override fun open(id: String, system: String) { if (id.endsWith("-map")) { chars = system.length; opens++ } }
+    /** Context (owner 2026-12-04, principle item 2; chat round 3: 37 runs stopped with a full context, all in the map
+     *  conversation after 18–33 turns, its system prompt with skills alone 11,956 characters): every map line and every
+     *  task is a fresh conversation, and each conversation's whole prompt (system, skills, messages, answers) stays under
+     *  AiMap.PROMPT_CHARS (80 % of 4096 tokens at 2.5 characters per token), with skills as big as the real ones. */
+    @Test fun everyMapLineAndTaskFitsThePhoneContext() {
+        class Counting(val map: MutableList<String>) : AiMap.Talk {
+            var chars = 0; var most = 0; var mostId = ""; var sends = 0; var mostSends = 0; val sent = ArrayList<String>()
+            override fun open(id: String, system: String) { chars = system.length; sends = 0 }
             override fun close(id: String) {}
             override fun send(id: String, text: String): String {
-                if (!id.endsWith("-map")) throw IllegalStateException("task")
-                sent += text; val a = if (lines.isEmpty()) """{"ask":"stop"}""" else lines.removeAt(0)
-                chars += text.length + a.length; most = maxOf(most, chars); return a
+                sends++; mostSends = maxOf(mostSends, if (id.endsWith("-map")) sends else 0)
+                val a = if (id.endsWith("-map")) { sent += AiMap.reply(text); if (map.isEmpty()) """{"ask":"stop"}""" else map.removeAt(0) }
+                    else if (sends == 1) text.substringAfter("): ").substringBefore("\nDo only").let { c -> "{" + c.substringAfter("{") }
+                    else """{"answer":"done"}"""
+                chars += text.length + a.length; if (chars > most) { most = chars; mostId = id }; return a
             }
         }
-        // 50 different sums before the bore: far more turns than the 18 that filled the context
-        val calcs = (1..50).map { """{"tool":"calc","expr":"54 - $it${" + 0".repeat(40)}"}""" }   // long lines, as the real runs
-        val t = Counting((listOf(bu) + calcs + bore).toMutableList())
-        // skills as big as the real map's (system prompt + skills were 11,956 characters on CI)
-        try { AiMap(t, noHost, null).run(request, "s", "skill text. ".repeat(900), { "" }) } catch (_: IllegalStateException) {}
-        assertTrue("most ${t.most} chars in one map conversation", t.most <= AiMap.MAP_CTX_CHARS)
-        assertTrue("opens ${t.opens}", t.opens >= 2)
-        // after the new start the map still has BU1 and adds the bore on it
+        val skills = listOf("solidsketch-commands" to 3700, "drawing-reading" to 1900, "learned-rules" to 700, "recipe-bushing" to 1400)
+            .joinToString("") { (n, k) -> "\n# Skill: $n\n" + "rule text. ".repeat(k / 11) }
+        // 30 different sums, then the parts: far more lines than the 18 that filled the context
+        val calcs = (1..30).map { """{"tool":"calc","expr":"54 - $it${" + 0".repeat(20)}"}""" }
+        val t = Counting((listOf(bu) + calcs + bore + """{"map_done":true}""").toMutableList())
+        val out = AiMap(t, noHost, null).run(request, "s", skills, { "" })
+        assertTrue("most ${t.most} chars in $mostIdOf", t.most <= AiMap.PROMPT_CHARS)
+        assertTrue("map conversations had up to ${t.mostSends} lines", t.mostSends == 1)
         assertTrue(t.sent.last(), t.sent.last().contains("Added T2 B1 (bore and counterbore) on BU1"))
+        assertTrue("$out", out.steps.size == 2 && out.steps.all { it.ok })   // both tasks done (noHost lists no bodies)
     }
+    private val mostIdOf = "one conversation"
 
     /** Clean refusal (owner 2026-12-04): a refused line changes nothing; the correct line right after it is accepted. */
     @Test fun aRefusedLineLeavesNothingBehind() {

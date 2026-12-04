@@ -208,7 +208,10 @@ This is the pre-training baseline; it is not tuned further (plan item 12).
 ## Context (owner 2026-12-04)
 The 37 model-server failures of chat round 3 (21 RESOURCE_EXHAUSTED "8067 tokens in the context + 151 input >= 8192",
 16 FAILED_PRECONDITION "Prefill input length exceeds available state entries") were all the map conversation after 18–33
-turns (about 20,000 characters; its system prompt with skills alone is 11,956): old turns were never dropped. Fix: AiMap
-keeps one map conversation under MAP_CTX_CHARS = 17,500 characters (system prompt included); past it, the conversation starts
-again with the request, the drawing part, the features and the map so far (parts with ids, last calc results), and the map
-goes on. Test theMapConversationFitsThePhoneContext (fails on the old code: 23,934 characters in one conversation).
+turns (about 20,000 characters): old turns were never dropped, and its system prompt with all skills was 11,956 characters
+(the task's, with every tool, 13,821). Fix (principle item 2): every map line and every task is a fresh conversation.
+A map line gets the map grammar and tools, the skills that fit (learned rules, the part's recipe), the request, this part of
+the drawing, the last calc results and the reply to the last line (parts with ids, what is left). A task gets only its own
+tool and calc, the map summary and its call. Budget: 4096 tokens until the phone value is measured, at most 80 % of it
+(AiMap.PROMPT_CHARS = 8,192 characters at 2.5 per token); the prompt size of every turn is in the log ("context map turn N",
+"context T3 try 1"). Test everyMapLineAndTaskFitsThePhoneContext (old code: 17,153 characters in one conversation).
