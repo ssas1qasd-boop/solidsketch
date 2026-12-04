@@ -66,6 +66,13 @@ object AiFactory {
             is AiAgent.Call.Combine -> "{\"tool\":\"combine\",\"op\":\"${c.op}\",\"target\":\"${c.target}\",\"with\":\"${c.with}\"}"
             is AiAgent.Call.Shell -> "{\"tool\":\"shell\",\"body\":\"${c.body}\",\"t\":${f(c.t)}}"
             is AiAgent.Call.Delete -> "{\"tool\":\"delete\",\"body\":\"${c.body}\"}"
+            is AiAgent.Call.SketchExtrude -> {
+                fun v3(a: DoubleArray) = "[${f(a[0])},${f(a[1])},${f(a[2])}]"
+                fun groups(a: DoubleArray, n: Int) = (0 until a.size / n).joinToString(",", "[", "]") { i -> (0 until n).joinToString(",", "[", "]") { f(a[n * i + it]) } }
+                "{\"tool\":\"sketchExtrude\",\"origin\":${v3(c.origin)},\"u\":${v3(c.u)},\"v\":${v3(c.v)},\"lines\":${groups(c.lines, 4)}," +
+                    "\"circles\":${groups(c.circles, 3)},\"from\":${f(c.from)},\"to\":${f(c.to)},\"op\":\"${c.op}\"" +
+                    (if (c.op == "new") "" else ",\"target\":\"${c.target}\"") + "}"
+            }
             else -> error("no line for $c")
         }
     }
@@ -126,7 +133,7 @@ object AiFactory {
     private fun steppedShaft(r: java.util.Random, n: Int): Sample {
         val steps = 2 + r.nextInt(3)
         var d = pick(r, 20.0, 60.0, 2.0); val seg = ArrayList<DoubleArray>()  // d, length
-        for (i in 0 until steps) { seg += doubleArrayOf(d, pick(r, 15.0, 60.0, 5.0)); d = maxOf(10.0, d - pick(r, 4.0, 12.0, 2.0)) }
+        for (i in 0 until steps) { seg += doubleArrayOf(d, pick(r, 15.0, 60.0, 5.0)); d = maxOf(12.0, d - pick(r, 4.0, 12.0, 2.0)) }
         val ki = seg.indices.maxByOrNull { seg[it][1] }!!; val kd = seg[ki][0]
         val key = KEYS.last { kd > it[0] }; val kb = key[1]; val kt = key[2]
         val kl = minOf(seg[ki][1] - 6, pick(r, 12.0, 50.0, 2.0)).coerceAtLeast(6.0)

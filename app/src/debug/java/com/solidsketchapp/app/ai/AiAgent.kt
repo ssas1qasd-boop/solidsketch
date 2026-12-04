@@ -47,6 +47,12 @@ object AiAgent {
                            val endChamfer: Double, val headChamfer: Double, val x: Double, val y: Double, val z: Double) : Call()
         data class HexNut(val d: Double, val pitch: Double, val s: Double, val m: Double, val hole: Double, val chamfer: Double,
                           val x: Double, val y: Double, val z: Double) : Call()
+        /** AI plan Phase 1: the app's sketch + extrude. A profile of [lines] (ax, ay, bx, by each) and [circles] (cx, cy, r
+         *  each) on the plane through [origin] spanned by unit [u], [v] (normal u x v), filled even-odd, extruded from
+         *  [from] to [to] mm along the normal; [op] "new" makes a body, union / subtract / intersect change [target].
+         *  Not in the model's tool list yet (the factory and DeepCAD samples use it). */
+        class SketchExtrude(val origin: DoubleArray, val u: DoubleArray, val v: DoubleArray, val lines: DoubleArray, val circles: DoubleArray,
+                            val from: Double, val to: Double, val op: String, val target: String) : Call()
         /** {"read_skill":"<name>","section":"<id>"}: a reference section of a loaded skill (AiSkills.section). */
         data class ReadSkill(val skill: String, val section: String) : Call() { override val changes = false }
     }
@@ -168,6 +174,25 @@ object AiAgent {
             val hand = a.optString("hand", "r").lowercase().firstOrNull() ?: 'r'
             if (hand != 'r') throw Bad("only right-hand threads (hand r)")
             Call.Thread(body(a), size(a, "d"), num(a, "pitch", 0.2, 10.0), size(a, "length"), from, hand)
+        }
+        "sketchExtrude" -> {
+            fun vec(k: String, n: Int): DoubleArray { val j = a.optJSONArray(k) ?: throw Bad("\"$k\" is missing")
+                if (j.length() % n != 0 || (n == 3 && k != "circles" && j.length() != 3)) throw Bad("\"$k\" needs ${if (n == 3 && k != "circles") "3 numbers" else "groups of $n numbers"}")
+                return DoubleArray(j.length()) { i -> j.optDouble(i, Double.NaN).also { if (it.isNaN() || Math.abs(it) > MAX_POS) throw Bad("\"$k\" has a bad number") } } }
+            fun flat(k: String, n: Int): DoubleArray { val j = a.optJSONArray(k) ?: return DoubleArray(0)
+                val o = ArrayList<Double>(); for (i in 0 until j.length()) { val e = j.optJSONArray(i) ?: throw Bad("\"$k\": each item is a list of $n numbers")
+                    if (e.length() != n) throw Bad("\"$k\": each item is a list of $n numbers"); for (q in 0 until n) o += e.optDouble(q, Double.NaN).also { if (it.isNaN()) throw Bad("\"$k\" has a bad number") } }
+                return o.toDoubleArray() }
+            val u = vec("u", 3); val v = vec("v", 3)
+            if (Math.abs(Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) - 1) > 1e-3 || Math.abs(Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - 1) > 1e-3 ||
+                Math.abs(u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) > 1e-3) throw Bad("u and v must be unit vectors at right angles")
+            val lines = flat("lines", 4); val circles = flat("circles", 3)
+            if (lines.isEmpty() && circles.isEmpty()) throw Bad("the profile needs lines or circles")
+            val op = a.optString("op", "new").lowercase()
+            if (op !in listOf("new", "union", "subtract", "intersect")) throw Bad("\"op\" must be new, union, subtract or intersect")
+            val from = num(a, "from", -MAX_MM, MAX_MM, 0.0); val to = num(a, "to", -MAX_MM, MAX_MM)
+            if (Math.abs(to - from) < MIN_MM) throw Bad("from and to must differ")
+            Call.SketchExtrude(vec("origin", 3), u, v, lines, circles, minOf(from, to), maxOf(from, to), op, if (op == "new") "" else body(a, "target"))
         }
         "subtractKeep" -> {
             val t = body(a, "target"); val u = body(a, "with")

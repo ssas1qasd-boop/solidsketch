@@ -168,6 +168,48 @@ object AiParts {
     private fun f(v: Double) = AiCommands.f(v)
 
     /** "x x y x z mm at x, y, z min..max, volume v mm3" (the text the model gets back, same as the editor's AiHost). */
+    /** AI plan Phase 1: [c]'s profile in the app's sketch (lines, circles), its closed regions, the ones inside an odd
+     *  number of profile loops (even-odd fill, so holes stay open) extruded on the plane and joined. 0 if nothing closed. */
+    fun sketchExtrude(c: AiAgent.Call.SketchExtrude): Long {
+        val sk = com.solidsketchapp.app.SsSketch
+        val h = sk.create()
+        try {
+            for (i in 0 until c.lines.size / 4) sk.addLine(h, c.lines[4 * i], c.lines[4 * i + 1], c.lines[4 * i + 2], c.lines[4 * i + 3], 0)
+            for (i in 0 until c.circles.size / 3) sk.addCircle(h, c.circles[3 * i], c.circles[3 * i + 1], c.circles[3 * i + 2], 0)
+            val r = sk.regions(h)
+            try {
+                val d = sk.regionsData(r); var k = 1; val n = d[0].toInt()
+                val inside = ArrayList<Int>()
+                for (i in 0 until n) {
+                    val x = d[k + 1]; val y = d[k + 2]; val loops = d[k + 3].toInt(); k += 4
+                    repeat(loops) { k += 1 + 2 * d[k].toInt() }
+                    k += 1 + 6 * d[k].toInt()
+                    if (crossings(c, x, y) % 2 == 1) inside += i
+                }
+                val n3 = doubleArrayOf(c.u[1] * c.v[2] - c.u[2] * c.v[1], c.u[2] * c.v[0] - c.u[0] * c.v[2], c.u[0] * c.v[1] - c.u[1] * c.v[0])
+                val plane = c.origin + c.u + c.v + n3
+                var out = 0L
+                for (i in inside) {
+                    val m = sk.extrude(r, i, plane, c.from, c.to); if (m == 0L) continue
+                    out = if (out == 0L) m else op(out, m, UNION, "profile regions")
+                }
+                return out
+            } finally { sk.regionsFree(r) }
+        } finally { sk.free(h) }
+    }
+
+    /** Profile edges crossed by a ray from (x, y) along +X (circles as 96 sides, as the sketch draws them). */
+    private fun crossings(c: AiAgent.Call.SketchExtrude, x: Double, y: Double): Int {
+        var n = 0
+        fun seg(ax: Double, ay: Double, bx: Double, by: Double) {
+            if ((ay > y) != (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) n++
+        }
+        for (i in 0 until c.lines.size / 4) seg(c.lines[4 * i], c.lines[4 * i + 1], c.lines[4 * i + 2], c.lines[4 * i + 3])
+        for (i in 0 until c.circles.size / 3) { val cx = c.circles[3 * i]; val cy = c.circles[3 * i + 1]; val rr = c.circles[3 * i + 2]
+            if (Math.hypot(x - cx, y - cy) < rr) n++ }
+        return n
+    }
+
     fun describe(mesh: Long): String {
         val bb = SsMove.bounds(mesh) ?: return "?"
         fun f(v: Double) = "%.1f".format(java.util.Locale.US, v)

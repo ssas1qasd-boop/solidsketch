@@ -88,6 +88,15 @@ class AiLoopTest {
                 val r = SsNative.booleanOp(t.mesh, u.mesh, 1); if (r == 0L) error("subtract failed: ${SsNative.lastError()}")
                 set(t, r, "\"${t.name}\" = ${t.name} minus ${u.name} (\"${u.name}\" kept)")
             }
+            is AiAgent.Call.SketchExtrude -> {
+                val m = AiParts.sketchExtrude(call); if (m == 0L) error("the profile has no closed region")
+                if (call.op == "new") add(m, "Extrude", "profile extruded ${call.from}..${call.to} mm") else {
+                    val t = take(call.target)
+                    val r = SsNative.booleanOp(t.mesh, m, when (call.op) { "union" -> 0; "subtract" -> 1; else -> 2 }); SsNative.free(m)
+                    if (r == 0L) error("${call.op} failed: ${SsNative.lastError()}")
+                    set(t, r, "\"${t.name}\" ${call.op} profile extruded ${call.from}..${call.to} mm")
+                }
+            }
             is AiAgent.Call.ReadSkill -> AiSkills.read(skills, call.skill, call.section)
         }
     }

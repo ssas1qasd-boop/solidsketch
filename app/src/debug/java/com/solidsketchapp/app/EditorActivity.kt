@@ -4352,6 +4352,19 @@ class EditorActivity : ComponentActivity() {
                 } finally { SsNative.free(tm); SsNative.free(um) }
             }
             is AiAgent.Call.ReadSkill -> com.solidsketchapp.app.ai.AiSkills.read(aiSkillsAll(), call.skill, call.section)
+            is AiAgent.Call.SketchExtrude -> {  // AI plan Phase 1 (the factory's sketch + extrude; not in the model's tool list yet)
+                val m = com.solidsketchapp.app.ai.AiParts.sketchExtrude(call)
+                if (m == 0L) error("the profile has no closed region")
+                if (call.op == "new") add(m, "Extrude", "profile extruded ${call.from}..${call.to} mm") else {
+                    val (t, tm) = try { take(call.target) } catch (e: Exception) { SsNative.free(m); throw e }
+                    try {
+                        val op = when (call.op) { "union" -> UbRules.UNION; "subtract" -> UbRules.SUBTRACT; else -> UbRules.INTERSECT }
+                        val r = SsNative.booleanOp(tm, m, op)
+                        if (r == 0L) error("${call.op} failed: ${SsNative.lastError()}")
+                        replace(t, r, "\"${t.name}\" ${call.op} profile extruded ${call.from}..${call.to} mm")
+                    } finally { SsNative.free(tm); SsNative.free(m) }
+                }
+            }
         }
     }
 
