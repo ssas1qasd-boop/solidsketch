@@ -160,7 +160,12 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         model.open(ms, systemPrompt() + skills)
         try {
             var p = 0
-            var msg = "$user\nDrawing text (part 1 of ${pages.size}):\n${pages[0]}\nWrite the map: the first task's line."
+            // plan item 11: the code drafts the skeleton (the drawing's lines with a Ø, a size or a named feature); the model
+            // writes a task for each, in order, and does not invent others
+            val sk = skeleton()
+            var msg = "$user\nDrawing text (part 1 of ${pages.size}):\n${pages[0]}\n" +
+                (if (sk.isEmpty()) "" else "Features of the drawing (one or more tasks each, no others): ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
+                "Write the map: the first task's line."
             var same = 0; var lastBad = ""
             for (turn in 0 until MAP_TURNS) {
                 val said = model.send(ms, msg)
@@ -200,6 +205,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 if (same >= 3) return AiAgent.Outcome.Failed("map: the same refused answer 3 times; last: $msg", emptyList())
                 // plan item 8: every turn lists the parts that exist, so the model picks ids from it
                 if (tasks.isNotEmpty() && !msg.startsWith("Result")) msg += "\nParts: ${partList()}"
+                if (tasks.isNotEmpty() && !msg.startsWith("Result")) left().let { l -> if (l.isNotEmpty()) msg += "\nLeft from the drawing: ${l.take(3).joinToString("; ") { "${it.first} ${it.second}" }}" }
             }
             return AiAgent.Outcome.Failed("map: more than $MAP_TURNS turns", emptyList())
         } finally { model.close(ms) }
@@ -360,6 +366,31 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         return if (alive.size > want) "the map leaves ${alive.size} bodies ($names) but the drawing has $want: add the combine that joins or cuts each extra body, " +
             "e.g. {\"name\":\"...\",\"call\":{\"tool\":\"combine\",\"op\":\"subtract or union\",\"target\":\"${a[0]}\",\"with\":\"${a[1]}\"}}, then {\"map_done\":true}"
         else "the map leaves ${alive.size} bodies but the drawing has $want: add the missing body's task"
+    }
+
+    /** Plan item 11: the drawing's feature lines (before the parts list; not view numbers, titles or notes) as candidates
+     *  F1, F2 ...: each line with a Ø, an "a × b" size or a named feature. */
+    fun skeleton(): List<Pair<String, String>> {
+        val out = ArrayList<String>()
+        for (raw in drawing.lines()) {
+            val l = raw.replace(Regex("^p\\d+ \\([\\d.]+,[\\d.]+\\): "), "").trim()
+            if (Regex("^(Parts list|N\\s+Part)").containsMatchIn(l)) break
+            if (l.isEmpty() || NUM.matches(l) || l.contains(" view") || l.startsWith("Scale") || Regex("Drawing .*Sheet").containsMatchIn(l)) continue
+            if (out.isEmpty() && Regex("[ØΦ⌀]").containsMatchIn(l) && !l.contains(",") && !l.contains("=")) continue  // the title line
+            if (Regex("[ØΦ⌀]|\\d\\s*[×x]\\s*\\d|key\\s?way|PCD|chamfer|thread|\\bM\\d", RegexOption.IGNORE_CASE).containsMatchIn(l)) out += l.removeSuffix(".")
+        }
+        return out.mapIndexed { i, l -> "F${i + 1}" to l }
+    }
+
+    /** Skeleton lines no task covers yet: every Ø of the line used, else half of its numbers (not ISO/DIN numbers, not 0). */
+    private fun left(): List<Pair<String, String>> {
+        val used = tasks.mapNotNull { it.call }.flatMap { numbers(it) }.map { Math.round(it * 1000) / 1000.0 }.toSet()
+        return skeleton().filter { (_, l) ->
+            val ds = AiAgent.diameters(l)
+            if (ds.isNotEmpty()) return@filter ds.any { it !in used }
+            val ns = NUM.findAll(l.replace(Regex("(ISO|DIN)\\s*\\d+"), "")).mapNotNull { it.value.toDoubleOrNull() }.map { Math.abs(it) }.filter { it != 0.0 }.toList()
+            ns.isNotEmpty() && ns.count { it in used || -it in used } * 2 < ns.size
+        }
     }
 
     /** At map_done, after the body count: the drawing's Ø and named features that no task covers; null when all are. */

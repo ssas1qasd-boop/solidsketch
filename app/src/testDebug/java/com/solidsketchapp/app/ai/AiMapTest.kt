@@ -140,12 +140,12 @@ class AiMapTest {
             """{"name":"bore","after":"T7","call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"bore","after":"T1","call":{"tool":"hole","body":"BU1",$h""",
             """{"name":"through holes","call":{"tool":"hole","body":"BU1","d":11,"axis":"x","x":0,"y":0,"z":17,"depth":0,"cbore":0,"cdepth":0}}""")
-        assertTrue(r[1], r[1].startsWith("Added T1 BU1 (bushing).") && r[1].endsWith("Parts: BU1 bushing [T1]"))
+        assertTrue(r[1], r[1].startsWith("Added T1 BU1 (bushing).") && r[1].contains("Parts: BU1 bushing [T1]\n"))
         assertTrue(r[2], r[2].contains("\"body\":\"T1\" is a task id; name the part by its id (BU1)"))
         assertTrue(r[3], r[3].contains("\"body\":\"P9\" is not a part of this map (BU1)"))
         assertTrue(r[4], r[4].contains("frame \"in\":\"Q1\" is not a part"))
         assertTrue(r[5], r[5].contains("\"after\":\"T7\" is not an earlier task"))
-        assertTrue(r[6], r[6].startsWith("Added T2 B1 (bore) on BU1") && r[6].endsWith("Parts: BU1 bushing [T1]; B1 bore on BU1 [T2]"))
+        assertTrue(r[6], r[6].startsWith("Added T2 B1 (bore) on BU1") && r[6].contains("Parts: BU1 bushing [T1]; B1 bore on BU1 [T2]\n"))
         assertTrue(r[7], r[7].startsWith("Added T3 H1 (through holes) on BU1"))
         // the grammar has no place for an id written by the model
         assertTrue(!Regex(AiMap.REGEX).matches("""{"task":"T1","ref":"BU1","name":"bushing","call":{"tool":"createCylinder","d":26,"h":54,"x":0,"y":0,"z":0}}"""))
@@ -186,6 +186,23 @@ class AiMapTest {
         val b = mapOnly(bn, """{"name":"bolt","call":{"tool":"hexBolt","d":8,"pitch":1.25,"L":40,"b":0,"s":13,"k":5.3,"endChamfer":0,"headChamfer":30,"x":0,"y":0,"z":0}}""",
             """{"name":"nut","call":{"tool":"hexNut","d":8,"pitch":1.25,"s":13,"m":6.8,"hole":6.6,"chamfer":30,"x":0,"y":0,"z":19}}""", """{"map_done":true}""")
         assertTrue(b[3], b[3].contains("threaded by the bolt\": add its subtractKeep task"))
+    }
+
+    /** Plan item 11: the code drafts the skeleton from the drawing (lines with a Ø, a size or a named feature; not the
+     *  title, view numbers or the parts list); each reply names what is left. */
+    @Test fun skeletonFromTheDrawing() {
+        val fl = AiDrawing.request("Model the part in the attached drawing.", "p1 (51,60): Flange Ø145 with hub Ø78\n" +
+            "p1 (51,84): Drawing F-FLANGE-010 - Sheet 1 of 1 - All dimensions in mm - Z up - third-angle views\n" +
+            "p1 (51,112): Disc Ø145, thickness 16, from z = 0 to 16, axis Z through the origin.\np1 (51,127): Hub Ø78, height 30, on top of the disc (z = 16 to 46).\n" +
+            "p1 (51,142): Bore Ø40 through disc and hub.\np1 (51,156): 3 holes Ø5 through the disc, equally spaced on PCD 112, the first on +X.\n" +
+            "p1 (51,185): Parts list\np1 (51,201): N Part / size\np1 (51,215): 1 Flange Ø145 × 16\np1 (71,539): 145\np1 (166,652): Top view")
+        val talk = Script(mapOf("-map" to mutableListOf("""{"name":"disc","call":{"tool":"createCylinder","d":145,"h":16,"x":0,"y":0,"z":0}}""", """{"ask":"stop"}""")))
+        AiMap(talk, noHost, null).run(fl, "s", "", { "" })
+        val r = talk.sent.map { it.second }
+        assertTrue(r[0], r[0].contains("Features of the drawing (one or more tasks each, no others): F1 Disc Ø145, thickness 16, from z = 0 to 16, axis Z through the origin; " +
+            "F2 Hub Ø78, height 30, on top of the disc (z = 16 to 46); F3 Bore Ø40 through disc and hub; F4 3 holes Ø5 through the disc, equally spaced on PCD 112, the first on +X\nWrite"))
+        assertTrue(r[1], r[1].endsWith("Left from the drawing: F2 Hub Ø78, height 30, on top of the disc (z = 16 to 46); F3 Bore Ø40 through disc and hub; " +
+            "F4 3 holes Ø5 through the disc, equally spaced on PCD 112, the first on +X"))
     }
 
     @Test fun askWhenAValueIsMissing() {
