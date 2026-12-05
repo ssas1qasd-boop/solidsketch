@@ -22,9 +22,11 @@ def cell(res, stage, kind=None):
 
 def main(paths):
     vs = [load(p) for p in paths]
+    named = os.environ.get("SS_NAMES")   # e.g. "stage 1,stage 2" (pull.sh); default v1, v2, ...
+    names = named.split(",") if named else [f"v{i + 1}" for i in range(len(vs))]
     kinds = sorted({k for v in vs if v for st in ("base", "trained") if st in v for k in v[st]["by_kind"]},
                    key=lambda k: list(NAMES).index(k) if k in NAMES else 9)
-    head = "| Kind | Base | " + " | ".join(f"v{i + 1} trained" for i in range(len(vs))) + " |"
+    head = "| Kind | Base | " + " | ".join(names[i] if named else f"{names[i]} trained" for i in range(len(vs))) + " |"
     print(head); print("|" + "---|" * (2 + len(vs)))
     base = next((v for v in vs if v), None)
     for k in [None] + kinds:
@@ -34,13 +36,13 @@ def main(paths):
     for i, v in enumerate(vs):
         for st in ("base", "trained"):
             if not v or st not in v or "rows" not in v[st]: continue
-            print(f"\n{'Base' if st == 'base' else f'v{i + 1} trained'}: valid line / right tool / right target+ids / numbers ±0.01 / exact")
+            print(f"\n{'Base' if st == 'base' else (names[i] if named else f'{names[i]} trained')}: valid line / right tool / right target+ids / numbers ±0.01 / exact")
             print("| Kind | n | valid | tool | ids | numbers | exact |"); print("|---|---|---|---|---|---|---|")
             t = table(v[st]["rows"])
             for k in sorted(t, key=lambda k: list(NAMES).index(k) if k in NAMES else 9):
                 print(f"| {NAMES.get(k, k)} | {t[k]['n']} | " + " | ".join("–" if t[k][m] is None else str(t[k][m])
                                                                      for m in ("valid", "tool", "ids", "nums", "exact")) + " |")
-    print("\nv1 was trained on data with 6 CS-4L60 exam-answer turns: never used for the CS-4L60 demo, never shipped.")
+    if not named: print("\nv1 was trained on data with 6 CS-4L60 exam-answer turns: never used for the CS-4L60 demo, never shipped.")
 
 
 if __name__ == "__main__":

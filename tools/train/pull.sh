@@ -26,5 +26,5 @@ done
 python3 tools/train/compare.py kaggle-out/solidsketch-lora/eval.json kaggle-out/solidsketch-lora-v2/eval.json | tee compare.txt
 # owner 2026-12-05: the smoke run (50 turns, base scored again) on its own table
 # owner 2026-12-05: base -> after 2,800 factory rows -> after 2,800 Zero-to-CAD rows on top
-[ -f kaggle-out/solidsketch-lora-f/eval.json ] && python3 tools/train/compare.py kaggle-out/solidsketch-lora-f/eval.json $( [ -f kaggle-out/solidsketch-lora-z/eval.json ] && echo kaggle-out/solidsketch-lora-z/eval.json) | tee compare-stages.txt || true
-[ -f kaggle-out/solidsketch-lora-smoke/eval.json ] && python3 tools/train/compare.py kaggle-out/solidsketch-lora-smoke/eval.json | tee compare-smoke.txt || true
+[ -f kaggle-out/solidsketch-lora-f/eval.json ] && SS_NAMES="stage 1,stage 2" python3 tools/train/compare.py kaggle-out/solidsketch-lora-f/eval.json $( [ -f kaggle-out/solidsketch-lora-z/eval.json ] && echo kaggle-out/solidsketch-lora-z/eval.json) | tee compare-stages.txt || true
+[ -f kaggle-out/solidsketch-lora-smoke/eval.json ] && SS_NAMES="smoke" python3 tools/train/compare.py kaggle-out/solidsketch-lora-smoke/eval.json | tee compare-smoke.txt || true
