@@ -17,7 +17,8 @@ if [ "$W" != base ]; then
   python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("stage 1:", {k: p[k] for k in ("seen", "of", "done")}); sys.exit(0 if p["done"] else 1)' "$P" \
     || { echo "export waits: $F is not done (plan=train-resume)"; exit 0; }
   R=$(dirname "$(find "$O" -path '*resume/state.json' | head -1)"); [ -f "$R/adapter_model.safetensors" ] || { echo "PROBLEM: no adapter"; exit 1; }
-  find "$O" -type f ! -name "adapter_*" ! -name progress.json ! -name state.json -delete   # opt.pt, logs: disk for the merge
+  find "$O" -type f ! -name "adapter_*" ! -name progress.json ! -name state.json ! -name eval.json -delete   # opt.pt, logs: disk for the merge
+  SE=$(find "$O" -name eval.json | head -1); [ -n "$SE" ] || { echo "PROBLEM: no eval.json in $F's output"; exit 1; }
   export SS_ADAPTER_DIR=$R
 fi
 M=$B/base; if [ ! -f "$M/config.json" ]; then
@@ -31,6 +32,14 @@ D=$B/model-$W; rm -rf "${D:?}" "$B/tmp"
 SS_WHICH=$W SS_MODEL_DIR=$M SS_OUT=$D SS_TMP=$B/tmp ${SS_EXPORT_CMD:-python3 tools/train/export/export.py} || { mkdir -p logs; cp "$D/export-tool.log" logs/ 2>/dev/null; tail -60 "$D/export-tool.log" 2>/dev/null; exit 1; }
 python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); print(j); sys.exit(0 if j["cpu_check_rc"] == 0 else 1)' "$D/export.json" \
   || { echo "PROBLEM: the .litertlm does not answer on CPU (export.json)"; exit 1; }
+# owner 2026-12-05: the exported file itself on 20 of the 150 held-out turns, against the stage's training score; a file
+# near the base score lost the training in the export and is not uploaded (tools/train/export/score_export.py)
+if [ "$W" != base ]; then
+  EV=$B/eval-v1; mkdir -p "$EV"; [ -f "$EV/eval.jsonl" ] || kaggle datasets download "$U/solidsketch-ai-train" -f eval.jsonl -p "$EV" --unzip -q
+  [ -f "$EV/eval.jsonl" ] || { [ -f "$EV/eval.jsonl.zip" ] && (cd "$EV" && unzip -q -o eval.jsonl.zip); }
+  ${SS_SCORE_CMD:-python3 tools/train/export/score_export.py} "$D/$(ls "$D" | grep litertlm | head -1)" "$EV/eval.jsonl" "$SE" "$D/score-export.json" 20 \
+    || { echo "PROBLEM: the exported file failed the held-out check (score-export.json): not uploaded"; exit 1; }
+fi
 rm -rf "${B:?}/tmp"
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$D/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$D" -m "export $W $(git rev-parse --short HEAD)" -q 2>&1 | tail -2

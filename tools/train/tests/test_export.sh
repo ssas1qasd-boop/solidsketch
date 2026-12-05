@@ -11,7 +11,8 @@ echo "kaggle $*" >> "$FAKE/calls"
 case "$1 $2" in
   "kernels status") echo "u/f has status \"$(cat "$FAKE/status")\"";;
   "kernels output") d=$5; mkdir -p "$d/resume"; echo "{\"seen\": 2800, \"of\": 2800, \"done\": $(cat "$FAKE/done")}" > "$d/progress.json"
-                    echo A > "$d/resume/adapter_model.safetensors"; echo '{}' > "$d/resume/state.json";;
+                    echo A > "$d/resume/adapter_model.safetensors"; echo '{}' > "$d/resume/state.json"; echo '{}' > "$d/eval.json";;
+  "datasets download") mkdir -p "$7"; echo '{}' > "$7/eval.jsonl";;
   "models instances") mkdir -p "$7/x"; echo "{}" > "$7/x/config.json";;
   "datasets status") echo ready;;
   "datasets version"|"datasets create") ls "$4" > "$FAKE/ds"; grep -o '"id":"[^"]*"' "$4/dataset-metadata.json" >> "$FAKE/ds";;
@@ -22,8 +23,12 @@ cat > "$T/fake_export.sh" <<'E'
 mkdir -p "$SS_OUT"; echo "which=$SS_WHICH adapter=${SS_ADAPTER_DIR:-none} model=$SS_MODEL_DIR" > "$FAKE/export_env"
 echo M > "$SS_OUT/gemma-4-E2B-it-solidsketch-$SS_WHICH.litertlm"; echo "{\"cpu_check_rc\": $(cat "$FAKE/cpu_rc")}" > "$SS_OUT/export.json"
 E
-chmod +x "$T/bin/kaggle" "$T/fake_export.sh"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
-export FAKE=$T PATH="$T/bin:$PATH" SS_EXPORT_CMD="bash $T/fake_export.sh"; ok=0; n=0
+cat > "$T/fake_score.sh" <<'S'
+#!/usr/bin/env bash
+echo "score $*" >> "$FAKE/score_calls"; exit "$(cat "$FAKE/score_rc" 2>/dev/null || echo 0)"
+S
+chmod +x "$T/bin/kaggle" "$T/fake_export.sh" "$T/fake_score.sh"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
+export FAKE=$T PATH="$T/bin:$PATH" SS_EXPORT_CMD="bash $T/fake_export.sh" SS_SCORE_CMD="bash $T/fake_score.sh"; ok=0; n=0
 check() { n=$((n+1)); if eval "$2"; then ok=$((ok+1)); else echo "FAIL: $1"; fi; }
 rm -rf build/export; echo 0 > "$T/cpu_rc"
 echo 'KernelWorkerStatus.RUNNING' > "$T/status"; echo false > "$T/done"
@@ -34,12 +39,15 @@ echo true > "$T/done"
 bash tools/train/export.sh u > "$T/o3" 2>&1 || cat "$T/o3"
 check "trained: export on stage 1's adapter, base model in place" 'grep -q "which=trained adapter=build/export/out-solidsketch-lora-f/resume model=build/export/base" "$T/export_env" && [ -f build/export/base/config.json ]'
 check "uploaded as solidsketch-model-trained" 'grep -q litertlm "$T/ds" && grep -q "u/solidsketch-model-trained" "$T/ds"'
+check "trained: the exported file scored on held-out turns with the stage's eval.json" 'grep -q "eval-v1/eval.jsonl .*eval.json .*score-export.json 20" "$T/score_calls"'
 rm -f "$T/ds" "$T/export_env"; echo 1 > "$T/cpu_rc"
 bash tools/train/export.sh u > "$T/o4" 2>&1; check "no CPU answer: not uploaded" '[ ! -f "$T/ds" ] && grep -q "does not answer on CPU" "$T/o4"'
 echo 0 > "$T/cpu_rc"; echo 'KernelWorkerStatus.RUNNING' > "$T/status"
-bash tools/train/export.sh u base > "$T/o5" 2>&1 || cat "$T/o5"
-check "base control: no stage 1" 'grep -q "which=base adapter=none" "$T/export_env" && grep -q "u/solidsketch-model-base" "$T/ds"'
-rm -f "$T/ds" "$T/export_env"; echo 'KernelWorkerStatus.COMPLETE' > "$T/status"
+rm -f "$T/score_calls"; bash tools/train/export.sh u base > "$T/o5" 2>&1 || cat "$T/o5"
+check "base control: no stage 1, not scored" 'grep -q "which=base adapter=none" "$T/export_env" && grep -q "u/solidsketch-model-base" "$T/ds" && [ ! -f "$T/score_calls" ]'
+rm -f "$T/ds" "$T/score_calls"; echo 4 > "$T/score_rc"; echo 'KernelWorkerStatus.COMPLETE' > "$T/status"
+bash tools/train/export.sh u > "$T/o7" 2>&1; check "training lost in the export: not uploaded" '[ ! -f "$T/ds" ] && grep -q "failed the held-out check" "$T/o7"'
+echo 0 > "$T/score_rc"; rm -f "$T/ds" "$T/export_env"
 bash tools/train/export.sh u final > "$T/o6" 2>&1 || cat "$T/o6"
 check "final: stage 2's adapter (both stages), dataset solidsketch-model-final" 'grep -q "which=final adapter=build/export/out-solidsketch-lora-z/resume" "$T/export_env" && grep -q "u/solidsketch-model-final" "$T/ds" && grep -q "kernels status u/solidsketch-lora-z" "$T/calls"'
 rm -rf build/export
