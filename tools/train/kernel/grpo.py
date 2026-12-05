@@ -1,0 +1,138 @@
+"""Owner 2026-12-05, stage 3: learning by reward (GRPO, TRL) on top of stage 2, private Kaggle kernel (one T4).
+Start: Gemma 4 E2B-it + stage 2's LoRA (INIT_DS = solidsketch-lora-z-final). The model answers each training prompt
+NUM_GEN times (temperature 1.0); tools/train/grpo/rewards.py scores every answer against the turn's right answer
+(format 0.5, parts 0.5, match 2.0) and the LoRA moves toward the better answers of each group. Owner's three additions:
+  1. learning rate with cosine decay and 5 % warmup (gemma.ai best practices for LoRA);
+  2. a validation curve: every EVAL_EVERY steps, greedy exact score + mean reward on CURVE_N held-out turns
+     (/kaggle/working/curve.json), and the exact score on the same 150 held-out turns before and after (eval.json);
+  3. the reward learning itself.
+Prompts: training rows only (map lines, task calls, mistake -> fix), never the held-out turns. Same output layout as
+train.py (resume/ adapter + state.json, progress.json, eval.json), so tools/train/export.sh exports it (which=grpo).
+Stops TIME_H after the start, leaving time for the last score and save."""
+import glob, json, os, random, subprocess, sys, time
+
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate", "trl"], check=False)
+import torch
+from datasets import Dataset
+from peft import LoraConfig, get_peft_model, set_peft_model_state_dict
+from safetensors.torch import load_file
+from transformers import AutoModelForCausalLM, AutoModelForImageTextToText, AutoTokenizer, TrainerCallback
+from trl import GRPOConfig, GRPOTrainer
+
+T0 = time.time(); OUT = "/kaggle/working"
+TRAIN_DS = "solidsketch-ai-train-z2c"; FACTORY_DS = "solidsketch-ai-train-v2"; EVAL_DS = "solidsketch-ai-train"
+INIT_DS = "solidsketch-lora-z-final"
+MODE = "full"   # stage3.sh: "smoke" = a few steps to check the kernel end to end
+S = {"smoke": dict(PROMPTS=24, TIME_H=0.75, EVAL_N=16, CURVE_N=8, EVAL_EVERY=4),
+     "full": dict(PROMPTS=1200, TIME_H=6.3, EVAL_N=150, CURVE_N=30, EVAL_EVERY=40)}[MODE]
+NUM_GEN = 4; MAX_NEW = 192; LR = 5e-5   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
+# stage3.sh embeds the untrained model's saved score (tools/train/eval_base.json), the export gate's floor
+BASE = ""
+
+# @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)
+
+
+def say(*a): print(f"[{(time.time() - T0) / 60:6.1f} min]", *a, flush=True)
+
+
+def ds_file(slug, name):
+    hits = [f for f in glob.glob(f"/kaggle/input/**/{name}.jsonl", recursive=True) if f"/{slug}/" in f]
+    if not hits: raise SystemExit(f"STOP: {slug} has no {name}.jsonl")
+    return sorted(hits)[0]
+
+
+def rows(slug, name): return [json.loads(l) for l in open(ds_file(slug, name), encoding="utf-8") if l.strip()]
+
+
+mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/config.json", recursive=True))[0])
+tok = AutoTokenizer.from_pretrained(mdir)
+dt = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+model = None
+for cls in (AutoModelForCausalLM, AutoModelForImageTextToText):
+    try: model = cls.from_pretrained(mdir, torch_dtype=dt, device_map={"": "cuda:0"}); break
+    except Exception as e: say(cls.__name__, "failed:", repr(e)[:200]); torch.cuda.empty_cache()
+if model is None: raise SystemExit("STOP: no model class loads")
+model.gradient_checkpointing_enable(); model.enable_input_require_grads()
+model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
+    target_modules=r"^(?!.*(vision|audio)).*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$"))
+hits = [f for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{INIT_DS}/" in f]
+if not hits: raise SystemExit(f"STOP: {INIT_DS} has no adapter")
+set_peft_model_state_dict(model, load_file(sorted(hits)[0], device="cpu")); say("started from stage 2's adapter", hits[0])
+for p in model.parameters():
+    if p.requires_grad: p.data = p.data.float()
+
+# the same 150 held-out turns as every stage (train.py: version 1's eval.jsonl, Random(1).shuffle)
+rnd = random.Random(1); ev = rows(EVAL_DS, "eval"); rnd.shuffle(ev); ev = ev[:S["EVAL_N"]]
+held = {r["messages"][0]["content"] for r in ev}
+
+
+def prompt_ids(user): return tok.apply_chat_template([{"role": "user", "content": user}], add_generation_prompt=True, tokenize=True, return_dict=False)
+
+
+def as_list(x):
+    if hasattr(x, "input_ids"): x = x.input_ids
+    if isinstance(x, dict): x = x["input_ids"]
+    if x and isinstance(x[0], list): x = x[0]
+    return list(x)
+
+
+@torch.no_grad()
+def answer(user):
+    ids = torch.tensor([as_list(prompt_ids(user))], device="cuda:0")
+    out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
+    return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
+
+
+def score(part, tag):
+    model.eval(); t0 = time.time(); got = [answer(r["messages"][0]["content"]) for r in part]; model.train()
+    want = [r["messages"][1]["content"] for r in part]
+    exact = sum(parse(g) is not None and parse(g) == parse(w) or g.strip() == w.strip() for g, w in zip(got, want))
+    rew = sum(total(r["messages"][0]["content"], g, w) for r, g, w in zip(part, got, want)) / max(1, len(part))
+    say(f"eval {tag}: {exact}/{len(part)} exact, mean reward {rew:.3f} / 3.0, {(time.time() - t0) / 60:.1f} min")
+    return {"exact": exact, "n": len(part), "reward": rew,
+            "rows": [{"kind": r["kind"], "got": g, "want": w} for r, g, w in zip(part, got, want)]}
+
+
+# prompts: training rows only; map lines, task calls and mistake -> fix (the how-to answers are free text: no reward)
+pool = [r for slug in (TRAIN_DS, FACTORY_DS) for r in rows(slug, "train")
+        if r["kind"] != "howto" and r["messages"][0]["content"] not in held and parse(r["messages"][1]["content"]) is not None]
+rnd.shuffle(pool)
+fix = [r for r in pool if r["kind"].startswith("fix:")]; other = [r for r in pool if not r["kind"].startswith("fix:")]
+n = S["PROMPTS"]; picked = fix[:int(n * 0.4)]; picked += other[:n - len(picked)]; rnd.shuffle(picked)   # 40 % fixes
+say(f"prompts: {len(picked)} ({sum(r['kind'].startswith('fix:') for r in picked)} fixes) from {len(pool)} training rows")
+train = Dataset.from_list([{"prompt": [{"role": "user", "content": r["messages"][0]["content"]}],
+                            "gold": r["messages"][1]["content"], "kind": r["kind"]} for r in picked])
+
+start = score(ev, "start (stage 2)")
+curve = []; curve_set = ev[:S["CURVE_N"]]
+
+
+class Watch(TrainerCallback):
+    """The validation curve and the time limit."""
+    def on_step_end(self, args, state, control, **kw):
+        if state.global_step % S["EVAL_EVERY"] == 0:
+            c = score(curve_set, f"curve step {state.global_step}")
+            curve.append({"step": state.global_step, "exact": c["exact"], "n": c["n"], "reward": c["reward"]})
+            json.dump(curve, open(f"{OUT}/curve.json", "w"), indent=1)
+        if time.time() - T0 > S["TIME_H"] * 3600 - 45 * 60: say("time limit: stopping"); control.should_training_stop = True
+        return control
+
+
+cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
+                 beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=1.0,
+                 per_device_train_batch_size=NUM_GEN, gradient_accumulation_steps=2, gradient_checkpointing=True,
+                 num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
+                 logging_steps=5, save_strategy="no", report_to="none", log_completions=False, remove_unused_columns=False)
+trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch()])
+t = time.time(); trainer.train(); steps = trainer.state.global_step
+say(f"GRPO: {steps} steps in {(time.time() - t) / 60:.0f} min")
+
+os.makedirs(f"{OUT}/resume", exist_ok=True); model.save_pretrained(f"{OUT}/resume")
+done = steps > 0
+json.dump({"step": steps, "seen": steps * 2, "of": len(picked), "done": done, "stage": 3}, open(f"{OUT}/resume/state.json", "w"))
+json.dump({"seen": steps * 2, "of": len(picked), "done": done}, open(f"{OUT}/progress.json", "w"))
+end = score(ev, "after GRPO")
+base = json.loads(__import__("gzip").decompress(__import__("base64").b64decode(BASE))) if BASE else start
+json.dump({"base": base, "start": start, "trained": end, "curve": curve, "steps": steps, "prompts": len(picked),
+           "lr": LR, "schedule": "cosine, 5 % warmup", "num_generations": NUM_GEN}, open(f"{OUT}/eval.json", "w"), indent=1)
+say("done: start", start["exact"], "-> after", end["exact"], "of", len(ev), "| reward", f"{start['reward']:.3f} -> {end['reward']:.3f}")

@@ -8,7 +8,7 @@
 # Usage: bash tools/train/export.sh <user> [trained|final|base]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; W=${2:-trained}; F=solidsketch-lora-f; [ "$W" = final ] && F=solidsketch-lora-z; DS=solidsketch-model-$W${SS_TARGET:+-$SS_TARGET}; B=build/export; mkdir -p "$B"
+U=$1; W=${2:-trained}; F=solidsketch-lora-f; [ "$W" = final ] && F=solidsketch-lora-z; [ "$W" = grpo ] && F=solidsketch-lora-g; DS=solidsketch-model-$W${SS_TARGET:+-$SS_TARGET}; B=build/export; mkdir -p "$B"
 if [ "$W" != base ]; then
   st=$(kaggle kernels status "$U/$F" 2>&1 || true); echo "$st"
   echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "export waits: $F has not ended"; exit 0; }

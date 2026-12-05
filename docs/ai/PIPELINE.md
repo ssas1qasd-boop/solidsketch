@@ -1,0 +1,36 @@
+# Training pipeline (owner 2026-12-05): the order, and where it stands
+
+A scheduled task (hourly, a fresh session each time) reads this file, checks the GitHub runs and the Kaggle kernels,
+fixes and re-dispatches what failed, starts the next step when the one before is done, updates the "Now" line and the
+step marks here, commits, pushes, and tells the owner in Egyptian Arabic only when something changed. Nothing here
+depends on a chat session staying open.
+
+Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workflow run emulator.yml --ref ai-agents-skills
+-R ssas1qasd-boop/solidsketch -f plan=<plan> [-f z2c_run=<id>] [-f model=<dataset>]`. Results: run page, artifact
+`train-out` (*.txt, logs/*.log). Kaggle state: `plan=train-pull` (or the run log of the step that waits).
+
+## Steps (mark [x] when done, with the run id)
+1. [ ] Stage 2 data + kernel: `plan=train-stage2 -f z2c_run=47464607658` (4 new mistake kinds, 25 % stage 1 replay).
+   Current try: run 47538555967 (earlier 47536258691, 47537471579 failed and were fixed).
+2. [ ] Stage 2 trains on Kaggle (kernel solidsketch-lora-z, about 6.5 h). A session that ends mid-way: `plan=train-resume`.
+3. [ ] NPU pipeline prototype on the base model: run 47536842487 (`plan=train-npu-base`) gives
+   gemma-4-E2B-it-solidsketch-base-npu-sm8750.litertlm; fix it until it does (it is a check of the tools only).
+4. [ ] When stage 2 is COMPLETE: `plan=train-export-final` (CPU .litertlm for the emulator, held-out check must pass).
+5. [ ] `plan=train-npu-final` (the compressed build for the owner's S25 Ultra; artifact litertlm-final-npu): send the
+   owner the run link; it is NOT verified on a phone.
+6. [ ] Stage 3 smoke: `plan=train-stage3-smoke` (GRPO kernel solidsketch-lora-g-smoke, about 45 min); read its log.
+7. [ ] Stage 3 full: `plan=train-stage3` (kernel solidsketch-lora-g: GRPO on stage 2, cosine + 5 % warmup, curve.json).
+8. [ ] When stage 3 is COMPLETE: `plan=train-export-grpo` and `plan=train-npu-grpo`.
+9. [ ] Emulator chat test, 24 runs `spot-chat-<family>-<k>of3 -f model=solidsketch-model-<final|grpo>`, per family vs
+   stage 1 (bushing 30, stepped_shaft 28, flange 27, bolt_nut 12, crank_shaft 8, plate 16, l_bracket 0/20, deepcad 2);
+   watch plate (not below 16), repeat counts, bolt_nut subtract order.
+10. [ ] Report docs/reports/stage2-3-model-report.html (Egyptian Arabic, like stage1-model-report.html), sent to the owner.
+
+## Rules for the scheduled task
+- Read CLAUDE.md (token economy, tests first for code fixes) and only the files a step needs.
+- One fix try per failure per hour; after 3 failed tries of the same step, stop that step and tell the owner.
+- Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
+- Never change the owner's decisions written here or in docs/PROGRESS.md.
+
+## Now
+Step 1 running (run 47538555967); step 3 running (run 47536842487).

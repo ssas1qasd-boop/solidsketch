@@ -125,4 +125,5 @@ still be listed on the licenses screen). No source disclosure, no linking restri
 | Kaggle CLI (`kaggle`, with `six`) | >= 1.7 | Apache-2.0 (six: MIT) | CI runner only (`.github/workflows/train.yml`); token = secret MON2, never printed or committed |
 | Gemma 4 E2B-it, Kaggle `google/gemma-4/transformers/gemma-4-e2b-it/1` | 1 | Apache-2.0 (model card, as above) | base model of the private LoRA kernel (`tools/train/kernel/train.py`) |
 | Hugging Face `transformers`, `peft`, `accelerate` | latest at kernel run | Apache-2.0 | inside the private Kaggle kernel only |
+| Hugging Face `trl` (GRPOTrainer), `datasets` | latest at kernel run | Apache-2.0 | stage 3 (learning by reward) inside the private Kaggle kernel only (`tools/train/kernel/grpo.py`), owner 2026-12-05 |
 | Training mix (factory + DeepCAD turns) | made on the runner | ours + DeepCAD MIT | private Kaggle dataset `solidsketch-ai-train`; never committed (public repo) |
