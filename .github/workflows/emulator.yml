@@ -13,7 +13,7 @@ on:
         required: false
         default: ''
       model:
-        description: 'spot-chat only: a Kaggle export kernel (solidsketch-export-trained / -base) whose .litertlm replaces the stock CPU build'
+        description: 'spot-chat only: a private Kaggle dataset (solidsketch-model-trained / -base, tools/train/export.sh) whose .litertlm replaces the stock CPU build'
         required: false
         default: ''
 jobs:
@@ -104,7 +104,7 @@ jobs:
           if [ -n "$KMODEL" ]; then   # owner 2026-12-05: the trained (or base-control) export from Kaggle, never committed
             pip install -q six "kaggle>=1.7" > /dev/null
             U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-            kaggle kernels output "$U/$KMODEL" -p gemma-trained 2>&1 | tail -2; M=$(ls gemma-trained/*.litertlm | head -1)
+            kaggle datasets download "$U/$KMODEL" -p gemma-trained --unzip 2>&1 | tail -2; M=$(ls gemma-trained/*.litertlm | head -1)
             [ -s "$M" ] || { echo "PROBLEM: no .litertlm in $KMODEL's output"; exit 1; }; echo "model: $KMODEL $M" | tee emulator-out/model.txt
           fi
           [ -n "$KMODEL" ] || [ -s gemma-model/gemma-4-E2B-it.litertlm ] || { curl -fL --retry 4 -o gemma-model/m.part https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm && mv gemma-model/m.part gemma-model/gemma-4-E2B-it.litertlm; }

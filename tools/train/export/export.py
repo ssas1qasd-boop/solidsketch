@@ -7,9 +7,11 @@ The merge writes W + (alpha / r) * B @ A straight into the base's own safetensor
 (tools/train/tests/test_merge.py). Ends with a CPU check: the .litertlm loaded by litert_lm, one short answer."""
 import glob, json, os, shutil, subprocess, sys, time
 
-WHICH = "trained"
+WHICH = os.environ.get("SS_WHICH", "trained")
 ADAPTER_DS = "solidsketch-lora-f-final"
-OUT = "/kaggle/working"; TMP = "/kaggle/tmp"
+# On a Kaggle kernel the paths below; on the GitHub runner (train.yml train-export-gh: 16 GB RAM + swap, because Kaggle's
+# 30 GB was killed building the per-layer embedder) SS_MODEL_DIR / SS_ADAPTER_DIR / SS_OUT / SS_TMP point at local folders.
+OUT = os.environ.get("SS_OUT", "/kaggle/working"); TMP = os.environ.get("SS_TMP", "/kaggle/tmp")
 T0 = time.time()
 def say(*a):
     s = f"[{(time.time() - T0) / 60:6.1f} min] " + " ".join(str(x) for x in a); print(s, flush=True)
@@ -43,15 +45,18 @@ def merge_file(tensors, pairs, scale, done):
 
 
 def main():
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.16.1", "litert-torch", "litert-lm",
-                    "protobuf>=6.31.1,<7"], check=False)
+    if not os.environ.get("SS_MODEL_DIR"):
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.16.1", "litert-torch", "litert-lm",
+                        "protobuf>=6.31.1,<7"], check=False)
     import torch
     from safetensors.torch import load_file, save_file
-    mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/config.json", recursive=True))[0])
+    os.makedirs(OUT, exist_ok=True); os.makedirs(TMP, exist_ok=True)
+    mdir = os.environ.get("SS_MODEL_DIR") or os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/config.json", recursive=True))[0])
     say("model", mdir, "which", WHICH)
     src = mdir
     if WHICH == "trained":
-        ad = [os.path.dirname(f) for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{ADAPTER_DS}/" in f]
+        ad = [os.environ["SS_ADAPTER_DIR"]] if os.environ.get("SS_ADAPTER_DIR") else \
+             [os.path.dirname(f) for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{ADAPTER_DS}/" in f]
         if not ad: say("STOP: no adapter in", ADAPTER_DS); sys.exit(2)
         cfg = json.load(open(f"{ad[0]}/adapter_config.json")); scale = cfg["lora_alpha"] / cfg["r"]
         pairs = lora_pairs(load_file(f"{ad[0]}/adapter_model.safetensors")); say(f"adapter: {len(pairs)} LoRA pairs, scale {scale}")

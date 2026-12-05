@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# export.sh with a fake Kaggle CLI: nothing until stage 1 is done; then stage 1's adapter becomes a dataset and the CPU
-# export kernel is pushed on it; the base control needs no stage 1. Run: bash tools/train/tests/test_export.sh
+# export.sh with a fake Kaggle CLI and a fake export step: nothing until stage 1 is done; then the export runs on stage 1's
+# adapter and the .litertlm becomes the dataset solidsketch-model-trained; a model that does not answer on CPU is not
+# uploaded; the base control needs no stage 1. Run: bash tools/train/tests/test_export.sh
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
@@ -10,24 +11,33 @@ echo "kaggle $*" >> "$FAKE/calls"
 case "$1 $2" in
   "kernels status") echo "u/f has status \"$(cat "$FAKE/status")\"";;
   "kernels output") d=$5; mkdir -p "$d/resume"; echo "{\"seen\": 2800, \"of\": 2800, \"done\": $(cat "$FAKE/done")}" > "$d/progress.json"
-                    echo A > "$d/resume/adapter_model.safetensors"; echo '{}' > "$d/resume/adapter_config.json"; echo '{}' > "$d/resume/state.json";;
+                    echo A > "$d/resume/adapter_model.safetensors"; echo '{}' > "$d/resume/state.json";;
+  "models instances") mkdir -p "$7/x"; echo "{}" > "$7/x/config.json";;
   "datasets status") echo ready;;
-  "datasets version"|"datasets create") ls "$4" > "$FAKE/ds";;
-  "kernels push") cp "$4/export.py" "$FAKE/pushed.py"; cp "$4/kernel-metadata.json" "$FAKE/meta.json";;
+  "datasets version"|"datasets create") ls "$4" > "$FAKE/ds"; grep -o '"id":"[^"]*"' "$4/dataset-metadata.json" >> "$FAKE/ds";;
 esac
 K
-chmod +x "$T/bin/kaggle"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
-export FAKE=$T PATH="$T/bin:$PATH"; ok=0; n=0
+cat > "$T/fake_export.sh" <<'E'
+#!/usr/bin/env bash
+mkdir -p "$SS_OUT"; echo "which=$SS_WHICH adapter=${SS_ADAPTER_DIR:-none} model=$SS_MODEL_DIR" > "$FAKE/export_env"
+echo M > "$SS_OUT/gemma-4-E2B-it-solidsketch-$SS_WHICH.litertlm"; echo "{\"cpu_check_rc\": $(cat "$FAKE/cpu_rc")}" > "$SS_OUT/export.json"
+E
+chmod +x "$T/bin/kaggle" "$T/fake_export.sh"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
+export FAKE=$T PATH="$T/bin:$PATH" SS_EXPORT_CMD="bash $T/fake_export.sh"; ok=0; n=0
 check() { n=$((n+1)); if eval "$2"; then ok=$((ok+1)); else echo "FAIL: $1"; fi; }
+rm -rf build/export; echo 0 > "$T/cpu_rc"
 echo 'KernelWorkerStatus.RUNNING' > "$T/status"; echo false > "$T/done"
-bash tools/train/export.sh u > "$T/o1" 2>&1; check "stage 1 running: waits" '[ ! -f "$T/pushed.py" ] && grep -q "export waits" "$T/o1"'
+bash tools/train/export.sh u > "$T/o1" 2>&1; check "stage 1 running: waits" '[ ! -f "$T/export_env" ] && grep -q "export waits" "$T/o1"'
 echo 'KernelWorkerStatus.COMPLETE' > "$T/status"
-bash tools/train/export.sh u > "$T/o2" 2>&1; check "not done: waits" '[ ! -f "$T/pushed.py" ]'
+bash tools/train/export.sh u > "$T/o2" 2>&1; check "not done: waits" '[ ! -f "$T/export_env" ]'
 echo true > "$T/done"
 bash tools/train/export.sh u > "$T/o3" 2>&1 || cat "$T/o3"
-check "trained export pushed on the adapter, CPU" 'grep -q "^WHICH = \"trained\"$" "$T/pushed.py" && grep -q "\"u/solidsketch-lora-f-final\"" "$T/meta.json" && grep -q "\"enable_gpu\":false" "$T/meta.json" && grep -q adapter_model "$T/ds"'
-rm -f "$T/pushed.py"; echo 'KernelWorkerStatus.RUNNING' > "$T/status"
-bash tools/train/export.sh u base > "$T/o4" 2>&1 || cat "$T/o4"
-check "base control: no stage 1 needed" 'grep -q "^WHICH = \"base\"$" "$T/pushed.py" && grep -q "\"dataset_sources\":\[\]" "$T/meta.json" && grep -q "solidsketch-export-base" "$T/meta.json"'
-rm -f push.txt; rm -rf build/kaggle/out-solidsketch-lora-f build/kaggle/init-solidsketch-lora-f build/kaggle/kernel-solidsketch-export-*
+check "trained: export on stage 1's adapter, base model in place" 'grep -q "which=trained adapter=build/export/out-solidsketch-lora-f/resume model=build/export/base" "$T/export_env" && [ -f build/export/base/config.json ]'
+check "uploaded as solidsketch-model-trained" 'grep -q litertlm "$T/ds" && grep -q "u/solidsketch-model-trained" "$T/ds"'
+rm -f "$T/ds" "$T/export_env"; echo 1 > "$T/cpu_rc"
+bash tools/train/export.sh u > "$T/o4" 2>&1; check "no CPU answer: not uploaded" '[ ! -f "$T/ds" ] && grep -q "does not answer on CPU" "$T/o4"'
+echo 0 > "$T/cpu_rc"; echo 'KernelWorkerStatus.RUNNING' > "$T/status"
+bash tools/train/export.sh u base > "$T/o5" 2>&1 || cat "$T/o5"
+check "base control: no stage 1" 'grep -q "which=base adapter=none" "$T/export_env" && grep -q "u/solidsketch-model-base" "$T/ds"'
+rm -rf build/export
 echo "export: $ok/$n"; [ $ok = $n ]

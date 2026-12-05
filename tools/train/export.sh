@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# Owner 2026-12-05: after stage 1, before stage 2: stage 1's adapter -> private dataset solidsketch-lora-f-final, then the
-# private CPU kernel solidsketch-export-<which> (tools/train/export/export.py: merge, litert-torch export, CPU check).
-# which = trained (default) or base (the same export of the untrained model, a control). Nothing is pushed until stage 1
-# is done. The .litertlm is the kernel's output; plan=spot-chat-* with model=<kernel> serves it on the emulator runs.
-# Usage: bash tools/train/export.sh <user> [trained|base]     (plan=train-export / train-export-base)
+# Owner 2026-12-05: after stage 1, before stage 2: stage 1's LoRA merged into Gemma 4 E2B-it and exported to a CPU .litertlm
+# (tools/train/export/export.py), uploaded as the private Kaggle dataset solidsketch-model-<which>; plan=spot-chat-* with
+# model=solidsketch-model-<which> serves it on the emulator runs. Runs on the GitHub runner (train.yml train-export*: 16 GB
+# RAM + a large swap file): a Kaggle CPU kernel (30 GB) was killed building the per-layer embedder (2026-12-05).
+# which = trained (default; nothing until stage 1 is done) or base (the same export of the untrained model, a control).
+# Usage: bash tools/train/export.sh <user> [trained|base]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; W=${2:-trained}; F=solidsketch-lora-f; INIT=$F-final; KN=solidsketch-export-$W
-SRC=""
+U=$1; W=${2:-trained}; F=solidsketch-lora-f; DS=solidsketch-model-$W; B=build/export; mkdir -p "$B"
 if [ "$W" = trained ]; then
   st=$(kaggle kernels status "$U/$F" 2>&1 || true); echo "$st"
   echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "export waits: stage 1 has not ended"; exit 0; }
-  O=build/kaggle/out-$F; rm -rf "${O:?}"; mkdir -p "$O"; kaggle kernels output "$U/$F" -p "$O" 2>&1 | tail -2
+  O=$B/out-$F; rm -rf "${O:?}"; mkdir -p "$O"; kaggle kernels output "$U/$F" -p "$O" 2>&1 | tail -2
   P=$(find "$O" -name progress.json | head -1); [ -n "$P" ] || { echo "PROBLEM: no progress.json in stage 1's output"; exit 1; }
-  python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("stage 1:", p); sys.exit(0 if p["done"] else 1)' "$P" \
+  python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("stage 1:", {k: p[k] for k in ("seen", "of", "done")}); sys.exit(0 if p["done"] else 1)' "$P" \
     || { echo "export waits: stage 1 is not done (plan=train-resume)"; exit 0; }
   R=$(dirname "$(find "$O" -path '*resume/state.json' | head -1)"); [ -f "$R/adapter_model.safetensors" ] || { echo "PROBLEM: no adapter"; exit 1; }
-  A=build/kaggle/init-$F; rm -rf "${A:?}"; mkdir -p "$A"; cp "$R"/adapter_model.safetensors "$R"/adapter_config.json "$A"/
-  printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$INIT" "$U" "$INIT" > "$A/dataset-metadata.json"
-  if kaggle datasets status "$U/$INIT" > /dev/null 2>&1; then kaggle datasets version -p "$A" -m "stage 1 adapter" -q 2>&1 | tail -2
-  else kaggle datasets create -p "$A" -q 2>&1 | tail -2; fi
-  sleep 60; for i in $(seq 1 40); do s=$(kaggle datasets status "$U/$INIT" 2>&1 || true); echo "$INIT: $s"; [ "$s" = ready ] && break; sleep 30; done
-  SRC="\"$U/$INIT\""
+  export SS_ADAPTER_DIR=$R
 fi
-K=build/kaggle/kernel-$KN; rm -rf "${K:?}"; mkdir -p "$K"
-sed 's/^WHICH = "trained"$/WHICH = "'$W'"/' tools/train/export/export.py > "$K/export.py"; grep -q "^WHICH = \"$W\"$" "$K/export.py" || { echo "PROBLEM: WHICH not set"; exit 1; }
-cat > "$K/kernel-metadata.json" <<JSON
-{"id":"$U/$KN","title":"$KN","code_file":"export.py","language":"python","kernel_type":"script",
- "is_private":true,"enable_gpu":false,"enable_internet":true,
- "dataset_sources":[$SRC],"model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],
- "competition_sources":[],"kernel_sources":[]}
-JSON
-kaggle kernels push -p "$K" 2>&1 | tail -3 | tee push.txt
+M=$B/base; if [ ! -f "$M/config.json" ]; then
+  rm -rf "${M:?}"; kaggle models instances versions download google/gemma-4/transformers/gemma-4-e2b-it/1 -p "$M" --untar 2>&1 | tail -2
+  C=$(find "$M" -name config.json | head -1); [ -n "$C" ] || { echo "PROBLEM: the base model did not download"; exit 1; }
+  [ "$(dirname "$C")" = "$M" ] || mv "$(dirname "$C")"/* "$M"/
+fi
+D=$B/model-$W; rm -rf "${D:?}" "$B/tmp"
+SS_WHICH=$W SS_MODEL_DIR=$M SS_OUT=$D SS_TMP=$B/tmp ${SS_EXPORT_CMD:-python3 tools/train/export/export.py} || { tail -40 "$D/export-tool.log" 2>/dev/null; exit 1; }
+python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); print(j); sys.exit(0 if j["cpu_check_rc"] == 0 else 1)' "$D/export.json" \
+  || { echo "PROBLEM: the .litertlm does not answer on CPU (export.json)"; exit 1; }
+rm -rf "${B:?}/tmp"
+printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$D/dataset-metadata.json"
+if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$D" -m "export $W $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
+else kaggle datasets create -p "$D" -q 2>&1 | tail -2; fi
+sleep 60; for i in $(seq 1 60); do s=$(kaggle datasets status "$U/$DS" 2>&1 || true); echo "$DS: $s"; [ "$s" = ready ] && break; sleep 30; done

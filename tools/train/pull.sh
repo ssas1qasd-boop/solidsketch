@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
 # owner 2026-12-04: version 1 (solidsketch-lora, trained on data with 6 CS-4L60 exam-answer turns: never for the CS-4L60
 # demo, never shipped) and version 2 (solidsketch-lora-v2, clean), side by side on the same 150 held-out turns
-for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-f solidsketch-lora-z solidsketch-lora-smoke solidsketch-export-trained solidsketch-export-base; do
+for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-f solidsketch-lora-z solidsketch-lora-smoke; do
   echo "== $KN"; kaggle kernels status "$U/$KN" 2>&1 | tee -a status.txt
   # owner 2026-12-04: a running kernel's live log (steps done / total, time left); the CLI's logs command, last 8 KB
   if grep -Eq "/$KN has status \"KernelWorkerStatus.RUNNING" status.txt; then
