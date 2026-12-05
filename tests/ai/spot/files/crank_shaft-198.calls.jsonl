@@ -1,11 +1,11 @@
 {"tool":"createCylinder","d":24,"h":50,"x":0,"y":0,"z":0}
-{"expr":"32/2","tool":"calc"}
-{"expr":"50 + 11","tool":"calc"}
+{"tool":"calc","expr":"32/2"}
+{"tool":"calc","expr":"50 + 11"}
 {"tool":"createBlock","x0":-16,"x1":31.5,"y0":-16,"y1":16,"z0":50,"z1":61}
 {"tool":"combine","op":"union","target":"Cylinder 1","with":"Box 2"}
 {"tool":"createCylinder","d":18,"h":12,"x":18.5,"y":0,"z":61}
 {"tool":"combine","op":"union","target":"Cylinder 1","with":"Cylinder 3"}
-{"expr":"73 + 11","tool":"calc"}
+{"tool":"calc","expr":"73 + 11"}
 {"tool":"createBlock","x0":-16,"x1":31.5,"y0":-16,"y1":16,"z0":73,"z1":84}
 {"tool":"combine","op":"union","target":"Cylinder 1","with":"Box 4"}
 {"tool":"createCylinder","d":24,"h":50,"x":0,"y":0,"z":84}

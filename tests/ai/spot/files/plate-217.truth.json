@@ -1,0 +1,20 @@
+{
+ "formula_volume": 28460.707993412303,
+ "bodies": 1,
+ "drawing": "Plate 60 × 40 × 12, 1 × Ø6",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 28461.3,
+  "bbox": [
+   60,
+   40,
+   12
+  ],
+  "name": "Box 1",
+  "z": [
+   0,
+   12
+  ]
+ }]
+}

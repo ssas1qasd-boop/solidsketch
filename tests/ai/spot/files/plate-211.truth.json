@@ -1,0 +1,20 @@
+{
+ "formula_volume": 35700,
+ "bodies": 1,
+ "drawing": "Plate 70 × 30 × 17",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 35700,
+  "bbox": [
+   70,
+   30,
+   17
+  ],
+  "name": "Box 1",
+  "z": [
+   0,
+   17
+  ]
+ }]
+}

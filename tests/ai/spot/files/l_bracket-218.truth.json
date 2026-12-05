@@ -1,0 +1,20 @@
+{
+ "formula_volume": 20378.761101961532,
+ "bodies": 1,
+ "drawing": "L-bracket 110 × 35 × 25, t 6",
+ "tolerance_pc": 0.5,
+ "units": "mm",
+ "check": [{
+  "volume": 20379.5,
+  "bbox": [
+   110,
+   25,
+   35
+  ],
+  "name": "Box 1",
+  "z": [
+   0,
+   35
+  ]
+ }]
+}

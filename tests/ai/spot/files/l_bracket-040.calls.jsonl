@@ -1,4 +1,4 @@
-{"expr":"20/2","tool":"calc"}
+{"tool":"calc","expr":"20/2"}
 {"tool":"createBlock","x0":0,"x1":80,"y0":-10,"y1":10,"z0":0,"z1":11}
 {"tool":"createBlock","x0":0,"x1":11,"y0":-10,"y1":10,"z0":0,"z1":40}
 {"tool":"combine","op":"union","target":"Box 1","with":"Box 2"}

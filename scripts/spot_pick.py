@@ -12,16 +12,22 @@ fac = os.path.join(root, 'tests/ai/factory'); out = os.path.join(root, 'tests/ai
 fams = ['plate', 'flange', 'stepped_shaft', 'bushing', 'bolt_nut', 'l_bracket', 'crank_shaft', 'deepcad']
 seed = sys.argv[1] if len(sys.argv) > 1 else '20261205'; per = int(sys.argv[2]) if len(sys.argv) > 2 else 30
 start = int(sys.argv[3]) if len(sys.argv) > 3 else 10
-if os.path.isdir(out): shutil.rmtree(out)
-os.makedirs(files)
-rep, chat = [], []
+# samples in the training data (Phase 10 v2): 000-199 per family, DeepCAD 000-206; round 1 picked among those
+TRAINED = {f: 207 if f == 'deepcad' else 200 for f in fams}
+picks = {}
 for fam in fams:
     have = sorted(d for d in os.listdir(os.path.join(fac, fam)) if os.path.isfile(os.path.join(fac, fam, d, 'truth.json')))
     if len(have) < 200 and fam != 'deepcad': sys.exit(f'PROBLEM: {fam} has {len(have)} samples; run scripts/ai_factory.sh 200 first')
-    r1 = set(random.Random(f'20261204-{fam}').sample(have, 10))
-    pool = [d for d in have if d not in r1 and int(d) >= start]
-    if len(pool) < per: sys.exit(f'PROBLEM: {fam} has {len(pool)} samples from {start} on; build more first')
-    pick = set(random.Random(f'{seed}-{fam}').sample(pool, per))
+    r1 = set(random.Random(f'20261204-{fam}').sample(have[:TRAINED[fam]], 10))
+    lo = max(start, TRAINED[fam]) if start >= 200 else start
+    pool = [d for d in have if d not in r1 and int(d) >= lo]
+    if len(pool) < per: sys.exit(f'PROBLEM: {fam} has {len(pool)} samples from {lo} on; build more first')
+    picks[fam] = (have, set(random.Random(f'{seed}-{fam}').sample(pool, per)))
+if os.path.isdir(out): shutil.rmtree(out)   # only once every family has its picks
+os.makedirs(files)
+rep, chat = [], []
+for fam in fams:
+    have, pick = picks[fam]
     for n in have:
         i = f'{fam}-{n}'; src = os.path.join(fac, fam, n); rep.append(i)
         for ext in ('calls.jsonl', 'truth.json'): shutil.copy(os.path.join(src, ext), os.path.join(files, f'{i}.{ext}'))
