@@ -12,6 +12,10 @@ on:
         description: 'train-run only: run id of a z2c-turns run whose turns join the training data'
         required: false
         default: ''
+      model:
+        description: 'spot-chat only: a Kaggle export kernel (solidsketch-export-trained / -base) whose .litertlm replaces the stock CPU build'
+        required: false
+        default: ''
 jobs:
   # AI plan Phase 10: plan=train-<mode> runs .github/workflows/train.yml from the same branch instead of the emulator
   train:
@@ -85,7 +89,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
           df -h /home/runner
       - name: SKILLS-LOOP plan bolt - the real Gemma 4 E2B CPU build, cached
-        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
+        if: (inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')) && inputs.model == ''
         uses: actions/cache@v4
         with: { path: gemma-model, key: gemma-4-E2B-it-litertlm-cpu }
       - uses: actions/setup-python@v5
@@ -93,13 +97,22 @@ jobs:
         with: { python-version: '3.13' }
       - name: SKILLS-LOOP plan bolt - start the Gemma server on the runner (the emulator reaches it through adb reverse)
         if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
+        env: { KMODEL: "${{ inputs.model }}", KAGGLE_API_TOKEN: "${{ inputs.model != '' && secrets.MON2 || '' }}" }
         run: |
           mkdir -p gemma-model logs emulator-out
-          [ -s gemma-model/gemma-4-E2B-it.litertlm ] || { curl -fL --retry 4 -o gemma-model/m.part https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm && mv gemma-model/m.part gemma-model/gemma-4-E2B-it.litertlm; }
+          M=gemma-model/gemma-4-E2B-it.litertlm
+          if [ -n "$KMODEL" ]; then   # owner 2026-12-05: the trained (or base-control) export from Kaggle, never committed
+            pip install -q six "kaggle>=1.7" > /dev/null
+            U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+            kaggle kernels output "$U/$KMODEL" -p gemma-trained 2>&1 | tail -2; M=$(ls gemma-trained/*.litertlm | head -1)
+            [ -s "$M" ] || { echo "PROBLEM: no .litertlm in $KMODEL's output"; exit 1; }; echo "model: $KMODEL $M" | tee emulator-out/model.txt
+          fi
+          [ -n "$KMODEL" ] || [ -s gemma-model/gemma-4-E2B-it.litertlm ] || { curl -fL --retry 4 -o gemma-model/m.part https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm && mv gemma-model/m.part gemma-model/gemma-4-E2B-it.litertlm; }
           ls -l gemma-model
           pip install -q litert-lm==0.20.1
-          nohup python3 -I tools/ai_loop/gemma_server.py --model gemma-model/gemma-4-E2B-it.litertlm --port 8765 --log logs/ai_loop_turns.jsonl > emulator-out/gemma_server.log 2>&1 &
+          nohup python3 -I tools/ai_loop/gemma_server.py --model "$M" --port 8765 --log logs/ai_loop_turns.jsonl > emulator-out/gemma_server.log 2>&1 &
           for i in $(seq 1 120); do curl -s localhost:8765/info && break; sleep 5; done
+          curl -s localhost:8765/info > /dev/null || { echo "PROBLEM: the Gemma server did not start"; tail -30 emulator-out/gemma_server.log; exit 1; }
       - name: Emulator check
         uses: reactivecircus/android-emulator-runner@v2
         with:
