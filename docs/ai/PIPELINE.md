@@ -18,7 +18,7 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
 3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 2 = run 47541913574 (47536842487 filled the disk in calibrate: fixed) gives
    gemma-4-E2B-it-solidsketch-base-npu-sm8750.litertlm; fix it until it does (it is a check of the tools only).
 3b. [ ] OWNER PRIORITY (2026-12-05 18:29): the compressed NPU build of the STAGE 1 model for the owner's phone NOW:
-   `plan=train-npu-trained`, run 47542423100 (dispatched by the chat assistant; same fixes as step 3). Watch it like step 3,
+   `plan=train-npu-trained`, run 47561447013 (tries: 47542423100 calibration signature, 47560618786 cancelled; now text-only export + Google's vision parts added). Watch it like step 3,
    fix and re-dispatch on failure; when it gives gemma-4-E2B-it-solidsketch-trained-npu-sm8750.litertlm (artifact
    litertlm-trained-npu), tell the owner the run link at once. NOT verified on a phone.
 4. [ ] When stage 2 is COMPLETE: `plan=train-export-final` (CPU .litertlm for the emulator, held-out check must pass).
