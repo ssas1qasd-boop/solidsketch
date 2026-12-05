@@ -41,6 +41,11 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           { bash tools/train/push.sh "$U" solidsketch-ai-train solidsketch-lora; bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-v2; } 2>&1 | tee pushed.txt
+      - name: Stage 2 again on one GPU (owner 2026-12-05 22:07, T4 x2 queued 2 h) - same datasets, P100
+        if: inputs.mode == 'train-stage2-p100'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          ACCEL=NvidiaTeslaP100 TRAIN_N_SET=2800 INIT_DS=solidsketch-lora-f-final bash tools/train/push.sh "$U" solidsketch-ai-train-z2c solidsketch-lora-z 2>&1 | tee pushed.txt
       - name: Push v2 only (when the GPU session limit refused it)
         if: inputs.mode == 'train-push-v2'
         run: |
