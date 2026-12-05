@@ -68,11 +68,17 @@ def main():
         if missing: say("STOP: LoRA pairs with no base weight:", len(missing), missing[:5]); sys.exit(2)
         say(f"merged all {len(done)} pairs into", src)
     out = f"{TMP}/export"; shutil.rmtree(out, ignore_errors=True)
-    cmd = ["litert-torch", "export_hf", f"--model={src}", f"--output_dir={out}", "--externalize_embedder",
-           "--jinja_chat_template_override=litert-community/gemma-4-E2B-it-litert-lm", "--task=image_text_to_text",
-           "--export_vision_encoder", "--vision_encoder_quantization_recipe=dynamic_wi8_afp32",
-           "--quantization_recipe=dynamic_wi8_afp32", "--prefill_lengths=128,256,1024", "--cache_length=8192",
-           "--experimental_lightweight_conversion"]
+    # litert-torch 0.10.0 (PyPI, 2026-12): MODEL OUTPUT_DIR are positional; no --jinja_chat_template_override, the template
+    # is transpiled for the runtime's minijinja instead; delete_in_memory_params keeps memory down (per-layer embedder)
+    flags = {"externalize_embedder": "True", "task": "image_text_to_text", "export_vision_encoder": "True",
+             "vision_encoder_quantization_recipe": "dynamic_wi8_afp32", "quantization_recipe": "dynamic_wi8_afp32",
+             "prefill_lengths": "128,256,1024", "cache_length": "8192", "bundle_litert_lm": "True",
+             "experimental_transpile_chat_template_for_minijinja": "True",
+             "experimental_lightweight_conversion": "True", "delete_in_memory_params": "True"}
+    _h = subprocess.run(["litert-torch", "export_hf", "--help"], capture_output=True, text=True); help_text = _h.stdout + _h.stderr
+    unknown = [f for f in flags if f"--{f}=" not in help_text]
+    if unknown: say("STOP: this litert-torch has no flag(s)", unknown); sys.exit(3)
+    cmd = ["litert-torch", "export_hf", src, out] + [f"--{k}={v}" for k, v in flags.items()]
     say("export:", " ".join(cmd))
     r = subprocess.run(cmd, capture_output=True, text=True)
     open(f"{OUT}/export-tool.log", "w").write(r.stdout[-20000:] + "\n--- stderr ---\n" + r.stderr[-20000:])
