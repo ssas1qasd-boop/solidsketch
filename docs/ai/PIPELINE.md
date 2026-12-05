@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-23:20 UTC: 3b try = 47581095734 (prints the plugin .error this time); step 3 47574452927 failed with the same compile error (held for the 3b error text); step 2: lora-z still QUEUED (train-pull 47581128436, queued since about 20:10).
+00:04 UTC: 3b 47581095734 still in export (calibration; compile expected about 00:30): read the printed plugin .error, then fix 3b and step 3 together (see the QAIRT candidate in step 3). Step 3 held. lora-z still QUEUED on Kaggle (train-pull 47583779698, queued since about 20:10).
