@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-Step 1 stopped (3 failed tries, waits for the owner); step 3 try 2 running (run 47541913574).
+17:11 UTC: step 1 try 5 running (run 47546238377, in the Stage 2 step); step 3 try 2 (47541913574) and step 3b (47542423100) running, both in Export.
