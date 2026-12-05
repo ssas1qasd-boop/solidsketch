@@ -58,7 +58,8 @@ jobs:
           sudo swapoff -a || true; sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android || true
           sudo fallocate -l 64G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 > /dev/null && sudo swapon /swapfile2; free -g; df -h / | tail -1
           python3 -m pip install -q --no-cache-dir 'torch==2.13.0' torchvision --index-url https://download.pytorch.org/whl/cpu
-          python3 -m pip install -q --no-cache-dir 'transformers==5.16.1' litert-torch litert-lm tensorflow-cpu safetensors; python3 -c 'import tensorflow, litert_torch; print("tf", tensorflow.__version__)'
+          # jax 0.12 lowers erf/gelu with stablehlo.fma, which the converter's VHLO target (1.19.0) lacks: keep 0.11.2
+          python3 -m pip install -q --no-cache-dir 'transformers==5.16.1' litert-torch litert-lm tensorflow-cpu safetensors 'jax==0.11.2' 'jaxlib==0.11.2'; python3 -c 'import tensorflow, litert_torch; print("tf", tensorflow.__version__)'
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/export.sh "$U" ${{ inputs.mode == 'train-export-base' && 'base' || 'trained' }} 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
