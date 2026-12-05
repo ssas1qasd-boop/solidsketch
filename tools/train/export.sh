@@ -20,6 +20,9 @@ if [ "$W" != base ]; then
   find "$O" -type f ! -name "adapter_*" ! -name progress.json ! -name state.json ! -name eval.json -delete   # opt.pt, logs: disk for the merge
   SE=$(find "$O" -name eval.json | head -1); [ -n "$SE" ] || { echo "PROBLEM: no eval.json in $F's output"; exit 1; }
   export SS_ADAPTER_DIR=$R
+  # stage 3 (grpo) learned a fresh LoRA on stage 2 merged in: merge stage 2's adapter (kept in the kernel output) first
+  if [ "$W" = grpo ]; then S2=$(dirname "$(find "$O" -path '*stage2_adapter/adapter_model.safetensors' | head -1)")
+    [ -f "$S2/adapter_config.json" ] || { echo "PROBLEM: stage 3 output has no stage2_adapter"; exit 1; }; export SS_ADAPTER_DIR="$S2:$R"; fi
 fi
 M=$B/base; if [ ! -f "$M/config.json" ]; then
   rm -rf "${M:?}"; kaggle models instances versions download google/gemma-4/transformers/gemma-4-e2b-it/1 -p "$M" --untar 2>&1 | tail -2

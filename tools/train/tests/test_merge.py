@@ -34,4 +34,21 @@ assert torch.equal(out["model.q_proj.bias"], base_sd["model.q_proj.bias"])
 assert g["base_key"]("a.q_proj", {"a.q_proj.linear.weight": 0}) == "a.q_proj.linear.weight", "ClippableLinear key"
 assert g["base_key"]("a.x", {"a.q_proj.weight": 0}) is None
 done2 = set(); g["merge_file"]({"other.weight": torch.zeros(2, 2)}, pairs, 2.0, done2); assert not done2, "no base weight: not merged"
-print("merge: 1/1")
+# owner 2026-12-05 19:12, stage 3: stage 2's LoRA merged in, then a fresh r=4 LoRA on top; the export merges both in order
+torch.manual_seed(1); base2 = Tiny(); b2 = {k: v.detach().clone() for k, v in base2.state_dict().items()}
+m1 = get_peft_model(base2, LoraConfig(r=2, lora_alpha=4, target_modules=["q_proj", "o_proj"]))
+with torch.no_grad():
+    for n, p in m1.named_parameters():
+        if "lora_B" in n: p.normal_()
+a1 = get_peft_model_state_dict(m1); merged1 = m1.merge_and_unload()
+m2 = get_peft_model(merged1, LoraConfig(r=4, lora_alpha=8, target_modules=["q_proj", "o_proj"]))
+with torch.no_grad():
+    for n, p in m2.named_parameters():
+        if "lora_B" in n: p.normal_()
+a2 = get_peft_model_state_dict(m2); ref2 = m2.merge_and_unload().state_dict()
+t = dict(b2); d1, d2 = set(), set()
+t = g["merge_file"](t, g["lora_pairs"](a1), 4 / 2, d1); t = g["merge_file"](t, g["lora_pairs"](a2), 8 / 4, d2)
+assert d1 == d2 == {"model.q_proj", "model.o_proj"}, (d1, d2)
+for k in ("model.q_proj.weight", "model.o_proj.weight"):
+    assert torch.allclose(t[k], ref2[k], atol=1e-5), (k, (t[k] - ref2[k]).abs().max())
+print("merge: 2/2 (stage 3: two adapters in order)")

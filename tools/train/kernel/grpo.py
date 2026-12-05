@@ -36,7 +36,7 @@ INIT_DS = "solidsketch-lora-z-final"
 MODE = "full"   # stage3.sh: "smoke" = a few steps to check the kernel end to end
 S = {"smoke": dict(PROMPTS=24, TIME_H=0.75, EVAL_N=16, CURVE_N=8, EVAL_EVERY=4),
      "full": dict(PROMPTS=1200, TIME_H=6.3, EVAL_N=150, CURVE_N=30, EVAL_EVERY=40)}[MODE]
-NUM_GEN = 4; MAX_NEW = 192; LR = 5e-5   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
+NUM_GEN = 4; MAX_NEW = 192; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
 # stage3.sh embeds the untrained model's saved score (tools/train/eval_base.json), the export gate's floor
 BASE = ""
 
@@ -70,6 +70,15 @@ model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
 hits = [f for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{INIT_DS}/" in f]
 if not hits: raise SystemExit(f"STOP: {INIT_DS} has no adapter")
 set_peft_model_state_dict(model, load_file(sorted(hits)[0], device="cpu")); say("started from stage 2's adapter", hits[0])
+# Owner 2026-12-05 19:12: stage 2's LoRA goes into the weights, then a fresh, bigger LoRA (r=32) learns on top of it.
+# The export merges both, in order (export.py, SS_ADAPTER_DIR = stage 2 : stage 3); stage 2's adapter is kept beside ours.
+if RANK == 0:
+    import shutil; os.makedirs(f"{OUT}/stage2_adapter", exist_ok=True)
+    for f in ("adapter_model.safetensors", "adapter_config.json"): shutil.copy(os.path.join(os.path.dirname(hits[0]), f), f"{OUT}/stage2_adapter/")
+model = model.merge_and_unload()
+model = get_peft_model(model, LoraConfig(r=R3, lora_alpha=2 * R3, lora_dropout=0.05, task_type="CAUSAL_LM",
+    target_modules=r"^(?!.*(vision|audio)).*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$"))
+say(f"stage 2 merged into the weights; new LoRA r={R3}, alpha={2 * R3}")
 for p in model.parameters():
     if p.requires_grad: p.data = p.data.float()
 

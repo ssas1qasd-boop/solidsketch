@@ -25,7 +25,7 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
 5. [ ] OWNER WANTS THIS (2026-12-05 18:43): the stage 2 model compressed for the phone too: `plan=train-npu-final` (the compressed build for the owner's S25 Ultra; artifact litertlm-final-npu): send the
    owner the run link; it is NOT verified on a phone.
 6. [ ] Stage 3 smoke: `plan=train-stage3-smoke` (GRPO kernel solidsketch-lora-g-smoke, about 45 min); read its log.
-7. [ ] Stage 3 full: `plan=train-stage3` (kernel solidsketch-lora-g: GRPO on stage 2, cosine + 5 % warmup, curve.json).
+7. [ ] Stage 3 full (owner 19:12: stage 2 merged into the weights, fresh LoRA r=32 on top; export merges both): `plan=train-stage3` (kernel solidsketch-lora-g: GRPO on stage 2, cosine + 5 % warmup, curve.json).
 8. [ ] When stage 3 is COMPLETE: `plan=train-export-grpo` and `plan=train-npu-grpo`.
 9. [ ] Emulator chat test, 24 runs `spot-chat-<family>-<k>of3 -f model=solidsketch-model-<final|grpo>`, per family vs
    stage 1 (bushing 30, stepped_shaft 28, flange 27, bolt_nut 12, crank_shaft 8, plate 16, l_bracket 0/20, deepcad 2);

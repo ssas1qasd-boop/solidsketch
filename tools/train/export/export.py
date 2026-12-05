@@ -56,20 +56,26 @@ def main():
     say("model", mdir, "which", WHICH)
     src = mdir
     if WHICH != "base":   # trained (stage 1) and final (stage 2): both merge their LoRA
-        ad = [os.environ["SS_ADAPTER_DIR"]] if os.environ.get("SS_ADAPTER_DIR") else \
+        # owner 2026-12-05 19:12: stage 3 = a fresh r=32 LoRA on stage 2 merged in: SS_ADAPTER_DIR lists both (a:b), in order
+        ad = os.environ["SS_ADAPTER_DIR"].split(":") if os.environ.get("SS_ADAPTER_DIR") else \
              [os.path.dirname(f) for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{ADAPTER_DS}/" in f]
         if not ad: say("STOP: no adapter in", ADAPTER_DS); sys.exit(2)
-        cfg = json.load(open(f"{ad[0]}/adapter_config.json")); scale = cfg["lora_alpha"] / cfg["r"]
-        pairs = lora_pairs(load_file(f"{ad[0]}/adapter_model.safetensors")); say(f"adapter: {len(pairs)} LoRA pairs, scale {scale}")
+        adapters = []
+        for d in ad:
+            cfg = json.load(open(f"{d}/adapter_config.json")); scale = cfg["lora_alpha"] / cfg["r"]
+            pairs = lora_pairs(load_file(f"{d}/adapter_model.safetensors")); adapters.append((pairs, scale, set()))
+            say(f"adapter {d}: {len(pairs)} LoRA pairs, r {cfg['r']}, scale {scale}")
         src = f"{TMP}/merged"; shutil.rmtree(src, ignore_errors=True); shutil.copytree(mdir, src, ignore=shutil.ignore_patterns("*.safetensors"))
-        done = set()
         for f in sorted(glob.glob(f"{mdir}/*.safetensors")):
-            t = merge_file(load_file(f), pairs, scale, done); save_file(t, f"{src}/{os.path.basename(f)}", metadata={"format": "pt"})
+            t = load_file(f)
+            for pairs, scale, done in adapters: t = merge_file(t, pairs, scale, done)
+            save_file(t, f"{src}/{os.path.basename(f)}", metadata={"format": "pt"})
             # SS_DROP_BASE=1 (CI): the base shard goes once merged, so the runner's disk holds one copy of the model
             if os.environ.get("SS_DROP_BASE") == "1": del t; os.remove(f)
-        missing = sorted(set(pairs) - done)
-        if missing: say("STOP: LoRA pairs with no base weight:", len(missing), missing[:5]); sys.exit(2)
-        say(f"merged all {len(done)} pairs into", src, "| disk free GB:", shutil.disk_usage(TMP).free // 2**30)
+        for pairs, scale, done in adapters:
+            missing = sorted(set(pairs) - done)
+            if missing: say("STOP: LoRA pairs with no base weight:", len(missing), missing[:5]); sys.exit(2)
+        say(f"merged all {sum(len(d) for _, _, d in adapters)} pairs of {len(adapters)} adapter(s) into", src, "| disk free GB:", shutil.disk_usage(TMP).free // 2**30)
     out = f"{TMP}/export"; shutil.rmtree(out, ignore_errors=True)
     # litert-torch 0.10.0 (PyPI, 2026-12): MODEL OUTPUT_DIR are positional; no --jinja_chat_template_override, the template
     # is transpiled for the runtime's minijinja instead; no delete_in_memory_params (needs use_v2; the runner has 64 GB swap)
