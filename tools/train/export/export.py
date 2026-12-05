@@ -81,7 +81,9 @@ def main():
     cmd = ["litert-torch", "export_hf", src, out] + [f"--{k}={v}" for k, v in flags.items()]
     say("export:", " ".join(cmd))
     r = subprocess.run(cmd, capture_output=True, text=True)
-    open(f"{OUT}/export-tool.log", "w").write(r.stdout[-20000:] + "\n--- stderr ---\n" + r.stderr[-20000:])
+    # the converter dumps whole MLIR modules on failure; drop those lines so the real error stays in the kept tail
+    def no_ir(t): return "\n".join(l for l in t.splitlines() if "vhlo." not in l and not l.lstrip().startswith(("%", "^bb")))
+    open(f"{OUT}/export-tool.log", "w").write(no_ir(r.stdout)[-20000:] + "\n--- stderr ---\n" + no_ir(r.stderr)[-30000:])
     found = sorted(glob.glob(f"{out}/**/*.litertlm", recursive=True))
     if r.returncode or not found: say("STOP: export failed, rc", r.returncode, "see export-tool.log"); sys.exit(3)
     name = f"{OUT}/gemma-4-E2B-it-solidsketch-{WHICH}.litertlm"; shutil.move(found[0], name)
