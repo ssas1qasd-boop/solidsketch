@@ -39,5 +39,8 @@ bash tools/train/export.sh u > "$T/o4" 2>&1; check "no CPU answer: not uploaded"
 echo 0 > "$T/cpu_rc"; echo 'KernelWorkerStatus.RUNNING' > "$T/status"
 bash tools/train/export.sh u base > "$T/o5" 2>&1 || cat "$T/o5"
 check "base control: no stage 1" 'grep -q "which=base adapter=none" "$T/export_env" && grep -q "u/solidsketch-model-base" "$T/ds"'
+rm -f "$T/ds" "$T/export_env"; echo 'KernelWorkerStatus.COMPLETE' > "$T/status"
+bash tools/train/export.sh u final > "$T/o6" 2>&1 || cat "$T/o6"
+check "final: stage 2's adapter (both stages), dataset solidsketch-model-final" 'grep -q "which=final adapter=build/export/out-solidsketch-lora-z/resume" "$T/export_env" && grep -q "u/solidsketch-model-final" "$T/ds" && grep -q "kernels status u/solidsketch-lora-z" "$T/calls"'
 rm -rf build/export
 echo "export: $ok/$n"; [ $ok = $n ]

@@ -3,18 +3,19 @@
 # (tools/train/export/export.py), uploaded as the private Kaggle dataset solidsketch-model-<which>; plan=spot-chat-* with
 # model=solidsketch-model-<which> serves it on the emulator runs. Runs on the GitHub runner (train.yml train-export*: 16 GB
 # RAM + a large swap file): a Kaggle CPU kernel (30 GB) was killed building the per-layer embedder (2026-12-05).
-# which = trained (default; nothing until stage 1 is done) or base (the same export of the untrained model, a control).
-# Usage: bash tools/train/export.sh <user> [trained|base]
+# which = trained (default; stage 1, nothing until it is done), final (stage 2, whose LoRA continues stage 1's: both
+# stages; owner 2026-12-05 "wait for stage 2") or base (the same export of the untrained model, a control).
+# Usage: bash tools/train/export.sh <user> [trained|final|base]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; W=${2:-trained}; F=solidsketch-lora-f; DS=solidsketch-model-$W; B=build/export; mkdir -p "$B"
-if [ "$W" = trained ]; then
+U=$1; W=${2:-trained}; F=solidsketch-lora-f; [ "$W" = final ] && F=solidsketch-lora-z; DS=solidsketch-model-$W; B=build/export; mkdir -p "$B"
+if [ "$W" != base ]; then
   st=$(kaggle kernels status "$U/$F" 2>&1 || true); echo "$st"
-  echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "export waits: stage 1 has not ended"; exit 0; }
+  echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "export waits: $F has not ended"; exit 0; }
   O=$B/out-$F; rm -rf "${O:?}"; mkdir -p "$O"; kaggle kernels output "$U/$F" -p "$O" 2>&1 | tail -2
-  P=$(find "$O" -name progress.json | head -1); [ -n "$P" ] || { echo "PROBLEM: no progress.json in stage 1's output"; exit 1; }
+  P=$(find "$O" -name progress.json | head -1); [ -n "$P" ] || { echo "PROBLEM: no progress.json in $F's output"; exit 1; }
   python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("stage 1:", {k: p[k] for k in ("seen", "of", "done")}); sys.exit(0 if p["done"] else 1)' "$P" \
-    || { echo "export waits: stage 1 is not done (plan=train-resume)"; exit 0; }
+    || { echo "export waits: $F is not done (plan=train-resume)"; exit 0; }
   R=$(dirname "$(find "$O" -path '*resume/state.json' | head -1)"); [ -f "$R/adapter_model.safetensors" ] || { echo "PROBLEM: no adapter"; exit 1; }
   export SS_ADAPTER_DIR=$R
 fi

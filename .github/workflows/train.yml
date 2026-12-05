@@ -52,7 +52,7 @@ jobs:
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           TRAIN_N_SET=2800 bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-f 2>&1 | tee pushed.txt
       - name: Export (owner 2026-12-05) - stage 1 merged into the base, CPU .litertlm, on this runner with a large swap file
-        if: inputs.mode == 'train-export' || inputs.mode == 'train-export-base'
+        if: startsWith(inputs.mode, 'train-export')
         run: |
           # a Kaggle CPU kernel (30 GB) was killed building the per-layer embedder: 16 GB RAM + 64 GB swap here
           sudo swapoff -a || true; sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android || true
@@ -63,7 +63,7 @@ jobs:
           # litert-torch 0.10.0 packages with litertlm_builder.TfLiteModelType, gone from the builder after 0.18.1 (the runtime does not import it)
           python3 -m pip install -q --no-cache-dir --no-deps 'litert-lm-builder==0.18.1'
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-          bash tools/train/export.sh "$U" ${{ inputs.mode == 'train-export-base' && 'base' || 'trained' }} 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
+          bash tools/train/export.sh "$U" ${{ inputs.mode == 'train-export-base' && 'base' || (inputs.mode == 'train-export-final' && 'final' || 'trained') }} 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |
@@ -104,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v4   # owner 2026-12-05: the exported model, downloadable from the run page (Artifacts)
         if: always() && startsWith(inputs.mode, 'train-export')
         with:
-          name: litertlm-${{ inputs.mode == 'train-export-base' && 'base' || 'trained' }}
+          name: litertlm-${{ inputs.mode == 'train-export-base' && 'base' || (inputs.mode == 'train-export-final' && 'final' || 'trained') }}
           path: |
             build/export/model-*/*.litertlm
             build/export/model-*/export.json
