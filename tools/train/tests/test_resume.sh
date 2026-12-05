@@ -29,4 +29,6 @@ echo false > "$T/done"
 bash tools/train/resume.sh u ds k > "$T/out3" 2>&1
 check "mid-way: pushed on the checkpoint" 'grep -q "^RESUME_DS = \"k-ckpt\"$" "$T/pushed.py" && grep -q "\"u/k-ckpt\"" "$T/meta.json" && grep -q "^MODE = \"full\"$" "$T/pushed.py"'
 check "checkpoint dataset made" 'grep -q "datasets create" "$T/calls"'
+bash tools/train/resume.sh u ds k smoke > "$T/out4" 2>&1
+check "smoke resumed as smoke" 'grep -q "^MODE = \"smoke\"$" "$T/pushed.py" && grep -q "datasets version" "$T/calls"'
 rm -f push.txt; echo "resume: $ok/$n"; [ $ok = $n ]

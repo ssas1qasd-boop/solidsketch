@@ -3,10 +3,10 @@
 # progress.json says training is not done, its resume/ folder (LoRA + optimizer + position) becomes a new version of the
 # private dataset <kernel>-ckpt and the kernel is pushed again on it; the next session goes on from there (train.py
 # RESUME_DS). Safe to run any time: it does nothing while the kernel runs or once training is done. plan=train-resume.
-# Usage: bash tools/train/resume.sh <user> <dataset> <kernel>
+# Usage: bash tools/train/resume.sh <user> <dataset> <kernel> [full|smoke]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; DS=$2; KN=$3; CK=$KN-ckpt
+U=$1; DS=$2; KN=$3; MODE=${4:-full}; CK=$KN-ckpt
 st=$(kaggle kernels status "$U/$KN" 2>&1 || true); echo "$st"
 echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "not resumed: the session has not ended well (see the status)"; exit 0; }
 O=build/kaggle/out-$KN; rm -rf "${O:?}"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" 2>&1 | tail -2
@@ -27,4 +27,4 @@ if kaggle datasets status "$U/$CK" > /dev/null 2>&1; then
 else kaggle datasets create -p "$D" -q 2>&1 | tail -2; fi
 sleep 60   # a new version first reads "ready" for the old one
 for i in $(seq 1 40); do s=$(kaggle datasets status "$U/$CK" 2>&1 || true); echo "checkpoint dataset: $s"; [ "$s" = ready ] && break; sleep 30; done
-bash tools/train/push.sh "$U" "$DS" "$KN" full "$CK"
+bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" "$CK"

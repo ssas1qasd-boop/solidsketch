@@ -51,6 +51,11 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/resume.sh "$U" solidsketch-ai-train-v3 solidsketch-lora-v3 2>&1 | tee resumed.txt
+      - name: Smoke run, second session (the resume path end to end)
+        if: inputs.mode == 'train-smoke-resume'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/resume.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-smoke smoke 2>&1 | tee resumed.txt
       - name: Smoke run (owner 2026-12-05) - about 100 rows, 16 held-out turns, base scored again, two processes, on the v2 dataset
         if: inputs.mode == 'train-smoke'
         run: |
