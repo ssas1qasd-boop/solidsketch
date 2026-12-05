@@ -127,3 +127,13 @@ still be listed on the licenses screen). No source disclosure, no linking restri
 | Hugging Face `transformers`, `peft`, `accelerate` | latest at kernel run | Apache-2.0 | inside the private Kaggle kernel only |
 | Hugging Face `trl` (GRPOTrainer), `datasets` | latest at kernel run | Apache-2.0 | stage 3 (learning by reward) inside the private Kaggle kernel only (`tools/train/kernel/grpo.py`), owner 2026-12-05 |
 | Training mix (factory + DeepCAD turns) | made on the runner | ours + DeepCAD MIT | private Kaggle dataset `solidsketch-ai-train`; never committed (public repo) |
+
+## Training skills, reference copies (owner 2026-12-05), `tools/train/skills/`
+Not shipped and not loaded automatically; each folder keeps its licence file.
+
+| Item | Licence | Use |
+|---|---|---|
+| google-gemma/gemma-skills `gemma-trainer` | Apache-2.0 | review of the training plan |
+| huggingface/skills `trl-training` | Apache-2.0 | review of the training plan (GRPO) |
+| Orchestra-Research/AI-Research-SKILLs `unsloth` | MIT | review of the training plan |
+| burtenshaw/function-gemma-tuning `sft-tool-calling.py` | Apache-2.0 | review of the training plan |
