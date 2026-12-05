@@ -32,6 +32,13 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
    watch plate (not below 16), repeat counts, bolt_nut subtract order.
 10. [ ] Report docs/reports/stage2-3-model-report.html (Egyptian Arabic, like stage1-model-report.html), sent to the owner.
 
+## Owner's results doc (2026-12-05 18:55)
+The owner follows the stages in the doc "تدريب Gemma — النتايج والأمثلة": https://claude.ai/artifact/7Zgy79vpnZXc54AwochWNZ
+(doc id 3527436b-1050-43b2-aef0-1dd331233b26, Claude_Docs connector). When a compressed NPU build is ready (steps 3b, 5,
+8), put its download link (the run's artifact page: https://github.com/ssas1qasd-boop/solidsketch/actions/runs/<id>, artifact
+litertlm-<which>-npu) and its size in the "نسخ الموبايل المضغوطة" table, row of that stage, status "جاهزة للتحميل". When a
+stage's numbers come out, fill its column in the "النتايج" table. Edit only those cells (find targets, as the doc's guide says).
+
 ## Rules for the scheduled task
 - Read CLAUDE.md (token economy, tests first for code fixes) and only the files a step needs.
 - One fix try per failure per hour; after 3 failed tries of the same step, stop that step and tell the owner.
