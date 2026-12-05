@@ -69,12 +69,12 @@ def main():
         say(f"merged all {len(done)} pairs into", src)
     out = f"{TMP}/export"; shutil.rmtree(out, ignore_errors=True)
     # litert-torch 0.10.0 (PyPI, 2026-12): MODEL OUTPUT_DIR are positional; no --jinja_chat_template_override, the template
-    # is transpiled for the runtime's minijinja instead; delete_in_memory_params keeps memory down (per-layer embedder)
+    # is transpiled for the runtime's minijinja instead; no delete_in_memory_params (needs use_v2; the runner has 64 GB swap)
     flags = {"externalize_embedder": "True", "task": "image_text_to_text", "export_vision_encoder": "True",
              "vision_encoder_quantization_recipe": "dynamic_wi8_afp32", "quantization_recipe": "dynamic_wi8_afp32",
              "prefill_lengths": "128,256,1024", "cache_length": "8192", "bundle_litert_lm": "True",
              "experimental_transpile_chat_template_for_minijinja": "True",
-             "experimental_lightweight_conversion": "True", "delete_in_memory_params": "True"}
+             "experimental_lightweight_conversion": "True"}
     _h = subprocess.run(["litert-torch", "export_hf", "--help"], capture_output=True, text=True); help_text = _h.stdout + _h.stderr
     unknown = [f for f in flags if f"--{f}=" not in help_text]
     if unknown: say("STOP: this litert-torch has no flag(s)", unknown); sys.exit(3)
