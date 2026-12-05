@@ -21,7 +21,7 @@ fi
 M=$B/base; if [ ! -f "$M/config.json" ]; then
   rm -rf "${M:?}"; kaggle models instances versions download google/gemma-4/transformers/gemma-4-e2b-it/1 -p "$M" --untar 2>&1 | tail -2
   C=$(find "$M" -name config.json | head -1); [ -n "$C" ] || { echo "PROBLEM: the base model did not download"; exit 1; }
-  [ "$(dirname "$C")" = "$M" ] || mv "$(dirname "$C")"/* "$M"/
+  [ "$(dirname "$C")" = "$M" ] || mv "$(dirname "$C")"/* "$M"/; rm -f "$M"/*.tar.gz
 fi
 D=$B/model-$W; rm -rf "${D:?}" "$B/tmp"
 SS_WHICH=$W SS_MODEL_DIR=$M SS_OUT=$D SS_TMP=$B/tmp ${SS_EXPORT_CMD:-python3 tools/train/export/export.py} || { tail -40 "$D/export-tool.log" 2>/dev/null; exit 1; }
