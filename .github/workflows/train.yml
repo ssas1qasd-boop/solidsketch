@@ -87,6 +87,15 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-smoke smoke 2>&1 | tee pushed.txt
+      - name: Leak scan (owner 2026-12-05) - training files vs held-out, test and exam sets; the NPU calibration gate
+        if: inputs.mode == 'train-leakscan'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          for ds in solidsketch-ai-train solidsketch-ai-train-v2 solidsketch-ai-train-z2c; do
+            mkdir -p "scan/$ds"; kaggle datasets download "$U/$ds" -p "scan/$ds" --unzip -q 2>&1 | tail -1 || echo "$ds: not there"; done
+          T=$(ls scan/*/train.jsonl); E=$(ls scan/*/eval.jsonl)
+          python3 tools/train/npu/calib.py --scan $T --eval $E 2>&1 | tee leakscan.txt
+          python3 tools/train/npu/calib.py scan/calib.jsonl 256 $(ls scan/solidsketch-ai-train-v2/train.jsonl scan/solidsketch-ai-train-z2c/train.jsonl 2>/dev/null) --eval $E 2>&1 | tee -a leakscan.txt
       - name: Kernel status and output
         if: inputs.mode == 'train-pull'
         run: bash tools/train/pull.sh 2>&1 | tee pull.txt
