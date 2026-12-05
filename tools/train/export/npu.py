@@ -23,6 +23,19 @@ def say(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
 def gb(p): return f"{os.path.getsize(p) / 2 ** 30:.2f} GB"
 
 
+def shrink_swap(env, run):
+    """Run 47561447013: quantize filled / (the swap file is on the same disk). After calibration the swap file is cut
+    to SS_SWAP_AFTER_CALIB_GB (0 = off). Nothing without SS_SWAP_FILE. False if swapoff fails (the file is kept)."""
+    f = env.get("SS_SWAP_FILE"); g = int(env.get("SS_SWAP_AFTER_CALIB_GB", "0") or 0)
+    if not f: return False
+    if run(["sudo", "swapoff", f]).returncode != 0: say("swapoff failed, swap kept"); return False
+    run(["sudo", "rm", "-f", f])
+    if g > 0:
+        run(["sudo", "fallocate", "-l", f"{g}G", f]); run(["sudo", "chmod", "600", f]); run(["sudo", "mkswap", f])
+        run(["sudo", "swapon", f])
+    say("swap now", f"{g} GB"); return True
+
+
 def main(src, calib, out, work, cache):
     os.makedirs(work, exist_ok=True)
     un = litertlm_bundle.unpack_litertlm(src, f"{work}/unpacked")
@@ -49,6 +62,8 @@ def main(src, calib, out, work, cache):
               overwrite=False)
     shutil.rmtree(tempfile.tempdir, ignore_errors=True); os.makedirs(tempfile.tempdir)
     say("calibration done")
+    import subprocess; shrink_swap(os.environ, lambda c: subprocess.run(c, stdout=subprocess.DEVNULL))
+    os.system("free -g; df -h / | tail -1")
     qd = f"{work}/quantized.litertlm"
     quantize(input_litertlm=src, output_litertlm=qd, calibration_dir=res, use_float_input_output_normalizer=False,
              skip_mlir_passes=True, calibration_range_scale=1.0, quantization_recipe=None,
