@@ -8,7 +8,7 @@ Steps (litert-torch 0.10.0's own NPU stages, run one by one so a late failure ke
   3. static quantization int8 weights / int16 activations (the a16w8 default), with the int8 embedders bundled;
   4. AOT compilation for Qualcomm SM8750 (QAIRT from ai-edge-litert[npu-sdk]).
 Usage: python3 npu.py <float.litertlm> <calib.jsonl> <out.litertlm> <work dir> <cache length>"""
-import json, os, shutil, sys, time, types
+import json, os, shutil, sys, tempfile, time, types
 
 from ai_edge_quantizer import quantizer, recipe
 from litert_torch.generative.export_hf.experimental.calib.calibrate import calibrate
@@ -35,6 +35,9 @@ def main(src, calib, out, work, cache):
             qz = quantizer.Quantizer(un[key]); qz.load_quantization_recipe(recipe.weight_only_wi8_afp32())
             qz.quantize().export_model(dst, overwrite=True)
         q[key] = dst; say(key, gb(un[key]), "->", gb(dst))
+    shutil.rmtree(f"{work}/unpacked", ignore_errors=True)   # calibrate() and quantize() unpack the bundle again, each in a
+    tempfile.tempdir = f"{work}/t"                             # mkdtemp they never delete: kept under work, freed after each stage
+    os.makedirs(tempfile.tempdir, exist_ok=True)
     cdir = f"{work}/calib_in"; os.makedirs(cdir, exist_ok=True); shutil.copy(calib, f"{cdir}/ALL.jsonl")
     rows = sum(1 for l in open(calib, encoding="utf-8") if l.strip())
     say("calibration:", rows, "rows, cache", cache)
@@ -44,11 +47,13 @@ def main(src, calib, out, work, cache):
               max_calibration_decode_steps=int(os.environ.get("SS_CALIB_DECODE", "16")),
               use_profiler_based_calibration=True, enable_min_max_calibration_update=True, ema_smoothing_factor=0.95,
               overwrite=False)
+    shutil.rmtree(tempfile.tempdir, ignore_errors=True); os.makedirs(tempfile.tempdir)
     say("calibration done")
     qd = f"{work}/quantized.litertlm"
     quantize(input_litertlm=src, output_litertlm=qd, calibration_dir=res, use_float_input_output_normalizer=False,
              skip_mlir_passes=True, calibration_range_scale=1.0, quantization_recipe=None,
              embedder_model_path=q.get("tf_lite_embedder"), ple_model_path=q.get("tf_lite_per_layer_embedder"))
+    shutil.rmtree(tempfile.tempdir, ignore_errors=True); os.makedirs(tempfile.tempdir)
     say("quantized:", gb(qd))
     compile_litertlm(input_litertlm=qd, output_litertlm=out, backend="qualcomm", soc_model="SM8750", model_name=None,
                      intermediate_dir=f"{work}/compile", overwrite=True)

@@ -47,9 +47,12 @@ if [ "${SS_TARGET:-}" = npu ]; then
     [ "$ds" != solidsketch-ai-train ] && [ -f "$CD/$ds/train.jsonl" ] && T+=("$CD/$ds/train.jsonl")   # v1 had exam rows
   done
   [ ${#T[@]} -gt 0 ] && [ ${#E[@]} -gt 0 ] || { echo "PROBLEM: no training/eval rows for the calibration"; exit 1; }
-  python3 tools/train/npu/calib.py "$CD/ALL.jsonl" "${SS_CALIB_N:-32}" "${T[@]}" --eval "${E[@]}" || exit 1
+  ${SS_CALIB_CMD:-python3 tools/train/npu/calib.py} "$CD/ALL.jsonl" "${SS_CALIB_N:-32}" "${T[@]}" --eval "${E[@]}" || exit 1
   FL=$D/$(ls "$D" | grep -- '-float.litertlm' | head -1); NP=${FL%-float.litertlm}-npu-sm8750.litertlm
-  python3 tools/train/export/npu.py "$FL" "$CD/ALL.jsonl" "$NP" "$B/npu-work" "${SS_NPU_CACHE:-4096}" 2>&1 | tee "$D/npu.log" | grep -vE "^Processing example|^Result:" | tail -60
+  # owner 2026-12-05: the NPU stages need ~40 GB (the float bundle + its unpacked copy; run 47536842487 filled the disk):
+  # the export's tmp and, on CI, the base shards are no longer needed
+  rm -rf "${B:?}/tmp"; [ "${SS_DROP_BASE:-}" = 1 ] && rm -rf "${M:?}"; df -h "$B" | tail -1
+  ${SS_NPU_CMD:-python3 tools/train/export/npu.py} "$FL" "$CD/ALL.jsonl" "$NP" "$B/npu-work" "${SS_NPU_CACHE:-4096}" 2>&1 | tee "$D/npu.log" | grep -vE "^Processing example|^Result:" | tail -60
   [ ${PIPESTATUS[0]} = 0 ] && [ -f "$NP" ] || { echo "PROBLEM: the NPU build failed (npu.log)"; exit 1; }
   rm -f "$FL"; ls -la "$D"
 elif [ "$W" != base ]; then

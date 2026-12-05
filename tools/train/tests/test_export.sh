@@ -12,7 +12,7 @@ case "$1 $2" in
   "kernels status") echo "u/f has status \"$(cat "$FAKE/status")\"";;
   "kernels output") d=$5; mkdir -p "$d/resume"; echo "{\"seen\": 2800, \"of\": 2800, \"done\": $(cat "$FAKE/done")}" > "$d/progress.json"
                     echo A > "$d/resume/adapter_model.safetensors"; echo '{}' > "$d/resume/state.json"; echo '{}' > "$d/eval.json";;
-  "datasets download") mkdir -p "$7"; echo '{}' > "$7/eval.jsonl";;
+  "datasets download") mkdir -p "$7"; echo '{}' > "$7/$5";;
   "models instances") mkdir -p "$7/x"; echo "{}" > "$7/x/config.json";;
   "datasets status") echo ready;;
   "datasets version"|"datasets create") ls "$4" > "$FAKE/ds"; grep -o '"id":"[^"]*"' "$4/dataset-metadata.json" >> "$FAKE/ds";;
@@ -21,13 +21,17 @@ K
 cat > "$T/fake_export.sh" <<'E'
 #!/usr/bin/env bash
 mkdir -p "$SS_OUT"; echo "which=$SS_WHICH adapter=${SS_ADAPTER_DIR:-none} model=$SS_MODEL_DIR" > "$FAKE/export_env"
-echo M > "$SS_OUT/gemma-4-E2B-it-solidsketch-$SS_WHICH.litertlm"; echo "{\"cpu_check_rc\": $(cat "$FAKE/cpu_rc")}" > "$SS_OUT/export.json"
+echo M > "$SS_OUT/gemma-4-E2B-it-solidsketch-$SS_WHICH${SS_TARGET:+-float}.litertlm"; echo "{\"cpu_check_rc\": $(cat "$FAKE/cpu_rc")}" > "$SS_OUT/export.json"
 E
 cat > "$T/fake_score.sh" <<'S'
 #!/usr/bin/env bash
 echo "score $*" >> "$FAKE/score_calls"; exit "$(cat "$FAKE/score_rc" 2>/dev/null || echo 0)"
 S
-chmod +x "$T/bin/kaggle" "$T/fake_export.sh" "$T/fake_score.sh"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
+cat > "$T/fake_npu.sh" <<'N'
+#!/usr/bin/env bash
+B=$(dirname "$(dirname "$1")"); { [ -e "$B/base" ] && echo base-left; [ -e "$B/tmp" ] && echo tmp-left; echo npu-ran; } > "$FAKE/npu_env"; echo N > "$3"; echo "compiled for SM8750"
+N
+chmod +x "$T/bin/kaggle" "$T/fake_export.sh" "$T/fake_score.sh" "$T/fake_npu.sh"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
 export FAKE=$T PATH="$T/bin:$PATH" SS_EXPORT_CMD="bash $T/fake_export.sh" SS_SCORE_CMD="bash $T/fake_score.sh"; ok=0; n=0
 check() { n=$((n+1)); if eval "$2"; then ok=$((ok+1)); else echo "FAIL: $1"; fi; }
 rm -rf build/export; echo 0 > "$T/cpu_rc"
@@ -50,6 +54,9 @@ bash tools/train/export.sh u > "$T/o7" 2>&1; check "training lost in the export:
 echo 0 > "$T/score_rc"; rm -f "$T/ds" "$T/export_env"
 bash tools/train/export.sh u final > "$T/o6" 2>&1 || cat "$T/o6"
 check "final: stage 2's adapter (both stages), dataset solidsketch-model-final" 'grep -q "which=final adapter=build/export/out-solidsketch-lora-z/resume" "$T/export_env" && grep -q "u/solidsketch-model-final" "$T/ds" && grep -q "kernels status u/solidsketch-lora-z" "$T/calls"'
+# owner 2026-12-05: the NPU build needs ~40 GB (float bundle + its unpacked copy): the base shards and the export's tmp go first
+rm -f "$T/ds"; mkdir -p build/export/tmp; SS_TARGET=npu SS_DROP_BASE=1 SS_CALIB_CMD=true SS_NPU_CMD="bash $T/fake_npu.sh" bash tools/train/export.sh u base > "$T/o8" 2>&1 || cat "$T/o8"
+check "npu: base shards and tmp freed before the NPU build, npu file uploaded" 'grep -q npu-ran "$T/npu_env" && ! grep -q left "$T/npu_env" && grep -q "u/solidsketch-model-base-npu" "$T/ds"'
 rm -rf build/export
 echo "export: $ok/$n"; [ $ok = $n ]
 # export.py merges the LoRA for every model but the base control (trained and final), and frees the base shards as it goes

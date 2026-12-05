@@ -11,9 +11,10 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
 
 ## Steps (mark [x] when done, with the run id)
 1. [ ] Stage 2 data + kernel: `plan=train-stage2 -f z2c_run=47464607658` (4 new mistake kinds, 25 % stage 1 replay).
-   Current try: run 47538555967 (earlier 47536258691, 47537471579 failed and were fixed).
+   STOPPED after 3 failed tries (47536258691, 47537471579, 47538555967): the last one made 0 turns for
+   'fix:revolve negative r' and 'fix:revolve missing points' (AiMistakeFactoryTest.synthetic). Waits for the owner.
 2. [ ] Stage 2 trains on Kaggle (kernel solidsketch-lora-z, about 6.5 h). A session that ends mid-way: `plan=train-resume`.
-3. [ ] NPU pipeline prototype on the base model: run 47536842487 (`plan=train-npu-base`) gives
+3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 2 = run NEW (47536842487 filled the disk in calibrate: fixed) gives
    gemma-4-E2B-it-solidsketch-base-npu-sm8750.litertlm; fix it until it does (it is a check of the tools only).
 4. [ ] When stage 2 is COMPLETE: `plan=train-export-final` (CPU .litertlm for the emulator, held-out check must pass).
 5. [ ] `plan=train-npu-final` (the compressed build for the owner's S25 Ultra; artifact litertlm-final-npu): send the
@@ -33,4 +34,4 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-Step 1 running (run 47538555967); step 3 running (run 47536842487).
+Step 1 stopped (3 failed tries, waits for the owner); step 3 try 2 running (run NEW).
