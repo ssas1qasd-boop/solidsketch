@@ -36,6 +36,17 @@ def shrink_swap(env, run):
     say("swap now", f"{g} GB"); return True
 
 
+def show_errors(d, tail=20000):
+    """Print the *.error files the AOT compiler plugin leaves under d (its exception only names the path)."""
+    n = 0
+    for root, _, files in os.walk(d):
+        for f in sorted(files):
+            if f.endswith(".error"):
+                n += 1; t = open(os.path.join(root, f), encoding="utf-8", errors="replace").read()
+                say("plugin error file", f, len(t), "chars:\n" + t[-tail:])
+    return n
+
+
 def main(src, calib, out, work, cache):
     os.makedirs(work, exist_ok=True)
     un = litertlm_bundle.unpack_litertlm(src, f"{work}/unpacked")
@@ -70,8 +81,11 @@ def main(src, calib, out, work, cache):
              embedder_model_path=q.get("tf_lite_embedder"), ple_model_path=q.get("tf_lite_per_layer_embedder"))
     shutil.rmtree(tempfile.tempdir, ignore_errors=True); os.makedirs(tempfile.tempdir)
     say("quantized:", gb(qd))
-    compile_litertlm(input_litertlm=qd, output_litertlm=out, backend="qualcomm", soc_model="SM8750", model_name=None,
-                     intermediate_dir=f"{work}/compile", overwrite=True)
+    try:
+        compile_litertlm(input_litertlm=qd, output_litertlm=out, backend="qualcomm", soc_model="SM8750", model_name=None,
+                         intermediate_dir=f"{work}/compile", overwrite=True)
+    except Exception:
+        show_errors(work); raise
     say("compiled for SM8750:", out, gb(out))
     json.dump({"file": os.path.basename(out), "bytes": os.path.getsize(out), "soc": "SM8750", "calib_rows": rows,
                "cache": cache, "quant": "static int8 weights / int16 activations, embedders weight-only int8"},
