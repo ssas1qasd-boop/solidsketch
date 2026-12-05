@@ -39,6 +39,7 @@ jobs:
           echo "passed: $(ls build/z2c/gate/z2c 2>/dev/null | wc -l) training (exam samples are never used for turns)"
       - name: Turns from the passed training samples
         run: |
+          sudo apt-get install -y -q poppler-utils > /dev/null   # the test reads each drawing with pdftotext (tools/ai_loop/pdf_text.py)
           rm -rf build/z2c/gate/z2c-exam
           AI_MISTAKES=build/z2c/gate AI_MISTAKES_OUT=build/z2c/turns AI_TURNS_NO_GUIDE=1 AI_TURNS_MAX_S=20 \
             bash scripts/gradlew.sh -q testDebugUnitTest --tests '*AiMistakeFactoryTest.synthetic' > logs/z2c-turns.log 2>&1 \
