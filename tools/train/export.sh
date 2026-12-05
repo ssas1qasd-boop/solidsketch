@@ -17,6 +17,7 @@ if [ "$W" != base ]; then
   python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("stage 1:", {k: p[k] for k in ("seen", "of", "done")}); sys.exit(0 if p["done"] else 1)' "$P" \
     || { echo "export waits: $F is not done (plan=train-resume)"; exit 0; }
   R=$(dirname "$(find "$O" -path '*resume/state.json' | head -1)"); [ -f "$R/adapter_model.safetensors" ] || { echo "PROBLEM: no adapter"; exit 1; }
+  find "$O" -type f ! -name "adapter_*" ! -name progress.json ! -name state.json -delete   # opt.pt, logs: disk for the merge
   export SS_ADAPTER_DIR=$R
 fi
 M=$B/base; if [ ! -f "$M/config.json" ]; then

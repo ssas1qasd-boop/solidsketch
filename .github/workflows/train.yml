@@ -56,7 +56,10 @@ jobs:
         run: |
           # a Kaggle CPU kernel (30 GB) was killed building the per-layer embedder: 16 GB RAM + 64 GB swap here
           sudo swapoff -a || true; sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android || true
-          sudo fallocate -l 64G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 > /dev/null && sudo swapon /swapfile2; free -g; df -h / | tail -1
+          # swap on the runner's second disk (/mnt), so / keeps room for the base, stage 1's output and the merged copy
+          # (the trained export filled / with the swap file there, run 47495586947)
+          SW=$(( $(df -BG --output=avail /mnt | tail -1 | tr -dc 0-9) - 4 )); [ $SW -gt 64 ] && SW=64
+          sudo fallocate -l ${SW}G /mnt/swapfile2 && sudo chmod 600 /mnt/swapfile2 && sudo mkswap /mnt/swapfile2 > /dev/null && sudo swapon /mnt/swapfile2; free -g; df -h / /mnt | tail -2
           python3 -m pip install -q --no-cache-dir 'torch==2.13.0' torchvision --index-url https://download.pytorch.org/whl/cpu
           # jax 0.12 lowers erf/gelu with stablehlo.fma, which the converter's VHLO target (1.19.0) lacks: keep 0.11.2
           python3 -m pip install -q --no-cache-dir 'transformers==5.16.1' litert-torch litert-lm tensorflow-cpu safetensors 'jax==0.11.2' 'jaxlib==0.11.2'; python3 -c 'import tensorflow, litert_torch; print("tf", tensorflow.__version__)'
