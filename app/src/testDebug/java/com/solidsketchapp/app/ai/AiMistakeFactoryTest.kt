@@ -94,7 +94,7 @@ class AiMistakeFactoryTest {
                 val np = org.json.JSONArray(pr.toString()); val pt = np.getJSONArray(i); pt.put(0, -pt.getDouble(0)); p.put("profile", np) }
         }
         if (k > 0 && c.optString("tool") in setOf("hole", "thread", "chamfer", "fillet")) m[k - 1].optJSONObject("call")?.let { pc ->
-            if (pc.optString("tool") == c.optString("tool") && AiFactory.json(pc) != AiFactory.json(c)) out += "same feature twice" to line(m[k - 1]) }
+            if (pc.optString("tool") == c.optString("tool") && !pc.similar(c)) out += "same feature twice" to line(m[k - 1]) }
         if (c.optString("tool") == "combine" && creates.size >= 2) out += "several bodies in with" to with { it.put("with", c.getString("with") + " " + c.getString("target")) }
         if (creates.isNotEmpty() && creates.last() == k - 1) out += "same part twice" to line(m[k - 1])
         out += "map_done too early" to """{"map_done":true}"""

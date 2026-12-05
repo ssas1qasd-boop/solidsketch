@@ -29,6 +29,14 @@ gh run download "$Z2C_TURNS_RUN" -p 'z2c-turns-[0-9]*' -D "$Z/shards" || { echo 
 python3 tools/z2c/merge_turns.py "$Z/in" "$Z"/shards/z2c-turns-*/build/z2c/turns ${NEW_KINDS_DIR:+"$NEW_KINDS_DIR"}
 python3 tools/z2c/turns_summary.py "$Z"/shards/z2c-turns-*/build/z2c/turns
 python3 tools/train/mix.py "$Z/in" "$Z/mix" | tail -6
-n=$(wc -l < "$Z/mix/train.jsonl"); [ "$n" -ge 2800 ] || echo "note: only $n Zero-to-CAD rows after the mix: all of them are trained"
-D=build/kaggle/data-z2c; rm -rf "${D:?}"; mkdir -p "$D"; cp "$Z"/mix/train.jsonl "$Z"/mix/eval.jsonl "$Z"/mix/mix.md "$D"/; up "$D" "$DS"
-TRAIN_N_SET=2800 INIT_DS=$INIT bash tools/train/push.sh "$U" "$DS" "$KN"
+# owner 2026-12-05 17:48: replay ~25 % stage 1 factory rows (dataset solidsketch-ai-train-v2, train split) against
+# forgetting; stage2_mix.py writes exactly N rows (Zero-to-CAD + new kinds + replay), so the kernel's pick() keeps them all
+N=${STAGE2_N:-2800}; S1=build/kaggle/stage1-train; rm -rf "${S1:?}"; mkdir -p "$S1"
+kaggle datasets download "$U/solidsketch-ai-train-v2" -f train.jsonl -p "$S1" -q > /dev/null 2>&1 || true
+[ -f "$S1/train.jsonl.zip" ] && (cd "$S1" && unzip -q -o train.jsonl.zip && rm train.jsonl.zip)
+[ -s "$S1/train.jsonl" ] || { echo "PROBLEM: stage 1 rows (solidsketch-ai-train-v2 train.jsonl) for the replay"; exit 1; }
+cp "$Z/mix/mix.md" "$Z/mix.md.0"; python3 tools/train/stage2_mix.py "$Z/mix" "$S1/train.jsonl" "$Z/final" "$N" 0.25 300 || exit 1
+cat "$Z/mix.md.0" "$Z/final/mix.md" > "$Z/final/mix.full.md"
+n=$(wc -l < "$Z/final/train.jsonl"); [ "$n" -ge "$N" ] || echo "note: only $n rows in stage 2's mix: all of them are trained"
+D=build/kaggle/data-z2c; rm -rf "${D:?}"; mkdir -p "$D"; cp "$Z"/final/train.jsonl "$Z"/mix/eval.jsonl "$D"/; cp "$Z/final/mix.full.md" "$D/mix.md"; up "$D" "$DS"
+TRAIN_N_SET=$N INIT_DS=$INIT bash tools/train/push.sh "$U" "$DS" "$KN"
