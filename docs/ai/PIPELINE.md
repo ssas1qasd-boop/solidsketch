@@ -18,7 +18,7 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
 3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 5 = run 47574452927 (try 4 47567522185: same quantize KeyError prefill_128 as 3b, fixed; try 3 47563972311 cancelled: same disk problem as 3b; try 2 47541913574: calibration signature prefill_embedder_128, same fix as 3b; 47536842487 filled the disk in calibrate: fixed) gives
    gemma-4-E2B-it-solidsketch-base-npu-sm8750.litertlm; fix it until it does (it is a check of the tools only).
 3b. [ ] OWNER PRIORITY (2026-12-05 18:29): the compressed NPU build of the STAGE 1 model for the owner's phone NOW:
-   `plan=train-npu-trained`, run 47573542173 (tries: 47567510609 swap fix worked, quantize KeyError prefill_128_kv_cache_k_0 (calib rows all > 128 tokens): NPU export now prefill 1024 only, test_export_flags; 47561447013 calibration OK then quantize filled / (swap file on the same disk): swap cut to 24 GB after calibration, test_swap.py; 47542423100 calibration signature, 47560618786 cancelled; now text-only export + Google's vision parts added). Watch it like step 3,
+   `plan=train-npu-trained`, run 47581095734 (tries: 47573542173 quantize OK, compile_litertlm (Qualcomm plugin) failed, .error text not logged: npu.py now prints it, test_plugin_errors.py; 47567510609 swap fix worked, quantize KeyError prefill_128_kv_cache_k_0 (calib rows all > 128 tokens): NPU export now prefill 1024 only, test_export_flags; 47561447013 calibration OK then quantize filled / (swap file on the same disk): swap cut to 24 GB after calibration, test_swap.py; 47542423100 calibration signature, 47560618786 cancelled; now text-only export + Google's vision parts added). Watch it like step 3,
    fix and re-dispatch on failure; when it gives gemma-4-E2B-it-solidsketch-trained-npu-sm8750.litertlm (artifact
    litertlm-trained-npu), tell the owner the run link at once. NOT verified on a phone.
 4. [ ] When stage 2 is COMPLETE: `plan=train-export-final` (CPU .litertlm for the emulator, held-out check must pass).
@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-22:55 UTC: step 2: lora-z still QUEUED on Kaggle (train-pull 47575894305). 3b = 47573542173 and step 3 = 47574452927 still in the export step after 1 h (past where try 4 failed); watch them.
+23:20 UTC: 3b try = 47581095734 (prints the plugin .error this time); step 3 = 47574452927 still in export (old code, likely same compile failure); step 2: lora-z still QUEUED (train-pull 47581128436, queued since about 20:10).
