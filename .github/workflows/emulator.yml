@@ -37,6 +37,7 @@ jobs:
   emulator:
     if: ${{ !startsWith(inputs.plan, 'train-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
+    permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
     env:  # Fix 3: one OpenCASCADE prefix, cached by version and ABI (x86_64 only here; development is arm64)
       SS_OCC_PREFIX: ${{ github.workspace }}/occ-prefix
@@ -97,14 +98,23 @@ jobs:
         with: { python-version: '3.13' }
       - name: SKILLS-LOOP plan bolt - start the Gemma server on the runner (the emulator reaches it through adb reverse)
         if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
-        env: { KMODEL: "${{ inputs.model }}", KAGGLE_API_TOKEN: "${{ inputs.model != '' && secrets.MON2 || '' }}" }
+        env: { KMODEL: "${{ inputs.model }}", KAGGLE_API_TOKEN: "${{ inputs.model != '' && secrets.MON2 || '' }}", GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p gemma-model logs emulator-out
           M=gemma-model/gemma-4-E2B-it.litertlm
           if [ -n "$KMODEL" ]; then   # owner 2026-12-05: the trained (or base-control) export from Kaggle, never committed
-            pip install -q six "kaggle>=1.7" > /dev/null
-            U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-            kaggle datasets download "$U/$KMODEL" -p gemma-trained --unzip 2>&1 | tail -2; M=$(ls gemma-trained/*.litertlm | head -1)
+            # the export run's artifact (litertlm-<which>, the same file as the Kaggle dataset) first: the Kaggle download of
+            # the 5 GB dataset came back empty in 5 s (21 of 24 spot-chat runs, 2026-12-05); Kaggle stays the fallback
+            A=litertlm-${KMODEL#solidsketch-model-}
+            RID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$A&per_page=10" -q '[.artifacts[]|select(.expired==false)][0].workflow_run.id' 2>/dev/null || true)
+            [ -n "$RID" ] && gh run download "$RID" -n "$A" -D gemma-trained 2>&1 | tail -2
+            M=$(find gemma-trained -name '*.litertlm' 2>/dev/null | head -1)
+            if [ ! -s "$M" ]; then
+              pip install -q six "kaggle>=1.7" > /dev/null
+              U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+              kaggle datasets download "$U/$KMODEL" -p gemma-trained --unzip 2>&1 | tail -5; M=$(find gemma-trained -name '*.litertlm' | head -1)
+            fi
+            ls -laR gemma-trained | head -8
             [ -s "$M" ] || { echo "PROBLEM: no .litertlm in $KMODEL's output"; exit 1; }; echo "model: $KMODEL $M" | tee emulator-out/model.txt
           fi
           [ -n "$KMODEL" ] || [ -s gemma-model/gemma-4-E2B-it.litertlm ] || { curl -fL --retry 4 -o gemma-model/m.part https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm && mv gemma-model/m.part gemma-model/gemma-4-E2B-it.litertlm; }
