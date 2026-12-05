@@ -1,5 +1,6 @@
 # Pipeline status (newest first, last 8)
 
+- 2026-12-05 22:01 UTC: step 3 47567522185 failed with the same KeyError prefill_128; step 3 = 47574452927 on the fix. 3b 47573542173 running.
 - 2026-12-05 21:53 UTC: 3b 47567510609: swap fix worked, then quantize KeyError prefill_128_kv_cache_k_0 (no calib row <= 128 tokens): NPU export prefill 1024 only (test_export_flags 4/4); 3b = 47573542173. Step 3 47567522185 still on old code. lora-z queued.
 - 2026-12-05 20:55 UTC: 3b 47561447013 failed after calibration (disk full in quantize, swap on the same disk): swap cut to 24 GB after calibration; 3b = 47567510609, step 3 = 47567522185. lora-z still queued.
 - 2026-12-05 20:12 UTC: step 1 done (47546238377); stage 2 kernel lora-z queued on P100 (47563625472); step 3 try 3 = 47563972311 (signature fix); 3b 47561447013 in Export.

@@ -15,7 +15,7 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
    the chat assistant made the revolve kinds from Zero-to-CAD revolve samples (tools/train/revolve_samples.py, 400 samples
    from z2c-turns shards 0 3 7 of run 47464607658). Try 4 = run 47543060020 failed (Gradle skipped the revolve test as up-to-date: fixed with --rerun). Try 5 = run 47546238377 (also: lr warmup + cosine in train.py, owner 19:09); watch it.
 2. [ ] Stage 2 trains on Kaggle (kernel solidsketch-lora-z, about 6.5 h). Owner 22:07: T4 x2 queued 2 h, restarted on one P100 (run 47563625472); 20:10 UTC still QUEUED. A session that ends mid-way: `plan=train-resume`.
-3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 4 = run 47567522185 (has the prefill_128 bug of 3b: re-dispatch on the fix when it ends; try 3 47563972311 cancelled: same disk problem as 3b; try 2 47541913574: calibration signature prefill_embedder_128, same fix as 3b; 47536842487 filled the disk in calibrate: fixed) gives
+3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 5 = run 47574452927 (try 4 47567522185: same quantize KeyError prefill_128 as 3b, fixed; try 3 47563972311 cancelled: same disk problem as 3b; try 2 47541913574: calibration signature prefill_embedder_128, same fix as 3b; 47536842487 filled the disk in calibrate: fixed) gives
    gemma-4-E2B-it-solidsketch-base-npu-sm8750.litertlm; fix it until it does (it is a check of the tools only).
 3b. [ ] OWNER PRIORITY (2026-12-05 18:29): the compressed NPU build of the STAGE 1 model for the owner's phone NOW:
    `plan=train-npu-trained`, run 47573542173 (tries: 47567510609 swap fix worked, quantize KeyError prefill_128_kv_cache_k_0 (calib rows all > 128 tokens): NPU export now prefill 1024 only, test_export_flags; 47561447013 calibration OK then quantize filled / (swap file on the same disk): swap cut to 24 GB after calibration, test_swap.py; 47542423100 calibration signature, 47560618786 cancelled; now text-only export + Google's vision parts added). Watch it like step 3,
@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-21:53 UTC: step 2: lora-z still QUEUED on Kaggle (P100, pull 47569739530). 3b = 47573542173 (prefill 1024 fix). Step 3 47567522185 still running on the old code: re-dispatch train-npu-base when it ends.
+22:01 UTC: step 2: lora-z still QUEUED on Kaggle (P100). 3b = 47573542173 and step 3 = 47574452927 (prefill 1024 fix) running.
