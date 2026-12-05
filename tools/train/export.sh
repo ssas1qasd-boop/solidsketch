@@ -57,7 +57,14 @@ if [ "${SS_TARGET:-}" = npu ]; then
   rm -rf "${B:?}/tmp"; [ "${SS_DROP_BASE:-}" = 1 ] && rm -rf "${M:?}"; df -h "$B" | tail -1
   ${SS_NPU_CMD:-python3 tools/train/export/npu.py} "$FL" "$CD/ALL.jsonl" "$NP" "$B/npu-work" "${SS_NPU_CACHE:-4096}" 2>&1 | tee "$D/npu.log" | grep -vE "^Processing example|^Result:" | tail -60
   [ ${PIPESTATUS[0]} = 0 ] && [ -f "$NP" ] || { echo "PROBLEM: the NPU build failed (npu.log)"; exit 1; }
-  rm -f "$FL"; ls -la "$D"
+  rm -f "$FL"
+  # owner 2026-12-05 21:39 "with pictures": the vision parts from Google's NPU bundle of the same base model (add_vision.py)
+  GV=$B/google-npu-uncompiled.litertlm
+  [ -s "$GV" ] || curl -sfL -o "$GV.part" "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it_NPU_Uncompiled.litertlm" && [ -s "$GV.part" ] && mv "$GV.part" "$GV"
+  [ -s "$GV" ] || { echo "PROBLEM: could not download Google's NPU bundle for the vision parts"; exit 1; }
+  rm -rf "$B/npu-work"; python3 tools/train/export/add_vision.py "$NP" "$GV" "$NP.vision" "$B/vision-work" 2>&1 | grep -v jinja_prompt | tail -6
+  [ ${PIPESTATUS[0]} = 0 ] && [ -s "$NP.vision" ] || { echo "PROBLEM: adding the vision parts failed"; exit 1; }
+  mv "$NP.vision" "$NP"; rm -rf "$B/vision-work" "$GV"; ls -la "$D"
 elif [ "$W" != base ]; then
   EV=$B/eval-v1; mkdir -p "$EV"; [ -f "$EV/eval.jsonl" ] || kaggle datasets download "$U/solidsketch-ai-train" -f eval.jsonl -p "$EV" --unzip -q
   [ -f "$EV/eval.jsonl" ] || { [ -f "$EV/eval.jsonl.zip" ] && (cd "$EV" && unzip -q -o eval.jsonl.zip); }
