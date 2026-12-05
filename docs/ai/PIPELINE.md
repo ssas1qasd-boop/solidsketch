@@ -22,7 +22,7 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
    fix and re-dispatch on failure; when it gives gemma-4-E2B-it-solidsketch-trained-npu-sm8750.litertlm (artifact
    litertlm-trained-npu), tell the owner the run link at once. NOT verified on a phone.
 4. [ ] When stage 2 is COMPLETE: `plan=train-export-final` (CPU .litertlm for the emulator, held-out check must pass).
-5. [ ] `plan=train-npu-final` (the compressed build for the owner's S25 Ultra; artifact litertlm-final-npu): send the
+5. [ ] OWNER WANTS THIS (2026-12-05 18:43): the stage 2 model compressed for the phone too: `plan=train-npu-final` (the compressed build for the owner's S25 Ultra; artifact litertlm-final-npu): send the
    owner the run link; it is NOT verified on a phone.
 6. [ ] Stage 3 smoke: `plan=train-stage3-smoke` (GRPO kernel solidsketch-lora-g-smoke, about 45 min); read its log.
 7. [ ] Stage 3 full: `plan=train-stage3` (kernel solidsketch-lora-g: GRPO on stage 2, cosine + 5 % warmup, curve.json).
