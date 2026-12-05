@@ -1,5 +1,6 @@
 # Pipeline status (newest first, last 8)
 
+- 2026-12-05 23:24 UTC: step 3 47574452927 failed in compile_litertlm like 3b (tool problem, not the weights); held until 3b 47581095734 shows the plugin error.
 - 2026-12-05 23:20 UTC: 3b 47573542173: quantize passed, then compile_litertlm (Qualcomm plugin) failed; the .error text was not logged: npu.py prints it now (test_plugin_errors 5/5); 3b = 47581095734. Step 3 still in export. train-pull 47581128436.
 - 2026-12-05 22:55 UTC: 3b 47573542173 and step 3 47574452927 still running after 1 h (past the old quantize failure). lora-z still QUEUED (train-pull 47575894305).
 - 2026-12-05 22:01 UTC: step 3 47567522185 failed with the same KeyError prefill_128; step 3 = 47574452927 on the fix. 3b 47573542173 running.
