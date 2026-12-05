@@ -20,20 +20,35 @@ echo "== training turns (AiMistakeFactoryTest.synthetic)"
 AI_MISTAKES=tests/ai/factory bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --tests '*AiMistakeFactoryTest.synthetic' -i > logs/turns.log 2>&1 \
   || { grep -E "error:|FAILED" logs/turns.log | head; exit 1; }
 grep "synthetic mistake" logs/turns.log | tail -1
+# owner 2026-12-05 "find a fix": the factory families never revolve, so the two revolve kinds come from Zero-to-CAD
+# samples that do (the gated samples kept in the z2c-turns run's artifacts, training samples only: no z2c-exam there)
+echo "== revolve mistakes from Zero-to-CAD revolve samples"
+: "${Z2C_TURNS_RUN:?set Z2C_TURNS_RUN (the z2c-turns run with the gated samples)}"
+ZR=build/z2c/rev; rm -rf "${ZR:?}"; mkdir -p "$ZR/in" "$ZR/samples/z2c"
+for s in ${Z2C_REV_SHARDS:-0 3 7}; do gh run download "$Z2C_TURNS_RUN" -n "z2c-turns-$s" -D "$ZR/in/$s" > /dev/null || { echo "PROBLEM: download z2c-turns-$s"; exit 1; }; done
+python3 tools/train/revolve_samples.py "$ZR/in" "$ZR/samples/z2c" "${Z2C_REV_N:-400}" || exit 1
+AI_MISTAKES=$ZR/samples AI_MISTAKES_OUT=build/ai_train_rev AI_TURNS_NO_GUIDE=1 AI_TURNS_MAX_S=20 \
+  bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --tests '*AiMistakeFactoryTest.synthetic' -i > logs/turns_rev.log 2>&1 \
+  || { grep -E "error:|FAILED" logs/turns_rev.log | head; exit 1; }
+grep "synthetic mistake" logs/turns_rev.log | tail -1
 rm -rf "${OUT:?}"; mkdir -p "$OUT"
-python3 - build/ai_train "$OUT" <<'EOF'
+python3 - build/ai_train build/ai_train_rev "$OUT" <<'EOF'
 import json, sys, collections
-src, out = sys.argv[1], sys.argv[2]
+fac, rev, out = sys.argv[1], sys.argv[2], sys.argv[3]
 kinds = {"fix:same feature twice", "fix:subtractKeep reversed", "fix:revolve missing points", "fix:revolve negative r", "fix:target world"}
-systems = json.load(open(f"{src}/systems.json", encoding="utf-8")); keep = {}; n = collections.Counter()
+from_rev = {"fix:revolve missing points", "fix:revolve negative r"}
+keep = {}; n = collections.Counter()
 with open(f"{out}/turns.jsonl", "w", encoding="utf-8") as w:
-    for line in open(f"{src}/turns.jsonl", encoding="utf-8"):
-        t = json.loads(line)
-        if t["kind"] in kinds and t["split"] == "train":
-            keep[t["sys"]] = systems[t["sys"]]; w.write(line); n[t["kind"]] += 1
+    for src, want in ((fac, kinds - from_rev), (rev, from_rev)):
+        systems = json.load(open(f"{src}/systems.json", encoding="utf-8"))
+        for line in open(f"{src}/turns.jsonl", encoding="utf-8"):
+            t = json.loads(line)
+            if t["kind"] in want and t["split"] == "train":
+                if keep.setdefault(t["sys"], systems[t["sys"]]) != systems[t["sys"]]: sys.exit("PROBLEM: one system hash, two prompts")
+                w.write(line if line.endswith("\n") else line + "\n"); n[t["kind"]] += 1
 json.dump(keep, open(f"{out}/systems.json", "w", encoding="utf-8"))
 for k in sorted(kinds): print(f"{k}: {n[k]}")
 missing = [k for k in kinds if n[k] == 0]
-# revolve kinds exist only where a factory family revolves; a kind with no turn at all is a PROBLEM (it would teach nothing)
+# a kind with no turn at all is a PROBLEM (it would teach nothing)
 if missing: sys.exit(f"PROBLEM: no turns for {missing}")
 EOF
