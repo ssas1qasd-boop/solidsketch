@@ -42,6 +42,18 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     val log = ArrayList<String>()
 
     companion object {
+        private val TITLE_SIZE = Regex("(?<![M\\d.])(\\d+(?:\\.\\d+)?)\\s*×\\s*(\\d+(?:\\.\\d+)?)\\s*×\\s*(\\d+(?:\\.\\d+)?)(?!\\s*[ØΦ⌀\\d])")
+        /** Report fix 3 (stage 1 chat test, plate-212: "all checked" with 175 x 130 x 10 for the title's 165 × 135 × 5): one
+         *  body must have the title's three sizes, in any order (± 0.15, the list prints one decimal). 460 of 460 one-body
+         *  spot samples with such a title match. Null when it fits or there is nothing to compare. */
+        fun sizeProblem(bodyList: String, title: String): String? {
+            val t = TITLE_SIZE.find(title)?.groupValues?.drop(1)?.map { it.toDouble() } ?: return null; val want = t.sorted()
+            val sizes = Regex("\"([^\"]+)\": ([\\d.]+) x ([\\d.]+) x ([\\d.]+) mm").findAll(bodyList).toList()
+            if (sizes.size != 1) return null
+            val m = sizes[0].groupValues; val got = m.drop(2).map { it.toDouble() }.sorted()
+            if (want.zip(got).all { (a, b) -> Math.abs(a - b) <= 0.15 }) return null
+            return "${m[1]} is ${m[2]} x ${m[3]} x ${m[4]} mm, the drawing's title says ${t.joinToString(" × ") { AiCommands.f(it) }}"
+        }
         const val PAGE = 1500
         const val MAP_TURNS = 60
         /** Room kept for one map message (request, drawing part of PAGE characters, reply, parts, what is left). */
@@ -165,6 +177,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val want = wantBodies()
         val have = Regex("\"([^\"]+)\": ").findAll(host.exec(AiAgent.Call.ListBodies)).count()
         if (want != null && have != want) return AiAgent.Outcome.Failed("final check: $have bodies, the drawing says $want", steps)
+        sizeProblem(host.exec(AiAgent.Call.ListBodies), drawing.lines().firstOrNull { it.isNotBlank() }.orEmpty())?.let { return AiAgent.Outcome.Failed("final check: $it", steps) }
         // plan item 11: the count of holes / features per Ø of the done tasks against the drawing
         countProblem(tasks.filter { it.done }.mapNotNull { it.call })?.let { return AiAgent.Outcome.Failed("final check: ${it.substringBefore(":")}", steps) }
         log += "final check passed: ${tasks.size} tasks, $have bodies"
@@ -323,6 +336,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             drawing.lines().firstOrNull { Regex("[ØΦ⌀]\\s*${Regex.escape(d)}(?![\\d.])").containsMatchIn(it) && it.contains("through", true) }
                 ?.let { return "the drawing says \"${it.trim()}\": a through hole has depth 0 (through the whole body)" }
         }
+        // report fix 3 (stage 1 chat test, bolt_nut 18/18): target bolt, with nut cut the bolt and left the nut whole
+        if (call.optString("tool") == "subtractKeep") { val tg = task(call.optString("target")); val w = task(call.optString("with"))
+            if (tg?.call?.optString("tool") == "hexBolt" && w?.call?.optString("tool") == "hexNut")
+                return "the nut is cut by its bolt: \"target\":\"${w.ref}\", \"with\":\"${tg.ref}\" (the bolt is kept)" }
         // loop 2026-12-04 (flange-001 ended the map with delete T3, the part itself)
         if (call.optString("tool") == "delete") { val r = root(call.getString("body"))
             if (tasks.any { it.call != null && it.call.optString("tool") != "delete" && root(it.ref) == r && it.ref != r }) return "$r is the part this map builds; deleting it removes the part. If every feature of the drawing has its task, answer {\"map_done\":true}" }

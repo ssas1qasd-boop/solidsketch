@@ -186,6 +186,28 @@ class AiMapTest {
         val b = mapOnly(bn, """{"name":"bolt","call":{"tool":"hexBolt","d":8,"pitch":1.25,"L":40,"b":0,"s":13,"k":5.3,"endChamfer":0,"headChamfer":30,"x":0,"y":0,"z":0}}""",
             """{"name":"nut","call":{"tool":"hexNut","d":8,"pitch":1.25,"s":13,"m":6.8,"hole":6.6,"chamfer":30,"x":0,"y":0,"z":19}}""", """{"map_done":true}""")
         assertTrue(b[3], b[3].contains("threaded by the bolt\": add its subtractKeep task"))
+        // report fix 3 (stage 1 chat test, bolt_nut 18/18): subtractKeep target bolt, with nut cut the bolt and left the nut
+        // whole; the nut is cut by its bolt
+        val bolt = """{"name":"bolt","call":{"tool":"hexBolt","d":8,"pitch":1.25,"L":40,"b":0,"s":13,"k":5.3,"endChamfer":0,"headChamfer":30,"x":0,"y":0,"z":0}}"""
+        val nut = """{"name":"nut","call":{"tool":"hexNut","d":8,"pitch":1.25,"s":13,"m":6.8,"hole":6.6,"chamfer":30,"x":0,"y":0,"z":19}}"""
+        val rev = mapOnly(bn, bolt, nut, """{"name":"tap","call":{"tool":"subtractKeep","target":"BT1","with":"N1"}}""",
+            """{"name":"tap","call":{"tool":"subtractKeep","target":"N1","with":"BT1"}}""")
+        assertTrue(rev.joinToString("\n"), rev[3].startsWith("Map error: the nut is cut by its bolt: \"target\":\"N1\", \"with\":\"BT1\""))
+        assertTrue(rev.joinToString("\n"), rev[4].startsWith("Added T3"))
+    }
+
+    /** Report fix 3 (stage 1 chat test, plate-212/219): "Done: all checked" with a 175 x 130 x 10 plate for the title's
+     *  165 × 135 × 5. One body: its size must be the title's three sizes (in any order). */
+    @Test fun finalCheckComparesTheBodyWithTheTitleSize() {
+        val list = AiAgent.bodyList(listOf("Box 25" to "10.0 x 130.0 x 175.0 mm at x 0.0, y 0.0, z 0.0..10.0"), null)
+        assertTrue(AiMap.sizeProblem(list, "Plate 165 × 135 × 5, 4 × Ø6")!!.contains("165 × 135 × 5"))
+        val ok = AiAgent.bodyList(listOf("Box 1" to "165.0 x 135.0 x 5.0 mm at x 0.0, y 0.0, z 0.0..5.0"), null)
+        assertEquals(null, AiMap.sizeProblem(ok, "Plate 165 × 135 × 5, 4 × Ø6"))
+        // no three sizes in the title (a bolt's M8 × 1.25 × 60 is a thread, not a size), or 2 bodies: no check
+        assertEquals(null, AiMap.sizeProblem(list, "Hex bolt M8 × 1.25 × 60 with nut M8"))
+        assertEquals(null, AiMap.sizeProblem(list, "Flange Ø145 × 16"))
+        val two = AiAgent.bodyList(listOf("A" to "1.0 x 1.0 x 1.0 mm at x 0.0, y 0.0, z 0.0..1.0", "B" to "1.0 x 1.0 x 1.0 mm at x 0.0, y 0.0, z 0.0..1.0"), null)
+        assertEquals(null, AiMap.sizeProblem(two, "Plate 165 × 135 × 5"))
     }
 
     /** Plan item 11: the code drafts the skeleton from the drawing (lines with a Ø, a size or a named feature; not the
