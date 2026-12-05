@@ -60,7 +60,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 <div class="figs">
 <div class="fg"><b>127/150</b><span>الأدوار المحجوزة بعد التدريب (قبله 0)</span></div>
 <div class="fg"><b>16/20</b><span>الملف المتصدّر نفسه، بنفس سكور التدريب</span></div>
-<div class="fg"><b id="tot">–</b><span>اختبار الشات (21 من 24 تشغيلة)</span></div>
+<div class="fg"><b id="tot">–</b><span>اختبار الشات (23 من 24 تشغيلة)</span></div>
 <div class="fg"><b id="totb">–</b><span>نفس العينات قبل التدريب</span></div>
 </div>
 </div></header>
@@ -69,7 +69,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 <h2>اختبار الشات لكل عائلة: قبل التدريب وبعد مرحلة 1</h2>
 <div class="key"><span><i style="background:var(--base)"></i>قبل التدريب</span><span><i style="background:var(--acc)"></i>مرحلة 1</span></div>
 <div class="rows" id="rows"></div>
-<p class="note">النجاح يعني نفس عدد الأجسام، وكل جسم مطابق للمرجع: الصندوق وz في حدود ±0.05 مم، والحجم في حدود ±0.5 %. عينات جديدة (seed 20261206)، والموديل شغال على CPU على runners بتوع CI. فاضل 3 تشغيلات (l_bracket 20 عينة وcrank_shaft 10)، وأول ما يخلصوا الصفحة هتتحدّث.</p>
+<p class="note">النجاح يعني نفس عدد الأجسام، وكل جسم مطابق للمرجع: الصندوق وz في حدود ±0.05 مم، والحجم في حدود ±0.5 %. عينات جديدة (seed 20261206)، والموديل شغال على CPU على runners بتوع CI. فاضل تشغيلة واحدة (l_bracket، 10 عينات)، وأول ما تخلص الصفحة هتتحدّث.</p>
 </div></section>
 
 <section class="band" style="padding-top:0"><div class="wrap">
@@ -77,7 +77,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 <div class="cols">
 <div class="card"><span class="tag">plate · l_bracket · crank · deepcad</span>
 <h3>1. تكرار في مرحلة الـmap</h3>
-<p>الموديل بيكرر نفس الإجابة لحد ما التطبيق يوقفه. حصل كده 20 مرة: 11 في plate وl_bracket، و9 في crank. ومرات تانية بيلف من غير ما يوصل لنتيجة فبيوقفه "أكتر من 60 دور" أو انتهاء الوقت (840 ثانية، وده سبب أغلب فشل deepcad).</p>
+<p>دي حلقة مقفولة بين الموديل وقاعدتين في التطبيق. مثال من l_bracket: الرسمة فيها ثقبين Ø6 عند y = ±5. الموديل بيكتب الثقب اللي عند y=5 وبعدين بيكتب map_done، فالتطبيق يقوله "الرسمة فيها Ø6 مرتين". الموديل يرجع يكتب نفس الثقب عند y=5، فالتطبيق يقوله "ده نفس الثقب اللي فات". الموديل يكتب map_done تاني، وهكذا لحد ما يوقف.</p><p>الموديل عمره ما بيكتب الثقب التاني (y=−5). والسبب إن مصنع الأخطاء مافيهوش خطأ "تكرار نفس الثقب" بالتصحيح بتاعه، فالموديل ماشافش أبداً إزاي يطلع من الحلقة دي. نفس الكلام في plate (4 ثقوب) وcrank ("نفس الـweb").</p>
 <p>بسبب ده plate نزلت من 23 لـ16: في 12 عينة ماطلعش جسم خالص.</p></div>
 <div class="card"><span class="tag">bolt_nut · 18 من 18</span>
 <h3>2. ترتيب الطرح معكوس</h3>
@@ -102,7 +102,17 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 </div></section>
 
 <section class="band" style="padding-top:0"><div class="wrap">
-<h2>اقتراحات برا الموديل (محتاجة موافقتك)</h2>
+<h2>إزاي نوصل لنتيجة أحسن (مرتّبة بالفايدة)</h2>
+<div class="scroll"><table>
+<thead><tr><th>#</th><th>التغيير</th><th>العينات اللي ممكن تتصلح</th><th>محتاج تدريب؟</th></tr></thead>
+<tbody>
+<tr><td class="n">1</td><td>رسالة الخطأ في التطبيق تقول اللي ناقص بالظبط. مثلاً: "الرسمة بتقول y = ±5، والخريطة فيها y = 5 بس، اكتب اللي عند y = −5". ولو الموديل كرر نفس الغلطة مرتين، التطبيق يحط النسخة المعكوسة لوحده</td><td>plate 12، l_bracket 20، وجزء من crank</td><td>لأ: تغيير في كود التطبيق، وبيفيد كل نسخ الموديل</td></tr>
+<tr><td class="n">2</td><td>نزوّد مصنع الأخطاء بـ4 أنواع جديدة بالتصحيح بتاعها: تكرار نفس الثقب، وعكس ترتيب subtractKeep، والـrevolve بنقط ناقصة أو r سالب (crank: 50 رفض)، و"target":"world"</td><td>bolt_nut 18، crank، deepcad</td><td>أيوه: بيانات صغيرة بيعملها المصنع، صح من أول مرة</td></tr>
+<tr><td class="n">3</td><td>الشيك بتاع الموديل يقارن الحجم والصندوق بأرقام الرسمة قبل ما يقول "كل المهام اتشيكت"</td><td>plate 2، bolt_nut</td><td>لأ</td></tr>
+<tr><td class="n">4</td><td>مرحلة 2 (Zero-to-CAD) فيها sketchExtrude كتير: المفروض تقلل أخطاء deepcad (أقواس مش متساوية البعد عن المركز، وu وv مش متعامدين)</td><td>deepcad 27</td><td>شغالة في مرحلة 2</td></tr>
+</tbody></table></div>
+<p class="note">رقم 1 ورقم 3 بنعملهم بتيست بيفشل الأول، وبعدها نعيد الشات على نفس الـ240 عينة. رقم 2 محتاج قرار منك: نضيفه لمرحلة 2، ولا نعمل له مرحلة 3 قصيرة بعدها.</p>
+<h2 style="margin-top:28px">اقتراحات تانية برا الموديل</h2>
 <div class="scroll"><table>
 <thead><tr><th>المشكلة</th><th>اقتراح</th><th>بيفيد</th></tr></thead>
 <tbody>
@@ -115,7 +125,7 @@ td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 <script>
 {
-const F=[["bushing",30,30,19],["stepped_shaft",28,30,2],["flange",27,30,0],["bolt_nut",12,30,0],["crank_shaft",7,20,0],["plate",16,30,23],["l_bracket",0,10,0],["deepcad",2,30,0]];
+const F=[["bushing",30,30,19],["stepped_shaft",28,30,2],["flange",27,30,0],["bolt_nut",12,30,0],["crank_shaft",8,30,0],["plate",16,30,23],["l_bracket",0,20,0],["deepcad",2,30,0]];
 const el=document.getElementById("rows");
 el.innerHTML=F.map(([n,s,t,b])=>{const ps=s/t*100,pb=b/t*100,lo=Math.min(ps,pb),hi=Math.max(ps,pb);
 return `<div class="row"><div class="nm">${n}</div><div class="trk"><div class="seg${s<b?" dn":""}" style="left:${lo}%;width:${hi-lo}%"></div><div class="dot b" style="left:${pb}%"></div><div class="dot s" style="left:${ps}%"></div></div><div class="val">${s}/${t} <em>(قبل ${b})</em></div></div>`}).join("");
