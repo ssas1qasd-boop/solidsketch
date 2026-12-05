@@ -13,7 +13,7 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
 1. [ ] Stage 2 data + kernel: `plan=train-stage2 -f z2c_run=47464607658` (4 new mistake kinds, 25 % stage 1 replay).
    Tries 1-3 failed (last: 0 turns for the two revolve kinds: the factory never revolves). Owner 18:35 "find a fix":
    the chat assistant made the revolve kinds from Zero-to-CAD revolve samples (tools/train/revolve_samples.py, 400 samples
-   from z2c-turns shards 0 3 7 of run 47464607658). Try 4 = RUN_ID_BELOW, dispatched by the chat assistant; watch it.
+   from z2c-turns shards 0 3 7 of run 47464607658). Try 4 = run 47543060020, dispatched by the chat assistant; watch it.
 2. [ ] Stage 2 trains on Kaggle (kernel solidsketch-lora-z, about 6.5 h). A session that ends mid-way: `plan=train-resume`.
 3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 2 = run 47541913574 (47536842487 filled the disk in calibrate: fixed) gives
    gemma-4-E2B-it-solidsketch-base-npu-sm8750.litertlm; fix it until it does (it is a check of the tools only).
