@@ -36,12 +36,13 @@ class Forbidden:
         self.eval_prompts = {user(r) for r in rows}
         self.eval_names = {m for r in rows for m in DRAWING.findall(user(r))}
         self.test_names = test_names(chat, files)
-        self.exam_lines = set()
+        self.exam_lines = {}   # line -> the exam-answer skill it comes from
         for p in glob.glob(os.path.join(skills, "*", "SKILL.md")):
             t = open(p, encoding="utf-8").read()
             if re.search(r"^exclude:.*CS-4L60", t, re.M):
                 body = t.split("---", 2)[-1]
-                self.exam_lines |= {l.strip() for l in body.splitlines() if len(l.strip()) >= 40}
+                for l in body.splitlines():
+                    if len(l.strip()) >= 40: self.exam_lines.setdefault(l.strip(), os.path.basename(os.path.dirname(p)))
 
     def why(self, r):
         u, t = user(r), text(r)
@@ -51,8 +52,8 @@ class Forbidden:
         if names & self.test_names: return "test sample " + ", ".join(sorted(names & self.test_names))
         for m in EXAMS:
             if m in t: return "exam marker " + m
-        for l in self.exam_lines:
-            if l in t: return "CS-4L60 exam-answer text"
+        for l, sk in self.exam_lines.items():
+            if l in t: return f"CS-4L60 exam-answer text ({sk})"
         return None
 
     def problems(self, rows):
