@@ -8,7 +8,7 @@ on:
   workflow_call: {}
 env:
   Z2C_RUN: '47384309133'
-  Z2C_GATE_RUN: ''   # a z2c-turns run whose artifacts hold the new gate output (gate2/): the gate is not run again
+  Z2C_GATE_RUN: '47455220839'   # a z2c-turns run whose artifacts hold the new gate output (gate2/): the gate is not run again
 permissions:
   actions: read
   contents: read

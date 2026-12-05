@@ -184,6 +184,19 @@ class AiMistakeFactoryTest {
         return null
     }
 
+    /** The right turns of a map: each prompt with its line. Only a map that was accepted AND closed has them (z2c-turns
+     *  2026-12-05: a map that did not close had asked once more than it has lines, IndexOutOfBounds 56 of 56). */
+    internal fun rightTurns(prompts: List<Pair<String, String>>, all: List<String>, refused: Boolean, closed: Boolean) =
+        if (refused || !closed) emptyList() else prompts.zip(all)
+
+    @Test fun rightTurnsOnlyFromAClosedMap() {
+        val p = List(57) { "s" to "p$it" }; val all = List(56) { "l$it" }
+        assertTrue(rightTurns(p, all, refused = false, closed = false).isEmpty())
+        assertTrue(rightTurns(p, all, refused = true, closed = true).isEmpty())
+        val r = rightTurns(p.take(56), all, refused = false, closed = true)
+        assertTrue(r.size == 56 && r.last() == ("s" to "p55") to "l55")
+    }
+
     @Test fun synthetic() {
         val dirArg = System.getenv("AI_MISTAKES"); assumeTrue("set AI_MISTAKES to the factory dir", dirArg != null)
         val outDir = File(root, System.getenv("AI_MISTAKES_OUT") ?: "build/ai_train").apply { mkdirs() }
@@ -217,9 +230,9 @@ class AiMistakeFactoryTest {
                 val slow = maxS != null && (System.nanoTime() - t0) / 1e9 > maxS; if (slow) heavy++
                 val bad = ok.withIndex().firstOrNull { refused(it.value) }
                 if (bad == null && closed) cleanOk++ else clean += "$label: line ${bad?.index?.plus(1)} ${m.getOrNull(bad?.index ?: -1)?.take(120)} -> ${bad?.value?.lineSequence()?.first()?.take(200) ?: "map ended after ${ok.size} of ${m.size} lines: ${ok.lastOrNull()?.lineSequence()?.first()?.take(200)}"}"
-                if (bad != null) continue
                 val all = m + List(6) { """{"map_done":true}""" }
-                last!!.prompts.forEachIndexed { i, sp -> turn(label, "right", sp, all[i]) }
+                val right = rightTurns(last!!.prompts, all, bad != null, closed); if (right.isEmpty()) continue
+                right.forEach { (sp, line) -> turn(label, "right", sp, line) }
                 // the task turns: each task is its own fresh conversation with only its tool
                 val full = Full(all); val h = AiLoopTest.Host(emptyList())
                 try { if (AiMap(full, h, null).run(req, "s", "", { "" }) !is AiAgent.Outcome.Done) taskFail++ } catch (e: Throwable) { taskFail++ }

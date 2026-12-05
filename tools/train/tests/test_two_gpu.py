@@ -81,3 +81,12 @@ print("base with the adapter off: 1/1")
 assert src.count('\nTRAIN_N_SET = 0\n') == 1 and src.count('\nINIT_DS = ""\n') == 1 and 'if TRAIN_N_SET: S["TRAIN_N"] = TRAIN_N_SET' in src
 assert '"train_n": TRAIN_N_SET' in src and '"init_ds": INIT_DS' in src, "a resumed session keeps the stage's rows and start"
 print("stages: 1/1")
+# stage 1 v1 2026-12-05: NameError, TRAIN_N_SET was used (settings) before the line that defines it. Every name push.sh
+# sets is defined before its first use.
+import io, tokenize
+toks = [t for t in tokenize.generate_tokens(io.StringIO(src).readline) if t.type == tokenize.NAME]
+for name in ("MODE", "TRAIN_N_SET", "INIT_DS", "RESUME_DS", "TRAIN_DS", "BASE"):
+    lines = [t.start[0] for t in toks if t.string == name]
+    first_def = min(t.start[0] for t in toks if t.string == name and t.start[1] == 0)
+    assert first_def == min(lines), f"{name} used on line {min(lines)} before it is defined on line {first_def}"
+print("names before use: 1/1")

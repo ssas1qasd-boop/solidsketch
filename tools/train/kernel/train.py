@@ -20,6 +20,10 @@ T0 = float(os.environ.get("SS_T0") or time.time()); os.environ["SS_T0"] = str(T0
 RANK = int(os.environ.get("RANK", 0)); WORLD = int(os.environ.get("WORLD_SIZE", 1)); LOCAL = int(os.environ.get("LOCAL_RANK", 0))
 # push.sh sets MODE to "smoke" for the smoke run (owner 2026-12-05)
 MODE = "full"
+# Owner 2026-12-05: two stages, 2,800 factory rows, then 2,800 Zero-to-CAD rows on top. push.sh sets how many rows
+# (0 = the whole mix) and the dataset holding the adapter to start from (stage 2 = stage 1's last resume point).
+TRAIN_N_SET = 0
+INIT_DS = ""
 def settings(mode):
     """smoke: 500 rows, 1 epoch, 50 held-out turns, the base scored again (to see its answers), about 30 min end to end.
     full: sized from the smoke run's step time to end in about 6 h; the saved base score is reused (tests/test_two_gpu.py)."""
@@ -45,10 +49,6 @@ mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/conf
 TRAIN_DS = "solidsketch-ai-train"; EVAL_DS = "solidsketch-ai-train"
 # push.sh names the checkpoint dataset of the session before (tools/train/resume.sh); empty = start from the beginning
 RESUME_DS = ""
-# Owner 2026-12-05: two stages, 2,800 factory rows, then 2,800 Zero-to-CAD rows on top. push.sh sets how many rows
-# (0 = the whole mix) and the dataset holding the adapter to start from (stage 2 = stage 1's last resume point).
-TRAIN_N_SET = 0
-INIT_DS = ""
 # Owner 2026-12-04: the base score does not change. push.sh puts the saved one (tools/train/eval_base.json) here; it is
 # reused when its eval set is the same 150 turns, so a run scores only the trained model (tools/train/tests/test_base.py).
 BASE = ""
