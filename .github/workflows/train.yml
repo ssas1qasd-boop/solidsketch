@@ -66,7 +66,7 @@ jobs:
           # litert-torch 0.10.0 packages with litertlm_builder.TfLiteModelType, gone from the builder after 0.18.1 (the runtime does not import it)
           python3 -m pip install -q --no-cache-dir --no-deps 'litert-lm-builder==0.18.1'
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-          bash tools/train/export.sh "$U" ${{ inputs.mode == 'train-export-base' && 'base' || (inputs.mode == 'train-export-final' && 'final' || 'trained') }} 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
+          SS_DROP_BASE=1 bash tools/train/export.sh "$U" ${{ inputs.mode == 'train-export-base' && 'base' || (inputs.mode == 'train-export-final' && 'final' || 'trained') }} 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |

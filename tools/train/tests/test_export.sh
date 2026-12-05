@@ -44,3 +44,6 @@ bash tools/train/export.sh u final > "$T/o6" 2>&1 || cat "$T/o6"
 check "final: stage 2's adapter (both stages), dataset solidsketch-model-final" 'grep -q "which=final adapter=build/export/out-solidsketch-lora-z/resume" "$T/export_env" && grep -q "u/solidsketch-model-final" "$T/ds" && grep -q "kernels status u/solidsketch-lora-z" "$T/calls"'
 rm -rf build/export
 echo "export: $ok/$n"; [ $ok = $n ]
+# export.py merges the LoRA for every model but the base control (trained and final), and frees the base shards as it goes
+grep -q 'if WHICH != "base":' tools/train/export/export.py && grep -q 'SS_DROP_BASE' tools/train/export/export.py \
+  && echo "merge for trained and final: 1/1" || { echo "FAIL: merge for trained and final"; exit 1; }

@@ -26,6 +26,8 @@ M=$B/base; if [ ! -f "$M/config.json" ]; then
   [ "$(dirname "$C")" = "$M" ] || mv "$(dirname "$C")"/* "$M"/; rm -f "$M"/*.tar.gz
 fi
 D=$B/model-$W; rm -rf "${D:?}" "$B/tmp"
+# SS_DROP_BASE=1 (CI) frees the base shards during the merge: the base must be downloaded again next time
+[ "${SS_DROP_BASE:-}" = 1 ] && [ "$W" != base ] && trap 'rm -f "$M/config.json"' EXIT; df -h "$B" | tail -1
 SS_WHICH=$W SS_MODEL_DIR=$M SS_OUT=$D SS_TMP=$B/tmp ${SS_EXPORT_CMD:-python3 tools/train/export/export.py} || { mkdir -p logs; cp "$D/export-tool.log" logs/ 2>/dev/null; tail -60 "$D/export-tool.log" 2>/dev/null; exit 1; }
 python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); print(j); sys.exit(0 if j["cpu_check_rc"] == 0 else 1)' "$D/export.json" \
   || { echo "PROBLEM: the .litertlm does not answer on CPU (export.json)"; exit 1; }
