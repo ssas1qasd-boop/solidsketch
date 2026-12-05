@@ -1,0 +1,125 @@
+<title>تقرير موديل مرحلة 1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a test report for the owner
+   IDEA a federation results sheet: per-family before/after
+   PICTURE dumbbell rows, baseline vs stage 1, per family
+   COLOUR sky band #4fb3e8, ink #10223a, orange #ff7a1a for what matters
+   TYPE IBM Plex Sans Arabic 700 + 400
+   LAYOUT band with finding and figures, chart under it; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8eef6);--mut:light-dark(#4a5b72,#9fb0c6);--sky:light-dark(#4fb3e8,#1d5f88);--line:light-dark(#d9e2ec,#22344d);--acc:#ff7a1a;--base:light-dark(#9fb0c6,#5b6f8a);--ok:light-dark(#0f7a4a,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+.top{background:var(--sky);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 2.5rem)}
+:root:not([data-theme=dark]) .top{color:#0b1726}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.15;margin:0 0 10px;font-weight:700}
+.lead{font-size:18px;max-width:62ch;margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:22px}
+.fg{background:color-mix(in srgb,var(--bg) 88%,transparent);color:var(--ink);border-radius:10px;padding:12px 14px}
+.fg b{display:block;font-size:28px;line-height:1.2;white-space:nowrap}
+.fg span{font-size:14px;color:var(--mut)}
+h2{font-size:24px;line-height:1.3;margin:0 0 12px}
+.rows{display:grid;gap:4px;margin-top:8px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 7.5em;gap:12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.nm{font-weight:600}
+.trk{position:relative;height:22px;direction:ltr}
+.trk::before{content:"";position:absolute;inset:10px 0;background:var(--line);border-radius:2px}
+.seg{position:absolute;top:9px;height:4px;background:var(--acc);border-radius:2px}
+.seg.dn{background:#d4433a}
+.dot{position:absolute;top:4px;width:14px;height:14px;border-radius:50%;transform:translateX(-50%)}
+.dot.b{background:var(--base)}.dot.s{background:var(--acc)}
+.val{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px}
+.val em{font-style:normal;color:var(--mut)}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-top:6px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-left:6px}
+.note{font-size:14px;color:var(--mut);margin-top:8px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0 0 8px}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:20px;background:color-mix(in srgb,var(--acc) 18%,transparent);margin-bottom:6px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:14px;direction:ltr;unicode-bidi:embed;background:color-mix(in srgb,var(--line) 60%,transparent);padding:0 4px;border-radius:4px}
+ol{padding-right:20px;margin:0}
+ol li{margin-bottom:10px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}
+th{font-weight:600;color:var(--mut)}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:600px){.row{grid-template-columns:6.5em minmax(0,1fr) 6em;gap:8px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+
+<header class="band top"><div class="wrap">
+<h1>تقرير موديل مرحلة 1 (المتصدّر 5.25 جيجا، CPU)</h1>
+<p class="lead">التدريب اتنقل كامل لملف <code>.litertlm</code>. اتحسنت 4 عائلات بشكل كبير. الضعف في حاجتين: تكرار في مرحلة الـmap، وغلطة واحدة ثابتة في ترتيب الطرح في bolt_nut. ده أهم حاجة نراقبها في النسخة المضغوطة.</p>
+<div class="figs">
+<div class="fg"><b>127/150</b><span>الأدوار المحجوزة بعد التدريب (قبله 0)</span></div>
+<div class="fg"><b>16/20</b><span>الملف المتصدّر نفسه، بنفس سكور التدريب</span></div>
+<div class="fg"><b id="tot">–</b><span>اختبار الشات (21 من 24 تشغيلة)</span></div>
+<div class="fg"><b id="totb">–</b><span>نفس العينات قبل التدريب</span></div>
+</div>
+</div></header>
+
+<section class="band"><div class="wrap">
+<h2>اختبار الشات لكل عائلة: قبل التدريب وبعد مرحلة 1</h2>
+<div class="key"><span><i style="background:var(--base)"></i>قبل التدريب</span><span><i style="background:var(--acc)"></i>مرحلة 1</span></div>
+<div class="rows" id="rows"></div>
+<p class="note">النجاح يعني نفس عدد الأجسام، وكل جسم مطابق للمرجع: الصندوق وz في حدود ±0.05 مم، والحجم في حدود ±0.5 %. عينات جديدة (seed 20261206)، والموديل شغال على CPU على runners بتوع CI. فاضل 3 تشغيلات (l_bracket 20 عينة وcrank_shaft 10)، وأول ما يخلصوا الصفحة هتتحدّث.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>ليه بيفشل: 3 أنواع، ومفيش ولا واحد فيهم بسبب التصدير</h2>
+<div class="cols">
+<div class="card"><span class="tag">plate · l_bracket · crank · deepcad</span>
+<h3>1. تكرار في مرحلة الـmap</h3>
+<p>الموديل بيكرر نفس الإجابة لحد ما التطبيق يوقفه. حصل كده 20 مرة: 11 في plate وl_bracket، و9 في crank. ومرات تانية بيلف من غير ما يوصل لنتيجة فبيوقفه "أكتر من 60 دور" أو انتهاء الوقت (840 ثانية، وده سبب أغلب فشل deepcad).</p>
+<p>بسبب ده plate نزلت من 23 لـ16: في 12 عينة ماطلعش جسم خالص.</p></div>
+<div class="card"><span class="tag">bolt_nut · 18 من 18</span>
+<h3>2. ترتيب الطرح معكوس</h3>
+<p>الموديل بيكتب <code>hexBolt</code> و<code>hexNut</code> بكل المقاسات صح زي المرجع بالظبط. بس بيكتب <code>subtractKeep target=Bolt with=Nut</code> بدل <code>target=Nut with=Bolt</code>.</p>
+<p>النتيجة: المسمار بيخسر 71 مم³ (‎−2 %‎)، والصامولة بتفضل كاملة (758 بدل 687، ‎+10 %‎). يعني كل الـ18 فشلوا بسبب كلمة واحدة.</p></div>
+<div class="card"><span class="tag">plate · 2</span>
+<h3>3. قراية المقاس غلط</h3>
+<p>عينتين اتعمل فيهم جسم بمقاسات غلط، زي لوح 165×135×5 اتعمل 175×130×10. وبرضه قال "كل المهام اتشيكت"، يعني الشيك بتاعه مابيقارنش بالرسمة.</p></div>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>استنتاجات للنسخة المضغوطة (بعد مرحلة 2)</h2>
+<ol>
+<li><b>الضغط ما بيبوّظش التدريب لوحده، والتصدير ماخسرش حاجة</b> (16/20 = سكور التدريب). فلازم نقارن النسخة المضغوطة بنسخة CPU بتاعة نفس الموديل، مش بالموديل الأساسي. ونفس فحص الـ20 دور يشتغل على الملف المضغوط قبل الرفع.</li>
+<li><b>أول حاجة هتبان لو الضغط أثّر هي التكرار.</b> أي ضغط بيخلّي الـgreedy يميل للتكرار أكتر. فهنعد رسائل "نفس الإجابة 3 مرات" و"أكتر من 60 دور" لكل نسخة كرقم لوحده، مش بس النجاح والفشل. لو الرقم ده زاد بوضوح في النسخة المضغوطة يبقى الضغط هو السبب.</li>
+<li><b>الـcalibration يغطي مرحلة الـmap والمحادثات الطويلة</b>، مش الأدوار القصيرة بتاعة fix بس. الـmap كان أضعف نوع حتى قبل الضغط (18/21). هنقسّم عينات الـcalibration على الأنواع (map / task / fix)، وكلها من التدريب فقط عن طريق <code>calib.py</code>.</li>
+<li><b>قرارات الكلمة الواحدة حساسة.</b> غلطة ترتيب الطرح في bolt_nut قرار على توكن واحد، والضغط ممكن يزوّد زيه. هنعد في bolt_nut الفشل اللي سببه ترتيب الطرح لوحده، علشان نعرف هل الضغط زوّده.</li>
+<li><b>مرحلة 2 (Zero-to-CAD) المفروض تحسّن deepcad أكتر حاجة.</b> لازم نشوف إن plate ما تنزلش أكتر من 16. لو نزلت يبقى بيانات مرحلة 2 بتزقّ الموديل بعيد عن أسلوب المصنع.</li>
+<li><b>قاعدة القبول المقترحة</b> (القرار ليك): نحتفظ بالنسخة المضغوطة لو مجموع الشات بتاعها أعلى من موديل الموبايل الحالي، ومش أقل من نسخة CPU بأكتر من 5 %، ومفيش عائلة تخسر أكتر من 3 عينات.</li>
+</ol>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>اقتراحات برا الموديل (محتاجة موافقتك)</h2>
+<div class="scroll"><table>
+<thead><tr><th>المشكلة</th><th>اقتراح</th><th>بيفيد</th></tr></thead>
+<tbody>
+<tr><td>تكرار الـmap</td><td>بعد تاني إجابة مكررة، التطبيق يبعت تنبيه أو يعيد بـtemperature أعلى شوية بدل ما يوقف</td><td>نسخة CPU والنسخة المضغوطة الاتنين</td></tr>
+<tr><td>ترتيب الطرح</td><td>نراجع بيانات التدريب: هل فيها <code>subtractKeep</code> بالترتيبين؟ ونزوّد أدوار fix للحالة دي</td><td>bolt_nut (18 عينة)</td></tr>
+<tr><td>"كل المهام اتشيكت" وهو غلط</td><td>الشيك يقارن الحجم والصندوق بأرقام الرسمة</td><td>plate وbolt_nut</td></tr>
+<tr><td>ملفات PDF قديمة لسه مرفقة في شات deepcad</td><td>لسه بنفحصها: ممكن تلخبط الموديل</td><td>deepcad</td></tr>
+</tbody></table></div>
+</div></section>
+
+<script>
+{
+const F=[["bushing",30,30,19],["stepped_shaft",28,30,2],["flange",27,30,0],["bolt_nut",12,30,0],["crank_shaft",7,20,0],["plate",16,30,23],["l_bracket",0,10,0],["deepcad",2,30,0]];
+const el=document.getElementById("rows");
+el.innerHTML=F.map(([n,s,t,b])=>{const ps=s/t*100,pb=b/t*100,lo=Math.min(ps,pb),hi=Math.max(ps,pb);
+return `<div class="row"><div class="nm">${n}</div><div class="trk"><div class="seg${s<b?" dn":""}" style="left:${lo}%;width:${hi-lo}%"></div><div class="dot b" style="left:${pb}%"></div><div class="dot s" style="left:${ps}%"></div></div><div class="val">${s}/${t} <em>(قبل ${b})</em></div></div>`}).join("");
+const S=F.reduce((a,f)=>a+f[1],0),T=F.reduce((a,f)=>a+f[2],0),B=F.reduce((a,f)=>a+f[3],0);
+document.getElementById("tot").textContent=S+"/"+T;document.getElementById("totb").textContent=B+"/"+T;
+}
+</script>
