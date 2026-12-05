@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-22:01 UTC: step 2: lora-z still QUEUED on Kaggle (P100). 3b = 47573542173 and step 3 = 47574452927 (prefill 1024 fix) running.
+22:55 UTC: step 2: lora-z still QUEUED on Kaggle (train-pull 47575894305). 3b = 47573542173 and step 3 = 47574452927 still in the export step after 1 h (past where try 4 failed); watch them.
