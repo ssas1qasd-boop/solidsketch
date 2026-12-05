@@ -86,7 +86,11 @@ def main():
              "experimental_lightweight_conversion": "True"}
     if NPU:   # owner 2026-12-05: the phone's NPU build starts from a float bundle (tools/train/export/npu.py quantizes it)
         flags.update({"split_cache": "True", "quantization_recipe": "", "prefill_lengths": "128,1024",
-                      "cache_length": os.environ.get("SS_NPU_CACHE", "4096")})
+                      "cache_length": os.environ.get("SS_NPU_CACHE", "4096"),
+                      # run 47542423100: a vision encoder forces a single-token embedder, and the NPU calibration needs the
+                      # prefill_embedder_<n> signatures; the NPU build is text-only (the app sends no picture to such a model)
+                      "task": "text_generation", "export_vision_encoder": "False"})
+        flags.pop("vision_encoder_quantization_recipe", None)
     _h = subprocess.run(["litert-torch", "export_hf", "--help"], capture_output=True, text=True); help_text = _h.stdout + _h.stderr
     unknown = [f for f in flags if f"--{f}=" not in help_text]
     if unknown: say("STOP: this litert-torch has no flag(s)", unknown); sys.exit(3)
