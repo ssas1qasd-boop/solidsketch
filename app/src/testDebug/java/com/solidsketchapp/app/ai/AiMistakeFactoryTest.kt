@@ -83,6 +83,18 @@ class AiMistakeFactoryTest {
             out += "unknown part" to with { it.put(key, "Q9") }
             out += "task id as part" to with { it.put(key, "T1") }
         }
+        // stage 1 chat report (owner 2026-12-05, item 2): the four mistakes the trained model made that the factory never showed it
+        if (c.has("target") || c.has("body")) out += "target world" to with { it.put(if (it.has("target")) "target" else "body", "world") }
+        if (c.optString("tool") == "subtractKeep" && c.optString("with").isNotEmpty())
+            out += "subtractKeep reversed" to with { it.put("target", c.getString("with")).put("with", c.getString("target")) }
+        if (c.optString("tool") == "revolve") c.optJSONArray("profile")?.let { pr ->
+            if (pr.length() > 2) out += "revolve missing points" to with { it.put("profile", org.json.JSONArray().put(pr.get(0)).put(pr.get(1))) }
+            val i = (0 until pr.length()).firstOrNull { pr.getJSONArray(it).optDouble(0, 0.0) > 0 }
+            if (i != null) out += "revolve negative r" to with { p ->
+                val np = org.json.JSONArray(pr.toString()); val pt = np.getJSONArray(i); pt.put(0, -pt.getDouble(0)); p.put("profile", np) }
+        }
+        if (k > 0 && c.optString("tool") in setOf("hole", "thread", "chamfer", "fillet")) m[k - 1].optJSONObject("call")?.let { pc ->
+            if (pc.optString("tool") == c.optString("tool") && AiFactory.json(pc) != AiFactory.json(c)) out += "same feature twice" to line(m[k - 1]) }
         if (c.optString("tool") == "combine" && creates.size >= 2) out += "several bodies in with" to with { it.put("with", c.getString("with") + " " + c.getString("target")) }
         if (creates.isNotEmpty() && creates.last() == k - 1) out += "same part twice" to line(m[k - 1])
         out += "map_done too early" to """{"map_done":true}"""
@@ -195,6 +207,26 @@ class AiMistakeFactoryTest {
         assertTrue(rightTurns(p, all, refused = true, closed = true).isEmpty())
         val r = rightTurns(p.take(56), all, refused = false, closed = true)
         assertTrue(r.size == 56 && r.last() == ("s" to "p55") to "l55")
+    }
+
+    /** Stage 1 chat report item 2: the factory makes the four new mistake kinds, each with the correct line as its fix. */
+    @Test fun theFourStage1MistakeKinds() {
+        val m = listOf(
+            """{"name":"plate","call":{"tool":"createBox","w":40,"d":20,"h":5}}""",
+            """{"name":"hole y5","call":{"tool":"hole","body":"plate","d":6,"axis":"z","x":0,"y":5,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"name":"hole y-5","call":{"tool":"hole","body":"plate","d":6,"axis":"z","x":0,"y":-5,"z":0,"depth":0,"cbore":0,"cdepth":0}}""",
+            """{"name":"shaft","call":{"tool":"revolve","profile":[[0,0],[5,0],[5,20],[0,20]]}}""",
+            """{"name":"tapped","call":{"tool":"subtractKeep","target":"plate","with":"shaft"}}""").map { JSONObject(it) }
+        val kinds = m.indices.flatMap { k -> mistakes(m, k, "plate 40 x 20 x 5").map { k to it } }
+        fun has(k: Int, kind: String, check: (JSONObject) -> Boolean) =
+            assertTrue("$kind at line $k", kinds.any { (kk, km) -> kk == k && km.first == kind && check(JSONObject(km.second).getJSONObject("call")) })
+        has(2, "same feature twice") { it.getDouble("y") == 5.0 }
+        has(1, "target world") { it.getString("body") == "world" }
+        has(4, "target world") { it.getString("target") == "world" }
+        has(4, "subtractKeep reversed") { it.getString("target") == "shaft" && it.getString("with") == "plate" }
+        has(3, "revolve missing points") { it.getJSONArray("profile").length() == 2 }
+        has(3, "revolve negative r") { (0 until it.getJSONArray("profile").length()).any { i -> it.getJSONArray("profile").getJSONArray(i).getDouble(0) < 0 } }
+        assertTrue("no same feature twice on the first hole", kinds.none { it.first == 1 && it.second.first == "same feature twice" })
     }
 
     @Test fun synthetic() {

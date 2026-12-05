@@ -25,7 +25,8 @@ up() {   # <dir> <slug>: a private dataset, created or a new version, then wait 
 A=build/kaggle/init-$F; rm -rf "${A:?}"; mkdir -p "$A"; cp "$R"/adapter_model.safetensors "$R"/adapter_config.json "$A"/; up "$A" "$INIT"
 Z=build/z2c/stage2; rm -rf "${Z:?}"; mkdir -p "$Z/in" "$Z/shards"; echo '{}' > "$Z/in/systems.json"; : > "$Z/in/turns.jsonl"
 gh run download "$Z2C_TURNS_RUN" -p 'z2c-turns-[0-9]*' -D "$Z/shards" || { echo "PROBLEM: z2c turns download"; exit 1; }
-python3 tools/z2c/merge_turns.py "$Z/in" "$Z"/shards/z2c-turns-*/build/z2c/turns
+# owner 2026-12-05: the four new factory mistake kinds (tools/train/new_kinds.sh, NEW_KINDS_DIR) join the Zero-to-CAD turns
+python3 tools/z2c/merge_turns.py "$Z/in" "$Z"/shards/z2c-turns-*/build/z2c/turns ${NEW_KINDS_DIR:+"$NEW_KINDS_DIR"}
 python3 tools/z2c/turns_summary.py "$Z"/shards/z2c-turns-*/build/z2c/turns
 python3 tools/train/mix.py "$Z/in" "$Z/mix" | tail -6
 n=$(wc -l < "$Z/mix/train.jsonl"); [ "$n" -ge 2800 ] || echo "note: only $n Zero-to-CAD rows after the mix: all of them are trained"

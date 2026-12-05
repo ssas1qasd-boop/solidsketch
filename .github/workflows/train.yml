@@ -24,10 +24,10 @@ jobs:
       - name: Kaggle CLI
         run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
       - uses: actions/setup-java@v4
-        if: inputs.mode == 'train-run'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2'
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
-        if: inputs.mode == 'train-run'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2'
         with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: Data, private dataset and kernel
         if: inputs.mode == 'train-run'
@@ -74,7 +74,11 @@ jobs:
         if: inputs.mode == 'train-stage2'
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-          bash tools/train/stage2.sh "$U" 2>&1 | tee stage2.txt
+          sudo apt-get install -y -q poppler-utils > /dev/null
+          sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          bash tools/train/new_kinds.sh build/ai_train_new 2>&1 | tee new_kinds.txt; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+          NEW_KINDS_DIR=build/ai_train_new bash tools/train/stage2.sh "$U" 2>&1 | tee stage2.txt; exit ${PIPESTATUS[0]}
       - name: Next session of a stage that hit its time limit (each does nothing unless its session ended mid-way)
         if: inputs.mode == 'train-resume'
         run: |
