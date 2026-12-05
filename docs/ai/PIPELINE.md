@@ -10,12 +10,12 @@ Repo: ssas1qasd-boop/solidsketch, branch `ai-agents-skills`. Dispatch: `gh workf
 `train-out` (*.txt, logs/*.log). Kaggle state: `plan=train-pull` (or the run log of the step that waits).
 
 ## Steps (mark [x] when done, with the run id)
-1. [ ] Stage 2 data + kernel: `plan=train-stage2 -f z2c_run=47464607658` (4 new mistake kinds, 25 % stage 1 replay).
+1. [x] Stage 2 data + kernel (done: run 47546238377): `plan=train-stage2 -f z2c_run=47464607658` (4 new mistake kinds, 25 % stage 1 replay).
    Tries 1-3 failed (last: 0 turns for the two revolve kinds: the factory never revolves). Owner 18:35 "find a fix":
    the chat assistant made the revolve kinds from Zero-to-CAD revolve samples (tools/train/revolve_samples.py, 400 samples
    from z2c-turns shards 0 3 7 of run 47464607658). Try 4 = run 47543060020 failed (Gradle skipped the revolve test as up-to-date: fixed with --rerun). Try 5 = run 47546238377 (also: lr warmup + cosine in train.py, owner 19:09); watch it.
-2. [ ] Stage 2 trains on Kaggle (kernel solidsketch-lora-z, about 6.5 h). A session that ends mid-way: `plan=train-resume`.
-3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 2 = run 47541913574 (47536842487 filled the disk in calibrate: fixed) gives
+2. [ ] Stage 2 trains on Kaggle (kernel solidsketch-lora-z, about 6.5 h). Owner 22:07: T4 x2 queued 2 h, restarted on one P100 (run 47563625472); 20:10 UTC still QUEUED. A session that ends mid-way: `plan=train-resume`.
+3. [ ] NPU pipeline prototype on the base model: `plan=train-npu-base`; try 3 = run 47563972311 (try 2 47541913574: calibration signature prefill_embedder_128, same fix as 3b; 47536842487 filled the disk in calibrate: fixed) gives
    gemma-4-E2B-it-solidsketch-base-npu-sm8750.litertlm; fix it until it does (it is a check of the tools only).
 3b. [ ] OWNER PRIORITY (2026-12-05 18:29): the compressed NPU build of the STAGE 1 model for the owner's phone NOW:
    `plan=train-npu-trained`, run 47561447013 (tries: 47542423100 calibration signature, 47560618786 cancelled; now text-only export + Google's vision parts added). Watch it like step 3,
@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-17:11 UTC: step 1 try 5 running (run 47546238377, in the Stage 2 step); step 3 try 2 (47541913574) and step 3b (47542423100) running, both in Export.
+20:12 UTC: step 1 done (47546238377). Step 2: lora-z QUEUED on Kaggle (P100, run 47563625472). Step 3 try 3 (47563972311) and step 3b (47561447013, in Export) running.
