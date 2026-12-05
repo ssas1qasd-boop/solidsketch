@@ -73,3 +73,7 @@ assert f["TRAIN_N"] is None and f["EVAL_N"] == 150 and f["REUSE_BASE"] and f["TI
 assert src.count('\nMODE = "full"\n') == 1 and src.count('\nRESUME_DS = ""\n') == 1, "push.sh sets MODE and RESUME_DS"
 assert "torch.distributed.run" in src and "on_gpus" not in src
 print("two GPUs + resume: 1/1")
+# smoke 2026-12-05 session 2: the base was scored after the resumed adapter was loaded (4/16 = the trained model's score).
+# The base is scored with the adapter off, and carried in the resume point so later sessions reuse it.
+assert src.count("with model.disable_adapter():") >= 1 and 'state["base"] = base' in src and 'state.get("base")' in src
+print("base with the adapter off: 1/1")

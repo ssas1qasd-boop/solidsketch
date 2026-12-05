@@ -235,10 +235,16 @@ if RESUME_DS:
     if state["train_sig"] != tsig: say("STOP: the checkpoint was made on another training list", state); sys.exit(3)
     say(f"resumed: step {state['step']}, {state['seen']} of {state['of']} examples, session {state['sessions'] + 1}")
 state["sessions"] += 1
-base = cached_base(BASE, sig) if S["REUSE_BASE"] else None
+def score_base():
+    """The base model = the adapter switched off (smoke 2026-12-05: after a resume the adapter is loaded)."""
+    with model.disable_adapter():
+        b = score(ev, "base")
+    b["sig"] = sig; state["base"] = base_small(b); return b
+def base_small(b): return {k: b[k] for k in ("exact", "n", "by_kind", "rows", "sig") if k in b}
+base = (cached_base(BASE, sig) if S["REUSE_BASE"] else None) or state.get("base")
 if base: say(f"eval base: reused, {base['exact']}/{base['n']} exact (saved, same 150 turns)")
-elif state["seen"] == 0:
-    base = score(ev, "base"); base["sig"] = sig
+else:
+    base = score_base()
     if not RANK: json.dump(base, open(f"{OUT}/eval_base.json", "w"), indent=1)
 res = {"base": base}
 model.train()
@@ -281,7 +287,6 @@ if not state["done"]:   # the next session (tools/train/resume.sh) goes on from 
     say(f"session {state['sessions']} ends at {state['seen']} of {len(enc)} examples; next: resume")
 else:
     if not RANK: model.save_pretrained(f"{OUT}/adapter"); tok.save_pretrained(f"{OUT}/adapter")
-    if base is None: base = score(ev, "base"); base["sig"] = sig; res["base"] = base
     res["trained"] = score(ev, "trained")
     if not RANK: json.dump(res, open(f"{OUT}/eval.json", "w"), indent=1); say("done", res["base"]["exact"], "->", res["trained"]["exact"])
 if WORLD > 1: dist.barrier(); dist.destroy_process_group()
