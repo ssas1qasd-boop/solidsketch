@@ -8,6 +8,7 @@ The merge writes W + (alpha / r) * B @ A straight into the base's own safetensor
 import glob, json, os, shutil, subprocess, sys, time
 
 WHICH = os.environ.get("SS_WHICH", "trained")
+NPU = os.environ.get("SS_TARGET") == "npu"   # owner 2026-12-05: the float bundle for the phone NPU build (npu.py)
 ADAPTER_DS = "solidsketch-lora-f-final"
 # On a Kaggle kernel the paths below; on the GitHub runner (train.yml train-export-gh: 16 GB RAM + swap, because Kaggle's
 # 30 GB was killed building the per-layer embedder) SS_MODEL_DIR / SS_ADAPTER_DIR / SS_OUT / SS_TMP point at local folders.
@@ -77,6 +78,9 @@ def main():
              "prefill_lengths": "128,256,1024", "cache_length": "8192", "bundle_litert_lm": "True",
              "experimental_transpile_chat_template_for_minijinja": "True",
              "experimental_lightweight_conversion": "True"}
+    if NPU:   # owner 2026-12-05: the phone's NPU build starts from a float bundle (tools/train/export/npu.py quantizes it)
+        flags.update({"split_cache": "True", "quantization_recipe": "", "prefill_lengths": "128,1024",
+                      "cache_length": os.environ.get("SS_NPU_CACHE", "4096")})
     _h = subprocess.run(["litert-torch", "export_hf", "--help"], capture_output=True, text=True); help_text = _h.stdout + _h.stderr
     unknown = [f for f in flags if f"--{f}=" not in help_text]
     if unknown: say("STOP: this litert-torch has no flag(s)", unknown); sys.exit(3)
@@ -88,8 +92,11 @@ def main():
     open(f"{OUT}/export-tool.log", "w").write(no_ir(r.stdout)[-20000:] + "\n--- stderr ---\n" + no_ir(r.stderr)[-30000:])
     found = sorted(glob.glob(f"{out}/**/*.litertlm", recursive=True))
     if r.returncode or not found: say("STOP: export failed, rc", r.returncode, "see export-tool.log"); sys.exit(3)
-    name = f"{OUT}/gemma-4-E2B-it-solidsketch-{WHICH}.litertlm"; shutil.move(found[0], name)
+    name = f"{OUT}/gemma-4-E2B-it-solidsketch-{WHICH}{'-float' if NPU else ''}.litertlm"; shutil.move(found[0], name)
     say(f"exported {name}: {os.path.getsize(name) / 2 ** 30:.2f} GB")
+    if NPU:   # a float NPU bundle is not a CPU model: npu.py comes next
+        json.dump({"which": WHICH, "file": os.path.basename(name), "bytes": os.path.getsize(name), "cpu_check_rc": 0,
+                   "cpu_answer": "skipped (NPU float bundle)"}, open(f"{OUT}/export.json", "w"), indent=1); return
     check = ("import litert_lm, sys; e = litert_lm.Engine(sys.argv[1], max_num_tokens=2048); c = e.create_conversation(system_message='You are a helpful assistant.'); "
              "r = c.send_message('Reply with the single word OK.', max_output_tokens=16); print('CPU ANSWER:', r)")
     r = subprocess.run([sys.executable, "-c", check, name], capture_output=True, text=True, timeout=1800)

@@ -11,7 +11,7 @@ on:
 jobs:
   train:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 360
     env:
       KAGGLE_API_TOKEN: ${{ secrets.MON2 }}
       GH_TOKEN: ${{ github.token }}
@@ -52,7 +52,7 @@ jobs:
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           TRAIN_N_SET=2800 bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-f 2>&1 | tee pushed.txt
       - name: Export (owner 2026-12-05) - stage 1 merged into the base, CPU .litertlm, on this runner with a large swap file
-        if: startsWith(inputs.mode, 'train-export')
+        if: startsWith(inputs.mode, 'train-export') || startsWith(inputs.mode, 'train-npu')
         run: |
           # a Kaggle CPU kernel (30 GB) was killed building the per-layer embedder: 16 GB RAM + 64 GB swap here
           sudo swapoff -a || true; sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android || true
@@ -69,7 +69,11 @@ jobs:
           # litert-torch 0.10.0 packages with litertlm_builder.TfLiteModelType, gone from the builder after 0.18.1 (the runtime does not import it)
           python3 -m pip install -q --no-cache-dir --no-deps 'litert-lm-builder==0.18.1'
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-          SS_DROP_BASE=1 bash tools/train/export.sh "$U" ${{ inputs.mode == 'train-export-base' && 'base' || (inputs.mode == 'train-export-final' && 'final' || 'trained') }} 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
+          # owner 2026-12-05: train-npu-<base|trained|final> = the phone's compressed NPU build (SS_TARGET=npu, tools/train/export/npu.py)
+          W=${{ (inputs.mode == 'train-export-base' || inputs.mode == 'train-npu-base') && 'base' || ((inputs.mode == 'train-export-final' || inputs.mode == 'train-npu-final') && 'final' || 'trained') }}
+          case "${{ inputs.mode }}" in train-npu-*) export SS_TARGET=npu
+            python3 -m pip install -q --no-cache-dir ai-edge-quantizer "ai-edge-litert[npu-sdk]" 2>&1 | tail -3; python3 -m pip list 2>/dev/null | grep -iE "ai-edge|litert";; esac
+          SS_DROP_BASE=1 bash tools/train/export.sh "$U" $W 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |
@@ -121,12 +125,13 @@ jobs:
         if: always()
         with: { name: train-out, path: "*.txt", if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4   # owner 2026-12-05: the exported model, downloadable from the run page (Artifacts)
-        if: always() && startsWith(inputs.mode, 'train-export')
+        if: always() && (startsWith(inputs.mode, 'train-export') || startsWith(inputs.mode, 'train-npu'))
         with:
-          name: litertlm-${{ inputs.mode == 'train-export-base' && 'base' || (inputs.mode == 'train-export-final' && 'final' || 'trained') }}
+          name: litertlm-${{ (inputs.mode == 'train-export-base' || inputs.mode == 'train-npu-base') && 'base' || ((inputs.mode == 'train-export-final' || inputs.mode == 'train-npu-final') && 'final' || 'trained') }}${{ startsWith(inputs.mode, 'train-npu') && '-npu' || '' }}
           path: |
             build/export/model-*/*.litertlm
-            build/export/model-*/export.json
+            build/export/model-*/*.json
+            build/export/model-*/npu.log
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 7

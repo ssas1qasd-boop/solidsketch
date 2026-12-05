@@ -8,7 +8,7 @@
 # Usage: bash tools/train/export.sh <user> [trained|final|base]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; W=${2:-trained}; F=solidsketch-lora-f; [ "$W" = final ] && F=solidsketch-lora-z; DS=solidsketch-model-$W; B=build/export; mkdir -p "$B"
+U=$1; W=${2:-trained}; F=solidsketch-lora-f; [ "$W" = final ] && F=solidsketch-lora-z; DS=solidsketch-model-$W${SS_TARGET:+-$SS_TARGET}; B=build/export; mkdir -p "$B"
 if [ "$W" != base ]; then
   st=$(kaggle kernels status "$U/$F" 2>&1 || true); echo "$st"
   echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "export waits: $F has not ended"; exit 0; }
@@ -29,12 +29,30 @@ fi
 D=$B/model-$W; rm -rf "${D:?}" "$B/tmp"
 # SS_DROP_BASE=1 (CI) frees the base shards during the merge: the base must be downloaded again next time
 [ "${SS_DROP_BASE:-}" = 1 ] && [ "$W" != base ] && trap 'rm -f "$M/config.json"' EXIT; df -h "$B" | tail -1
-SS_WHICH=$W SS_MODEL_DIR=$M SS_OUT=$D SS_TMP=$B/tmp ${SS_EXPORT_CMD:-python3 tools/train/export/export.py} || { mkdir -p logs; cp "$D/export-tool.log" logs/ 2>/dev/null; tail -60 "$D/export-tool.log" 2>/dev/null; exit 1; }
+SS_TARGET=${SS_TARGET:-} SS_WHICH=$W SS_MODEL_DIR=$M SS_OUT=$D SS_TMP=$B/tmp ${SS_EXPORT_CMD:-python3 tools/train/export/export.py} || { mkdir -p logs; cp "$D/export-tool.log" logs/ 2>/dev/null; tail -60 "$D/export-tool.log" 2>/dev/null; exit 1; }
 python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); print(j); sys.exit(0 if j["cpu_check_rc"] == 0 else 1)' "$D/export.json" \
   || { echo "PROBLEM: the .litertlm does not answer on CPU (export.json)"; exit 1; }
 # owner 2026-12-05: the exported file itself on 20 of the 150 held-out turns, against the stage's training score; a file
 # near the base score lost the training in the export and is not uploaded (tools/train/export/score_export.py)
-if [ "$W" != base ]; then
+# owner 2026-12-05: SS_TARGET=npu = the phone's compressed build (tools/train/export/npu.py): calibration rows from the
+# training data only (tools/train/npu/calib.py gate), static int8/int16, AOT for SM8750. It cannot run on this x86 runner,
+# so the held-out check is the CPU export's; the phone test is the owner's.
+if [ "${SS_TARGET:-}" = npu ]; then
+  CD=$B/calib; mkdir -p "$CD"; T=(); E=()
+  for ds in solidsketch-ai-train solidsketch-ai-train-v2 solidsketch-ai-train-z2c; do
+    mkdir -p "$CD/$ds"; for f in train.jsonl eval.jsonl; do
+      kaggle datasets download "$U/$ds" -f $f -p "$CD/$ds" -q > /dev/null 2>&1 || true
+      [ -f "$CD/$ds/$f.zip" ] && (cd "$CD/$ds" && unzip -q -o $f.zip && rm $f.zip); done
+    [ -f "$CD/$ds/eval.jsonl" ] && E+=("$CD/$ds/eval.jsonl")
+    [ "$ds" != solidsketch-ai-train ] && [ -f "$CD/$ds/train.jsonl" ] && T+=("$CD/$ds/train.jsonl")   # v1 had exam rows
+  done
+  [ ${#T[@]} -gt 0 ] && [ ${#E[@]} -gt 0 ] || { echo "PROBLEM: no training/eval rows for the calibration"; exit 1; }
+  python3 tools/train/npu/calib.py "$CD/ALL.jsonl" "${SS_CALIB_N:-32}" "${T[@]}" --eval "${E[@]}" || exit 1
+  FL=$D/$(ls "$D" | grep -- '-float.litertlm' | head -1); NP=${FL%-float.litertlm}-npu-sm8750.litertlm
+  python3 tools/train/export/npu.py "$FL" "$CD/ALL.jsonl" "$NP" "$B/npu-work" "${SS_NPU_CACHE:-4096}" 2>&1 | tee "$D/npu.log" | grep -vE "^Processing example|^Result:" | tail -60
+  [ ${PIPESTATUS[0]} = 0 ] && [ -f "$NP" ] || { echo "PROBLEM: the NPU build failed (npu.log)"; exit 1; }
+  rm -f "$FL"; ls -la "$D"
+elif [ "$W" != base ]; then
   EV=$B/eval-v1; mkdir -p "$EV"; [ -f "$EV/eval.jsonl" ] || kaggle datasets download "$U/solidsketch-ai-train" -f eval.jsonl -p "$EV" --unzip -q
   [ -f "$EV/eval.jsonl" ] || { [ -f "$EV/eval.jsonl.zip" ] && (cd "$EV" && unzip -q -o eval.jsonl.zip); }
   ${SS_SCORE_CMD:-python3 tools/train/export/score_export.py} "$D/$(ls "$D" | grep litertlm | head -1)" "$EV/eval.jsonl" "$SE" "$D/score-export.json" 20 \
