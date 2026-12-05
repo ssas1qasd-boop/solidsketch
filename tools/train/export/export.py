@@ -45,6 +45,24 @@ def merge_file(tensors, pairs, scale, done):
     return tensors
 
 
+def export_flags(npu):
+    flags = {"externalize_embedder": "True", "task": "image_text_to_text", "export_vision_encoder": "True",
+             "vision_encoder_quantization_recipe": "dynamic_wi8_afp32", "quantization_recipe": "dynamic_wi8_afp32",
+             "prefill_lengths": "128,256,1024", "cache_length": "8192", "bundle_litert_lm": "True",
+             "experimental_transpile_chat_template_for_minijinja": "True",
+             "experimental_lightweight_conversion": "True"}
+    if npu:   # owner 2026-12-05: the phone's NPU build starts from a float bundle (tools/train/export/npu.py quantizes it)
+        flags.update({"split_cache": "True", "quantization_recipe": "", "prefill_lengths": "1024",
+                      "cache_length": os.environ.get("SS_NPU_CACHE", "4096"),
+                      # run 47542423100: a vision encoder forces a single-token embedder, and the NPU calibration needs the
+                      # prefill_embedder_<n> signatures; the NPU build is text-only (the app sends no picture to such a model)
+                      # run 47567510609: calibration rows are all > 128 tokens, so a prefill_128 signature never ran
+                      # and quantize had no stats for it (KeyError prefill_128_kv_cache_k_0): only 1024
+                      "task": "text_generation", "export_vision_encoder": "False"})
+        flags.pop("vision_encoder_quantization_recipe", None)
+    return flags
+
+
 def main():
     if not os.environ.get("SS_MODEL_DIR"):
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "transformers==5.16.1", "litert-torch", "litert-lm",
@@ -79,18 +97,7 @@ def main():
     out = f"{TMP}/export"; shutil.rmtree(out, ignore_errors=True)
     # litert-torch 0.10.0 (PyPI, 2026-12): MODEL OUTPUT_DIR are positional; no --jinja_chat_template_override, the template
     # is transpiled for the runtime's minijinja instead; no delete_in_memory_params (needs use_v2; the runner has 64 GB swap)
-    flags = {"externalize_embedder": "True", "task": "image_text_to_text", "export_vision_encoder": "True",
-             "vision_encoder_quantization_recipe": "dynamic_wi8_afp32", "quantization_recipe": "dynamic_wi8_afp32",
-             "prefill_lengths": "128,256,1024", "cache_length": "8192", "bundle_litert_lm": "True",
-             "experimental_transpile_chat_template_for_minijinja": "True",
-             "experimental_lightweight_conversion": "True"}
-    if NPU:   # owner 2026-12-05: the phone's NPU build starts from a float bundle (tools/train/export/npu.py quantizes it)
-        flags.update({"split_cache": "True", "quantization_recipe": "", "prefill_lengths": "128,1024",
-                      "cache_length": os.environ.get("SS_NPU_CACHE", "4096"),
-                      # run 47542423100: a vision encoder forces a single-token embedder, and the NPU calibration needs the
-                      # prefill_embedder_<n> signatures; the NPU build is text-only (the app sends no picture to such a model)
-                      "task": "text_generation", "export_vision_encoder": "False"})
-        flags.pop("vision_encoder_quantization_recipe", None)
+    flags = export_flags(NPU)
     _h = subprocess.run(["litert-torch", "export_hf", "--help"], capture_output=True, text=True); help_text = _h.stdout + _h.stderr
     unknown = [f for f in flags if f"--{f}=" not in help_text]
     if unknown: say("STOP: this litert-torch has no flag(s)", unknown); sys.exit(3)
