@@ -144,6 +144,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
     private fun isKnown(v: Double): Boolean { val r = Math.round(v * 1000) / 1000.0; return r in FREE || -r in FREE || r in known || -r in known }
 
     private fun task(ref: String) = tasks.firstOrNull { it.ref == ref }
+    private val mirrorAsked = HashSet<String>()   // same-feature keys already refused once (report fix 1)
+    private var autoNote = ""
     private fun frames(): Map<String, AiFrame> = tasks.associate { it.ref to it.frame }
 
     /** Runs [request] (an AiDrawing.request text) for agent session [sid] with [skills] (the skills block). */
@@ -221,7 +223,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                         val n0 = tasks.size
                         val e = try { addTask(o) } catch (x: Exception) { lineError(x) }
                         when {
-                            e == null -> "Added ${tasks.drop(n0).joinToString(", ") { "${it.id} ${it.ref}" }} (${tasks[n0].name})${tasks[n0].on.let { if (it.isEmpty()) "" else " on $it" }}. Next task's line, or {\"map_done\":true} after the last one."
+                            e == null -> "Added ${tasks.drop(n0).joinToString(", ") { "${it.id} ${it.ref}" }} (${tasks[n0].name})${tasks[n0].on.let { if (it.isEmpty()) "" else " on $it" }}.$autoNote Next task's line, or {\"map_done\":true} after the last one.".also { autoNote = "" }
                             // loop map-5 (flange-001 wrote the refused chamfer 3 times): a feature the drawing does not name is
                             // dropped, not an error to repeat
                             e.startsWith("SKIP:") -> "Not added: ${e.removePrefix("SKIP:")}. Next task's line, or {\"map_done\":true} if every feature of the drawing has its task."
@@ -330,12 +332,42 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         // loop map-10: the same part again (same tool, numbers and world place) is refused; map-11 (flange-001 added the
         // same bore H1..H9): the same feature on the same part too
         val key = same(call, fr)
-        tasks.firstOrNull { it.call != null && same(it.call, it.frame) == key }?.let { return "this is the same ${if (on.isEmpty()) "part" else "feature"} as ${it.id} ${it.ref} (${it.name}), already in the map; write the NEXT feature of the drawing, or {\"map_done\":true}" }
+        tasks.firstOrNull { it.call != null && same(it.call, it.frame) == key }?.let { dup ->
+            // report fix 1 (stage 1 chat test, l_bracket 20/20): the y = 5 hole again while the drawing's y = -5 one is
+            // missing. The refusal names the mirror copy; the 2nd time, the code adds it.
+            val m = mirrorCopies(call, tasks.mapNotNull { it.call }).firstOrNull()
+            if (m != null && !mirrorAsked.add(key)) {
+                val e = addTask(JSONObject(o.toString()).put("call", m))
+                if (e == null) { autoNote = " Added by the app: the mirror copy at ${place(m)} (the same feature was written twice)."; return null }
+            }
+            return "this is the same ${if (on.isEmpty()) "part" else "feature"} as ${dup.id} ${dup.ref} (${dup.name}), already in the map; " +
+                (if (m != null) "the drawing has it more times: the next one is its mirror at ${place(m)}; write that task with those numbers" else "write the NEXT feature of the drawing, or {\"map_done\":true}") }
         // plan item 11: one Ø more than the drawing has is refused here, after the other checks (a refused line leaves nothing behind)
         countProblem(tasks.mapNotNull { it.call } + call, overOnly = true)?.let { return it }
         tasks += Task(id, ref, o.getString("name"), on, after, row, fr, call)
         return null
     }
+
+    /** Report fix 1: holes of [c]'s Ø that the drawing has more times than [calls] make, as [c] mirrored (the sign of
+     *  one or both coordinates across its axis flipped: "y = ±5", "x = ±40"), not yet at a place of the map. */
+    private fun mirrorCopies(c: JSONObject, calls: List<JSONObject>): List<JSONObject> {
+        if (c.optString("tool") != "hole") return emptyList()
+        val d = c.optDouble("d", -1.0)
+        val n = repeats().entries.firstOrNull { Math.abs(it.key - d) < 1e-6 }?.value ?: return emptyList()
+        val same = calls.filter { it.optString("tool") == "hole" && Math.abs(it.optDouble("d", -1.0) - d) < 1e-6 }
+        if (same.size >= n) return emptyList()
+        fun at(o: JSONObject) = o.optString("body") + listOf("x", "y", "z").joinToString { Math.round(o.optDouble(it, 0.0) * 1000).toString() }
+        val taken = same.map { at(it) }.toMutableSet()
+        val ks = listOf("x", "y", "z").filter { it != c.optString("axis", "z") }
+        val out = ArrayList<JSONObject>()
+        for (flip in listOf(listOf(ks[1]), listOf(ks[0]), ks)) {
+            if (flip.any { Math.abs(c.optDouble(it, 0.0)) < 1e-9 }) continue
+            val m = JSONObject(c.toString()); for (k in flip) m.put(k, -c.optDouble(k))
+            if (taken.add(at(m))) out += m
+        }
+        return out
+    }
+    private fun place(c: JSONObject) = listOf("x", "y", "z").filter { it != c.optString("axis", "z") }.joinToString(", ") { "$it = ${AiCommands.f(c.optDouble(it))}" }
 
     /** The last group task that has no sub-task yet, or null. */
     private fun emptyGroup() = tasks.lastOrNull { it.call == null }?.takeIf { g -> tasks.none { it.id.startsWith("${g.id}.") } }
@@ -489,7 +521,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 when { sk > 0 -> sk; !dia -> 0; c.optString("tool") == "holeCircle" -> c.optInt("n", 1)
                     c.optString("tool") == "hole" -> if (places.add(listOf("body", "axis", "x", "y", "z").joinToString { c.opt(it).toString() })) 1 else 0
                     else -> 1 } }
-            if (have < n && !overOnly) return "the drawing has Ø${AiCommands.f(d)} $n times but the map has it $have times: add the task for each one left (copy its line of the drawing), then {\"map_done\":true}"
+            if (have < n && !overOnly) return "the drawing has Ø${AiCommands.f(d)} $n times but the map has it $have times: add the task for each one left (copy its line of the drawing), then {\"map_done\":true}" +
+                (calls.firstNotNullOfOrNull { c -> if (Math.abs(c.optDouble("d", -1.0) - d) < 1e-6) mirrorCopies(c, calls).firstOrNull() else null }?.let { " (the next one is probably the mirror at ${place(it)})" } ?: "")
             if (have > n) return "the drawing has Ø${AiCommands.f(d)} $n times but the map would have it $have times: this one is extra; write the next task, or {\"map_done\":true}"
         }
         // numbered sketch steps ("2. Sketch 1 on the plane ..."): one sketchExtrude each (a missing DeepCAD step)

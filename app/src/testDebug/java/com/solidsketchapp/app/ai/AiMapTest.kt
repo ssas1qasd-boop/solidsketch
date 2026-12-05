@@ -241,6 +241,26 @@ class AiMapTest {
         assertTrue(r2.last(), r2.last().startsWith("Map error: the drawing's 120 (") )
     }
 
+    /** Stage 1 chat test (owner 2026-12-05, report fix 1): l_bracket "2 holes Ø6 through, at x = 27, y = ±5". The model wrote
+     *  the y = 5 hole, then map_done (Ø6 1 of 2), then the y = 5 hole again (same feature), map_done, ... until the map
+     *  stopped (20 of 20 l_bracket, 12 plate). The refusals now name the missing mirror copy (y = -5), and the 2nd time the
+     *  same feature is written while that Ø is short, the code adds the mirror itself. */
+    @Test fun repeatedFeatureNamesAndAddsTheMirrorCopy() {
+        val lb = AiDrawing.request("Model the part in the attached drawing.", "L-bracket 45 × 20 × 55, t = 9, holes 2 × Ø6\n" +
+            "Base: length 45 along +X from x = 0, width 20 (Y) centred on y = 0, z = 0 to 9. Upright: x = 0 to 9, z = 0 to 55.\n" +
+            "Base: 2 holes Ø6 through, at x = 27, y = ±5.\nParts list\n")
+        val base = """{"name":"base","call":{"tool":"createBlock","x0":0,"x1":45,"y0":-10,"y1":10,"z0":0,"z1":9}}"""
+        val hole = """{"name":"hole","call":{"tool":"hole","body":"BL1","d":6,"axis":"z","x":27,"y":5,"z":0,"depth":0,"cbore":0,"cdepth":0}}"""
+        val done = """{"map_done":true}"""
+        val r = mapOnly(lb, """{"tool":"calc","expr":"20/2"}""", base, hole, done, hole, done, hole, done)
+        val all = r.joinToString("\n")
+        assertTrue(all, r[4].startsWith("Map error: the drawing has Ø6 2 times but the map has it 1 times") && r[4].contains("y = -5"))
+        assertTrue(all, r[5].contains("same feature as T2") && r[5].contains("y = -5"))
+        // the 2nd same-feature line while Ø6 is short: the code adds the mirror (y = -5) and the map then closes
+        assertTrue(all, r[7].startsWith("Added T3") && r[7].contains("y = -5"))
+        assertTrue(all, r.size == 8)
+    }
+
     /** Plan item 11 (owner 2026-12-04): the made count must EQUAL the drawing's count (6× Ø8, 4 holes, n on PCD, 2 places). */
     @Test fun repeatCountsMustBeEqual() {
         fun req(l: String) = AiDrawing.request("Model the part in the attached drawing.", "Plate 100 × 60 × 10\n" +
