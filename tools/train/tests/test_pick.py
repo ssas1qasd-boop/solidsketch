@@ -15,5 +15,5 @@ assert len(got) == 1000, len(got)
 assert c["howto"] >= 1 and c["task"] >= 9 and c["fix:b"] >= 85, c          # rare kinds kept
 assert 880 <= c["fix:a"] <= 905, c                                         # the big kind its share
 assert len(g["pick"](rows, 10 ** 6, random.Random(1))) == len(rows)        # n above the data: all of it
-assert '"TIME_H": 6, "SAVE_EVERY": 25' in src, "full run: checkpoint every 25 steps, 6 h budget"
+assert '"TIME_H": 6.5, "SAVE_EVERY": 25' in src, "full run: checkpoint every 25 steps, 6 h budget"
 print("pick: 1/1")

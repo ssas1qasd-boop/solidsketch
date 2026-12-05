@@ -27,4 +27,7 @@ if kaggle datasets status "$U/$CK" > /dev/null 2>&1; then
 else kaggle datasets create -p "$D" -q 2>&1 | tail -2; fi
 sleep 60   # a new version first reads "ready" for the old one
 for i in $(seq 1 40); do s=$(kaggle datasets status "$U/$CK" 2>&1 || true); echo "checkpoint dataset: $s"; [ "$s" = ready ] && break; sleep 30; done
+# the same rows and start adapter as the session before (its train_sig check stops a mismatch)
+export TRAIN_N_SET=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("train_n") or 0)' "$P")
+export INIT_DS=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("init_ds") or "")' "$P")
 bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" "$CK"

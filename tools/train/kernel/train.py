@@ -25,8 +25,10 @@ def settings(mode):
     full: sized from the smoke run's step time to end in about 6 h; the saved base score is reused (tests/test_two_gpu.py)."""
     # owner 2026-12-05 (after DDP): smoke about 10-15 min, about 100 rows; full = the whole mix, 6 h sessions that resume
     if mode == "smoke": return {"TRAIN_N": 96, "EPOCHS": 1, "EVAL_N": 16, "REUSE_BASE": False, "TIME_H": 0.75, "SAVE_EVERY": 4}
-    return {"TRAIN_N": None, "EPOCHS": 1, "EVAL_N": 150, "REUSE_BASE": True, "TIME_H": 6, "SAVE_EVERY": 25}
-S = settings(MODE); TRAIN_N, EPOCHS, EVAL_N, TIME_H, SAVE_EVERY = S["TRAIN_N"], S["EPOCHS"], S["EVAL_N"], S["TIME_H"], S["SAVE_EVERY"]
+    return {"TRAIN_N": None, "EPOCHS": 1, "EVAL_N": 150, "REUSE_BASE": True, "TIME_H": 6.5, "SAVE_EVERY": 25}   # 2,800 rows fit one session
+S = settings(MODE)
+if TRAIN_N_SET: S["TRAIN_N"] = TRAIN_N_SET
+TRAIN_N, EPOCHS, EVAL_N, TIME_H, SAVE_EVERY = S["TRAIN_N"], S["EPOCHS"], S["EVAL_N"], S["TIME_H"], S["SAVE_EVERY"]
 MAXLEN = 3072; ACC = 8; LR = 1e-4   # ACC examples per optimizer step, split over the GPUs
 OUT = "/kaggle/working"
 log = open(f"{OUT}/train.log", "a")
@@ -43,6 +45,10 @@ mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/conf
 TRAIN_DS = "solidsketch-ai-train"; EVAL_DS = "solidsketch-ai-train"
 # push.sh names the checkpoint dataset of the session before (tools/train/resume.sh); empty = start from the beginning
 RESUME_DS = ""
+# Owner 2026-12-05: two stages, 2,800 factory rows, then 2,800 Zero-to-CAD rows on top. push.sh sets how many rows
+# (0 = the whole mix) and the dataset holding the adapter to start from (stage 2 = stage 1's last resume point).
+TRAIN_N_SET = 0
+INIT_DS = ""
 # Owner 2026-12-04: the base score does not change. push.sh puts the saved one (tools/train/eval_base.json) here; it is
 # reused when its eval set is the same 150 turns, so a run scores only the trained model (tools/train/tests/test_base.py).
 BASE = ""
@@ -227,13 +233,20 @@ enc = [x for x in (encode(r) for r in train) if x[1] < len(x[0])] * EPOCHS   # t
 sig = eval_sig(ev); tsig = train_sig(enc)
 opt = torch.optim.AdamW(trainable, lr=LR)
 scaler = torch.cuda.amp.GradScaler(enabled=not bf16); scaler.scale(torch.ones((), device="cuda"))   # its scale exists
-state = {"step": 0, "seen": 0, "of": len(enc), "train_sig": tsig, "sessions": 0, "done": False}
+state = {"step": 0, "seen": 0, "of": len(enc), "train_sig": tsig, "sessions": 0, "done": False, "train_n": TRAIN_N_SET,
+         "init_ds": INIT_DS}
 if RESUME_DS:
     hits = [f for f in glob.glob("/kaggle/input/**/state.json", recursive=True) if f"/{RESUME_DS}/" in f]
     if not hits: say(f"STOP: resume dataset {RESUME_DS} has no state.json"); sys.exit(3)
     state = load_state(os.path.dirname(sorted(hits)[0]), model, opt, scaler)
     if state["train_sig"] != tsig: say("STOP: the checkpoint was made on another training list", state); sys.exit(3)
     say(f"resumed: step {state['step']}, {state['seen']} of {state['of']} examples, session {state['sessions'] + 1}")
+elif INIT_DS:   # stage 2: the LoRA of the stage before, a new optimizer and a new list
+    hits = [f for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{INIT_DS}/" in f]
+    if not hits: say(f"STOP: start dataset {INIT_DS} has no adapter"); sys.exit(3)
+    from peft import set_peft_model_state_dict
+    from safetensors.torch import load_file
+    set_peft_model_state_dict(model, load_file(sorted(hits)[0], device="cpu")); say("started from the adapter in", INIT_DS)
 state["sessions"] += 1
 def score_base():
     """The base model = the adapter switched off (smoke 2026-12-05: after a resume the adapter is loaded)."""

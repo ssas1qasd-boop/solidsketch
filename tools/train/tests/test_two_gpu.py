@@ -69,7 +69,7 @@ assert g["train_sig"]([([1, 2, 3], 1)]) != g["train_sig"]([([1, 2], 1)])
 s = g["settings"]("smoke")
 assert (s["EPOCHS"], s["REUSE_BASE"]) == (1, False) and 80 <= s["TRAIN_N"] <= 120 and s["EVAL_N"] <= 20 and s["TIME_H"] <= 1, s
 f = g["settings"]("full")
-assert f["TRAIN_N"] is None and f["EVAL_N"] == 150 and f["REUSE_BASE"] and f["TIME_H"] == 6 and f["SAVE_EVERY"] > 0, f
+assert f["TRAIN_N"] is None and f["EVAL_N"] == 150 and f["REUSE_BASE"] and f["TIME_H"] == 6.5 and f["SAVE_EVERY"] > 0, f
 assert src.count('\nMODE = "full"\n') == 1 and src.count('\nRESUME_DS = ""\n') == 1, "push.sh sets MODE and RESUME_DS"
 assert "torch.distributed.run" in src and "on_gpus" not in src
 print("two GPUs + resume: 1/1")
@@ -77,3 +77,7 @@ print("two GPUs + resume: 1/1")
 # The base is scored with the adapter off, and carried in the resume point so later sessions reuse it.
 assert src.count("with model.disable_adapter():") >= 1 and 'state["base"] = base' in src and 'state.get("base")' in src
 print("base with the adapter off: 1/1")
+# owner 2026-12-05: stage 1 = 2,800 factory rows, stage 2 = 2,800 Zero-to-CAD rows from stage 1's adapter
+assert src.count('\nTRAIN_N_SET = 0\n') == 1 and src.count('\nINIT_DS = ""\n') == 1 and 'if TRAIN_N_SET: S["TRAIN_N"] = TRAIN_N_SET' in src
+assert '"train_n": TRAIN_N_SET' in src and '"init_ds": INIT_DS' in src, "a resumed session keeps the stage's rows and start"
+print("stages: 1/1")

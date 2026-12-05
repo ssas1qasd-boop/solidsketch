@@ -9,7 +9,7 @@ mkdir -p "$T/bin"; cat > "$T/bin/kaggle" <<'K'
 echo "kaggle $*" >> "$FAKE/calls"
 case "$1 $2" in
   "kernels status") echo "u/k has status \"$(cat "$FAKE/status")\"";;
-  "kernels output") d=$5; mkdir -p "$d/resume"; echo "{\"seen\": 40, \"of\": 96, \"step\": 5, \"sessions\": 1, \"done\": $(cat "$FAKE/done")}" > "$d/progress.json"
+  "kernels output") d=$5; mkdir -p "$d/resume"; echo "{\"seen\": 40, \"of\": 96, \"step\": 5, \"sessions\": 1, \"done\": $(cat "$FAKE/done"), \"train_n\": 2800, \"init_ds\": \"f-final\"}" > "$d/progress.json"
                     : > "$d/resume/adapter_model.safetensors"; : > "$d/resume/opt.pt"; echo '{}' > "$d/resume/state.json";;
   "datasets status") [ -f "$FAKE/ds" ] && echo ready || { echo "404"; exit 1; };;
   "datasets create") touch "$FAKE/ds";;
@@ -28,6 +28,7 @@ check "done: not pushed" '[ ! -f "$T/pushed.py" ] && grep -q "training done" "$T
 echo false > "$T/done"
 bash tools/train/resume.sh u ds k > "$T/out3" 2>&1
 check "mid-way: pushed on the checkpoint" 'grep -q "^RESUME_DS = \"k-ckpt\"$" "$T/pushed.py" && grep -q "\"u/k-ckpt\"" "$T/meta.json" && grep -q "^MODE = \"full\"$" "$T/pushed.py"'
+check "same rows and start adapter" 'grep -q "^TRAIN_N_SET = 2800$" "$T/pushed.py" && grep -q "^INIT_DS = \"f-final\"$" "$T/pushed.py" && grep -q "\"u/f-final\"" "$T/meta.json"'
 check "checkpoint dataset made" 'grep -q "datasets create" "$T/calls"'
 bash tools/train/resume.sh u ds k smoke > "$T/out4" 2>&1
 check "smoke resumed as smoke" 'grep -q "^MODE = \"smoke\"$" "$T/pushed.py" && grep -q "datasets version" "$T/calls"'

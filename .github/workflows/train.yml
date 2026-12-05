@@ -46,11 +46,21 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-v2 2>&1 | tee pushed.txt
-      - name: Next session of the full run (owner 2026-12-05) - pushes v3 again on its checkpoint when a session has ended
+      - name: Stage 1 (owner 2026-12-05) - 2,800 factory rows (dataset v2), 6.5 h session
+        if: inputs.mode == 'train-factory'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          TRAIN_N_SET=2800 bash tools/train/push.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-f 2>&1 | tee pushed.txt
+      - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
+        if: inputs.mode == 'train-stage2'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/stage2.sh "$U" 2>&1 | tee stage2.txt
+      - name: Next session of a stage that hit its time limit (each does nothing unless its session ended mid-way)
         if: inputs.mode == 'train-resume'
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
-          bash tools/train/resume.sh "$U" solidsketch-ai-train-v3 solidsketch-lora-v3 2>&1 | tee resumed.txt
+          { bash tools/train/resume.sh "$U" solidsketch-ai-train-v2 solidsketch-lora-f; bash tools/train/resume.sh "$U" solidsketch-ai-train-z2c solidsketch-lora-z; } 2>&1 | tee resumed.txt
       - name: Smoke run, second session (the resume path end to end)
         if: inputs.mode == 'train-smoke-resume'
         run: |

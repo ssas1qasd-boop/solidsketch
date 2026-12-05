@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
 # owner 2026-12-04: version 1 (solidsketch-lora, trained on data with 6 CS-4L60 exam-answer turns: never for the CS-4L60
 # demo, never shipped) and version 2 (solidsketch-lora-v2, clean), side by side on the same 150 held-out turns
-for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-v3 solidsketch-lora-smoke; do
+for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-f solidsketch-lora-z solidsketch-lora-smoke; do
   echo "== $KN"; kaggle kernels status "$U/$KN" 2>&1 | tee -a status.txt
   # owner 2026-12-04: a running kernel's live log (steps done / total, time left); the CLI's logs command, last 8 KB
   if grep -Eq "/$KN has status \"KernelWorkerStatus.RUNNING" status.txt; then
@@ -24,4 +24,6 @@ for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-v3 solidsketch-l
 done
 python3 tools/train/compare.py kaggle-out/solidsketch-lora/eval.json kaggle-out/solidsketch-lora-v2/eval.json | tee compare.txt
 # owner 2026-12-05: the smoke run (50 turns, base scored again) on its own table
+# owner 2026-12-05: base -> after 2,800 factory rows -> after 2,800 Zero-to-CAD rows on top
+[ -f kaggle-out/solidsketch-lora-f/eval.json ] && python3 tools/train/compare.py kaggle-out/solidsketch-lora-f/eval.json $( [ -f kaggle-out/solidsketch-lora-z/eval.json ] && echo kaggle-out/solidsketch-lora-z/eval.json) | tee compare-stages.txt || true
 [ -f kaggle-out/solidsketch-lora-smoke/eval.json ] && python3 tools/train/compare.py kaggle-out/solidsketch-lora-smoke/eval.json | tee compare-smoke.txt || true
