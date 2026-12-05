@@ -271,12 +271,22 @@ def part_loss(part):
             loss = answer_loss(model, ids, n_prompt) / ACC
         scaler.scale(loss).backward(); tot += loss.item(); ntok += len(ids)
     return tot, ntok
+def lr_at(step, total, lr=LR, warm=0.05, floor=0.1):
+    """Owner 2026-12-05 19:09 (stage 2): learning rate with 5 % linear warmup, then cosine down to 10 % of LR (gemma.ai
+    best practices for LoRA). From the step number only, so a resumed session goes on at the right rate."""
+    import math
+    w = max(1, int(total * warm))
+    if step < w: return lr * (step + 1) / w
+    p = min(1.0, (step - w) / max(1, total - w))
+    return lr * (floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * p)))
+TOTAL_STEPS = -(-len(enc) // ACC)
 stopped = False
 for b in range(state["seen"], len(enc), ACC):
     if agree(time.time() > deadline): say("time budget reached for this session"); stopped = True; break
     batch = enc[b:b + ACC]; tot, ntok = part_loss(shards(batch, WORLD)[RANK])
     sync_grads(trainable, REDUCE)
     scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+    for g in opt.param_groups: g["lr"] = lr_at(state["step"], TOTAL_STEPS)
     scaler.step(opt); scaler.update(); opt.zero_grad(set_to_none=True)
     tot, ntok = total(tot, ntok)
     state["step"] += 1; state["seen"] = b + len(batch); run += tot; n_tok += ntok; n_ex += len(batch)

@@ -28,7 +28,7 @@ ZR=build/z2c/rev; rm -rf "${ZR:?}"; mkdir -p "$ZR/in" "$ZR/samples/z2c"
 for s in ${Z2C_REV_SHARDS:-0 3 7}; do gh run download "$Z2C_TURNS_RUN" -n "z2c-turns-$s" -D "$ZR/in/$s" > /dev/null || { echo "PROBLEM: download z2c-turns-$s"; exit 1; }; done
 python3 tools/train/revolve_samples.py "$ZR/in" "$ZR/samples/z2c" "${Z2C_REV_N:-400}" || exit 1
 AI_MISTAKES=$ZR/samples AI_MISTAKES_OUT=build/ai_train_rev AI_TURNS_NO_GUIDE=1 AI_TURNS_MAX_S=20 \
-  bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --tests '*AiMistakeFactoryTest.synthetic' -i > logs/turns_rev.log 2>&1 \
+  bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun --tests '*AiMistakeFactoryTest.synthetic' -i > logs/turns_rev.log 2>&1 \
   || { grep -E "error:|FAILED" logs/turns_rev.log | head; exit 1; }
 grep "synthetic mistake" logs/turns_rev.log | tail -1
 rm -rf "${OUT:?}"; mkdir -p "$OUT"
