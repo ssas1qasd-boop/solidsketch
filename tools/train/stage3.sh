@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Owner 2026-12-05: stage 3 = learning by reward (GRPO, tools/train/kernel/grpo.py + tools/train/grpo/rewards.py) on top of
 # stage 2 (kernel solidsketch-lora-z), with cosine + 5 % warmup and a validation curve. When stage 2 is done: its adapter
-# becomes the private dataset solidsketch-lora-z-final and the private kernel solidsketch-lora-g is pushed on it (one T4).
+# becomes the private dataset solidsketch-lora-z-final and the private kernel solidsketch-lora-g is pushed on it (both T4s).
 # Safe to run any time: nothing is pushed until stage 2 is done. Export after it: plan=train-export-grpo / train-npu-grpo.
 # Usage: bash tools/train/stage3.sh <user> [full|smoke]       (plan=train-stage3 / train-stage3-smoke)
 set -euo pipefail
