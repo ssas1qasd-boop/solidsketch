@@ -8,6 +8,7 @@ on:
   workflow_call: {}
 env:
   Z2C_RUN: '47384309133'
+  Z2C_GATE_RUN: ''   # a z2c-turns run whose artifacts hold the new gate output (gate2/): the gate is not run again
 permissions:
   actions: read
   contents: read
@@ -24,14 +25,16 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: actions/download-artifact@v4
         with:
-          name: "z2c-shard-${{ matrix.shard }}"
+          name: "${{ env.Z2C_GATE_RUN != '' && 'z2c-turns-' || 'z2c-shard-' }}${{ matrix.shard }}"
           path: build/z2c/in
-          run-id: ${{ env.Z2C_RUN }}
+          run-id: ${{ env.Z2C_GATE_RUN != '' && env.Z2C_GATE_RUN || env.Z2C_RUN }}
           github-token: ${{ github.token }}
-      - name: Gate again (new drawings)
+      - name: Gate again (new drawings; skipped when the input artifact already holds the new gate output)
         run: |
           mkdir -p logs; bash scripts/fetch_deps.sh > logs/fetch_deps.log 2>&1 && bash scripts/host_jni.sh > logs/host_jni.log 2>&1 \
             || { tail -20 logs/fetch_deps.log logs/host_jni.log; exit 1; }
+          G=build/z2c/in/build/z2c/keep/gate2/z2c
+          if [ -d $G ]; then mkdir -p build/z2c/gate && cp -r $G build/z2c/gate/ && echo "gate output reused: $(ls build/z2c/gate/z2c | wc -l)"; exit 0; fi
           Z2C_GATE_STALL=300 bash scripts/z2c_gate.sh build/z2c/in/conv build/z2c/gate
           echo "passed: $(ls build/z2c/gate/z2c 2>/dev/null | wc -l) training (exam samples are never used for turns)"
       - name: Turns from the passed training samples
@@ -39,15 +42,24 @@ jobs:
           rm -rf build/z2c/gate/z2c-exam
           AI_MISTAKES=build/z2c/gate AI_MISTAKES_OUT=build/z2c/turns AI_TURNS_NO_GUIDE=1 AI_TURNS_MAX_S=20 \
             bash scripts/gradlew.sh -q testDebugUnitTest --tests '*AiMistakeFactoryTest.synthetic' > logs/z2c-turns.log 2>&1 \
-            || { tail -40 logs/z2c-turns.log; exit 1; }
+            || { tail -40 logs/z2c-turns.log; python3 - <<'PY'
+          import glob, re
+          for f in glob.glob("app/build/test-results/testDebugUnitTest/*AiMistakeFactoryTest*.xml"):
+              t = open(f, encoding="utf-8").read(); i = t.find("<failure")
+              print(t[i:i + 4000] if i >= 0 else t[-3000:])
+          PY
+            exit 1; }
           grep -h "heavy\|accepted" logs/z2c-turns.log | tail -3 || true
           python3 tools/z2c/ops_tsv.py build/z2c/gate > build/z2c/turns/ops.tsv
           ls -l build/z2c/turns
+      - name: Keep the new gate output for a rerun (gate2/)
+        if: always()
+        run: mkdir -p build/z2c/keep && cp -r build/z2c/gate build/z2c/keep/gate2 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: "z2c-turns-${{ matrix.shard }}"
-          path: "build/z2c/turns/turns.jsonl\nbuild/z2c/turns/systems.json\nbuild/z2c/turns/clean_maps.txt\nbuild/z2c/turns/ops.tsv\nlogs/z2c-turns.log\nlogs/z2c-gate.log"
+          path: "build/z2c/turns/turns.jsonl\nbuild/z2c/turns/systems.json\nbuild/z2c/turns/clean_maps.txt\nbuild/z2c/turns/ops.tsv\nlogs/z2c-turns.log\nlogs/z2c-gate.log\nbuild/z2c/keep/"
           retention-days: 7
   summary:
     needs: turns
