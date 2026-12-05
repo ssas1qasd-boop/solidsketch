@@ -123,7 +123,12 @@ jobs:
         run: bash tools/train/check.sh 2>&1 | tee check.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: train-out, path: "*.txt", if-no-files-found: ignore }
+        with:
+          name: train-out
+          path: |
+            *.txt
+            logs/*.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4   # owner 2026-12-05: the exported model, downloadable from the run page (Artifacts)
         if: always() && (startsWith(inputs.mode, 'train-export') || startsWith(inputs.mode, 'train-npu'))
         with:

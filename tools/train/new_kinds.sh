@@ -11,7 +11,7 @@ echo "== data: deps, host JNI, DeepCAD, factory"
 bash scripts/fetch_deps.sh > logs/fetch_deps.log 2>&1
 bash scripts/host_jni.sh > logs/host_jni.log 2>&1
 bash scripts/fetch_deepcad.sh > logs/fetch_deepcad.log 2>&1
-bash scripts/ai_factory.sh > logs/ai_factory.log 2>&1 || { tail -20 logs/ai_factory.log; exit 1; }
+bash scripts/ai_factory.sh > logs/ai_factory_run.log 2>&1 || { tail -5 logs/ai_factory_run.log; grep -nE "error:|e: |FAILED|Exception|AssertionError|expected" logs/ai_factory.log | head -40; exit 1; }
 echo "== unit test of the four kinds"
 bash scripts/gradlew.sh -q testDebugUnitTest --tests '*AiMistakeFactoryTest.theFourStage1MistakeKinds' > logs/new_kinds_test.log 2>&1 \
   || { grep -E "error:|FAILED|Assertion" logs/new_kinds_test.log | head; exit 1; }
