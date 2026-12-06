@@ -20,4 +20,14 @@ if [ -n "$(miss)" ]; then
   $APT libc++1 libc++abi1 libunwind-18 > "${TMPDIR:-/tmp}/plugin_deps_apt.log" 2>&1   # run 47598998636: libunwind.so.1 not pulled in
 fi
 M=$(miss); [ -z "$M" ] || { echo "PROBLEM: the Qualcomm plugin still misses: $M"; tail -5 "${TMPDIR:-/tmp}/plugin_deps_apt.log" 2>/dev/null; exit 1; }
+# run 47599877534: "Qnn System library version 1.7.0 is mismatched. The minimum supported version is 1.14.0" after 1 h
+MIN=${SS_QNN_SYSTEM_MIN:-1.14.0}; QS=""; for f in $SO; do case $f in */libQnnSystem.so) QS=$f;; esac; done
+if [ -n "$QS" ]; then
+  VER=${SS_QNN_VER:-"python3 -I $(dirname "$0")/../../../scripts/qnn_system_api_version.py"}
+  V=$($VER "$QS" 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
+  if [ -z "$V" ]; then echo "plugin_deps: warning: could not read the QNN System API version of $QS"
+  elif [ "$(printf '%s\n%s\n' "$MIN" "$V" | sort -V | head -1)" != "$MIN" ]; then
+    echo "PROBLEM: QNN System API $V in $QS is older than the plugin's minimum $MIN (wrong ai-edge-litert-sdk-qualcomm)"; exit 1
+  else echo "plugin_deps: QNN System API $V (minimum $MIN)"; fi
+fi
 echo "plugin_deps: OK ($SO)"

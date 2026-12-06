@@ -39,4 +39,17 @@ SS_PLUGIN_SO="$T/lib.so $T/lib2.so" SS_LIBDIR=/sdk/lib SS_LDD="$T/ldd_path" SS_A
 check "SDK dir on LD_LIBRARY_PATH: QNN libs found, no apt" "[ $r = 0 ] && [ ! -f '$T/apt.log' ]"
 SS_PLUGIN_SO="$T/lib.so $T/none.so" SS_LDD="$T/ldd_path" SS_APT="$T/apt" bash "$S" > /dev/null 2>&1; r=$?
 check "one of several files absent: exit 1" "[ $r = 1 ]"
+# run 47599877534: plugin loaded, then "Qnn System library version 1.7.0 is mismatched. The minimum supported version is
+# 1.14.0" after 1 h (ai-edge-litert 2.3.0 [npu-sdk] pins sdk-qualcomm 0.2.0 = QAIRT 2.42). Checked before the export now.
+touch "$T/installed"; mkdir -p "$T/q"; touch "$T/q/libQnnSystem.so"
+printf '#!/bin/sh\necho "libQnnSystem.so: provider X systemApiVersion 1.7.0"\n' > "$T/ver_old"
+printf '#!/bin/sh\necho "libQnnSystem.so: provider X systemApiVersion 1.16.0"\n' > "$T/ver_new"
+printf '#!/bin/sh\nexit 0\n' > "$T/ver_none"; chmod +x "$T"/ver_*
+SS_PLUGIN_SO="$T/lib.so $T/q/libQnnSystem.so" SS_LDD="$T/ldd_missing" SS_APT="$T/apt" SS_QNN_VER="$T/ver_old" bash "$S" > "$T/o3" 2>&1; r=$?
+check "QNN System API 1.7.0 < 1.14.0: exit 1" "[ $r = 1 ]"
+check "names the old version and the minimum" "grep -q '1.7.0' '$T/o3' && grep -q '1.14.0' '$T/o3'"
+SS_PLUGIN_SO="$T/lib.so $T/q/libQnnSystem.so" SS_LDD="$T/ldd_missing" SS_APT="$T/apt" SS_QNN_VER="$T/ver_new" bash "$S" > "$T/o4" 2>&1; r=$?
+check "QNN System API 1.16.0: exit 0" "[ $r = 0 ] && grep -q '1.16.0' '$T/o4'"
+SS_PLUGIN_SO="$T/lib.so $T/q/libQnnSystem.so" SS_LDD="$T/ldd_missing" SS_APT="$T/apt" SS_QNN_VER="$T/ver_none" bash "$S" > "$T/o5" 2>&1; r=$?
+check "version unreadable: warning, exit 0" "[ $r = 0 ] && grep -qi 'warning' '$T/o5'"
 rm -rf "$T"; echo "plugin_deps: $ok/$n"; [ $ok = $n ]

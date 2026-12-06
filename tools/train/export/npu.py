@@ -6,7 +6,7 @@ Steps (litert-torch 0.10.0's own NPU stages, run one by one so a late failure ke
      the per-layer embedder is ~9 GB in float32;
   2. calibration over the rows of tools/train/npu/calib.py (training rows only, its gate refuses held-out/test/exam rows);
   3. static quantization int8 weights / int16 activations (the a16w8 default), with the int8 embedders bundled;
-  4. AOT compilation for Qualcomm SM8750 (QAIRT from ai-edge-litert[npu-sdk]).
+  4. AOT compilation for Qualcomm SM8750 (QAIRT 2.50 from ai-edge-litert-sdk-qualcomm 2.3.0).
 Usage: python3 npu.py <float.litertlm> <calib.jsonl> <out.litertlm> <work dir> <cache length>"""
 import json, os, shutil, sys, tempfile, time, types
 
