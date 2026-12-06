@@ -115,6 +115,13 @@ class Frozen:
         for name, s in m.get("sets", {}).items():
             for x in s.get("samples", []): self.samples.setdefault(x, name)
             for x in s.get("prompt_hashes", []): self.prompts.setdefault(x, name)
+        # the held-out turns build.py found in a training file (held_out_leak): known, documented; leak_gate.py
+        # --known-leaks lets them pass when it scans the OLD training files (evalsets.sh), never a new one
+        self.leak_samples = {x["sample"] for x in m.get("held_out_leak", []) if x.get("sample")}
+        self.leak_prompts = {x["prompt_hash"] for x in m.get("held_out_leak", []) if x.get("prompt_hash")}
+
+    def known_leak(self, r):
+        return sid(r.get("sample")) in self.leak_samples or prompt_hash(r) in self.leak_prompts
 
     def why(self, r):
         """Why a training / calibration row must not be used (None = clean)."""

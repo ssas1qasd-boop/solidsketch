@@ -96,7 +96,8 @@ def main(argv):
     for i, r in enumerate(dev_f):
         where = [f"{os.path.basename(os.path.dirname(p)) or p}:{'sample' if sid(r.get('sample')) in s else 'prompt'}"
                  for p, (s, pr) in by_file.items() if sid(r.get("sample")) in s or prompt_hash(r) in pr]
-        if where: dev_f[i] = dict(r, leak=where); leak_rows.append({"i": i, "sample": sid(r.get("sample")), "kind": r.get("kind"), "found": where})
+        if where: dev_f[i] = dict(r, leak=where); leak_rows.append({"i": i, "sample": sid(r.get("sample")), "kind": r.get("kind"), "found": where,
+                                                         "prompt_hash": prompt_hash(r)})
     if leak_rows:
         msg = f"{len(leak_rows)} of the 150 held-out turns are in a training file: " + "; ".join(
             f"{x['sample']} {x['kind']} ({', '.join(x['found'])})" for x in leak_rows[:20])
