@@ -497,6 +497,7 @@ class EditorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         renderer = EditorRenderer()
         aiStart()  // AI-0: the model loads in the background (process :ai)
+        aiSkillsRefresh()  // AI team: the saved skills (files/team-skills) for the chat's Skills list
         autoTurn = prefs.getBoolean(AUTO_TURN, true)
         debugOverlay = prefs.getBoolean(DEBUG_OVERLAY, false)  // M9-C; off by default (owner 2026-12-03)
         glView = GLSurfaceView(this).apply {
@@ -821,7 +822,9 @@ class EditorActivity : ComponentActivity() {
                             val lines = aiChat.msgs.drop(before).joinToString(" | ") { m -> when (m) {
                                 is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
                                 is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} ${m.agents.map { it.label }}"; is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString(" / ")
-                                is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }
+                                is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}"
+                                is com.solidsketchapp.app.ai.AiChat.Msg.Team -> "team ${m.team.state} ${m.team.steps.map { "${it.n} ${it.state}" }}"
+                                is com.solidsketchapp.app.ai.AiChat.Msg.Status -> "status: ${m.text}" } }
                             val want = args.getOrNull(0)?.split(',')?.map { com.solidsketchapp.app.ai.AiAgents.State.valueOf(it) }
                             val states = aiChat.agents.map { it.state }
                             val ok = aiChat.agents.isNotEmpty() && if (want != null) states == want else states.all { it == com.solidsketchapp.app.ai.AiAgents.State.DONE }
@@ -844,7 +847,9 @@ class EditorActivity : ComponentActivity() {
                         val lines = aiChat.msgs.drop(before).joinToString(" | ") { m -> when (m) {
                             is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"; is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
                             is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} ${m.agents.map { it.label }}"; is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> m.lines.joinToString(" / ")
-                            is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}" } }.replace("\n", " / ")
+                            is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture ${m.name}"
+                            is com.solidsketchapp.app.ai.AiChat.Msg.Team -> "team ${m.team.state} ${m.team.steps.map { "${it.n} ${it.state}" }}"
+                            is com.solidsketchapp.app.ai.AiChat.Msg.Status -> "status: ${m.text}" } }.replace("\n", " / ")
                         val geo = extruder.bodies.filter { !it.hidden }.joinToString("; ") { b -> val bb = b.bounds
                             "${b.name} ${"%.0f".format(java.util.Locale.US, bb[3] - bb[0])}x${"%.0f".format(java.util.Locale.US, bb[4] - bb[1])}x${"%.0f".format(java.util.Locale.US, bb[5] - bb[2])}" }
                         done(aiLastPath == args.getOrNull(1) && !aiChat.busy, "path $aiLastPath · $lines · bodies(${extruder.bodies.count { !it.hidden }}): $geo")
@@ -876,6 +881,34 @@ class EditorActivity : ComponentActivity() {
                     fun f(v: Double) = "%.2f".format(java.util.Locale.US, v)
                     "${b.name} bbox ${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} z ${f(bb[2])}..${f(bb[5])} volume ${"%.1f".format(java.util.Locale.US, abs(SsNative.volume(b.mesh)))}" })
                 "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
+                // AI team (owner 2026-12-06): types [base64 text], sends it, waits until the team is in state [want]
+                // (DONE / WAITING_USER / CANCELLED / PAUSED; "none": 1.5 s, for controls); the line: path, team, steps, bodies
+                "ai-team-say" -> {
+                    aiChat.input = String(android.util.Base64.decode(args[0], android.util.Base64.DEFAULT), Charsets.UTF_8)
+                    val want = args.getOrNull(1) ?: "DONE"; val limit = (args.getOrNull(2)?.toLongOrNull() ?: 240) * 1000
+                    val before = aiChat.msgs.size
+                    aiLastPath = ""
+                    aiChatSend()
+                    val t0 = System.currentTimeMillis()
+                    fun report(ok: Boolean) {
+                        val t = aiChat.team
+                        val geo = extruder.bodies.filter { !it.hidden }.joinToString("; ") { b -> val bb = b.bounds
+                            "${b.name} ${"%.0f".format(java.util.Locale.US, bb[3] - bb[0])}x${"%.0f".format(java.util.Locale.US, bb[4] - bb[1])}x${"%.0f".format(java.util.Locale.US, bb[5] - bb[2])}" }
+                        val statuses = aiChat.msgs.drop(before).count { it is com.solidsketchapp.app.ai.AiChat.Msg.Status }
+                        val said = aiChat.msgs.drop(before).filterIsInstance<com.solidsketchapp.app.ai.AiChat.Msg.Bot>().joinToString(" / ") { it.text.replace("\n", " ") }.take(600)
+                        done(ok, "path $aiLastPath · team ${t?.state} · steps ${t?.steps?.map { "${it.n} ${it.state} t${it.tries} ${it.step.title}" }} · " +
+                            "statuses $statuses · undo ${history.steps().takeLast(4)} · said: $said · bodies(${extruder.bodies.count { !it.hidden }}): $geo")
+                    }
+                    fun check() {
+                        val t = aiChat.team
+                        val now = System.currentTimeMillis() - t0
+                        if (want == "none") { if (now < 1500) glView.postDelayed({ check() }, 300) else report(aiLastPath.isNotEmpty()); return }
+                        if (t != null && t.state.name == want && now > 800) { glView.postDelayed({ report(true) }, 1200); return }
+                        if (now > limit) { report(false); return }
+                        glView.postDelayed({ check() }, 300)
+                    }
+                    check()
+                }
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
                 "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
@@ -4255,10 +4288,26 @@ class EditorActivity : ComponentActivity() {
 
     /** AI-1: the assistant's tools on the editor's bodies. Geometry runs on the worker with the mesh retained; the body list
      *  changes on the UI thread. All changes of one request are one undo step ("AI: <request>"). */
-    private inner class AiHost(private val request: String, private val scope: AgentScope? = null) : AiAgent.Host {
+    private inner class AiHost(private val request: String, private val scope: AgentScope? = null, private val record: Boolean = true) : AiAgent.Host {
         override fun beginChange() = onUi {
             if (extruder.busy) error("the editor is busy; try again in a moment")
-            if (scope == null) step("AI: " + request.take(40))  // an agent's step is recorded when it finishes (agentDone)
+            // an agent's step is recorded when it finishes (agentDone); a team step by the team (one undo group per step)
+            if (scope == null && record) step("AI: " + request.take(40))
+        }
+
+        /** AI team: [op].n separate copies of a body, copy k moved by k (its size along the axis + the gap). */
+        fun copy(op: com.solidsketchapp.app.ai.AiTeamPlan.Op.Copy): String {
+            val (b, m) = take(op.body)
+            try {
+                val bb = SsMove.bounds(m) ?: error("no bounds")
+                val ax = when (op.axis) { 'x' -> 0; 'y' -> 1; else -> 2 }
+                val step = bb[3 + ax] - bb[ax] + op.gap
+                val names = (1..op.n).map { k ->
+                    val t = DoubleArray(3); t[ax] = k * step
+                    add(SsMove.transform(m, SsMove.translation(t)), "Copy", "copy $k of \"${b.name}\"").substringAfter("created ").substringBefore(" (")
+                }
+                return "copied \"${b.name}\" ${op.n} time${if (op.n == 1) "" else "s"} along ${op.axis}: ${names.joinToString()}"
+            } finally { SsNative.free(m) }
         }
 
         /** The bodies this host may use: all visible ones, or an agent's own (its target and what it made). */
@@ -4550,6 +4599,8 @@ class EditorActivity : ComponentActivity() {
         val typed = aiChat.input.trim()
         val atts = aiChat.attachments.toList()
         if ((typed.isEmpty() && atts.isEmpty()) || aiChat.busy) return
+        // AI team (owner 2026-12-06): controls of a running team, saved skills, and the team itself only when asked for
+        if (atts.isEmpty() && aiTeamSend(typed)) return
         // point 10c: explicit commands run directly, without the model (works before the model is ready)
         if (atts.isEmpty()) when (val d = AiCommands.parse(typed, extruder.bodies.filter { !it.hidden }.map { it.name })) {
             is AiCommands.Result.Direct -> { aiLastPath = "direct"; aiDirect(typed, d); return }
@@ -4798,6 +4849,185 @@ class EditorActivity : ComponentActivity() {
     private fun aiCancel(a: com.solidsketchapp.app.ai.AiAgents.Agent) {
         if (a.state.ordinal >= com.solidsketchapp.app.ai.AiAgents.State.DONE.ordinal) return
         a.cancel(); toast("${a.label}: cancelling"); aiChat.tick++
+    }
+
+    // ---- AI team (owner 2026-12-06, docs/ai/IN-APP-AGENTS.md): liaison / worker / reviewer in the chat, opt-in only ----
+
+    /** The team's CAD side on the editor: a step's bodies are kept at its start; commit = ONE undo step "AI team k: title",
+     *  rollback = the kept bodies back. Called on the team's thread (the body list changes on the UI thread). */
+    private inner class TeamHost(request: String) : com.solidsketchapp.app.ai.AiTeam.Host {
+        private val ai = AiHost(request, record = false)
+        private var kept: List<Extruder.Body>? = null
+        override fun snapshot() = onUi {
+            extruder.bodies.filter { !it.hidden }.map { b ->
+                val v = SsNative.volume(b.mesh)
+                // closed: a Manifold solid (sscore keeps closed 2-manifolds only) with triangles and a positive volume
+                com.solidsketchapp.app.ai.AiTeam.Body(b.name, b.bounds.copyOf(), abs(v), SsNative.triangleCount(b.mesh) > 0 && v > 0)
+            }
+        }
+        override fun begin(step: Int, title: String) = onUi {
+            if (extruder.busy) error("the editor is busy; try again in a moment")
+            kept?.let { for (b in it) SsNative.free(b.mesh) }
+            kept = extruder.bodies.toList().also { l -> for (b in l) SsNative.retain(b.mesh) }
+        }
+        override fun exec(call: AiAgent.Call) = ai.exec(call).also { runOnUiThread { redraw() } }
+        override fun copy(op: com.solidsketchapp.app.ai.AiTeamPlan.Op.Copy) = ai.copy(op).also { runOnUiThread { redraw() } }
+        override fun commit(step: Int, title: String) = onUi {
+            kept?.let { history.recordBodies("AI team $step: $title", it); for (b in it) SsNative.free(b.mesh) }
+            kept = null; redraw()
+        }
+        override fun rollback(step: Int) = onUi {
+            kept?.let { extruder.setBodies(it, carry = false); for (b in it) SsNative.free(b.mesh) }
+            kept = null; redraw()
+        }
+    }
+
+    private val aiSkillStore by lazy { com.solidsketchapp.app.ai.AiTeamSkillStore(java.io.File(filesDir, "team-skills")) }
+    /** The interval for the next team run, set in the chat before it starts ("تقرير كل 5 دقايق"). */
+    private var aiTeamEvery = com.solidsketchapp.app.ai.AiTeamStatus.DEFAULT_MIN
+    private var aiSkillToExport: com.solidsketchapp.app.ai.AiTeamSkill? = null
+    private val aiSkillExporter = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
+        val sk = aiSkillToExport; aiSkillToExport = null
+        if (u != null && sk != null) try {
+            contentResolver.openOutputStream(u)?.use { it.write(com.solidsketchapp.app.ai.AiTeamSkill.export(sk).toByteArray()) }
+            aiBot("Exported the skill \"${sk.name}\".")
+        } catch (t: Throwable) { aiBot("The skill could not be exported: ${t.message}") }
+    }
+    private val aiSkillImporter = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) try {
+            val text = contentResolver.openInputStream(u)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("could not read the file")
+            val sk = aiSkillStore.importFile(text); aiSkillsRefresh()
+            aiBot("Imported the skill \"${sk.name}\" (${sk.steps.size} steps).")
+        } catch (t: Throwable) { aiBot("Not imported: ${t.message}") }
+    }
+
+    private fun aiSkillsRefresh() { aiChat.skills = try { aiSkillStore.all() } catch (t: Throwable) { emptyList() } }
+
+    private val aiTeamUi = object : com.solidsketchapp.app.ai.AiTeamUi {
+        override fun toggleTeam() {
+            aiChat.teamMode = !aiChat.teamMode
+            aiBot(if (aiChat.teamMode) "Team mode on: your next requests go to the team (liaison, worker, reviewer). Tap again to turn it off."
+                else "Team mode off: requests run as before.")
+        }
+        override fun control(c: com.solidsketchapp.app.ai.AiTeamPlan.Control) { aiChat.team?.takeIf { it.running }?.control(c) }
+        override fun openSkills() { aiSkillsRefresh(); aiChat.skillsOpen = !aiChat.skillsOpen }
+        override fun runSkill(s: com.solidsketchapp.app.ai.AiTeamSkill) { aiChat.skillsOpen = false; aiSkillRun(s, emptyMap(), false) }
+        override fun exportSkill(s: com.solidsketchapp.app.ai.AiTeamSkill) {
+            aiSkillToExport = s
+            try { aiSkillExporter.launch(s.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "_") + ".skill.json") } catch (t: Throwable) { toast("Could not open the picker: ${t.message}") }
+        }
+        override fun deleteSkill(s: com.solidsketchapp.app.ai.AiTeamSkill) { aiSkillStore.delete(s.name); aiSkillsRefresh(); aiBot("Deleted the skill \"${s.name}\".") }
+        override fun importSkill() { try { aiSkillImporter.launch(arrayOf("application/json", "text/plain", "*/*")) } catch (t: Throwable) { toast("Could not open the picker: ${t.message}") } }
+    }
+
+    private fun aiUserMsg(typed: String) {
+        aiChat.input = ""; aiChat.plusOpen = false
+        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User(typed))
+    }
+
+    /** The team's part of Send: true if the message was for the team or the skills (handled here). */
+    private fun aiTeamSend(typed: String): Boolean {
+        val ar = com.solidsketchapp.app.ai.AiChat.arabic(typed)
+        val team = aiChat.team?.takeIf { it.running }
+        val c = com.solidsketchapp.app.ai.AiTeamPlan.control(typed)
+        if (team != null) {
+            if (c != null) { aiUserMsg(typed); aiLastPath = "team-control"; team.control(c); return true }
+        } else if (c is com.solidsketchapp.app.ai.AiTeamPlan.Control.Interval) {
+            aiUserMsg(typed); aiLastPath = "team-control"; aiTeamEvery = c.minutes
+            aiBot(if (ar) (if (c.minutes == 0) "تمام، الفريق الجاي مش هيبعت تقارير لوحده." else "تمام، الفريق الجاي هيبعت تقرير كل ${c.minutes} دقيقة.")
+                else if (c.minutes == 0) "OK, the next team run sends no timed reports." else "OK, the next team run reports every ${c.minutes} min.")
+            return true
+        }
+        com.solidsketchapp.app.ai.AiTeamSkill.command(typed)?.let { cmd -> aiUserMsg(typed); aiLastPath = "skill"; aiSkillCmd(cmd, ar); return true }
+        val req = com.solidsketchapp.app.ai.AiTeamPlan.optIn(typed) ?: if (aiChat.teamMode) typed else null
+        if (team != null) {  // a team is working: one at a time, the user steers it
+            aiUserMsg(typed); aiLastPath = "team-busy"
+            aiBot(if (ar) "الفريق شغال دلوقتي. قول: فين وصلنا / استنى / كمل / الغي / غير الخطوة N: ... / زود: ..." else
+                "The team is working. Say: where are we / pause / resume / cancel / change step N: ... / add: ...")
+            return true
+        }
+        if (req == null) return false
+        aiUserMsg(typed); aiLastPath = "team"
+        aiTeamStart(req, ar, null, null)
+        return true
+    }
+
+    /** Starts a team run: [given] steps (a skill) or the request planned by the liaison. */
+    private fun aiTeamStart(req: String, ar: Boolean, given: List<com.solidsketchapp.app.ai.AiTeamPlan.Step>?, skill: com.solidsketchapp.app.ai.AiTeamSkill?) {
+        val t = com.solidsketchapp.app.ai.AiTeam(aiModel(), TeamHost(req), object : com.solidsketchapp.app.ai.AiTeam.Listener {
+            override fun changed(team: com.solidsketchapp.app.ai.AiTeam) = runOnUiThread {
+                aiChat.tick++
+                val cur = team.steps.firstOrNull { it.state == com.solidsketchapp.app.ai.AiTeam.StepState.RUNNING || it.state == com.solidsketchapp.app.ai.AiTeam.StepState.CHECKING }
+                if (cur != null) com.solidsketchapp.app.ai.AiTeamService.update(this@EditorActivity, "Step ${cur.n} of ${team.steps.size}: ${cur.step.title} (try ${cur.tries})")
+            }
+            override fun say(text: String) = aiBot(text)
+            override fun status(text: String) = runOnUiThread {
+                aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Status(text))
+                com.solidsketchapp.app.ai.AiTeamService.update(this@EditorActivity, text)
+                aiTrace?.invoke("team-status", org.json.JSONObject().put("text", text))
+            }
+        })
+        t.autoTickMs = 15_000
+        t.timer.set(skill?.everyMin ?: aiTeamEvery, System.currentTimeMillis())
+        skill?.let { t.tries = it.tries }
+        aiChat.team = t
+        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Team(t))
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            try { requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4242) } catch (e: Throwable) { }
+        com.solidsketchapp.app.ai.AiTeamService.start(this, if (ar) "الفريق شغال" else "The team is working")
+        if (given != null) t.start(given, ar, req) else t.start(req, ar)
+        Thread {
+            t.await(Long.MAX_VALUE)
+            runOnUiThread { com.solidsketchapp.app.ai.AiTeamService.stop(this); aiChat.tick++; redraw() }
+        }.start()
+    }
+
+    private fun aiSkillRun(s: com.solidsketchapp.app.ai.AiTeamSkill, values: Map<String, String>, ar: Boolean) {
+        if (aiChat.team?.running == true) { aiBot(if (ar) "الفريق شغال دلوقتي؛ استنى لما يخلص أو الغيه." else "The team is working now; wait for it or cancel it."); return }
+        when (val e = s.expand(values)) {
+            is com.solidsketchapp.app.ai.AiTeamSkill.Expanded.Missing -> aiBot(if (ar) "محتاج قيمة ${e.param}: شغّل skill ${s.name} ${e.param}=..." else "I need a value for ${e.param}: run skill ${s.name} ${e.param}=...")
+            is com.solidsketchapp.app.ai.AiTeamSkill.Expanded.Ok -> {
+                val names = extruder.bodies.filter { !it.hidden }.map { it.name }
+                val steps = e.texts.mapIndexed { i, txt ->
+                    val st = com.solidsketchapp.app.ai.AiTeamPlan.stepOf(txt, names) ?: com.solidsketchapp.app.ai.AiTeamPlan.whole(txt)
+                    st.copy(title = s.steps.getOrNull(i)?.title?.takeIf { it.isNotBlank() } ?: st.title)
+                }
+                aiBot((if (ar) "بشغّل الـ skill \"${s.name}\"" else "Running the skill \"${s.name}\"") + if (values.isEmpty()) "" else " (${values.entries.joinToString { "${it.key}=${it.value}" }})")
+                aiTeamStart(e.texts.joinToString("; "), ar, steps, s)
+            }
+        }
+    }
+
+    private fun aiSkillCmd(cmd: com.solidsketchapp.app.ai.AiTeamSkill.Cmd, ar: Boolean) {
+        try {
+            when (cmd) {
+                is com.solidsketchapp.app.ai.AiTeamSkill.Cmd.Save -> {
+                    val t = aiChat.team
+                    if (t == null || t.steps.isEmpty()) { aiBot(if (ar) "مفيش خطوات أحفظها لسه: شغّل الفريق الأول (فريق: ...)." else "Nothing to save yet: run the team first (team: ...)."); return }
+                    val name = cmd.name.ifEmpty { (if (ar) "طريقة " else "skill ") + (aiSkillStore.all().size + 1) }
+                    val sk = aiSkillStore.save(com.solidsketchapp.app.ai.AiTeamSkill.fromSteps(name,
+                        t.steps.map { com.solidsketchapp.app.ai.AiTeamSkill.SkillStep(it.step.title, it.step.text) }, cmd.params, t.timer.everyMin))
+                    aiSkillsRefresh()
+                    aiBot((if (ar) "حفظت الـ skill \"${sk.name}\": ${sk.steps.size} خطوات" else "Saved the skill \"${sk.name}\": ${sk.steps.size} steps") +
+                        (if (sk.params.isEmpty()) "" else " · " + sk.params.entries.joinToString { "${it.key}=${it.value}" }) +
+                        (if (ar) ". شغّله بـ: شغّل skill ${sk.name}" else ". Run it with: run skill ${sk.name}"))
+                }
+                is com.solidsketchapp.app.ai.AiTeamSkill.Cmd.Run -> {
+                    val sk = aiSkillStore.find(cmd.name) ?: run { aiBot((if (ar) "مفيش skill اسمها " else "No skill called ") + "\"${cmd.name}\""); return }
+                    aiSkillRun(sk, cmd.values, ar)
+                }
+                com.solidsketchapp.app.ai.AiTeamSkill.Cmd.List -> {
+                    aiSkillsRefresh(); aiChat.skillsOpen = true
+                    val l = aiChat.skills
+                    aiBot(if (l.isEmpty()) (if (ar) "مفيش skills محفوظة لسه." else "No saved skills yet.") else
+                        (if (ar) "الـ skills المحفوظة:" else "Saved skills:") + l.joinToString("") { "\n• ${it.name} (${it.steps.size})" + if (it.params.isEmpty()) "" else " " + it.params.entries.joinToString { e -> "${e.key}=${e.value}" } })
+                }
+                is com.solidsketchapp.app.ai.AiTeamSkill.Cmd.Delete -> aiBot(if (aiSkillStore.delete(cmd.name)) "${if (ar) "مسحت" else "Deleted"} \"${cmd.name}\"" else "${if (ar) "مفيش skill اسمها" else "No skill called"} \"${cmd.name}\"").also { aiSkillsRefresh() }
+                is com.solidsketchapp.app.ai.AiTeamSkill.Cmd.Rename -> { val sk = aiSkillStore.rename(cmd.from, cmd.to); aiSkillsRefresh(); aiBot("${if (ar) "بقى اسمها" else "Renamed to"} \"${sk.name}\"") }
+                is com.solidsketchapp.app.ai.AiTeamSkill.Cmd.Set -> { val sk = aiSkillStore.setParams(cmd.name, cmd.params); aiSkillsRefresh()
+                    aiBot("\"${sk.name}\": " + sk.params.entries.joinToString { "${it.key}=${it.value}" }) }
+            }
+        } catch (t: Throwable) { aiBot((if (ar) "مقدرتش: " else "Could not: ") + (t.message ?: t.toString())) }
     }
 
     @Composable
@@ -7260,7 +7490,7 @@ class EditorActivity : ComponentActivity() {
                 } }
                 if (aiChat.open) com.solidsketchapp.app.ai.AiChatOverlay(aiChat, aiModelLine(),
                     onSend = { aiChatSend() }, onClose = { aiChat.open = false; aiChat.plusOpen = false }, onCancel = { aiCancel(it) }, onModel = { aiOpen = true },
-                    onPick = { aiPick(it) }, onFileAccess = { aiAskAccess() })
+                    onPick = { aiPick(it) }, onFileAccess = { aiAskAccess() }, team = aiTeamUi)
             }
             if (aiOpen) AiDialog()
             }  // M10 K0: end of the normal UI (hidden while Sky is on)

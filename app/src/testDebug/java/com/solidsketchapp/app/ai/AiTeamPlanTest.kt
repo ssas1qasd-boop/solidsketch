@@ -60,6 +60,14 @@ class AiTeamPlanTest {
         assertNull(AiTeamPlan.split("hello"))
     }
 
+    @Test fun mixedPiecesRunExactOnesDirectlyAndTheRestAsModelSteps() {
+        val steps = AiTeamPlan.mixed("make a flange with 6 holes, then loft to a tube and copy it 3 times")!!
+        assertEquals(listOf("make a flange with 6 holes", "loft to a tube and copy it 3 times"), steps.map { it.text })
+        val s2 = AiTeamPlan.mixed("box 30 x 30 x 10, then draw a rose")!!
+        assertTrue(s2[0].ops.isNotEmpty()); assertTrue(s2[1].ops.isEmpty())
+        assertNull(AiTeamPlan.mixed("make a plate and three more like it"))  // one piece: the liaison's model plans it
+    }
+
     @Test fun modelPlanParsedAndChecked() {
         val ans = """{"steps":[{"title":"Flange","do":"make a flange d 80 t 10 with 6 holes d 8"},""" +
             """{"title":"Copy","do":"copy it 3 times","call":{"tool":"copy","body":"last","n":3}},""" +

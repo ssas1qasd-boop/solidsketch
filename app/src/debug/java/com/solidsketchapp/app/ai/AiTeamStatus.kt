@@ -19,12 +19,12 @@ object AiTeamStatus {
     data class View(val done: Int, val total: Int, val worker: String, val reviewer: String, val waiting: String, val elapsedMin: Long, val paused: Boolean)
 
     fun text(v: View, ar: Boolean): String = if (ar) buildString {
-        append("📋 تقرير الفريق · خلصنا ${v.done} من ${v.total} · ${v.elapsedMin} دقيقة").append(if (v.paused) " · متوقف مؤقتاً" else "").append('\n')
+        append("تقرير الفريق · خلصنا ${v.done} من ${v.total} · ${v.elapsedMin} دقيقة").append(if (v.paused) " · متوقف مؤقتاً" else "").append('\n')
         append("• العامل: ").append(v.worker.ifEmpty { "فاضي" }).append('\n')
         append("• المراجع: ").append(v.reviewer.ifEmpty { "لسه مراجعش حاجة" }).append('\n')
         append("• مستني منك: ").append(v.waiting.ifEmpty { "ولا حاجة" })
     } else buildString {
-        append("📋 Team status · ${v.done} of ${v.total} steps done · ${v.elapsedMin} min").append(if (v.paused) " · paused" else "").append('\n')
+        append("Team status · ${v.done} of ${v.total} steps done · ${v.elapsedMin} min").append(if (v.paused) " · paused" else "").append('\n')
         append("• Worker: ").append(v.worker.ifEmpty { "idle" }).append('\n')
         append("• Reviewer: ").append(v.reviewer.ifEmpty { "nothing checked yet" }).append('\n')
         append("• Waiting on you: ").append(v.waiting.ifEmpty { "nothing" })

@@ -125,7 +125,9 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
     }, null)
 
     private fun plan(request: String): List<AiTeamPlan.Step> {
-        AiTeamPlan.split(request, host.snapshot().map { it.name })?.let { return it }
+        val names = host.snapshot().map { it.name }
+        AiTeamPlan.split(request, names)?.let { return it }
+        AiTeamPlan.mixed(request, names)?.let { return it }
         val s = sched ?: return listOf(AiTeamPlan.whole(request))
         val id = "$run-liaison"
         s.open(id, "You plan CAD work for SolidSketch. Answer with one line of JSON only.")
@@ -310,7 +312,7 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
         }
         val sc = sched ?: error(if (ar) "الخطوة دي محتاجة النموذج، والنموذج مش جاهز" else "this step needs the model, and no model is loaded")
         val id = "$run-worker-${s.n}-${s.tries}"
-        sc.open(id, AiAgent.SYSTEM_PROMPT + "\nYou are the worker of an AI team. Do only this step: ${s.step.text}\n" +
+        sc.open(id, AiAgent.SYSTEM_PROMPT + "\nYou are the worker of an AI team. Do only this task: ${s.step.text}\n" +
             "Write your final {\"answer\"} in ${AiPlan.language(request)}.")
         try {
             val first = bodiesText() + "\nStep: " + s.step.text + (if (feedback.isEmpty()) "" else "\n$feedback")

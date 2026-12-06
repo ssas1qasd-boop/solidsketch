@@ -70,6 +70,14 @@ object AiTeamPlan {
         return ps.map { stepOf(it, bodies) ?: return null }
     }
 
+    /** Several pieces where some are not exact: each exact piece runs directly, each other piece is a model step for the
+     *  worker (no planner turn: a small model splits badly, the user's own "then" is the split). Null for one piece. */
+    fun mixed(text: String, bodies: List<String> = emptyList()): List<Step>? {
+        val ps = pieces(text)
+        if (ps.size < 2 || ps.size > MAX_STEPS) return null
+        return ps.map { stepOf(it, bodies) ?: whole(it) }
+    }
+
     /** One piece as a step with exact operations, or null. */
     fun stepOf(piece: String, bodies: List<String> = emptyList()): Step? {
         val ar = arabic(piece)

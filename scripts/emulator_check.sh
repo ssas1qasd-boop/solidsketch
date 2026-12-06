@@ -309,6 +309,33 @@ elif [ "$PLAN" = bolt ]; then  # ---- SKILLS-LOOP (owner 2026-12-03): the bolt d
     for v in front side iso; do cmd v view $v > /dev/null; cmd fit fit > /dev/null; sleep 2; shot bolt-$r-3-$v; done
   done
   cp "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" "$OUT/ai-turns.txt" 2>/dev/null || echo "no server log" > "$OUT/ai-turns.txt"
+elif [ "$PLAN" = team ]; then  # ---- AI team (owner 2026-12-06, docs/ai/IN-APP-AGENTS.md): liaison / worker / reviewer, skills ----
+  STEP_FILES=""
+  adb shell wm size 1080x2340; adb shell wm density 420; sleep 2
+  cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
+  quick "scripted model (TEST model, not Gemma; only the rose step reaches it)" ai-fake 800
+  quick "chat open" ai-chat open
+  tsay() { local label=$1 text=$2 want=$3 shotname=$4
+    WAIT=300; quick "$label" ai-team-say "$(printf '%s' "$text" | base64 -w0)" "$want" 240; WAIT=300
+    sleep 2; adb exec-out screencap -p > "$OUT/shots/team-$shotname.png"; }
+  tsay "a normal command stays normal (no team): delete last (the crankshaft goes)" "delete last" none 01-normal
+  tsay "interval for the next run, set in the chat (Arabic)" "تقرير كل 5 دقايق" none 02-interval
+  tsay "team: extrude a 40x20 rectangle 10 mm, then copy it twice (2 checked steps, 3 bodies)" "team: extrude a 40x20 rectangle 10 mm, then copy it twice" DONE 03-extrude-copy
+  cmd ai-chat ai-chat close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/team-04-bodies.png"
+  quick "chat open" ai-chat open
+  tsay "save as skill with a parameter (Arabic)" "احفظ الخطوات دي باسم بلوك مستطيل بمتغيرات w=40" none 05-saved
+  tsay "skills list (the Skills panel opens)" "skills" none 06-skills
+  tsay "run the skill with w=60 (2 more checked steps)" "شغّل skill بلوك مستطيل w=60" DONE 07-skill-run
+  tsay "team with a step the TEST model cannot do: 3 tries, then it waits for the user" "team: box 30 x 30 x 10, then draw a rose" WAITING_USER 08-failed
+  tsay "where are we? (Arabic, status now)" "فين وصلنا" none 09-status
+  tsay "skip the failed step: the run ends" "skip" DONE 10-skipped
+  cmd ai-chat ai-chat close > /dev/null; cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/team-11-final.png"
+  quick "Undo: the last team step only (the box goes)" undo
+  cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/team-12-after-undo.png"
+  quick "chat open" ai-chat open
+  tsay "four dictionary steps in one team request (four checked undo steps)" "team: box 20 x 20 x 20; box 25 x 25 x 25; box 30 x 30 x 30; box 35 x 35 x 35" DONE 13-four-boxes
+  adb shell wm size reset; adb shell wm density reset
+  [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after team: OK" || log "PROBLEM: the app is not running"
 elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat splits a request into 3 agents (scripted model) ----
   # the user guide's run: the crankshaft (opened above), "3 agents: ...", the result from front / top / 3D, one Undo, the
   # same request again with agent 3 cancelled. The traces (ai-run-1.json, ai-undo.json, ai-run-2.json) come back with the run.

@@ -22,6 +22,9 @@ class AiTeamSkillTest {
         assertEquals(mapOf("n" to "6", "d" to "80"), s.params)
         assertEquals(5, s.everyMin)
         assertTrue(s.triggers.contains("فلانشة 6 خروم"))
+        // a number written against a letter ("40x20") is a parameter too; 140 or 4.0 are not 40
+        val r = AiTeamSkill.fromSteps("block", listOf(AiTeamSkill.SkillStep("E", "extrude a 40x20 rectangle 10 mm at x 140 y 4.0")), mapOf("w" to "40"))
+        assertEquals("extrude a {w}x20 rectangle 10 mm at x 140 y 4.0", r.steps[0].text)
     }
 
     @Test fun expandUsesDefaultsAndOverridesAndAsksForMissing() {

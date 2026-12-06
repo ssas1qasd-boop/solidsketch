@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -87,6 +88,10 @@ class AiChat {
         class Lines(val lines: List<String>) : Msg()
         /** A picture the user attached (a thumbnail in the chat). */
         class Picture(val image: ImageBitmap, val name: String) : Msg()
+        /** AI team (docs/ai/IN-APP-AGENTS.md): the task list of a team run, live. */
+        class Team(val team: AiTeam) : Msg()
+        /** AI team: a status card (worker / reviewer / waiting on you). */
+        class Status(val text: String) : Msg()
     }
 
     /** Something attached before Send: a file loaded into the model, or a picture. */
@@ -106,6 +111,13 @@ class AiChat {
     var tick by mutableIntStateOf(0)
     var splitAt by mutableLongStateOf(0L)
     var status by mutableStateOf("")
+    /** AI team: on = the next requests go to the team (the Team button; opt-in only, owner 2026-12-06). */
+    var teamMode by mutableStateOf(false)
+    /** The team of the last team run (running or finished). */
+    var team by mutableStateOf<AiTeam?>(null)
+    /** The saved skills list is open (the Skills button). */
+    var skillsOpen by mutableStateOf(false)
+    var skills by mutableStateOf<List<AiTeamSkill>>(emptyList())
     /** Goes up to put the cursor in the text box and open the keyboard (a tap on the box does the same). */
     var focusTick by mutableIntStateOf(0)
 
@@ -197,7 +209,7 @@ class AiModelLine(val text: String, val ready: Boolean, val error: Boolean = fal
  *  navigation bar (3-button or gesture) and, while typing, right on top of the keyboard. */
 @Composable
 fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose: () -> Unit, onCancel: (AiAgents.Agent) -> Unit,
-                  onModel: () -> Unit, onPick: (String) -> Unit, onFileAccess: () -> Unit) {
+                  onModel: () -> Unit, onPick: (String) -> Unit, onFileAccess: () -> Unit, team: AiTeamUi? = null) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).windowInsetsPadding(WindowInsets.statusBars)) {
         val hgt = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = hgt)
@@ -215,12 +227,14 @@ fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose:
             if (model.askFileAccess) Text("Allow file access (to read the model from Download)", color = AI_TEAL, fontSize = 13.sp,
                 modifier = Modifier.heightIn(min = 48.dp).clickable { onFileAccess() }.padding(vertical = 14.dp))
             if (chat.status.isNotEmpty()) Text(chat.status, color = AI_GREY, fontSize = 11.sp)
+            if (team != null) AiTeamBar(chat, team)
+            if (team != null && chat.skillsOpen) AiSkillsPanel(chat, team)
             val list = rememberLazyListState()
             // the end of the last message in view, also after the keyboard opens (the list gets shorter; emulator run 47021578750)
             val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
             LaunchedEffect(chat.msgs.size, chat.tick, imeBottom) { if (chat.msgs.isNotEmpty()) list.animateScrollToItem(chat.msgs.size - 1, 100_000) }
             LazyColumn(Modifier.weight(1f, fill = false).heightIn(min = 60.dp).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(chat.msgs) { m -> AiBubble(m, chat.tick, onCancel) }
+                items(chat.msgs) { m -> AiBubble(m, chat.tick, onCancel, team) }
             }
             // attachments: chips with an x, before Send
             if (chat.attachments.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp),
@@ -281,7 +295,7 @@ private fun AiInputBar(chat: AiChat, ready: Boolean, onSend: () -> Unit, onPlus:
 }
 
 @Composable
-private fun AiBubble(m: AiChat.Msg, tick: Int, onCancel: (AiAgents.Agent) -> Unit) {
+private fun AiBubble(m: AiChat.Msg, tick: Int, onCancel: (AiAgents.Agent) -> Unit, team: AiTeamUi? = null) {
     val rtl = TextStyle(textDirection = TextDirection.Content)
     when (m) {
         is AiChat.Msg.User -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -298,6 +312,9 @@ private fun AiBubble(m: AiChat.Msg, tick: Int, onCancel: (AiAgents.Agent) -> Uni
             for (a in m.agents) AiAgentChip(a, tick, onCancel)
             Text("Long-press an agent to cancel it", color = AI_GREY, fontSize = 11.sp)
         }
+        is AiChat.Msg.Team -> AiTeamCard(m.team, tick, team)
+        is AiChat.Msg.Status -> Text(m.text, color = Color.White, fontSize = 13.sp, style = rtl, modifier = Modifier.widthIn(max = 330.dp)
+            .border(1.dp, AI_TEAL, RoundedCornerShape(14.dp)).background(Color(0xFF203038), RoundedCornerShape(14.dp)).padding(10.dp).testTag("ai-team-status"))
         is AiChat.Msg.Lines -> Column(Modifier.background(AI_BOT, RoundedCornerShape(14.dp)).padding(10.dp)) {
             for (l in m.lines) Text(l, color = if (l.startsWith("✓")) AI_CYAN else if (l.startsWith("✗")) AI_RED else Color.White, fontSize = 13.sp,
                 style = rtl, modifier = Modifier.padding(vertical = 2.dp))
@@ -369,5 +386,103 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
 fun AiFabAt(fab: Offset, onClick: () -> Unit) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars)) {
         Box(Modifier.offset(fab.x.dp - 26.dp, fab.y.dp - 26.dp)) { AiAssistantButton(52.dp, onClick) }
+    }
+}
+
+// ---- AI team (owner 2026-12-06, docs/ai/IN-APP-AGENTS.md): Team button, task list card, saved skills ----
+
+/** What the team's controls do (the Editor runs them). */
+interface AiTeamUi {
+    fun toggleTeam()
+    fun control(c: AiTeamPlan.Control)
+    fun openSkills()
+    fun runSkill(s: AiTeamSkill)
+    fun exportSkill(s: AiTeamSkill)
+    fun deleteSkill(s: AiTeamSkill)
+    fun importSkill()
+}
+
+/** A chip of at least 48 dp. */
+@Composable
+private fun AiChip(label: String, on: Boolean, tag: String, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp).clickable { onClick() }.padding(vertical = 6.dp).testTag(tag), contentAlignment = Alignment.Center) {
+        Text(label, color = if (on) Color(0xFF10181C) else Color.White, fontSize = 13.sp,
+            modifier = Modifier.background(if (on) AI_TEAL else AI_BAR, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 9.dp))
+    }
+}
+
+@Composable
+private fun AiTeamBar(chat: AiChat, ui: AiTeamUi) {
+    val ar = chat.msgs.lastOrNull { it is AiChat.Msg.User }?.let { AiChat.arabic((it as AiChat.Msg.User).text) } ?: false
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AiChip(if (ar) (if (chat.teamMode) "الفريق: شغال" else "الفريق: مقفول") else (if (chat.teamMode) "Team: on" else "Team: off"), chat.teamMode, "ai-team-toggle") { ui.toggleTeam() }
+        AiChip((if (ar) "الـ Skills" else "Skills") + if (chat.skills.isEmpty()) "" else " (${chat.skills.size})", chat.skillsOpen, "ai-skills-toggle") { ui.openSkills() }
+    }
+}
+
+@Composable
+private fun AiSkillsPanel(chat: AiChat, ui: AiTeamUi) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()).background(AI_BOT, RoundedCornerShape(14.dp)).padding(10.dp).testTag("ai-skills")) {
+        if (chat.skills.isEmpty()) Text("No saved skills yet. After a team run say: \"save this as skill <name>\" / \"احفظ الخطوات دي باسم ...\"",
+            color = AI_GREY, fontSize = 12.sp, style = TextStyle(textDirection = TextDirection.Content))
+        for (s in chat.skills) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(s.name, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(textDirection = TextDirection.Content))
+            Text("${s.steps.size} steps" + (if (s.params.isEmpty()) "" else " · " + s.params.entries.joinToString { "${it.key}=${it.value}" }) +
+                (if (s.description.isEmpty()) "" else " · ${s.description}"), color = AI_GREY, fontSize = 11.sp, maxLines = 2,
+                style = TextStyle(textDirection = TextDirection.Content))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AiChip("Run", false, "ai-skill-run") { ui.runSkill(s) }
+                AiChip("Export", false, "ai-skill-export") { ui.exportSkill(s) }
+                AiChip("Delete", false, "ai-skill-delete") { ui.deleteSkill(s) }
+            }
+        }
+        AiChip("Import a skill file…", false, "ai-skill-import") { ui.importSkill() }
+    }
+}
+
+/** The team's task list: one row per step (mark, title, try k of n, the reviewer's word), Pause / Resume, Cancel and the
+ *  status interval while it runs. [tick] recomposes it on every change. */
+@Composable
+private fun AiTeamCard(t: AiTeam, @Suppress("UNUSED_PARAMETER") tick: Int, ui: AiTeamUi?) {
+    val rtl = TextStyle(textDirection = TextDirection.Content)
+    val ar = t.ar
+    Column(Modifier.widthIn(max = 340.dp).background(AI_BOT, RoundedCornerShape(14.dp)).padding(10.dp).testTag("ai-team-card"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val done = t.steps.count { it.state == AiTeam.StepState.DONE }
+        val head = when (t.state) {
+            AiTeam.RunState.PLANNING -> if (ar) "الفريق بيخطط…" else "The team is planning…"
+            AiTeam.RunState.RUNNING -> if (ar) "الفريق شغال · $done من ${t.steps.size}" else "Team at work · $done of ${t.steps.size}"
+            AiTeam.RunState.PAUSED -> if (ar) "متوقف مؤقتاً · $done من ${t.steps.size}" else "Paused · $done of ${t.steps.size}"
+            AiTeam.RunState.WAITING_USER -> if (ar) "مستنيك · $done من ${t.steps.size}" else "Waiting for you · $done of ${t.steps.size}"
+            AiTeam.RunState.DONE -> if (ar) "خلص · $done من ${t.steps.size}" else "Done · $done of ${t.steps.size}"
+            AiTeam.RunState.CANCELLED -> if (ar) "اتلغى · $done من ${t.steps.size}" else "Cancelled · $done of ${t.steps.size}"
+        }
+        Text(head, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, style = rtl)
+        Text(if (ar) "العامل · المراجع · أنا (المنسق)" else "worker · reviewer · me (liaison)", color = AI_GREY, fontSize = 11.sp, style = rtl)
+        for (s in t.steps) {
+            val col = when (s.state) { AiTeam.StepState.DONE -> AI_CYAN; AiTeam.StepState.FAILED -> AI_RED; AiTeam.StepState.RUNNING, AiTeam.StepState.CHECKING -> Color.White; else -> AI_GREY }
+            Row(verticalAlignment = Alignment.Top) {
+                Text(AiChatMark.of(s.state), color = col, fontSize = 15.sp, modifier = Modifier.width(22.dp))
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text("${s.n}. ${s.step.title}" + (if (s.tries > 0) "  (${if (ar) "محاولة" else "try"} ${s.tries}/${t.tries})" else "") +
+                        (if (s.state == AiTeam.StepState.CHECKING) (if (ar) " · بيتراجع" else " · checking") else ""), color = col, fontSize = 13.sp, style = rtl)
+                    if (s.check.isNotEmpty()) Text(s.check, color = if (s.state == AiTeam.StepState.DONE) AI_GREY else AI_RED, fontSize = 11.sp, style = rtl, maxLines = 3)
+                }
+            }
+        }
+        if (ui != null && t.running) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (t.state == AiTeam.RunState.PAUSED) AiChip(if (ar) "كمل" else "Resume", true, "ai-team-resume") { ui.control(AiTeamPlan.Control.Resume) }
+            else if (t.state == AiTeam.RunState.RUNNING) AiChip(if (ar) "إيقاف مؤقت" else "Pause", false, "ai-team-pause") { ui.control(AiTeamPlan.Control.Pause) }
+            if (t.state == AiTeam.RunState.WAITING_USER) {
+                AiChip(if (ar) "حاول تاني" else "Retry", true, "ai-team-retry") { ui.control(AiTeamPlan.Control.Retry) }
+                AiChip(if (ar) "نط" else "Skip", false, "ai-team-skip") { ui.control(AiTeamPlan.Control.Skip) }
+            }
+            AiChip(if (ar) "إلغاء" else "Cancel", false, "ai-team-cancel") { ui.control(AiTeamPlan.Control.Cancel) }
+            val every = t.timer.everyMin
+            AiChip(if (every == 0) (if (ar) "تقارير: مقفولة" else "Reports: off") else if (ar) "تقرير كل $every د" else "Every $every min", false, "ai-team-interval") {
+                val next = listOf(5, 10, 20, 30, 0).let { l -> l[(l.indexOf(every).takeIf { it >= 0 } ?: 1) .let { (it + 1) % l.size }] }
+                ui.control(AiTeamPlan.Control.Interval(next))
+            }
+            AiChip(if (ar) "فين وصلنا" else "Status", false, "ai-team-status-now") { ui.control(AiTeamPlan.Control.Status) }
+        }
     }
 }

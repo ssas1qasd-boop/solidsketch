@@ -55,7 +55,7 @@ data class AiTeamSkill(val id: String, val name: String, val triggers: List<Stri
             val ps = LinkedHashMap(params)
             val out = steps.map { s ->
                 var t = AiPlan.digits(s.text)
-                for ((k, v) in ps) if (v.isNotBlank()) t = Regex("(?<![\\w.{])" + Regex.escape(AiPlan.digits(v)) + "(?![\\w.}])").replace(t, "{$k}")
+                for ((k, v) in ps) if (v.isNotBlank()) t = Regex("(?<![0-9.{])" + Regex.escape(AiPlan.digits(v)) + "(?![0-9.}])").replace(t, "{$k}")
                 SkillStep(s.title, t)
             }
             val desc = description.ifEmpty { steps.joinToString("; ") { it.title } }
