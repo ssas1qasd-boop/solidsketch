@@ -2,6 +2,8 @@
 # same parts + unpack-on-first-start + sha256 scheme as AI-0d (scripts/pack_model.sh --any), then install it on the newest
 # emulator API and check the model unpacks (sha256) and the app does not crash. The emulator has no Qualcomm NPU and the
 # app's AI is NPU-only, so the load itself fails there (expected); the phone is NOT VERIFIED until the owner installs it.
+# 5b unblock (owner 14:20 Cairo): AGP 8.7.3 writes the APK without the parts; tools/train/export/apk_zip64.py appends them
+# (Zip64) and the newest build-tools apksigner signs again (debug key) and verifies.
 # Dispatch (through emulator.yml, which is on the default branch): gh workflow run emulator.yml --ref ai-agents-skills
 #   -R ssas1qasd-boop/solidsketch -f plan=apk-model-final-npu   (model = artifact litertlm-final-npu)
 # Result: artifact apk-model-<which> (the APK, for the owner) + apk-model-check (summary.md, shots, logcat, apksigner).
@@ -35,7 +37,10 @@ jobs:
           gh run download "$RID" -n "$A" -D /mnt/m
           M=$(find /mnt/m -name '*.litertlm' | head -1); [ -s "$M" ] || { echo "PROBLEM: no .litertlm in $A"; exit 1; }
           ls -l "$M" | tee -a model-source.txt
-          bash scripts/pack_model.sh --any "$M" 268435456   # 256 MiB parts: 1 GiB parts ran AGP compressDebugAssets out of heap (run 47643328387)
+          # 256 MiB parts (1 GiB ran compressDebugAssets out of heap, run 47643328387), packed OUTSIDE the assets: AGP 8.7.3's
+          # packager has no Zip64 (run 47644652632), so the parts are appended after the build (apk_zip64.py, owner 14:20 Cairo)
+          PACK_OUT=/mnt/m/model bash scripts/pack_model.sh --any "$M" 268435456
+          mkdir -p app/src/debug/assets/model; cp /mnt/m/model/manifest.tsv app/src/debug/assets/model/
           rm -f "$M"; df -h /
       - name: Held-out turns for the debug score screen (#2; first 20 of the 150, never committed, never training data)
         env: { KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
@@ -52,7 +57,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with: { packages: platform-tools }
       - name: SDK packages (the versions CLAUDE.md names)
-        run: sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+        run: |
+          sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+          BTV=$(sdkmanager --list 2>/dev/null | grep -oE 'build-tools;[0-9]+\.[0-9]+\.[0-9]+ ' | sort -V | tail -1 | tr -d ' ')
+          echo "newest build-tools: $BTV (apksigner for the Zip64 APK)"; sdkmanager "$BTV" > /dev/null
       - name: local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
       - run: bash scripts/fetch_deps.sh
@@ -76,8 +84,16 @@ jobs:
         run: |
           set -o pipefail; bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 -Dorg.gradle.jvmargs=-Xmx7g --max-workers=2 2>&1 | tail -40
           mkdir -p apk-check; APK=app/build/outputs/apk/debug/solidsketch_v27-debug.apk
+          ls -l "$APK" | tee apk-check/apk-agp.txt
+          BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1); echo "build-tools: $BT" | tee -a apk-check/apk-agp.txt
+          # Zip64 post-step (owner 14:20 Cairo): the model parts appended to AGP's APK, then signed again with the debug key
+          python3 tools/train/export/apk_zip64.py "$APK" /mnt/m/big.apk /mnt/m/model/part*.litertlm 2>&1 | tee apk-check/zip64.txt
+          [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apk_zip64.py failed"; exit 1; }
+          KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; [ -f "$KS" ] || { echo "PROBLEM: no debug keystore at $KS"; exit 1; }
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --in /mnt/m/big.apk --out "$APK" 2>&1 | tee apk-check/apksigner-sign.txt
+          [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apksigner sign failed on the Zip64 APK"; exit 1; }
+          rm -rf /mnt/m/big.apk /mnt/m/model
           ls -l "$APK" | tee apk-check/apk.txt
-          BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify -v "$APK" 2>&1 | tee apk-check/apksigner.txt; [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apksigner verify failed"; exit 1; }
           "$BT/zipalign" -c -p 4 "$APK" && echo "zipalign: OK" | tee -a apk-check/apk.txt || echo "zipalign -c: FAILED" | tee -a apk-check/apk.txt
           python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); n=[i for i in z.infolist() if 'model/' in i.filename]; print('model entries', len(n), 'stored' if all(i.compress_type==0 for i in n) else 'COMPRESSED', sum(i.file_size for i in n), 'bytes'); print('score asset', 'assets/score/heldout.json' in z.namelist())" "$APK" | tee -a apk-check/apk.txt
