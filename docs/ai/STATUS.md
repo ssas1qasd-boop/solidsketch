@@ -1,5 +1,6 @@
 # Pipeline status (newest first, last 8)
 
+- 2026-12-06 04:30 UTC: step 3 47599885750 failed as expected (QNN 1.7.0, old SDK); step 3 = 47608419161 on sdk 2.3.0 + vision pin. TPU export kernel started: export.sh SS_LOCAL=1 (test_export 13/13).
 - 2026-12-06 04:25 UTC: lora-z step 225/348 (train-pull 47606944206), ends about 06:40. Picked 55333a5 1396e5a c7a243f from stage4-prep (21/21, 18/18, 5/5). 3b 47605916687 and step 3 47599885750 in export.
 - 2026-12-06 04:00 UTC: 3b 47599877534: the plugin loaded (libs fix worked), then compile failed: "Qnn System library version 1.7.0 is mismatched, minimum 1.14.0" (ai-edge-litert 2.3.0 [npu-sdk] pins sdk-qualcomm 0.2.0 = QAIRT 2.42). Fix: sdk-qualcomm 2.3.0 = QAIRT 2.50, plugin_deps checks the version first (13/13). 3b = 47605916687.
 - 2026-12-06 02:50 UTC: the new plugin_deps check stopped 3b 47598998636 at 7 min (libunwind.so.1 still missing after libc++1); now also libunwind-18 (test 9/9). 3b = 47599877534, step 3 = 47599885750.
@@ -7,4 +8,3 @@
 - 2026-12-06 02:00 UTC: lora-z step 90/348 at 103 min (train-pull 47594002418), ends about 06:40. 3b 47592064373 in export 45 min (cap working so far).
 - 2026-12-06 01:15 UTC: 3b 47581095734 died after 1 h 58 min ("hosted runner lost communication", RAM swapped away, no log, no plugin error). NPU export now capped at 13 GB RAM in its own cgroup (memcap.sh, test_memcap 5/5); 3b = 47592064373. lora-z running.
 - 2026-12-06 00:46 UTC: lora-z (stage 2) is RUNNING on Kaggle (train-pull 47589115143; queued about 4 h), ends about 07:00 UTC. 3b 47581095734 still in export after 1.5 h.
-- 2026-12-05 23:24 UTC: step 3 47574452927 failed in compile_litertlm like 3b (tool problem, not the weights); held until 3b 47581095734 shows the plugin error.
