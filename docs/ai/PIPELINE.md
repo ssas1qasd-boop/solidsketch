@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-00:46 UTC: lora-z (stage 2) RUNNING on Kaggle since about 00:40 (train-pull 47589115143), ends about 07:00. 3b 47581095734 still in export: when it ends read the printed plugin .error, then fix 3b and step 3 together (QAIRT candidate in step 3). Step 3 held.
+01:01 UTC: lora-z (stage 2) RUNNING on Kaggle since about 00:40 (train-pull 47589115143), ends about 07:00. 3b 47581095734 still in export at 01:01 (1 h 50 min, past the 1 h 17 min where 47573542173 failed): when it ends read the printed plugin .error, then fix 3b and step 3 together (QAIRT candidate in step 3). Step 3 held.
