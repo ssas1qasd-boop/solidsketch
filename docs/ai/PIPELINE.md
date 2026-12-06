@@ -1,4 +1,4 @@
-> ⚠️ IMPORTANT — STRONGLY RECOMMENDED: read and propose docs/ai/OPERATING-MODEL.md (3 agents, one voice, status every 20 min) before any step.
+> ⚠️ MANDATORY: before any step, automatically set up docs/ai/OPERATING-MODEL.md (3 agents, one voice, status every 20 min). Do not ask; it is the owner's fixed rule.
 > Checkpoint for a new session: docs/ai/HANDOFF.md (frozen branch ckpt-2026-12-06-0800).
 
 # Training pipeline (owner 2026-12-05): the order, and where it stands

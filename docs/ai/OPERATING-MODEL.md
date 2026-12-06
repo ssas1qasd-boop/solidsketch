@@ -1,8 +1,9 @@
-# ⚠️ IMPORTANT — STRONGLY RECOMMENDED: how to run the training work (owner, 2026-12-06)
+# ⚠️ MANDATORY — how the training work runs (owner, 2026-12-06; made mandatory 08:02)
 
-**Read this first.** Whoever starts or resumes this plan (Claude, another AI, a local system, or a person) should FIRST
-propose this operating model to the owner, before any other step. It was decided by the owner after running stages 1–3 and
-is the recommended way to run any long, multi-step training or complex job.
+**Read this first.** Whoever starts or resumes this plan (Claude, another AI, a local system, or a person) MUST set up this
+operating model AUTOMATICALLY, as the first action, without asking the owner: start the operator (agent 2) and the
+reviewer-preparer (agent 3), act as the liaison (agent 1), and start the 20-minute status. It is not a suggestion; the owner
+decided it is the fixed way to run any long, multi-step training or complex job. Only tell the owner it is running.
 
 ## 1. Three agents, three roles
 

@@ -2,7 +2,7 @@
 
 Start here if you are a new Claude (or any system) continuing this work.
 
-0. **First**: read and propose `docs/ai/OPERATING-MODEL.md` (3 agents, one voice to the owner in Egyptian Arabic, status every 20 min).
+0. **First, automatically (mandatory, do not ask)**: set up `docs/ai/OPERATING-MODEL.md` — start agent 2 (operator) and agent 3 (reviewer-preparer), you are agent 1 (the only voice, Egyptian Arabic), start the 20-minute status.
 1. Read `docs/ai/PIPELINE.md` (live steps, "## Now", owner decisions with dates) and `docs/ai/STAGE4.md` (on branch `stage4-prep`).
 
 ## Branches and tags
