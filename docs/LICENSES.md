@@ -18,6 +18,8 @@ Rule: every dependency is listed here with its license *before* it is added.
 | androidx.webkit:webkit | 1.12.1 | Apache-2.0 | WebViewAssetLoader in the WebView shell |
 | Android NDK r30 LLVM libc++ (`libc++_shared.so`) | 30.0.16248370 | Apache-2.0 WITH LLVM-exception | C++ runtime, shipped in the APK (milestone 1) |
 | sscore (our own code) | 0.1.0 | proprietary (owner) | native core, `sscore/` |
+| apk_sign64.py (our own code, `tools/train/export/`) | 2026-12-06 | proprietary (owner) | build tool only, not shipped: APK Signature Scheme v2 + v3 signer/verifier with Zip64 support, written from the public spec (source.android.com APK Signature Scheme v2/v3, PKWARE APPNOTE Zip64 records); layout matched to AOSP apksig's output (Apache-2.0, no code copied) |
+| Python `cryptography` | latest (CI) | Apache-2.0 OR BSD-3-Clause | build tool only (apk_sign64.py: PKCS#12 keystore, RSA/ECDSA signatures), not shipped |
 | Android Gradle Plugin | 8.7.3 | Apache-2.0 | build only, not shipped |
 | CMake 4.1.2 / Ninja (Android SDK) | 4.1.2 | BSD-3-Clause / Apache-2.0 | build only, not shipped |
 | Kotlin stdlib (org.jetbrains.kotlin:kotlin-stdlib, + org.jetbrains:annotations 13.0) | 2.0.21 | Apache-2.0 | shipped in the APK (milestone 3, Kotlin viewer) |

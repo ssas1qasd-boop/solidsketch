@@ -1,0 +1,59 @@
+name: Zip64 APK probe
+# Owner 2026-12-06 14:35 Cairo (5b signing): can a >4 GiB (Zip64) APK be signed (our apk_sign64.py: v2 + v3) and installed on
+# the newest emulator API, with a model part past 4 GiB readable? Also: stock apksigner on Zip64, byte compare with stock
+# apksigner on a non-Zip64 APK, and the v1-only (targetSdk 29) fallback. Test app only (tools/apk_probe), key made here.
+on:
+  workflow_call:
+    inputs:
+      plan: { type: string, required: true }   # zip64-probe or zip64-probe-<api>
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
+          sudo mkdir -p /mnt/w && sudo chown $USER /mnt/w; df -h / /mnt
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: platform-tools }
+      - name: Newest build-tools and platform
+        run: |
+          BTV=$(sdkmanager --list 2>/dev/null | grep -oE 'build-tools;[0-9]+\.[0-9]+\.[0-9]+ ' | sort -V | tail -1 | tr -d ' ')
+          PV=$(sdkmanager --list 2>/dev/null | grep -oE 'platforms;android-[0-9]+ ' | sort -V | tail -1 | tr -d ' ')
+          echo "$BTV $PV"; sdkmanager "$BTV" "$PV" > /dev/null
+          pip install -q cryptography
+      - name: Our signer's tests
+        run: python3 tools/train/tests/test_apk_sign64.py | tee probe-test.txt
+      - name: Build the probe app, the parts and the APK variants
+        run: mkdir -p probe-out && cp probe-test.txt probe-out/ && bash tools/apk_probe/build_probe.sh /mnt/w probe-out 18 256
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: API level
+        id: api
+        run: P='${{ inputs.plan }}'; A=${P#zip64-probe}; A=${A#-}; echo "api=${A:-36}" >> "$GITHUB_OUTPUT"
+      - name: Install + read the last part on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ steps.api.outputs.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          disk-size: 20000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash tools/apk_probe/emu_probe.sh /mnt/w probe-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: zip64-probe, path: "probe-out/*.txt" }
+      - name: Results
+        if: always()
+        run: cat probe-out/*.txt

@@ -25,6 +25,10 @@ jobs:
     permissions: { actions: read, contents: read }
     secrets: inherit
   # owner 2026-12-06 13:10/13:15 Cairo: plan=apk-model-<which> = one big debug APK with litertlm-<which> inside + emulator check
+  zip64-probe:
+    if: startsWith(inputs.plan, 'zip64-probe')
+    uses: ./.github/workflows/zip64-probe.yml
+    with: { plan: "${{ inputs.plan }}" }
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
     uses: ./.github/workflows/apk-model.yml
@@ -42,7 +46,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'zip64-probe') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
