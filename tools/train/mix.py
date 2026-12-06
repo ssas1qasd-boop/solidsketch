@@ -2,8 +2,8 @@
 """Phase 10: the training mix from AiMistakeFactoryTest's turns (build/ai_train/turns.jsonl + systems.json).
 Right-first turns (map lines and task calls) are all kept; mistake -> fix turns (real + synthetic) are about 25 % of the mix (plan item 12: 20-30 %),
 balanced across the mistake kinds. Eval = the spot chat samples (split "eval"), never trained on.
-Writes <out>/train.jsonl and <out>/eval.jsonl as {"messages":[user, assistant]} (Gemma has no system role: the system
-prompt goes first in the user turn, as the app sends it) and <out>/mix.md with the counts.
+Writes <out>/train.jsonl and <out>/eval.jsonl as {"messages":[system, user, assistant]} (owner 2026-12-06 06:21: the
+system prompt in its own system turn, as AiService.kt sends systemInstruction; tools/train/app_format.py) and <out>/mix.md.
 Usage: python3 tools/train/mix.py build/ai_train [out_dir] [--fix 0.25] [--seed 1]"""
 import json, os, random, sys
 from collections import Counter, defaultdict
@@ -31,7 +31,7 @@ def main(argv):
     os.makedirs(out, exist_ok=True)
 
     def ex(t):
-        return {"messages": [{"role": "user", "content": systems[t["sys"]] + "\n\n" + t["prompt"]},
+        return {"messages": [{"role": "system", "content": systems[t["sys"]]}, {"role": "user", "content": t["prompt"]},
                              {"role": "assistant", "content": t["answer"]}], "kind": t["kind"], "sample": t["sample"]}
     for name, rows in (("train", train), ("eval", ev)):
         with open(os.path.join(out, name + ".jsonl"), "w", encoding="utf-8") as w:

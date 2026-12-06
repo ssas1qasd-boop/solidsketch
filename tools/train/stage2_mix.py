@@ -6,6 +6,7 @@
   - the rest from the other stage 2 mix rows, each kind its share (the kernel's own pick() rule).
 Appends the counts to <out>/mix.md. Usage: stage2_mix.py <mix dir> <stage1 train.jsonl> <out dir> [n] [replay_frac] [new_cap]"""
 import collections, json, os, random, sys
+from app_format import to_app, full_prompt
 
 NEW = ("fix:same feature twice", "fix:subtractKeep reversed", "fix:revolve missing points", "fix:revolve negative r",
        "fix:target world")
@@ -27,9 +28,9 @@ def share(rows, n, rnd):
 def main(mix, stage1, out, n=2800, frac=0.25, cap=300, seed=2):
     rnd = random.Random(seed)
     load = lambda p: [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
-    z = load(f"{mix}/train.jsonl"); s1 = load(stage1)
-    ev = {json.dumps(r["messages"][0], sort_keys=True) for r in load(f"{mix}/eval.jsonl")} if os.path.exists(f"{mix}/eval.jsonl") else set()
-    s1 = [r for r in s1 if json.dumps(r["messages"][0], sort_keys=True) not in ev]
+    z = [to_app(r) for r in load(f"{mix}/train.jsonl")]; s1 = [to_app(r) for r in load(stage1)]   # app format (owner 06:21)
+    ev = {full_prompt(r) for r in load(f"{mix}/eval.jsonl")} if os.path.exists(f"{mix}/eval.jsonl") else set()
+    s1 = [r for r in s1 if full_prompt(r) not in ev]
     new = [r for r in z if r.get("kind") in NEW]; rest = [r for r in z if r.get("kind") not in NEW]
     n_rep = min(len(s1), round(n * frac)); rep = rnd.sample(s1, n_rep)
     for r in rep: r["src"] = "replay"

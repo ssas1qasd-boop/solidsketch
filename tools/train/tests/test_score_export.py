@@ -24,7 +24,7 @@ def run(right):   # an exported model that answers `right` of the 20 correctly
     k = {"i": 0}
     def asker(_):
         def ask(u):
-            k["i"] += 1; return want[u] if k["i"] <= right else "{}"
+            k["i"] += 1; return want[u[-1]["content"]] if k["i"] <= right else "{}"
         return ask
     return s.main(["m", evp, stp, os.path.join(d, "o.json")], asker=asker)
 check("expected from eval.json: training 17, base 0", s.expected(held[:20], json.load(open(stp)), 20) == (17, 0))
