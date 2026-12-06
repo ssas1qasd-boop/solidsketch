@@ -84,6 +84,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - OWNER 2026-12-06 23:45 Cairo: we keep working on the DEBUG build only (it opens straight into the native editor). Team mode and skills stay in src/debug; no move to release now (replaces the 23:31 release line). Release stays the WebView build until the owner decides otherwise.
 - STANDING OWNER RULE (restated 2026-12-06 23:55 Cairo): every emulator test of an AI feature or fix uses the REAL model: the latest stage's CPU .litertlm (now solidsketch-model-final), adb-pushed into the debug app. Scripted/fake models are only for unit tests, never as the evidence that a feature works. Applies to every agent.
 - OWNER 2026-12-07 (about 00:35 Cairo): stage 3 option (a): split the model over the 2 T4s (device_map model parallel, NO DDP, one process), same bf16 precision as stages 1/2; add gradient checkpointing as a safety margin. New 3-try budget for step 6 (smoke) under this rule. Test the device_map split in the GRPO kernel tests first; then push the smoke on T4 x2 (one GPU kernel only). If it passes, pick 1aa9e3a and start step 7 with the same setup.
+- OWNER 2026-12-07 (~00:50 Cairo): plan B for stage 3 if option (a) (model split over 2 T4s) fails its 3 tries = Kaggle TPU (v5e-8, own ~20 h/week quota), which needs porting the GRPO kernel to PyTorch/XLA or JAX. Do not start the TPU port before (a) fails; then report to agent 1 first.
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
