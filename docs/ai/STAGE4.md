@@ -68,6 +68,17 @@ The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 4. After training: CPU export with the 100-turn gate, then the NPU build and `npu_vs_cpu.py` (phone answers).
 5. `plan=train-score-sets-test` once, for the final report table (base, stage 1-4, dev + test). Test numbers are never used to choose anything.
 
+## 4b. Stage 4 notes (owner, 2026-12-06 06:13)
+Candidate kinds of training examples for stage 4:
+- (a) more rows of the kinds stage 3 scores weakest on. The per-kind tables decide (`tables.py`). At base, fix was 0/10.
+- (b) rows in the app's real prompt format (system prompt separate). Only if the owner approves that change, which is still **pending**.
+- (c) vision rows (a picture of a sketch or part -> CAD steps). The model has vision but was never trained on pictures.
+- (d) multi-turn conversations (ask -> do -> the user edits -> go on from the built model).
+- (e) user-guide questions about the app (only 1 in the eval today).
+- (f) 20-25 % replay of stages 1-2 against forgetting.
+- The frozen test set never enters training.
+- Total stage 4 mix: at most 2,800 rows. Builder: `tools/train/stage4_mix.py`, quotas in `tools/train/stage4/config.json`. Data on the runner: `plan=train-stage4-data`, which writes the private dataset `solidsketch-ai-train-s4`.
+
 ## 5. Decide after stage 3 results
 - **System prompt placement (#1)**: owner decision pending. If yes, stage 4 retrains with the system role and the app stays as it is.
 - What stage 4 trains: more Zero-to-CAD rows, weak kinds from the dev table (plate, l_bracket, bolt_nut subtract order), or a second GRPO round with the geometry reward (#8).
