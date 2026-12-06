@@ -2,7 +2,7 @@
 
 What has to be ready before stage 4 trains. Stage 4's final shape is decided after stage 3's results (section 5).
 Source: the review `docs/reports/training-pipeline-review.md` (findings #1-#26, recommendations R1-R15).
-Nothing on this branch has run on Kaggle or the GPU. Only the unit tests in `tools/train/tests/` were run (all 29 pass).
+Nothing on this branch has run on Kaggle or the GPU. Only the unit tests in `tools/train/tests/` were run. CPU-only runs on this branch: `train-evalsets`, `train-stage4-data` (section 2 and 4b).
 The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 
 ## 1. Merge order (hand to the worker)
@@ -20,6 +20,9 @@ The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 | `e5830b1` | Per-stage per-kind tables (`score.py`, `score_sets.sh`, `score_pull.sh`, `tables.py`). `train.py`/`push.sh` can score on the whole dev set (`EVALSETS_DS`, empty by default = no change) | After stage 2 ends (it touches `train.py`) |
 | `b8526b5` | Reserved eval samples (factory 230+, DeepCAD after the chat test, a quarter of Zero-to-CAD by sha256) are never trained, even before the manifest exists | Any time |
 | `b8459ec`, `4817874` | `stage4_mix.py` + `stage4/config.json` + `plan=train-stage4-data` (private dataset `solidsketch-ai-train-s4`) | Any time (new files and a new mode) |
+| `1c5cdb8` | Clean held-out subset: `frozen.held_out_clean()` (the held-out turns never in a training file, 132 of 150 if try 1's 18 leaks hold), `evalsets/clean.py <manifest> <eval.json>...` scores base/trained on all 150 and on the clean ones. `test_clean_subset` 8/8 | Any time (new file + 2 small functions). Use it for every stage's report from now on (stage 1's 127/150 and stage 2's score again on the clean subset) |
+| `262dc70`, `0358232` | `leak_gate.py --known-leaks` (only `evalsets.sh`, on the old training files: the documented held-out leaks pass, every other frozen row still stops it); manifest printed in the run log. `test_evalsets` 29/29 | With `3d620fc`/`a0701c8` (any time). Without it `plan=train-evalsets` fails at its last gate |
+| `fd05c9b` | `stage4_mix.py`: the spill goes round again when the last spill source (howto) is short (run 47607568524 gave 2,650 rows, not 2,800). `test_stage4_mix` 23/23 | With `b8459ec` (any time) |
 | `84fc3a8` | `train.py` pinned packages | **Only after stage 2 is done**. A `train-resume` session must not change libraries mid-run |
 
 ## 2. Eval items (owner's list), status
@@ -30,7 +33,8 @@ The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 - [x] d) the 240 chat test is drawn from samples disjoint from dev and test. `build.py` fails when they overlap, and `spot_pick.py` skips frozen samples.
 - [x] e) export gate on 100 turns (`SS_EXPORT_N`, default 100).
 - [x] f) per-kind tables for base and stages 1-4 on the same sets: `plan=train-score-sets` (`-test` for the final report) and then `plan=train-pull-scores` give `scores.md`.
-- [ ] **Run `plan=train-evalsets`** (ready, NOT dispatched): `gh workflow run emulator.yml --ref stage4-prep -R ssas1qasd-boop/solidsketch -f plan=train-evalsets -f z2c_run=47464607658`. CPU only, about 2-4 h (it builds factory 000-259 and synthetic turns). Then commit `evalsets-manifest.json` from the `train-out` artifact as `tools/train/evalsets/manifest.json`. It fails on purpose if any of the 150 held-out turns is in a training file. That is a real check: today's `chat.txt` (200-229) is not the one v2 was built with, so a rebuilt v2 would have put the 150 into training.
+- [ ] **`plan=train-evalsets`**: try 1 = run 47607261373 stopped (18 of the 150 held-out turns are in a training file). Try 2 = run 47616144323 (commit 7b5aa49) cancelled at 25 min by agent 3: it would have failed at its last step, because `leak_gate.py` scans the old training files with the new manifest and the 18 leaked samples are in them (fix `262dc70`, test first). **Try 3 = run 47618196475** (commit 0358232), CPU only, 2-4 h. When it succeeds: commit `evalsets-manifest.json` (artifact `train-out`, or the `MANIFEST-B64-BEGIN` block of the run log: `base64 -d | gunzip`) as `tools/train/evalsets/manifest.json`, then run `plan=train-stage4-data` again.
+- [x] Clean held-out subset (`1c5cdb8`): the held-out turns never in a training file (`held_out_clean` in the manifest; from `held_out_leak` for older manifests). Every stage reports its score on all 150 AND on the clean subset: `python3 tools/train/evalsets/clean.py tools/train/evalsets/manifest.json eval-*.json`. `tables.py` shows the same split on the dev set ("factory, never in training").
 - [ ] Create dataset `solidsketch-lora-g-final` (stage 3 adapter + `stage2_adapter`) when stage 3 ends, so `score_sets.sh` includes stage 3.
 - [ ] Run `plan=train-score-sets` when no GPU kernel of ours runs (the script waits by itself).
 
@@ -99,7 +103,12 @@ Candidate kinds of training examples for stage 4:
 - Every source passes the gates: frozen sets, reserved samples, the 150 held-out turns, the chat test (only emulator successes may use it) and the exams.
 - A source with too few rows gives the rest of its quota to Zero-to-CAD new, then factory new, then new mistake kinds, then how-to.
 - `grpo_pool.jsonl` holds 600 new prompts that are not in the SFT rows, for an optional stage 4 GRPO pass.
-- `plan=train-stage4-data` was dispatched as run `47607568524` (first build, with placeholders).
+- `plan=train-stage4-data` run `47607568524` (commit 4817874): **success**, dataset `solidsketch-ai-train-s4` uploaded, but it is NOT the build to train on:
+  - 2,650 rows, not 2,800: no new how-to turns (pool 0) and the howto quota was lost in the spill (fixed `fd05c9b`).
+  - Old prompt format (system prompt inside the user turn): it ran before `3937fc6`/`e17c26e`.
+  - No frozen manifest yet, so the frozen gate refused nothing. Held-out 150 (9,938 rows), chat test (7,873) and reserved eval samples (186,442: factory 230+, DeepCAD after the chat test, the reserved quarter of Zero-to-CAD) were refused, so by construction no dev/test sample is in it; 0 exam rows were seen. `leak_gate`: OK.
+  - Rows: replay 616, new_kinds 250, factory_new 434, z2c_new 1,350; GRPO pool 600.
+  - Next: run it again after the manifest is committed (frozen gate on, app format, 2,800 rows), and once more after stage 3 (placeholders).
 - **Waits for stage 3** (then run `plan=train-stage4-data` again):
   - `tools/train/stage4/weak_kinds.json`: the weakest kinds from the dev table.
   - `S4_REWARD_FILTERED`: a jsonl of stage 3 answers (`messages` + `gold` + `got`). This needs a GPU pass that samples stage 3's answers; `stage4_mix.py` keeps only the ones that score 3.0 again.
