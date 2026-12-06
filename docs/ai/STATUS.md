@@ -1,5 +1,6 @@
 # Pipeline status (newest first, last 8)
 
+- 2026-12-06 02:50 UTC: the new plugin_deps check stopped 3b 47598998636 at 7 min (libunwind.so.1 still missing after libc++1); now also libunwind-18 (test 9/9). 3b = 47599877534, step 3 = 47599885750.
 - 2026-12-06 02:35 UTC: 3b 47592064373 failed at compile after 1 h 05 (cap worked): Qualcomm plugin not loaded, QAIRT libs need libc++.so.1/libc++abi/libunwind (not on the runner). Fix: plugin_deps.sh installs libc++1 libc++abi1 and checks the plugin + libQnn* load before the export (test 8/8, proved on Ubuntu 24.04). 3b = 47598998636, step 3 = 47599006784.
 - 2026-12-06 02:00 UTC: lora-z step 90/348 at 103 min (train-pull 47594002418), ends about 06:40. 3b 47592064373 in export 45 min (cap working so far).
 - 2026-12-06 01:15 UTC: 3b 47581095734 died after 1 h 58 min ("hosted runner lost communication", RAM swapped away, no log, no plugin error). NPU export now capped at 13 GB RAM in its own cgroup (memcap.sh, test_memcap 5/5); 3b = 47592064373. lora-z running.
@@ -7,4 +8,3 @@
 - 2026-12-05 23:24 UTC: step 3 47574452927 failed in compile_litertlm like 3b (tool problem, not the weights); held until 3b 47581095734 shows the plugin error.
 - 2026-12-05 23:20 UTC: 3b 47573542173: quantize passed, then compile_litertlm (Qualcomm plugin) failed; the .error text was not logged: npu.py prints it now (test_plugin_errors 5/5); 3b = 47581095734. Step 3 still in export. train-pull 47581128436.
 - 2026-12-05 22:55 UTC: 3b 47573542173 and step 3 47574452927 still running after 1 h (past the old quantize failure). lora-z still QUEUED (train-pull 47575894305).
-- 2026-12-05 22:01 UTC: step 3 47567522185 failed with the same KeyError prefill_128; step 3 = 47574452927 on the fix. 3b 47573542173 running.
