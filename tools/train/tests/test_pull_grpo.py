@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""pull.sh must also pull the stage 3 GRPO kernels (solidsketch-lora-g-smoke, solidsketch-lora-g): status, live log,
+train.log, curve.json, progress.json, eval.json. Fake kaggle CLI + stub module, nothing online.
+Run: python3 tools/train/tests/test_pull_grpo.py"""
+import os, shutil, stat, subprocess, sys, tempfile
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+ok = n = 0
+def check(name, cond):
+    global ok, n
+    n += 1; ok += bool(cond); print(("ok   " if cond else "FAIL ") + name)
+d = tempfile.mkdtemp(); w = os.path.join(d, "repo"); os.makedirs(os.path.join(w, "tools"))
+shutil.copytree(os.path.join(ROOT, "tools", "train"), os.path.join(w, "tools", "train"))
+b = os.path.join(d, "bin"); os.makedirs(os.path.join(b, "kaggle", "api"))
+for p in ("kaggle/__init__.py", "kaggle/api/__init__.py"): open(os.path.join(b, p), "w").close()
+open(os.path.join(b, "kaggle", "api", "kaggle_api_extended.py"), "w").write(
+    "class KaggleApi:\n    config_values={'username':'u'}\n    def authenticate(self): pass\n")
+open(os.path.join(b, "kaggle_cli"), "w").write("""#!/usr/bin/env bash
+if [ "$2" = status ]; then k=${3#u/}; case "$k" in solidsketch-lora-g-smoke) s=COMPLETE;; *) s=QUEUED;; esac
+  echo "$3 has status \\"KernelWorkerStatus.$s\\""; exit 0; fi
+if [ "$2" = output ]; then o=$5; echo step 40/40 > $o/train.log; echo '{"step":40}' > $o/progress.json
+  echo '[{"step":20,"reward":0.5}]' > $o/curve.json; echo '{}' > $o/eval.json; exit 0; fi
+""")
+cli = os.path.join(d, "cli"); os.makedirs(cli); shutil.move(os.path.join(b, "kaggle_cli"), os.path.join(cli, "kaggle"))
+os.chmod(os.path.join(cli, "kaggle"), 0o755)
+env = dict(os.environ, PATH=cli + os.pathsep + os.environ["PATH"], PYTHONPATH=b)
+p = subprocess.run(["bash", "tools/train/pull.sh"], cwd=w, env=env, capture_output=True, text=True, timeout=120)
+st = open(os.path.join(w, "status.txt")).read() if os.path.exists(os.path.join(w, "status.txt")) else ""
+check("status of solidsketch-lora-g-smoke asked", "solidsketch-lora-g-smoke has status" in st)
+check("status of solidsketch-lora-g asked", "u/solidsketch-lora-g has status" in st)
+check("train log of the smoke copied", os.path.exists(os.path.join(w, "train-log-solidsketch-lora-g-smoke.txt")))
+check("curve.json of the smoke copied", os.path.exists(os.path.join(w, "curve-solidsketch-lora-g-smoke.txt")))
+check("progress of the smoke copied", os.path.exists(os.path.join(w, "progress-solidsketch-lora-g-smoke.txt")))
+check("queued full kernel not pulled", not os.path.exists(os.path.join(w, "kaggle-out", "solidsketch-lora-g")))
+print(f"pull_grpo: {ok}/{n}"); sys.exit(0 if ok == n else 1)
