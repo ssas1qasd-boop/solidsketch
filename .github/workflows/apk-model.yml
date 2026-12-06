@@ -92,7 +92,7 @@ jobs:
           KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; mkdir -p "$(dirname "$KS")"
           [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
-          mkdir -p apk-out; "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --in "$APK" --out apk-out/base.apk
+          mkdir -p apk-out; "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false --in "$APK" --out apk-out/base.apk
           PKG=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p"); VC=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
           PL=$(ls -d $ANDROID_SDK_ROOT/platforms/android-* | sort -V | tail -1)
           echo "base: $PKG versionCode $VC" | tee apk-check/splits.txt

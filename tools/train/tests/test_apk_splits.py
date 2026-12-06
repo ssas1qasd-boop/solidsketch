@@ -54,5 +54,7 @@ for f in outs:
 check("every part exactly once, in order", seen == [f"assets/model/part{i:03d}.bin" for i in range(5)])
 cmd = open(f"{D}/out/install.txt").read()
 check("install.txt: adb install-multiple base + every split", cmd.startswith("adb install-multiple") and all(o in cmd for o in outs) and "BASE.apk" in cmd)
+check("no v4 .idsig (run 47652110306: adb then installed incrementally and the package vanished)", "--v4-signing-enabled false" in open(f"{D}/out/split_model0.apk.signed").read())
+check("install.txt: --no-incremental", "--no-incremental" in cmd)
 check("signed with the given keystore (apksigner --ks)", "--ks " + f"{D}/k.p12" in open(f"{D}/out/split_model0.apk.signed").read())
 print(f"apk splits: {ok}/{n}"); sys.exit(0 if ok == n else 1)

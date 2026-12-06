@@ -9,7 +9,7 @@ adb shell df -h /data | tail -1 | tee -a "$O/emu.txt"
 # split APKs (owner decision PIPELINE 40b9be1a): base + model splits with adb install-multiple
 log "== split APKs: base.apk + $(ls "$W"/splits/*.apk | xargs -n1 basename | tr '\n' ' ')"
 adb uninstall $P > /dev/null 2>&1; adb logcat -c
-t=$(date +%s); out=$(timeout 1500 adb install-multiple "$W/base.apk" "$W"/splits/*.apk 2>&1 | tail -3); log "install-multiple ($(( $(date +%s) - t )) s): $out"
+t=$(date +%s); out=$(timeout 1500 adb install-multiple --no-incremental "$W/base.apk" "$W"/splits/*.apk 2>&1 | tail -3); log "install-multiple ($(( $(date +%s) - t )) s): $out"
 adb shell pm path $P | tr -d '\r' | tee -a "$O/emu.txt"
 if adb shell pm path $P | grep -q split_model; then   # installed with its splits (adb's progress output hides "Success")
   adb shell am start -W -n $P/.Main > /dev/null 2>&1
