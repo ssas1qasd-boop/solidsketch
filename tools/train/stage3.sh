@@ -37,8 +37,8 @@ python3 -m py_compile "$K/grpo.py"
 XS=""; [ -z "$CK" ] || XS=",\"$U/$CK\""
 cat > "$K/kernel-metadata.json" <<JSON
 {"id":"$U/$KN","title":"$KN","code_file":"grpo.py","language":"python","kernel_type":"script",
- "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"NvidiaTeslaT4",
+ "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"${ACCEL:-NvidiaTeslaT4}",
  "dataset_sources":["$U/solidsketch-ai-train-z2c","$U/solidsketch-ai-train-v2","$U/solidsketch-ai-train","$U/$INIT"$XS],
  "model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],"competition_sources":[],"kernel_sources":[]}
 JSON
-kaggle kernels push -p "$K" --accelerator NvidiaTeslaT4 2>&1 | tail -3 | tee push.txt
+kaggle kernels push -p "$K" --accelerator "${ACCEL:-NvidiaTeslaT4}" 2>&1 | tail -3 | tee push.txt

@@ -92,6 +92,11 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/stage3.sh "$U" ${{ inputs.mode == 'train-stage3-smoke' && 'smoke' || 'full' }} 2>&1 | tee stage3.txt; exit ${PIPESTATUS[0]}
+      - name: Stage 3 smoke on one P100 (owner 2026-12-06 14:30 Cairo, T4 x2 queued) - same code, a new version of lora-g-smoke replaces the queued one
+        if: inputs.mode == 'train-stage3-smoke-p100'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          ACCEL=NvidiaTeslaP100 bash tools/train/stage3.sh "$U" smoke 2>&1 | tee stage3.txt; exit ${PIPESTATUS[0]}
       - name: Stage 3 next session (review 2026-12-06) - pushes lora-g again on its newest checkpoint when a session ended before every step ran
         if: inputs.mode == 'train-stage3-resume'
         run: |

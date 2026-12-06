@@ -67,4 +67,11 @@ check("OOM fix: GRPOConfig uses PER_DEV / ACCUM", "per_device_train_batch_size=P
 check("OOM fix: seen-prompts count uses PER_DEV / ACCUM", "prompts_per_step(PER_DEV, int(os.environ.get(\"WORLD_SIZE\", 1)), ACCUM, NUM_GEN)" in src)
 check("OOM fix: expandable_segments set before torch is imported",
       src.find("PYTORCH_CUDA_ALLOC_CONF") != -1 and src.find("PYTORCH_CUDA_ALLOC_CONF") < src.find("\nimport torch"))
+# owner 2026-12-06 14:30 Cairo: smoke on one P100 (ACCEL), same code; one GPU still makes whole groups of 4
+check("P100: stage3.sh machine_shape follows ACCEL", '"machine_shape":"${ACCEL:-NvidiaTeslaT4}"' in s3)
+check("P100: stage3.sh push follows ACCEL", '--accelerator "${ACCEL:-NvidiaTeslaT4}"' in s3)
+check("P100: one GPU, TRL generation batch holds whole groups of 4", pd and (pd * 1 * ac) % 4 == 0 and ns["prompts_per_step"](pd, 1, ac, 4) >= 1)
+wf = open(os.path.join(TR, "..", "..", ".github", "workflows", "train.yml"), encoding="utf-8").read()
+check("P100: train.yml has train-stage3-smoke-p100 with ACCEL=NvidiaTeslaP100",
+      "train-stage3-smoke-p100" in wf and "ACCEL=NvidiaTeslaP100 bash tools/train/stage3.sh" in wf)
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)
