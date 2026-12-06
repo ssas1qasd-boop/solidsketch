@@ -16,6 +16,8 @@ The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 | `21445f4` | `export/npu_vs_cpu.py`: NPU vs CPU accuracy on the same turns (#2) | Any time (new file) |
 | `3d620fc`, `a0701c8`, `39b01e1` | Frozen dev/test sets, freeze gates, `plan=train-evalsets`, CS-4L60 exam gate in stage2.sh (#5, #6, #21, #22) | Any time. With no `manifest.json` the gates refuse nothing |
 | `e5830b1` | Per-stage per-kind tables (`score.py`, `score_sets.sh`, `score_pull.sh`, `tables.py`). `train.py`/`push.sh` can score on the whole dev set (`EVALSETS_DS`, empty by default = no change) | After stage 2 ends (it touches `train.py`) |
+| `b8526b5` | Reserved eval samples (factory 230+, DeepCAD after the chat test, a quarter of Zero-to-CAD by sha256) are never trained, even before the manifest exists | Any time |
+| `b8459ec`, `4817874` | `stage4_mix.py` + `stage4/config.json` + `plan=train-stage4-data` (private dataset `solidsketch-ai-train-s4`) | Any time (new files and a new mode) |
 | `84fc3a8` | `train.py` pinned packages | **Only after stage 2 is done**. A `train-resume` session must not change libraries mid-run |
 
 ## 2. Eval items (owner's list), status
@@ -78,6 +80,34 @@ Candidate kinds of training examples for stage 4:
 - (f) 20-25 % replay of stages 1-2 against forgetting.
 - The frozen test set never enters training.
 - Total stage 4 mix: at most 2,800 rows. Builder: `tools/train/stage4_mix.py`, quotas in `tools/train/stage4/config.json`. Data on the runner: `plan=train-stage4-data`, which writes the private dataset `solidsketch-ai-train-s4`.
+
+### Stage 4 mix: what is ready and what waits for stage 3
+- Ready: `tools/train/stage4_mix.py` (test 21/21). Quotas in `tools/train/stage4/config.json` add up to 2,800:
+  - replay 616 (22 %)
+  - weak kinds 300
+  - reward-filtered 200
+  - emulator successes 150
+  - how-to 150
+  - new mistake kinds 250
+  - factory new 434
+  - Zero-to-CAD new 700
+  - multi-turn 0
+  - vision 0
+- "New" means the row and the prompt are not in stages 1-2's training rows (stage 3's GRPO prompts are a subset of those).
+- Every source passes the gates: frozen sets, reserved samples, the 150 held-out turns, the chat test (only emulator successes may use it) and the exams.
+- A source with too few rows gives the rest of its quota to Zero-to-CAD new, then factory new, then new mistake kinds, then how-to.
+- `grpo_pool.jsonl` holds 600 new prompts that are not in the SFT rows, for an optional stage 4 GRPO pass.
+- `plan=train-stage4-data` was dispatched as run `47607568524` (first build, with placeholders).
+- **Waits for stage 3** (then run `plan=train-stage4-data` again):
+  - `tools/train/stage4/weak_kinds.json`: the weakest kinds from the dev table.
+  - `S4_REWARD_FILTERED`: a jsonl of stage 3 answers (`messages` + `gold` + `got`). This needs a GPU pass that samples stage 3's answers; `stage4_mix.py` keeps only the ones that score 3.0 again.
+  - `S4_EMULATOR_OK`: a jsonl of stage 3's correct emulator chat answers (`sample` + `messages` + `ok`).
+  - Until then their quotas go to the other sources.
+- **Needs code before its quota can be above 0:**
+  - multi-turn (d): `train.py` loss on every assistant turn, and multi-turn rows.
+  - vision (c): picture rows from `drawing.pdf` and image input in `train.py`.
+  - system role (b): pending owner decision. `stage4_mix.py` refuses `system_role: true`.
+- Note: rows from the chat test samples (emulator successes) make those samples "trained". The next chat test must use new samples, and `spot_pick.py` skips frozen samples.
 
 ## 5. Decide after stage 3 results
 - **System prompt placement (#1)**: owner decision pending. If yes, stage 4 retrains with the system role and the app stays as it is.
