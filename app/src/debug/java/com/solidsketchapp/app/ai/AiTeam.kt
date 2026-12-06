@@ -54,6 +54,8 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
         /** The reviewer's last word on this step. */
         @Volatile var check = ""; internal set
         @Volatile var result = ""; internal set
+        /** Time spent on this step (all tries), ms. */
+        @Volatile var ms = 0L; internal set
     }
 
     val steps = CopyOnWriteArrayList<StepRun>()
@@ -258,6 +260,11 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
     }
 
     private fun runStep(s: StepRun) {
+        val t0 = clock()
+        try { runTries(s) } finally { s.ms += clock() - t0 }
+    }
+
+    private fun runTries(s: StepRun) {
         var feedback = ""
         s.state = StepState.RUNNING; stepChanged(s)
         while (s.tries < tries) {
@@ -316,7 +323,7 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
         sc.open(id, AiAgent.SYSTEM_PROMPT + "\nYou are the worker of an AI team. Do only this task: ${s.step.text}\n" +
             "Write your final {\"answer\"} in ${AiPlan.language(request)}.")
         try {
-            val first = bodiesText() + "\nStep: " + s.step.text + (if (feedback.isEmpty()) "" else "\n$feedback")
+            val first = bodiesText() + "\nTask: " + s.step.text + (if (feedback.isEmpty()) "" else "\n$feedback")
             val llm: (String) -> String = { msg -> if (cancelled) throw AiTeamScheduler.Cancelled(); sc.send(AiTeamScheduler.Role.WORKER, id, msg) }
             val h = object : AiAgent.Host {
                 override fun beginChange() {}

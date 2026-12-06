@@ -61,7 +61,9 @@ object AiTeamPlan {
     // ---- the split ----
     private val PIECES = Regex("\\s*(?:;|؛|\\n|،|,?\\s*\\band then\\b|,?\\s*\\bthen\\b|,\\s*and\\b)\\s*|\\s+(?:ثم|وبعدين|بعدين|وبعد كده|وبعدها)\\s+")
 
-    fun pieces(text: String): List<String> = PIECES.split(text.trim()).map { it.trim().trim(',', '.', '،').trim() }.filter { it.isNotEmpty() }
+    private val LEAD = Regex("^(?:and then|then|and|ثم|وبعدين|بعدين|وبعد كده|وبعدها)\\s+", RegexOption.IGNORE_CASE)
+
+    fun pieces(text: String): List<String> = PIECES.split(text.trim()).map { LEAD.replace(it.trim().trim(',', '.', '،').trim(), "").trim() }.filter { it.isNotEmpty() }
 
     /** The request as steps in order, without the model; null if a piece is not a dictionary command or a team phrase. */
     fun split(text: String, bodies: List<String> = emptyList()): List<Step>? {
@@ -154,7 +156,7 @@ object AiTeamPlan {
             t = t.removeRange(count.range) + " "
         }
         if (n < 1 || n > 20) return null
-        val name = t.trim().removePrefix("of ").trim()
+        val name = t.trim().removePrefix("of ").trim().replace(Regex("^(?:واحدة|واحده|بس|only|more)$"), "").trim()
         val body = when {
             name.isEmpty() || name in setOf("it", "that", "this", "last", "the last one", "الأخير", "الاخير", "ده", "دي") -> "last"
             Regex("^[a-z]+ \\d+$").matches(name) -> name.split(' ').let { it[0].replaceFirstChar { c -> c.uppercase() } + " " + it[1] }

@@ -42,6 +42,10 @@ class AiTeamPlanTest {
         assertEquals(3, cp.n); assertEquals('y', cp.axis)
         assertEquals(2, (AiTeamPlan.phrase("انسخه مرتين") as AiTeamPlan.Op.Copy).n)
         assertEquals(1, (AiTeamPlan.phrase("copy Box 1") as AiTeamPlan.Op.Copy).n)
+        assertEquals("last", (AiTeamPlan.phrase("انسخها مرة واحدة") as AiTeamPlan.Op.Copy).body)
+        assertEquals(1, (AiTeamPlan.phrase("copy it once") as AiTeamPlan.Op.Copy).n)
+        val ar = AiTeamPlan.mixed("اعمل فلانشة قطرها 80 مم وسمكها 10 مم فيها 4 خروم قطر 8 مم على دايرة 60 مم، وبعدين انسخها مرة واحدة")!!
+        assertEquals(2, ar.size); assertTrue(ar[0].ops.isEmpty()); assertEquals(1, (ar[1].ops.single() as AiTeamPlan.Op.Copy).n)
         assertEquals("Box 1", (AiTeamPlan.phrase("copy Box 1 3 times gap 5") as AiTeamPlan.Op.Copy).body)
         assertEquals(5.0, (AiTeamPlan.phrase("copy Box 1 3 times gap 5") as AiTeamPlan.Op.Copy).gap, 1e-9)
     }

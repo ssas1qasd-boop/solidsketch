@@ -884,19 +884,20 @@ class EditorActivity : ComponentActivity() {
                 // AI team (owner 2026-12-06): types [base64 text], sends it, waits until the team is in state [want]
                 // (DONE / WAITING_USER / CANCELLED / PAUSED; "none": 1.5 s, for controls); the line: path, team, steps, bodies
                 "ai-team-say" -> {
-                    aiChat.input = String(android.util.Base64.decode(args[0], android.util.Base64.DEFAULT), Charsets.UTF_8)
+                    // "-" = send nothing, only wait (a run started by an earlier ai-team-say)
+                    val text = if (args[0] == "-") "" else String(android.util.Base64.decode(args[0], android.util.Base64.DEFAULT), Charsets.UTF_8)
                     val want = args.getOrNull(1) ?: "DONE"; val limit = (args.getOrNull(2)?.toLongOrNull() ?: 240) * 1000
                     val before = aiChat.msgs.size
                     aiLastPath = ""
-                    aiChatSend()
+                    if (text.isNotEmpty()) { aiChat.input = text; aiChatSend() }
                     val t0 = System.currentTimeMillis()
                     fun report(ok: Boolean) {
                         val t = aiChat.team
                         val geo = extruder.bodies.filter { !it.hidden }.joinToString("; ") { b -> val bb = b.bounds
                             "${b.name} ${"%.0f".format(java.util.Locale.US, bb[3] - bb[0])}x${"%.0f".format(java.util.Locale.US, bb[4] - bb[1])}x${"%.0f".format(java.util.Locale.US, bb[5] - bb[2])}" }
                         val statuses = aiChat.msgs.drop(before).count { it is com.solidsketchapp.app.ai.AiChat.Msg.Status }
-                        val said = aiChat.msgs.drop(before).filterIsInstance<com.solidsketchapp.app.ai.AiChat.Msg.Bot>().joinToString(" / ") { it.text.replace("\n", " ") }.take(600)
-                        done(ok, "path $aiLastPath · team ${t?.state} · steps ${t?.steps?.map { "${it.n} ${it.state} t${it.tries} ${it.step.title}" }} · " +
+                        val said = aiChat.msgs.drop(before).filterIsInstance<com.solidsketchapp.app.ai.AiChat.Msg.Bot>().joinToString(" / ") { it.text.replace("\n", " ") }.take(1500)
+                        done(ok, "path $aiLastPath · team ${t?.state} · steps ${t?.steps?.map { "${it.n} ${it.state} t${it.tries} ${it.ms / 1000}s ${if (it.step.ops.isEmpty()) "model" else "exact"} ${it.step.title}" }} · " +
                             "statuses $statuses · undo ${history.steps().takeLast(4)} · said: $said · bodies(${extruder.bodies.count { !it.hidden }}): $geo")
                     }
                     fun check() {
