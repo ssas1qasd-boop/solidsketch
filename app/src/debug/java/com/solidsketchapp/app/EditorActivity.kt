@@ -4921,7 +4921,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     private fun aiUserMsg(typed: String) {
-        aiChat.input = ""; aiChat.plusOpen = false
+        aiChat.input = ""; aiChat.plusOpen = false; aiChat.skillsOpen = false
         aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User(typed))
     }
 
@@ -4931,7 +4931,7 @@ class EditorActivity : ComponentActivity() {
         val team = aiChat.team?.takeIf { it.running }
         val c = com.solidsketchapp.app.ai.AiTeamPlan.control(typed)
         if (team != null) {
-            if (c != null) { aiUserMsg(typed); aiLastPath = "team-control"; team.control(c); return true }
+            if (c != null) { aiUserMsg(typed); aiLastPath = "team-control"; team.ar = ar; team.control(c); return true }
         } else if (c is com.solidsketchapp.app.ai.AiTeamPlan.Control.Interval) {
             aiUserMsg(typed); aiLastPath = "team-control"; aiTeamEvery = c.minutes
             aiBot(if (ar) (if (c.minutes == 0) "تمام، الفريق الجاي مش هيبعت تقارير لوحده." else "تمام، الفريق الجاي هيبعت تقرير كل ${c.minutes} دقيقة.")

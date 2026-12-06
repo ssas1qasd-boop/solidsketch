@@ -58,7 +58,8 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
 
     val steps = CopyOnWriteArrayList<StepRun>()
     @Volatile var state = RunState.PLANNING; private set
-    @Volatile var ar = false; private set
+    /** The liaison's language: the request's, then the language of the user's latest control message. */
+    @Volatile var ar = false
     @Volatile var request = ""; private set
     /** Tries per step (1..3). */
     var tries = TRIES
@@ -101,7 +102,7 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
                 list.forEachIndexed { i, s -> steps.add(StepRun(i + 1, s)) }
                 if (!cancelled) {
                     synchronized(lock) { if (state == RunState.PLANNING) state = RunState.RUNNING }
-                    say(planText()); status()
+                    say(planText())  // the steps; the task list card shows them live (no status before any work)
                     loop()
                 }
             } catch (t: Throwable) {

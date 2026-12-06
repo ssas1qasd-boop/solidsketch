@@ -228,6 +228,8 @@ fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose:
                 modifier = Modifier.heightIn(min = 48.dp).clickable { onFileAccess() }.padding(vertical = 14.dp))
             if (chat.status.isNotEmpty()) Text(chat.status, color = AI_GREY, fontSize = 11.sp)
             if (team != null) AiTeamBar(chat, team)
+            // the live task list stays in view (pinned) while the team works; the chat's own card shows it when it is over
+            if (team != null) chat.team?.takeIf { it.running }?.let { Box(Modifier.padding(vertical = 4.dp).heightIn(max = 250.dp).verticalScroll(rememberScrollState())) { AiTeamCard(it, chat.tick, team) } }
             if (team != null && chat.skillsOpen) AiSkillsPanel(chat, team)
             val list = rememberLazyListState()
             // the end of the last message in view, also after the keyboard opens (the list gets shorter; emulator run 47021578750)
@@ -312,7 +314,8 @@ private fun AiBubble(m: AiChat.Msg, tick: Int, onCancel: (AiAgents.Agent) -> Uni
             for (a in m.agents) AiAgentChip(a, tick, onCancel)
             Text("Long-press an agent to cancel it", color = AI_GREY, fontSize = 11.sp)
         }
-        is AiChat.Msg.Team -> AiTeamCard(m.team, tick, team)
+        is AiChat.Msg.Team -> if (m.team.running) Text(if (m.team.ar) "قايمة المهام فوق، بتتحدث لايف" else "Task list pinned above, live", color = AI_GREY, fontSize = 11.sp, style = rtl)
+            else AiTeamCard(m.team, tick, null)
         is AiChat.Msg.Status -> Text(m.text, color = Color.White, fontSize = 13.sp, style = rtl, modifier = Modifier.widthIn(max = 330.dp)
             .border(1.dp, AI_TEAL, RoundedCornerShape(14.dp)).background(Color(0xFF203038), RoundedCornerShape(14.dp)).padding(10.dp).testTag("ai-team-status"))
         is AiChat.Msg.Lines -> Column(Modifier.background(AI_BOT, RoundedCornerShape(14.dp)).padding(10.dp)) {
