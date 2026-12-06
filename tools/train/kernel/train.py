@@ -10,7 +10,10 @@ import base64, collections, glob, gzip, hashlib, json, os, random, shutil, subpr
 # then starts torchrun on this same file; each rank trains on its half of every step and the LoRA gradients are summed
 # (all_reduce), so all ranks keep the same weights. The threads before this ran the two GPUs in turn (smoke: 57 s/step).
 LAUNCHER = "LOCAL_RANK" not in os.environ
-if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
+# review 2026-12-06 (stage 4): pinned like grpo.py, so every session of a run has the same libraries (confirm against
+# stage 2's log before stage 4: transformers / peft / accelerate it installed)
+PINS = ["transformers==5.26.0", "peft==0.22.0", "accelerate==1.16.0"]
+if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PINS], check=False)
 import torch
 import torch.nn.functional as F
 import torch.distributed as dist
