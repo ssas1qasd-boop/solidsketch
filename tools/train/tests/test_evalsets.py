@@ -26,7 +26,7 @@ for f in fams:
         fac += [turn(s, "right", i) for i in range(3)] + [turn(s, "task", 0), turn(s, "fix:repeat", 0)]
         if k >= 230: fac += [turn(s, kk, 0) for kk in NEW if "revolve" not in kk]
 z2c = []
-for k in range(400):
+for k in range(1600):
     s = f"z2c/u{k:04d}"
     z2c += [turn(s, "right", i) for i in range(3)] + [turn(s, "task", 0), turn(s, "fix:repeat", 0)]
     if k % 4 == 0: z2c += [turn(s, kk, 0) for kk in NEW if "revolve" in kk]
@@ -53,6 +53,9 @@ ds, ts = {sid(r["sample"]) for r in dev}, {sid(r["sample"]) for r in test}
 tr = {sid(r["sample"]) for r in trained}
 check("dev, test and chat test share no sample", not (ds & ts) and not (ds & set(chat)) and not (ts & set(chat)))
 check("test and dev's Zero-to-CAD never trained", not (ts & tr) and not ({s for s in ds if s.startswith("z2c")} & tr))
+check("Zero-to-CAD dev/test samples are all reserved ones", all(frozen.reserved(s) for s in (ds | ts) if s.startswith("z2c")))
+check("reserved: factory 230+, a quarter of Zero-to-CAD", frozen.reserved("plate/230") and not frozen.reserved("plate/229")
+      and 0.2 < sum(frozen.reserved(f"z2c/u{k:04d}") for k in range(1600)) / 1600 < 0.3)
 check("test factory samples are from 230 on", all(int(s.rsplit("-", 1)[1]) >= 230 for s in ts if not s.startswith("z2c")))
 check("at most 2 turns per sample per part", max(__import__("collections").Counter(sid(r["sample"]) for r in test if r["domain"] in ("factory", "z2c")).values()) <= 2)
 check("manifest: ids + hashes, no prompt text", "SYSTEM" not in json.dumps(m) and len(m["sets"]["test"]["row_hashes"]) == 200

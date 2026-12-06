@@ -5,6 +5,7 @@
   test = about 200 turns of samples used nowhere: factory samples numbered from --test-from (230: built by
          scripts/ai_factory.sh 260; never in training, which used 000-199, nor in the chat test, 200-229), Zero-to-CAD
          samples never trained (hash bucket "test"), and 10 fix turns of each new mistake kind from those samples.
+Zero-to-CAD samples come from the reserved quarter only (frozen.reserved: never trained by any stage, built or not).
 Never trained = the sample has no row in any --trained file (every train.jsonl ever uploaded) and no prompt of it is there.
 Checks (PROBLEM, exit 1): dev, test and the chat test (tests/ai/spot/chat.txt) share no sample; no dev/test sample or prompt
 is in a training file; the 150 held-out turns themselves are not in a training file; each part has at least 80 % of its size.
@@ -14,7 +15,7 @@ Usage: build.py <out> --v1-eval eval.jsonl --turns DIR... --trained train.jsonl.
        [--dev-z2c 150] [--test-factory 80] [--test-z2c 70] [--test-new 10]"""
 import collections, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from frozen import NEW_KINDS, sid, h, prompt_hash, row_hash, domain, file_sha
+from frozen import NEW_KINDS, sid, h, prompt_hash, row_hash, domain, file_sha, reserved, z2c_bucket
 import random
 
 QUOTA = (("right", 0.6), ("task", 0.2), ("fix", 0.2))   # a part's turns by kind group; a short group gives its rest on
@@ -92,8 +93,9 @@ def main(argv):
              and sid(r["sample"]) not in chat_ids]
     dev_ids = {sid(r.get("sample")) for r in dev_f}
     never = [r for r in never if sid(r["sample"]) not in dev_ids]
-    z2c = [r for r in never if sid(r["sample"]).startswith("z2c-")]
-    bucket = lambda r: "dev" if int(h(sid(r["sample"]))[:8], 16) % 2 == 0 else "test"
+    # only the reserved quarter of Zero-to-CAD (frozen.reserved): stage 4 may train on the rest before these sets exist
+    z2c = [r for r in never if sid(r["sample"]).startswith("z2c-") and reserved(r["sample"])]
+    bucket = lambda r: z2c_bucket(r["sample"])
     def factory_test(r):
         s = sid(r["sample"]); k = number(s)
         if s.startswith("z2c-") or k is None: return False
