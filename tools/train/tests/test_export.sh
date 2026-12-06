@@ -43,7 +43,7 @@ echo true > "$T/done"
 bash tools/train/export.sh u > "$T/o3" 2>&1 || cat "$T/o3"
 check "trained: export on stage 1's adapter, base model in place" 'grep -q "which=trained adapter=build/export/out-solidsketch-lora-f/resume model=build/export/base" "$T/export_env" && [ -f build/export/base/config.json ]'
 check "uploaded as solidsketch-model-trained" 'grep -q litertlm "$T/ds" && grep -q "u/solidsketch-model-trained" "$T/ds"'
-check "trained: the exported file scored on held-out turns with the stage's eval.json" 'grep -q "eval-v1/eval.jsonl .*eval.json .*score-export.json 20" "$T/score_calls"'
+check "trained: the exported file scored on held-out turns with the stage's eval.json" 'grep -q "eval-v1/eval.jsonl .*eval.json .*score-export.json 100" "$T/score_calls"'
 rm -f "$T/ds" "$T/export_env"; echo 1 > "$T/cpu_rc"
 bash tools/train/export.sh u > "$T/o4" 2>&1; check "no CPU answer: not uploaded" '[ ! -f "$T/ds" ] && grep -q "does not answer on CPU" "$T/o4"'
 echo 0 > "$T/cpu_rc"; echo 'KernelWorkerStatus.RUNNING' > "$T/status"
@@ -55,6 +55,9 @@ echo 0 > "$T/score_rc"; rm -f "$T/ds" "$T/export_env"
 bash tools/train/export.sh u final > "$T/o6" 2>&1 || cat "$T/o6"
 check "final: stage 2's adapter (both stages), dataset solidsketch-model-final" 'grep -q "which=final adapter=build/export/out-solidsketch-lora-z/resume" "$T/export_env" && grep -q "u/solidsketch-model-final" "$T/ds" && grep -q "kernels status u/solidsketch-lora-z" "$T/calls"'
 # owner 2026-12-05: the NPU build needs ~40 GB (float bundle + its unpacked copy): the base shards and the export's tmp go first
+# review 2026-12-06: no network here: a local stand-in for Google's vision bundle (its sha256 pinned for the run) and add_vision
+echo V > "$T/gv"; export SS_VISION_URL="file://$T/gv" SS_VISION_SHA=$(sha256sum "$T/gv" | cut -d' ' -f1)
+printf '#!/usr/bin/env bash\ncp "$1" "$3"\n' > "$T/fake_vision.sh"; export SS_VISION_CMD="bash $T/fake_vision.sh"
 rm -f "$T/ds"; mkdir -p build/export/tmp; SS_TARGET=npu SS_DROP_BASE=1 SS_CALIB_CMD=true SS_NPU_CMD="bash $T/fake_npu.sh" bash tools/train/export.sh u base > "$T/o8" 2>&1 || cat "$T/o8"
 check "npu: base shards and tmp freed before the NPU build, npu file uploaded" 'grep -q npu-ran "$T/npu_env" && ! grep -q left "$T/npu_env" && grep -q "u/solidsketch-model-base-npu" "$T/ds"'
 rm -rf build/export

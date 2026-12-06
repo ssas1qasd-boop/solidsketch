@@ -68,13 +68,13 @@ if [ "${SS_TARGET:-}" = npu ]; then
   [ -s "$GV" ] || { echo "PROBLEM: could not download Google's NPU bundle for the vision parts"; exit 1; }
   got=$(sha256sum "$GV" | cut -d' ' -f1)
   [ "$got" = "${SS_VISION_SHA:-$GV_SHA}" ] || { echo "PROBLEM: Google's NPU bundle sha256 $got is not the pinned one"; rm -f "$GV"; exit 1; }
-  rm -rf "$B/npu-work"; python3 tools/train/export/add_vision.py "$NP" "$GV" "$NP.vision" "$B/vision-work" 2>&1 | grep -v jinja_prompt | tail -6
+  rm -rf "$B/npu-work"; ${SS_VISION_CMD:-python3 tools/train/export/add_vision.py} "$NP" "$GV" "$NP.vision" "$B/vision-work" 2>&1 | { grep -v jinja_prompt || true; } | tail -6   # quiet output must not stop the run (pipefail)
   [ ${PIPESTATUS[0]} = 0 ] && [ -s "$NP.vision" ] || { echo "PROBLEM: adding the vision parts failed"; exit 1; }
   mv "$NP.vision" "$NP"; rm -rf "$B/vision-work" "$GV"; ls -la "$D"
 elif [ "$W" != base ]; then
   EV=$B/eval-v1; mkdir -p "$EV"; [ -f "$EV/eval.jsonl" ] || kaggle datasets download "$U/solidsketch-ai-train" -f eval.jsonl -p "$EV" --unzip -q
   [ -f "$EV/eval.jsonl" ] || { [ -f "$EV/eval.jsonl.zip" ] && (cd "$EV" && unzip -q -o eval.jsonl.zip); }
-  ${SS_SCORE_CMD:-python3 tools/train/export/score_export.py} "$D/$(ls "$D" | grep litertlm | head -1)" "$EV/eval.jsonl" "$SE" "$D/score-export.json" 20 \
+  ${SS_SCORE_CMD:-python3 tools/train/export/score_export.py} "$D/$(ls "$D" | grep litertlm | head -1)" "$EV/eval.jsonl" "$SE" "$D/score-export.json" "${SS_EXPORT_N:-100}" \
     || { echo "PROBLEM: the exported file failed the held-out check (score-export.json): not uploaded"; exit 1; }
 fi
 rm -rf "${B:?}/tmp"

@@ -26,13 +26,31 @@ def run(right):   # an exported model that answers `right` of the 20 correctly
         def ask(u):
             k["i"] += 1; return want[u] if k["i"] <= right else "{}"
         return ask
-    return s.main(["m", evp, stp, os.path.join(d, "o.json")], asker=asker)
+    return s.main(["m", evp, stp, os.path.join(d, "o.json"), str(N)], asker=asker)
+N = 20
 check("expected from eval.json: training 17, base 0", s.expected(held[:20], json.load(open(stp)), 20) == (17, 0))
 check("17/20: passes", run(17) == 0)
 check("15/20 (training 17, close): passes", run(15) == 0)
 check("13/20: not close, stops", run(13) == 5)
 check("1/20: near the base, stops (training lost)", run(1) == 4)
 check("score file written", json.load(open(os.path.join(d, "o.json")))["n"] == 20)
+# review 2026-12-06: 100 turns by default, margins grow with n
+check("thresholds: 20 -> (3, 2), 100 -> (5, 10)", s.thresholds(20) == (3, 2) and s.thresholds(100) == (5, 10))
+check("verdict at 100: 80 vs training 85 passes, 79 stops, 10 near base 0 stops",
+      s.verdict(80, 85, 0, 100)[0] == 0 and s.verdict(79, 85, 0, 100)[0] == 5 and s.verdict(10, 85, 0, 100)[0] == 4)
+N = 100
+def run100(right):
+    k = {"i": 0}
+    def asker(_):
+        def ask(u):
+            k["i"] += 1; return want[u] if k["i"] <= right else "{}"
+        return ask
+    return s.main(["m", evp, stp, os.path.join(d, "o100.json")], asker=asker)
+# a stage eval.json with 150 rows: trained right on 85 of the first 100
+tr100 = [{"got": r["messages"][1]["content"] if i < 85 or i >= 100 else "x", "want": r["messages"][1]["content"]} for i, r in enumerate(held[:150])]
+json.dump({"trained": {"rows": tr100}, "base": {"rows": ba[:150]}}, open(stp, "w"))
+check("default n is 100", run100(85) == 0 and json.load(open(os.path.join(d, "o100.json")))["n"] == 100)
+check("100 turns: 75 stops", run100(75) == 5)
 bad = json.load(open(stp)); bad["trained"]["rows"][0]["want"] = "other"; json.dump(bad, open(stp, "w"))
 check("held-out set mismatch: refused", run(17) == 3)
 print(f"score of the exported file: {ok}/{n}"); sys.exit(0 if ok == n else 1)
