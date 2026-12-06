@@ -42,6 +42,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 ## Rules for the scheduled task
 - Read CLAUDE.md (token economy, tests first for code fixes) and only the files a step needs.
 - One fix try per failure per hour; after 3 failed tries of the same step, stop that step and tell the owner.
+- OWNER 2026-12-06 04:38: if 3b fails again from memory on GitHub, move the NPU compression to a Kaggle TPU v5e-8 session (used only for its host RAM; separate TPU quota) while stage 2 trains on T4. Compression only: no training, weights unchanged.
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
