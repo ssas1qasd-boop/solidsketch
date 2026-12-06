@@ -98,8 +98,8 @@ def main():
               "%s -m pip install -q --no-cache-dir --no-deps 'litert-lm-builder==0.18.1'" % sys.executable]
         if TARGET == "npu":
             sh += ["%s -m pip install -q --no-cache-dir ai-edge-quantizer 'ai-edge-litert==2.3.0'" % sys.executable,
-                   "%s -m pip install -q --no-cache-dir --no-deps 'ai-edge-litert-sdk-qualcomm==2.3.0'" % sys.executable,
-                   "apt-get update -q > /dev/null 2>&1; bash tools/train/export/plugin_deps.sh"]
+                   "%s -m pip install -q --no-cache-dir --no-deps 'ai-edge-litert-sdk-qualcomm==2.4.1'" % sys.executable,   # owner 2026-12-06: QAIRT 2.52 like the app
+                   "apt-get update -q > /dev/null 2>&1; bash tools/train/export/plugin_deps.sh && %s tools/train/export/qairt.py" % sys.executable]
         cmds = " && ".join(sh)
     if cmds:
         r = subprocess.run(["bash", "-c", cmds], cwd=repo, env=env)

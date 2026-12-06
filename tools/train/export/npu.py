@@ -6,7 +6,8 @@ Steps (litert-torch 0.10.0's own NPU stages, run one by one so a late failure ke
      the per-layer embedder is ~9 GB in float32;
   2. calibration over the rows of tools/train/npu/calib.py (training rows only, its gate refuses held-out/test/exam rows);
   3. static quantization int8 weights / int16 activations (the a16w8 default), with the int8 embedders bundled;
-  4. AOT compilation for Qualcomm SM8750 (QAIRT 2.50 from ai-edge-litert-sdk-qualcomm 2.3.0).
+  4. AOT compilation for Qualcomm SM8750 (QAIRT 2.52 from ai-edge-litert-sdk-qualcomm 2.4.1, owner 2026-12-06:
+     the app ships QAIRT 2.52; qairt.py refuses any other compile version before the hours of calibration).
 Usage: python3 npu.py <float.litertlm> <calib.jsonl> <out.litertlm> <work dir> <cache length>"""
 import json, os, shutil, sys, tempfile, time, types
 
@@ -15,6 +16,8 @@ from litert_torch.generative.export_hf.experimental.calib.calibrate import calib
 from litert_torch.generative.export_hf.experimental.calib.quantize import quantize
 from litert_torch.generative.export_hf.experimental.litert_lm_npu_compiler.litert_lm_npu_compiler import compile_litertlm
 from litert_torch.generative.export_hf.experimental.litertlm_bundle import litertlm_bundle
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import qairt
 
 
 def say(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
@@ -48,6 +51,8 @@ def show_errors(d, tail=20000):
 
 
 def main(src, calib, out, work, cache):
+    qrc, qmsg = qairt.check(); say(qmsg)   # owner 2026-12-06: the compile QAIRT must be the app's (2.52)
+    if qrc: sys.exit(qrc)
     os.makedirs(work, exist_ok=True)
     un = litertlm_bundle.unpack_litertlm(src, f"{work}/unpacked")
     say("bundle parts:", {k: os.path.basename(v) for k, v in un.items() if isinstance(v, str)})
@@ -90,7 +95,7 @@ def main(src, calib, out, work, cache):
         show_errors(work); raise
     say("compiled for SM8750:", out, gb(out))
     json.dump({"file": os.path.basename(out), "bytes": os.path.getsize(out), "soc": "SM8750", "calib_rows": rows,
-               "cache": cache, "quant": "static int8 weights / int16 activations, embedders weight-only int8"},
+               "cache": cache, "qairt": qairt.version(qairt.sdk_dir()), "quant": "static int8 weights / int16 activations, embedders weight-only int8"},
               open(os.path.splitext(out)[0] + ".npu.json", "w"), indent=1)
 
 

@@ -80,7 +80,10 @@ jobs:
             # run 47599877534: ai-edge-litert 2.3.0 [npu-sdk] pins sdk-qualcomm ~=0.2.0 (QAIRT 2.42, QNN System API 1.7.0); its plugin
             # needs >= 1.14.0. sdk-qualcomm 2.3.0 = QAIRT 2.50 (quantizer 0.10.1 and litert-torch 0.10.0 keep ai-edge-litert at 2.3.0)
             python3 -m pip install -q --no-cache-dir ai-edge-quantizer 'ai-edge-litert==2.3.0' 2>&1 | tail -3
-            python3 -m pip install -q --no-cache-dir --no-deps 'ai-edge-litert-sdk-qualcomm==2.3.0' 2>&1 | tail -3; python3 -m pip list 2>/dev/null | grep -iE "ai-edge|litert"
+            # owner 2026-12-06 11:40 Cairo: compile with QAIRT 2.52 like the app (libQnnHtp 2.52.0): sdk-qualcomm 2.4.1 = QAIRT 2.52.0.261104
+            # (2.3.0 = QAIRT 2.50); ai-edge-litert stays 2.3.0 (quantizer 0.10.1 / litert-torch 0.10.0 pins); qairt.py fails any other version
+            python3 -m pip install -q --no-cache-dir --no-deps 'ai-edge-litert-sdk-qualcomm==2.4.1' 2>&1 | tail -3; python3 -m pip list 2>/dev/null | grep -iE "ai-edge|litert"
+            python3 tools/train/export/qairt.py || exit 1
             bash tools/train/export/plugin_deps.sh || exit 1   # run 47592064373: plugin needs libc++.so.1, found after 1 h
             bash tools/train/export/memcap.sh 13 $$;; esac   # run 47581095734: runner lost communication (RAM swapped away), no log
           SS_DROP_BASE=1 bash tools/train/export.sh "$U" $W 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
