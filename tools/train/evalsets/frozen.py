@@ -87,6 +87,26 @@ def file_sha(path):
     return d.hexdigest()
 
 
+HELD_N = 150   # the held-out turns train.py scores every stage on (dev's first 150 rows)
+
+
+def held_out_clean(manifest=MANIFEST):
+    """Indices (0-149, in train.py's order) of the held-out turns never found in a training file: the clean subset
+    (train-evalsets try 1: 18 of the 150 were in a training file). From held_out_clean if build.py wrote it, else from
+    held_out_leak. None when there is no manifest (unknown, so no clean score is claimed)."""
+    if not os.path.isfile(manifest): return None
+    m = json.load(open(manifest, encoding="utf-8"))
+    if "held_out_clean" in m: return sorted(m["held_out_clean"]["indices"])
+    leaked = {x["i"] for x in m.get("held_out_leak", [])}
+    return [i for i in range(HELD_N) if i not in leaked]
+
+
+def clean_score(rows, clean):
+    """(exact, n) of train.py eval rows ({kind, got, want}, the 150 in order) on the clean indices."""
+    from tables import same
+    return sum(1 for i in clean if same(rows[i]["got"], rows[i]["want"])), len(clean)
+
+
 class Frozen:
     def __init__(self, manifest=MANIFEST):
         self.path = manifest; self.built = os.path.isfile(manifest)
