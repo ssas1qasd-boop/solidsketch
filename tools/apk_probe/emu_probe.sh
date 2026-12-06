@@ -10,8 +10,8 @@ adb shell df -h /data | tail -1 | tee -a "$O/emu.txt"
 log "== split APKs: base.apk + $(ls "$W"/splits/*.apk | xargs -n1 basename | tr '\n' ' ')"
 adb uninstall $P > /dev/null 2>&1; adb logcat -c
 t=$(date +%s); out=$(timeout 1500 adb install-multiple "$W/base.apk" "$W"/splits/*.apk 2>&1 | tail -3); log "install-multiple ($(( $(date +%s) - t )) s): $out"
-adb shell pm path $P | tee -a "$O/emu.txt"
-if echo "$out" | grep -q Success; then
+adb shell pm path $P | tr -d '\r' | tee -a "$O/emu.txt"
+if adb shell pm path $P | grep -q split_model; then   # installed with its splits (adb's progress output hides "Success")
   adb shell am start -W -n $P/.Main > /dev/null 2>&1
   for i in $(seq 1 120); do l=$(adb logcat -d -s Z64PROBE:I | grep -E "OK |ERROR" | tail -1); [ -n "$l" ] && break; sleep 5; done
   log "probe: ${l:-no Z64PROBE line in 600 s}"; exp=$(cat "$O/last.sha256")
