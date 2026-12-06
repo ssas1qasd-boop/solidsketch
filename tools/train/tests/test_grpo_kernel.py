@@ -85,6 +85,9 @@ check("DDP skips frozen params + buffers (no 4.51 GiB broadcast, smoke v3 OOM)",
 cp = os.path.join(TR, "cancel_smoke.sh"); cs = open(cp, encoding="utf-8").read() if os.path.exists(cp) else ""
 check("cancel: cancel_smoke.sh deletes only solidsketch-lora-g-smoke", 'kaggle kernels delete -y "$U/solidsketch-lora-g-smoke"' in cs and cs.count("kernels delete") == 1)
 check("cancel: waits until the smoke kernel is gone, else exit 1", "gone" in cs and "exit 1" in cs)
+# run 47706168980: delete worked, but Kaggle answers a missing kernel with "Cannot access kernel ... (Permission 'kernels.get'
+# was denied)", not 404 (same text as the never-pushed lora-g): that text counts as gone.
+check("cancel: 'Cannot access kernel' / kernels.get denied counts as gone", "Cannot access kernel" in cs and "kernels.get" in cs)
 check("cancel: refuses when lora-g (full) or lora-z holds a GPU", "solidsketch-lora-g\"" in cs and "solidsketch-lora-z" in cs)
 check("cancel: train.yml train-stage3-smoke-t4 = cancel_smoke.sh && ACCEL=NvidiaTeslaT4 stage3 smoke",
       "train-stage3-smoke-t4" in wf and "bash tools/train/cancel_smoke.sh \"$U\" && ACCEL=NvidiaTeslaT4 bash tools/train/stage3.sh \"$U\" smoke" in wf)

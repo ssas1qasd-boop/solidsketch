@@ -17,7 +17,8 @@ if echo "$st" | grep -q 'has status'; then
 fi
 for i in $(seq 1 20); do
   st=$(kaggle kernels status "$U/solidsketch-lora-g-smoke" 2>&1 || true)
-  if echo "$st" | grep -qiE '404|not found'; then echo "smoke kernel gone (v4 cancelled): $st"; exit 0; fi
+  # run 47706168980: Kaggle answers a deleted kernel with "Cannot access kernel ... (Permission 'kernels.get' was denied)"
+  if echo "$st" | grep -qiE "404|not found|Cannot access kernel|kernels.get' was denied"; then echo "smoke kernel gone (v4 cancelled): $st"; exit 0; fi
   echo "smoke still there ($i/20): $st"; sleep 30
 done
 echo "PROBLEM: solidsketch-lora-g-smoke is not gone after 10 min; nothing pushed"; exit 1
