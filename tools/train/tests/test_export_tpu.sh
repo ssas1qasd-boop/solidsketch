@@ -36,4 +36,23 @@ check "the .litertlm left in /kaggle/working/out, result ok" '[ -f $T/w2/out/gem
 mv "$I/notebooks" "$T/nb"; SS_KAGGLE_WORK=$T/w3 SS_MIN_RAM_GB=0 python3 "$KF" > /dev/null 2>&1
 check "no stage output mounted: not ok" 'grep -q "no stage output" $T/w3/export_tpu.json'
 rm -rf build/kaggle/kernel-solidsketch-export-tpu-*
+# pull_export_tpu.sh: waits while the kernel runs; ok -> artifact dir + dataset; not ok -> no dataset
+cat > "$T/bin/kaggle" <<'K'
+#!/usr/bin/env bash
+echo "kaggle $*" >> "$FAKE/calls"
+case "$1 $2" in
+  "kernels status") echo "u/k has status \"$(cat "$FAKE/kstatus")\"";;
+  "kernels output") cp -r "$FAKE/kout"/. "$5"/;;
+  "datasets status") echo ready;;
+  "datasets version"|"datasets create") ls "$4" > "$FAKE/ds"; grep -o '"id":"[^"]*"' "$4/dataset-metadata.json" >> "$FAKE/ds";;
+esac
+K
+printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/kaggle" "$T/bin/sleep"; mkdir -p "$T/kout"; cp -r "$T/w2"/. "$T/kout"/
+rm -f "$T/ds"; echo KernelWorkerStatus.RUNNING > "$T/kstatus"; PATH="$T/bin:$PATH" bash tools/train/pull_export_tpu.sh u final > "$T/q1" 2>&1
+check "pull: waits while the kernel runs" 'grep -q "tpu export waits" "$T/q1" && [ ! -f "$T/ds" ]'
+echo KernelWorkerStatus.COMPLETE > "$T/kstatus"; PATH="$T/bin:$PATH" bash tools/train/pull_export_tpu.sh u final > "$T/q2" 2>&1 || cat "$T/q2"
+check "pull ok: .litertlm in build/export/model-final, dataset solidsketch-model-final" '[ -f build/export/model-final/gemma-4-E2B-it-solidsketch-final.litertlm ] && grep -q "u/solidsketch-model-final" "$T/ds" && grep -q "kernels status u/solidsketch-export-tpu-final" "$T/calls"'
+rm -f "$T/ds"; rm -rf "$T/kout"; mkdir -p "$T/kout"; cp -r "$T/w3"/. "$T/kout"/; PATH="$T/bin:$PATH" bash tools/train/pull_export_tpu.sh u final npu > "$T/q3" 2>&1
+check "pull not ok: no dataset, fails" '[ ! -f "$T/ds" ] && grep -q "did not pass" "$T/q3" && grep -q "solidsketch-export-tpu-final-npu" "$T/calls"'
+rm -rf build/export
 echo "export tpu: $ok/$n"; [ $ok = $n ]

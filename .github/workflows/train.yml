@@ -127,6 +127,26 @@ jobs:
           T=$(ls scan/*/train.jsonl); E=$(ls scan/*/eval.jsonl)
           python3 tools/train/npu/calib.py --scan $T --eval $E 2>&1 | tee leakscan.txt
           python3 tools/train/npu/calib.py scan/calib.jsonl 256 $(ls scan/solidsketch-ai-train-v2/train.jsonl scan/solidsketch-ai-train-z2c/train.jsonl 2>/dev/null) --eval $E 2>&1 | tee -a leakscan.txt
+      - name: Kaggle TPU v5e-8 export kernel (owner 2026-12-06 04:43, host RAM/CPU only) - push or pull
+        id: tpu
+        if: startsWith(inputs.mode, 'train-tpu-')
+        run: |
+          # train-tpu-<which>[-npu] pushes tools/train/kernel/export_tpu.py; train-tpu-pull-<which>[-npu] takes its result
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          m=${{ inputs.mode }}; m=${m#train-tpu-}; P=push; case "$m" in pull-*) P=pull; m=${m#pull-};; esac
+          W=${m%-npu}; T=""; [ "$m" != "$W" ] && T=npu; echo "artifact=litertlm-$W${T:+-npu}" >> "$GITHUB_OUTPUT"
+          bash tools/train/${P}_export_tpu.sh "$U" $W $T 2>&1 | tee tpu-$P.txt; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4   # the TPU kernel's model, downloadable from the run page like the GitHub export's
+        if: always() && startsWith(inputs.mode, 'train-tpu-pull-')
+        with:
+          name: ${{ steps.tpu.outputs.artifact || 'litertlm-tpu' }}
+          path: |
+            build/export/model-*/*.litertlm
+            build/export/model-*/*.json
+            build/export/model-*/*.log
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
       - name: Kernel status and output
         if: inputs.mode == 'train-pull'
         run: bash tools/train/pull.sh 2>&1 | tee pull.txt
