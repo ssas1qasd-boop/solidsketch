@@ -9,6 +9,8 @@ The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 
 | Commit | What | When to merge into `ai-agents-skills` |
 |---|---|---|
+| **`3937fc6`** | **App prompt format for GRPO (owner decision 06:21)**: `app_format.py`. Old dataset rows are split back into [system, user] exactly. `grpo.py` prompts, held-out set and eval use the system turn as `AiService.kt` sends it. `test_app_format`: a converted row renders byte-identical to the app's prompt (Gemma 4 template pinned) | **Before stage 3 starts**, after `55333a5` and `1396e5a` (same `train-stage3-smoke` run) |
+| `e17c26e`, `9th` | App prompt format in `train.py`, `mix.py`, `build.py`, `stage2_mix`, `stage4_mix`, `calib.py`, `score_export.py`, `npu_vs_cpu.py`, `tables.py` | **Only after stage 2's export (PIPELINE step 4) is done**. `score_export.py` now asks with a system message, so a stage 2 export scored this way would be compared with a stage 2 eval made in the old format. `train.py`'s `train_sig` changes, so a stage 2 resume would stop |
 | `55333a5` | GRPO rewards: `{}`, empty answers and `null` score 0. The format reward needs a non-empty object with the right answer's top-level keys. Refs score 0 when the right answer names parts and this one names none (#9) | **Before stage 3 starts** (step 6 smoke and step 7) |
 | `1396e5a` | GRPO kernel: checkpoints every 20 steps, `plan=train-stage3-resume` (`stage3_resume.sh`, `stage3_ckpt.py`), `done` only when every step ran, `MAX_NEW` = the eval's 256, pinned packages + `versions.json` check on resume (#10, #11, #12, #15, #20) | **Before stage 3 starts**. Run `train-stage3-smoke` with it first: the pins (trl 1.19.0, transformers 5.26.0) have not run on Kaggle yet |
 | `c7a243f` | Google's vision bundle from commit `2e12bfd8` with a sha256 check (#17) | Before the next NPU build (steps 5 and 8). Safe at any time |
@@ -36,7 +38,7 @@ The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 
 | # | Finding | Task | Status |
 |---|---|---|---|
-| 1 | System prompt inside the user turn in training, `systemInstruction` in the app | R1: train with a system role (`mix.py`, `train.py`, `grpo.py`) + a test comparing tokens with the `.litertlm` template | **Pending owner decision** (section 5). Not changed |
+| 1 | System prompt inside the user turn in training, `systemInstruction` in the app | **DECIDED (owner 2026-12-06 06:21): the app's format.** `3937fc6` (GRPO), `e17c26e` (the rest). `test_app_format` 18/18 | [x]. Still open: one check on the emulator that the `.litertlm`'s transpiled template renders the same bytes (the test uses the Hugging Face template it came from) |
 | 2 | NPU build: no accuracy measure | `export/npu_vs_cpu.py` done. Still needed: phone answers (debug screen or plan that dumps answers of the dev set on the S25) | [~] script done, phone dump open |
 | 3 | Calibration 32 rows, user-only, 16 decode steps | R9: 128-256 rows, full conversations, longer decode. Measure with `npu_vs_cpu.py` | [ ] |
 | 4 | QAIRT / `ai-edge-litert` unpinned vs app QAIRT 2.52 | R3: pin `ai-edge-litert[npu-sdk]` to the version matching the app, write it in `.npu.json` | [ ] (worker's area; PIPELINE step 3 is on it) |
@@ -73,7 +75,7 @@ The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
 ## 4b. Stage 4 notes (owner, 2026-12-06 06:13)
 Candidate kinds of training examples for stage 4:
 - (a) more rows of the kinds stage 3 scores weakest on. The per-kind tables decide (`tables.py`). At base, fix was 0/10.
-- (b) rows in the app's real prompt format (system prompt separate). Only if the owner approves that change, which is still **pending**.
+- (b) rows in the app's real prompt format (system prompt separate). **Approved by the owner 2026-12-06 06:21 and done**: every builder writes [system, user, assistant], and the old rows of stages 1-3 are converted on load.
 - (c) vision rows (a picture of a sketch or part -> CAD steps). The model has vision but was never trained on pictures.
 - (d) multi-turn conversations (ask -> do -> the user edits -> go on from the built model).
 - (e) user-guide questions about the app (only 1 in the eval today).
@@ -106,11 +108,11 @@ Candidate kinds of training examples for stage 4:
 - **Needs code before its quota can be above 0:**
   - multi-turn (d): `train.py` loss on every assistant turn, and multi-turn rows.
   - vision (c): picture rows from `drawing.pdf` and image input in `train.py`.
-  - system role (b): pending owner decision. `stage4_mix.py` refuses `system_role: true`.
+  - system role (b): decided and done (`system_role: true`).
 - Note: rows from the chat test samples (emulator successes) make those samples "trained". The next chat test must use new samples, and `spot_pick.py` skips frozen samples.
 
 ## 5. Decide after stage 3 results
-- **System prompt placement (#1)**: owner decision pending. If yes, stage 4 retrains with the system role and the app stays as it is.
+- System prompt placement (#1): **closed** (2026-12-06 06:21). The app's format is used from stage 3 (GRPO) on. Stage 2 was trained in the old format, so stage 3's first eval shows how much the format change costs.
 - What stage 4 trains: more Zero-to-CAD rows, weak kinds from the dev table (plate, l_bracket, bolt_nut subtract order), or a second GRPO round with the geometry reward (#8).
 - GRPO knobs if GRPO again: beta (#13), NUM_GEN (#14), share of fix prompts, howto in the eval.
 - Sampler in the app (#19) and pictures to the model (#18).

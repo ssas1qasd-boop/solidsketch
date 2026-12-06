@@ -72,12 +72,13 @@ man = f"{D}/man.json"; json.dump({"sets": {"test": {"samples": ["flange-150"], "
 os.environ["SS_FROZEN_MANIFEST"] = man; m.main([f"{D}/out4"] + base); del os.environ["SS_FROZEN_MANIFEST"]
 check("frozen sample never in the mix", not any(frozen.sid(json.loads(l)["sample"]) == "flange-150" for l in open(f"{D}/out4/train.jsonl")))
 # caps and refusals
-c = json.load(open(os.path.join(TR, "stage4", "config.json"))); c["system_role"] = True; json.dump(c, open(f"{D}/c.json", "w"))
-check("system_role refused while the owner decision is pending", m.main([f"{D}/out5", "--config", f"{D}/c.json"] + base[1:]) == 1)
-c["system_role"] = False; c["sources"][0]["quota"] = 3000; c["total"] = 2800; json.dump(c, open(f"{D}/c.json", "w"))
+c = json.load(open(os.path.join(TR, "stage4", "config.json"))); c["system_role"] = False; json.dump(c, open(f"{D}/c.json", "w"))
+check("system_role false refused (the owner decided the app format)", m.main([f"{D}/out5", "--config", f"{D}/c.json"] + base[1:]) == 1)
+check("new rows in the app format: [system, user, assistant]", all([x["role"] for x in r["messages"]] == ["system", "user", "assistant"] for r in rows if r["src"] != "replay"))
+c["system_role"] = True; c["sources"][0]["quota"] = 3000; c["total"] = 2800; json.dump(c, open(f"{D}/c.json", "w"))
 check("over the cap: PROBLEM", m.main([f"{D}/out6", "--config", f"{D}/c.json"] + base[1:]) == 1)
 cfg = json.load(open(os.path.join(TR, "stage4", "config.json")))
-check("shipped config: quotas sum to 2,800 = total", sum(s["quota"] for s in cfg["sources"]) == cfg["total"] == 2800 and not cfg["system_role"])
+check("shipped config: quotas sum to 2,800 = total", sum(s["quota"] for s in cfg["sources"]) == cfg["total"] == 2800 and cfg["system_role"])
 r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/out4/train.jsonl", "--manifest", man], capture_output=True, text=True)
 check("leak_gate.py passes the mix", r.returncode == 0)
 print(f"stage 4 mix: {ok}/{n}"); sys.exit(0 if ok == n else 1)

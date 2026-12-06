@@ -90,7 +90,7 @@ def take(pool, n, used, rnd, fix_share=None, balance=False):
 def main(argv):
     out = argv[0]
     cfg = json.load(open(opt(argv, "--config", os.path.join(HERE, "stage4", "config.json")), encoding="utf-8"))
-    if cfg.get("system_role"): print("PROBLEM: system_role (owner decision b) is pending and train.py does not support it yet"); return 1
+    if not cfg.get("system_role", True): print("PROBLEM: system_role false: the owner decided the app's format (2026-12-06 06:21)"); return 1
     weak = json.load(open(opt(argv, "--weak", os.path.join(HERE, "stage4", "weak_kinds.json")), encoding="utf-8"))
     s1, s2, s3 = load(opt(argv, "--stage1")), load(opt(argv, "--stage2")), load(opt(argv, "--stage3"))
     if not s1 or not s2: print("PROBLEM: stage 1 and stage 2 training rows are needed (--stage1, --stage2)"); return 1
@@ -171,7 +171,7 @@ def main(argv):
         md.append(f"| {n} | {g.get('right', 0)} | {g.get('task', 0)} | {g.get('fix', 0)} | {g.get('howto', 0)} |")
     md += ["", f"Refused by the gates (all sources): {dict(refused)}", f"{gate.frozen.note()}",
            f"New turns (not in stages 1-3): {len(new)} of {len(allt)}. GRPO pool: {len(grpo)} prompts (grpo_pool.jsonl).",
-           f"System prompt placement (b): {'separate' if cfg.get('system_role') else 'inside the user turn, as stages 1-3 (owner decision pending)'}."]
+           "System prompt placement (b): its own system turn, as the app sends it (owner decision 2026-12-06 06:21; old rows converted)."]
     md += [f"PROBLEM: {p}" for p in problems]
     open(os.path.join(out, "mix.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
     json.dump({"rows": len(rows), "by_source": by_src, "by_kind": by_kind, "refused": refused, "placeholders": placeholder,
