@@ -77,7 +77,8 @@ jobs:
           # owner 2026-12-05: train-npu-<base|trained|final> = the phone's compressed NPU build (SS_TARGET=npu, tools/train/export/npu.py)
           m=${{ inputs.mode }}; case "$m" in *-base) W=base;; *-final) W=final;; *-grpo) W=grpo;; *) W=trained;; esac   # stage 3 = grpo
           case "${{ inputs.mode }}" in train-npu-*) export SS_TARGET=npu SS_SWAP_FILE=/mnt/swapfile2 SS_SWAP_AFTER_CALIB_GB=24   # run 47561447013: quantize filled / (swap on the same disk)
-            python3 -m pip install -q --no-cache-dir ai-edge-quantizer "ai-edge-litert[npu-sdk]" 2>&1 | tail -3; python3 -m pip list 2>/dev/null | grep -iE "ai-edge|litert";; esac
+            python3 -m pip install -q --no-cache-dir ai-edge-quantizer "ai-edge-litert[npu-sdk]" 2>&1 | tail -3; python3 -m pip list 2>/dev/null | grep -iE "ai-edge|litert"
+            bash tools/train/export/memcap.sh 13 $$;; esac   # run 47581095734: runner lost communication (RAM swapped away), no log
           SS_DROP_BASE=1 bash tools/train/export.sh "$U" $W 2>&1 | tee exported.txt; exit ${PIPESTATUS[0]}
       - name: Stage 3 (owner 2026-12-05) - learning by reward (GRPO) on stage 2, cosine + warmup, validation curve (does nothing until stage 2 is done)
         if: inputs.mode == 'train-stage3' || inputs.mode == 'train-stage3-smoke'
