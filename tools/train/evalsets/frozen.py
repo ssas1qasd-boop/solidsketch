@@ -41,6 +41,41 @@ def domain(r):
     return "z2c" if sid(r.get("sample")).startswith("z2c-") else "factory"
 
 
+TEST_FROM = 230   # factory samples from here on: eval sets only (built by scripts/ai_factory.sh 260)
+CHAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tests", "ai", "spot", "chat.txt")
+
+
+def sample_number(s):
+    tail = sid(s).rsplit("-", 1)[-1]
+    return int(tail) if tail.isdigit() else None
+
+
+def z2c_slot(s):
+    """0-3 from the sample id's sha256: slot 0 = reserved for the eval sets (dev or test), 1-3 = may be trained."""
+    return int(h(sid(s))[:8], 16) % 4
+
+
+def z2c_bucket(s):
+    """dev or test, for a reserved Zero-to-CAD sample (another bit of the same hash)."""
+    return "dev" if (int(h(sid(s))[:8], 16) // 4) % 2 == 0 else "test"
+
+
+def deepcad_from(chat=CHAT):
+    try: n = [sample_number(l) for l in open(chat, encoding="utf-8") if l.strip().startswith("deepcad-")]
+    except OSError: n = []
+    return max(n) + 1 if n else TEST_FROM
+
+
+def reserved(s, dc_from=None):
+    """Samples kept for the eval sets whether or not the sets are built yet (stage 4 may train before plan=train-evalsets
+    runs): factory 230+, DeepCAD after the chat test's last one, a quarter of Zero-to-CAD (z2c_slot 0). Never trained."""
+    x = sid(s); k = sample_number(x)
+    if x.startswith("z2c-"): return z2c_slot(x) == 0
+    if k is None: return False
+    if x.startswith("deepcad-"): return k >= (deepcad_from() if dc_from is None else dc_from)
+    return k >= TEST_FROM
+
+
 def file_sha(path):
     d = hashlib.sha256()
     with open(path, "rb") as f:
