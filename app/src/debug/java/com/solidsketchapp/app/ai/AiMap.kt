@@ -64,7 +64,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
          *  lines (crank "Webs: 60 (X) × ...") are not checked. Null when it fits or there is nothing to compare. */
         fun axisProblem(bodyList: String, drawing: String): String? {
             val lines = drawing.lines().filter { it.isNotBlank() }; val w = lines.firstOrNull()?.trim()?.substringBefore(' ')?.lowercase() ?: return null
-            val line = lines.drop(1).firstOrNull { l -> AXIS_SIZE.findAll(l).map { it.groupValues[2] }.toSet() == setOf("X", "Y", "Z") && l.trim().lowercase().startsWith(w) } ?: return null
+            // the line with X, Y and Z labels that also gives the title's a × b × c (or starts with the title's first word)
+            val line = lines.firstOrNull { l -> AXIS_SIZE.findAll(l).map { it.groupValues[2] }.toSet() == setOf("X", "Y", "Z") && (TITLE_SIZE.containsMatchIn(l) || l.trim().lowercase().startsWith(w)) } ?: return null
             val want = AXIS_SIZE.findAll(line).associate { it.groupValues[2] to it.groupValues[1].toDouble() }
             val b = BODY_SIZE.findAll(bodyList).toList().singleOrNull()?.groupValues ?: return null
             val got = mapOf("X" to b[2].toDouble(), "Y" to b[3].toDouble(), "Z" to b[4].toDouble())
@@ -297,7 +298,10 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     }
                 }
                 // plan item 8: every turn lists the parts that exist, so the model picks ids from it
-                if (rep == 2) { hot = true; msg = "You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n$msg" }
+                if (rep == 2) { hot = true
+                    msg = if (msg.startsWith("Map error") || msg.startsWith("Tool error"))
+                        "You wrote that same refused line again: change it as the refusal below says (a number not on the drawing needs its calc line first); the same line again ends the map.\n$msg"
+                    else "You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n$msg" }
                 // fresh context every line: the parts so far and what is left go with every reply
                 if (tasks.isNotEmpty()) msg += "\nParts: ${partList()}"
                 if (tasks.isNotEmpty()) left().let { l -> if (l.isNotEmpty()) msg += "\nLeft from the drawing: ${l.take(3).joinToString("; ") { "${it.first} ${it.second}" }}" }
@@ -442,7 +446,13 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         return AiFactory.json((AiAgent.validate(call.toString()) as? AiAgent.Parsed.Tool)?.call ?: return call.toString()) + m.joinToString { Math.round(it * 1000).toString() }
     }
 
-    private fun notOnDrawing(bad: List<Double>) = "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing: copy the drawing's number, or calc it first"
+    private fun notOnDrawing(bad: List<Double>): String {
+        // owner 2026-12-06 23:30 (l_bracket, run 47705189365: y0 -40 / y1 40 for a width 80 centred on y = 0, the same line
+        // 3 times): a value that is half of a drawing number gets its calc line named
+        val half = bad.map { Math.abs(it) }.distinct().firstOrNull { isKnown(it * 2) }
+        val calc = if (half == null) "" else ": ${AiCommands.f(half)} = ${AiCommands.f(half * 2)}/2, so first write {\"tool\":\"calc\",\"expr\":\"${AiCommands.f(half * 2)}/2\"}, then this line again"
+        return "${bad.joinToString { AiCommands.f(it) }} ${if (bad.size == 1) "is" else "are"} not on the drawing" + calc.ifEmpty { ": copy the drawing's number, or calc it first" }
+    }
     private fun frameNumbers(f: AiFrame) = f.at.toList() + f.axis.toList() + f.deg
     private fun refs() = tasks.filter { it.call != null }.joinToString(", ") { it.ref }.ifEmpty { "none yet" }
     /** The map so far, id first (loop map-12: "T1 BU1 ..." was copied whole as a body): "PL1 plate [T1]; H1 hole on PL1 [T2]". */
