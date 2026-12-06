@@ -12,5 +12,6 @@ check "EVALSETS_DS set in the kernel" 'grep -q "^EVALSETS_DS = \"solidsketch-eva
 check "dataset attached" 'grep -q "\"u/solidsketch-evalsets\"" $K/kernel-metadata.json'
 check "kernel compiles" 'python3 -m py_compile $K/train.py'
 bash tools/train/push.sh u solidsketch-ai-train-v2 k > "$T/o2" 2>&1
-check "without it: empty, not attached" 'grep -q "^EVALSETS_DS = \"\"$" $K/train.py && ! grep -q evalsets $K/kernel-metadata.json'
+check "without it: EVALSETS_DS empty; solidsketch-evalsets still attached once for the Zero-to-CAD 100 (review item #5)" 'grep -q "^EVALSETS_DS = \"\"$" $K/train.py && [ "$(grep -o solidsketch-evalsets $K/kernel-metadata.json | wc -l)" = 1 ]'
+check "with it: attached once" 'EVALSETS_DS=solidsketch-evalsets bash tools/train/push.sh u solidsketch-ai-train-v2 k > /dev/null 2>&1; [ "$(grep -o solidsketch-evalsets $K/kernel-metadata.json | wc -l)" = 1 ]'
 echo "push evalsets: $ok/$n"; [ $ok = $n ]

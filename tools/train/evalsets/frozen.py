@@ -107,6 +107,22 @@ def clean_score(rows, clean):
     return sum(1 for i in clean if same(rows[i]["got"], rows[i]["want"])), len(clean)
 
 
+def z2c_entry(man, n=100):
+    """Review item #5: the manifest entry of the Zero-to-CAD 100 = dev rows right after the held-out ones (build.py writes
+    dev = held-out + Zero-to-CAD), from the dev row hashes only."""
+    from z2c_eval import z2c_sig
+    d = man["sets"]["dev"]; nz = d["by_domain"].get("z2c", 0); start = d["n"] - nz
+    if nz < n: raise ValueError(f"dev has only {nz} Zero-to-CAD rows, {n} needed")
+    hs = d["row_hashes"][start:start + n]
+    return {"note": "Zero-to-CAD scored on its own (review item #5): the first 100 Zero-to-CAD rows of dev, never trained",
+            "set": "dev", "n": n, "indices": list(range(start, start + n)), "row_hashes": hs, "sig": z2c_sig(hs)}
+
+
+def z2c_eval(manifest=MANIFEST):
+    if not os.path.isfile(manifest): return None
+    return json.load(open(manifest, encoding="utf-8")).get("z2c_eval")
+
+
 class Frozen:
     def __init__(self, manifest=MANIFEST):
         self.path = manifest; self.built = os.path.isfile(manifest)

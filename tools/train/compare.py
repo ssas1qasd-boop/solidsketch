@@ -3,8 +3,9 @@
 (right = map line, task = task call, fix = mistake -> fix, howto = user guide question). A missing eval.json: "running".
 Usage: python3 tools/train/compare.py v1/eval.json v2/eval.json"""
 import json, os, sys
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "evalsets"))
 from metrics import table
+from frozen import z2c_eval, MANIFEST
 
 NAMES = {"right": "map line", "task": "task call", "fix": "fix", "howto": "user guide question"}
 
@@ -16,7 +17,7 @@ def load(p):
 def cell(res, stage, kind=None):
     if res is None or stage not in res: return "running"
     r = res[stage]
-    ok, n = (r["exact"], r["n"]) if kind is None else tuple(r["by_kind"].get(kind, [0, 0]))
+    ok, n = (r["exact"], r["n"]) if kind is None else tuple(r.get("by_kind", {}).get(kind, [0, 0]))
     return f"{ok}/{n} ({100 * ok / n:.0f} %)" if n else "–"
 
 
@@ -24,14 +25,23 @@ def main(paths):
     vs = [load(p) for p in paths]
     named = os.environ.get("SS_NAMES")   # e.g. "stage 1,stage 2" (pull.sh); default v1, v2, ...
     names = named.split(",") if named else [f"v{i + 1}" for i in range(len(vs))]
-    kinds = sorted({k for v in vs if v for st in ("base", "trained") if st in v for k in v[st]["by_kind"]},
+    kinds = sorted({k for v in vs if v for st in ("base", "trained") if st in v for k in v[st].get("by_kind", {})},
                    key=lambda k: list(NAMES).index(k) if k in NAMES else 9)
     head = "| Kind | Base | " + " | ".join(names[i] if named else f"{names[i]} trained" for i in range(len(vs))) + " |"
     print(head); print("|" + "---|" * (2 + len(vs)))
     base = next((v for v in vs if v), None)
     for k in [None] + kinds:
-        print(f"| {'all 150' if k is None else NAMES.get(k, k)} | {cell(base, 'base', k)} | " +
+        print(f"| {'factory 150' if k is None else NAMES.get(k, k)} | {cell(base, 'base', k)} | " +
               " | ".join(cell(v, "trained", k) for v in vs) + " |")
+    # review item #5: Zero-to-CAD on its own row (the 100 frozen turns, manifest z2c_eval); "-" = that run did not score it
+    frz = z2c_eval(os.environ.get("SS_FROZEN_MANIFEST") or MANIFEST); want = frz["sig"] if frz else None
+    def zcell(v, st):
+        z = (v or {}).get("z2c") or {}; r = z.get(st)
+        if not r: return "–"
+        if want and z.get("sig") != want: return "other turns (not the frozen 100)"
+        return f"{r['exact']}/{r['n']} ({100 * r['exact'] / r['n']:.0f} %)" if r.get("n") else "–"
+    zb = next((v for v in vs if v and (v.get("z2c") or {}).get("base")), None)
+    print(f"| Zero-to-CAD 100 | {zcell(zb, 'base')} | " + " | ".join(zcell(v, "trained") for v in vs) + " |")
     # owner 2026-12-04: progress below a full exact match (tools/train/metrics.py), from the saved answers
     for i, v in enumerate(vs):
         for st in ("base", "trained"):

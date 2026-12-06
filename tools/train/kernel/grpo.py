@@ -129,6 +129,27 @@ def full_prompt(r):
     us = [m.get("content", "") for m in ms if m.get("role") == "user"]
     return (sy[0] + "\n\n" if sy else "") + "\n\n".join(us)
 # @@APP_FORMAT end
+# review item #5: Zero-to-CAD scored on its own column (tools/train/z2c_eval.py is the source of this block)
+# @@Z2C_EVAL begin
+Z2C_DS = "solidsketch-evalsets"   # the frozen eval sets dataset (plan=train-evalsets); not attached = no Zero-to-CAD column
+
+
+def z2c_sig(hashes):
+    """One sha256 over the row hashes, in order: the same 100 turns <=> the same sig (manifest z2c_eval.sig)."""
+    import hashlib
+    return hashlib.sha256("\n".join(hashes).encode("utf-8")).hexdigest()
+
+
+def z2c_load(root, slug, n):
+    """The first n Zero-to-CAD rows of <root>/**/<slug>/dev.jsonl and {n, sig, note}; ([], note) when it is not there."""
+    import glob, hashlib, json
+    hits = sorted(f for f in glob.glob(f"{root}/**/dev.jsonl", recursive=True) if f"/{slug}/" in f)
+    if not hits: return [], {"n": 0, "note": f"{slug} not attached: no Zero-to-CAD score"}
+    dev = [json.loads(l) for l in open(hits[0], encoding="utf-8") if l.strip()]
+    z = [r for r in dev if r.get("domain") == "z2c"][:n]
+    hs = [hashlib.sha256((full_prompt(r) + "\x00" + answer_text(r)).encode("utf-8")).hexdigest() for r in z]
+    return z, {"n": len(z), "sig": z2c_sig(hs), "note": f"first {len(z)} Zero-to-CAD rows of the frozen dev set"}
+# @@Z2C_EVAL end
 
 
 def rows(slug, name): return [to_app(json.loads(l)) for l in open(ds_file(slug, name), encoding="utf-8") if l.strip()]
@@ -201,7 +222,9 @@ n = S["PROMPTS"]; picked = fix[:int(n * 0.4)]; picked += other[:n - len(picked)]
 say(f"prompts: {len(picked)} ({sum(r['kind'].startswith('fix:') for r in picked)} fixes) from {len(pool)} training rows")
 train = Dataset.from_list([{"prompt": prompt_messages(r), "gold": answer_text(r), "kind": r["kind"]} for r in picked])   # [system, user]
 
+ev_z, z_info = z2c_load("/kaggle/input", Z2C_DS, 8 if MODE == "smoke" else 100); say("Zero-to-CAD eval:", z_info)
 start = score(ev, "start (stage 2)") if RANK == 0 else None
+start_z = score(ev_z, "start z2c") if RANK == 0 and ev_z else None
 curve = []; curve_set = ev[:S["CURVE_N"]]
 
 
@@ -243,7 +266,8 @@ if RANK == 0:
     json.dump(st, open(f"{OUT}/resume/state.json", "w")); json.dump(st, open(f"{OUT}/progress.json", "w"))
     if not done: say(f"NOT DONE: {steps} of {trainer.state.max_steps} steps; next session: tools/train/stage3_resume.sh")
     end = score(ev, "after GRPO")
+    z2c = {"n": z_info["n"], "sig": z_info["sig"], "start": start_z, "trained": score(ev_z, "after GRPO z2c")} if ev_z else None
     base = json.loads(__import__("gzip").decompress(__import__("base64").b64decode(BASE))) if BASE else start
     json.dump({"base": base, "start": start, "trained": end, "curve": curve, "steps": steps, "prompts": len(picked),
-               "lr": LR, "schedule": "cosine, 5 % warmup", "num_generations": NUM_GEN}, open(f"{OUT}/eval.json", "w"), indent=1)
+               "lr": LR, "schedule": "cosine, 5 % warmup", "num_generations": NUM_GEN, "z2c": z2c}, open(f"{OUT}/eval.json", "w"), indent=1)
     say("done: start", start["exact"], "-> after", end["exact"], "of", len(ev), "| reward", f"{start['reward']:.3f} -> {end['reward']:.3f}")
