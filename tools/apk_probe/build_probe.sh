@@ -21,7 +21,7 @@ app() {   # <targetSdk> <out.apk>
   </application>
 </manifest>
 M
-  "$BT/aapt2" link -o "$T/base.apk" -I "$PL/android.jar" --manifest "$T/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version "$1"
+  "$BT/aapt2" link -o "$T/base.apk" -I "$PL/android.jar" --manifest "$T/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version "$1" --version-code 1
   javac -source 8 -target 8 -bootclasspath "$PL/android.jar" -d "$T/c" "$R/tools/apk_probe/Main.java" 2> /dev/null
   "$BT/d8" --min-api 24 --lib "$PL/android.jar" --output "$T/d" $(find "$T/c" -name '*.class')
   (cd "$T/d" && zip -q -0 "$T/base.apk" classes.dex)
@@ -47,6 +47,7 @@ SIGN "$W/small.apk" "$O/small-ours.apk" | tee -a "$O/build.txt"
 cmp "$O/small-ours.apk" "$W/small-stock.apk" > /dev/null 2>&1 && log "BYTE COMPARE small (non-Zip64): ours == apksigner" || log "BYTE COMPARE small (non-Zip64): DIFFERENT ($(cmp "$O/small-ours.apk" "$W/small-stock.apk" 2>&1 | head -1))"
 python3 "$R/tools/apk_probe/blocks.py" "$O/small-ours.apk" "$W/small-stock.apk" | tee -a "$O/build.txt" || true
 "$BT/apksigner" verify -v "$O/small-ours.apk" 2>&1 | head -8 | sed 's/^/stock apksigner verify ours: /' | tee -a "$O/build.txt"
+if [ "${ZIP64:-0}" = 1 ]; then   # run 47650469461 answered this: v2/v3 Zip64 refused by Android; kept for re-checks
 # the Zip64 APK (all parts, offsets past 4 GiB)
 python3 "$R/tools/train/export/apk_zip64.py" "$W/app35.apk" "$W/big.apk" "$W"/parts/*.bin | tee -a "$O/build.txt"
 log "stock apksigner sign on the Zip64 APK:"; "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
@@ -57,4 +58,10 @@ python3 "$R/tools/train/export/apk_sign64.py" verify "$W/big-ours.apk" | tee -a 
 # fallback probe: v1 only (jarsigner), targetSdk 29
 python3 "$R/tools/train/export/apk_zip64.py" "$W/app29.apk" "$W/big29.apk" "$W"/parts/*.bin > /dev/null
 jarsigner -keystore "$KS" -storepass android -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$W/big29-v1.apk" "$W/big29.apk" androiddebugkey 2>&1 | tail -2 | tee -a "$O/build.txt" || true
-rm -f "$W/big29.apk"; rm -rf "$W/parts"; ls -l "$W"/*.apk "$O"/*.apk | tee -a "$O/build.txt"; df -h "$W" | tail -1
+fi
+# owner decision (PIPELINE 40b9be1a): split APKs. Base = the probe app signed by stock apksigner; model splits < 4 GiB
+"$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --in "$W/app35.apk" --out "$W/base.apk"
+python3 "$R/tools/train/export/apk_splits.py" --package com.solidsketchapp.z64probe --version-code 1 --android-jar "$PL/android.jar" \
+  --build-tools "$BT" --ks "$KS" --ks-pass android --alias androiddebugkey --out "$W/splits" "$W"/parts/*.bin | grep -v "^OK:" | tee -a "$O/build.txt"
+for f in "$W"/splits/*.apk; do "$BT/apksigner" verify "$f" > /dev/null 2>&1 && log "$(basename "$f"): apksigner verify OK" || log "$(basename "$f"): apksigner verify FAILED"; done
+rm -f "$W/big29.apk" "$W/big.apk"; rm -rf "$W/parts"; ls -l "$W"/*.apk "$W"/splits/*.apk "$O"/*.apk | tee -a "$O/build.txt"; df -h "$W" | tail -1
