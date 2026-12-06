@@ -9,6 +9,8 @@ close = max(3, 5 % of n), near the base = max(2, 10 % of n) (thresholds()).
 Usage: python3 score_export.py <model.litertlm> <eval.jsonl> <stage eval.json> <out.json> [n]
 Exit: 0 ok, 4 near the base (training lost), 5 not close to the training score, 3 held-out set mismatch."""
 import json, math, os, random, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from app_format import to_app, prompt_messages, answer_text
 
 N_HELD = 150; CLOSE = 3; NEAR_BASE = 2   # pass: got >= trained - CLOSE; stop: got <= base + NEAR_BASE
 
@@ -19,13 +21,13 @@ def same(a, b):
 
 
 def held_out(eval_rows):
-    ev = list(eval_rows); random.Random(1).shuffle(ev); return ev[:N_HELD]
+    ev = list(eval_rows); random.Random(1).shuffle(ev); return [to_app(r) for r in ev[:N_HELD]]   # app format (owner 06:21)
 
 
 def expected(ev, stage, n):
     """Training and base scores on the first n held-out turns, from the stage's eval.json; the set must match."""
     tr, ba = stage["trained"]["rows"], stage["base"]["rows"]
-    if len(tr) < n or any(tr[i]["want"] != ev[i]["messages"][1]["content"] for i in range(n)):
+    if len(tr) < n or any(tr[i]["want"] != answer_text(ev[i]) for i in range(n)):
         raise SystemExit(3)
     return sum(same(tr[i]["got"], tr[i]["want"]) for i in range(n)), sum(same(ba[i]["got"], ba[i]["want"]) for i in range(n))
 
@@ -43,15 +45,18 @@ def verdict(got, trained, base, n=20):
 
 
 def answer_all(ask, ev):
-    return [ask(r["messages"][0]["content"]) for r in ev]
+    return [ask(prompt_messages(r)) for r in ev]
 
 
 def litert_asker(path):
     import litert_lm
     e = litert_lm.Engine(path, max_num_tokens=4096)
-    def ask(user):
-        c = e.create_conversation(sampler_config=litert_lm.SamplerConfig(top_k=1, temperature=0.0))
-        r = c.send_message(user, max_output_tokens=256)
+    def ask(msgs):
+        """As the app asks (AiService.kt): the system prompt as the conversation's system message, then the user text."""
+        sy = next((m["content"] for m in msgs if m["role"] == "system"), None); us = [m["content"] for m in msgs if m["role"] == "user"][-1]
+        kw = {"system_message": sy} if sy else {}
+        c = e.create_conversation(sampler_config=litert_lm.SamplerConfig(top_k=1, temperature=0.0), **kw)
+        r = c.send_message(us, max_output_tokens=256)
         return "".join(getattr(x, "text", "") for x in r.contents).strip()
     return ask
 
@@ -64,12 +69,12 @@ def main(argv, asker=litert_asker):
     except SystemExit:
         print("PROBLEM: the held-out turns do not match the stage's eval.json"); return 3
     t0 = time.time(); got_txt = answer_all(asker(model), ev)
-    got = sum(same(g, r["messages"][1]["content"]) for g, r in zip(got_txt, ev))
+    got = sum(same(g, answer_text(r)) for g, r in zip(got_txt, ev))
     rc, msg = verdict(got, trained, base, n)
     print(f"exported file on {n} held-out turns: {got}/{n} (training {trained}/{n}, base {base}/{n}) in "
           f"{(time.time() - t0) / 60:.1f} min. {msg}")
     json.dump({"n": n, "exported": got, "trained": trained, "base": base, "rc": rc, "verdict": msg,
-               "rows": [{"got": g, "want": r["messages"][1]["content"]} for g, r in zip(got_txt, ev)]},
+               "rows": [{"got": g, "want": answer_text(r)} for g, r in zip(got_txt, ev)]},
               open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     return rc
 

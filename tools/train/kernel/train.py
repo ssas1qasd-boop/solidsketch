@@ -58,8 +58,53 @@ RESUME_DS = ""
 # Owner 2026-12-04: the base score does not change. push.sh puts the saved one (tools/train/eval_base.json) here; it is
 # reused when its eval set is the same 150 turns, so a run scores only the trained model (tools/train/tests/test_base.py).
 BASE = ""
+# owner 2026-12-06 06:21: the app's prompt format (system prompt in its own system turn, as AiService.kt sends it);
+# tools/train/app_format.py is the source of this block (tests/test_app_format.py checks the copy)
+# @@APP_FORMAT begin
+def split_old(content, kind=""):
+    """An old row's user text (system + "\\n\\n" + prompt) -> (system, prompt); ("", content) when it has no system."""
+    if not content.startswith("You are"): return "", content
+    if kind == "howto":
+        i = content.rfind("\n\n")
+        return (content[:i], content[i + 2:]) if i > 0 else ("", content)
+    i = content.find("\n\n")
+    if i < 0: return "", content
+    if content[i:i + 3] == "\n\n\n": return content[:i + 1], content[i + 3:]   # the system's own last newline
+    return content[:i], content[i + 2:]
+
+
+def to_app(r):
+    """A row with messages [system, user, assistant...]: old rows are split, rows already in this format are kept."""
+    ms = r.get("messages") or []
+    if not ms or ms[0].get("role") != "user": return r
+    s, p = split_old(ms[0].get("content", ""), r.get("kind") or "")
+    if not s: return r
+    return dict(r, messages=[{"role": "system", "content": s}, {"role": "user", "content": p}] + list(ms[1:]))
+
+
+def prompt_messages(r):
+    """The messages the model gets for its answer: everything before the first assistant message."""
+    out = []
+    for m in r["messages"]:
+        if m.get("role") == "assistant": break
+        out.append(m)
+    return out
+
+
+def answer_text(r):
+    return next((m.get("content", "") for m in r["messages"] if m.get("role") == "assistant"), "")
+
+
+def full_prompt(r):
+    """The old one-message text (system + "\\n\\n" + prompt) of a row in either format: the same text for hashes and gates."""
+    ms = prompt_messages(r)
+    sy = [m.get("content", "") for m in ms if m.get("role") == "system"]
+    us = [m.get("content", "") for m in ms if m.get("role") == "user"]
+    return (sy[0] + "\n\n" if sy else "") + "\n\n".join(us)
+# @@APP_FORMAT end
 def eval_sig(ev):
-    return hashlib.sha256(json.dumps([[r["kind"], r["messages"][0]["content"], r["messages"][1]["content"]] for r in ev],
+    """The eval set + the prompt format: a base score saved in the old format is not reused (it is scored again)."""
+    return hashlib.sha256(json.dumps(["app-format"] + [[r["kind"], full_prompt(r), answer_text(r)] for r in ev],
                                      ensure_ascii=False).encode()).hexdigest()
 def cached_base(blob, sig):
     if not blob: return None
@@ -167,7 +212,7 @@ if WORLD > 1:   # every rank starts from rank 0's LoRA
 if not RANK: model.print_trainable_parameters()
 REDUCE = (lambda t: dist.all_reduce(t)) if WORLD > 1 else None
 
-def rows(name): return [json.loads(l) for l in open(f"{edata if name == 'eval' else data}/{name}.jsonl", encoding="utf-8")]
+def rows(name): return [to_app(json.loads(l)) for l in open(f"{edata if name == 'eval' else data}/{name}.jsonl", encoding="utf-8")]
 def as_ids(x):
     """apply_chat_template(tokenize=True) gives a list, a list of lists, a BatchEncoding / dict with input_ids, or a
     tokenizers.Encoding depending on the transformers version: always a flat list of int (tools/train/tests/test_ids.py)."""
@@ -177,10 +222,13 @@ def as_ids(x):
     x = list(x)
     if x and not isinstance(x[0], int): x = as_ids(x[0])
     return [int(i) for i in x]
-def prompt_ids(m): return as_ids(tok.apply_chat_template([m[0]], add_generation_prompt=True, tokenize=True))
+def prompt_ids(r):
+    """The prompt as the app sends it: [system, user] through the model's chat template, generation prompt on."""
+    return as_ids(tok.apply_chat_template(prompt_messages(r), add_generation_prompt=True, tokenize=True))
 def encode(r):
     # the template's own end-of-turn tokens: the full chat must start with the prompt (checked), the rest is the answer
-    p = prompt_ids(r["messages"]); full = as_ids(tok.apply_chat_template(r["messages"][:2], tokenize=True))
+    p = prompt_ids(r)
+    full = as_ids(tok.apply_chat_template(prompt_messages(r) + [{"role": "assistant", "content": answer_text(r)}], tokenize=True))
     if full[:len(p)] != p: raise SystemExit("chat template: the full chat does not start with the prompt")
     return full[:MAXLEN], len(p)
 def answer_loss(model, ids, n_prompt, dev="cuda"):
@@ -199,7 +247,7 @@ def score(ev, tag):
     def gen(part):
         model.eval(); got = []
         for r in part:
-            ids = torch.tensor([prompt_ids(r["messages"])], device="cuda")
+            ids = torch.tensor([prompt_ids(r)], device="cuda")
             out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
             got.append(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip())
         model.train(); return got
@@ -210,10 +258,10 @@ def score(ev, tag):
     for p, g in zip(parts, res): answer.update(zip(p, g))
     ok = 0; kinds = {}; seen = []; doms = {}
     for j, r in enumerate(ev):
-        got = answer[j]; good = same(got, r["messages"][1]["content"]); ok += good
+        got = answer[j]; good = same(got, answer_text(r)); ok += good
         k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
         d = r.get("domain") or "factory"; doms.setdefault(d, [0, 0]); doms[d][0] += good; doms[d][1] += 1
-        seen.append({"kind": r["kind"], "got": got, "want": r["messages"][1]["content"]})
+        seen.append({"kind": r["kind"], "got": got, "want": answer_text(r)})
     say(f"eval {tag}: {ok}/{len(ev)} exact in {(time.time() - t0) / 60:.1f} min on {WORLD} GPU(s)", kinds)
     for k in kinds:   # 3 answers per kind in the log; all of them in eval.json for tools/train/metrics.py
         for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
@@ -237,7 +285,7 @@ def pick(rows, n, rnd):
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
 if EVALSETS_DS:   # the dev set's first 150 rows are these same 150 in this order (tools/train/evalsets/build.py)
-    ev = [json.loads(l) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE == "smoke" else None]
+    ev = [to_app(json.loads(l)) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE == "smoke" else None]
 all_train = rows("train"); train = pick(all_train, TRAIN_N or len(all_train), rnd)
 enc = [x for x in (encode(r) for r in train) if x[1] < len(x[0])] * EPOCHS   # the prompt alone fills MAXLEN: nothing to learn
 sig = eval_sig(ev); tsig = train_sig(enc)

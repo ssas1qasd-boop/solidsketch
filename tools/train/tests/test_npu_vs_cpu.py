@@ -29,7 +29,7 @@ check("first n only", m.main([evp, cpu, npu_bad, out, "10"]) == 0 and json.load(
 json.dump({"rows": [{"got": "", "want": "other"}] * 100}, open(os.path.join(d, "bad.json"), "w"))
 try: m.main([evp, cpu, os.path.join(d, "bad.json"), out]); check("answers for other turns refused", False)
 except SystemExit as e: check("answers for other turns refused", "PROBLEM" in str(e))
-fake = lambda path: (lambda q: '{"a":%s}' % q[1:] if path.endswith("cpu.litertlm") else "nope")
+fake = lambda path: (lambda q: '{"a":%s}' % q[-1]["content"][1:] if path.endswith("cpu.litertlm") else "nope")
 check("a .litertlm side runs through the asker", m.main([evp, os.path.join(d, "cpu.litertlm"), npu_ok, out], asker_of=fake) == 5
       and json.load(open(out))["cpu"] == 100)
 print(f"npu vs cpu: {ok}/{n}"); sys.exit(0 if ok == n else 1)

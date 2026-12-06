@@ -24,7 +24,7 @@ def run(right):   # an exported model that answers `right` of the 20 correctly
     k = {"i": 0}
     def asker(_):
         def ask(u):
-            k["i"] += 1; return want[u] if k["i"] <= right else "{}"
+            k["i"] += 1; return want[u[-1]["content"]] if k["i"] <= right else "{}"
         return ask
     return s.main(["m", evp, stp, os.path.join(d, "o.json"), str(N)], asker=asker)
 N = 20
@@ -43,7 +43,7 @@ def run100(right):
     k = {"i": 0}
     def asker(_):
         def ask(u):
-            k["i"] += 1; return want[u] if k["i"] <= right else "{}"
+            k["i"] += 1; return want[u[-1]["content"]] if k["i"] <= right else "{}"
         return ask
     return s.main(["m", evp, stp, os.path.join(d, "o100.json")], asker=asker)
 # a stage eval.json with 150 rows: trained right on 85 of the first 100

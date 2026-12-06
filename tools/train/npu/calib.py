@@ -12,13 +12,14 @@ Usage: python3 tools/train/npu/calib.py <out.jsonl> <n> <train.jsonl>... --eval 
 import glob, json, os, random, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "evalsets"))
 from frozen import Frozen
+from app_format import full_prompt, to_app
 
 DRAWING = re.compile(r"Drawing ((?:F-[A-Z_]+-\d+)|(?:DC-[0-9]+-[0-9]+))")
 EXAMS = ("CS-4L60", "z2c-exam", "NIST")
 
 
 def text(r): return "\n".join(m.get("content", "") for m in r["messages"])
-def user(r): return next((m["content"] for m in r["messages"] if m.get("role") == "user"), "")
+def user(r): return full_prompt(r)   # the prompt as one text in either row format (owner 2026-12-06 06:21)
 
 
 def test_names(chat, files):
@@ -102,7 +103,8 @@ def main(argv):
     if bad or len(rows) < n:
         print("PROBLEM: calibration gate:", bad[:5] or f"only {len(rows)} of {n} rows"); return 1
     with open(out, "w", encoding="utf-8") as f:
-        for r in rows: f.write(json.dumps({"messages": [m for m in r["messages"] if m.get("role") == "user"]}, ensure_ascii=False) + "\n")
+        # the app's prompt format: the system message, then the user message (owner 2026-12-06 06:21)
+        for r in rows: f.write(json.dumps({"messages": [m for m in to_app(r)["messages"] if m.get("role") in ("system", "user")]}, ensure_ascii=False) + "\n")
     print("calibration gate: OK"); return 0
 
 

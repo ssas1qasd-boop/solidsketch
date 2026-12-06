@@ -5,8 +5,8 @@ import ast, os, subprocess, sys, tempfile
 
 here = os.path.dirname(__file__); root = os.path.join(here, "..")
 src = open(os.path.join(root, "kernel", "train.py"), encoding="utf-8").read()
-fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in ("cached_base", "eval_sig")]
-assert len(fns) == 2, "train.py needs cached_base() and eval_sig()"
+fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in ("cached_base", "eval_sig", "full_prompt", "prompt_messages", "answer_text")]
+assert len(fns) == 5, "train.py needs cached_base() and eval_sig()"
 assert src.count('\nBASE = ""\n') == 1, "train.py needs the line BASE = \"\" for push.sh"
 
 ev = [{"kind": "task", "messages": [{"role": "user", "content": "draw"}, {"role": "assistant", "content": '{"tool":"a"}'}]}]

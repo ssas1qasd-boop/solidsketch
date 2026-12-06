@@ -8,7 +8,7 @@ a set shows "-". The test table is for the final report only, never for a decisi
 Usage: tables.py <sets dir (dev.jsonl, test.jsonl)> <answers dir> [stage ...] [--json out.json]"""
 import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from frozen import NEW_KINDS, file_sha, domain
+from frozen import NEW_KINDS, file_sha, domain, answer_text
 
 GROUP = {"right": "map line", "task": "task call", "fix": "fix", "howto": "how-to"}
 
@@ -36,7 +36,7 @@ def table(rows, answers):
     if answers is None: return None
     t = {}
     for r, a in zip(rows, answers):
-        good = same(a, r["messages"][1]["content"])
+        good = same(a, answer_text(r))
         for k in keys(r): c = t.setdefault(k, [0, 0]); c[0] += good; c[1] += 1
     return t
 

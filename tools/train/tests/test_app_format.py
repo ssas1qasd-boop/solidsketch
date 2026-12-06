@@ -28,7 +28,7 @@ def render(msgs, gen): return tpl.render(messages=msgs, add_generation_prompt=ge
 
 # 1. the kernels carry the same block
 src = A.block(os.path.join(TR, "app_format.py"))
-for k in [f for f in ("train.py", "grpo.py", "score.py") if "@@APP_FORMAT" in open(os.path.join(TR, "kernel", f)).read()] + ["grpo.py"] * 0:
+for k in ("train.py", "grpo.py", "score.py"):
     check(f"kernel/{k} has the APP_FORMAT block unchanged", A.block(os.path.join(TR, "kernel", k)) == src)
 
 # 2. old rows split back exactly (system shapes of the app: map/task systems end with "\n" and hold no blank line;
@@ -47,11 +47,23 @@ for s, p, k in cases:
 plain = {"messages": [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a"}], "kind": "right"}
 check("a row with no system is left as it is", A.to_app(plain) == plain)
 
-# 3. GRPO's rows: an old dataset row, converted, vs the app's call, byte for byte
+# 3. one factory turn: mix.py's training row vs the app's call, byte for byte
+d = tempfile.mkdtemp(); os.makedirs(f"{d}/in")
 ANS = '{"name":"plate","call":{"tool":"box","w":40,"d":20,"h":5}}'
+json.dump({"h1": MAP_SYS}, open(f"{d}/in/systems.json", "w"))
+open(f"{d}/in/turns.jsonl", "w").write(json.dumps({"sample": "plate/011", "split": "train", "kind": "right", "sys": "h1", "prompt": MAP_PROMPT, "answer": ANS}) + "\n")
+subprocess.run([sys.executable, os.path.join(TR, "mix.py"), f"{d}/in", f"{d}/out"], capture_output=True, text=True,
+               env=dict(os.environ, SS_FROZEN_MANIFEST=f"{d}/none.json"))
+row = json.loads(open(f"{d}/out/train.jsonl").readline())
+check("mix.py writes [system, user, assistant]", [m["role"] for m in row["messages"]] == ["system", "user", "assistant"])
+train_prompt = render(A.prompt_messages(row), True)                                        # train.py prompt_ids / score
 app_prompt = render([{"role": "system", "content": MAP_SYS}, {"role": "user", "content": MAP_PROMPT}], True)   # AiService
+check("training prompt == the app's prompt, byte for byte", train_prompt == app_prompt)
 check("rendered shape: <|turn>system ... <turn|> <|turn>user ... <|turn>model",
       app_prompt == "<bos><|turn>system\n" + MAP_SYS.strip() + "<turn|>\n<|turn>user\n" + MAP_PROMPT + "<turn|>\n<|turn>model\n")
+full = render(A.prompt_messages(row) + [{"role": "assistant", "content": A.answer_text(row)}], False)
+check("the full chat starts with the prompt (train.py's template check) and the answer follows",
+      full.startswith(train_prompt) and ANS in full[len(train_prompt):])
 old_row = {"messages": [{"role": "user", "content": MAP_SYS + "\n\n" + MAP_PROMPT}, {"role": "assistant", "content": ANS}], "kind": "right"}
 check("an old dataset row, converted, renders the same", render(A.prompt_messages(A.to_app(old_row)), True) == app_prompt)
 check("the old format did NOT match the app (the reason for the change)", render(A.prompt_messages(old_row), True) != app_prompt)

@@ -12,6 +12,8 @@ The eval rows are taken in file order (a dev/test set file of tools/train/evalse
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from score_export import same
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from app_format import to_app, prompt_messages, answer_text
 
 
 def kind(r): return (r.get("kind") or "?").split(":")[0] if not (r.get("kind") or "").startswith("fix:") else r["kind"]
@@ -20,15 +22,15 @@ def kind(r): return (r.get("kind") or "?").split(":")[0] if not (r.get("kind") o
 def answers(src, ev, asker_of):
     if src.endswith(".json"):
         rows = json.load(open(src, encoding="utf-8"))["rows"]
-        if len(rows) < len(ev) or any(rows[i]["want"] != ev[i]["messages"][1]["content"] for i in range(len(ev))):
+        if len(rows) < len(ev) or any(rows[i]["want"] != answer_text(ev[i]) for i in range(len(ev))):
             raise SystemExit(f"PROBLEM: {src} does not answer these {len(ev)} turns in this order")
         return [rows[i]["got"] for i in range(len(ev))]
-    ask = asker_of(src); return [ask(r["messages"][0]["content"]) for r in ev]
+    ask = asker_of(src); return [ask(prompt_messages(r)) for r in ev]
 
 
 def compare(ev, cpu, npu, tol=None):
     n = len(ev); tol = max(2, round(0.03 * n)) if tol is None else tol
-    want = [r["messages"][1]["content"] for r in ev]
+    want = [answer_text(r) for r in ev]
     c = [same(g, w) for g, w in zip(cpu, want)]; p = [same(g, w) for g, w in zip(npu, want)]
     agree = sum(same(a, b) for a, b in zip(cpu, npu))
     by = {}
@@ -45,7 +47,7 @@ def main(argv, asker_of=None):
     tol = None
     if "--tol" in argv: i = argv.index("--tol"); tol = int(argv[i + 1]); argv = argv[:i] + argv[i + 2:]
     evp, cs, ns, out = argv[:4]; n = int(argv[4]) if len(argv) > 4 else None
-    ev = [json.loads(l) for l in open(evp, encoding="utf-8") if l.strip()][:n]
+    ev = [to_app(json.loads(l)) for l in open(evp, encoding="utf-8") if l.strip()][:n]
     if asker_of is None:
         from score_export import litert_asker as asker_of
     rc, res = compare(ev, answers(cs, ev, asker_of), answers(ns, ev, asker_of), tol)

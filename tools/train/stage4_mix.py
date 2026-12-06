@@ -24,7 +24,8 @@ Usage: stage4_mix.py <out> --stage1 train.jsonl --stage2 train.jsonl --turns DIR
 import collections, glob, json, os, random, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..", "..")
 sys.path.insert(0, os.path.join(HERE, "evalsets")); sys.path.insert(0, os.path.join(HERE, "grpo"))
-from frozen import Frozen, NEW_KINDS, sid, prompt_hash, row_hash, reserved, user_of, answer_of, deepcad_from
+from frozen import Frozen, NEW_KINDS, sid, prompt_hash, row_hash, reserved, user_of, answer_of, deepcad_from, to_app
+from app_format import prompt_messages
 from build import turns as read_turns, opt
 from rewards import total as reward_total, parse
 
@@ -112,7 +113,7 @@ def main(argv):
     new = clean([r for r in allt if row_hash(r) not in t_rows and prompt_hash(r) not in t_prompts])
     z = lambda r: sid(r.get("sample")).startswith("z2c-")
     pools = {
-        "replay": clean([dict(r) for r in s1 + s2]),
+        "replay": clean([to_app(r) for r in s1 + s2]),   # app format (owner 06:21); hashes are format-free
         "weak_kinds": [r for r in new if r.get("kind") in set(weak.get("kinds") or [])],
         "howto": [r for r in new if r.get("kind") == "howto"],
         "new_kinds": [r for r in new if r.get("kind") in NEW_KINDS],
@@ -122,11 +123,11 @@ def main(argv):
     rf = load(opt(argv, "--reward-filtered")); rf_ok = []
     for r in rf:   # re-check the reward here; the training answer is the model's own full-reward answer
         if r.get("gold") and r.get("got") and reward_total(user_of(r), r["got"], r["gold"]) >= 3.0 - 1e-9:
-            rf_ok.append({"messages": [{"role": "user", "content": user_of(r)}, {"role": "assistant", "content": r["got"]}],
+            rf_ok.append({"messages": prompt_messages(to_app(r)) + [{"role": "assistant", "content": r["got"]}],
                           "kind": r.get("kind"), "sample": r.get("sample")})
         else: refused["reward below 3.0"] += 1
     pools["reward_filtered"] = clean(rf_ok)
-    pools["emulator_ok"] = clean([r for r in load(opt(argv, "--emulator-ok")) if r.get("ok") is True], chat_ok=True)
+    pools["emulator_ok"] = clean([to_app(r) for r in load(opt(argv, "--emulator-ok")) if r.get("ok") is True], chat_ok=True)
     if cfg.get("chat_samples_from_factory"):
         pools["factory_new"] += [r for r in allt if sid(r.get("sample")) in chat and gate.why(r, True) is None
                                  and row_hash(r) not in t_rows]
