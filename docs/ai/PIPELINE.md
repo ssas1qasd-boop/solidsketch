@@ -1,5 +1,5 @@
 > ⚠️ IMPORTANT — STRONGLY RECOMMENDED: read and propose docs/ai/OPERATING-MODEL.md (3 agents, one voice, status every 20 min) before any step.
-> Checkpoint for a new session: docs/ai/HANDOFF.md (tag ckpt-2026-12-06-0800).
+> Checkpoint for a new session: docs/ai/HANDOFF.md (frozen branch ckpt-2026-12-06-0800).
 
 # Training pipeline (owner 2026-12-05): the order, and where it stands
 

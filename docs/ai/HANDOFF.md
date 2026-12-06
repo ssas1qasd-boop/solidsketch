@@ -6,7 +6,7 @@ Start here if you are a new Claude (or any system) continuing this work.
 1. Read `docs/ai/PIPELINE.md` (live steps, "## Now", owner decisions with dates) and `docs/ai/STAGE4.md` (on branch `stage4-prep`).
 
 ## Branches and tags
-| Branch | Role | Checkpoint tag |
+| Branch | Role | Checkpoint branch (frozen copy) |
 |---|---|---|
 | `ai-agents-skills` | live pipeline (operator / worker) | `ckpt-2026-12-06-0800` |
 | `stage4-prep` | next stage prep (reviewer / preparer), head 301578d | `ckpt-2026-12-06-0800-stage4` |
