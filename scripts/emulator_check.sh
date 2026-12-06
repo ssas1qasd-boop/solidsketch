@@ -313,7 +313,7 @@ elif [ "$PLAN" = team ]; then  # ---- AI team (owner 2026-12-06, docs/ai/IN-APP-
   STEP_FILES=""
   adb shell wm size 1080x2340; adb shell wm density 420; sleep 2
   cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
-  quick "scripted model (TEST model, not Gemma; only the rose step reaches it)" ai-fake 800
+  quick "scripted model (TEST model, not Gemma; only the rose step reaches it; 2.5 s per answer)" ai-fake 2500
   quick "chat open" ai-chat open
   # each shot also goes into the job log as a small JPEG (SHOT64 <name> <base64>), so the run can be looked at where the
   # artifact storage cannot be reached
