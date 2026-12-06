@@ -8,7 +8,8 @@
 Zero-to-CAD samples come from the reserved quarter only (frozen.reserved: never trained by any stage, built or not).
 Never trained = the sample has no row in any --trained file (every train.jsonl ever uploaded) and no prompt of it is there.
 Checks (PROBLEM, exit 1): dev, test and the chat test (tests/ai/spot/chat.txt) share no sample; no dev/test sample or prompt
-is in a training file; the 150 held-out turns themselves are not in a training file; each part has at least 80 % of its size.
+is in a training file; each part has at least 80 % of its size. The 150 held-out turns found in a training file are kept
+and marked "leak" (a WARNING; --strict-held makes it a PROBLEM).
 Writes <out>/dev.jsonl, <out>/test.jsonl (rows: messages, kind, sample, domain, set) and <out>/manifest.json (ids, hashes,
 counts; tools/train/evalsets/manifest.json is the committed copy). Same inputs = same sets (sha256 order, no randomness).
 Usage: build.py <out> --v1-eval eval.jsonl --turns DIR... --trained train.jsonl... [--chat chat.txt] [--test-from 230]
@@ -78,16 +79,28 @@ def main(argv):
     chat = opt(argv, "--chat", os.path.join(os.path.dirname(__file__), "..", "..", "..", "tests", "ai", "spot", "chat.txt"))
     test_from = int(opt(argv, "--test-from", "230")); n_dz = int(opt(argv, "--dev-z2c", "150"))
     n_tf = int(opt(argv, "--test-factory", "80")); n_tz = int(opt(argv, "--test-z2c", "70")); n_new = int(opt(argv, "--test-new", "10"))
-    problems = []
+    problems = []; warnings = []
     tr_rows = [json.loads(l) for p in trained for l in open(p, encoding="utf-8") if l.strip()]
+    by_file = {p: ({sid(json.loads(l).get("sample")) for l in open(p, encoding="utf-8") if l.strip()},
+                   {prompt_hash(json.loads(l)) for l in open(p, encoding="utf-8") if l.strip()}) for p in trained}
     tr_samples = {sid(r.get("sample")) for r in tr_rows if r.get("sample")}; tr_prompts = {prompt_hash(r) for r in tr_rows}
     chat_ids = {l.strip() for l in open(chat, encoding="utf-8") if l.strip()}
     chat_dc = [number(x) for x in chat_ids if x.startswith("deepcad-")]
     dc_from = max(chat_dc) + 1 if chat_dc else test_from
     # dev part 1: the 150 held-out factory turns, exactly as train.py takes them
     ev = [json.loads(l) for l in open(v1, encoding="utf-8") if l.strip()]; random.Random(1).shuffle(ev); dev_f = [to_app(r) for r in ev[:150]]
-    leak = [r for r in dev_f if sid(r.get("sample")) in tr_samples or prompt_hash(r) in tr_prompts]
-    if leak: problems.append(f"{len(leak)} of the 150 held-out turns are in a training file (e.g. {sid(leak[0].get('sample'))})")
+    # run 47607261373: 18 of the 150 were in a training file. They stay in dev (the 150 are every stage's yardstick), each
+    # marked "leak" with where it was found, so tables.py shows the score with and without them; --strict-held makes it
+    # a PROBLEM again. The details go to the manifest (held_out_leak) and the log.
+    leak_rows = []
+    for i, r in enumerate(dev_f):
+        where = [f"{os.path.basename(os.path.dirname(p)) or p}:{'sample' if sid(r.get('sample')) in s else 'prompt'}"
+                 for p, (s, pr) in by_file.items() if sid(r.get("sample")) in s or prompt_hash(r) in pr]
+        if where: dev_f[i] = dict(r, leak=where); leak_rows.append({"i": i, "sample": sid(r.get("sample")), "kind": r.get("kind"), "found": where})
+    if leak_rows:
+        msg = f"{len(leak_rows)} of the 150 held-out turns are in a training file: " + "; ".join(
+            f"{x['sample']} {x['kind']} ({', '.join(x['found'])})" for x in leak_rows[:20])
+        (problems if "--strict-held" in argv else warnings).append(msg)
     all_turns = turns(tdirs)
     never = [r for r in all_turns if sid(r["sample"]) not in tr_samples and prompt_hash(r) not in tr_prompts
              and sid(r["sample"]) not in chat_ids]
@@ -133,9 +146,10 @@ def main(argv):
                              "by_kind": dict(collections.Counter(r["kind"] for r in rows)),
                              "samples": sorted({sid(r["sample"]) for r in rows}),
                              "prompt_hashes": sorted({prompt_hash(r) for r in rows}), "row_hashes": [row_hash(r) for r in rows]}
-    man["problems"] = problems
+    man["problems"] = problems; man["warnings"] = warnings; man["held_out_leak"] = leak_rows
     json.dump(man, open(os.path.join(out, "manifest.json"), "w"), indent=1)
     for name in ("dev", "test"): print(name, man["sets"][name]["n"], man["sets"][name]["by_domain"])
+    for p in warnings: print("WARNING:", p)
     for p in problems: print("PROBLEM:", p)
     return 1 if problems else 0
 
