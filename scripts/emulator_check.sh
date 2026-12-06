@@ -22,7 +22,13 @@ adb shell settings put global window_animation_scale 0; adb shell settings put g
 adb shell input keyevent 82 || true
 
 log "install $APK ($(stat -c %s "$APK") bytes)"
+if [ -n "${SPLITS:-}" ]; then   # owner decision PIPELINE 40b9be1a: base APK + model split APKs
+  log "install-multiple + splits: $SPLITS"
+  adb install-multiple -r -g "$APK" $SPLITS > "$OUT/install.txt" 2>&1 || { log "PROBLEM: install-multiple failed: $(tail -2 "$OUT/install.txt")"; exit 1; }
+  log "installed: $(tail -1 "$OUT/install.txt"); $(adb shell pm path $PKG 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
+else
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { log "PROBLEM: install failed: $(tail -2 "$OUT/install.txt")"; exit 1; }
+fi
 
 adb root > /dev/null 2>&1 || true  # run 7: an ANR killed the app; root lets the script pull /data/anr (before logcat: adbd restarts)
 sleep 3; adb wait-for-device

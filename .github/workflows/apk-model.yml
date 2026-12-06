@@ -87,16 +87,24 @@ jobs:
           ls -l "$APK" | tee apk-check/apk-agp.txt
           BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1); echo "build-tools: $BT" | tee -a apk-check/apk-agp.txt
           # Zip64 post-step (owner 14:20 Cairo): the model parts appended to AGP's APK, then signed again with the debug key
-          python3 tools/train/export/apk_zip64.py "$APK" /mnt/m/big.apk /mnt/m/model/part*.litertlm 2>&1 | tee apk-check/zip64.txt
-          [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apk_zip64.py failed"; exit 1; }
-          KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; [ -f "$KS" ] || { echo "PROBLEM: no debug keystore at $KS"; exit 1; }
-          "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --in /mnt/m/big.apk --out "$APK" 2>&1 | tee apk-check/apksigner-sign.txt
-          [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apksigner sign failed on the Zip64 APK"; exit 1; }
-          rm -rf /mnt/m/big.apk /mnt/m/model
+          # owner decision PIPELINE 40b9be1a: Android refuses a v2/v3-signed Zip64 APK (run 47650469461), so: base APK + model
+          # split APKs (each < 4 GiB), same debug key, installed with adb install-multiple (tools/train/export/apk_splits.py)
+          KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; mkdir -p "$(dirname "$KS")"
+          [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
+            -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
+          mkdir -p apk-out; "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --in "$APK" --out apk-out/base.apk
+          PKG=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p"); VC=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          PL=$(ls -d $ANDROID_SDK_ROOT/platforms/android-* | sort -V | tail -1)
+          echo "base: $PKG versionCode $VC" | tee apk-check/splits.txt
+          python3 tools/train/export/apk_splits.py --package "$PKG" --version-code "$VC" --android-jar "$PL/android.jar" --build-tools "$BT" \
+            --ks "$KS" --ks-pass android --alias androiddebugkey --out apk-out /mnt/m/model/part*.litertlm 2>&1 | grep -v "^OK:" | tee -a apk-check/splits.txt
+          [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apk_splits.py failed"; exit 1; }
+          for f in apk-out/*.apk; do "$BT/apksigner" verify "$f" || { echo "PROBLEM: apksigner verify $f"; exit 1; }; done
+          ls -l apk-out | tee -a apk-check/splits.txt; cp apk-out/install.txt apk-check/
+          rm -rf /mnt/m/model; APK=apk-out/base.apk
           ls -l "$APK" | tee apk-check/apk.txt
-          "$BT/apksigner" verify -v "$APK" 2>&1 | tee apk-check/apksigner.txt; [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apksigner verify failed"; exit 1; }
           "$BT/zipalign" -c -p 4 "$APK" && echo "zipalign: OK" | tee -a apk-check/apk.txt || echo "zipalign -c: FAILED" | tee -a apk-check/apk.txt
-          python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); n=[i for i in z.infolist() if 'model/' in i.filename]; print('model entries', len(n), 'stored' if all(i.compress_type==0 for i in n) else 'COMPRESSED', sum(i.file_size for i in n), 'bytes'); print('score asset', 'assets/score/heldout.json' in z.namelist())" "$APK" | tee -a apk-check/apk.txt
+          python3 -c "import zipfile,sys,glob; n=[i for f in sorted(glob.glob('apk-out/split_*.apk')) for i in zipfile.ZipFile(f).infolist() if 'model/' in i.filename]; print('model entries', len(n), 'stored' if all(i.compress_type==0 for i in n) else 'COMPRESSED', sum(i.file_size for i in n), 'bytes'); print('score asset', 'assets/score/heldout.json' in zipfile.ZipFile(sys.argv[1]).namelist())" "$APK" | tee -a apk-check/apk.txt
           grep -q "score asset True" apk-check/apk.txt || { echo "PROBLEM: no score/heldout.json in the APK"; exit 1; }
           cp model-source.txt app/src/debug/assets/model/manifest.tsv apk-check/
           bash ./gradlew --stop || true; rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets app/src/debug/assets/model app/src/debug/assets/score; df -h /
@@ -104,7 +112,7 @@ jobs:
         continue-on-error: true
         run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' 2>&1 | tail -40 | tee apk-check/jvm-tests.txt
       - uses: actions/upload-artifact@v4
-        with: { name: '${{ inputs.which }}', path: app/build/outputs/apk/debug/solidsketch_v27-debug.apk, compression-level: 0 }
+        with: { name: '${{ inputs.which }}', path: apk-out, compression-level: 0 }
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -122,7 +130,7 @@ jobs:
           disk-size: 20000M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: PLAN=apk-model bash scripts/emulator_check.sh app/build/outputs/apk/debug/solidsketch_v27-debug.apk apk-check
+          script: PLAN=apk-model SPLITS="$(ls apk-out/split_*.apk | tr '\n' ' ')" bash scripts/emulator_check.sh apk-out/base.apk apk-check
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: apk-model-check, path: apk-check }
