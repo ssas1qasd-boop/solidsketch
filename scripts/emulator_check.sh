@@ -318,8 +318,8 @@ elif [ "$PLAN" = team ]; then  # ---- AI team (owner 2026-12-06, docs/ai/IN-APP-
   quick "chat open" ai-chat open
   # each shot also goes into the job log as a small JPEG (SHOT64 <name> <base64>), so the run can be looked at where the
   # artifact storage cannot be reached
-  shot64() { if command -v convert > /dev/null; then echo "SHOT64 $1 $(convert "$OUT/shots/team-$1.png" -resize 360x -quality 55 jpg:- | base64 -w0)"
-    else echo "SHOT64 $1 $(base64 -w0 < "$OUT/shots/team-$1.png")"; fi; }
+  # (lines of 2000 characters: one very long line stopped the run, 47680947979)
+  shot64() { base64 -w 2000 < "$OUT/shots/team-$1.png" | sed "s/^/SHOT64 $1 /" || true; }
   tshot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/team-$1.png"; shot64 "$1"; }
   tsay() { local label=$1 text=$2 want=$3 shotname=$4
     WAIT=300; quick "$label" ai-team-say "$(printf '%s' "$text" | base64 -w0)" "$want" 240; WAIT=300
