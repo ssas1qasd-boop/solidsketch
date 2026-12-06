@@ -8,11 +8,17 @@
 # Usage: bash tools/train/export.sh <user> [trained|final|base]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# owner 2026-12-06 04:43: SS_LOCAL=1 = inside the Kaggle TPU export kernel (tools/train/kernel/export_tpu.py, host RAM only):
+# the same steps on inputs already mounted there, no kaggle CLI and no upload (GitHub pulls the kernel output).
+# SS_IN_OUT = the stage kernel's output, SS_IN_BASE = the base model, SS_IN_DATA = <dataset>/{train,eval}.jsonl
+L=${SS_LOCAL:-}
 U=$1; W=${2:-trained}; F=solidsketch-lora-f; [ "$W" = final ] && F=solidsketch-lora-z; [ "$W" = grpo ] && F=solidsketch-lora-g; DS=solidsketch-model-$W${SS_TARGET:+-$SS_TARGET}; B=build/export; mkdir -p "$B"
 if [ "$W" != base ]; then
-  st=$(kaggle kernels status "$U/$F" 2>&1 || true); echo "$st"
-  echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "export waits: $F has not ended"; exit 0; }
-  O=$B/out-$F; rm -rf "${O:?}"; mkdir -p "$O"; kaggle kernels output "$U/$F" -p "$O" 2>&1 | tail -2
+  O=$B/out-$F; rm -rf "${O:?}"; mkdir -p "$O"
+  if [ -n "$L" ]; then cp -r "${SS_IN_OUT:?}"/. "$O"/
+  else st=$(kaggle kernels status "$U/$F" 2>&1 || true); echo "$st"
+    echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "export waits: $F has not ended"; exit 0; }
+    kaggle kernels output "$U/$F" -p "$O" 2>&1 | tail -2; fi
   P=$(find "$O" -name progress.json | head -1); [ -n "$P" ] || { echo "PROBLEM: no progress.json in $F's output"; exit 1; }
   python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); print("stage 1:", {k: p[k] for k in ("seen", "of", "done")}); sys.exit(0 if p["done"] else 1)' "$P" \
     || { echo "export waits: $F is not done (plan=train-resume)"; exit 0; }
@@ -24,7 +30,8 @@ if [ "$W" != base ]; then
   if [ "$W" = grpo ]; then S2=$(dirname "$(find "$O" -path '*stage2_adapter/adapter_model.safetensors' | head -1)")
     [ -f "$S2/adapter_config.json" ] || { echo "PROBLEM: stage 3 output has no stage2_adapter"; exit 1; }; export SS_ADAPTER_DIR="$S2:$R"; fi
 fi
-M=$B/base; if [ ! -f "$M/config.json" ]; then
+M=$B/base; [ -n "$L" ] && M=${SS_IN_BASE:?}; [ -n "$L" ] && [ ! -f "$M/config.json" ] && { echo "PROBLEM: no base model in $M"; exit 1; }
+if [ ! -f "$M/config.json" ]; then
   rm -rf "${M:?}"; kaggle models instances versions download google/gemma-4/transformers/gemma-4-e2b-it/1 -p "$M" --untar 2>&1 | tail -2
   C=$(find "$M" -name config.json | head -1); [ -n "$C" ] || { echo "PROBLEM: the base model did not download"; exit 1; }
   [ "$(dirname "$C")" = "$M" ] || mv "$(dirname "$C")"/* "$M"/; rm -f "$M"/*.tar.gz
@@ -44,6 +51,7 @@ if [ "${SS_TARGET:-}" = npu ]; then
   CD=$B/calib; mkdir -p "$CD"; T=(); E=()
   for ds in solidsketch-ai-train solidsketch-ai-train-v2 solidsketch-ai-train-z2c; do
     mkdir -p "$CD/$ds"; for f in train.jsonl eval.jsonl; do
+      if [ -n "$L" ]; then cp "${SS_IN_DATA:?}/$ds/$f" "$CD/$ds/" 2>/dev/null || true; continue; fi
       kaggle datasets download "$U/$ds" -f $f -p "$CD/$ds" -q > /dev/null 2>&1 || true
       [ -f "$CD/$ds/$f.zip" ] && (cd "$CD/$ds" && unzip -q -o $f.zip && rm $f.zip); done
     [ -f "$CD/$ds/eval.jsonl" ] && E+=("$CD/$ds/eval.jsonl")
@@ -68,16 +76,17 @@ if [ "${SS_TARGET:-}" = npu ]; then
   [ -s "$GV" ] || { echo "PROBLEM: could not download Google's NPU bundle for the vision parts"; exit 1; }
   got=$(sha256sum "$GV" | cut -d' ' -f1)
   [ "$got" = "${SS_VISION_SHA:-$GV_SHA}" ] || { echo "PROBLEM: Google's NPU bundle sha256 $got is not the pinned one"; rm -f "$GV"; exit 1; }
-  rm -rf "$B/npu-work"; python3 tools/train/export/add_vision.py "$NP" "$GV" "$NP.vision" "$B/vision-work" 2>&1 | grep -v jinja_prompt | tail -6
+  rm -rf "$B/npu-work"; ${SS_VISION_CMD:-python3 tools/train/export/add_vision.py} "$NP" "$GV" "$NP.vision" "$B/vision-work" 2>&1 | grep -v jinja_prompt | tail -6
   [ ${PIPESTATUS[0]} = 0 ] && [ -s "$NP.vision" ] || { echo "PROBLEM: adding the vision parts failed"; exit 1; }
   mv "$NP.vision" "$NP"; rm -rf "$B/vision-work" "$GV"; ls -la "$D"
 elif [ "$W" != base ]; then
-  EV=$B/eval-v1; mkdir -p "$EV"; [ -f "$EV/eval.jsonl" ] || kaggle datasets download "$U/solidsketch-ai-train" -f eval.jsonl -p "$EV" --unzip -q
+  EV=$B/eval-v1; mkdir -p "$EV"; [ -n "$L" ] && cp "${SS_IN_DATA:?}/solidsketch-ai-train/eval.jsonl" "$EV/"; [ -f "$EV/eval.jsonl" ] || kaggle datasets download "$U/solidsketch-ai-train" -f eval.jsonl -p "$EV" --unzip -q
   [ -f "$EV/eval.jsonl" ] || { [ -f "$EV/eval.jsonl.zip" ] && (cd "$EV" && unzip -q -o eval.jsonl.zip); }
   ${SS_SCORE_CMD:-python3 tools/train/export/score_export.py} "$D/$(ls "$D" | grep litertlm | head -1)" "$EV/eval.jsonl" "$SE" "$D/score-export.json" 20 \
     || { echo "PROBLEM: the exported file failed the held-out check (score-export.json): not uploaded"; exit 1; }
 fi
 rm -rf "${B:?}/tmp"
+[ -n "$L" ] && { echo "local export done: $D"; ls -la "$D"; exit 0; }
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$D/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$D" -m "export $W $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
 else kaggle datasets create -p "$D" -q 2>&1 | tail -2; fi
