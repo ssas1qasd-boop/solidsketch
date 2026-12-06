@@ -35,7 +35,7 @@ jobs:
           gh run download "$RID" -n "$A" -D /mnt/m
           M=$(find /mnt/m -name '*.litertlm' | head -1); [ -s "$M" ] || { echo "PROBLEM: no .litertlm in $A"; exit 1; }
           ls -l "$M" | tee -a model-source.txt
-          bash scripts/pack_model.sh --any "$M"
+          bash scripts/pack_model.sh --any "$M" 268435456   # 256 MiB parts: 1 GiB parts ran AGP compressDebugAssets out of heap (run 47643328387)
           rm -f "$M"; df -h /
       - name: Held-out turns for the debug score screen (#2; first 20 of the 150, never committed, never training data)
         env: { KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
@@ -74,7 +74,7 @@ jobs:
         run: bash scripts/build_occt.sh x86_64
       - name: Debug APK, arm64-v8a (phone) + x86_64 (emulator), model inside
         run: |
-          set -o pipefail; bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 2>&1 | tail -40
+          set -o pipefail; bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 -Dorg.gradle.jvmargs=-Xmx7g --max-workers=2 2>&1 | tail -40
           mkdir -p apk-check; APK=app/build/outputs/apk/debug/solidsketch_v27-debug.apk
           ls -l "$APK" | tee apk-check/apk.txt
           BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1)
