@@ -158,3 +158,16 @@ and the emulator's scripted model all implement it, so the team works with any o
 
 Emulator check: plan `team` in `scripts/emulator_check.sh` (scripted model): "extrude a 40x20 rectangle 10 mm, then copy
 it twice" -> task list, statuses, 3 bodies; then a step that fails 3 times; then cancel.
+
+## 12. Results (2026-12-06)
+
+- JVM tests: 27 AiTeam* tests (planner split, opt-in, mixed pieces, model plan, controls, scheduler priority + cancel,
+  status timer, 3-try rule, cancel, pause / change / add, liaison plan, skills save / load / run / parameters / export /
+  import / commands, grammar untouched). The whole `testDebugUnitTest` suite passes on CI.
+- Emulator plan `team` (scripted TEST model, not Gemma), run 47685808287: 16 of 16 steps ok, the app is still running at
+  the end. Shots: the live task list while the worker tries (try 2/3), "waiting for you" with Retry / Skip, the
+  three-part status in Arabic, the Skills list, 3 bodies after "extrude a 40x20 rectangle 10 mm, then copy it twice",
+  the skill re-run with w=60 (60x20x10 bodies), one Undo = one team step.
+- NOT VERIFIED: real Gemma on the phone (planning and worker quality), how it feels on the phone, the screen-off run
+  (foreground service + wake lock) and the timed status over minutes on a device (unit tests only), export / import
+  through the system file picker (store round trip is tested), the cloud-model path.
