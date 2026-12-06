@@ -1,0 +1,77 @@
+# Stage 4 preparation (branch `stage4-prep`, 2026-12-06)
+
+What has to be ready before stage 4 trains. Stage 4's final shape is decided after stage 3's results (section 5).
+Source: the review `docs/reports/training-pipeline-review.md` (findings #1-#26, recommendations R1-R15).
+Nothing on this branch has run on Kaggle or the GPU. Only the unit tests in `tools/train/tests/` were run (all 29 pass).
+The live pipeline (`ai-agents-skills`, `docs/ai/PIPELINE.md`) is not touched.
+
+## 1. Merge order (hand to the worker)
+
+| Commit | What | When to merge into `ai-agents-skills` |
+|---|---|---|
+| `55333a5` | GRPO rewards: `{}`, empty answers and `null` score 0. The format reward needs a non-empty object with the right answer's top-level keys. Refs score 0 when the right answer names parts and this one names none (#9) | **Before stage 3 starts** (step 6 smoke and step 7) |
+| `1396e5a` | GRPO kernel: checkpoints every 20 steps, `plan=train-stage3-resume` (`stage3_resume.sh`, `stage3_ckpt.py`), `done` only when every step ran, `MAX_NEW` = the eval's 256, pinned packages + `versions.json` check on resume (#10, #11, #12, #15, #20) | **Before stage 3 starts**. Run `train-stage3-smoke` with it first: the pins (trl 1.19.0, transformers 5.26.0) have not run on Kaggle yet |
+| `c7a243f` | Google's vision bundle from commit `2e12bfd8` with a sha256 check (#17) | Before the next NPU build (steps 5 and 8). Safe at any time |
+| `b76d155` | Export gate on 100 held-out turns, with margins that grow with n (#7). Also: quiet `add_vision` output no longer stops `export.sh` under pipefail, and the NPU export test runs offline | Owner decides: it makes the step 4/5/8 gate stricter. The pipefail fix alone is safe at any time |
+| `21445f4` | `export/npu_vs_cpu.py`: NPU vs CPU accuracy on the same turns (#2) | Any time (new file) |
+| `3d620fc`, `a0701c8`, `39b01e1` | Frozen dev/test sets, freeze gates, `plan=train-evalsets`, CS-4L60 exam gate in stage2.sh (#5, #6, #21, #22) | Any time. With no `manifest.json` the gates refuse nothing |
+| `e5830b1` | Per-stage per-kind tables (`score.py`, `score_sets.sh`, `score_pull.sh`, `tables.py`). `train.py`/`push.sh` can score on the whole dev set (`EVALSETS_DS`, empty by default = no change) | After stage 2 ends (it touches `train.py`) |
+| `84fc3a8` | `train.py` pinned packages | **Only after stage 2 is done**. A `train-resume` session must not change libraries mid-run |
+
+## 2. Eval items (owner's list), status
+
+- [x] a) dev = the 150 held-out turns (exactly `train.py`'s pick, same order) + about 150 Zero-to-CAD turns from samples never trained. Code: `tools/train/evalsets/build.py`. Test: `test_evalsets.py`.
+- [x] b) frozen test of about 200 turns: 80 factory turns (samples 230-259, built only for this set), 70 Zero-to-CAD turns (never trained, the other hash bucket than dev), and 10 fix turns of each new mistake kind. None of these samples are in training, the 150, the 240 chat test or calibration.
+- [x] c) freeze: `manifest.json` (ids + sha256, no prompt text). The gate `evalsets/frozen.py` is used by `mix.py`, `stage2_mix.py`, `calib.py` (also `--scan`), `scripts/spot_pick.py` and `evalsets/leak_gate.py` (called in `run.sh` and `stage2.sh`).
+- [x] d) the 240 chat test is drawn from samples disjoint from dev and test. `build.py` fails when they overlap, and `spot_pick.py` skips frozen samples.
+- [x] e) export gate on 100 turns (`SS_EXPORT_N`, default 100).
+- [x] f) per-kind tables for base and stages 1-4 on the same sets: `plan=train-score-sets` (`-test` for the final report) and then `plan=train-pull-scores` give `scores.md`.
+- [ ] **Run `plan=train-evalsets`** (ready, NOT dispatched): `gh workflow run emulator.yml --ref stage4-prep -R ssas1qasd-boop/solidsketch -f plan=train-evalsets -f z2c_run=47464607658`. CPU only, about 2-4 h (it builds factory 000-259 and synthetic turns). Then commit `evalsets-manifest.json` from the `train-out` artifact as `tools/train/evalsets/manifest.json`. It fails on purpose if any of the 150 held-out turns is in a training file. That is a real check: today's `chat.txt` (200-229) is not the one v2 was built with, so a rebuilt v2 would have put the 150 into training.
+- [ ] Create dataset `solidsketch-lora-g-final` (stage 3 adapter + `stage2_adapter`) when stage 3 ends, so `score_sets.sh` includes stage 3.
+- [ ] Run `plan=train-score-sets` when no GPU kernel of ours runs (the script waits by itself).
+
+## 3. Review findings -> tasks
+
+| # | Finding | Task | Status |
+|---|---|---|---|
+| 1 | System prompt inside the user turn in training, `systemInstruction` in the app | R1: train with a system role (`mix.py`, `train.py`, `grpo.py`) + a test comparing tokens with the `.litertlm` template | **Pending owner decision** (section 5). Not changed |
+| 2 | NPU build: no accuracy measure | `export/npu_vs_cpu.py` done. Still needed: phone answers (debug screen or plan that dumps answers of the dev set on the S25) | [~] script done, phone dump open |
+| 3 | Calibration 32 rows, user-only, 16 decode steps | R9: 128-256 rows, full conversations, longer decode. Measure with `npu_vs_cpu.py` | [ ] |
+| 4 | QAIRT / `ai-edge-litert` unpinned vs app QAIRT 2.52 | R3: pin `ai-edge-litert[npu-sdk]` to the version matching the app, write it in `.npu.json` | [ ] (worker's area; PIPELINE step 3 is on it) |
+| 5 | Eval has no Zero-to-CAD | dev set (item a) + `EVALSETS_DS` in train.py | [x] code, run pending |
+| 6 | No clean test set | test set (item b) + freeze (item c) | [x] code, run pending |
+| 7 | Export gate on 20 turns | 100 turns (item e) | [x] |
+| 8 | Reward = text match, not geometry | R6: reward that replays the map in host JNI and checks volume/box | [ ] stage 4 candidate (section 5) |
+| 9 | `{}` sure 1.0 | `55333a5` | [x] |
+| 10 | MAX_NEW 192 < 256 | `1396e5a` | [x] |
+| 11 | No GRPO checkpoints, `done = steps > 0` | `1396e5a` | [x] |
+| 12 | GRPO step math / `seen` | `1396e5a` (`prompts_per_step`) | [x] |
+| 13 | `beta=0`, no howto | Set beta 0.02-0.04 or watch howto on dev | [ ] decide after stage 3 |
+| 14 | NUM_GEN 4 | 8 if memory allows | [ ] decide after stage 3 |
+| 15 | warmup float vs version | pinned transformers 5.26 (float = ratio) | [x] |
+| 16 | fp16 GradScaler unlogged | R11: log scale and skipped steps, stop after 3 NaN | [ ] |
+| 17 | Vision bundle unpinned, no image test | `c7a243f` pin. Image smoke test still open | [~] |
+| 18 | App sends images, training is text-only | Decide whether the agent should send a picture | [ ] owner |
+| 19 | App sampler ≠ greedy eval | R12: greedy for map lines, or eval with the app sampler | [ ] owner |
+| 20 | Unpinned training packages | `1396e5a`, `84fc3a8` | [x] |
+| 21 | stage2.sh without CS-4L60 gate | `39b01e1` | [x] |
+| 22 | Replay filtered against the wrong eval | Frozen gate in `stage2_mix.py` (`3d620fc`) | [x] |
+| 23 | `full[:MAXLEN]` cuts answers | R15: drop rows longer than MAXLEN instead | [ ] |
+| 24 | bf16 merge vs fp16 training merge | Measure: score the exported CPU file on dev (100-turn gate) | [~] gate done |
+| 25 | Agents multi-turn vs single-turn training | Add multi-turn agent turns if agents matter in stage 4 | [ ] decide after stage 3 |
+| 26 | Licence rows missing | R14: rows for litert-torch, ai-edge-quantizer, ai-edge-litert npu-sdk (QAIRT), litert-lm, Google's vision bundle, Zero-to-CAD in training | [ ] |
+
+## 4. Stage 4 runbook (once the shape is decided)
+1. `plan=train-evalsets` has run and `manifest.json` is committed. Every builder now refuses the frozen samples.
+2. Stage 4 data: build it with `mix.py` / `stage2_mix.py`. `leak_gate.py` must print OK.
+3. Kernel: `EVALSETS_DS=solidsketch-evalsets` in `push.sh`, so it is scored on the whole dev set per domain.
+4. After training: CPU export with the 100-turn gate, then the NPU build and `npu_vs_cpu.py` (phone answers).
+5. `plan=train-score-sets-test` once, for the final report table (base, stage 1-4, dev + test). Test numbers are never used to choose anything.
+
+## 5. Decide after stage 3 results
+- **System prompt placement (#1)**: owner decision pending. If yes, stage 4 retrains with the system role and the app stays as it is.
+- What stage 4 trains: more Zero-to-CAD rows, weak kinds from the dev table (plate, l_bracket, bolt_nut subtract order), or a second GRPO round with the geometry reward (#8).
+- GRPO knobs if GRPO again: beta (#13), NUM_GEN (#14), share of fix prompts, howto in the eval.
+- Sampler in the app (#19) and pictures to the model (#18).
+- Calibration size and a QAT pass, if `npu_vs_cpu.py` shows a real loss.
+- Which numbers decide: dev only, with Wilson intervals (`tables.py`). A difference inside the intervals is not a result.
