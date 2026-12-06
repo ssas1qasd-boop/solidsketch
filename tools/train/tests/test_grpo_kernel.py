@@ -80,4 +80,12 @@ check("P100: train.yml has train-stage3-smoke-p100 with ACCEL=NvidiaTeslaP100",
 i_ign = src.find("_set_params_and_buffers_to_ignore_for_model"); i_tr = src.find("trainer = GRPOTrainer(")
 check("DDP skips frozen params + buffers (no 4.51 GiB broadcast, smoke v3 OOM)",
       0 < i_ign < i_tr and "not p.requires_grad" in src[i_ign - 400:i_ign + 400] and "named_buffers" in src[i_ign - 400:i_ign + 400])
+# owner 2026-12-06 ~21:25 UTC: cancel the queued P100 smoke v4 (the Kaggle CLI has no cancel: delete the smoke kernel,
+# check it is gone, check no other GPU kernel runs), then push the same smoke explicitly on T4 x2. Never push if not gone.
+cp = os.path.join(TR, "cancel_smoke.sh"); cs = open(cp, encoding="utf-8").read() if os.path.exists(cp) else ""
+check("cancel: cancel_smoke.sh deletes only solidsketch-lora-g-smoke", 'kaggle kernels delete -y "$U/solidsketch-lora-g-smoke"' in cs and cs.count("kernels delete") == 1)
+check("cancel: waits until the smoke kernel is gone, else exit 1", "gone" in cs and "exit 1" in cs)
+check("cancel: refuses when lora-g (full) or lora-z holds a GPU", "solidsketch-lora-g\"" in cs and "solidsketch-lora-z" in cs)
+check("cancel: train.yml train-stage3-smoke-t4 = cancel_smoke.sh && ACCEL=NvidiaTeslaT4 stage3 smoke",
+      "train-stage3-smoke-t4" in wf and "bash tools/train/cancel_smoke.sh \"$U\" && ACCEL=NvidiaTeslaT4 bash tools/train/stage3.sh \"$U\" smoke" in wf)
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)
