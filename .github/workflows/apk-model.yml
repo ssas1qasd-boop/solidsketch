@@ -73,6 +73,10 @@ jobs:
       - name: OpenCASCADE arm64 (built once)
         if: steps.occa.outputs.cache-hit != 'true'
         run: bash scripts/build_occt.sh arm64-v8a
+      - name: Save OpenCASCADE arm64-v8a to the cache (right away, so a later failure does not lose it)
+        if: steps.occa.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: occ-prefix/V7_9_3-ndk30/arm64-v8a, key: occ-V7_9_3-ndk30-arm64-v8a }
       - name: OpenCASCADE x86_64 from the cache
         id: occx
         uses: actions/cache/restore@v4
@@ -80,6 +84,10 @@ jobs:
       - name: OpenCASCADE x86_64 (built once)
         if: steps.occx.outputs.cache-hit != 'true'
         run: bash scripts/build_occt.sh x86_64
+      - name: Save OpenCASCADE x86_64 to the cache (right away, so a later failure does not lose it)
+        if: steps.occx.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: occ-prefix/V7_9_3-ndk30/x86_64, key: occ-V7_9_3-ndk30-x86_64 }
       - name: Debug APK, arm64-v8a (phone) + x86_64 (emulator), model inside
         run: |
           set -o pipefail; bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 -Dorg.gradle.jvmargs=-Xmx7g --max-workers=2 2>&1 | tail -40

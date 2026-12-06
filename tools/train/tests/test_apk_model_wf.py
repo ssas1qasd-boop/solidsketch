@@ -25,10 +25,14 @@ check("score asset checked", "score asset True" in run)
 check("writable dirs only (/mnt is root's: try 2 47643902282 'mkdir: Permission denied')",
       not re.search(r"(?<!sudo )mkdir -p /mnt/(?!m\b)", run) and "/mnt/ev" not in run)
 check("parts packed outside the assets (AGP 8.7.3 packager has no Zip64: run 47644652632)", "PACK_OUT=/mnt/m/model" in run)
-check("Zip64 post-step appends the parts", "apk_zip64.py" in run)
+check("model split APKs (Zip64 APK refused by Android: run 47650469461)", "apk_splits.py" in run)
 check("re-signed with the newest build-tools apksigner", "apksigner\" sign" in run and "sort -V | tail -1" in run)
 check("sign before verify", run.find("apksigner\" sign") < run.find("apksigner\" verify"))
 check("debug keystore made with keytool when missing (5b try 1 47648448132: 'no debug keystore')",
       "keytool -genkeypair" in run and run.find("keytool -genkeypair") < run.find("apksigner\" sign") and "androiddebugkey" in run)
+for abi in ("arm64-v8a", "x86_64"):
+    b = [i for i, st in enumerate(steps) if f"build_occt.sh {abi}" in str(st.get("run", ""))]
+    sv = [i for i, st in enumerate(steps) if "cache/save" in str(st.get("uses", "")) and abi in str(st.get("with", {}).get("path", ""))]
+    check(f"OpenCASCADE {abi} saved to the cache right after its build", b and sv and sv[0] == b[0] + 1)
 check("emulator step", any("android-emulator-runner" in str(st.get("uses", "")) for st in steps))
 print(f"apk-model workflow: {ok}/{n}"); sys.exit(0 if ok == n else 1)
