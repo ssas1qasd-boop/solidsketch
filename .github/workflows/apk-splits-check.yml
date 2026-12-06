@@ -1,0 +1,47 @@
+name: Split APKs emulator check
+# Owner decision PIPELINE 40b9be1a: re-check an apk-model run's split APKs (artifact apk-model-<which> = base + split_model*)
+# on the newest emulator API without building again: adb install-multiple --no-incremental, then the apk-model checks
+# (model parts joined + sha256 = every part read, the last one included). Plan: apk-splits-check-<run id>[-<artifact>].
+on:
+  workflow_call:
+    inputs:
+      plan: { type: string, required: true }
+      api: { type: string, required: false, default: '36' }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions: { actions: read, contents: read }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space + the split APKs of the run
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          P='${{ inputs.plan }}'; R=${P#apk-splits-check-}; A=apk-model-final-npu; case "$R" in *-*) A=${R#*-}; R=${R%%-*};; esac
+          echo "run $R artifact $A"; mkdir -p apk-out apk-check; gh run download "$R" -n "$A" -D apk-out
+          rm -f apk-out/*.idsig; ls -l apk-out | tee apk-check/apk-out.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: install-multiple + model unpack check on the newest emulator API
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          disk-size: 20000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: PLAN=apk-model SPLITS="$(ls apk-out/split_*.apk | tr '\n' ' ')" bash scripts/emulator_check.sh apk-out/base.apk apk-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: apk-splits-check, path: apk-check }
+      - name: Results
+        if: always()
+        run: cat apk-check/*.txt apk-check/*.md 2>/dev/null | tail -80
