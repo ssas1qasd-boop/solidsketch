@@ -28,6 +28,9 @@ gh run download "$Z2C_TURNS_RUN" -p 'z2c-turns-[0-9]*' -D "$Z/shards" || { echo 
 # owner 2026-12-05: the four new factory mistake kinds (tools/train/new_kinds.sh, NEW_KINDS_DIR) join the Zero-to-CAD turns
 python3 tools/z2c/merge_turns.py "$Z/in" "$Z"/shards/z2c-turns-*/build/z2c/turns ${NEW_KINDS_DIR:+"$NEW_KINDS_DIR"}
 python3 tools/z2c/turns_summary.py "$Z"/shards/z2c-turns-*/build/z2c/turns
+# review 2026-12-06: the CS-4L60 exam gate of run.sh, here too (Zero-to-CAD + new kinds turns)
+for x in $(grep -l "^exclude:.*CS-4L60" app/src/debug/assets/ai/skills/*/SKILL.md | xargs -n1 dirname | xargs -n1 basename); do
+  grep -q "\"sample\": *\"$x\"" "$Z/in/turns.jsonl" && { echo "PROBLEM: exam gate: $x is in the stage 2 turns"; exit 1; }; done
 python3 tools/train/mix.py "$Z/in" "$Z/mix" | tail -6
 # owner 2026-12-05 17:48: replay ~25 % stage 1 factory rows (dataset solidsketch-ai-train-v2, train split) against
 # forgetting; stage2_mix.py writes exactly N rows (Zero-to-CAD + new kinds + replay), so the kernel's pick() keeps them all
