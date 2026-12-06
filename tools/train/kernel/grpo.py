@@ -11,23 +11,18 @@ train.py (resume/ adapter + state.json, progress.json, eval.json), so tools/trai
 Stops TIME_H after the start, leaving time for the last score and save."""
 import glob, json, os, random, subprocess, sys, time
 
-# Owner 2026-12-05 18:46: both T4s, as train.py does: the first process (no LOCAL_RANK) installs, then starts torchrun on
-# this same file, one process per GPU; TRL runs data parallel (each GPU answers its own prompts, gradients averaged).
-LAUNCHER = "LOCAL_RANK" not in os.environ
+# Owner 2026-12-07 (option a, after smoke try 3 47710086305 OOMed in attention with a whole model copy per T4): ONE process,
+# the model split over both T4s (device_map model parallel, no torchrun / DDP), bf16 as stages 1/2, gradient checkpointing.
+LAUNCHER = True
 # review 2026-12-06: pinned versions (a resumed session must run the same libraries); the kernel writes versions.json and a
 # resume stops when they differ (tools/train/tests/test_grpo_kernel.py). Confirm against stage 2's log before stage 3.
 PINS = ["transformers==5.26.0", "peft==0.22.0", "accelerate==1.16.0", "trl==1.19.0", "datasets==5.2.0"]
 if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PINS], check=False)
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")   # smoke 47633212624 OOM: less fragmentation
 import torch
-RANK = int(os.environ.get("RANK", 0)); LOCAL = int(os.environ.get("LOCAL_RANK", 0)); DEV = f"cuda:{LOCAL}"
-NGPU = torch.cuda.device_count()
-if LAUNCHER and NGPU > 1:
-    script = os.path.abspath(globals().get("__file__") or "/kaggle/src/script.py")
-    if not os.path.isfile(script): print("STOP: this script's own file is not found, torchrun cannot start it:", script); sys.exit(4)
-    print(f"starting {NGPU} processes, one per GPU (torchrun) on", script, flush=True)
-    r = subprocess.run([sys.executable, "-m", "torch.distributed.run", "--standalone", f"--nproc_per_node={NGPU}", script])
-    print("torchrun ended with", r.returncode, flush=True); sys.exit(r.returncode)
+RANK = 0; NGPU = torch.cuda.device_count()
+# per-GPU cap for the weights (T4 = 14.56 GiB): the rest stays free for generation, logits and checkpointed activations
+MAXMEM = {i: os.environ.get("SS_GPU_WEIGHTS", "7GiB") for i in range(NGPU)}
 from datasets import Dataset
 from peft import LoraConfig, get_peft_model, set_peft_model_state_dict
 from safetensors.torch import load_file
@@ -46,9 +41,9 @@ EVAL_MAX_NEW = 256   # the eval's answer length (train.py score, score_export.py
 NUM_GEN = 4; MAX_NEW = EVAL_MAX_NEW; SAVE_STEPS = 20; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
 # stage3.sh embeds the untrained model's saved score (tools/train/eval_base.json), the export gate's floor
 BASE = ""
-# smoke 47633212624: CUDA OOM (4.51 GiB logits for 4 completions/device on a T4): 1 completion per device, accumulate
-# 8: still 4 prompts per optimizer step on 2 GPUs, TRL's generation batch 1 x 2 x 8 = 16 = whole groups of 4
-PER_DEV = 1; ACCUM = 8
+# smoke 47633212624: CUDA OOM (4.51 GiB logits for 4 completions/device on a T4): 1 completion at a time. One process
+# since 2026-12-07: accumulate 16 = still 4 prompts per optimizer step, TRL's generation batch 1 x 1 x 16 = whole groups of 4
+PER_DEV = 1; ACCUM = 16
 
 # @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)
 
@@ -77,6 +72,14 @@ def latest_checkpoint(root):
 def versions():
     import importlib.metadata as md
     return {p.split("==")[0]: md.version(p.split("==")[0]) for p in PINS}
+
+
+def first_device(m):
+    """The GPU of the input embeddings (where input ids must go) in a device_map split model."""
+    dm = getattr(m, "hf_device_map", None) or {}
+    for k, v in dm.items():
+        if "embed_tokens" in k and isinstance(v, int): return f"cuda:{v}"
+    return "cuda:0"
 
 
 def say(*a):
@@ -143,10 +146,15 @@ tok = AutoTokenizer.from_pretrained(mdir)
 dt = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
 model = None
 for cls in (AutoModelForCausalLM, AutoModelForImageTextToText):
-    try: model = cls.from_pretrained(mdir, torch_dtype=dt, device_map={"": DEV}); break
+    try: model = cls.from_pretrained(mdir, torch_dtype=dt, device_map="auto", max_memory=MAXMEM); break
     except Exception as e: say(cls.__name__, "failed:", repr(e)[:200]); torch.cuda.empty_cache()
 if model is None: raise SystemExit("STOP: no model class loads")
-model.gradient_checkpointing_enable(); model.enable_input_require_grads()
+_off = {k: v for k, v in (getattr(model, "hf_device_map", None) or {}).items() if not isinstance(v, int)}
+if _off: raise SystemExit(f"STOP: layers off the GPUs (raise SS_GPU_WEIGHTS): {list(_off.items())[:5]}")
+DEV = first_device(model)
+say("device map:", {d: sum(1 for v in model.hf_device_map.values() if v == d) for d in set(model.hf_device_map.values())},
+    "| GiB per GPU:", [round(torch.cuda.memory_allocated(i) / 2**30, 2) for i in range(NGPU)])
+model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
 model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
     target_modules=r"^(?!.*(vision|audio)).*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$"))
 hits = [f for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{INIT_DS}/" in f]
@@ -163,6 +171,7 @@ model = get_peft_model(model, LoraConfig(r=R3, lora_alpha=2 * R3, lora_dropout=0
 say(f"stage 2 merged into the weights; new LoRA r={R3}, alpha={2 * R3}")
 for p in model.parameters():
     if p.requires_grad: p.data = p.data.float()
+model.is_parallelizable = True; model.model_parallel = True   # Trainer: model parallel, no nn.DataParallel over the 2 GPUs
 
 # the same 150 held-out turns as every stage (train.py: version 1's eval.jsonl, Random(1).shuffle)
 rnd = random.Random(1); ev = rows(EVAL_DS, "eval"); rnd.shuffle(ev); ev = ev[:S["EVAL_N"]]
@@ -222,16 +231,10 @@ class Watch(TrainerCallback):
 
 cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
                  beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=1.0,
-                 per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, gradient_checkpointing=True,
+                 per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
                  logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
                  ddp_timeout=7200, ddp_find_unused_parameters=False)
-# smoke v3 (47649339754, T4 x2): DDP broadcast the frozen 4.51 GiB per-layer embeddings at start and OOMed on both GPUs.
-# Every rank loads the same weights, so only the trainable LoRA params are synced.
-if NGPU > 1:
-    from torch.nn.parallel import DistributedDataParallel as _DDP
-    _skip = [n for n, p in model.named_parameters() if not p.requires_grad] + [n for n, _ in model.named_buffers()]
-    _DDP._set_params_and_buffers_to_ignore_for_model(model, _skip); say(f"DDP: {len(_skip)} frozen params/buffers not broadcast")
 trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch()])
 ck = None
 if RESUME_DS:   # the next Kaggle session goes on from the last checkpoint (same prompts: seeded pick, same files)
@@ -248,7 +251,7 @@ say(f"GRPO: {steps} steps in {(time.time() - t) / 60:.0f} min")
 if RANK == 0:
     os.makedirs(f"{OUT}/resume", exist_ok=True); model.save_pretrained(f"{OUT}/resume")
     done = is_done(steps, trainer.state.max_steps)
-    seen = min(len(picked), steps * prompts_per_step(PER_DEV, int(os.environ.get("WORLD_SIZE", 1)), ACCUM, NUM_GEN))
+    seen = min(len(picked), steps * prompts_per_step(PER_DEV, 1, ACCUM, NUM_GEN))
     st = {"step": steps, "max_steps": trainer.state.max_steps, "seen": seen, "of": len(picked), "done": done, "stage": 3}
     json.dump(st, open(f"{OUT}/resume/state.json", "w")); json.dump(st, open(f"{OUT}/progress.json", "w"))
     if not done: say(f"NOT DONE: {steps} of {trainer.state.max_steps} steps; next session: tools/train/stage3_resume.sh")

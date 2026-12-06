@@ -61,10 +61,10 @@ check("stage3.sh attaches the checkpoint dataset", '$XS]' in s3 and 'XS=",\\"$U/
 m = re.search(r"^PER_DEV = (\d+); ACCUM = (\d+)", src, re.M)
 pd, ac = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 check("OOM fix: one completion per device", pd == 1)
-check("OOM fix: still 4 prompts per step on 2 GPUs", pd and ns["prompts_per_step"](pd, 2, ac, 4) == 4)
-check("OOM fix: TRL generation batch (per_device x 2 x accum) holds whole groups of 4", pd and (pd * 2 * ac) % 4 == 0)
+check("still 4 prompts per optimizer step (one process since the 2026-12-07 model split)", pd and ns["prompts_per_step"](pd, 1, ac, 4) == 4)
+check("TRL generation batch (per_device x 1 x accum) holds whole groups of 4", pd and (pd * 1 * ac) % 4 == 0)
 check("OOM fix: GRPOConfig uses PER_DEV / ACCUM", "per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM" in src)
-check("OOM fix: seen-prompts count uses PER_DEV / ACCUM", "prompts_per_step(PER_DEV, int(os.environ.get(\"WORLD_SIZE\", 1)), ACCUM, NUM_GEN)" in src)
+check("seen-prompts count uses PER_DEV / ACCUM, world 1", "prompts_per_step(PER_DEV, 1, ACCUM, NUM_GEN)" in src)
 check("OOM fix: expandable_segments set before torch is imported",
       src.find("PYTORCH_CUDA_ALLOC_CONF") != -1 and src.find("PYTORCH_CUDA_ALLOC_CONF") < src.find("\nimport torch"))
 # owner 2026-12-06 14:30 Cairo: smoke on one P100 (ACCEL), same code; one GPU still makes whole groups of 4
@@ -77,9 +77,19 @@ check("P100: train.yml has train-stage3-smoke-p100 with ACCEL=NvidiaTeslaP100",
 # smoke v3 (run 47649339754): Kaggle ran the retired-P100 push on T4 x2; both ranks OOM in DDP's _sync_params_and_buffers
 # broadcasting a 4.51 GiB frozen tensor (the per-layer embeddings). Frozen weights/buffers are identical on every rank
 # (same checkpoint), so DDP must skip them, set on the model before GRPOTrainer wraps it.
-i_ign = src.find("_set_params_and_buffers_to_ignore_for_model"); i_tr = src.find("trainer = GRPOTrainer(")
-check("DDP skips frozen params + buffers (no 4.51 GiB broadcast, smoke v3 OOM)",
-      0 < i_ign < i_tr and "not p.requires_grad" in src[i_ign - 400:i_ign + 400] and "named_buffers" in src[i_ign - 400:i_ign + 400])
+# Superseded by the owner 2026-12-07 option (a) below: no DDP at all (smoke try 3, 47710086305: OOM in attention, each
+# rank held a whole model copy). One process, the model split over both T4s (device_map), bf16, gradient checkpointing.
+check("split: no torchrun launch (one process)", "torch.distributed.run" not in src and "nproc_per_node" not in src)
+check("split: no DDP wrapper code", "DistributedDataParallel" not in src and "_set_params_and_buffers_to_ignore_for_model" not in src)
+check("split: device_map auto with a max_memory entry per GPU", 'device_map="auto"' in src and "max_memory=MAXMEM" in src
+      and re.search(r"^MAXMEM = \{i: .*for i in range\(NGPU\)\}", src, re.M))
+check("split: stops when a layer would sit on cpu/disk", "STOP: layers off the GPUs" in src)
+check("split: Trainer sees model parallel (no DataParallel)", "is_parallelizable = True" in src and "model_parallel = True" in src)
+i_gc = src.find("gradient_checkpointing_enable("); i_tr = src.find("trainer = GRPOTrainer(")
+check("split: gradient checkpointing on (non-reentrant) before the trainer", 0 < i_gc < i_tr
+      and 'gradient_checkpointing_kwargs={"use_reentrant": False}' in src)
+check("split: same bf16 precision as stages 1/2", "torch_dtype=dt" in src and "torch.bfloat16 if torch.cuda.is_bf16_supported()" in src)
+check("split: inputs go to the embedding's GPU", "DEV = first_device(" in src)
 # owner 2026-12-06 ~21:25 UTC: cancel the queued P100 smoke v4 (the Kaggle CLI has no cancel: delete the smoke kernel,
 # check it is gone, check no other GPU kernel runs), then push the same smoke explicitly on T4 x2. Never push if not gone.
 cp = os.path.join(TR, "cancel_smoke.sh"); cs = open(cp, encoding="utf-8").read() if os.path.exists(cp) else ""
