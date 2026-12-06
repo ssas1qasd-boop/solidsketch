@@ -4990,7 +4990,8 @@ class EditorActivity : ComponentActivity() {
                 val names = extruder.bodies.filter { !it.hidden }.map { it.name }
                 val steps = e.texts.mapIndexed { i, txt ->
                     val st = com.solidsketchapp.app.ai.AiTeamPlan.stepOf(txt, names) ?: com.solidsketchapp.app.ai.AiTeamPlan.whole(txt)
-                    st.copy(title = s.steps.getOrNull(i)?.title?.takeIf { it.isNotBlank() } ?: st.title)
+                    // an exact step's title is made from its own (filled-in) values; a model step keeps the skill's title
+                    if (st.ops.isNotEmpty()) st else st.copy(title = s.steps.getOrNull(i)?.title?.takeIf { it.isNotBlank() } ?: st.title)
                 }
                 aiBot((if (ar) "بشغّل الـ skill \"${s.name}\"" else "Running the skill \"${s.name}\"") + if (values.isEmpty()) "" else " (${values.entries.joinToString { "${it.key}=${it.value}" }})")
                 aiTeamStart(e.texts.joinToString("; "), ar, steps, s)

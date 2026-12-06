@@ -315,23 +315,28 @@ elif [ "$PLAN" = team ]; then  # ---- AI team (owner 2026-12-06, docs/ai/IN-APP-
   cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   quick "scripted model (TEST model, not Gemma; only the rose step reaches it)" ai-fake 800
   quick "chat open" ai-chat open
+  # each shot also goes into the job log as a small JPEG (SHOT64 <name> <base64>), so the run can be looked at where the
+  # artifact storage cannot be reached
+  shot64() { command -v convert > /dev/null && echo "SHOT64 $1 $(convert "$OUT/shots/team-$1.png" -resize 360x -quality 55 jpg:- | base64 -w0)"; }
+  tshot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/team-$1.png"; shot64 "$1"; }
   tsay() { local label=$1 text=$2 want=$3 shotname=$4
     WAIT=300; quick "$label" ai-team-say "$(printf '%s' "$text" | base64 -w0)" "$want" 240; WAIT=300
-    sleep 2; adb exec-out screencap -p > "$OUT/shots/team-$shotname.png"; }
+    tshot "$shotname"; }
   tsay "a normal command stays normal (no team): delete last (the crankshaft goes)" "delete last" none 01-normal
   tsay "interval for the next run, set in the chat (Arabic)" "تقرير كل 5 دقايق" none 02-interval
   tsay "team: extrude a 40x20 rectangle 10 mm, then copy it twice (2 checked steps, 3 bodies)" "team: extrude a 40x20 rectangle 10 mm, then copy it twice" DONE 03-extrude-copy
-  cmd ai-chat ai-chat close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/team-04-bodies.png"
+  cmd ai-chat ai-chat close > /dev/null; cmd view view iso > /dev/null; cmd fit fit > /dev/null; tshot 04-bodies
   quick "chat open" ai-chat open
   tsay "save as skill with a parameter (Arabic)" "احفظ الخطوات دي باسم بلوك مستطيل بمتغيرات w=40" none 05-saved
   tsay "skills list (the Skills panel opens)" "skills" none 06-skills
   tsay "run the skill with w=60 (2 more checked steps)" "شغّل skill بلوك مستطيل w=60" DONE 07-skill-run
+  ( sleep 3; tshot 08a-while-working 0 ) & MIDPIDS+=($!)  # the task list while the worker tries the rose
   tsay "team with a step the TEST model cannot do: 3 tries, then it waits for the user" "team: box 30 x 30 x 10, then draw a rose" WAITING_USER 08-failed
   tsay "where are we? (Arabic, status now)" "فين وصلنا" none 09-status
   tsay "skip the failed step: the run ends" "skip" DONE 10-skipped
-  cmd ai-chat ai-chat close > /dev/null; cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/team-11-final.png"
+  cmd ai-chat ai-chat close > /dev/null; cmd fit fit > /dev/null; tshot 11-final
   quick "Undo: the last team step only (the box goes)" undo
-  cmd fit fit > /dev/null; sleep 2; adb exec-out screencap -p > "$OUT/shots/team-12-after-undo.png"
+  cmd fit fit > /dev/null; tshot 12-after-undo
   quick "chat open" ai-chat open
   tsay "four dictionary steps in one team request (four checked undo steps)" "team: box 20 x 20 x 20; box 25 x 25 x 25; box 30 x 30 x 30; box 35 x 35 x 35" DONE 13-four-boxes
   adb shell wm size reset; adb shell wm density reset
