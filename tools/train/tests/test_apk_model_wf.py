@@ -22,5 +22,7 @@ m = re.search(r"assembleDebug[^\n]*--max-workers[= ](\d+)", run)
 check("at most 2 workers", m and int(m.group(1)) <= 2)
 check("apksigner verify", "apksigner\" verify" in run)
 check("score asset checked", "score asset True" in run)
+check("writable dirs only (/mnt is root's: try 2 47643902282 'mkdir: Permission denied')",
+      not re.search(r"(?<!sudo )mkdir -p /mnt/(?!m\b)", run) and "/mnt/ev" not in run)
 check("emulator step", any("android-emulator-runner" in str(st.get("uses", "")) for st in steps))
 print(f"apk-model workflow: {ok}/{n}"); sys.exit(0 if ok == n else 1)
