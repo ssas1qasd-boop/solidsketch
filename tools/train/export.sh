@@ -59,9 +59,15 @@ if [ "${SS_TARGET:-}" = npu ]; then
   [ ${PIPESTATUS[0]} = 0 ] && [ -f "$NP" ] || { echo "PROBLEM: the NPU build failed (npu.log)"; exit 1; }
   rm -f "$FL"
   # owner 2026-12-05 21:39 "with pictures": the vision parts from Google's NPU bundle of the same base model (add_vision.py)
-  GV=$B/google-npu-uncompiled.litertlm
-  [ -s "$GV" ] || curl -sfL -o "$GV.part" "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it_NPU_Uncompiled.litertlm" && [ -s "$GV.part" ] && mv "$GV.part" "$GV"
+  # review 2026-12-06: pinned to one commit of the repo and checked by sha256 (main could change under us); both values are
+  # the Hugging Face API's (tree/<commit>, lfs.oid), read 2026-12-06; tools/train/tests/test_vision_pin.sh
+  GV=$B/google-npu-uncompiled.litertlm; GV_REV=2e12bfd869b2962984f97a1f2a26807316d534cc
+  GV_SHA=b4f86de05f54bda24e8633ef20375b81b3fcc5dace7c6ac9f4269644267ca4aa
+  GV_URL=${SS_VISION_URL:-https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/$GV_REV/gemma-4-E2B-it_NPU_Uncompiled.litertlm}
+  [ -s "$GV" ] || { curl -sfL -o "$GV.part" "$GV_URL" && [ -s "$GV.part" ] && mv "$GV.part" "$GV"; } || true
   [ -s "$GV" ] || { echo "PROBLEM: could not download Google's NPU bundle for the vision parts"; exit 1; }
+  got=$(sha256sum "$GV" | cut -d' ' -f1)
+  [ "$got" = "${SS_VISION_SHA:-$GV_SHA}" ] || { echo "PROBLEM: Google's NPU bundle sha256 $got is not the pinned one"; rm -f "$GV"; exit 1; }
   rm -rf "$B/npu-work"; python3 tools/train/export/add_vision.py "$NP" "$GV" "$NP.vision" "$B/vision-work" 2>&1 | grep -v jinja_prompt | tail -6
   [ ${PIPESTATUS[0]} = 0 ] && [ -s "$NP.vision" ] || { echo "PROBLEM: adding the vision parts failed"; exit 1; }
   mv "$NP.vision" "$NP"; rm -rf "$B/vision-work" "$GV"; ls -la "$D"
