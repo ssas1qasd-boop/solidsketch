@@ -11,11 +11,13 @@ U=$1; DS=$2; KN=$3; MODE=${4:-full}; CK=${5:-}
 SRC="\"$U/$DS\""; [ "$DS" = solidsketch-ai-train ] || SRC="$SRC,\"$U/solidsketch-ai-train\""
 [ -z "$CK" ] || SRC="$SRC,\"$U/$CK\""
 N=${TRAIN_N_SET:-0}; INIT=${INIT_DS:-}; [ -z "$INIT" ] || SRC="$SRC,\"$U/$INIT\""
+EVS=${EVALSETS_DS:-}; [ -z "$EVS" ] || SRC="$SRC,\"$U/$EVS\""   # review 2026-12-06 (stage 4): the frozen dev set
 K=build/kaggle/kernel-$KN; rm -rf "${K:?}"; mkdir -p $K; sed 's/^TRAIN_DS = "solidsketch-ai-train"/TRAIN_DS = "'$DS'"/' tools/train/kernel/train.py > $K/train.py
 grep -q "^TRAIN_DS = \"$DS\"" $K/train.py || { echo "PROBLEM: dataset name not set in train.py"; exit 1; }
 sed -i 's/^MODE = "full"$/MODE = "'$MODE'"/' $K/train.py; grep -q "^MODE = \"$MODE\"$" $K/train.py || { echo "PROBLEM: MODE not set"; exit 1; }
 sed -i 's/^RESUME_DS = ""$/RESUME_DS = "'$CK'"/' $K/train.py; grep -q "^RESUME_DS = \"$CK\"$" $K/train.py || { echo "PROBLEM: RESUME_DS not set"; exit 1; }
 sed -i 's/^TRAIN_N_SET = 0$/TRAIN_N_SET = '$N'/; s/^INIT_DS = ""$/INIT_DS = "'$INIT'"/' $K/train.py
+sed -i 's/^EVALSETS_DS = ""$/EVALSETS_DS = "'$EVS'"/' $K/train.py; grep -q "^EVALSETS_DS = \"$EVS\"$" $K/train.py || { echo "PROBLEM: EVALSETS_DS not set"; exit 1; }
 grep -q "^TRAIN_N_SET = $N$" $K/train.py && grep -q "^INIT_DS = \"$INIT\"$" $K/train.py || { echo "PROBLEM: TRAIN_N_SET / INIT_DS not set"; exit 1; }
 # owner 2026-12-04: the base score is computed once (a run's eval_base.json, committed as tools/train/eval_base.json) and reused
 [ -f tools/train/eval_base.json ] && python3 tools/train/embed_base.py tools/train/eval_base.json $K/train.py

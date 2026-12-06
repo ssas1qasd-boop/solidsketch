@@ -47,6 +47,9 @@ mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/conf
 # run.sh writes the run's own dataset and the eval dataset here. Owner 2026-12-04: every version is scored on the same 150
 # held-out turns, the ones of version 1's dataset (solidsketch-ai-train), so versions compare side by side.
 TRAIN_DS = "solidsketch-ai-train"; EVAL_DS = "solidsketch-ai-train"
+# review 2026-12-06 (stage 4): push.sh names the frozen eval sets dataset; set = the run is scored on its whole dev set
+# (the same 150 first, then Zero-to-CAD), with scores per domain; empty = the 150 held-out turns as before
+EVALSETS_DS = ""
 # push.sh names the checkpoint dataset of the session before (tools/train/resume.sh); empty = start from the beginning
 RESUME_DS = ""
 # Owner 2026-12-04: the base score does not change. push.sh puts the saved one (tools/train/eval_base.json) here; it is
@@ -202,15 +205,17 @@ def score(ev, tag):
     if WORLD > 1: res = [None] * WORLD; dist.all_gather_object(res, mine)
     answer = {}
     for p, g in zip(parts, res): answer.update(zip(p, g))
-    ok = 0; kinds = {}; seen = []
+    ok = 0; kinds = {}; seen = []; doms = {}
     for j, r in enumerate(ev):
         got = answer[j]; good = same(got, r["messages"][1]["content"]); ok += good
         k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
+        d = r.get("domain") or "factory"; doms.setdefault(d, [0, 0]); doms[d][0] += good; doms[d][1] += 1
         seen.append({"kind": r["kind"], "got": got, "want": r["messages"][1]["content"]})
     say(f"eval {tag}: {ok}/{len(ev)} exact in {(time.time() - t0) / 60:.1f} min on {WORLD} GPU(s)", kinds)
     for k in kinds:   # 3 answers per kind in the log; all of them in eval.json for tools/train/metrics.py
         for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
-    return {"exact": ok, "n": len(ev), "by_kind": kinds, "rows": seen}
+    if len(doms) > 1: say("  by domain:", doms)
+    return {"exact": ok, "n": len(ev), "by_kind": kinds, "by_domain": doms, "rows": seen}
 
 def pick(rows, n, rnd):
     """Owner 2026-12-04: v2 v5 saw 1,816 of 19,764 rows in 8 h (about 1.8 min a step of 8): train on a planned TRAIN_N
@@ -228,6 +233,8 @@ def pick(rows, n, rnd):
 
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
+if EVALSETS_DS:   # the dev set's first 150 rows are these same 150 in this order (tools/train/evalsets/build.py)
+    ev = [json.loads(l) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE == "smoke" else None]
 all_train = rows("train"); train = pick(all_train, TRAIN_N or len(all_train), rnd)
 enc = [x for x in (encode(r) for r in train) if x[1] < len(x[0])] * EPOCHS   # the prompt alone fills MAXLEN: nothing to learn
 sig = eval_sig(ev); tsig = train_sig(enc)

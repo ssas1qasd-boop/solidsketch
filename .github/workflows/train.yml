@@ -99,6 +99,15 @@ jobs:
           sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           bash tools/train/evalsets.sh "$U" 2>&1 | tee evalsets-run.txt; exit ${PIPESTATUS[0]}
+      - name: Per-stage scores on the frozen sets (review 2026-12-06) - push the score kernel / pull its answers into tables
+        if: inputs.mode == 'train-score-sets' || inputs.mode == 'train-score-sets-test' || inputs.mode == 'train-pull-scores'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          case "${{ inputs.mode }}" in
+            train-pull-scores) bash tools/train/score_pull.sh "$U" 2>&1 | tee scores-run.txt; exit ${PIPESTATUS[0]};;
+            train-score-sets-test) export SCORE_TEST=1;;
+          esac
+          bash tools/train/score_sets.sh "$U" 2>&1 | tee scores-run.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |
@@ -154,6 +163,8 @@ jobs:
             *.txt
             logs/*.log
             evalsets-manifest.json
+            scores.md
+            scores.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4   # owner 2026-12-05: the exported model, downloadable from the run page (Artifacts)
         if: always() && (startsWith(inputs.mode, 'train-export') || startsWith(inputs.mode, 'train-npu'))
