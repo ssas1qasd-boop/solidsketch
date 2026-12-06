@@ -85,7 +85,53 @@ def ds_file(slug, name):
     return sorted(hits)[0]
 
 
-def rows(slug, name): return [json.loads(l) for l in open(ds_file(slug, name), encoding="utf-8") if l.strip()]
+# owner 2026-12-06 06:21: the app's prompt format (system prompt in its own system turn, as AiService.kt sends it);
+# tools/train/app_format.py is the source of this block (tests/test_app_format.py checks the copy)
+# @@APP_FORMAT begin
+def split_old(content, kind=""):
+    """An old row's user text (system + "\\n\\n" + prompt) -> (system, prompt); ("", content) when it has no system."""
+    if not content.startswith("You are"): return "", content
+    if kind == "howto":
+        i = content.rfind("\n\n")
+        return (content[:i], content[i + 2:]) if i > 0 else ("", content)
+    i = content.find("\n\n")
+    if i < 0: return "", content
+    if content[i:i + 3] == "\n\n\n": return content[:i + 1], content[i + 3:]   # the system's own last newline
+    return content[:i], content[i + 2:]
+
+
+def to_app(r):
+    """A row with messages [system, user, assistant...]: old rows are split, rows already in this format are kept."""
+    ms = r.get("messages") or []
+    if not ms or ms[0].get("role") != "user": return r
+    s, p = split_old(ms[0].get("content", ""), r.get("kind") or "")
+    if not s: return r
+    return dict(r, messages=[{"role": "system", "content": s}, {"role": "user", "content": p}] + list(ms[1:]))
+
+
+def prompt_messages(r):
+    """The messages the model gets for its answer: everything before the first assistant message."""
+    out = []
+    for m in r["messages"]:
+        if m.get("role") == "assistant": break
+        out.append(m)
+    return out
+
+
+def answer_text(r):
+    return next((m.get("content", "") for m in r["messages"] if m.get("role") == "assistant"), "")
+
+
+def full_prompt(r):
+    """The old one-message text (system + "\\n\\n" + prompt) of a row in either format: the same text for hashes and gates."""
+    ms = prompt_messages(r)
+    sy = [m.get("content", "") for m in ms if m.get("role") == "system"]
+    us = [m.get("content", "") for m in ms if m.get("role") == "user"]
+    return (sy[0] + "\n\n" if sy else "") + "\n\n".join(us)
+# @@APP_FORMAT end
+
+
+def rows(slug, name): return [to_app(json.loads(l)) for l in open(ds_file(slug, name), encoding="utf-8") if l.strip()]
 
 
 mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/config.json", recursive=True))[0])
@@ -116,10 +162,10 @@ for p in model.parameters():
 
 # the same 150 held-out turns as every stage (train.py: version 1's eval.jsonl, Random(1).shuffle)
 rnd = random.Random(1); ev = rows(EVAL_DS, "eval"); rnd.shuffle(ev); ev = ev[:S["EVAL_N"]]
-held = {r["messages"][0]["content"] for r in ev}
+held = {full_prompt(r) for r in ev}
 
 
-def prompt_ids(user): return tok.apply_chat_template([{"role": "user", "content": user}], add_generation_prompt=True, tokenize=True, return_dict=False)
+def prompt_ids(msgs): return tok.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, return_dict=False)
 
 
 def as_list(x):
@@ -130,17 +176,17 @@ def as_list(x):
 
 
 @torch.no_grad()
-def answer(user):
-    ids = torch.tensor([as_list(prompt_ids(user))], device=DEV)
+def answer(msgs):
+    ids = torch.tensor([as_list(prompt_ids(msgs))], device=DEV)
     out = model.generate(input_ids=ids, max_new_tokens=EVAL_MAX_NEW, do_sample=False, use_cache=True)
     return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
 
 
 def score(part, tag):
-    model.eval(); t0 = time.time(); got = [answer(r["messages"][0]["content"]) for r in part]; model.train()
-    want = [r["messages"][1]["content"] for r in part]
+    model.eval(); t0 = time.time(); got = [answer(prompt_messages(r)) for r in part]; model.train()
+    want = [answer_text(r) for r in part]
     exact = sum(parse(g) is not None and parse(g) == parse(w) or g.strip() == w.strip() for g, w in zip(got, want))
-    rew = sum(total(r["messages"][0]["content"], g, w) for r, g, w in zip(part, got, want)) / max(1, len(part))
+    rew = sum(total(full_prompt(r), g, w) for r, g, w in zip(part, got, want)) / max(1, len(part))
     say(f"eval {tag}: {exact}/{len(part)} exact, mean reward {rew:.3f} / 3.0, {(time.time() - t0) / 60:.1f} min")
     return {"exact": exact, "n": len(part), "reward": rew,
             "rows": [{"kind": r["kind"], "got": g, "want": w} for r, g, w in zip(part, got, want)]}
@@ -148,13 +194,12 @@ def score(part, tag):
 
 # prompts: training rows only; map lines, task calls and mistake -> fix (the how-to answers are free text: no reward)
 pool = [r for slug in (TRAIN_DS, FACTORY_DS) for r in rows(slug, "train")
-        if r["kind"] != "howto" and r["messages"][0]["content"] not in held and parse(r["messages"][1]["content"]) is not None]
+        if r["kind"] != "howto" and full_prompt(r) not in held and parse(answer_text(r)) is not None]
 rnd.shuffle(pool)
 fix = [r for r in pool if r["kind"].startswith("fix:")]; other = [r for r in pool if not r["kind"].startswith("fix:")]
 n = S["PROMPTS"]; picked = fix[:int(n * 0.4)]; picked += other[:n - len(picked)]; rnd.shuffle(picked)   # 40 % fixes
 say(f"prompts: {len(picked)} ({sum(r['kind'].startswith('fix:') for r in picked)} fixes) from {len(pool)} training rows")
-train = Dataset.from_list([{"prompt": [{"role": "user", "content": r["messages"][0]["content"]}],
-                            "gold": r["messages"][1]["content"], "kind": r["kind"]} for r in picked])
+train = Dataset.from_list([{"prompt": prompt_messages(r), "gold": answer_text(r), "kind": r["kind"]} for r in picked])   # [system, user]
 
 start = score(ev, "start (stage 2)") if RANK == 0 else None
 curve = []; curve_set = ev[:S["CURVE_N"]]

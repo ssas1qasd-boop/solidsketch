@@ -16,6 +16,51 @@ EVAL_MAX_NEW = 256
 OUT = "/kaggle/working"; T0 = time.time()
 
 
+# owner 2026-12-06 06:21: the app's prompt format; tools/train/app_format.py is the source of this block
+# @@APP_FORMAT begin
+def split_old(content, kind=""):
+    """An old row's user text (system + "\\n\\n" + prompt) -> (system, prompt); ("", content) when it has no system."""
+    if not content.startswith("You are"): return "", content
+    if kind == "howto":
+        i = content.rfind("\n\n")
+        return (content[:i], content[i + 2:]) if i > 0 else ("", content)
+    i = content.find("\n\n")
+    if i < 0: return "", content
+    if content[i:i + 3] == "\n\n\n": return content[:i + 1], content[i + 3:]   # the system's own last newline
+    return content[:i], content[i + 2:]
+
+
+def to_app(r):
+    """A row with messages [system, user, assistant...]: old rows are split, rows already in this format are kept."""
+    ms = r.get("messages") or []
+    if not ms or ms[0].get("role") != "user": return r
+    s, p = split_old(ms[0].get("content", ""), r.get("kind") or "")
+    if not s: return r
+    return dict(r, messages=[{"role": "system", "content": s}, {"role": "user", "content": p}] + list(ms[1:]))
+
+
+def prompt_messages(r):
+    """The messages the model gets for its answer: everything before the first assistant message."""
+    out = []
+    for m in r["messages"]:
+        if m.get("role") == "assistant": break
+        out.append(m)
+    return out
+
+
+def answer_text(r):
+    return next((m.get("content", "") for m in r["messages"] if m.get("role") == "assistant"), "")
+
+
+def full_prompt(r):
+    """The old one-message text (system + "\\n\\n" + prompt) of a row in either format: the same text for hashes and gates."""
+    ms = prompt_messages(r)
+    sy = [m.get("content", "") for m in ms if m.get("role") == "system"]
+    us = [m.get("content", "") for m in ms if m.get("role") == "user"]
+    return (sy[0] + "\n\n" if sy else "") + "\n\n".join(us)
+# @@APP_FORMAT end
+
+
 def shards(xs, k): return [xs[i::k] for i in range(k)]
 
 
@@ -51,7 +96,7 @@ if __name__ == "__main__":
         if not hits: raise SystemExit(f"STOP: {slug} has no {name}")
         return os.path.dirname(sorted(hits)[0])
     sets = {n: os.path.join(ds_dir(EVALSETS_DS, "manifest.json"), f"{n}.jsonl") for n in (["dev", "test"] if SCORE_TEST else ["dev"])}
-    rows = {n: [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()] for n, p in sets.items()}
+    rows = {n: [to_app(json.loads(l)) for l in open(p, encoding="utf-8") if l.strip()] for n, p in sets.items()}
     os.makedirs(f"{OUT}/answers", exist_ok=True)
     for stage, adapters in STAGES.items():
         model = None
@@ -65,7 +110,7 @@ if __name__ == "__main__":
             parts = shards(list(range(len(rs))), WORLD); got = []
             with torch.no_grad():
                 for i in parts[RANK]:
-                    ids = tok.apply_chat_template([rs[i]["messages"][0]], add_generation_prompt=True, tokenize=True, return_dict=False)
+                    ids = tok.apply_chat_template(prompt_messages(rs[i]), add_generation_prompt=True, tokenize=True, return_dict=False)
                     if ids and isinstance(ids[0], list): ids = ids[0]
                     x = torch.tensor([list(ids)], device="cuda")
                     y = model.generate(input_ids=x, max_new_tokens=EVAL_MAX_NEW, do_sample=False, use_cache=True)
