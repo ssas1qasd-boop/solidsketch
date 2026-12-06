@@ -44,7 +44,7 @@ python3 tools/train/evalsets/build.py "$O" --v1-eval "$TR/solidsketch-ai-train/e
   --test-from "${EVALSETS_TEST_FROM:-230}" 2>&1 | tee evalsets.txt; rc=${PIPESTATUS[0]}
 cp "$O/manifest.json" evalsets-manifest.json 2>/dev/null || true
 [ "$rc" = 0 ] || { echo "PROBLEM: the eval sets were not built cleanly (see above): not uploaded"; exit 1; }
-SS_FROZEN_MANIFEST=$O/manifest.json python3 tools/train/evalsets/leak_gate.py "${TRAINED[@]}" --manifest "$O/manifest.json" | tee -a evalsets.txt \
+SS_FROZEN_MANIFEST=$O/manifest.json python3 tools/train/evalsets/leak_gate.py "${TRAINED[@]}" --manifest "$O/manifest.json" --known-leaks | tee -a evalsets.txt \
   || { echo "PROBLEM: a training file holds a frozen row"; exit 1; }
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$O/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$O" -m "eval sets $(git rev-parse --short HEAD)" -q 2>&1 | tail -2

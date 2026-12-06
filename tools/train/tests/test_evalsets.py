@@ -74,6 +74,19 @@ m3 = json.load(open(f"{D}/sets3/manifest.json"))
 check("manifest: held_out_clean = the 149 never in training", m3.get("held_out_clean", {}).get("n") == 149
       and lk[0]["i"] not in m3["held_out_clean"]["indices"] and len(m3["held_out_clean"]["row_hashes"]) == 149
       and frozen.held_out_clean(f"{D}/sets3/manifest.json") == m3["held_out_clean"]["indices"])
+# evalsets.sh scans every training file ever uploaded with the new manifest: the documented held-out leaks must not stop
+# it (try 2 would fail there after 2-4 h), but any other frozen row still must
+man3 = f"{D}/sets3/manifest.json"
+check("held_out_leak rows carry their prompt hash", all(len(x.get("prompt_hash", "")) == 64 for x in lk))
+r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/leak.jsonl", "--manifest", man3], capture_output=True, text=True)
+check("leak_gate.py: a documented held-out leak still stops a NEW training file", r.returncode == 1)
+r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/leak.jsonl", "--manifest", man3, "--known-leaks"], capture_output=True, text=True)
+check("leak_gate.py --known-leaks: the documented held-out leak passes, reported", r.returncode == 0 and "known held-out leak" in r.stdout)
+t3 = [json.loads(l) for l in open(f"{D}/sets3/test.jsonl")]
+open(f"{D}/leak2.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in leaky + t3[:2]))
+r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/leak2.jsonl", "--manifest", man3, "--known-leaks"], capture_output=True, text=True)
+check("leak_gate.py --known-leaks: a test row still stops it", r.returncode == 1 and "2 frozen" in r.stdout)
+check("evalsets.sh runs the gate with --known-leaks", "--known-leaks" in open(os.path.join(TR, "evalsets.sh")).read())
 check("--strict-held: PROBLEM, exit 1", build.main([f"{D}/sets3b"] + a2 + ["--strict-held"]) == 1)
 # chat test overlapping test: PROBLEM
 open(f"{D}/chat2.txt", "w").write("\n".join(chat + ["plate-231", "plate-232", "plate-233", "plate-234"]) + "\n")
