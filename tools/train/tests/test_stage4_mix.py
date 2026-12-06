@@ -81,4 +81,9 @@ cfg = json.load(open(os.path.join(TR, "stage4", "config.json")))
 check("shipped config: quotas sum to 2,800 = total", sum(s["quota"] for s in cfg["sources"]) == cfg["total"] == 2800 and cfg["system_role"])
 r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/out4/train.jsonl", "--manifest", man], capture_output=True, text=True)
 check("leak_gate.py passes the mix", r.returncode == 0)
+# run 47607568524: no new how-to turns, and howto is the last spill source: its 150 were lost (2,650 rows). They go on.
+write_turns(f"{D}/fac_nohow", [t for t in fac if t["kind"] != "howto"])
+b7 = list(base); b7[b7.index(f"{D}/fac")] = f"{D}/fac_nohow"
+rc7 = m.main([f"{D}/out7"] + b7); st7 = json.load(open(f"{D}/out7/stats.json"))
+check("last spill source short (no new how-to): the rest still fills 2,800", rc7 == 0 and st7["rows"] == 2800 and "howto" not in st7["by_source"])
 print(f"stage 4 mix: {ok}/{n}"); sys.exit(0 if ok == n else 1)

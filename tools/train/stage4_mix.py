@@ -144,6 +144,14 @@ def main(argv):
         got = take(pools[name], q, used, rnd, fix_share=cfg.get("fix_share") if name in ("factory_new", "z2c_new") else None,
                    balance=(name == "new_kinds"))
         picked[name] = got; spill = q - len(got)
+    while spill > 0:   # run 47607568524: the last spill source (howto) was short and its rest was lost; go round again
+        before = spill
+        for name in cfg.get("spill_to", []):
+            if spill <= 0: break
+            more = take(pools[name], spill, used, rnd, fix_share=cfg.get("fix_share") if name in ("factory_new", "z2c_new") else None,
+                        balance=(name == "new_kinds"))
+            picked.setdefault(name, []).extend(more); spill -= len(more)
+        if spill == before: break   # every spill source is empty
     rows = [dict(r, src=n) for n, rs in picked.items() for r in rs]
     rnd.shuffle(rows)
     problems = []
