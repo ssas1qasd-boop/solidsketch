@@ -30,3 +30,6 @@ Hand-offs go through the liaison: agent 3 → commit ids → liaison records "ch
 - Never let held-out / test / exam data into training or calibration; frozen sets have a committed manifest.
 - At most 3 honest tries per problem, then stop and report what was tried.
 - Results and download links go into the owner's results doc as soon as they exist.
+
+## Standing rule: real model on the emulator
+Every emulator test of an AI feature or fix uses the REAL model (latest stage CPU .litertlm, adb push into the debug app). Fake/scripted models only in unit tests.
