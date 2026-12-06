@@ -46,4 +46,4 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
-01:15 UTC: lora-z (stage 2) RUNNING on Kaggle since about 00:40, ends about 07:00. 3b 47581095734 died (runner lost communication, no log); 3b = 47592064373 with the 13 GB cgroup cap: when it reaches compile read the printed plugin .error, then fix 3b and step 3 together. Step 3 held. 3b has failed 6 times (each a different cause).
+02:00 UTC: lora-z (stage 2) RUNNING on Kaggle T4 x2 (train-pull 47594002418: step 90/348 at 103 min, 66 s/step, loss ~0.03), ends about 06:40. 3b = 47592064373 (13 GB cgroup cap) in export since 01:15: when it reaches compile read the printed plugin .error, then fix 3b and step 3 together. Step 3 held. 3b has failed 6 times (each a different cause).
