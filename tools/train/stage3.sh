@@ -6,7 +6,8 @@
 # Usage: bash tools/train/stage3.sh <user> [full|smoke]       (plan=train-stage3 / train-stage3-smoke)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; MODE=${2:-full}; F=solidsketch-lora-z; INIT=$F-final; KN=solidsketch-lora-g; [ "$MODE" = smoke ] && KN=$KN-smoke
+U=$1; MODE=${2:-full}; CK=${3:-}; F=solidsketch-lora-z; INIT=$F-final; KN=solidsketch-lora-g; [ "$MODE" = smoke ] && KN=$KN-smoke
+# review 2026-12-06: a 3rd argument = the checkpoint dataset of the session before (tools/train/stage3_resume.sh)
 python3 tools/train/tests/test_rewards.py > /dev/null || { echo "PROBLEM: the reward tests fail"; exit 1; }
 st=$(kaggle kernels status "$U/$F" 2>&1 || true); echo "$st"
 echo "$st" | grep -q 'has status "KernelWorkerStatus.COMPLETE' || { echo "stage 3 waits: stage 2 has not ended"; exit 0; }
@@ -21,20 +22,23 @@ if kaggle datasets status "$U/$INIT" > /dev/null 2>&1; then kaggle datasets vers
 else kaggle datasets create -p "$A" -q 2>&1 | tail -2; fi
 sleep 60; for i in $(seq 1 40); do s=$(kaggle datasets status "$U/$INIT" 2>&1 || true); echo "$INIT: $s"; [ "$s" = ready ] && break; sleep 30; done
 K=build/kaggle/kernel-$KN; rm -rf "${K:?}"; mkdir -p "$K"
-python3 - tools/train/kernel/grpo.py tools/train/grpo/rewards.py "$K/grpo.py" "$MODE" <<'EOF'
+python3 - tools/train/kernel/grpo.py tools/train/grpo/rewards.py "$K/grpo.py" "$MODE" "$CK" <<'EOF'
 import sys
-src, rw, out, mode = sys.argv[1:5]
+src, rw, out, mode, ck = sys.argv[1:6]
 s = open(src, encoding="utf-8").read(); r = open(rw, encoding="utf-8").read()
 assert s.count("# @@REWARDS@@") == 1 and s.count('\nMODE = "full"') == 1
+assert s.count('\nRESUME_DS = ""') == 1
 s = s.replace("# @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)", r).replace('\nMODE = "full"', f'\nMODE = "{mode}"')
+s = s.replace('\nRESUME_DS = ""', f'\nRESUME_DS = "{ck}"')
 open(out, "w", encoding="utf-8").write(s)
 EOF
 python3 -m py_compile "$K/grpo.py"
 [ -f tools/train/eval_base.json ] && python3 tools/train/embed_base.py tools/train/eval_base.json "$K/grpo.py"
+XS=""; [ -z "$CK" ] || XS=",\"$U/$CK\""
 cat > "$K/kernel-metadata.json" <<JSON
 {"id":"$U/$KN","title":"$KN","code_file":"grpo.py","language":"python","kernel_type":"script",
  "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"NvidiaTeslaT4",
- "dataset_sources":["$U/solidsketch-ai-train-z2c","$U/solidsketch-ai-train-v2","$U/solidsketch-ai-train","$U/$INIT"],
+ "dataset_sources":["$U/solidsketch-ai-train-z2c","$U/solidsketch-ai-train-v2","$U/solidsketch-ai-train","$U/$INIT"$XS],
  "model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],"competition_sources":[],"kernel_sources":[]}
 JSON
 kaggle kernels push -p "$K" --accelerator NvidiaTeslaT4 2>&1 | tail -3 | tee push.txt

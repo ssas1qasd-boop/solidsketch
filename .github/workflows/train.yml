@@ -89,6 +89,11 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/stage3.sh "$U" ${{ inputs.mode == 'train-stage3-smoke' && 'smoke' || 'full' }} 2>&1 | tee stage3.txt; exit ${PIPESTATUS[0]}
+      - name: Stage 3 next session (review 2026-12-06) - pushes lora-g again on its newest checkpoint when a session ended before every step ran
+        if: inputs.mode == 'train-stage3-resume'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/stage3_resume.sh "$U" full 2>&1 | tee stage3.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |
