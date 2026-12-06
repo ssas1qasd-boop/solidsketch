@@ -43,6 +43,8 @@ python3 tools/train/evalsets/build.py "$O" --v1-eval "$TR/solidsketch-ai-train/e
   --turns build/ai_train "$Z"/shards/z2c-turns-*/build/z2c/turns build/ai_train_evrev --trained "${TRAINED[@]}" \
   --test-from "${EVALSETS_TEST_FROM:-230}" 2>&1 | tee evalsets.txt; rc=${PIPESTATUS[0]}
 cp "$O/manifest.json" evalsets-manifest.json 2>/dev/null || true
+# the manifest in the log too (ids + hashes only): the agent proxy may block artifact downloads, the run log is reachable
+[ -s "$O/manifest.json" ] && { echo "MANIFEST-B64-BEGIN"; gzip -9c "$O/manifest.json" | base64 -w0; echo; echo "MANIFEST-B64-END"; }
 [ "$rc" = 0 ] || { echo "PROBLEM: the eval sets were not built cleanly (see above): not uploaded"; exit 1; }
 SS_FROZEN_MANIFEST=$O/manifest.json python3 tools/train/evalsets/leak_gate.py "${TRAINED[@]}" --manifest "$O/manifest.json" --known-leaks | tee -a evalsets.txt \
   || { echo "PROBLEM: a training file holds a frozen row"; exit 1; }

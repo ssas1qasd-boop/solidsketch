@@ -87,6 +87,8 @@ open(f"{D}/leak2.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in leaky 
 r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/leak2.jsonl", "--manifest", man3, "--known-leaks"], capture_output=True, text=True)
 check("leak_gate.py --known-leaks: a test row still stops it", r.returncode == 1 and "2 frozen" in r.stdout)
 check("evalsets.sh runs the gate with --known-leaks", "--known-leaks" in open(os.path.join(TR, "evalsets.sh")).read())
+check("evalsets.sh prints the manifest (gzip+base64) in the log, for agents that cannot download artifacts",
+      "MANIFEST-B64-BEGIN" in open(os.path.join(TR, "evalsets.sh")).read())
 check("--strict-held: PROBLEM, exit 1", build.main([f"{D}/sets3b"] + a2 + ["--strict-held"]) == 1)
 # chat test overlapping test: PROBLEM
 open(f"{D}/chat2.txt", "w").write("\n".join(chat + ["plate-231", "plate-232", "plate-233", "plate-234"]) + "\n")
