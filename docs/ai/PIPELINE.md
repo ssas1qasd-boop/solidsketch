@@ -44,6 +44,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - One fix try per failure per hour; after 3 failed tries of the same step, stop that step and tell the owner.
 - OWNER 2026-12-06 04:38: if 3b fails again from memory on GitHub, move the NPU compression to a Kaggle TPU v5e-8 session (used only for its host RAM; separate TPU quota) while stage 2 trains on T4. Compression only: no training, weights unchanged. The TPU path must also run add_vision.py (pictures) like export.sh does.
 - OWNER 2026-12-06 04:43: Kaggle TPU v5e-8 is used ONLY for export and compression (its host RAM/CPU), never for training or evals. Prepare a Kaggle TPU export kernel (same export.sh / npu.py / add_vision.py, check the host RAM first) so steps 4, 5 and 8 run there after stage 2; 3b stays on GitHub while it works.
+- OWNER 2026-12-06: BEFORE stage 3 (train-stage3-smoke / train-stage3) cherry-pick from branch stage4-prep the GRPO fixes 55333a5 (rewards: {} / empty = 0) and 1396e5a (checkpoints every 20 steps, plan=train-stage3-resume, honest done, MAX_NEW=256, pinned pkgs); and c7a243f (Google vision bundle pinned + sha256) before the next NPU build that grafts vision. Run their tests after the pick.
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
