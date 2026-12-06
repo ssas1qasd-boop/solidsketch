@@ -39,8 +39,9 @@ gold = '{"name":"tap","call":{"tool":"subtractKeep","target":"N1","with":"BT1"}}
 P = "Drawing F-BOLT_NUT-201 ...\nParts: T1 hex bolt [BT1]; T2 hex nut [N1]"
 rf = jl(f"{D}/rf.jsonl", [{"messages": [{"role": "user", "content": P + f" {i}"}], "gold": gold, "got": gold if i % 2 == 0 else "{}", "kind": "fix:subtractKeep reversed", "sample": f"bolt_nut/{i:03d}"} for i in range(20)])
 weak = f"{D}/weak.json"; json.dump({"kinds": ["fix:repeat"]}, open(weak, "w"))
+nowk = f"{D}/noweak.json"; json.dump({"kinds": [], "families": []}, open(nowk, "w"))   # the placeholder case (the shipped file now names families)
 base = [f"{D}/out", "--stage1", s1, "--stage2", s2, "--turns", f"{D}/fac", f"{D}/z2c", "--held-out", held, "--chat", chat]
-rc = m.main(base)
+rc = m.main(base + ["--weak", nowk])
 rows = [json.loads(l) for l in open(f"{D}/out/train.jsonl")]; st = json.load(open(f"{D}/out/stats.json"))
 md = open(f"{D}/out/mix.md").read()
 check("builds, 2,800 rows", rc == 0 and len(rows) == 2800)
@@ -57,7 +58,7 @@ check("no chat test sample from the factory", not any(s.startswith("plate-2") an
 check("each new mistake kind in the mix", all(st["by_kind"].get(k, 0) > 0 for k in NEW))
 check("mix.md counts per source and per kind", "| source | quota | rows | pool | note |" in md and "| kind | rows |" in md)
 check("GRPO pool: not in the SFT rows", not ({frozen.row_hash(json.loads(l)) for l in open(f"{D}/out/grpo_pool.jsonl")} & {frozen.row_hash(r) for r in rows}))
-m.main([f"{D}/out2"] + base)
+m.main([f"{D}/out2"] + base + ["--weak", nowk])
 check("deterministic", open(f"{D}/out/train.jsonl").read() == open(f"{D}/out2/train.jsonl").read())
 # stage 3 inputs filled
 rc = m.main([f"{D}/out3"] + base + ["--weak", weak, "--emulator-ok", emu, "--reward-filtered", rf])
