@@ -137,3 +137,9 @@ Not shipped and not loaded automatically; each folder keeps its licence file.
 | huggingface/skills `trl-training` | Apache-2.0 | review of the training plan (GRPO) |
 | Orchestra-Research/AI-Research-SKILLs `unsloth` | MIT | review of the training plan |
 | burtenshaw/function-gemma-tuning `sft-tool-calling.py` | Apache-2.0 | review of the training plan |
+
+## AI team in the chat (owner 2026-12-06, `docs/ai/IN-APP-AGENTS.md`)
+No new dependency. The team uses only Android platform APIs (foreground `Service` of type `specialUse`,
+`PowerManager` partial wake lock, `Notification`) and the app's own code. Saved skills are plain JSON written with
+`org.json` (built into Android). Local JVM checks of the team code used a test-only org.json stand-in outside the
+repo (never committed, never shipped).
