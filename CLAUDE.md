@@ -1,5 +1,7 @@
 # SolidSketch: native Android port (Claude Code instructions)
 
+> **MANDATORY for AI training / long multi-step work (owner, 2026-12-06):** set up the 3-agent operating model automatically, first, without asking: `docs/ai/OPERATING-MODEL.md` (skill: `.claude/skills/three-agent-operating-model/SKILL.md`). To continue the training work: `docs/ai/HANDOFF.md`.
+
 Put this file in the project root as `CLAUDE.md`. Put the web build next to it as `reference/solidsketch_v25.html`. **An existing Android project is already in the project root** (a Java WebView shell around the web build). It is the starting point.
 
 ## Goal
