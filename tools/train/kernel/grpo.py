@@ -18,6 +18,7 @@ LAUNCHER = "LOCAL_RANK" not in os.environ
 # resume stops when they differ (tools/train/tests/test_grpo_kernel.py). Confirm against stage 2's log before stage 3.
 PINS = ["transformers==5.26.0", "peft==0.22.0", "accelerate==1.16.0", "trl==1.19.0", "datasets==5.2.0"]
 if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PINS], check=False)
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")   # smoke 47633212624 OOM: less fragmentation
 import torch
 RANK = int(os.environ.get("RANK", 0)); LOCAL = int(os.environ.get("LOCAL_RANK", 0)); DEV = f"cuda:{LOCAL}"
 NGPU = torch.cuda.device_count()
@@ -45,6 +46,9 @@ EVAL_MAX_NEW = 256   # the eval's answer length (train.py score, score_export.py
 NUM_GEN = 4; MAX_NEW = EVAL_MAX_NEW; SAVE_STEPS = 20; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
 # stage3.sh embeds the untrained model's saved score (tools/train/eval_base.json), the export gate's floor
 BASE = ""
+# smoke 47633212624: CUDA OOM (4.51 GiB logits for 4 completions/device on a T4): 1 completion per device, accumulate
+# 8: still 4 prompts per optimizer step on 2 GPUs, TRL's generation batch 1 x 2 x 8 = 16 = whole groups of 4
+PER_DEV = 1; ACCUM = 8
 
 # @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)
 
@@ -218,7 +222,7 @@ class Watch(TrainerCallback):
 
 cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
                  beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=1.0,
-                 per_device_train_batch_size=NUM_GEN, gradient_accumulation_steps=2, gradient_checkpointing=True,
+                 per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, gradient_checkpointing=True,
                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
                  logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
                  ddp_timeout=7200, ddp_find_unused_parameters=False)
@@ -238,7 +242,7 @@ say(f"GRPO: {steps} steps in {(time.time() - t) / 60:.0f} min")
 if RANK == 0:
     os.makedirs(f"{OUT}/resume", exist_ok=True); model.save_pretrained(f"{OUT}/resume")
     done = is_done(steps, trainer.state.max_steps)
-    seen = min(len(picked), steps * prompts_per_step(NUM_GEN, int(os.environ.get("WORLD_SIZE", 1)), 2, NUM_GEN))
+    seen = min(len(picked), steps * prompts_per_step(PER_DEV, int(os.environ.get("WORLD_SIZE", 1)), ACCUM, NUM_GEN))
     st = {"step": steps, "max_steps": trainer.state.max_steps, "seen": seen, "of": len(picked), "done": done, "stage": 3}
     json.dump(st, open(f"{OUT}/resume/state.json", "w")); json.dump(st, open(f"{OUT}/progress.json", "w"))
     if not done: say(f"NOT DONE: {steps} of {trainer.state.max_steps} steps; next session: tools/train/stage3_resume.sh")

@@ -56,4 +56,15 @@ k = open(out).read() if r.returncode == 0 else ""
 check("stage3.sh embedding sets RESUME_DS and the rewards", 'RESUME_DS = "solidsketch-lora-g-ckpt"' in k and "def r_match" in k)
 check("embedded kernel compiles", r.returncode == 0 and subprocess.run([sys.executable, "-m", "py_compile", out]).returncode == 0)
 check("stage3.sh attaches the checkpoint dataset", '$XS]' in s3 and 'XS=",\\"$U/$CK\\""' in s3)
+# smoke 47633212624 (09:33 UTC): CUDA OOM on both T4s ("Tried to allocate 4.51 GiB", 3.7 GiB free): the logits of
+# 4 completions x ~1,150 tokens x 262k vocab in fp32. One completion per device, more accumulation, same 4 prompts/step.
+m = re.search(r"^PER_DEV = (\d+); ACCUM = (\d+)", src, re.M)
+pd, ac = (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+check("OOM fix: one completion per device", pd == 1)
+check("OOM fix: still 4 prompts per step on 2 GPUs", pd and ns["prompts_per_step"](pd, 2, ac, 4) == 4)
+check("OOM fix: TRL generation batch (per_device x 2 x accum) holds whole groups of 4", pd and (pd * 2 * ac) % 4 == 0)
+check("OOM fix: GRPOConfig uses PER_DEV / ACCUM", "per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM" in src)
+check("OOM fix: seen-prompts count uses PER_DEV / ACCUM", "prompts_per_step(PER_DEV, int(os.environ.get(\"WORLD_SIZE\", 1)), ACCUM, NUM_GEN)" in src)
+check("OOM fix: expandable_segments set before torch is imported",
+      src.find("PYTORCH_CUDA_ALLOC_CONF") != -1 and src.find("PYTORCH_CUDA_ALLOC_CONF") < src.find("\nimport torch"))
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)
