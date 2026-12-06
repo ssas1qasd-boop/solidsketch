@@ -60,6 +60,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
   - #4 is done (QAIRT 2.52 pinned by the operator 09:29 UTC).
 - OWNER 2026-12-06 11:50 Cairo: the owner now waits for the compressed phone build AFTER STAGE 4 to test on the phone (replaces the 10:15 'stage 2 build' choice). Steps 5 and 8 still run as checks of the QAIRT 2.52 phone pipeline (and the debug score screen), but the build to hand him is stage 4's; send him that link at once when it is ready.
 - OWNER 2026-12-06 11:55 Cairo: the owner wants the links of ALL compressed phone builds (QAIRT 2.52): after stage 2 (step 5), after stage 3 (step 8) and after stage 4. Send each link as soon as it is ready.
+- AGENT 3 HAND-OFF 2026-12-06 12:00 Cairo (review item #5, owner-approved): cherry-pick stage4-prep 1aa9e3a (Zero-to-CAD scored on its own column: 100 frozen z2c turns, z2c_eval in the manifest) BEFORE step 7 (stage 3 full), after the stage 3 smoke; run its tests after the pick. It needs the frozen evalsets manifest from stage4-prep (pick what it depends on, tests must pass).
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
