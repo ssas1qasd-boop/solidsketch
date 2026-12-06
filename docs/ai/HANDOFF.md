@@ -17,7 +17,9 @@ Start here if you are a new Claude (or any system) continuing this work.
 - **NPU build of stage 1 for the owner's S25 Ultra (step 3b, owner priority)**: 7 failures, each a new cause (disk, RAM cap, prefill 128, libc++, libunwind, QAIRT 2.42 -> sdk-qualcomm 2.3.0 / QAIRT 2.50, then disk again at quantize unpack, run 47605916687, 04:46 UTC). Fix in progress by the worker. Must include vision (add_vision.py, pinned bundle). Link goes to the results doc.
 - **Stage 3 (GRPO)**: before starting, cherry-pick from `stage4-prep` 55333a5, 1396e5a, 3937fc6 (in order), run `train-stage3-smoke` first.
 - **After stage 2's CPU export (step 4)**: cherry-pick e17c26e, 9946400 (app prompt format in train.py / builders).
-- **Agent 3 runs (CPU only, on stage4-prep)**: `train-evalsets` 47607261373 (frozen dev/test sets; commit the manifest as tools/train/evalsets/manifest.json when done), `train-stage4-data` 47607568524 (stage 4 mix, ≤2,800 rows, dataset solidsketch-ai-train-s4).
+- **Handover 08:11 Cairo (06:11 UTC)**: this session stopped; a new Claude on ANOTHER account takes over. The old hourly worker scheduled task (account 1) may still fire: check `## Now` and `git log` before acting so two operators do not collide.
+- **train-evalsets try 1 found 18 of the 150 held-out turns inside an uploaded training file** (fix 7b5aa49 marks them, try 2 = run 47616144323 names the file: if it is v2 = stage 1's data, stage 1's 127/150 is partly inflated).
+- **Agent 3 runs (CPU only, on stage4-prep)**: `train-evalsets` 47607261373 (try 1) / 47616144323 (try 2) (frozen dev/test sets; commit the manifest as tools/train/evalsets/manifest.json when done), `train-stage4-data` 47607568524 (stage 4 mix, ≤2,800 rows, dataset solidsketch-ai-train-s4).
 
 ## Owner decisions (see PIPELINE.md for exact wording)
 - Prompt format = like the app (system prompt in its own system turn), from stage 3 on.
