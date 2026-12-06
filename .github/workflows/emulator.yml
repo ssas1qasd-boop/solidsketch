@@ -29,6 +29,7 @@ jobs:
     if: startsWith(inputs.plan, 'apk-splits-check-')
     uses: ./.github/workflows/apk-splits-check.yml
     with: { plan: "${{ inputs.plan }}" }
+    permissions: { actions: read, contents: read }
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
     uses: ./.github/workflows/apk-model.yml
