@@ -37,6 +37,16 @@ jobs:
           ls -l "$M" | tee -a model-source.txt
           bash scripts/pack_model.sh --any "$M"
           rm -f "$M"; df -h /
+      - name: Held-out turns for the debug score screen (#2; first 20 of the 150, never committed, never training data)
+        env: { KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
+        run: |
+          pip install -q six "kaggle>=1.7" > /dev/null
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          mkdir -p /mnt/ev; kaggle datasets download "$U/solidsketch-ai-train" -f eval.jsonl -p /mnt/ev --unzip -q || true
+          [ -f /mnt/ev/eval.jsonl ] || { [ -f /mnt/ev/eval.jsonl.zip ] && (cd /mnt/ev && unzip -q -o eval.jsonl.zip); }
+          [ -s /mnt/ev/eval.jsonl ] || { echo "PROBLEM: no eval.jsonl from solidsketch-ai-train"; exit 1; }
+          python3 tools/train/export/score_assets.py /mnt/ev/eval.jsonl app/src/debug/assets/score/heldout.json 20
+          rm -rf /mnt/ev
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
@@ -64,15 +74,18 @@ jobs:
         run: bash scripts/build_occt.sh x86_64
       - name: Debug APK, arm64-v8a (phone) + x86_64 (emulator), model inside
         run: |
-          bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 2>&1 | tail -40
+          set -o pipefail; bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 2>&1 | tail -40
           mkdir -p apk-check; APK=app/build/outputs/apk/debug/solidsketch_v27-debug.apk
           ls -l "$APK" | tee apk-check/apk.txt
           BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify -v "$APK" 2>&1 | tee apk-check/apksigner.txt; [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apksigner verify failed"; exit 1; }
           "$BT/zipalign" -c -p 4 "$APK" && echo "zipalign: OK" | tee -a apk-check/apk.txt || echo "zipalign -c: FAILED" | tee -a apk-check/apk.txt
-          python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); n=[i for i in z.infolist() if 'model/' in i.filename]; print('model entries', len(n), 'stored' if all(i.compress_type==0 for i in n) else 'COMPRESSED', sum(i.file_size for i in n), 'bytes')" "$APK" | tee -a apk-check/apk.txt
+          python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); n=[i for i in z.infolist() if 'model/' in i.filename]; print('model entries', len(n), 'stored' if all(i.compress_type==0 for i in n) else 'COMPRESSED', sum(i.file_size for i in n), 'bytes'); print('score asset', 'assets/score/heldout.json' in z.namelist())" "$APK" | tee -a apk-check/apk.txt
+          grep -q "score asset True" apk-check/apk.txt || { echo "PROBLEM: no score/heldout.json in the APK"; exit 1; }
           cp model-source.txt app/src/debug/assets/model/manifest.tsv apk-check/
-          bash ./gradlew --stop || true; rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets app/src/debug/assets/model; df -h /
+          bash ./gradlew --stop || true; rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets app/src/debug/assets/model app/src/debug/assets/score; df -h /
+      - name: JVM tests of the score screen (#2) and greedy decoding (#19)
+        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' 2>&1 | tail -30
       - uses: actions/upload-artifact@v4
         with: { name: '${{ inputs.which }}', path: app/build/outputs/apk/debug/solidsketch_v27-debug.apk, compression-level: 0 }
       - name: Enable KVM

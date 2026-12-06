@@ -7245,6 +7245,7 @@ class EditorActivity : ComponentActivity() {
             if (helpOpen) HelpDialog()
             if (skillsOpen) SkillsDialog()
             if (devOpen) DeveloperDialog()
+            scoreText?.let { AiScoreDialog(it) }
             // AI agents: the agents on the model, the assistant's button, the chat
             if (AiTool.ENABLED) {
                 val fab = androidx.compose.ui.geometry.Offset((cam[SsView.WIDTH] - 40).toFloat(), (cam[SsView.HEIGHT] - 305).toFloat())  // above the TOP / VIEW buttons (run 47021578750: it covered them)
@@ -7356,6 +7357,95 @@ class EditorActivity : ComponentActivity() {
 
     private var devOpen by mutableStateOf(false)
 
+    // ---- #2 (owner 2026-12-06 11:45 Cairo): the debug score screen. The first 20 of the 150 held-out turns (asset
+    // score/heldout.json, made at APK build time by tools/train/export/score_assets.py) on the phone's own model (NPU when
+    // loaded), each in a conversation of its own with its system prompt (the app's sampler: greedy for map lines / task
+    // calls, #19); exact / valid / tool / ids / numbers per kind (AiScore = metrics.py), backend, tokens/s;
+    // score-export.json goes to Download/SolidSketch and can be shared. NOT VERIFIED on a phone until the owner runs it.
+    private var scoreText by mutableStateOf<String?>(null)
+    @Volatile private var scoreRunning = false
+    @Volatile private var scoreJson = ""
+
+    private fun aiScoreRun() {
+        if (scoreRunning) { scoreText = scoreText ?: "Running…"; return }
+        val held = try { org.json.JSONObject(assets.open("score/heldout.json").bufferedReader().use { it.readText() }) }
+            catch (e: Exception) { scoreText = "This build has no held-out turns (assets/score/heldout.json): build it with plan=apk-model-<which>."; return }
+        if (aiClient == null) aiStart()
+        val c = aiClient ?: run { scoreText = "The AI is off in this build."; return }
+        scoreRunning = true; scoreJson = ""; scoreText = "Waiting for the model…"
+        Thread {
+            val turns = held.getJSONArray("turns")
+            val rows = ArrayList<com.solidsketchapp.app.ai.AiScore.Row>()
+            var tps = 0.0; var tpsN = 0
+            fun show(t: String) = runOnUiThread { scoreText = t }
+            try {
+                val until = SystemClock.uptimeMillis() + 20 * 60_000L
+                var k = 0
+                while (c.last.getString("state") != "ready") {
+                    val st = c.last.getString("state")
+                    if (st == "idle" && k++ % 10 == 0) c.load()  // the service may still be binding
+                    if (st == "failed") error("The model did not load: ${c.last.getString("error")}")
+                    if (SystemClock.uptimeMillis() > until) error("The model is not ready after 20 min (state $st)")
+                    show("Waiting for the model… ($st${c.last.getInt("progress", -1).let { if (it >= 0) " $it %" else "" }})")
+                    Thread.sleep(1000)
+                }
+                for (i in 0 until turns.length()) {
+                    val t = turns.getJSONObject(i)
+                    show("Turn ${i + 1} / ${turns.length()} (${t.optString("kind")})…\n" + scoreTable(rows))
+                    val sid = "score-$i"; val t0 = SystemClock.elapsedRealtime()
+                    val got = try { c.open(sid, t.optString("system")); c.ask(sid, t.optString("user")).trim() }
+                        catch (e: Throwable) { "ERROR: ${e.message}" } finally { c.close(sid) }
+                    c.stats?.tps?.takeIf { it > 0 }?.let { tps += it; tpsN++ }
+                    rows.add(com.solidsketchapp.app.ai.AiScore.Row(t.optString("kind"), t.optString("sample"), got, t.optString("want"),
+                        (SystemClock.elapsedRealtime() - t0) / 1000.0))
+                }
+                val backend = c.last.getString("backend") ?: "NPU"
+                val avg = if (tpsN > 0) tps / tpsN else -1.0
+                scoreJson = com.solidsketchapp.app.ai.AiScore.export(rows, backend, avg, c.last.getString("model") ?: "")
+                val saved = scoreSave(scoreJson)
+                show("Backend $backend · ${"%.1f".format(java.util.Locale.US, avg)} tokens/s\n" + scoreTable(rows) + "\n$saved")
+            } catch (e: Throwable) {
+                show("Stopped: ${e.message}\n" + scoreTable(rows))
+            } finally { scoreRunning = false }
+        }.start()
+    }
+
+    private fun scoreTable(rows: List<com.solidsketchapp.app.ai.AiScore.Row>): String {
+        if (rows.isEmpty()) return ""
+        val t = com.solidsketchapp.app.ai.AiScore.table(rows.map { Triple(it.kind, it.got, it.want) })
+        val all = rows.count { com.solidsketchapp.app.ai.AiScore.check(it.kind, it.got, it.want).exact == 1 }
+        return "Exact $all / ${rows.size}\nkind: exact · valid · tool · ids · numbers\n" + t.entries.joinToString("\n") { (k, m) ->
+            val n = m["n"]; fun f(x: String) = m[x]?.let { "$it/$n" } ?: "–"
+            "$k: ${f("exact")} · ${f("valid")} · ${f("tool")} · ${f("ids")} · ${f("nums")}" }
+    }
+
+    /** score-export.json to Download/SolidSketch (API 29+: MediaStore; older: the app's own files). */
+    private fun scoreSave(json: String): String = try {
+        val name = "score-export-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.json"
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val v = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name); put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/SolidSketch")
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("no Downloads entry")
+            contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) }
+            "Saved: Download/SolidSketch/$name"
+        } else {
+            val f = java.io.File(getExternalFilesDir(null), name); f.writeText(json); "Saved: ${f.path}"
+        }
+    } catch (e: Exception) { "Not saved: ${e.message}" }
+
+    @Composable
+    private fun AiScoreDialog(text: String) {
+        AlertDialog(onDismissRequest = { scoreText = null }, title = { Text("AI score (held-out turns)") },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(text, fontSize = 13.sp) } },
+            confirmButton = { TextButton(onClick = { scoreText = null }, Modifier.heightIn(min = 48.dp)) { Text("Close") } },
+            dismissButton = { if (scoreJson.isNotEmpty()) TextButton(onClick = {
+                startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("application/json").putExtra(android.content.Intent.EXTRA_TEXT, scoreJson), "Share score-export.json"))
+            }, Modifier.heightIn(min = 48.dp)) { Text("Share") } })
+    }
+
     /** ⋮ > Developer (owner 2026-12-03): the web build (license skipped, or with the real gate), the engine benchmark, the
      *  3D viewer, the native core self-test and the frame / memory overlay. Nothing of these was deleted. */
     @Composable
@@ -7371,6 +7461,7 @@ class EditorActivity : ComponentActivity() {
                     item("Engine benchmark") { startActivity(android.content.Intent(this@EditorActivity, BenchmarkActivity::class.java)) }
                     item("3D viewer") { startActivity(android.content.Intent(this@EditorActivity, ViewerActivity::class.java)) }
                     item("Native core self-test") { NativeSelfTestDialog.show(this@EditorActivity, null) }
+                    item("AI score: 20 held-out turns on this phone's model") { aiScoreRun() }
                     item("Frame / memory overlay: ${if (debugOverlay) "on" else "off"}") {
                         debugOverlay = !debugOverlay
                         prefs.edit().putBoolean(DEBUG_OVERLAY, debugOverlay).apply()

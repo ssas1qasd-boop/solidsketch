@@ -14,6 +14,7 @@ import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.ExperimentalFlags
@@ -139,7 +140,7 @@ class AiService : Service() {
                 visionBackend = Backend.CPU(), audioBackend = Backend.CPU(), cacheDir = cacheDir.path))
             e.initialize()
             engine = e
-            conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = null))  // AI-1: all tools
+            conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = sampler(AiAgent.SYSTEM_PROMPT)))  // AI-1: all tools
             vision = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.inputModalities().vision } } catch (t: Throwable) { false }
             // SKILLS-LOOP 1.2: the real context of this model file (the skills block must fit in it with the turns)
             ctxTokens = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.maxContextTokens() } } catch (t: Throwable) { -1 }
@@ -203,8 +204,11 @@ class AiService : Service() {
     private val format by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiCommands.REGEX) }
     private val mapFormat by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiMap.REGEX) }  // owner 2026-12-04: the map lines
 
+    /** #19 (owner 2026-12-06): greedy for map lines / task calls, the default sampler (null) for free text. */
+    private fun sampler(system: String) = AiDecode.forSystem(system)?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) }
+
     private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList()) = ConversationConfig(
-        systemInstruction = Contents.of(system), samplerConfig = null, enableResponseFormat = constrained(system),
+        systemInstruction = Contents.of(system), samplerConfig = sampler(system), enableResponseFormat = constrained(system),
         initialMessages = history.map { if (it.user) com.google.ai.edge.litertlm.Message.user(it.text) else com.google.ai.edge.litertlm.Message.model(it.text) })
 
     /** AI agents: a conversation of its own for [sid]. Native: a new conversation on the engine (LiteRT-LM keeps each

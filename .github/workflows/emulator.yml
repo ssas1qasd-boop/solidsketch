@@ -30,6 +30,7 @@ jobs:
     uses: ./.github/workflows/apk-model.yml
     with: { which: "${{ inputs.plan }}" }
     permissions: { actions: read, contents: read }
+    secrets: inherit
   # Zero-to-CAD conversion in 10 parallel jobs (.github/workflows/z2c.yml)
   z2c:
     if: inputs.plan == 'z2c-convert'
