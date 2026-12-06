@@ -28,5 +28,7 @@ check("parts packed outside the assets (AGP 8.7.3 packager has no Zip64: run 476
 check("Zip64 post-step appends the parts", "apk_zip64.py" in run)
 check("re-signed with the newest build-tools apksigner", "apksigner\" sign" in run and "sort -V | tail -1" in run)
 check("sign before verify", run.find("apksigner\" sign") < run.find("apksigner\" verify"))
+check("debug keystore made with keytool when missing (5b try 1 47648448132: 'no debug keystore')",
+      "keytool -genkeypair" in run and run.find("keytool -genkeypair") < run.find("apksigner\" sign") and "androiddebugkey" in run)
 check("emulator step", any("android-emulator-runner" in str(st.get("uses", "")) for st in steps))
 print(f"apk-model workflow: {ok}/{n}"); sys.exit(0 if ok == n else 1)

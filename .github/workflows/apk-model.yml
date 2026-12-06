@@ -89,7 +89,10 @@ jobs:
           # Zip64 post-step (owner 14:20 Cairo): the model parts appended to AGP's APK, then signed again with the debug key
           python3 tools/train/export/apk_zip64.py "$APK" /mnt/m/big.apk /mnt/m/model/part*.litertlm 2>&1 | tee apk-check/zip64.txt
           [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apk_zip64.py failed"; exit 1; }
-          KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; [ -f "$KS" ] || { echo "PROBLEM: no debug keystore at $KS"; exit 1; }
+          KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; mkdir -p "$(dirname "$KS")"
+          # debug-only key (owner 14:35 Cairo, try 1 47648448132 had none): the standard Android debug keystore values
+          [ -f "$KS" ] || keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          [ -f "$KS" ] || { echo "PROBLEM: no debug keystore at $KS"; exit 1; }
           "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --in /mnt/m/big.apk --out "$APK" 2>&1 | tee apk-check/apksigner-sign.txt
           [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apksigner sign failed on the Zip64 APK"; exit 1; }
           rm -rf /mnt/m/big.apk /mnt/m/model
