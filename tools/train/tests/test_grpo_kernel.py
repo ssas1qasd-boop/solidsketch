@@ -74,4 +74,10 @@ check("P100: one GPU, TRL generation batch holds whole groups of 4", pd and (pd 
 wf = open(os.path.join(TR, "..", "..", ".github", "workflows", "train.yml"), encoding="utf-8").read()
 check("P100: train.yml has train-stage3-smoke-p100 with ACCEL=NvidiaTeslaP100",
       "train-stage3-smoke-p100" in wf and "ACCEL=NvidiaTeslaP100 bash tools/train/stage3.sh" in wf)
+# smoke v3 (run 47649339754): Kaggle ran the retired-P100 push on T4 x2; both ranks OOM in DDP's _sync_params_and_buffers
+# broadcasting a 4.51 GiB frozen tensor (the per-layer embeddings). Frozen weights/buffers are identical on every rank
+# (same checkpoint), so DDP must skip them, set on the model before GRPOTrainer wraps it.
+i_ign = src.find("_set_params_and_buffers_to_ignore_for_model"); i_tr = src.find("trainer = GRPOTrainer(")
+check("DDP skips frozen params + buffers (no 4.51 GiB broadcast, smoke v3 OOM)",
+      0 < i_ign < i_tr and "not p.requires_grad" in src[i_ign - 400:i_ign + 400] and "named_buffers" in src[i_ign - 400:i_ign + 400])
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)

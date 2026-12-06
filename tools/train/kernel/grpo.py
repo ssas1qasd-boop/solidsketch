@@ -226,6 +226,12 @@ cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="
                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
                  logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
                  ddp_timeout=7200, ddp_find_unused_parameters=False)
+# smoke v3 (47649339754, T4 x2): DDP broadcast the frozen 4.51 GiB per-layer embeddings at start and OOMed on both GPUs.
+# Every rank loads the same weights, so only the trainable LoRA params are synced.
+if NGPU > 1:
+    from torch.nn.parallel import DistributedDataParallel as _DDP
+    _skip = [n for n, p in model.named_parameters() if not p.requires_grad] + [n for n, _ in model.named_buffers()]
+    _DDP._set_params_and_buffers_to_ignore_for_model(model, _skip); say(f"DDP: {len(_skip)} frozen params/buffers not broadcast")
 trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch()])
 ck = None
 if RESUME_DS:   # the next Kaggle session goes on from the last checkpoint (same prompts: seeded pick, same files)
