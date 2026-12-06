@@ -35,6 +35,11 @@ get() {   # <dataset> <file> -> $IN/<dataset>/<file>
   echo "$1/$2: $(wc -l < "$IN/$1/$2") rows"
 }
 get solidsketch-ai-train-v2 train.jsonl; get solidsketch-ai-train-z2c train.jsonl; get solidsketch-ai-train eval.jsonl
+echo "== new user-guide questions (owner 2026-12-06, how-to quota): new wordings, same section and answer"
+python3 tools/train/guide_questions.py "${TURNS[0]}" build/ai_train_s4howto --skills app/src/debug/assets/ai/skills \
+  --held-out "$IN/solidsketch-ai-train/eval.jsonl" --trained "$IN/solidsketch-ai-train-v2/train.jsonl" "$IN/solidsketch-ai-train-z2c/train.jsonl" \
+  --n "${S4_HOWTO_N:-150}" || exit 1
+TURNS+=(build/ai_train_s4howto)
 echo "== the stage 4 mix"
 O=build/s4; rm -rf "${O:?}"; EX=(); rc=0
 [ -n "${S4_REWARD_FILTERED:-}" ] && EX+=(--reward-filtered "$S4_REWARD_FILTERED")
@@ -45,7 +50,7 @@ python3 tools/train/stage4_mix.py "$O" --stage1 "$IN/solidsketch-ai-train-v2/tra
 cp "$O/mix.md" stage4-mix.md 2>/dev/null || true; tail -60 stage4-mix.txt
 [ "$rc" = 0 ] || { echo "PROBLEM: the stage 4 mix failed a gate (stage4-mix.md): not uploaded"; exit 1; }
 python3 tools/train/evalsets/leak_gate.py "$O/train.jsonl" "$O/grpo_pool.jsonl" || exit 1
-cp tools/train/stage4/config.json tools/train/stage4/weak_kinds.json "$O"/
+cp tools/train/stage4/config.json tools/train/stage4/weak_kinds.json "$O"/; cp build/ai_train_s4howto/guide_questions.md "$O"/ 2>/dev/null || true
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$O/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$O" -m "stage 4 mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
 else kaggle datasets create -p "$O" -q 2>&1 | tail -2; fi

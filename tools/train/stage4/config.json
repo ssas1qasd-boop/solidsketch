@@ -13,7 +13,7 @@
   {"name": "weak_kinds", "quota": 300, "_": "(a) new rows of the kinds stage 3 is weakest on: stage4/weak_kinds.json (PLACEHOLDER until stage 3's tables)"},
   {"name": "reward_filtered", "quota": 200, "_": "learning by reward: stage 3 model answers with full reward (3.0) re-checked here; input file from stage 3 (PLACEHOLDER)"},
   {"name": "emulator_ok", "quota": 150, "_": "stage 3's correct answers on the emulator chat test, samples outside dev/test (PLACEHOLDER)"},
-  {"name": "howto", "quota": 150, "_": "(e) user-guide questions"},
+  {"name": "howto", "quota": 150, "_": "(e) user-guide questions: NEW wordings from tools/train/guide_questions.py (owner 2026-12-06, decision (a); the factory's own wordings are all in stages 1-2)"},
   {"name": "new_kinds", "quota": 250, "_": "the five new mistake kinds (stage 1 chat report), new rows, balanced"},
   {"name": "factory_new", "quota": 434, "_": "factory rows not trained in stages 1-3"},
   {"name": "z2c_new", "quota": 700, "_": "Zero-to-CAD rows not used in stage 2"},

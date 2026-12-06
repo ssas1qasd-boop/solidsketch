@@ -4,7 +4,7 @@
 # input or a failed gate uploads nothing. Run: bash tools/train/tests/test_stage4_data.sh
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-T=$(mktemp -d); trap 'rm -rf "${T:?}" build/s4 build/s4-in stage4-mix.md stage4-mix.txt' EXIT
+T=$(mktemp -d); trap 'rm -rf "${T:?}" build/s4 build/s4-in build/ai_train_s4howto stage4-mix.md stage4-mix.txt' EXIT
 python3 - "$T" <<'PY'
 import json, os, sys
 T = sys.argv[1]
