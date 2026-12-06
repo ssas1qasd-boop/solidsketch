@@ -20,6 +20,7 @@ chmod +x "$T"/ldd_missing "$T"/apt "$T"/apt_noop
 SS_PLUGIN_SO="$T/lib.so" SS_LDD="$T/ldd_missing" SS_APT="$T/apt" bash "$S" > "$T/o1" 2>&1; r=$?
 check "missing then installed: exit 0" "[ $r = 0 ]"
 check "apt asked for libc++1" "grep -q 'libc++1' '$T/apt.log'"
+check "apt asked for libunwind-18 (run 47598998636: libunwind.so.1 still missing)" "grep -q 'libunwind-18' '$T/apt.log'"
 rm -f "$T/installed" "$T/apt.log"
 SS_PLUGIN_SO="$T/lib.so" SS_LDD="$T/ldd_missing" SS_APT="$T/apt_noop" bash "$S" > "$T/o2" 2>&1; r=$?
 check "still missing after apt: exit 1" "[ $r = 1 ]"

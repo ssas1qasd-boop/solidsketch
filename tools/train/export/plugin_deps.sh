@@ -15,9 +15,9 @@ for f in $SS_PLUGIN_SO; do [ -f "$f" ] || { echo "PROBLEM: Qualcomm plugin/SDK f
 SO=$SS_PLUGIN_SO
 miss() { for f in $SO; do LD_LIBRARY_PATH="${SS_LIBDIR:-}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" $LDD "$f" 2>&1 | grep "not found"; done | sort -u; }
 if [ -n "$(miss)" ]; then
-  echo "plugin_deps: missing: $(miss | awk '{print $1}' | tr '\n' ' ')- installing libc++1 libc++abi1"
+  echo "plugin_deps: missing: $(miss | awk '{print $1}' | tr '\n' ' ')- installing libc++1 libc++abi1 libunwind-18"
   [ -n "${SS_APT:-}" ] || sudo apt-get update -q > /dev/null 2>&1
-  $APT libc++1 libc++abi1 > /dev/null 2>&1
+  $APT libc++1 libc++abi1 libunwind-18 > "${TMPDIR:-/tmp}/plugin_deps_apt.log" 2>&1   # run 47598998636: libunwind.so.1 not pulled in
 fi
-M=$(miss); [ -z "$M" ] || { echo "PROBLEM: the Qualcomm plugin still misses: $M"; exit 1; }
+M=$(miss); [ -z "$M" ] || { echo "PROBLEM: the Qualcomm plugin still misses: $M"; tail -5 "${TMPDIR:-/tmp}/plugin_deps_apt.log" 2>/dev/null; exit 1; }
 echo "plugin_deps: OK ($SO)"
