@@ -446,10 +446,12 @@ private fun AiSkillsPanel(chat: AiChat, ui: AiTeamUi) {
 /** The team's task list: one row per step (mark, title, try k of n, the reviewer's word), Pause / Resume, Cancel and the
  *  status interval while it runs. [tick] recomposes it on every change. */
 @Composable
-private fun AiTeamCard(t: AiTeam, @Suppress("UNUSED_PARAMETER") tick: Int, ui: AiTeamUi?) {
+private fun AiTeamCard(t: AiTeam, tick: Int, ui: AiTeamUi?) {
     val rtl = TextStyle(textDirection = TextDirection.Content)
     val ar = t.ar
-    Column(Modifier.widthIn(max = 340.dp).background(AI_BOT, RoundedCornerShape(14.dp)).padding(10.dp).testTag("ai-team-card"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // the team's fields are plain (written by its thread): the card is made again on every tick (an unused parameter is not
+    // compared by Compose, so the card stayed "planning" on run 47683669713)
+    androidx.compose.runtime.key(tick) { Column(Modifier.widthIn(max = 340.dp).background(AI_BOT, RoundedCornerShape(14.dp)).padding(10.dp).testTag("ai-team-card"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val done = t.steps.count { it.state == AiTeam.StepState.DONE }
         val head = when (t.state) {
             AiTeam.RunState.PLANNING -> if (ar) "الفريق بيخطط…" else "The team is planning…"
@@ -487,5 +489,5 @@ private fun AiTeamCard(t: AiTeam, @Suppress("UNUSED_PARAMETER") tick: Int, ui: A
             }
             AiChip(if (ar) "فين وصلنا" else "Status", false, "ai-team-status-now") { ui.control(AiTeamPlan.Control.Status) }
         }
-    }
+    } }
 }
