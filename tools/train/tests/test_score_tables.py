@@ -30,6 +30,11 @@ check("dev all: base 0/60, stage1 50/60", t["dev"]["base"]["all"] == [0, 60] and
 check("dev by domain and kind group", t["dev"]["stage1"]["factory"] == [40, 40] and t["dev"]["stage1"]["z2c"] == [10, 20]
       and t["dev"]["stage1"]["z2c task call"] == [10, 20])
 check("each new mistake kind its own row", t["test"]["stage1"]["fix:target world"] == [7, 10])
+dev2 = [dict(r, leak=["x:sample"]) if i < 4 else r for i, r in enumerate(dev)]
+t2 = {}
+for r, a in zip(dev2, answers(dev2, 50)):
+    for k in tables.keys(dict(r, set="dev")): t2[k] = t2.get(k, 0) + 1
+check("held-out turns found in training get their own row", t2.get("factory, found in training") == 4 and t2.get("factory, never in training") == 36)
 check("a stage with no answers = '-'", t["dev"]["stage2"] is None and "| - |" in out.stdout)
 check("test table marked final report only", "final report only" in out.stdout)
 lo, hi = tables.wilson(50, 60); check("Wilson 95 % for 50/60 about 72-91 %", 0.71 < lo < 0.73 and 0.90 < hi < 0.92)

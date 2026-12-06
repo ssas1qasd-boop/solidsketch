@@ -66,7 +66,11 @@ check("deterministic: same inputs, same files", frozen.file_sha(f"{D}/sets2/test
 # a held-out turn in a training file = PROBLEM
 leaky = trained + [v1_eval[0]]; open(f"{D}/leak.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in leaky))
 a2 = list(args); a2[a2.index(f"{D}/train.jsonl")] = f"{D}/leak.jsonl"
-check("a held-out turn in training: PROBLEM, exit 1", build.main([f"{D}/sets3"] + a2) == 1)
+rc3 = build.main([f"{D}/sets3"] + a2); lk = json.load(open(f"{D}/sets3/manifest.json"))["held_out_leak"]
+d3 = [json.loads(l) for l in open(f"{D}/sets3/dev.jsonl")]
+check("a held-out turn in training: kept, marked, a warning", rc3 == 0 and len(lk) == 1 and lk[0]["found"][0].endswith(":sample")
+      and sum(1 for r in d3 if r.get("leak")) == 1 and len(d3) == 300)
+check("--strict-held: PROBLEM, exit 1", build.main([f"{D}/sets3b"] + a2 + ["--strict-held"]) == 1)
 # chat test overlapping test: PROBLEM
 open(f"{D}/chat2.txt", "w").write("\n".join(chat + ["plate-231", "plate-232", "plate-233", "plate-234"]) + "\n")
 a3 = list(args); a3[a3.index(f"{D}/chat.txt")] = f"{D}/chat2.txt"

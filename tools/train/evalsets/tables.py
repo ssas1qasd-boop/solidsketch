@@ -27,6 +27,8 @@ def wilson(k, n, z=1.96):
 def keys(r):
     d = r.get("domain") or domain(r); g = (r.get("kind") or "?").split(":")[0]
     out = ["all", d]
+    if d == "factory" and r.get("set", "dev") == "dev":   # the 150 held-out turns: with and without those found in training
+        out.append("factory, found in training" if r.get("leak") else "factory, never in training")
     if d in ("factory", "z2c"): out.append(f"{d} {GROUP.get(g, g)}")
     return out
 
