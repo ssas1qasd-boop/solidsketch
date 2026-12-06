@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""stage4_mix.py (owner 2026-12-06 06:13): <= 2,800 rows, quotas per source, "new" rows not in stages 1-3, replay of
+stages 1-2, every gate (frozen sets, reserved eval samples, the 150 held-out, chat test except emulator_ok, exam),
+placeholders spill their quota, reward-filtered rows re-checked, no duplicates, deterministic, mix.md per source and kind.
+Run: python3 tools/train/tests/test_stage4_mix.py"""
+import json, os, subprocess, sys, tempfile
+HERE = os.path.dirname(os.path.abspath(__file__)); TR = os.path.join(HERE, "..")
+sys.path.insert(0, TR); sys.path.insert(0, os.path.join(TR, "evalsets"))
+import stage4_mix as m, frozen
+ok = n = 0
+def check(name, cond):
+    global ok, n
+    n += 1; ok += bool(cond); print(("ok  " if cond else "FAIL"), name)
+D = tempfile.mkdtemp(); NEW = frozen.NEW_KINDS
+def turn(sample, kind, i): return {"sample": sample, "split": "train", "kind": kind, "sys": "s1", "prompt": f"{sample} {kind} {i}", "answer": f'{{"name":"x","call":{{"tool":"t","n":"{sample}-{i}"}}}}'}
+def write_turns(d, ts):
+    os.makedirs(d, exist_ok=True); json.dump({"s1": "SYSTEM"}, open(f"{d}/systems.json", "w"))
+    open(f"{d}/turns.jsonl", "w").write("".join(json.dumps(t) + "\n" for t in ts))
+def msgs(t): return {"messages": [{"role": "user", "content": "SYSTEM\n\n" + t["prompt"]}, {"role": "assistant", "content": t["answer"]}], "kind": t["kind"], "sample": t["sample"]}
+def jl(p, rows): open(p, "w").write("".join(json.dumps(r) + "\n" for r in rows)); return p
+fac = []
+for f in ("plate", "flange", "deepcad"):
+    for k in range(240):
+        s = f"{f}/{k:03d}"; fac += [turn(s, "right", i) for i in range(4)] + [turn(s, "task", 0), turn(s, "fix:repeat", 0), turn(s, "howto", 0)]
+        fac += [turn(s, kk, 0) for kk in NEW if "revolve" not in kk]
+z2c = []
+for k in range(800):
+    s = f"z2c/u{k:04d}"; z2c += [turn(s, "right", i) for i in range(3)] + [turn(s, "fix:repeat", 0)]
+    if k % 5 == 0: z2c += [turn(s, kk, 0) for kk in NEW if "revolve" in kk]
+write_turns(f"{D}/fac", fac); write_turns(f"{D}/z2c", z2c)
+held_s = {f"plate/{k:03d}" for k in range(10, 200, 9)}
+held = jl(f"{D}/held.jsonl", [msgs(t) for t in fac if t["sample"] in held_s])
+s1 = jl(f"{D}/s1.jsonl", [msgs(t) for t in fac if int(t["sample"][-3:]) < 100 and t["sample"] not in held_s and t["kind"] == "right"])
+s2 = jl(f"{D}/s2.jsonl", [msgs(t) for t in z2c if int(t["sample"][-4:]) < 300 and not frozen.reserved(t["sample"])])
+chat = jl(f"{D}/chat.txt", []); open(chat, "w").write("\n".join(f"plate-{k}" for k in range(200, 230)) + "\ndeepcad-207\n")
+emu = jl(f"{D}/emu.jsonl", [dict(msgs(turn("plate/205", "right", 9)), ok=True), dict(msgs(turn("plate/206", "right", 9)), ok=False),
+                            dict(msgs(turn("plate/233", "right", 9)), ok=True)])
+gold = '{"name":"tap","call":{"tool":"subtractKeep","target":"N1","with":"BT1"}}'
+P = "Drawing F-BOLT_NUT-201 ...\nParts: T1 hex bolt [BT1]; T2 hex nut [N1]"
+rf = jl(f"{D}/rf.jsonl", [{"messages": [{"role": "user", "content": P + f" {i}"}], "gold": gold, "got": gold if i % 2 == 0 else "{}", "kind": "fix:subtractKeep reversed", "sample": f"bolt_nut/{i:03d}"} for i in range(20)])
+weak = f"{D}/weak.json"; json.dump({"kinds": ["fix:repeat"]}, open(weak, "w"))
+base = [f"{D}/out", "--stage1", s1, "--stage2", s2, "--turns", f"{D}/fac", f"{D}/z2c", "--held-out", held, "--chat", chat]
+rc = m.main(base)
+rows = [json.loads(l) for l in open(f"{D}/out/train.jsonl")]; st = json.load(open(f"{D}/out/stats.json"))
+md = open(f"{D}/out/mix.md").read()
+check("builds, 2,800 rows", rc == 0 and len(rows) == 2800)
+check("replay 616 of stages 1-2", st["by_source"].get("replay") == 616)
+check("placeholders (weak, reward, emulator) spill their quota", "weak_kinds" not in st["by_source"] and st["placeholders"]["emulator_ok"]
+      and md.count("PLACEHOLDER: waits for stage 3") == 3)
+check("no duplicate rows", len({frozen.row_hash(r) for r in rows}) == len(rows))
+s1r = {frozen.row_hash(json.loads(l)) for l in open(s1)} | {frozen.row_hash(json.loads(l)) for l in open(s2)}
+check("only replay rows are from stages 1-2", all((frozen.row_hash(r) in s1r) == (r["src"] == "replay") for r in rows))
+ss = {frozen.sid(r["sample"]) for r in rows}
+check("no reserved eval sample (factory 230+, deepcad 208+, z2c slot 0)", not any(frozen.reserved(s, 208) for s in ss))
+check("no held-out 150 sample", not (ss & {frozen.sid(x) for x in held_s}))
+check("no chat test sample from the factory", not any(s.startswith("plate-2") and 200 <= int(s[-3:]) < 230 for s in ss))
+check("each new mistake kind in the mix", all(st["by_kind"].get(k, 0) > 0 for k in NEW))
+check("mix.md counts per source and per kind", "| source | quota | rows | pool | note |" in md and "| kind | rows |" in md)
+check("GRPO pool: not in the SFT rows", not ({frozen.row_hash(json.loads(l)) for l in open(f"{D}/out/grpo_pool.jsonl")} & {frozen.row_hash(r) for r in rows}))
+m.main([f"{D}/out2"] + base)
+check("deterministic", open(f"{D}/out/train.jsonl").read() == open(f"{D}/out2/train.jsonl").read())
+# stage 3 inputs filled
+rc = m.main([f"{D}/out3"] + base + ["--weak", weak, "--emulator-ok", emu, "--reward-filtered", rf])
+r3 = [json.loads(l) for l in open(f"{D}/out3/train.jsonl")]; st3 = json.load(open(f"{D}/out3/stats.json"))
+check("weak kinds quota filled with fix:repeat", st3["by_source"].get("weak_kinds") == 300 and all(r["kind"] == "fix:repeat" for r in r3 if r["src"] == "weak_kinds"))
+emus = [frozen.sid(r["sample"]) for r in r3 if r["src"] == "emulator_ok"]
+check("emulator_ok: correct chat answers only, never a reserved sample", emus == ["plate-205"])
+check("reward_filtered: only full-reward answers (10 of 20)", st3["by_source"].get("reward_filtered") == 10 and st3["refused"].get("reward below 3.0") == 10)
+check("still 2,800 and clean", rc == 0 and len(r3) == 2800)
+# the frozen manifest is obeyed
+man = f"{D}/man.json"; json.dump({"sets": {"test": {"samples": ["flange-150"], "prompt_hashes": []}}}, open(man, "w"))
+os.environ["SS_FROZEN_MANIFEST"] = man; m.main([f"{D}/out4"] + base); del os.environ["SS_FROZEN_MANIFEST"]
+check("frozen sample never in the mix", not any(frozen.sid(json.loads(l)["sample"]) == "flange-150" for l in open(f"{D}/out4/train.jsonl")))
+# caps and refusals
+c = json.load(open(os.path.join(TR, "stage4", "config.json"))); c["system_role"] = True; json.dump(c, open(f"{D}/c.json", "w"))
+check("system_role refused while the owner decision is pending", m.main([f"{D}/out5", "--config", f"{D}/c.json"] + base[1:]) == 1)
+c["system_role"] = False; c["sources"][0]["quota"] = 3000; c["total"] = 2800; json.dump(c, open(f"{D}/c.json", "w"))
+check("over the cap: PROBLEM", m.main([f"{D}/out6", "--config", f"{D}/c.json"] + base[1:]) == 1)
+cfg = json.load(open(os.path.join(TR, "stage4", "config.json")))
+check("shipped config: quotas sum to 2,800 = total", sum(s["quota"] for s in cfg["sources"]) == cfg["total"] == 2800 and not cfg["system_role"])
+r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/out4/train.jsonl", "--manifest", man], capture_output=True, text=True)
+check("leak_gate.py passes the mix", r.returncode == 0)
+print(f"stage 4 mix: {ok}/{n}"); sys.exit(0 if ok == n else 1)

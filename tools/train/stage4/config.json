@@ -1,0 +1,26 @@
+{
+ "_note": "Stage 4 mix quotas (owner 2026-12-06 06:13, docs/ai/STAGE4.md 4b). Rows per source, in order; a source that has fewer rows (or is a placeholder waiting for stage 3) gives its rest to spill_to. total is a hard cap.",
+ "total": 2800,
+ "seed": 4,
+ "system_role": false,
+ "_system_role": "(b) the app's real prompt format (system prompt separate): PENDING owner decision; true is refused until train.py/grpo.py support it",
+ "chat_samples_from_factory": false,
+ "_chat_samples_from_factory": "false = the chat test samples (tests/ai/spot/chat.txt) enter only through emulator_ok (stage 3's correct chat answers)",
+ "fix_share": 0.35,
+ "_fix_share": "share of mistake -> fix turns inside factory_new and z2c_new (fix was 0/10 at base)",
+ "sources": [
+  {"name": "replay", "quota": 616, "_": "(f) 22 % replay of stages 1-2 (their own training rows) against forgetting"},
+  {"name": "weak_kinds", "quota": 300, "_": "(a) new rows of the kinds stage 3 is weakest on: stage4/weak_kinds.json (PLACEHOLDER until stage 3's tables)"},
+  {"name": "reward_filtered", "quota": 200, "_": "learning by reward: stage 3 model answers with full reward (3.0) re-checked here; input file from stage 3 (PLACEHOLDER)"},
+  {"name": "emulator_ok", "quota": 150, "_": "stage 3's correct answers on the emulator chat test, samples outside dev/test (PLACEHOLDER)"},
+  {"name": "howto", "quota": 150, "_": "(e) user-guide questions"},
+  {"name": "new_kinds", "quota": 250, "_": "the five new mistake kinds (stage 1 chat report), new rows, balanced"},
+  {"name": "factory_new", "quota": 434, "_": "factory rows not trained in stages 1-3"},
+  {"name": "z2c_new", "quota": 700, "_": "Zero-to-CAD rows not used in stage 2"},
+  {"name": "multiturn", "quota": 0, "_": "(d) PLACEHOLDER: needs multi-turn rows and a train.py loss on every assistant turn"},
+  {"name": "vision", "quota": 0, "_": "(c) PLACEHOLDER: needs picture rows (drawing -> CAD steps) and image input in train.py"}
+ ],
+ "spill_to": ["z2c_new", "factory_new", "new_kinds", "howto"],
+ "grpo_pool": 600,
+ "_grpo_pool": "prompts for an optional stage 4 GRPO pass: new rows NOT in the SFT mix, JSON answers, 40 % fixes"
+}

@@ -1,0 +1,2 @@
+{"status": "PLACEHOLDER: fill after stage 3 from its per-kind dev table (tools/train/evalsets/tables.py): the kinds stage 3 is weakest on, e.g. \"fix:target world\" or \"right\"; empty = weak_kinds gives its quota to spill_to",
+ "kinds": []}
