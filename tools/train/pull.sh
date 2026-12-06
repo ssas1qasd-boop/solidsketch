@@ -23,7 +23,7 @@ for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-f solidsketch-lo
     [ -f "kaggle-out/$KN/eval_base.json" ] && cp "kaggle-out/$KN/eval_base.json" "eval-base-$KN.txt"   # -> tools/train/eval_base.json
     L="kaggle-out/$KN/$KN.log"; [ -f "$L" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(''.join(e.get('data','') for e in d)[-6000:])" "$L" > "kernel-log-$KN.txt" 2>/dev/null
     # a failed kernel: its log tail in the run log itself (the artifact is not always reachable)
-    grep -Eq "/$KN has status \"KernelWorkerStatus.ERROR" status.txt && [ -s "kernel-log-$KN.txt" ] && { echo "-- $KN ERROR, kernel log tail:"; tail -c 4000 "kernel-log-$KN.txt"; echo; }
+    grep -Eq "/$KN has status \"KernelWorkerStatus.ERROR" status.txt && [ -s "kernel-log-$KN.txt" ] && { echo "-- $KN ERROR, error lines:"; python3 -c "import json,sys,re; t=''.join(e.get('data','') for e in json.load(open(sys.argv[1]))); print('\\n'.join([l for l in t.splitlines() if re.search(r'Error|STOP|PROBLEM|Exception', l) and 'elastic' not in l][:40]))" "$L"; echo "-- $KN kernel log tail:"; tail -c 4000 "kernel-log-$KN.txt"; echo; }
   fi
 done
 python3 tools/train/compare.py kaggle-out/solidsketch-lora/eval.json kaggle-out/solidsketch-lora-v2/eval.json | tee compare.txt
