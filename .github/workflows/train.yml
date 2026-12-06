@@ -24,10 +24,10 @@ jobs:
       - name: Kaggle CLI
         run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
       - uses: actions/setup-java@v4
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage4-data'
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage4-data'
         with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: Data, private dataset and kernel
         if: inputs.mode == 'train-run'
@@ -108,6 +108,14 @@ jobs:
             train-score-sets-test) export SCORE_TEST=1;;
           esac
           bash tools/train/score_sets.sh "$U" 2>&1 | tee scores-run.txt; exit ${PIPESTATUS[0]}
+      - name: Stage 4 data (owner 2026-12-06 06:13) - the stage 4 mix on this runner (CPU), private dataset solidsketch-ai-train-s4
+        if: inputs.mode == 'train-stage4-data'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          sudo apt-get install -y -q poppler-utils > /dev/null
+          sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          bash tools/train/stage4_data.sh "$U" 2>&1 | tee stage4-data.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |
@@ -163,6 +171,7 @@ jobs:
             *.txt
             logs/*.log
             evalsets-manifest.json
+            stage4-mix.md
             scores.md
             scores.json
           if-no-files-found: ignore
