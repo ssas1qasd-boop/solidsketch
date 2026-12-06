@@ -2,8 +2,9 @@
 training turn has its right answer (the factory's own map line, task call or fix), so each sampled answer is scored by
 fixed checks against it and against the parts the prompt lists. Several parts, not 0/1 (gemma.ai's GRPO guide: a group
 that scores 0 everywhere teaches nothing early on). Up to 3.0 points:
-  format  0.5   one JSON object, nothing else (the app's map grammar takes one line)
-  refs    0.5   every part it names (body / target / with / on / repeat) is a part id the prompt lists, and target != with
+  format  0.5   one non-empty JSON object, nothing else (0.25), with the right answer's top-level keys (0.25)
+  refs    0.5   every part it names (body / target / with / on / repeat) is a part id the prompt lists, and target != with;
+                0 when the right answer names parts and this one names none (review 2026-12-06: `{}` got a sure 1.0)
   match   2.0   share of the right answer's leaf values it gets right (numbers within 1e-6 relative), +bonus when exact
 The kernel (tools/train/kernel/grpo.py) gets this file embedded by tools/train/stage3.sh."""
 import json, re
@@ -55,17 +56,22 @@ def refs_of(o):
     return [str(d[k]) for d in (o, c) for k in REF_KEYS if k in d and isinstance(d[k], str)]
 
 
-def format_reward(completion):
-    return 0.5 if parse(text_of(completion)) is not None else 0.0
-
-
-def refs_reward(completion, prompt):
+def format_reward(completion, gold=None):
+    """An empty object or an empty answer gets nothing (review 2026-12-06: no sure score for `{}`)."""
     o = parse(text_of(completion))
-    if o is None: return 0.0
+    if not o: return 0.0
+    g = parse(gold) if gold is not None else None
+    return 0.25 + (0.25 if g is None or set(o) == set(g) else 0.0)
+
+
+def refs_reward(completion, prompt, gold=None):
+    o = parse(text_of(completion))
+    if not o: return 0.0
     c = o.get("call") if isinstance(o.get("call"), dict) else {}
     if c.get("target") is not None and c.get("target") == c.get("with"): return 0.0
     rs = refs_of(o)
-    if not rs: return 0.5
+    g = parse(gold) if gold is not None else None
+    if not rs: return 0.0 if g and refs_of(g) else 0.5
     ids = part_ids(prompt)
     return 0.5 * sum(r in ids for r in rs) / len(rs)
 
@@ -86,11 +92,13 @@ def prompt_text(prompt):
 
 
 # TRL GRPOTrainer reward functions: (prompts, completions, **dataset columns) -> list of floats
-def r_format(prompts, completions, **kw): return [format_reward(c) for c in completions]
-def r_refs(prompts, completions, **kw): return [refs_reward(c, prompt_text(p)) for p, c in zip(prompts, completions)]
+def _golds(kw, n): return kw.get("gold") or [None] * n
+def r_format(prompts, completions, **kw): return [format_reward(c, g) for c, g in zip(completions, _golds(kw, len(completions)))]
+def r_refs(prompts, completions, **kw):
+    return [refs_reward(c, prompt_text(p), g) for p, c, g in zip(prompts, completions, _golds(kw, len(completions)))]
 def r_match(prompts, completions, gold, **kw): return [match_reward(c, g) for c, g in zip(completions, gold)]
 REWARDS = [r_format, r_refs, r_match]
 
 
 def total(prompt, completion, gold):
-    return format_reward(completion) + refs_reward(completion, prompt_text(prompt)) + match_reward(completion, gold)
+    return format_reward(completion, gold) + refs_reward(completion, prompt_text(prompt), gold) + match_reward(completion, gold)
