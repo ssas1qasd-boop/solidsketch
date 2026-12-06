@@ -24,10 +24,10 @@ jobs:
       - name: Kaggle CLI
         run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
       - uses: actions/setup-java@v4
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets'
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets'
         with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: Data, private dataset and kernel
         if: inputs.mode == 'train-run'
@@ -91,6 +91,14 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/stage3_resume.sh "$U" full 2>&1 | tee stage3.txt; exit ${PIPESTATUS[0]}
+      - name: Frozen eval sets (review 2026-12-06, stage 4 prep) - dev + test built on this runner (CPU), private dataset solidsketch-evalsets
+        if: inputs.mode == 'train-evalsets'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          sudo apt-get install -y -q poppler-utils > /dev/null
+          sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          bash tools/train/evalsets.sh "$U" 2>&1 | tee evalsets-run.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |
@@ -145,6 +153,7 @@ jobs:
           path: |
             *.txt
             logs/*.log
+            evalsets-manifest.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4   # owner 2026-12-05: the exported model, downloadable from the run page (Artifacts)
         if: always() && (startsWith(inputs.mode, 'train-export') || startsWith(inputs.mode, 'train-npu'))
