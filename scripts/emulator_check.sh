@@ -24,7 +24,7 @@ adb shell input keyevent 82 || true
 log "install $APK ($(stat -c %s "$APK") bytes)"
 if [ -n "${SPLITS:-}" ]; then   # owner decision PIPELINE 40b9be1a: base APK + model split APKs
   log "install-multiple + splits: $SPLITS"
-  adb install-multiple -r -g "$APK" $SPLITS > "$OUT/install.txt" 2>&1 || { log "PROBLEM: install-multiple failed: $(tail -2 "$OUT/install.txt")"; exit 1; }
+  adb install-multiple --no-incremental -r -g "$APK" $SPLITS > "$OUT/install.txt" 2>&1 || { log "PROBLEM: install-multiple failed: $(tail -2 "$OUT/install.txt")"; exit 1; }
   log "installed: $(tail -1 "$OUT/install.txt"); $(adb shell pm path $PKG 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
 else
 adb install -r -g "$APK" > "$OUT/install.txt" 2>&1 || { log "PROBLEM: install failed: $(tail -2 "$OUT/install.txt")"; exit 1; }

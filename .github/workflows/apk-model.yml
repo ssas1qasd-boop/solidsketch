@@ -86,13 +86,13 @@ jobs:
           mkdir -p apk-check; APK=app/build/outputs/apk/debug/solidsketch_v27-debug.apk
           ls -l "$APK" | tee apk-check/apk-agp.txt
           BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1); echo "build-tools: $BT" | tee -a apk-check/apk-agp.txt
-          # Zip64 post-step (owner 14:20 Cairo): the model parts appended to AGP's APK, then signed again with the debug key
+          # model split APKs (owner decision PIPELINE 40b9be1a; Zip64 APK refused by Android, run 47650469461)
           # owner decision PIPELINE 40b9be1a: Android refuses a v2/v3-signed Zip64 APK (run 47650469461), so: base APK + model
           # split APKs (each < 4 GiB), same debug key, installed with adb install-multiple (tools/train/export/apk_splits.py)
           KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; mkdir -p "$(dirname "$KS")"
           [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
-          mkdir -p apk-out; "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --in "$APK" --out apk-out/base.apk
+          mkdir -p apk-out; "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false --in "$APK" --out apk-out/base.apk
           PKG=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p"); VC=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
           PL=$(ls -d $ANDROID_SDK_ROOT/platforms/android-* | sort -V | tail -1)
           echo "base: $PKG versionCode $VC" | tee apk-check/splits.txt

@@ -7,7 +7,7 @@ at most --max-bytes (default 3.5 GiB, so no split needs Zip64), each split = a m
 base, split="model<i>", no code) made by aapt2 + the parts as stored, 4-aligned entries under assets/model/ (apk_zip64.py,
 which stays plain zip under 4 GiB), signed with apksigner and the same key as the base. A plain (non-feature) split's
 assets join the base's AssetManager, so the app reads assets/model/... as before. Install:
-  adb install-multiple BASE.apk split_model0.apk split_model1.apk ...   (written to <out>/install.txt)
+  adb install-multiple --no-incremental BASE.apk split_model0.apk split_model1.apk ...   (written to <out>/install.txt)
 Usage: apk_splits.py --package P --version-code N --android-jar android.jar --build-tools DIR --ks KS --ks-pass PW --alias A
        [--key-pass PW] [--max-bytes N] [--prefix assets/model/] --out DIR part...
 Test: tools/train/tests/test_apk_splits.py; emulator check: plan=zip64-probe (install-multiple + read the last part)."""
@@ -58,10 +58,10 @@ def main(argv):
         if b"PK\x06\x07" in tail: print(f"PROBLEM: split {name} needs Zip64"); return 1
         dst = os.path.join(out, f"split_{name}.apk")
         subprocess.run([os.path.join(bt, "apksigner"), "sign", "--ks", opt("--ks"), "--ks-key-alias", opt("--alias"), "--ks-pass", f"pass:{opt('--ks-pass')}",
-                        "--key-pass", f"pass:{kp}", "--in", tmp + ".unsigned.apk", "--out", dst], check=True)
+                        "--key-pass", f"pass:{kp}", "--v4-signing-enabled", "false", "--in", tmp + ".unsigned.apk", "--out", dst], check=True)
         for x in (".xml", ".base.apk", ".unsigned.apk"): os.remove(tmp + x)
         made.append(dst); print(f"{os.path.basename(dst)}: {len(g)} parts, {os.path.getsize(dst)} bytes")
-    open(os.path.join(out, "install.txt"), "w").write("adb install-multiple BASE.apk " + " ".join(os.path.basename(m) for m in made) + "\n")
+    open(os.path.join(out, "install.txt"), "w").write("adb install-multiple --no-incremental BASE.apk " + " ".join(os.path.basename(m) for m in made) + "\n")
     return 0
 
 
