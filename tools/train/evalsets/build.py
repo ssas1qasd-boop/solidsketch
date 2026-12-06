@@ -147,8 +147,12 @@ def main(argv):
                              "samples": sorted({sid(r["sample"]) for r in rows}),
                              "prompt_hashes": sorted({prompt_hash(r) for r in rows}), "row_hashes": [row_hash(r) for r in rows]}
     man["problems"] = problems; man["warnings"] = warnings; man["held_out_leak"] = leak_rows
+    leaked = {x["i"] for x in leak_rows}; clean = [i for i in range(len(dev_f)) if i not in leaked]
+    man["held_out_clean"] = {"note": "the held-out turns never in a training file: report every stage on these too (evalsets/clean.py)",
+                             "n": len(clean), "indices": clean, "row_hashes": [row_hash(dev_f[i]) for i in clean]}
     json.dump(man, open(os.path.join(out, "manifest.json"), "w"), indent=1)
     for name in ("dev", "test"): print(name, man["sets"][name]["n"], man["sets"][name]["by_domain"])
+    print("held-out clean (never in training):", man["held_out_clean"]["n"], "of", len(dev_f))
     for p in warnings: print("WARNING:", p)
     for p in problems: print("PROBLEM:", p)
     return 1 if problems else 0

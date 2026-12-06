@@ -70,6 +70,10 @@ rc3 = build.main([f"{D}/sets3"] + a2); lk = json.load(open(f"{D}/sets3/manifest.
 d3 = [json.loads(l) for l in open(f"{D}/sets3/dev.jsonl")]
 check("a held-out turn in training: kept, marked, a warning", rc3 == 0 and len(lk) == 1 and lk[0]["found"][0].endswith(":sample")
       and sum(1 for r in d3 if r.get("leak")) == 1 and len(d3) == 300)
+m3 = json.load(open(f"{D}/sets3/manifest.json"))
+check("manifest: held_out_clean = the 149 never in training", m3.get("held_out_clean", {}).get("n") == 149
+      and lk[0]["i"] not in m3["held_out_clean"]["indices"] and len(m3["held_out_clean"]["row_hashes"]) == 149
+      and frozen.held_out_clean(f"{D}/sets3/manifest.json") == m3["held_out_clean"]["indices"])
 check("--strict-held: PROBLEM, exit 1", build.main([f"{D}/sets3b"] + a2 + ["--strict-held"]) == 1)
 # chat test overlapping test: PROBLEM
 open(f"{D}/chat2.txt", "w").write("\n".join(chat + ["plate-231", "plate-232", "plate-233", "plate-234"]) + "\n")
