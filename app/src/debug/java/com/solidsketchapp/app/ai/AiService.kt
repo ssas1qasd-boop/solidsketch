@@ -93,7 +93,9 @@ class AiService : Service() {
                 val img = m.data.getString("image")
                 worker.execute { if (sid == null) send(text, to) else sendTo(sid, text, to, img) }
             }
-            OPEN -> { val sid = m.data.getString("session") ?: ""; val sys = m.data.getString("system") ?: ""; worker.execute { open(sid, sys, to) } }
+            OPEN -> { val sid = m.data.getString("session") ?: ""; val sys = m.data.getString("system") ?: ""
+                if (m.data.getBoolean("warm")) warmSessions += sid else warmSessions -= sid
+                worker.execute { open(sid, sys, to) } }
             CLOSE -> { val sid = m.data.getString("session") ?: ""; worker.execute { closeSession(sid) } }
             CANCEL -> try { current?.cancelProcess() } catch (t: Throwable) { }
         }
@@ -205,10 +207,12 @@ class AiService : Service() {
     private val mapFormat by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiMap.REGEX) }  // owner 2026-12-04: the map lines
 
     /** #19 (owner 2026-12-06): greedy for map lines / task calls, the default sampler (null) for free text. */
-    private fun sampler(system: String) = AiDecode.forSystem(system)?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) }
+    private fun sampler(system: String, warm: Boolean = false) = (if (warm) AiDecode.WARM else AiDecode.forSystem(system))?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) }
+    /** Owner 2026-12-06 23:30: sessions opened warm (the map turn after a repeat). */
+    private val warmSessions = java.util.Collections.synchronizedSet(HashSet<String>())
 
-    private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList()) = ConversationConfig(
-        systemInstruction = Contents.of(system), samplerConfig = sampler(system), enableResponseFormat = constrained(system),
+    private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList(), sid: String? = null) = ConversationConfig(
+        systemInstruction = Contents.of(system), samplerConfig = sampler(system, sid != null && sid in warmSessions), enableResponseFormat = constrained(system),
         initialMessages = history.map { if (it.user) com.google.ai.edge.litertlm.Message.user(it.text) else com.google.ai.edge.litertlm.Message.model(it.text) })
 
     /** AI agents: a conversation of its own for [sid]. Native: a new conversation on the engine (LiteRT-LM keeps each
@@ -220,7 +224,7 @@ class AiService : Service() {
         book.open(sid, system)
         var why = ""
         if (sessionMode == "native") {
-            try { convs[sid] = e.createConversation(config(system)) }
+            try { convs[sid] = e.createConversation(config(system, sid = sid)) }
             catch (t: Throwable) {
                 why = describe(t)
                 android.util.Log.w("SsAi", "a second conversation failed, swap mode: $why")
@@ -249,11 +253,11 @@ class AiService : Service() {
         val e = engine ?: run { reply(to, ERROR, Bundle().apply { putString("error", "The model is not loaded yet") }); return }
         if (!book.has(sid)) { reply(to, ERROR, Bundle().apply { putString("error", "no session $sid") }); return }
         val c = try {
-            if (sessionMode == "native") convs[sid] ?: e.createConversation(config(book.system(sid))).also { convs[sid] = it }
+            if (sessionMode == "native") convs[sid] ?: e.createConversation(config(book.system(sid), sid = sid)).also { convs[sid] = it }
             else {
                 if (live != sid) {  // swap: this agent's conversation from its own history only
                     live?.let { try { convs.remove(it)?.close() } catch (t: Throwable) { } }
-                    convs[sid] = e.createConversation(config(book.system(sid), book.history(sid))); live = sid
+                    convs[sid] = e.createConversation(config(book.system(sid), book.history(sid), sid)); live = sid
                 }
                 convs[sid]!!
             }

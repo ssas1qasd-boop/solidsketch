@@ -276,6 +276,7 @@ elif [ "${PLAN#spot-}" != "$PLAN" ]; then  # ---- AI plan Phase 1 spot check (ow
       adb shell "run-as $PKG rm -f files/$id.calls.jsonl"
     else
       adb shell "run-as $PKG sh -c 'cat > files/$id.pdf'" < $F/$id.pdf
+      WAIT=90; cmd reset ai-reset > /dev/null; WAIT=300   # no agent of the last sample still running, no PDF left attached
       cmd clear clear-all > /dev/null; cmd view view iso > /dev/null
       cmd chat ai-chat open > /dev/null; sleep 1
       quick "C $id attach" ai-attach $id.pdf

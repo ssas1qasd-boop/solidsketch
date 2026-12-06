@@ -876,6 +876,13 @@ class EditorActivity : ComponentActivity() {
                     fun f(v: Double) = "%.2f".format(java.util.Locale.US, v)
                     "${b.name} bbox ${f(bb[3] - bb[0])} x ${f(bb[4] - bb[1])} x ${f(bb[5] - bb[2])} z ${f(bb[2])}..${f(bb[5])} volume ${"%.1f".format(java.util.Locale.US, abs(SsNative.volume(b.mesh)))}" })
                 "ai-chat" -> { aiChat.open = args.getOrNull(0) != "close"; done(true, "chat ${aiChat.open}") }  // the views of the result without the chat
+                // owner 2026-12-06 23:30 (stage 2 chat test: a sample that timed out kept running, the next sample's ai-say was
+                // refused as busy and its PDF stayed attached, so the next request read two drawings): cancel every agent,
+                // wait until the chat is idle (60 s at most), drop the attachments
+                "ai-reset" -> { aiChat.agents.forEach { aiCancel(it) }; val t0 = System.currentTimeMillis()
+                    fun idle() { if (aiChat.busy && System.currentTimeMillis() - t0 < 60000) { glView.postDelayed({ idle() }, 300); return }
+                        aiChat.attachments.clear(); aiChat.input = ""; done(!aiChat.busy, "reset: busy ${aiChat.busy}, attachments 0") }
+                    idle() }
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
                 "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
@@ -4540,6 +4547,7 @@ class EditorActivity : ComponentActivity() {
                 if (system.startsWith(AiAgent.SYSTEM_PROMPT)) b?.let { aiGrammar = if (it.getBoolean("grammar")) "grammar on" else "grammar off" }
                 b?.let { o -> runOnUiThread { aiChat.status = "Sessions: ${o.getString("mode")} · ${o.getInt("live")} live · +${o.getLong("pssDeltaKb") / 1024} MB for the last one · $aiGrammar" } }
             }
+            override fun openHot(id: String, system: String) { c.open(id, system, warm = true) }
             override fun send(id: String, text: String) = c.ask(id, text)
             override fun close(id: String) = c.close(id)
             override fun cancel(id: String) = c.cancel()
@@ -4612,6 +4620,7 @@ class EditorActivity : ComponentActivity() {
     private fun aiWithImage(m: com.solidsketchapp.app.ai.AiAgents.Model, path: String) = object : com.solidsketchapp.app.ai.AiAgents.Model {
         @Volatile var pending: String? = path
         override fun open(id: String, system: String) = m.open(id, system)
+        override fun openHot(id: String, system: String) = m.openHot(id, system)
         override fun send(id: String, text: String): String {
             val img = pending; pending = null
             val c = aiClient

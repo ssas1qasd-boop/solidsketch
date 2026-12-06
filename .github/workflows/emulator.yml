@@ -30,6 +30,34 @@ jobs:
     uses: ./.github/workflows/apk-splits-check.yml
     with: { plan: "${{ inputs.plan }}" }
     permissions: { actions: read, contents: read }
+  chat-loops:
+    if: inputs.plan == 'chat-loops'
+    runs-on: ubuntu-latest
+    permissions: { actions: read, contents: read }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Why the map loops (tools/ai_loop/loops.py over spot-chat runs given in z2c_run)
+        run: |
+          for r in ${{ inputs.z2c_run }}; do gh run download "$r" -n emulator-out -D chat/$r > /dev/null 2>&1 || echo "run $r: none"; done
+          python3 tools/ai_loop/loops.py chat/*/ai-turns.txt | cut -c1-700 | head -400
+  jvm-tests:
+    if: inputs.plan == 'jvm-tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: platform-tools }
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null; echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+      - run: bash scripts/fetch_deps.sh
+      - name: JVM tests of the map (owner 2026-12-06 23:30 fixes)
+        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiLoopNudgeTest' --tests '*AiMapTest' --tests '*AiDecodeTest' 2>&1 | tail -60
+      - name: Test report
+        if: always()
+        run: for f in app/build/test-results/testDebugUnitTest/*.xml; do grep -oE 'testsuite name="[^"]+" tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"' "$f"; grep -A3 "<failure" "$f" | head -20; done
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
     uses: ./.github/workflows/apk-model.yml
@@ -47,7 +75,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && inputs.plan != 'chat-loops' && inputs.plan != 'jvm-tests' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
