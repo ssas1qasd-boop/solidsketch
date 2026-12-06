@@ -14,7 +14,10 @@ import glob, json, os, random, subprocess, sys, time
 # Owner 2026-12-05 18:46: both T4s, as train.py does: the first process (no LOCAL_RANK) installs, then starts torchrun on
 # this same file, one process per GPU; TRL runs data parallel (each GPU answers its own prompts, gradients averaged).
 LAUNCHER = "LOCAL_RANK" not in os.environ
-if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate", "trl"], check=False)
+# review 2026-12-06: pinned versions (a resumed session must run the same libraries); the kernel writes versions.json and a
+# resume stops when they differ (tools/train/tests/test_grpo_kernel.py). Confirm against stage 2's log before stage 3.
+PINS = ["transformers==5.26.0", "peft==0.22.0", "accelerate==1.16.0", "trl==1.19.0", "datasets==5.2.0"]
+if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PINS], check=False)
 import torch
 RANK = int(os.environ.get("RANK", 0)); LOCAL = int(os.environ.get("LOCAL_RANK", 0)); DEV = f"cuda:{LOCAL}"
 NGPU = torch.cuda.device_count()
@@ -33,14 +36,43 @@ from trl import GRPOConfig, GRPOTrainer
 T0 = float(os.environ.get("SS_T0") or time.time()); os.environ["SS_T0"] = str(T0); OUT = "/kaggle/working"
 TRAIN_DS = "solidsketch-ai-train-z2c"; FACTORY_DS = "solidsketch-ai-train-v2"; EVAL_DS = "solidsketch-ai-train"
 INIT_DS = "solidsketch-lora-z-final"
+# stage3.sh names the checkpoint dataset of the session before (stage3_resume.sh); empty = start from the beginning
+RESUME_DS = ""
 MODE = "full"   # stage3.sh: "smoke" = a few steps to check the kernel end to end
 S = {"smoke": dict(PROMPTS=24, TIME_H=0.75, EVAL_N=16, CURVE_N=8, EVAL_EVERY=4),
      "full": dict(PROMPTS=1200, TIME_H=6.3, EVAL_N=150, CURVE_N=30, EVAL_EVERY=40)}[MODE]
-NUM_GEN = 4; MAX_NEW = 192; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
+EVAL_MAX_NEW = 256   # the eval's answer length (train.py score, score_export.py): GRPO completions get the same room
+NUM_GEN = 4; MAX_NEW = EVAL_MAX_NEW; SAVE_STEPS = 20; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
 # stage3.sh embeds the untrained model's saved score (tools/train/eval_base.json), the export gate's floor
 BASE = ""
 
 # @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)
+
+
+def prompts_per_step(per_device, world, accum, num_gen):
+    """Prompts in one optimizer step: each device answers per_device completions = per_device / num_gen prompts."""
+    return per_device * world * accum // num_gen
+
+
+def is_done(global_step, max_steps):
+    """Done only when every planned step ran (review 2026-12-06: `steps > 0` called a time-limited run done)."""
+    return max_steps > 0 and global_step >= max_steps
+
+
+def latest_checkpoint(root):
+    """The newest complete Trainer checkpoint (checkpoint-<step> with trainer_state.json) under root, or None."""
+    best = None
+    for d in glob.glob(os.path.join(root, "**", "checkpoint-*"), recursive=True):
+        tail = os.path.basename(d).split("-")[-1]
+        if tail.isdigit() and os.path.isfile(os.path.join(d, "trainer_state.json")) and (best is None or int(tail) > best[0]):
+            best = (int(tail), d)
+    if best is None and os.path.isfile(os.path.join(root, "trainer_state.json")): return root   # a flat checkpoint dataset
+    return best[1] if best else None
+
+
+def versions():
+    import importlib.metadata as md
+    return {p.split("==")[0]: md.version(p.split("==")[0]) for p in PINS}
 
 
 def say(*a):
@@ -100,7 +132,7 @@ def as_list(x):
 @torch.no_grad()
 def answer(user):
     ids = torch.tensor([as_list(prompt_ids(user))], device=DEV)
-    out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
+    out = model.generate(input_ids=ids, max_new_tokens=EVAL_MAX_NEW, do_sample=False, use_cache=True)
     return tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip()
 
 
@@ -143,17 +175,28 @@ cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="
                  beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=1.0,
                  per_device_train_batch_size=NUM_GEN, gradient_accumulation_steps=2, gradient_checkpointing=True,
                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
-                 logging_steps=5, save_strategy="no", report_to="none", log_completions=False, remove_unused_columns=False,
+                 logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
                  ddp_timeout=7200, ddp_find_unused_parameters=False)
 trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch()])
-t = time.time(); trainer.train(); steps = trainer.state.global_step
+ck = None
+if RESUME_DS:   # the next Kaggle session goes on from the last checkpoint (same prompts: seeded pick, same files)
+    hits = [d for d in glob.glob("/kaggle/input/**/versions.json", recursive=True) if f"/{RESUME_DS}/" in d]
+    old = json.load(open(hits[0])) if hits else {}
+    if old and old != versions(): raise SystemExit(f"STOP: the checkpoint was made with {old}, this session has {versions()}")
+    ck = latest_checkpoint(next((d for d in glob.glob("/kaggle/input/**/" + RESUME_DS, recursive=True)), "/nonexistent"))
+    if not ck: raise SystemExit(f"STOP: resume dataset {RESUME_DS} has no checkpoint-<step> with trainer_state.json")
+    say("resuming from", ck)
+if RANK == 0: json.dump(versions(), open(f"{OUT}/versions.json", "w"))
+t = time.time(); trainer.train(resume_from_checkpoint=ck); steps = trainer.state.global_step
 say(f"GRPO: {steps} steps in {(time.time() - t) / 60:.0f} min")
 
 if RANK == 0:
     os.makedirs(f"{OUT}/resume", exist_ok=True); model.save_pretrained(f"{OUT}/resume")
-    done = steps > 0
-    json.dump({"step": steps, "seen": steps * 2, "of": len(picked), "done": done, "stage": 3}, open(f"{OUT}/resume/state.json", "w"))
-    json.dump({"seen": steps * 2, "of": len(picked), "done": done}, open(f"{OUT}/progress.json", "w"))
+    done = is_done(steps, trainer.state.max_steps)
+    seen = min(len(picked), steps * prompts_per_step(NUM_GEN, int(os.environ.get("WORLD_SIZE", 1)), 2, NUM_GEN))
+    st = {"step": steps, "max_steps": trainer.state.max_steps, "seen": seen, "of": len(picked), "done": done, "stage": 3}
+    json.dump(st, open(f"{OUT}/resume/state.json", "w")); json.dump(st, open(f"{OUT}/progress.json", "w"))
+    if not done: say(f"NOT DONE: {steps} of {trainer.state.max_steps} steps; next session: tools/train/stage3_resume.sh")
     end = score(ev, "after GRPO")
     base = json.loads(__import__("gzip").decompress(__import__("base64").b64decode(BASE))) if BASE else start
     json.dump({"base": base, "start": start, "trained": end, "curve": curve, "steps": steps, "prompts": len(picked),
