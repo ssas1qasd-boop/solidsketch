@@ -86,12 +86,37 @@ A step is `title`, `do` (instruction), `ops` (exact operations, may be empty), `
 
 ## 7. UI (Compose, touch-first, 48 dp)
 
-- Starts with `team: ...` / `فريق: ...` in the chat, or the "Team" switch in the chat header (on: every model request goes
-  to the team). A request that the dictionary splits into 2+ steps with a copy / extrude phrase also uses the team.
+- **Opt-in only (owner 2026-12-06)**: the team never starts by itself, and there is no switching based on the request's
+  length or content. It starts only when the user asks for it: a message starting with `team:` / `فريق:` /
+  `اشتغل بفريق` / `قسّم الشغل على عمال` / `work as a team`, the "Team" button in the chat header (on: the next requests go
+  to the team until it is turned off), or running a saved skill. Every other request runs exactly as today (direct
+  command, one agent, or the existing "N agents").
 - A **task list card** in the chat (one row per step: state mark, title, try k/3, last check), updated live.
 - **Status cards** (three parts) as chat messages.
 - Buttons on the task card: Pause / Resume, Cancel (48 dp); the interval as a chip ("every 20 min"), tap to cycle
   5 / 10 / 20 / 30 / off. The same controls by typing.
+
+## 7b. Saved skills (owner 2026-12-06)
+
+The user can save the team way of working, or any steps agreed in the chat, as a **skill** in the app:
+`احفظ الطريقة دي كـ skill`, `احفظ الخطوات دي باسم فلانشة 6 خروم`, `save this as skill <name>`.
+
+- A skill (`AiTeamSkill`) has: name, trigger phrases, description, parameters with defaults (e.g. `holes = 6`,
+  `d = 8`), steps (each a title and an instruction / command line with `{param}` placeholders), and the team settings
+  (status interval in minutes, tries per step).
+- Saving takes the steps of the last team run (or the plan in progress) as the recipe; numbers the user names as
+  parameters (`with parameters holes=6 d=8` / `بمتغيرات holes=6`) become `{holes}` / `{d}` in the steps.
+- Run by name or by a trigger: `run skill فلانشة`, `شغّل skill فلانشة holes=8`. Values given replace the defaults;
+  a missing value without a default is asked for. Running a skill IS opting in to the team: the same checked pipeline
+  (one undo group per step, reviewer, 3 tries).
+- List / edit / delete / export / import: `skills` / `اعرض الskills`, `rename skill A to B`, `set skill A holes=8`,
+  `delete skill A`; the Skills list in the chat panel has Run, Export, Delete per skill (48 dp) and Import.
+- Stored as one JSON file per skill in the app's files (`files/team-skills/<id>.json`), kept across app updates (not
+  in the cache). Export / import = the same small JSON file (`<name>.skill.json`, `format: "solidsketch-skill",
+  version: 1`) through the system file picker, so it can be shared or moved to another device. The `.ss` format is not
+  touched.
+- These are NOT the model's prompt skills (`AiSkills`, `docs/ai/SKILLS-LOOP.md`): nothing is added to the model's
+  prompt, grammar or training data; a saved skill only replays steps through the team.
 
 ## 8. Background
 
@@ -126,9 +151,10 @@ and the emulator's scripted model all implement it, so the team works with any o
 | `ai/AiTeamScheduler.kt` | one model, priority turns |
 | `ai/AiTeamStatus.kt` | status timer (clock injected) and the three-part status text |
 | `ai/AiTeamService.kt` | the foreground service |
+| `ai/AiTeamSkill.kt` | saved skills: model, store (JSON files), parameters, export / import, chat commands |
 | `ai/AiChatUi.kt` | task list card, status card, team controls |
 | `EditorActivity.kt` | the team host on the editor (undo groups, Copy), chat wiring, emulator command `ai-team` |
-| `testDebug/.../AiTeam*Test.kt` | planner split, scheduler, status timer, 3-try rule, cancel (fake model, fake host) |
+| `testDebug/.../AiTeam*Test.kt` | planner split, scheduler, status timer, 3-try rule, cancel, opt-in gating, skills save / load / run / parameters / export / import (fake model, fake host) |
 
 Emulator check: plan `team` in `scripts/emulator_check.sh` (scripted model): "extrude a 40x20 rectangle 10 mm, then copy
 it twice" -> task list, statuses, 3 bodies; then a step that fails 3 times; then cancel.
