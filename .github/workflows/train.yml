@@ -76,7 +76,7 @@ jobs:
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           # owner 2026-12-05: train-npu-<base|trained|final> = the phone's compressed NPU build (SS_TARGET=npu, tools/train/export/npu.py)
           m=${{ inputs.mode }}; case "$m" in *-base) W=base;; *-final) W=final;; *-grpo) W=grpo;; *) W=trained;; esac   # stage 3 = grpo
-          case "${{ inputs.mode }}" in train-npu-*) export SS_TARGET=npu SS_SWAP_FILE=/mnt/swapfile2 SS_SWAP_AFTER_CALIB_GB=24   # run 47561447013: quantize filled / (swap on the same disk)
+          case "${{ inputs.mode }}" in train-npu-*) export SS_TARGET=npu SS_SWAP_FILE=/mnt/swapfile2 SS_SWAP_AFTER_CALIB_GB=24 SS_SWAP_BEFORE_CALIB_GB=40   # 47605916687: calibrate filled /; run 47561447013: quantize filled / (swap on the same disk)
             # run 47599877534: ai-edge-litert 2.3.0 [npu-sdk] pins sdk-qualcomm ~=0.2.0 (QAIRT 2.42, QNN System API 1.7.0); its plugin
             # needs >= 1.14.0. sdk-qualcomm 2.3.0 = QAIRT 2.50 (quantizer 0.10.1 and litert-torch 0.10.0 keep ai-edge-litert at 2.3.0)
             python3 -m pip install -q --no-cache-dir ai-edge-quantizer 'ai-edge-litert==2.3.0' 2>&1 | tail -3

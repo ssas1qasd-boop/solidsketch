@@ -23,4 +23,12 @@ check("0 = swap off only, no new file", shrink_swap(env, run) is True and not an
 def bad(cmd, **k): calls.append(cmd); return type("R", (), {"returncode": 1})()
 calls.clear(); env["SS_SWAP_AFTER_CALIB_GB"] = "24"
 check("swapoff fails: stops, keeps the file", shrink_swap(env, bad) is False and len(calls) == 1)
+# run 47605916687: / had 31 GB before calibrate (/mnt is on / on this runner): the swap is cut once BEFORE calibrate too
+calls.clear(); env = {"SS_SWAP_FILE": "/mnt/swapfile2", "SS_SWAP_AFTER_CALIB_GB": "24"}
+check("before-calib key unset: nothing done", shrink_swap(env, run, "SS_SWAP_BEFORE_CALIB_GB") is False and calls == [])
+env["SS_SWAP_BEFORE_CALIB_GB"] = "40"
+check("before-calib 40G", shrink_swap(env, run, "SS_SWAP_BEFORE_CALIB_GB") is True
+      and any("fallocate -l 40G /mnt/swapfile2" in " ".join(c) for c in calls))
+src_main = src[src.index("def main("):]
+check("main cuts the swap before calibrate()", 0 <= src_main.find('"SS_SWAP_BEFORE_CALIB_GB"') < src_main.find("calibrate(input_litertlm"))
 print(f"swap: {ok}/{n}"); sys.exit(0 if ok == n else 1)

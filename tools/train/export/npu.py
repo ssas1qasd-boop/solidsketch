@@ -23,11 +23,11 @@ def say(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)
 def gb(p): return f"{os.path.getsize(p) / 2 ** 30:.2f} GB"
 
 
-def shrink_swap(env, run):
+def shrink_swap(env, run, key="SS_SWAP_AFTER_CALIB_GB"):
     """Run 47561447013: quantize filled / (the swap file is on the same disk). After calibration the swap file is cut
     to SS_SWAP_AFTER_CALIB_GB (0 = off). Nothing without SS_SWAP_FILE. False if swapoff fails (the file is kept)."""
-    f = env.get("SS_SWAP_FILE"); g = int(env.get("SS_SWAP_AFTER_CALIB_GB", "0") or 0)
-    if not f: return False
+    f = env.get("SS_SWAP_FILE"); g = int(env.get(key, "0") or 0)
+    if not f or (key != "SS_SWAP_AFTER_CALIB_GB" and key not in env): return False   # before-calibrate cut: only if set
     if run(["sudo", "swapoff", f]).returncode != 0: say("swapoff failed, swap kept"); return False
     run(["sudo", "rm", "-f", f])
     if g > 0:
@@ -65,6 +65,8 @@ def main(src, calib, out, work, cache):
     cdir = f"{work}/calib_in"; os.makedirs(cdir, exist_ok=True); shutil.copy(calib, f"{cdir}/ALL.jsonl")
     rows = sum(1 for l in open(calib, encoding="utf-8") if l.strip())
     say("calibration:", rows, "rows, cache", cache)
+    import subprocess   # run 47605916687: / had 31 GB before calibrate (/mnt is on / here): cut the swap first
+    shrink_swap(os.environ, lambda c: subprocess.run(c, stdout=subprocess.DEVNULL), "SS_SWAP_BEFORE_CALIB_GB")
     res = f"{work}/calibration_results"   # calibrate() skips examples already done: a rerun with the same work dir goes on
     calibrate(input_litertlm=src, calibration_dataset_dir=cdir, calibration_result_save_dir=res, kv_cache_max_len=cache,
               calibration_dataset_format="jsonl", calibration_eval_task_names="ALL",
