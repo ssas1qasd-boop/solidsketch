@@ -26,6 +26,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         fun open(id: String, system: String)
         fun send(id: String, text: String): String
         fun close(id: String)
+        /** Owner 2026-12-06 23:30: a conversation sampled warm (the map turn after a repeat); default = [open]. */
+        fun openHot(id: String, system: String) = open(id, system)
         /** Stop the answer being written for [id] (if any). */
         fun cancel(id: String) {}
     }
@@ -141,6 +143,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
             if (AiMap.applies(a.task.task)) {
                 val talk = object : AiMap.Talk {
                     override fun open(id: String, system: String) = model.open(id, system)
+                    override fun openHot(id: String, system: String) = model.openHot(id, system)
                     override fun close(id: String) = model.close(id)
                     override fun send(id: String, text: String): String {
                         if (a.cancelled) throw Cancelled()

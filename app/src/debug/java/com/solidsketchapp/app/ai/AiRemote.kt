@@ -25,6 +25,9 @@ class AiRemote(private val url: String) : AiAgents.Model {
     fun info(): JSONObject = call("/info", null)
 
     override fun open(id: String, system: String) { systems[id] = system; call("/open", JSONObject().put("id", id).put("system", system)) }
+    /** Owner 2026-12-06 23:30: the warm map turn after a repeat (AiDecode.WARM on the server). */
+    override fun openHot(id: String, system: String) { systems[id] = system
+        call("/open", JSONObject().put("id", id).put("system", system).put("top_k", AiDecode.WARM.topK).put("top_p", AiDecode.WARM.topP).put("temperature", AiDecode.WARM.temperature)) }
     override fun send(id: String, text: String): String = send(id, text, null)
     fun send(id: String, text: String, imagePath: String?): String {
         val req = JSONObject().put("id", id).put("text", text)

@@ -110,8 +110,8 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     }
 
     /** A conversation of its own for [session]; returns the OPENED bundle (mode, memory). */
-    fun open(session: String, system: String): Bundle? = synchronized(sessionLock) {
-        call(AiService.OPEN, Bundle().apply { putString("session", session); putString("system", system) }, 60)
+    fun open(session: String, system: String, warm: Boolean = false): Bundle? = synchronized(sessionLock) {
+        call(AiService.OPEN, Bundle().apply { putString("session", session); putString("system", system); putBoolean("warm", warm) }, 60)
     }
 
     /** One turn of [session]'s own conversation (one model call at a time: the agents' scheduler takes turns). */

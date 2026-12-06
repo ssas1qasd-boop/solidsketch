@@ -20,7 +20,9 @@ import java.io.File
  *  5. Final check: every task done and the drawing's body count. */
 class AiMap(private val model: Talk, private val host: AiAgent.Host, private val file: File?) {
     /** The model's side: [open] a conversation with a system prompt, [send] a turn, [close] it. */
-    interface Talk { fun open(id: String, system: String); fun send(id: String, text: String): String; fun close(id: String) }
+    interface Talk { fun open(id: String, system: String); fun send(id: String, text: String): String; fun close(id: String)
+        /** Owner 2026-12-06 23:30: the turn after a repeat is sampled warm (not greedy) so it can leave the loop. */
+        fun openHot(id: String, system: String) = open(id, system) }
 
     /** A map task: [id] T1 / T1.2, [ref] the part or feature id it makes (J1, H1, THROW1), [on] the part it acts on,
      *  [after] the task that must be done first, [row] the parts-list row or balloon (0 = none), [frame] its frame,
@@ -53,6 +55,33 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             val m = sizes[0].groupValues; val got = m.drop(2).map { it.toDouble() }.sorted()
             if (want.zip(got).all { (a, b) -> Math.abs(a - b) <= 0.15 }) return null
             return "${m[1]} is ${m[2]} x ${m[3]} x ${m[4]} mm, the drawing's title says ${t.joinToString(" × ") { AiCommands.f(it) }}"
+        }
+        private val AXIS_SIZE = Regex("(\\d+(?:\\.\\d+)?)\\s*\\(([XYZ])\\)")
+        private val BODY_SIZE = Regex("\"([^\"]+)\": ([\\d.]+) x ([\\d.]+) x ([\\d.]+) mm at x (-?[\\d.]+), y (-?[\\d.]+)")
+        /** Owner 2026-12-06 23:30 (plate-205 "all checked" standing on its end, 21 x 35 x 130): the drawing's own size line
+         *  ("Plate 130 × 35 × 21: length 130 (X), width 35 (Y), thickness 21 (Z)", the line that starts with the title's first
+         *  word and names X, Y and Z) against the one body's extents per axis. 30 of 30 one-body spot plates match; feature
+         *  lines (crank "Webs: 60 (X) × ...") are not checked. Null when it fits or there is nothing to compare. */
+        fun axisProblem(bodyList: String, drawing: String): String? {
+            val lines = drawing.lines().filter { it.isNotBlank() }; val w = lines.firstOrNull()?.trim()?.substringBefore(' ')?.lowercase() ?: return null
+            val line = lines.drop(1).firstOrNull { l -> AXIS_SIZE.findAll(l).map { it.groupValues[2] }.toSet() == setOf("X", "Y", "Z") && l.trim().lowercase().startsWith(w) } ?: return null
+            val want = AXIS_SIZE.findAll(line).associate { it.groupValues[2] to it.groupValues[1].toDouble() }
+            val b = BODY_SIZE.findAll(bodyList).toList().singleOrNull()?.groupValues ?: return null
+            val got = mapOf("X" to b[2].toDouble(), "Y" to b[3].toDouble(), "Z" to b[4].toDouble())
+            if (want.all { (a, v) -> Math.abs(got.getValue(a) - v) <= 0.15 }) return null
+            return "${b[1]} is ${b[2]} x ${b[3]} x ${b[4]} mm (X, Y, Z), the drawing says ${listOf("X", "Y", "Z").joinToString(", ") { "${AiCommands.f(want.getValue(it))} ($it)" }}"
+        }
+        /** Owner 2026-12-06 23:30: holes along Z that miss the one body (their x, y outside it, read both as world and as
+         *  relative to the body's centre) cut nothing; the hole count of the done tasks then overstates what was made. */
+        fun holesOffBody(bodyList: String, calls: List<JSONObject>): String? {
+            val b = BODY_SIZE.findAll(bodyList).toList().singleOrNull()?.groupValues ?: return null
+            val w = b[2].toDouble() / 2; val d = b[3].toDouble() / 2; val cx = b[5].toDouble(); val cy = b[6].toDouble()
+            val holes = calls.filter { it.optString("tool") == "hole" && it.optString("axis", "z") == "z" }
+            if (holes.isEmpty()) return null
+            val off = holes.filter { h -> val x = h.optDouble("x"); val y = h.optDouble("y")
+                !(Math.abs(x - cx) < w && Math.abs(y - cy) < d) && !(Math.abs(x) < w && Math.abs(y) < d) }
+            if (off.isEmpty()) return null
+            return "${off.size} of ${holes.size} holes (${off.joinToString("; ") { "Ø${AiCommands.f(it.optDouble("d"))} at x = ${AiCommands.f(it.optDouble("x"))}, y = ${AiCommands.f(it.optDouble("y"))}" }}) miss ${b[1]} (${b[2]} x ${b[3]} mm across)"
         }
         const val PAGE = 1500
         const val MAP_TURNS = 60
@@ -178,6 +207,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val have = Regex("\"([^\"]+)\": ").findAll(host.exec(AiAgent.Call.ListBodies)).count()
         if (want != null && have != want) return AiAgent.Outcome.Failed("final check: $have bodies, the drawing says $want", steps)
         sizeProblem(host.exec(AiAgent.Call.ListBodies), drawing.lines().firstOrNull { it.isNotBlank() }.orEmpty())?.let { return AiAgent.Outcome.Failed("final check: $it", steps) }
+        val listed = host.exec(AiAgent.Call.ListBodies)
+        axisProblem(listed, drawing)?.let { return AiAgent.Outcome.Failed("final check: $it", steps) }
+        holesOffBody(listed, tasks.filter { it.done }.mapNotNull { it.call })?.let { return AiAgent.Outcome.Failed("final check: $it", steps) }
         // plan item 11: the count of holes / features per Ø of the done tasks against the drawing
         countProblem(tasks.filter { it.done }.mapNotNull { it.call })?.let { return AiAgent.Outcome.Failed("final check: ${it.substringBefore(":")}", steps) }
         log += "final check passed: ${tasks.size} tasks, $have bodies"
@@ -199,6 +231,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             var msg = (if (sk.isEmpty()) "" else "Features of the drawing (one or more tasks each, no others): ${sk.joinToString("; ") { "${it.first} ${it.second}" }}\n") +
                 "Write the map: the first task's line."
             var same = 0; var lastBad = ""; var rep = 0; var lastSaid = ""
+            // owner 2026-12-06 23:30: refused answers counted over the whole map (A B A B loops); a warm turn after a repeat
+            val refusedTimes = HashMap<String, Int>(); var roundHinted = false; var hot = false
             val calcLog = ArrayList<String>()
             for (turn in 0 until MAP_TURNS) {
                 // context (owner 2026-12-04, principle item 2): every map line is a fresh conversation with only the request,
@@ -207,7 +241,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     (if (calcLog.isEmpty()) "" else "Calc results: ${calcLog.takeLast(4).joinToString("; ") { it.takeLast(60) }}\n") + HEAD_END
                 val prompt = head + msg
                 log += "context map turn ${turn + 1}: ${system.length + prompt.length} chars, about ${(system.length + prompt.length) * 2 / 5} tokens"
-                model.open(ms, system)
+                if (hot) model.openHot(ms, system) else model.open(ms, system)
+                hot = false
                 val said = try { model.send(ms, prompt) } finally { model.close(ms) }
                 log += "map> $said"
                 // loop map-13 (l_bracket-011 sent calc "90/2" 57 times, each answered): the same answer 3 times in a row,
@@ -250,8 +285,19 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 // answer 3 times in a row ends it; different refused answers mean the model is working through the refusals
                 if (msg.startsWith("Map error") || msg.startsWith("Tool error")) { same = if (said.trim() == lastBad) same + 1 else 1; lastBad = said.trim() } else same = 0
                 if (same >= 3) return AiAgent.Outcome.Failed("map: the same refused answer 3 times; last: $msg", emptyList())
+                // owner 2026-12-06 23:30 (bushing / stepped_shaft: 60 turns of two refused answers in turn): an answer refused a
+                // 3rd time gets one hint (what is left, the answers already refused) and a warm turn; refused again after that ends it
+                if (msg.startsWith("Map error") || msg.startsWith("Tool error") || msg.startsWith("Not added")) {
+                    val n = (refusedTimes[said.trim()] ?: 0) + 1; refusedTimes[said.trim()] = n
+                    if (n >= 3 && roundHinted) return AiAgent.Outcome.Failed("map: going round, the same refused answers after a hint: ${said.trim().take(120)}", emptyList())
+                    if (n >= 3) {
+                        roundHinted = true; hot = true
+                        msg = "You are going round: these answers were refused, the same ones again will not help. Already refused, do not write again: " +
+                            refusedTimes.filterValues { it >= 2 }.keys.joinToString(" | ") { it.take(150) } + ". Write a DIFFERENT next line: the next feature of the drawing that has no task yet, or {\"map_done\":true} if each one has its task.\n$msg"
+                    }
+                }
                 // plan item 8: every turn lists the parts that exist, so the model picks ids from it
-                if (rep == 2) msg = "You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n$msg"
+                if (rep == 2) { hot = true; msg = "You wrote that same line already; it was answered: write the NEXT line (a new task, or {\"map_done\":true}).\n$msg" }
                 // fresh context every line: the parts so far and what is left go with every reply
                 if (tasks.isNotEmpty()) msg += "\nParts: ${partList()}"
                 if (tasks.isNotEmpty()) left().let { l -> if (l.isNotEmpty()) msg += "\nLeft from the drawing: ${l.take(3).joinToString("; ") { "${it.first} ${it.second}" }}" }

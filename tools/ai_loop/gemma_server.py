@@ -54,7 +54,9 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/open":
                 with lock:
                     if sid in convs: convs.pop(sid).close()
-                    convs[sid] = engine.create_conversation(system_message=req["system"],
+                    # owner 2026-12-06 23:30: a warm map turn after a repeat (AiRemote.openHot sends top_k / top_p / temperature)
+                    warm = {"sampler_config": litert_lm.SamplerConfig(top_k=int(req["top_k"]), top_p=float(req.get("top_p", 0.95)), temperature=float(req["temperature"]))} if "temperature" in req else {}
+                    convs[sid] = engine.create_conversation(system_message=req["system"], **warm,
                         constrained_decoding_config=litert_lm.ConstrainedDecodingConfig(True, litert_lm.LiteRtLmConstraintProviderType.LL_GUIDANCE))
                     systems[sid] = req["system"]
                 log({"t": time.time(), "id": sid, "open": req["system"]})
