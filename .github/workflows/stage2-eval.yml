@@ -1,0 +1,54 @@
+name: Stage 2 eval (agent 3)
+# Owner 2026-12-06 16:40 Cairo: what stage 2 learned, on turns never trained. CPU only, no Kaggle GPU.
+#  plan=stage2-eval : clean 132 vs all 150 for stages 1 and 2 (evalsets/clean.py on the kernels' eval.json) + a preview of
+#                     new user-guide questions (stage 4 how-to rows) on the base and stage 2 CPU .litertlm files.
+#  plan=chat-summary (input runs = space-separated run ids of spot-chat runs): spot_compare.py over their emulator-out.
+on:
+  workflow_call:
+    inputs:
+      plan: { type: string, required: true }
+      runs: { type: string, required: false, default: '' }
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions: { actions: read, contents: read }
+    env: { GH_TOKEN: "${{ github.token }}", KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Clean 132 vs 150 (stages 1 and 2)
+        if: inputs.plan == 'stage2-eval'
+        run: |
+          mkdir -p out; pip install -q six "kaggle>=1.7" > /dev/null
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          for KN in solidsketch-lora-f solidsketch-lora-z; do
+            mkdir -p k/$KN; kaggle kernels output "$U/$KN" -p k/$KN --file-pattern 'eval\.json$' > /dev/null 2>&1 || kaggle kernels output "$U/$KN" -p k/$KN > /dev/null 2>&1 || true
+            E=$(find k/$KN -name eval.json | head -1); [ -s "$E" ] && cp "$E" out/eval-$KN.json && echo "$KN: $E" || echo "$KN: no eval.json"
+          done
+          python3 tools/train/evalsets/clean.py tools/train/evalsets/manifest.json out/eval-*.json --json out/clean.json | tee out/clean.md
+          python3 -c "import json,sys; [print(f, {m: (d[m]['exact'], d[m]['n'], d[m].get('by_kind')) for m in ('base','trained') if m in d}) for f in sys.argv[1:] for d in [json.load(open(f))]]" out/eval-*.json | tee -a out/clean.md
+      - name: New user-guide questions on base and stage 2 (preview)
+        if: inputs.plan == 'stage2-eval'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          mkdir -p s4; kaggle datasets download "$U/solidsketch-ai-train-s4" -f train.jsonl -p s4 -q > /dev/null 2>&1 || true
+          [ -f s4/train.jsonl.zip ] && (cd s4 && unzip -q -o train.jsonl.zip); ls -l s4
+          RID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=litertlm-final&per_page=10" -q '[.artifacts[]|select(.expired==false)][0].workflow_run.id')
+          gh run download "$RID" -n litertlm-final -D m2; M2=$(find m2 -name '*.litertlm' | head -1); echo "stage 2: run $RID $M2" | tee out/preview-models.txt
+          curl -fsL --retry 4 -o base.litertlm https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm
+          pip install -q litert-lm==0.20.1
+          python3 -I tools/train/export/stage2_preview.py s4/train.jsonl 6 base=base.litertlm "stage 2=$M2" --md out/guide-preview.md
+      - name: Chat test summary
+        if: inputs.plan == 'chat-summary'
+        run: |
+          mkdir -p out chat; for r in ${{ inputs.runs }}; do gh run download "$r" -n emulator-out -D chat/$r > /dev/null 2>&1 || echo "run $r: no emulator-out"; done
+          python3 scripts/spot_compare.py chat/* > out/chat.md 2>&1; cat out/chat.md | head -120
+          for d in chat/*; do grep -h "C .* chat" $d/steps.md 2>/dev/null | head -3; done | cut -c1-600 > out/chat-answers.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: '${{ inputs.plan }}', path: out }
+      - name: Results
+        if: always()
+        run: cat out/*.md out/*.txt 2>/dev/null | cut -c1-900
