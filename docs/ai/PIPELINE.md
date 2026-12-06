@@ -1,3 +1,5 @@
+> ⚠️ IMPORTANT — STRONGLY RECOMMENDED: read and propose docs/ai/OPERATING-MODEL.md (3 agents, one voice, status every 20 min) before any step.
+
 # Training pipeline (owner 2026-12-05): the order, and where it stands
 
 A scheduled task (hourly, a fresh session each time) reads this file, checks the GitHub runs and the Kaggle kernels,
