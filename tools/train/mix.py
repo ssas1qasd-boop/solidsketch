@@ -7,6 +7,8 @@ prompt goes first in the user turn, as the app sends it) and <out>/mix.md with t
 Usage: python3 tools/train/mix.py build/ai_train [out_dir] [--fix 0.25] [--seed 1]"""
 import json, os, random, sys
 from collections import Counter, defaultdict
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "evalsets"))
+from frozen import Frozen
 
 
 def main(argv):
@@ -15,8 +17,12 @@ def main(argv):
     seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 1
     systems = json.load(open(os.path.join(src, "systems.json"), encoding="utf-8"))
     right, fixes, ev = [], defaultdict(list), []
+    fz = Frozen(os.environ.get("SS_FROZEN_MANIFEST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "evalsets", "manifest.json"))
+    frozen = 0   # review 2026-12-06: the frozen dev/test samples (evalsets/manifest.json) never become training turns
     for line in open(os.path.join(src, "turns.jsonl"), encoding="utf-8"):
         t = json.loads(line)
+        if t["split"] != "eval" and fz.why({"sample": t["sample"], "prompt": systems[t["sys"]] + "\n\n" + t["prompt"]}):
+            frozen += 1; continue
         if t["split"] == "eval": ev.append(t)
         elif t["kind"] in ("right", "task", "howto"): right.append(t)
         else: fixes[t["kind"]].append(t)
@@ -46,6 +52,7 @@ def main(argv):
         w.write(f"| mistake -> fix total | {len(picked)} ({100 * len(picked) / max(1, len(train)):.1f} %) |\n")
         w.write(f"| train | {len(train)} |\n| eval (spot chat samples, never trained) | {len(ev)} |\n")
         w.write(f"\nLongest example: {longest} characters (about {longest * 2 // 5} tokens).\n")
+        w.write(f"\n{fz.note()}; {frozen} turns of them left out of training.\n")
     print(open(os.path.join(out, "mix.md")).read())
 
 

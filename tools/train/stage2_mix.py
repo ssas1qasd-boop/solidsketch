@@ -6,6 +6,8 @@
   - the rest from the other stage 2 mix rows, each kind its share (the kernel's own pick() rule).
 Appends the counts to <out>/mix.md. Usage: stage2_mix.py <mix dir> <stage1 train.jsonl> <out dir> [n] [replay_frac] [new_cap]"""
 import collections, json, os, random, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "evalsets"))
+from frozen import Frozen
 
 NEW = ("fix:same feature twice", "fix:subtractKeep reversed", "fix:revolve missing points", "fix:revolve negative r",
        "fix:target world")
@@ -30,6 +32,9 @@ def main(mix, stage1, out, n=2800, frac=0.25, cap=300, seed=2):
     z = load(f"{mix}/train.jsonl"); s1 = load(stage1)
     ev = {json.dumps(r["messages"][0], sort_keys=True) for r in load(f"{mix}/eval.jsonl")} if os.path.exists(f"{mix}/eval.jsonl") else set()
     s1 = [r for r in s1 if json.dumps(r["messages"][0], sort_keys=True) not in ev]
+    fz = Frozen(os.environ.get("SS_FROZEN_MANIFEST") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "evalsets", "manifest.json"))
+    s1, _ = fz.split(s1); z, gone = fz.split(z)   # review 2026-12-06: frozen dev/test samples never trained
+    if gone: print(f"frozen eval sets: {len(gone)} stage 2 rows left out")
     new = [r for r in z if r.get("kind") in NEW]; rest = [r for r in z if r.get("kind") not in NEW]
     n_rep = min(len(s1), round(n * frac)); rep = rnd.sample(s1, n_rep)
     for r in rep: r["src"] = "replay"

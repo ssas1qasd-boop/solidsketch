@@ -36,6 +36,7 @@ exam=$(grep -l "^exclude:.*CS-4L60" app/src/debug/assets/ai/skills/*/SKILL.md | 
 for n in $exam; do grep -q "\"sample\": *\"$n\"" build/ai_train/turns.jsonl && { echo "PROBLEM: exam gate: $n is in the training turns"; exit 1; }; done
 echo "exam gate: none of $(echo $exam | wc -w) exam-answer skills in the turns"
 python3 tools/train/mix.py build/ai_train build/ai_train/mix | tee mix.md
+python3 tools/train/evalsets/leak_gate.py build/ai_train/mix/train.jsonl || exit 1   # review 2026-12-06: frozen dev/test sets
 echo "== Kaggle dataset (private) and kernel (private)"
 # owner 2026-12-04: each version has its own dataset and kernel (version 1 = solidsketch-ai-train / solidsketch-lora keeps
 # running); all are scored on version 1's 150 held-out turns

@@ -6,8 +6,11 @@
 Owner 2026-12-05 (the chat test of a trained model): [from] = pick only samples numbered from there on (200 = built by
 scripts/ai_factory.sh 230, never in any training data, which used 000-199).
 Usage: spot_pick.py [seed] [per] [from]. Run after scripts/ai_factory.sh 200 (230 with from 200). Plans: spot-replay-<k>of<n>, spot-chat-<family>-<k>of<n>."""
-import os, random, shutil, sys
+import json, os, random, shutil, sys
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+# review 2026-12-06: the chat test is drawn from samples disjoint from the frozen dev and test sets
+_m = os.path.join(root, 'tools/train/evalsets/manifest.json')
+FROZEN = {x for s in json.load(open(_m))['sets'].values() for x in s['samples']} if os.path.isfile(_m) else set()
 fac = os.path.join(root, 'tests/ai/factory'); out = os.path.join(root, 'tests/ai/spot'); files = os.path.join(out, 'files')
 fams = ['plate', 'flange', 'stepped_shaft', 'bushing', 'bolt_nut', 'l_bracket', 'crank_shaft', 'deepcad']
 seed = sys.argv[1] if len(sys.argv) > 1 else '20261205'; per = int(sys.argv[2]) if len(sys.argv) > 2 else 30
@@ -20,7 +23,7 @@ for fam in fams:
     if len(have) < 200 and fam != 'deepcad': sys.exit(f'PROBLEM: {fam} has {len(have)} samples; run scripts/ai_factory.sh 200 first')
     r1 = set(random.Random(f'20261204-{fam}').sample(have[:TRAINED[fam]], 10))
     lo = max(start, TRAINED[fam]) if start >= 200 else start
-    pool = [d for d in have if d not in r1 and int(d) >= lo]
+    pool = [d for d in have if d not in r1 and int(d) >= lo and f'{fam}-{d}' not in FROZEN]
     if len(pool) < per: sys.exit(f'PROBLEM: {fam} has {len(pool)} samples from {lo} on; build more first')
     picks[fam] = (have, set(random.Random(f'{seed}-{fam}').sample(pool, per)))
 if os.path.isdir(out): shutil.rmtree(out)   # only once every family has its picks

@@ -37,6 +37,7 @@ kaggle datasets download "$U/solidsketch-ai-train-v2" -f train.jsonl -p "$S1" -q
 [ -s "$S1/train.jsonl" ] || { echo "PROBLEM: stage 1 rows (solidsketch-ai-train-v2 train.jsonl) for the replay"; exit 1; }
 cp "$Z/mix/mix.md" "$Z/mix.md.0"; python3 tools/train/stage2_mix.py "$Z/mix" "$S1/train.jsonl" "$Z/final" "$N" 0.25 300 || exit 1
 cat "$Z/mix.md.0" "$Z/final/mix.md" > "$Z/final/mix.full.md"
+python3 tools/train/evalsets/leak_gate.py "$Z/final/train.jsonl" || exit 1   # review 2026-12-06: frozen dev/test sets
 n=$(wc -l < "$Z/final/train.jsonl"); [ "$n" -ge "$N" ] || echo "note: only $n rows in stage 2's mix: all of them are trained"
 D=build/kaggle/data-z2c; rm -rf "${D:?}"; mkdir -p "$D"; cp "$Z"/final/train.jsonl "$Z"/mix/eval.jsonl "$D"/; cp "$Z/final/mix.full.md" "$D/mix.md"; up "$D" "$DS"
 TRAIN_N_SET=$N INIT_DS=$INIT bash tools/train/push.sh "$U" "$DS" "$KN"
