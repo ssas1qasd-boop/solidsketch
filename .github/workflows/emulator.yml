@@ -24,6 +24,12 @@ jobs:
     with: { mode: "${{ inputs.plan }}", z2c_turns_run: "${{ inputs.z2c_run }}" }
     permissions: { actions: read, contents: read }
     secrets: inherit
+  # owner 2026-12-06 13:10/13:15 Cairo: plan=apk-model-<which> = one big debug APK with litertlm-<which> inside + emulator check
+  apk-model:
+    if: startsWith(inputs.plan, 'apk-model-')
+    uses: ./.github/workflows/apk-model.yml
+    with: { which: "${{ inputs.plan }}" }
+    permissions: { actions: read, contents: read }
   # Zero-to-CAD conversion in 10 parallel jobs (.github/workflows/z2c.yml)
   z2c:
     if: inputs.plan == 'z2c-convert'
@@ -35,7 +41,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240

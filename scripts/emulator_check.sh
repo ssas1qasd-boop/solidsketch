@@ -317,6 +317,21 @@ elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat split
   WAIT=300; quick "AI agents again, agent 3 cancelled (long press) 9 s after the split: its work taken back" ai-agents 1100 cancel3 ai-run-2.json
   sleep 9; adb exec-out screencap -p > "$OUT/shots/ag-cancel-done.png"  # the chat's summary of run 2 is on the recording
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after ag: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big APK with a stage model inside ----
+  # the parts are joined + sha256-checked on the first start (5 GB: minutes); the emulator has no NPU, so the load then
+  # fails (expected); pass = install OK, unpack + sha256 OK ("checked" in the model line), no crash
+  STEP_FILES=""
+  quick "AI panel opens (starts the model unpack)" ui-ai; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-ai-panel.png"
+  for i in $(seq 1 30); do  # no table row while it still copies / loads (60 s per poll in the app)
+    WAIT=120; cmd ai-state ai-state > /dev/null; WAIT=300
+    echo "$LAST_LINE" | grep -qE "state=(copying|loading|idle) " || break
+  done
+  WAIT=120; quick "model state after unpack (NPU load fails on the emulator: expected)" ai-state; WAIT=300
+  adb exec-out screencap -p > "$OUT/shots/apk-ai-state.png"
+  quick "AI diagnostics (model line)" ai-diag
+  if echo "$LAST_LINE" | grep -q "in the APK.*checked"; then log "model unpacked and sha256 checked: OK"
+  else N=$((N + 1)); printf '| %d | model unpacked + sha256 checked | fail | 0 | %s |\n' $N "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"; fi
+  adb shell "run-as $PKG ls -l files/model" >> "$OUT/run.log" 2>&1 || true
 elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off
    # AI-0 (owner 2026-11-24): the app opens and the AI panel does not crash without the model
   STEP_FILES=""

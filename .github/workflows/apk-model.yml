@@ -1,0 +1,98 @@
+# Owner 2026-12-06 13:10 / 13:15 Cairo: ONE big debug APK (Zip64 past 4 GiB) with a stage's NPU model (QAIRT 2.52) inside,
+# same parts + unpack-on-first-start + sha256 scheme as AI-0d (scripts/pack_model.sh --any), then install it on the newest
+# emulator API and check the model unpacks (sha256) and the app does not crash. The emulator has no Qualcomm NPU and the
+# app's AI is NPU-only, so the load itself fails there (expected); the phone is NOT VERIFIED until the owner installs it.
+# Dispatch (through emulator.yml, which is on the default branch): gh workflow run emulator.yml --ref ai-agents-skills
+#   -R ssas1qasd-boop/solidsketch -f plan=apk-model-final-npu   (model = artifact litertlm-final-npu)
+# Result: artifact apk-model-<which> (the APK, for the owner) + apk-model-check (summary.md, shots, logcat, apksigner).
+name: APK with model
+on:
+  workflow_call:
+    inputs:
+      which: { type: string, required: true }   # the plan word apk-model-<which>; model = artifact litertlm-<which>
+      api: { type: string, required: false, default: '36' }   # newest emulator API level available
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    permissions: { actions: read, contents: read }
+    env:
+      SS_OCC_PREFIX: ${{ github.workspace }}/occ-prefix
+      GH_TOKEN: ${{ github.token }}
+      WHICH: ${{ inputs.which }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (model 5 GB + parts + merged assets + APK)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
+          sudo mkdir -p /mnt/m && sudo chown $USER /mnt/m; df -h / /mnt
+      - name: The stage's model (artifact litertlm-<which>, newest run that has it)
+        run: |
+          A=litertlm-${WHICH#apk-model-}
+          RID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$A&per_page=10" -q '[.artifacts[]|select(.expired==false)][0].workflow_run.id')
+          [ -n "$RID" ] || { echo "PROBLEM: no artifact $A"; exit 1; }
+          echo "model: $A from run $RID" | tee model-source.txt
+          gh run download "$RID" -n "$A" -D /mnt/m
+          M=$(find /mnt/m -name '*.litertlm' | head -1); [ -s "$M" ] || { echo "PROBLEM: no .litertlm in $A"; exit 1; }
+          ls -l "$M" | tee -a model-source.txt
+          bash scripts/pack_model.sh --any "$M"
+          rm -f "$M"; df -h /
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: platform-tools }
+      - name: SDK packages (the versions CLAUDE.md names)
+        run: sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: local.properties
+        run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+      - run: bash scripts/fetch_deps.sh
+      - name: Qualcomm NPU libraries (debug only, git-ignored)
+        run: bash scripts/fetch_qnn_libs.sh
+      - name: OpenCASCADE arm64 from the cache
+        id: occa
+        uses: actions/cache/restore@v4
+        with: { path: occ-prefix/V7_9_3-ndk30/arm64-v8a, key: occ-V7_9_3-ndk30-arm64-v8a }
+      - name: OpenCASCADE arm64 (built once)
+        if: steps.occa.outputs.cache-hit != 'true'
+        run: bash scripts/build_occt.sh arm64-v8a
+      - name: OpenCASCADE x86_64 from the cache
+        id: occx
+        uses: actions/cache/restore@v4
+        with: { path: occ-prefix/V7_9_3-ndk30/x86_64, key: occ-V7_9_3-ndk30-x86_64 }
+      - name: OpenCASCADE x86_64 (built once)
+        if: steps.occx.outputs.cache-hit != 'true'
+        run: bash scripts/build_occt.sh x86_64
+      - name: Debug APK, arm64-v8a (phone) + x86_64 (emulator), model inside
+        run: |
+          bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 2>&1 | tail -40
+          mkdir -p apk-check; APK=app/build/outputs/apk/debug/solidsketch_v27-debug.apk
+          ls -l "$APK" | tee apk-check/apk.txt
+          BT=$(ls -d $ANDROID_SDK_ROOT/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify -v "$APK" 2>&1 | tee apk-check/apksigner.txt; [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apksigner verify failed"; exit 1; }
+          "$BT/zipalign" -c -p 4 "$APK" && echo "zipalign: OK" | tee -a apk-check/apk.txt || echo "zipalign -c: FAILED" | tee -a apk-check/apk.txt
+          python3 -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); n=[i for i in z.infolist() if 'model/' in i.filename]; print('model entries', len(n), 'stored' if all(i.compress_type==0 for i in n) else 'COMPRESSED', sum(i.file_size for i in n), 'bytes')" "$APK" | tee -a apk-check/apk.txt
+          cp model-source.txt app/src/debug/assets/model/manifest.tsv apk-check/
+          bash ./gradlew --stop || true; rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets app/src/debug/assets/model; df -h /
+      - uses: actions/upload-artifact@v4
+        with: { name: '${{ inputs.which }}', path: app/build/outputs/apk/debug/solidsketch_v27-debug.apk, compression-level: 0 }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install + model unpack check on the newest emulator API
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          disk-size: 20000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: PLAN=apk-model bash scripts/emulator_check.sh app/build/outputs/apk/debug/solidsketch_v27-debug.apk apk-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: apk-model-check, path: apk-check }

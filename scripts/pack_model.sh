@@ -2,6 +2,8 @@
 # AI-0d (owner 2026-11-26): puts the Gemma model into the debug APK (same output as scripts/pack_model.ps1).
 #   bash scripts/pack_model.sh [model.litertlm] [part-bytes]
 #   bash scripts/pack_model.sh --fake <bytes> <part-bytes>   (a random stand-in, for the emulator test of the copy)
+#   bash scripts/pack_model.sh --any <model.litertlm> [part-bytes]   (owner 2026-12-06 13:10 Cairo: a stage build, e.g. the
+#     QAIRT 2.52 NPU model; name, size and sha256 taken from the file; header must be LITERTLM). PACK_OUT overrides the folder.
 # Splits the model into parts (default 1 GiB, assets over 2 GiB are not safe on Android) in app/src/debug/assets/model/
 # as partNNN.litertlm (stored, noCompress) + manifest.tsv (model / part lines with sizes and sha256). Checks the real model's
 # size and sha256 (Hugging Face litert-community/gemma-4-E2B-it-litert-lm, commit 6b78abd0). Safe to run again: writes into
@@ -11,10 +13,16 @@ cd "$(dirname "$0")/.."
 NAME=gemma-4-E2B-it_qualcomm_sm8750.litertlm
 SIZE=3016294400
 SHA=41dd675fbe735b6029012b5576a5716bac614fd8156de0128db4c9dff3cebd4e
-OUT=app/src/debug/assets/model
+OUT=${PACK_OUT:-app/src/debug/assets/model}
 PART=1073741824
 if [ "${1:-}" = "--fake" ]; then
   FAKE=1; SIZE=$2; PART=$3; SRC=$(mktemp); head -c "$SIZE" /dev/urandom > "$SRC"; SHA=$(sha256sum "$SRC" | cut -d' ' -f1)
+elif [ "${1:-}" = "--any" ]; then
+  FAKE=0; SRC=${2:-}; PART=${3:-$PART}
+  [ -f "$SRC" ] || { echo "PROBLEM: model not found: $SRC"; exit 1; }
+  [ "$(head -c 8 "$SRC")" = LITERTLM ] || { echo "PROBLEM: $SRC is not a LiteRT-LM model (no LITERTLM header)"; exit 1; }
+  NAME=$(basename "$SRC"); SIZE=$(stat -c %s "$SRC")
+  echo "checking sha256 of $SRC ($SIZE bytes)"; SHA=$(sha256sum "$SRC" | cut -d' ' -f1)
 else
   FAKE=0; SRC=${1:-"$HOME/Downloads/$NAME"}; PART=${2:-$PART}
   [ -f "$SRC" ] || { echo "PROBLEM: model not found: $SRC"; exit 1; }
