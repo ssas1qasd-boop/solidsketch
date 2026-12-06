@@ -75,6 +75,27 @@ class AiLoopNudgeTest {
         assertEquals(null, AiMap.axisProblem(standing, "Crank shaft, 4 webs\nWebs: blocks 60 (X) × 30 (Y) × 10 (Z), x = -15 to 45"))
     }
 
+    /** Chat run 47705189365 (l_bracket 1/30): the model wrote the base block with y0 -40, y1 40; the drawing gives width 80
+     *  centred on y = 0 and the factory map starts with calc "80/2". The refusal names that calc; a refused line written
+     *  again is told to change as the refusal says (not "write the NEXT line"). */
+    @Test fun aHalfOfADrawingSizeIsAnsweredWithItsCalc() {
+        val d = AiDrawing.request("Model the part in the attached drawing.", "L-bracket 105 × 80 × 80, t 8\nL-bracket, thickness 8 everywhere, width 80 (Y), centred on y = 0.\n" +
+            "Base: length 105 along +X from x = 0, z = 0 to 8. Upright: at x = 0 to 8, height 80 (z = 0 to 80).\nOne body.")
+        val block = """{"name":"base","call":{"tool":"createBlock","x0":0,"x1":105,"y0":-40,"y1":40,"z0":0,"z1":8}}"""
+        val t = Script(mutableListOf(block, block, """{"tool":"calc","expr":"80/2"}""", block))
+        AiMap(t, noHost, null).run(d, "s", "", { "" })
+        assertTrue(t.sent[1], t.sent[1].contains("""{"tool":"calc","expr":"80/2"}"""))
+        assertTrue(t.sent[2], t.sent[2].startsWith("You wrote that same refused line again") && !t.sent[2].contains("write the NEXT line"))
+        assertTrue(t.sent[4], t.sent[4].startsWith("Added T1"))
+    }
+
+    @Test fun finalCheckFindsTheSizeLineAfterOtherLines() {
+        // the app's drawing text can start with other lines (values found, sheet header): the size line is the one with
+        // X, Y and Z labels and the title's a × b × c
+        val d = "Values found: 115, 50, 19\nDrawing F-PLATE-218\nPlate 115 × 50 × 19: length 115 (X), width 50 (Y), thickness 19 (Z)."
+        assertTrue(AiMap.axisProblem("\"Box 30\": 19.0 x 50.0 x 115.0 mm at x 0.0, y 0.0, z 0.0..115.0", d) != null)
+    }
+
     @Test fun finalCheckCountsOnlyHolesThatLandOnTheBody() {
         val holes = listOf(-54.0, 54.0).map { org.json.JSONObject("""{"tool":"hole","body":"PL1","d":11,"axis":"z","x":$it,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}""") }
         val standing = "\"Box 25\": 21.0 x 35.0 x 130.0 mm at x 0.0, y 0.0, z 0.0..130.0"
