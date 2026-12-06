@@ -311,13 +311,15 @@ elif [ "$PLAN" = bolt ]; then  # ---- SKILLS-LOOP (owner 2026-12-03): the bolt d
   cp "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" "$OUT/ai-turns.txt" 2>/dev/null || echo "no server log" > "$OUT/ai-turns.txt"
 elif [ "$PLAN" = team ]; then  # ---- AI team (owner 2026-12-06, docs/ai/IN-APP-AGENTS.md): liaison / worker / reviewer, skills ----
   STEP_FILES=""
-  adb shell wm size 1080x2340; adb shell wm density 420; sleep 2
+  # the phone's layout (411 dp wide, as 1080x2340 at 420 dpi) at half the pixels, so each shot fits in the job log
+  adb shell wm size 540x1170; adb shell wm density 210; sleep 2
   cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   quick "scripted model (TEST model, not Gemma; only the rose step reaches it; 2.5 s per answer)" ai-fake 2500
   quick "chat open" ai-chat open
   # each shot also goes into the job log as a small JPEG (SHOT64 <name> <base64>), so the run can be looked at where the
   # artifact storage cannot be reached
-  shot64() { command -v convert > /dev/null && echo "SHOT64 $1 $(convert "$OUT/shots/team-$1.png" -resize 360x -quality 55 jpg:- | base64 -w0)"; }
+  shot64() { if command -v convert > /dev/null; then echo "SHOT64 $1 $(convert "$OUT/shots/team-$1.png" -resize 360x -quality 55 jpg:- | base64 -w0)"
+    else echo "SHOT64 $1 $(base64 -w0 < "$OUT/shots/team-$1.png")"; fi; }
   tshot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/team-$1.png"; shot64 "$1"; }
   tsay() { local label=$1 text=$2 want=$3 shotname=$4
     WAIT=300; quick "$label" ai-team-say "$(printf '%s' "$text" | base64 -w0)" "$want" 240; WAIT=300
