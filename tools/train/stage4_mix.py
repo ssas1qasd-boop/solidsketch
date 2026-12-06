@@ -59,10 +59,16 @@ class Gate:
         return None
 
 
+def family(r):
+    """plate-012 -> plate, z2c-<uuid> -> z2c, deepcad-0207 -> deepcad."""
+    s = sid(r.get("sample"))
+    return "z2c" if s.startswith("z2c-") else s.rsplit("-", 1)[0]
+
+
 def is_fix(r): return (r.get("kind") or "").startswith("fix:")
 
 
-def take(pool, n, used, rnd, fix_share=None, balance=False):
+def take(pool, n, used, rnd, fix_share=None, balance=False, key=None):
     """n rows from pool (sha256 order, then a seeded shuffle), skipping rows already used; fix_share = share of fixes;
     balance = the same number per kind."""
     pool = [r for r in sorted(pool, key=row_hash) if row_hash(r) not in used]
@@ -77,7 +83,7 @@ def take(pool, n, used, rnd, fix_share=None, balance=False):
         return got
     if balance:
         by = collections.defaultdict(list)
-        for r in pool: by[r.get("kind")].append(r)
+        for r in pool: by[(key or (lambda x: x.get("kind")))(r)].append(r)
         left = n
         for i, k in enumerate(sorted(by, key=lambda k: len(by[k]))): left -= add(by[k], left // (len(by) - i))
     elif fix_share is not None:
@@ -114,7 +120,8 @@ def main(argv):
     z = lambda r: sid(r.get("sample")).startswith("z2c-")
     pools = {
         "replay": clean([to_app(r) for r in s1 + s2]),   # app format (owner 06:21); hashes are format-free
-        "weak_kinds": [r for r in new if r.get("kind") in set(weak.get("kinds") or [])],
+        # owner 2026-12-06 23:30: also whole families the chat test is weakest on (stage 2: l_bracket, bushing, stepped_shaft)
+        "weak_kinds": [r for r in new if r.get("kind") in set(weak.get("kinds") or []) or family(r) in set(weak.get("families") or [])],
         "howto": [r for r in new if r.get("kind") == "howto"],
         "new_kinds": [r for r in new if r.get("kind") in NEW_KINDS],
         "factory_new": [r for r in new if not z(r) and r.get("kind") not in NEW_KINDS and r.get("kind") != "howto"],
@@ -131,13 +138,14 @@ def main(argv):
     if cfg.get("chat_samples_from_factory"):
         pools["factory_new"] += [r for r in allt if sid(r.get("sample")) in chat and gate.why(r, True) is None
                                  and row_hash(r) not in t_rows]
-    placeholder = {"weak_kinds": not weak.get("kinds"), "reward_filtered": not rf, "emulator_ok": not opt(argv, "--emulator-ok"),
+    placeholder = {"weak_kinds": not weak.get("kinds") and not weak.get("families"), "reward_filtered": not rf, "emulator_ok": not opt(argv, "--emulator-ok"),
                    "multiturn": True, "vision": True}
     rnd = random.Random(cfg.get("seed", 4)); used = set(); picked = {}; spill = 0
     for src in cfg["sources"]:
         name = src["name"]; q = src["quota"]
         if name in cfg.get("spill_to", []): continue
-        got = take(pools[name], q, used, rnd, balance=(name == "new_kinds"))
+        wf = name == "weak_kinds" and bool(weak.get("families"))
+        got = take(pools[name], q, used, rnd, balance=(name == "new_kinds" or wf), key=family if wf else None)
         picked[name] = got; spill += q - len(got)
     for name in cfg.get("spill_to", []):   # the spill sources get their quota + what the others left
         q = next(s["quota"] for s in cfg["sources"] if s["name"] == name) + spill
@@ -177,13 +185,15 @@ def main(argv):
     for n in by_src:
         g = collections.Counter(("fix" if is_fix(r) else r.get("kind")) for r in rows if r["src"] == n)
         md.append(f"| {n} | {g.get('right', 0)} | {g.get('task', 0)} | {g.get('fix', 0)} | {g.get('howto', 0)} |")
+    wfam = dict(collections.Counter(family(r) for r in rows if r["src"] == "weak_kinds")) if weak.get("families") else {}
+    if wfam: md += ["", f"weak families {weak['families']}: " + ", ".join(f"{k} {v}" for k, v in sorted(wfam.items()))]
     md += ["", f"Refused by the gates (all sources): {dict(refused)}", f"{gate.frozen.note()}",
            f"New turns (not in stages 1-3): {len(new)} of {len(allt)}. GRPO pool: {len(grpo)} prompts (grpo_pool.jsonl).",
            "System prompt placement (b): its own system turn, as the app sends it (owner decision 2026-12-06 06:21; old rows converted)."]
     md += [f"PROBLEM: {p}" for p in problems]
     open(os.path.join(out, "mix.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
     json.dump({"rows": len(rows), "by_source": by_src, "by_kind": by_kind, "refused": refused, "placeholders": placeholder,
-               "grpo_pool": len(grpo), "problems": problems}, open(os.path.join(out, "stats.json"), "w"), indent=1)
+               "grpo_pool": len(grpo), "problems": problems, "weak_families": wfam}, open(os.path.join(out, "stats.json"), "w"), indent=1)
     print("\n".join(md))
     return 1 if problems else 0
 

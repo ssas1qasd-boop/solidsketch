@@ -86,4 +86,12 @@ write_turns(f"{D}/fac_nohow", [t for t in fac if t["kind"] != "howto"])
 b7 = list(base); b7[b7.index(f"{D}/fac")] = f"{D}/fac_nohow"
 rc7 = m.main([f"{D}/out7"] + b7); st7 = json.load(open(f"{D}/out7/stats.json"))
 check("last spill source short (no new how-to): the rest still fills 2,800", rc7 == 0 and st7["rows"] == 2800 and "howto" not in st7["by_source"])
+# owner 2026-12-06 23:30: weak families (stage 2 chat test: l_bracket 1/30, bushing 15/30, stepped_shaft 19/30) fill weak_kinds
+wf = f"{D}/weakf.json"; json.dump({"kinds": [], "families": ["flange", "deepcad"]}, open(wf, "w"))
+rc8 = m.main([f"{D}/out8"] + base + ["--weak", wf]); r8 = [json.loads(l) for l in open(f"{D}/out8/train.jsonl")]; st8 = json.load(open(f"{D}/out8/stats.json"))
+wk = [r for r in r8 if r["src"] == "weak_kinds"]; fam = __import__("collections").Counter(frozen.sid(r["sample"]).rsplit("-", 1)[0] for r in wk)
+check("weak families fill the weak quota, those families only, balanced", rc8 == 0 and len(wk) == 300 and set(fam) == {"flange", "deepcad"} and abs(fam["flange"] - fam["deepcad"]) <= 1)
+check("weak families: never a reserved / held-out / chat sample, counts in mix.md", not any(frozen.reserved(frozen.sid(r["sample"]), 208) for r in wk)
+      and not ({frozen.sid(r["sample"]) for r in wk} & {frozen.sid(x) for x in held_s}) and "weak families" in open(f"{D}/out8/mix.md").read()
+      and st8.get("weak_families") == dict(fam))
 print(f"stage 4 mix: {ok}/{n}"); sys.exit(0 if ok == n else 1)

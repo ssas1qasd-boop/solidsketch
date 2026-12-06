@@ -1,2 +1,3 @@
-{"status": "PLACEHOLDER: fill after stage 3 from its per-kind dev table (tools/train/evalsets/tables.py): the kinds stage 3 is weakest on, e.g. \"fix:target world\" or \"right\"; empty = weak_kinds gives its quota to spill_to",
- "kinds": []}
+{"status": "Owner 2026-12-06 23:30 Cairo: the stage 2 chat test's weakest families (l_bracket 1/30, bushing 15/30, stepped_shaft 19/30) fill the weak quota, balanced per family, new training rows only (every gate: frozen sets, held-out 150, chat test, exam). Kinds from stage 3's per-kind dev table can be added to kinds later.",
+ "kinds": [],
+ "families": ["l_bracket", "bushing", "stepped_shaft"]}
