@@ -26,4 +26,11 @@ check("a nearly right number gets partial credit", 0 < r_match([P], [dup], gold=
 check("map_done when a line is due scores low", total(P, '{"map_done":true}', GOLD) < 1.1)
 check("map_done when map_done is right = 3.0", abs(total(P, '{"map_done":true}', '{"map_done":true}') - 3.0) < 1e-9)
 check("no Parts line: a create call keeps refs points", r_refs(["Drawing only"], ['{"name":"p","call":{"tool":"createBox","w":1,"d":1,"h":1}}'])[0] == 0.5)
+# review 2026-12-06: no sure score for an empty object / empty answer
+for empty in ("{}", "", "   ", "[]", "null"):
+    check(f"empty answer {empty!r} = 0", total(P, empty, GOLD) == 0 and r_format([P], [empty], gold=[GOLD])[0] == 0)
+check("{} under a map_done gold = 0", total(P, "{}", '{"map_done":true}') == 0)
+check("no refs when the gold names parts = 0 refs", r_refs([P], ['{"name":"tap","call":{"tool":"subtractKeep"}}'], gold=[GOLD])[0] == 0)
+check("wrong top-level keys lose half the format", r_format([P], ['{"x":1}'], gold=[GOLD])[0] == 0.25)
+check("a group of garbage + {} gives {} no edge", total(P, "{}", GOLD) <= total(P, "not json", GOLD))
 print(f"rewards: {ok}/{n}"); sys.exit(0 if ok == n else 1)
