@@ -15,10 +15,11 @@ for p in ("kaggle/__init__.py", "kaggle/api/__init__.py"): open(os.path.join(b, 
 open(os.path.join(b, "kaggle", "api", "kaggle_api_extended.py"), "w").write(
     "class KaggleApi:\n    config_values={'username':'u'}\n    def authenticate(self): pass\n")
 open(os.path.join(b, "kaggle_cli"), "w").write("""#!/usr/bin/env bash
-if [ "$2" = status ]; then k=${3#u/}; case "$k" in solidsketch-lora-g-smoke) s=COMPLETE;; *) s=QUEUED;; esac
+if [ "$2" = status ]; then k=${3#u/}; case "$k" in solidsketch-lora-g-smoke) s=ERROR;; *) s=QUEUED;; esac
   echo "$3 has status \\"KernelWorkerStatus.$s\\""; exit 0; fi
 if [ "$2" = output ]; then o=$5; echo step 40/40 > $o/train.log; echo '{"step":40}' > $o/progress.json
-  echo '[{"step":20,"reward":0.5}]' > $o/curve.json; echo '{}' > $o/eval.json; exit 0; fi
+  echo '[{"step":20,"reward":0.5}]' > $o/curve.json; echo '{}' > $o/eval.json
+  k=${3#u/}; echo '[{"data":"Traceback: ValueError GRPO_BOOM"}]' > $o/$k.log; exit 0; fi
 """)
 cli = os.path.join(d, "cli"); os.makedirs(cli); shutil.move(os.path.join(b, "kaggle_cli"), os.path.join(cli, "kaggle"))
 os.chmod(os.path.join(cli, "kaggle"), 0o755)
@@ -31,4 +32,5 @@ check("train log of the smoke copied", os.path.exists(os.path.join(w, "train-log
 check("curve.json of the smoke copied", os.path.exists(os.path.join(w, "curve-solidsketch-lora-g-smoke.txt")))
 check("progress of the smoke copied", os.path.exists(os.path.join(w, "progress-solidsketch-lora-g-smoke.txt")))
 check("queued full kernel not pulled", not os.path.exists(os.path.join(w, "kaggle-out", "solidsketch-lora-g")))
+check("failed kernel: log tail printed in the run log", "GRPO_BOOM" in p.stdout)
 print(f"pull_grpo: {ok}/{n}"); sys.exit(0 if ok == n else 1)
