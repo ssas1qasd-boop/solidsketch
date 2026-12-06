@@ -16,7 +16,7 @@ Usage: build.py <out> --v1-eval eval.jsonl --turns DIR... --trained train.jsonl.
        [--dev-z2c 150] [--test-factory 80] [--test-z2c 70] [--test-new 10]"""
 import collections, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from frozen import NEW_KINDS, sid, h, prompt_hash, row_hash, domain, file_sha, reserved, z2c_bucket, to_app
+from frozen import z2c_entry, NEW_KINDS, sid, h, prompt_hash, row_hash, domain, file_sha, reserved, z2c_bucket, to_app
 import random
 
 QUOTA = (("right", 0.6), ("task", 0.2), ("fix", 0.2))   # a part's turns by kind group; a short group gives its rest on
@@ -151,6 +151,8 @@ def main(argv):
     leaked = {x["i"] for x in leak_rows}; clean = [i for i in range(len(dev_f)) if i not in leaked]
     man["held_out_clean"] = {"note": "the held-out turns never in a training file: report every stage on these too (evalsets/clean.py)",
                              "n": len(clean), "indices": clean, "row_hashes": [row_hash(dev_f[i]) for i in clean]}
+    if man["sets"]["dev"]["by_domain"].get("z2c", 0) >= 100: man["z2c_eval"] = z2c_entry(man)
+    else: problems.append("dev: fewer than 100 Zero-to-CAD rows for the z2c_eval column"); man["problems"] = problems
     json.dump(man, open(os.path.join(out, "manifest.json"), "w"), indent=1)
     for name in ("dev", "test"): print(name, man["sets"][name]["n"], man["sets"][name]["by_domain"])
     print("held-out clean (never in training):", man["held_out_clean"]["n"], "of", len(dev_f))

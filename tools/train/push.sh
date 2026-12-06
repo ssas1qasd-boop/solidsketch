@@ -11,6 +11,7 @@ U=$1; DS=$2; KN=$3; MODE=${4:-full}; CK=${5:-}
 SRC="\"$U/$DS\""; [ "$DS" = solidsketch-ai-train ] || SRC="$SRC,\"$U/solidsketch-ai-train\""
 [ -z "$CK" ] || SRC="$SRC,\"$U/$CK\""
 N=${TRAIN_N_SET:-0}; INIT=${INIT_DS:-}; [ -z "$INIT" ] || SRC="$SRC,\"$U/$INIT\""
+SRC="$SRC,\"$U/solidsketch-evalsets\""   # review item #5: the Zero-to-CAD 100 (own column)
 K=build/kaggle/kernel-$KN; rm -rf "${K:?}"; mkdir -p $K; sed 's/^TRAIN_DS = "solidsketch-ai-train"/TRAIN_DS = "'$DS'"/' tools/train/kernel/train.py > $K/train.py
 grep -q "^TRAIN_DS = \"$DS\"" $K/train.py || { echo "PROBLEM: dataset name not set in train.py"; exit 1; }
 sed -i 's/^MODE = "full"$/MODE = "'$MODE'"/' $K/train.py; grep -q "^MODE = \"$MODE\"$" $K/train.py || { echo "PROBLEM: MODE not set"; exit 1; }

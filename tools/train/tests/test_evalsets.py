@@ -61,6 +61,9 @@ check("at most 2 turns per sample per part", max(__import__("collections").Count
 check("manifest: ids + hashes, no prompt text", "SYSTEM" not in json.dumps(m) and len(m["sets"]["test"]["row_hashes"]) == 200
       and m["sets"]["test"]["sha256"] == frozen.file_sha(f"{out}/test.jsonl"))
 build.main([f"{D}/sets2"] + args)
+check("manifest: z2c_eval = dev rows 150-249, all Zero-to-CAD, never trained", m.get("z2c_eval", {}).get("indices") == list(range(150, 250))
+      and all(dev[i]["domain"] == "z2c" and sid(dev[i]["sample"]) not in tr for i in range(150, 250))
+      and m["z2c_eval"]["row_hashes"] == [frozen.row_hash(dev[i]) for i in range(150, 250)])
 check("deterministic: same inputs, same files", frozen.file_sha(f"{D}/sets2/test.jsonl") == m["sets"]["test"]["sha256"]
       and frozen.file_sha(f"{D}/sets2/dev.jsonl") == m["sets"]["dev"]["sha256"])
 # a held-out turn in a training file = PROBLEM
