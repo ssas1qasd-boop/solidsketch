@@ -29,6 +29,7 @@ jobs:
     if: startsWith(inputs.plan, 'apk-splits-check-')
     uses: ./.github/workflows/apk-splits-check.yml
     with: { plan: "${{ inputs.plan }}" }
+    permissions: { actions: read, contents: read }
   zip64-probe:
     if: startsWith(inputs.plan, 'zip64-probe')
     uses: ./.github/workflows/zip64-probe.yml
