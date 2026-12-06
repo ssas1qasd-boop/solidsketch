@@ -30,6 +30,17 @@ jobs:
     uses: ./.github/workflows/apk-splits-check.yml
     with: { plan: "${{ inputs.plan }}" }
     permissions: { actions: read, contents: read }
+  chat-loops:
+    if: inputs.plan == 'chat-loops'
+    runs-on: ubuntu-latest
+    permissions: { actions: read, contents: read }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Why the map loops (tools/ai_loop/loops.py over spot-chat runs given in z2c_run)
+        run: |
+          for r in ${{ inputs.z2c_run }}; do gh run download "$r" -n emulator-out -D chat/$r > /dev/null 2>&1 || echo "run $r: none"; done
+          python3 tools/ai_loop/loops.py chat/*/ai-turns.txt | cut -c1-700 | head -400
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
     uses: ./.github/workflows/apk-model.yml
@@ -47,7 +58,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && inputs.plan != 'chat-loops' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
