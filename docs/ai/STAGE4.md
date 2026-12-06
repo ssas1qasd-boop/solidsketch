@@ -111,7 +111,8 @@ Candidate kinds of training examples for stage 4:
   - Old prompt format (system prompt inside the user turn): it ran before `3937fc6`/`e17c26e`.
   - No frozen manifest yet, so the frozen gate refused nothing. Held-out 150 (9,938 rows), chat test (7,873) and reserved eval samples (186,442: factory 230+, DeepCAD after the chat test, the reserved quarter of Zero-to-CAD) were refused, so by construction no dev/test sample is in it; 0 exam rows were seen. `leak_gate`: OK.
   - Rows: replay 616, new_kinds 250, factory_new 434, z2c_new 1,350; GRPO pool 600.
-  - Rebuild = run **47628518096** (commit 4902edf: frozen gate on, app format, spill fix, 2,800 rows expected). Once more after stage 3 (placeholders).
+  - Rebuild = run **47628518096** (commit 4902edf): **success**, `solidsketch-ai-train-s4` new version ready. 2,800 rows in the app format: replay 616, new_kinds 250, factory_new 434, z2c_new 1,500 (spill); GRPO pool 600. Gates refused: frozen eval sets 31,856, held-out 150 4,996, chat test 7,873, reserved 159,529; 0 exam rows seen; `leak_gate` with the manifest: 0 frozen in train.jsonl and grpo_pool.jsonl. This is the build to train on until stage 3's inputs exist; run again then.
+  - Gap: how-to (e) has 0 new rows (every user-guide turn is already in stages 1-2); only 10 replayed how-to rows. New user-guide questions must be written/generated before its 150 can be filled (owner decision).
 - **Waits for stage 3** (then run `plan=train-stage4-data` again):
   - `tools/train/stage4/weak_kinds.json`: the weakest kinds from the dev table.
   - `S4_REWARD_FILTERED`: a jsonl of stage 3 answers (`messages` + `gold` + `got`). This needs a GPU pass that samples stage 3's answers; `stage4_mix.py` keeps only the ones that score 3.0 again.
