@@ -15,7 +15,7 @@ Usage: build.py <out> --v1-eval eval.jsonl --turns DIR... --trained train.jsonl.
        [--dev-z2c 150] [--test-factory 80] [--test-z2c 70] [--test-new 10]"""
 import collections, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from frozen import NEW_KINDS, sid, h, prompt_hash, row_hash, domain, file_sha, reserved, z2c_bucket
+from frozen import NEW_KINDS, sid, h, prompt_hash, row_hash, domain, file_sha, reserved, z2c_bucket, to_app
 import random
 
 QUOTA = (("right", 0.6), ("task", 0.2), ("fix", 0.2))   # a part's turns by kind group; a short group gives its rest on
@@ -42,7 +42,7 @@ def turns(dirs):
             if not l.strip(): continue
             t = json.loads(l)
             if "z2c-exam" in t.get("sample", ""): continue
-            out.append({"messages": [{"role": "user", "content": systems[t["sys"]] + "\n\n" + t["prompt"]},
+            out.append({"messages": [{"role": "system", "content": systems[t["sys"]]}, {"role": "user", "content": t["prompt"]},
                                      {"role": "assistant", "content": t["answer"]}], "kind": t["kind"], "sample": t["sample"]})
     return out
 
@@ -85,7 +85,7 @@ def main(argv):
     chat_dc = [number(x) for x in chat_ids if x.startswith("deepcad-")]
     dc_from = max(chat_dc) + 1 if chat_dc else test_from
     # dev part 1: the 150 held-out factory turns, exactly as train.py takes them
-    ev = [json.loads(l) for l in open(v1, encoding="utf-8") if l.strip()]; random.Random(1).shuffle(ev); dev_f = ev[:150]
+    ev = [json.loads(l) for l in open(v1, encoding="utf-8") if l.strip()]; random.Random(1).shuffle(ev); dev_f = [to_app(r) for r in ev[:150]]
     leak = [r for r in dev_f if sid(r.get("sample")) in tr_samples or prompt_hash(r) in tr_prompts]
     if leak: problems.append(f"{len(leak)} of the 150 held-out turns are in a training file (e.g. {sid(leak[0].get('sample'))})")
     all_turns = turns(tdirs)

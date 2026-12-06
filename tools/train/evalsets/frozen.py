@@ -3,7 +3,9 @@ turns + about 150 Zero-to-CAD turns), test = about 200 turns looked at only for 
 row hashes are in tools/train/evalsets/manifest.json (committed; the rows themselves stay in the private Kaggle dataset
 solidsketch-evalsets, the repo is public). Every training-data builder and the calibration gate refuse them through
 Frozen.why(). No manifest yet = nothing frozen (the gates say so)."""
-import hashlib, json, os
+import hashlib, json, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from app_format import full_prompt, answer_text, to_app
 
 MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manifest.json")
 NEW_KINDS = ("fix:same feature twice", "fix:subtractKeep reversed", "fix:revolve missing points", "fix:revolve negative r",
@@ -16,12 +18,14 @@ def sid(label):
 
 
 def user_of(r):
-    if "messages" in r: return next((m.get("content", "") for m in r["messages"] if m.get("role") == "user"), "")
+    """The prompt as one text (system + "\n\n" + user, the old row format) in either row format: hashes and gates
+    give the same answer for a row before and after the app-format change (owner 2026-12-06 06:21)."""
+    if "messages" in r: return full_prompt(r)
     return r.get("prompt", "")
 
 
 def answer_of(r):
-    if "messages" in r: return next((m.get("content", "") for m in r["messages"] if m.get("role") == "assistant"), "")
+    if "messages" in r: return answer_text(r)
     return r.get("answer", "")
 
 
