@@ -40,7 +40,7 @@ head -5 "$W/creator/lora_tensor_names.txt"
 sed -n '90,140p' "$S/examples/Genie/Genie/src/qualla/engine-state/LoraConfig.cpp" | cut -c1-200
 printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$W/htp.json"
 printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s"}}' "$S/lib/x86_64-linux-clang/libQnnHtpNetRunExtensions.so" "$W/htp.json" > "$W/be.json"
-for LY in keep oihw iohw; do [ $LY = keep ] || /mnt/q/vh/bin/python "$H/fix_adapters.py" --layout $LY "$W"/creator/{worker,retry,judge,plan}.safetensors > /dev/null
+for LY in hwio keep iohw; do [ $LY = keep ] || /mnt/q/vh/bin/python "$H/fix_adapters.py" --layout $LY "$W"/creator/{worker,retry,judge,plan}.safetensors > /dev/null
 step context_$LY "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" --config_file "$W/be.json" --adapter_weight_config "$W/adapters.yaml" && { echo "adapter layout: $LY"; break; }; done
 ls "$W"/bin/*_worker* >/dev/null 2>&1 || \
   step context_noadapter "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" --config_file "$W/be.json" || exit 1
