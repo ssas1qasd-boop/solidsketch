@@ -89,6 +89,27 @@ class AiLoopNudgeTest {
         assertTrue(t.sent[4], t.sent[4].startsWith("Added T1"))
     }
 
+    /** Try 2 (runs 47714337395 ff., l_bracket 2/30): the model wrote the upright's hole (along X, y = 20, z = 44) three
+     *  times in a row. The refusal named the mirror at "y = 20, z = -44" (the drawing says y = ±20), and the 3rd identical
+     *  line ended the map before the code could add the mirror itself. Now the mirror follows the drawing's ± and the 3rd
+     *  time the code adds it, and the map goes on. */
+    @Test fun aRepeatedHoleGetsTheDrawingsMirrorAddedNotAStop() {
+        val d = AiDrawing.request("Model the part in the attached drawing.", "L-bracket 105 × 80 × 80, t 8\nL-bracket, thickness 8 everywhere, width 80 (Y), centred on y = 0.\n" +
+            "Base: length 105 along +X from x = 0, z = 0 to 8. Upright: at x = 0 to 8, height 80 (z = 0 to 80).\nBase: 2 holes Ø14 through, at x = 56.5, y = ±20.\n" +
+            "Upright: 2 holes Ø14 through along X, at z = 44, y = ±20.\nParts list\n1 L-bracket 105 × 80 × 80, t = 8, holes 4 × Ø14")
+        val up = """{"name":"hole","on":"BL1","call":{"tool":"hole","body":"BL1","d":14,"axis":"x","x":0,"y":20,"z":44,"depth":0,"cbore":0,"cdepth":0}}"""
+        val t = Script(mutableListOf("""{"tool":"calc","expr":"80/2"}""",
+            """{"name":"base","call":{"tool":"createBlock","x0":0,"x1":105,"y0":-40,"y1":40,"z0":0,"z1":8}}""",
+            """{"name":"upright","call":{"tool":"createBlock","x0":0,"x1":8,"y0":-40,"y1":40,"z0":0,"z1":80}}""",
+            """{"name":"join","on":"BL1","call":{"tool":"combine","op":"union","target":"BL1","with":"BL2"}}""",
+            up, up, up))
+        val out = AiMap(t, noHost, null).run(d, "s", "", { "" })
+        val i = t.sent.indexOfFirst { it.contains("the next one is its mirror") }
+        assertTrue(t.sent.joinToString("\n"), i > 0 && t.sent[i].contains("mirror at y = -20, z = 44"))
+        assertTrue(t.sent.joinToString("\n"), t.sent.getOrNull(i + 1)?.contains("Added by the app: the mirror copy at y = -20, z = 44") == true)
+        assertTrue("$out", out !is AiAgent.Outcome.Failed || !(out as AiAgent.Outcome.Failed).error.startsWith("map: the same answer"))
+    }
+
     @Test fun finalCheckFindsTheSizeLineAfterOtherLines() {
         // the app's drawing text can start with other lines (values found, sheet header): the size line is the one with
         // X, Y and Z labels and the title's a × b × c
