@@ -26,10 +26,10 @@ class AiCommandRowsTest {
     fun requests(n: Int): List<Req> {
         val r = java.util.Random(7_000_003L * n + 11)
         fun pick(lo: Int, hi: Int, step: Int = 5) = (lo + step * r.nextInt((hi - lo) / step + 1)).toDouble()
-        val w = pick(20, 120); val d = pick(20, 80); val h = pick(5, 40); val dia = pick(10, 60); val hc = pick(10, 60)
+        val w = pick(20, 120, 1); val d = pick(20, 80, 1); val h = pick(5, 40, 1); val dia = pick(10, 60, 2); val hc = pick(10, 60, 1)
         val box = listOf("Box 1" to desc(w, d, h)); val cyl = listOf("Cylinder 1" to desc(dia, dia, hc))
-        val rr = pick(1, 4, 1); val hd = pick(4, 12, 2); val nn = 3 + r.nextInt(4); val step = pick(15, 40)
-        val ri = pick(10, 30); val t = pick(4, 12, 2); val L = pick(30, 120); val sd = pick(6, 16, 2); val top = pick(5, 20)
+        val rr = pick(1, 6, 1) + (if (r.nextBoolean()) 0.5 else 0.0); val hd = pick(4, 16, 1); val nn = 3 + r.nextInt(5); val step = pick(12, 45, 1)
+        val ri = pick(10, 35, 1); val t = pick(3, 14, 1); val L = pick(30, 140, 1); val sd = pick(5, 20, 1); val top = pick(5, 30, 1)
         val out = ArrayList<Req>()
         fun both(cmd: String, en: String, ar: String, b: List<Pair<String, String>>, gold: String) { out += Req(cmd, "en", en, b, gold); out += Req(cmd, "ar", ar, b, gold) }
         val rect = "[[${f(-w / 2)},${f(-d / 2)},${f(w / 2)},${f(-d / 2)}],[${f(w / 2)},${f(-d / 2)},${f(w / 2)},${f(d / 2)}],[${f(w / 2)},${f(d / 2)},${f(-w / 2)},${f(d / 2)}],[${f(-w / 2)},${f(d / 2)},${f(-w / 2)},${f(-d / 2)}]]"
@@ -87,7 +87,8 @@ class AiCommandRowsTest {
         }
         val all = (1000..1007).flatMap { requests(it) }
         assertEquals(8, all.map { it.cmd }.toSet().size); assertEquals(setOf("en", "ar"), all.map { it.lang }.toSet())
-        assertTrue("fresh numbers: ${all.map { it.text }.toSet().size} distinct of ${all.size}", all.map { it.text }.toSet().size >= all.size * 9 / 10)
+        val firsts = all.map { prompt(it).second + it.gold }.toSet()
+        assertTrue("fresh numbers: ${firsts.size} distinct rows of ${all.size}", firsts.size >= all.size * 9 / 10)
         assertTrue("numbers differ between samples", requests(1000)[0].text != requests(1001)[0].text)
     }
 
