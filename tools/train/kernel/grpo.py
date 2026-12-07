@@ -262,4 +262,5 @@ if RANK == 0:
 # once GRPO is done; a session that ends before that trains them in the session that finishes GRPO).
 # @@S5ROLES@@  (stage3.sh puts tools/train/stage5/roles_phase.py here; smoke: nothing)
 if MODE == "full" and RANK == 0 and is_done(steps, trainer.state.max_steps) and "s5_roles_phase" in globals():
+    trainer.optimizer = None; import gc; gc.collect(); torch.cuda.empty_cache()   # the GRPO optimizer state off the GPUs first
     s5_roles_phase(model, tok, T0, say=say)
