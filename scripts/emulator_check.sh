@@ -265,10 +265,14 @@ elif [ "$PLAN" = spot-chat-worker ]; then  # ---- stage 5 worker-model baseline 
     echo "MODEL $name $repo: gated/files: $f"
     local file; file=$(echo "${f#*|}" | tr ' ' '\n' | grep -E "$pat" | head -1)
     [ -n "$file" ] || { echo "MODEL $name: no .litertlm matching $pat"; return 1; }
-    curl -fsSL --retry 3 "${auth[@]}" -o "$W/$name.litertlm" "https://huggingface.co/$repo/resolve/main/$file" \
-      && echo "MODEL $name: $file $(stat -c %s "$W/$name.litertlm") bytes" || { echo "MODEL $name: download refused (gated: needs a token)"; return 1; }
+    local code; code=$(curl -sSL --retry 3 "${auth[@]}" -o "$W/$name.litertlm" -w '%{http_code}' "https://huggingface.co/$repo/resolve/main/$file")
+    if [ "$code" = 200 ] && [ "$(stat -c %s "$W/$name.litertlm")" -gt 1000000 ]; then echo "MODEL $name: $file $(stat -c %s "$W/$name.litertlm") bytes"
+    else echo "MODEL $name: download refused, HTTP $code: $(head -c 300 "$W/$name.litertlm" | tr -d '\n')"; rm -f "$W/$name.litertlm"
+      # the token's own view (no secret printed): who it is and whether it may read gated repos
+      [ -n "${HF_TOKEN:-}" ] && curl -s "${auth[@]}" https://huggingface.co/api/whoami-v2 | python3 -I -c 'import json,sys; d=json.load(sys.stdin); a=d.get("auth",{}).get("accessToken",{}); print("MODEL token: role", a.get("role"), "| fine-grained scopes", [s.get("permissions") for s in (a.get("fineGrained") or {}).get("scoped",[])][:3], "| global", (a.get("fineGrained") or {}).get("global"))' 2>/dev/null
+      return 1; fi
   }
-  fetch fg270m soniqo/FunctionGemma-270M-LiteRT-LM '^model\.litertlm$' || true
+  [ -n "${S5_ONLY:-}" ] || fetch fg270m soniqo/FunctionGemma-270M-LiteRT-LM '^model\.litertlm$' || true
   echo "MODEL token: $([ -n "${HF_TOKEN:-}" ] && echo set || echo none)"
   # the CPU int4 build with the 4,096-token window (the sm8750 NPU build, for the phone, is Gemma3-1B-IT_q4_ekv1280_sm8750.litertlm)
   fetch g3-1b litert-community/Gemma3-1B-IT '^Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096\.litertlm$|^gemma3-1b-it-int4\.litertlm$' || true
