@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 17:20 Cairo
+- OWNER (~15:00 UTC, PIPELINE 1c9c2e42): the QAIRT NPU build = text decoder + 4 LoRA slots + the VISION encoder (gemma4-lmm); NO audio (it broke the phone NPU load before).
+- Stage 3 smoke try 2: still QUEUED (~12 h 50 min). Operator 14:29 UTC pull 47841867225: same.
+- Agent 3 (qairt-npu head 6a87d1b3; resumed after the ~14:45 UTC server restart): documented LoRA v3 flow on the smoke (base ONNX + one ONNX per role, adapter JSONs, attach-point map, lora.yaml with absolute paths) 998b139b/73427e63; pulled the SDK's Gemma 4 image-encoder Genie config + docs on tensor names 6a87d1b3; CI 47852216124 running. Full E2B export not started yet (unblocking qairt-lora-model-creator first).
+- Agent 4 (stage5 af9bb3cc): Genie runtime done (keeps the build's lora block); waiting for agent 3's binaries.
+
 ### 2026-12-07 16:45 Cairo
 - OWNER: build the FULL stage 2 E2B for the NPU now, fitted to Qualcomm's full Gemma 4 E2B Genie layout, with the 4 role adapter slots; the 2-layer smoke only where it unblocks the full build. Sent to agent 3; recorded in PIPELINE.
 
