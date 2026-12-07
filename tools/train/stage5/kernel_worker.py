@@ -45,7 +45,7 @@ def encode(tok, msgs, weights, maxlen):
 # @@MULTITURN end
 
 BASE = os.environ.get("S5_BASE", "/kaggle/input/gemma-3/transformers/gemma-3-1b-it/1")
-DATA = os.environ.get("S5_DATA", "/kaggle/input/solidsketch-ai-train-s5w")
+DATA = os.environ.get("S5_DATA", "/kaggle/input/solidsketch-ai-train-s5w")   # role mode: <dataset>/roles-<base>
 OUT = os.environ.get("S5_OUT", "/kaggle/working")
 EPOCHS = int(os.environ.get("S5_EPOCHS", "2")); LR = float(os.environ.get("S5_LR", "1e-4"))
 ROLE = os.environ.get("S5_ROLE", "")   # LoRA per role (roles.py): worker | retry | judge | plan; "" = all worker rows
@@ -67,6 +67,8 @@ def examples(tok, rs):
 
 
 def main():
+    try: import peft  # noqa
+    except ImportError: os.system("pip install -q peft")
     import torch, torch.nn.functional as F
     from transformers import AutoTokenizer, AutoModelForCausalLM
     from peft import LoraConfig, get_peft_model

@@ -117,7 +117,7 @@ jobs:
           sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           bash scripts/fetch_deps.sh > logs-fetch.txt 2>&1 || true
-          S5_NO_UPLOAD=1 bash tools/train/stage5_data.sh "$U" 2>&1 | tee stage5-data.txt; rc=${PIPESTATUS[0]}
+          S5W_UPLOAD=1 S5_NO_UPLOAD=1 bash tools/train/stage5_data.sh "$U" 2>&1 | tee stage5-data.txt; rc=${PIPESTATUS[0]}
           mkdir -p train-out; cp -r build/s5/mix/mix.md build/s5/mix/leak_report.md stage5-data.txt train-out/ 2>/dev/null; exit $rc
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'

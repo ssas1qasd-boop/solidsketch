@@ -39,7 +39,7 @@ python3 tools/train/stage5/stage5_mix.py --team "$B/team_rows.jsonl" --replay "$
 python3 tools/train/evalsets/leak_gate.py "$O/train.jsonl" || exit 1
 cp tools/train/stage5/config.json "$O"/
 echo "== the worker model's data (Gemma 3 1B chat: system in the first user turn), 5 % of the team worker rows held out for its eval"
-python3 tools/train/stage5/gemma3_format.py "$O/train.jsonl" "$B/worker_all.jsonl"
+python3 tools/train/stage5/gemma3_format.py "$O/clean_team.jsonl,$O/train.jsonl" "$B/worker_all.jsonl"
 python3 - "$B/worker_all.jsonl" "$O" <<'PY'
 import json, random, sys
 rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
@@ -54,6 +54,15 @@ PY
 echo "== LoRA per role (owner 2026-12-07): role files for both tracks"
 python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl" "$O/roles-gemma3-1b" gemma3-1b
 python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl" "$O/roles-gemma4-e2b" gemma4-e2b
+if [ -n "${S5W_UPLOAD:-}" ]; then   # the worker dataset alone (allowed before stage 4: no GPU; the coordinator's s5 waits)
+  W=$B/s5w; rm -rf "${W:?}"; mkdir -p "$W"; cp "$O"/worker_train.jsonl "$O"/worker_eval.jsonl "$W"/; cp -r "$O"/roles-gemma3-1b "$O"/roles-gemma4-e2b "$W"/
+  cp "$O/leak_report.md" "$W"/; python3 tools/train/evalsets/leak_gate.py "$W"/worker_train.jsonl "$W"/roles-*/*_train.jsonl || exit 1
+  for f in "$W"/worker_*.jsonl "$W"/roles-*/*.jsonl; do echo "s5w $(basename "$(dirname "$f")")/$(basename "$f"): $(wc -l < "$f") rows, $(grep -c '"lang": "ar"' "$f") Arabic"; done
+  printf '{"title":"solidsketch-ai-train-s5w","id":"%s/solidsketch-ai-train-s5w","licenses":[{"name":"other"}]}\n' "$U" > "$W/dataset-metadata.json"
+  if kaggle datasets status "$U/solidsketch-ai-train-s5w" > /dev/null 2>&1; then kaggle datasets version -p "$W" -r tar -m "stage 5 worker data $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
+  else kaggle datasets create -p "$W" -r tar -q 2>&1 | tail -2; fi
+  for i in $(seq 1 30); do s=$(kaggle datasets status "$U/solidsketch-ai-train-s5w" 2>&1 || true); echo "s5w: $s"; [ "$s" = ready ] && break; sleep 30; done
+fi
 [ -n "${S5_NO_UPLOAD:-}" ] && { echo "stage 5 data built, leak gate OK; not uploaded (S5_NO_UPLOAD: stage 4 not final)"; exit 0; }
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$O/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$O" -m "stage 5 mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2

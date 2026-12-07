@@ -36,7 +36,13 @@ def block(path):
 
 
 def main(argv):
-    rows = [json.loads(l) for l in open(argv[0], encoding="utf-8") if l.strip()]
+    # <file>[,<file>...]: the full clean team pools + the mix (its one-tool task rows); exact duplicates once
+    rows, seen = [], set()
+    for p in argv[0].split(","):
+        for l in open(p, encoding="utf-8"):
+            if not l.strip(): continue
+            r = json.loads(l); k = json.dumps(r.get("messages"), ensure_ascii=False, sort_keys=True)
+            if k not in seen: seen.add(k); rows.append(r)
     out = [to_gemma3(r) for r in worker_rows(rows)]
     with open(argv[1], "w", encoding="utf-8") as f:
         for r in out: f.write(json.dumps(r, ensure_ascii=False) + "\n")
