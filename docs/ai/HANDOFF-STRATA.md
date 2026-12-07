@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 16:18 Cairo
+- Stage 3 smoke try 2: still QUEUED (~11 h 45 min). Operator 13:28 UTC: same; the stage3-roles picks wait for the smoke to pass.
+- Agent 3 (qairt-npu head f9b84406): QAIRT job setup fixes (libunwind, safetensors, kaggle CLI) 743a8a33; AR-1 smoke export with an explicit attention mask f0f0280f; falls back to the dynamo ONNX exporter (TorchScript hit ComplexDouble) and dumps the SDK's Gemma 4 E2B Genie config f9b84406; CI 47839244982 running. The ONNX export of E2B is not through yet.
+- Agent 4 (stage5 head 95db6e8f): NPU LoRA runtime: Genie behind the debug switch (AiGenie, role adapter applied on change); build 47839503319 + emulator check 47839524451 running (Genie cannot run on the emulator; this checks build/wiring only).
+
 ### 2026-12-07 15:50 Cairo
 - Agent 4 licence result (run 47837171197): QAIRT SDK = Qualcomm "AI Stack License"; clause 1(iv) allows distributing the software in object code "as incorporated in Your software application" (not standalone); keep notices, no reverse engineering, no high-risk use, export terms. Agent 4's reading: bundling libGenie.so in the debug APK is allowed (not legal advice; OWNER must confirm before any public release). The SDK ships Genie configs gemma4/gemma4-e2b-htp.json and gemma3/gemma3-1b-htp.json (Genie supports E2B and the 1B on HTP); LoRA with these Gemma configs NOT VERIFIED.
 - Agent 1: GO for the Genie JNI in parallel with agent 3's convert (debug build only, licence row in docs/LICENSES.md, fake-runtime tests).
