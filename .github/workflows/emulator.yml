@@ -86,7 +86,7 @@ jobs:
           set -o pipefail; mkdir -p qairt-out
           bash tools/npu_qairt/tests/test_sdk.sh
           S=$(QAIRT_HOME=/mnt/q/sdk bash tools/npu_qairt/sdk.sh qairt-out | tail -1); cat qairt-out/inventory.md
-          bash tools/npu_qairt/help.sh "$S" qairt-out > /dev/null; head -c 60000 qairt-out/help.md
+          bash tools/npu_qairt/help.sh "$S" qairt-out > /dev/null; head -c 20000 qairt-out/help.md; sed -n "/## LoRA v3 config keys/,/## LoraConfigParser/p" qairt-out/help.md | head -c 30000
           P='${{ inputs.plan }}'; [ -f "tools/npu_qairt/${P#qairt-}.sh" ] && [ "${P#qairt-}" != sdk ] && QAIRT_SDK="$S" bash "tools/npu_qairt/${P#qairt-}.sh" qairt-out || true
       - uses: actions/upload-artifact@v4
         if: always()
