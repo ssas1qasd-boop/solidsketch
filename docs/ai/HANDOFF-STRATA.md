@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 15:16 Cairo
+- OWNER: status every 60 min now (usage limit); agents save tokens. Owner wants agent 3's QAIRT build as fast as possible (ideally ~2 h; agent 1 told him the full path likely takes longer; agent 3 reports at ~13:15 UTC + 2 h what was reached).
+- Agent 3 (branch qairt-npu): step 1 tools/npu_qairt/sdk.sh (QAIRT 2.52.0.261104 zip) 8740c390; first CI try failed on the version check (sdk.yaml says 2.52.0) -> fixed in 7598cfa2 (compare 3 parts, test 6/6) + step 2a toolchain started; CI 47828627904 running.
+- Agent 4 (stage5 f86efb20): QAIRT 2.52 inventory job (licence text, redistribution lines, libGenie) committed; CI 47826561926 running. 16-case host run 47820433504 and in-app run 47807001227 still running.
+- Stage 3 smoke try 2: still QUEUED (~10 h 45 min).
+
 ### 2026-12-07 15:05 Cairo
 - OWNER (~13:00 UTC, PIPELINE c07f14ee): APPROVED a second NPU build path with Qualcomm tools (ONNX -> QAIRT 2.52) for LoRA on the NPU. Owners: agent 3 = build path (branch qairt-npu, tools/npu_qairt/, CI CPU only); agent 4 = runtime (Genie JNI, debug) + 16 team tests + Qualcomm licence check; operator = dispatch/monitor CI jobs.
 - Agent 3 (resumed) plan: (1) qairt-sdk ~1 h: download QAIRT 2.52.0.261104 (same zip as sdk-qualcomm 2.4.1), size/sha, list tools + libGenie, licence text into docs/LICENSES.md (gate before any APK); (2) onnx-export ~1 day, highest risk: stage 2 merged E2B text decoder only, HF+PEFT with 4 placeholder rank-16 role adapters, Linear as 1x1 Conv (LoRA v3), static shapes AR-128 prefill + AR-1 decode, context 2048/4096, KV cache as graph I/O, swap + layer-by-layer export; (3) convert + quantize ~1 day: qairt-converter --lora_weight_list, qairt-quantizer a16w8 with training-only calibration, qairt-lora-importer; (4) context binary ~0.5 day for SM8750 / HTP v79 with --adapter_weight_config, sections listed + sizes. Total ~3-4 CI days if nothing blocks.
