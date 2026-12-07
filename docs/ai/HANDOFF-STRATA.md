@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 15:25 Cairo
+- Agent 4, 16-case BASELINE (run 47820433504: host llama-server, stage 2 GGUF + 4 UNTRAINED role adapters, app team code on the emulator): 1/16 pass, and the only pass is case 6 "extrude 40x20 rect, copy twice", which takes the exact-phrase path with no model in it. Fails: 5 flange cases, bushing, L bracket, disc, plate and the 5 AR cases; in every fail the worker gives text or a wrong call, so the size check fails. Time 19-97 s per case (avg ~56 s: plan ~10 s, worker try 1 ~41 s for the 2.7k-token prompt prefill, retries ~2 s with the prompt cache). Server RSS 4.57-4.63 GB, app PSS 249-255 MB. This is the reference to beat once the role adapters are trained.
+- In-app CPU run 47807001227 failed (emulator prefill ~2.5 s/token, case 1 timed out at 2,300 s). llama.cpp work is closed (baseline done). QAIRT inventory 47826561926 still running.
+
 ### 2026-12-07 15:16 Cairo
 - OWNER: status every 60 min now (usage limit); agents save tokens. Owner wants agent 3's QAIRT build as fast as possible (ideally ~2 h; agent 1 told him the full path likely takes longer; agent 3 reports at ~13:15 UTC + 2 h what was reached).
 - Agent 3 (branch qairt-npu): step 1 tools/npu_qairt/sdk.sh (QAIRT 2.52.0.261104 zip) 8740c390; first CI try failed on the version check (sdk.yaml says 2.52.0) -> fixed in 7598cfa2 (compare 3 parts, test 6/6) + step 2a toolchain started; CI 47828627904 running.
