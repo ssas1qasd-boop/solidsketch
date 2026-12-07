@@ -50,8 +50,10 @@ class AiLlama(private val native: Native, adapters: List<Role>, private val syst
 
     /** The team's model: the role conversations (worker / retry / judge) to the small model, everything else (the
      *  liaison, normal chat agents) to the coordinator [main]. */
-    class Route(private val main: AiAgents.Model, private val workers: AiLlama) : AiAgents.Model {
-        private fun pick(id: String): AiAgents.Model = when (roleOf(id)) { Role.WORKER, Role.RETRY, Role.JUDGE -> workers; else -> main }
+    class Route(private val main: AiAgents.Model, private val workers: AiLlama, private val liaisonToo: Boolean = false) : AiAgents.Model {
+        /** [liaisonToo] (owner 2026-12-07, one model for all 4 seats): the chat seat (liaison) uses the plan adapter too. */
+        private fun pick(id: String): AiAgents.Model = when (roleOf(id)) {
+            Role.WORKER, Role.RETRY, Role.JUDGE -> workers; Role.PLAN -> if (liaisonToo) workers else main; else -> main }
         override fun open(id: String, system: String) = pick(id).open(id, system)
         override fun send(id: String, text: String) = pick(id).send(id, text)
         override fun close(id: String) = pick(id).close(id)

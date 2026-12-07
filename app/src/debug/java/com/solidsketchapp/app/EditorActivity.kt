@@ -931,7 +931,8 @@ class EditorActivity : ComponentActivity() {
                                 loras.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.name.removePrefix("lora-").removeSuffix(".gguf").uppercase()) },
                                 systemTurn = args.getOrNull(2) == "gemma4")
                             aiLlama = lm
-                            aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm) else lm
+                            // args[3] "all": the chat seat (liaison) on the same model with the plan adapter (one model, 4 seats)
+                            aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm, liaisonToo = args.getOrNull(3) == "all") else lm
                             aiTeamTries = args.getOrNull(1)?.toIntOrNull()
                             done(true, "llama loaded in $ms ms: ${d.name}/base.gguf ${java.io.File(d, "base.gguf").length()} bytes, adapters ${loras.map { "${it.name} ${it.length()}" }}")
                         }

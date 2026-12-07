@@ -288,6 +288,39 @@ elif [ "${PLAN#spot-chat-worker}" != "$PLAN" ]; then  # spot-chat-worker[-g3]: [
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-free" --n 50 --par 4 2>&1 | grep -E "BENCH|Error|error" | head -12
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-full" --n 30 --par 4 --grammar --full-system 2>&1 | grep -E "BENCH|Error|error" | head -8
   done
+elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage 2 model (GGUF) + 4 role adapters, all 4 seats ----
+  # llama-e2b-<run id>: the gguf-stage2 artifact of that train-stage2-gguf run. Seats (AiTeam): chat / liaison = plan adapter,
+  # worker (try 1) = worker adapter, worker try 2+ = retry adapter, reviewer = judge adapter. Adapters UNTRAINED until the
+  # GPU run; then the trained ones. Real model, in the app (libss_llama.so), no coordinator server.
+  STEP_FILES=""
+  adb shell wm size 540x1170; adb shell wm density 210; sleep 2
+  shot64() { base64 -w 2000 < "$OUT/shots/team-$1.png" | sed "s/^/SHOT64 $1 /" || true; }
+  tshot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/team-$1.png"; shot64 "$1"; }
+  RID=${PLAN#llama-e2b-}; G=build/gguf-e2b; mkdir -p "$G"
+  gh run download "$RID" -n gguf-stage2 -D "$G" 2>&1 | tail -1; log "gguf: $(ls -l $G | tr '\n' ' ' | tr -s ' ')"
+  adb shell run-as $PKG mkdir -p files/llama
+  for f in base lora-worker lora-retry lora-judge lora-plan; do
+    adb push "$G/$f.gguf" /data/local/tmp/$f.gguf > /dev/null && adb shell "run-as $PKG cp /data/local/tmp/$f.gguf files/llama/$f.gguf" && adb shell rm /data/local/tmp/$f.gguf
+  done
+  log "on the device: $(adb shell run-as $PKG ls -l files/llama | tr '\n' ' ' | tr -s ' ')"
+  adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS" | head -1 | sed 's/^/LLAMAMEM before /'
+  WAIT=900; quick "stage 2 model GGUF + 4 role adapters through llama.cpp, all 4 seats (debug switch ai-llama ... all), 1 try per step" ai-llama llama 1 gemma4 all; WAIT=300
+  echo "LLAMALINE load $LAST_RES $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-600)"
+  adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS" | head -1 | sed 's/^/LLAMAMEM loaded /'
+  cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
+  quick "chat open" ai-chat open
+  k=0
+  while IFS= read -r line; do
+    k=$((k + 1)); q=$(echo "$line" | python3 -I -c 'import json,sys; print(json.loads(sys.stdin.read())["prompt"])')
+    cmd clear clear-all > /dev/null
+    ( sleep 90; tshot e2b-$k-working 0 ) & MIDPIDS+=($!)
+    WAIT=2400; quick "B case $k: $q" ai-team-say "$(printf '%s' "team: $q" | base64 -w0)" DONE 2300; WAIT=300
+    echo "LLAMALINE case $k $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-2200)"
+    tshot e2b-$k-result; cmd team-cancel ai-team-cancel > /dev/null
+    adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS" | head -1 | sed "s/^/LLAMAMEM case $k /"
+  done < tools/train/stage5/emulator_cases.jsonl
+  grep -E "SsLlama" "$OUT/logcat.txt" | tail -30 | sed 's/^/LLAMALOG /' | cut -c1-300
+  adb shell wm size reset; adb shell wm density reset
 elif [ "$PLAN" = spot-chat-llama ]; then  # ---- stage 5 LoRA per role in the app: workers on llama.cpp, liaison on the coordinator ----
   # REAL models: the coordinator = the Gemma 4 E2B CPU server on the runner (adb reverse); the workers = Gemma 3 1B GGUF
   # in the app (libss_llama.so) with 4 role adapters (UNTRAINED until stage 5's adapters exist), swapped per conversation.

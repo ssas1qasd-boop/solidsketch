@@ -139,15 +139,15 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         # stage5 branch only (owner 2026-12-07 ~04:55 Cairo): the HF read token for the gated Gemma 3 1B worker bench
         # (plan spot-chat-worker); never printed
-        env: { HF_TOKEN: "${{ startsWith(inputs.plan, 'spot-chat-worker') && secrets.solidg || '' }}" }
+        env: { HF_TOKEN: "${{ startsWith(inputs.plan, 'spot-chat-worker') && secrets.solidg || '' }}", GH_TOKEN: "${{ startsWith(inputs.plan, 'llama-') && github.token || '' }}" }
         with:
           api-level: 35
           target: default  # runs 6-9: Google Play Services start-up on 2 cores + software GPU caused ANRs; the app needs no GMS
           arch: x86_64
           profile: pixel_6
           cores: 2
-          ram-size: 4096M
-          disk-size: 4096M
+          ram-size: ${{ startsWith(inputs.plan, 'llama-') && '6144M' || '4096M' }}
+          disk-size: ${{ startsWith(inputs.plan, 'llama-') && '10240M' || '4096M' }}
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: PLAN="${{ inputs.plan }}" bash scripts/emulator_check.sh app/build/outputs/apk/debug/solidsketch_v27-debug.apk emulator-out

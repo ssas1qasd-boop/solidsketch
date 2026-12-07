@@ -24,6 +24,11 @@ class PushWorker(unittest.TestCase):
         r = run("gemma4-e2b", "plan"); self.assertEqual(0, r.returncode, r.stdout)
         self.assertIn('"S5_SPLIT_GPUS", "1"', open(os.path.join(ROOT, "build/kaggle/kernel-solidsketch-s5w-gemma4-e2b-plan/kernel_worker.py")).read())
         self.assertNotEqual(0, run("gemma4-e2b", "single").returncode)
+        r = run("stage2-e2b", "worker"); self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        k = os.path.join(ROOT, "build/kaggle/kernel-solidsketch-s5w-stage2-e2b-worker")
+        self.assertEqual(["u/solidsketch-lora-z"], json.load(open(os.path.join(k, "kernel-metadata.json")))["kernel_sources"])
+        src = open(os.path.join(k, "kernel_worker.py")).read()
+        self.assertIn('"S5_INIT", "/kaggle/input/solidsketch-lora-z"', src); self.assertIn("roles-gemma4-e2b", src)
         self.assertNotEqual(0, run("gemma3-1b", "chef").returncode)
 
 

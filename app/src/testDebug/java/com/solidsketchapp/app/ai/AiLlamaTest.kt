@@ -49,5 +49,10 @@ class AiLlamaTest {
         r.open("t-worker-1-1", "S"); assertTrue(r.send("t-worker-1-1", "Task").startsWith("{"))
         r.open("r1-agent-1", "S"); assertEquals("main", r.send("r1-agent-1", "x"))
         assertEquals(1, n.calls.size)
+        // one model for the 4 seats: chat (liaison) = plan adapter, workers = worker / retry / judge adapters
+        val all = AiLlama(n, listOf(AiLlama.Role.WORKER, AiLlama.Role.RETRY, AiLlama.Role.JUDGE, AiLlama.Role.PLAN))
+        val r2 = AiLlama.Route(main, all, liaisonToo = true)
+        r2.open("t-liaison", "P"); r2.send("t-liaison", "plan")
+        assertEquals(3, n.calls.last().first)
     }
 }

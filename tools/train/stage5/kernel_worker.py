@@ -48,6 +48,7 @@ BASE = os.environ.get("S5_BASE", "/kaggle/input/gemma-3/transformers/gemma-3-1b-
 DATA = os.environ.get("S5_DATA", "/kaggle/input/solidsketch-ai-train-s5w")   # role mode: <dataset>/roles-<base>
 OUT = os.environ.get("S5_OUT", "/kaggle/working")
 EPOCHS = int(os.environ.get("S5_EPOCHS", "2")); LR = float(os.environ.get("S5_LR", "1e-4"))
+INIT = os.environ.get("S5_INIT", "")   # setup B base = OUR stage 2 model: the stage 2 LoRA (kernel output) merged in first
 ROLE = os.environ.get("S5_ROLE", "")   # LoRA per role (roles.py): worker | retry | judge | plan; "" = all worker rows
 SPLIT = os.environ.get("S5_SPLIT_GPUS", "0") == "1"   # Gemma 4 E2B: the model split over both T4s (device_map auto)
 RANK = int(os.environ.get("S5_RANK", "16")); ACC = int(os.environ.get("S5_ACC", "8"))
@@ -78,6 +79,13 @@ def main():
     dt = torch.bfloat16 if bf16 else torch.float32
     model = (AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt, device_map="auto", max_memory={0: "7GiB", 1: "7GiB"}) if SPLIT
              else AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt).cuda())
+    if INIT:
+        import glob
+        from peft import PeftModel
+        cands = sorted(glob.glob(os.path.join(INIT, "**", "adapter_model.safetensors"), recursive=True), key=lambda p: ("resume" not in p, p))
+        if not cands: raise SystemExit(f"no stage 2 adapter under {INIT}")
+        model = PeftModel.from_pretrained(model, os.path.dirname(cands[0])).merge_and_unload()
+        print("merged the stage 2 adapter", cands[0], flush=True)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05,
                                              target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
