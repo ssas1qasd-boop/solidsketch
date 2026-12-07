@@ -1,0 +1,16 @@
+{
+ "fix": 0.1452991452991453,
+ "fix:depth on a through hole": 0.5714285714285714,
+ "fix:group with no repeated set": 0.1111111111111111,
+ "fix:invented feature": 0.25,
+ "fix:map_done too early": 0.1,
+ "fix:number not on the drawing": 0.09090909090909091,
+ "fix:round part as a box": 0.14285714285714285,
+ "fix:same part twice": 0.08333333333333333,
+ "fix:several bodies in with": 0.14285714285714285,
+ "fix:task id as part": 0.35714285714285715,
+ "fix:unknown part": 0.36363636363636365,
+ "howto": 0.3333333333333333,
+ "right": 0.043478260869565216,
+ "task": 0.06666666666666667
+}
