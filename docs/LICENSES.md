@@ -143,3 +143,12 @@ No new dependency. The team uses only Android platform APIs (foreground `Service
 `PowerManager` partial wake lock, `Notification`) and the app's own code. Saved skills are plain JSON written with
 `org.json` (built into Android). Local JVM checks of the team code used a test-only org.json stand-in outside the
 repo (never committed, never shipped).
+
+## Stage 5 worker models (owner approved 2026-12-07, docs/ai/STAGE5.md section 4)
+Under study; the winner ships in the app only after the owner sees the comparison table.
+
+| Model | Version / source | Licence | Use |
+|---|---|---|---|
+| FunctionGemma 270M (`google/functiongemma-270m-it`; LiteRT-LM export `soniqo/FunctionGemma-270M-LiteRT-LM` for the untrained CPU baseline) | 270M it | Gemma Terms of Use + Gemma Prohibited Use Policy (not OSI open source: use restrictions passed on to users, licence notice required) | candidate worker model; fine-tuned on Kaggle (stage 5) |
+| Gemma 3 1B (`google/gemma-3-1b-it`; LiteRT-LM `litert-community/Gemma3-1B-IT`) | 1B it | Gemma Terms of Use + Gemma Prohibited Use Policy (same terms) | candidate worker model; fine-tuned on Kaggle (stage 5) |
+| LiteRT-LM Python (`litert-lm`) | 0.20.1 | Apache-2.0 | runner-only bench (`tools/train/stage5/worker_bench.py`), already used by the emulator model server |

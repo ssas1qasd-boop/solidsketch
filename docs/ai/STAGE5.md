@@ -1,4 +1,4 @@
-# Stage 5: team mode training (agent 4, owner 2026-12-07 ~02:10 and ~03:15 Cairo) — PROPOSAL, waiting for the owner
+# Stage 5: team mode training (agent 4, owner 2026-12-07 ~02:10 and ~03:15 Cairo) — APPROVED by the owner 2026-12-07; trains only after stage 4 is complete
 
 Branch `stage5` (from `chat-agents`). Nothing is built or trained before the owner approves this mix.
 
@@ -78,3 +78,15 @@ Owner decision needed: shipping a model under the Gemma Terms of Use (not Apache
 1. Approve the mix (rows per source, 2,550 total) or change counts.
 2. Approve the LoRA setup and about 5 h of Kaggle GPU after stage 4.
 3. Approve the worker study (2 extra Kaggle trainings, small: about 1 h each on T4) and the Gemma Terms of Use question.
+
+## 8. Prep status (no Kaggle GPU used)
+
+| Item | Where | State |
+|---|---|---|
+| Frozen team test set (120: 40 parts, 30 then, 20 planner, 15 retry, 15 skill; 60 EN / 60 AR) and worker test set (200: 10 commands x 20) | `tools/train/stage5/specs.py test`, manifest `stage5_manifest.json` | done; train and test sizes from separate grids; tests `test_stage5_specs.py` |
+| Team rows from the app's own AiTeam (worker, retry, nudge with the wrong turn at weight 0, plan, judge, skill) | `AiTeamRowsTest` (always-on sample + `fullBuild`) | done; Result texts are the app's; every learned worker line in the app grammar |
+| Mix + leak gate (all eval sets, frozen team/worker sets, emulator team cases, stage 1-4 manifest; final overlap 0 or fail) | `tools/train/stage5/stage5_mix.py`, `config.json`, `tools/train/stage5_data.sh` | done; tests `test_stage5_mix.py`; full build waits for stage 4 (replay rows, weak kinds) |
+| Multi-turn loss (learned assistant turns only) | `tools/train/stage5/multiturn.py` | done with tests; to be copied into the stage 5 kernel before training |
+| team_dispatch rows (coordinator -> worker task) | — | placeholder: needs the dispatch prompt of the worker architecture; its quota spills to team_worker until then |
+| emulator_passed rows (stages 2-4 real-model successes) | input file | collector to write from the emulator turn logs once stage 3/4 runs exist |
+| Worker baseline (untrained FunctionGemma 270M / Gemma 3 1B, CPU) | `worker_bench.py`, emulator plan `spot-chat-worker` | running |
