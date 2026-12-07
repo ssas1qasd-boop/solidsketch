@@ -14,4 +14,5 @@ M=$D/base; if [ ! -f "$M/tokenizer.json" ]; then kaggle models instances version
   C=$(find "$M" -name tokenizer.json | head -1); [ "$(dirname "$C")" = "$M" ] || cp "$(dirname "$C")"/*token* "$(dirname "$C")"/*.json "$M"/ 2>/dev/null; find "$M" -name "*.safetensors" -delete; fi
 pip install -q "transformers>=4.56" sentencepiece tokenizers > /dev/null 2>&1
 python3 tools/train/stage3_hard.py "$D/ds" "$E" "$M" "$D/out" 300
+python3 tools/train/stage3_leak8.py "$D/ds" || true
 python3 tools/train/evalsets/leak_gate.py "$D/out/hard.jsonl"
