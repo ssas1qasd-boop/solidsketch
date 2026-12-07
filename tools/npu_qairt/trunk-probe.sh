@@ -11,5 +11,5 @@ pip install -q --extra-index-url https://download.pytorch.org/whl/cpu "transform
   onnx==1.18.0 onnxscript==0.7.0 onnx-ir==0.2.1 torch==2.10.0 torchvision==0.25.0 onnxruntime==1.31.0 psutil datasets safetensors opencv-python-headless 2>&1 | grep -vi "notice\|dependency resolver\|requires\|incompatible" | tail -3
 pip list 2>/dev/null | grep -iE "^(torch|transformers|onnx|onnxscript|onnx-ir|onnxruntime|aimet|qai)" 
 python -c "import qai_hub_models.models.templates.gemma4.model" 2>&1 | tail -2
-echo "## trunk probe"; python -I "$H/trunk_probe.py" "$M" "$O/trunk" 4 128 4096 2>&1 | grep -vE "it/s|%\|" | tail -60; echo "rc=$?"
+echo "## trunk probe"; python -I "$H/trunk_probe.py" "$M" "$O/trunk" 10 128 4096 2>&1 | grep -vE "it/s|%\|" | tail -60; echo "rc=$?"
 du -sh /mnt/q/trunk_parts/part* 2>/dev/null
