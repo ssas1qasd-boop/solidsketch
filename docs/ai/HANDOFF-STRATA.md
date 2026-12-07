@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 23:32 Cairo
+- Stage 3 full (solidsketch-lora-g v1): still QUEUED on Kaggle T4 x2 (~4 h; operator pull 47923008811 at 21:30 UTC; nothing failed). Next pull ~22:30 UTC.
+- Agent 3 (qairt-npu head 71197562): npu-smoke on the Genie-layout graph: creator + converter OK (run 47916571776); calibration now feeds the creator's LoRA alpha inputs 71197562; trunk_lora names attach points from the Conv weight initializers (the template graph has no module scopes) d0e55c88. Next: quantizer -> SM8750 ctx bin -> qairt-npu-smoke.
+- Agent 4: waits for qairt-npu-smoke.
+
 ### 2026-12-07 22:30 Cairo
 - Stage 3 full (solidsketch-lora-g v1): still QUEUED on Kaggle T4 x2 (~3 h; operator pull 47911316788; nothing failed). Next pull ~21:30 UTC.
 - Agent 3 (qairt-npu head 180560a7): trunk probe runner died silently once (run 47901647490) -> 28 GB swap + streamed log + memory ticks 4b15eb3f; random init for the cut graph 58ed3af8; npu-smoke now = Genie-layout tiny E2B (qai-hub-models gemma4 template) + 4 Conv LoRA roles on the SHA projections -> creator 180560a7 (next: converter/quantizer/ctx bin -> qairt-npu-smoke for agent 4).
