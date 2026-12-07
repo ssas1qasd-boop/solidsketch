@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 09:23 Cairo
+- Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~4 h 50 min). No operator note since 05:45 UTC (the 06:45 train-pull is missing; the account hit its 5-hour usage limit, reset 07:20 UTC).
+- Agent 4 was stopped by the same usage limit and was resumed at 07:22 UTC. Gemma 3 1B 100-task rerun 47759781376 = success (numbers pending from agent 4); stage5 emulator check 47764483667 = success; Build APK 47764183052 failed only on an HTTP 429 download limit.
+- Agent 3: idle until stage 3. No owner decisions.
+
 ### 2026-12-07 08:47 Cairo
 - Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~4 h 15 min); the operator's 06:45 UTC train-pull note is not in PIPELINE yet.
 - Agent 4 (stage5): commit 1fe7fd5d "lora bench: build llama-server from the clone" (LoRA bench rerun). Build APK 47764183052 on stage5 failed only on a download rate limit (HTTP 429 fetching the Qualcomm NPU libraries), so it is not a code error; emulator check 47764483667 is running. Gemma 3 1B 100-task rerun 47759781376 is still running.

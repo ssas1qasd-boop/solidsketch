@@ -31,7 +31,7 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 
 Don't touch `ai-agents`, the default branch or PR #2.
 
-## 2. State at hand-off (refreshed with each 20-min status; last UTC 06:47)
+## 2. State at hand-off (refreshed with each 20-min status; last UTC 07:23)
 - **Stage 3:** step 6 smoke try 2 (model split over the 2 T4s, no DDP, fp32 addmm fallback) QUEUED on Kaggle T4 x2
   since ~02:31 UTC; the next operator pull was ~06:45 UTC.
   - Try 3 is the last of this budget; after it, ask the owner.
@@ -44,8 +44,8 @@ Don't touch `ai-agents`, the default branch or PR #2.
   - `reward_filtered` (200) and `emulator_ok` (150, option c: new look-alike chat samples) wait for stage 3; rebuild after it.
   - Operator picks the stage4-prep commits listed in PIPELINE.md ("AGENT 3 HAND-OFF ~08:00 Cairo") before stage 4.
 - **Stage 5:** approved (STAGE5.md on `stage5`); prep done; trains only after stage 4.
-  - Worker baseline done for both small models (runs 47735561036 / 47740296374 / 47749519029; 1B 100-task rerun 47759781376 running): FunctionGemma 270M 37-40/200 with grammar; Gemma 3 1B slow with grammar but has an sm8750 NPU build. HF token = secret `solidg`, used only on `stage5`.
-  - LoRA-per-role research: only llama.cpp (MIT) swaps adapters at run time (CPU/GPU, no NPU); bench rerun after commit 1fe7fd5d (llama-server built from the clone); stage5 head 1fe7fd5d; Build APK 47764183052 failed on an HTTP 429 download limit (retry), emulator check 47764483667 running; final table pending for the owner.
+  - Worker baseline done for both small models (runs 47735561036 / 47740296374 / 47749519029; 1B 100-task rerun 47759781376 done (success)): FunctionGemma 270M 37-40/200 with grammar; Gemma 3 1B slow with grammar but has an sm8750 NPU build. HF token = secret `solidg`, used only on `stage5`.
+  - LoRA-per-role research: only llama.cpp (MIT) swaps adapters at run time (CPU/GPU, no NPU); bench rerun after commit 1fe7fd5d (llama-server built from the clone); stage5 head 1fe7fd5d; Build APK 47764183052 failed on an HTTP 429 download limit (retry), emulator check 47764483667 success; if the account hits its 5-hour limit, resume stopped agents with SendMessage after the reset; final table pending for the owner.
 - **Owner's phone:** stage 2 split APKs v2 with the NPU audio fix = run 47748468756 (artifact `apk-model-final-npu`).
   - Install with SAI; needs ~11 GB free.
   - **NPU load on the phone is NOT verified yet.** v1 failed on "tf_lite_audio_encoder_hw not found" (now fixed).
