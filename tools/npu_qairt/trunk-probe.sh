@@ -8,7 +8,7 @@ python3.12 -m venv /mnt/q/vh && . /mnt/q/vh/bin/activate
 # no gemma4 extra on PyPI: the pins of models/gemma_4_e4b_it/requirements.txt + templates/gemma4/requirements.txt (v0.68.0)
 pip install -q --extra-index-url https://download.pytorch.org/whl/cpu "qai-hub-models==0.68.0" 2>&1 | tail -2
 pip install -q --extra-index-url https://download.pytorch.org/whl/cpu "transformers>=5.10,<5.11" "aimet-onnx==2.28.0" accelerate==1.12.0 sentencepiece==0.2.1 \
-  onnx==1.18.0 onnxscript==0.7.0 onnx-ir==0.2.1 torch==2.10.0 torchvision==0.25.0 onnxruntime==1.31.0 psutil 2>&1 | grep -vi "notice\|dependency resolver\|requires\|incompatible" | tail -3
+  onnx==1.18.0 onnxscript==0.7.0 onnx-ir==0.2.1 torch==2.10.0 torchvision==0.25.0 onnxruntime==1.31.0 psutil datasets safetensors 2>&1 | grep -vi "notice\|dependency resolver\|requires\|incompatible" | tail -3
 pip list 2>/dev/null | grep -iE "^(torch|transformers|onnx|onnxscript|onnx-ir|onnxruntime|aimet|qai)" 
 echo "## trunk probe"; python -I "$H/trunk_probe.py" "$M" "$O/trunk" 4 128 4096 2>&1 | grep -vE "it/s|%\|" | tail -60; echo "rc=$?"
 du -sh /mnt/q/trunk_parts/part* 2>/dev/null
