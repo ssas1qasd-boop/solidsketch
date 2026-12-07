@@ -60,8 +60,21 @@ class E2B(Gemma4PreSplitBase):
     model_id = "gemma_4_e2b_it_local"; model_asset_version = 1; min_memory_recommended = 16
 
 
-def build():
-    torch.manual_seed(0); m = E2B(checkpoint=str(cdir), load_pretrained=not tiny); m._exporting_onnx = True; return m
+def build(keep_tables=False):
+    torch.manual_seed(0); m = E2B(checkpoint=str(cdir), load_pretrained=not tiny); m._exporting_onnx = True
+    if not keep_tables: drop_tables(m)
+    return m
+
+
+def drop_tables(m):
+    """The graph takes inputs_embeds + per_layer_inputs (host LUTs), so the token and PLE tables (1.6 + 9.4 GB fp32 on E2B)
+    are dead weight in the export; the full build's runner died during the export (run 47932972271)."""
+    tm = m.model.model; heads = {id(p) for n, p in m.model.named_parameters() if "lm_head" in n}
+    for name in ("embed_tokens_per_layer", "embed_tokens"):
+        e = getattr(tm, name, None); w = getattr(e, "weight", None)
+        if w is None or id(w) in heads or w.data_ptr() in {p.data_ptr() for n, p in m.model.named_parameters() if "lm_head" in n}: continue
+        e.weight = torch.nn.Parameter(torch.zeros(1, w.shape[1]), requires_grad=False); del w
+    import gc; gc.collect()
 
 
 class Wrap(torch.nn.Module):
@@ -107,7 +120,7 @@ def calib(spec):
     if cf:
         from transformers import AutoTokenizer
         from qai_hub_models.models.templates.gemma4.model import build_gemma4_genie_inputs, Gemma4RopeEmbedding
-        tok = AutoTokenizer.from_pretrained(str(ck)); m = build(); rope = Gemma4RopeEmbedding(max_length=CTX, config=m.llm_config)
+        tok = AutoTokenizer.from_pretrained(str(ck)); m = build(keep_tables=True); rope = Gemma4RopeEmbedding(max_length=CTX, config=m.llm_config)
         for line in open(cf, encoding="utf-8"):
             if len(samples) >= n: break
             if not line.strip(): continue
