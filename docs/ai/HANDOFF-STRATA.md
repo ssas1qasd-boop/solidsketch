@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 08:47 Cairo
+- Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~4 h 15 min); the operator's 06:45 UTC train-pull note is not in PIPELINE yet.
+- Agent 4 (stage5): commit 1fe7fd5d "lora bench: build llama-server from the clone" (LoRA bench rerun). Build APK 47764183052 on stage5 failed only on a download rate limit (HTTP 429 fetching the Qualcomm NPU libraries), so it is not a code error; emulator check 47764483667 is running. Gemma 3 1B 100-task rerun 47759781376 is still running.
+- Agent 3: idle until stage 3. No owner decisions.
+
 ### 2026-12-07 08:25 Cairo
 - Worker-model baseline (untrained, runner CPU, frozen worker set): FunctionGemma 270M 37-40/200 with the app grammar (fillet/revolve ok, most commands 0), 0/50 without, does not fit the full tool list (1,024 window), 1.6-2.8 s/task, 560 MB, no public NPU build. Gemma 3 1B: 0/50 exact without grammar (right idea, wrong JSON shape), ~25 s/task with grammar (100-task rerun 47759781376 running), 511 MB, HAS an sm8750 NPU build. One engine x4 conversations = served one after another (no real parallelism); 4 engines cost RAM.
 - LoRA-per-role research: LiteRT-LM 0.20 has no LoRA API, MediaPipe = one adapter at load (GPU), llama.cpp (MIT) supports one model + a run-time adapter per context (CPU/GPU, no Qualcomm NPU); bench 47760419526 done, numbers pending from agent 4.
