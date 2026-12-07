@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 13:47 Cairo
+- Stage 3 smoke try 2: still QUEUED (~9 h 15 min). Operator train-pull 47810033592 at 11:27 UTC: same, nothing failed; next ~12:30 UTC.
+- Agent 4 (stage5 e823d87c): llama-server path for emulator runs committed (AiLlamaRemote: same seats/formats, per-request role adapter); build 47811986734 running, then plan llama-host-e2b. In-app E2B run 47807001227 still running (expected slow on the emulator CPU).
+
 ### 2026-12-07 13:35 Cairo
 - Agent 4: 1B in-app llama run 47795360246 FAILED on time. Mechanics work: 1B GGUF + 4 adapters load in 1.3 s, each adapter 19-27 ms, swap 1-3 ms, PSS 1.49 GB. But the emulator's x86 CPU prefills ~1 token/s (256-token chunk ~225 s) and a worker turn is 2.7-4.6k tokens -> 40+ min per turn. Bug found and fixed: 2nd-turn prompt exceeded n_ctx 4,096 -> now 8,192. The E2B in-app run 47807001227 will hit the same CPU limit.
 - New plan for quality: llama-host-e2b-<run>: llama-server on the runner host (native AVX2) with the same GGUF + 4 role adapters; the app's own team code on the emulator talks to it through adb reverse (AiLlamaRemote: same seats, chat format, per-request role adapter). Cases: 6 emulator team cases + 10 frozen team cases (5 EN / 5 AR), 1 try per step; per case pass/fail, s/case, server RSS, app PSS. The in-app path stays for RAM/swap numbers and the phone.
