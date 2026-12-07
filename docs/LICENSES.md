@@ -19,6 +19,9 @@ Rule: every dependency is listed here with its license *before* it is added.
 | Android NDK r30 LLVM libc++ (`libc++_shared.so`) | 30.0.16248370 | Apache-2.0 WITH LLVM-exception | C++ runtime, shipped in the APK (milestone 1) |
 | sscore (our own code) | 0.1.0 | proprietary (owner) | native core, `sscore/` |
 | Qualcomm AI Runtime (QAIRT) SDK | 2.52.0.261104 | Qualcomm AI Stack License (LICENSE.pdf; NOTICE.txt, QNN_NOTICE.txt): object code may be distributed only as part of our app, never standalone (1(iv)); no reverse engineering (2a); keep the notices (2b); high-risk-use and export terms | build tools on CI (qairt-converter / quantizer / lora tools / qnn-context-binary-generator) for the NPU LoRA path; runtime libs (libGenie, HTP) only inside the debug app. Not open source. Read from run 47837171197 (agent 4) |
+| qai-hub-models (`templates/gemma4`, Gemma 4 Genie export code) | 0.68.0 | BSD-3-Clause (repo LICENSE) | build-time only on CI (local CPU export of the Genie-layout trunk; no AI Hub cloud). Nothing shipped except our outputs |
+| aimet-onnx | 2.28.0 | BSD-3-Clause (PyPI metadata) | build-time only on CI (quantization helpers used by the qai-hub-models gemma4 template). Not shipped |
+| transformers (Hugging Face) | 5.10.x for the template export, 5.26.0 for the smoke | Apache-2.0 | build-time only on CI (Gemma 4 model code for ONNX export). Not shipped |
 | Android Gradle Plugin | 8.7.3 | Apache-2.0 | build only, not shipped |
 | CMake 4.1.2 / Ninja (Android SDK) | 4.1.2 | BSD-3-Clause / Apache-2.0 | build only, not shipped |
 | Kotlin stdlib (org.jetbrains.kotlin:kotlin-stdlib, + org.jetbrains:annotations 13.0) | 2.0.21 | Apache-2.0 | shipped in the APK (milestone 3, Kotlin viewer) |
