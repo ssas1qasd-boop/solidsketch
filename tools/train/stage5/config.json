@@ -1,0 +1,17 @@
+{
+ "_note": "Stage 5 mix (docs/ai/STAGE5.md section 3, owner approved 2026-12-07). Rows per source in order; a short source spills to spill (default team_worker). total is a hard cap.",
+ "total": 2550,
+ "seed": 5,
+ "sources": [
+  {"name": "emulator_passed", "quota": 300, "_": "(i) real-model successes of stages 2-4 on the emulator, outside every eval set (input file; may be short)"},
+  {"name": "team_worker", "quota": 450, "_": "(ii) worker conversations: typed part requests -> tool calls at the stated size"},
+  {"name": "team_retry", "quota": 200, "_": "(ii) try 2 after the reviewer's size reason"},
+  {"name": "team_nudge", "quota": 100, "_": "(ii) the claim (weight 0) -> 'nothing is built yet' -> the first tool call"},
+  {"name": "team_plan", "quota": 250, "_": "(ii) liaison plan JSON (one-sentence requests first)"},
+  {"name": "team_dispatch", "quota": 150, "_": "(ii) coordinator -> worker tool-language task: PLACEHOLDER until the worker architecture's dispatch prompt exists"},
+  {"name": "team_judge", "quota": 150, "_": "(ii) reviewer turns {ok / why with numbers}"},
+  {"name": "team_skill", "quota": 100, "_": "(ii) a saved skill's filled-in step as a worker conversation"},
+  {"name": "stage4_weak", "quota": 300, "_": "(iii) stage 4's weakest kinds: PLACEHOLDER until stage 4's results"},
+  {"name": "replay", "quota": 550, "_": "(iv) 22 % replay of stages 1-4 training rows"}
+ ]
+}
