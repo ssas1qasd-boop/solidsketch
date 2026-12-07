@@ -101,4 +101,18 @@ check("cancel: 'Cannot access kernel' / kernels.get denied counts as gone", "Can
 check("cancel: refuses when lora-g (full) or lora-z holds a GPU", "solidsketch-lora-g\"" in cs and "solidsketch-lora-z" in cs)
 check("cancel: train.yml train-stage3-smoke-t4 = cancel_smoke.sh && ACCEL=NvidiaTeslaT4 stage3 smoke",
       "train-stage3-smoke-t4" in wf and "bash tools/train/cancel_smoke.sh \"$U\" && ACCEL=NvidiaTeslaT4 bash tools/train/stage3.sh \"$U\" smoke" in wf)
+# smoke 47735614445 (T4 x2): TRL 1.19 chunked_logprob backward calls torch.addmm(bf16 -> out_dtype fp32), which needs
+# compute capability >= 8.0 (T4 = 7.5). On such GPUs turn TRL's _MM_OUT_DTYPE off (it then upcasts to fp32 itself: same math).
+ns2 = {}
+for node in tree.body:
+    if isinstance(node, ast.FunctionDef) and node.name == "needs_fp32_mm":
+        exec(compile(ast.Module([node], []), "grpo.py", "exec"), ns2)
+f = ns2.get("needs_fp32_mm")
+check("fp32 mm: T4 (7,5) needs the fallback", f is not None and f((7, 5)))
+check("fp32 mm: P100 (6,0) needs the fallback", f is not None and f((6, 0)))
+check("fp32 mm: A100 (8,0) keeps TRL's fast path", f is not None and not f((8, 0)))
+i_fb = src.find("_MM_OUT_DTYPE = False")
+check("fp32 mm: chunked_logprob and chunked_divergence both patched before the trainer",
+      0 < i_fb < i_tr and "chunked_logprob" in src[i_fb-400:i_fb+400] and "chunked_divergence" in src[i_fb-400:i_fb+400])
+check("fp32 mm: decided from torch.cuda.get_device_capability over every GPU", "get_device_capability(" in src)
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)

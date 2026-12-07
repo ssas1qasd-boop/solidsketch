@@ -82,6 +82,10 @@ def first_device(m):
     return "cuda:0"
 
 
+def needs_fp32_mm(cc):   # torch.addmm(bf16/fp16 -> out_dtype fp32) needs compute capability >= 8.0 (T4 = 7.5)
+    return tuple(cc) < (8, 0)
+
+
 def say(*a):
     if RANK == 0: print(f"[{(time.time() - T0) / 60:6.1f} min]", *a, flush=True)
 
@@ -229,6 +233,10 @@ class Watch(TrainerCallback):
         return control
 
 
+if any(needs_fp32_mm(torch.cuda.get_device_capability(i)) for i in range(NGPU)):   # smoke 47735614445
+    import trl.kernels.chunked_logprob as _clp, trl.kernels.chunked_divergence as _cdv
+    _clp._MM_OUT_DTYPE = False; _cdv._MM_OUT_DTYPE = False   # TRL then upcasts a, b to fp32 itself (same sum, slower)
+    say("GPU cc < 8.0: TRL chunked logprob uses fp32 addmm")
 cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
                  beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=1.0,
                  per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
