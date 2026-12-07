@@ -61,3 +61,5 @@
 {"id": "team-1", "item": "multistep", "cmd": "", "lang": "en", "text": "3 agents: a base plate 100 x 60 x 10; two pins diameter 10 height 30 on top at x = 30 and x = -30; a sphere diameter 20 at x = 0, z = 40.", "expect": {"bodies": 4}}
 {"id": "team-2", "item": "multistep", "cmd": "", "lang": "en", "text": "2 agents: a box 50 x 50 x 50; a cylinder diameter 20 height 60 at x = 80.", "expect": {"bodies": 2}}
 {"id": "team-3", "item": "multistep", "cmd": "", "lang": "en", "text": "3 agents: three spheres diameter 10 in a row along X at x = 0, 20 and 40.", "expect": {"bodies": 3}}
+{"id": "flange-typed-en", "item": "command", "cmd": "typed part", "lang": "en", "text": "make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle", "expect": {"bodies": 1, "bbox": [80, 80, 10], "volume": 48254.9}}
+{"id": "flange-typed-ar", "item": "command", "cmd": "typed part", "lang": "ar", "text": "اعمل فلانشة قطرها 80 مم وسمكها 10 مم فيها 4 خروم 8 مم على دايرة 60 مم", "expect": {"bodies": 1, "bbox": [80, 80, 10], "volume": 48254.9}}
