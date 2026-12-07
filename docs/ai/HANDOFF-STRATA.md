@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 01:36 Cairo
+- STAGE 3 FULL: try 1 left the queue and FAILED after 1.3 min (stage 2 merged OK, then TypeError in stats(picked): grpo.py's answer()/score() shadowed the inlined hard.py's). Operator fixed it (hard.py in its own namespace; grpo 57/57, hard 18/18) and pushed try 2 = lora-g v2 on T4 x2 (run 47944893268) at ~23:31 UTC; it is queued again. Tries left for step 7: 1.
+- FIRST NPU TEST APK FOR THE OWNER: run 47940517069 (stage5 13092a2d), artifact apk-model-genie-47931729487-qairt-npu-smoke (2.58 GB zip: base.apk + split_model0/1, SAI). It packs agent 3's smoke bundle WITH the 4 lora-<role>.bin (rerun 47931729487 success); the owner types /genie in the AI chat: first run unpacks ~4 GB, loads Genie, puts the 4 seats on the NPU, and prints in the chat load ms, unpack s, app PSS + free RAM, and per turn seat, applyLora us, query ms, tokens/s, errors (no adb needed). 10-layer random-weight smoke model: answers are garbage; it tests load, adapter switching and speed. Needs ~8 GB free. Emulator install/unpack check passed; not verified on a phone.
+- Agent 3: FULL stage 2 build 47932972271 still running; adapter weight layout for the ctx-bin sections being fixed (OIHW -> HWIO, e39821ad).
+
 ### 2026-12-08 00:34 Cairo
 - No change since 00:25: stage 3 full still QUEUED (~5 h; operator pull 47934094151 at 22:28 UTC); full stage 2 NPU build 47932972271 and smoke rerun 47931729487 running; agent 4 starting the APK path with the smoke bundle.
 
