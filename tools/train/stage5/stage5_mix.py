@@ -13,7 +13,7 @@ Usage: stage5_mix.py --team team_rows.jsonl [--emulator-passed f] [--stage4-weak
 import collections, json, os, random, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "evalsets"))
-from neardup import EvalIndex
+from neardup import EvalIndex, user_text
 try:
     from frozen import Frozen, MANIFEST
 except Exception:   # the frozen module needs app_format next to it; tests may run without the manifest
@@ -45,6 +45,17 @@ def probe_text(r):
     return t.strip()
 
 
+OPT_IN = re.compile(r"^\s*(?:team|فريق)\s*:\s*", re.I)
+
+
+def eval_text(r):
+    """An eval item's text: the user turn of a messages row, else prompt / request (team test) / task (worker test),
+    without the team opt-in word."""
+    if "messages" in r: t = user_text(r)
+    else: t = r.get("prompt") or r.get("request") or r.get("task") or ""
+    return OPT_IN.sub("", t)
+
+
 def args(argv):
     a = collections.defaultdict(list); k = None
     for x in argv:
@@ -60,7 +71,7 @@ def main(argv):
     rnd = random.Random(cfg.get("seed", 5))
     ix = EvalIndex()
     for p in a.get("eval", []):
-        for r in read([p]): ix.add(os.path.basename(p), {"prompt": probe_text(r) if "messages" in r else r.get("prompt", ""), "sample": r.get("sample")})
+        for r in read([p]): ix.add(os.path.basename(p), {"prompt": eval_text(r), "sample": r.get("sample") or r.get("id")})
     frozen_ids = set()
     for p in a.get("stage5-frozen", []):
         m = json.load(open(p)); frozen_ids |= {x["id"] for x in m.get("team", []) + m.get("worker", [])}

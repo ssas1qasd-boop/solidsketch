@@ -1,0 +1,6 @@
+{"prompt": "make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle, then copy it once", "sample": "emulator-team-2"}
+{"prompt": "make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle", "sample": "emulator-team-0"}
+{"prompt": "اعمل فلانشة قطرها 80 مم وسمكها 10 مم فيها 4 خروم قطر 8 مم على دايرة 60 مم، وبعدين انسخها مرة واحدة", "sample": "emulator-team-3"}
+{"prompt": "make a flange 80 mm diameter 10 mm thick with 6 holes of 8 mm on a 60 mm circle", "sample": "emulator-team-4b"}
+{"prompt": "make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle and a copy of it next to it", "sample": "emulator-team-6"}
+{"prompt": "extrude a 40x20 rectangle 10 mm, then copy it twice", "sample": "emulator-team-1"}

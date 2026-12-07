@@ -62,6 +62,27 @@ class Stage5Mix(unittest.TestCase):
         self.assertEqual(1, r.returncode)
         self.assertIn("PROBLEM", r.stdout)
 
+    def test_team_test_items_are_indexed_without_the_opt_in_word(self):
+        self.assertEqual("make a disc 85 mm", stage5_mix.eval_text({"request": "team: make a disc 85 mm"}))
+        self.assertEqual("اعمل قرص", stage5_mix.eval_text({"request": "فريق: اعمل قرص"}))
+        self.assertEqual("Extrude a 45 x 55 rectangle", stage5_mix.eval_text({"task": "Extrude a 45 x 55 rectangle"}))
+
+    def test_the_real_frozen_sets_keep_the_training_specs_out(self):
+        sys.path.insert(0, os.path.join(HERE, "..", "stage5")); import specs
+        d = self.d
+        write(os.path.join(d, "tt.jsonl"), specs.team_test_set())
+        tr = specs.train_specs(400)
+        team = [row("team_worker", s["steps"][0]["text"], s["id"]) for s in tr]
+        # and one training row that is the frozen item itself
+        t0 = specs.team_test_set()[0]; team.append(row("team_worker", t0["steps"][0]["text"], "team-train-x"))
+        write(os.path.join(d, "team.jsonl"), team)
+        out = os.path.join(d, "o2")
+        r = subprocess.run([sys.executable, "-I", MIX, "--config", os.path.join(d, "cfg.json"), "--team", os.path.join(d, "team.jsonl"),
+                            "--eval", os.path.join(d, "tt.jsonl"), "--out", out], capture_output=True, text=True)
+        self.assertEqual(0, r.returncode, r.stdout)
+        rep = open(os.path.join(out, "leak_report.md"), encoding="utf-8").read()
+        self.assertIn("near-duplicate of eval tt.jsonl: 1", rep)
+
     def test_first_user_turn_is_what_is_compared(self):
         self.assertEqual("x", stage5_mix.probe_text(row("team_worker", "x", "s")))
 

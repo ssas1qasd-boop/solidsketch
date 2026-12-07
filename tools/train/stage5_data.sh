@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Stage 5 (docs/ai/STAGE5.md, owner approved 2026-12-07): the stage 5 mix, CPU only on the runner, uploaded as the PRIVATE
+# Kaggle dataset solidsketch-ai-train-s5. Run only after stage 4 is complete (its rows are replay; its weak kinds and the
+# stage 2-4 emulator successes are inputs). Steps: training specs (specs.py, train split only) -> team rows recorded from
+# the app's own AiTeam (AiTeamRowsTest.fullBuild) -> stage5_mix.py with the leak gate against ALL eval sets, the stage 5
+# frozen sets and the emulator team cases (final overlap 0 or nothing is uploaded).
+# Usage: bash tools/train/stage5_data.sh <kaggle user>   [S5_EMULATOR_PASSED=f] [S5_STAGE4_WEAK=f] [S5_SPECS_N=1300]
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+U=$1; DS=solidsketch-ai-train-s5; B=build/s5; mkdir -p logs "$B"
+echo "== frozen sets and training specs"
+python3 tools/train/stage5/specs.py test "$B/frozen"
+python3 tools/train/stage5/specs.py train "$B/specs.jsonl" --n "${S5_SPECS_N:-1300}"
+echo "== team rows from the app's own team code"
+AI_TEAM_SPECS=$PWD/$B/specs.jsonl AI_TEAM_ROWS=$PWD/$B/team_rows.jsonl bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun \
+  --tests '*AiTeamRowsTest.fullBuild' -i > logs/team_rows.log 2>&1 || { grep -E "error:|FAILED|team did not end" logs/team_rows.log | head; exit 1; }
+grep "team rows:" logs/team_rows.log | tail -1
+echo "== eval sets (all of them) and the replay rows"
+IN=build/s5-in; mkdir -p "$IN"
+get() { mkdir -p "$IN/$1"; kaggle datasets download "$U/$1" -f "$2" -p "$IN/$1" -q > /dev/null 2>&1 || true
+  [ -f "$IN/$1/$2.zip" ] && (cd "$IN/$1" && unzip -q -o "$2.zip" && rm "$2.zip"); [ -s "$IN/$1/$2" ] || { echo "PROBLEM: $1/$2"; exit 1; }; }
+get solidsketch-ai-train eval.jsonl; get solidsketch-evalsets dev.jsonl; get solidsketch-evalsets test.jsonl
+get solidsketch-ai-train-v2 train.jsonl; get solidsketch-ai-train-z2c train.jsonl; get solidsketch-ai-train-s4 train.jsonl
+python3 - "$IN/chat_test.jsonl" <<'PY'
+import json, sys
+ids = open("tests/ai/spot/chat.txt").read().split()
+with open(sys.argv[1], "w") as w:
+    for i in ids: w.write(json.dumps({"sample": i, "prompt": ""}) + "\n")
+PY
+cat "$IN"/solidsketch-ai-train-v2/train.jsonl "$IN"/solidsketch-ai-train-z2c/train.jsonl "$IN"/solidsketch-ai-train-s4/train.jsonl > "$IN/replay_all.jsonl"
+echo "== the stage 5 mix"
+O=$B/mix; rm -rf "${O:?}"; EX=()
+[ -n "${S5_EMULATOR_PASSED:-}" ] && EX+=(--emulator-passed "$S5_EMULATOR_PASSED")
+[ -n "${S5_STAGE4_WEAK:-}" ] && EX+=(--stage4-weak "$S5_STAGE4_WEAK")
+python3 tools/train/stage5/stage5_mix.py --team "$B/team_rows.jsonl" --replay "$IN/replay_all.jsonl" "${EX[@]}" \
+  --eval "$IN/solidsketch-ai-train/eval.jsonl" "$IN/solidsketch-evalsets/dev.jsonl" "$IN/solidsketch-evalsets/test.jsonl" "$IN/chat_test.jsonl" \
+         "$B/frozen/team_test.jsonl" "$B/frozen/worker_test.jsonl" tools/train/stage5/emulator_cases.jsonl \
+  --stage5-frozen "$B/frozen/stage5_manifest.json" --out "$O" | tee stage5-mix.txt || { echo "PROBLEM: the stage 5 mix failed its leak gate: not uploaded"; exit 1; }
+python3 tools/train/evalsets/leak_gate.py "$O/train.jsonl" || exit 1
+cp tools/train/stage5/config.json "$O"/
+printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$O/dataset-metadata.json"
+if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$O" -m "stage 5 mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
+else kaggle datasets create -p "$O" -q 2>&1 | tail -2; fi
