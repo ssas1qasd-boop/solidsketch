@@ -34,17 +34,8 @@ step convert python3.12 "$B/qairt-converter" --input_network "$W/creator/base_mo
 step quantize python3.12 "$B/qairt-quantizer" --input_dlc "$W/base.dlc" --output_dlc "$W/base_q.dlc" --input_list "$W/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
 # the importer needs per-use-case encodings (quant_overrides = AIMET, run 47921587541); QMODE=none: adapters = weights only
 # cbg rejects the creator's int64 *_indices tensors (run 47926529873): copy with int64 -> int32
-/mnt/q/vh/bin/python - "$W" <<'PY'
-import sys, torch
-from safetensors.torch import load_file, save_file
-W = sys.argv[1]
-for r in ("worker", "retry", "judge", "plan"):
-    t = load_file(f"{W}/creator/{r}.safetensors"); kinds = {}
-    for k, v in t.items():
-        kinds[str(v.dtype)] = kinds.get(str(v.dtype), 0) + 1
-        if v.dtype == torch.int64: t[k] = v.to(torch.int32)
-    save_file(t, f"{W}/creator/{r}_i32.safetensors"); print(r, kinds)
-PY
+/mnt/q/vh/bin/python "$H/fix_adapters.py" "$W"/creator/{worker,retry,judge,plan}.safetensors
+head -5 "$W/creator/lora_tensor_names.txt"
 { echo "use_case:"; for r in worker retry judge plan; do printf -- "- name: %s\n  graph: base\n  weights: %s\n  weights_only: true\n" "$r" "$W/creator/${r}_i32.safetensors"; done; } > "$W/adapters.yaml"
 sed -n '90,140p' "$S/examples/Genie/Genie/src/qualla/engine-state/LoraConfig.cpp" | cut -c1-200
 printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$W/htp.json"

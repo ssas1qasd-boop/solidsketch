@@ -34,15 +34,7 @@ PY
   step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
   rm -f "$W/$G.dlc" "$WG"/creator/base_model.*; DL+=("$W/${G}_q.dlc"); df -h / | tail -1
 done
-/mnt/q/vh/bin/python - "$W" <<'PY'
-import sys, torch
-from safetensors.torch import load_file, save_file
-W = sys.argv[1]
-import glob
-for f in glob.glob(f"{W}/ar*/creator/*.safetensors"):
-    if f.endswith("_i32.safetensors"): continue
-    t = {k: (v.to(torch.int32) if v.dtype == torch.int64 else v) for k, v in load_file(f).items()}; save_file(t, f[:-12] + "_i32.safetensors")
-PY
+/mnt/q/vh/bin/python "$H/fix_adapters.py" $(ls "$W"/ar*/creator/*.safetensors | grep -v _i32)
 { echo "use_case:"; for r in worker retry judge plan; do for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}
   printf -- "- name: %s\n  graph: %s_q\n  weights: %s\n  weights_only: true\n" "$r" "$G" "$W/$G/creator/${r}_i32.safetensors"; done; done; } > "$W/adapters.yaml"
 TL=400 step cbg_help "$B/qnn-context-binary-generator" --help >/dev/null; grep -n -A6 "dlc_path\|weight_sharing\|graph_names" "$W/cbg_help.log" | head -40
