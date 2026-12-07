@@ -113,6 +113,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - OWNER 2026-12-07 (~13:00 UTC): APPROVED a second NPU build path with Qualcomm tools (ONNX -> QAIRT 2.52) so the role LoRAs run on the NPU. Owners: agent 3 = the build path (branch qairt-npu, tools/npu_qairt/, CI CPU only, no Kaggle GPU); agent 4 = the runtime (Genie JNI, debug build) + team tests; operator = dispatch/monitor the CI jobs agent 3 names here.
 - OWNER 2026-12-07 (~13:10 UTC): usage is limited -> the agent 1 status (full report + table + both hand-off files) goes every 60 minutes instead of every 20; agents save tokens (no CI polling loops, short reports).
 - OWNER 2026-12-07 (~14:45 UTC): build the FULL stage 2 E2B for the NPU now, in Qualcomm's full Gemma 4 E2B Genie layout (gemma4-e2b-htp.json), with the 4 role adapter slots; the 2-layer smoke only where it unblocks the full build. Agent 3 owns it (branch qairt-npu, CI CPU only).
+- OWNER 2026-12-07 (~15:00 UTC): the QAIRT NPU build = text decoder + LoRA slots + the VISION encoder (gemma4-lmm). NO audio (audio broke the NPU load on the phone before: tf_lite_audio_encoder_hw not found).
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
