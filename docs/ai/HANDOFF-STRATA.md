@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 14:10 Cairo
+- Stage 3 smoke try 2: still QUEUED (~9 h 40 min); next operator pull ~12:30 UTC.
+- Agent 4: build 47811986734 (AiLlamaRemote) = success; emulator run 47814166066 running (likely llama-host-e2b: llama-server on the runner host + app team code on the emulator, 16 team cases); in-app E2B run 47807001227 still running. No owner decisions.
+
 ### 2026-12-07 13:47 Cairo
 - Stage 3 smoke try 2: still QUEUED (~9 h 15 min). Operator train-pull 47810033592 at 11:27 UTC: same, nothing failed; next ~12:30 UTC.
 - Agent 4 (stage5 e823d87c): llama-server path for emulator runs committed (AiLlamaRemote: same seats/formats, per-request role adapter); build 47811986734 running, then plan llama-host-e2b. In-app E2B run 47807001227 still running (expected slow on the emulator CPU).
