@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 14:50 Cairo
+- OWNER (~12:40 UTC, PIPELINE 7e3492f9): the role LoRAs must run on the NPU (QAIRT 2.52 / Genie); llama.cpp only as test/fallback. Owner also asked agent 4 to finish the 16 team tests.
+- Agent 4 NPU LoRA feasibility (official QAIRT docs): QAIRT has LoRA v1/v2/v3 since 2.34 (HTP only); adapter switch without reloading the base (hot/cold switch); Genie APIs GenieDialog_applyLora / setLoraStrength + a `lora` config section; per-adapter AIMET encodings; base and adapters must use the same SDK (2.52). Our litert-torch .litertlm path has no LoRA hooks -> new path: HF+PEFT -> ONNX -> qairt-converter --lora_weight_list -> qairt-quantizer -> qairt-lora-importer -> qnn-context-binary-generator --adapter_weight_config (base context binary + one section per adapter; v3 needs Linear as 1x1 Conv); runtime = Genie (libGenie.so) via JNI. Risks: E2B (per-layer embeddings, shared KV) through the QAIRT LLM flow is unproven (Qualcomm's example is Llama 3.2 3B); the Genie licence/libraries are not yet read; a second NPU base build. Only the phone can show the real switch time, speed and quality.
+- Agent 1 started step 2's low-risk parts: (1) CI inventory of the QAIRT 2.52 zip (licence, libGenie, tools); (2) ONNX + LoRA export of the stage 2 E2B with compile-only context binaries for SM8750. Genie JNI waits for (1) licence OK and (2) E2B converts.
+- 16 team cases: host run 47820433504 running since 12:28 UTC; in-app E2B run 47807001227 still running.
+
 ### 2026-12-07 14:32 Cairo
 - Stage 3 smoke try 2: still QUEUED (~10 h); operator pull due ~12:30 UTC.
 - Agent 4: host-server run 47814166066 FAILED after only 1 of 16 cases (adb shell swallowed stdin); fixed in e02f153f (cases read on fd 3; llama answers added to the team report); rerun next. e72530cd (free the GRPO optimizer state) also on stage5. In-app E2B run 47807001227 still running.
