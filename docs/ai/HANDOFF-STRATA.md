@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 23:50 Cairo
+- AGENT 3 MILESTONE (run 47921587541): the whole QAIRT chain passes on the Genie-layout graph (qai-hub-models gemma4 template, tiny 10-layer, random init, AR-128 / CL-4096) with 4 Conv LoRA roles on q/k/v_proj_sha + o_proj_conv (100 attach points): creator, converter, quantizer (a16w8) all pass. Output = SM8750 / HTP v79 context binary base.bin, 938 MB; qnn-context-binary-utility lists graph "base" with 19 inputs (Genie names + lora_alpha). Gap: per-role encodings need AIMET encodings per use case (qairt-lora-importer KeyError quant_overrides); for now the adapters are weights-only use cases on shared encodings; per-role AIMET encodings come with the full stage 2 build. Running: 47926529873 = ctx bin with the 4 adapter sections + flat bundle artifact qairt-npu-smoke for agent 4. Next: full E2B (35 layers, real stage 2 weights, CL 8192, AR-128 + AR-1) -> qairt-npu-stage2, then vision.
+
 ### 2026-12-07 23:32 Cairo
 - Stage 3 full (solidsketch-lora-g v1): still QUEUED on Kaggle T4 x2 (~4 h; operator pull 47923008811 at 21:30 UTC; nothing failed). Next pull ~22:30 UTC.
 - Agent 3 (qairt-npu head 71197562): npu-smoke on the Genie-layout graph: creator + converter OK (run 47916571776); calibration now feeds the creator's LoRA alpha inputs 71197562; trunk_lora names attach points from the Conv weight initializers (the template graph has no module scopes) d0e55c88. Next: quantizer -> SM8750 ctx bin -> qairt-npu-smoke.
