@@ -48,7 +48,11 @@ def main(a):
     ids = torch.tensor([[2]], dtype=torch.long); pos = torch.tensor([[0]], dtype=torch.long)
     p = os.path.join(out, "model.onnx")
     am = torch.ones((1, 1), dtype=torch.long)
-    torch.onnx.export(AR1(pm), (ids, pos, am), p, input_names=["input_ids", "position_ids", "attention_mask"], output_names=["logits"], opset_version=17, dynamo=False)
+    try:
+        torch.onnx.export(AR1(pm), (ids, pos, am), p, input_names=["input_ids", "position_ids", "attention_mask"], output_names=["logits"], opset_version=17, dynamo=False)
+    except Exception as e:   # run 47836929675: "ScalarType ComplexDouble" in the TorchScript exporter; try torch.export
+        print("torchscript export failed:", repr(e)[:300], "- trying dynamo", flush=True)
+        torch.onnx.export(AR1(pm), (ids, pos, am), p, input_names=["input_ids", "position_ids", "attention_mask"], output_names=["logits"], opset_version=18, dynamo=True, external_data=True)
     import onnx
     g = onnx.load(p, load_external_data=False)
     names = [i.name for i in g.graph.initializer if "lora_A" in i.name or "lora_B" in i.name]

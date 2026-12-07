@@ -10,6 +10,9 @@ B=$S/bin/x86_64-linux-clang
 echo "# QAIRT help ($(cat "$S/.done" 2>/dev/null))"
 for t in qairt-lora-model-creator qairt-converter qairt-quantizer qairt-lora-importer; do echo; echo "## $t --help"; echo '```'; python3 "$B/$t" --help 2>&1 | head -150; echo '```'; done
 for t in qnn-context-binary-generator qnn-context-binary-utility; do echo; echo "## $t --help"; echo '```'; "$B/$t" --help 2>&1 | head -120; echo '```'; done
+echo; echo "## Genie configs: Gemma 4 E2B HTP and the llama3-3b LoRA one"
+for f in $(find "$S/examples" -path "*Genie/configs*" \( -name "gemma4-e2b-htp.json" -o -name "llama3-3b-htp-loraV1.json" -o -name "*gemma4*lut*.json" \) | head -4); do echo; echo "### $f"; echo '```'; head -c 5000 "$f"; echo '```'; done
+echo; echo "## Gemma 4 E2B example tree"; echo '```'; find "$S/examples" -ipath "*gemma4*" | head -40; echo '```'
 echo; echo "## LoRA docs (the SDK's LoRA pages as text)"
 for f in $(find "$S/docs" -iname "*lora*.html" | head -12); do
   echo; echo "### $f"; echo '```'; python3 -c "import html,re,sys; t=open(sys.argv[1],errors='replace').read(); t=re.sub(r'(?s)<(script|style).*?</\1>','',t); t=re.sub(r'(?s)^.*?<main','<main',t); t=re.sub(r'<[^>]+>','',t); t=html.unescape(t); print(re.sub(r'\n\s*\n+','\n',t)[:9000])" "$f"; echo '```'; done
