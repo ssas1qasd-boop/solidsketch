@@ -6,7 +6,7 @@ package com.solidsketchapp.app.ai
  *  "-worker-<step>-<try 2+>" retry, "-review-" judge, "-liaison" plan. Every turn sends the whole conversation in the
  *  model's own chat format (the native side keeps the KV cache of the common start). Debug builds only. */
 class AiLlama(private val native: Native, adapters: List<Role>, private val systemTurn: Boolean = true,
-              private val maxTokens: Int = 320) : AiAgents.Model {
+              private val maxTokens: Int = 200, private val template: String = if (systemTurn) "gemma4" else "gemma3") : AiAgents.Model {
     enum class Role { WORKER, RETRY, JUDGE, PLAN }
 
     interface Native {
@@ -21,6 +21,18 @@ class AiLlama(private val native: Native, adapters: List<Role>, private val syst
     val log: MutableList<Turn> = java.util.Collections.synchronizedList(ArrayList())
 
     companion object {
+        /** The chat in Gemma's own format, written here (run 47795353384: llama.cpp's built-in template parser returned
+         *  nothing for the stage 2 GGUF's jinja template, so the model got an empty prompt). Gemma 4: <|turn>role ... <turn|>
+         *  (as tools/train/app_format.py documents); Gemma 3: <start_of_turn>user|model ... <end_of_turn>, no system role.
+         *  The tokenizer adds <bos>. Ends with the model turn's start. */
+        fun chat(template: String, msgs: List<Pair<String, String>>): String = buildString {
+            for ((r, c) in msgs) when (template) {
+                "gemma4" -> append("<|turn>").append(if (r == "assistant") "model" else r).append('\n').append(c.trim()).append("<turn|>\n")
+                else -> append("<start_of_turn>").append(if (r == "assistant") "model" else "user").append('\n').append(c.trim()).append("<end_of_turn>\n")
+            }
+            append(if (template == "gemma4") "<|turn>model\n" else "<start_of_turn>model\n")
+        }
+
         fun roleOf(id: String): Role? = when {
             id.endsWith("-liaison") -> Role.PLAN
             id.contains("-review-") -> Role.JUDGE
@@ -42,7 +54,8 @@ class AiLlama(private val native: Native, adapters: List<Role>, private val syst
         }
         val role = roleOf(id); val a = role?.let { index[it] } ?: -1
         val t0 = System.currentTimeMillis()
-        val out = native.generate(native.format(msgs.map { it.first }.toTypedArray(), msgs.map { it.second }.toTypedArray()), a, maxTokens).trim()
+        val prompt = if (template == "native") native.format(msgs.map { it.first }.toTypedArray(), msgs.map { it.second }.toTypedArray()) else chat(template, msgs)
+        val out = native.generate(prompt, a, maxTokens).trim()
         log.add(Turn(id, role, a, System.currentTimeMillis() - t0))
         c.add("assistant" to out)
         return out

@@ -23,7 +23,7 @@ class AiLlamaTest {
     }
 
     @Test fun eachRoleHasItsAdapterAndTheConversationIsKept() {
-        val n = FakeNative(); val m = AiLlama(n, listOf(AiLlama.Role.WORKER, AiLlama.Role.RETRY, AiLlama.Role.JUDGE, AiLlama.Role.PLAN))
+        val n = FakeNative(); val m = AiLlama(n, listOf(AiLlama.Role.WORKER, AiLlama.Role.RETRY, AiLlama.Role.JUDGE, AiLlama.Role.PLAN), template = "native")
         m.open("t-worker-1-1", "SYS")
         assertEquals("""{"answer":"ok 0"}""", m.send("t-worker-1-1", "Task: a disc"))
         m.send("t-worker-1-1", "Result: created")
@@ -35,10 +35,21 @@ class AiLlamaTest {
     }
 
     @Test fun withoutTheRolesAdapterTheBaseAnswersAndGemma3GetsNoSystemTurn() {
-        val n = FakeNative(); val m = AiLlama(n, listOf(AiLlama.Role.WORKER), systemTurn = false)
+        val n = FakeNative(); val m = AiLlama(n, listOf(AiLlama.Role.WORKER), systemTurn = false, template = "native")
         m.open("t-review-1-1", "CHECK"); m.send("t-review-1-1", "Step")
         assertEquals(-1, n.calls[0].first)
         assertEquals("<user>CHECK\n\nStep<assistant>", n.calls[0].second)
+    }
+
+    @Test fun gemmaChatFormatsWrittenHere() {
+        val msgs = listOf("system" to "SYS", "user" to "Task: x", "assistant" to "{\"tool\":\"listBodies\"}", "user" to "Result: none")
+        assertEquals("<|turn>system\nSYS<turn|>\n<|turn>user\nTask: x<turn|>\n<|turn>model\n{\"tool\":\"listBodies\"}<turn|>\n<|turn>user\nResult: none<turn|>\n<|turn>model\n",
+            AiLlama.chat("gemma4", msgs))
+        assertEquals("<start_of_turn>user\nSYS\n\nTask: x<end_of_turn>\n<start_of_turn>model\n", AiLlama.chat("gemma3", listOf("user" to "SYS\n\nTask: x")))
+        // the model gets a non-empty prompt in the app's own default (gemma4 / gemma3 by systemTurn)
+        val n = FakeNative(); val m = AiLlama(n, listOf(AiLlama.Role.WORKER))
+        m.open("t-worker-1-1", "SYS"); m.send("t-worker-1-1", "Task: a")
+        assertTrue(n.calls[0].second.startsWith("<|turn>system\nSYS"))
     }
 
     @Test fun routingKeepsTheLiaisonOnTheCoordinator() {

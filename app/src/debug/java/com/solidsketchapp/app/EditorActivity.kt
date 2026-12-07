@@ -942,7 +942,9 @@ class EditorActivity : ComponentActivity() {
                 "ai-llama-bench" -> Thread {
                     val n = args.getOrNull(0)?.toIntOrNull() ?: 32
                     fun one(sys: String, user: String): String {
-                        val p = com.solidsketchapp.app.ai.SsLlama.nFormat(arrayOf("user"), arrayOf(if (sys.isEmpty()) user else "$sys\n\n$user"))
+                        val g4 = args.getOrNull(1) == "gemma4"
+                        val p = com.solidsketchapp.app.ai.AiLlama.chat(if (g4) "gemma4" else "gemma3",
+                            if (g4 && sys.isNotEmpty()) listOf("system" to sys, "user" to user) else listOf("user" to (if (sys.isEmpty()) user else "$sys\n\n$user")))
                         val t0 = System.currentTimeMillis(); val a = com.solidsketchapp.app.ai.SsLlama.nGenerate(p, 0, n)
                         return "${p.length} chars -> ${System.currentTimeMillis() - t0} ms, swap ${com.solidsketchapp.app.ai.SsLlama.lastSwapUs()} us: ${a.take(80).replace('\n', ' ')}"
                     }

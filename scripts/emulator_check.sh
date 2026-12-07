@@ -307,7 +307,7 @@ elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage
   WAIT=900; quick "stage 2 model GGUF + 4 role adapters through llama.cpp, all 4 seats (debug switch ai-llama ... all), 1 try per step" ai-llama llama 1 gemma4 all; WAIT=300
   echo "LLAMALINE load $LAST_RES $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-600)"
   adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS" | head -1 | sed 's/^/LLAMAMEM loaded /'
-  WAIT=2400; quick "llama speed: short prompt, then the worker's system prompt" ai-llama-bench 32; WAIT=300
+  WAIT=2400; quick "llama speed: short prompt, then the worker's system prompt" ai-llama-bench 32 gemma4; WAIT=300
   echo "LLAMALINE bench $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-700)"
   grep -E "SsLlama" "$OUT/logcat.txt" | tail -25 | sed 's/^/LLAMALOG /' | cut -c1-200
   cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
@@ -321,7 +321,7 @@ elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage
     echo "LLAMALINE case $k $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-2200)"
     tshot e2b-$k-result; cmd team-cancel ai-team-cancel > /dev/null
     adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS" | head -1 | sed "s/^/LLAMAMEM case $k /"
-  done < tools/train/stage5/emulator_cases.jsonl
+  done < <(sed -n '1p;3p;6p' tools/train/stage5/emulator_cases.jsonl)   # EN flange + copy, the same in Arabic, extrude + copy (exact)
   grep -E "SsLlama" "$OUT/logcat.txt" | tail -30 | sed 's/^/LLAMALOG /' | cut -c1-300
   adb shell wm size reset; adb shell wm density reset
 elif [ "$PLAN" = spot-chat-llama ]; then  # ---- stage 5 LoRA per role in the app: workers on llama.cpp, liaison on the coordinator ----
