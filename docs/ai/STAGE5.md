@@ -231,3 +231,29 @@ single-weights 1B vs 1B + role LoRAs vs E2B + role LoRAs (llama.cpp GGUF on the 
 NOT VERIFIED: LoRA GGUF conversion for Gemma 4 E2B (per-layer embeddings) in llama.cpp; Gemma 4 E2B GGUF speed and RAM
 on the phone next to the NPU coordinator; QAIRT LoRA v3 for Gemma 4 E2B or Gemma 3 1B (Qualcomm's example is
 Llama-3.2-3B); the E2B adapter training fits on 2 x T4 with the split (stage 3 option (a) is being tried now for GRPO).
+
+## 13. Gemma 3 1B worker training: ready to push (owner GPU order: stage 3 -> stage 4 -> 1B workers -> stage 5 main)
+
+Dataset: private Kaggle `solidsketch-ai-train-s5w` (run 47775044526, leak gate 0, ready): `worker_train/eval.jsonl`
+(single weights: 1,085 / 57 rows, 50 % Arabic) and `roles-gemma3-1b/` + `roles-gemma4-e2b/`:
+worker 789 / 41, retry 297 / 15, judge 298 / 14, plan 437 / 23 (Gemma 3 format resp. the app format).
+
+Kernels, in this order, one at a time (`bash tools/train/stage5_push_worker.sh <user> gemma3-1b <role>`; the script
+refuses while another kernel runs or is queued). Estimates on one T4 (fp32 weights, fp16 autocast, LoRA r16, 2 epochs,
+rows up to 4,608 tokens; worker / retry / single rows ~3.5k tokens, judge ~0.4k, plan ~1k), plus ~10 min load + eval each:
+
+| # | Kernel | Rows x epochs | Estimate |
+|---|---|---|---|
+| 1 | solidsketch-s5w-gemma3-1b-worker | 789 x 2 | 1.3-1.8 h |
+| 2 | solidsketch-s5w-gemma3-1b-retry | 297 x 2 | 0.5-0.7 h |
+| 3 | solidsketch-s5w-gemma3-1b-judge | 298 x 2 | 0.2-0.3 h |
+| 4 | solidsketch-s5w-gemma3-1b-plan | 437 x 2 | 0.3-0.5 h |
+| 5 | solidsketch-s5w-gemma3-1b-single | 1,085 x 2 | 1.7-2.4 h |
+| | total | | about 4-6 GPU hours |
+
+(The Gemma 4 E2B role adapters come after, on 2 x T4 with the split: estimated 6-9 h for the 4 roles.)
+
+Other paths to train 1B now without the GPU slot (research only): the runner CPU (4 vCPU, 16 GB) needs about 6e12
+FLOPs per 1k-token row -> roughly 1-2 min per row, ~60-100 h for the worker set: not feasible in 6 h jobs. Kaggle TPU
+v5e-8 has its own quota but the owner's rule keeps TPU for export / compression only (training on TPU = plan B for stage
+3 only), and the kernel would need a PyTorch/XLA port. So: no rule-compatible path before the GPU slot is free.
