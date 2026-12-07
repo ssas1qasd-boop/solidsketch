@@ -33,11 +33,12 @@ for r in worker retry judge plan; do
     || { echo "LORA $NAME: adapter $r convert failed: $(tail -2 "$W/lora-$r.log")"; exit 0; }
 done
 echo "LORA $NAME: base $(stat -c %s "$W/base-q8_0.gguf") bytes, adapter $(stat -c %s "$W/lora-worker.gguf") bytes each"
-# the server binary of the newest llama.cpp release (ubuntu x64, CPU)
+# the server, built from the same llama.cpp clone (CPU only; a release zip was not found by name, run 47762773130)
 if [ ! -x build/llama-bin/llama-server ]; then
-  U=$(curl -s https://api.github.com/repos/ggml-org/llama.cpp/releases/latest | python3 -I -c 'import json,sys; print([a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if "ubuntu-x64" in a["name"] and a["name"].endswith(".zip") and "vulkan" not in a["name"]][0])')
-  mkdir -p build/llama-bin && curl -fsSL -o build/llama-bin/l.zip "$U" && (cd build/llama-bin && unzip -q -o l.zip && find . -name llama-server -exec cp {} . \; -exec chmod +x llama-server \;)
-  for so in $(find build/llama-bin -name '*.so*'); do cp -n "$so" build/llama-bin/ 2>/dev/null; done
+  cmake -S build/llama.cpp -B build/llama.cpp/b -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_NATIVE=ON -DBUILD_SHARED_LIBS=OFF > build/lora-cmake.log 2>&1 \
+    && cmake --build build/llama.cpp/b --target llama-server -j 4 >> build/lora-cmake.log 2>&1 \
+    && mkdir -p build/llama-bin && cp build/llama.cpp/b/bin/llama-server build/llama-bin/ \
+    || { echo "LORA $NAME: llama-server build failed: $(tail -3 build/lora-cmake.log | tr '\n' ' ')"; exit 0; }
 fi
 export LD_LIBRARY_PATH=$PWD/build/llama-bin:${LD_LIBRARY_PATH:-}
 python3 -I tools/train/stage5/lora_bench.py --server build/llama-bin/llama-server --base "$W/base-q8_0.gguf" \
