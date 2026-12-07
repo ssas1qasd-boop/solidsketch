@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 19:24 Cairo
+- Stage 3 FULL (300 hard prompts) pick line is in PIPELINE "## Now" since 17:05 UTC; the operator's 17:25 UTC run should pick and push it (one GPU kernel). Kaggle idle until then.
+- Agent 3 (qairt-npu head 39500cce): PEFT scope mapping fixed for attach points af12e61f; LICENSES rows for qai-hub-models / aimet-onnx (BSD-3) and transformers (Apache-2.0) as build-time tools 56252c14; trunk probe: E2B through qai-hub-models 0.68.0 templates/gemma4, tiny 4-layer, local CPU, prints the Genie I/O spec 39500cce.
+- Agent 4: idle until agent 3's first artifact (qairt-npu-smoke) for the arm64 APK path test.
+
 ### 2026-12-07 19:15 Cairo
 - LEAK FINDING (agent 4, run 47873692589): the 8 frozen rows are held-out samples of the frozen dev set (l_bracket 121/025/199/050/056, plate-171, crank_shaft-035, bolt_nut-105; already among the manifest's 18 known held-out leaks). Stage 2: YES, each was once in the stage 2 training file (solidsketch-ai-train-z2c). Stage 1: no exact match (bolt_nut-105 has 2 near-template matches). Stage 3 smoke: no. Stage 3 full: no (left out, gate 0). Affected: stage 2's score on the 150 held-out turns and every stage scored on them (up to +8, or +18 with the other known leaks). Fair number = held_out_clean (132 turns); reported from now on (rule added to PIPELINE). Zero-to-CAD and test sets unaffected.
 
