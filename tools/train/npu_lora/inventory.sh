@@ -14,7 +14,11 @@ echo; echo "## Top level"; echo '```'; ls -la "$S"; echo '```'
 echo; echo "## Licence files"; echo '```'
 find "$S" -maxdepth 2 -type f \( -iname "*licen*" -o -iname "*notice*" -o -iname "*eula*" -o -iname "*terms*" \) -exec ls -la {} \;
 echo '```'
-for f in $(find "$S" -maxdepth 2 -type f \( -iname "*licen*" -o -iname "*eula*" \) | head -4); do
+L="$S/LICENSE.pdf"; command -v pdftotext > /dev/null || sudo apt-get install -y -q poppler-utils > /dev/null
+if [ -f "$L" ]; then pdftotext -layout "$L" "$O/LICENSE.txt"; echo; echo "### LICENSE.pdf as text ($(wc -l < "$O/LICENSE.txt") lines, title + distribution clauses)"; echo '```'
+  head -15 "$O/LICENSE.txt"; echo ...; grep -n -i -B2 -A8 -E "distribut|sublicen|redistributable|end user|object code" "$O/LICENSE.txt" | head -220; echo '```'; fi
+echo; echo "## Genie configs for Gemma 4"; echo '```'; ls -la "$S"/examples/Genie/configs/ | grep -i gemma; for d in "$S"/examples/Genie/configs/gemma*; do echo "$d:"; ls "$d"; done; echo '```'
+for f in; do
   echo; echo "### $f (first 60 lines)"; echo '```'; head -60 "$f"; echo '```'
   echo; echo "### $f: lines on distribution / sublicence / redistributables / open source"; echo '```'
   grep -n -i -E "distribut|sublicen|redistribut|object code|application|end user|open source|evaluation|commercial|terminat" "$f" | head -80; echo '```'
