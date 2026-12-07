@@ -260,15 +260,18 @@ elif [ "$PLAN" = spot-chat-worker ]; then  # ---- stage 5 worker-model baseline 
   W=build/s5w; mkdir -p "$W"; python3 tools/train/stage5/specs.py test "$W" | tee -a "$OUT/run.log"
   fetch() {   # <name> <hf repo> <file pattern>: the first matching .litertlm of the repo, or why not
     local name=$1 repo=$2 pat=$3 f
-    f=$(curl -s "https://huggingface.co/api/models/$repo" | python3 -I -c 'import json,sys,re; d=json.load(sys.stdin); print(d.get("gated"), "|", " ".join(s["rfilename"] for s in d.get("siblings",[]) if s["rfilename"].endswith(".litertlm")))' 2>/dev/null)
+    local auth=(); [ -n "${HF_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $HF_TOKEN")   # never echoed
+    f=$(curl -s "${auth[@]}" "https://huggingface.co/api/models/$repo" | python3 -I -c 'import json,sys,re; d=json.load(sys.stdin); print(d.get("gated"), "|", " ".join(s["rfilename"] for s in d.get("siblings",[]) if s["rfilename"].endswith(".litertlm")))' 2>/dev/null)
     echo "MODEL $name $repo: gated/files: $f"
     local file; file=$(echo "${f#*|}" | tr ' ' '\n' | grep -E "$pat" | head -1)
     [ -n "$file" ] || { echo "MODEL $name: no .litertlm matching $pat"; return 1; }
-    curl -fsSL --retry 3 -o "$W/$name.litertlm" "https://huggingface.co/$repo/resolve/main/$file" \
+    curl -fsSL --retry 3 "${auth[@]}" -o "$W/$name.litertlm" "https://huggingface.co/$repo/resolve/main/$file" \
       && echo "MODEL $name: $file $(stat -c %s "$W/$name.litertlm") bytes" || { echo "MODEL $name: download refused (gated: needs a token)"; return 1; }
   }
   fetch fg270m soniqo/FunctionGemma-270M-LiteRT-LM '^model\.litertlm$' || true
-  fetch g3-1b litert-community/Gemma3-1B-IT 'q4|int4|q8' || fetch g3-1b litert-community/gemma-3-1b-it 'q4|int4|q8' || true
+  echo "MODEL token: $([ -n "${HF_TOKEN:-}" ] && echo set || echo none)"
+  # the CPU int4 build with the 4,096-token window (the sm8750 NPU build, for the phone, is Gemma3-1B-IT_q4_ekv1280_sm8750.litertlm)
+  fetch g3-1b litert-community/Gemma3-1B-IT '^Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096\.litertlm$|^gemma3-1b-it-int4\.litertlm$' || true
   for m in fg270m g3-1b; do
     [ -s "$W/$m.litertlm" ] || continue
     timeout 5400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-grammar" --grammar --par 4 2>&1 | grep -E "BENCH|Error|error|tokens" | head -20
