@@ -898,7 +898,8 @@ class EditorActivity : ComponentActivity() {
                         val statuses = aiChat.msgs.drop(before).count { it is com.solidsketchapp.app.ai.AiChat.Msg.Status }
                         val said = aiChat.msgs.drop(before).filterIsInstance<com.solidsketchapp.app.ai.AiChat.Msg.Bot>().joinToString(" / ") { it.text.replace("\n", " ") }.take(1500)
                         val lt = aiLlama?.log?.toList()?.takeLast(12)?.joinToString(" ") { "${it.role}/a${it.adapter}/${it.ms}ms" }
-                        done(ok, (if (lt != null) "llama turns [$lt] · " else "") + "path $aiLastPath · team ${t?.state} · steps ${t?.steps?.map { "${it.n} ${it.state} t${it.tries} ${it.ms / 1000}s ${if (it.step.ops.isEmpty()) "model" else "exact"} ${it.step.title}" }} · " +
+                        val la = aiLlama?.log?.toList()?.takeLast(6)?.joinToString(" | ") { "${it.role}: ${it.answer.replace('\n', ' ')}" }
+                        done(ok, (if (lt != null) "llama turns [$lt] answers [$la] · " else "") + "path $aiLastPath · team ${t?.state} · steps ${t?.steps?.map { "${it.n} ${it.state} t${it.tries} ${it.ms / 1000}s ${if (it.step.ops.isEmpty()) "model" else "exact"} ${it.step.title}" }} · " +
                             "statuses $statuses · undo ${history.steps().takeLast(4)} · said: $said · bodies(${extruder.bodies.count { !it.hidden }}): $geo")
                     }
                     fun check() {

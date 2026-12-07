@@ -14,7 +14,7 @@ class AiLlama(private val native: Native, adapters: List<Role>, private val syst
         fun generate(prompt: String, adapter: Int, maxTokens: Int): String
     }
 
-    class Turn(val id: String, val role: Role?, val adapter: Int, val ms: Long)
+    class Turn(val id: String, val role: Role?, val adapter: Int, val ms: Long, val answer: String = "")
 
     private val index = adapters.withIndex().associate { it.value to it.index }
     private val convs = java.util.concurrent.ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
@@ -56,7 +56,7 @@ class AiLlama(private val native: Native, adapters: List<Role>, private val syst
         val t0 = System.currentTimeMillis()
         val prompt = if (template == "native") native.format(msgs.map { it.first }.toTypedArray(), msgs.map { it.second }.toTypedArray()) else chat(template, msgs)
         val out = native.generate(prompt, a, maxTokens).trim()
-        log.add(Turn(id, role, a, System.currentTimeMillis() - t0))
+        log.add(Turn(id, role, a, System.currentTimeMillis() - t0, out.take(160)))
         c.add("assistant" to out)
         return out
     }

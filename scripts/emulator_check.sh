@@ -315,14 +315,14 @@ en = [s["request"].split(": ", 1)[1] for s in t if s["lang"] == "en"][:5]; ar = 
 open(sys.argv[1], "w").write("\n".join(c + en + ar) + "\n")
 PY
   k=0
-  while IFS= read -r q; do
+  while IFS= read -r q <&3; do   # fd 3: adb shell reads stdin and ate the other cases (run 47814166066)
     k=$((k + 1)); cmd clear clear-all > /dev/null
     WAIT=1500; quick "B case $k: $q" ai-team-say "$(printf '%s' "team: $q" | base64 -w0)" DONE 1400; WAIT=300
     echo "LLAMALINE case $k $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-1800)"
     [ $k -le 3 ] || [ $k = 7 ] || [ $k = 12 ] && tshot host-$k-result
     cmd team-cancel ai-team-cancel > /dev/null
     echo "LLAMAMEM case $k server rss $(($(grep VmRSS /proc/$LSP/status 2>/dev/null | awk '{print $2}') / 1024)) MB, app $(adb shell dumpsys meminfo $PKG | grep -m1 'TOTAL PSS' | tr -s ' ')"
-  done < "$OUT/cases.txt"
+  done 3< "$OUT/cases.txt"
   grep -E "prompt eval time|eval time" "$OUT/llama-server.log" | tail -6 | sed 's/^/LLAMASPEED /'
   kill $LSP 2>/dev/null; adb shell wm size reset; adb shell wm density reset
 elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage 2 model (GGUF) + 4 role adapters, all 4 seats ----
@@ -350,7 +350,7 @@ elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage
   cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   quick "chat open" ai-chat open
   k=0
-  while IFS= read -r line; do
+  while IFS= read -r line <&3; do
     k=$((k + 1)); q=$(echo "$line" | python3 -I -c 'import json,sys; print(json.loads(sys.stdin.read())["prompt"])')
     cmd clear clear-all > /dev/null
     ( sleep 90; tshot e2b-$k-working 0 ) & MIDPIDS+=($!)
@@ -358,7 +358,7 @@ elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage
     echo "LLAMALINE case $k $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-2200)"
     tshot e2b-$k-result; cmd team-cancel ai-team-cancel > /dev/null
     adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS" | head -1 | sed "s/^/LLAMAMEM case $k /"
-  done < <(sed -n '1p;3p;6p' tools/train/stage5/emulator_cases.jsonl)   # EN flange + copy, the same in Arabic, extrude + copy (exact)
+  done 3< <(sed -n '1p;3p;6p' tools/train/stage5/emulator_cases.jsonl)   # EN flange + copy, the same in Arabic, extrude + copy (exact)
   grep -E "SsLlama" "$OUT/logcat.txt" | tail -30 | sed 's/^/LLAMALOG /' | cut -c1-300
   adb shell wm size reset; adb shell wm density reset
 elif [ "$PLAN" = spot-chat-llama ]; then  # ---- stage 5 LoRA per role in the app: workers on llama.cpp, liaison on the coordinator ----
