@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 11:05 Cairo
+- OWNER: the 4 role LoRAs go on OUR stage 2 model (Gemma 4 E2B + stage 2 LoRA, merged), tested on the team tasks the current way: 1 chat + 3 workers.
+- Agent 4 seat mapping (one model, adapter swapped per seat): chat/liaison -> PLAN, worker try 1 -> WORKER, worker try 2+ -> RETRY, reviewer -> JUDGE. Setup B = stage 2 model as GGUF in the in-app llama.cpp with all 4 seats; setup A = stage 2 coordinator + 4 merged Gemma 3 1B copies (built after the 1B adapters are trained).
+- Done on stage5: debug switch `ai-llama <dir> <tries> gemma3|gemma4 [all]`; CPU job train-stage2-gguf run 47787486203 (merge the stage 2 adapter from solidsketch-lora-z, convert to GGUF Q4_K_M, plus 4 untrained role adapters as GGUF = first proof of E2B adapter -> GGUF), artifact gguf-stage2; emulator plan llama-e2b-<run id> (6 GB emulator RAM, the 6 team cases, adapter per seat) dispatched after that run; push script `stage5_push_worker.sh <user> stage2-e2b <role>` (merges stage 2 then trains the role adapter on 2xT4), dry-run tested.
+- Agent 4 suggests the E2B role adapters (setup B, ~6-9 GPU h) go BEFORE the 1B adapters (~3 h); asked the owner (non-blocking). Current owner order stays until he answers. The Gemma 3 1B llama emulator test 47781882499 is still running.
+
 ### 2026-12-07 10:50 Cairo
 - OWNER decisions since 10:35: keep WAITING on T4 for the stage 3 smoke (no TPU now); the stage 5 worker comparison is FINAL = TWO setups: (A) main model Gemma 4 E2B (coordinator) + 4 Gemma 3 1B models as role workers (role adapter merged into each), (B) Gemma 4 E2B alone + 4 role LoRA adapters swapped per task (PIPELINE 72892ca8; the earlier 2x2 / 3-setup lines are replaced).
 - Agent 1 wrote docs/ai/LORA-REPORT.md (10f06de9): the two setups compared + LoRA explained. Verdict: B is the most efficient only as B2 (QAIRT LoRA v3 on the NPU, unproven for Gemma 4 E2B); otherwise A is practical, run as 1 copy of 1B + 4 swapped adapters (same quality, about a quarter of the RAM of 4 copies). Final pick after training, on the frozen worker/team sets + phone numbers.
