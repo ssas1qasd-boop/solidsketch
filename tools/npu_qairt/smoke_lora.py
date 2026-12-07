@@ -39,7 +39,11 @@ def rename(path):
         sc = scopes(n); segs = [x.split(":")[0].strip() for x in sc.split("/") if x.strip()]
         mod = segs[-2] if len(segs) >= 2 else (segs[-1] if segs else "g")
         mod = mod[2:] if mod.startswith("m_") else mod
-        if n.op_type == "MatMul" and mod.endswith("_base_layer"): mod = mod[:-len("_base_layer")]
+        # PEFT graph scopes: m.base_model.model.<X>.base_layer (dotted in torch 2.9) or m_base_model_model_<X>_base_layer
+        for a, b in (("m.base_model.model.", "m."), ("base_model_model_", "")):
+            if mod.startswith(a): mod = b + mod[len(a):]
+        for suf in (".base_layer", "_base_layer"):
+            if n.op_type == "MatMul" and mod.endswith(suf): mod = mod[:-len(suf)]
         if n.op_type == "MatMul" and any(mod.endswith(t) for t in ("q_proj", "k_proj", "v_proj", "o_proj")) and mod not in seen:
             seen[mod] = 1; n.name = mod; continue
         k = seen.get(mod + "#", 0); seen[mod + "#"] = k + 1; n.name = f"{mod}__{n.op_type}_{k}"
