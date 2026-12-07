@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 17:45 Cairo
+- OWNER (~15:30 UTC): extra role adapters only after the 4 trained ones are measured on the 16 team cases. Agent 1 told the owner the NPU build link is likely Thu 10 - Sat 12 Dec if nothing big blocks (stage 2 base with untrained adapters; trained adapters come from the full stage 3 run).
+- Agent 3: qairt-lora-model-creator now reads our files (base ONNX + 4 role ONNX + adapter JSONs + attach map + YAML); 2 schema errors fixed (absolute paths, the 'rank' key); try 3 on attach-point names = run 47860809788. Vision: the SDK gives a ready Genie layout (gemma4-lmm/gemma4-image-encoder.json: one ViT context binary, 48x48 patch grid, pooling 3, with a text-encoder LUT + text-generator config AR-128/AR-32, CL 4096, SWA 768); needs E2B's vision tower as fixed-size ONNX -> converter -> context binary, no LoRA; ~1 extra day after the text model works. Audio dropped. Biggest open risk: the exact tensor names Genie's Gemma 4 engine binds (embeddings, per-layer embeddings, RoPE, KV); configs only give prefixes past_/swa_ and the mask names; searching SDK docs/samples.
+
 ### 2026-12-07 17:20 Cairo
 - OWNER (~15:00 UTC, PIPELINE 1c9c2e42): the QAIRT NPU build = text decoder + 4 LoRA slots + the VISION encoder (gemma4-lmm); NO audio (it broke the phone NPU load before).
 - Stage 3 smoke try 2: still QUEUED (~12 h 50 min). Operator 14:29 UTC pull 47841867225: same.
