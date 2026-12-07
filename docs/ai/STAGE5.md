@@ -89,4 +89,16 @@ Owner decision needed: shipping a model under the Gemma Terms of Use (not Apache
 | Multi-turn loss (learned assistant turns only) | `tools/train/stage5/multiturn.py` | done with tests; to be copied into the stage 5 kernel before training |
 | team_dispatch rows (coordinator -> worker task) | — | placeholder: needs the dispatch prompt of the worker architecture; its quota spills to team_worker until then |
 | emulator_passed rows (stages 2-4 real-model successes) | input file | collector to write from the emulator turn logs once stage 3/4 runs exist |
-| Worker baseline (untrained FunctionGemma 270M / Gemma 3 1B, CPU) | `worker_bench.py`, emulator plan `spot-chat-worker` | running |
+| Worker baseline (untrained, CPU) | `worker_bench.py`, emulator plan `spot-chat-worker`, run 47735561036 | FunctionGemma 270M done (below); Gemma 3 1B blocked: gated on HF, needs a token |
+
+### Worker baseline, untrained (run 47735561036, runner CPU, LiteRT-LM 0.20.1, 4 vCPU shared with the emulator)
+
+| Model | Export | Mode | Pass | ms / task | RSS 1 engine | (a) 1 engine, 4 conversations at once | (b) 4 engines |
+|---|---|---|---|---|---|---|---|
+| FunctionGemma 270M | soniqo int8 CPU, 283 MB, 1,024-token window | each tool's own definition + app grammar | 40 / 200 (fillet 20/20, revolve 12/20, hole 8/20, the other 7 commands 0) | 2,046 | 559 MB | x1.11 (one engine serves them one at a time), 1,097 MB | x1.26 (CPU-bound on 4 shared vCPU), 1,907 MB |
+| FunctionGemma 270M | same | no grammar | 0 / 50 (its own `<start_function_call>` format, garbled keys) | 3,652 | 558 MB | x1.16 | x1.28 |
+| FunctionGemma 270M | same | full tool list (2,817 tokens) | does not fit the 1,024-token window | — | — | — | — |
+| Gemma 3 1B | litert-community int4 CPU / **sm8750 NPU** builds exist | — | not run: the repo is gated (HF token needed) | | | | |
+
+Notes: the runner is not the phone; the phone's NPU and its LiteRT-LM Android engine need their own measurement. A
+fine-tuned FunctionGemma needs our own export with a larger window (or per-tool definitions, as here).
