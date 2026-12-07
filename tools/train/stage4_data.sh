@@ -33,7 +33,9 @@ AI_FACTORY_N="${S4_LESSONS_N:-40}" AI_FACTORY_FROM=1000 AI_FACTORY_OUT=build/fac
 AI_MISTAKES=build/factory_lessons AI_MISTAKES_OUT=build/ai_train_lessons AI_TURNS_NO_GUIDE=1 \
   bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun --tests '*AiMistakeFactoryTest.synthetic' -i > logs/turns_lessons.log 2>&1 \
   || { grep -E "error:|FAILED" logs/turns_lessons.log | head; exit 1; }
-python3 tools/train/lessons_rows.py build/ai_train_lessons build/lessons.jsonl || exit 1
+AI_CMD_ROWS_OUT=build/cmd_rows AI_CMD_ROWS_N=8 bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun --tests '*AiCommandRowsTest' > logs/cmd_rows.log 2>&1 \
+  || { grep -E "error:|FAILED|AssertionError" logs/cmd_rows.log | head; exit 1; }
+python3 tools/train/lessons_rows.py build/ai_train_lessons build/cmd_rows build/lessons.jsonl || exit 1
 S4_LESSONS=${S4_LESSONS:-build/lessons.jsonl}
 else read -r -a TURNS <<< "$S4_TEST_TURNS"; fi
 echo "== stages 1-2 training rows and the 150 held-out turns"

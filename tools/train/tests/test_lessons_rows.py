@@ -23,10 +23,14 @@ for fam in ("plate", "bushing", "l_bracket"):
             ts.append(turn(s, kind, first(s, d) + f"\nMap error: {kind}", json.dumps({"name": "x", "call": {"tool": "hole", "d": 5, "n": k}})))
 ts.append(turn("plate/0205", "fix:invented feature", "old", "{}"))      # an old (eval-range) sample: never used
 ts.append(turn("plate/0215", "right", first("plate/0215", "Plate 1 × 2 × 3"), "{}"))   # a chat test sample: never used
-os.makedirs(f"{D}/t"); json.dump({"m": "MAP SYSTEM"}, open(f"{D}/t/systems.json", "w"))
+for cmd in ("extrude", "hole"):
+    for lang in ("en", "ar"):
+        for k in range(1000, 1006):
+            ts.append({"sample": f"cmd_{cmd}_{lang}/{k}", "split": "train", "kind": f"command:{cmd}", "sys": "a", "prompt": f"Bodies: none\nTask: {cmd} {lang} {k}", "answer": '{"tool":"createBox","w":1,"d":1,"h":1}'})
+os.makedirs(f"{D}/t"); json.dump({"m": "MAP SYSTEM", "a": "AGENT SYSTEM"}, open(f"{D}/t/systems.json", "w"))
 open(f"{D}/t/turns.jsonl", "w").write("".join(json.dumps(t) + "\n" for t in ts))
 cfg = {"fix_kinds": {"fix:invented feature": 3, "fix:number not on the drawing": 3, "fix:same feature twice": 2}, "fix_rows": 60,
-       "ask_rows": {"honesty missing value": 12, "honesty impossible": 6, "units": 6, "ambiguous": 6}, "typo_rows": 9}
+       "ask_rows": {"honesty missing value": 12, "honesty impossible": 6, "units": 6, "ambiguous": 6}, "typo_rows": 9, "command_rows": 20}
 json.dump(cfg, open(f"{D}/c.json", "w"))
 rc = lr.main([f"{D}/t", f"{D}/out.jsonl", "--config", f"{D}/c.json", "--chat", os.devnull])
 rows = [json.loads(l) for l in open(f"{D}/out.jsonl", encoding="utf-8")]; st = json.load(open(f"{D}/out.jsonl.stats.json"))
@@ -47,7 +51,11 @@ check("units / ambiguous / impossible requests are in the user turn", all(any(w 
 typo = [r for r in rows if r["kind"] == "typo"]
 check("typo rows: the request misspelt, the answer = the right first line", len(typo) == 9 and all("Modle" in r["messages"][1]["content"] or "atached" in r["messages"][1]["content"] for r in typo)
       and all(r["messages"][-1]["content"].startswith('{"name":"base"') for r in typo))
-check("app format: [system, user, assistant], system from the turns", all([m["role"] for m in r["messages"]] == ["system", "user", "assistant"] and r["messages"][0]["content"] == "MAP SYSTEM" for r in rows))
+check("app format: [system, user, assistant], system from the turns", all([m["role"] for m in r["messages"]] == ["system", "user", "assistant"]
+      and r["messages"][0]["content"] == ("AGENT SYSTEM" if r["kind"].startswith("command:") else "MAP SYSTEM") for r in rows))
+cmdr = [r for r in rows if r["kind"].startswith("command:")]
+cl = __import__("collections").Counter((r["kind"], "ar" if "_ar" in r["sample"] else "en") for r in cmdr)
+check("command rows: 20, balanced over command x language (5 each)", len(cmdr) == 20 and set(cl.values()) == {5})
 check("stats per kind", st["by_kind"] == dict(kinds))
 lr.main([f"{D}/t", f"{D}/out2.jsonl", "--config", f"{D}/c.json", "--chat", os.devnull])
 check("deterministic", open(f"{D}/out.jsonl").read() == open(f"{D}/out2.jsonl").read())

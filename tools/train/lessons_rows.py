@@ -6,7 +6,8 @@ look-alike factory samples (numbers 1000+ = fresh seeds, frozen.LESSONS_FROM; ne
   ask rows    the sample's first map turn with the request or the drawing changed so the right answer is {"ask":...}
               (map grammar): honesty missing value (a number removed from a drawing line), honesty impossible (a request
               the app cannot model), units (a request in inches / cm), ambiguous ("bigger");
-  typo rows   the request misspelt; the answer is the sample's right first line.
+  typo rows   the request misspelt; the answer is the sample's right first line;
+  command rows typed requests (AiCommandRowsTest: the app's agent prompt, the first correct tool call), balanced.
 Multi-step plans are not rows yet (multiturn has no code). Deterministic (sha256 order).
 Usage: lessons_rows.py <turns dir>... <out.jsonl> [--config stage4/lessons.json] [--chat chat.txt]
 Writes out.jsonl ({messages, kind, sample, src: stage2_lessons}) and out.jsonl.stats.json (rows per kind)."""
@@ -91,6 +92,16 @@ def main(argv):
             else:
                 req, a = REQUESTS[kind]; user = req + t["prompt"][len(REQ):]
             rows.append(row(sy, user, ask(a), f"ask:{kind}", t["sample"])); seen[kind] += 1; used.add((kind, t["sample"]))
+    # owner 2026-12-07 ~05:00 (option b): typed-request command rows (AiCommandRowsTest), balanced over command x language
+    groups = collections.OrderedDict()
+    for t, sy in turns:
+        if t["kind"].startswith("command:"): groups.setdefault((t["kind"], "ar" if "_ar" in t["sample"] else "en"), []).append((t, sy))
+    want, i = cfg.get("command_rows", 0), 0
+    while want > 0 and any(len(v) > i for v in groups.values()):
+        for g in sorted(groups):
+            if want <= 0: break
+            if len(groups[g]) > i: t, sy = groups[g][i]; rows.append(row(sy, t["prompt"], t["answer"], t["kind"], t["sample"])); want -= 1
+        i += 1
     for t, sy in firsts[:cfg.get("typo_rows", 0)]:
         rows.append(row(sy, TYPO + t["prompt"][len(REQ):], t["answer"], "typo", t["sample"]))
     with open(dst, "w", encoding="utf-8") as f:
