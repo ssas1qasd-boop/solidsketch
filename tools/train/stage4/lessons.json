@@ -1,0 +1,18 @@
+{
+ "_": "owner 2026-12-07 ~02:00/02:15: stage2_lessons (400) from NEW look-alike factory samples 1000+ (lessons_rows.py). fix_kinds weights = the stage 2 chat test's failures (runs 47662381139 ff. and the stage2-fixes tries: invented fillet/chamfer/shell, a half of a size without its calc, the same hole instead of its mirror, the same part again, map_done too early); ask rows = honesty / units / ambiguous; typo rows = the right first line",
+ "fix_rows": 280,
+ "fix_kinds": {
+  "fix:invented feature": 80,
+  "fix:number not on the drawing": 70,
+  "fix:same feature twice": 60,
+  "fix:same part twice": 40,
+  "fix:map_done too early": 30
+ },
+ "ask_rows": {
+  "honesty missing value": 40,
+  "honesty impossible": 15,
+  "units": 20,
+  "ambiguous": 15
+ },
+ "typo_rows": 30
+}

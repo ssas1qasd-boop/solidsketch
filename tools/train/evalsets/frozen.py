@@ -45,6 +45,7 @@ def domain(r):
     return "z2c" if sid(r.get("sample")).startswith("z2c-") else "factory"
 
 
+LESSONS_FROM = 1000   # factory samples from here on: stage 2 lessons only (lessons_rows.py), never eval
 TEST_FROM = 230   # factory samples from here on: eval sets only (built by scripts/ai_factory.sh 260)
 CHAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tests", "ai", "spot", "chat.txt")
 
@@ -77,7 +78,8 @@ def reserved(s, dc_from=None):
     if x.startswith("z2c-"): return z2c_slot(x) == 0
     if k is None: return False
     if x.startswith("deepcad-"): return k >= (deepcad_from() if dc_from is None else dc_from)
-    return k >= TEST_FROM
+    # owner 2026-12-07: factory 1000+ = stage 2 lessons' NEW look-alike samples (fresh seeds, lessons_rows.py); never in an eval set
+    return TEST_FROM <= k < LESSONS_FROM
 
 
 def file_sha(path):

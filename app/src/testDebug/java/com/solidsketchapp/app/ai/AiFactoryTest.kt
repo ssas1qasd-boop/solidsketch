@@ -22,6 +22,8 @@ import java.io.File
 class AiFactoryTest {
     private val root = File(System.getProperty("ss.root") ?: "..")
     private val count = System.getenv("AI_FACTORY_N")?.toIntOrNull() ?: 2
+    /** Owner 2026-12-07: AI_FACTORY_FROM=1000 = stage 2 lessons' new look-alike samples (fresh seeds, never eval; frozen.LESSONS_FROM). */
+    private val from = System.getenv("AI_FACTORY_FROM")?.toIntOrNull() ?: 0
     private val out = File(root, System.getenv("AI_FACTORY_OUT") ?: "build/ai_factory")
     private val deepcadData = File(root, "tests/ai/factory/deepcad/data")
     private val z2cData = File(root, System.getenv("AI_Z2C_DIR") ?: "build/z2c/conv")
@@ -200,7 +202,7 @@ class AiFactoryTest {
                 continue
             }
             var formulaN = 0
-            for (n in 0 until count) {
+            for (n in from until from + count) {
                 val t0 = System.currentTimeMillis()
                 val dir = File(out, "$fam/%03d".format(n))
                 val p = try { val s = AiFactory.sample(fam, n); if (s.formula != null) formulaN++; run(s, dir, "F-${fam.uppercase()}-%03d".format(n), null) }

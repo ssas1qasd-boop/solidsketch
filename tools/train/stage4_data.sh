@@ -26,6 +26,15 @@ AI_MISTAKES=$Z/rev AI_MISTAKES_OUT=build/ai_train_s4rev AI_TURNS_NO_GUIDE=1 AI_T
   bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun --tests '*AiMistakeFactoryTest.synthetic' -i > logs/turns_s4rev.log 2>&1 \
   || { grep -E "error:|FAILED" logs/turns_s4rev.log | head; exit 1; }
 TURNS=(build/ai_train "$Z"/shards/z2c-turns-*/build/z2c/turns build/ai_train_s4rev)
+echo "== stage 2 lessons: NEW look-alike factory samples 1000+ (fresh seeds, never eval), their mistake -> fix turns, lessons_rows.py"
+AI_FACTORY_N="${S4_LESSONS_N:-40}" AI_FACTORY_FROM=1000 AI_FACTORY_OUT=build/factory_lessons AI_FACTORY_FAMILIES=plate,flange,stepped_shaft,bushing,bolt_nut,l_bracket,crank_shaft \
+  bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun --tests 'com.solidsketchapp.app.ai.AiFactoryTest' > logs/factory_lessons.log 2>&1 \
+  || { tail -5 build/factory_lessons/REPORT.md logs/factory_lessons.log; exit 1; }
+AI_MISTAKES=build/factory_lessons AI_MISTAKES_OUT=build/ai_train_lessons AI_TURNS_NO_GUIDE=1 \
+  bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun --tests '*AiMistakeFactoryTest.synthetic' -i > logs/turns_lessons.log 2>&1 \
+  || { grep -E "error:|FAILED" logs/turns_lessons.log | head; exit 1; }
+python3 tools/train/lessons_rows.py build/ai_train_lessons build/lessons.jsonl || exit 1
+S4_LESSONS=${S4_LESSONS:-build/lessons.jsonl}
 else read -r -a TURNS <<< "$S4_TEST_TURNS"; fi
 echo "== stages 1-2 training rows and the 150 held-out turns"
 IN=build/s4-in; rm -rf "${IN:?}"; mkdir -p "$IN"
