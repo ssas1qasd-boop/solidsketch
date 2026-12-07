@@ -125,6 +125,15 @@ Candidate kinds of training examples for stage 4:
   - system role (b): decided and done (`system_role: true`).
 - Note: rows from the chat test samples (emulator successes) make those samples "trained". The next chat test must use new samples, and `spot_pick.py` skips frozen samples.
 
+
+## 4c. Stage 4 after the stage 2 tests (owner 2026-12-07)
+- Total 3,200 (owner ~02:15): new source `stage2_lessons` 400 (rest to new_kinds, then factory_new); every other quota unchanged.
+- stage2_lessons split (owner ~05:00, option b): fix 200 / ask 60 / typo 20 / typed-request command rows 120 (`stage4/lessons.json`), all on NEW look-alike samples (factory 1000+, `frozen.LESSONS_FROM`; command rows `AiCommandRowsTest`, the app's agent prompt checked against a recording model, every gold call through `AiAgent.validate`).
+- No leaks (owner, top priority): `evalsets/neardup.py` (sample id, drawing id, normalized text, 70 % specific-number 5-grams) against held-out, dev 300 (incl. z2c_eval 100), test 200, chat-test turns, the 6 guide-preview questions (`evalsets/seen_in_tests.jsonl`), exam skills; every build prints a leak report and fails unless the final check is 0 overlaps. Run 47721328671: 275 rows refused that older gates let through.
+- emulator_ok (owner ~03:20, option c): NEW look-alike chat samples (factory 2000+, `emulator_ok_samples.py`, `emulator_ok_rows.py`); placeholder until stage 3.
+- weak_kinds.json: families l_bracket, bushing, stepped_shaft (stage 2 chat test).
+- Builds: 47705052957 (weak families), 47721328671 (near-dup gate, 3,200), 47746512361 (lessons + command rows).
+
 ## 5. Decide after stage 3 results
 - System prompt placement (#1): **closed** (2026-12-06 06:21). The app's format is used from stage 3 (GRPO) on. Stage 2 was trained in the old format, so stage 3's first eval shows how much the format change costs.
 - What stage 4 trains: more Zero-to-CAD rows, weak kinds from the dev table (plate, l_bracket, bolt_nut subtract order), or a second GRPO round with the geometry reward (#8).
