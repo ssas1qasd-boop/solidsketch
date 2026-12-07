@@ -42,9 +42,18 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             val c = JSONObject(base)
             val bin = c.getJSONObject("dialog").getJSONObject("engine").getJSONObject("model").getJSONObject("binary")
             bin.optJSONArray("ctx-bins")?.let { a -> for (i in 0 until a.length()) a.put(i, abs(dir, a.getString(i))) }
-            val ad = JSONArray()
-            for (r in roles) ad.put(JSONObject().put("version", 2).put("name", r).put("bin-sections", JSONArray().put("$dir/lora-$r.bin")))
-            bin.put("lora", JSONObject().put("version", 2).put("adapters", ad))
+            // agent 3's build may write the lora block itself (kept, paths made absolute); else the SDK example's shape
+            // (llama3-3b-htp-loraV1.json: version, alpha-tensor-name, lora-version, adapters[name, ...]) with LoRA v2
+            // binary sections. The v2 key names are NOT VERIFIED until a config from the real build loads on the phone.
+            val have = bin.optJSONObject("lora")
+            if (have != null) have.optJSONArray("adapters")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
+                o.optString("path").takeIf { it.isNotEmpty() }?.let { o.put("path", abs(dir, it)) }
+                o.optJSONArray("bin-sections")?.let { b -> for (k in 0 until b.length()) b.put(k, abs(dir, b.getString(k))) } } }
+            else {
+                val ad = JSONArray()
+                for (r in roles) ad.put(JSONObject().put("version", 1).put("name", r).put("bin-sections", JSONArray().put("$dir/lora-$r.bin")))
+                bin.put("lora", JSONObject().put("version", 1).put("alpha-tensor-name", "lora_scale").put("lora-version", 2).put("adapters", ad))
+            }
             c.getJSONObject("dialog").optJSONObject("tokenizer")?.let { t -> t.optString("path").takeIf { it.isNotEmpty() }?.let { t.put("path", abs(dir, it)) } }
             return c.toString()
         }

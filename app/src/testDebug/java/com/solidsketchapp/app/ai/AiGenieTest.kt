@@ -54,4 +54,12 @@ class AiGenieTest {
         assertEquals("/d/lora-plan.bin", lora.getJSONArray("adapters").getJSONObject(1).getJSONArray("bin-sections").getString(0))
         assertEquals("/d/m.bin", c.getJSONObject("dialog").getJSONObject("engine").getJSONObject("model").getJSONObject("binary").getJSONArray("ctx-bins").getString(0))
     }
+
+    @Test fun aLoraBlockFromTheBuildIsKept() {
+        val base = """{"dialog":{"engine":{"model":{"binary":{"ctx-bins":["m.bin"],"lora":{"version":1,"adapters":[{"version":1,"name":"worker","bin-sections":["w.bin"]}]}}}}}}"""
+        val lora = org.json.JSONObject(AiGenie.config(base, "/d", listOf("worker", "plan"))).getJSONObject("dialog").getJSONObject("engine")
+            .getJSONObject("model").getJSONObject("binary").getJSONObject("lora")
+        assertEquals(1, lora.getJSONArray("adapters").length())
+        assertEquals("/d/w.bin", lora.getJSONArray("adapters").getJSONObject(0).getJSONArray("bin-sections").getString(0))
+    }
 }
