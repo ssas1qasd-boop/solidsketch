@@ -69,6 +69,13 @@ jobs:
       - name: local.properties
         run: echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
       - run: bash scripts/fetch_deps.sh
+      - name: Qualcomm Genie headers + libGenie.so (plans genie-*, debug only; QAIRT 2.52 "AI Stack License")
+        if: startsWith(inputs.plan, 'genie-')
+        run: |
+          bash scripts/fetch_genie.sh
+          G=third_party/genie/examples; grep -h -E "Genie_Status_t +GenieDialog_(query|applyLora|reset|create|signal)|GenieDialog_QueryCallback_t\)" third_party/genie/include/GenieDialog.h | head -12
+          for f in $G/gemma4/gemma4-e2b-htp.json $G/llama3-3b/llama3-3b-htp-loraV1.json; do echo "== $f"; cat "$f"; done
+          rm -f third_party/qairt-*.zip
       - name: OpenCASCADE x86_64 from the cache
         id: occt
         uses: actions/cache/restore@v4

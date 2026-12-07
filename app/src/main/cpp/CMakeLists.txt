@@ -63,3 +63,14 @@ if(SSCORE_EDITOR AND EXISTS ${SS_LLAMA_DIR}/.done)
   target_link_libraries(ss_llama PRIVATE llama log)
   target_compile_options(ss_llama PRIVATE -O2)
 endif()
+
+# NPU LoRA per role (owner 2026-12-07): Qualcomm Genie (QAIRT 2.52, "AI Stack License", object code in our app only) for
+# the team's role adapters on the NPU, DEBUG builds only; libss_genie.so dlopens libGenie.so (debug jniLibs, arm64).
+# Headers + library from scripts/fetch_genie.sh (git-ignored); without them nothing is built.
+set(SS_GENIE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/genie)
+if(SSCORE_EDITOR AND EXISTS ${SS_GENIE_DIR}/.done)
+  add_library(ss_genie SHARED ss_genie_jni.cpp)
+  target_include_directories(ss_genie PRIVATE ${SS_GENIE_DIR}/include)
+  target_link_libraries(ss_genie PRIVATE log dl)
+  target_compile_options(ss_genie PRIVATE -O2)
+endif()

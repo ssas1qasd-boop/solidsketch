@@ -1,0 +1,57 @@
+package com.solidsketchapp.app.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** NPU LoRA runtime (owner 2026-12-07): the role adapters through Genie, tested on a fake runtime (no NPU here). */
+class AiGenieTest {
+    private class Fake(val fail: String? = null) : AiGenie.Runtime {
+        val calls = mutableListOf<String>()
+        override fun reset(): Boolean { calls += "reset"; return true }
+        override fun applyLora(name: String): Boolean { calls += "lora:$name"; return fail != name }
+        override fun query(prompt: String, maxTokens: Int): String? { calls += "query:$maxTokens"; return "{\"tool\":\"x\"} from ${prompt.length}" }
+        override fun lastError(): String = "boom"
+    }
+
+    private val roles = listOf(AiLlama.Role.WORKER, AiLlama.Role.RETRY, AiLlama.Role.JUDGE, AiLlama.Role.PLAN)
+
+    @Test fun appliesTheRoleAdapterOnlyWhenItChanges() {
+        val f = Fake(); val g = AiGenie(f, roles.map { it.name.lowercase() })
+        g.generate("a", 0, 50); g.generate("b", 0, 50); g.generate("c", 2, 50)
+        assertEquals(listOf("reset", "lora:worker", "query:50", "reset", "query:50", "reset", "lora:judge", "query:50"), f.calls)
+        assertEquals(2, g.swaps)
+    }
+
+    @Test fun noRoleKeepsTheLastAdapter() {
+        val f = Fake(); val g = AiGenie(f, listOf("worker"))
+        g.generate("a", -1, 10)
+        assertEquals(listOf("reset", "query:10"), f.calls)
+    }
+
+    @Test fun aFailedSwapIsReportedAndRetriedNextTime() {
+        val f = Fake(fail = "retry"); val g = AiGenie(f, listOf("worker", "retry"))
+        val out = g.generate("a", 1, 10)
+        assertTrue(out, out.startsWith("Tool error: NPU adapter retry"))
+        g.generate("a", 1, 10)
+        assertEquals(2, f.calls.count { it == "lora:retry" })
+    }
+
+    @Test fun teamSeatsReachTheirAdapters() {
+        val f = Fake(); val lm = AiLlama(AiGenie(f, roles.map { it.name.lowercase() }), roles)
+        lm.open("t-liaison", "sys"); lm.send("t-liaison", "plan this")
+        lm.open("t-worker-1-1", "sys"); lm.send("t-worker-1-1", "step")
+        lm.open("t-worker-1-2", "sys"); lm.send("t-worker-1-2", "step")
+        lm.open("t-review-1", "sys"); lm.send("t-review-1", "check")
+        assertEquals(listOf("lora:plan", "lora:worker", "lora:retry", "lora:judge"), f.calls.filter { it.startsWith("lora:") })
+    }
+
+    @Test fun configKeepsAgent3sFileAndSetsTheAdapters() {
+        val base = """{"dialog":{"engine":{"backend":{"type":"QnnHtp"},"model":{"type":"binary","binary":{"ctx-bins":["m.bin"]}}}}}"""
+        val c = org.json.JSONObject(AiGenie.config(base, "/d", listOf("worker", "plan")))
+        val lora = c.getJSONObject("dialog").getJSONObject("engine").getJSONObject("model").getJSONObject("binary").getJSONObject("lora")
+        assertEquals("worker", lora.getJSONArray("adapters").getJSONObject(0).getString("name"))
+        assertEquals("/d/lora-plan.bin", lora.getJSONArray("adapters").getJSONObject(1).getJSONArray("bin-sections").getString(0))
+        assertEquals("/d/m.bin", c.getJSONObject("dialog").getJSONObject("engine").getJSONObject("model").getJSONObject("binary").getJSONArray("ctx-bins").getString(0))
+    }
+}

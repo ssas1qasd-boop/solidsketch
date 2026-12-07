@@ -939,6 +939,32 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                 }.start()
+                // NPU LoRA per role (owner 2026-12-07, debug switch): the team's seats on Qualcomm Genie (libGenie.so) with the
+                // role adapters as LoRA binary sections. files/<dir>: genie_config.json (agent 3's build, Genie's gemma4-e2b
+                // layout), its context binaries, lora-worker/retry/judge/plan.bin. args: dir, tries per step, "all" (chat seat too)
+                "ai-genie" -> Thread {
+                    val d = java.io.File(filesDir, args.getOrNull(0) ?: "genie")
+                    val roles = listOf("worker", "retry", "judge", "plan").filter { java.io.File(d, "lora-$it.bin").exists() }
+                    val cf = java.io.File(d, "genie_config.json")
+                    val t0 = System.currentTimeMillis()
+                    val why = when {
+                        !com.solidsketchapp.app.ai.SsGenie.available -> "libss_genie.so missing (no third_party/genie at build time)"
+                        !cf.exists() -> "no ${cf.path}"
+                        !com.solidsketchapp.app.ai.SsGenie.load(com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles)) -> com.solidsketchapp.app.ai.SsGenie.nLastError()
+                        else -> null
+                    }
+                    val ms = System.currentTimeMillis() - t0
+                    runOnUiThread {
+                        if (why != null) done(false, "genie not loaded: $why") else {
+                            val g = com.solidsketchapp.app.ai.AiGenie(com.solidsketchapp.app.ai.SsGenie, roles)
+                            val lm = com.solidsketchapp.app.ai.AiLlama(g, roles.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.uppercase()) }, systemTurn = true)
+                            val main = aiFakeModel ?: aiModel()
+                            aiLlama = lm; aiTeamTries = args.getOrNull(1)?.toIntOrNull()
+                            aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm, liaisonToo = args.getOrNull(2) == "all") else lm
+                            done(true, "genie loaded in $ms ms: ${d.name}, adapters $roles")
+                        }
+                    }
+                }.start()
                 // Stage 5 (emulator): the same team seats on llama-server on the runner (adb reverse). args: url, tries, gemma4|gemma3, all
                 "ai-llama-remote" -> {
                     val r = com.solidsketchapp.app.ai.AiLlamaRemote(args.getOrNull(0) ?: "http://127.0.0.1:8766")

@@ -361,6 +361,16 @@ elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage
   done 3< <(sed -n '1p;3p;6p' tools/train/stage5/emulator_cases.jsonl)   # EN flange + copy, the same in Arabic, extrude + copy (exact)
   grep -E "SsLlama" "$OUT/logcat.txt" | tail -30 | sed 's/^/LLAMALOG /' | cut -c1-300
   adb shell wm size reset; adb shell wm density reset
+elif [ "$PLAN" = genie-check ]; then  # ---- NPU LoRA runtime wiring (owner 2026-12-07): Genie JNI on the emulator ----
+  # x86_64 has no NPU and no libGenie.so (arm64 only): this checks the debug APK has libss_genie.so (built against the
+  # SDK's own GenieDialog.h), that it loads, and that ai-genie fails cleanly with the dlopen reason. The NPU itself: phone only.
+  STEP_FILES=""
+  log "APK: $(unzip -l "$APK" | grep -E 'libss_genie|libGenie' | awk '{print $1, $4}' | tr '\n' ' ')"
+  adb shell run-as $PKG mkdir -p files/genie
+  echo '{"dialog":{"engine":{"model":{"binary":{"ctx-bins":["m.bin"]}}}}}' > "$OUT/genie_config.json"
+  adb push "$OUT/genie_config.json" /data/local/tmp/genie_config.json > /dev/null && adb shell "run-as $PKG cp /data/local/tmp/genie_config.json files/genie/genie_config.json"
+  quick "Genie seats (ai-genie genie 1 all): expected on x86_64 = not loaded, dlopen libGenie.so" ai-genie genie 1 all
+  echo "GENIELINE $LAST_RES $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-400)"
 elif [ "$PLAN" = spot-chat-llama ]; then  # ---- stage 5 LoRA per role in the app: workers on llama.cpp, liaison on the coordinator ----
   # REAL models: the coordinator = the Gemma 4 E2B CPU server on the runner (adb reverse); the workers = Gemma 3 1B GGUF
   # in the app (libss_llama.so) with 4 role adapters (UNTRAINED until stage 5's adapters exist), swapped per conversation.

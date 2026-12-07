@@ -1,0 +1,115 @@
+// NPU LoRA per role (owner 2026-12-07), DEBUG builds only: Qualcomm Genie (QAIRT 2.52, libGenie.so, "AI Stack License",
+// object code inside our app only) for the team's role adapters on the Snapdragon NPU. JNI class
+// com.solidsketchapp.app.ai.SsGenie. libGenie.so is opened with dlopen, so the app starts where it is missing; the
+// function types come from the SDK's own GenieDialog.h (scripts/fetch_genie.sh), so a signature change fails the build.
+#include <jni.h>
+#include <dlfcn.h>
+#include <android/log.h>
+#include <mutex>
+#include <string>
+#include "GenieCommon.h"
+#include "GenieDialog.h"
+
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "SsGenie", __VA_ARGS__)
+
+namespace {
+std::mutex mu;
+void* lib = nullptr;
+GenieDialogConfig_Handle_t cfg = nullptr;
+GenieDialog_Handle_t dlg = nullptr;
+std::string err;
+
+#define GENIE_FN(n) decltype(&n) p_##n = nullptr;
+GENIE_FN(GenieDialogConfig_createFromJson)
+GENIE_FN(GenieDialogConfig_free)
+GENIE_FN(GenieDialog_create)
+GENIE_FN(GenieDialog_query)
+GENIE_FN(GenieDialog_reset)
+GENIE_FN(GenieDialog_applyLora)
+GENIE_FN(GenieDialog_free)
+decltype(&GenieDialog_signal) p_GenieDialog_signal = nullptr;   // optional (abort after maxTokens)
+
+bool open_lib() {
+    if (lib) return true;
+    lib = dlopen("libGenie.so", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) { const char* e = dlerror(); err = std::string("dlopen libGenie.so: ") + (e ? e : "?"); return false; }
+#define GENIE_SYM(n) p_##n = reinterpret_cast<decltype(p_##n)>(dlsym(lib, #n)); if (!p_##n) { err = "missing " #n; return false; }
+    GENIE_SYM(GenieDialogConfig_createFromJson) GENIE_SYM(GenieDialogConfig_free) GENIE_SYM(GenieDialog_create)
+    GENIE_SYM(GenieDialog_query) GENIE_SYM(GenieDialog_reset) GENIE_SYM(GenieDialog_applyLora) GENIE_SYM(GenieDialog_free)
+    p_GenieDialog_signal = reinterpret_cast<decltype(p_GenieDialog_signal)>(dlsym(lib, "GenieDialog_signal"));
+    return true;
+}
+
+void release() {
+    if (dlg && p_GenieDialog_free) p_GenieDialog_free(dlg);
+    if (cfg && p_GenieDialogConfig_free) p_GenieDialogConfig_free(cfg);
+    dlg = nullptr; cfg = nullptr;
+}
+
+std::string jstr(JNIEnv* env, jstring s) {
+    const char* c = env->GetStringUTFChars(s, nullptr); std::string r(c ? c : ""); env->ReleaseStringUTFChars(s, c); return r;
+}
+
+struct Answer { std::string text; int pieces = 0; int max = 0; bool stopped = false; };
+
+void on_piece(const char* response, const GenieDialog_SentenceCode_t, const void* user) {
+    auto* a = const_cast<Answer*>(static_cast<const Answer*>(user));
+    if (response) a->text += response;
+    if (++a->pieces >= a->max && !a->stopped && p_GenieDialog_signal) { a->stopped = true; p_GenieDialog_signal(dlg, GENIE_DIALOG_ACTION_ABORT); }
+}
+}  // namespace
+
+extern "C" {
+JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_SsGenie_load(JNIEnv* env, jclass, jstring json) {
+    std::lock_guard<std::mutex> g(mu);
+    release();
+    if (!open_lib()) return JNI_FALSE;
+    std::string j = jstr(env, json);
+    Genie_Status_t s = p_GenieDialogConfig_createFromJson(j.c_str(), &cfg);
+    if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialogConfig_createFromJson " + std::to_string(s); cfg = nullptr; return JNI_FALSE; }
+    s = p_GenieDialog_create(cfg, &dlg);
+    if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialog_create " + std::to_string(s); dlg = nullptr; release(); return JNI_FALSE; }
+    LOGI("dialog created"); err.clear(); return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nReset(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> g(mu);
+    if (!dlg) { err = "no dialog"; return JNI_FALSE; }
+    Genie_Status_t s = p_GenieDialog_reset(dlg);
+    if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialog_reset " + std::to_string(s); return JNI_FALSE; }
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nApplyLora(JNIEnv* env, jclass, jstring name) {
+    std::lock_guard<std::mutex> g(mu);
+    if (!dlg) { err = "no dialog"; return JNI_FALSE; }
+    std::string n = jstr(env, name);
+    struct timespec a{}, b{}; clock_gettime(CLOCK_MONOTONIC, &a);
+    Genie_Status_t s = p_GenieDialog_applyLora(dlg, "primary", n.c_str());
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    LOGI("applyLora %s: status %d, %ld us", n.c_str(), (int) s, (long) ((b.tv_sec - a.tv_sec) * 1000000L + (b.tv_nsec - a.tv_nsec) / 1000));
+    if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialog_applyLora " + n + " " + std::to_string(s); return JNI_FALSE; }
+    return JNI_TRUE;
+}
+
+JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nQuery(JNIEnv* env, jclass, jstring prompt, jint maxTokens) {
+    std::lock_guard<std::mutex> g(mu);
+    if (!dlg) { err = "no dialog"; return nullptr; }
+    std::string p = jstr(env, prompt);
+    Answer a; a.max = maxTokens > 0 ? maxTokens : 200;
+    struct timespec t0{}, t1{}; clock_gettime(CLOCK_MONOTONIC, &t0);
+    Genie_Status_t s = p_GenieDialog_query(dlg, p.c_str(), GENIE_DIALOG_SENTENCE_COMPLETE, on_piece, &a);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    LOGI("query %zu chars: status %d, %d pieces, %ld ms", p.size(), (int) s, a.pieces, (long) ((t1.tv_sec - t0.tv_sec) * 1000L + (t1.tv_nsec - t0.tv_nsec) / 1000000L));
+    if (s != GENIE_STATUS_SUCCESS && !(a.stopped && !a.text.empty())) { err = "GenieDialog_query " + std::to_string(s); return nullptr; }
+    return env->NewStringUTF(a.text.c_str());
+}
+
+JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nLastError(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> g(mu); return env->NewStringUTF(err.c_str());
+}
+
+JNIEXPORT void JNICALL Java_com_solidsketchapp_app_ai_SsGenie_free(JNIEnv*, jclass) {
+    std::lock_guard<std::mutex> g(mu); release();
+}
+}
