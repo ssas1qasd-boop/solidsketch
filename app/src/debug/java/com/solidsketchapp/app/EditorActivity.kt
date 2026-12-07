@@ -963,6 +963,8 @@ class EditorActivity : ComponentActivity() {
                     }
                     val ms = System.currentTimeMillis() - t0
                     runOnUiThread {
+                        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(if (why != null) "NPU team not loaded: $why" else
+                            "NPU team ready in ${ms / 1000} s: seats chat=plan, worker, retry, judge on Genie (adapters $roles). Ask for a team task now."))
                         if (why != null) done(false, "genie not loaded: $why") else {
                             val g = com.solidsketchapp.app.ai.AiGenie(com.solidsketchapp.app.ai.SsGenie, roles)
                             val lm = com.solidsketchapp.app.ai.AiLlama(g, roles.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.uppercase()) }, systemTurn = true)
@@ -4693,6 +4695,13 @@ class EditorActivity : ComponentActivity() {
         val typed = aiChat.input.trim()
         val atts = aiChat.attachments.toList()
         if ((typed.isEmpty() && atts.isEmpty()) || aiChat.busy) return
+        // NPU LoRA (owner 2026-12-07, phone without adb): "/genie [tries]" = the debug switch ai-genie from the chat: unpacks
+        // the Genie bundle of this APK once, then the team's 4 seats run on the NPU with their adapters
+        if (atts.isEmpty() && typed.startsWith("/genie")) {
+            aiChat.input = ""; aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User(typed))
+            aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("NPU team: loading the Genie bundle (the first time unpacks about 4 GB, a few minutes)..."))
+            testCommand("ai-genie", listOf("genie", typed.removePrefix("/genie").trim().ifEmpty { "3" }, "all")); return
+        }
         // AI team (owner 2026-12-06): controls of a running team, saved skills, and the team itself only when asked for
         if (atts.isEmpty() && aiTeamSend(typed)) return
         // point 10c: explicit commands run directly, without the model (works before the model is ready)
