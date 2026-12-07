@@ -256,7 +256,7 @@ elif [ "$PLAN" = spot-chat-lora ]; then  # ---- stage 5: LoRA per role, the run-
   STEP_FILES=""
   timeout 3000 bash tools/train/stage5/lora_bench.sh unsloth/functiongemma-270m-it fg270m 2>&1 | grep -E "^LORA" | cut -c1-1500
   timeout 3600 bash tools/train/stage5/lora_bench.sh unsloth/gemma-3-1b-it g3-1b 2>&1 | grep -E "^LORA" | cut -c1-1500
-elif [ "$PLAN" = spot-chat-worker ]; then  # ---- stage 5 worker-model baseline (docs/ai/STAGE5.md section 4), untrained, CPU ----
+elif [ "${PLAN#spot-chat-worker}" != "$PLAN" ]; then  # spot-chat-worker[-g3]: [-g3] = Gemma 3 1B only  # ---- stage 5 worker-model baseline (docs/ai/STAGE5.md section 4), untrained, CPU ----
   # On the runner's CPU through LiteRT-LM (the emulator's real-model runs use the same runner CPU through adb reverse):
   # FunctionGemma 270M and Gemma 3 1B on the frozen worker test set, with the coordinator's tool definitions; then
   # parallelism: one engine with 4 conversations vs 4 engine copies. Lines BENCH ... in the job log.
@@ -276,13 +276,15 @@ elif [ "$PLAN" = spot-chat-worker ]; then  # ---- stage 5 worker-model baseline 
       [ -n "${HF_TOKEN:-}" ] && curl -s "${auth[@]}" https://huggingface.co/api/whoami-v2 | python3 -I -c 'import json,sys; d=json.load(sys.stdin); a=d.get("auth",{}).get("accessToken",{}); print("MODEL token: role", a.get("role"), "| fine-grained scopes", [s.get("permissions") for s in (a.get("fineGrained") or {}).get("scoped",[])][:3], "| global", (a.get("fineGrained") or {}).get("global"))' 2>/dev/null
       return 1; fi
   }
-  [ -n "${S5_ONLY:-}" ] || fetch fg270m soniqo/FunctionGemma-270M-LiteRT-LM '^model\.litertlm$' || true
+  [ "$PLAN" = spot-chat-worker-g3 ] || fetch fg270m soniqo/FunctionGemma-270M-LiteRT-LM '^model\.litertlm$' || true
   echo "MODEL token: $([ -n "${HF_TOKEN:-}" ] && echo set || echo none)"
   # the CPU int4 build with the 4,096-token window (the sm8750 NPU build, for the phone, is Gemma3-1B-IT_q4_ekv1280_sm8750.litertlm)
   fetch g3-1b litert-community/Gemma3-1B-IT '^Gemma3-1B-IT_multi-prefill-seq_q4_ekv4096\.litertlm$|^gemma3-1b-it-int4\.litertlm$' || true
   for m in fg270m g3-1b; do
     [ -s "$W/$m.litertlm" ] || continue
-    timeout 5400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-grammar" --grammar --par 4 2>&1 | grep -E "BENCH|Error|error|tokens" | head -20
+    [ "$PLAN" = spot-chat-worker-g3 ] && [ $m = fg270m ] && continue
+    N=200; [ $m = g3-1b ] && N=100   # Gemma 3 1B under the grammar: about 25 s a task on this CPU (run 47749519029 timed out at 200)
+    timeout 9000 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-grammar" --grammar --par 4 --n $N --every $((200 / N)) 2>&1 | grep -E "BENCH|Error|error|tokens" | head -20
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-free" --n 50 --par 4 2>&1 | grep -E "BENCH|Error|error" | head -12
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-full" --n 30 --par 4 --grammar --full-system 2>&1 | grep -E "BENCH|Error|error" | head -8
   done

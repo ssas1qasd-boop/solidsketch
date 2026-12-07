@@ -32,6 +32,8 @@ class WorkerBench(unittest.TestCase):
         self.assertFalse(wb.passed(g.replace('"d":8', '"d":9'), g))
         self.assertFalse(wb.passed('{"answer":"I drilled it"}', g))
         self.assertFalse(wb.passed(g.replace(',"cdepth":0', ''), g))
+        wrapped = '```json\n{"tool":"hole","arguments":{"body":"Body 1","d":8,"axis":"z","x":20,"y":0,"z":0,"depth":0,"cbore":0,"cdepth":0}}\n```'
+        self.assertFalse(wb.passed(wrapped, g)); self.assertTrue(wb.lenient(wrapped, g))
 
     def test_run_counts_and_parallel_modes(self):
         tasks = specs.worker_test_set()[::10]

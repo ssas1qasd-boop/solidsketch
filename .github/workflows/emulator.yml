@@ -139,7 +139,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         # stage5 branch only (owner 2026-12-07 ~04:55 Cairo): the HF read token for the gated Gemma 3 1B worker bench
         # (plan spot-chat-worker); never printed
-        env: { HF_TOKEN: "${{ inputs.plan == 'spot-chat-worker' && secrets.solidg || '' }}" }
+        env: { HF_TOKEN: "${{ startsWith(inputs.plan, 'spot-chat-worker') && secrets.solidg || '' }}" }
         with:
           api-level: 35
           target: default  # runs 6-9: Google Play Services start-up on 2 cores + software GPU caused ANRs; the app needs no GMS

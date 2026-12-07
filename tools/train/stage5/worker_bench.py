@@ -34,6 +34,17 @@ def passed(answer, gold):
     return got is not None and got.get("tool") == want["tool"] and close(got, want)
 
 
+def lenient(answer, gold):
+    """The same call written another way: in a code fence, or as {"tool": X, "arguments": {...}} / {"name": X, ...}."""
+    got = first_json(answer.replace("```json", "").replace("```", ""))
+    if got is None: return False
+    if "arguments" in got and isinstance(got["arguments"], dict):
+        got = dict({"tool": got.get("tool") or got.get("name")}, **got["arguments"])
+    if "name" in got and "tool" not in got: got["tool"] = got.pop("name")
+    want = json.loads(gold)
+    return got.get("tool") == want["tool"] and close(got, want)
+
+
 def rss_mb():
     try:
         for l in open("/proc/self/status"):
@@ -53,7 +64,7 @@ def run(engine_factory, tasks, system, regex, par):
         c = eng.create_conversation(sys_of(t)); t0 = time.time()
         a = c.send(BODIES + "\nTask: " + t["task"], regex); ms = int((time.time() - t0) * 1000); c.close()
         ok = passed(a, t["gold"]); k = per.setdefault(t["command"], [0, 0]); k[0] += ok; k[1] += 1
-        rows.append({"id": t["id"], "command": t["command"], "ok": ok, "ms": ms, "answer": a[:300]})
+        rows.append({"id": t["id"], "command": t["command"], "ok": ok, "lenient": ok or lenient(a, t["gold"]), "ms": ms, "answer": a[:300]})
     seq_s = time.time() - t_all
     probe = tasks[:par * 2] if len(tasks) >= par * 2 else tasks
 
@@ -75,7 +86,7 @@ def run(engine_factory, tasks, system, regex, par):
     a_s = batch([eng]); rss_a = rss_mb()
     more = [engine_factory() for _ in range(par - 1)]; rss_b = rss_mb()
     b_s = batch([eng] + more)
-    return {"pass": sum(r["ok"] for r in rows), "of": len(rows), "per_command": per, "seq_s": round(seq_s, 1),
+    return {"pass": sum(r["ok"] for r in rows), "lenient_pass": sum(r["lenient"] for r in rows), "of": len(rows), "per_command": per, "seq_s": round(seq_s, 1),
             "ms_per_task": int(1000 * seq_s / max(1, len(rows))), "rss_one_engine_mb": rss1,
             "parallel": {"tasks": len(probe), "one_by_one_s": round(one_by_one, 1),
                          "a_one_engine_par_s": round(a_s, 1), "a_speedup": round(one_by_one / max(a_s, 1e-6), 2), "a_rss_mb": rss_a,
@@ -105,7 +116,7 @@ class LiteRt:
 
 def main(argv):
     def opt(k, d=None): return argv[argv.index(k) + 1] if k in argv else d
-    tasks = [json.loads(l) for l in open(opt("--tasks"), encoding="utf-8") if l.strip()][:int(opt("--n", "200"))]
+    tasks = [json.loads(l) for l in open(opt("--tasks"), encoding="utf-8") if l.strip()][::int(opt("--every", "1"))][:int(opt("--n", "200"))]
     # each tool's own definition, as the app's map tasks get it (AiAgent.systemFor(setOf(tool))); --full-system = all tools
     # (2,817 tokens: more than the stock FunctionGemma export's 1,024-token window, run 47730785042)
     system = open(os.path.join(HERE, "worker_system.txt"), encoding="utf-8").read() if "--full-system" in argv else \
@@ -116,7 +127,7 @@ def main(argv):
     res.update({"name": opt("--name"), "model": os.path.basename(model), "grammar": regex is not None, "system": "full" if "--full-system" in argv else "per tool", "total_s": round(time.time() - t0, 1),
                 "size_mb": os.path.getsize(model) // (1 << 20)})
     json.dump(res, open(opt("--out") + ".json", "w"), indent=1)
-    print(f"BENCH {res['name']} grammar={res['grammar']} system={res['system']} pass {res['pass']}/{res['of']} {res['ms_per_task']} ms/task rss {res['rss_one_engine_mb']} MB "
+    print(f"BENCH {res['name']} grammar={res['grammar']} system={res['system']} pass {res['pass']}/{res['of']} (lenient {res['lenient_pass']}) {res['ms_per_task']} ms/task rss {res['rss_one_engine_mb']} MB "
           f"size {res['size_mb']} MB par a x{res['parallel']['a_speedup']} (rss {res['parallel']['a_rss_mb']}) b x{res['parallel']['b_speedup']} (rss {res['parallel']['b_rss_mb']})")
     print("BENCH per command " + json.dumps(res["per_command"]))
     for r in res["rows"][:: max(1, len(res["rows"]) // 10)]: print("BENCH sample " + json.dumps(r, ensure_ascii=False)[:400])
