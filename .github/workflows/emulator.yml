@@ -56,7 +56,7 @@ jobs:
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null; echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
       - run: bash scripts/fetch_deps.sh
       - name: JVM tests of the map (owner 2026-12-06 23:30 fixes)
-        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiLoopNudgeTest' --tests '*AiMapTest' --tests '*AiDecodeTest' 2>&1 | tail -60
+        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiLoopNudgeTest' --tests '*AiNoToolTest' --tests '*AiLoopTest' --tests '*AiMapTest' --tests '*AiDecodeTest' 2>&1 | tail -60
       - name: Test report
         if: always()
         run: for f in app/build/test-results/testDebugUnitTest/*.xml; do grep -oE 'testsuite name="[^"]+" tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"' "$f"; grep -A3 "<failure" "$f" | head -20; done

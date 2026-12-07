@@ -260,7 +260,7 @@ elif [ "${PLAN#lessons-}" != "$PLAN" ]; then  # ---- owner 2026-12-07 ~02:00: th
   SH=${PLAN##*-}; K=${SH%of*}; NS=${SH#*of}
   adb reverse tcp:8765 tcp:8765; quick "the real model (CPU build) on the runner" ai-remote http://127.0.0.1:8765
   idx=0
-  while IFS= read -r line; do
+  while IFS= read -r line <&3; do
     [ -n "$line" ] || continue
     idx=$((idx + 1)); [ $(( (idx - 1) % NS + 1 )) = "$K" ] || continue
     id=$(printf '%s' "$line" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
@@ -272,7 +272,7 @@ elif [ "${PLAN#lessons-}" != "$PLAN" ]; then  # ---- owner 2026-12-07 ~02:00: th
     cmd chat ai-chat close > /dev/null; cmd fit fit > /dev/null; sleep 1; shot "lessons-$id"
     if [ -n "${DEAD:-}" ]; then adb logcat -d -b crash > "$OUT/crash-$id.txt" 2>&1 || true; DEAD=""
       adb shell am start -W -n $PKG/.EditorActivity > /dev/null 2>&1; sleep 8; adb reverse tcp:8765 tcp:8765; quick "model again" ai-remote http://127.0.0.1:8765; fi
-  done < tests/ai/lessons/requests.jsonl
+  done 3< tests/ai/lessons/requests.jsonl   # fd 3: adb reads stdin (runs 47724876415 ff. stopped after the first request)
   cp "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" "$OUT/ai-turns.txt" 2>/dev/null || true
 elif [ "${PLAN#spot-}" != "$PLAN" ]; then  # ---- AI plan Phase 1 spot check (owner 2026-12-04, round 2 rules) ----
   # spot-replay-<k>of<n>: shard k of every sample in tests/ai/spot/replay.txt, its calls.jsonl on the editor's own AI host
