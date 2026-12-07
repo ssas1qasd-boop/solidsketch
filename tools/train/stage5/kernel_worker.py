@@ -88,7 +88,7 @@ def main():
         print("merged the stage 2 adapter", cands[0], flush=True)
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05,
-                                             target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
+                                             target_modules=r"^(?!.*(?:vision|audio)).*layers\.\d+\.(?:self_attn\.(?:q|k|v|o)_proj|mlp\.(?:gate|up|down)_proj)$"))   # language model only (E2B's vision / audio towers have Gemma4ClippableLinear, peft refuses them)
     pre = (ROLE + "_") if ROLE else "worker_"
     train = examples(tok, rows(pre + "train.jsonl")); ev = rows(pre + "eval.jsonl")
     print(f"rows {len(rows(pre + 'train.jsonl'))}, learned examples {len(train)} (max {MAXLEN} tokens), eval {len(ev)}", flush=True)
