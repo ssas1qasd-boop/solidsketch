@@ -43,7 +43,7 @@ class E2B_PreSplit(Gemma4PreSplitBase):
 
 res = {"layers": L, "seq": SEQ, "ctx": CTX, "pattern": pattern, "layer_types": lt}
 try:
-    m = E2B_PreSplit(checkpoint=str(cdir), sequence_length=SEQ, context_length=CTX, load_pretrained=True)
+    m = E2B_PreSplit(checkpoint=str(cdir), load_pretrained=True)   # dynamic-shape base: seq/ctx only in get_input_spec
     spec = m.get_input_spec(sequence_length=SEQ, context_length=CTX)
     res["inputs"] = {k: list(v.shape) if hasattr(v, "shape") else str(v) for k, v in spec.items()}
     res["outputs"] = list(m.get_output_spec().keys())
