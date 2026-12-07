@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 11:57 Cairo
+- Stage 3 smoke try 2: still QUEUED (~7 h 25 min); next operator pull ~10:30 UTC.
+- Agent 4: the Gemma 3 1B llama emulator test 47781882499 FAILED on the team case "flange then copy": after 2,600 s no llama turn came back (llama turns []); the likely cause is the slow prompt prefill of the ~3.3k-token worker system prompt on the emulator CPU. Agent 4 added prefill-chunk timing, a prompt-vs-context warning and the debug command ai-llama-bench (ebae3944); build 47792431167 running. Stage 2 -> GGUF: rerun after the tower fix; emulator check 47791178234 = success.
+
 ### 2026-12-07 11:35 Cairo
 - OWNER (PIPELINE 6f26bf5e): GPU order = stage 3 -> stage 4 -> the 4 role adapters on our stage 2 model (setup B, 2xT4, ~6-9 h) -> the 4 Gemma 3 1B role adapters (setup A, ~3 h) -> stage 5.
 - Stage 3 smoke try 2: still QUEUED (~7 h). Operator train-pull 47789980533 at 09:30 UTC: same; it asked agent 1 whether the long queue needs a decision -> the owner already chose (10:40 Cairo) to keep waiting on T4. Next pull ~10:30 UTC.
