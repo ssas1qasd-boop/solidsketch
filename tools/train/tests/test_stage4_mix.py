@@ -44,7 +44,7 @@ base = [f"{D}/out", "--stage1", s1, "--stage2", s2, "--turns", f"{D}/fac", f"{D}
 rc = m.main(base + ["--weak", nowk])
 rows = [json.loads(l) for l in open(f"{D}/out/train.jsonl")]; st = json.load(open(f"{D}/out/stats.json"))
 md = open(f"{D}/out/mix.md").read()
-check("builds, 2,800 rows", rc == 0 and len(rows) == 2800)
+check("builds, 3,200 rows (owner 2026-12-07 ~02:15)", rc == 0 and len(rows) == 3200)
 check("replay 616 of stages 1-2", st["by_source"].get("replay") == 616)
 check("placeholders (weak, reward, emulator) spill their quota", "weak_kinds" not in st["by_source"] and st["placeholders"]["emulator_ok"]
       and md.count("PLACEHOLDER: waits for stage 3") == 3)
@@ -65,9 +65,11 @@ rc = m.main([f"{D}/out3"] + base + ["--weak", weak, "--emulator-ok", emu, "--rew
 r3 = [json.loads(l) for l in open(f"{D}/out3/train.jsonl")]; st3 = json.load(open(f"{D}/out3/stats.json"))
 check("weak kinds quota filled with fix:repeat", st3["by_source"].get("weak_kinds") == 300 and all(r["kind"] == "fix:repeat" for r in r3 if r["src"] == "weak_kinds"))
 emus = [frozen.sid(r["sample"]) for r in r3 if r["src"] == "emulator_ok"]
-check("emulator_ok: correct chat answers only, never a reserved sample", emus == ["plate-205"])
+# owner 2026-12-07 (no row seen in any eval/test): chat test answers are eval rows too, so emulator_ok can no longer take them
+check("emulator_ok: chat test answers are refused now (near-duplicate: chat test), never a reserved sample", emus == []
+      and st3["refused"].get("near-duplicate: chat test", 0) >= 1)
 check("reward_filtered: only full-reward answers (10 of 20)", st3["by_source"].get("reward_filtered") == 10 and st3["refused"].get("reward below 3.0") == 10)
-check("still 2,800 and clean", rc == 0 and len(r3) == 2800)
+check("still 3,200 and clean", rc == 0 and len(r3) == 3200)
 # the frozen manifest is obeyed
 man = f"{D}/man.json"; json.dump({"sets": {"test": {"samples": ["flange-150"], "prompt_hashes": []}}}, open(man, "w"))
 os.environ["SS_FROZEN_MANIFEST"] = man; m.main([f"{D}/out4"] + base); del os.environ["SS_FROZEN_MANIFEST"]
@@ -76,17 +78,21 @@ check("frozen sample never in the mix", not any(frozen.sid(json.loads(l)["sample
 c = json.load(open(os.path.join(TR, "stage4", "config.json"))); c["system_role"] = False; json.dump(c, open(f"{D}/c.json", "w"))
 check("system_role false refused (the owner decided the app format)", m.main([f"{D}/out5", "--config", f"{D}/c.json"] + base[1:]) == 1)
 check("new rows in the app format: [system, user, assistant]", all([x["role"] for x in r["messages"]] == ["system", "user", "assistant"] for r in rows if r["src"] != "replay"))
-c["system_role"] = True; c["sources"][0]["quota"] = 3000; c["total"] = 2800; json.dump(c, open(f"{D}/c.json", "w"))
+c["system_role"] = True; c["sources"][0]["quota"] = 3400; c["total"] = 3200; json.dump(c, open(f"{D}/c.json", "w"))
 check("over the cap: PROBLEM", m.main([f"{D}/out6", "--config", f"{D}/c.json"] + base[1:]) == 1)
 cfg = json.load(open(os.path.join(TR, "stage4", "config.json")))
-check("shipped config: quotas sum to 2,800 = total", sum(s["quota"] for s in cfg["sources"]) == cfg["total"] == 2800 and cfg["system_role"])
+check("shipped config: quotas sum to 3,200 = total, stage2_lessons 400 spilling to new_kinds then factory_new, the others unchanged",
+      sum(s["quota"] for s in cfg["sources"]) == cfg["total"] == 3200 and cfg["system_role"]
+      and {s["name"]: s["quota"] for s in cfg["sources"]} == {"replay": 616, "weak_kinds": 300, "reward_filtered": 200, "emulator_ok": 150, "howto": 150,
+          "new_kinds": 250, "stage2_lessons": 400, "factory_new": 434, "z2c_new": 700, "multiturn": 0, "vision": 0}
+      and next(s for s in cfg["sources"] if s["name"] == "stage2_lessons").get("spill") == ["new_kinds", "factory_new"])
 r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/out4/train.jsonl", "--manifest", man], capture_output=True, text=True)
 check("leak_gate.py passes the mix", r.returncode == 0)
 # run 47607568524: no new how-to turns, and howto is the last spill source: its 150 were lost (2,650 rows). They go on.
 write_turns(f"{D}/fac_nohow", [t for t in fac if t["kind"] != "howto"])
 b7 = list(base); b7[b7.index(f"{D}/fac")] = f"{D}/fac_nohow"
 rc7 = m.main([f"{D}/out7"] + b7); st7 = json.load(open(f"{D}/out7/stats.json"))
-check("last spill source short (no new how-to): the rest still fills 2,800", rc7 == 0 and st7["rows"] == 2800 and "howto" not in st7["by_source"])
+check("last spill source short (no new how-to): the rest still fills 3,200", rc7 == 0 and st7["rows"] == 3200 and "howto" not in st7["by_source"])
 # owner 2026-12-06 23:30: weak families (stage 2 chat test: l_bracket 1/30, bushing 15/30, stepped_shaft 19/30) fill weak_kinds
 wf = f"{D}/weakf.json"; json.dump({"kinds": [], "families": ["flange", "deepcad"]}, open(wf, "w"))
 rc8 = m.main([f"{D}/out8"] + base + ["--weak", wf]); r8 = [json.loads(l) for l in open(f"{D}/out8/train.jsonl")]; st8 = json.load(open(f"{D}/out8/stats.json"))
@@ -95,4 +101,26 @@ check("weak families fill the weak quota, those families only, balanced", rc8 ==
 check("weak families: never a reserved / held-out / chat sample, counts in mix.md", not any(frozen.reserved(frozen.sid(r["sample"]), 208) for r in wk)
       and not ({frozen.sid(r["sample"]) for r in wk} & {frozen.sid(x) for x in held_s}) and "weak families" in open(f"{D}/out8/mix.md").read()
       and st8.get("weak_families") == dict(fam))
+# stage2_lessons (owner 2026-12-07 ~02:15) and the near-duplicate gate + leak report (owner 2026-12-07, top priority)
+check("no lessons file: its 400 go to new_kinds first", st["by_source"].get("new_kinds", 0) > 250 and "stage2_lessons" not in st["by_source"])
+evtxt = f"{D}/ev_chat.jsonl"; jl(evtxt, [msgs(turn("flange/150", "right", 0))])     # an eval text: flange-150's drawing turn
+les = [{"messages": [{"role": "system", "content": "SYSTEM"}, {"role": "user", "content": f"lesson {i} fix plate L{i}0 x {i}5.5"},
+         {"role": "assistant", "content": f'{{"name":"x","call":{{"tool":"t","n":"lesson-{i}"}}}}'}], "kind": "fix:lesson", "sample": f"lesson-plate-{i:04d}"} for i in range(30)]
+les.append(dict(les[0], sample="plate-205"))                                              # a chat test sample id: refused
+les.append(dict(msgs(turn("flange/150", "right", 0)), sample="lesson-plate-9999", kind="fix:lesson"))  # planted duplicate of the eval text
+lf = jl(f"{D}/lessons.jsonl", les)
+rc9 = m.main([f"{D}/out9"] + base + ["--lessons", lf, "--eval-text", f"dev={evtxt}"])
+r9 = [json.loads(l) for l in open(f"{D}/out9/train.jsonl")]; st9 = json.load(open(f"{D}/out9/stats.json")); md9 = open(f"{D}/out9/mix.md").read()
+l9 = [r for r in r9 if r["src"] == "stage2_lessons"]
+check("stage2_lessons: the 30 clean lesson rows, never the chat sample or the planted duplicate", rc9 == 0 and len(l9) == 30
+      and not any(frozen.sid(r["sample"]) in ("plate-205", "lesson-plate-9999") for r in l9))
+check("its shortfall (370) goes to new_kinds then factory_new; total 3,200", st9["rows"] == 3200 and st9["by_source"]["new_kinds"] > 250)
+check("planted duplicate refused by the near-duplicate gate (dev)", st9["refused"].get("near-duplicate: dev", 0) >= 1)
+check("no row of any source shares the eval text's drawing (flange-150 turns refused everywhere)", not any(frozen.sid(r["sample"]) == "flange-150" for r in r9))
+check("leak report in mix.md: per gate, per eval set, final check 0 overlaps", "## Leak report" in md9 and "final check: 0 overlaps" in md9 and "eval texts:" in md9
+      and st9["leak_final_overlaps"] == 0)
+import neardup
+ix = neardup.EvalIndex(); ix.add("dev", msgs(turn("flange/150", "right", 0)))
+check("leak_check finds a planted row (the build fails on it)", len(m.leak_check([dict(msgs(turn("flange/150", "right", 0)), sample="x-1", src="replay")], ix, lambda r: None)) == 1
+      and m.leak_check([les[1]], ix, lambda r: None) == [])
 print(f"stage 4 mix: {ok}/{n}"); sys.exit(0 if ok == n else 1)

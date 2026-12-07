@@ -28,6 +28,7 @@ from frozen import Frozen, NEW_KINDS, sid, prompt_hash, row_hash, reserved, user
 from app_format import prompt_messages
 from build import turns as read_turns, opt
 from rewards import total as reward_total, parse
+from neardup import EvalIndex
 
 PLACEHOLDER = "PLACEHOLDER: waits for stage 3"
 
@@ -68,7 +69,7 @@ def family(r):
 def is_fix(r): return (r.get("kind") or "").startswith("fix:")
 
 
-def take(pool, n, used, rnd, fix_share=None, balance=False, key=None):
+def take(pool, n, used, rnd, fix_share=None, balance=False, key=None, ok=None):
     """n rows from pool (sha256 order, then a seeded shuffle), skipping rows already used; fix_share = share of fixes;
     balance = the same number per kind."""
     pool = [r for r in sorted(pool, key=row_hash) if row_hash(r) not in used]
@@ -79,6 +80,7 @@ def take(pool, n, used, rnd, fix_share=None, balance=False, key=None):
             if got >= k: break
             hsh = row_hash(r)
             if hsh in used: continue
+            if ok is not None and not ok(r): used.add(hsh); continue   # the near-duplicate gate, checked when a row is picked
             used.add(hsh); out.append(r); got += 1
         return got
     if balance:
@@ -91,6 +93,11 @@ def take(pool, n, used, rnd, fix_share=None, balance=False, key=None):
         a = add(f, round(n * fix_share)); b = add(o, n - a); add(f, n - a - b)
     else: add(pool, n)
     return out
+
+
+def leak_check(rows, index, gate_why):
+    """Owner 2026-12-07: the final check of a build: every output row against every gate and every eval text. [] = clean."""
+    return [(r, w) for r in rows for w in [gate_why(r) or index.why(r)] if w]
 
 
 def main(argv):
@@ -116,6 +123,23 @@ def main(argv):
             else: ok.append(r)
         return ok
     allt = read_turns(opt(argv, "--turns", [], True))
+    # owner 2026-12-07 (top priority, no leaks): the eval texts every row is compared with (neardup.EvalIndex)
+    index = EvalIndex()
+    for r in held: index.add("held-out 150", r)
+    for spec in opt(argv, "--eval-text", [], True):
+        label, path = spec.split("=", 1) if "=" in spec else (os.path.basename(spec), spec)
+        for r in load(path): index.add(label, r)
+    for r in allt:
+        if sid(r.get("sample")) in chat: index.add("chat test", r)
+    seen = os.path.join(HERE, "evalsets", "seen_in_tests.jsonl")
+    for r in load(opt(argv, "--seen", seen)): index.add(r.get("set", "seen in a test"), r)
+    skills = opt(argv, "--skills", os.path.join(ROOT, "app/src/debug/assets/ai/skills"))
+    for name in sorted(exam_samples(skills)):
+        index.add("exam", {"messages": [{"role": "user", "content": open(os.path.join(skills, name, "SKILL.md"), encoding="utf-8").read()}], "sample": name})
+    def fresh(r):
+        w = index.why(r)
+        if w: refused[f"near-duplicate: {w}"] += 1
+        return w is None
     new = clean([r for r in allt if row_hash(r) not in t_rows and prompt_hash(r) not in t_prompts])
     z = lambda r: sid(r.get("sample")).startswith("z2c-")
     pools = {
@@ -126,7 +150,8 @@ def main(argv):
         "new_kinds": [r for r in new if r.get("kind") in NEW_KINDS],
         "factory_new": [r for r in new if not z(r) and r.get("kind") not in NEW_KINDS and r.get("kind") != "howto"],
         "z2c_new": [r for r in new if z(r) and r.get("kind") not in NEW_KINDS and r.get("kind") != "howto"],
-        "multiturn": [], "vision": []}
+        "multiturn": [], "vision": [],
+        "stage2_lessons": clean([r for r in load(opt(argv, "--lessons")) if row_hash(r) not in t_rows and prompt_hash(r) not in t_prompts])}
     rf = load(opt(argv, "--reward-filtered")); rf_ok = []
     for r in rf:   # re-check the reward here; the training answer is the model's own full-reward answer
         if r.get("gold") and r.get("got") and reward_total(user_of(r), r["got"], r["gold"]) >= 3.0 - 1e-9:
@@ -138,26 +163,35 @@ def main(argv):
     if cfg.get("chat_samples_from_factory"):
         pools["factory_new"] += [r for r in allt if sid(r.get("sample")) in chat and gate.why(r, True) is None
                                  and row_hash(r) not in t_rows]
-    placeholder = {"weak_kinds": not weak.get("kinds") and not weak.get("families"), "reward_filtered": not rf, "emulator_ok": not opt(argv, "--emulator-ok"),
+    placeholder = {"stage2_lessons": not opt(argv, "--lessons"), "weak_kinds": not weak.get("kinds") and not weak.get("families"), "reward_filtered": not rf, "emulator_ok": not opt(argv, "--emulator-ok"),
                    "multiturn": True, "vision": True}
     rnd = random.Random(cfg.get("seed", 4)); used = set(); picked = {}; spill = 0
     for src in cfg["sources"]:
         name = src["name"]; q = src["quota"]
         if name in cfg.get("spill_to", []): continue
         wf = name == "weak_kinds" and bool(weak.get("families"))
-        got = take(pools[name], q, used, rnd, balance=(name == "new_kinds" or wf), key=family if wf else None)
-        picked[name] = got; spill += q - len(got)
+        got = take(pools[name], q, used, rnd, balance=(name == "new_kinds" or wf), key=family if wf else None, ok=fresh)
+        picked[name] = got
+        if src.get("spill"):   # owner 2026-12-07 ~02:15: stage2_lessons' rest goes to new_kinds, then factory_new
+            rest = q - len(got)
+            for to in src["spill"]:
+                if rest <= 0: break
+                more = take(pools[to], rest, used, rnd, fix_share=cfg.get("fix_share") if to in ("factory_new", "z2c_new") else None,
+                            balance=(to == "new_kinds"), ok=fresh)
+                picked.setdefault(to, []).extend(more); rest -= len(more)
+            spill += rest
+        else: spill += q - len(got)
     for name in cfg.get("spill_to", []):   # the spill sources get their quota + what the others left
         q = next(s["quota"] for s in cfg["sources"] if s["name"] == name) + spill
         got = take(pools[name], q, used, rnd, fix_share=cfg.get("fix_share") if name in ("factory_new", "z2c_new") else None,
-                   balance=(name == "new_kinds"))
-        picked[name] = got; spill = q - len(got)
+                   balance=(name == "new_kinds"), ok=fresh)
+        picked.setdefault(name, []).extend(got); spill = q - len(got)
     while spill > 0:   # run 47607568524: the last spill source (howto) was short and its rest was lost; go round again
         before = spill
         for name in cfg.get("spill_to", []):
             if spill <= 0: break
             more = take(pools[name], spill, used, rnd, fix_share=cfg.get("fix_share") if name in ("factory_new", "z2c_new") else None,
-                        balance=(name == "new_kinds"))
+                        balance=(name == "new_kinds"), ok=fresh)
             picked.setdefault(name, []).extend(more); spill -= len(more)
         if spill == before: break   # every spill source is empty
     rows = [dict(r, src=n) for n, rs in picked.items() for r in rs]
@@ -169,7 +203,9 @@ def main(argv):
     if len({row_hash(r) for r in rows}) != len(rows): problems.append("duplicate rows")
     # optional stage 4 GRPO pass: new rows with JSON answers that are not in the SFT rows, 40 % fixes
     gp = [r for r in new if r.get("kind") != "howto" and parse(answer_of(r)) is not None]
-    grpo = take(gp, cfg.get("grpo_pool", 0), set(used), random.Random(cfg.get("seed", 4) + 1), fix_share=0.4)
+    grpo = take(gp, cfg.get("grpo_pool", 0), set(used), random.Random(cfg.get("seed", 4) + 1), fix_share=0.4, ok=fresh)
+    leaks = leak_check(rows + grpo, index, lambda r: gate.why(r, chat_ok=(r.get("src") == "emulator_ok")))
+    if leaks: problems.append(f"leak final check: {len(leaks)} rows overlap an eval set or a gate (e.g. {leaks[0][1]}, sample {leaks[0][0].get('sample')})")
     os.makedirs(out, exist_ok=True)
     for name, rs in (("train", rows), ("grpo_pool", grpo)):
         with open(os.path.join(out, f"{name}.jsonl"), "w", encoding="utf-8") as w:
@@ -178,7 +214,7 @@ def main(argv):
     md = ["# Stage 4 training mix (tools/train/stage4_mix.py)", "", f"Total: **{len(rows)}** rows (cap {cfg['total']}).", "",
           "| source | quota | rows | pool | note |", "|---|---|---|---|---|"]
     for s in cfg["sources"]:
-        n = s["name"]; note = PLACEHOLDER if placeholder.get(n) and n not in ("multiturn", "vision") else ("PLACEHOLDER: needs train.py support" if n in ("multiturn", "vision") else "")
+        n = s["name"]; note = ("PLACEHOLDER: waits for the stage 2 tests (--lessons)" if n == "stage2_lessons" else PLACEHOLDER) if placeholder.get(n) and n not in ("multiturn", "vision") else ("PLACEHOLDER: needs train.py support" if n in ("multiturn", "vision") else "")
         md.append(f"| {n} | {s['quota']} | {by_src.get(n, 0)} | {len(pools[n])} | {note} |")
     md += ["", "| kind | rows |", "|---|---|"] + [f"| {k} | {v} |" for k, v in sorted(by_kind.items(), key=lambda x: -x[1])]
     md += ["", "| source x kind group | right | task | fix | howto |", "|---|---|---|---|---|"]
@@ -187,13 +223,17 @@ def main(argv):
         md.append(f"| {n} | {g.get('right', 0)} | {g.get('task', 0)} | {g.get('fix', 0)} | {g.get('howto', 0)} |")
     wfam = dict(collections.Counter(family(r) for r in rows if r["src"] == "weak_kinds")) if weak.get("families") else {}
     if wfam: md += ["", f"weak families {weak['families']}: " + ", ".join(f"{k} {v}" for k, v in sorted(wfam.items()))]
+    md += ["", "## Leak report", f"eval texts: {index.counts()}",
+           "refused per gate / eval set: " + ", ".join(f"{k} {v}" for k, v in sorted(refused.items())),
+           f"final check: {len(leaks)} overlaps" + ("" if not leaks else " (PROBLEM: the build fails)")]
     md += ["", f"Refused by the gates (all sources): {dict(refused)}", f"{gate.frozen.note()}",
            f"New turns (not in stages 1-3): {len(new)} of {len(allt)}. GRPO pool: {len(grpo)} prompts (grpo_pool.jsonl).",
            "System prompt placement (b): its own system turn, as the app sends it (owner decision 2026-12-06 06:21; old rows converted)."]
     md += [f"PROBLEM: {p}" for p in problems]
     open(os.path.join(out, "mix.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
     json.dump({"rows": len(rows), "by_source": by_src, "by_kind": by_kind, "refused": refused, "placeholders": placeholder,
-               "grpo_pool": len(grpo), "problems": problems, "weak_families": wfam}, open(os.path.join(out, "stats.json"), "w"), indent=1)
+               "grpo_pool": len(grpo), "problems": problems, "weak_families": wfam, "leak_final_overlaps": len(leaks),
+               "eval_texts": index.counts()}, open(os.path.join(out, "stats.json"), "w"), indent=1)
     print("\n".join(md))
     return 1 if problems else 0
 

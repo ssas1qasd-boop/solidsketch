@@ -35,6 +35,7 @@ get() {   # <dataset> <file> -> $IN/<dataset>/<file>
   echo "$1/$2: $(wc -l < "$IN/$1/$2") rows"
 }
 get solidsketch-ai-train-v2 train.jsonl; get solidsketch-ai-train-z2c train.jsonl; get solidsketch-ai-train eval.jsonl
+get solidsketch-evalsets dev.jsonl; get solidsketch-evalsets test.jsonl   # owner 2026-12-07: near-duplicate gate (dev 300 incl. z2c_eval 100, test 200)
 echo "== new user-guide questions (owner 2026-12-06, how-to quota): new wordings, same section and answer"
 python3 tools/train/guide_questions.py "${TURNS[0]}" build/ai_train_s4howto --skills app/src/debug/assets/ai/skills \
   --held-out "$IN/solidsketch-ai-train/eval.jsonl" --trained "$IN/solidsketch-ai-train-v2/train.jsonl" "$IN/solidsketch-ai-train-z2c/train.jsonl" \
@@ -46,8 +47,9 @@ O=build/s4; rm -rf "${O:?}"; EX=(); rc=0
 [ -n "${S4_EMULATOR_OK:-}" ] && EX+=(--emulator-ok "$S4_EMULATOR_OK")
 python3 tools/train/stage4_mix.py "$O" --stage1 "$IN/solidsketch-ai-train-v2/train.jsonl" --stage2 "$IN/solidsketch-ai-train-z2c/train.jsonl" \
   --held-out "$IN/solidsketch-ai-train/eval.jsonl" --turns "${TURNS[@]}" \
+  --eval-text "dev 300=$IN/solidsketch-evalsets/dev.jsonl" "test 200=$IN/solidsketch-evalsets/test.jsonl" ${S4_LESSONS:+--lessons "$S4_LESSONS"} \
   "${EX[@]}" > stage4-mix.txt 2>&1 || rc=$?
-cp "$O/mix.md" stage4-mix.md 2>/dev/null || true; tail -60 stage4-mix.txt
+cp "$O/mix.md" stage4-mix.md 2>/dev/null || true; tail -120 stage4-mix.txt
 [ "$rc" = 0 ] || { echo "PROBLEM: the stage 4 mix failed a gate (stage4-mix.md): not uploaded"; exit 1; }
 python3 tools/train/evalsets/leak_gate.py "$O/train.jsonl" "$O/grpo_pool.jsonl" || exit 1
 cp tools/train/stage4/config.json tools/train/stage4/weak_kinds.json "$O"/; cp build/ai_train_s4howto/guide_questions.md "$O"/ 2>/dev/null || true

@@ -17,11 +17,12 @@ os.makedirs(f"{T}/ds")
 open(f"{T}/ds/v2.jsonl", "w").write("".join(json.dumps(m(t)) + "\n" for t in ts[:300]))
 open(f"{T}/ds/z2c.jsonl", "w").write("".join(json.dumps(m(t)) + "\n" for t in ts[600:900]))
 open(f"{T}/ds/eval.jsonl", "w").write("".join(json.dumps(m(t)) + "\n" for t in ts[300:330]))
+for f in ("dev.jsonl", "test.jsonl"): open(f"{T}/ds/{f}", "w").write("".join(json.dumps(m(t)) + "\n" for t in ts[330:340]))
 PY
 mkdir -p "$T/bin"; cat > "$T/bin/kaggle" <<'K'
 #!/usr/bin/env bash
 case "$1 $2" in
-  "datasets download") src=""; case "$3" in */solidsketch-ai-train-v2) src=v2.jsonl;; */solidsketch-ai-train-z2c) src=z2c.jsonl;; */solidsketch-ai-train) src=eval.jsonl;; esac
+  "datasets download") src=""; case "$3" in */solidsketch-ai-train-v2) src=v2.jsonl;; */solidsketch-ai-train-z2c) src=z2c.jsonl;; */solidsketch-ai-train) src=eval.jsonl;; */solidsketch-evalsets) src=$5;; esac
                        [ -n "$src" ] && [ ! -f "$FAKE/missing-$src" ] && cp "$FAKE/ds/$src" "$7/$5";;
   "datasets status") echo ready;;
   "datasets version"|"datasets create") ls "$4" > "$FAKE/uploaded"; grep -o '"id":"[^"]*"' "$4/dataset-metadata.json" >> "$FAKE/uploaded";;
@@ -35,6 +36,7 @@ check "builds and uploads solidsketch-ai-train-s4" '[ $r1 = 0 ] && grep -q "u/so
 check "upload holds train, grpo pool, mix.md, stats, config" 'for f in train.jsonl grpo_pool.jsonl mix.md stats.json config.json weak_kinds.json; do grep -qx $f "$T/uploaded" || exit 1; done'
 check "mix.md in the artifact" '[ -s stage4-mix.md ] && grep -q "Stage 4 training mix" stage4-mix.md'
 check "leak gate ran" 'grep -q "leak gate: OK" "$T/o1"'
+check "leak report with 0 overlaps (dev / test texts used)" 'grep -q "final check: 0 overlaps" "$T/o1" && grep -q "dev 300" "$T/o1"'
 rm -f "$T/uploaded"; touch "$T/missing-z2c.jsonl"
 bash tools/train/stage4_data.sh u > "$T/o2" 2>&1; r2=$?
 check "a missing input stops, nothing uploaded" '[ $r2 != 0 ] && [ ! -f "$T/uploaded" ] && grep -q "PROBLEM: solidsketch-ai-train-z2c/train.jsonl" "$T/o2"'
