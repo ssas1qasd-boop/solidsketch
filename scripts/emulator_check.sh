@@ -281,8 +281,8 @@ elif [ "${PLAN#spot-}" != "$PLAN" ]; then  # ---- AI plan Phase 1 spot check (ow
   # If the app stops, its crash is saved (crash-<id>.txt), the app is started again and the run goes on (round 1 lost 9).
   STEP_FILES=""
   SH=${PLAN##*-}; K=${SH%of*}; NS=${SH#*of}
-  case $PLAN in spot-replay-*) MODE=R; LIST=tests/ai/spot/replay.txt; FAM="";; *) MODE=C; LIST=tests/ai/spot/chat.txt; FAM=${PLAN#spot-chat-}; FAM=${FAM%-*};; esac
-  F=tests/ai/spot/files
+  case $PLAN in spot-replay-*) MODE=R; LIST=tests/ai/spot/replay.txt; FAM="";; *) MODE=C; LIST=${SPOT_LIST:-tests/ai/spot/chat.txt}; FAM=${PLAN#spot-chat-}; FAM=${FAM%-*};; esac
+  F=${SPOT_FILES:-tests/ai/spot/files}   # owner 2026-12-07 ~03:20: SPOT_LIST / SPOT_FILES = new look-alike samples (emulator_ok)
   remote() { [ $MODE = C ] && { adb reverse tcp:8765 tcp:8765; quick "the real Gemma 4 E2B (CPU build) on the runner" ai-remote http://127.0.0.1:8765; }; true; }
   remote
   idx=0
