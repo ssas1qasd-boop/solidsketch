@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 16:25 Cairo
+- Agent 3 2-hour report (qairt-npu): reached = QAIRT 2.52.0 SDK on CI (sdk.sh, test 6/6, tools run with libc++/libunwind/jsonschema); QAIRT licence row in docs/LICENSES.md; a 2-layer Gemma 4 text-decoder smoke with 4 PEFT role adapters exports to ONNX via the dynamo exporter (HTP-friendly ops); the SDK's examples/Genie/configs/gemma4/gemma4-e2b-htp.json = Genie supports Gemma 4 E2B on HTP (one weight-shared AR-128 + AR-1 binary, context 8192, SWA 512, embeddings as host LUTs) -> target layout. BLOCKED at qairt-converter --lora_weight_list (run 47841460871: "updatable tensors not tracked"): LoRA v3 needs qairt-lora-model-creator first (base ONNX + one ONNX per adapter + YAML + pytorch2onnx map -> max-rank graph); next try. Realistic ETA: smoke with LoRA end to end ~1 day; the real E2B trunk in Genie's layout (host embeddings, KV/SWA I/O, MHA->SHA, model split) + quantize + context binary: 3-5 more days. Nothing verified on the phone.
+
 ### 2026-12-07 16:18 Cairo
 - Stage 3 smoke try 2: still QUEUED (~11 h 45 min). Operator 13:28 UTC: same; the stage3-roles picks wait for the smoke to pass.
 - Agent 3 (qairt-npu head f9b84406): QAIRT job setup fixes (libunwind, safetensors, kaggle CLI) 743a8a33; AR-1 smoke export with an explicit attention mask f0f0280f; falls back to the dynamo ONNX exporter (TorchScript hit ComplexDouble) and dumps the SDK's Gemma 4 E2B Genie config f9b84406; CI 47839244982 running. The ONNX export of E2B is not through yet.
