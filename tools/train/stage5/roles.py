@@ -7,7 +7,7 @@ coordinator's own base) + one adapter per role. The stage 5 mix rows (already th
   plan   = team_plan (the step plan JSON)
 Each role gets <role>_train.jsonl and <role>_eval.jsonl (5 % of its samples, at least 1), in the base's chat format:
 Gemma 3 (system folded into the first user turn, gemma3_format.py) or Gemma 4 (the app's own system turn).
-Usage: roles.py <mix train.jsonl> <out dir> gemma3-1b|gemma4-e2b"""
+Usage: roles.py <clean_team.jsonl>,<mix train.jsonl> <out dir> gemma3-1b|gemma4-e2b (owner/agent 1 2026-12-07: full clean pools)"""
 import json, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gemma3_format import to_gemma3
@@ -34,12 +34,27 @@ def fmt(r, base):
     return to_gemma3(r) if base == "gemma3-1b" else (to_app(r) if "messages" in r else r)
 
 
+ONE_STEP_PLANS = 200   # spot check 2026-12-07: 624 of 884 plans only repeat the request as one step; keep a share
+
+
+def is_one_step_plan(r):
+    a = next((m["content"] for m in r.get("messages", []) if m["role"] == "assistant"), "")
+    try: return len(json.loads(a).get("steps", [])) == 1
+    except Exception: return False
+
+
 def split(rows, out, base, seed=5):
     os.makedirs(out, exist_ok=True); rnd = random.Random(seed); rep = {}
-    by = {k: [] for k in ROLES}
+    by = {k: [] for k in ROLES}; seen = set()
     for r in rows:
         k = role_of(r)
-        if k: by[k].append(r)
+        key = json.dumps(r.get("messages"), ensure_ascii=False, sort_keys=True)
+        if not k or key in seen: continue   # exact duplicates once (the full pools and the mix overlap)
+        seen.add(key); by[k].append(r)
+    one = [r for r in by["plan"] if is_one_step_plan(r)]
+    if len(one) > ONE_STEP_PLANS:
+        drop = {id(r) for r in rnd.sample(one, len(one) - ONE_STEP_PLANS)}
+        by["plan"] = [r for r in by["plan"] if id(r) not in drop]
     for k, rs in by.items():
         samples = sorted({str(r.get("sample")) for r in rs})
         ev = set(rnd.sample(samples, max(1, len(samples) // 20))) if samples else set()
@@ -58,7 +73,8 @@ def kernel_env(base, role):
 
 
 def main(argv):
-    rows = [json.loads(l) for l in open(argv[0], encoding="utf-8") if l.strip()]
+    """roles.py <rows.jsonl>[,<more.jsonl>...] <out dir> <base>: the full clean team pools + the mix (for its task rows)."""
+    rows = [json.loads(l) for p in argv[0].split(",") for l in open(p, encoding="utf-8") if l.strip()]
     rep = split(rows, argv[1], argv[2])
     print(json.dumps(rep)); return 0
 

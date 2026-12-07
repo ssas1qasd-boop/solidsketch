@@ -1,0 +1,60 @@
+package com.solidsketchapp.app.ai
+
+/** Stage 5, LoRA per role (owner 2026-12-07; docs/ai/STAGE5.md 12): the team's workers on ONE small base model (GGUF,
+ *  llama.cpp via JNI: [SsLlama]) with one LoRA adapter per role, swapped per request; the coordinator (LiteRT-LM) is
+ *  unchanged and keeps the liaison ([Route]). A role comes from the team's conversation id: "-worker-<step>-1" worker,
+ *  "-worker-<step>-<try 2+>" retry, "-review-" judge, "-liaison" plan. Every turn sends the whole conversation in the
+ *  model's own chat format (the native side keeps the KV cache of the common start). Debug builds only. */
+class AiLlama(private val native: Native, adapters: List<Role>, private val systemTurn: Boolean = true,
+              private val maxTokens: Int = 320) : AiAgents.Model {
+    enum class Role { WORKER, RETRY, JUDGE, PLAN }
+
+    interface Native {
+        fun format(roles: Array<String>, contents: Array<String>): String
+        fun generate(prompt: String, adapter: Int, maxTokens: Int): String
+    }
+
+    class Turn(val id: String, val role: Role?, val adapter: Int, val ms: Long)
+
+    private val index = adapters.withIndex().associate { it.value to it.index }
+    private val convs = java.util.concurrent.ConcurrentHashMap<String, MutableList<Pair<String, String>>>()
+    val log: MutableList<Turn> = java.util.Collections.synchronizedList(ArrayList())
+
+    companion object {
+        fun roleOf(id: String): Role? = when {
+            id.endsWith("-liaison") -> Role.PLAN
+            id.contains("-review-") -> Role.JUDGE
+            id.contains("-worker-") -> if ((id.substringAfterLast('-').toIntOrNull() ?: 1) > 1) Role.RETRY else Role.WORKER
+            else -> null
+        }
+    }
+
+    override fun open(id: String, system: String) { convs[id] = mutableListOf("system" to system) }
+    override fun close(id: String) { convs.remove(id) }
+
+    override fun send(id: String, text: String): String {
+        val c = convs.getOrPut(id) { mutableListOf() }
+        c.add("user" to text)
+        val msgs = if (systemTurn || c.firstOrNull()?.first != "system") c.toList() else {
+            // Gemma 3: no system role; the system goes in front of the first user turn (as the stage 5 rows)
+            val sys = c[0].second; val rest = c.drop(1)
+            listOf("user" to (sys + "\n\n" + rest[0].second)) + rest.drop(1)
+        }
+        val role = roleOf(id); val a = role?.let { index[it] } ?: -1
+        val t0 = System.currentTimeMillis()
+        val out = native.generate(native.format(msgs.map { it.first }.toTypedArray(), msgs.map { it.second }.toTypedArray()), a, maxTokens).trim()
+        log.add(Turn(id, role, a, System.currentTimeMillis() - t0))
+        c.add("assistant" to out)
+        return out
+    }
+
+    /** The team's model: the role conversations (worker / retry / judge) to the small model, everything else (the
+     *  liaison, normal chat agents) to the coordinator [main]. */
+    class Route(private val main: AiAgents.Model, private val workers: AiLlama) : AiAgents.Model {
+        private fun pick(id: String): AiAgents.Model = when (roleOf(id)) { Role.WORKER, Role.RETRY, Role.JUDGE -> workers; else -> main }
+        override fun open(id: String, system: String) = pick(id).open(id, system)
+        override fun send(id: String, text: String) = pick(id).send(id, text)
+        override fun close(id: String) = pick(id).close(id)
+        override fun cancel(id: String) = pick(id).cancel(id)
+    }
+}

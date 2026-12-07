@@ -7,7 +7,7 @@ import roles
 
 
 def row(source, kind="", answer='{"tool":"createBox","w":1,"d":1,"h":1}', sample="s"):
-    return {"messages": [{"role": "system", "content": "SYS"}, {"role": "user", "content": "Task: x"}, {"role": "assistant", "content": answer}],
+    return {"messages": [{"role": "system", "content": "SYS"}, {"role": "user", "content": "Task: x " + sample}, {"role": "assistant", "content": answer}],
             "weights": [0, 0, 1], "source": source, "kind": kind, "sample": sample}
 
 
@@ -39,6 +39,13 @@ class Roles(unittest.TestCase):
             tr = {json.loads(l)["sample"] for l in open(os.path.join(d, role + "_train.jsonl"))}
             ev = {json.loads(l)["sample"] for l in open(os.path.join(d, role + "_eval.jsonl"))}
             self.assertFalse(tr & ev); self.assertTrue(ev)
+
+    def test_duplicates_once_and_one_step_plans_capped(self):
+        one = lambda i: row("team_plan", answer=json.dumps({"steps": [{"title": "t", "do": f"d{i}"}]}), sample=f"p{i}")
+        two = lambda i: row("team_plan", answer=json.dumps({"steps": [{"title": "t", "do": f"d{i}"}, {"title": "c", "do": "copy", "call": {"tool": "copy", "body": "last", "n": 1}}]}), sample=f"q{i}")
+        rs = [one(i) for i in range(300)] + [two(i) for i in range(50)] + [two(0)]
+        d = tempfile.mkdtemp(); rep = roles.split(rs, d, "gemma4-e2b")
+        self.assertEqual(roles.ONE_STEP_PLANS + 50, rep["plan"]["train"] + rep["plan"]["eval"])
 
     def test_kernel_settings(self):
         self.assertEqual(roles.BASES["gemma3-1b"], roles.kernel_env("gemma3-1b", "retry")["S5_BASE"])

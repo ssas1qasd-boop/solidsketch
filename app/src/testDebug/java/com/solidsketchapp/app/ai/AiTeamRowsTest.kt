@@ -112,7 +112,13 @@ class AiTeamRowsTest {
         private fun plan(): String {
             val arr = JSONArray()
             val s0 = steps.getJSONObject(0)
-            arr.put(JSONObject().put("title", s0.getString("text").split(' ').take(5).joinToString(" ")).put("do", s0.getString("text")))
+            // a real title: the part and its size (spot check 2026-12-07: "create a disc 96 mm" was the request cut short)
+            val fam = spec.optString("family"); val sz = s0.optJSONArray("size")
+            val name = mapOf("flange" to ("Flange" to "فلانشة"), "bushing" to ("Bushing" to "جلبة"), "plate" to ("Plate" to "لوح"),
+                "shaft" to ("Stepped shaft" to "عمود بدرجتين"), "bracket" to ("L bracket" to "كتيفة L"))[fam]
+            val dims = sz?.let { a -> (0..2).joinToString(" x ") { AiCommands.f(a.getDouble(it)) } } ?: ""
+            val title = if (name == null) s0.getString("text").split(' ').take(5).joinToString(" ") else (if (lang == "ar") name.second else name.first) + " " + dims
+            arr.put(JSONObject().put("title", title).put("do", s0.getString("text")))
             for (i in 1 until steps.length()) {
                 val s = steps.getJSONObject(i)
                 arr.put(JSONObject().put("title", if (lang == "ar") "نسخ" else "Copy").put("do", s.getString("text"))

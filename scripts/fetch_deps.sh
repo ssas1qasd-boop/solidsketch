@@ -72,4 +72,20 @@ if [ ! -f "$TP/clipper2/.done" ]; then
   printf 'commit=%s\ndate=%s\nrepo_commit=%s\n' $CLIPPER2_COMMIT "$(date -u +%FT%TZ)" "$(git rev-parse --short HEAD 2>/dev/null)" > "$TP/clipper2/.done"
 else echo "done already: clipper2"; fi
 
+# llama.cpp (MIT; stage 5 LoRA per role, owner 2026-12-07): the workers' small model with run-time role adapters, linked
+# into libss_llama.so in DEBUG builds only (app/src/main/cpp/CMakeLists.txt, SSCORE_EDITOR). The tag v1.1.1 commit, the
+# library parts only (no models, tools, examples, web UI).
+LLAMA_COMMIT=1579b02545274244eb159d204218d8dfab37baf0
+if [ ! -f "$TP/llama.cpp/.done" ]; then
+  rm -rf "$TP/llama.cpp" "$TP/llama.cpp.tmp" "$DL/llama.git"
+  git clone -q --filter=blob:none --no-checkout https://github.com/ggml-org/llama.cpp.git "$DL/llama.git"
+  git -C "$DL/llama.git" checkout -q $LLAMA_COMMIT -- CMakeLists.txt cmake ggml include src vendor LICENSE licenses common
+  [ "$(git -C "$DL/llama.git" rev-parse $LLAMA_COMMIT^{commit})" = $LLAMA_COMMIT ] || { echo "LLAMA COMMIT MISMATCH"; exit 1; }
+  mkdir -p "$TP/llama.cpp.tmp"
+  (cd "$DL/llama.git" && cp -r CMakeLists.txt cmake ggml include src vendor LICENSE licenses common "$OLDPWD/$TP/llama.cpp.tmp/")
+  rm -rf "$DL/llama.git"
+  mv "$TP/llama.cpp.tmp" "$TP/llama.cpp"
+  printf 'commit=%s\ndate=%s\nrepo_commit=%s\n' $LLAMA_COMMIT "$(date -u +%FT%TZ)" "$(git rev-parse --short HEAD 2>/dev/null)" > "$TP/llama.cpp/.done"
+else echo "done already: llama.cpp"; fi
+
 echo "OK: $(du -sh $TP/clipper2 | cut -f1) clipper2, $(du -sh $TP/cgal | cut -f1) cgal, $(du -sh $TP/boost | cut -f1) boost, $(du -sh $TP/manifold | cut -f1) manifold"

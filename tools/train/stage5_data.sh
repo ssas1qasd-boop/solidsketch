@@ -52,8 +52,8 @@ for name, keep in (("worker_train.jsonl", lambda i: i not in ev), ("worker_eval.
 print(f"worker rows: {len(rows) - len(ev)} train, {len(ev)} eval")
 PY
 echo "== LoRA per role (owner 2026-12-07): role files for both tracks"
-python3 tools/train/stage5/roles.py "$O/train.jsonl" "$O/roles-gemma3-1b" gemma3-1b
-python3 tools/train/stage5/roles.py "$O/train.jsonl" "$O/roles-gemma4-e2b" gemma4-e2b
+python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl" "$O/roles-gemma3-1b" gemma3-1b
+python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl" "$O/roles-gemma4-e2b" gemma4-e2b
 [ -n "${S5_NO_UPLOAD:-}" ] && { echo "stage 5 data built, leak gate OK; not uploaded (S5_NO_UPLOAD: stage 4 not final)"; exit 0; }
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$O/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$O" -m "stage 5 mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2

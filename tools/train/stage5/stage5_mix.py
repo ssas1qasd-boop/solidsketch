@@ -115,6 +115,10 @@ def main(argv):
             keep.sort(key=lambda r: 0 if '"tool":"copy"' in json.dumps(r.get("messages", [])[-1:], ensure_ascii=False) else 1)
         clean[name] = keep
 
+    # the full clean team pools (after the gate) for the per-role adapters (roles.py); the mix keeps its quotas
+    with open(os.path.join(out, "clean_team.jsonl"), "w", encoding="utf-8") as w:
+        for n in TEAM_SOURCES:
+            for r in clean.get(n, []): w.write(json.dumps(r, ensure_ascii=False) + "\n")
     picked = collections.OrderedDict(); spare = 0; used = collections.Counter()
     order = cfg["sources"]
     want = {s["name"]: s["quota"] for s in order}
