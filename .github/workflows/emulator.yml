@@ -30,6 +30,21 @@ jobs:
     uses: ./.github/workflows/apk-splits-check.yml
     with: { plan: "${{ inputs.plan }}" }
     permissions: { actions: read, contents: read }
+  litert-api:
+    if: inputs.plan == 'litert-api'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: What litertlm-android 0.20.0 accepts as a model (owner 2026-12-07, in-place model from the split APKs)
+        run: |
+          mkdir -p a && cd a
+          curl -fsSL -o l.aar https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android/0.20.0/litertlm-android-0.20.0.aar
+          unzip -q -o l.aar; mkdir -p c && cd c && unzip -q -o ../classes.jar && cd ..
+          echo "== classes"; find c -name '*.class' | sed 's#c/##' | grep -iE 'engine|config|model|asset|file' | head -40
+          for k in $(find c -name 'EngineConfig*.class' -o -name 'Engine.class' -o -name '*ModelAsset*.class' | head -6); do echo "== $k"; javap -p -cp c "$(echo ${k#c/} | sed 's#/#.#g;s#\.class$##')" | head -40; done
+          echo "== native libs"; ls -la jni/arm64-v8a
+          for so in jni/arm64-v8a/*.so; do echo "== $so JNI"; nm -D --defined-only "$so" 2>/dev/null | grep -i ' T Java_' | head -40; echo "== strings fd / asset / offset"; strings "$so" | grep -iE 'model_path|scoped_file|memory_mapped|file descriptor|/proc/self/fd|asset|offset' | head -30; done
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
     uses: ./.github/workflows/apk-model.yml
@@ -47,7 +62,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && inputs.plan != 'litert-api' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
