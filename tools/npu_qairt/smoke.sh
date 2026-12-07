@@ -13,9 +13,9 @@ if [ -z "$MD" ]; then MD=/mnt/q/gemma; mkdir -p "$MD"
 log "model config: $MD"
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
 B=$S/bin/x86_64-linux-clang
-step export python3 tools/npu_qairt/smoke_export.py "$MD" "$W" --layers "${SMOKE_LAYERS:-2}" || exit 1
-step convert python3 "$B/qairt-converter" --input_network "$W/model.onnx" --output_path "$W/base.dlc" --lora_weight_list "$W/lora_weights.txt" || exit 1
-step quantize python3 "$B/qairt-quantizer" --input_dlc "$W/base.dlc" --output_dlc "$W/base_q.dlc" --input_list "$W/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
+step export ${PY_EXPORT:-python3.12} tools/npu_qairt/smoke_export.py "$MD" "$W" --layers "${SMOKE_LAYERS:-2}" || exit 1
+step convert python3.10 "$B/qairt-converter" --input_network "$W/model.onnx" --output_path "$W/base.dlc" --lora_weight_list "$W/lora_weights.txt" || exit 1
+step quantize python3.10 "$B/qairt-quantizer" --input_dlc "$W/base.dlc" --output_dlc "$W/base_q.dlc" --input_list "$W/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
 step context "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" || true
 step utility "$B/qnn-context-binary-utility" --context_binary "$W/bin/base.bin" --json_file "$W/bin/base.json" || true
 ls -la "$W" "$W/bin" 2>/dev/null | tee -a "$M"

@@ -71,11 +71,13 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android /usr/local/lib/node_modules || true
           sudo mkdir -p /mnt/q && sudo chown $USER /mnt/q; df -h / /mnt
       - uses: actions/setup-python@v5
-        with: { python-version: '3.10' }
-      - name: Python packages (CPU torch, transformers as the kernels pin, ONNX, Kaggle)
+        with: { python-version: "3.12\n3.10" }
+      - name: Python packages (export in 3.12 = transformers 5.26 as the kernels; QAIRT tools in 3.10)
         run: |
-          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.9.0 > /dev/null
-          pip install -q "transformers==5.26.0" "peft==0.22.0" "safetensors" "onnx==1.17.0" "onnxruntime" "numpy<2" pyyaml six "kaggle>=1.7" packaging > /dev/null; pip list 2>/dev/null | grep -i -E "^(torch|transformers|peft|onnx|numpy) "
+          python3.12 -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.9.0 > /dev/null
+          python3.12 -m pip install -q "transformers==5.26.0" "peft==0.22.0" safetensors "onnx==1.17.0" onnxscript "numpy<2.3" > /dev/null
+          python3.10 -m pip install -q "onnx==1.17.0" onnxruntime "numpy<2" pyyaml packaging six "kaggle>=1.7" > /dev/null
+          python3.12 -m pip list 2>/dev/null | grep -i -E "^(torch|transformers|peft|onnx) "; python3.10 --version
       - name: QAIRT LoRA build path (agent 3, owner 2026-12-07 ~13:00) - tools/npu_qairt
         run: |
           set -o pipefail; mkdir -p qairt-out
