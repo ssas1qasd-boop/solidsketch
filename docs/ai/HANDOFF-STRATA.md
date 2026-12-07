@@ -9,7 +9,7 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ---
 
-## 0. Latest updates (newest first; each 20-min status adds one block here)
+## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
 ### 2026-12-07 15:05 Cairo
 - OWNER (~13:00 UTC, PIPELINE c07f14ee): APPROVED a second NPU build path with Qualcomm tools (ONNX -> QAIRT 2.52) for LoRA on the NPU. Owners: agent 3 = build path (branch qairt-npu, tools/npu_qairt/, CI CPU only); agent 4 = runtime (Genie JNI, debug) + 16 team tests + Qualcomm licence check; operator = dispatch/monitor CI jobs.
