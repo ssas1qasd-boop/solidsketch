@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 15:05 Cairo
+- OWNER (~13:00 UTC, PIPELINE c07f14ee): APPROVED a second NPU build path with Qualcomm tools (ONNX -> QAIRT 2.52) for LoRA on the NPU. Owners: agent 3 = build path (branch qairt-npu, tools/npu_qairt/, CI CPU only); agent 4 = runtime (Genie JNI, debug) + 16 team tests + Qualcomm licence check; operator = dispatch/monitor CI jobs.
+- Agent 3 (resumed) plan: (1) qairt-sdk ~1 h: download QAIRT 2.52.0.261104 (same zip as sdk-qualcomm 2.4.1), size/sha, list tools + libGenie, licence text into docs/LICENSES.md (gate before any APK); (2) onnx-export ~1 day, highest risk: stage 2 merged E2B text decoder only, HF+PEFT with 4 placeholder rank-16 role adapters, Linear as 1x1 Conv (LoRA v3), static shapes AR-128 prefill + AR-1 decode, context 2048/4096, KV cache as graph I/O, swap + layer-by-layer export; (3) convert + quantize ~1 day: qairt-converter --lora_weight_list, qairt-quantizer a16w8 with training-only calibration, qairt-lora-importer; (4) context binary ~0.5 day for SM8750 / HTP v79 with --adapter_weight_config, sections listed + sizes. Total ~3-4 CI days if nothing blocks.
+
 ### 2026-12-07 14:54 Cairo
 - No change: stage 3 smoke try 2 still QUEUED (~10 h 25 min). 16-case host run 47820433504 and in-app E2B run 47807001227 still running. Agent 4 is on the NPU LoRA step 2 (CI inventory + ONNX/LoRA compile-only export). No owner decisions.
 
