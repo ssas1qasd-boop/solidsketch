@@ -25,7 +25,7 @@ def main(a):
     for k in ("num_kv_shared_layers",):
         if hasattr(tc, k): setattr(tc, k, 0)
     torch.manual_seed(0)
-    m = AutoModelForCausalLM.from_config(tc).eval()
+    m = AutoModelForCausalLM.from_config(tc).float().eval()   # fp32 for the converter (bf16 KeyError, run 47839244982)
     print("model:", type(m).__name__, sum(p.numel() for p in m.parameters()) / 1e6, "M params,", L, "layers", flush=True)
     lc = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.0, target_modules=r"^(?!.*(?:vision|audio)).*layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|o_proj)$")
     pm = get_peft_model(m, lc, adapter_name=roles[0])
@@ -55,7 +55,7 @@ def main(a):
         torch.onnx.export(AR1(pm), (ids, pos, am), p, input_names=["input_ids", "position_ids", "attention_mask"], output_names=["logits"], opset_version=18, dynamo=True, external_data=True)
     import onnx
     g = onnx.load(p, load_external_data=False)
-    names = [i.name for i in g.graph.initializer if "lora_A" in i.name or "lora_B" in i.name]
+    names = [i.name for i in g.graph.initializer if "lora_a" in i.name.lower() or "lora_b" in i.name.lower()]   # dynamo names: ..._lora_A_worker_weight
     open(os.path.join(out, "lora_weights.txt"), "w").write("\n".join(names) + "\n")
     print("onnx ops:", sorted({n.op_type for n in g.graph.node}), flush=True)
     print("lora tensors:", len(names), names[:2], flush=True)
