@@ -22,11 +22,17 @@ except Exception:   # the frozen module needs app_format next to it; tests may r
 TEAM_SOURCES = ("team_worker", "team_retry", "team_nudge", "team_plan", "team_dispatch", "team_judge", "team_skill")
 
 
+sys.path.insert(0, os.path.join(HERE, ".."))
+from app_format import to_app
+
+
 def read(paths):
+    """Rows in the app format (old one-message rows split into system + user, so only the user turn is compared: the
+    system's own numbers made 3,354 replay rows look like held-out ones, run 47771639534)."""
     out = []
     for p in paths or []:
         if p and os.path.exists(p):
-            out += [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()]
+            out += [to_app(r) if "messages" in r else r for r in (json.loads(l) for l in open(p, encoding="utf-8") if l.strip())]
     return out
 
 
