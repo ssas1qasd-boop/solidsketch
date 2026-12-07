@@ -61,8 +61,8 @@ def main():
     from peft import LoraConfig, inject_adapter_in_model
     spec = export(build(), f"{out}/base/base.onnx")
     g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
-    io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.input},
-          "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.output}}
+    io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.graph.input},
+          "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.graph.output}}
     json.dump(io, open(f"{out}/genie_io.json", "w"), indent=1); print("IO", json.dumps(io)[:2500], flush=True)
     mapping = {n.name: n.name for n in g.graph.node if n.op_type in ("MatMul", "Conv") and any(n.name.endswith(t) for t in S.TS)}
     print("attach points:", len(mapping), sorted(mapping)[:6], flush=True)
