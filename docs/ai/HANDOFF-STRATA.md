@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 10:50 Cairo
+- OWNER decisions since 10:35: keep WAITING on T4 for the stage 3 smoke (no TPU now); the stage 5 worker comparison is FINAL = TWO setups: (A) main model Gemma 4 E2B (coordinator) + 4 Gemma 3 1B models as role workers (role adapter merged into each), (B) Gemma 4 E2B alone + 4 role LoRA adapters swapped per task (PIPELINE 72892ca8; the earlier 2x2 / 3-setup lines are replaced).
+- Agent 1 wrote docs/ai/LORA-REPORT.md (10f06de9): the two setups compared + LoRA explained. Verdict: B is the most efficient only as B2 (QAIRT LoRA v3 on the NPU, unproven for Gemma 4 E2B); otherwise A is practical, run as 1 copy of 1B + 4 swapped adapters (same quality, about a quarter of the RAM of 4 copies). Final pick after training, on the frozen worker/team sets + phone numbers.
+- Stage 3 smoke try 2: still QUEUED (~6 h 20 min); the operator's 08:30 UTC note is not in PIPELINE yet.
+- Agent 4: real-model emulator run 47781882499 (Gemma 4 E2B coordinator + Gemma 3 1B GGUF with 4 untrained role adapters in the app) running; then the two-setup plan.
+
 ### 2026-12-07 10:35 Cairo
 - Gemma 3 1B worker training READY to push (after stage 4, one kernel at a time): Kaggle dataset solidsketch-ai-train-s5w ready (run 47775044526, leak gate 0). Sets (train/eval): single 1,085/57, worker 789/41, retry 297/15, judge 298/14, plan 437/23; ~50 % Arabic. Push: `tools/train/stage5_push_worker.sh <user> gemma3-1b <worker|retry|judge|plan|single>`; estimates 1.3-1.8 / 0.5-0.7 / 0.2-0.3 / 0.3-0.5 / 1.7-2.4 h (4-6 h total). Line added to PIPELINE "## Now" for the operator. Owner must accept the Gemma 3 licence on the Kaggle account.
 - In-app llama.cpp LoRA runtime: arm64 debug build OK (run 47778562743); real-model emulator test running (run 47781882499: coordinator Gemma 4 E2B on the runner + Gemma 3 1B GGUF with 4 untrained role adapters in the app).
