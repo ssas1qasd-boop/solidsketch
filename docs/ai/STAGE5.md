@@ -196,3 +196,38 @@ Recommendation:
 NOT VERIFIED: anything on the phone (NPU speed of the 1B, RAM with the coordinator loaded, whether two LiteRT-LM NPU
 engines can be created at once or fail); QAIRT LoRA v3 on Gemma 3 1B; llama.cpp OpenCL speed on the Adreno 830; the
 untrained 1B score under the grammar (too slow on the runner CPU). Numbers above are the runner's x86 CPU.
+
+## 12. Plan: LoRA per role on two tracks (owner decision 2026-12-07, PIPELINE)
+
+Track 1 = Gemma 3 1B + one adapter per role. Track 2 = Gemma 4 E2B (the coordinator's own base; read as such, the owner
+may correct) + one adapter per role.
+
+| Role | Rows (from run 47771639534's mix, leak gate 0) | Source |
+|---|---|---|
+| worker | 828 + the replay "task" rows | team_worker + team_skill + earlier one-tool turns |
+| retry | 300 | team_retry + team_nudge |
+| judge | 150 (312 clean in the pool) | team_judge |
+| plan | 250 (884 clean in the pool) | team_plan |
+
+`tools/train/stage5/roles.py` writes `<role>_train/eval.jsonl` per track (5 % of each role's samples held out, no
+sample in train and eval), Gemma 3 format (system folded in) or Gemma 4 / app format; `stage5_data.sh` makes both.
+`kernel_worker.py` trains one adapter per run: `S5_BASE` (gemma3-1b / gemma4-e2b path), `S5_ROLE`, and for E2B
+`S5_SPLIT_GPUS=1` (model over both T4s, as stage 3 option (a)). 4 roles x 2 tracks = 8 small kernels (1B ~20-40 min
+each, E2B ~1-1.5 h each, one at a time, after stage 4 and the operator's go). If the owner wants more judge / plan rows,
+the role files can take the whole clean pools (same leak gate) instead of the mix's quotas.
+
+Runtime per track on the phone:
+- Track 1 (1B + LoRAs): llama.cpp (MIT) via JNI, GGUF base + GGUF adapters, swap at run time (measured: no cost),
+  CPU or Adreno OpenCL; no NPU.
+- Track 2 (E2B + LoRAs): LiteRT-LM has no LoRA. llama.cpp has Gemma 4 E2B GGUF (ggml-org/gemma-4-E2B-it-GGUF), so the
+  same llama.cpp path works on CPU / Adreno but then the coordinator would also need a second copy (the NPU one has the
+  weights baked in) or move off the NPU. On the NPU, the only LoRA path is QAIRT/Genie LoRA v3 (our own context binary
+  with attach points, `QnnContext_applyBinarySection`), which means leaving LiteRT-LM for that model.
+
+Comparison on the frozen worker test (200 tasks) and team test (120), real models on the emulator (CPU builds):
+single-weights 1B vs 1B + role LoRAs vs E2B + role LoRAs (llama.cpp GGUF on the runner, the same harness as
+`worker_bench.py` with per-role adapters chosen by the task's role): pass per command / role, s per task, RAM, swap cost.
+
+NOT VERIFIED: LoRA GGUF conversion for Gemma 4 E2B (per-layer embeddings) in llama.cpp; Gemma 4 E2B GGUF speed and RAM
+on the phone next to the NPU coordinator; QAIRT LoRA v3 for Gemma 4 E2B or Gemma 3 1B (Qualcomm's example is
+Llama-3.2-3B); the E2B adapter training fits on 2 x T4 with the split (stage 3 option (a) is being tried now for GRPO).
