@@ -42,11 +42,13 @@ def main(a):
 
     class AR1(torch.nn.Module):
         def __init__(s, m): super().__init__(); s.m = m
-        def forward(s, input_ids, position_ids):
-            return s.m(input_ids=input_ids, position_ids=position_ids, use_cache=False).logits
+        def forward(s, input_ids, position_ids, attention_mask):
+            # an explicit mask: without one transformers looks for packed sequences with torch.diff (no ONNX op)
+            return s.m(input_ids=input_ids, position_ids=position_ids, attention_mask=attention_mask, use_cache=False).logits
     ids = torch.tensor([[2]], dtype=torch.long); pos = torch.tensor([[0]], dtype=torch.long)
     p = os.path.join(out, "model.onnx")
-    torch.onnx.export(AR1(pm), (ids, pos), p, input_names=["input_ids", "position_ids"], output_names=["logits"], opset_version=17, dynamo=False)
+    am = torch.ones((1, 1), dtype=torch.long)
+    torch.onnx.export(AR1(pm), (ids, pos, am), p, input_names=["input_ids", "position_ids", "attention_mask"], output_names=["logits"], opset_version=17, dynamo=False)
     import onnx
     g = onnx.load(p, load_external_data=False)
     names = [i.name for i in g.graph.initializer if "lora_A" in i.name or "lora_B" in i.name]
@@ -57,7 +59,8 @@ def main(a):
     for k, t in enumerate([2, 106, 1645, 4321]):   # placeholder token ids (no eval text)
         torch.tensor([[t]], dtype=torch.int64).numpy().astype("int64").tofile(f"{rd}/ids{k}.raw")
         torch.tensor([[k]], dtype=torch.int64).numpy().astype("int64").tofile(f"{rd}/pos{k}.raw")
-        lines.append(f"input_ids:={rd}/ids{k}.raw position_ids:={rd}/pos{k}.raw")
+        torch.ones((1, 1), dtype=torch.int64).numpy().tofile(f"{rd}/am{k}.raw")
+        lines.append(f"input_ids:={rd}/ids{k}.raw position_ids:={rd}/pos{k}.raw attention_mask:={rd}/am{k}.raw")
     open(os.path.join(out, "input_list.txt"), "w").write("\n".join(lines) + "\n")
     json.dump({"layers": L, "roles": roles, "lora_tensors": len(names)}, open(os.path.join(out, "smoke.json"), "w"))
     return 0
