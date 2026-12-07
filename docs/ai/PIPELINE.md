@@ -105,6 +105,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - OWNER 2026-12-07 (~08:00 UTC): GPU order = stage 3 -> stage 4 -> Gemma 3 1B worker training (agent 4's kernels, 4 role adapters + single-weights) -> stage 5 training (main model Gemma 4 E2B). Stage 5 starts only after the 1B training finishes. One GPU kernel at a time.
 - OWNER 2026-12-07 (~08:40 UTC): stage 3 smoke keeps WAITING on Kaggle T4 x2 (no TPU plan B now, no cancel/repush).
 - OWNER 2026-12-07 (~08:45 UTC) COMPARISON: 2 x 2 for the 4 workers: for EACH base (Gemma 3 1B, and the main model Gemma 4 E2B): (A) 4 copies of the base running as 4 workers (each copy = base + its role adapter merged) vs (B) 1 copy of the same base + 4 role LoRA adapters swapped per task. Same trained adapters feed both; compare quality on the frozen worker/team sets plus RAM, speed and real parallelism on the emulator/phone.
+- OWNER 2026-12-07 (~08:50 UTC) CORRECTION (replaces the 2 x 2 line): NO 4 copies of E2B. Setups to compare: (1) 4 copies of Gemma 3 1B as 4 workers (role adapter merged into each), (2) 1 copy of Gemma 3 1B + 4 role LoRA adapters swapped, (3) 1 copy of Gemma 4 E2B + 4 role LoRA adapters swapped.
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
