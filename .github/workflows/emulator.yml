@@ -41,6 +41,7 @@ jobs:
         run: |
           for r in ${{ inputs.z2c_run }}; do gh run download "$r" -n emulator-out -D chat/$r > /dev/null 2>&1 || echo "run $r: none"; done
           python3 tools/ai_loop/loops.py chat/*/ai-turns.txt | cut -c1-700 | head -400
+          python3 tools/ai_loop/loops.py --hints chat/*/ai-turns.txt | cut -c1-700 | head -100
   jvm-tests:
     if: inputs.plan == 'jvm-tests'
     runs-on: ubuntu-latest

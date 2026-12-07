@@ -28,5 +28,23 @@ def report(s, out=print):
             out(f"  sent ...{reply[-380:]!r}\n    -> {t['answer'].strip()[:160]}")
 
 
+def hints(s, out=print):
+    """Every map turn that got a repeat hint (or the app's own mirror copy) and what the model answered next, with how
+    the map ended: did the hint get it out of the loop?"""
+    keys = ("You are going round", "You wrote that same", "Added by the app")
+    n = collections.Counter()
+    for k, turns in s.items():
+        for i, t in enumerate(turns):
+            h = next((x for x in keys if x in t["sent"]), None)
+            if not h: continue
+            prev = turns[i - 1]["answer"].strip() if i else ""
+            moved = t["answer"].strip() != prev
+            n[(h, moved)] += 1
+            if n[(h, moved)] <= 3: out(f"## {k} turn {i + 1}/{len(turns)}: {h!r} -> {'a DIFFERENT answer' if moved else 'the same answer'}\n  before: {prev[:150]}\n  after:  {t['answer'].strip()[:150]}")
+    out("hint counts (hint, answer changed): " + ", ".join(f"{h[:22]} / {m}: {c}" for (h, m), c in sorted(n.items())))
+
+
 if __name__ == "__main__":
-    report(sessions(sys.argv[1:]))
+    a = sys.argv[1:]
+    if a and a[0] == "--hints": hints(sessions(a[1:]))
+    else: report(sessions(a))
