@@ -171,3 +171,7 @@ it twice" -> task list, statuses, 3 bodies; then a step that fails 3 times; then
 - NOT VERIFIED: real Gemma on the phone (planning and worker quality), how it feels on the phone, the screen-off run
   (foreground service + wake lock) and the timed status over minutes on a device (unit tests only), export / import
   through the system file picker (store round trip is tested), the cloud-model path.
+- Real Gemma (stage 2 CPU build, plan `spot-chat-team`, run 47723303681): exact steps pass with the model loaded; the
+  model steps (typed flange EN / AR, the planner case, the skill re-run) fail because the model answers without tool
+  calls or builds the wrong size (the same false claim shows in the normal chat, control case). The team's code
+  (size check, retries, cancel, skills, status) behaves as designed. Training targets: docs/ai/STAGE5.md (branch stage5).
