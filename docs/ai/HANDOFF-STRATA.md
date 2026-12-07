@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 09:45 Cairo
+- OWNER CLARIFICATION (PIPELINE b723a63b): two setups, each = ONE base + 4 role LoRA adapters swapped per task: (1) Gemma 4 E2B + 4 adapters, (2) Gemma 3 1B + 4 adapters. No 4 copies. Agent 4 builds both (training 4 roles x 2 bases after stage 4; in-app llama.cpp runtime, debug build; emulator test with a real model), then compares them.
+- Stage 3 smoke try 2: still queued (no change since 09:43).
+
 ### 2026-12-07 09:43 Cairo
 - Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~5 h 10 min). Operator train-pull 47771780573 at 07:30 UTC: nothing failed; next ~08:30 UTC.
 - OWNER DECISIONS (in PIPELINE): (1) stage 5 workers on two LoRA-per-role tracks: Gemma 3 1B + role adapters, and the main model Gemma 4 E2B (confirmed) + role adapters; (2) study E2B + role LoRAs vs 4 Gemma 3 1B copies (each with its role LoRA), and implement LoRA in ALL cases: training kernels + the app runtime (llama.cpp MIT via JNI, debug build), tested on the emulator with a real model.
