@@ -265,25 +265,27 @@ elif [ "$PLAN" = spot-chat-team ]; then  # ---- AI team with the REAL Gemma 4 E2
     WAIT=$((T + 60)); quick "$label" ai-team-say "$b" "$want" $T; WAIT=300
     echo "TEAMLINE $shotname $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-2500)"
     tshot "$shotname"; }
+  # after a case: a run still going or waiting on the user is cancelled, so it cannot block the next case
+  tclean() { cmd team-cancel ai-team-cancel > /dev/null; }
   adb reverse tcp:8765 tcp:8765
   quick "the real Gemma 4 E2B (CPU build) on the runner" ai-remote http://127.0.0.1:8765
   cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   quick "chat open" ai-chat open
   tsay "1 dictionary path with the real model loaded" "team: extrude a 40x20 rectangle 10 mm, then copy it twice" DONE 1-extrude-copy
-  cmd clear clear-all > /dev/null
+  tclean; cmd clear clear-all > /dev/null
   tsay "2 flange (worker = Gemma), then copy (exact)" "team: make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle, then copy it once" DONE 2-flange-copy
   tsay "4a save case 2 as a skill with holes=4" "save this as skill flange with parameters holes=4" none 4a-saved
-  cmd clear clear-all > /dev/null
+  tclean; cmd clear clear-all > /dev/null
   # 3 + 5: the Arabic request, and "فين وصلنا" while it runs
   tsay "3 Arabic flange + copy (start)" "فريق: اعمل فلانشة قطرها 80 مم وسمكها 10 مم فيها 4 خروم قطر 8 مم على دايرة 60 مم، وبعدين انسخها مرة واحدة" none 3a-started
   sleep 25
   tsay "5 فين وصلنا (mid-run)" "فين وصلنا" none 5-status-midrun
   tsay "3 Arabic flange + copy (end)" - DONE 3-arabic-done
-  cmd clear clear-all > /dev/null
+  tclean; cmd clear clear-all > /dev/null
   tsay "4b the skill again with holes=6" "run skill flange holes=6" DONE 4b-skill-holes6
-  cmd clear clear-all > /dev/null
+  tclean; cmd clear clear-all > /dev/null
   tsay "6 one sentence, no 'then' (the liaison's model plans it)" "team: make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle and a copy of it next to it" DONE 6-planner
-  cmd ai-chat ai-chat close > /dev/null; cmd fit fit > /dev/null; tshot 7-final-view
+  tclean; cmd ai-chat ai-chat close > /dev/null; cmd fit fit > /dev/null; tshot 7-final-view
   adb shell wm size reset; adb shell wm density reset
   # the model's turns (what it planned and answered), short
   python3 -I - "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" <<'PY' || true

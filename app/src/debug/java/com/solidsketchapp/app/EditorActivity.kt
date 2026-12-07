@@ -905,11 +905,20 @@ class EditorActivity : ComponentActivity() {
                         val now = System.currentTimeMillis() - t0
                         if (want == "none") { if (now < 1500) glView.postDelayed({ check() }, 300) else report(aiLastPath.isNotEmpty()); return }
                         if (t != null && t.state.name == want && now > 800) { glView.postDelayed({ report(true) }, 1200); return }
+                        // waiting for DONE but the run is stuck on the user or ended otherwise: say so now (run 47704880997)
+                        if (want == "DONE" && t != null && now > 800 && (t.state == com.solidsketchapp.app.ai.AiTeam.RunState.WAITING_USER ||
+                                t.state == com.solidsketchapp.app.ai.AiTeam.RunState.CANCELLED)) { glView.postDelayed({ report(false) }, 1200); return }
                         if (now > limit) { report(false); return }
                         glView.postDelayed({ check() }, 300)
                     }
                     check()
                 }
+                // AI team: cancel a run that is still going or waiting (so one failed case cannot block the next)
+                "ai-team-cancel" -> { val t = aiChat.team
+                    if (t != null && t.running) t.control(com.solidsketchapp.app.ai.AiTeamPlan.Control.Cancel)
+                    val t0 = System.currentTimeMillis()
+                    fun check() { if (t != null && t.running && System.currentTimeMillis() - t0 < 60_000) glView.postDelayed({ check() }, 300) else done(t?.running != true, "team ${t?.state}") }
+                    check() }
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
                 "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
@@ -4969,6 +4978,11 @@ class EditorActivity : ComponentActivity() {
             }
         })
         t.autoTickMs = 15_000
+        // a worker step is the chat agent's own turn: the same skills (within the context budget) and body list (aiRun)
+        val allSkills = try { aiSkillsAll() } catch (e: Throwable) { emptyList() }
+        t.skills = { task -> com.solidsketchapp.app.ai.AiSkills.promptBlock(com.solidsketchapp.app.ai.AiSkills.choose(allSkills, task, emptyList(),
+            com.solidsketchapp.app.ai.AiAgent.skillsBudget(aiCtx))) }
+        t.bodies = { onUi { aiBodyList(extruder.bodies.filter { !it.hidden }) } }
         t.timer.set(skill?.everyMin ?: aiTeamEvery, System.currentTimeMillis())
         skill?.let { t.tries = it.tries }
         aiChat.team = t

@@ -56,7 +56,8 @@ class AiTeamTest {
     /** A scripted model: answers per session prefix from a queue. */
     class FakeModel(val answer: (id: String, text: String) -> String) : AiAgents.Model {
         val sent = java.util.Collections.synchronizedList(ArrayList<Pair<String, String>>())
-        override fun open(id: String, system: String) {}
+        val systems = java.util.concurrent.ConcurrentHashMap<String, String>()
+        override fun open(id: String, system: String) { systems[id] = system }
         override fun close(id: String) {}
         override fun send(id: String, text: String): String { sent.add(id to text); return answer(id, text) }
     }
@@ -124,6 +125,37 @@ class AiTeamTest {
         val second = m.sent.filter { it.first.contains("-worker-1-2") }.first().second
         assertTrue(second, second.contains("refused") && second.contains("nothing"))
         assertEquals(1, h.bodies.size); assertEquals(listOf("AI team 1: Base plate"), h.undo)
+    }
+
+    /** Run 47704880997: the stage 2 model, which makes flanges in the normal chat, answered {"answer":"createCylinder 80 10
+     *  0 0 0"} three times as the team's worker. The worker's turn must be the chat agent's own (same system prompt, skills
+     *  block, "Bodies ...\nTask: ..." first message), and a tool call written as answer text is run. */
+    @Test fun theWorkerTurnIsTheChatAgentsTurn() {
+        val h = FakeHost()
+        val m = FakeModel { id, text -> if (id.contains("-worker-") && !text.startsWith("Result:")) """{"tool":"createCylinder","d":80,"h":10}"""
+            else if (id.contains("-worker-")) """{"answer":"done"}""" else """{"ok":true}""" }
+        val t = team(h, m)
+        t.skills = { task -> if (task.contains("flange")) "\n# Skill: flange-basics\nA flange is a cylinder with holes." else "" }
+        t.start(listOf(AiTeamPlan.Step("Flange", "make a flange 80 mm diameter 10 mm thick", emptyList(), null)), ar = false)
+        assertTrue(t.await(5000))
+        val id = m.systems.keys.first { it.contains("-worker-1-1") }
+        val agent = AiAgents.Agent(1, 1, AiPlan.Task("Flange", "make a flange 80 mm diameter 10 mm thick", AiAgent.TOOLS.map { it.name },
+            AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)), null, id)
+        assertEquals(AiAgents.system(agent) + "\n# Skill: flange-basics\nA flange is a cylinder with holes.", m.systems[id])
+        assertEquals("Bodies: none\nTask: make a flange 80 mm diameter 10 mm thick", m.sent.first { it.first == id }.second)
+    }
+
+    @Test fun aToolCallWrittenAsAnswerTextIsRun() {
+        val h = FakeHost()
+        val m = FakeModel { id, text -> if (id.contains("-worker-") && !text.startsWith("Result:")) """{"answer":"createCylinder 80 10 0 0 0"}"""
+            else if (id.contains("-worker-")) """{"answer":"done"}""" else """{"ok":true}""" }
+        val t = team(h, m)
+        t.start(listOf(AiTeamPlan.Step("Disc", "a disc d 80 h 10", emptyList(), null)), ar = false)
+        assertTrue(t.await(5000))
+        assertEquals(AiTeam.RunState.DONE, t.state)
+        assertEquals(1, t.steps[0].tries)
+        assertEquals(80.0, h.bodies.single().box[3] - h.bodies.single().box[0], 1e-9)
+        assertEquals(10.0, h.bodies.single().box[5] - h.bodies.single().box[2], 1e-9)
     }
 
     @Test fun cancelRollsBackTheStepInProgressAndKeepsFinishedSteps() {

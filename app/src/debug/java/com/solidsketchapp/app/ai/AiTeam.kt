@@ -70,6 +70,10 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
     var reviewWithModel = true
     /** > 0: a ticker calls [tick] this often (the app); the tests call [tick] themselves. */
     var autoTickMs = 0L
+    /** The skills block for a worker step (the app: AiSkills.choose + promptBlock, as the chat agent gets it), or "". */
+    var skills: (String) -> String = { "" }
+    /** The body list before a worker's task (the app: the same list the chat agent gets); null = this team's own. */
+    var bodies: (() -> String)? = null
     /** Tests: called on every step state change (on the team's thread). */
     var listenerHook: ((StepRun) -> Unit)? = null
     val timer = AiTeamStatus.Timer(clock())
@@ -320,11 +324,16 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
         }
         val sc = sched ?: error(if (ar) "الخطوة دي محتاجة النموذج، والنموذج مش جاهز" else "this step needs the model, and no model is loaded")
         val id = "$run-worker-${s.n}-${s.tries}"
-        sc.open(id, AiAgent.SYSTEM_PROMPT + "\nYou are the worker of an AI team. Do only this task: ${s.step.text}\n" +
-            "Write your final {\"answer\"} in ${AiPlan.language(request)}.")
+        // the chat agent's own turn (run 47704880997: a team-only prompt without the skills made the stage 2 model write its
+        // call as answer text): the same system prompt as a one-agent chat request, its skills block, "Bodies ...\nTask: ..."
+        val agent = AiAgents.Agent(1, 1, AiPlan.Task(s.step.title, s.step.text, AiAgent.TOOLS.map { it.name },
+            AiPlan.Target.Region(0.0, 0.0, 0.0, 2.0e6)), null, id)
+        val block = skills(s.step.text)
+        sc.open(id, AiAgent.questionSystem(block) ?: (AiAgents.system(agent) + block))
         try {
-            val first = bodiesText() + "\nTask: " + s.step.text + (if (feedback.isEmpty()) "" else "\n$feedback")
-            val llm: (String) -> String = { msg -> if (cancelled) throw AiTeamScheduler.Cancelled(); sc.send(AiTeamScheduler.Role.WORKER, id, msg) }
+            val list = bodies?.invoke() ?: bodiesText()
+            val first = (if (list.isEmpty()) s.step.text else "$list\nTask: ${s.step.text}") + (if (feedback.isEmpty()) "" else "\n$feedback")
+            val llm: (String) -> String = { msg -> if (cancelled) throw AiTeamScheduler.Cancelled(); callAsAnswer(sc.send(AiTeamScheduler.Role.WORKER, id, msg)) }
             val h = object : AiAgent.Host {
                 override fun beginChange() {}
                 override fun exec(call: AiAgent.Call): String { if (cancelled) throw AiTeamScheduler.Cancelled(); return host.exec(call) }
@@ -334,6 +343,26 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
                 is AiAgent.Outcome.Failed -> error(o.error)
             }
         } finally { sc.close(id) }
+    }
+
+    /** {"answer":"createCylinder 80 10 0 0 0"}: a tool call written as answer text (keys in the tool's order, or k=v) becomes
+     *  the tool line; anything else is returned as it was. */
+    internal fun callAsAnswer(said: String): String {
+        val p = AiAgent.validate(said) as? AiAgent.Parsed.Answer ?: return said
+        val t = p.text.trim().trim('`').trim()
+        val tool = AiAgent.KEYS.keys.sortedByDescending { it.length }.firstOrNull { t.startsWith(it) } ?: return said
+        AiAgent.repair(t)?.let { r -> if (AiAgent.validate(r) is AiAgent.Parsed.Tool) return r }
+        val keys = AiAgent.KEYS[tool] ?: return said
+        val vals = t.removePrefix(tool).trim().split(Regex("[\\s,]+")).filter { it.isNotEmpty() }
+        if (vals.isEmpty() || vals.size > keys.size) return said
+        val o = org.json.JSONObject().put("tool", tool)
+        var i = 0
+        for (v in vals) {
+            val kv = Regex("^([A-Za-z]+)\\s*[=:]\\s*(.+)$").find(v)
+            val (k, x) = if (kv != null) kv.groupValues[1] to kv.groupValues[2] else (keys.getOrNull(i++) ?: return said) to v
+            o.put(k, x.toDoubleOrNull() ?: return said)
+        }
+        return if (AiAgent.validate(o.toString()) is AiAgent.Parsed.Tool) o.toString() else said
     }
 
     /** The reviewer: null = accepted, else why not. */
