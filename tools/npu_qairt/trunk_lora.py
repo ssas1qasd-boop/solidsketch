@@ -8,7 +8,29 @@ from pathlib import Path
 import numpy as np, torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import smoke_lora as S   # rename(), scopes(): stable node names from module scopes
+import re
+import smoke_lora as S   # scopes()
+
+# The template's dynamo graph keeps no module scopes on its Conv nodes (run 47913697932), so attach points are named from
+# the Conv weight initializer: ...layers.<i>.self_attn.<q|k|v>_proj_sha.<h>[.base_layer].weight or ...o_proj_conv...
+AP = re.compile(r"layers[._](\d+)[._]self_attn[._]((?:q|k|v)_proj_sha[._]\d+|o_proj_conv)(?:[._]base_layer)?[._]weight$")
+
+
+def ap_name(w):
+    if "lora" in w: return None
+    m = AP.search(w)
+    return f"layers.{m.group(1)}.self_attn." + re.sub(r"sha_(\d+)$", r"sha.\1", m.group(2)) if m else None
+
+
+def rename_ap(path):
+    import onnx
+    g = onnx.load(path); seen = set()
+    for n in g.graph.node:
+        if n.op_type == "Conv" and len(n.input) > 1:
+            a = ap_name(n.input[1])
+            if a and a not in seen: seen.add(a); n.name = a
+    onnx.save(g, path, save_as_external_data=True, all_tensors_to_one_file=True, location=os.path.basename(path) + ".data")
+    return seen
 
 ck, out = Path(sys.argv[1]), os.path.abspath(sys.argv[2]); L, SEQ, CTX = (int(x) for x in sys.argv[3:6])
 ROLES = S.ROLES
@@ -53,7 +75,7 @@ def export(m, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     torch.onnx.export(Wrap(m), args, path, input_names=list(spec), output_names=list(m.get_output_spec()), opset_version=18,
                       dynamo=True, external_data=True)
-    S.rename(path); return spec
+    print(path, "attach points named:", len(rename_ap(path)), flush=True); return spec
 
 
 def main():
@@ -64,10 +86,10 @@ def main():
     io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.graph.input},
           "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.graph.output}}
     json.dump(io, open(f"{out}/genie_io.json", "w"), indent=1); print("IO", json.dumps(io)[:2500], flush=True)
-    mapping = {n.name: n.name for n in g.graph.node if n.op_type in ("MatMul", "Conv") and any(n.name.endswith(t) for t in S.TS)}
+    mapping = {n.name: n.name for n in g.graph.node if n.op_type == "Conv" and n.name.startswith("layers.")}
     print("attach points:", len(mapping), sorted(mapping)[:6], flush=True)
     if not mapping:
-        print("conv nodes (first 12):", [(n.name, S.scopes(n)[-160:]) for n in g.graph.node if n.op_type == "Conv"][:12]); return 1
+        print("conv nodes (first 12):", [(n.name, list(n.input)) for n in g.graph.node if n.op_type == "Conv"][:12]); return 1
     json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
     use = [{"name": "base", "adapter_names": [], "model_name": f"{out}/base/base.onnx"}]; ad = []
     for r in ROLES:
