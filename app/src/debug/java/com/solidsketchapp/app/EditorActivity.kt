@@ -938,6 +938,18 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                 }.start()
+                // Stage 5: the loaded llama.cpp model's speed: a short prompt, then the worker's own system prompt (args: tokens)
+                "ai-llama-bench" -> Thread {
+                    val n = args.getOrNull(0)?.toIntOrNull() ?: 32
+                    fun one(sys: String, user: String): String {
+                        val p = com.solidsketchapp.app.ai.SsLlama.nFormat(arrayOf("user"), arrayOf(if (sys.isEmpty()) user else "$sys\n\n$user"))
+                        val t0 = System.currentTimeMillis(); val a = com.solidsketchapp.app.ai.SsLlama.nGenerate(p, 0, n)
+                        return "${p.length} chars -> ${System.currentTimeMillis() - t0} ms, swap ${com.solidsketchapp.app.ai.SsLlama.lastSwapUs()} us: ${a.take(80).replace('\n', ' ')}"
+                    }
+                    val short = one("", "Bodies: none\nTask: make a box 10 x 10 x 10")
+                    val long = one(com.solidsketchapp.app.ai.AiAgent.SYSTEM_PROMPT, "Bodies: none\nTask: make a box 10 x 10 x 10")
+                    runOnUiThread { done(true, "short: $short · long (worker system): $long") }
+                }.start()
                 // AI team: cancel a run that is still going or waiting (so one failed case cannot block the next)
                 "ai-team-cancel" -> { val t = aiChat.team
                     if (t != null && t.running) t.control(com.solidsketchapp.app.ai.AiTeamPlan.Control.Cancel)

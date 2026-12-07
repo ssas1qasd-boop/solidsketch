@@ -307,6 +307,9 @@ elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage
   WAIT=900; quick "stage 2 model GGUF + 4 role adapters through llama.cpp, all 4 seats (debug switch ai-llama ... all), 1 try per step" ai-llama llama 1 gemma4 all; WAIT=300
   echo "LLAMALINE load $LAST_RES $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-600)"
   adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS" | head -1 | sed 's/^/LLAMAMEM loaded /'
+  WAIT=2400; quick "llama speed: short prompt, then the worker's system prompt" ai-llama-bench 32; WAIT=300
+  echo "LLAMALINE bench $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-700)"
+  grep -E "SsLlama" "$OUT/logcat.txt" | tail -25 | sed 's/^/LLAMALOG /' | cut -c1-200
   cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   quick "chat open" ai-chat open
   k=0
@@ -338,6 +341,9 @@ elif [ "$PLAN" = spot-chat-llama ]; then  # ---- stage 5 LoRA per role in the ap
   quick "coordinator: the real Gemma 4 E2B (CPU build) on the runner" ai-remote http://127.0.0.1:8765
   WAIT=600; quick "workers: Gemma 3 1B GGUF + 4 role adapters through llama.cpp (debug switch ai-llama), 1 try per step" ai-llama llama 1 gemma3; WAIT=300
   echo "LLAMALINE load $LAST_RES $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-600)"
+  WAIT=1800; quick "llama speed: short prompt, then the worker's system prompt" ai-llama-bench 32; WAIT=300
+  echo "LLAMALINE bench $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-700)"
+  grep -E "SsLlama" "$OUT/logcat.txt" | tail -25 | sed 's/^/LLAMALOG /' | cut -c1-200
   cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
   quick "chat open" ai-chat open
   ( sleep 120; tshot l2-working 0 ) & MIDPIDS+=($!)

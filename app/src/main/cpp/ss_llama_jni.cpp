@@ -47,7 +47,9 @@ bool decode(const std::vector<llama_token> &toks, size_t from) {
             llama_batch_ext_set_pos(b, idx, &pos);
         }
         llama_batch_ext_set_output_logits(b, (int32_t)n - 1, true);
+        long t0 = now_us();
         ok = llama_process(S.ctx, LLAMA_PROCESS_TYPE_DECODE, b) == 0;
+        if (n > 1) LOGI("prefill chunk %zu..%zu of %zu: %ld ms%s", i, i + n, toks.size(), (now_us() - t0) / 1000, ok ? "" : " FAILED");
     }
     llama_batch_ext_free(b);
     return ok;
@@ -86,6 +88,7 @@ Java_com_solidsketchapp_app_ai_SsLlama_nGenerate(JNIEnv *e, jclass, jstring jpro
     const llama_vocab *v = llama_model_get_vocab(S.model);
     std::string prompt = str(e, jprompt);
     int n = -llama_tokenize(v, prompt.c_str(), (int32_t)prompt.size(), nullptr, 0, true, true);
+    if (n > (int)llama_n_ctx(S.ctx) - maxTokens) LOGI("prompt %d tokens + %d > context %u", n, maxTokens, llama_n_ctx(S.ctx));
     std::vector<llama_token> toks(n);
     llama_tokenize(v, prompt.c_str(), (int32_t)prompt.size(), toks.data(), n, true, true);
     long t0 = now_us();
