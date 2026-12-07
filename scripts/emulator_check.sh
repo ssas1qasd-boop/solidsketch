@@ -252,6 +252,10 @@ elif [ "$PLAN" = cmd ]; then  # ---- point 10 (owner 2026-12-03): the command di
   say "Arabic question: فين؟ (direct)" "فين؟" direct cmd-07-where-ar
   say "a command with a missing value: told, not guessed" "box w 20 d 60" bad cmd-08-missing-h
   say "a vague request goes to the model (TEST model here)" "make a phone stand" model cmd-09-vague-to-model
+elif [ "$PLAN" = spot-chat-lora ]; then  # ---- stage 5: LoRA per role, the run-time swap cost (llama.cpp on the runner CPU) ----
+  STEP_FILES=""
+  timeout 3000 bash tools/train/stage5/lora_bench.sh unsloth/functiongemma-270m-it fg270m 2>&1 | grep -E "^LORA" | cut -c1-1500
+  timeout 3600 bash tools/train/stage5/lora_bench.sh unsloth/gemma-3-1b-it g3-1b 2>&1 | grep -E "^LORA" | cut -c1-1500
 elif [ "$PLAN" = spot-chat-worker ]; then  # ---- stage 5 worker-model baseline (docs/ai/STAGE5.md section 4), untrained, CPU ----
   # On the runner's CPU through LiteRT-LM (the emulator's real-model runs use the same runner CPU through adb reverse):
   # FunctionGemma 270M and Gemma 3 1B on the frozen worker test set, with the coordinator's tool definitions; then
