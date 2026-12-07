@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 10:06 Cairo
+- OWNER (PIPELINE 896efd98): GPU order = stage 3 -> stage 4 -> Gemma 3 1B worker training -> stage 5 (main model). Stage 5 waits for the 1B training.
+- Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~5 h 35 min). Next operator train-pull ~08:30 UTC.
+- Agent 4 (stage5 head 9fc293b7): debug switch ai-llama (team workers on llama.cpp GGUF base + role adapters, liaison on the coordinator) 651637e6; s5w dataset upload + Kaggle push script/metadata for the 1B worker kernel b4c00f9e; emulator plan spot-chat-llama + make_gguf.sh ed4331e6; worker kernel max length 4,608 (system + skills ~3.3k tokens), fp16 autocast + grad scaler on T4 9fc293b7. Build APK 47776903639 running.
+
 ### 2026-12-07 09:55 Cairo
 - Agent 1 decision (owner left it to agent 1): per-role adapters use the full clean judge/plan pools; the single-weights mix keeps judge 150 / plan 250.
 - Agent 4 spot check (stage5 113b8d84): judge 312 rows all valid, 156 ok / 156 refused, refusal reasons exact, 0 duplicates; only one error kind (wrong height). Plan 884: 624 were one-step "plans" repeating the request, titles were truncated requests, 20 exact duplicates -> fixed: real part titles, duplicates removed, at most 200 one-step plans (plan adapter ~460 rows).
