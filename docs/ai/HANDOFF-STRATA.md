@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 15:50 Cairo
+- Agent 4 licence result (run 47837171197): QAIRT SDK = Qualcomm "AI Stack License"; clause 1(iv) allows distributing the software in object code "as incorporated in Your software application" (not standalone); keep notices, no reverse engineering, no high-risk use, export terms. Agent 4's reading: bundling libGenie.so in the debug APK is allowed (not legal advice; OWNER must confirm before any public release). The SDK ships Genie configs gemma4/gemma4-e2b-htp.json and gemma3/gemma3-1b-htp.json (Genie supports E2B and the 1B on HTP); LoRA with these Gemma configs NOT VERIFIED.
+- Agent 1: GO for the Genie JNI in parallel with agent 3's convert (debug build only, licence row in docs/LICENSES.md, fake-runtime tests).
+
 ### 2026-12-07 15:40 Cairo
 - Agent 4 QAIRT 2.52 inventory (run 47834403829): libGenie.so (11.9 MB, aarch64-android) is in the SDK zip but NOT in the Maven qnn-runtime:2.52.0 AAR the app ships (we would bundle it ourselves). All LoRA tools present (qairt-converter, qairt-quantizer, qairt-lora-importer, qnn-context-binary-generator/-utility). The SDK ships Genie LoRA configs (llama3-3b loraV1/V3) AND Gemma 4 example configs (gemma4-lmm, gemma4-audio) -> passed to agent 3 (may de-risk the E2B export). Licence = LICENSE.pdf, POM names it "Qualcomm AI Hub Model License"; text extraction run 47837171197; Genie JNI on hold until read. Agent 4 cancelled its own run 47826561926 before any upload because its mode name ("train-npu...") also matched the operator's NPU export step; renamed.
 
