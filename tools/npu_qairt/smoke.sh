@@ -14,13 +14,14 @@ log "model config: $MD"; [ -f "$MD/config.json" ] || { log "PROBLEM: no gemma-4-
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
 B=$S/bin/x86_64-linux-clang
 step lora_inputs ${PY_EXPORT:-python3.12} tools/npu_qairt/smoke_lora.py "$MD" "$W" --layers "${SMOKE_LAYERS:-2}" || exit 1
-step creator_help python3.12 "$B/qairt-lora-model-creator" --help || true
+grep -E "attach points|base nodes" "$W/lora_inputs.log" | cut -c1-600 | tee -a "$M"
 step creator python3.12 "$B/qairt-lora-model-creator" --lora_config "$W/lora.yaml" --output_dir "$W/creator" || exit 1
 ls -la "$W/creator" | tee -a "$M"
 LW=$(ls "$W"/creator/*lora_tensor_names*.txt 2>/dev/null | head -1)
 step convert python3.12 "$B/qairt-converter" --input_network "$W/creator/base_model.onnx" --output_path "$W/base.dlc" --lora_weight_list "$LW" --quant_updatable_mode adapter_only || exit 1
 step quantize python3.12 "$B/qairt-quantizer" --input_dlc "$W/base.dlc" --output_dlc "$W/base_q.dlc" --input_list "$W/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
 step importer_help python3.12 "$B/qairt-lora-importer" --help || true
+step cbg_help "$B/qnn-context-binary-generator" --help || true
 exit 0
 step export ${PY_EXPORT:-python3.12} tools/npu_qairt/smoke_export.py "$MD" "$W" --layers "${SMOKE_LAYERS:-2}" || exit 1
 step convert python3.10 "$B/qairt-converter" --input_network "$W/model.onnx" --output_path "$W/base.dlc" --lora_weight_list "$W/lora_weights.txt" || exit 1

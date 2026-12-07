@@ -37,7 +37,7 @@ def scopes(node):
 
 
 def main(a):
-    mdir, out = a[0], a[1]; L = int(a[a.index("--layers") + 1]) if "--layers" in a else 2
+    mdir, out = a[0], os.path.abspath(a[1]); L = int(a[a.index("--layers") + 1]) if "--layers" in a else 2
     import onnx
     from peft import LoraConfig, get_peft_model
     os.makedirs(f"{out}/base", exist_ok=True)
@@ -54,7 +54,7 @@ def main(a):
     print("base nodes (first 8):", [(n.op_type, n.name, scopes(n)[:120]) for n in g.graph.node if n.op_type == "MatMul"][:8], flush=True)
     print("attach points:", len(mapping), list(mapping.items())[:3], flush=True)
     json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
-    use = [{"name": "base", "adapter_names": [], "model_name": "base/base.onnx"}]; ad = []
+    use = [{"name": "base", "adapter_names": [], "model_name": f"{out}/base/base.onnx"}]; ad = []
     for r in ROLES:
         os.makedirs(f"{out}/{r}", exist_ok=True)
         lc = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.0, target_modules=TARGET)
@@ -66,8 +66,8 @@ def main(a):
         c = {"name": r, "peft_type": "LORA", "r": 16, "lora_alpha": 32, "lora_dropout": 0.0, "bias": "none",
              "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"], "task_type": "CAUSAL_LM"}
         json.dump(c, open(f"{out}/{r}/{r}.json", "w"), indent=1)
-        ad.append({"name": r, "lora_config": f"{r}/{r}.json"})
-        use.append({"name": r, "adapter_names": [r], "model_name": f"{r}/{r}.onnx", "adapter_alphas": [1.0]})
+        ad.append({"name": r, "lora_config": f"{out}/{r}/{r}.json"})   # absolute: the creator reads paths from its cwd
+        use.append({"name": r, "adapter_names": [r], "model_name": f"{out}/{r}/{r}.onnx", "adapter_alphas": [1.0]})
     ga = onnx.load(f"{out}/{ROLES[0]}/{ROLES[0]}.onnx", load_external_data=False)
     print("adapter graph lora nodes (first 6):", [(n.op_type, n.name, scopes(n)[:120]) for n in ga.graph.node if "lora" in scopes(n).lower()][:6], flush=True)
     rd = f"{out}/calib"; os.makedirs(rd, exist_ok=True); lines = []
@@ -78,7 +78,7 @@ def main(a):
         lines.append(f"input_ids:={rd}/ids{k}.raw position_ids:={rd}/pos{k}.raw attention_mask:={rd}/am{k}.raw")
     open(f"{out}/input_list.txt", "w").write("\n".join(lines) + "\n")
     import yaml
-    yaml.safe_dump({"adapter": ad, "attach_point_onnx_mapping": "base/node_mapping.json", "use-case": use}, open(f"{out}/lora.yaml", "w"), sort_keys=False)
+    yaml.safe_dump({"adapter": ad, "attach_point_onnx_mapping": f"{out}/base/node_mapping.json", "use-case": use}, open(f"{out}/lora.yaml", "w"), sort_keys=False)
     return 0
 
 
