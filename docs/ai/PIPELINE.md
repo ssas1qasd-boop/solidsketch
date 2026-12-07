@@ -102,6 +102,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - OWNER 2026-12-07 (07:5x UTC): stage 5 workers go on TWO tracks, both LoRA per role: (1) Gemma 3 1B + one LoRA adapter per worker role; (2) the main model itself (read as Gemma 4 E2B, the coordinator; there is no Gemma 3 2B) + one LoRA adapter per role. Compare on the frozen worker test. Agent 4 owns both. One GPU kernel at a time.
 - OWNER 2026-12-07 (~08:00 UTC): "the main model" = Gemma 4 E2B (confirmed). Study which is better for the workers: Gemma 4 E2B + one LoRA per role, or 4 Gemma 3 1B models (4 copies, each with its role LoRA). In ALL cases implement LoRA (training + app runtime), then compare on the frozen worker/team sets. Agent 4 owns it; debug build only; real model on the emulator; one GPU kernel at a time, after stage 4.
 - OWNER 2026-12-07 (~07:50 UTC) CLARIFICATION: two setups, each = ONE base + 4 role LoRA adapters swapped per task: (1) Gemma 4 E2B + 4 adapters, (2) Gemma 3 1B + 4 adapters. No 4 copies. Build both, then compare.
+- OWNER 2026-12-07 (~08:00 UTC): GPU order = stage 3 -> stage 4 -> Gemma 3 1B worker training (agent 4's kernels, 4 role adapters + single-weights) -> stage 5 training (main model Gemma 4 E2B). Stage 5 starts only after the 1B training finishes. One GPU kernel at a time.
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
