@@ -29,6 +29,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
           sudo mkdir -p /mnt/m && sudo chown $USER /mnt/m; df -h / /mnt
       - name: The stage's model (artifact litertlm-<which>, newest run that has it)
+        if: ${{ !startsWith(inputs.which, 'apk-model-genie-') }}
         run: |
           A=litertlm-${WHICH#apk-model-}
           RID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$A&per_page=10" -q '[.artifacts[]|select(.expired==false)][0].workflow_run.id')
@@ -42,6 +43,22 @@ jobs:
           PACK_OUT=/mnt/m/model bash scripts/pack_model.sh --any "$M" 268435456
           mkdir -p app/src/debug/assets/model; cp /mnt/m/model/manifest.tsv app/src/debug/assets/model/
           rm -f "$M"; df -h /
+      # NPU LoRA per role (agent 4, owner 2026-12-07): plan=apk-model-genie-<run id>-<artifact> = agent 3's QAIRT/Genie build
+      # (context binary, lora-<role>.bin x4, genie_config.json, tokenizer) as ONE stored tar in the model parts; on the phone
+      # the debug command ai-genie unpacks it (AiTar) and runs the team seats on the NPU with the adapter swapped per seat
+      - name: Agent 3's Genie bundle (artifact <artifact> of run <run id>)
+        if: startsWith(inputs.which, 'apk-model-genie-')
+        run: |
+          R=${WHICH#apk-model-genie-}; RID=${R%%-*}; A=${R#*-}
+          echo "genie bundle: $A from run $RID" | tee model-source.txt
+          gh run download "$RID" -n "$A" -D /mnt/m/g
+          C=$(find /mnt/m/g -name genie_config.json | head -1); [ -n "$C" ] || { echo "PROBLEM: no genie_config.json in $A"; exit 1; }
+          G=$(dirname "$C"); ls -l "$G" | tee -a model-source.txt
+          for r in worker retry judge plan; do [ -f "$G/lora-$r.bin" ] || echo "WARNING: no lora-$r.bin" | tee -a model-source.txt; done
+          (cd "$G" && tar --format=ustar -cf /mnt/m/genie.tar .); rm -rf /mnt/m/g
+          PACK_OUT=/mnt/m/model bash scripts/pack_model.sh --any /mnt/m/genie.tar 268435456
+          mkdir -p app/src/debug/assets/model; cp /mnt/m/model/manifest.tsv app/src/debug/assets/model/
+          rm -f /mnt/m/genie.tar; df -h /
       - name: Held-out turns for the debug score screen (#2; first 20 of the 150, never committed, never training data)
         env: { KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
         run: |
@@ -66,6 +83,9 @@ jobs:
       - run: bash scripts/fetch_deps.sh
       - name: Qualcomm NPU libraries (debug only, git-ignored)
         run: bash scripts/fetch_qnn_libs.sh
+      - name: Qualcomm Genie (apk-model-genie-* only; QAIRT 2.52 "AI Stack License", object code in our debug APK)
+        if: startsWith(inputs.which, 'apk-model-genie-')
+        run: bash scripts/fetch_genie.sh && rm -f third_party/qairt-*.zip && df -h /
       - name: OpenCASCADE arm64 from the cache
         id: occa
         uses: actions/cache/restore@v4

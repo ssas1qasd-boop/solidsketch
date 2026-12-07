@@ -944,10 +944,18 @@ class EditorActivity : ComponentActivity() {
                 // layout), its context binaries, lora-worker/retry/judge/plan.bin. args: dir, tries per step, "all" (chat seat too)
                 "ai-genie" -> Thread {
                     val d = java.io.File(filesDir, args.getOrNull(0) ?: "genie")
+                    var cf = java.io.File(d, "genie_config.json")
+                    // the phone APK (apk-genie): the bundle genie.tar comes as the packed model (parts + sha256), unpacked once here
+                    val bundle = com.solidsketchapp.app.ai.AiModel.inApk(this@EditorActivity)?.takeIf { it.name.endsWith(".tar") }
+                    val unpackErr = if (!cf.exists() && bundle != null) try {
+                        val t = com.solidsketchapp.app.ai.AiModel.ensure(this@EditorActivity, bundle) { _, _ -> }
+                        com.solidsketchapp.app.ai.AiTar.extract(java.io.File(t), d); null
+                    } catch (e: Exception) { "bundle: ${e.message}" } else null
+                    if (!cf.exists()) java.io.File(d, args.getOrNull(3) ?: "genie_config.json").takeIf { it.exists() }?.let { cf = it }
                     val roles = listOf("worker", "retry", "judge", "plan").filter { java.io.File(d, "lora-$it.bin").exists() }
-                    val cf = java.io.File(d, "genie_config.json")
                     val t0 = System.currentTimeMillis()
                     val why = when {
+                        unpackErr != null -> unpackErr
                         !com.solidsketchapp.app.ai.SsGenie.available -> "libss_genie.so missing (no third_party/genie at build time)"
                         !cf.exists() -> "no ${cf.path}"
                         !com.solidsketchapp.app.ai.SsGenie.load(com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles)) -> com.solidsketchapp.app.ai.SsGenie.nLastError()

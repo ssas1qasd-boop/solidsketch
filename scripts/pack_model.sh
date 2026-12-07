@@ -20,7 +20,9 @@ if [ "${1:-}" = "--fake" ]; then
 elif [ "${1:-}" = "--any" ]; then
   FAKE=0; SRC=${2:-}; PART=${3:-$PART}
   [ -f "$SRC" ] || { echo "PROBLEM: model not found: $SRC"; exit 1; }
-  [ "$(head -c 8 "$SRC")" = LITERTLM ] || { echo "PROBLEM: $SRC is not a LiteRT-LM model (no LITERTLM header)"; exit 1; }
+  # NPU LoRA APK (owner 2026-12-07): or the Genie bundle genie.tar (ustar, stored; ai-genie unpacks it on the phone)
+  case "$SRC" in *.tar) tar -tf "$SRC" > /dev/null || { echo "PROBLEM: $SRC is not a tar"; exit 1; };;
+    *) [ "$(head -c 8 "$SRC")" = LITERTLM ] || { echo "PROBLEM: $SRC is not a LiteRT-LM model (no LITERTLM header)"; exit 1; };; esac
   NAME=$(basename "$SRC"); SIZE=$(stat -c %s "$SRC")
   echo "checking sha256 of $SRC ($SIZE bytes)"; SHA=$(sha256sum "$SRC" | cut -d' ' -f1)
 else
