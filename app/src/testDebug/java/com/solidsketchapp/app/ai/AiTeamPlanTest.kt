@@ -86,6 +86,26 @@ class AiTeamPlanTest {
         assertNull(st[0].expect!!.bodies)
     }
 
+    private fun repoFile(rel: String) = listOf(java.io.File("../$rel"), java.io.File(rel)).first { it.exists() }
+
+    /** Stage 5: the size check must never ask for a wrong size on the training / test requests (null = not checked is safe). */
+    @Test fun theSizeCheckNeverAsksForAWrongSizeOnTheStage5Requests() {
+        var named = 0
+        for (l in repoFile("tools/train/stage5/size_fixture.jsonl").readLines().filter { it.isNotBlank() }) {
+            val o = org.json.JSONObject(l); val text = o.getString("text")
+            val got = AiTeamPlan.sizeOf(text) ?: continue
+            named++
+            val want = o.getJSONArray("size")
+            for (i in 0..2) assertEquals(text, want.getDouble(i), got[i], 0.01)
+        }
+        assertTrue("only $named requests had a size", named > 100)
+    }
+
+    /** Stage 5: the grammar the data builder checks every gold line against is the app's own. */
+    @Test fun theStage5GrammarIsTheAppsGrammar() {
+        assertEquals(AiCommands.REGEX, repoFile("tools/train/stage5/grammar.txt").readText())
+    }
+
     @Test fun modelPlanParsedAndChecked() {
         val ans = """{"steps":[{"title":"Flange","do":"make a flange d 80 t 10 with 6 holes d 8"},""" +
             """{"title":"Copy","do":"copy it 3 times","call":{"tool":"copy","body":"last","n":3}},""" +

@@ -254,8 +254,8 @@ object AiTeamPlan {
     fun whole(request: String) = Step(request.take(48), request, emptyList(), sizeOf(request)?.let { Expect(size = it) })
 
     private val HOLE_WORD = Regex("(?i)\\bholes?\\b|خروم|خرم|ثقوب|ثقب|فتحات|فتحة")
-    private val DIA = listOf(Regex("(?i)(\\d+(?:\\.\\d+)?)\\s*(?:mm|مم)?\\s*(?:in\\s+)?(?:diameter|dia)\\b"),
-        Regex("(?i)(?:diameter|dia|\\bd\\b|Ø|قطرها|قطره|قطر)\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
+    private val DIA = listOf(Regex("(?i)(\\d+(?:\\.\\d+)?)\\s*(?:mm|مم)?\\s*(?:in\\s+)?(?:outside\\s+|outer\\s+)?(?:diameter|dia)\\b"),
+        Regex("(?i)(?:diameter|dia|\\bd\\b|Ø|قطرها|قطره|قطر)\\s*(?:الخارجي|الخارجى)?\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
     private val THICK = listOf(Regex("(?i)(\\d+(?:\\.\\d+)?)\\s*(?:mm|مم)?\\s*(?:thick|high|tall)\\b"),
         Regex("(?i)(?:thickness|thick|height|\\bh\\b|t=|وسمكها|وسمكه|سمكها|سمكه|سمك|وارتفاعها|ارتفاعها|ارتفاع)\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
 
