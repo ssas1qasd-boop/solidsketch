@@ -130,7 +130,7 @@ jobs:
         if: inputs.mode == 'train-stage2-gguf'
         with: { name: gguf-stage2, path: build/s2gguf, compression-level: 0 }
       - name: NPU LoRA step 2 (1) - QAIRT 2.52 inventory (licence, libGenie.so, LoRA tools, Maven qnn-runtime AAR), CPU only (agent 4)
-        if: inputs.mode == 'train-npu-lora-inventory'
+        if: inputs.mode == 'train-qairt-inventory'
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
           bash tools/train/npu_lora/inventory.sh 2>&1 | tee npu-lora-inventory.txt; exit ${PIPESTATUS[0]}
