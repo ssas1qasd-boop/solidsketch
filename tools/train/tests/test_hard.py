@@ -41,6 +41,10 @@ check("pick: answers over max_tok are never picked", all(ntok(hard.answer(r)) <=
 check("pick: per-kind cap keeps variety", sum(r["kind"] == "task:loft" for r in p) <= 12 and any(r["kind"] == "task:copy" for r in p))
 check("pick: deterministic", [hard.user(r) for r in p] == [hard.user(r) for r in hard.pick(pool, 20, kf, ntok, max_tok=120, cap=0.6)])
 check("pick: no duplicate prompts", len({hard.user(r) for r in p}) == len(p))
+fixes = [row("fix:x", f"fix {i}", '{"tool":"fix"}') for i in range(40)]
+pf = hard.pick(fixes + pool, 20, {"fix:x": 0.9, **kf}, ntok, max_tok=120, cap=1.0, prefix_cap={"fix": 0.5})
+check("pick: prefix cap (fix <= 50 %)", sum(r["kind"].startswith("fix:") for r in pf) == 10 and len(pf) == 20)
+check("row_id: stable sha256", hard.row_id("a", "b") == hard.row_id("a", "b") != hard.row_id("a", "c") and len(hard.row_id("a", "b")) == 64)
 st = hard.stats(p, ntok)
 check("stats: counts and token percentiles", st["n"] == 20 and "p95_answer_tokens" in st and "by_kind" in st)
 

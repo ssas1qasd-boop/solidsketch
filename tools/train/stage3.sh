@@ -33,15 +33,15 @@ s = s.replace('\nRESUME_DS = ""', f'\nRESUME_DS = "{ck}"')
 # stage 5 setup B (owner 2026-12-07 ~12:20 UTC): the 4 role adapters after GRPO, full mode only
 assert s.count("# @@S5ROLES@@") == 1
 roles = open("tools/train/stage5/roles_phase.py", encoding="utf-8").read() if mode == "full" else ""
-# owner 2026-12-07 ~16:30 UTC: full = the hard prompts (hard.py + stage 2's failure table, tools/train/stage3_hard.sh)
+# owner 2026-12-07 ~16:30 UTC: full = the hard prompts picked + leak-gated by tools/train/stage3_hard.sh (hard_ids.json)
 assert s.count("# @@HARD@@") == 1
 hd = ""
 if mode == "full":
     import json, os
-    kf = os.environ.get("SS_KIND_FAIL", "tools/train/grpo/kind_fail.json")
-    if not os.path.exists(kf): raise SystemExit("PROBLEM: no tools/train/grpo/kind_fail.json (run plan=train-stage3-hard first)")
-    hd = open("tools/train/grpo/hard.py", encoding="utf-8").read() + "\nKIND_FAIL = " + json.dumps(json.load(open(kf)), sort_keys=True) + "\n"
-s = s.replace("# @@HARD@@  (stage3.sh puts tools/train/grpo/hard.py + KIND_FAIL from tools/train/grpo/kind_fail.json here, full mode)", hd)
+    hf = os.environ.get("SS_HARD_IDS", "tools/train/grpo/hard_ids.json")
+    if not os.path.exists(hf): raise SystemExit("PROBLEM: no tools/train/grpo/hard_ids.json (run plan=train-stage3-hard first)")
+    hd = open("tools/train/grpo/hard.py", encoding="utf-8").read() + "\nHARD_IDS = " + json.dumps(json.load(open(hf))) + "\n"
+s = s.replace("# @@HARD@@  (stage3.sh puts tools/train/grpo/hard.py + HARD_IDS from tools/train/grpo/hard_ids.json here, full mode)", hd)
 s = s.replace("# @@S5ROLES@@  (stage3.sh puts tools/train/stage5/roles_phase.py here; smoke: nothing)", roles)
 open(out, "w", encoding="utf-8").write(s)
 EOF

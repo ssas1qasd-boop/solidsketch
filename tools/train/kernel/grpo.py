@@ -49,7 +49,7 @@ BASE = ""
 PER_DEV = 1; ACCUM = 16
 
 # @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)
-# @@HARD@@  (stage3.sh puts tools/train/grpo/hard.py + KIND_FAIL from tools/train/grpo/kind_fail.json here, full mode)
+# @@HARD@@  (stage3.sh puts tools/train/grpo/hard.py + HARD_IDS from tools/train/grpo/hard_ids.json here, full mode)
 
 
 def prompts_per_step(per_device, world, accum, num_gen):
@@ -240,10 +240,14 @@ pool = [r for slug in (TRAIN_DS, FACTORY_DS) for r in rows(slug, "train")
         if r["kind"] != "howto" and full_prompt(r) not in held_all and parse(answer_text(r)) is not None]
 rnd.shuffle(pool)
 n = S["PROMPTS"]
-if MODE == "full":   # owner ~16:30 UTC: the hardest rows (tools/train/grpo/hard.py, KIND_FAIL = stage 2's eval failures)
-    picked = pick(pool, n, KIND_FAIL, lambda t: len(tok(t, add_special_tokens=False).input_ids), max_tok=HARD_MAX_TOK)
+if MODE == "full":   # owner ~16:30 UTC: the hard rows picked and leak-gated on the CI runner (tools/train/stage3_hard.sh,
+    # tools/train/grpo/hard.py with HARD_MAX_TOK, stage 2's eval failures per kind), matched here by their ids (HARD_IDS)
+    want_ids = set(HARD_IDS); picked, got_ids = [], set()
+    for r in pool:
+        i = row_id(full_prompt(r), answer_text(r))
+        if i in want_ids and i not in got_ids: picked.append(r); got_ids.add(i)
     say("hard prompts:", json.dumps(stats(picked, lambda t: len(tok(t, add_special_tokens=False).input_ids)))[:600])
-    if len(picked) < n: raise SystemExit(f"STOP: only {len(picked)} hard prompts")
+    if len(picked) != len(want_ids) or len(picked) < n: raise SystemExit(f"STOP: {len(picked)} of {len(want_ids)} hard prompts found")
     rnd.shuffle(picked)
 else:
     fix = [r for r in pool if r["kind"].startswith("fix:")]; other = [r for r in pool if not r["kind"].startswith("fix:")]

@@ -55,20 +55,23 @@ def fail_of(kind, kf, prior=0.5):
 
 def score(r, kf):
     a = answer(r)
+    # a long right answer has many leaves: partial-match rewards then differ between the 4 samples (std > 0)
     return (fail_of(r["kind"], kf) + 0.3 * arabic(user(r)) + 0.3 * (n_calls(a) > 1) + 0.2 * r["kind"].startswith("fix:")
-            + 0.1 * min(1.0, len(a) / 300))
+            + 0.3 * min(1.0, len(a) / 330))
 
 
-def pick(pool, n, kf, ntok, max_tok=120, cap=0.15, seed=3):
-    """The n hardest rows (score, ties broken by a fixed shuffle), answers <= max_tok tokens, at most cap * n per kind,
-    one row per prompt text."""
+def pick(pool, n, kf, ntok, max_tok=120, cap=0.15, seed=3, prefix_cap=None):
+    """The n hardest rows (score, ties broken by a fixed shuffle), answers <= max_tok tokens, at most cap * n per kind
+    and prefix_cap[prefix] * n per kind prefix (run 47867585743: stage 2 fails mostly fixes; without it all 300 were
+    fixes), one row per prompt text."""
     rows = list(pool); random.Random(seed).shuffle(rows)
     rows.sort(key=lambda r: -score(r, kf))
-    out, per, seen, lim = [], {}, set(), max(1, int(cap * n))
+    out, per, seen, lim, pc = [], {}, set(), max(1, int(cap * n)), prefix_cap or {}
     for r in rows:
-        u = user(r)
+        u = user(r); px = r["kind"].split(":")[0]
         if u in seen or per.get(r["kind"], 0) >= lim or ntok(answer(r)) > max_tok: continue
-        out.append(r); seen.add(u); per[r["kind"]] = per.get(r["kind"], 0) + 1
+        if px in pc and per.get(px + ":*", 0) >= int(pc[px] * n): continue
+        out.append(r); seen.add(u); per[r["kind"]] = per.get(r["kind"], 0) + 1; per[px + ":*"] = per.get(px + ":*", 0) + 1
         if len(out) == n: break
     return out
 
@@ -81,3 +84,9 @@ def stats(rows, ntok):
     return {"n": len(rows), "arabic": sum(arabic(user(r)) for r in rows), "multi_call": sum(n_calls(answer(r)) > 1 for r in rows),
             "fix": sum(r["kind"].startswith("fix:") for r in rows), "p50_answer_tokens": q(0.5), "p95_answer_tokens": q(0.95),
             "max_answer_tokens": ts[-1], "by_kind": dict(sorted(by.items(), key=lambda x: -x[1]))}
+
+
+def row_id(full_prompt_text, answer_text):
+    """The id the kernel matches the picked rows by (tools/train/grpo/hard_ids.json)."""
+    import hashlib
+    return hashlib.sha256((full_prompt_text + "\x00" + answer_text).encode("utf-8")).hexdigest()

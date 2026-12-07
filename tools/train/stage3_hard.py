@@ -10,6 +10,8 @@ T = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [T, os.path.join(
 from app_format import to_app, full_prompt, answer_text
 from rewards import parse
 import hard
+sys.path.insert(0, os.path.join(T, "evalsets")); from frozen import Frozen
+PREFIX_CAP = {"fix": 0.6}   # run 47867585743: without it all 300 were fixes (stage 2's failures are mostly fixes)
 
 
 def rows(root, slug, name):
@@ -27,7 +29,10 @@ def main(root, evj, tokdir, out, n=300):
     held = {full_prompt(r) for r in rows(root, "solidsketch-ai-train", "eval")}   # every eval row (the kernel samples 150)
     pool = [r for slug in ("solidsketch-ai-train-z2c", "solidsketch-ai-train-v2") for r in rows(root, slug, "train")
             if r["kind"] != "howto" and full_prompt(r) not in held and parse(answer_text(r)) is not None]
-    p = hard.pick(pool, n, kf, ntok)
+    fz = Frozen(); nf = len(pool); pool = [r for r in pool if not fz.why(r)]   # run 47867585743: 4 frozen dev rows in the pick
+    print(f"frozen rows left out of the pool: {nf - len(pool)}")
+    p = hard.pick(pool, n, kf, ntok, prefix_cap=PREFIX_CAP)
+    json.dump(sorted(hard.row_id(full_prompt(r), answer_text(r)) for r in p), open(f"{out}/hard_ids.json", "w"), indent=0)
     with open(f"{out}/hard.jsonl", "w", encoding="utf-8") as f:
         for r in p: f.write(json.dumps(r, ensure_ascii=False) + "\n")
     sp, sk = hard.stats(pool, ntok), hard.stats(p, ntok)
@@ -37,9 +42,11 @@ def main(root, evj, tokdir, out, n=300):
           f"pool answers over 120 / 128 / 256 tokens: {over(120)} / {over(128)} / {over(256)} of {len(pool)}", "",
           "| | pool | picked |", "|---|---|---|"]
     for k in ("n", "arabic", "multi_call", "fix", "p50_answer_tokens", "p95_answer_tokens", "max_answer_tokens"): md.append(f"| {k} | {sp[k]} | {sk[k]} |")
+    md += ["", "pool by kind (top 25): " + ", ".join(f"{k} {v}" for k, v in list(sp["by_kind"].items())[:25])]
     md += ["", "picked by kind: " + ", ".join(f"{k} {v} (stage 2 fail {hard.fail_of(k, kf):.2f})" for k, v in sk["by_kind"].items())]
     open(f"{out}/hard.md", "w").write("\n".join(md) + "\n"); print("\n".join(md))
     print("kind_fail.json:", json.dumps(kf, sort_keys=True))
+    print("hard_ids.json:", json.dumps(sorted(hard.row_id(full_prompt(r), answer_text(r)) for r in p)))
     return 0 if len(p) == n else 1
 
 
