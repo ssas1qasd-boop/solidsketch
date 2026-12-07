@@ -116,6 +116,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - OWNER 2026-12-07 (~15:00 UTC): the QAIRT NPU build = text decoder + LoRA slots + the VISION encoder (gemma4-lmm). NO audio (audio broke the NPU load on the phone before: tf_lite_audio_encoder_hw not found).
 - OWNER 2026-12-07 (~15:30 UTC): more role adapters (e.g. per command family, drawing reviewer, Egyptian Arabic) only AFTER the 4 trained adapters are measured on the 16 team cases; then add specialised ones where the 4 are weak.
 - OWNER 2026-12-07 (~16:30 UTC): stage 3 FULL = ~300 HARD prompts (where stage 2 fails; leak gate: no held-out/test/exam rows) + MAX_NEW 128 + higher sampling temperature, ~75 GRPO steps (~7 h over 2 sessions), then the 4 role adapters in the session that finishes GRPO. Agent 4 prepares the prompt set + config (commits for the operator); the operator pushes step 7 only after agent 1 writes the pick line in "## Now".
+- OWNER 2026-12-07 (~16:40 UTC) DELIVERABLES (send each as a GitHub run/artifact link the moment it exists, marked FOR THE OWNER): (1) the FULL stage 2 QAIRT NPU build (agent 3: context binaries + 4 adapter sections + vision + genie_config); (2) the FULL stage 3 QAIRT NPU build (agent 3, from the stage 3 model + its 4 trained adapters); (3) agent 4's final arm64 debug APK (split APKs if needed) running the stage 3 build via Genie.
 - Never start two Kaggle GPU kernels at once (weekly quota about 30 h).
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
