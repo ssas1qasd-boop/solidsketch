@@ -64,6 +64,13 @@ r = subprocess.run(args, input=emb, capture_output=True, text=True, env=dict(os.
 k = open(out).read() if r.returncode == 0 else ""
 check("stage3.sh embedding sets RESUME_DS and the rewards", 'RESUME_DS = "solidsketch-lora-g-ckpt"' in k and "def r_match" in k)
 check("full kernel embeds hard.py and HARD_IDS", "def row_id(" in k and 'HARD_IDS = ["' + "ab" * 32 in k)
+# step 7 run 47878833239 ERROR: hard.py inlined at module level, then grpo.py's own answer(msgs)/score() replaced
+# hard.py's answer(r)/score(r, kf): stats(picked, ...) called the generator with a row ("got 'messages'").
+import ast as _ast
+_defs = [n.name for n in _ast.parse(k or "x=1").body if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))]
+_dup = sorted({d for d in _defs if _defs.count(d) > 1})
+check("full kernel: no top-level function defined twice (hard.py kept in its own namespace) " + str(_dup), k and not _dup)
+check("full kernel calls hard.stats / hard.row_id (namespaced)", "hard.stats(picked" in k and "hard.row_id(full_prompt(r)" in k)
 check("embedded kernel compiles", r.returncode == 0 and subprocess.run([sys.executable, "-m", "py_compile", out]).returncode == 0)
 check("stage3.sh attaches the checkpoint dataset", '$XS]' in s3 and 'XS=",\\"$U/$CK\\""' in s3)
 # smoke 47633212624 (09:33 UTC): CUDA OOM on both T4s ("Tried to allocate 4.51 GiB", 3.7 GiB free): the logits of

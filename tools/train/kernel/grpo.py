@@ -244,9 +244,9 @@ if MODE == "full":   # owner ~16:30 UTC: the hard rows picked and leak-gated on 
     # tools/train/grpo/hard.py with HARD_MAX_TOK, stage 2's eval failures per kind), matched here by their ids (HARD_IDS)
     want_ids = set(HARD_IDS); picked, got_ids = [], set()
     for r in pool:
-        i = row_id(full_prompt(r), answer_text(r))
+        i = hard.row_id(full_prompt(r), answer_text(r))
         if i in want_ids and i not in got_ids: picked.append(r); got_ids.add(i)
-    say("hard prompts:", json.dumps(stats(picked, lambda t: len(tok(t, add_special_tokens=False).input_ids)))[:600])
+    say("hard prompts:", json.dumps(hard.stats(picked, lambda t: len(tok(t, add_special_tokens=False).input_ids)))[:600])
     if len(picked) != len(want_ids) or len(picked) < n: raise SystemExit(f"STOP: {len(picked)} of {len(want_ids)} hard prompts found")
     rnd.shuffle(picked)
 else:

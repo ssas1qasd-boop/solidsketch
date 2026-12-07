@@ -40,7 +40,10 @@ if mode == "full":
     import json, os
     hf = os.environ.get("SS_HARD_IDS", "tools/train/grpo/hard_ids.json")
     if not os.path.exists(hf): raise SystemExit("PROBLEM: no tools/train/grpo/hard_ids.json (run plan=train-stage3-hard first)")
-    hd = open("tools/train/grpo/hard.py", encoding="utf-8").read() + "\nHARD_IDS = " + json.dumps(json.load(open(hf))) + "\n"
+    # own namespace (step 7 run 47878833239: inlined at module level, grpo.py's answer()/score() replaced hard.py's)
+    hsrc = open("tools/train/grpo/hard.py", encoding="utf-8").read()
+    hd = ("import types as _types\nhard = _types.ModuleType(\"hard\")\nexec(compile(" + repr(hsrc) + ", \"hard.py\", \"exec\"), hard.__dict__)\n"
+          + "HARD_IDS = " + json.dumps(json.load(open(hf))) + "\n")
 s = s.replace("# @@HARD@@  (stage3.sh puts tools/train/grpo/hard.py + HARD_IDS from tools/train/grpo/hard_ids.json here, full mode)", hd)
 s = s.replace("# @@S5ROLES@@  (stage3.sh puts tools/train/stage5/roles_phase.py here; smoke: nothing)", roles)
 open(out, "w", encoding="utf-8").write(s)
