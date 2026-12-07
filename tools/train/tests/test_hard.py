@@ -45,6 +45,9 @@ fixes = [row("fix:x", f"fix {i}", '{"tool":"fix"}') for i in range(40)]
 pf = hard.pick(fixes + pool, 20, {"fix:x": 0.9, **kf}, ntok, max_tok=120, cap=1.0, prefix_cap={"fix": 0.5})
 check("pick: prefix cap (fix <= 50 %)", sum(r["kind"].startswith("fix:") for r in pf) == 10 and len(pf) == 20)
 check("row_id: stable sha256", hard.row_id("a", "b") == hard.row_id("a", "b") != hard.row_id("a", "c") and len(hard.row_id("a", "b")) == 64)
+broad = [row("task", f"t {i}", '{"tool":"t"}') for i in range(40)] + [row("right", f"r {i}", '{"r":1}') for i in range(40)]
+pb = hard.pick(fixes + broad, 20, {"fix:x": 0.9, "task": 0.1, "right": 0.05}, ntok, cap=0.15, prefix_cap={"fix": 0.6}, cap_broad=0.25)
+check("pick: broad kinds take up to cap_broad (fills n)", len(pb) == 13 and sum(r["kind"] == "task" for r in pb) == 5)
 st = hard.stats(p, ntok)
 check("stats: counts and token percentiles", st["n"] == 20 and "p95_answer_tokens" in st and "by_kind" in st)
 
