@@ -41,4 +41,5 @@ if [ ! -x build/llama-bin/llama-server ]; then
 fi
 export LD_LIBRARY_PATH=$PWD/build/llama-bin:${LD_LIBRARY_PATH:-}
 python3 -I tools/train/stage5/lora_bench.py --server build/llama-bin/llama-server --base "$W/base-q8_0.gguf" \
-  --loras "$W/lora-worker.gguf" "$W/lora-retry.gguf" "$W/lora-judge.gguf" "$W/lora-plan.gguf" --name "$NAME" --out "$W/result.json" 2>&1 | grep -E "^LORA" || true
+  --loras "$W/lora-worker.gguf" "$W/lora-retry.gguf" "$W/lora-judge.gguf" "$W/lora-plan.gguf" --name "$NAME" --out "$W/result.json" > "$W/bench.log" 2>&1
+grep -E "^LORA" "$W/bench.log" || { echo "LORA $NAME: bench failed: server $(ls -l build/llama-bin/llama-server 2>&1 | cut -c1-80)"; tail -5 "$W/bench.log" | sed "s/^/LORA $NAME log: /" | cut -c1-600; }
