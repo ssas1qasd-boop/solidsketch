@@ -16,6 +16,11 @@ echo; echo "## Gemma 4 E2B example tree"; echo '```'; find "$S/examples" -ipath 
 echo; echo "## LoRA docs (the SDK's LoRA pages as text)"
 for f in $(find "$S/docs" -iname "*lora*.html" | head -12); do
   echo; echo "### $f"; echo '```'; python3 -c "import html,re,sys; t=open(sys.argv[1],errors='replace').read(); t=re.sub(r'(?s)<(script|style).*?</\1>','',t); t=re.sub(r'(?s)^.*?<main','<main',t); t=re.sub(r'<[^>]+>','',t); t=html.unescape(t); print(re.sub(r'\n\s*\n+','\n',t)[:9000])" "$f"; echo '```'; done
+echo; echo "## LoRA v3 config keys (qti/aisw/lora sources)"; echo '```'
+grep -n -E "expected_keys|\[\"[a-z_]+\"\]|\.get\(\"[a-z_]+\"|attach_point_onnx_mapping|lora_config|target_modules|safetensor|alpha" "$S"/lib/python/qti/aisw/lora/preprocessing.py "$S"/lib/python/qti/aisw/lora/helpers.py 2>/dev/null | head -80
+echo '```'; echo; echo "## pre blocks of the LoRA v3 page (examples)"; echo '```'
+python3 -c "import html,re,sys; t=open(sys.argv[1],errors='replace').read(); [print(html.unescape(re.sub(r'<[^>]+>','',b))[:1500]+'\n----') for b in re.findall(r'(?s)<pre>(.*?)</pre>',t)[:14]]" "$S/docs/QAIRT-Docs/QNN/general/tutorial/lora_v3_overview.html" 2>&1 | head -260
+echo '```'
 echo; echo "## LoraConfigParser (the YAML the model creator reads)"; echo '```'; grep -n -A60 "class LoraConfigParser" "$S/lib/python/qti/aisw/lora/preprocessing.py" 2>/dev/null | head -90; echo '```'
 echo; echo "## LoRA files in the SDK"; echo '```'; find "$S" -iname "*lora*" | head -60; echo '```'
 for f in $(find "$S" -maxdepth 0 \( -iname "*lora*.md" -o -iname "*lora*.txt" -o -iname "*lora*.yaml" -o -iname "*lora*.json" -o -iname "*lora*.py" -o -iname "*lora*.html" \) | head -12); do
