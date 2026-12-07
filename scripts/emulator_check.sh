@@ -252,6 +252,28 @@ elif [ "$PLAN" = cmd ]; then  # ---- point 10 (owner 2026-12-03): the command di
   say "Arabic question: فين؟ (direct)" "فين؟" direct cmd-07-where-ar
   say "a command with a missing value: told, not guessed" "box w 20 d 60" bad cmd-08-missing-h
   say "a vague request goes to the model (TEST model here)" "make a phone stand" model cmd-09-vague-to-model
+elif [ "$PLAN" = spot-chat-worker ]; then  # ---- stage 5 worker-model baseline (docs/ai/STAGE5.md section 4), untrained, CPU ----
+  # On the runner's CPU through LiteRT-LM (the emulator's real-model runs use the same runner CPU through adb reverse):
+  # FunctionGemma 270M and Gemma 3 1B on the frozen worker test set, with the coordinator's tool definitions; then
+  # parallelism: one engine with 4 conversations vs 4 engine copies. Lines BENCH ... in the job log.
+  STEP_FILES=""
+  W=build/s5w; mkdir -p "$W"; python3 tools/train/stage5/specs.py test "$W" | tee -a "$OUT/run.log"
+  fetch() {   # <name> <hf repo> <file pattern>: the first matching .litertlm of the repo, or why not
+    local name=$1 repo=$2 pat=$3 f
+    f=$(curl -s "https://huggingface.co/api/models/$repo" | python3 -I -c 'import json,sys,re; d=json.load(sys.stdin); print(d.get("gated"), "|", " ".join(s["rfilename"] for s in d.get("siblings",[]) if s["rfilename"].endswith(".litertlm")))' 2>/dev/null)
+    echo "MODEL $name $repo: gated/files: $f"
+    local file; file=$(echo "${f#*|}" | tr ' ' '\n' | grep -E "$pat" | head -1)
+    [ -n "$file" ] || { echo "MODEL $name: no .litertlm matching $pat"; return 1; }
+    curl -fsSL --retry 3 -o "$W/$name.litertlm" "https://huggingface.co/$repo/resolve/main/$file" \
+      && echo "MODEL $name: $file $(stat -c %s "$W/$name.litertlm") bytes" || { echo "MODEL $name: download refused (gated: needs a token)"; return 1; }
+  }
+  fetch fg270m soniqo/FunctionGemma-270M-LiteRT-LM '^model\.litertlm$' || true
+  fetch g3-1b litert-community/Gemma3-1B-IT 'q4|int4|q8' || fetch g3-1b litert-community/gemma-3-1b-it 'q4|int4|q8' || true
+  for m in fg270m g3-1b; do
+    [ -s "$W/$m.litertlm" ] || continue
+    timeout 5400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-grammar" --grammar --par 4 2>&1 | grep -E "BENCH|Error|error" | head -20
+    timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-free" --n 50 --par 4 2>&1 | grep -E "BENCH|Error|error" | head -12
+  done
 elif [ "$PLAN" = spot-chat-team ]; then  # ---- AI team with the REAL Gemma 4 E2B CPU build (owner 2026-12-06) ----
   # The name starts with spot-chat so emulator.yml starts the model server on the runner (model= the stage export, e.g.
   # solidsketch-model-final); the app talks to it through adb reverse (ai-remote), as the spot-chat plans do.

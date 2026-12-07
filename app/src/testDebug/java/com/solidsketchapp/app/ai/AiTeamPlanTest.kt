@@ -105,6 +105,8 @@ class AiTeamPlanTest {
     /** Stage 5: the grammar the data builder checks every gold line against is the app's own. */
     @Test fun theStage5GrammarIsTheAppsGrammar() {
         assertEquals(AiCommands.REGEX, repoFile("tools/train/stage5/grammar.txt").readText())
+        // the worker study uses the coordinator's own tool definitions
+        assertEquals(AiAgent.SYSTEM_PROMPT, repoFile("tools/train/stage5/worker_system.txt").readText())
     }
 
     @Test fun modelPlanParsedAndChecked() {
