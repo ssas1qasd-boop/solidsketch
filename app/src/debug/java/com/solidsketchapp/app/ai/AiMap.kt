@@ -249,7 +249,6 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 // loop map-13 (l_bracket-011 sent calc "90/2" 57 times, each answered): the same answer 3 times in a row,
                 // accepted or not, ends the map; the 2nd time it is told so
                 rep = if (said.trim() == lastSaid) rep + 1 else 1; lastSaid = said.trim()
-                if (rep >= 3) return AiAgent.Outcome.Failed("map: the same answer 3 times in a row: ${said.trim().take(120)}", emptyList())
                 val o = try { JSONObject(said.substring(said.indexOf('{'), said.lastIndexOf('}') + 1)) } catch (e: Exception) { null }
                 msg = when {
                     o == null -> "Map error: write one line of JSON (a map line, calc, map_done or ask)."
@@ -282,6 +281,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                     }
                     else -> "Map error: write a map line, calc, map_done or ask."
                 }
+                // try 2 (l_bracket): the 3rd identical line ends the map only if it was not taken (the code may add a mirror copy)
+                if (rep >= 3 && !msg.startsWith("Added")) return AiAgent.Outcome.Failed("map: the same answer 3 times in a row: ${said.trim().take(120)}", emptyList())
+                if (rep >= 3) rep = 1
                 // loop map-4 (flange-001: two chamfer refusals, then a refused map_done ended the map): only the SAME refused
                 // answer 3 times in a row ends it; different refused answers mean the model is working through the refusals
                 if (msg.startsWith("Map error") || msg.startsWith("Tool error")) { same = if (said.trim() == lastBad) same + 1 else 1; lastBad = said.trim() } else same = 0
@@ -427,7 +429,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val taken = same.map { at(it) }.toMutableSet()
         val ks = listOf("x", "y", "z").filter { it != c.optString("axis", "z") }
         val out = ArrayList<JSONObject>()
-        for (flip in listOf(listOf(ks[1]), listOf(ks[0]), ks)) {
+        // try 2 (l_bracket, a hole along X at y = 20, z = 44): the flip the drawing writes as "y = ±20" comes first
+        fun pm(k: String) = Regex("\\b$k = ±${Regex.escape(AiCommands.f(Math.abs(c.optDouble(k, 0.0))))}(?![\\d.])").containsMatchIn(drawing)
+        for (flip in listOf(listOf(ks[1]), listOf(ks[0]), ks).sortedByDescending { f -> f.all { pm(it) } }) {
             if (flip.any { Math.abs(c.optDouble(it, 0.0)) < 1e-9 }) continue
             val m = JSONObject(c.toString()); for (k in flip) m.put(k, -c.optDouble(k))
             if (taken.add(at(m))) out += m
