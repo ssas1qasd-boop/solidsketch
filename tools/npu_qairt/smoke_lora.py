@@ -7,7 +7,30 @@ import json, os, sys
 import torch
 
 ROLES = ["worker", "retry", "judge", "plan"]
-TARGET = r"^(?!.*(?:vision|audio)).*layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|o_proj)$"
+# adapter_only needs the LoRA branch as Conv->Mul->Conv (converter, run 47878778139), so q/k/v/o become 1x1 Conv2d (as in
+# Qualcomm's gemma4 template) and the PEFT targets are their .conv children
+TARGET = r"^(?!.*(?:vision|audio)).*layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|o_proj)\.conv$"
+TS = ("q_proj.conv", "k_proj.conv", "v_proj.conv", "o_proj.conv")
+
+
+class LinConv(torch.nn.Module):
+    """nn.Linear as a 1x1 Conv2d on [B, C, 1, S]; same weights."""
+    def __init__(s, lin):
+        super().__init__(); s.conv = torch.nn.Conv2d(lin.in_features, lin.out_features, 1, bias=lin.bias is not None)
+        with torch.no_grad():
+            s.conv.weight.copy_(lin.weight[:, :, None, None])
+            if lin.bias is not None: s.conv.bias.copy_(lin.bias)
+    def forward(s, x):
+        sh = x.shape; y = s.conv(x.reshape(-1, sh[-1]).T[None, :, None, :])
+        return y[0, :, 0, :].T.reshape(*sh[:-1], -1)
+
+
+def to_conv(m):
+    for name, mod in list(m.named_modules()):
+        for t in ("q_proj", "k_proj", "v_proj", "o_proj"):
+            if name.endswith("self_attn") and isinstance(getattr(mod, t, None), torch.nn.Linear):
+                setattr(mod, t, LinConv(getattr(mod, t)))
+    return m
 
 
 def build(mdir, L):
@@ -15,7 +38,7 @@ def build(mdir, L):
     cfg = AutoConfig.from_pretrained(mdir); tc = getattr(cfg, "text_config", cfg); tc.num_hidden_layers = L
     if getattr(tc, "layer_types", None): tc.layer_types = list(tc.layer_types)[:L]
     if hasattr(tc, "num_kv_shared_layers"): tc.num_kv_shared_layers = 0
-    torch.manual_seed(0); return AutoModelForCausalLM.from_config(tc).float().eval()
+    torch.manual_seed(0); return to_conv(AutoModelForCausalLM.from_config(tc).float().eval())
 
 
 class AR1(torch.nn.Module):
@@ -43,8 +66,8 @@ def rename(path):
         for a, b in (("m.base_model.model.", "m."), ("base_model_model_", "")):
             if mod.startswith(a): mod = b + mod[len(a):]
         for suf in (".base_layer", "_base_layer"):
-            if n.op_type == "MatMul" and mod.endswith(suf): mod = mod[:-len(suf)]
-        if n.op_type == "MatMul" and any(mod.endswith(t) for t in ("q_proj", "k_proj", "v_proj", "o_proj")) and mod not in seen:
+            if n.op_type in ("MatMul", "Conv") and mod.endswith(suf): mod = mod[:-len(suf)]
+        if n.op_type in ("MatMul", "Conv") and any(mod.endswith(t) for t in TS) and mod not in seen:
             seen[mod] = 1; n.name = mod; continue
         k = seen.get(mod + "#", 0); seen[mod + "#"] = k + 1; n.name = f"{mod}__{n.op_type}_{k}"
     onnx.save(g, path, save_as_external_data=True, all_tensors_to_one_file=True, location=os.path.basename(path) + ".data")
@@ -63,7 +86,7 @@ def main(a):
     os.makedirs(f"{out}/base", exist_ok=True)
     export(build(mdir, L), f"{out}/base/base.onnx"); rename(f"{out}/base/base.onnx")
     g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
-    mapping = {n.name: n.name for n in g.graph.node if n.op_type == "MatMul" and any(n.name.endswith(t) for t in ("q_proj", "k_proj", "v_proj", "o_proj"))}
+    mapping = {n.name: n.name for n in g.graph.node if n.op_type in ("MatMul", "Conv") and any(n.name.endswith(t) for t in TS)}
     print("base nodes (first 8):", [(n.op_type, n.name, scopes(n)[:120]) for n in g.graph.node if n.op_type == "MatMul"][:8], flush=True)
     print("attach points:", len(mapping), list(mapping.items())[:3], flush=True)
     json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
