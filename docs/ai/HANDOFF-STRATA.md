@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 16:45 Cairo
+- OWNER: build the FULL stage 2 E2B for the NPU now, fitted to Qualcomm's full Gemma 4 E2B Genie layout, with the 4 role adapter slots; the 2-layer smoke only where it unblocks the full build. Sent to agent 3; recorded in PIPELINE.
+
 ### 2026-12-07 16:40 Cairo
 - Agent 4 (stage5 af9bb3cc): Genie runtime wired behind the debug switch: AiGenie.kt (plugs into AiLlama: same 4 seats and Gemma 4 format; applies the role adapter only on a role change, resets the dialog each turn, "Tool error" if a swap fails; config from agent 3's genie_config.json + lora-<role>.bin); SsGenie + ss_genie_jni.cpp (libss_genie.so dlopens libGenie.so at run time, so the app starts without it); debug command `ai-genie <dir> <tries> [all]`; scripts/fetch_genie.sh (libGenie.so into debug jniLibs only, git-ignored; release has none); CI plan genie-check; LICENSES.md row (Qualcomm AI Stack License). Tests: AiGenieTest 6/6 (fake runtime); run 47839524451 builds libss_genie.so against the SDK's GenieDialog.h, loads on x86_64 and fails cleanly with "dlopen libGenie.so not found" (expected: no x86_64 libGenie). NOT VERIFIED: arm64 APK with libGenie (CI builds x86_64; arm64 needs OpenCASCADE arm64), engine name "primary" for applyLora, the lora block key names, anything on the NPU. Next: agent 3's context binary + 4 adapter files -> arm64 debug APK -> owner runs ai-genie on the S25 Ultra.
 
