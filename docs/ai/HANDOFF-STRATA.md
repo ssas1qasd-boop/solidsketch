@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 00:25 Cairo
+- Agent 3 (resumed after another server restart ~22:15 UTC): smoke bundle artifact qairt-npu-smoke (run 47926529873, 2.99 GB: genie_config.json with lora block, base.bin SM8750 938 MB 10-layer random-init, base_default_adapter.bin, tokenizer.json, embedding + PLE LUTs); the 4 lora-<role>.bin were missing (ctx-bin generator refused int64 index tensors) -> fixed rerun 47931729487. FULL stage 2 DISPATCHED: run 47932972271 -> artifact qairt-npu-stage2: 35 layers, real E2B weights, stage 2 adapter mapped onto the SHA convs in all 4 role slots, CL 8192, AR-128 + AR-1 weight-shared, a16w8 calibrated on z2c train rows only. ETA 4-6 h if first try passes; risks: 6 h runner limit (split if hit), memory/disk, multi-DLC weight-sharing arguments.
+- Agent 4 told to start the arm64 APK path with the smoke bundle now.
+- Stage 3 full still QUEUED on Kaggle (~5 h).
+
 ### 2026-12-07 23:50 Cairo
 - AGENT 3 MILESTONE (run 47921587541): the whole QAIRT chain passes on the Genie-layout graph (qai-hub-models gemma4 template, tiny 10-layer, random init, AR-128 / CL-4096) with 4 Conv LoRA roles on q/k/v_proj_sha + o_proj_conv (100 attach points): creator, converter, quantizer (a16w8) all pass. Output = SM8750 / HTP v79 context binary base.bin, 938 MB; qnn-context-binary-utility lists graph "base" with 19 inputs (Genie names + lora_alpha). Gap: per-role encodings need AIMET encodings per use case (qairt-lora-importer KeyError quant_overrides); for now the adapters are weights-only use cases on shared encodings; per-role AIMET encodings come with the full stage 2 build. Running: 47926529873 = ctx bin with the 4 adapter sections + flat bundle artifact qairt-npu-smoke for agent 4. Next: full E2B (35 layers, real stage 2 weights, CL 8192, AR-128 + AR-1) -> qairt-npu-stage2, then vision.
 
