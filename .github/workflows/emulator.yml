@@ -76,8 +76,10 @@ jobs:
         run: |
           python3.12 -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.9.0 > /dev/null
           python3.12 -m pip install -q "transformers==5.26.0" "peft==0.22.0" safetensors "onnx==1.17.0" onnxscript "numpy<2.3" > /dev/null
-          sudo apt-get install -y -q libc++1 libc++abi1 > /dev/null 2>&1 || true   # the QAIRT x86 tools link libc++.so.1
-          python3.10 -m pip install -q "onnx==1.17.0" onnxruntime "numpy<2" pyyaml packaging six "kaggle>=1.7" > /dev/null
+          sudo apt-get update -q > /dev/null 2>&1; sudo apt-get install -y -q libc++1 libc++abi1 libunwind-18 > /dev/null 2>&1 || true   # QAIRT x86 tools: libc++.so.1, libunwind.so.1 (as plugin_deps.sh)
+          ldconfig -p | grep -E 'libunwind.so.1|libc\+\+.so.1' || true
+          python3.10 -m pip install -q "onnx==1.17.0" onnxruntime "numpy<2" pyyaml packaging safetensors > /dev/null
+          python3.12 -m pip install -q six "kaggle>=2.0" > /dev/null; kaggle --version
           python3.12 -m pip list 2>/dev/null | grep -i -E "^(torch|transformers|peft|onnx) "; python3.10 --version
       - name: QAIRT LoRA build path (agent 3, owner 2026-12-07 ~13:00) - tools/npu_qairt
         run: |
