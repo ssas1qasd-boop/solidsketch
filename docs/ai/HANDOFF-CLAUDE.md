@@ -1,7 +1,7 @@
 # Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, ~08:00 Cairo)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
-`session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch): it holds
+`session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
 the full project summary, stage results, data plans and rules. **The repo files are the source of truth**, and the newest
 dated "OWNER …" line in `docs/ai/PIPELINE.md` wins.
 
@@ -65,7 +65,7 @@ Don't touch `ai-agents`, the default branch or PR #2.
   1. a FULL report: a short section per worker (العامل التاني / العامل التالت / العامل الرابع) with numbers;
   2. the table: العامل | دوره | شغال على إيه دلوقتي | الخطوة الجاية (rows: الأول/أنا المنسّق، التاني المشغّل، التالت المراجع والمجهّز، الرابع وضع الفريق والمرحلة 5);
   3. a "مستني منك" line;
-  4. a Strata update: prepend a dated English block to `docs/ai/STRATA-UPDATES.md`, commit, push, and send that .md
+  4. a Strata update: prepend a dated English block to section 0 of `docs/ai/HANDOFF-STRATA.md`, commit, push, and send that .md
      file to the owner in the same turn.
 - Never the table alone. The table also goes with any reply about the work.
 - Never ask a blocking question inside a status turn: ask in plain text, so the next status still gets scheduled.
@@ -75,7 +75,7 @@ Don't touch `ai-agents`, the default branch or PR #2.
 - **Leak rule:** frozen/held-out/chat-test/exam data never in training. Near-duplicate gate; the build fails unless the overlap is 0.
 - We stay on the **debug build** (opens straight into the editor). Team mode/skills stay in src/debug.
 - **Phone APK = split APKs with the model inside** (owner chose this over a separate model file).
-- When the owner says "stop": Strata continues from `docs/ai/HANDOFF-STRATA.md` + `docs/ai/STRATA-UPDATES.md`.
+- When the owner says "stop": Strata continues from `docs/ai/HANDOFF-STRATA.md` (updates in its section 0).
 - Owner wants proactive, original ideas, not only narrow answers.
 
 ## 5. Operator scheduled-task prompt (copy into create_trigger; hourly, a fresh session each run)

@@ -1,11 +1,40 @@
-# Hand-off to the local model in Strata: SolidSketch AI training (snapshot 2026-12-07 ~07:00 Cairo)
+# Hand-off to the local model in Strata: SolidSketch AI training (base snapshot 2026-12-07 ~07:00 Cairo, updated with each 20-min status)
 
 Read this first. It summarises everything so far and points to the files that hold the details.
 **The repo files are the source of truth, not this summary.** If they disagree, the repo wins, and the newest dated
 owner line in `docs/ai/PIPELINE.md` wins over older ones.
 
 Until the owner says "Strata takes over", the Claude team (agent 1 + the agents below) keeps working and keeps
-committing. When you take over: `git pull` first, then read the files in section 2 again. Things will have moved on.
+committing. When you take over: `git pull` first, read section 0 (latest updates) and then the files in section 2 again.
+
+---
+
+## 0. Latest updates (newest first; each 20-min status adds one block here)
+
+### 2026-12-07 08:05 Cairo
+- Stage 4 data built with stage2_lessons (b): run 47746512361 (stage4-prep f67b9a9), 3,200 rows + GRPO pool 600, final leak check 0 overlaps (near-dup gate refused 285). Rows: replay 616, weak_kinds 300, new_kinds 255, stage2_lessons 395 (fix 200, ask 60, typo 20, typed commands 120), factory_new 434, z2c_new 1,056. reward_filtered + emulator_ok wait for stage 3.
+- Claude-account hand-off written: docs/ai/HANDOFF-CLAUDE.md; frozen branches ckpt-2026-12-07-0800, ckpt-2026-12-07-0800-stage4, ckpt-2026-12-07-0800-stage5.
+- Owner: the Strata updates now live here (section 0); STRATA-UPDATES.md is retired.
+
+### 2026-12-07 07:42 Cairo
+- Operator (05:45 UTC) picked agent 3's stage2-fixes (2eb70e3 b7c641a 1fd0252 7e63acd 9ec0cce b0e9347 dbcdf90 066f3bb b0169e7) and agent 4's NPU audio fix d26d13a4 onto ai-agents-skills; jvm-tests 47756723770 OK (AiLoopNudgeTest 9/9, AiNoToolTest 4/4, AiBackendsTest 1/1, AiMapTest 23+3 skipped, AiDecodeTest 5/5). The lessons-plan block of dbcdf90 and optional e35e0af were left out (conflicts).
+- Stage 3 smoke try 2 still QUEUED on Kaggle T4 x2 (since ~02:31 UTC); next pull ~06:45 UTC.
+- Owner decision: stage 5 worker-model study also compares LoRA-per-role (one small base + an adapter per role) vs one small model for all roles; first check an Android runtime with run-time LoRA and its licence.
+- Strata itself cannot swap LoRA adapters (its source: "LoRA adapters ... need separate support"); run roles by prompts.
+- Stage 4 rebuild (agent 3) and Gemma 3 1B baseline 47749519029 (agent 4) still running.
+
+### 2026-12-07 07:19 Cairo
+- No change: stage 3 smoke try 2 still queued on Kaggle T4 x2; stage 4 rebuild (agent 3) and Gemma 3 1B baseline run 47749519029 (agent 4) still running; owner's phone test of APK v2 pending.
+
+### 2026-12-07 06:58 Cairo
+- Stage 3 smoke try 2 (model split over 2 T4s + fp32 addmm fallback): still QUEUED on Kaggle T4 x2 since 04:32 Cairo; no other GPU kernel.
+- Stage 2 phone APK v2 with the NPU audio fix (d26d13a4): run 47748468756, artifact apk-model-final-npu; owner to install with SAI (uninstall old first). NPU load on the phone NOT verified yet.
+- Gemma 3 1B: owner accepted the HF gate; worker baseline run 47749519029 in progress (agent 4).
+- Stage 4 rebuild with stage2_lessons option (b) running (agent 3, stage4-prep 6a6a49a4).
+- Agents 3 and 4 were stopped by a server restart and resumed.
+
+### 2026-12-07 ~07:00 Cairo (baseline)
+- Hand-off written: docs/ai/HANDOFF-STRATA.md (commit 3c712302).
 
 ---
 
@@ -43,7 +72,7 @@ committing. When you take over: `git pull` first, then read the files in section
 | 2 | SFT, 4 new mistake kinds, 25 % stage 1 replay | Done. Held-out **134/150** (clean 132: **120**). CPU export 47627954580 (`solidsketch-model-final`), NPU QAIRT 2.52 build 47633368357 (`litertlm-final-npu`) |
 | 2 phone APK | Split APKs of the stage 2 NPU model | v1 run 47654618608. **v2 with the NPU audio fix: run 47748468756** (artifact `apk-model-final-npu`). Owner installing; **NPU load on the phone NOT yet verified** |
 | 3 | GRPO (reward learning) on merged stage 2 + fresh LoRA r=32 | **Smoke test not passed yet.** Step 6, try 2 of the current budget is QUEUED on Kaggle T4 x2. Then step 7 = stage 3 full |
-| 4 | SFT mix of **3,200 rows** (owner), app prompt format | Data built (leak gate 0 overlaps); rebuild with `stage2_lessons` option (b) running. Trains after stage 3 |
+| 4 | SFT mix of **3,200 rows** (owner), app prompt format | Data built with `stage2_lessons` (b): run 47746512361, 0 overlaps; reward_filtered + emulator_ok wait for stage 3, then rebuild. Trains after stage 3 |
 | 5 | Team mode + small worker model | Plan **approved**, prep done on branch `stage5`. Trains **only after stage 4 is complete** |
 
 ### Stage 3 smoke history (why it is slow)
