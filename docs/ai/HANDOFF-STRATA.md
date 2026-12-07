@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 19:50 Cairo
+- Agent 3: 2-layer smoke run 47885126349: qairt-lora-model-creator OK (4 role safetensors, 1.38 MB each, + lora_tensor_names) and qairt-converter OK. Learned: per-role encodings (adapter_only) need AIMET encodings per use case, and the LoRA branch must be Conv->Mul->Conv; shared encodings (mode none) for now. Quantizer fails on a GatherND in the naive export; the Genie layout has no in-graph embedding gathers, so the smoke moves onto the template graph. Trunk probe (qai-hub-models gemma4 template, 10 layers, local CPU) builds; run 47889274353 prints the Genie I/O spec + split ONNX. Next: template graph + Conv LoRA -> creator/converter/quantizer -> SM8750 ctx bin -> qairt-npu-smoke bundle for agent 4.
+
 ### 2026-12-07 19:24 Cairo
 - Stage 3 FULL (300 hard prompts) pick line is in PIPELINE "## Now" since 17:05 UTC; the operator's 17:25 UTC run should pick and push it (one GPU kernel). Kaggle idle until then.
 - Agent 3 (qairt-npu head 39500cce): PEFT scope mapping fixed for attach points af12e61f; LICENSES rows for qai-hub-models / aimet-onnx (BSD-3) and transformers (Apache-2.0) as build-time tools 56252c14; trunk probe: E2B through qai-hub-models 0.68.0 templates/gemma4, tiny 4-layer, local CPU, prints the Genie I/O spec 39500cce.
