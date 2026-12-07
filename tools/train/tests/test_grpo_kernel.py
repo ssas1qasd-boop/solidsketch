@@ -115,4 +115,13 @@ i_fb = src.find("_MM_OUT_DTYPE = False")
 check("fp32 mm: chunked_logprob and chunked_divergence both patched before the trainer",
       0 < i_fb < i_tr and "chunked_logprob" in src[i_fb-400:i_fb+400] and "chunked_divergence" in src[i_fb-400:i_fb+400])
 check("fp32 mm: decided from torch.cuda.get_device_capability over every GPU", "get_device_capability(" in src)
+# smoke 47854609287 (T4 x2, 330 s/step): TIME_H 0.75 h minus a fixed 45 min margin stopped the smoke after step 1 of 6.
+# Each mode's own margin must leave room for its 6-step smoke (4.5 min load + 6 x 5.5 min) and keep full's 45 min.
+for node in ast.walk(tree):
+    if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "S":
+        sm = eval(ast.unparse(node.value.value), {"dict": dict})
+check("smoke: each mode has its own time margin", all("MARGIN_MIN" in m for m in sm.values()))
+check("smoke: room for 6 steps at 330 s after a 4.5 min load", sm["smoke"]["TIME_H"] * 60 - sm["smoke"].get("MARGIN_MIN", 45) >= 4.5 + 6 * 5.5)
+check("full: margin still 45 min, 6.3 h", sm["full"].get("MARGIN_MIN") == 45 and sm["full"]["TIME_H"] == 6.3)
+check("time guard uses the mode's margin", 'S["MARGIN_MIN"] * 60' in src and "3600 - 45 * 60" not in src)
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)

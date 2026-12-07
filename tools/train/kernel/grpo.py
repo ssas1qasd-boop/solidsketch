@@ -35,8 +35,8 @@ INIT_DS = "solidsketch-lora-z-final"
 # stage3.sh names the checkpoint dataset of the session before (stage3_resume.sh); empty = start from the beginning
 RESUME_DS = ""
 MODE = "full"   # stage3.sh: "smoke" = a few steps to check the kernel end to end
-S = {"smoke": dict(PROMPTS=24, TIME_H=0.75, EVAL_N=16, CURVE_N=8, EVAL_EVERY=4),
-     "full": dict(PROMPTS=1200, TIME_H=6.3, EVAL_N=150, CURVE_N=30, EVAL_EVERY=40)}[MODE]
+S = {"smoke": dict(PROMPTS=24, TIME_H=1.0, MARGIN_MIN=10, EVAL_N=16, CURVE_N=8, EVAL_EVERY=4),   # smoke 47854609287: 330 s/step on T4 x2
+     "full": dict(PROMPTS=1200, TIME_H=6.3, MARGIN_MIN=45, EVAL_N=150, CURVE_N=30, EVAL_EVERY=40)}[MODE]
 EVAL_MAX_NEW = 256   # the eval's answer length (train.py score, score_export.py): GRPO completions get the same room
 NUM_GEN = 4; MAX_NEW = EVAL_MAX_NEW; SAVE_STEPS = 20; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
 # stage3.sh embeds the untrained model's saved score (tools/train/eval_base.json), the export gate's floor
@@ -229,7 +229,7 @@ class Watch(TrainerCallback):
             c = score(curve_set, f"curve step {state.global_step}")
             curve.append({"step": state.global_step, "exact": c["exact"], "n": c["n"], "reward": c["reward"]})
             json.dump(curve, open(f"{OUT}/curve.json", "w"), indent=1)
-        if time.time() - T0 > S["TIME_H"] * 3600 - 45 * 60: say("time limit: stopping"); control.should_training_stop = True
+        if time.time() - T0 > S["TIME_H"] * 3600 - S["MARGIN_MIN"] * 60: say("time limit: stopping"); control.should_training_stop = True
         return control
 
 
