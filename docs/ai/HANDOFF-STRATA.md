@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 12:25 Cairo
+- Agent 4: stage 2 -> GGUF rerun 47791178234 PASSED: 205/205 stage 2 LoRA pairs merged, base = 3.43 GB Q4_K_M GGUF, 4 untrained role adapters as GGUF at 10.7 MB each (200 tensors, 100 layers) = the E2B adapter -> GGUF path works.
+- Running on the emulator: 47795353384 = setup B (stage 2 GGUF + 4 adapters, all 4 seats, the 6 team cases); 47795360246 = Gemma 3 1B workers rerun. Both start with a llama speed bench and per-chunk prefill timing.
+- 1B failure detail: model + adapters loaded in 1.2 s (adapters 19-26 ms each, PSS 1.49 GB), but the first worker turn did not finish in 43 min; the new timing will show why.
+
 ### 2026-12-07 12:19 Cairo
 - Stage 3 smoke try 2: still QUEUED (~7 h 50 min); next operator pull ~10:30 UTC.
 - Agent 4: build 47792431167 (llama runtime with prefill timing + ai-llama-bench) = success; two emulator checks running (47795360246, 47795353384). Agent 1 asked agent 4 for a progress line (stage 2 -> GGUF rerun result, 1B prefill timing).
