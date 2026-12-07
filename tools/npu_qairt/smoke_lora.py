@@ -49,7 +49,7 @@ def main(a):
         for t in ("q_proj", "k_proj", "v_proj", "o_proj"):
             if n.op_type in ("MatMul", "Gemm") and t in sc:
                 # name_scopes: ": __main__.AR1/m: ...Gemma4ForCausalLM/m_model: ...TextModel/.../model_layers_0_self_attn_q_proj: torch.nn...Linear"
-                key = sc.split("/")[-1].split(":")[0].strip()
+                key = [x.split(":")[0].strip() for x in sc.split("/") if t in x.split(":")[0]][-1]   # the module's own segment (the last is the op)
                 key = key[2:] if key.startswith("m_") else key
                 mapping.setdefault(key, n.name)
     print("base nodes (first 8):", [(n.op_type, n.name, scopes(n)[:120]) for n in g.graph.node if n.op_type == "MatMul"][:8], flush=True)
