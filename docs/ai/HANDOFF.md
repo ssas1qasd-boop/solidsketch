@@ -1,4 +1,6 @@
 # Checkpoint `ckpt-2026-12-06-0800` — training work handoff (owner, 2026-12-06 08:00 Cairo)
+> **Newer checkpoint (2026-12-07 ~08:00 Cairo): read `docs/ai/HANDOFF-CLAUDE.md` (Claude account) or `docs/ai/HANDOFF-STRATA.md` (local Strata) first. This file is the 2026-12-06 checkpoint.**
+
 
 Start here if you are a new Claude (or any system) continuing this work.
 
