@@ -897,7 +897,8 @@ class EditorActivity : ComponentActivity() {
                             "${b.name} ${"%.0f".format(java.util.Locale.US, bb[3] - bb[0])}x${"%.0f".format(java.util.Locale.US, bb[4] - bb[1])}x${"%.0f".format(java.util.Locale.US, bb[5] - bb[2])}" }
                         val statuses = aiChat.msgs.drop(before).count { it is com.solidsketchapp.app.ai.AiChat.Msg.Status }
                         val said = aiChat.msgs.drop(before).filterIsInstance<com.solidsketchapp.app.ai.AiChat.Msg.Bot>().joinToString(" / ") { it.text.replace("\n", " ") }.take(1500)
-                        done(ok, "path $aiLastPath · team ${t?.state} · steps ${t?.steps?.map { "${it.n} ${it.state} t${it.tries} ${it.ms / 1000}s ${if (it.step.ops.isEmpty()) "model" else "exact"} ${it.step.title}" }} · " +
+                        val lt = aiLlama?.log?.toList()?.takeLast(12)?.joinToString(" ") { "${it.role}/a${it.adapter}/${it.ms}ms" }
+                        done(ok, (if (lt != null) "llama turns [$lt] · " else "") + "path $aiLastPath · team ${t?.state} · steps ${t?.steps?.map { "${it.n} ${it.state} t${it.tries} ${it.ms / 1000}s ${if (it.step.ops.isEmpty()) "model" else "exact"} ${it.step.title}" }} · " +
                             "statuses $statuses · undo ${history.steps().takeLast(4)} · said: $said · bodies(${extruder.bodies.count { !it.hidden }}): $geo")
                     }
                     fun check() {
@@ -913,6 +914,29 @@ class EditorActivity : ComponentActivity() {
                     }
                     check()
                 }
+                // Stage 5 LoRA per role (debug switch): the team's workers on llama.cpp (one GGUF base + role adapters in
+                // files/<dir>: base.gguf, lora-worker/retry/judge/plan.gguf), the liaison stays on the coordinator.
+                // args: dir, tries per step (optional), "gemma4" (the base has a system turn) or "gemma3" (default)
+                "ai-llama" -> Thread {
+                    val d = java.io.File(filesDir, args.getOrNull(0) ?: "llama")
+                    val roles = listOf("worker", "retry", "judge", "plan")
+                    val loras = roles.map { java.io.File(d, "lora-$it.gguf") }.filter { it.exists() }
+                    val t0 = System.currentTimeMillis()
+                    val ok = SsLlamaGate.available && com.solidsketchapp.app.ai.SsLlama.load(java.io.File(d, "base.gguf").path, loras.map { it.path }.toTypedArray(), 4096, 2)
+                    val ms = System.currentTimeMillis() - t0
+                    runOnUiThread {
+                        if (!ok) done(false, "llama not loaded: lib ${SsLlamaGate.available} ${if (SsLlamaGate.available) com.solidsketchapp.app.ai.SsLlama.lastError() else ""}") else {
+                            val main = aiFakeModel ?: aiModel()
+                            val lm = com.solidsketchapp.app.ai.AiLlama(com.solidsketchapp.app.ai.SsLlama,
+                                loras.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.name.removePrefix("lora-").removeSuffix(".gguf").uppercase()) },
+                                systemTurn = args.getOrNull(2) == "gemma4")
+                            aiLlama = lm
+                            aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm) else lm
+                            aiTeamTries = args.getOrNull(1)?.toIntOrNull()
+                            done(true, "llama loaded in $ms ms: ${d.name}/base.gguf ${java.io.File(d, "base.gguf").length()} bytes, adapters ${loras.map { "${it.name} ${it.length()}" }}")
+                        }
+                    }
+                }.start()
                 // AI team: cancel a run that is still going or waiting (so one failed case cannot block the next)
                 "ai-team-cancel" -> { val t = aiChat.team
                     if (t != null && t.running) t.control(com.solidsketchapp.app.ai.AiTeamPlan.Control.Cancel)
@@ -4892,6 +4916,11 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    /** Stage 5 debug switch: the workers' llama.cpp model (null = off) and a tries override for slow emulator runs. */
+    private var aiLlama: com.solidsketchapp.app.ai.AiLlama? = null
+    private var aiTeamTries: Int? = null
+    private object SsLlamaGate { val available get() = com.solidsketchapp.app.ai.SsLlama.available }
+
     private val aiSkillStore by lazy { com.solidsketchapp.app.ai.AiTeamSkillStore(java.io.File(filesDir, "team-skills")) }
     /** The interval for the next team run, set in the chat before it starts ("تقرير كل 5 دقايق"). */
     private var aiTeamEvery = com.solidsketchapp.app.ai.AiTeamStatus.DEFAULT_MIN
@@ -4985,6 +5014,7 @@ class EditorActivity : ComponentActivity() {
         t.bodies = { onUi { aiBodyList(extruder.bodies.filter { !it.hidden }) } }
         t.timer.set(skill?.everyMin ?: aiTeamEvery, System.currentTimeMillis())
         skill?.let { t.tries = it.tries }
+        aiTeamTries?.let { t.tries = it }
         aiChat.team = t
         aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Team(t))
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
