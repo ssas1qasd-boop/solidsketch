@@ -23,7 +23,7 @@ full = json.load(open(ck / "config.json")); ft = full.get("text_config", full)
 print("E2B text config:", {k: ft.get(k) for k in ("num_hidden_layers", "hidden_size", "num_attention_heads", "num_key_value_heads",
       "head_dim", "global_head_dim", "num_kv_shared_layers", "sliding_window", "hidden_size_per_layer_input", "layer_types")})
 shared = 0 if L >= ft["num_hidden_layers"] else max(1, L // 2)
-cdir = ck if L >= ft["num_hidden_layers"] else cut_ckpt(ck, out / "ckpt_cut", L, shared)
+cdir = ck if L >= ft["num_hidden_layers"] else cut_ckpt(ck, Path("/mnt/q/ckpt_cut"), L, shared)  # symlinks to 10 GB weights: never under the artifact dir
 lt = (json.load(open(cdir / "config.json")).get("text_config") or {}).get("layer_types", ft["layer_types"])
 pattern = next((i + 1 for i, x in enumerate(ft["layer_types"]) if x == "full_attention"), 5)
 
