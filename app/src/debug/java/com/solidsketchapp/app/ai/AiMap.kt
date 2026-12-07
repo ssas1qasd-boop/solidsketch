@@ -430,7 +430,7 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         val ks = listOf("x", "y", "z").filter { it != c.optString("axis", "z") }
         val out = ArrayList<JSONObject>()
         // try 2 (l_bracket, a hole along X at y = 20, z = 44): the flip the drawing writes as "y = ±20" comes first
-        fun pm(k: String) = Regex("\\b$k = ±${Regex.escape(AiCommands.f(Math.abs(c.optDouble(k, 0.0))))}(?![\\d.])").containsMatchIn(drawing)
+        fun pm(k: String) = Regex("\\b$k = ±${Regex.escape(AiCommands.f(Math.abs(c.optDouble(k, 0.0))))}(?!\\d|\\.\\d)").containsMatchIn(drawing)
         for (flip in listOf(listOf(ks[1]), listOf(ks[0]), ks).sortedByDescending { f -> f.all { pm(it) } }) {
             if (flip.any { Math.abs(c.optDouble(it, 0.0)) < 1e-9 }) continue
             val m = JSONObject(c.toString()); for (k in flip) m.put(k, -c.optDouble(k))
