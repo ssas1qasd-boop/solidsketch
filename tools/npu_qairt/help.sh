@@ -8,10 +8,14 @@ export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONP
 B=$S/bin/x86_64-linux-clang
 {
 echo "# QAIRT help ($(cat "$S/.done" 2>/dev/null))"
-for t in qairt-converter qairt-quantizer qairt-lora-importer; do echo; echo "## $t --help"; echo '```'; python3 "$B/$t" --help 2>&1 | head -150; echo '```'; done
+for t in qairt-lora-model-creator qairt-converter qairt-quantizer qairt-lora-importer; do echo; echo "## $t --help"; echo '```'; python3 "$B/$t" --help 2>&1 | head -150; echo '```'; done
 for t in qnn-context-binary-generator qnn-context-binary-utility; do echo; echo "## $t --help"; echo '```'; "$B/$t" --help 2>&1 | head -120; echo '```'; done
+echo; echo "## LoRA docs (HTML pages of the SDK, as text)"
+for f in $(grep -rli -E "lora_model_creator|qairt-lora-model-creator|lora_weight_list|adapter_weight_config" "$S/docs" --include=*.html 2>/dev/null | head -8); do
+  echo; echo "### $f"; echo '```'; python3 -c "import html,re,sys; t=open(sys.argv[1],errors='replace').read(); t=re.sub(r'(?s)<(script|style).*?</\1>','',t); t=re.sub(r'<[^>]+>','',t); t=html.unescape(t); print(re.sub(r'\n\s*\n+','\n',t)[:14000])" "$f"; echo '```'; done
+echo; echo "## LoraConfigParser (the YAML the model creator reads)"; echo '```'; grep -n -A60 "class LoraConfigParser" "$S/lib/python/qti/aisw/lora/preprocessing.py" 2>/dev/null | head -90; echo '```'
 echo; echo "## LoRA files in the SDK"; echo '```'; find "$S" -iname "*lora*" | head -60; echo '```'
-for f in $(find "$S" \( -iname "*lora*.md" -o -iname "*lora*.txt" -o -iname "*lora*.yaml" -o -iname "*lora*.json" -o -iname "*lora*.py" -o -iname "*lora*.html" \) | head -12); do
+for f in $(find "$S" -maxdepth 0 \( -iname "*lora*.md" -o -iname "*lora*.txt" -o -iname "*lora*.yaml" -o -iname "*lora*.json" -o -iname "*lora*.py" -o -iname "*lora*.html" \) | head -12); do
   echo; echo "### $f"; echo '```'; sed -e 's/<[^>]*>//g' "$f" | grep -v '^\s*$' | head -120; echo '```'; done
 echo; echo "## Genie / LLM examples (dirs)"; echo '```'; find "$S/examples" -maxdepth 3 -type d | grep -i -E "genie|llm|gen_ai|lora" | head -40; echo '```'
 echo; echo "## Gemma mentions"; echo '```'; grep -rli gemma "$S/examples" "$S/docs" 2>/dev/null | head -20; echo '```'

@@ -8,9 +8,9 @@ log() { echo "$*" | tee -a "$M"; }
 step() { local name=$1; shift; log "## $name"; "$@" > "$W/$name.log" 2>&1; local rc=$?; log "rc=$rc"; tail -25 "$W/$name.log" | sed 's/^/    /' | tee -a "$M"; return $rc; }
 MD=${MODEL_DIR:-}
 if [ -z "$MD" ]; then MD=/mnt/q/gemma; mkdir -p "$MD"
-  [ -f "$MD/.done" ] || { kaggle models instances versions download google/gemma-4/transformers/gemma-4-e2b-it/1 -p "$MD" --untar > /dev/null 2>&1 && touch "$MD/.done"; }
+  [ -f "$MD/.done" ] || { kaggle models instances versions download google/gemma-4/transformers/gemma-4-e2b-it/1 -p "$MD" --untar 2>&1 | tail -3 | tee -a "$M"; [ -n "$(find "$MD" -name config.json)" ] && touch "$MD/.done"; }
   MD=$(dirname "$(find "$MD" -name config.json | head -1)"); fi
-log "model config: $MD"
+log "model config: $MD"; [ -f "$MD/config.json" ] || { log "PROBLEM: no gemma-4-e2b-it config.json (Kaggle download)"; exit 1; }
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
 B=$S/bin/x86_64-linux-clang
 step export ${PY_EXPORT:-python3.12} tools/npu_qairt/smoke_export.py "$MD" "$W" --layers "${SMOKE_LAYERS:-2}" || exit 1
