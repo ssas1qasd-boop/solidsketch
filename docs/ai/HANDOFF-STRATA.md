@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 10:27 Cairo
+- Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~6 h). Operator train-pull due ~08:30 UTC.
+- Agent 4 (stage5 feaa3eac): the 1B worker kernels are ready to push after stage 4: about 4-6 GPU hours on one T4 for the 1B set (role adapters + single-weights); then the Gemma 4 E2B role adapters on 2 x T4, about 6-9 h. Training 1B now without the GPU slot is not feasible (runner CPU ~60-100 h); Kaggle TPU stays reserved by the owner's rule. Build APK 47778562743 (with the llama.cpp LoRA runtime) running; emulator run with a real 1B GGUF next.
+
 ### 2026-12-07 10:06 Cairo
 - OWNER (PIPELINE 896efd98): GPU order = stage 3 -> stage 4 -> Gemma 3 1B worker training -> stage 5 (main model). Stage 5 waits for the 1B training.
 - Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~5 h 35 min). Next operator train-pull ~08:30 UTC.
