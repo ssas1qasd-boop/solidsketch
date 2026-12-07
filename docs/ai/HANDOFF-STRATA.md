@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 12:41 Cairo
+- No change: stage 3 smoke try 2 still QUEUED (~8 h 10 min; operator note still 09:30 UTC, it writes only on change). Agent 4's emulator runs 47795353384 (setup B, stage 2 GGUF + 4 adapters, 6 team cases) and 47795360246 (1B rerun) still running. No owner decisions.
+
 ### 2026-12-07 12:25 Cairo
 - Agent 4: stage 2 -> GGUF rerun 47791178234 PASSED: 205/205 stage 2 LoRA pairs merged, base = 3.43 GB Q4_K_M GGUF, 4 untrained role adapters as GGUF at 10.7 MB each (200 tensors, 100 layers) = the E2B adapter -> GGUF path works.
 - Running on the emulator: 47795353384 = setup B (stage 2 GGUF + 4 adapters, all 4 seats, the 6 team cases); 47795360246 = Gemma 3 1B workers rerun. Both start with a llama speed bench and per-chunk prefill timing.
