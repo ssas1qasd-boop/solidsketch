@@ -102,3 +102,30 @@ Owner decision needed: shipping a model under the Gemma Terms of Use (not Apache
 
 Notes: the runner is not the phone; the phone's NPU and its LiteRT-LM Android engine need their own measurement. A
 fine-tuned FunctionGemma needs our own export with a larger window (or per-tool definitions, as here).
+
+## 9. LoRA per role (owner 2026-12-07 ~07:30 Cairo) — research
+
+Question: (i) one small worker model trained on all roles, or (ii) one small base + a small LoRA adapter per role
+(worker / retry / judge / plan), swapped at run time on the CPU.
+
+| Runtime | Run-time LoRA on Android | Backend | Gemma 3 1B / FunctionGemma 270M | Licence | Verdict |
+|---|---|---|---|---|---|
+| LiteRT-LM 0.20 (what the app uses) | no LoRA option in the Kotlin API; the NPU build bakes the weights. A third-party FunctionGemma export (soniqo) ships rank-16 "LoRA graphs" + a separate adapter file for LiteRT-LM 0.14 CPU, so the C++ runtime has some support, not exposed to us | CPU (LoRA graphs need a special export) | special export only | Apache-2.0 | not usable now |
+| MediaPipe LLM Inference | LoRA given at load time (one adapter per engine), GPU backend, Gemma family; being replaced by LiteRT-LM | GPU | Gemma 2/3 class models, LoRA via its converter | Apache-2.0 | no run-time swap: (ii) would need one engine per role (= 4 x the RAM) |
+| **llama.cpp** (C/C++, JNI on Android; GGUF base + GGUF adapters) | yes: `llama_adapter_lora_init(model, path)` once per adapter, then per context `llama_set_adapter(s)_lora(ctx, ...)` with a scale; the server also takes per-request adapters. One model in memory, one context per worker, each with its own adapter | CPU (NEON / i8mm on the phone), optional OpenCL (Adreno) / Vulkan; no Qualcomm NPU | both architectures supported (gemma3) | **MIT** | the only option for (ii) |
+
+Costs found in public reports (to be measured here, not trusted): adapters of rank 8-16 are 1.5-3 MB on a 7B model (a
+few MB for 270M / 1B), a swap 50-90 ms on a Pixel 8, about 2 MB RSS per loaded adapter. Caveats: llama.cpp's server
+refuses to change adapters in the middle of a batch (requests with different adapters are not batched together), so 4
+parallel workers with 4 different adapters may run one after another; native memory must be freed by hand (JNI).
+
+Trade-off for the app:
+- (i) single model on LiteRT-LM: one runtime for coordinator and workers, the NPU build exists for Gemma 3 1B (sm8750);
+  every role in one set of weights.
+- (ii) LoRA per role on llama.cpp: a second runtime (JNI, ~2-4 MB of native libs), CPU only for the workers, the
+  coordinator stays on the NPU; adapters swapped in tens of ms; roles cannot interfere with each other in training.
+
+Measurement: `tools/train/stage5/lora_bench.sh` (plan `spot-chat-lora`): llama-server with the base alone and with 4
+untrained rank-16 role adapters: RSS, load, a request with the same adapter vs a switched one, 4 parallel slots with 4
+different adapters vs one. On the runner CPU (an x86 Android build of llama.cpp for the emulator is not done: same CPU,
+more work, no new information).
