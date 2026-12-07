@@ -24,6 +24,12 @@ for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-f solidsketch-lo
     L="kaggle-out/$KN/$KN.log"; [ -f "$L" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(''.join(e.get('data','') for e in d)[-6000:])" "$L" > "kernel-log-$KN.txt" 2>/dev/null
     # a failed kernel: its log tail in the run log itself (the artifact is not always reachable)
     grep -Eq "/$KN has status \"KernelWorkerStatus.ERROR" status.txt && [ -s "kernel-log-$KN.txt" ] && { echo "-- $KN ERROR, error lines:"; python3 -c "import json,sys,re; t=''.join(e.get('data','') for e in json.load(open(sys.argv[1]))); print('\\n'.join([l for l in t.splitlines() if re.search(r'Error|STOP|PROBLEM|Exception', l) and 'elastic' not in l][:40]))" "$L"; echo "-- $KN kernel log tail:"; tail -c 4000 "kernel-log-$KN.txt"; echo; }
+    # a finished stage 3 GRPO kernel: its result in the run log too (train.log tail, else the kernel log tail)
+    case "$KN" in solidsketch-lora-g*) grep -Eq "/$KN has status \"KernelWorkerStatus.COMPLETE" status.txt && {
+      echo "-- $KN COMPLETE, outputs: $(ls "kaggle-out/$KN" | tr '\n' ' ')"
+      if [ -s "train-log-$KN.txt" ]; then echo "-- $KN train.log tail:"; cat "train-log-$KN.txt"; fi
+      for f in progress curve; do [ -s "$f-$KN.txt" ] && { echo "-- $KN $f:"; tail -c 1500 "$f-$KN.txt"; echo; }; done
+      [ -s "kernel-log-$KN.txt" ] && { echo "-- $KN kernel log tail:"; tail -c 4000 "kernel-log-$KN.txt"; echo; }; };; esac
   fi
 done
 python3 tools/train/compare.py kaggle-out/solidsketch-lora/eval.json kaggle-out/solidsketch-lora-v2/eval.json | tee compare.txt

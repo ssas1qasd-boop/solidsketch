@@ -15,9 +15,9 @@ for p in ("kaggle/__init__.py", "kaggle/api/__init__.py"): open(os.path.join(b, 
 open(os.path.join(b, "kaggle", "api", "kaggle_api_extended.py"), "w").write(
     "class KaggleApi:\n    config_values={'username':'u'}\n    def authenticate(self): pass\n")
 open(os.path.join(b, "kaggle_cli"), "w").write("""#!/usr/bin/env bash
-if [ "$2" = status ]; then k=${3#u/}; case "$k" in solidsketch-lora-g-smoke) s=ERROR;; *) s=QUEUED;; esac
+if [ "$2" = status ]; then k=${3#u/}; case "$k" in solidsketch-lora-g-smoke) s=${SMOKE_ST:-ERROR};; *) s=QUEUED;; esac
   echo "$3 has status \\"KernelWorkerStatus.$s\\""; exit 0; fi
-if [ "$2" = output ]; then o=$5; echo step 40/40 > $o/train.log; echo '{"step":40}' > $o/progress.json
+if [ "$2" = output ]; then o=$5; k=${3#u/}; if [ -n "$ONLY_LOG" ]; then echo '{}' > $o/versions.json; echo '[{"data":"SMOKE_DONE_LINE stage3 smoke finished"}]' > $o/$k.log; exit 0; fi; echo step 40/40 > $o/train.log; echo '{"step":40}' > $o/progress.json
   echo '[{"step":20,"reward":0.5}]' > $o/curve.json; echo '{}' > $o/eval.json
   k=${3#u/}; echo '[{"data":"x\\nKeyError: EARLY_CAUSE\\n"},{"data":"'"$(printf 'y%.0s' $(seq 7000))"'"},{"data":"Traceback: ValueError GRPO_BOOM"}]' > $o/$k.log; exit 0; fi
 """)
@@ -34,4 +34,11 @@ check("progress of the smoke copied", os.path.exists(os.path.join(w, "progress-s
 check("queued full kernel not pulled", not os.path.exists(os.path.join(w, "kaggle-out", "solidsketch-lora-g")))
 check("failed kernel: log tail printed in the run log", "GRPO_BOOM" in p.stdout)
 check("failed kernel: early error line printed too", "KeyError: EARLY_CAUSE" in p.stdout)
+# a COMPLETE GRPO kernel: the artifact is not always reachable, so its result goes into the run log too
+w2 = os.path.join(d, "repo2"); shutil.copytree(w, w2, ignore=shutil.ignore_patterns("kaggle-out", "*.txt"))
+p2 = subprocess.run(["bash", "tools/train/pull.sh"], cwd=w2, env=dict(env, SMOKE_ST="COMPLETE"), capture_output=True, text=True, timeout=120)
+check("complete GRPO kernel: train.log tail printed in the run log", "step 40/40" in p2.stdout)
+w3 = os.path.join(d, "repo3"); shutil.copytree(w, w3, ignore=shutil.ignore_patterns("kaggle-out", "*.txt"))
+p3 = subprocess.run(["bash", "tools/train/pull.sh"], cwd=w3, env=dict(env, SMOKE_ST="COMPLETE", ONLY_LOG="1"), capture_output=True, text=True, timeout=120)
+check("complete GRPO kernel without train.log: kernel log tail printed", "SMOKE_DONE_LINE" in p3.stdout)
 print(f"pull_grpo: {ok}/{n}"); sys.exit(0 if ok == n else 1)
