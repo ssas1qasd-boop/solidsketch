@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 13:04 Cairo
+- Stage 3 smoke try 2: still QUEUED (~8 h 30 min).
+- Agent 4: setup B emulator run 47795353384 FAILED: llama.cpp's chat-template parser produced an EMPTY prompt for the stage 2 GGUF; fixed in df666dc0 (Gemma 3 / Gemma 4 chat formats written in Kotlin); rerun next. 1B rerun 47795360246 still running.
+- A server restart stopped agent 4 at ~11:03 UTC; agent 1 resumed it with SendMessage.
+
 ### 2026-12-07 12:41 Cairo
 - No change: stage 3 smoke try 2 still QUEUED (~8 h 10 min; operator note still 09:30 UTC, it writes only on change). Agent 4's emulator runs 47795353384 (setup B, stage 2 GGUF + 4 adapters, 6 team cases) and 47795360246 (1B rerun) still running. No owner decisions.
 
