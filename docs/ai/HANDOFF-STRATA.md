@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 14:32 Cairo
+- Stage 3 smoke try 2: still QUEUED (~10 h); operator pull due ~12:30 UTC.
+- Agent 4: host-server run 47814166066 FAILED after only 1 of 16 cases (adb shell swallowed stdin); fixed in e02f153f (cases read on fd 3; llama answers added to the team report); rerun next. e72530cd (free the GRPO optimizer state) also on stage5. In-app E2B run 47807001227 still running.
+
 ### 2026-12-07 14:30 Cairo
 - OWNER (~12:20 UTC, PIPELINE 8c20348e): the 4 role adapters (setup B) are trained WITH the full stage 3 run (same kernel, on the stage 3 model); the queued smoke stays.
 - Agent 4: ready on branch stage3-roles (cut from ai-agents-skills 8c20348e): commits 96e956de (roles_phase.py, multiturn.py, test, grpo.py hook, stage3.sh) and 297c8afe (free the GRPO optimizer state before the roles); tests 5/5 roles + 46/46 grpo. After GRPO the kernel merges the stage 3 LoRA, then trains plan -> judge -> retry -> worker (LoRA r16, language model only, 2 epochs, multi-turn loss), data solidsketch-ai-train-s5w/roles-gemma4-e2b. Estimate ~8.3-9 h total on 2xT4 (GRPO <= 5.6 h + roles ~2.1-2.8 h + save), under the 12 h session; a time guard skips a role rather than cutting it (a skipped role goes in one follow-up kernel). PIPELINE "## Now" has the pick line for the operator.
