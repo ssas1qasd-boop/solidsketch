@@ -2,7 +2,8 @@
 The loss is on the assistant turns whose weight is 1 (a wrong turn the app corrects keeps weight 0: it is context, never
 learned). Rows without "weights" learn their first answer, as stages 1-4 did. The spans come from the model's own chat
 template, one assistant turn at a time; a template whose chats do not grow by prefix is refused (SystemExit).
-To be copied into the stage 5 training kernel (tools/train/kernel), with this test (tests/test_stage5_multiturn.py)."""
+Copied as it is into the stage 5 worker kernel (kernel_worker.py; tests/test_stage5_gemma3.py checks the copy)."""
+# @@MULTITURN begin
 
 
 def _ids(x):
@@ -39,3 +40,4 @@ def encode(tok, msgs, weights, maxlen):
         if b <= len(ids):
             for i in range(a, b): lab[i] = 1
     return ids, lab
+# @@MULTITURN end

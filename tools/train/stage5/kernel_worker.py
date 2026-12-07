@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Stage 5 worker kernel (Kaggle, one GPU kernel; docs/ai/STAGE5.md 10-11): LoRA on Gemma 3 1B (or FunctionGemma 270M)
+with the multi-turn loss (only the assistant turns with weight 1 are learned). Input: a Kaggle dataset with
+worker_train.jsonl (gemma3_format.py) and worker_eval.jsonl; output: adapter + progress.json + eval.json.
+Settings come from the environment (S5_BASE, S5_DATA, S5_EPOCHS, S5_LR, S5_RANK, S5_MAXLEN). The multiturn block is a
+copy of tools/train/stage5/multiturn.py (the test checks it). Not run yet: stage 5 trains after stage 4."""
+import json, math, os, random, time
+# @@MULTITURN begin
+
+
+def _ids(x):
+    if isinstance(x, dict) or (hasattr(x, "keys") and "input_ids" in x): x = x["input_ids"]
+    if hasattr(x, "ids"): x = x.ids
+    if hasattr(x, "tolist"): x = x.tolist()
+    x = list(x)
+    if x and not isinstance(x[0], int): x = _ids(x[0])
+    return [int(i) for i in x]
+
+
+def spans(tok, msgs, weights):
+    """The full chat's ids and the [start, end) spans of the learned assistant turns."""
+    if weights is None:
+        k = next(i for i, m in enumerate(msgs) if m["role"] == "assistant")
+        weights = [1 if i == k else 0 for i in range(len(msgs))]; msgs = msgs[:k + 1]
+    full = _ids(tok.apply_chat_template(msgs, tokenize=True))
+    out = []
+    for k, m in enumerate(msgs):
+        if m["role"] != "assistant" or not weights[k]: continue
+        pre = _ids(tok.apply_chat_template(msgs[:k], add_generation_prompt=True, tokenize=True))
+        upto = _ids(tok.apply_chat_template(msgs[:k + 1], tokenize=True))
+        if upto[:len(pre)] != pre or full[:len(upto)] != upto:
+            raise SystemExit("chat template: the chat does not grow by prefix at assistant turn %d" % k)
+        out.append((len(pre), len(upto)))
+    return full, out
+
+
+def encode(tok, msgs, weights, maxlen):
+    """(ids, labels) with labels 1 on the learned tokens; cut at maxlen, a span that does not fit whole is not learned."""
+    full, sp = spans(tok, msgs, weights)
+    ids = full[:maxlen]; lab = [0] * len(ids)
+    for a, b in sp:
+        if b <= len(ids):
+            for i in range(a, b): lab[i] = 1
+    return ids, lab
+# @@MULTITURN end
+
+BASE = os.environ.get("S5_BASE", "/kaggle/input/gemma-3/transformers/gemma-3-1b-it/1")
+DATA = os.environ.get("S5_DATA", "/kaggle/input/solidsketch-ai-train-s5w")
+OUT = os.environ.get("S5_OUT", "/kaggle/working")
+EPOCHS = int(os.environ.get("S5_EPOCHS", "2")); LR = float(os.environ.get("S5_LR", "1e-4"))
+RANK = int(os.environ.get("S5_RANK", "16")); MAXLEN = int(os.environ.get("S5_MAXLEN", "2048")); ACC = int(os.environ.get("S5_ACC", "8"))
+
+
+def rows(name):
+    p = os.path.join(DATA, name)
+    return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()] if os.path.exists(p) else []
+
+
+def examples(tok, rs):
+    out = []
+    for r in rs:
+        ids, lab = encode(tok, r["messages"], r.get("weights"), MAXLEN)
+        if any(lab): out.append((ids, lab))
+    return out
+
+
+def main():
+    import torch, torch.nn.functional as F
+    from transformers import AutoTokenizer, AutoModelForCausalLM
+    from peft import LoraConfig, get_peft_model
+    tok = AutoTokenizer.from_pretrained(BASE)
+    model = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32).cuda()
+    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
+    model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05,
+                                             target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
+    train = examples(tok, rows("worker_train.jsonl")); ev = rows("worker_eval.jsonl")
+    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR)
+    steps = math.ceil(len(train) * EPOCHS / ACC); sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / 20) * max(0.05, 1 - s / steps))
+    rnd = random.Random(5); t0 = time.time(); seen = 0; log = []
+    for ep in range(EPOCHS):
+        rnd.shuffle(train)
+        for i, (ids, lab) in enumerate(train):
+            x = torch.tensor([ids], device="cuda"); y = torch.tensor([[t if l else -100 for t, l in zip(ids, lab)]], device="cuda")
+            logits = model(input_ids=x).logits[0, :-1]
+            loss = F.cross_entropy(logits.float(), y[0, 1:], ignore_index=-100) / ACC
+            loss.backward(); seen += 1
+            if seen % ACC == 0:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step(); opt.zero_grad()
+            if seen % 50 == 0:
+                log.append({"seen": seen, "loss": float(loss) * ACC, "min": round((time.time() - t0) / 60, 1)}); print(log[-1], flush=True)
+    model.save_pretrained(os.path.join(OUT, "adapter"))
+    ok = 0; res = []
+    model.eval()
+    with torch.no_grad():
+        for r in ev:
+            ms = r["messages"]; k = next(i for i, m in enumerate(ms) if m["role"] == "assistant")
+            p = tok.apply_chat_template(ms[:k], add_generation_prompt=True, return_tensors="pt").cuda()
+            got = tok.decode(model.generate(p, max_new_tokens=200, do_sample=False)[0, p.shape[1]:], skip_special_tokens=True).strip()
+            good = got == ms[k]["content"]; ok += good; res.append({"sample": r.get("sample"), "ok": good, "got": got[:300]})
+    json.dump({"exact": ok, "of": len(ev), "rows": res}, open(os.path.join(OUT, "eval.json"), "w"), indent=1)
+    json.dump({"seen": seen, "of": len(train) * EPOCHS, "done": True, "log": log}, open(os.path.join(OUT, "progress.json"), "w"))
+
+
+if __name__ == "__main__":
+    main()

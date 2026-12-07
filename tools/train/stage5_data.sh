@@ -38,6 +38,19 @@ python3 tools/train/stage5/stage5_mix.py --team "$B/team_rows.jsonl" --replay "$
   --stage5-frozen "$B/frozen/stage5_manifest.json" --out "$O" | tee stage5-mix.txt || { echo "PROBLEM: the stage 5 mix failed its leak gate: not uploaded"; exit 1; }
 python3 tools/train/evalsets/leak_gate.py "$O/train.jsonl" || exit 1
 cp tools/train/stage5/config.json "$O"/
+echo "== the worker model's data (Gemma 3 1B chat: system in the first user turn), 5 % of the team worker rows held out for its eval"
+python3 tools/train/stage5/gemma3_format.py "$O/train.jsonl" "$B/worker_all.jsonl"
+python3 - "$B/worker_all.jsonl" "$O" <<'PY'
+import json, random, sys
+rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
+rnd = random.Random(5); team = [i for i, r in enumerate(rows) if r.get("source", "").startswith("team_")]
+ev = set(rnd.sample(team, max(1, len(team) // 20)))
+for name, keep in (("worker_train.jsonl", lambda i: i not in ev), ("worker_eval.jsonl", lambda i: i in ev)):
+    with open(f"{sys.argv[2]}/{name}", "w", encoding="utf-8") as w:
+        for i, r in enumerate(rows):
+            if keep(i): w.write(json.dumps(r, ensure_ascii=False) + "\n")
+print(f"worker rows: {len(rows) - len(ev)} train, {len(ev)} eval")
+PY
 [ -n "${S5_NO_UPLOAD:-}" ] && { echo "stage 5 data built, leak gate OK; not uploaded (S5_NO_UPLOAD: stage 4 not final)"; exit 0; }
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$O/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$O" -m "stage 5 mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
