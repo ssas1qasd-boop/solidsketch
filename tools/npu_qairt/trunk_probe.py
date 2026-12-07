@@ -17,7 +17,7 @@ def cut_ckpt(src, dst, L, shared):
     c = json.load(open(src / "config.json")); t = c.get("text_config", c)
     t["num_hidden_layers"] = L; t["layer_types"] = t["layer_types"][:L]; t["num_kv_shared_layers"] = shared
     json.dump(c, open(dst / "config.json", "w"), indent=1)
-    return t
+    return dst
 
 full = json.load(open(ck / "config.json")); ft = full.get("text_config", full)
 print("E2B text config:", {k: ft.get(k) for k in ("num_hidden_layers", "hidden_size", "num_attention_heads", "num_key_value_heads",
@@ -57,7 +57,7 @@ try:
         io = {"in": [(i.name, [d.dim_value for d in i.type.tensor_type.shape.dim]) for i in g.input],
               "out": [(o.name, [d.dim_value for d in o.type.tensor_type.shape.dim]) for o in g.output], "nodes": len(g.node)}
         res[f"part{pid}"] = io; print(f"PART{pid}", json.dumps(io)[:3000])
-        shutil.copytree(p.parent, out / f"part{pid}", dirs_exist_ok=True)
+        shutil.copytree(p.parent, Path("/mnt/q/trunk_parts") / f"part{pid}", dirs_exist_ok=True)  # off the artifact
 except Exception:
     res["error"] = traceback.format_exc(); print(res["error"][-4000:])
 json.dump(res, open(out / "trunk_probe.json", "w"), indent=1)

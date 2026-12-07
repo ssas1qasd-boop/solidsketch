@@ -3,7 +3,8 @@
 # last lines go to <out>/smoke.md, so one run shows how far the chain gets. Env: QAIRT_SDK (sdk.sh root), MODEL_DIR
 # (config.json of gemma-4-e2b-it; downloaded from Kaggle when empty).
 set -uo pipefail
-O=${1:-build/npu_qairt}; S=${QAIRT_SDK:?}; W=$O/smoke; mkdir -p "$W"; M=$O/smoke.md; : > "$M"
+O=${1:-build/npu_qairt}; S=${QAIRT_SDK:?}; W=/mnt/q/smoke_work;   # big graphs stay off the artifact (run 47871353868 upload stalled)
+ mkdir -p "$W"; M=$O/smoke.md; : > "$M"
 log() { echo "$*" | tee -a "$M"; }
 step() { local name=$1; shift; log "## $name"; "$@" > "$W/$name.log" 2>&1; local rc=$?; log "rc=$rc"; tail -25 "$W/$name.log" | sed 's/^/    /' | tee -a "$M"; return $rc; }
 MD=${MODEL_DIR:-}
