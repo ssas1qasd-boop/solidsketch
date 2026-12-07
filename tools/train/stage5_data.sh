@@ -7,7 +7,7 @@
 # Usage: bash tools/train/stage5_data.sh <kaggle user>   [S5_EMULATOR_PASSED=f] [S5_STAGE4_WEAK=f] [S5_SPECS_N=1300]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; DS=solidsketch-ai-train-s5; B=build/s5; mkdir -p logs "$B"
+U=$1; DS=solidsketch-ai-train-s5; B=build/s5; mkdir -p logs "$B"; export PYTHONIOENCODING=utf-8
 echo "== frozen sets and training specs"
 python3 tools/train/stage5/specs.py test "$B/frozen"
 python3 tools/train/stage5/specs.py train "$B/specs.jsonl" --n "${S5_SPECS_N:-1300}"
@@ -38,6 +38,7 @@ python3 tools/train/stage5/stage5_mix.py --team "$B/team_rows.jsonl" --replay "$
   --stage5-frozen "$B/frozen/stage5_manifest.json" --out "$O" | tee stage5-mix.txt || { echo "PROBLEM: the stage 5 mix failed its leak gate: not uploaded"; exit 1; }
 python3 tools/train/evalsets/leak_gate.py "$O/train.jsonl" || exit 1
 cp tools/train/stage5/config.json "$O"/
+[ -n "${S5_NO_UPLOAD:-}" ] && { echo "stage 5 data built, leak gate OK; not uploaded (S5_NO_UPLOAD: stage 4 not final)"; exit 0; }
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$U" "$DS" > "$O/dataset-metadata.json"
 if kaggle datasets status "$U/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$O" -m "stage 5 mix $(git rev-parse --short HEAD)" -q 2>&1 | tail -2
 else kaggle datasets create -p "$O" -q 2>&1 | tail -2; fi
