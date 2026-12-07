@@ -288,6 +288,43 @@ elif [ "${PLAN#spot-chat-worker}" != "$PLAN" ]; then  # spot-chat-worker[-g3]: [
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-free" --n 50 --par 4 2>&1 | grep -E "BENCH|Error|error" | head -12
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-full" --n 30 --par 4 --grammar --full-system 2>&1 | grep -E "BENCH|Error|error" | head -8
   done
+elif [ "${PLAN#llama-host-e2b}" != "$PLAN" ]; then  # ---- setup B on llama-server on the runner (the emulator CPU prefills ~1 token/s) ----
+  # llama-host-e2b-<gguf run id>: our stage 2 GGUF + 4 role adapters served by llama-server on this runner, the app's own team
+  # code on the emulator (ai-llama-remote, adb reverse 8766), all 4 seats (chat = plan, worker, retry, judge adapters).
+  # Cases: the 6 emulator team cases + 10 of the frozen team test (5 EN, 5 AR, part / then kinds), 1 try per step.
+  STEP_FILES=""
+  adb shell wm size 540x1170; adb shell wm density 210; sleep 2
+  shot64() { base64 -w 2000 < "$OUT/shots/team-$1.png" | sed "s/^/SHOT64 $1 /" || true; }
+  tshot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/team-$1.png"; shot64 "$1"; }
+  RID=${PLAN#llama-host-e2b-}; G=build/gguf-e2b; mkdir -p "$G"; gh run download "$RID" -n gguf-stage2 -D "$G" 2>&1 | tail -1
+  LC=build/llama-full; [ -d "$LC/tools" ] || { git clone -q --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$LC" && git -C "$LC" checkout -q "$(sed -n 's/^commit=//p' third_party/llama.cpp/.done)"; }
+  cmake -S "$LC" -B "$LC/b" -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DGGML_NATIVE=ON > /dev/null 2>&1 && cmake --build "$LC/b" --target llama-server -j 4 > "$OUT/llama-build.log" 2>&1 || log "PROBLEM: llama-server build: $(tail -3 "$OUT/llama-build.log")"
+  nohup "$LC/b/bin/llama-server" -m "$G/base.gguf" --lora "$G/lora-worker.gguf" --lora "$G/lora-retry.gguf" --lora "$G/lora-judge.gguf" --lora "$G/lora-plan.gguf" \
+    --lora-init-without-apply -c 16384 -np 1 --threads 3 --port 8766 --host 127.0.0.1 > "$OUT/llama-server.log" 2>&1 & LSP=$!
+  for i in $(seq 1 120); do curl -s localhost:8766/health | grep -q ok && break; sleep 5; done
+  log "llama-server: $(curl -s localhost:8766/health) rss $(($(grep VmRSS /proc/$LSP/status | awk '{print $2}') / 1024)) MB"
+  adb reverse tcp:8766 tcp:8766
+  quick "seats on llama-server (stage 2 GGUF + 4 role adapters), chat = plan adapter" ai-llama-remote http://127.0.0.1:8766 1 gemma4 all
+  quick "chat open" ai-chat open
+  python3 -I - "$OUT/cases.txt" <<'PY'
+import json, sys
+c = [json.loads(l)["prompt"] for l in open("tools/train/stage5/emulator_cases.jsonl")]
+sys.path.insert(0, "tools/train/stage5"); import specs
+t = [s for s in specs.team_test_set() if s["kind"] in ("part", "then")]
+en = [s["request"].split(": ", 1)[1] for s in t if s["lang"] == "en"][:5]; ar = [s["request"].split(": ", 1)[1] for s in t if s["lang"] == "ar"][:5]
+open(sys.argv[1], "w").write("\n".join(c + en + ar) + "\n")
+PY
+  k=0
+  while IFS= read -r q; do
+    k=$((k + 1)); cmd clear clear-all > /dev/null
+    WAIT=1500; quick "B case $k: $q" ai-team-say "$(printf '%s' "team: $q" | base64 -w0)" DONE 1400; WAIT=300
+    echo "LLAMALINE case $k $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-1800)"
+    [ $k -le 3 ] || [ $k = 7 ] || [ $k = 12 ] && tshot host-$k-result
+    cmd team-cancel ai-team-cancel > /dev/null
+    echo "LLAMAMEM case $k server rss $(($(grep VmRSS /proc/$LSP/status 2>/dev/null | awk '{print $2}') / 1024)) MB, app $(adb shell dumpsys meminfo $PKG | grep -m1 'TOTAL PSS' | tr -s ' ')"
+  done < "$OUT/cases.txt"
+  grep -E "prompt eval time|eval time" "$OUT/llama-server.log" | tail -6 | sed 's/^/LLAMASPEED /'
+  kill $LSP 2>/dev/null; adb shell wm size reset; adb shell wm density reset
 elif [ "${PLAN#llama-e2b}" != "$PLAN" ]; then  # ---- stage 5 setup B: OUR stage 2 model (GGUF) + 4 role adapters, all 4 seats ----
   # llama-e2b-<run id>: the gguf-stage2 artifact of that train-stage2-gguf run. Seats (AiTeam): chat / liaison = plan adapter,
   # worker (try 1) = worker adapter, worker try 2+ = retry adapter, reviewer = judge adapter. Adapters UNTRAINED until the

@@ -52,6 +52,13 @@ class AiLlamaTest {
         assertTrue(n.calls[0].second.startsWith("<|turn>system\nSYS"))
     }
 
+    @Test fun remoteRequestHasOnlyTheRolesAdapterOn() {
+        val b = AiLlamaRemote("http://x").body("<p>", 2, 50)
+        val l = b.getJSONArray("lora")
+        assertEquals(listOf(0.0, 0.0, 1.0, 0.0), (0 until l.length()).map { l.getJSONObject(it).getDouble("scale") })
+        assertEquals(50, b.getInt("n_predict")); assertTrue(b.getBoolean("cache_prompt"))
+    }
+
     @Test fun routingKeepsTheLiaisonOnTheCoordinator() {
         val main = AiTeamTest.FakeModel { _, _ -> "main" }
         val n = FakeNative(); val llama = AiLlama(n, listOf(AiLlama.Role.WORKER))

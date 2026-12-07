@@ -922,7 +922,7 @@ class EditorActivity : ComponentActivity() {
                     val roles = listOf("worker", "retry", "judge", "plan")
                     val loras = roles.map { java.io.File(d, "lora-$it.gguf") }.filter { it.exists() }
                     val t0 = System.currentTimeMillis()
-                    val ok = SsLlamaGate.available && com.solidsketchapp.app.ai.SsLlama.load(java.io.File(d, "base.gguf").path, loras.map { it.path }.toTypedArray(), 4096, 2)
+                    val ok = SsLlamaGate.available && com.solidsketchapp.app.ai.SsLlama.load(java.io.File(d, "base.gguf").path, loras.map { it.path }.toTypedArray(), 8192, 2)
                     val ms = System.currentTimeMillis() - t0
                     runOnUiThread {
                         if (!ok) done(false, "llama not loaded: lib ${SsLlamaGate.available} ${if (SsLlamaGate.available) com.solidsketchapp.app.ai.SsLlama.lastError() else ""}") else {
@@ -938,6 +938,16 @@ class EditorActivity : ComponentActivity() {
                         }
                     }
                 }.start()
+                // Stage 5 (emulator): the same team seats on llama-server on the runner (adb reverse). args: url, tries, gemma4|gemma3, all
+                "ai-llama-remote" -> {
+                    val r = com.solidsketchapp.app.ai.AiLlamaRemote(args.getOrNull(0) ?: "http://127.0.0.1:8766")
+                    val lm = com.solidsketchapp.app.ai.AiLlama(r, listOf(com.solidsketchapp.app.ai.AiLlama.Role.WORKER, com.solidsketchapp.app.ai.AiLlama.Role.RETRY,
+                        com.solidsketchapp.app.ai.AiLlama.Role.JUDGE, com.solidsketchapp.app.ai.AiLlama.Role.PLAN), systemTurn = args.getOrNull(2) == "gemma4")
+                    val main = aiFakeModel ?: aiModel()
+                    aiLlama = lm; aiTeamTries = args.getOrNull(1)?.toIntOrNull()
+                    aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm, liaisonToo = args.getOrNull(3) == "all") else lm
+                    done(true, "llama-server ${args.getOrNull(0)}: seats chat=${if (args.getOrNull(3) == "all") "plan adapter" else "coordinator"}, worker / retry / judge adapters")
+                }
                 // Stage 5: the loaded llama.cpp model's speed: a short prompt, then the worker's own system prompt (args: tokens)
                 "ai-llama-bench" -> Thread {
                     val n = args.getOrNull(0)?.toIntOrNull() ?: 32
