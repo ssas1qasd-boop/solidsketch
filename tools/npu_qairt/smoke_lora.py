@@ -48,8 +48,9 @@ def main(a):
         sc = scopes(n)
         for t in ("q_proj", "k_proj", "v_proj", "o_proj"):
             if n.op_type in ("MatMul", "Gemm") and t in sc:
-                mod = sc.split("'")[-2] if "'" in sc else sc.split(",")[-1].strip(" []")
-                key = mod.replace("m.model.", "model.").replace(".", "_")
+                # name_scopes: ": __main__.AR1/m: ...Gemma4ForCausalLM/m_model: ...TextModel/.../model_layers_0_self_attn_q_proj: torch.nn...Linear"
+                key = sc.split("/")[-1].split(":")[0].strip()
+                key = key[2:] if key.startswith("m_") else key
                 mapping.setdefault(key, n.name)
     print("base nodes (first 8):", [(n.op_type, n.name, scopes(n)[:120]) for n in g.graph.node if n.op_type == "MatMul"][:8], flush=True)
     print("attach points:", len(mapping), list(mapping.items())[:3], flush=True)
@@ -63,7 +64,7 @@ def main(a):
             for n, p in pm.named_parameters():
                 if "lora_B" in n: p.normal_(0, 0.02)
         export(pm, f"{out}/{r}/{r}.onnx")
-        c = {"name": r, "peft_type": "LORA", "r": 16, "lora_alpha": 32, "lora_dropout": 0.0, "bias": "none",
+        c = {"name": r, "peft_type": "LORA", "rank": 16, "alpha": 32, "r": 16, "lora_alpha": 32,   # 'rank' required (run 47852216124) "lora_dropout": 0.0, "bias": "none",
              "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"], "task_type": "CAUSAL_LM"}
         json.dump(c, open(f"{out}/{r}/{r}.json", "w"), indent=1)
         ad.append({"name": r, "lora_config": f"{out}/{r}/{r}.json"})   # absolute: the creator reads paths from its cwd
