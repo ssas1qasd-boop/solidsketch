@@ -36,9 +36,12 @@ INIT_DS = "solidsketch-lora-z-final"
 RESUME_DS = ""
 MODE = "full"   # stage3.sh: "smoke" = a few steps to check the kernel end to end
 S = {"smoke": dict(PROMPTS=24, TIME_H=1.0, MARGIN_MIN=10, EVAL_N=16, CURVE_N=8, EVAL_EVERY=4),   # smoke 47854609287: 330 s/step on T4 x2
-     "full": dict(PROMPTS=1200, TIME_H=6.3, MARGIN_MIN=45, EVAL_N=150, CURVE_N=30, EVAL_EVERY=40)}[MODE]
+     "full": dict(PROMPTS=300, TIME_H=6.3, MARGIN_MIN=45, EVAL_N=150, CURVE_N=30, EVAL_EVERY=40)}[MODE]   # owner ~16:30 UTC: 300 hard
 EVAL_MAX_NEW = 256   # the eval's answer length (train.py score, score_export.py): GRPO completions get the same room
-NUM_GEN = 4; MAX_NEW = EVAL_MAX_NEW; SAVE_STEPS = 20; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
+# owner 2026-12-07 ~16:30 UTC, full only: completions of 128 tokens (hard.py leaves out right answers over 120 tokens,
+# stage3_hard.py measures it) and temperature 1.2 (smoke: entropy 0.01, all 4 answers alike at 1.0); smoke unchanged
+FULL_MAX_NEW = 128; FULL_TEMP = 1.2; HARD_MAX_TOK = 120
+NUM_GEN = 4; MAX_NEW = FULL_MAX_NEW if MODE == "full" else EVAL_MAX_NEW; TEMP = FULL_TEMP if MODE == "full" else 1.0; SAVE_STEPS = 20; LR = 5e-5; R3 = 32   # R3: the fresh stage 3 LoRA rank (owner 19:12)   # LoRA RL: lower than SFT's 1e-4 (gemma.ai: 5e-6 .. 1.5e-4 for RL LoRA)
 # stage3.sh embeds the untrained model's saved score (tools/train/eval_base.json), the export gate's floor
 BASE = ""
 # smoke 47633212624: CUDA OOM (4.51 GiB logits for 4 completions/device on a T4): 1 completion at a time. One process
@@ -46,6 +49,7 @@ BASE = ""
 PER_DEV = 1; ACCUM = 16
 
 # @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)
+# @@HARD@@  (stage3.sh puts tools/train/grpo/hard.py + KIND_FAIL from tools/train/grpo/kind_fail.json here, full mode)
 
 
 def prompts_per_step(per_device, world, accum, num_gen):
@@ -231,11 +235,19 @@ def score(part, tag):
 
 
 # prompts: training rows only; map lines, task calls and mistake -> fix (the how-to answers are free text: no reward)
+held_all = held | {full_prompt(r) for r in rows(EVAL_DS, "eval")}   # every eval row, not only the 150 scored
 pool = [r for slug in (TRAIN_DS, FACTORY_DS) for r in rows(slug, "train")
-        if r["kind"] != "howto" and full_prompt(r) not in held and parse(answer_text(r)) is not None]
+        if r["kind"] != "howto" and full_prompt(r) not in held_all and parse(answer_text(r)) is not None]
 rnd.shuffle(pool)
-fix = [r for r in pool if r["kind"].startswith("fix:")]; other = [r for r in pool if not r["kind"].startswith("fix:")]
-n = S["PROMPTS"]; picked = fix[:int(n * 0.4)]; picked += other[:n - len(picked)]; rnd.shuffle(picked)   # 40 % fixes
+n = S["PROMPTS"]
+if MODE == "full":   # owner ~16:30 UTC: the hardest rows (tools/train/grpo/hard.py, KIND_FAIL = stage 2's eval failures)
+    picked = pick(pool, n, KIND_FAIL, lambda t: len(tok(t, add_special_tokens=False).input_ids), max_tok=HARD_MAX_TOK)
+    say("hard prompts:", json.dumps(stats(picked, lambda t: len(tok(t, add_special_tokens=False).input_ids)))[:600])
+    if len(picked) < n: raise SystemExit(f"STOP: only {len(picked)} hard prompts")
+    rnd.shuffle(picked)
+else:
+    fix = [r for r in pool if r["kind"].startswith("fix:")]; other = [r for r in pool if not r["kind"].startswith("fix:")]
+    picked = fix[:int(n * 0.4)]; picked += other[:n - len(picked)]; rnd.shuffle(picked)   # 40 % fixes
 say(f"prompts: {len(picked)} ({sum(r['kind'].startswith('fix:') for r in picked)} fixes) from {len(pool)} training rows")
 train = Dataset.from_list([{"prompt": prompt_messages(r), "gold": answer_text(r), "kind": r["kind"]} for r in picked])   # [system, user]
 
@@ -261,7 +273,7 @@ if any(needs_fp32_mm(torch.cuda.get_device_capability(i)) for i in range(NGPU)):
     _clp._MM_OUT_DTYPE = False; _cdv._MM_OUT_DTYPE = False   # TRL then upcasts a, b to fp32 itself (same sum, slower)
     say("GPU cc < 8.0: TRL chunked logprob uses fp32 addmm")
 cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
-                 beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=1.0,
+                 beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=TEMP,
                  per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
                  logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
