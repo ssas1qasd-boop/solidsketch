@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 14:30 Cairo
+- OWNER (~12:20 UTC, PIPELINE 8c20348e): the 4 role adapters (setup B) are trained WITH the full stage 3 run (same kernel, on the stage 3 model); the queued smoke stays.
+- Agent 4: ready on branch stage3-roles (cut from ai-agents-skills 8c20348e): commits 96e956de (roles_phase.py, multiturn.py, test, grpo.py hook, stage3.sh) and 297c8afe (free the GRPO optimizer state before the roles); tests 5/5 roles + 46/46 grpo. After GRPO the kernel merges the stage 3 LoRA, then trains plan -> judge -> retry -> worker (LoRA r16, language model only, 2 epochs, multi-turn loss), data solidsketch-ai-train-s5w/roles-gemma4-e2b. Estimate ~8.3-9 h total on 2xT4 (GRPO <= 5.6 h + roles ~2.1-2.8 h + save), under the 12 h session; a time guard skips a role rather than cutting it (a skipped role goes in one follow-up kernel). PIPELINE "## Now" has the pick line for the operator.
+- Stage 3 smoke try 2: still QUEUED (~10 h). Setup B emulator runs 47807001227 (in-app) and 47814166066 (host server) still running.
+
 ### 2026-12-07 14:10 Cairo
 - Stage 3 smoke try 2: still QUEUED (~9 h 40 min); next operator pull ~12:30 UTC.
 - Agent 4: build 47811986734 (AiLlamaRemote) = success; emulator run 47814166066 running (likely llama-host-e2b: llama-server on the runner host + app team code on the emulator, 16 team cases); in-app E2B run 47807001227 still running. No owner decisions.
