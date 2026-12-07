@@ -60,16 +60,18 @@ def score(r, kf):
             + 0.3 * min(1.0, len(a) / 330))
 
 
-def pick(pool, n, kf, ntok, max_tok=120, cap=0.15, seed=3, prefix_cap=None):
+def pick(pool, n, kf, ntok, max_tok=120, cap=0.15, seed=3, prefix_cap=None, cap_broad=0.25):
     """The n hardest rows (score, ties broken by a fixed shuffle), answers <= max_tok tokens, at most cap * n per kind
     and prefix_cap[prefix] * n per kind prefix (run 47867585743: stage 2 fails mostly fixes; without it all 300 were
-    fixes), one row per prompt text."""
+    fixes), one row per prompt text. A broad kind without a sub-kind ("task", "right": thousands of rows each) may take
+    cap_broad * n (run 47869860087: with 0.15 for every kind only 270 of 300 fitted)."""
     rows = list(pool); random.Random(seed).shuffle(rows)
     rows.sort(key=lambda r: -score(r, kf))
     out, per, seen, lim, pc = [], {}, set(), max(1, int(cap * n)), prefix_cap or {}
     for r in rows:
         u = user(r); px = r["kind"].split(":")[0]
-        if u in seen or per.get(r["kind"], 0) >= lim or ntok(answer(r)) > max_tok: continue
+        klim = lim if ":" in r["kind"] else max(lim, int(cap_broad * n))
+        if u in seen or per.get(r["kind"], 0) >= klim or ntok(answer(r)) > max_tok: continue
         if px in pc and per.get(px + ":*", 0) >= int(pc[px] * n): continue
         out.append(r); seen.add(u); per[r["kind"]] = per.get(r["kind"], 0) + 1; per[px + ":*"] = per.get(px + ":*", 0) + 1
         if len(out) == n: break
