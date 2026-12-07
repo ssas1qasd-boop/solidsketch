@@ -12,7 +12,7 @@ Train and test never share a size: test sizes come from TEST_GRID (odd fives: 45
 (multiples of ten and other values), and the stage 5 mix's near-duplicate gate checks again (0 overlaps or the build fails).
 Usage: specs.py test <out_dir>     the frozen team (120) and worker (200) sets + manifest
        specs.py train <out.jsonl> [--n N] [--seed S]   training specs for AiTeamRowsTest"""
-import hashlib, json, os, random, sys
+import hashlib, json, os, random, re, sys
 
 TEST_GRID = [45, 55, 65, 75, 85, 95, 105, 115]          # frozen test sizes (mm)
 TRAIN_GRID = [30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 36, 48, 64, 72, 96]
@@ -50,7 +50,7 @@ def flange(rnd, split, lang):
                      f"a round flange, diameter {f(D)}, thickness {f(T)}, {n} holes d {f(d)} on a {f(pcd)} mm bolt circle",
                      f"create a disc {f(D)} mm diameter {f(T)} mm thick and drill {n} holes of {f(d)} mm on a {f(pcd)} mm circle"])
     ar = rnd.choice([f"اعمل فلانشة قطرها {f(D)} مم وسمكها {f(T)} مم فيها {n} خروم قطر {f(d)} مم على دايرة {f(pcd)} مم",
-                     f"عايز فلانشة قطر {f(D)} وسمك {f(T)}، فيها {n} خروم قطر {f(d)} على دايرة {f(pcd)}",
+                     f"عايز فلانشة قطر {f(D)} وسمك {f(T)} وفيها {n} خروم قطر {f(d)} على دايرة {f(pcd)}",
                      f"ارسم قرص قطره {f(D)} مم وسمكه {f(T)} مم واخرم فيه {n} خروم قطر {f(d)} على دايرة {f(pcd)} مم"])
     calls = [j("createCylinder", d=D, h=T, x=0, y=0, z=0),
              j("holeCircle", body="$1", n=n, d=d, pcd=pcd, x=0, y=0, angle=0, depth=0)]
@@ -74,7 +74,7 @@ def plate(rnd, split, lang):
     en = rnd.choice([f"a plate {f(W)} x {f(L)} x {f(T)} mm with a {f(d)} mm hole in each corner, {f(e)} mm from the edges",
                      f"make a base plate {f(W)} by {f(L)}, {f(T)} thick, 4 corner holes d {f(d)} at {f(e)} mm from the sides"])
     ar = rnd.choice([f"اعمل لوح {f(W)} في {f(L)} وسمكه {f(T)} مم وفي كل ركن خرم قطر {f(d)} على بعد {f(e)} مم من الحرف",
-                     f"لوح قاعدة {f(W)}×{f(L)} سمك {f(T)}، ٤ خروم في الأركان قطر {f(d)} بعيد {f(e)} مم عن الجوانب"])
+                     f"لوح قاعدة {f(W)}×{f(L)} سمك {f(T)} وفيه ٤ خروم في الأركان قطر {f(d)} بعيد {f(e)} مم عن الجوانب"])
     hx, hy = W / 2 - e, L / 2 - e
     calls = [j("createBox", w=W, d=L, h=T, x=0, y=0, z=0)] + [
         j("hole", body="$1", d=d, axis="z", x=sx * hx, y=sy * hy, z=0, depth=0, cbore=0, cdepth=0) for sx in (-1, 1) for sy in (-1, 1)]
@@ -86,7 +86,7 @@ def shaft(rnd, split, lang):
     en = rnd.choice([f"a stepped shaft: {f(D1)} mm diameter for {f(L1)} mm with {f(D2)} mm diameter for {f(L2)} mm on top",
                      f"make a shaft with two steps, d {f(D1)} length {f(L1)} and d {f(D2)} length {f(L2)} above it"])
     ar = rnd.choice([f"اعمل عمود بدرجتين: قطر {f(D1)} مم بطول {f(L1)} مم وفوقه قطر {f(D2)} مم بطول {f(L2)} مم",
-                     f"عمود قطره {f(D1)} وطوله {f(L1)}، وفوقه جزء قطره {f(D2)} وطوله {f(L2)}"])
+                     f"عمود قطره {f(D1)} وطوله {f(L1)} وفوقه جزء قطره {f(D2)} وطوله {f(L2)}"])
     calls = [j("createCylinder", d=D1, h=L1, x=0, y=0, z=0), j("createCylinder", d=D2, h=L2, x=0, y=0, z=L1),
              j("combine", op="union", target="$1", **{"with": "$2"})]
     return (en if lang == "en" else ar), calls, [D1, D1, L1 + L2], dict(D1=D1, L1=L1, D2=D2, L2=L2)
@@ -97,7 +97,7 @@ def bracket(rnd, split, lang):
     en = rnd.choice([f"an L bracket {f(W)} mm long, {f(D)} mm wide, {f(H)} mm high, {f(T)} mm thick",
                      f"make an angle bracket: base {f(W)} x {f(D)}, upright {f(H)} high, all {f(T)} mm thick"])
     ar = rnd.choice([f"اعمل زاوية على شكل L طولها {f(W)} مم وعرضها {f(D)} مم وارتفاعها {f(H)} مم وسمكها {f(T)} مم",
-                     f"كتيفة L: القاعدة {f(W)} في {f(D)} والجزء الواقف ارتفاعه {f(H)}، السمك {f(T)} مم"])
+                     f"كتيفة L: القاعدة {f(W)} في {f(D)} والجزء الواقف ارتفاعه {f(H)} والسمك {f(T)} مم"])
     calls = [j("createBlock", x0=0, x1=W, y0=0, y1=D, z0=0, z1=T), j("createBlock", x0=0, x1=T, y0=0, y1=D, z0=0, z1=H),
              j("combine", op="union", target="$1", **{"with": "$2"})]
     return (en if lang == "en" else ar), calls, [W, D, H], dict(W=W, D=D, H=H, T=T)
@@ -122,9 +122,20 @@ def sid(*parts):
     return hashlib.sha1("|".join(map(str, parts)).encode()).hexdigest()[:10]
 
 
+def numbers(text):
+    return re.findall(r"(?<![\d.])\d+(?:\.\d+)?(?![\d.])", text)
+
+
 def team_spec(rnd, split, kind, lang, i):
     """One team request of [kind]: part | then | planner | retry | skill."""
-    fam, st, params = part(rnd, split, lang)
+    if kind == "skill":   # a saved flange skill run again with another hole count (its own number in the text)
+        while True:
+            fam, st, params = part(rnd, split, lang, "flange")
+            if numbers(st["text"]).count(str(params["n"])) == 1: break
+    elif kind == "retry":   # the reviewer's size reason needs a size the app checks: a round part
+        fam, st, params = part(rnd, split, lang, "flange")
+    else:
+        fam, st, params = part(rnd, split, lang)
     steps = [st]; req = st["text"]; extra = {}
     if kind == "then":
         c = rnd.randrange(3)
@@ -139,7 +150,12 @@ def team_spec(rnd, split, kind, lang, i):
         wrong = list(st["size"]); wrong[2] = wrong[2] * 3 + 8
         extra["reason"] = f"the part is {' x '.join(f(v) for v in wrong)} mm; the step asks for {' x '.join(f(v) for v in st['size'])} mm (X x Y x Z)"
     elif kind == "skill":
-        extra["skill"] = {"name": f"{fam} {i}", "params": {k: f(v) for k, v in params.items() if k in ("n", "d", "D", "T", "H", "W", "L")}}
+        n = params["n"]; others = set(numbers(st["text"]))
+        n2 = next(v for v in rnd.sample(COUNT[split] + [2, 10, 12], len(COUNT[split]) + 3) if v != n and str(v) not in others)
+        text2 = re.sub(rf"(?<![\d.]){n}(?![\d.])", str(n2), st["text"], count=1)
+        calls2 = [c.replace(f'"n":{n},', f'"n":{n2},') for c in st["calls"]]
+        extra["skill"] = {"name": ("flange " if lang == "en" else "فلانشة ") + str(i), "saved": {"n": str(n)}, "run": {"n": str(n2)},
+                          "run_steps": [{"text": text2, "calls": calls2, "size": st["size"]}]}
     return {"id": f"team-{split}-{kind}-{lang}-{i:03d}-{sid(split, kind, lang, i, req)}", "split": split, "kind": kind, "lang": lang,
             "family": fam, "request": PREFIX[lang] + req, "steps": steps, "params": params, **extra}
 

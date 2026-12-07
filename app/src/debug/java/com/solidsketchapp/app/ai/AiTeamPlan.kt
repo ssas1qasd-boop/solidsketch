@@ -245,6 +245,7 @@ object AiTeamPlan {
             val ex = st.optJSONObject("expect")
             val expect = expectOf(ops)?.let { if (ex != null && ex.has("bodies")) it.copy(bodies = ex.optInt("bodies")) else it }
                 ?: ex?.takeIf { it.has("bodies") }?.let { Expect(it.optInt("bodies"), null) }
+                ?: if (ops.isEmpty()) sizeOf(text)?.let { Expect(size = it) } else null   // a model step: the size it names is checked
             out += Step(title, text, ops, expect)
         }
         return Parsed.Steps(out)
@@ -257,7 +258,7 @@ object AiTeamPlan {
     private val DIA = listOf(Regex("(?i)(\\d+(?:\\.\\d+)?)\\s*(?:mm|مم)?\\s*(?:in\\s+)?(?:outside\\s+|outer\\s+)?(?:diameter|dia)\\b"),
         Regex("(?i)(?:diameter|dia|\\bd\\b|Ø|قطرها|قطره|قطر)\\s*(?:الخارجي|الخارجى)?\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
     private val THICK = listOf(Regex("(?i)(\\d+(?:\\.\\d+)?)\\s*(?:mm|مم)?\\s*(?:thick|high|tall)\\b"),
-        Regex("(?i)(?:thickness|thick|height|\\bh\\b|t=|وسمكها|وسمكه|سمكها|سمكه|سمك|وارتفاعها|ارتفاعها|ارتفاع)\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
+        Regex("(?i)(?:thickness|thick|height|\\bh\\b|\\bt\\b|وسمكها|وسمكه|سمكها|سمكه|سمك|وارتفاعها|ارتفاعها|ارتفاع)\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
 
     /** The size of a round part the text names before any hole ("80 mm diameter 10 mm thick", "قطرها 80 وسمكها 10",
      *  "d 50 h 12"): (d, d, t); null when it does not name both. */

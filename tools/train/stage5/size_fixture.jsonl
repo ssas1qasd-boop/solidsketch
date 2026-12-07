@@ -9,7 +9,7 @@
 {"text": "a plate 135 x 65 x 7 mm with a 9 mm hole in each corner, 9 mm from the edges", "size": [135, 65, 7], "family": "plate"}
 {"text": "ماسورة قطرها 95 وارتفاعها 14 وفيها خرم قطره 47 من أولها لآخرها", "size": [95, 95, 14], "family": "bushing"}
 {"text": "make an angle bracket: base 105 x 115, upright 65 high, all 7 mm thick", "size": [105, 115, 65], "family": "bracket"}
-{"text": "لوح قاعدة 95×85 سمك 7، ٤ خروم في الأركان قطر 11 بعيد 11 مم عن الجوانب", "size": [95, 85, 7], "family": "plate"}
+{"text": "لوح قاعدة 95×85 سمك 7 وفيه ٤ خروم في الأركان قطر 11 بعيد 11 مم عن الجوانب", "size": [95, 85, 7], "family": "plate"}
 {"text": "an L bracket 75 mm long, 105 mm wide, 115 mm high, 9 mm thick", "size": [75, 105, 115], "family": "bracket"}
 {"text": "اعمل عمود بدرجتين: قطر 55 مم بطول 27 مم وفوقه قطر 27 مم بطول 28 مم", "size": [55, 55, 55], "family": "shaft"}
 {"text": "a round flange, diameter 95, thickness 7, 7 holes d 9 on a 67 mm bolt circle", "size": [95, 95, 7], "family": "flange"}
@@ -23,7 +23,7 @@
 {"text": "make a base plate 105 by 115, 9 thick, 4 corner holes d 7 at 8 mm from the sides", "size": [105, 115, 9], "family": "plate"}
 {"text": "ماسورة قطرها 105 وارتفاعها 26 وفيها خرم قطره 52 من أولها لآخرها", "size": [105, 105, 26], "family": "bushing"}
 {"text": "make a base plate 85 by 85, 7 thick, 4 corner holes d 9 at 9 mm from the sides", "size": [85, 85, 7], "family": "plate"}
-{"text": "لوح قاعدة 125×95 سمك 13، ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [125, 95, 13], "family": "plate"}
+{"text": "لوح قاعدة 125×95 سمك 13 وفيه ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [125, 95, 13], "family": "plate"}
 {"text": "make a bushing 65 mm outside diameter, 32 mm hole, 18 mm high", "size": [65, 65, 18], "family": "bushing"}
 {"text": "اعمل جلبة قطرها الخارجي 45 مم وفيها خرم 22 مم وارتفاعها 18 مم", "size": [45, 45, 18], "family": "bushing"}
 {"text": "a plate 115 x 115 x 9 mm with a 11 mm hole in each corner, 11 mm from the edges", "size": [115, 115, 9], "family": "plate"}
@@ -31,7 +31,7 @@
 {"text": "make a base plate 125 by 115, 13 thick, 4 corner holes d 11 at 11 mm from the sides", "size": [125, 115, 13], "family": "plate"}
 {"text": "ماسورة قطرها 55 وارتفاعها 26 وفيها خرم قطره 27 من أولها لآخرها", "size": [55, 55, 26], "family": "bushing"}
 {"text": "make an angle bracket: base 85 x 95, upright 45 high, all 9 mm thick", "size": [85, 95, 45], "family": "bracket"}
-{"text": "كتيفة L: القاعدة 105 في 105 والجزء الواقف ارتفاعه 115، السمك 7 مم", "size": [105, 105, 115], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 105 في 105 والجزء الواقف ارتفاعه 115 والسمك 7 مم", "size": [105, 105, 115], "family": "bracket"}
 {"text": "make a bushing 85 mm outside diameter, 42 mm hole, 14 mm high", "size": [85, 85, 14], "family": "bushing"}
 {"text": "اعمل لوح 105 في 105 وسمكه 9 مم وفي كل ركن خرم قطر 7 على بعد 8 مم من الحرف", "size": [105, 105, 9], "family": "plate"}
 {"text": "make a shaft with two steps, d 55 length 39 and d 27 length 28 above it", "size": [55, 55, 67], "family": "shaft"}
@@ -45,19 +45,19 @@
 {"text": "create a disc 55 mm diameter 7 mm thick and drill 5 holes of 9 mm on a 33 mm circle", "size": [55, 55, 7], "family": "flange"}
 {"text": "اعمل زاوية على شكل L طولها 85 مم وعرضها 55 مم وارتفاعها 75 مم وسمكها 13 مم", "size": [85, 55, 75], "family": "bracket"}
 {"text": "make a shaft with two steps, d 105 length 39 and d 52 length 52 above it", "size": [105, 105, 91], "family": "shaft"}
-{"text": "عايز فلانشة قطر 115 وسمك 7، فيها 7 خروم قطر 11 على دايرة 83", "size": [115, 115, 7], "family": "flange"}
+{"text": "عايز فلانشة قطر 115 وسمك 7 وفيها 7 خروم قطر 11 على دايرة 83", "size": [115, 115, 7], "family": "flange"}
 {"text": "a plate 125 x 55 x 7 mm with a 7 mm hole in each corner, 8 mm from the edges", "size": [125, 55, 7], "family": "plate"}
-{"text": "لوح قاعدة 85×55 سمك 13، ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [85, 55, 13], "family": "plate"}
+{"text": "لوح قاعدة 85×55 سمك 13 وفيه ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [85, 55, 13], "family": "plate"}
 {"text": "an L bracket 115 mm long, 115 mm wide, 95 mm high, 9 mm thick", "size": [115, 115, 95], "family": "bracket"}
 {"text": "اعمل زاوية على شكل L طولها 95 مم وعرضها 75 مم وارتفاعها 105 مم وسمكها 13 مم", "size": [95, 75, 105], "family": "bracket"}
 {"text": "a stepped shaft: 105 mm diameter for 27 mm with 52 mm diameter for 36 mm on top", "size": [105, 105, 63], "family": "shaft"}
-{"text": "لوح قاعدة 105×115 سمك 7، ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [105, 115, 7], "family": "plate"}
+{"text": "لوح قاعدة 105×115 سمك 7 وفيه ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [105, 115, 7], "family": "plate"}
 {"text": "an L bracket 55 mm long, 45 mm wide, 45 mm high, 7 mm thick", "size": [55, 45, 45], "family": "bracket"}
-{"text": "عمود قطره 105 وطوله 39، وفوقه جزء قطره 52 وطوله 52", "size": [105, 105, 91], "family": "shaft"}
+{"text": "عمود قطره 105 وطوله 39 وفوقه جزء قطره 52 وطوله 52", "size": [105, 105, 91], "family": "shaft"}
 {"text": "a stepped shaft: 85 mm diameter for 21 mm with 42 mm diameter for 52 mm on top", "size": [85, 85, 73], "family": "shaft"}
-{"text": "لوح قاعدة 125×75 سمك 7، ٤ خروم في الأركان قطر 11 بعيد 11 مم عن الجوانب", "size": [125, 75, 7], "family": "plate"}
+{"text": "لوح قاعدة 125×75 سمك 7 وفيه ٤ خروم في الأركان قطر 11 بعيد 11 مم عن الجوانب", "size": [125, 75, 7], "family": "plate"}
 {"text": "make a bushing 75 mm outside diameter, 37 mm hole, 18 mm high", "size": [75, 75, 18], "family": "bushing"}
-{"text": "كتيفة L: القاعدة 65 في 115 والجزء الواقف ارتفاعه 105، السمك 7 مم", "size": [65, 115, 105], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 65 في 115 والجزء الواقف ارتفاعه 105 والسمك 7 مم", "size": [65, 115, 105], "family": "bracket"}
 {"text": "make a base plate 135 by 75, 9 thick, 4 corner holes d 11 at 11 mm from the sides", "size": [135, 75, 9], "family": "plate"}
 {"text": "اعمل زاوية على شكل L طولها 85 مم وعرضها 95 مم وارتفاعها 105 مم وسمكها 13 مم", "size": [85, 95, 105], "family": "bracket"}
 {"text": "a tube 55 mm diameter 26 mm high with a 27 mm bore through it", "size": [55, 55, 26], "family": "bushing"}
@@ -65,67 +65,67 @@
 {"text": "make a base plate 135 by 95, 9 thick, 4 corner holes d 7 at 8 mm from the sides", "size": [135, 95, 9], "family": "plate"}
 {"text": "اعمل فلانشة قطرها 105 مم وسمكها 13 مم فيها 5 خروم قطر 7 مم على دايرة 81 مم", "size": [105, 105, 13], "family": "flange"}
 {"text": "make a bushing 75 mm outside diameter, 37 mm hole, 14 mm high", "size": [75, 75, 14], "family": "bushing"}
-{"text": "عمود قطره 105 وطوله 27، وفوقه جزء قطره 52 وطوله 36", "size": [105, 105, 63], "family": "shaft"}
+{"text": "عمود قطره 105 وطوله 27 وفوقه جزء قطره 52 وطوله 36", "size": [105, 105, 63], "family": "shaft"}
 {"text": "a plate 85 x 85 x 7 mm with a 11 mm hole in each corner, 11 mm from the edges", "size": [85, 85, 7], "family": "plate"}
-{"text": "كتيفة L: القاعدة 65 في 65 والجزء الواقف ارتفاعه 65، السمك 7 مم", "size": [65, 65, 65], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 65 في 65 والجزء الواقف ارتفاعه 65 والسمك 7 مم", "size": [65, 65, 65], "family": "bracket"}
 {"text": "a round flange, diameter 75, thickness 7, 5 holes d 11 on a 43 mm bolt circle", "size": [75, 75, 7], "family": "flange"}
 {"text": "اعمل عمود بدرجتين: قطر 95 مم بطول 27 مم وفوقه قطر 47 مم بطول 36 مم", "size": [95, 95, 63], "family": "shaft"}
 {"text": "a stepped shaft: 75 mm diameter for 21 mm with 37 mm diameter for 52 mm on top", "size": [75, 75, 73], "family": "shaft"}
-{"text": "لوح قاعدة 95×75 سمك 9، ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [95, 75, 9], "family": "plate"}
+{"text": "لوح قاعدة 95×75 سمك 9 وفيه ٤ خروم في الأركان قطر 7 بعيد 8 مم عن الجوانب", "size": [95, 75, 9], "family": "plate"}
 {"text": "a round flange, diameter 95, thickness 13, 7 holes d 11 on a 63 mm bolt circle", "size": [95, 95, 13], "family": "flange"}
 {"text": "ارسم قرص قطره 115 مم وسمكه 7 مم واخرم فيه 7 خروم قطر 9 على دايرة 87 مم", "size": [115, 115, 7], "family": "flange"}
 {"text": "a stepped shaft: 95 mm diameter for 39 mm with 47 mm diameter for 36 mm on top", "size": [95, 95, 75], "family": "shaft"}
 {"text": "ماسورة قطرها 75 وارتفاعها 18 وفيها خرم قطره 37 من أولها لآخرها", "size": [75, 75, 18], "family": "bushing"}
 {"text": "make a shaft with two steps, d 65 length 21 and d 32 length 28 above it", "size": [65, 65, 49], "family": "shaft"}
-{"text": "كتيفة L: القاعدة 85 في 65 والجزء الواقف ارتفاعه 105، السمك 9 مم", "size": [85, 65, 105], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 85 في 65 والجزء الواقف ارتفاعه 105 والسمك 9 مم", "size": [85, 65, 105], "family": "bracket"}
 {"text": "a stepped shaft: 65 mm diameter for 21 mm with 32 mm diameter for 36 mm on top", "size": [65, 65, 57], "family": "shaft"}
-{"text": "كتيفة L: القاعدة 105 في 115 والجزء الواقف ارتفاعه 105، السمك 13 مم", "size": [105, 115, 105], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 105 في 115 والجزء الواقف ارتفاعه 105 والسمك 13 مم", "size": [105, 115, 105], "family": "bracket"}
 {"text": "an L bracket 115 mm long, 45 mm wide, 95 mm high, 7 mm thick", "size": [115, 45, 95], "family": "bracket"}
 {"text": "اعمل فلانشة قطرها 65 مم وسمكها 9 مم فيها 7 خروم قطر 9 مم على دايرة 37 مم", "size": [65, 65, 9], "family": "flange"}
 {"text": "a tube 105 mm diameter 14 mm high with a 52 mm bore through it", "size": [105, 105, 14], "family": "bushing"}
-{"text": "لوح قاعدة 85×115 سمك 7، ٤ خروم في الأركان قطر 9 بعيد 9 مم عن الجوانب", "size": [85, 115, 7], "family": "plate"}
+{"text": "لوح قاعدة 85×115 سمك 7 وفيه ٤ خروم في الأركان قطر 9 بعيد 9 مم عن الجوانب", "size": [85, 115, 7], "family": "plate"}
 {"text": "an L bracket 105 mm long, 55 mm wide, 105 mm high, 7 mm thick", "size": [105, 55, 105], "family": "bracket"}
-{"text": "عايز فلانشة قطر 85 وسمك 13، فيها 5 خروم قطر 11 على دايرة 53", "size": [85, 85, 13], "family": "flange"}
+{"text": "عايز فلانشة قطر 85 وسمك 13 وفيها 5 خروم قطر 11 على دايرة 53", "size": [85, 85, 13], "family": "flange"}
 {"text": "make an angle bracket: base 105 x 115, upright 55 high, all 9 mm thick", "size": [105, 115, 55], "family": "bracket"}
-{"text": "لوح قاعدة 95×95 سمك 7، ٤ خروم في الأركان قطر 9 بعيد 9 مم عن الجوانب", "size": [95, 95, 7], "family": "plate"}
-{"text": "create a disc 65 mm diameter 7 mm thick and drill 7 holes of 11 mm on a 33 mm circle", "size": [65, 65, 7], "family": "flange"}
-{"text": "اعمل جلبة قطرها الخارجي 95 مم وفيها خرم 47 مم وارتفاعها 26 مم", "size": [95, 95, 26], "family": "bushing"}
-{"text": "make an angle bracket: base 105 x 75, upright 105 high, all 9 mm thick", "size": [105, 75, 105], "family": "bracket"}
-{"text": "اعمل جلبة قطرها الخارجي 95 مم وفيها خرم 47 مم وارتفاعها 18 مم", "size": [95, 95, 18], "family": "bushing"}
-{"text": "a stepped shaft: 75 mm diameter for 21 mm with 37 mm diameter for 52 mm on top", "size": [75, 75, 73], "family": "shaft"}
-{"text": "اعمل جلبة قطرها الخارجي 95 مم وفيها خرم 47 مم وارتفاعها 18 مم", "size": [95, 95, 18], "family": "bushing"}
-{"text": "make a bushing 115 mm outside diameter, 57 mm hole, 26 mm high", "size": [115, 115, 26], "family": "bushing"}
-{"text": "كتيفة L: القاعدة 65 في 95 والجزء الواقف ارتفاعه 45، السمك 7 مم", "size": [65, 95, 45], "family": "bracket"}
-{"text": "a plate 125 x 75 x 13 mm with a 7 mm hole in each corner, 8 mm from the edges", "size": [125, 75, 13], "family": "plate"}
-{"text": "اعمل زاوية على شكل L طولها 45 مم وعرضها 45 مم وارتفاعها 45 مم وسمكها 13 مم", "size": [45, 45, 45], "family": "bracket"}
-{"text": "make a shaft with two steps, d 55 length 27 and d 27 length 52 above it", "size": [55, 55, 79], "family": "shaft"}
-{"text": "اعمل جلبة قطرها الخارجي 65 مم وفيها خرم 32 مم وارتفاعها 14 مم", "size": [65, 65, 14], "family": "bushing"}
-{"text": "an L bracket 65 mm long, 105 mm wide, 95 mm high, 9 mm thick", "size": [65, 105, 95], "family": "bracket"}
-{"text": "اعمل فلانشة قطرها 45 مم وسمكها 7 مم فيها 5 خروم قطر 11 مم على دايرة 19 مم", "size": [45, 45, 7], "family": "flange"}
-{"text": "make a shaft with two steps, d 45 length 21 and d 22 length 36 above it", "size": [45, 45, 57], "family": "shaft"}
-{"text": "ارسم قرص قطره 115 مم وسمكه 7 مم واخرم فيه 5 خروم قطر 7 على دايرة 91 مم", "size": [115, 115, 7], "family": "flange"}
-{"text": "a tube 95 mm diameter 26 mm high with a 47 mm bore through it", "size": [95, 95, 26], "family": "bushing"}
-{"text": "ماسورة قطرها 65 وارتفاعها 18 وفيها خرم قطره 32 من أولها لآخرها", "size": [65, 65, 18], "family": "bushing"}
-{"text": "make a flange 115 mm diameter 9 mm thick with 7 holes of 11 mm on a 83 mm circle", "size": [115, 115, 9], "family": "flange"}
-{"text": "ارسم قرص قطره 115 مم وسمكه 7 مم واخرم فيه 5 خروم قطر 9 على دايرة 87 مم", "size": [115, 115, 7], "family": "flange"}
-{"text": "make an angle bracket: base 55 x 85, upright 115 high, all 7 mm thick", "size": [55, 85, 115], "family": "bracket"}
-{"text": "اعمل عمود بدرجتين: قطر 55 مم بطول 27 مم وفوقه قطر 27 مم بطول 28 مم", "size": [55, 55, 55], "family": "shaft"}
-{"text": "a stepped shaft: 75 mm diameter for 27 mm with 37 mm diameter for 52 mm on top", "size": [75, 75, 79], "family": "shaft"}
-{"text": "ماسورة قطرها 55 وارتفاعها 18 وفيها خرم قطره 27 من أولها لآخرها", "size": [55, 55, 18], "family": "bushing"}
-{"text": "an L bracket 45 mm long, 95 mm wide, 115 mm high, 9 mm thick", "size": [45, 95, 115], "family": "bracket"}
-{"text": "عايز فلانشة قطر 95 وسمك 7، فيها 7 خروم قطر 9 على دايرة 67", "size": [95, 95, 7], "family": "flange"}
-{"text": "a tube 75 mm diameter 18 mm high with a 37 mm bore through it", "size": [75, 75, 18], "family": "bushing"}
-{"text": "اعمل فلانشة قطرها 55 مم وسمكها 13 مم فيها 5 خروم قطر 7 مم على دايرة 37 مم", "size": [55, 55, 13], "family": "flange"}
-{"text": "a stepped shaft: 65 mm diameter for 27 mm with 32 mm diameter for 28 mm on top", "size": [65, 65, 55], "family": "shaft"}
-{"text": "اعمل فلانشة قطرها 85 مم وسمكها 7 مم فيها 7 خروم قطر 9 مم على دايرة 57 مم", "size": [85, 85, 7], "family": "flange"}
+{"text": "لوح قاعدة 95×95 سمك 7 وفيه ٤ خروم في الأركان قطر 9 بعيد 9 مم عن الجوانب", "size": [95, 95, 7], "family": "plate"}
+{"text": "create a disc 95 mm diameter 7 mm thick and drill 5 holes of 9 mm on a 67 mm circle", "size": [95, 95, 7], "family": "flange"}
+{"text": "ارسم قرص قطره 75 مم وسمكه 9 مم واخرم فيه 5 خروم قطر 7 على دايرة 51 مم", "size": [75, 75, 9], "family": "flange"}
+{"text": "a round flange, diameter 105, thickness 7, 7 holes d 9 on a 77 mm bolt circle", "size": [105, 105, 7], "family": "flange"}
+{"text": "عايز فلانشة قطر 65 وسمك 13 وفيها 7 خروم قطر 9 على دايرة 37", "size": [65, 65, 13], "family": "flange"}
+{"text": "create a disc 75 mm diameter 13 mm thick and drill 5 holes of 7 mm on a 51 mm circle", "size": [75, 75, 13], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 45 مم وسمكها 7 مم فيها 7 خروم قطر 9 مم على دايرة 23 مم", "size": [45, 45, 7], "family": "flange"}
+{"text": "make a flange 55 mm diameter 7 mm thick with 7 holes of 11 mm on a 29 mm circle", "size": [55, 55, 7], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 45 مم وسمكها 13 مم فيها 5 خروم قطر 9 مم على دايرة 23 مم", "size": [45, 45, 13], "family": "flange"}
+{"text": "a round flange, diameter 85, thickness 9, 7 holes d 11 on a 53 mm bolt circle", "size": [85, 85, 9], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 75 مم وسمكها 7 مم فيها 7 خروم قطر 7 مم على دايرة 51 مم", "size": [75, 75, 7], "family": "flange"}
+{"text": "make a flange 45 mm diameter 13 mm thick with 5 holes of 11 mm on a 19 mm circle", "size": [45, 45, 13], "family": "flange"}
+{"text": "ارسم قرص قطره 55 مم وسمكه 9 مم واخرم فيه 7 خروم قطر 7 على دايرة 37 مم", "size": [55, 55, 9], "family": "flange"}
+{"text": "make a flange 65 mm diameter 7 mm thick with 5 holes of 7 mm on a 41 mm circle", "size": [65, 65, 7], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 105 مم وسمكها 9 مم فيها 7 خروم قطر 7 مم على دايرة 81 مم", "size": [105, 105, 9], "family": "flange"}
+{"text": "create a disc 85 mm diameter 7 mm thick and drill 5 holes of 7 mm on a 61 mm circle", "size": [85, 85, 7], "family": "flange"}
+{"text": "ارسم قرص قطره 45 مم وسمكه 13 مم واخرم فيه 5 خروم قطر 7 على دايرة 27 مم", "size": [45, 45, 13], "family": "flange"}
+{"text": "a round flange, diameter 85, thickness 7, 5 holes d 7 on a 61 mm bolt circle", "size": [85, 85, 7], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 65 مم وسمكها 9 مم فيها 5 خروم قطر 11 مم على دايرة 33 مم", "size": [65, 65, 9], "family": "flange"}
+{"text": "make a flange 85 mm diameter 13 mm thick with 5 holes of 9 mm on a 57 mm circle", "size": [85, 85, 13], "family": "flange"}
+{"text": "عايز فلانشة قطر 65 وسمك 13 وفيها 5 خروم قطر 9 على دايرة 37", "size": [65, 65, 13], "family": "flange"}
+{"text": "make a flange 75 mm diameter 9 mm thick with 7 holes of 9 mm on a 47 mm circle", "size": [75, 75, 9], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 75 مم وسمكها 9 مم فيها 7 خروم قطر 9 مم على دايرة 47 مم", "size": [75, 75, 9], "family": "flange"}
+{"text": "make a flange 65 mm diameter 9 mm thick with 5 holes of 11 mm on a 33 mm circle", "size": [65, 65, 9], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 75 مم وسمكها 9 مم فيها 5 خروم قطر 11 مم على دايرة 43 مم", "size": [75, 75, 9], "family": "flange"}
+{"text": "create a disc 65 mm diameter 13 mm thick and drill 5 holes of 7 mm on a 41 mm circle", "size": [65, 65, 13], "family": "flange"}
+{"text": "عايز فلانشة قطر 105 وسمك 9 وفيها 5 خروم قطر 11 على دايرة 73", "size": [105, 105, 9], "family": "flange"}
+{"text": "make a flange 55 mm diameter 13 mm thick with 7 holes of 9 mm on a 33 mm circle", "size": [55, 55, 13], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 105 مم وسمكها 7 مم فيها 5 خروم قطر 7 مم على دايرة 81 مم", "size": [105, 105, 7], "family": "flange"}
+{"text": "a round flange, diameter 75, thickness 13, 7 holes d 11 on a 43 mm bolt circle", "size": [75, 75, 13], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 85 مم وسمكها 13 مم فيها 5 خروم قطر 9 مم على دايرة 57 مم", "size": [85, 85, 13], "family": "flange"}
 {"text": "make a shaft with two steps, d 110 length 24 and d 55 length 48 above it", "size": [110, 110, 72], "family": "shaft"}
-{"text": "عايز فلانشة قطر 72 وسمك 20، فيها 3 خروم قطر 5 على دايرة 50", "size": [72, 72, 20], "family": "flange"}
+{"text": "عايز فلانشة قطر 72 وسمك 20 وفيها 3 خروم قطر 5 على دايرة 50", "size": [72, 72, 20], "family": "flange"}
 {"text": "a plate 70 x 48 x 12 mm with a 8 mm hole in each corner, 8 mm from the edges", "size": [70, 48, 12], "family": "plate"}
 {"text": "اعمل عمود بدرجتين: قطر 110 مم بطول 45 مم وفوقه قطر 55 مم بطول 40 مم", "size": [110, 110, 85], "family": "shaft"}
 {"text": "a tube 40 mm diameter 30 mm high with a 20 mm bore through it", "size": [40, 40, 30], "family": "bushing"}
-{"text": "لوح قاعدة 90×80 سمك 10، ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [90, 80, 10], "family": "plate"}
+{"text": "لوح قاعدة 90×80 سمك 10 وفيه ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [90, 80, 10], "family": "plate"}
 {"text": "make a bushing 50 mm outside diameter, 25 mm hole, 30 mm high", "size": [50, 50, 30], "family": "bushing"}
-{"text": "كتيفة L: القاعدة 48 في 64 والجزء الواقف ارتفاعه 48، السمك 15 مم", "size": [48, 64, 48], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 48 في 64 والجزء الواقف ارتفاعه 48 والسمك 15 مم", "size": [48, 64, 48], "family": "bracket"}
 {"text": "a tube 64 mm diameter 30 mm high with a 32 mm bore through it", "size": [64, 64, 30], "family": "bushing"}
 {"text": "اعمل فلانشة قطرها 36 مم وسمكها 6 مم فيها 6 خروم قطر 6 مم على دايرة 20 مم", "size": [36, 36, 6], "family": "flange"}
 {"text": "a plate 70 x 120 x 15 mm with a 12 mm hole in each corner, 12 mm from the edges", "size": [70, 120, 15], "family": "plate"}
@@ -135,17 +135,17 @@
 {"text": "an L bracket 70 mm long, 110 mm wide, 36 mm high, 6 mm thick", "size": [70, 110, 36], "family": "bracket"}
 {"text": "اعمل عمود بدرجتين: قطر 70 مم بطول 24 مم وفوقه قطر 35 مم بطول 24 مم", "size": [70, 70, 48], "family": "shaft"}
 {"text": "make a base plate 136 by 80, 6 thick, 4 corner holes d 8 at 8 mm from the sides", "size": [136, 80, 6], "family": "plate"}
-{"text": "كتيفة L: القاعدة 96 في 120 والجزء الواقف ارتفاعه 110، السمك 20 مم", "size": [96, 120, 110], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 96 في 120 والجزء الواقف ارتفاعه 110 والسمك 20 مم", "size": [96, 120, 110], "family": "bracket"}
 {"text": "an L bracket 60 mm long, 80 mm wide, 100 mm high, 8 mm thick", "size": [60, 80, 100], "family": "bracket"}
-{"text": "كتيفة L: القاعدة 120 في 100 والجزء الواقف ارتفاعه 96، السمك 6 مم", "size": [120, 100, 96], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 120 في 100 والجزء الواقف ارتفاعه 96 والسمك 6 مم", "size": [120, 100, 96], "family": "bracket"}
 {"text": "make a base plate 120 by 100, 15 thick, 4 corner holes d 12 at 12 mm from the sides", "size": [120, 100, 15], "family": "plate"}
 {"text": "ارسم قرص قطره 120 مم وسمكه 20 مم واخرم فيه 4 خروم قطر 6 على دايرة 98 مم", "size": [120, 120, 20], "family": "flange"}
 {"text": "a stepped shaft: 80 mm diameter for 45 mm with 40 mm diameter for 32 mm on top", "size": [80, 80, 77], "family": "shaft"}
-{"text": "عمود قطره 48 وطوله 24، وفوقه جزء قطره 24 وطوله 32", "size": [48, 48, 56], "family": "shaft"}
+{"text": "عمود قطره 48 وطوله 24 وفوقه جزء قطره 24 وطوله 32", "size": [48, 48, 56], "family": "shaft"}
 {"text": "an L bracket 96 mm long, 100 mm wide, 48 mm high, 10 mm thick", "size": [96, 100, 48], "family": "bracket"}
 {"text": "اعمل عمود بدرجتين: قطر 40 مم بطول 18 مم وفوقه قطر 20 مم بطول 48 مم", "size": [40, 40, 66], "family": "shaft"}
 {"text": "make an angle bracket: base 100 x 100, upright 72 high, all 20 mm thick", "size": [100, 100, 72], "family": "bracket"}
-{"text": "كتيفة L: القاعدة 40 في 30 والجزء الواقف ارتفاعه 60، السمك 6 مم", "size": [40, 30, 60], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 40 في 30 والجزء الواقف ارتفاعه 60 والسمك 6 مم", "size": [40, 30, 60], "family": "bracket"}
 {"text": "make a base plate 90 by 64, 8 thick, 4 corner holes d 4 at 8 mm from the sides", "size": [90, 64, 8], "family": "plate"}
 {"text": "اعمل زاوية على شكل L طولها 72 مم وعرضها 80 مم وارتفاعها 72 مم وسمكها 20 مم", "size": [72, 80, 72], "family": "bracket"}
 {"text": "create a disc 50 mm diameter 10 mm thick and drill 8 holes of 8 mm on a 30 mm circle", "size": [50, 50, 10], "family": "flange"}
@@ -155,7 +155,7 @@
 {"text": "a tube 60 mm diameter 16 mm high with a 30 mm bore through it", "size": [60, 60, 16], "family": "bushing"}
 {"text": "ماسورة قطرها 70 وارتفاعها 40 وفيها خرم قطره 35 من أولها لآخرها", "size": [70, 70, 40], "family": "bushing"}
 {"text": "a tube 48 mm diameter 24 mm high with a 24 mm bore through it", "size": [48, 48, 24], "family": "bushing"}
-{"text": "عمود قطره 120 وطوله 36، وفوقه جزء قطره 60 وطوله 40", "size": [120, 120, 76], "family": "shaft"}
+{"text": "عمود قطره 120 وطوله 36 وفوقه جزء قطره 60 وطوله 40", "size": [120, 120, 76], "family": "shaft"}
 {"text": "a plate 112 x 36 x 6 mm with a 8 mm hole in each corner, 8 mm from the edges", "size": [112, 36, 6], "family": "plate"}
 {"text": "ماسورة قطرها 48 وارتفاعها 20 وفيها خرم قطره 24 من أولها لآخرها", "size": [48, 48, 20], "family": "bushing"}
 {"text": "an L bracket 100 mm long, 120 mm wide, 80 mm high, 8 mm thick", "size": [100, 120, 80], "family": "bracket"}
@@ -163,17 +163,17 @@
 {"text": "an L bracket 40 mm long, 50 mm wide, 96 mm high, 12 mm thick", "size": [40, 50, 96], "family": "bracket"}
 {"text": "ماسورة قطرها 36 وارتفاعها 24 وفيها خرم قطره 18 من أولها لآخرها", "size": [36, 36, 24], "family": "bushing"}
 {"text": "make an angle bracket: base 30 x 96, upright 36 high, all 15 mm thick", "size": [30, 96, 36], "family": "bracket"}
-{"text": "لوح قاعدة 140×50 سمك 12، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [140, 50, 12], "family": "plate"}
+{"text": "لوح قاعدة 140×50 سمك 12 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [140, 50, 12], "family": "plate"}
 {"text": "an L bracket 50 mm long, 90 mm wide, 40 mm high, 8 mm thick", "size": [50, 90, 40], "family": "bracket"}
 {"text": "اعمل زاوية على شكل L طولها 64 مم وعرضها 60 مم وارتفاعها 64 مم وسمكها 15 مم", "size": [64, 60, 64], "family": "bracket"}
 {"text": "a tube 90 mm diameter 24 mm high with a 45 mm bore through it", "size": [90, 90, 24], "family": "bushing"}
 {"text": "اعمل جلبة قطرها الخارجي 30 مم وفيها خرم 15 مم وارتفاعها 40 مم", "size": [30, 30, 40], "family": "bushing"}
 {"text": "make a shaft with two steps, d 72 length 18 and d 36 length 60 above it", "size": [72, 72, 78], "family": "shaft"}
-{"text": "عمود قطره 50 وطوله 30، وفوقه جزء قطره 25 وطوله 32", "size": [50, 50, 62], "family": "shaft"}
+{"text": "عمود قطره 50 وطوله 30 وفوقه جزء قطره 25 وطوله 32", "size": [50, 50, 62], "family": "shaft"}
 {"text": "a plate 88 x 72 x 20 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [88, 72, 20], "family": "plate"}
-{"text": "عمود قطره 90 وطوله 45، وفوقه جزء قطره 45 وطوله 80", "size": [90, 90, 125], "family": "shaft"}
+{"text": "عمود قطره 90 وطوله 45 وفوقه جزء قطره 45 وطوله 80", "size": [90, 90, 125], "family": "shaft"}
 {"text": "make a bushing 96 mm outside diameter, 48 mm hole, 30 mm high", "size": [96, 96, 30], "family": "bushing"}
-{"text": "لوح قاعدة 110×40 سمك 20، ٤ خروم في الأركان قطر 6 بعيد 8 مم عن الجوانب", "size": [110, 40, 20], "family": "plate"}
+{"text": "لوح قاعدة 110×40 سمك 20 وفيه ٤ خروم في الأركان قطر 6 بعيد 8 مم عن الجوانب", "size": [110, 40, 20], "family": "plate"}
 {"text": "create a disc 64 mm diameter 12 mm thick and drill 8 holes of 4 mm on a 42 mm circle", "size": [64, 64, 12], "family": "flange"}
 {"text": "اعمل عمود بدرجتين: قطر 30 مم بطول 60 مم وفوقه قطر 15 مم بطول 24 مم", "size": [30, 30, 84], "family": "shaft"}
 {"text": "make a flange 40 mm diameter 15 mm thick with 8 holes of 4 mm on a 24 mm circle", "size": [40, 40, 15], "family": "flange"}
@@ -183,25 +183,25 @@
 {"text": "an L bracket 110 mm long, 30 mm wide, 80 mm high, 6 mm thick", "size": [110, 30, 80], "family": "bracket"}
 {"text": "اعمل عمود بدرجتين: قطر 64 مم بطول 36 مم وفوقه قطر 32 مم بطول 60 مم", "size": [64, 64, 96], "family": "shaft"}
 {"text": "make a bushing 64 mm outside diameter, 32 mm hole, 40 mm high", "size": [64, 64, 40], "family": "bushing"}
-{"text": "عايز فلانشة قطر 100 وسمك 15، فيها 6 خروم قطر 10 على دايرة 70", "size": [100, 100, 15], "family": "flange"}
+{"text": "عايز فلانشة قطر 100 وسمك 15 وفيها 6 خروم قطر 10 على دايرة 70", "size": [100, 100, 15], "family": "flange"}
 {"text": "make an angle bracket: base 72 x 50, upright 48 high, all 20 mm thick", "size": [72, 50, 48], "family": "bracket"}
 {"text": "ارسم قرص قطره 80 مم وسمكه 15 مم واخرم فيه 8 خروم قطر 12 على دايرة 46 مم", "size": [80, 80, 15], "family": "flange"}
 {"text": "a plate 76 x 90 x 12 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [76, 90, 12], "family": "plate"}
 {"text": "ماسورة قطرها 110 وارتفاعها 12 وفيها خرم قطره 55 من أولها لآخرها", "size": [110, 110, 12], "family": "bushing"}
 {"text": "a tube 36 mm diameter 30 mm high with a 18 mm bore through it", "size": [36, 36, 30], "family": "bushing"}
-{"text": "لوح قاعدة 130×40 سمك 10، ٤ خروم في الأركان قطر 5 بعيد 8 مم عن الجوانب", "size": [130, 40, 10], "family": "plate"}
+{"text": "لوح قاعدة 130×40 سمك 10 وفيه ٤ خروم في الأركان قطر 5 بعيد 8 مم عن الجوانب", "size": [130, 40, 10], "family": "plate"}
 {"text": "make an angle bracket: base 96 x 60, upright 72 high, all 12 mm thick", "size": [96, 60, 72], "family": "bracket"}
 {"text": "اعمل عمود بدرجتين: قطر 100 مم بطول 30 مم وفوقه قطر 50 مم بطول 80 مم", "size": [100, 100, 110], "family": "shaft"}
 {"text": "an L bracket 30 mm long, 96 mm wide, 36 mm high, 12 mm thick", "size": [30, 96, 36], "family": "bracket"}
-{"text": "كتيفة L: القاعدة 72 في 40 والجزء الواقف ارتفاعه 30، السمك 10 مم", "size": [72, 40, 30], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 72 في 40 والجزء الواقف ارتفاعه 30 والسمك 10 مم", "size": [72, 40, 30], "family": "bracket"}
 {"text": "an L bracket 110 mm long, 60 mm wide, 40 mm high, 8 mm thick", "size": [110, 60, 40], "family": "bracket"}
-{"text": "لوح قاعدة 88×72 سمك 6، ٤ خروم في الأركان قطر 12 بعيد 12 مم عن الجوانب", "size": [88, 72, 6], "family": "plate"}
+{"text": "لوح قاعدة 88×72 سمك 6 وفيه ٤ خروم في الأركان قطر 12 بعيد 12 مم عن الجوانب", "size": [88, 72, 6], "family": "plate"}
 {"text": "an L bracket 80 mm long, 96 mm wide, 96 mm high, 10 mm thick", "size": [80, 96, 96], "family": "bracket"}
 {"text": "اعمل فلانشة قطرها 60 مم وسمكها 10 مم فيها 6 خروم قطر 4 مم على دايرة 38 مم", "size": [60, 60, 10], "family": "flange"}
 {"text": "make a bushing 120 mm outside diameter, 60 mm hole, 12 mm high", "size": [120, 120, 12], "family": "bushing"}
 {"text": "اعمل عمود بدرجتين: قطر 110 مم بطول 45 مم وفوقه قطر 55 مم بطول 80 مم", "size": [110, 110, 125], "family": "shaft"}
 {"text": "make a bushing 72 mm outside diameter, 36 mm hole, 20 mm high", "size": [72, 72, 20], "family": "bushing"}
-{"text": "لوح قاعدة 100×48 سمك 15، ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [100, 48, 15], "family": "plate"}
+{"text": "لوح قاعدة 100×48 سمك 15 وفيه ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [100, 48, 15], "family": "plate"}
 {"text": "a round flange, diameter 80, thickness 15, 8 holes d 10 on a 50 mm bolt circle", "size": [80, 80, 15], "family": "flange"}
 {"text": "اعمل عمود بدرجتين: قطر 30 مم بطول 36 مم وفوقه قطر 15 مم بطول 60 مم", "size": [30, 30, 96], "family": "shaft"}
 {"text": "a stepped shaft: 30 mm diameter for 24 mm with 15 mm diameter for 80 mm on top", "size": [30, 30, 104], "family": "shaft"}
@@ -211,13 +211,13 @@
 {"text": "make an angle bracket: base 70 x 96, upright 50 high, all 10 mm thick", "size": [70, 96, 50], "family": "bracket"}
 {"text": "اعمل فلانشة قطرها 36 مم وسمكها 10 مم فيها 6 خروم قطر 4 مم على دايرة 20 مم", "size": [36, 36, 10], "family": "flange"}
 {"text": "a tube 72 mm diameter 30 mm high with a 36 mm bore through it", "size": [72, 72, 30], "family": "bushing"}
-{"text": "عايز فلانشة قطر 30 وسمك 10، فيها 8 خروم قطر 8 على دايرة 10", "size": [30, 30, 10], "family": "flange"}
+{"text": "عايز فلانشة قطر 30 وسمك 10 وفيها 8 خروم قطر 8 على دايرة 10", "size": [30, 30, 10], "family": "flange"}
 {"text": "make a shaft with two steps, d 110 length 30 and d 55 length 60 above it", "size": [110, 110, 90], "family": "shaft"}
-{"text": "عايز فلانشة قطر 36 وسمك 10، فيها 4 خروم قطر 6 على دايرة 20", "size": [36, 36, 10], "family": "flange"}
+{"text": "عايز فلانشة قطر 36 وسمك 10 وفيها 4 خروم قطر 6 على دايرة 20", "size": [36, 36, 10], "family": "flange"}
 {"text": "a plate 104 x 80 x 12 mm with a 12 mm hole in each corner, 12 mm from the edges", "size": [104, 80, 12], "family": "plate"}
 {"text": "اعمل زاوية على شكل L طولها 64 مم وعرضها 80 مم وارتفاعها 72 مم وسمكها 10 مم", "size": [64, 80, 72], "family": "bracket"}
 {"text": "make a shaft with two steps, d 36 length 60 and d 18 length 48 above it", "size": [36, 36, 108], "family": "shaft"}
-{"text": "لوح قاعدة 80×72 سمك 15، ٤ خروم في الأركان قطر 6 بعيد 8 مم عن الجوانب", "size": [80, 72, 15], "family": "plate"}
+{"text": "لوح قاعدة 80×72 سمك 15 وفيه ٤ خروم في الأركان قطر 6 بعيد 8 مم عن الجوانب", "size": [80, 72, 15], "family": "plate"}
 {"text": "make an angle bracket: base 70 x 36, upright 80 high, all 12 mm thick", "size": [70, 36, 80], "family": "bracket"}
 {"text": "اعمل جلبة قطرها الخارجي 90 مم وفيها خرم 45 مم وارتفاعها 12 مم", "size": [90, 90, 12], "family": "bushing"}
 {"text": "create a disc 70 mm diameter 12 mm thick and drill 3 holes of 10 mm on a 40 mm circle", "size": [70, 70, 12], "family": "flange"}
@@ -225,19 +225,19 @@
 {"text": "create a disc 80 mm diameter 8 mm thick and drill 6 holes of 10 mm on a 50 mm circle", "size": [80, 80, 8], "family": "flange"}
 {"text": "اعمل زاوية على شكل L طولها 48 مم وعرضها 120 مم وارتفاعها 90 مم وسمكها 12 مم", "size": [48, 120, 90], "family": "bracket"}
 {"text": "make a shaft with two steps, d 36 length 24 and d 18 length 60 above it", "size": [36, 36, 84], "family": "shaft"}
-{"text": "لوح قاعدة 104×80 سمك 10، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [104, 80, 10], "family": "plate"}
+{"text": "لوح قاعدة 104×80 سمك 10 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [104, 80, 10], "family": "plate"}
 {"text": "a stepped shaft: 40 mm diameter for 24 mm with 20 mm diameter for 48 mm on top", "size": [40, 40, 72], "family": "shaft"}
 {"text": "اعمل جلبة قطرها الخارجي 48 مم وفيها خرم 24 مم وارتفاعها 16 مم", "size": [48, 48, 16], "family": "bushing"}
 {"text": "a tube 40 mm diameter 40 mm high with a 20 mm bore through it", "size": [40, 40, 40], "family": "bushing"}
 {"text": "ارسم قرص قطره 48 مم وسمكه 15 مم واخرم فيه 8 خروم قطر 10 على دايرة 24 مم", "size": [48, 48, 15], "family": "flange"}
 {"text": "a tube 40 mm diameter 12 mm high with a 20 mm bore through it", "size": [40, 40, 12], "family": "bushing"}
-{"text": "كتيفة L: القاعدة 70 في 30 والجزء الواقف ارتفاعه 100، السمك 10 مم", "size": [70, 30, 100], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 70 في 30 والجزء الواقف ارتفاعه 100 والسمك 10 مم", "size": [70, 30, 100], "family": "bracket"}
 {"text": "an L bracket 64 mm long, 110 mm wide, 90 mm high, 10 mm thick", "size": [64, 110, 90], "family": "bracket"}
 {"text": "اعمل لوح 90 في 90 وسمكه 15 مم وفي كل ركن خرم قطر 10 على بعد 10 مم من الحرف", "size": [90, 90, 15], "family": "plate"}
 {"text": "make a flange 96 mm diameter 10 mm thick with 8 holes of 4 mm on a 74 mm circle", "size": [96, 96, 10], "family": "flange"}
 {"text": "اعمل فلانشة قطرها 36 مم وسمكها 12 مم فيها 6 خروم قطر 5 مم على دايرة 20 مم", "size": [36, 36, 12], "family": "flange"}
 {"text": "make a bushing 72 mm outside diameter, 36 mm hole, 16 mm high", "size": [72, 72, 16], "family": "bushing"}
-{"text": "لوح قاعدة 150×64 سمك 20، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [150, 64, 20], "family": "plate"}
+{"text": "لوح قاعدة 150×64 سمك 20 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [150, 64, 20], "family": "plate"}
 {"text": "a plate 120 x 50 x 12 mm with a 4 mm hole in each corner, 8 mm from the edges", "size": [120, 50, 12], "family": "plate"}
 {"text": "ماسورة قطرها 120 وارتفاعها 12 وفيها خرم قطره 60 من أولها لآخرها", "size": [120, 120, 12], "family": "bushing"}
 {"text": "an L bracket 36 mm long, 90 mm wide, 100 mm high, 12 mm thick", "size": [36, 90, 100], "family": "bracket"}
@@ -245,9 +245,9 @@
 {"text": "a tube 72 mm diameter 30 mm high with a 36 mm bore through it", "size": [72, 72, 30], "family": "bushing"}
 {"text": "اعمل عمود بدرجتين: قطر 90 مم بطول 30 مم وفوقه قطر 45 مم بطول 24 مم", "size": [90, 90, 54], "family": "shaft"}
 {"text": "make a flange 72 mm diameter 10 mm thick with 4 holes of 5 mm on a 50 mm circle", "size": [72, 72, 10], "family": "flange"}
-{"text": "عمود قطره 40 وطوله 36، وفوقه جزء قطره 20 وطوله 48", "size": [40, 40, 84], "family": "shaft"}
+{"text": "عمود قطره 40 وطوله 36 وفوقه جزء قطره 20 وطوله 48", "size": [40, 40, 84], "family": "shaft"}
 {"text": "make a shaft with two steps, d 30 length 45 and d 15 length 60 above it", "size": [30, 30, 105], "family": "shaft"}
-{"text": "عمود قطره 60 وطوله 60، وفوقه جزء قطره 30 وطوله 48", "size": [60, 60, 108], "family": "shaft"}
+{"text": "عمود قطره 60 وطوله 60 وفوقه جزء قطره 30 وطوله 48", "size": [60, 60, 108], "family": "shaft"}
 {"text": "a tube 96 mm diameter 20 mm high with a 48 mm bore through it", "size": [96, 96, 20], "family": "bushing"}
 {"text": "اعمل لوح 76 في 40 وسمكه 8 مم وفي كل ركن خرم قطر 8 على بعد 8 مم من الحرف", "size": [76, 40, 8], "family": "plate"}
 {"text": "make a bushing 80 mm outside diameter, 40 mm hole, 40 mm high", "size": [80, 80, 40], "family": "bushing"}
@@ -257,113 +257,121 @@
 {"text": "a plate 140 x 70 x 10 mm with a 12 mm hole in each corner, 12 mm from the edges", "size": [140, 70, 10], "family": "plate"}
 {"text": "اعمل فلانشة قطرها 40 مم وسمكها 12 مم فيها 4 خروم قطر 12 مم على دايرة 24 مم", "size": [40, 40, 12], "family": "flange"}
 {"text": "a stepped shaft: 36 mm diameter for 24 mm with 18 mm diameter for 24 mm on top", "size": [36, 36, 48], "family": "shaft"}
-{"text": "لوح قاعدة 136×70 سمك 6، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [136, 70, 6], "family": "plate"}
+{"text": "لوح قاعدة 136×70 سمك 6 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [136, 70, 6], "family": "plate"}
 {"text": "make a shaft with two steps, d 30 length 60 and d 15 length 60 above it", "size": [30, 30, 120], "family": "shaft"}
-{"text": "لوح قاعدة 136×90 سمك 20، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [136, 90, 20], "family": "plate"}
+{"text": "لوح قاعدة 136×90 سمك 20 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [136, 90, 20], "family": "plate"}
 {"text": "make an angle bracket: base 48 x 60, upright 48 high, all 15 mm thick", "size": [48, 60, 48], "family": "bracket"}
 {"text": "اعمل زاوية على شكل L طولها 36 مم وعرضها 70 مم وارتفاعها 110 مم وسمكها 10 مم", "size": [36, 70, 110], "family": "bracket"}
-{"text": "create a disc 90 mm diameter 20 mm thick and drill 6 holes of 6 mm on a 68 mm circle", "size": [90, 90, 20], "family": "flange"}
-{"text": "ماسورة قطرها 120 وارتفاعها 20 وفيها خرم قطره 60 من أولها لآخرها", "size": [120, 120, 20], "family": "bushing"}
-{"text": "make an angle bracket: base 100 x 80, upright 96 high, all 20 mm thick", "size": [100, 80, 96], "family": "bracket"}
-{"text": "عمود قطره 70 وطوله 24، وفوقه جزء قطره 35 وطوله 60", "size": [70, 70, 84], "family": "shaft"}
-{"text": "create a disc 96 mm diameter 10 mm thick and drill 8 holes of 10 mm on a 66 mm circle", "size": [96, 96, 10], "family": "flange"}
-{"text": "اعمل زاوية على شكل L طولها 60 مم وعرضها 64 مم وارتفاعها 120 مم وسمكها 10 مم", "size": [60, 64, 120], "family": "bracket"}
-{"text": "a tube 48 mm diameter 20 mm high with a 24 mm bore through it", "size": [48, 48, 20], "family": "bushing"}
-{"text": "اعمل جلبة قطرها الخارجي 72 مم وفيها خرم 36 مم وارتفاعها 20 مم", "size": [72, 72, 20], "family": "bushing"}
-{"text": "make a bushing 100 mm outside diameter, 50 mm hole, 12 mm high", "size": [100, 100, 12], "family": "bushing"}
-{"text": "اعمل عمود بدرجتين: قطر 48 مم بطول 18 مم وفوقه قطر 24 مم بطول 80 مم", "size": [48, 48, 98], "family": "shaft"}
-{"text": "an L bracket 50 mm long, 70 mm wide, 100 mm high, 12 mm thick", "size": [50, 70, 100], "family": "bracket"}
-{"text": "ماسورة قطرها 70 وارتفاعها 24 وفيها خرم قطره 35 من أولها لآخرها", "size": [70, 70, 24], "family": "bushing"}
-{"text": "an L bracket 40 mm long, 30 mm wide, 40 mm high, 12 mm thick", "size": [40, 30, 40], "family": "bracket"}
-{"text": "عمود قطره 30 وطوله 36، وفوقه جزء قطره 15 وطوله 24", "size": [30, 30, 60], "family": "shaft"}
-{"text": "an L bracket 70 mm long, 50 mm wide, 110 mm high, 8 mm thick", "size": [70, 50, 110], "family": "bracket"}
-{"text": "اعمل عمود بدرجتين: قطر 80 مم بطول 36 مم وفوقه قطر 40 مم بطول 32 مم", "size": [80, 80, 68], "family": "shaft"}
-{"text": "a tube 90 mm diameter 24 mm high with a 45 mm bore through it", "size": [90, 90, 24], "family": "bushing"}
-{"text": "اعمل زاوية على شكل L طولها 30 مم وعرضها 70 مم وارتفاعها 72 مم وسمكها 12 مم", "size": [30, 70, 72], "family": "bracket"}
-{"text": "make an angle bracket: base 30 x 110, upright 72 high, all 20 mm thick", "size": [30, 110, 72], "family": "bracket"}
-{"text": "اعمل جلبة قطرها الخارجي 64 مم وفيها خرم 32 مم وارتفاعها 12 مم", "size": [64, 64, 12], "family": "bushing"}
-{"text": "a tube 60 mm diameter 24 mm high with a 30 mm bore through it", "size": [60, 60, 24], "family": "bushing"}
-{"text": "اعمل عمود بدرجتين: قطر 70 مم بطول 60 مم وفوقه قطر 35 مم بطول 80 مم", "size": [70, 70, 140], "family": "shaft"}
-{"text": "make a base plate 88 by 100, 8 thick, 4 corner holes d 6 at 8 mm from the sides", "size": [88, 100, 8], "family": "plate"}
-{"text": "ماسورة قطرها 50 وارتفاعها 20 وفيها خرم قطره 25 من أولها لآخرها", "size": [50, 50, 20], "family": "bushing"}
-{"text": "make a bushing 30 mm outside diameter, 15 mm hole, 12 mm high", "size": [30, 30, 12], "family": "bushing"}
-{"text": "اعمل عمود بدرجتين: قطر 30 مم بطول 45 مم وفوقه قطر 15 مم بطول 80 مم", "size": [30, 30, 125], "family": "shaft"}
-{"text": "a plate 160 x 70 x 10 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [160, 70, 10], "family": "plate"}
-{"text": "عمود قطره 30 وطوله 60، وفوقه جزء قطره 15 وطوله 80", "size": [30, 30, 140], "family": "shaft"}
-{"text": "create a disc 110 mm diameter 10 mm thick and drill 3 holes of 6 mm on a 88 mm circle", "size": [110, 110, 10], "family": "flange"}
-{"text": "لوح قاعدة 140×100 سمك 12، ٤ خروم في الأركان قطر 5 بعيد 8 مم عن الجوانب", "size": [140, 100, 12], "family": "plate"}
-{"text": "make a bushing 110 mm outside diameter, 55 mm hole, 20 mm high", "size": [110, 110, 20], "family": "bushing"}
-{"text": "اعمل عمود بدرجتين: قطر 60 مم بطول 24 مم وفوقه قطر 30 مم بطول 80 مم", "size": [60, 60, 104], "family": "shaft"}
-{"text": "make a shaft with two steps, d 80 length 45 and d 40 length 32 above it", "size": [80, 80, 77], "family": "shaft"}
-{"text": "ماسورة قطرها 48 وارتفاعها 40 وفيها خرم قطره 24 من أولها لآخرها", "size": [48, 48, 40], "family": "bushing"}
-{"text": "an L bracket 40 mm long, 36 mm wide, 120 mm high, 10 mm thick", "size": [40, 36, 120], "family": "bracket"}
-{"text": "كتيفة L: القاعدة 30 في 36 والجزء الواقف ارتفاعه 50، السمك 20 مم", "size": [30, 36, 50], "family": "bracket"}
+{"text": "create a disc 70 mm diameter 12 mm thick and drill 6 holes of 6 mm on a 48 mm circle", "size": [70, 70, 12], "family": "flange"}
+{"text": "ارسم قرص قطره 64 مم وسمكه 8 مم واخرم فيه 6 خروم قطر 6 على دايرة 42 مم", "size": [64, 64, 8], "family": "flange"}
+{"text": "create a disc 64 mm diameter 6 mm thick and drill 8 holes of 6 mm on a 42 mm circle", "size": [64, 64, 6], "family": "flange"}
+{"text": "عايز فلانشة قطر 80 وسمك 10 وفيها 6 خروم قطر 5 على دايرة 58", "size": [80, 80, 10], "family": "flange"}
+{"text": "a round flange, diameter 70, thickness 20, 6 holes d 6 on a 48 mm bolt circle", "size": [70, 70, 20], "family": "flange"}
+{"text": "عايز فلانشة قطر 110 وسمك 12 وفيها 3 خروم قطر 5 على دايرة 88", "size": [110, 110, 12], "family": "flange"}
+{"text": "create a disc 48 mm diameter 20 mm thick and drill 6 holes of 10 mm on a 24 mm circle", "size": [48, 48, 20], "family": "flange"}
+{"text": "عايز فلانشة قطر 50 وسمك 20 وفيها 6 خروم قطر 12 على دايرة 22", "size": [50, 50, 20], "family": "flange"}
+{"text": "a round flange, diameter 64, thickness 8, 6 holes d 10 on a 34 mm bolt circle", "size": [64, 64, 8], "family": "flange"}
+{"text": "ارسم قرص قطره 50 مم وسمكه 12 مم واخرم فيه 3 خروم قطر 4 على دايرة 34 مم", "size": [50, 50, 12], "family": "flange"}
+{"text": "make a flange 48 mm diameter 6 mm thick with 4 holes of 5 mm on a 32 mm circle", "size": [48, 48, 6], "family": "flange"}
+{"text": "ارسم قرص قطره 70 مم وسمكه 12 مم واخرم فيه 8 خروم قطر 5 على دايرة 48 مم", "size": [70, 70, 12], "family": "flange"}
+{"text": "create a disc 60 mm diameter 10 mm thick and drill 8 holes of 10 mm on a 30 mm circle", "size": [60, 60, 10], "family": "flange"}
+{"text": "عايز فلانشة قطر 100 وسمك 6 وفيها 3 خروم قطر 4 على دايرة 78", "size": [100, 100, 6], "family": "flange"}
+{"text": "make a flange 48 mm diameter 6 mm thick with 6 holes of 10 mm on a 24 mm circle", "size": [48, 48, 6], "family": "flange"}
+{"text": "عايز فلانشة قطر 30 وسمك 20 وفيها 8 خروم قطر 6 على دايرة 14", "size": [30, 30, 20], "family": "flange"}
+{"text": "create a disc 50 mm diameter 15 mm thick and drill 4 holes of 4 mm on a 34 mm circle", "size": [50, 50, 15], "family": "flange"}
+{"text": "عايز فلانشة قطر 120 وسمك 10 وفيها 8 خروم قطر 5 على دايرة 98", "size": [120, 120, 10], "family": "flange"}
+{"text": "a round flange, diameter 48, thickness 8, 4 holes d 8 on a 28 mm bolt circle", "size": [48, 48, 8], "family": "flange"}
+{"text": "عايز فلانشة قطر 48 وسمك 20 وفيها 3 خروم قطر 4 على دايرة 32", "size": [48, 48, 20], "family": "flange"}
+{"text": "make a flange 72 mm diameter 12 mm thick with 6 holes of 4 mm on a 50 mm circle", "size": [72, 72, 12], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 110 مم وسمكها 20 مم فيها 6 خروم قطر 5 مم على دايرة 88 مم", "size": [110, 110, 20], "family": "flange"}
+{"text": "a round flange, diameter 90, thickness 6, 4 holes d 5 on a 68 mm bolt circle", "size": [90, 90, 6], "family": "flange"}
+{"text": "ارسم قرص قطره 70 مم وسمكه 15 مم واخرم فيه 6 خروم قطر 12 على دايرة 36 مم", "size": [70, 70, 15], "family": "flange"}
+{"text": "a round flange, diameter 36, thickness 6, 4 holes d 12 on a 22 mm bolt circle", "size": [36, 36, 6], "family": "flange"}
+{"text": "عايز فلانشة قطر 100 وسمك 8 وفيها 6 خروم قطر 6 على دايرة 78", "size": [100, 100, 8], "family": "flange"}
+{"text": "make a flange 96 mm diameter 8 mm thick with 4 holes of 6 mm on a 74 mm circle", "size": [96, 96, 8], "family": "flange"}
+{"text": "ارسم قرص قطره 60 مم وسمكه 6 مم واخرم فيه 3 خروم قطر 4 على دايرة 38 مم", "size": [60, 60, 6], "family": "flange"}
+{"text": "create a disc 80 mm diameter 15 mm thick and drill 3 holes of 10 mm on a 50 mm circle", "size": [80, 80, 15], "family": "flange"}
+{"text": "ارسم قرص قطره 70 مم وسمكه 15 مم واخرم فيه 3 خروم قطر 12 على دايرة 36 مم", "size": [70, 70, 15], "family": "flange"}
+{"text": "create a disc 70 mm diameter 10 mm thick and drill 3 holes of 10 mm on a 40 mm circle", "size": [70, 70, 10], "family": "flange"}
+{"text": "عايز فلانشة قطر 96 وسمك 15 وفيها 3 خروم قطر 12 على دايرة 62", "size": [96, 96, 15], "family": "flange"}
+{"text": "a round flange, diameter 64, thickness 10, 6 holes d 10 on a 34 mm bolt circle", "size": [64, 64, 10], "family": "flange"}
+{"text": "عايز فلانشة قطر 70 وسمك 15 وفيها 4 خروم قطر 12 على دايرة 36", "size": [70, 70, 15], "family": "flange"}
+{"text": "create a disc 100 mm diameter 12 mm thick and drill 4 holes of 6 mm on a 78 mm circle", "size": [100, 100, 12], "family": "flange"}
+{"text": "عايز فلانشة قطر 64 وسمك 20 وفيها 6 خروم قطر 5 على دايرة 42", "size": [64, 64, 20], "family": "flange"}
+{"text": "create a disc 30 mm diameter 8 mm thick and drill 4 holes of 5 mm on a 14 mm circle", "size": [30, 30, 8], "family": "flange"}
+{"text": "ارسم قرص قطره 60 مم وسمكه 15 مم واخرم فيه 6 خروم قطر 10 على دايرة 30 مم", "size": [60, 60, 15], "family": "flange"}
+{"text": "create a disc 80 mm diameter 6 mm thick and drill 4 holes of 12 mm on a 46 mm circle", "size": [80, 80, 6], "family": "flange"}
+{"text": "عايز فلانشة قطر 70 وسمك 6 وفيها 3 خروم قطر 12 على دايرة 36", "size": [70, 70, 6], "family": "flange"}
+{"text": "make a flange 110 mm diameter 6 mm thick with 8 holes of 12 mm on a 76 mm circle", "size": [110, 110, 6], "family": "flange"}
+{"text": "عايز فلانشة قطر 36 وسمك 8 وفيها 6 خروم قطر 6 على دايرة 20", "size": [36, 36, 8], "family": "flange"}
+{"text": "create a disc 100 mm diameter 8 mm thick and drill 3 holes of 4 mm on a 78 mm circle", "size": [100, 100, 8], "family": "flange"}
+{"text": "عايز فلانشة قطر 60 وسمك 12 وفيها 3 خروم قطر 6 على دايرة 38", "size": [60, 60, 12], "family": "flange"}
+{"text": "a round flange, diameter 70, thickness 12, 3 holes d 8 on a 44 mm bolt circle", "size": [70, 70, 12], "family": "flange"}
+{"text": "عايز فلانشة قطر 64 وسمك 15 وفيها 4 خروم قطر 10 على دايرة 34", "size": [64, 64, 15], "family": "flange"}
+{"text": "create a disc 72 mm diameter 12 mm thick and drill 8 holes of 10 mm on a 42 mm circle", "size": [72, 72, 12], "family": "flange"}
+{"text": "ارسم قرص قطره 72 مم وسمكه 10 مم واخرم فيه 8 خروم قطر 12 على دايرة 38 مم", "size": [72, 72, 10], "family": "flange"}
+{"text": "make a flange 60 mm diameter 20 mm thick with 8 holes of 4 mm on a 38 mm circle", "size": [60, 60, 20], "family": "flange"}
+{"text": "ارسم قرص قطره 90 مم وسمكه 10 مم واخرم فيه 4 خروم قطر 6 على دايرة 68 مم", "size": [90, 90, 10], "family": "flange"}
+{"text": "a round flange, diameter 30, thickness 8, 8 holes d 12 on a 18 mm bolt circle", "size": [30, 30, 8], "family": "flange"}
+{"text": "عايز فلانشة قطر 48 وسمك 12 وفيها 3 خروم قطر 6 على دايرة 32", "size": [48, 48, 12], "family": "flange"}
+{"text": "a round flange, diameter 72, thickness 20, 8 holes d 4 on a 50 mm bolt circle", "size": [72, 72, 20], "family": "flange"}
+{"text": "عايز فلانشة قطر 120 وسمك 8 وفيها 3 خروم قطر 12 على دايرة 86", "size": [120, 120, 8], "family": "flange"}
+{"text": "a round flange, diameter 90, thickness 15, 4 holes d 8 on a 64 mm bolt circle", "size": [90, 90, 15], "family": "flange"}
+{"text": "ارسم قرص قطره 64 مم وسمكه 8 مم واخرم فيه 6 خروم قطر 6 على دايرة 42 مم", "size": [64, 64, 8], "family": "flange"}
+{"text": "make a flange 30 mm diameter 12 mm thick with 8 holes of 12 mm on a 18 mm circle", "size": [30, 30, 12], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 80 مم وسمكها 10 مم فيها 6 خروم قطر 12 مم على دايرة 46 مم", "size": [80, 80, 10], "family": "flange"}
+{"text": "a round flange, diameter 120, thickness 8, 8 holes d 8 on a 94 mm bolt circle", "size": [120, 120, 8], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 48 مم وسمكها 6 مم فيها 4 خروم قطر 8 مم على دايرة 28 مم", "size": [48, 48, 6], "family": "flange"}
+{"text": "create a disc 70 mm diameter 20 mm thick and drill 8 holes of 12 mm on a 36 mm circle", "size": [70, 70, 20], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 50 مم وسمكها 15 مم فيها 8 خروم قطر 8 مم على دايرة 30 مم", "size": [50, 50, 15], "family": "flange"}
+{"text": "a round flange, diameter 72, thickness 20, 8 holes d 4 on a 50 mm bolt circle", "size": [72, 72, 20], "family": "flange"}
+{"text": "عايز فلانشة قطر 60 وسمك 15 وفيها 8 خروم قطر 12 على دايرة 26", "size": [60, 60, 15], "family": "flange"}
+{"text": "a tube 120 mm diameter 16 mm high with a 60 mm bore through it", "size": [120, 120, 16], "family": "bushing"}
+{"text": "اعمل عمود بدرجتين: قطر 110 مم بطول 24 مم وفوقه قطر 55 مم بطول 80 مم", "size": [110, 110, 104], "family": "shaft"}
+{"text": "make a bushing 48 mm outside diameter, 24 mm hole, 24 mm high", "size": [48, 48, 24], "family": "bushing"}
+{"text": "عمود قطره 80 وطوله 60 وفوقه جزء قطره 40 وطوله 24", "size": [80, 80, 84], "family": "shaft"}
+{"text": "make a base plate 112 by 80, 15 thick, 4 corner holes d 10 at 10 mm from the sides", "size": [112, 80, 15], "family": "plate"}
+{"text": "ارسم قرص قطره 96 مم وسمكه 10 مم واخرم فيه 3 خروم قطر 10 على دايرة 66 مم", "size": [96, 96, 10], "family": "flange"}
+{"text": "a plate 120 x 110 x 6 mm with a 12 mm hole in each corner, 12 mm from the edges", "size": [120, 110, 6], "family": "plate"}
+{"text": "ماسورة قطرها 50 وارتفاعها 12 وفيها خرم قطره 25 من أولها لآخرها", "size": [50, 50, 12], "family": "bushing"}
+{"text": "make a bushing 48 mm outside diameter, 24 mm hole, 16 mm high", "size": [48, 48, 16], "family": "bushing"}
+{"text": "اعمل لوح 140 في 90 وسمكه 10 مم وفي كل ركن خرم قطر 5 على بعد 8 مم من الحرف", "size": [140, 90, 10], "family": "plate"}
+{"text": "make a flange 64 mm diameter 20 mm thick with 4 holes of 5 mm on a 42 mm circle", "size": [64, 64, 20], "family": "flange"}
+{"text": "عمود قطره 48 وطوله 36 وفوقه جزء قطره 24 وطوله 24", "size": [48, 48, 60], "family": "shaft"}
+{"text": "a tube 70 mm diameter 30 mm high with a 35 mm bore through it", "size": [70, 70, 30], "family": "bushing"}
+{"text": "كتيفة L: القاعدة 72 في 70 والجزء الواقف ارتفاعه 64 والسمك 12 مم", "size": [72, 70, 64], "family": "bracket"}
+{"text": "make an angle bracket: base 60 x 110, upright 96 high, all 6 mm thick", "size": [60, 110, 96], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 36 في 60 والجزء الواقف ارتفاعه 120 والسمك 10 مم", "size": [36, 60, 120], "family": "bracket"}
+{"text": "make an angle bracket: base 64 x 50, upright 80 high, all 20 mm thick", "size": [64, 50, 80], "family": "bracket"}
+{"text": "ارسم قرص قطره 120 مم وسمكه 12 مم واخرم فيه 6 خروم قطر 5 على دايرة 98 مم", "size": [120, 120, 12], "family": "flange"}
+{"text": "a plate 120 x 30 x 8 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [120, 30, 8], "family": "plate"}
+{"text": "اعمل جلبة قطرها الخارجي 60 مم وفيها خرم 30 مم وارتفاعها 12 مم", "size": [60, 60, 12], "family": "bushing"}
+{"text": "a plate 80 x 36 x 20 mm with a 8 mm hole in each corner, 8 mm from the edges", "size": [80, 36, 20], "family": "plate"}
+{"text": "لوح قاعدة 136×90 سمك 15 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [136, 90, 15], "family": "plate"}
 {"text": "make a flange 100 mm diameter 12 mm thick with 4 holes of 4 mm on a 78 mm circle", "size": [100, 100, 12], "family": "flange"}
-{"text": "ماسورة قطرها 60 وارتفاعها 24 وفيها خرم قطره 30 من أولها لآخرها", "size": [60, 60, 24], "family": "bushing"}
-{"text": "make a base plate 110 by 70, 12 thick, 4 corner holes d 4 at 8 mm from the sides", "size": [110, 70, 12], "family": "plate"}
-{"text": "كتيفة L: القاعدة 64 في 120 والجزء الواقف ارتفاعه 50، السمك 15 مم", "size": [64, 120, 50], "family": "bracket"}
-{"text": "make a base plate 150 by 36, 10 thick, 4 corner holes d 6 at 8 mm from the sides", "size": [150, 36, 10], "family": "plate"}
-{"text": "اعمل لوح 80 في 60 وسمكه 12 مم وفي كل ركن خرم قطر 8 على بعد 8 مم من الحرف", "size": [80, 60, 12], "family": "plate"}
-{"text": "create a disc 48 mm diameter 20 mm thick and drill 3 holes of 5 mm on a 32 mm circle", "size": [48, 48, 20], "family": "flange"}
-{"text": "اعمل لوح 76 في 72 وسمكه 12 مم وفي كل ركن خرم قطر 10 على بعد 10 مم من الحرف", "size": [76, 72, 12], "family": "plate"}
-{"text": "a round flange, diameter 90, thickness 12, 8 holes d 4 on a 68 mm bolt circle", "size": [90, 90, 12], "family": "flange"}
-{"text": "عمود قطره 50 وطوله 18، وفوقه جزء قطره 25 وطوله 80", "size": [50, 50, 98], "family": "shaft"}
-{"text": "make a base plate 150 by 72, 8 thick, 4 corner holes d 8 at 8 mm from the sides", "size": [150, 72, 8], "family": "plate"}
-{"text": "اعمل جلبة قطرها الخارجي 70 مم وفيها خرم 35 مم وارتفاعها 20 مم", "size": [70, 70, 20], "family": "bushing"}
-{"text": "make a base plate 130 by 36, 8 thick, 4 corner holes d 6 at 8 mm from the sides", "size": [130, 36, 8], "family": "plate"}
-{"text": "عايز فلانشة قطر 36 وسمك 20، فيها 4 خروم قطر 10 على دايرة 12", "size": [36, 36, 20], "family": "flange"}
-{"text": "a plate 104 x 80 x 10 mm with a 12 mm hole in each corner, 12 mm from the edges", "size": [104, 80, 10], "family": "plate"}
-{"text": "لوح قاعدة 110×72 سمك 8، ٤ خروم في الأركان قطر 6 بعيد 8 مم عن الجوانب", "size": [110, 72, 8], "family": "plate"}
-{"text": "a tube 72 mm diameter 30 mm high with a 36 mm bore through it", "size": [72, 72, 30], "family": "bushing"}
-{"text": "ارسم قرص قطره 50 مم وسمكه 20 مم واخرم فيه 8 خروم قطر 4 على دايرة 34 مم", "size": [50, 50, 20], "family": "flange"}
-{"text": "make a bushing 120 mm outside diameter, 60 mm hole, 24 mm high", "size": [120, 120, 24], "family": "bushing"}
-{"text": "ماسورة قطرها 120 وارتفاعها 16 وفيها خرم قطره 60 من أولها لآخرها", "size": [120, 120, 16], "family": "bushing"}
-{"text": "a stepped shaft: 110 mm diameter for 24 mm with 55 mm diameter for 80 mm on top", "size": [110, 110, 104], "family": "shaft"}
-{"text": "اعمل جلبة قطرها الخارجي 48 مم وفيها خرم 24 مم وارتفاعها 24 مم", "size": [48, 48, 24], "family": "bushing"}
-{"text": "a stepped shaft: 80 mm diameter for 60 mm with 40 mm diameter for 24 mm on top", "size": [80, 80, 84], "family": "shaft"}
-{"text": "لوح قاعدة 112×80 سمك 15، ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [112, 80, 15], "family": "plate"}
-{"text": "create a disc 96 mm diameter 10 mm thick and drill 3 holes of 10 mm on a 66 mm circle", "size": [96, 96, 10], "family": "flange"}
-{"text": "لوح قاعدة 120×110 سمك 6، ٤ خروم في الأركان قطر 12 بعيد 12 مم عن الجوانب", "size": [120, 110, 6], "family": "plate"}
-{"text": "make a bushing 50 mm outside diameter, 25 mm hole, 12 mm high", "size": [50, 50, 12], "family": "bushing"}
-{"text": "اعمل جلبة قطرها الخارجي 48 مم وفيها خرم 24 مم وارتفاعها 16 مم", "size": [48, 48, 16], "family": "bushing"}
-{"text": "a plate 140 x 90 x 10 mm with a 5 mm hole in each corner, 8 mm from the edges", "size": [140, 90, 10], "family": "plate"}
-{"text": "ارسم قرص قطره 64 مم وسمكه 20 مم واخرم فيه 4 خروم قطر 5 على دايرة 42 مم", "size": [64, 64, 20], "family": "flange"}
-{"text": "a stepped shaft: 48 mm diameter for 36 mm with 24 mm diameter for 24 mm on top", "size": [48, 48, 60], "family": "shaft"}
-{"text": "اعمل جلبة قطرها الخارجي 70 مم وفيها خرم 35 مم وارتفاعها 30 مم", "size": [70, 70, 30], "family": "bushing"}
-{"text": "make an angle bracket: base 72 x 70, upright 64 high, all 12 mm thick", "size": [72, 70, 64], "family": "bracket"}
-{"text": "كتيفة L: القاعدة 60 في 110 والجزء الواقف ارتفاعه 96، السمك 6 مم", "size": [60, 110, 96], "family": "bracket"}
-{"text": "make an angle bracket: base 36 x 60, upright 120 high, all 10 mm thick", "size": [36, 60, 120], "family": "bracket"}
-{"text": "اعمل زاوية على شكل L طولها 64 مم وعرضها 50 مم وارتفاعها 80 مم وسمكها 20 مم", "size": [64, 50, 80], "family": "bracket"}
-{"text": "create a disc 120 mm diameter 12 mm thick and drill 6 holes of 5 mm on a 98 mm circle", "size": [120, 120, 12], "family": "flange"}
-{"text": "اعمل لوح 120 في 30 وسمكه 8 مم وفي كل ركن خرم قطر 10 على بعد 10 مم من الحرف", "size": [120, 30, 8], "family": "plate"}
-{"text": "make a bushing 60 mm outside diameter, 30 mm hole, 12 mm high", "size": [60, 60, 12], "family": "bushing"}
-{"text": "لوح قاعدة 80×36 سمك 20، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [80, 36, 20], "family": "plate"}
-{"text": "a plate 136 x 90 x 15 mm with a 8 mm hole in each corner, 8 mm from the edges", "size": [136, 90, 15], "family": "plate"}
-{"text": "عايز فلانشة قطر 100 وسمك 12، فيها 4 خروم قطر 4 على دايرة 78", "size": [100, 100, 12], "family": "flange"}
-{"text": "make a shaft with two steps, d 48 length 36 and d 24 length 48 above it", "size": [48, 48, 84], "family": "shaft"}
-{"text": "عمود قطره 100 وطوله 18، وفوقه جزء قطره 50 وطوله 32", "size": [100, 100, 50], "family": "shaft"}
-{"text": "a plate 150 x 110 x 12 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [150, 110, 12], "family": "plate"}
-{"text": "لوح قاعدة 120×90 سمك 12، ٤ خروم في الأركان قطر 4 بعيد 8 مم عن الجوانب", "size": [120, 90, 12], "family": "plate"}
-{"text": "make a shaft with two steps, d 100 length 36 and d 50 length 40 above it", "size": [100, 100, 76], "family": "shaft"}
-{"text": "كتيفة L: القاعدة 80 في 100 والجزء الواقف ارتفاعه 30، السمك 10 مم", "size": [80, 100, 30], "family": "bracket"}
-{"text": "a stepped shaft: 50 mm diameter for 30 mm with 25 mm diameter for 32 mm on top", "size": [50, 50, 62], "family": "shaft"}
-{"text": "اعمل عمود بدرجتين: قطر 90 مم بطول 45 مم وفوقه قطر 45 مم بطول 48 مم", "size": [90, 90, 93], "family": "shaft"}
-{"text": "an L bracket 60 mm long, 100 mm wide, 36 mm high, 15 mm thick", "size": [60, 100, 36], "family": "bracket"}
-{"text": "لوح قاعدة 160×110 سمك 8، ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [160, 110, 8], "family": "plate"}
-{"text": "make an angle bracket: base 60 x 30, upright 60 high, all 10 mm thick", "size": [60, 30, 60], "family": "bracket"}
-{"text": "اعمل فلانشة قطرها 40 مم وسمكها 6 مم فيها 6 خروم قطر 6 مم على دايرة 24 مم", "size": [40, 40, 6], "family": "flange"}
-{"text": "an L bracket 36 mm long, 64 mm wide, 30 mm high, 8 mm thick", "size": [36, 64, 30], "family": "bracket"}
-{"text": "اعمل فلانشة قطرها 72 مم وسمكها 10 مم فيها 3 خروم قطر 8 مم على دايرة 46 مم", "size": [72, 72, 10], "family": "flange"}
-{"text": "make a shaft with two steps, d 110 length 30 and d 55 length 40 above it", "size": [110, 110, 70], "family": "shaft"}
-{"text": "اعمل فلانشة قطرها 90 مم وسمكها 8 مم فيها 4 خروم قطر 10 مم على دايرة 60 مم", "size": [90, 90, 8], "family": "flange"}
-{"text": "make an angle bracket: base 90 x 70, upright 96 high, all 8 mm thick", "size": [90, 70, 96], "family": "bracket"}
-{"text": "اعمل عمود بدرجتين: قطر 50 مم بطول 30 مم وفوقه قطر 25 مم بطول 60 مم", "size": [50, 50, 90], "family": "shaft"}
-{"text": "a tube 72 mm diameter 16 mm high with a 36 mm bore through it", "size": [72, 72, 16], "family": "bushing"}
-{"text": "كتيفة L: القاعدة 40 في 120 والجزء الواقف ارتفاعه 80، السمك 15 مم", "size": [40, 120, 80], "family": "bracket"}
+{"text": "اعمل عمود بدرجتين: قطر 48 مم بطول 36 مم وفوقه قطر 24 مم بطول 48 مم", "size": [48, 48, 84], "family": "shaft"}
+{"text": "a stepped shaft: 100 mm diameter for 18 mm with 50 mm diameter for 32 mm on top", "size": [100, 100, 50], "family": "shaft"}
+{"text": "اعمل لوح 150 في 110 وسمكه 12 مم وفي كل ركن خرم قطر 10 على بعد 10 مم من الحرف", "size": [150, 110, 12], "family": "plate"}
+{"text": "make a base plate 120 by 90, 12 thick, 4 corner holes d 4 at 8 mm from the sides", "size": [120, 90, 12], "family": "plate"}
+{"text": "عمود قطره 100 وطوله 36 وفوقه جزء قطره 50 وطوله 40", "size": [100, 100, 76], "family": "shaft"}
+{"text": "make an angle bracket: base 80 x 100, upright 30 high, all 10 mm thick", "size": [80, 100, 30], "family": "bracket"}
+{"text": "اعمل عمود بدرجتين: قطر 50 مم بطول 30 مم وفوقه قطر 25 مم بطول 32 مم", "size": [50, 50, 62], "family": "shaft"}
+{"text": "a stepped shaft: 90 mm diameter for 45 mm with 45 mm diameter for 48 mm on top", "size": [90, 90, 93], "family": "shaft"}
+{"text": "كتيفة L: القاعدة 60 في 100 والجزء الواقف ارتفاعه 36 والسمك 15 مم", "size": [60, 100, 36], "family": "bracket"}
+{"text": "a plate 160 x 110 x 8 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [160, 110, 8], "family": "plate"}
+{"text": "ماسورة قطرها 30 وارتفاعها 16 وفيها خرم قطره 15 من أولها لآخرها", "size": [30, 30, 16], "family": "bushing"}
+{"text": "a round flange, diameter 40, thickness 6, 6 holes d 6 on a 24 mm bolt circle", "size": [40, 40, 6], "family": "flange"}
+{"text": "كتيفة L: القاعدة 60 في 110 والجزء الواقف ارتفاعه 50 والسمك 20 مم", "size": [60, 110, 50], "family": "bracket"}
+{"text": "a stepped shaft: 64 mm diameter for 18 mm with 32 mm diameter for 48 mm on top", "size": [64, 64, 66], "family": "shaft"}
+{"text": "اعمل فلانشة قطرها 80 مم وسمكها 8 مم فيها 6 خروم قطر 8 مم على دايرة 54 مم", "size": [80, 80, 8], "family": "flange"}
+{"text": "a tube 64 mm diameter 12 mm high with a 32 mm bore through it", "size": [64, 64, 12], "family": "bushing"}
+{"text": "عايز فلانشة قطر 96 وسمك 20 وفيها 6 خروم قطر 10 على دايرة 66", "size": [96, 96, 20], "family": "flange"}
+{"text": "make an angle bracket: base 50 x 72, upright 72 high, all 8 mm thick", "size": [50, 72, 72], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 40 في 120 والجزء الواقف ارتفاعه 80 والسمك 15 مم", "size": [40, 120, 80], "family": "bracket"}
 {"text": "a plate 70 x 36 x 20 mm with a 4 mm hole in each corner, 8 mm from the edges", "size": [70, 36, 20], "family": "plate"}
 {"text": "ماسورة قطرها 90 وارتفاعها 40 وفيها خرم قطره 45 من أولها لآخرها", "size": [90, 90, 40], "family": "bushing"}
 {"text": "make a base plate 120 by 100, 8 thick, 4 corner holes d 4 at 8 mm from the sides", "size": [120, 100, 8], "family": "plate"}
-{"text": "كتيفة L: القاعدة 40 في 64 والجزء الواقف ارتفاعه 48، السمك 20 مم", "size": [40, 64, 48], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 40 في 64 والجزء الواقف ارتفاعه 48 والسمك 20 مم", "size": [40, 64, 48], "family": "bracket"}
 {"text": "make a base plate 70 by 110, 10 thick, 4 corner holes d 10 at 10 mm from the sides", "size": [70, 110, 10], "family": "plate"}
 {"text": "اعمل عمود بدرجتين: قطر 72 مم بطول 60 مم وفوقه قطر 36 مم بطول 80 مم", "size": [72, 72, 140], "family": "shaft"}
 {"text": "make a flange 48 mm diameter 10 mm thick with 8 holes of 5 mm on a 32 mm circle", "size": [48, 48, 10], "family": "flange"}
@@ -371,15 +379,15 @@
 {"text": "create a disc 30 mm diameter 12 mm thick and drill 4 holes of 5 mm on a 14 mm circle", "size": [30, 30, 12], "family": "flange"}
 {"text": "اعمل جلبة قطرها الخارجي 90 مم وفيها خرم 45 مم وارتفاعها 40 مم", "size": [90, 90, 40], "family": "bushing"}
 {"text": "a round flange, diameter 96, thickness 20, 8 holes d 8 on a 70 mm bolt circle", "size": [96, 96, 20], "family": "flange"}
-{"text": "عمود قطره 100 وطوله 18، وفوقه جزء قطره 50 وطوله 24", "size": [100, 100, 42], "family": "shaft"}
+{"text": "عمود قطره 100 وطوله 18 وفوقه جزء قطره 50 وطوله 24", "size": [100, 100, 42], "family": "shaft"}
 {"text": "make a base plate 160 by 80, 10 thick, 4 corner holes d 8 at 8 mm from the sides", "size": [160, 80, 10], "family": "plate"}
 {"text": "ماسورة قطرها 72 وارتفاعها 12 وفيها خرم قطره 36 من أولها لآخرها", "size": [72, 72, 12], "family": "bushing"}
 {"text": "a tube 36 mm diameter 40 mm high with a 18 mm bore through it", "size": [36, 36, 40], "family": "bushing"}
-{"text": "عمود قطره 96 وطوله 18، وفوقه جزء قطره 48 وطوله 80", "size": [96, 96, 98], "family": "shaft"}
+{"text": "عمود قطره 96 وطوله 18 وفوقه جزء قطره 48 وطوله 80", "size": [96, 96, 98], "family": "shaft"}
 {"text": "make an angle bracket: base 36 x 120, upright 64 high, all 15 mm thick", "size": [36, 120, 64], "family": "bracket"}
 {"text": "اعمل زاوية على شكل L طولها 72 مم وعرضها 90 مم وارتفاعها 90 مم وسمكها 10 مم", "size": [72, 90, 90], "family": "bracket"}
 {"text": "an L bracket 70 mm long, 80 mm wide, 80 mm high, 6 mm thick", "size": [70, 80, 80], "family": "bracket"}
-{"text": "لوح قاعدة 140×64 سمك 12، ٤ خروم في الأركان قطر 4 بعيد 8 مم عن الجوانب", "size": [140, 64, 12], "family": "plate"}
+{"text": "لوح قاعدة 140×64 سمك 12 وفيه ٤ خروم في الأركان قطر 4 بعيد 8 مم عن الجوانب", "size": [140, 64, 12], "family": "plate"}
 {"text": "a plate 88 x 60 x 20 mm with a 12 mm hole in each corner, 12 mm from the edges", "size": [88, 60, 20], "family": "plate"}
 {"text": "ماسورة قطرها 120 وارتفاعها 30 وفيها خرم قطره 60 من أولها لآخرها", "size": [120, 120, 30], "family": "bushing"}
 {"text": "make a shaft with two steps, d 120 length 36 and d 60 length 60 above it", "size": [120, 120, 96], "family": "shaft"}
@@ -387,23 +395,23 @@
 {"text": "make an angle bracket: base 90 x 30, upright 90 high, all 12 mm thick", "size": [90, 30, 90], "family": "bracket"}
 {"text": "اعمل عمود بدرجتين: قطر 60 مم بطول 30 مم وفوقه قطر 30 مم بطول 48 مم", "size": [60, 60, 78], "family": "shaft"}
 {"text": "make a bushing 40 mm outside diameter, 20 mm hole, 20 mm high", "size": [40, 40, 20], "family": "bushing"}
-{"text": "لوح قاعدة 112×110 سمك 20، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [112, 110, 20], "family": "plate"}
+{"text": "لوح قاعدة 112×110 سمك 20 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [112, 110, 20], "family": "plate"}
 {"text": "make a bushing 72 mm outside diameter, 36 mm hole, 24 mm high", "size": [72, 72, 24], "family": "bushing"}
-{"text": "عايز فلانشة قطر 36 وسمك 8، فيها 3 خروم قطر 12 على دايرة 22", "size": [36, 36, 8], "family": "flange"}
+{"text": "عايز فلانشة قطر 36 وسمك 8 وفيها 3 خروم قطر 12 على دايرة 22", "size": [36, 36, 8], "family": "flange"}
 {"text": "make a base plate 112 by 64, 20 thick, 4 corner holes d 10 at 10 mm from the sides", "size": [112, 64, 20], "family": "plate"}
-{"text": "كتيفة L: القاعدة 100 في 100 والجزء الواقف ارتفاعه 90، السمك 15 مم", "size": [100, 100, 90], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 100 في 100 والجزء الواقف ارتفاعه 90 والسمك 15 مم", "size": [100, 100, 90], "family": "bracket"}
 {"text": "make a flange 110 mm diameter 6 mm thick with 4 holes of 5 mm on a 88 mm circle", "size": [110, 110, 6], "family": "flange"}
 {"text": "اعمل عمود بدرجتين: قطر 60 مم بطول 30 مم وفوقه قطر 30 مم بطول 48 مم", "size": [60, 60, 78], "family": "shaft"}
 {"text": "make a bushing 36 mm outside diameter, 18 mm hole, 30 mm high", "size": [36, 36, 30], "family": "bushing"}
-{"text": "عمود قطره 30 وطوله 36، وفوقه جزء قطره 15 وطوله 80", "size": [30, 30, 116], "family": "shaft"}
+{"text": "عمود قطره 30 وطوله 36 وفوقه جزء قطره 15 وطوله 80", "size": [30, 30, 116], "family": "shaft"}
 {"text": "make a bushing 120 mm outside diameter, 60 mm hole, 40 mm high", "size": [120, 120, 40], "family": "bushing"}
 {"text": "اعمل فلانشة قطرها 30 مم وسمكها 6 مم فيها 6 خروم قطر 5 مم على دايرة 14 مم", "size": [30, 30, 6], "family": "flange"}
 {"text": "a plate 76 x 110 x 6 mm with a 5 mm hole in each corner, 8 mm from the edges", "size": [76, 110, 6], "family": "plate"}
-{"text": "عايز فلانشة قطر 50 وسمك 15، فيها 8 خروم قطر 10 على دايرة 26", "size": [50, 50, 15], "family": "flange"}
+{"text": "عايز فلانشة قطر 50 وسمك 15 وفيها 8 خروم قطر 10 على دايرة 26", "size": [50, 50, 15], "family": "flange"}
 {"text": "make a base plate 136 by 72, 20 thick, 4 corner holes d 8 at 8 mm from the sides", "size": [136, 72, 20], "family": "plate"}
 {"text": "اعمل عمود بدرجتين: قطر 36 مم بطول 24 مم وفوقه قطر 18 مم بطول 80 مم", "size": [36, 36, 104], "family": "shaft"}
 {"text": "an L bracket 64 mm long, 48 mm wide, 80 mm high, 20 mm thick", "size": [64, 48, 80], "family": "bracket"}
-{"text": "عايز فلانشة قطر 70 وسمك 10، فيها 4 خروم قطر 5 على دايرة 48", "size": [70, 70, 10], "family": "flange"}
+{"text": "عايز فلانشة قطر 70 وسمك 10 وفيها 4 خروم قطر 5 على دايرة 48", "size": [70, 70, 10], "family": "flange"}
 {"text": "make a flange 120 mm diameter 20 mm thick with 8 holes of 12 mm on a 86 mm circle", "size": [120, 120, 20], "family": "flange"}
 {"text": "اعمل جلبة قطرها الخارجي 90 مم وفيها خرم 45 مم وارتفاعها 30 مم", "size": [90, 90, 30], "family": "bushing"}
 {"text": "make a base plate 160 by 64, 8 thick, 4 corner holes d 4 at 8 mm from the sides", "size": [160, 64, 8], "family": "plate"}
@@ -411,7 +419,7 @@
 {"text": "make a base plate 90 by 96, 12 thick, 4 corner holes d 10 at 10 mm from the sides", "size": [90, 96, 12], "family": "plate"}
 {"text": "اعمل عمود بدرجتين: قطر 70 مم بطول 24 مم وفوقه قطر 35 مم بطول 60 مم", "size": [70, 70, 84], "family": "shaft"}
 {"text": "a plate 104 x 36 x 10 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [104, 36, 10], "family": "plate"}
-{"text": "كتيفة L: القاعدة 96 في 30 والجزء الواقف ارتفاعه 40، السمك 10 مم", "size": [96, 30, 40], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 96 في 30 والجزء الواقف ارتفاعه 40 والسمك 10 مم", "size": [96, 30, 40], "family": "bracket"}
 {"text": "make a base plate 88 by 70, 20 thick, 4 corner holes d 4 at 8 mm from the sides", "size": [88, 70, 20], "family": "plate"}
 {"text": "ارسم قرص قطره 90 مم وسمكه 8 مم واخرم فيه 8 خروم قطر 4 على دايرة 68 مم", "size": [90, 90, 8], "family": "flange"}
 {"text": "a plate 110 x 80 x 8 mm with a 4 mm hole in each corner, 8 mm from the edges", "size": [110, 80, 8], "family": "plate"}
@@ -419,9 +427,9 @@
 {"text": "make a base plate 140 by 50, 6 thick, 4 corner holes d 5 at 8 mm from the sides", "size": [140, 50, 6], "family": "plate"}
 {"text": "ماسورة قطرها 50 وارتفاعها 24 وفيها خرم قطره 25 من أولها لآخرها", "size": [50, 50, 24], "family": "bushing"}
 {"text": "make a shaft with two steps, d 40 length 24 and d 20 length 80 above it", "size": [40, 40, 104], "family": "shaft"}
-{"text": "لوح قاعدة 104×70 سمك 6، ٤ خروم في الأركان قطر 5 بعيد 8 مم عن الجوانب", "size": [104, 70, 6], "family": "plate"}
+{"text": "لوح قاعدة 104×70 سمك 6 وفيه ٤ خروم في الأركان قطر 5 بعيد 8 مم عن الجوانب", "size": [104, 70, 6], "family": "plate"}
 {"text": "an L bracket 110 mm long, 120 mm wide, 70 mm high, 20 mm thick", "size": [110, 120, 70], "family": "bracket"}
-{"text": "لوح قاعدة 100×120 سمك 6، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [100, 120, 6], "family": "plate"}
+{"text": "لوح قاعدة 100×120 سمك 6 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [100, 120, 6], "family": "plate"}
 {"text": "a plate 76 x 90 x 12 mm with a 4 mm hole in each corner, 8 mm from the edges", "size": [76, 90, 12], "family": "plate"}
 {"text": "ارسم قرص قطره 96 مم وسمكه 15 مم واخرم فيه 3 خروم قطر 10 على دايرة 66 مم", "size": [96, 96, 15], "family": "flange"}
 {"text": "an L bracket 96 mm long, 30 mm wide, 120 mm high, 15 mm thick", "size": [96, 30, 120], "family": "bracket"}
@@ -430,91 +438,83 @@
 {"text": "اعمل جلبة قطرها الخارجي 60 مم وفيها خرم 30 مم وارتفاعها 30 مم", "size": [60, 60, 30], "family": "bushing"}
 {"text": "make an angle bracket: base 48 x 110, upright 36 high, all 12 mm thick", "size": [48, 110, 36], "family": "bracket"}
 {"text": "اعمل زاوية على شكل L طولها 100 مم وعرضها 120 مم وارتفاعها 50 مم وسمكها 20 مم", "size": [100, 120, 50], "family": "bracket"}
-{"text": "make a bushing 70 mm outside diameter, 35 mm hole, 30 mm high", "size": [70, 70, 30], "family": "bushing"}
-{"text": "عايز فلانشة قطر 60 وسمك 15، فيها 8 خروم قطر 12 على دايرة 26", "size": [60, 60, 15], "family": "flange"}
-{"text": "make a bushing 80 mm outside diameter, 40 mm hole, 40 mm high", "size": [80, 80, 40], "family": "bushing"}
-{"text": "لوح قاعدة 100×50 سمك 15، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [100, 50, 15], "family": "plate"}
-{"text": "a stepped shaft: 120 mm diameter for 45 mm with 60 mm diameter for 80 mm on top", "size": [120, 120, 125], "family": "shaft"}
-{"text": "عمود قطره 70 وطوله 60، وفوقه جزء قطره 35 وطوله 48", "size": [70, 70, 108], "family": "shaft"}
-{"text": "make a shaft with two steps, d 72 length 36 and d 36 length 60 above it", "size": [72, 72, 96], "family": "shaft"}
-{"text": "اعمل عمود بدرجتين: قطر 60 مم بطول 60 مم وفوقه قطر 30 مم بطول 60 مم", "size": [60, 60, 120], "family": "shaft"}
-{"text": "a stepped shaft: 110 mm diameter for 18 mm with 55 mm diameter for 32 mm on top", "size": [110, 110, 50], "family": "shaft"}
-{"text": "اعمل لوح 136 في 70 وسمكه 20 مم وفي كل ركن خرم قطر 10 على بعد 10 مم من الحرف", "size": [136, 70, 20], "family": "plate"}
-{"text": "a stepped shaft: 70 mm diameter for 45 mm with 35 mm diameter for 40 mm on top", "size": [70, 70, 85], "family": "shaft"}
-{"text": "عمود قطره 80 وطوله 24، وفوقه جزء قطره 40 وطوله 40", "size": [80, 80, 64], "family": "shaft"}
-{"text": "make a base plate 140 by 80, 8 thick, 4 corner holes d 12 at 12 mm from the sides", "size": [140, 80, 8], "family": "plate"}
-{"text": "لوح قاعدة 80×40 سمك 15، ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [80, 40, 15], "family": "plate"}
-{"text": "make a base plate 140 by 72, 8 thick, 4 corner holes d 4 at 8 mm from the sides", "size": [140, 72, 8], "family": "plate"}
-{"text": "ارسم قرص قطره 90 مم وسمكه 12 مم واخرم فيه 3 خروم قطر 4 على دايرة 68 مم", "size": [90, 90, 12], "family": "flange"}
-{"text": "an L bracket 100 mm long, 50 mm wide, 80 mm high, 12 mm thick", "size": [100, 50, 80], "family": "bracket"}
-{"text": "كتيفة L: القاعدة 64 في 110 والجزء الواقف ارتفاعه 40، السمك 12 مم", "size": [64, 110, 40], "family": "bracket"}
-{"text": "a stepped shaft: 90 mm diameter for 45 mm with 45 mm diameter for 24 mm on top", "size": [90, 90, 69], "family": "shaft"}
-{"text": "ماسورة قطرها 90 وارتفاعها 12 وفيها خرم قطره 45 من أولها لآخرها", "size": [90, 90, 12], "family": "bushing"}
-{"text": "make an angle bracket: base 90 x 72, upright 120 high, all 20 mm thick", "size": [90, 72, 120], "family": "bracket"}
-{"text": "اعمل لوح 130 في 110 وسمكه 10 مم وفي كل ركن خرم قطر 12 على بعد 12 مم من الحرف", "size": [130, 110, 10], "family": "plate"}
-{"text": "create a disc 120 mm diameter 10 mm thick and drill 8 holes of 6 mm on a 98 mm circle", "size": [120, 120, 10], "family": "flange"}
-{"text": "عمود قطره 70 وطوله 18، وفوقه جزء قطره 35 وطوله 40", "size": [70, 70, 58], "family": "shaft"}
-{"text": "make an angle bracket: base 60 x 90, upright 110 high, all 15 mm thick", "size": [60, 90, 110], "family": "bracket"}
-{"text": "اعمل لوح 136 في 120 وسمكه 10 مم وفي كل ركن خرم قطر 8 على بعد 8 مم من الحرف", "size": [136, 120, 10], "family": "plate"}
-{"text": "a stepped shaft: 90 mm diameter for 36 mm with 45 mm diameter for 32 mm on top", "size": [90, 90, 68], "family": "shaft"}
-{"text": "ماسورة قطرها 72 وارتفاعها 24 وفيها خرم قطره 36 من أولها لآخرها", "size": [72, 72, 24], "family": "bushing"}
-{"text": "make a bushing 100 mm outside diameter, 50 mm hole, 20 mm high", "size": [100, 100, 20], "family": "bushing"}
-{"text": "اعمل لوح 110 في 40 وسمكه 20 مم وفي كل ركن خرم قطر 5 على بعد 8 مم من الحرف", "size": [110, 40, 20], "family": "plate"}
-{"text": "a stepped shaft: 96 mm diameter for 45 mm with 48 mm diameter for 24 mm on top", "size": [96, 96, 69], "family": "shaft"}
-{"text": "ماسورة قطرها 96 وارتفاعها 16 وفيها خرم قطره 48 من أولها لآخرها", "size": [96, 96, 16], "family": "bushing"}
-{"text": "a stepped shaft: 72 mm diameter for 24 mm with 36 mm diameter for 60 mm on top", "size": [72, 72, 84], "family": "shaft"}
-{"text": "عمود قطره 110 وطوله 45، وفوقه جزء قطره 55 وطوله 80", "size": [110, 110, 125], "family": "shaft"}
-{"text": "make a bushing 80 mm outside diameter, 40 mm hole, 30 mm high", "size": [80, 80, 30], "family": "bushing"}
-{"text": "لوح قاعدة 90×40 سمك 6، ٤ خروم في الأركان قطر 6 بعيد 8 مم عن الجوانب", "size": [90, 40, 6], "family": "plate"}
-{"text": "make a shaft with two steps, d 60 length 60 and d 30 length 48 above it", "size": [60, 60, 108], "family": "shaft"}
-{"text": "ماسورة قطرها 72 وارتفاعها 24 وفيها خرم قطره 36 من أولها لآخرها", "size": [72, 72, 24], "family": "bushing"}
-{"text": "an L bracket 90 mm long, 30 mm wide, 70 mm high, 12 mm thick", "size": [90, 30, 70], "family": "bracket"}
-{"text": "اعمل جلبة قطرها الخارجي 70 مم وفيها خرم 35 مم وارتفاعها 20 مم", "size": [70, 70, 20], "family": "bushing"}
-{"text": "make a flange 30 mm diameter 8 mm thick with 8 holes of 5 mm on a 14 mm circle", "size": [30, 30, 8], "family": "flange"}
-{"text": "اعمل زاوية على شكل L طولها 110 مم وعرضها 30 مم وارتفاعها 110 مم وسمكها 15 مم", "size": [110, 30, 110], "family": "bracket"}
-{"text": "a tube 48 mm diameter 30 mm high with a 24 mm bore through it", "size": [48, 48, 30], "family": "bushing"}
-{"text": "اعمل زاوية على شكل L طولها 50 مم وعرضها 80 مم وارتفاعها 100 مم وسمكها 6 مم", "size": [50, 80, 100], "family": "bracket"}
-{"text": "make a bushing 64 mm outside diameter, 32 mm hole, 24 mm high", "size": [64, 64, 24], "family": "bushing"}
-{"text": "لوح قاعدة 112×60 سمك 6، ٤ خروم في الأركان قطر 4 بعيد 8 مم عن الجوانب", "size": [112, 60, 6], "family": "plate"}
-{"text": "make an angle bracket: base 100 x 72, upright 110 high, all 15 mm thick", "size": [100, 72, 110], "family": "bracket"}
-{"text": "لوح قاعدة 90×36 سمك 15، ٤ خروم في الأركان قطر 12 بعيد 12 مم عن الجوانب", "size": [90, 36, 15], "family": "plate"}
-{"text": "a stepped shaft: 100 mm diameter for 45 mm with 50 mm diameter for 80 mm on top", "size": [100, 100, 125], "family": "shaft"}
-{"text": "اعمل جلبة قطرها الخارجي 50 مم وفيها خرم 25 مم وارتفاعها 30 مم", "size": [50, 50, 30], "family": "bushing"}
-{"text": "an L bracket 50 mm long, 50 mm wide, 120 mm high, 20 mm thick", "size": [50, 50, 120], "family": "bracket"}
-{"text": "اعمل عمود بدرجتين: قطر 100 مم بطول 30 مم وفوقه قطر 50 مم بطول 60 مم", "size": [100, 100, 90], "family": "shaft"}
-{"text": "make a base plate 140 by 70, 20 thick, 4 corner holes d 8 at 8 mm from the sides", "size": [140, 70, 20], "family": "plate"}
-{"text": "اعمل عمود بدرجتين: قطر 70 مم بطول 36 مم وفوقه قطر 35 مم بطول 40 مم", "size": [70, 70, 76], "family": "shaft"}
-{"text": "make a bushing 120 mm outside diameter, 60 mm hole, 30 mm high", "size": [120, 120, 30], "family": "bushing"}
-{"text": "ماسورة قطرها 36 وارتفاعها 12 وفيها خرم قطره 18 من أولها لآخرها", "size": [36, 36, 12], "family": "bushing"}
-{"text": "make a base plate 112 by 50, 10 thick, 4 corner holes d 8 at 8 mm from the sides", "size": [112, 50, 10], "family": "plate"}
-{"text": "اعمل جلبة قطرها الخارجي 72 مم وفيها خرم 36 مم وارتفاعها 30 مم", "size": [72, 72, 30], "family": "bushing"}
-{"text": "create a disc 64 mm diameter 6 mm thick and drill 6 holes of 4 mm on a 42 mm circle", "size": [64, 64, 6], "family": "flange"}
-{"text": "لوح قاعدة 76×70 سمك 10، ٤ خروم في الأركان قطر 5 بعيد 8 مم عن الجوانب", "size": [76, 70, 10], "family": "plate"}
-{"text": "an L bracket 70 mm long, 48 mm wide, 36 mm high, 10 mm thick", "size": [70, 48, 36], "family": "bracket"}
-{"text": "اعمل زاوية على شكل L طولها 120 مم وعرضها 48 مم وارتفاعها 70 مم وسمكها 8 مم", "size": [120, 48, 70], "family": "bracket"}
-{"text": "make an angle bracket: base 36 x 60, upright 80 high, all 8 mm thick", "size": [36, 60, 80], "family": "bracket"}
-{"text": "ارسم قرص قطره 40 مم وسمكه 15 مم واخرم فيه 4 خروم قطر 6 على دايرة 24 مم", "size": [40, 40, 15], "family": "flange"}
-{"text": "make an angle bracket: base 40 x 36, upright 64 high, all 8 mm thick", "size": [40, 36, 64], "family": "bracket"}
-{"text": "عمود قطره 60 وطوله 18، وفوقه جزء قطره 30 وطوله 32", "size": [60, 60, 50], "family": "shaft"}
-{"text": "make a base plate 110 by 110, 10 thick, 4 corner holes d 8 at 8 mm from the sides", "size": [110, 110, 10], "family": "plate"}
-{"text": "اعمل زاوية على شكل L طولها 80 مم وعرضها 120 مم وارتفاعها 80 مم وسمكها 10 مم", "size": [80, 120, 80], "family": "bracket"}
-{"text": "make a base plate 150 by 48, 6 thick, 4 corner holes d 10 at 10 mm from the sides", "size": [150, 48, 6], "family": "plate"}
-{"text": "اعمل زاوية على شكل L طولها 120 مم وعرضها 40 مم وارتفاعها 60 مم وسمكها 6 مم", "size": [120, 40, 60], "family": "bracket"}
-{"text": "make a bushing 120 mm outside diameter, 60 mm hole, 16 mm high", "size": [120, 120, 16], "family": "bushing"}
-{"text": "اعمل عمود بدرجتين: قطر 110 مم بطول 18 مم وفوقه قطر 55 مم بطول 32 مم", "size": [110, 110, 50], "family": "shaft"}
-{"text": "a tube 96 mm diameter 20 mm high with a 48 mm bore through it", "size": [96, 96, 20], "family": "bushing"}
-{"text": "ماسورة قطرها 64 وارتفاعها 16 وفيها خرم قطره 32 من أولها لآخرها", "size": [64, 64, 16], "family": "bushing"}
+{"text": "make a flange 60 mm diameter 10 mm thick with 3 holes of 5 mm on a 38 mm circle", "size": [60, 60, 10], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 80 مم وسمكها 20 مم فيها 4 خروم قطر 5 مم على دايرة 58 مم", "size": [80, 80, 20], "family": "flange"}
+{"text": "a round flange, diameter 70, thickness 20, 8 holes d 4 on a 48 mm bolt circle", "size": [70, 70, 20], "family": "flange"}
+{"text": "ارسم قرص قطره 110 مم وسمكه 8 مم واخرم فيه 3 خروم قطر 5 على دايرة 88 مم", "size": [110, 110, 8], "family": "flange"}
+{"text": "create a disc 96 mm diameter 10 mm thick and drill 6 holes of 12 mm on a 62 mm circle", "size": [96, 96, 10], "family": "flange"}
+{"text": "عايز فلانشة قطر 110 وسمك 10 وفيها 4 خروم قطر 6 على دايرة 88", "size": [110, 110, 10], "family": "flange"}
+{"text": "a round flange, diameter 90, thickness 6, 3 holes d 10 on a 60 mm bolt circle", "size": [90, 90, 6], "family": "flange"}
+{"text": "عايز فلانشة قطر 90 وسمك 15 وفيها 3 خروم قطر 8 على دايرة 64", "size": [90, 90, 15], "family": "flange"}
+{"text": "a round flange, diameter 30, thickness 10, 8 holes d 4 on a 14 mm bolt circle", "size": [30, 30, 10], "family": "flange"}
+{"text": "ارسم قرص قطره 36 مم وسمكه 15 مم واخرم فيه 3 خروم قطر 5 على دايرة 20 مم", "size": [36, 36, 15], "family": "flange"}
+{"text": "a round flange, diameter 40, thickness 10, 6 holes d 12 on a 24 mm bolt circle", "size": [40, 40, 10], "family": "flange"}
+{"text": "ارسم قرص قطره 90 مم وسمكه 6 مم واخرم فيه 3 خروم قطر 12 على دايرة 56 مم", "size": [90, 90, 6], "family": "flange"}
+{"text": "make a flange 72 mm diameter 12 mm thick with 3 holes of 6 mm on a 50 mm circle", "size": [72, 72, 12], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 70 مم وسمكها 6 مم فيها 4 خروم قطر 10 مم على دايرة 40 مم", "size": [70, 70, 6], "family": "flange"}
+{"text": "a round flange, diameter 96, thickness 8, 6 holes d 10 on a 66 mm bolt circle", "size": [96, 96, 8], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 50 مم وسمكها 10 مم فيها 4 خروم قطر 8 مم على دايرة 30 مم", "size": [50, 50, 10], "family": "flange"}
+{"text": "a round flange, diameter 72, thickness 12, 3 holes d 10 on a 42 mm bolt circle", "size": [72, 72, 12], "family": "flange"}
+{"text": "ارسم قرص قطره 70 مم وسمكه 10 مم واخرم فيه 8 خروم قطر 12 على دايرة 36 مم", "size": [70, 70, 10], "family": "flange"}
+{"text": "make a flange 72 mm diameter 6 mm thick with 3 holes of 10 mm on a 42 mm circle", "size": [72, 72, 6], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 96 مم وسمكها 6 مم فيها 4 خروم قطر 6 مم على دايرة 74 مم", "size": [96, 96, 6], "family": "flange"}
+{"text": "create a disc 36 mm diameter 12 mm thick and drill 3 holes of 8 mm on a 16 mm circle", "size": [36, 36, 12], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 110 مم وسمكها 12 مم فيها 3 خروم قطر 12 مم على دايرة 76 مم", "size": [110, 110, 12], "family": "flange"}
+{"text": "create a disc 50 mm diameter 15 mm thick and drill 3 holes of 12 mm on a 22 mm circle", "size": [50, 50, 15], "family": "flange"}
+{"text": "ارسم قرص قطره 96 مم وسمكه 15 مم واخرم فيه 6 خروم قطر 8 على دايرة 70 مم", "size": [96, 96, 15], "family": "flange"}
+{"text": "create a disc 72 mm diameter 15 mm thick and drill 3 holes of 4 mm on a 50 mm circle", "size": [72, 72, 15], "family": "flange"}
+{"text": "اعمل فلانشة قطرها 48 مم وسمكها 20 مم فيها 6 خروم قطر 5 مم على دايرة 32 مم", "size": [48, 48, 20], "family": "flange"}
+{"text": "make a flange 40 mm diameter 20 mm thick with 4 holes of 6 mm on a 24 mm circle", "size": [40, 40, 20], "family": "flange"}
+{"text": "ارسم قرص قطره 40 مم وسمكه 20 مم واخرم فيه 4 خروم قطر 8 على دايرة 20 مم", "size": [40, 40, 20], "family": "flange"}
+{"text": "a round flange, diameter 70, thickness 15, 6 holes d 8 on a 44 mm bolt circle", "size": [70, 70, 15], "family": "flange"}
+{"text": "ارسم قرص قطره 90 مم وسمكه 15 مم واخرم فيه 3 خروم قطر 10 على دايرة 60 مم", "size": [90, 90, 15], "family": "flange"}
+{"text": "create a disc 40 mm diameter 10 mm thick and drill 4 holes of 5 mm on a 24 mm circle", "size": [40, 40, 10], "family": "flange"}
+{"text": "ارسم قرص قطره 70 مم وسمكه 6 مم واخرم فيه 4 خروم قطر 6 على دايرة 48 مم", "size": [70, 70, 6], "family": "flange"}
 {"text": "an L bracket 50 mm long, 40 mm wide, 70 mm high, 15 mm thick", "size": [50, 40, 70], "family": "bracket"}
 {"text": "ماسورة قطرها 70 وارتفاعها 12 وفيها خرم قطره 35 من أولها لآخرها", "size": [70, 70, 12], "family": "bushing"}
 {"text": "a tube 36 mm diameter 20 mm high with a 18 mm bore through it", "size": [36, 36, 20], "family": "bushing"}
 {"text": "اعمل جلبة قطرها الخارجي 100 مم وفيها خرم 50 مم وارتفاعها 20 مم", "size": [100, 100, 20], "family": "bushing"}
 {"text": "a round flange, diameter 110, thickness 15, 8 holes d 10 on a 80 mm bolt circle", "size": [110, 110, 15], "family": "flange"}
-{"text": "عايز فلانشة قطر 40 وسمك 12، فيها 3 خروم قطر 8 على دايرة 20", "size": [40, 40, 12], "family": "flange"}
+{"text": "عايز فلانشة قطر 40 وسمك 12 وفيها 3 خروم قطر 8 على دايرة 20", "size": [40, 40, 12], "family": "flange"}
 {"text": "a plate 104 x 110 x 10 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [104, 110, 10], "family": "plate"}
-{"text": "لوح قاعدة 90×36 سمك 12، ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [90, 36, 12], "family": "plate"}
+{"text": "لوح قاعدة 90×36 سمك 12 وفيه ٤ خروم في الأركان قطر 10 بعيد 10 مم عن الجوانب", "size": [90, 36, 12], "family": "plate"}
 {"text": "an L bracket 80 mm long, 70 mm wide, 110 mm high, 6 mm thick", "size": [80, 70, 110], "family": "bracket"}
 {"text": "اعمل زاوية على شكل L طولها 60 مم وعرضها 48 مم وارتفاعها 120 مم وسمكها 15 مم", "size": [60, 48, 120], "family": "bracket"}
 {"text": "create a disc 30 mm diameter 6 mm thick and drill 4 holes of 4 mm on a 14 mm circle", "size": [30, 30, 6], "family": "flange"}
-{"text": "كتيفة L: القاعدة 50 في 64 والجزء الواقف ارتفاعه 48، السمك 20 مم", "size": [50, 64, 48], "family": "bracket"}
+{"text": "كتيفة L: القاعدة 50 في 64 والجزء الواقف ارتفاعه 48 والسمك 20 مم", "size": [50, 64, 48], "family": "bracket"}
 {"text": "make a base plate 160 by 90, 6 thick, 4 corner holes d 5 at 8 mm from the sides", "size": [160, 90, 6], "family": "plate"}
 {"text": "اعمل عمود بدرجتين: قطر 50 مم بطول 30 مم وفوقه قطر 25 مم بطول 24 مم", "size": [50, 50, 54], "family": "shaft"}
+{"text": "make a base plate 70 by 36, 6 thick, 4 corner holes d 12 at 12 mm from the sides", "size": [70, 36, 6], "family": "plate"}
+{"text": "اعمل لوح 90 في 72 وسمكه 20 مم وفي كل ركن خرم قطر 5 على بعد 8 مم من الحرف", "size": [90, 72, 20], "family": "plate"}
+{"text": "a stepped shaft: 72 mm diameter for 24 mm with 36 mm diameter for 24 mm on top", "size": [72, 72, 48], "family": "shaft"}
+{"text": "ماسورة قطرها 90 وارتفاعها 40 وفيها خرم قطره 45 من أولها لآخرها", "size": [90, 90, 40], "family": "bushing"}
+{"text": "make a flange 70 mm diameter 12 mm thick with 8 holes of 6 mm on a 48 mm circle", "size": [70, 70, 12], "family": "flange"}
+{"text": "كتيفة L: القاعدة 70 في 96 والجزء الواقف ارتفاعه 40 والسمك 6 مم", "size": [70, 96, 40], "family": "bracket"}
+{"text": "an L bracket 36 mm long, 36 mm wide, 120 mm high, 10 mm thick", "size": [36, 36, 120], "family": "bracket"}
+{"text": "ماسورة قطرها 50 وارتفاعها 24 وفيها خرم قطره 25 من أولها لآخرها", "size": [50, 50, 24], "family": "bushing"}
+{"text": "a plate 76 x 50 x 12 mm with a 10 mm hole in each corner, 10 mm from the edges", "size": [76, 50, 12], "family": "plate"}
+{"text": "اعمل جلبة قطرها الخارجي 110 مم وفيها خرم 55 مم وارتفاعها 24 مم", "size": [110, 110, 24], "family": "bushing"}
+{"text": "make a shaft with two steps, d 36 length 18 and d 18 length 60 above it", "size": [36, 36, 78], "family": "shaft"}
+{"text": "اعمل فلانشة قطرها 36 مم وسمكها 10 مم فيها 8 خروم قطر 12 مم على دايرة 22 مم", "size": [36, 36, 10], "family": "flange"}
+{"text": "make a flange 110 mm diameter 20 mm thick with 4 holes of 12 mm on a 76 mm circle", "size": [110, 110, 20], "family": "flange"}
+{"text": "اعمل زاوية على شكل L طولها 100 مم وعرضها 36 مم وارتفاعها 70 مم وسمكها 15 مم", "size": [100, 36, 70], "family": "bracket"}
+{"text": "make a shaft with two steps, d 120 length 45 and d 60 length 60 above it", "size": [120, 120, 105], "family": "shaft"}
+{"text": "اعمل لوح 70 في 48 وسمكه 10 مم وفي كل ركن خرم قطر 5 على بعد 8 مم من الحرف", "size": [70, 48, 10], "family": "plate"}
+{"text": "a tube 60 mm diameter 40 mm high with a 30 mm bore through it", "size": [60, 60, 40], "family": "bushing"}
+{"text": "عمود قطره 50 وطوله 45 وفوقه جزء قطره 25 وطوله 48", "size": [50, 50, 93], "family": "shaft"}
+{"text": "make a bushing 64 mm outside diameter, 32 mm hole, 12 mm high", "size": [64, 64, 12], "family": "bushing"}
+{"text": "اعمل زاوية على شكل L طولها 60 مم وعرضها 30 مم وارتفاعها 48 مم وسمكها 6 مم", "size": [60, 30, 48], "family": "bracket"}
+{"text": "make a base plate 120 by 96, 6 thick, 4 corner holes d 5 at 8 mm from the sides", "size": [120, 96, 6], "family": "plate"}
+{"text": "اعمل جلبة قطرها الخارجي 36 مم وفيها خرم 18 مم وارتفاعها 12 مم", "size": [36, 36, 12], "family": "bushing"}
+{"text": "make a bushing 100 mm outside diameter, 50 mm hole, 24 mm high", "size": [100, 100, 24], "family": "bushing"}
+{"text": "لوح قاعدة 136×72 سمك 15 وفيه ٤ خروم في الأركان قطر 8 بعيد 8 مم عن الجوانب", "size": [136, 72, 15], "family": "plate"}
+{"text": "a stepped shaft: 110 mm diameter for 45 mm with 55 mm diameter for 32 mm on top", "size": [110, 110, 77], "family": "shaft"}
+{"text": "اعمل جلبة قطرها الخارجي 72 مم وفيها خرم 36 مم وارتفاعها 16 مم", "size": [72, 72, 16], "family": "bushing"}
+{"text": "make an angle bracket: base 36 x 30, upright 72 high, all 10 mm thick", "size": [36, 30, 72], "family": "bracket"}
+{"text": "اعمل جلبة قطرها الخارجي 100 مم وفيها خرم 50 مم وارتفاعها 16 مم", "size": [100, 100, 16], "family": "bushing"}
+{"text": "make a base plate 80 by 90, 20 thick, 4 corner holes d 5 at 8 mm from the sides", "size": [80, 90, 20], "family": "plate"}
+{"text": "عمود قطره 120 وطوله 30 وفوقه جزء قطره 60 وطوله 60", "size": [120, 120, 90], "family": "shaft"}
+{"text": "a tube 70 mm diameter 30 mm high with a 35 mm bore through it", "size": [70, 70, 30], "family": "bushing"}
+{"text": "ماسورة قطرها 72 وارتفاعها 30 وفيها خرم قطره 36 من أولها لآخرها", "size": [72, 72, 30], "family": "bushing"}
+{"text": "a stepped shaft: 96 mm diameter for 60 mm with 48 mm diameter for 32 mm on top", "size": [96, 96, 92], "family": "shaft"}
+{"text": "ماسورة قطرها 96 وارتفاعها 40 وفيها خرم قطره 48 من أولها لآخرها", "size": [96, 96, 40], "family": "bushing"}

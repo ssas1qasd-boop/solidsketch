@@ -93,6 +93,7 @@ class AiTeamPlanTest {
         var named = 0
         for (l in repoFile("tools/train/stage5/size_fixture.jsonl").readLines().filter { it.isNotBlank() }) {
             val o = org.json.JSONObject(l); val text = o.getString("text")
+            assertEquals("a part request must be one piece (no separator): $text", 1, AiTeamPlan.pieces(text).size)
             val got = AiTeamPlan.sizeOf(text) ?: continue
             named++
             val want = o.getJSONArray("size")
@@ -113,6 +114,7 @@ class AiTeamPlanTest {
         val r = AiTeamPlan.parse(ans) as AiTeamPlan.Parsed.Steps
         assertEquals(3, r.steps.size)
         assertTrue(r.steps[0].ops.isEmpty())  // a model step for the worker
+        assertEquals(listOf(80.0, 80.0, 10.0), r.steps[0].expect!!.size!!.toList())  // its size is checked by code
         assertEquals(3, (r.steps[1].ops.single() as AiTeamPlan.Op.Copy).n)
         assertTrue((r.steps[2].ops.single() as AiTeamPlan.Op.Tool).call is AiAgent.Call.Box)
         assertTrue(AiTeamPlan.parse("no json") is AiTeamPlan.Parsed.Invalid)
