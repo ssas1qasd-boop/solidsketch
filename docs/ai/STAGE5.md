@@ -1,0 +1,80 @@
+# Stage 5: team mode training (agent 4, owner 2026-12-07 ~02:10 and ~03:15 Cairo) — PROPOSAL, waiting for the owner
+
+Branch `stage5` (from `chat-agents`). Nothing is built or trained before the owner approves this mix.
+
+## 1. Conclusions from the real-model team runs (stage 2 CPU model `solidsketch-model-final` on the emulator)
+
+Runs: 47704880997, 47719623858, 47723303681 (plan `spot-chat-team`, `docs/ai/IN-APP-AGENTS.md`).
+
+| Turn type | Result | What the model did |
+|---|---|---|
+| Exact steps (dictionary: extrude, copy, box ...) with the model loaded | PASS 3 of 3 runs | no model turn needed; 2 checked undo steps, 3 bodies |
+| Worker: typed part request, English ("make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle") | FAIL 4 of 4 | first answer is a claim, "Made a 80 mm ... flange", with NO tool call (also after 2 "nothing is built yet" nudges in the same conversation); on a retry it builds, but adds a d60 h38 hub (80 x 80 x 48 instead of 80 x 80 x 10) |
+| Same request in the NORMAL chat (no team, control) | FAIL | the same false claim, shown with a green tick and 0 bodies (honesty bug in the normal chat; reported) |
+| Worker: Egyptian Arabic request | FAIL 2 of 2 | "cannot: no base body provided", "I need a base sketch", or a call written as answer text ("box 80 10 60", "createBox 80 10 1000000 0 0 0") |
+| Retry after a reviewer reason ("changed nothing", "the part is 80 x 80 x 48; the step asks for 80 x 80 x 10") | weak | after "changed nothing" it built once (English); after the size reason it went back to the text claim |
+| Liaison plan JSON (one-sentence request) | FAIL | run 2: invalid JSON (calls as strings, wrong keys); run 3: valid JSON but one vague step ("Sketch the profile ... circle and rectangle"), no tool call |
+| Model reviewer ({"ok":...}) | unreliable | "missing parts" without a concrete reason; replaced by a code size check where the step names a size |
+| Status / "فين وصلنا", controls, skill save / expand | PASS | templates in code (no model turn); the skill expanded holes=6 correctly, the worker then failed as above |
+| Timing (runner CPU) | — | first turn of a conversation 29-40 s, later turns 3-10 s, plan 14 s |
+
+So stage 2 fails on the team's model turns because of three habits, the same in the normal chat: (1) it claims a result without a tool call; (2) typed (non-drawing) part requests are not mapped to the right tools at the stated size; (3) Arabic tool turns and planner JSON are weak. The flange successes so far are on the drawing (PDF / map) path.
+
+## 2. Architecture (owner ~03:15 Cairo)
+
+- **Coordinator** = the big model (Gemma 4 E2B, NPU on the phone): all tools, talks to the user (Egyptian Arabic / English), splits and dispatches, judges the workers' results. The **code reviewer** (body count, closed solids, volume, size) stays beside it and has the last word on geometry.
+- **Workers** = ONE small model, 4 workers, trained on the SAME tools and tool-call examples as the coordinator (converted to the small model's chat format, identical tool definitions). They get tool-language tasks from the coordinator ("createCylinder d 80 h 10, then holeCircle n 4 d 8 pcd 60 on it"), never the user's Arabic.
+- Measured on the emulator, both ways: (a) one engine copy with 4 sessions, if LiteRT-LM serves them in parallel; (b) 4 engine copies. Report RAM (PSS), tokens/s, time to first token and true parallelism (4 sessions at once vs one after another) for each.
+- Candidates, head to head: **FunctionGemma 270M** and **Gemma 3 1B**. The winner ships after the owner sees the table.
+
+## 3. Proposed stage 5 mix for the coordinator (Gemma 4 E2B, on top of stage 4)
+
+App prompt format (system turn, as AiService sends it), EN : Egyptian Arabic = 50 : 50 for every new source.
+
+| Source | Rows | What |
+|---|---|---|
+| (i) `emulator_passed` | up to 300 | real-model successes on the emulator of stages 2, 3, 4: chat test successes OUTSIDE the chat test / dev / test ids, team runs that passed, agent 3's fixes runs (only turns whose geometry check passed) |
+| (ii) `team_worker` | 450 | typed part requests to tool calls at the stated size, the call ALWAYS before the answer (flange, disc, plate, bracket, bushing, shaft, tube ...; NEW sizes and words, never eval drawings) |
+| (ii) `team_retry` | 200 | a reviewer reason in the turn (size mismatch with numbers, nothing built, not closed, wrong count) followed by the corrected calls |
+| (ii) `team_nudge` | 100 | an answer before any call, then "Tool error: nothing is built yet", then the first tool call (honesty: never claim a result without calls) |
+| (ii) `team_plan` | 250 | liaison turns: request to `{"steps":[...]}` with real tool calls / copy, 2-6 steps, in the user's language |
+| (ii) `team_dispatch` | 150 | coordinator to worker: a user step rewritten as a tool-language task (for the worker architecture) |
+| (ii) `team_judge` | 150 | coordinator judging a worker result: bodies before / after + the task, then `{"ok":true}` or `{"ok":false,"why":"<concrete numbers>"}` |
+| (ii) `team_skill` | 100 | a saved skill's expanded steps (parameters filled in) as worker turns |
+| (iii) `stage4_weak` | 300 | stage 4's weakest kinds once its results exist (placeholder; spills to team_worker) |
+| (iv) `replay` | 550 | 22 % replay of stages 1-4 training rows against forgetting |
+| **Total** | **2,550** | hard cap; a short source spills to team_worker |
+
+Status / "where are we" turns: 0 rows (they are code templates, no model turn).
+
+Training: LoRA on top of the merged stage 4 weights, r 16, alpha 32, dropout 0.05, lr 1e-4 (half of stages 1-2), 2 epochs, max length 2,048, bf16, the same kernel family as stages 1-2 (T4 x2, model split if needed). Kaggle time: about 4.5-5.5 h (stage 2: ~6 h for 2,800 rows). Submitted only after stage 4 is complete and when `kaggle kernels list --mine` shows no running GPU kernel; noted in PIPELINE.md first.
+
+## 4. Worker model study (FunctionGemma 270M vs Gemma 3 1B)
+
+1. Baseline, untrained, on the frozen worker test set (below), through the same tool definitions.
+2. Train both on Kaggle with the same data: the tool rows of stages 1-4 plus `team_dispatch` tasks, converted to each model's chat format (FunctionGemma: its function-declaration format; Gemma 3: its chat template), identical tool definitions. One GPU kernel at a time, coordinated with the operator.
+3. Emulator with real models: pass rate per command (extrude / sketchExtrude, copy, loft, fillet, hole, holeCircle, pattern, revolve, sweep, boolean), tokens/s, RAM, and the coordinator's judging accuracy on their results.
+4. Table to the owner before the winner is wired in. Open: LiteRT-LM (`.litertlm`) builds of both for CPU (emulator) and the NPU (phone); if one has no NPU path, that is in the table.
+
+## 5. Eval plan (frozen, never trained, under the leak rule)
+
+- **Team test set**: 120 requests (60 EN, 60 Egyptian Arabic): 40 typed parts with sizes, 30 multi-step with "then", 20 one-sentence planner cases, 15 retry-after-reason, 15 skill runs. Manifest committed (`tools/train/evalsets/` style, frozen.py); NEW drawings / sizes, none from the factory samples used in stages 1-4.
+- **Worker test set**: 200 tool-language tasks, 20 per command, frozen the same way.
+- Metrics on the emulator, real model: step pass rate (code check), whole-request pass rate, false-claim rate (answer without calls), turns per step, Arabic vs English, time per step; plus the 150 held-out / clean 132 / Zero-to-CAD 100 columns of earlier stages (no forgetting).
+- Leak rule (owner ~02:20): exact gates + near-duplicate check (sample id, normalized prompt, n-gram overlap) against ALL eval sets (held-out 150, dev 300, test 200, chat test 240, z2c_eval 100, tested guide questions, crankshaft exam, and the two new frozen sets); the build prints the report and FAILS unless the overlap is 0. Reuses agent 3's `stage4_mix.py` / `evalsets/neardup.py` / `leak_gate.py` / frozen manifest (branch stage4-prep).
+
+## 6. Licences (to add to docs/LICENSES.md when used)
+
+| Model | Terms | Note |
+|---|---|---|
+| Gemma 4 E2B (coordinator, already used) | Apache-2.0 (as recorded) | unchanged |
+| FunctionGemma 270M (`google/functiongemma-270m-it`) | Gemma Terms of Use + Gemma Prohibited Use Policy | not OSI open source: use restrictions passed on to users, notice required; meant to be fine-tuned; text only, 32K context |
+| Gemma 3 1B (`google/gemma-3-1b-it`) | Gemma Terms of Use + Prohibited Use Policy | same terms as above |
+
+Owner decision needed: shipping a model under the Gemma Terms of Use (not Apache-2.0) inside the paid app.
+
+## 7. Decisions for the owner
+
+1. Approve the mix (rows per source, 2,550 total) or change counts.
+2. Approve the LoRA setup and about 5 h of Kaggle GPU after stage 4.
+3. Approve the worker study (2 extra Kaggle trainings, small: about 1 h each on T4) and the Gemma Terms of Use question.
