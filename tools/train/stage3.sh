@@ -30,11 +30,16 @@ assert s.count("# @@REWARDS@@") == 1 and s.count('\nMODE = "full"') == 1
 assert s.count('\nRESUME_DS = ""') == 1
 s = s.replace("# @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)", r).replace('\nMODE = "full"', f'\nMODE = "{mode}"')
 s = s.replace('\nRESUME_DS = ""', f'\nRESUME_DS = "{ck}"')
+# stage 5 setup B (owner 2026-12-07 ~12:20 UTC): the 4 role adapters after GRPO, full mode only
+assert s.count("# @@S5ROLES@@") == 1
+roles = open("tools/train/stage5/roles_phase.py", encoding="utf-8").read() if mode == "full" else ""
+s = s.replace("# @@S5ROLES@@  (stage3.sh puts tools/train/stage5/roles_phase.py here; smoke: nothing)", roles)
 open(out, "w", encoding="utf-8").write(s)
 EOF
 python3 -m py_compile "$K/grpo.py"
 [ -f tools/train/eval_base.json ] && python3 tools/train/embed_base.py tools/train/eval_base.json "$K/grpo.py"
 XS=""; [ -z "$CK" ] || XS=",\"$U/$CK\""
+[ "$MODE" = full ] && XS="$XS,\"$U/solidsketch-ai-train-s5w\""   # stage 5 role data (roles_phase.py)
 cat > "$K/kernel-metadata.json" <<JSON
 {"id":"$U/$KN","title":"$KN","code_file":"grpo.py","language":"python","kernel_type":"script",
  "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"${ACCEL:-NvidiaTeslaT4}",
