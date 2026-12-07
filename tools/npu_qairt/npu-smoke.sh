@@ -34,13 +34,15 @@ step convert python3.12 "$B/qairt-converter" --input_network "$W/creator/base_mo
 step quantize python3.12 "$B/qairt-quantizer" --input_dlc "$W/base.dlc" --output_dlc "$W/base_q.dlc" --input_list "$W/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
 # the importer needs per-use-case encodings (quant_overrides = AIMET, run 47921587541); QMODE=none: adapters = weights only
 # cbg rejects the creator's int64 *_indices tensors (run 47926529873): copy with int64 -> int32
-/mnt/q/vh/bin/python "$H/fix_adapters.py" "$W"/creator/{worker,retry,judge,plan}.safetensors
+/mnt/q/vh/bin/python "$H/fix_adapters.py" --layout keep "$W"/creator/{worker,retry,judge,plan}.safetensors
 head -5 "$W/creator/lora_tensor_names.txt"
 { echo "use_case:"; for r in worker retry judge plan; do printf -- "- name: %s\n  graph: base\n  weights: %s\n  weights_only: true\n" "$r" "$W/creator/${r}_i32.safetensors"; done; } > "$W/adapters.yaml"
 sed -n '90,140p' "$S/examples/Genie/Genie/src/qualla/engine-state/LoraConfig.cpp" | cut -c1-200
 printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$W/htp.json"
 printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s"}}' "$S/lib/x86_64-linux-clang/libQnnHtpNetRunExtensions.so" "$W/htp.json" > "$W/be.json"
-step context "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" --config_file "$W/be.json" --adapter_weight_config "$W/adapters.yaml" || \
+for LY in keep oihw iohw; do [ $LY = keep ] || /mnt/q/vh/bin/python "$H/fix_adapters.py" --layout $LY "$W"/creator/{worker,retry,judge,plan}.safetensors > /dev/null
+step context_$LY "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" --config_file "$W/be.json" --adapter_weight_config "$W/adapters.yaml" && { echo "adapter layout: $LY"; break; }; done
+ls "$W"/bin/*_worker* >/dev/null 2>&1 || \
   step context_noadapter "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" --config_file "$W/be.json" || exit 1
 step utility "$B/qnn-context-binary-utility" --context_binary "$W/bin/base.bin" --json_file "$W/bin/base.json" || true
 ls -la "$W/bin" 2>/dev/null; python3 -c "import json,sys;d=json.load(open('$W/bin/base.json'));print(json.dumps(d)[:3000])" 2>/dev/null

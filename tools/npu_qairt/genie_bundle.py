@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Flat Genie bundle for agent 4 (genie_config.json + ctx bin + lora-<role>.bin + tokenizer.json + host LUTs).
 Config layout = SDK examples/Genie/configs/gemma4/gemma4-e2b-htp.json (QAIRT 2.52) with our ctx size, ctx-bin, LUT
-encodings (qai-hub-models export_gemma4_embeddings) and the binary.lora block (llama3-3b-htp-loraV1 layout).
+encodings (qai-hub-models export_gemma4_embeddings) and the binary.lora block (llama3-3b-htp-loraV1 layout; lora-version 2 = LORA_ADAPTER_WEIGHT_ENABLE in Genie's LoraConfig.cpp,
+i.e. adapter weights as ctx-bin sections; 1 = weights as graph inputs).
 usage: genie_bundle.py <work> <out> <hf_ckpt> <layers> <ctx> <ctx_bin> <alpha_tensor> [role=bin ...]"""
 import json, os, shutil, sys
 from pathlib import Path
@@ -45,7 +46,7 @@ cfg = {"dialog": {"version": 1, "type": "basic", "max-num-tokens": 500,
                           "longcontext": {"version": 1, "type": "sliding-window", "sliding-window": {"version": 1, "window-size": 512}}}],
         "model": {"version": 1, "type": "binary",
             "binary": {"version": 1, "ctx-bins": [ctxbin.name],
-                       "lora": {"version": 1, "alpha-tensor-name": alpha, "lora-version": 1, "adapters": adapters}},
+                       "lora": {"version": 1, "alpha-tensor-name": alpha, "lora-version": 2, "adapters": adapters}},
             "positional-encoding": [{"type": "rope", "rope-dim": 256, "rope-theta": 1000000.0,
                                      "rope-scaling": {"rope-type": "proportional", "partial-rotary-factor": 0.25}},
                                     {"prefix": "swa_", "type": "rope", "rope-dim": 128, "rope-theta": 10000.0}]}},
