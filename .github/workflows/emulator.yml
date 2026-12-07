@@ -75,7 +75,7 @@ jobs:
       - name: Python packages (export in 3.12 = transformers 5.26 as the kernels; QAIRT tools in 3.10)
         run: |
           python3.12 -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.9.0 > /dev/null
-          python3.12 -m pip install -q "transformers==5.26.0" "peft==0.22.0" safetensors "onnx==1.17.0" onnxscript "numpy<2.3" > /dev/null
+          python3.12 -m pip install -q "transformers==5.26.0" "peft==0.22.0" safetensors "onnx==1.17.0" onnxscript "numpy<2.3" pyyaml jsonschema packaging > /dev/null
           sudo apt-get update -q > /dev/null 2>&1; sudo apt-get install -y -q libc++1 libc++abi1 libunwind-18 > /dev/null 2>&1 || true   # QAIRT x86 tools: libc++.so.1, libunwind.so.1 (as plugin_deps.sh)
           ldconfig -p | grep -E 'libunwind.so.1|libc\+\+.so.1' || true
           python3.10 -m pip install -q "onnx==1.17.0" onnxruntime "numpy<2" pyyaml packaging safetensors jsonschema > /dev/null

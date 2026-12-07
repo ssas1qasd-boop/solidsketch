@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""QAIRT LoRA v3 input artifacts for the smoke (owner 2026-12-07 ~14:45, the documented qairt-lora-model-creator flow):
+a base ONNX (no LoRA) + one ONNX per role (PEFT branches active), PEFT-style adapter config JSON per role, the
+pytorch2onnx attach-point map, and the top LoRA YAML (adapter / attach_point_onnx_mapping / use-case). Same seed, so the
+base weights are identical in every graph. Usage: smoke_lora.py <model dir> <out> [--layers 2]"""
+import json, os, sys
+import torch
+
+ROLES = ["worker", "retry", "judge", "plan"]
+TARGET = r"^(?!.*(?:vision|audio)).*layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|o_proj)$"
+
+
+def build(mdir, L):
+    from transformers import AutoConfig, AutoModelForCausalLM
+    cfg = AutoConfig.from_pretrained(mdir); tc = getattr(cfg, "text_config", cfg); tc.num_hidden_layers = L
+    if getattr(tc, "layer_types", None): tc.layer_types = list(tc.layer_types)[:L]
+    if hasattr(tc, "num_kv_shared_layers"): tc.num_kv_shared_layers = 0
+    torch.manual_seed(0); return AutoModelForCausalLM.from_config(tc).float().eval()
+
+
+class AR1(torch.nn.Module):
+    def __init__(s, m): super().__init__(); s.m = m
+    def forward(s, input_ids, position_ids, attention_mask):
+        return s.m(input_ids=input_ids, position_ids=position_ids, attention_mask=attention_mask, use_cache=False).logits
+
+
+def export(m, path):
+    a = (torch.tensor([[2]]), torch.tensor([[0]]), torch.ones((1, 1), dtype=torch.long))
+    torch.onnx.export(AR1(m), a, path, input_names=["input_ids", "position_ids", "attention_mask"], output_names=["logits"],
+                      opset_version=18, dynamo=True, external_data=True)
+
+
+def scopes(node):
+    for p in node.metadata_props:
+        if p.key in ("pkg.torch.onnx.name_scopes", "namespace"): return p.value
+    return ""
+
+
+def main(a):
+    mdir, out = a[0], a[1]; L = int(a[a.index("--layers") + 1]) if "--layers" in a else 2
+    import onnx
+    from peft import LoraConfig, get_peft_model
+    os.makedirs(f"{out}/base", exist_ok=True)
+    export(build(mdir, L), f"{out}/base/base.onnx")
+    g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
+    mapping = {}
+    for n in g.graph.node:
+        sc = scopes(n)
+        for t in ("q_proj", "k_proj", "v_proj", "o_proj"):
+            if n.op_type in ("MatMul", "Gemm") and t in sc:
+                mod = sc.split("'")[-2] if "'" in sc else sc.split(",")[-1].strip(" []")
+                key = mod.replace("m.model.", "model.").replace(".", "_")
+                mapping.setdefault(key, n.name)
+    print("base nodes (first 8):", [(n.op_type, n.name, scopes(n)[:120]) for n in g.graph.node if n.op_type == "MatMul"][:8], flush=True)
+    print("attach points:", len(mapping), list(mapping.items())[:3], flush=True)
+    json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
+    use = [{"name": "base", "adapter_names": [], "model_name": "base/base.onnx"}]; ad = []
+    for r in ROLES:
+        os.makedirs(f"{out}/{r}", exist_ok=True)
+        lc = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.0, target_modules=TARGET)
+        pm = get_peft_model(build(mdir, L), lc, adapter_name=r)
+        with torch.no_grad():
+            for n, p in pm.named_parameters():
+                if "lora_B" in n: p.normal_(0, 0.02)
+        export(pm, f"{out}/{r}/{r}.onnx")
+        c = {"name": r, "peft_type": "LORA", "r": 16, "lora_alpha": 32, "lora_dropout": 0.0, "bias": "none",
+             "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"], "task_type": "CAUSAL_LM"}
+        json.dump(c, open(f"{out}/{r}/{r}.json", "w"), indent=1)
+        ad.append({"name": r, "lora_config": f"{r}/{r}.json"})
+        use.append({"name": r, "adapter_names": [r], "model_name": f"{r}/{r}.onnx", "adapter_alphas": [1.0]})
+    ga = onnx.load(f"{out}/{ROLES[0]}/{ROLES[0]}.onnx", load_external_data=False)
+    print("adapter graph lora nodes (first 6):", [(n.op_type, n.name, scopes(n)[:120]) for n in ga.graph.node if "lora" in scopes(n).lower()][:6], flush=True)
+    rd = f"{out}/calib"; os.makedirs(rd, exist_ok=True); lines = []
+    for k, t in enumerate([2, 106, 1645, 4321]):   # placeholder token ids (no eval text)
+        import numpy as np
+        np.array([[t]], dtype=np.int64).tofile(f"{rd}/ids{k}.raw"); np.array([[k]], dtype=np.int64).tofile(f"{rd}/pos{k}.raw")
+        np.ones((1, 1), dtype=np.int64).tofile(f"{rd}/am{k}.raw")
+        lines.append(f"input_ids:={rd}/ids{k}.raw position_ids:={rd}/pos{k}.raw attention_mask:={rd}/am{k}.raw")
+    open(f"{out}/input_list.txt", "w").write("\n".join(lines) + "\n")
+    import yaml
+    yaml.safe_dump({"adapter": ad, "attach_point_onnx_mapping": "base/node_mapping.json", "use-case": use}, open(f"{out}/lora.yaml", "w"), sort_keys=False)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
