@@ -50,7 +50,8 @@ OUT = os.environ.get("S5_OUT", "/kaggle/working")
 EPOCHS = int(os.environ.get("S5_EPOCHS", "2")); LR = float(os.environ.get("S5_LR", "1e-4"))
 ROLE = os.environ.get("S5_ROLE", "")   # LoRA per role (roles.py): worker | retry | judge | plan; "" = all worker rows
 SPLIT = os.environ.get("S5_SPLIT_GPUS", "0") == "1"   # Gemma 4 E2B: the model split over both T4s (device_map auto)
-RANK = int(os.environ.get("S5_RANK", "16")); MAXLEN = int(os.environ.get("S5_MAXLEN", "2048")); ACC = int(os.environ.get("S5_ACC", "8"))
+RANK = int(os.environ.get("S5_RANK", "16")); ACC = int(os.environ.get("S5_ACC", "8"))
+MAXLEN = int(os.environ.get("S5_MAXLEN", "4608"))   # worker rows: system + skills block ~3.3k tokens (2048 cut every span)
 
 
 def rows(name):
@@ -73,7 +74,8 @@ def main():
     from transformers import AutoTokenizer, AutoModelForCausalLM
     from peft import LoraConfig, get_peft_model
     tok = AutoTokenizer.from_pretrained(BASE)
-    dt = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32
+    bf16 = torch.cuda.is_bf16_supported() and torch.cuda.get_device_capability()[0] >= 8   # T4 (7.5): fp32 weights, fp16 autocast
+    dt = torch.bfloat16 if bf16 else torch.float32
     model = (AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt, device_map="auto", max_memory={0: "7GiB", 1: "7GiB"}) if SPLIT
              else AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt).cuda())
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
@@ -81,6 +83,8 @@ def main():
                                              target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]))
     pre = (ROLE + "_") if ROLE else "worker_"
     train = examples(tok, rows(pre + "train.jsonl")); ev = rows(pre + "eval.jsonl")
+    print(f"rows {len(rows(pre + 'train.jsonl'))}, learned examples {len(train)} (max {MAXLEN} tokens), eval {len(ev)}", flush=True)
+    scaler = torch.amp.GradScaler("cuda", enabled=not bf16)
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR)
     steps = math.ceil(len(train) * EPOCHS / ACC); sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / 20) * max(0.05, 1 - s / steps))
     rnd = random.Random(5); t0 = time.time(); seen = 0; log = []
@@ -88,11 +92,12 @@ def main():
         rnd.shuffle(train)
         for i, (ids, lab) in enumerate(train):
             dev = model.device; x = torch.tensor([ids], device=dev); y = torch.tensor([[t if l else -100 for t, l in zip(ids, lab)]], device=dev)
-            logits = model(input_ids=x).logits[0, :-1]
+            with torch.autocast("cuda", dtype=torch.float16, enabled=not bf16):
+                logits = model(input_ids=x).logits[0, :-1]
             loss = F.cross_entropy(logits.float(), y[0, 1:], ignore_index=-100) / ACC
-            loss.backward(); seen += 1
+            scaler.scale(loss).backward(); seen += 1
             if seen % ACC == 0:
-                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step(); opt.zero_grad()
+                scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); scaler.step(opt); scaler.update(); sched.step(); opt.zero_grad()
             if seen % 50 == 0:
                 log.append({"seen": seen, "loss": float(loss) * ACC, "min": round((time.time() - t0) / 60, 1)}); print(log[-1], flush=True)
     model.save_pretrained(os.path.join(OUT, "adapter" + ("-" + ROLE if ROLE else "")))
@@ -105,7 +110,7 @@ def main():
             got = tok.decode(model.generate(p, max_new_tokens=200, do_sample=False)[0, p.shape[1]:], skip_special_tokens=True).strip()
             good = got == ms[k]["content"]; ok += good; res.append({"sample": r.get("sample"), "ok": good, "got": got[:300]})
     json.dump({"role": ROLE or "all", "exact": ok, "of": len(ev), "rows": res}, open(os.path.join(OUT, "eval.json"), "w"), indent=1)
-    json.dump({"seen": seen, "of": len(train) * EPOCHS, "done": True, "log": log}, open(os.path.join(OUT, "progress.json"), "w"))
+    json.dump({"seen": seen, "of": len(train) * EPOCHS, "examples": len(train), "minutes": round((time.time() - t0) / 60, 1), "done": True, "log": log}, open(os.path.join(OUT, "progress.json"), "w"))
 
 
 if __name__ == "__main__":
