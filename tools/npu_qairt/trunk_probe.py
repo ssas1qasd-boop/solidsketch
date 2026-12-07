@@ -43,7 +43,7 @@ class E2B_PreSplit(Gemma4PreSplitBase):
 
 res = {"layers": L, "seq": SEQ, "ctx": CTX, "pattern": pattern, "layer_types": lt}
 try:
-    m = E2B_PreSplit(checkpoint=str(cdir), load_pretrained=True)   # dynamic-shape base: seq/ctx only in get_input_spec
+    m = E2B_PreSplit(checkpoint=str(cdir), load_pretrained=(L >= ft["num_hidden_layers"]))  # cut graph: random init (cut breaks PLE/double-wide MLP shapes, run 47904029237)   # dynamic-shape base: seq/ctx only in get_input_spec
     spec = m.get_input_spec(sequence_length=SEQ, context_length=CTX)
     res["inputs"] = {k: list(v.shape) if hasattr(v, "shape") else str(v) for k, v in spec.items()}
     res["outputs"] = list(m.get_output_spec().keys())
