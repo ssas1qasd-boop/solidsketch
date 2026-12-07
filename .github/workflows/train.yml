@@ -115,6 +115,12 @@ jobs:
           sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           bash tools/train/evalsets.sh "$U" 2>&1 | tee evalsets-run.txt; exit ${PIPESTATUS[0]}
+      - name: Stage 3 full - check the ~300 hard prompts (owner 2026-12-07 ~16:30 UTC; agent 4, CPU only, nothing uploaded)
+        if: inputs.mode == 'train-stage3-hard'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          bash tools/train/stage3_hard.sh "$U" 2>&1 | tee stage3-hard.txt; exit ${PIPESTATUS[0]}
       - name: Stage 2 - 2,800 Zero-to-CAD rows from stage 1's adapter (does nothing until stage 1 is done)
         if: inputs.mode == 'train-stage2'
         run: |

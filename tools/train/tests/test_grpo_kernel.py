@@ -5,6 +5,7 @@ stage3_ckpt.py / stage3.sh's resume wiring. Run: python3 tools/train/tests/test_
 import ast, glob, json, os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); TR = os.path.join(HERE, "..")
 src = open(os.path.join(TR, "kernel", "grpo.py"), encoding="utf-8").read()
+HARD_MAX_TOK_OK = True  # 120 < 128: room for the closing brace / EOS
 tree = ast.parse(src)
 ok = n = 0
 def check(name, cond):
@@ -37,8 +38,13 @@ check("stage3_ckpt.py prints the newest complete checkpoint", r.returncode == 0 
 check("stage3_ckpt.py exit 1 when none", subprocess.run([sys.executable, os.path.join(TR, "stage3_ckpt.py"), tempfile.mkdtemp()], capture_output=True).returncode == 1)
 
 # settings
-check("MAX_NEW = EVAL_MAX_NEW = 256 (completions as long as the eval's answers)",
-      re.search(r"^EVAL_MAX_NEW = 256\b", src, re.M) and "MAX_NEW = EVAL_MAX_NEW" in src and "max_new_tokens=256" not in src)
+check("eval answers 256 tokens; GRPO completions 256 in smoke, 128 in full (owner ~16:30 UTC)",
+      re.search(r"^EVAL_MAX_NEW = 256\b", src, re.M) and "MAX_NEW = FULL_MAX_NEW if MODE == \"full\" else EVAL_MAX_NEW" in src
+      and re.search(r"^FULL_MAX_NEW = 128; FULL_TEMP = 1\.2; HARD_MAX_TOK = 120", src, re.M) and "max_new_tokens=256" not in src)
+check("temperature: 1.2 full, 1.0 smoke, passed to GRPOConfig", "TEMP = FULL_TEMP if MODE == \"full\" else 1.0" in src and "temperature=TEMP" in src)
+check("full = 300 hard prompts via hard.pick + KIND_FAIL; answers over HARD_MAX_TOK left out", "PROMPTS=300" in src
+      and "pick(pool, n, KIND_FAIL" in src and "max_tok=HARD_MAX_TOK" in src and HARD_MAX_TOK_OK)
+check("pool leaves out every eval row, not only the 150 scored", "full_prompt(r) not in held_all" in src)
 check("checkpoints on (save_strategy steps)", 'save_strategy="steps"' in src and 'save_strategy="no"' not in src)
 check("resume passes the checkpoint to train()", "trainer.train(resume_from_checkpoint=ck)" in src)
 check("done is not `steps > 0`", "done = steps > 0" not in src and "is_done(steps, trainer.state.max_steps)" in src)
@@ -50,10 +56,14 @@ check("RESUME_DS placeholder once", src.count('\nRESUME_DS = ""') == 1)
 s3 = open(os.path.join(TR, "stage3.sh"), encoding="utf-8").read()
 emb = s3.split("<<'EOF'\n", 1)[1].split("\nEOF", 1)[0]
 out = os.path.join(tempfile.mkdtemp(), "grpo.py")
-r = subprocess.run([sys.executable, "-", os.path.join(TR, "kernel", "grpo.py"), os.path.join(TR, "grpo", "rewards.py"), out, "full", "solidsketch-lora-g-ckpt"],
-                   input=emb, capture_output=True, text=True)
+kfj = os.path.join(tempfile.mkdtemp(), "kind_fail.json"); json.dump({"task": 0.4, "task:loft": 0.9}, open(kfj, "w"))
+args = [sys.executable, "-", os.path.join(TR, "kernel", "grpo.py"), os.path.join(TR, "grpo", "rewards.py"), out, "full", "solidsketch-lora-g-ckpt"]
+r0 = subprocess.run(args, input=emb, capture_output=True, text=True, env=dict(os.environ, SS_KIND_FAIL="/nonexistent/kind_fail.json"))
+check("full mode refuses without kind_fail.json (run train-stage3-hard first)", r0.returncode != 0 and "kind_fail.json" in r0.stdout + r0.stderr)
+r = subprocess.run(args, input=emb, capture_output=True, text=True, env=dict(os.environ, SS_KIND_FAIL=kfj))
 k = open(out).read() if r.returncode == 0 else ""
 check("stage3.sh embedding sets RESUME_DS and the rewards", 'RESUME_DS = "solidsketch-lora-g-ckpt"' in k and "def r_match" in k)
+check("full kernel embeds hard.py and KIND_FAIL", "def pick(" in k and 'KIND_FAIL = {"task": 0.4, "task:loft": 0.9}' in k)
 check("embedded kernel compiles", r.returncode == 0 and subprocess.run([sys.executable, "-m", "py_compile", out]).returncode == 0)
 check("stage3.sh attaches the checkpoint dataset", '$XS]' in s3 and 'XS=",\\"$U/$CK\\""' in s3)
 # smoke 47633212624 (09:33 UTC): CUDA OOM on both T4s ("Tried to allocate 4.51 GiB", 3.7 GiB free): the logits of
