@@ -18,6 +18,18 @@ grep -E "^IO|^attach" "$W/graphs.log" | cut -c1-2500
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
 B=$S/bin/x86_64-linux-clang; QM=${QMODE:-none}
 step creator python3.12 "$B/qairt-lora-model-creator" --lora_config "$W/lora.yaml" --output_dir "$W/creator" --quant_updatable_mode "$QM" || exit 1
+# the creator adds the LoRA alpha input(s): feed 1.0 for calibration (run 47916571776: 19 graph inputs, 18 in the list)
+python3.12 - "$W" <<'PY'
+import sys, onnx, numpy as np
+W = sys.argv[1]; g = onnx.load(f"{W}/creator/base_model.onnx", load_external_data=False).graph
+lines = open(f"{W}/input_list.txt").read().split("\n"); have = {t.split(":=")[0] for t in lines[0].split()}
+extra = [(i.name, [d.dim_value or 1 for d in i.type.tensor_type.shape.dim]) for i in g.input if i.name not in have]
+print("extra inputs:", extra)
+for name, shp in extra:
+    np.ones(shp, np.float32).tofile(f"{W}/calib/{name}.raw")
+    lines = [l + f" {name}:={W}/calib/{name}.raw" if l.strip() else l for l in lines]
+open(f"{W}/input_list.txt", "w").write("\n".join(lines))
+PY
 step convert python3.12 "$B/qairt-converter" --input_network "$W/creator/base_model.onnx" --output_path "$W/base.dlc" --lora_weight_list "$W/creator/lora_tensor_names.txt" --quant_updatable_mode "$QM" || exit 1
 step quantize python3.12 "$B/qairt-quantizer" --input_dlc "$W/base.dlc" --output_dlc "$W/base_q.dlc" --input_list "$W/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
 cat "$W/creator/lora_importer_config.yaml"
