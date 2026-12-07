@@ -9,6 +9,8 @@ echo "## creator: preprocessing.py 140-330"; echo '```'; sed -n 140,330p "$S/lib
 echo "## helpers.py 1-84"; echo '```'; sed -n 1,84p "$S/lib/python/qti/aisw/lora/helpers.py"; echo '```'
 echo "## (2) strings in libGenie (tensor-name patterns)"; for f in $(find "$S/lib" -name "libGenie.so" | grep -E "x86_64-linux|aarch64-android" | head -2); do echo "### $f"; echo '```'
   strings -n 4 "$f" | grep -E "^(past_|swa_)|_cos$|_sin$|position_ids|per_layer|perlayer|ple_|inputs?_embed|input_ids|attention_mask|logits|_key|_value|kv_|lut|anchor|cache" | sort -u | head -120; echo '```'; done
+echo "## (2b) libGenie: tensor-like names and name formats"; echo '```'
+for f in $(find "$S/lib" -name "libGenie.so" | grep aarch64-android | head -1); do strings -n 5 "$f" | grep -E "^[a-z_]*(_in|_out|_cos|_sin|_ids|_embeds?|_mask|_inputs?|logits)$|\{\}_(in|out)|_\{\}_|per_layer|ple_|position" | sort -u | head -80; done; echo '```'
 echo "## (3) SDK text files naming gemma4 / per-layer / kv"; echo '```'
 grep -rIl -i -E "gemma4|gemma-4|per_layer|perlayer" "$S" --exclude-dir=lib 2>/dev/null | grep -v -E "\.(pdf|png|so)$" | head -30; echo '```'
 for f in $(grep -rIl -i -E "gemma4|gemma-4" "$S/examples" "$S/docs" 2>/dev/null | grep -v -E "configs/gemma4|\.png" | head -6); do echo "### $f"; echo '```'
@@ -19,4 +21,4 @@ curl -sSfL "https://huggingface.co/api/models?author=qualcomm&search=gemma&limit
 for r in qualcomm/Gemma-4-E2B-it qualcomm/Gemma-3-1B-it qualcomm/gemma-3-1b-it; do echo "### $r files"; echo '```'
   curl -sSfL "https://huggingface.co/api/models/$r/tree/main?recursive=1" 2>&1 | python3 -c "import json,sys; [print(f['path'], f.get('size')) for f in json.load(sys.stdin)]" 2>&1 | head -30; echo '```'; done
 } > "$P" 2>&1
-head -c 60000 "$P"
+head -c 30000 "$P"; sed -n "/## (3) SDK/,$ p" "$P" | head -c 25000

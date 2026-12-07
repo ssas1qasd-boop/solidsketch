@@ -30,6 +30,22 @@ def export(m, path):
                       opset_version=18, dynamo=True, external_data=True)
 
 
+def rename(path):
+    """Stable node names from the module scopes, the same in the base and the adapter graphs: the attach-point MatMul of
+    module X (base graph: scope X; PEFT graph: scope X_base_layer) is named X; other nodes <scope>__<i>."""
+    import onnx
+    g = onnx.load(path); seen = {}
+    for n in g.graph.node:
+        sc = scopes(n); segs = [x.split(":")[0].strip() for x in sc.split("/") if x.strip()]
+        mod = segs[-2] if len(segs) >= 2 else (segs[-1] if segs else "g")
+        mod = mod[2:] if mod.startswith("m_") else mod
+        if n.op_type == "MatMul" and mod.endswith("_base_layer"): mod = mod[:-len("_base_layer")]
+        if n.op_type == "MatMul" and any(mod.endswith(t) for t in ("q_proj", "k_proj", "v_proj", "o_proj")) and mod not in seen:
+            seen[mod] = 1; n.name = mod; continue
+        k = seen.get(mod + "#", 0); seen[mod + "#"] = k + 1; n.name = f"{mod}__{n.op_type}_{k}"
+    onnx.save(g, path, save_as_external_data=True, all_tensors_to_one_file=True, location=os.path.basename(path) + ".data")
+
+
 def scopes(node):
     for p in node.metadata_props:
         if p.key in ("pkg.torch.onnx.name_scopes", "namespace"): return p.value
@@ -41,17 +57,9 @@ def main(a):
     import onnx
     from peft import LoraConfig, get_peft_model
     os.makedirs(f"{out}/base", exist_ok=True)
-    export(build(mdir, L), f"{out}/base/base.onnx")
+    export(build(mdir, L), f"{out}/base/base.onnx"); rename(f"{out}/base/base.onnx")
     g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
-    mapping = {}
-    for n in g.graph.node:
-        sc = scopes(n)
-        for t in ("q_proj", "k_proj", "v_proj", "o_proj"):
-            if n.op_type in ("MatMul", "Gemm") and t in sc:
-                # name_scopes: ": __main__.AR1/m: ...Gemma4ForCausalLM/m_model: ...TextModel/.../model_layers_0_self_attn_q_proj: torch.nn...Linear"
-                key = [x.split(":")[0].strip() for x in sc.split("/") if t in x.split(":")[0]][-1]   # the module's own segment (the last is the op)
-                key = key[2:] if key.startswith("m_") else key
-                mapping.setdefault(key, n.name)
+    mapping = {n.name: n.name for n in g.graph.node if n.op_type == "MatMul" and any(n.name.endswith(t) for t in ("q_proj", "k_proj", "v_proj", "o_proj"))}
     print("base nodes (first 8):", [(n.op_type, n.name, scopes(n)[:120]) for n in g.graph.node if n.op_type == "MatMul"][:8], flush=True)
     print("attach points:", len(mapping), list(mapping.items())[:3], flush=True)
     json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
@@ -63,9 +71,10 @@ def main(a):
         with torch.no_grad():
             for n, p in pm.named_parameters():
                 if "lora_B" in n: p.normal_(0, 0.02)
-        export(pm, f"{out}/{r}/{r}.onnx")
+        export(pm, f"{out}/{r}/{r}.onnx"); rename(f"{out}/{r}/{r}.onnx")
         c = {"name": r, "peft_type": "LORA", "rank": 16, "alpha": 32, "r": 16, "lora_alpha": 32,   # 'rank' required (run 47852216124) "lora_dropout": 0.0, "bias": "none",
-             "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"], "task_type": "CAUSAL_LM"}
+             "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj"], "task_type": "CAUSAL_LM",
+             "target_operator_names": sorted(mapping.values())}   # what parse_config reads (run 47860809788)
         json.dump(c, open(f"{out}/{r}/{r}.json", "w"), indent=1)
         ad.append({"name": r, "lora_config": f"{out}/{r}/{r}.json"})   # absolute: the creator reads paths from its cwd
         use.append({"name": r, "adapter_names": [r], "model_name": f"{out}/{r}/{r}.onnx", "adapter_alphas": [1.0]})
