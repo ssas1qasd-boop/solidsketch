@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 19:05 Cairo
+- Agent 4: stage 3 hard prompts ready on branch stage3-hard (158ea815 81315950 3b2924b2 be91fe90; check run 47871830064): 300 of 20,236 training rows = 180 fixes from the 4 fix kinds stage 2 fails most (fail rate 0.25-0.57 on its 150 eval turns) + 55 task + 65 right rows with the longest answers; leak gate 0 (8 frozen rows found in the pool and dropped; agent 1 asked whether they were used in earlier stages); kernel matches the 300 by id. MAX_NEW 128 fits (answers <= 120 tokens, median 68). Temperature 1.2 (full only). Estimate 330-410 s/step -> 6.9-8.5 h for 75 steps; session 2 = rest + eval + 4 roles ~4.6-6.8 h, under the 11.5 h guard. Tests hard 18/18, grpo 55/55. Pick line written in PIPELINE "## Now" for the operator.
+- Phone APK: OpenCASCADE arm64 was not a blocker (cached in apk-model.yml); plan apk-model-genie-<run>-<artifact> on stage5 builds an arm64 debug APK with libGenie + agent 3's bundle in split APKs (SAI); waits for agent 3's artifact (smoke bundle asked for an early path test).
+
 ### 2026-12-07 18:50 Cairo
 - OWNER (~16:30 UTC): stage 3 full = ~300 hard prompts + MAX_NEW 128 + higher temperature (~7 h over 2 sessions, roles in session 2); agent 4 prepares the prompt set/config, then agent 1 writes the operator pick line. Kaggle is idle meanwhile.
 - OWNER (~16:40 UTC) DELIVERABLES: three links: (1) FULL stage 2 QAIRT NPU build (agent 3, artifact qairt-npu-stage2), (2) FULL stage 3 QAIRT NPU build (agent 3, qairt-npu-stage3), (3) agent 4's final arm64 debug APK running the stage 3 build via Genie. Told the owner: (1) ~Thu 10-Sat 12 Dec, (2) ~1 day after (1) if stage 3 has finished, (3) right after (2).
