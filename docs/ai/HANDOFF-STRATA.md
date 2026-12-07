@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 10:35 Cairo
+- Gemma 3 1B worker training READY to push (after stage 4, one kernel at a time): Kaggle dataset solidsketch-ai-train-s5w ready (run 47775044526, leak gate 0). Sets (train/eval): single 1,085/57, worker 789/41, retry 297/15, judge 298/14, plan 437/23; ~50 % Arabic. Push: `tools/train/stage5_push_worker.sh <user> gemma3-1b <worker|retry|judge|plan|single>`; estimates 1.3-1.8 / 0.5-0.7 / 0.2-0.3 / 0.3-0.5 / 1.7-2.4 h (4-6 h total). Line added to PIPELINE "## Now" for the operator. Owner must accept the Gemma 3 licence on the Kaggle account.
+- In-app llama.cpp LoRA runtime: arm64 debug build OK (run 47778562743); real-model emulator test running (run 47781882499: coordinator Gemma 4 E2B on the runner + Gemma 3 1B GGUF with 4 untrained role adapters in the app).
+- Stage 3 smoke try 2: still queued (asked the owner, non-blocking, whether to keep waiting on T4 or use TPU plan B).
+
 ### 2026-12-07 10:27 Cairo
 - Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~6 h). Operator train-pull due ~08:30 UTC.
 - Agent 4 (stage5 feaa3eac): the 1B worker kernels are ready to push after stage 4: about 4-6 GPU hours on one T4 for the 1B set (role adapters + single-weights); then the Gemma 4 E2B role adapters on 2 x T4, about 6-9 h. Training 1B now without the GPU slot is not feasible (runner CPU ~60-100 h); Kaggle TPU stays reserved by the owner's rule. Build APK 47778562743 (with the llama.cpp LoRA runtime) running; emulator run with a real 1B GGUF next.
