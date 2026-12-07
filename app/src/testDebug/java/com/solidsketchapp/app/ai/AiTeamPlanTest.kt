@@ -107,6 +107,8 @@ class AiTeamPlanTest {
         assertEquals(AiCommands.REGEX, repoFile("tools/train/stage5/grammar.txt").readText())
         // the worker study uses the coordinator's own tool definitions
         assertEquals(AiAgent.SYSTEM_PROMPT, repoFile("tools/train/stage5/worker_system.txt").readText())
+        val per = org.json.JSONObject(repoFile("tools/train/stage5/worker_systems.json").readText())
+        for (k in per.keys()) assertEquals(k, AiAgent.systemFor(setOf(k)), per.getString(k))
     }
 
     @Test fun modelPlanParsedAndChecked() {

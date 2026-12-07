@@ -36,7 +36,7 @@ class WorkerBench(unittest.TestCase):
     def test_run_counts_and_parallel_modes(self):
         tasks = specs.worker_test_set()[::10]
         gold = {t["task"]: t for t in tasks}
-        res = wb.run(lambda: Fake(gold, serial=True), tasks, "S", None, 4)
+        res = wb.run(lambda: Fake(gold, serial=True), tasks, {c: "S " + c for c in specs.WORKER_CMDS}, None, 4)
         self.assertEqual(20, res["of"])
         self.assertEqual(10, res["pass"])      # 5 of 10 commands, 2 tasks each
         p = res["parallel"]

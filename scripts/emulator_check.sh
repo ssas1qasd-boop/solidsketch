@@ -271,8 +271,9 @@ elif [ "$PLAN" = spot-chat-worker ]; then  # ---- stage 5 worker-model baseline 
   fetch g3-1b litert-community/Gemma3-1B-IT 'q4|int4|q8' || fetch g3-1b litert-community/gemma-3-1b-it 'q4|int4|q8' || true
   for m in fg270m g3-1b; do
     [ -s "$W/$m.litertlm" ] || continue
-    timeout 5400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-grammar" --grammar --par 4 2>&1 | grep -E "BENCH|Error|error" | head -20
+    timeout 5400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-grammar" --grammar --par 4 2>&1 | grep -E "BENCH|Error|error|tokens" | head -20
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-free" --n 50 --par 4 2>&1 | grep -E "BENCH|Error|error" | head -12
+    timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-full" --n 30 --par 4 --grammar --full-system 2>&1 | grep -E "BENCH|Error|error" | head -8
   done
 elif [ "$PLAN" = spot-chat-team ]; then  # ---- AI team with the REAL Gemma 4 E2B CPU build (owner 2026-12-06) ----
   # The name starts with spot-chat so emulator.yml starts the model server on the runner (model= the stage export, e.g.

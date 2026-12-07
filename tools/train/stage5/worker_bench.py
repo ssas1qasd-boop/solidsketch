@@ -43,12 +43,14 @@ def rss_mb():
 
 
 def run(engine_factory, tasks, system, regex, par):
+    """[system]: one text for every task, or a dict command -> text (each tool's own compact definition)."""
+    sys_of = (lambda t: system[t["command"]]) if isinstance(system, dict) else (lambda t: system)
     """Pass rate per command and timing with one engine; then (a) / (b) parallelism. engine_factory() -> an engine with
     create_conversation(system) -> conv with send(text, regex) -> text (thin wrapper, so tests use a fake)."""
     eng = engine_factory(); rss1 = rss_mb()
     per = {}; rows = []; t_all = time.time()
     for t in tasks:
-        c = eng.create_conversation(system); t0 = time.time()
+        c = eng.create_conversation(sys_of(t)); t0 = time.time()
         a = c.send(BODIES + "\nTask: " + t["task"], regex); ms = int((time.time() - t0) * 1000); c.close()
         ok = passed(a, t["gold"]); k = per.setdefault(t["command"], [0, 0]); k[0] += ok; k[1] += 1
         rows.append({"id": t["id"], "command": t["command"], "ok": ok, "ms": ms, "answer": a[:300]})
@@ -58,7 +60,7 @@ def run(engine_factory, tasks, system, regex, par):
     def batch(engines):
         out = [None] * len(probe); th = []
         def work(i):
-            e = engines[i % len(engines)]; c = e.create_conversation(system); out[i] = c.send(BODIES + "\nTask: " + probe[i]["task"], regex); c.close()
+            e = engines[i % len(engines)]; c = e.create_conversation(sys_of(probe[i])); out[i] = c.send(BODIES + "\nTask: " + probe[i]["task"], regex); c.close()
         t0 = time.time()
         for i in range(len(probe)):
             th.append(threading.Thread(target=work, args=(i,))); th[-1].start()
@@ -68,7 +70,7 @@ def run(engine_factory, tasks, system, regex, par):
         return time.time() - t0
     t0 = time.time()
     for p in probe:
-        c = eng.create_conversation(system); c.send(BODIES + "\nTask: " + p["task"], regex); c.close()
+        c = eng.create_conversation(sys_of(p)); c.send(BODIES + "\nTask: " + p["task"], regex); c.close()
     one_by_one = time.time() - t0
     a_s = batch([eng]); rss_a = rss_mb()
     more = [engine_factory() for _ in range(par - 1)]; rss_b = rss_mb()
@@ -104,14 +106,17 @@ class LiteRt:
 def main(argv):
     def opt(k, d=None): return argv[argv.index(k) + 1] if k in argv else d
     tasks = [json.loads(l) for l in open(opt("--tasks"), encoding="utf-8") if l.strip()][:int(opt("--n", "200"))]
-    system = open(os.path.join(HERE, "worker_system.txt"), encoding="utf-8").read()
+    # each tool's own definition, as the app's map tasks get it (AiAgent.systemFor(setOf(tool))); --full-system = all tools
+    # (2,817 tokens: more than the stock FunctionGemma export's 1,024-token window, run 47730785042)
+    system = open(os.path.join(HERE, "worker_system.txt"), encoding="utf-8").read() if "--full-system" in argv else \
+        json.load(open(os.path.join(HERE, "worker_systems.json"), encoding="utf-8"))
     regex = open(os.path.join(HERE, "grammar.txt"), encoding="utf-8").read() if "--grammar" in argv else None
     t0 = time.time(); model = opt("--model")
     res = run(lambda: LiteRt(model), tasks, system, regex, int(opt("--par", "4")))
-    res.update({"name": opt("--name"), "model": os.path.basename(model), "grammar": regex is not None, "total_s": round(time.time() - t0, 1),
+    res.update({"name": opt("--name"), "model": os.path.basename(model), "grammar": regex is not None, "system": "full" if "--full-system" in argv else "per tool", "total_s": round(time.time() - t0, 1),
                 "size_mb": os.path.getsize(model) // (1 << 20)})
     json.dump(res, open(opt("--out") + ".json", "w"), indent=1)
-    print(f"BENCH {res['name']} grammar={res['grammar']} pass {res['pass']}/{res['of']} {res['ms_per_task']} ms/task rss {res['rss_one_engine_mb']} MB "
+    print(f"BENCH {res['name']} grammar={res['grammar']} system={res['system']} pass {res['pass']}/{res['of']} {res['ms_per_task']} ms/task rss {res['rss_one_engine_mb']} MB "
           f"size {res['size_mb']} MB par a x{res['parallel']['a_speedup']} (rss {res['parallel']['a_rss_mb']}) b x{res['parallel']['b_speedup']} (rss {res['parallel']['b_rss_mb']})")
     print("BENCH per command " + json.dumps(res["per_command"]))
     for r in res["rows"][:: max(1, len(res["rows"]) // 10)]: print("BENCH sample " + json.dumps(r, ensure_ascii=False)[:400])
