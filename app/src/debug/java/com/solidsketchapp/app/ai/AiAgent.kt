@@ -480,8 +480,16 @@ object AiAgent {
             "{\"tool\":\"createCylinder\",\"d\":${AiCommands.f(c.w)},\"h\":${AiCommands.f(c.h)},\"x\":${AiCommands.f(c.x)},\"y\":${AiCommands.f(c.y)},\"z\":${AiCommands.f(c.z)}}, not a box"
     }
 
+    /** Owner 2026-12-07 (agent 4's control case): the request asks for a part (make, create, add, drill, extrude ...). */
+    private val BUILD = Regex("\\b(make|create|build|model|draw|add|drill|extrude|revolve|loft|sweep|fillet|round|chamfer|copy|pattern|cut|hollow|shell)\\b|" +
+        "اعمل|ارسم|ضيف|زود|اخرم|خرم|لف|دوّر|دور|انسخ|اقطع|فرّغ", RegexOption.IGNORE_CASE)
+    fun asksToBuild(user: String) = BUILD.containsMatchIn(user)
+    /** The answer asks the user something (a question back is a normal end, not a false success). */
+    private fun asksBack(text: String) = text.contains('?') || text.contains('؟')
+
     fun run(user: String, llm: (String) -> String, host: Host, maxSteps: Int = MAX_STEPS): Outcome {
         val steps = ArrayList<Step>()
+        var nudged = false   // owner 2026-12-07: "Made a flange" before any tool call is sent back once
         var msg = user
         var bad = 0
         var lastError = ""
@@ -513,7 +521,17 @@ object AiAgent {
                 p0 = Parsed.Invalid("this is the same call that already made \"$was\"; that feature is built. Build the NEXT feature " +
                     "the drawing names, or answer if every feature is made") } }
             when (val p = p0) {
-                is Parsed.Answer -> return Outcome.Done(p.text, steps)
+                is Parsed.Answer -> {
+                    // run 47723303681 (agent 4, normal chat): "Made a 80 mm flange with 4 holes", no tool call, 0 bodies, a green ✓
+                    if (asksToBuild(user) && !asksBack(p.text) && steps.none { it.ok && it.call.changes }) {
+                        if (nudged) return Outcome.Failed("no tool was called: nothing was built (the answer said: ${p.text.take(120)})", steps)
+                        nudged = true
+                        msg = "Tool error: nothing is built yet (no tool was called). Your next line must be the first tool call, {\"tool\":...}. " +
+                            "Answer only after the part is built."
+                        continue
+                    }
+                    return Outcome.Done(p.text, steps)
+                }
                 is Parsed.Cannot -> return Outcome.Failed(p.text, steps)
                 is Parsed.Invalid -> {
                     bad++; lastError = p.error
