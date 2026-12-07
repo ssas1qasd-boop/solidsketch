@@ -62,4 +62,20 @@ class AiGenieTest {
         assertEquals(1, lora.getJSONArray("adapters").length())
         assertEquals("/d/w.bin", lora.getJSONArray("adapters").getJSONObject(0).getJSONArray("bin-sections").getString(0))
     }
+
+    @Test fun eachTurnIsReportedForTheChat() {
+        val f = object : AiGenie.Runtime {
+            override fun reset() = true
+            override fun applyLora(name: String) = name != "judge"
+            override fun query(prompt: String, maxTokens: Int): String? = "ok"
+            override fun lastError() = "Genie 1003"
+            override fun stats() = longArrayOf(850, 2000, 40)
+        }
+        val g = AiGenie(f, listOf("worker", "judge")); val seen = mutableListOf<String>()
+        g.onTurn = { seen += it.line() }
+        g.generate("a", 0, 10); g.generate("b", 0, 10); g.generate("c", 1, 10)
+        assertEquals("NPU worker · applyLora 850 µs · query 2000 ms · 40 tok · 20.0 tok/s", seen[0])
+        assertEquals("NPU worker · query 2000 ms · 40 tok · 20.0 tok/s", seen[1])
+        assertTrue(seen[2], seen[2].contains("ERROR applyLora: Genie 1003"))
+    }
 }

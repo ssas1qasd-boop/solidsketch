@@ -18,6 +18,7 @@ void* lib = nullptr;
 GenieDialogConfig_Handle_t cfg = nullptr;
 GenieDialog_Handle_t dlg = nullptr;
 std::string err;
+long last_apply_us = 0, last_query_ms = 0, last_pieces = 0;
 
 #define GENIE_FN(n) decltype(&n) p_##n = nullptr;
 GENIE_FN(GenieDialogConfig_createFromJson)
@@ -87,7 +88,8 @@ JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nApplyLora(JNI
     struct timespec a{}, b{}; clock_gettime(CLOCK_MONOTONIC, &a);
     Genie_Status_t s = p_GenieDialog_applyLora(dlg, "primary", n.c_str());
     clock_gettime(CLOCK_MONOTONIC, &b);
-    LOGI("applyLora %s: status %d, %ld us", n.c_str(), (int) s, (long) ((b.tv_sec - a.tv_sec) * 1000000L + (b.tv_nsec - a.tv_nsec) / 1000));
+    last_apply_us = (long) ((b.tv_sec - a.tv_sec) * 1000000L + (b.tv_nsec - a.tv_nsec) / 1000);
+    LOGI("applyLora %s: status %d, %ld us", n.c_str(), (int) s, last_apply_us);
     if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialog_applyLora " + n + " " + std::to_string(s); return JNI_FALSE; }
     return JNI_TRUE;
 }
@@ -100,9 +102,17 @@ JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nQuery(JNIEnv* 
     struct timespec t0{}, t1{}; clock_gettime(CLOCK_MONOTONIC, &t0);
     Genie_Status_t s = p_GenieDialog_query(dlg, p.c_str(), GENIE_DIALOG_SENTENCE_COMPLETE, on_piece, &a);
     clock_gettime(CLOCK_MONOTONIC, &t1);
-    LOGI("query %zu chars: status %d, %d pieces, %ld ms", p.size(), (int) s, a.pieces, (long) ((t1.tv_sec - t0.tv_sec) * 1000L + (t1.tv_nsec - t0.tv_nsec) / 1000000L));
+    last_query_ms = (long) ((t1.tv_sec - t0.tv_sec) * 1000L + (t1.tv_nsec - t0.tv_nsec) / 1000000L); last_pieces = a.pieces;
+    LOGI("query %zu chars: status %d, %d pieces, %ld ms", p.size(), (int) s, a.pieces, last_query_ms);
     if (s != GENIE_STATUS_SUCCESS && !(a.stopped && !a.text.empty())) { err = "GenieDialog_query " + std::to_string(s); return nullptr; }
     return env->NewStringUTF(a.text.c_str());
+}
+
+// {last applyLora us, last query ms, pieces (tokens) of the last answer}: the owner reads them in the chat (no adb)
+JNIEXPORT jlongArray JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nStats(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> g(mu);
+    jlong v[3] = {last_apply_us, last_query_ms, last_pieces};
+    jlongArray r = env->NewLongArray(3); env->SetLongArrayRegion(r, 0, 3, v); return r;
 }
 
 JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nLastError(JNIEnv* env, jclass) {

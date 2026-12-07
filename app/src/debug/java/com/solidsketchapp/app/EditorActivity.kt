@@ -947,10 +947,12 @@ class EditorActivity : ComponentActivity() {
                     var cf = java.io.File(d, "genie_config.json")
                     // the phone APK (apk-genie): the bundle genie.tar comes as the packed model (parts + sha256), unpacked once here
                     val bundle = com.solidsketchapp.app.ai.AiModel.inApk(this@EditorActivity)?.takeIf { it.name.endsWith(".tar") }
+                    val tu = System.currentTimeMillis()
                     val unpackErr = if (!cf.exists() && bundle != null) try {
                         val t = com.solidsketchapp.app.ai.AiModel.ensure(this@EditorActivity, bundle) { _, _ -> }
                         com.solidsketchapp.app.ai.AiTar.extract(java.io.File(t), d); null
                     } catch (e: Exception) { "bundle: ${e.message}" } else null
+                    val unpackMs = System.currentTimeMillis() - tu
                     if (!cf.exists()) java.io.File(d, args.getOrNull(3) ?: "genie_config.json").takeIf { it.exists() }?.let { cf = it }
                     val roles = listOf("worker", "retry", "judge", "plan").filter { java.io.File(d, "lora-$it.bin").exists() }
                     val t0 = System.currentTimeMillis()
@@ -963,10 +965,15 @@ class EditorActivity : ComponentActivity() {
                     }
                     val ms = System.currentTimeMillis() - t0
                     runOnUiThread {
-                        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(if (why != null) "NPU team not loaded: $why" else
-                            "NPU team ready in ${ms / 1000} s: seats chat=plan, worker, retry, judge on Genie (adapters $roles). Ask for a team task now."))
+                        val mi = android.app.ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+                        val ram = "app PSS ${android.os.Debug.getPss() / 1024} MB, phone free ${mi.availMem shr 20} of ${mi.totalMem shr 20} MB"
+                        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot((if (why != null) "NPU team not loaded: $why" else
+                            "NPU team ready: Genie load ${ms} ms, seats chat=plan, worker, retry, judge (adapters ${roles.ifEmpty { listOf("none") }}). Ask for a team task now.") +
+                            "\nunpack ${if (bundle == null) "no bundle" else "${unpackMs / 1000} s"} · $ram"))
                         if (why != null) done(false, "genie not loaded: $why") else {
                             val g = com.solidsketchapp.app.ai.AiGenie(com.solidsketchapp.app.ai.SsGenie, roles)
+                            // owner: no adb on the phone, so every NPU turn is printed in the chat (seat, swap µs, ms, tok/s, errors)
+                            g.onTurn = { t -> runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t.line())) } }
                             val lm = com.solidsketchapp.app.ai.AiLlama(g, roles.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.uppercase()) }, systemTurn = true)
                             val main = aiFakeModel ?: aiModel()
                             aiLlama = lm; aiTeamTries = args.getOrNull(1)?.toIntOrNull()

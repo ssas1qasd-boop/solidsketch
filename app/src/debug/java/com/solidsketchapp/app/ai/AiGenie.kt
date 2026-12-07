@@ -15,7 +15,21 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
         fun applyLora(name: String): Boolean
         fun query(prompt: String, maxTokens: Int): String?
         fun lastError(): String
+        /** {applyLora us, query ms, tokens} of the last calls (empty = not measured) */
+        fun stats(): LongArray = LongArray(0)
     }
+
+    /** One turn as the owner sees it in the chat (no adb on the phone): seat adapter, swap, query time, tokens/s, error. */
+    class TurnStat(val adapter: String, val swapped: Boolean, val applyUs: Long, val queryMs: Long, val tokens: Long, val error: String?) {
+        fun line(): String = buildString {
+            append("NPU ").append(adapter.ifEmpty { "base" })
+            if (swapped) append(" · applyLora ").append(applyUs).append(" µs")
+            append(" · query ").append(queryMs).append(" ms")
+            if (queryMs > 0 && tokens > 0) append(" · ").append(tokens).append(" tok · ").append("%.1f".format(java.util.Locale.US, tokens * 1000.0 / queryMs)).append(" tok/s")
+            error?.let { append(" · ERROR ").append(it) }
+        }
+    }
+    var onTurn: ((TurnStat) -> Unit)? = null
 
     private var current = -1
     var swaps = 0; private set
@@ -26,12 +40,22 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
 
     @Synchronized override fun generate(prompt: String, adapter: Int, maxTokens: Int): String {
         rt.reset()
+        var swapped = false
+        val name = if (adapter in names.indices) names[adapter] else names.getOrNull(current) ?: ""
         if (adapter in names.indices && adapter != current) {
             val t0 = System.currentTimeMillis()
-            if (!rt.applyLora(names[adapter])) { current = -1; return "Tool error: NPU adapter ${names[adapter]} not applied: ${rt.lastError()}" }
-            lastSwapMs = System.currentTimeMillis() - t0; current = adapter; swaps++
+            if (!rt.applyLora(names[adapter])) {
+                current = -1; val e = rt.lastError()
+                onTurn?.invoke(TurnStat(name, true, 0, 0, 0, "applyLora: $e"))
+                return "Tool error: NPU adapter ${names[adapter]} not applied: $e"
+            }
+            lastSwapMs = System.currentTimeMillis() - t0; current = adapter; swaps++; swapped = true
         }
-        return rt.query(prompt, maxTokens) ?: "Tool error: NPU query failed: ${rt.lastError()}"
+        val t1 = System.currentTimeMillis()
+        val out = rt.query(prompt, maxTokens)
+        val st = rt.stats(); val qms = st.getOrNull(1) ?: (System.currentTimeMillis() - t1)
+        onTurn?.invoke(TurnStat(name, swapped, st.getOrNull(0) ?: lastSwapMs * 1000, qms, st.getOrNull(2) ?: 0, if (out == null) rt.lastError() else null))
+        return out ?: "Tool error: NPU query failed: ${rt.lastError()}"
     }
 
     companion object {
@@ -71,9 +95,11 @@ object SsGenie : AiGenie.Runtime {
     @JvmStatic external fun nApplyLora(name: String): Boolean
     @JvmStatic external fun nQuery(prompt: String, maxTokens: Int): String?
     @JvmStatic external fun nLastError(): String
+    @JvmStatic external fun nStats(): LongArray
     @JvmStatic external fun free()
     override fun reset() = nReset()
     override fun applyLora(name: String) = nApplyLora(name)
     override fun query(prompt: String, maxTokens: Int) = nQuery(prompt, maxTokens)
     override fun lastError() = nLastError()
+    override fun stats(): LongArray = nStats()
 }
