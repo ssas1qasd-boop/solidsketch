@@ -324,6 +324,24 @@ elif [ "$PLAN" = ag ]; then  # ---- AI agents (owner 2026-12-02): the chat split
   WAIT=300; quick "AI agents again, agent 3 cancelled (long press) 9 s after the split: its work taken back" ai-agents 1100 cancel3 ai-run-2.json
   sleep 9; adb exec-out screencap -p > "$OUT/shots/ag-cancel-done.png"  # the chat's summary of run 2 is on the recording
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after ag: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = npu-audio ]; then  # ---- owner 2026-12-07: "tf_lite_audio_encoder_hw not found" on the S25 Ultra ----
+  # The app's own load path (AiService, CPU backend on the emulator only) with a model that has NO audio and NO vision
+  # encoder (FunctionGemma 270M CPU build, public): the engine must get no encoder backend and the conversation must start.
+  STEP_FILES=""
+  M=build/npu-audio; mkdir -p "$M"
+  curl -fsSL --retry 3 -o "$M/m.litertlm" https://huggingface.co/soniqo/FunctionGemma-270M-LiteRT-LM/resolve/main/model.litertlm || log "PROBLEM: model download"
+  log "test model: $(stat -c %s "$M/m.litertlm" 2>/dev/null) bytes (no audio, no vision)"
+  adb push "$M/m.litertlm" /sdcard/Download/gemma-4-E2B-it_qualcomm_sm8750.litertlm > /dev/null && log "pushed as the Download model"
+  adb shell appops set $PKG MANAGE_EXTERNAL_STORAGE allow
+  adb shell am force-stop $PKG; sleep 2; adb shell am start -W -n $PKG/.EditorActivity > /dev/null; sleep 10
+  quick "AI panel opens (the model loads in the :ai process)" ui-ai
+  for i in $(seq 1 20); do WAIT=120; cmd ai-state ai-state > /dev/null; WAIT=300; echo "$LAST_LINE" | grep -qE "state=(copying|loading|idle) " || break; done
+  WAIT=120; quick "model state: ready (no encoder backend for a model without encoders)" ai-state; WAIT=300
+  echo "NPUAUDIO $LAST_LINE" | cut -c1-800
+  adb exec-out screencap -p > "$OUT/shots/npu-audio-state.png"
+  grep -E "SsAi.*(loading|encoders|NPU load failed|model input)" "$OUT/logcat.txt" | tail -6 | sed 's/^/NPUAUDIO log: /'
+  N=$((N + 1)); echo "$LAST_LINE" | grep -q "state=ready" && r=ok || r=fail
+  printf '| %d | %s | %s | 0 | %s |\n' $N "no-audio model: conversation created" $r "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"
 elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big APK with a stage model inside ----
   # the parts are joined + sha256-checked on the first start (5 GB: minutes); the emulator has no NPU, so the load then
   # fails (expected); pass = install OK, unpack + sha256 OK ("checked" in the model line), no crash

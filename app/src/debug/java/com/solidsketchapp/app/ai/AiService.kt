@@ -135,15 +135,22 @@ class AiService : Service() {
                 error("$path is not a LiteRT-LM model (header ${magic.joinToString(" ") { "%02x".format(it) }}, expected LITERTLM)")
             ExperimentalFlags.enableConversationConstrainedDecoding = true  // point 10b: the agents' grammar
             ExperimentalFlags.enableBenchmark = true
+            // the emulator has no NPU: there (only there) the CPU backend loads a CPU build, so this load path, the encoder
+            // choice included, is checked in CI (scripts/emulator_check.sh plan npu-audio); phones stay NPU only
+            val onEmulator = android.os.Build.HARDWARE in setOf("ranchu", "goldfish")
             val set = AiNpuSets.current(this)
-            val lib = AiNpuSets.prepare(this, set)
-            android.util.Log.i("SsAi", "loading ${f.length()} bytes on NPU, library set $set, dir $lib")
-            val e = Engine(EngineConfig(modelPath = path, backend = Backend.NPU(nativeLibraryDir = lib),
-                visionBackend = Backend.CPU(), audioBackend = Backend.CPU(), cacheDir = cacheDir.path))
+            val lib = if (onEmulator) "" else AiNpuSets.prepare(this, set)
+            // owner 2026-12-07: the model's own inputs decide the encoder backends ("tf_lite_audio_encoder_hw not found":
+            // our file has a vision encoder and no audio encoder); read BEFORE the engine is built (AiBackends)
+            val need = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { AiBackends.need(it.inputModalities()) } }
+                catch (t: Throwable) { android.util.Log.w("SsAi", "model inputs not readable: $t"); AiBackends.Need(vision = false, audio = false) }
+            android.util.Log.i("SsAi", "loading ${f.length()} bytes on ${if (onEmulator) "CPU (emulator)" else "NPU"}, library set $set, dir $lib, encoders: vision ${need.vision}, audio ${need.audio}")
+            val e = Engine(EngineConfig(modelPath = path, backend = if (onEmulator) Backend.CPU() else Backend.NPU(nativeLibraryDir = lib),
+                visionBackend = if (need.vision) Backend.CPU() else null, audioBackend = if (need.audio) Backend.CPU() else null, cacheDir = cacheDir.path))
             e.initialize()
             engine = e
             conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = sampler(AiAgent.SYSTEM_PROMPT)))  // AI-1: all tools
-            vision = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.inputModalities().vision } } catch (t: Throwable) { false }
+            vision = need.vision
             // SKILLS-LOOP 1.2: the real context of this model file (the skills block must fit in it with the turns)
             ctxTokens = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.maxContextTokens() } } catch (t: Throwable) { -1 }
             android.util.Log.i("SsAi", "model context: $ctxTokens tokens")
