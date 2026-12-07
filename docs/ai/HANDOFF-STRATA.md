@@ -1,0 +1,195 @@
+# Hand-off to the local model in Strata: SolidSketch AI training (snapshot 2026-12-07 ~07:00 Cairo)
+
+Read this first. It summarises everything so far and points to the files that hold the details.
+**The repo files are the source of truth, not this summary.** If they disagree, the repo wins, and the newest dated
+owner line in `docs/ai/PIPELINE.md` wins over older ones.
+
+Until the owner says "Strata takes over", the Claude team (agent 1 + the agents below) keeps working and keeps
+committing. When you take over: `git pull` first, then read the files in section 2 again. Things will have moved on.
+
+---
+
+## 1. The project in 10 lines
+- **SolidSketch:** a touch-first Android CAD app. Native Kotlin/Compose + OpenGL ES + a C++ core (`sscore`) over JNI.
+- **Repo:** `ssas1qasd-boop/solidsketch` (private). Live branch for the AI work: **`ai-agents-skills`**.
+- **The AI:** an on-device assistant in the app's chat (debug build only; the owner decided: **we stay on the debug
+  build**, which opens straight into the native editor).
+- **Model:** Google **Gemma 4 E2B** fine-tuned with LoRA on **Kaggle** (GPU T4 x2; the P100 is retired), in stages 1 → 5.
+- **Phone:** owner's **Samsung S25 Ultra** (Snapdragon 8 Elite = sm8750, 12 GB RAM).
+  - Phone model = NPU build, **QAIRT 2.52.0**, a16w8, about **4.91 GB**.
+  - Emulator reference = CPU `.litertlm` of the same stage, pushed with adb.
+- **Phone APK = split APKs** (Android refuses a Zip64 APK over 4 GB):
+  - `base.apk` (~117 MB) + `split_model0.apk` (3.76 GB) + `split_model1.apk` (1.52 GB);
+  - installed together with the **SAI** app; the app unpacks the model once (needs ~11 GB free);
+  - owner decision: keep it like this (no "pick model file" path).
+- **Owner:** Egyptian Arabic, short replies, result first. Cairo time (UTC+2).
+
+## 2. Files to read (in this order)
+| File (branch `ai-agents-skills` unless noted) | What it holds |
+|---|---|
+| `CLAUDE.md` | Project rules: licences, token economy, tests first, no adb on the phone |
+| `docs/ai/PIPELINE.md` | **The live plan**: numbered steps with run ids, "## Now", and every OWNER decision with its date |
+| `docs/ai/OPERATING-MODEL.md` | The agent operating model (roles, status, 3-try rule, real-model rule) |
+| `docs/ai/STAGE4.md` (branch `stage4-prep`) | Stage 4 data plan, merge order, eval sets, leak gates |
+| `docs/ai/STAGE5.md` (branch `stage5`) | Stage 5 plan (team mode + small worker model), approved by the owner |
+| `docs/ai/IN-APP-AGENTS.md` (branch `chat-agents`) | Team mode inside the app's chat |
+| `docs/reports/training-pipeline-review.md` | The 26-item review; status of each item in STAGE4.md §3 |
+| `tools/train/evalsets/manifest.json` | Frozen eval/test sets: **never train on them** |
+
+## 3. Where each stage stands
+| Stage | What | Status |
+|---|---|---|
+| 1 | SFT LoRA on factory map/task/fix turns | Done. Held-out 127/150 (clean 132: 111). Phone NPU build exists (run 47615460217) |
+| 2 | SFT, 4 new mistake kinds, 25 % stage 1 replay | Done. Held-out **134/150** (clean 132: **120**). CPU export 47627954580 (`solidsketch-model-final`), NPU QAIRT 2.52 build 47633368357 (`litertlm-final-npu`) |
+| 2 phone APK | Split APKs of the stage 2 NPU model | v1 run 47654618608. **v2 with the NPU audio fix: run 47748468756** (artifact `apk-model-final-npu`). Owner installing; **NPU load on the phone NOT yet verified** |
+| 3 | GRPO (reward learning) on merged stage 2 + fresh LoRA r=32 | **Smoke test not passed yet.** Step 6, try 2 of the current budget is QUEUED on Kaggle T4 x2. Then step 7 = stage 3 full |
+| 4 | SFT mix of **3,200 rows** (owner), app prompt format | Data built (leak gate 0 overlaps); rebuild with `stage2_lessons` option (b) running. Trains after stage 3 |
+| 5 | Team mode + small worker model | Plan **approved**, prep done on branch `stage5`. Trains **only after stage 4 is complete** |
+
+### Stage 3 smoke history (why it is slow)
+- OOM on T4 three times (logits; DDP broadcast of a 4.51 GiB frozen tensor; weights + attention on each GPU).
+- Owner chose **(a): split the model over the 2 T4s** (device_map, one process, no DDP, bf16, gradient checkpointing).
+- Try 1 of that budget loaded fine, then failed: TRL 1.19 `addmm(bf16 → fp32)` needs compute capability ≥ 8.0 (T4 = 7.5).
+  Fixed: fp32 upcast below cc 8.0. Try 2 is queued.
+- **Plan B if 3 tries fail: Kaggle TPU v5e-8** (separate ~20 h/week quota; needs porting the GRPO kernel to
+  PyTorch/XLA or JAX). Ask the owner before starting it.
+
+## 4. Key numbers (all on the real model)
+**Stage 2 chat test** (emulator, CPU model, 30 never-trained samples per family; base / stage 1 / stage 2):
+
+| Family | Base | Stage 1 | Stage 2 |
+|---|---|---|---|
+| plate | 23 | 16 | 28 |
+| flange | 0 | 27 | 30 |
+| stepped_shaft | 2 | 28 | 19 |
+| bushing | 19 | 30 | 15 |
+| bolt_nut | 0 | 12 | 30 |
+| l_bracket | 0 | 0/20 | 1 |
+| crank_shaft | 0 | 8 | 22 |
+| deepcad | 0 | 2 | 11 |
+| **Total** | **44/240** | **123/230** | **156/240** |
+
+**After the app fixes** (branch `stage2-fixes`, same stage 2 model, no retraining):
+- bushing 15 → 26, stepped_shaft 19 → 27, plate 28 → 29, **l_bracket 1 → 26**;
+- 60-turn loops 34 → 0;
+- what fixed it: a hint on a repeat, the mirror hole added by the code, "calc" named in refusals, a final check of
+  orientation and holes, and no green ✓ when nothing was built.
+- Commits for the live branch, in order: 2eb70e3, 1fd0252, 9ec0cce, b0e9347, 066f3bb, b0169e7 (+ d9671dd) and the NPU audio fix d26d13a4.
+
+**The 7-item test of typed requests (no drawing)** found the biggest gap:
+- commands extrude/copy/loft/fillet/hole/pattern/revolve/sweep pass only **3/17 EN, 0/17 Egyptian Arabic**;
+- the model claims "Made …" without calling a tool.
+- Stage 2 learned the drawing (map) path, not typed requests. Stage 4 (command rows) and stage 5 target this.
+
+**Team mode with real Gemma:**
+- dictionary steps pass;
+- model steps fail for the same typed-request reason (the control case in the normal chat fails the same way).
+
+**Small worker model baseline** (untrained, emulator CPU):
+- FunctionGemma 270M: 40/200 with the app grammar, 0/50 without; 2 s/task; 559 MB.
+- Gemma 3 1B: the owner accepted the HF gate; baseline run 47749519029 in progress.
+
+## 5. Stage 4 data (approved)
+- **Total 3,200:**
+  - replay 616
+  - weak_kinds 300 (bushing/l_bracket/stepped_shaft 100 each)
+  - reward_filtered 200 (from stage 3)
+  - emulator_ok 150 (option c: NEW look-alike chat samples, never chat-test ids)
+  - howto 150 (new guide questions)
+  - new_kinds 250
+  - factory_new 434
+  - z2c_new 700
+  - **stage2_lessons 400**
+  - multiturn 0
+  - vision 0
+- **stage2_lessons split (b):** fix 200, ask 60, typo 20, typed-command rows 120 (8 commands × EN/AR, from the app's agent prompt).
+- **GRPO pool:** 600 prompts.
+- **Leak rule (owner):**
+  - exact gates plus a **near-duplicate gate** (sample/drawing id, normalized text, number 5-grams) against held-out 150,
+    dev 300, test 200, chat test, z2c_eval 100, tested guide questions, crankshaft exam;
+  - **the build fails unless the final overlap is 0**;
+  - the first run of this gate caught 275 leaking rows.
+
+## 6. Stage 5 (approved; trains after stage 4)
+- **Architecture:**
+  - Gemma 4 E2B on the NPU = coordinator: it talks to the user, splits and dispatches the work, judges results;
+    a code reviewer sits beside it;
+  - **one small worker model** trained on the SAME tools and examples (converted to its chat format), run as 4 workers
+    (one engine with 4 sessions vs 4 engines, measured).
+- **Candidates:** FunctionGemma 270M vs Gemma 3 1B. The winner ships; the comparison table goes to the owner first.
+- **Mix (2,550 rows, 50:50 EN:AR for the new sources):**
+  - emulator_passed ≤300
+  - team_worker 450
+  - team_retry 200
+  - team_nudge 100
+  - team_plan 250
+  - team_dispatch 150
+  - team_judge 150
+  - team_skill 100
+  - stage4_weak 300
+  - replay 550
+- **Training:** LoRA r16/a32, lr 1e-4, 2 epochs, length 2,048, ~5 h Kaggle; the worker-model study takes 2 × ~1 h.
+- **Eval:** frozen team set 120 and worker set 200 (never trained), same leak rule.
+- **Licences:** the small models are under the Gemma Terms of Use (accepted by the owner).
+
+## 7. The 4-agent split (how the Claude team works now)
+| Agent | Role | Owns |
+|---|---|---|
+| 1 | Liaison, the only voice to the owner | Status every 20 min: a full report per worker + the table (worker / role / doing now / next) + "waiting on you". Writes owner decisions into PIPELINE.md |
+| 2 | Operator (hourly scheduled run) | Kaggle stages 3 and 4: dispatch, pull, fix with a failing test first, 3 tries per step; cherry-picks hand-offs |
+| 3 | Reviewer-preparer | Data builders, eval sets, leak gates, app fixes found by tests (branches `stage4-prep`, `stage2-fixes`) |
+| 4 | Team mode + stage 5 owner | In-app team mode and skills (`chat-agents`), stage 5 end to end (`stage5`), urgent phone fixes (`npu-audio-fix`) |
+
+**How Strata should run it (one local model on the RTX 3060):**
+- The 4 agents become **4 roles taken in turn** by the same model, not parallel processes.
+- Keep one shared board: `docs/ai/PIPELINE.md` ("## Now" + dated owner lines) and a short `STATUS.md` updated after
+  every task (who did what, numbers, next step, waiting on owner).
+- The liaison writes the owner status in Egyptian Arabic after each task, or every 20 minutes if Strata can schedule.
+- Keep each task under the 128K-token input rule: read only the files a task needs, never the 15 MB web HTML whole.
+
+## 8. Rules that must not be broken
+1. **Never run two Kaggle GPU kernels at once** (weekly quota ~30 h). Check `plan=train-pull` / the "## Now" line first.
+2. **Held-out / dev / test / chat-test / exam data never go into training or calibration.** Leak gate at 0 overlaps.
+3. **Every emulator test of an AI feature uses the REAL model** (latest stage CPU `.litertlm`, adb into the debug app).
+   Fake/scripted models only in unit tests.
+4. **3 honest tries per problem**, then stop and report to the owner.
+5. **Tests first** for every code fix; a fix must not break other tests.
+6. **No adb on the owner's phone.** He installs APKs himself (SAI for the split APKs).
+7. **Never commit secrets, keystores, local.properties or models.**
+   - Kaggle key = GitHub secret `MON2`.
+   - HF read token = GitHub secret `solidg` (used only on branch `stage5` for Gemma 3 1B).
+8. **No GPL/LGPL/AGPL in what ships.** List every dependency with its licence in `docs/LICENSES.md`.
+9. **Never change an owner decision written in PIPELINE.md.** Don't merge PR #2; don't touch branch `ai-agents`.
+10. Owner decisions are always written as a dated "OWNER …" line in PIPELINE.md before acting on them.
+
+## 9. How work runs (no GPU on the PC is needed)
+- All builds, emulator tests and Kaggle pushes run on **GitHub Actions**:
+  `gh workflow run emulator.yml --ref <branch> -R ssas1qasd-boop/solidsketch -f plan=<plan> [-f model=<dataset>]`.
+  Results: the run page and the artifact `train-out`.
+- **Kaggle state:** `plan=train-pull`.
+- **Main plans:**
+  - `train-stage3-smoke-t4`, `train-stage3`, `train-pull`;
+  - `train-export-<which>`, `train-npu-<which>`, `apk-model-<which>`;
+  - `apk-splits-check-<run>`, `spot-chat-<family>-<k>of3`, `chat-summary`, `stage2-eval`, `lessons-*`, `spot-chat-team`, `spot-chat-worker`.
+- **On the PC:** Git Bash + `gh` logged in with push access to the repo. CLAUDE.md "My machine" has the Windows details
+  (JDK 17, `bash scripts/gradlew.sh`, COMSPEC).
+- **GitHub runners:** 20 at a time. Keep 2 free for the operator's Kaggle pulls.
+
+## 10. Next steps (in order) at hand-off time
+1. Stage 3 smoke try 2 → if OK: cherry-pick 1aa9e3a (Zero-to-CAD 100 column, + its deps and tests) and the
+   stage2-fixes + d26d13a4 commits, then **step 7 stage 3 full** on T4 x2 (model split over both GPUs).
+   If try 3 fails → ask the owner (plan B TPU).
+2. After stage 3:
+   - CPU export + held-out check (`train-export-grpo`), NPU QAIRT 2.52 (`train-npu-grpo`), split APKs;
+   - emulator chat test with the real model;
+   - stage 4 `reward_filtered` + `emulator_ok` sources;
+   - report: all 150 + clean 132 + Zero-to-CAD 100.
+3. Stage 4 data rebuild (final) → stage 4 training → the same chain (export, NPU, split APKs, emulator test) → phone build link to the owner.
+4. Stage 5 (agent 4's plan in STAGE5.md): data with the leak report → worker-model study (270M vs 1B) → stage 5 training → the same chain.
+5. **Owner's phone:** stage 2 APK v2 (run 47748468756). If the NPU load fails again, read his log
+   (the AI diag screen) and fix the next missing piece.
+
+## 11. Open owner items
+- Phone test of stage 2 APK v2 (NPU load).
+- Replace the HF token in secret `solidg` with a **read-only** token (the current one has write scopes).
+- Optional: Claude for Startups programme (claude.com/programs/startups), owner's own choice.
