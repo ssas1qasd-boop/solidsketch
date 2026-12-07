@@ -10,6 +10,14 @@ except Exception:
 
 @unittest.skipUnless(HAVE, "torch / transformers / peft / accelerate not installed")
 class LoraMeta(unittest.TestCase):
+    def test_the_towers_are_left_out(self):
+        import re, make_lora_meta as mlm
+        t = re.compile(mlm.TARGET)
+        self.assertTrue(t.fullmatch("model.language_model.layers.3.self_attn.q_proj"))
+        self.assertTrue(t.fullmatch("model.layers.0.self_attn.o_proj"))
+        self.assertFalse(t.fullmatch("model.vision_tower.encoder.layers.3.self_attn.q_proj"))
+        self.assertFalse(t.fullmatch("model.audio_tower.layers.1.self_attn.k_proj"))
+
     def test_tiny_gemma3(self):
         import make_lora_meta as mlm
         from transformers import Gemma3TextConfig

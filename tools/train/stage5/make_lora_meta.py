@@ -7,7 +7,7 @@ Usage: make_lora_meta.py <hf dir with config.json> <out dir> [roles...]   -> <ou
 import json, os, sys, torch
 from safetensors.torch import save_file
 
-TARGET = r".*(?<!vision_tower\.)(?<!audio_tower\.)(?:language_model\.)?layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|o_proj)"
+TARGET = r"^(?!.*(?:vision|audio)).*layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|o_proj)$"   # never the vision / audio towers (run 47787486203)
 
 
 def lora_shapes(cfg_dir, rank=16):
