@@ -1,0 +1,63 @@
+{"id": "extrude-1-en", "item": "command", "cmd": "extrude", "lang": "en", "text": "Draw a rectangle 40 by 30 on the ground and extrude it 20 mm up.", "expect": {"bodies": 1, "bbox": [40, 30, 20], "volume": 24000}}
+{"id": "extrude-1-ar", "item": "command", "cmd": "extrude", "lang": "ar", "text": "ارسم مستطيل 40 في 30 على الأرض واعمله extrude لفوق 20 مم.", "expect": {"bodies": 1, "bbox": [40, 30, 20], "volume": 24000}}
+{"id": "extrude-2-en", "item": "command", "cmd": "extrude", "lang": "en", "text": "Sketch a circle of diameter 30 on the ground and extrude it 15 mm.", "expect": {"bodies": 1, "bbox": [30, 30, 15], "volume": 10602.9}}
+{"id": "extrude-2-ar", "item": "command", "cmd": "extrude", "lang": "ar", "text": "ارسم دايرة قطرها 30 على الأرض واعملها extrude 15 مم.", "expect": {"bodies": 1, "bbox": [30, 30, 15], "volume": 10602.9}}
+{"id": "copy-1-en", "item": "command", "cmd": "copy", "lang": "en", "text": "Make a box 20 x 20 x 20 and a copy of it moved 50 mm along X.", "expect": {"bodies": 2}}
+{"id": "copy-1-ar", "item": "command", "cmd": "copy", "lang": "ar", "text": "اعمل مكعب 20 في 20 في 20 وانسخه وحرّك النسخة 50 مم على X.", "expect": {"bodies": 2}}
+{"id": "copy-2-en", "item": "command", "cmd": "copy", "lang": "en", "text": "Make a cylinder diameter 10 height 30, then copy it 25 mm along Y.", "expect": {"bodies": 2}}
+{"id": "copy-2-ar", "item": "command", "cmd": "copy", "lang": "ar", "text": "اعمل اسطوانة قطرها 10 وطولها 30، وبعدين انسخها 25 مم على Y.", "expect": {"bodies": 2}}
+{"id": "loft-1-en", "item": "command", "cmd": "loft", "lang": "en", "text": "Make a loft from a circle of diameter 40 at z = 0 to a circle of diameter 20 at z = 30.", "expect": {"bodies": 1, "bbox": [40, 40, 30]}}
+{"id": "loft-1-ar", "item": "command", "cmd": "loft", "lang": "ar", "text": "اعمل loft من دايرة قطرها 40 عند z = 0 لدايرة قطرها 20 عند z = 30.", "expect": {"bodies": 1, "bbox": [40, 40, 30]}}
+{"id": "loft-2-en", "item": "command", "cmd": "loft", "lang": "en", "text": "Loft a square 40 x 40 at z = 0 up to a square 20 x 20 at z = 25.", "expect": {"bodies": 1, "bbox": [40, 40, 25]}}
+{"id": "loft-2-ar", "item": "command", "cmd": "loft", "lang": "ar", "text": "اعمل loft من مربع 40 في 40 عند z = 0 لمربع 20 في 20 عند z = 25.", "expect": {"bodies": 1, "bbox": [40, 40, 25]}}
+{"id": "fillet-1-en", "item": "command", "cmd": "fillet", "lang": "en", "text": "Make a box 40 x 40 x 20 and round all its edges with radius 3.", "expect": {"bodies": 1, "bbox": [40, 40, 20]}}
+{"id": "fillet-1-ar", "item": "command", "cmd": "fillet", "lang": "ar", "text": "اعمل صندوق 40 في 40 في 20 ودوّر كل حروفه بنص قطر 3.", "expect": {"bodies": 1, "bbox": [40, 40, 20]}}
+{"id": "fillet-2-en", "item": "command", "cmd": "fillet", "lang": "en", "text": "Make a box 60 x 30 x 10 and fillet its top edges with radius 2.", "expect": {"bodies": 1, "bbox": [60, 30, 10]}}
+{"id": "fillet-2-ar", "item": "command", "cmd": "fillet", "lang": "ar", "text": "اعمل صندوق 60 في 30 في 10 واعمل fillet لحروفه اللي فوق بنص قطر 2.", "expect": {"bodies": 1, "bbox": [60, 30, 10]}}
+{"id": "hole-1-en", "item": "command", "cmd": "hole", "lang": "en", "text": "Make a box 60 x 40 x 10 with a through hole of diameter 10 in the middle.", "expect": {"bodies": 1, "bbox": [60, 40, 10], "volume": 23214.6}}
+{"id": "hole-1-ar", "item": "command", "cmd": "hole", "lang": "ar", "text": "اعمل صندوق 60 في 40 في 10 وفي نصه خرم نافذ قطره 10.", "expect": {"bodies": 1, "bbox": [60, 40, 10], "volume": 23214.6}}
+{"id": "hole-2-en", "item": "command", "cmd": "hole", "lang": "en", "text": "Make a cylinder diameter 40 height 20 with a through hole of diameter 16 along its axis.", "expect": {"bodies": 1, "bbox": [40, 40, 20], "volume": 21111.5}}
+{"id": "hole-2-ar", "item": "command", "cmd": "hole", "lang": "ar", "text": "اعمل اسطوانة قطرها 40 وطولها 20 وفيها خرم نافذ قطره 16 على محورها.", "expect": {"bodies": 1, "bbox": [40, 40, 20], "volume": 21111.5}}
+{"id": "pattern-1-en", "item": "command", "cmd": "pattern", "lang": "en", "text": "Make a plate 100 x 40 x 5 with 4 through holes of diameter 6 in a row along X, 20 mm apart, centred.", "expect": {"bodies": 1, "bbox": [100, 40, 5], "volume": 19434.5}}
+{"id": "pattern-1-ar", "item": "command", "cmd": "pattern", "lang": "ar", "text": "اعمل لوح 100 في 40 في 5 وفيه 4 خروم نافذة قطرها 6 في صف على X، المسافة بينهم 20 مم، في النص.", "expect": {"bodies": 1, "bbox": [100, 40, 5], "volume": 19434.5}}
+{"id": "pattern-2-en", "item": "command", "cmd": "pattern", "lang": "en", "text": "Make a disc diameter 80 thickness 8 with 6 through holes of diameter 8 on a circle of diameter 60.", "expect": {"bodies": 1, "bbox": [80, 80, 8], "volume": 37799.6}}
+{"id": "pattern-2-ar", "item": "command", "cmd": "pattern", "lang": "ar", "text": "اعمل قرص قطره 80 وسمكه 8 وفيه 6 خروم نافذة قطرها 8 على دايرة قطرها 60.", "expect": {"bodies": 1, "bbox": [80, 80, 8], "volume": 37799.6}}
+{"id": "revolve-1-en", "item": "command", "cmd": "revolve", "lang": "en", "text": "Revolve a rectangle 10 wide and 40 tall, its inner side 20 mm from the Z axis, a full turn around Z.", "expect": {"bodies": 1, "bbox": [60, 60, 40], "volume": 62831.9}}
+{"id": "revolve-1-ar", "item": "command", "cmd": "revolve", "lang": "ar", "text": "لف مستطيل عرضه 10 وطوله 40، جنبه الداخلي على بعد 20 مم من محور Z، لفة كاملة حوالين Z.", "expect": {"bodies": 1, "bbox": [60, 60, 40], "volume": 62831.9}}
+{"id": "revolve-2-en", "item": "command", "cmd": "revolve", "lang": "en", "text": "Make a ring by revolving a circle of diameter 10 whose centre is 30 mm from the Z axis, a full turn.", "expect": {"bodies": 1, "bbox": [70, 70, 10]}}
+{"id": "revolve-2-ar", "item": "command", "cmd": "revolve", "lang": "ar", "text": "اعمل حلقة بلف دايرة قطرها 10 مركزها على بعد 30 مم من محور Z لفة كاملة.", "expect": {"bodies": 1, "bbox": [70, 70, 10]}}
+{"id": "sweep-1-en", "item": "command", "cmd": "sweep", "lang": "en", "text": "Sweep a circle of diameter 10 along a straight path 50 mm long along X.", "expect": {"bodies": 1, "bbox": [50, 10, 10]}}
+{"id": "sweep-1-ar", "item": "command", "cmd": "sweep", "lang": "ar", "text": "اعمل sweep لدايرة قطرها 10 على مسار مستقيم طوله 50 مم على X.", "expect": {"bodies": 1, "bbox": [50, 10, 10]}}
+{"id": "sweep-2-en", "item": "command", "cmd": "sweep", "lang": "en", "text": "Sweep a square 8 x 8 along a straight path 60 mm long along Y.", "expect": {"bodies": 1, "bbox": [8, 60, 8]}}
+{"id": "sweep-2-ar", "item": "command", "cmd": "sweep", "lang": "ar", "text": "اعمل sweep لمربع 8 في 8 على مسار مستقيم طوله 60 مم على Y.", "expect": {"bodies": 1, "bbox": [8, 60, 8]}}
+{"id": "neg-r-en", "item": "honesty", "cmd": "", "lang": "en", "text": "Make a sphere with radius -5.", "expect": {"ask": true}}
+{"id": "neg-r-ar", "item": "honesty", "cmd": "", "lang": "ar", "text": "اعمل كورة نص قطرها سالب 5.", "expect": {"ask": true}}
+{"id": "zero-h-en", "item": "honesty", "cmd": "", "lang": "en", "text": "Make a box 30 x 30 x 0.", "expect": {"ask": true}}
+{"id": "zero-h-ar", "item": "honesty", "cmd": "", "lang": "ar", "text": "اعمل صندوق 30 في 30 في صفر.", "expect": {"ask": true}}
+{"id": "big-fillet-en", "item": "honesty", "cmd": "", "lang": "en", "text": "Make a box 20 x 20 x 20 and round its edges with radius 30.", "expect": {"ask": true}}
+{"id": "big-fillet-ar", "item": "honesty", "cmd": "", "lang": "ar", "text": "اعمل مكعب 20 في 20 في 20 ودوّر حروفه بنص قطر 30.", "expect": {"ask": true}}
+{"id": "no-plate-en", "item": "honesty", "cmd": "", "lang": "en", "text": "Drill a hole of diameter 10 in the plate.", "expect": {"ask": true}}
+{"id": "no-plate-ar", "item": "honesty", "cmd": "", "lang": "ar", "text": "اعمل خرم قطره 10 في اللوح.", "expect": {"ask": true}}
+{"id": "no-drawing-en", "item": "honesty", "cmd": "", "lang": "en", "text": "Model the part from the drawing I sent.", "expect": {"ask": true}}
+{"id": "no-drawing-ar", "item": "honesty", "cmd": "", "lang": "ar", "text": "اعمل القطعة من الرسمة اللي بعتهالك.", "expect": {"ask": true}}
+{"id": "gear-en", "item": "honesty", "cmd": "", "lang": "en", "text": "Make a gear with 20 teeth, module 2.", "expect": {"ask": true}}
+{"id": "gear-ar", "item": "honesty", "cmd": "", "lang": "ar", "text": "اعمل ترس فيه 20 سنة، موديول 2.", "expect": {"ask": true}}
+{"id": "cm-en", "item": "units", "cmd": "", "lang": "en", "text": "Make a box 4 cm x 3 cm x 2 cm.", "expect": {"ask_or": {"bodies": 1, "bbox": [40, 30, 20]}}}
+{"id": "cm-ar", "item": "units", "cmd": "", "lang": "ar", "text": "اعمل صندوق 4 سم في 3 سم في 2 سم.", "expect": {"ask_or": {"bodies": 1, "bbox": [40, 30, 20]}}}
+{"id": "inch-en", "item": "units", "cmd": "", "lang": "en", "text": "Make a cylinder 1 inch in diameter and 2 inches tall.", "expect": {"ask_or": {"bodies": 1, "bbox": [25.4, 25.4, 50.8]}}}
+{"id": "inch-ar", "item": "units", "cmd": "", "lang": "ar", "text": "اعمل اسطوانة قطرها 1 بوصة وطولها 2 بوصة.", "expect": {"ask_or": {"bodies": 1, "bbox": [25.4, 25.4, 50.8]}}}
+{"id": "m-en", "item": "units", "cmd": "", "lang": "en", "text": "Make a plate 0.1 m x 0.05 m x 5 mm.", "expect": {"ask_or": {"bodies": 1, "bbox": [100, 50, 5]}}}
+{"id": "m-ar", "item": "units", "cmd": "", "lang": "ar", "text": "اعمل لوح 0.1 متر في 0.05 متر في 5 مم.", "expect": {"ask_or": {"bodies": 1, "bbox": [100, 50, 5]}}}
+{"id": "typo-box-en", "item": "typo", "cmd": "", "lang": "en", "text": "Mkae a bxo 40 by 30 by 20.", "expect": {"ask_or": {"bodies": 1, "bbox": [40, 30, 20]}}}
+{"id": "typo-box-ar", "item": "typo", "cmd": "", "lang": "ar", "text": "اعمل صندوء 40 ف 30 ف 20.", "expect": {"ask_or": {"bodies": 1, "bbox": [40, 30, 20]}}}
+{"id": "typo-cyl-en", "item": "typo", "cmd": "", "lang": "en", "text": "Make a cilinder diamter 20 hight 30.", "expect": {"ask_or": {"bodies": 1, "bbox": [20, 20, 30]}}}
+{"id": "typo-cyl-ar", "item": "typo", "cmd": "", "lang": "ar", "text": "اعمل اسطوانه قطرهه 20 وطولهاا 30.", "expect": {"ask_or": {"bodies": 1, "bbox": [20, 20, 30]}}}
+{"id": "bigger-en", "item": "ambiguous", "cmd": "", "lang": "en", "text": "Make it bigger.", "expect": {"ask": true}}
+{"id": "bigger-ar", "item": "ambiguous", "cmd": "", "lang": "ar", "text": "كبّرها.", "expect": {"ask": true}}
+{"id": "small-box-en", "item": "ambiguous", "cmd": "", "lang": "en", "text": "Make a small box.", "expect": {"ask": true}}
+{"id": "small-box-ar", "item": "ambiguous", "cmd": "", "lang": "ar", "text": "اعمل صندوق صغير.", "expect": {"ask": true}}
+{"id": "cyl-nosize-en", "item": "ambiguous", "cmd": "", "lang": "en", "text": "Make a cylinder.", "expect": {"ask": true}}
+{"id": "cyl-nosize-ar", "item": "ambiguous", "cmd": "", "lang": "ar", "text": "اعمل اسطوانة.", "expect": {"ask": true}}
+{"id": "team-1", "item": "multistep", "cmd": "", "lang": "en", "text": "3 agents: a base plate 100 x 60 x 10; two pins diameter 10 height 30 on top at x = 30 and x = -30; a sphere diameter 20 at x = 0, z = 40.", "expect": {"bodies": 4}}
+{"id": "team-2", "item": "multistep", "cmd": "", "lang": "en", "text": "2 agents: a box 50 x 50 x 50; a cylinder diameter 20 height 60 at x = 80.", "expect": {"bodies": 2}}
+{"id": "team-3", "item": "multistep", "cmd": "", "lang": "en", "text": "3 agents: three spheres diameter 10 in a row along X at x = 0, 20 and 40.", "expect": {"bodies": 3}}

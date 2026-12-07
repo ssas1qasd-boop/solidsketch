@@ -42,6 +42,7 @@ jobs:
           for r in ${{ inputs.z2c_run }}; do gh run download "$r" -n emulator-out -D chat/$r > /dev/null 2>&1 || echo "run $r: none"; done
           python3 tools/ai_loop/loops.py chat/*/ai-turns.txt | cut -c1-700 | head -400
           python3 tools/ai_loop/loops.py --hints chat/*/ai-turns.txt | cut -c1-700 | head -100
+          [ -f tests/ai/lessons/requests.jsonl ] && python3 tools/ai_loop/lessons_compare.py tests/ai/lessons/requests.jsonl chat/* | cut -c1-500 | head -150 || true
   jvm-tests:
     if: inputs.plan == 'jvm-tests'
     runs-on: ubuntu-latest
@@ -131,14 +132,14 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
           df -h /home/runner
       - name: SKILLS-LOOP plan bolt - the real Gemma 4 E2B CPU build, cached
-        if: (inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')) && inputs.model == ''
+        if: (inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat') || startsWith(inputs.plan, 'lessons-')) && inputs.model == ''
         uses: actions/cache@v4
         with: { path: gemma-model, key: gemma-4-E2B-it-litertlm-cpu }
       - uses: actions/setup-python@v5
-        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
+        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat') || startsWith(inputs.plan, 'lessons-')
         with: { python-version: '3.13' }
       - name: SKILLS-LOOP plan bolt - start the Gemma server on the runner (the emulator reaches it through adb reverse)
-        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat')
+        if: inputs.plan == 'bolt' || startsWith(inputs.plan, 'spot-chat') || startsWith(inputs.plan, 'lessons-')
         env: { KMODEL: "${{ inputs.model }}", KAGGLE_API_TOKEN: "${{ inputs.model != '' && secrets.MON2 || '' }}", GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p gemma-model logs emulator-out

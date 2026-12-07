@@ -252,6 +252,28 @@ elif [ "$PLAN" = cmd ]; then  # ---- point 10 (owner 2026-12-03): the command di
   say "Arabic question: فين؟ (direct)" "فين؟" direct cmd-07-where-ar
   say "a command with a missing value: told, not guessed" "box w 20 d 60" bad cmd-08-missing-h
   say "a vague request goes to the model (TEST model here)" "make a phone stand" model cmd-09-vague-to-model
+elif [ "${PLAN#lessons-}" != "$PLAN" ]; then  # ---- owner 2026-12-07 ~02:00: the 7 stage 2 test items, real model ----
+  # lessons-<k>of<n>: shard k of tests/ai/lessons/requests.jsonl (command matrix EN / AR, honesty, units, typos, ambiguous,
+  # multi-step), each request typed in the chat with the real stage 2 CPU build on the runner (adb reverse), then
+  # ai-measure. tools/ai_loop/lessons_compare.py makes the tables (plan=lessons-summary).
+  STEP_FILES=""
+  SH=${PLAN##*-}; K=${SH%of*}; NS=${SH#*of}
+  adb reverse tcp:8765 tcp:8765; quick "the real model (CPU build) on the runner" ai-remote http://127.0.0.1:8765
+  idx=0
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    idx=$((idx + 1)); [ $(( (idx - 1) % NS + 1 )) = "$K" ] || continue
+    id=$(printf '%s' "$line" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+    txt=$(printf '%s' "$line" | python3 -c 'import json,sys,base64; print(base64.b64encode(json.load(sys.stdin)["text"].encode()).decode())')
+    WAIT=90; cmd reset ai-reset > /dev/null; WAIT=300
+    cmd clear clear-all > /dev/null; cmd view view iso > /dev/null; cmd chat ai-chat open > /dev/null; sleep 1
+    WAIT=420; quick "L $id say" ai-say "$txt" model 400; WAIT=300
+    quick "L $id measure" ai-measure
+    cmd chat ai-chat close > /dev/null; cmd fit fit > /dev/null; sleep 1; shot "lessons-$id"
+    if [ -n "${DEAD:-}" ]; then adb logcat -d -b crash > "$OUT/crash-$id.txt" 2>&1 || true; DEAD=""
+      adb shell am start -W -n $PKG/.EditorActivity > /dev/null 2>&1; sleep 8; adb reverse tcp:8765 tcp:8765; quick "model again" ai-remote http://127.0.0.1:8765; fi
+  done < tests/ai/lessons/requests.jsonl
+  cp "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" "$OUT/ai-turns.txt" 2>/dev/null || true
 elif [ "${PLAN#spot-}" != "$PLAN" ]; then  # ---- AI plan Phase 1 spot check (owner 2026-12-04, round 2 rules) ----
   # spot-replay-<k>of<n>: shard k of every sample in tests/ai/spot/replay.txt, its calls.jsonl on the editor's own AI host
   # (no model). spot-chat-<family>-<k>of<n>: shard k of that family's samples in chat.txt, the PDF in the chat with the real
