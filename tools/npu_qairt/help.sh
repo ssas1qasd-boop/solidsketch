@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# QAIRT LoRA build path step 1b: the exact LoRA flags and documented flow of the installed SDK (help texts, LoRA docs and
+# examples shipped in the zip), so steps 2-4 use this version's real options. Writes <out>/help.md.
+# Usage: bash tools/npu_qairt/help.sh <sdk root> [out]
+set -uo pipefail
+S=$1; O=${2:-build/npu_qairt}; mkdir -p "$O"
+export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
+B=$S/bin/x86_64-linux-clang
+{
+echo "# QAIRT help ($(cat "$S/.done" 2>/dev/null))"
+for t in qairt-converter qairt-quantizer qairt-lora-importer; do echo; echo "## $t --help"; echo '```'; python3 "$B/$t" --help 2>&1 | head -150; echo '```'; done
+for t in qnn-context-binary-generator qnn-context-binary-utility; do echo; echo "## $t --help"; echo '```'; "$B/$t" --help 2>&1 | head -120; echo '```'; done
+echo; echo "## LoRA files in the SDK"; echo '```'; find "$S" -iname "*lora*" | head -60; echo '```'
+for f in $(find "$S" \( -iname "*lora*.md" -o -iname "*lora*.txt" -o -iname "*lora*.yaml" -o -iname "*lora*.json" -o -iname "*lora*.py" -o -iname "*lora*.html" \) | head -12); do
+  echo; echo "### $f"; echo '```'; sed -e 's/<[^>]*>//g' "$f" | grep -v '^\s*$' | head -120; echo '```'; done
+echo; echo "## Genie / LLM examples (dirs)"; echo '```'; find "$S/examples" -maxdepth 3 -type d | grep -i -E "genie|llm|gen_ai|lora" | head -40; echo '```'
+echo; echo "## Gemma mentions"; echo '```'; grep -rli gemma "$S/examples" "$S/docs" 2>/dev/null | head -20; echo '```'
+echo; echo "## Python deps the converter wants"; echo '```'; python3 "$B/qairt-converter" --version 2>&1 | head -5; ls "$S/lib/python" | head; cat "$S"/bin/check-python-dependency 2>/dev/null | grep -E "==|>=" | head -40; echo '```'
+} > "$O/help.md"
+cat "$O/help.md"

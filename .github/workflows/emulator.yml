@@ -58,6 +58,30 @@ jobs:
       - name: Test report
         if: always()
         run: for f in app/build/test-results/testDebugUnitTest/*.xml; do grep -oE 'testsuite name="[^"]+" tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"' "$f"; grep -A3 "<failure" "$f" | head -20; done
+  qairt:
+    if: startsWith(inputs.plan, 'qairt-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions: { actions: read, contents: read }
+    env: { GH_TOKEN: "${{ github.token }}", KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk space (QAIRT zip + model)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/android /usr/local/lib/node_modules || true
+          sudo mkdir -p /mnt/q && sudo chown $USER /mnt/q; df -h / /mnt
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - name: QAIRT LoRA build path (agent 3, owner 2026-12-07 ~13:00) - tools/npu_qairt
+        run: |
+          set -o pipefail; mkdir -p qairt-out
+          bash tools/npu_qairt/tests/test_sdk.sh
+          S=$(QAIRT_HOME=/mnt/q/sdk bash tools/npu_qairt/sdk.sh qairt-out | tail -1); cat qairt-out/inventory.md
+          bash tools/npu_qairt/help.sh "$S" qairt-out > /dev/null; head -c 60000 qairt-out/help.md
+          P='${{ inputs.plan }}'; [ -f "tools/npu_qairt/${P#qairt-}.sh" ] && [ "${P#qairt-}" != sdk ] && QAIRT_SDK="$S" bash "tools/npu_qairt/${P#qairt-}.sh" qairt-out || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: '${{ inputs.plan }}', path: qairt-out }
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
     uses: ./.github/workflows/apk-model.yml
@@ -75,7 +99,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && inputs.plan != 'chat-loops' && inputs.plan != 'jvm-tests' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'qairt-') && inputs.plan != 'chat-loops' && inputs.plan != 'jvm-tests' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
