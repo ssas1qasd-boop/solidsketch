@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 11:13 Cairo
+- Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~6 h 40 min). The operator ran at 08:25 UTC (2 min, nothing changed, so no new note); next run 09:25 UTC.
+- Agent 4 (stage5 6b7d55d5): setup B prep committed; stage 2 -> GGUF job 47787486203 and the Gemma 3 1B llama emulator test 47781882499 are both still running.
+- No owner decisions since 11:05.
+
 ### 2026-12-07 11:05 Cairo
 - OWNER: the 4 role LoRAs go on OUR stage 2 model (Gemma 4 E2B + stage 2 LoRA, merged), tested on the team tasks the current way: 1 chat + 3 workers.
 - Agent 4 seat mapping (one model, adapter swapped per seat): chat/liaison -> PLAN, worker try 1 -> WORKER, worker try 2+ -> RETRY, reviewer -> JUDGE. Setup B = stage 2 model as GGUF in the in-app llama.cpp with all 4 seats; setup A = stage 2 coordinator + 4 merged Gemma 3 1B copies (built after the 1B adapters are trained).
