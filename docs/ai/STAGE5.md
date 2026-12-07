@@ -129,3 +129,29 @@ Measurement: `tools/train/stage5/lora_bench.sh` (plan `spot-chat-lora`): llama-s
 untrained rank-16 role adapters: RSS, load, a request with the same adapter vs a switched one, 4 parallel slots with 4
 different adapters vs one. On the runner CPU (an x86 Android build of llama.cpp for the emulator is not done: same CPU,
 more work, no new information).
+
+## 10. Worker model comparison, untrained (runs 47735561036, 47749519029, 47759781376, LoRA 47764483667; runner CPU)
+
+| | FunctionGemma 270M, single (LiteRT-LM) | Gemma 3 1B, single (LiteRT-LM) | FunctionGemma 270M + 4 role LoRAs (llama.cpp q8_0) | Gemma 3 1B + 4 role LoRAs (llama.cpp q8_0) |
+|---|---|---|---|---|
+| Score, grammar on, per-tool definitions | 37-40 / 200 (fillet, revolve, hole only) | not measured: under the grammar about 25 s/task, the 100-task run gave no result line before the job limit | quality not measured (untrained random adapters) | same |
+| Score, grammar off | 0 / 50 | 0 / 50 (also 0 lenient: fenced {"tool","arguments"} with wrong values) | — | — |
+| Score, full tool list | does not fit (1,024 window) | 0 / 30 | — | — |
+| s / task (short answers) | 1.6-2.8 grammar, 2.8-4.0 free | 7.3 free, 24 grammar | 0.39 (32 tokens) | 1.39 (32 tokens) |
+| RAM (RSS), one copy | 560 MB | 511 MB | 430 MB base, 442 MB with 4 adapters | 1,210 MB base, 1,233 MB with 4 adapters |
+| Model / adapter size | 283 MB | 557 MB (int4) | 278 MB + 2.8 MB per adapter | 1,019 MB + 5.7 MB per adapter |
+| Load | — | — | 1.0 s (with or without adapters) | 1.0 s |
+| Adapter switch cost | — | — | none measurable (387 vs 391 ms) | +4 % (1,437 vs 1,386 ms) |
+| 4 parallel workers | 1 engine x4 conv: x1.1 (serial), 1.1 GB; 4 engines: x1.3, 1.9 GB | x1.06, 2.4 GB; 4 engines: x1.1, 3.6 GB | 4 slots, same adapter 1.06 s (x1.5 vs 4 x 0.39), different adapters 1.6 s | same adapter 3.3 s (x1.7), different 5.7 s (x1.0: no batching across adapters) |
+| NPU on the S25 Ultra | no public build | YES (sm8750 build) | no (llama.cpp CPU / GPU only) | no |
+| Licence | Gemma Terms | Gemma Terms | + llama.cpp MIT | + llama.cpp MIT |
+
+Recommendation:
+1. Worker = **Gemma 3 1B**, single model, trained on all worker roles, on **LiteRT-LM with its sm8750 NPU build** (one
+   runtime with the coordinator, NPU speed instead of 24 s/task on CPU, 1B has room for the tool list). FunctionGemma 270M
+   stays the fallback (fast and small on CPU, but its 1,024 window and no NPU build).
+2. LoRA per role is cheap in llama.cpp (adapters of 3-6 MB, switch cost nil, +12-23 MB for 4 adapters) but it is CPU
+   only, and parallel workers with DIFFERENT adapters are not batched (no speed-up). Keep it as plan B: worth it only if
+   one set of weights cannot learn all roles (measure after the stage 5 worker training on the frozen worker set).
+3. Run the 4 workers one after another on one NPU engine (the measured "parallelism" of LiteRT-LM is ~x1.1 on CPU);
+   measure on the phone after training.
