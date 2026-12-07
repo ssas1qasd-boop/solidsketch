@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 19:15 Cairo
+- LEAK FINDING (agent 4, run 47873692589): the 8 frozen rows are held-out samples of the frozen dev set (l_bracket 121/025/199/050/056, plate-171, crank_shaft-035, bolt_nut-105; already among the manifest's 18 known held-out leaks). Stage 2: YES, each was once in the stage 2 training file (solidsketch-ai-train-z2c). Stage 1: no exact match (bolt_nut-105 has 2 near-template matches). Stage 3 smoke: no. Stage 3 full: no (left out, gate 0). Affected: stage 2's score on the 150 held-out turns and every stage scored on them (up to +8, or +18 with the other known leaks). Fair number = held_out_clean (132 turns); reported from now on (rule added to PIPELINE). Zero-to-CAD and test sets unaffected.
+
 ### 2026-12-07 19:05 Cairo
 - Agent 4: stage 3 hard prompts ready on branch stage3-hard (158ea815 81315950 3b2924b2 be91fe90; check run 47871830064): 300 of 20,236 training rows = 180 fixes from the 4 fix kinds stage 2 fails most (fail rate 0.25-0.57 on its 150 eval turns) + 55 task + 65 right rows with the longest answers; leak gate 0 (8 frozen rows found in the pool and dropped; agent 1 asked whether they were used in earlier stages); kernel matches the 300 by id. MAX_NEW 128 fits (answers <= 120 tokens, median 68). Temperature 1.2 (full only). Estimate 330-410 s/step -> 6.9-8.5 h for 75 steps; session 2 = rest + eval + 4 roles ~4.6-6.8 h, under the 11.5 h guard. Tests hard 18/18, grpo 55/55. Pick line written in PIPELINE "## Now" for the operator.
 - Phone APK: OpenCASCADE arm64 was not a blocker (cached in apk-model.yml); plan apk-model-genie-<run>-<artifact> on stage5 builds an arm64 debug APK with libGenie + agent 3's bundle in split APKs (SAI); waits for agent 3's artifact (smoke bundle asked for an early path test).
