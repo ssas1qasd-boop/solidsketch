@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-07 21:28 Cairo
+- Stage 3 full (solidsketch-lora-g v1, run 47878833239): QUEUED on Kaggle T4 x2 since ~17:28 UTC (operator pull 47890627318 at 18:29 UTC; nothing failed). Next pull ~19:30 UTC.
+- A server restart stopped agent 3 at ~18:33 UTC; agent 1 resumed it at 19:27 UTC. Its last commit b5d204fa (trunk probe at 10 layers, 2 full-attention blocks, so KV-shared layers find their source layer).
+- Agent 4: waits for qairt-npu-smoke.
+
 ### 2026-12-07 20:25 Cairo
 - STAGE 3 FULL PUSHED (operator 17:30 UTC): picks 158ea815 81315950 3b2924b2 be91fe90 clean (hard 18/18, grpo 55/55); run 47878833239 (plan=train-stage3): stage 2 marked COMPLETE (348/348), dataset solidsketch-lora-z-final created, kernel solidsketch-lora-g v1 pushed on T4 x2 (300 hard prompts, ~75 steps, MAX_NEW 128, temp 1.2). Only GPU kernel. No later operator note (writes only on change).
 - Agent 3 (qairt-npu head ad85ca69): smoke QMODE none first (adapter_only needs per-use-case AIMET encodings), base ctx bin for SM8750 76f1727f; trunk probe deps (opencv-python-headless, Apache-2.0) c3e42541 and a PreSplit constructor fix ad85ca69.
