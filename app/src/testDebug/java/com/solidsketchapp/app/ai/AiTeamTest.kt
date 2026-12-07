@@ -112,7 +112,9 @@ class AiTeamTest {
         val m = FakeModel { id, text ->
             when {
                 id.contains("-worker-") && text.startsWith("Result:") -> """{"answer":"done"}"""
-                id.contains("-worker-") -> if (++tryNo == 1) """{"answer":"done"}""" /* made nothing */ else """{"tool":"createBox","w":30,"d":30,"h":5}"""
+                // try 1 only ever answers (also after the two "nothing is built yet" nudges): the reviewer refuses it
+                id.contains("-worker-1-1") -> { tryNo++; """{"answer":"done"}""" }
+                id.contains("-worker-") -> """{"tool":"createBox","w":30,"d":30,"h":5}"""
                 id.contains("-review-") -> """{"ok":true}"""
                 else -> error(id)
             }
@@ -156,6 +158,45 @@ class AiTeamTest {
         assertEquals(1, t.steps[0].tries)
         assertEquals(80.0, h.bodies.single().box[3] - h.bodies.single().box[0], 1e-9)
         assertEquals(10.0, h.bodies.single().box[5] - h.bodies.single().box[2], 1e-9)
+    }
+
+    /** Run 47719623858: the worker's first answer was "Made a flange ..." with no tool call. It is told so in the same
+     *  conversation (no try used), and builds. */
+    @Test fun anAnswerBeforeAnyToolCallIsSentBackInTheSameConversation() {
+        val h = FakeHost(); var n = 0
+        val m = FakeModel { id, text ->
+            when {
+                id.contains("-worker-") && n == 0 -> { n++; """{"answer":"Made a flange."}""" }
+                id.contains("-worker-") && text.startsWith("Tool error") -> """{"tool":"createCylinder","d":80,"h":10}"""
+                id.contains("-worker-") -> """{"answer":"done"}"""
+                else -> """{"ok":true}"""
+            }
+        }
+        val t = team(h, m)
+        t.start(listOf(AiTeamPlan.Step("Flange", "make a flange 80 mm diameter 10 mm thick", emptyList(), AiTeamPlan.Expect(size = doubleArrayOf(80.0, 80.0, 10.0)))), ar = false)
+        assertTrue(t.await(5000))
+        assertEquals(AiTeam.RunState.DONE, t.state)
+        assertEquals(1, t.steps[0].tries)
+        assertTrue(m.sent.any { it.first.contains("-worker-1-1") && it.second.startsWith("Tool error") && it.second.contains("nothing is built") })
+    }
+
+    @Test fun theReviewerChecksTheNamedSizeByCode() {
+        val h = FakeHost()
+        val m = FakeModel { id, text ->
+            when {
+                id.contains("-worker-1-1") && !text.startsWith("Result:") -> """{"tool":"createCylinder","d":80,"h":48}"""
+                id.contains("-worker-") && !text.startsWith("Result:") -> """{"tool":"createCylinder","d":80,"h":10}"""
+                id.contains("-worker-") -> """{"answer":"done"}"""
+                else -> error("no model reviewer turn when the size is checked by code: $id")
+            }
+        }
+        val t = team(h, m)
+        t.start(listOf(AiTeamPlan.Step("Flange", "make a flange 80 mm diameter 10 mm thick", emptyList(), AiTeamPlan.Expect(size = doubleArrayOf(80.0, 80.0, 10.0)))), ar = false)
+        assertTrue(t.await(5000))
+        assertEquals(AiTeam.RunState.DONE, t.state)
+        assertEquals(2, t.steps[0].tries)
+        val second = m.sent.first { it.first.contains("-worker-1-2") }.second
+        assertTrue(second, second.contains("80 x 80 x 48") && second.contains("80 x 80 x 10"))
     }
 
     @Test fun cancelRollsBackTheStepInProgressAndKeepsFinishedSteps() {

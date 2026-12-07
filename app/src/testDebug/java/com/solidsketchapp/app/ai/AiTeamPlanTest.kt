@@ -72,6 +72,20 @@ class AiTeamPlanTest {
         assertNull(AiTeamPlan.mixed("make a plate and three more like it"))  // one piece: the liaison's model plans it
     }
 
+    /** Run 47719623858: the worker built an 80 x 80 x 48 "flange" (an extra hub) and the model reviewer only said "missing
+     *  parts". The size the step names is checked by code. */
+    @Test fun theSizeAStepNamesIsExpected() {
+        fun size(t: String) = AiTeamPlan.sizeOf(t)?.toList()
+        assertEquals(listOf(80.0, 80.0, 10.0), size("make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle"))
+        assertEquals(listOf(80.0, 80.0, 10.0), size("اعمل فلانشة قطرها 80 مم وسمكها 10 مم فيها 4 خروم قطر 8 مم على دايرة 60 مم"))
+        assertEquals(listOf(50.0, 50.0, 12.0), size("a disc d 50 h 12 with 3 holes d 5"))
+        assertNull(size("make a flange with 6 holes"))
+        assertNull(size("loft to a tube"))
+        val st = AiTeamPlan.mixed("make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle, then copy it once")!!
+        assertEquals(listOf(80.0, 80.0, 10.0), st[0].expect!!.size!!.toList())
+        assertNull(st[0].expect!!.bodies)
+    }
+
     @Test fun modelPlanParsedAndChecked() {
         val ans = """{"steps":[{"title":"Flange","do":"make a flange d 80 t 10 with 6 holes d 8"},""" +
             """{"title":"Copy","do":"copy it 3 times","call":{"tool":"copy","body":"last","n":3}},""" +

@@ -333,10 +333,23 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
         try {
             val list = bodies?.invoke() ?: bodiesText()
             val first = (if (list.isEmpty()) s.step.text else "$list\nTask: ${s.step.text}") + (if (feedback.isEmpty()) "" else "\n$feedback")
-            val llm: (String) -> String = { msg -> if (cancelled) throw AiTeamScheduler.Cancelled(); callAsAnswer(sc.send(AiTeamScheduler.Role.WORKER, id, msg)) }
+            var ran = 0
+            val llm: (String) -> String = { msg ->
+                if (cancelled) throw AiTeamScheduler.Cancelled()
+                var said = callAsAnswer(sc.send(AiTeamScheduler.Role.WORKER, id, msg))
+                // run 47719623858: "Made a flange ..." before any tool call; told in the same conversation (no try used)
+                var nudges = 0
+                while (ran == 0 && nudges < 2 && AiAgent.validate(said) is AiAgent.Parsed.Answer) {
+                    nudges++
+                    if (cancelled) throw AiTeamScheduler.Cancelled()
+                    said = callAsAnswer(sc.send(AiTeamScheduler.Role.WORKER, id, "Tool error: nothing is built yet (no tool was called). " +
+                        "Your next line must be the first tool call, {\"tool\":...}. Answer only after the part is built."))
+                }
+                said
+            }
             val h = object : AiAgent.Host {
                 override fun beginChange() {}
-                override fun exec(call: AiAgent.Call): String { if (cancelled) throw AiTeamScheduler.Cancelled(); return host.exec(call) }
+                override fun exec(call: AiAgent.Call): String { if (cancelled) throw AiTeamScheduler.Cancelled(); return host.exec(call).also { if (call.changes) ran++ } }
             }
             return when (val o = AiAgent.run(first, llm, h, AiAgent.maxSteps(s.step.text))) {
                 is AiAgent.Outcome.Done -> o.answer
@@ -372,7 +385,17 @@ class AiTeam(model: AiAgents.Model?, private val host: Host, private val listene
             return (if (ar) "مش جسم مقفول: " else "not a closed solid: ") + bad.joinToString { "\"${it.name}\"" } }
         val dn = after.size - before.size
         val e = s.step.expect
-        if (e != null) {
+        e?.size?.let { want ->
+            if (changed.isEmpty()) return if (ar) "الخطوة ما غيرتش حاجة (nothing)" else "the step changed nothing"
+            val bb = DoubleArray(6) { i -> if (i < 3) changed.minOf { it.box[i] } else changed.maxOf { it.box[i] } }
+            val got = doubleArrayOf(bb[3] - bb[0], bb[4] - bb[1], bb[5] - bb[2])
+            if ((0..2).any { abs(got[it] - want[it]) > maxOf(0.5, 0.02 * want[it]) }) {
+                val g = got.joinToString(" x ") { r(it) }; val w = want.joinToString(" x ") { r(it) }
+                return if (ar) "الشكل مقاسه $g مم والخطوة طالبة $w مم (X x Y x Z)" else "the part is $g mm; the step asks for $w mm (X x Y x Z)"
+            }
+            if (e.bodies == null && e.volume == null) return null  // the size is checked by code: no model turn
+        }
+        if (e != null && (e.bodies != null || e.volume != null)) {
             e.bodies?.let { want -> if (dn != want) return if (ar) "المفروض ${sign(want)} جسم، اللي حصل ${sign(dn)}" else "expected ${sign(want)} bodies, got ${sign(dn)}" }
             val want = e.volume ?: copyVolume(s.step.ops, before)
             if (want != null) {

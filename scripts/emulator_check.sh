@@ -273,6 +273,12 @@ elif [ "$PLAN" = spot-chat-team ]; then  # ---- AI team with the REAL Gemma 4 E2
   quick "chat open" ai-chat open
   tsay "1 dictionary path with the real model loaded" "team: extrude a 40x20 rectangle 10 mm, then copy it twice" DONE 1-extrude-copy
   tclean; cmd clear clear-all > /dev/null
+  # control: the same flange in the normal chat (one agent, no team), to compare the team's worker with the chat agent
+  for q in "make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle" "اعمل فلانشة قطرها 80 مم وسمكها 10 مم فيها 4 خروم قطر 8 مم على دايرة 60 مم"; do
+    WAIT=960; quick "0 control, normal chat: $q" ai-say "$(printf '%s' "$q" | base64 -w0)" model 900; WAIT=300
+    echo "TEAMLINE 0-control $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-1500)"
+    tshot 0-control-$(printf '%s' "$q" | head -c 4 | od -An -tx1 | tr -d ' \n'); cmd clear clear-all > /dev/null
+  done
   tsay "2 flange (worker = Gemma), then copy (exact)" "team: make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle, then copy it once" DONE 2-flange-copy
   tsay "4a save case 2 as a skill with holes=4" "save this as skill flange with parameters holes=4" none 4a-saved
   tclean; cmd clear clear-all > /dev/null

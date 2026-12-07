@@ -23,7 +23,9 @@ object AiTeamPlan {
     }
 
     /** What the reviewer expects of a step: the change of the body count, the added volume (mm3; null: not checked). */
-    data class Expect(val bodies: Int? = null, val volume: Double? = null)
+    data class Expect(val bodies: Int? = null, val volume: Double? = null,
+                      /** The size (X, Y, Z mm) of what the step makes, as its text names it (a disc: d, d, thickness). */
+                      val size: DoubleArray? = null)
 
     /** One step: [ops] run directly (no model); empty = a model step for the worker ([text] is its instruction). */
     data class Step(val title: String, val text: String, val ops: List<Op>, val expect: Expect?)
@@ -248,8 +250,25 @@ object AiTeamPlan {
         return Parsed.Steps(out)
     }
 
-    /** One model step doing the whole request (a plan that could not be made or read). */
-    fun whole(request: String) = Step(request.take(48), request, emptyList(), null)
+    /** One model step doing the whole request (a plan that could not be made or read); the size it names is checked. */
+    fun whole(request: String) = Step(request.take(48), request, emptyList(), sizeOf(request)?.let { Expect(size = it) })
+
+    private val HOLE_WORD = Regex("(?i)\\bholes?\\b|خروم|خرم|ثقوب|ثقب|فتحات|فتحة")
+    private val DIA = listOf(Regex("(?i)(\\d+(?:\\.\\d+)?)\\s*(?:mm|مم)?\\s*(?:in\\s+)?(?:diameter|dia)\\b"),
+        Regex("(?i)(?:diameter|dia|\\bd\\b|Ø|قطرها|قطره|قطر)\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
+    private val THICK = listOf(Regex("(?i)(\\d+(?:\\.\\d+)?)\\s*(?:mm|مم)?\\s*(?:thick|high|tall)\\b"),
+        Regex("(?i)(?:thickness|thick|height|\\bh\\b|t=|وسمكها|وسمكه|سمكها|سمكه|سمك|وارتفاعها|ارتفاعها|ارتفاع)\\s*(?:of\\s+)?=?\\s*(\\d+(?:\\.\\d+)?)"))
+
+    /** The size of a round part the text names before any hole ("80 mm diameter 10 mm thick", "قطرها 80 وسمكها 10",
+     *  "d 50 h 12"): (d, d, t); null when it does not name both. */
+    fun sizeOf(text: String): DoubleArray? {
+        val t0 = d(text)
+        val t = HOLE_WORD.find(t0)?.let { t0.substring(0, it.range.first) } ?: t0
+        val dia = DIA.firstNotNullOfOrNull { it.find(t)?.groupValues?.get(1)?.toDoubleOrNull() } ?: return null
+        val th = THICK.firstNotNullOfOrNull { it.find(t)?.groupValues?.get(1)?.toDoubleOrNull() } ?: return null
+        if (dia <= 0 || th <= 0) return null
+        return doubleArrayOf(dia, dia, th)
+    }
 
     // ---- the chat's controls ----
     /** Minutes in "every 5 minutes", "كل 5 دقايق", "كل ربع ساعة"; 0 for "stop the reports"; null if none. */
