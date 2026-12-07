@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 09:43 Cairo
+- Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~5 h 10 min). Operator train-pull 47771780573 at 07:30 UTC: nothing failed; next ~08:30 UTC.
+- OWNER DECISIONS (in PIPELINE): (1) stage 5 workers on two LoRA-per-role tracks: Gemma 3 1B + role adapters, and the main model Gemma 4 E2B (confirmed) + role adapters; (2) study E2B + role LoRAs vs 4 Gemma 3 1B copies (each with its role LoRA), and implement LoRA in ALL cases: training kernels + the app runtime (llama.cpp MIT via JNI, debug build), tested on the emulator with a real model.
+- Agent 4 (stage5, head 8a96260c): worker comparison done (recommended 1 copy of Gemma 3 1B on the NPU; 4 NPU copies would queue, 4x RAM); stage 5 data dry run 47771639534: 2,078 of 2,550 rows, leak overlap 0 (dropped 3,354/30/23 replay near-duplicates of held-out/dev/test); Gemma 3 chat conversion + multi-turn loss + worker kernel (25 tests); role split worker/retry/judge/plan + kernel role mode S5_ROLE/S5_BASE (28 tests). LoRA support: LiteRT-LM no, MediaPipe no, llama.cpp yes (CPU/Adreno, free swap), QAIRT Genie LoRA v3 yes on NPU (big job). Now: the E2B-vs-4x1B study and the in-app llama.cpp LoRA runtime.
+- Open owner questions: E2B track runtime ((a) second E2B copy on CPU/GPU via llama.cpp, or (b) QAIRT LoRA v3 on the NPU); use the full clean judge/plan pools (312/884 rows)?
+
 ### 2026-12-07 09:23 Cairo
 - Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~4 h 50 min). No operator note since 05:45 UTC (the 06:45 train-pull is missing; the account hit its 5-hour usage limit, reset 07:20 UTC).
 - Agent 4 was stopped by the same usage limit and was resumed at 07:22 UTC. Gemma 3 1B 100-task rerun 47759781376 = success (numbers pending from agent 4); stage5 emulator check 47764483667 = success; Build APK 47764183052 failed only on an HTTP 429 download limit.
