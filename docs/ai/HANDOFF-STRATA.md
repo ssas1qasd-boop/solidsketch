@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 14:54 Cairo
+- No change: stage 3 smoke try 2 still QUEUED (~10 h 25 min). 16-case host run 47820433504 and in-app E2B run 47807001227 still running. Agent 4 is on the NPU LoRA step 2 (CI inventory + ONNX/LoRA compile-only export). No owner decisions.
+
 ### 2026-12-07 14:50 Cairo
 - OWNER (~12:40 UTC, PIPELINE 7e3492f9): the role LoRAs must run on the NPU (QAIRT 2.52 / Genie); llama.cpp only as test/fallback. Owner also asked agent 4 to finish the 16 team tests.
 - Agent 4 NPU LoRA feasibility (official QAIRT docs): QAIRT has LoRA v1/v2/v3 since 2.34 (HTP only); adapter switch without reloading the base (hot/cold switch); Genie APIs GenieDialog_applyLora / setLoraStrength + a `lora` config section; per-adapter AIMET encodings; base and adapters must use the same SDK (2.52). Our litert-torch .litertlm path has no LoRA hooks -> new path: HF+PEFT -> ONNX -> qairt-converter --lora_weight_list -> qairt-quantizer -> qairt-lora-importer -> qnn-context-binary-generator --adapter_weight_config (base context binary + one section per adapter; v3 needs Linear as 1x1 Conv); runtime = Genie (libGenie.so) via JNI. Risks: E2B (per-layer embeddings, shared KV) through the QAIRT LLM flow is unproven (Qualcomm's example is Llama 3.2 3B); the Genie licence/libraries are not yet read; a second NPU base build. Only the phone can show the real switch time, speed and quality.
