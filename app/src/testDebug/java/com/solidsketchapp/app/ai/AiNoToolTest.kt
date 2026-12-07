@@ -41,6 +41,12 @@ class AiNoToolTest {
         assertTrue("$out", out is AiAgent.Outcome.Failed)
     }
 
+    /** Lessons run 47728656823 ff.: "كبّرها" (make it bigger) got "Made a 20 mm box" with no tool call and a ✓. */
+    @Test fun changeRequestsInArabicCountToo() {
+        val (llm, _) = script("""{"answer":"Made a 20 mm box"}""", """{"answer":"Made a 20 mm box"}""")
+        assertTrue(AiAgent.run("كبّرها", llm, Fake()) is AiAgent.Outcome.Failed)
+    }
+
     @Test fun aQuestionBackOrAQuestionThatAsksForNoPartIsANormalAnswer() {
         val (l1, s1) = script("""{"answer":"What thickness do you want?"}""")
         assertTrue(AiAgent.run("make a flange 80 mm diameter", l1, Fake()) is AiAgent.Outcome.Done)

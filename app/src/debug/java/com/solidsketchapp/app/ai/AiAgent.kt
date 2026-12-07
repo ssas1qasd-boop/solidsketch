@@ -481,8 +481,8 @@ object AiAgent {
     }
 
     /** Owner 2026-12-07 (agent 4's control case): the request asks for a part (make, create, add, drill, extrude ...). */
-    private val BUILD = Regex("\\b(make|create|build|model|draw|add|drill|extrude|revolve|loft|sweep|fillet|round|chamfer|copy|pattern|cut|hollow|shell)\\b|" +
-        "اعمل|ارسم|ضيف|زود|اخرم|خرم|لف|دوّر|دور|انسخ|اقطع|فرّغ", RegexOption.IGNORE_CASE)
+    private val BUILD = Regex("\\b(make|create|build|model|draw|add|drill|extrude|revolve|loft|sweep|fillet|round|chamfer|copy|pattern|cut|hollow|shell|scale|enlarge|resize|move|rotate)\\b|" +
+        "اعمل|ارسم|ضيف|زود|اخرم|خرم|لف|دوّر|دور|انسخ|اقطع|فرّغ|كبّر|كبر|صغّر|صغر|غيّر|غير|حرّك|حرك|طوّل|طول", RegexOption.IGNORE_CASE)
     private val QUESTION_START = Regex("^\\s*(what|how|why|which|where|when|is|are|can|does|do|ازاي|إزاي|ايه|إيه|ليه|فين|هل)\\b", RegexOption.IGNORE_CASE)
     /** A request that asks for a part, not a question about one ("what is a fillet?" names a command but builds nothing). */
     fun asksToBuild(user: String) = BUILD.containsMatchIn(user) && !user.trim().let { it.endsWith("?") || it.endsWith("؟") || QUESTION_START.containsMatchIn(it) }
