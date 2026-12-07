@@ -21,7 +21,9 @@ check "downloads, unpacks, .done written" '[ $r1 = 0 ] && [ -f "$T/sdk/.done" ] 
 check "no .part left, tools in place" '! ls "$T"/sdk*.part "$T/out"/*.part 2>/dev/null | grep -q . && [ -x "$T/sdk/bin/x86_64-linux-clang/qairt-lora-importer" ]'
 check "inventory lists tools, libGenie, HTP v79, licence" 'grep -q qnn-context-binary-generator "$T/out/inventory.md" && grep -q libGenie "$T/out/inventory.md" && grep -q -i v79 "$T/out/inventory.md" && grep -q -i licen "$T/out/inventory.md"'
 bash tools/npu_qairt/sdk.sh "$T/out" > "$T/o2" 2>&1; r2=$?
+r4=$(bash tools/npu_qairt/sdk.sh "$T/out" 2>/dev/null | tail -1)
 check "second run: .done there, nothing downloaded" '[ $r2 = 0 ] && grep -q "already" "$T/o2"'
+check "stdout last line = the SDK root (messages on stderr)" '[ "$r4" = "$T/sdk" ]'
 mk 2.50.0.260828 "$T/old.zip"; rm -rf "$T/sdk2"
 QAIRT_URL="file://$T/old.zip" QAIRT_HOME="$T/sdk2" bash tools/npu_qairt/sdk.sh "$T/out2" > "$T/o3" 2>&1; r3=$?
 check "wrong version refused, no .done" '[ $r3 != 0 ] && grep -q PROBLEM "$T/o3" && [ ! -f "$T/sdk2/.done" ]'

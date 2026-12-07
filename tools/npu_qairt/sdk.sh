@@ -9,15 +9,17 @@ set -euo pipefail
 V=${QAIRT_VERSION:-2.52.0.261104}
 URL=${QAIRT_URL:-https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/$V/v$V.zip}
 H=${QAIRT_HOME:-build/qairt-sdk}; O=${1:-build/npu_qairt}; mkdir -p "$O" "$(dirname "$H")"
-if [ -f "$H/.done" ]; then echo "SDK already in place: $(cat "$H/.done")"
+if [ -f "$H/.done" ]; then echo "SDK already in place: $(cat "$H/.done")" >&2
 else
   rm -rf "$H.tmp" "$H"; curl -sSfL --retry 3 -o "$H.zip.part" "$URL"
-  unzip -tq "$H.zip.part" > /dev/null || { echo "PROBLEM: the QAIRT zip is damaged"; rm -f "$H.zip.part"; exit 1; }
+  unzip -tq "$H.zip.part" > /dev/null || { echo "PROBLEM: the QAIRT zip is damaged" >&2; rm -f "$H.zip.part"; exit 1; }
   SHA=$(sha256sum "$H.zip.part" | cut -d' ' -f1); mkdir -p "$H.tmp"; unzip -q "$H.zip.part" -d "$H.tmp"; rm -f "$H.zip.part"
   R=$(dirname "$(find "$H.tmp" -maxdepth 5 -type d -path '*/bin/x86_64-linux-clang' | head -1)"); R=$(dirname "$R")
-  [ -d "$R/lib" ] || { echo "PROBLEM: no bin/x86_64-linux-clang + lib in the zip"; rm -rf "$H.tmp"; exit 1; }
+  [ -d "$R/lib" ] || { echo "PROBLEM: no bin/x86_64-linux-clang + lib in the zip" >&2; rm -rf "$H.tmp"; exit 1; }
   GOT=$( (grep -hoE "^ *version: *['\"]?[0-9.]+" "$R/sdk.yaml" 2>/dev/null | grep -oE "[0-9][0-9.]+"; grep -aoE "v?2\.[0-9]+\.[0-9]+\.[0-9]{6}" "$R/lib/x86_64-linux-clang/libQnnHtp.so" 2>/dev/null | tr -d v) | head -1 || true)
-  [ "$GOT" = "$V" ] || { echo "PROBLEM: the zip is QAIRT ${GOT:-unknown}, want $V"; rm -rf "$H.tmp"; exit 1; }
+  # sdk.yaml may give the short version (2.52.0): the first three parts must match; messages to stderr (stdout = the root)
+  [ "$(echo "$GOT" | cut -d. -f1-3)" = "$(echo "$V" | cut -d. -f1-3)" ] || { echo "PROBLEM: the zip is QAIRT ${GOT:-unknown}, want $V" >&2; rm -rf "$H.tmp"; exit 1; }
+  echo "QAIRT version read: $GOT" >&2
   mv "$R" "$H"; rm -rf "$H.tmp"; echo "version=$V sha256=$SHA date=$(date -u +%FT%TZ)" > "$H/.done"
 fi
 set +e +o pipefail
