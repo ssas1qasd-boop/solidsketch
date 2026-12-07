@@ -13,6 +13,14 @@ ft = json.load(open(ck / "config.json")); ft = ft.get("text_config", ft)
 from qai_hub_models.models.templates.gemma4.model import export_gemma4_embeddings
 emb = export_gemma4_embeddings(ck, O, ft["hidden_size"], L, ft["hidden_size_per_layer_input"], perlayer_bitwidth=8)
 print("LUTs:", json.dumps(emb)[:800])
+# cut graph: keep only the first L layers' PLE columns (the export writes the full 35-layer table, run 47926529873)
+import numpy as np
+pe = emb["perlayer_embedding"]; pf = O / os.path.basename(str(pe["lut-path"])); nfull = ft["num_hidden_layers"] * ft["hidden_size_per_layer_input"]
+bpe = 1 if pe.get("bw", 8) == 8 else 2
+if pf.stat().st_size == 262144 * nfull * bpe and pe["size"] < nfull:
+    a = np.memmap(pf, dtype=np.uint8 if bpe == 1 else np.uint16, mode="r", shape=(262144, nfull))
+    np.ascontiguousarray(a[:, :pe["size"]]).tofile(str(pf) + ".cut"); del a; os.replace(str(pf) + ".cut", pf)
+    print("PLE LUT cut to", pe["size"], "columns:", pf.stat().st_size)
 shutil.copy(ctxbin, O / ctxbin.name); shutil.copy(ck / "tokenizer.json", O / "tokenizer.json")
 adapters = []
 for r, b in ads.items():

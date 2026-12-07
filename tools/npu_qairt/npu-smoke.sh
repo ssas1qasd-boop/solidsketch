@@ -33,14 +33,26 @@ PY
 step convert python3.12 "$B/qairt-converter" --input_network "$W/creator/base_model.onnx" --output_path "$W/base.dlc" --lora_weight_list "$W/creator/lora_tensor_names.txt" --quant_updatable_mode "$QM" || exit 1
 step quantize python3.12 "$B/qairt-quantizer" --input_dlc "$W/base.dlc" --output_dlc "$W/base_q.dlc" --input_list "$W/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
 # the importer needs per-use-case encodings (quant_overrides = AIMET, run 47921587541); QMODE=none: adapters = weights only
-{ echo "use_case:"; for r in worker retry judge plan; do printf -- "- name: %s\n  graph: base\n  weights: %s\n  weights_only: true\n" "$r" "$W/creator/$r.safetensors"; done; } > "$W/adapters.yaml"; cat "$W/adapters.yaml"
-grep -rn "lora-version\|lora_version\|alpha-tensor-name" "$S/examples/Genie/Genie/src" 2>/dev/null | cut -c1-220 | head -12
+# cbg rejects the creator's int64 *_indices tensors (run 47926529873): copy with int64 -> int32
+/mnt/q/vh/bin/python - "$W" <<'PY'
+import sys, torch
+from safetensors.torch import load_file, save_file
+W = sys.argv[1]
+for r in ("worker", "retry", "judge", "plan"):
+    t = load_file(f"{W}/creator/{r}.safetensors"); kinds = {}
+    for k, v in t.items():
+        kinds[str(v.dtype)] = kinds.get(str(v.dtype), 0) + 1
+        if v.dtype == torch.int64: t[k] = v.to(torch.int32)
+    save_file(t, f"{W}/creator/{r}_i32.safetensors"); print(r, kinds)
+PY
+{ echo "use_case:"; for r in worker retry judge plan; do printf -- "- name: %s\n  graph: base\n  weights: %s\n  weights_only: true\n" "$r" "$W/creator/${r}_i32.safetensors"; done; } > "$W/adapters.yaml"
+sed -n '90,140p' "$S/examples/Genie/Genie/src/qualla/engine-state/LoraConfig.cpp" | cut -c1-200
 printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$W/htp.json"
 printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s"}}' "$S/lib/x86_64-linux-clang/libQnnHtpNetRunExtensions.so" "$W/htp.json" > "$W/be.json"
 step context "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" --config_file "$W/be.json" --adapter_weight_config "$W/adapters.yaml" || \
   step context_noadapter "$B/qnn-context-binary-generator" --dlc_path "$W/base_q.dlc" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --binary_file base --output_dir "$W/bin" --config_file "$W/be.json" || exit 1
 step utility "$B/qnn-context-binary-utility" --context_binary "$W/bin/base.bin" --json_file "$W/bin/base.json" || true
 ls -la "$W/bin" 2>/dev/null; python3 -c "import json,sys;d=json.load(open('$W/bin/base.json'));print(json.dumps(d)[:3000])" 2>/dev/null
-A=(); for r in worker retry judge plan; do f=$(ls "$W"/bin/*"$r"* 2>/dev/null | head -1); [ -n "$f" ] && A+=("$r=$f"); done; echo "adapter bins: ${A[*]:-none}"
+A=(); for r in worker retry judge plan; do f=$(ls "$W"/bin/*"_${r}_"* "$W"/bin/*"_${r}."* 2>/dev/null | head -1); [ -n "$f" ] && A+=("$r=$f"); done; echo "adapter bins: ${A[*]:-none}"
 step bundle /mnt/q/vh/bin/python -u "$H/genie_bundle.py" "$W" "$O" "$MD" "$LAY" "$CTX" "$W/bin/base.bin" lora_alpha "${A[@]}" || true
 TL=40; tail -20 "$W/bundle.log"; du -sh "$O"
