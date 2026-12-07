@@ -45,6 +45,7 @@ def domain(r):
     return "z2c" if sid(r.get("sample")).startswith("z2c-") else "factory"
 
 
+EMULATOR_OK_FROM = 2000   # factory 2000+: NEW look-alike chat samples for emulator_ok (owner 2026-12-07 ~03:20), never eval
 LESSONS_FROM = 1000   # factory samples from here on: stage 2 lessons only (lessons_rows.py), never eval
 TEST_FROM = 230   # factory samples from here on: eval sets only (built by scripts/ai_factory.sh 260)
 CHAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tests", "ai", "spot", "chat.txt")
