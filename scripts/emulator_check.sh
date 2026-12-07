@@ -288,6 +288,34 @@ elif [ "${PLAN#spot-chat-worker}" != "$PLAN" ]; then  # spot-chat-worker[-g3]: [
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-free" --n 50 --par 4 2>&1 | grep -E "BENCH|Error|error" | head -12
     timeout 2400 python3 -I tools/train/stage5/worker_bench.py --model "$W/$m.litertlm" --name "$m" --tasks "$W/worker_test.jsonl" --out "$OUT/bench-$m-full" --n 30 --par 4 --grammar --full-system 2>&1 | grep -E "BENCH|Error|error" | head -8
   done
+elif [ "$PLAN" = spot-chat-llama ]; then  # ---- stage 5 LoRA per role in the app: workers on llama.cpp, liaison on the coordinator ----
+  # REAL models: the coordinator = the Gemma 4 E2B CPU server on the runner (adb reverse); the workers = Gemma 3 1B GGUF
+  # in the app (libss_llama.so) with 4 role adapters (UNTRAINED until stage 5's adapters exist), swapped per conversation.
+  STEP_FILES=""
+  adb shell wm size 540x1170; adb shell wm density 210; sleep 2
+  shot64() { base64 -w 2000 < "$OUT/shots/team-$1.png" | sed "s/^/SHOT64 $1 /" || true; }
+  tshot() { sleep "${2:-2}"; adb exec-out screencap -p > "$OUT/shots/team-$1.png"; shot64 "$1"; }
+  G=build/gguf-g3; log "gguf: $(timeout 2400 bash tools/train/stage5/make_gguf.sh unsloth/gemma-3-1b-it $G q8_0 2>&1 | tail -6 | tr '\n' ' ')"
+  adb shell run-as $PKG mkdir -p files/llama
+  for f in base lora-worker lora-retry lora-judge lora-plan; do
+    adb push "$G/$f.gguf" /data/local/tmp/$f.gguf > /dev/null && adb shell "run-as $PKG cp /data/local/tmp/$f.gguf files/llama/$f.gguf" && adb shell rm /data/local/tmp/$f.gguf
+  done
+  log "on the device: $(adb shell run-as $PKG ls -l files/llama | tr '\n' ' ' | tr -s ' ')"
+  adb reverse tcp:8765 tcp:8765
+  quick "coordinator: the real Gemma 4 E2B (CPU build) on the runner" ai-remote http://127.0.0.1:8765
+  WAIT=600; quick "workers: Gemma 3 1B GGUF + 4 role adapters through llama.cpp (debug switch ai-llama), 1 try per step" ai-llama llama 1 gemma3; WAIT=300
+  echo "LLAMALINE load $LAST_RES $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-600)"
+  cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
+  quick "chat open" ai-chat open
+  ( sleep 120; tshot l2-working 0 ) & MIDPIDS+=($!)
+  WAIT=2700; quick "team: flange (worker = 1B + worker adapter, judge = 1B + judge adapter), then copy" ai-team-say "$(printf '%s' "team: make a flange 80 mm diameter 10 mm thick with 4 holes of 8 mm on a 60 mm circle, then copy it once" | base64 -w0)" DONE 2600; WAIT=300
+  echo "LLAMALINE team $LAST_RES ${LAST_DT}s $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-2500)"
+  tshot l3-result
+  cmd team-cancel ai-team-cancel > /dev/null
+  grep -E "SsLlama" "$OUT/logcat.txt" | tail -20 | sed 's/^/LLAMALOG /' | cut -c1-300
+  adb shell dumpsys meminfo $PKG | grep -E "TOTAL PSS|TOTAL RSS|Native Heap" | head -3 | sed 's/^/LLAMAMEM /'
+  cmd ai-chat ai-chat close > /dev/null; cmd fit fit > /dev/null; tshot l4-view
+  adb shell wm size reset; adb shell wm density reset
 elif [ "$PLAN" = spot-chat-team ]; then  # ---- AI team with the REAL Gemma 4 E2B CPU build (owner 2026-12-06) ----
   # The name starts with spot-chat so emulator.yml starts the model server on the runner (model= the stage export, e.g.
   # solidsketch-model-final); the app talks to it through adb reverse (ai-remote), as the spot-chat plans do.
