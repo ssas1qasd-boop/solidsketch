@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 11:35 Cairo
+- OWNER (PIPELINE 6f26bf5e): GPU order = stage 3 -> stage 4 -> the 4 role adapters on our stage 2 model (setup B, 2xT4, ~6-9 h) -> the 4 Gemma 3 1B role adapters (setup A, ~3 h) -> stage 5.
+- Stage 3 smoke try 2: still QUEUED (~7 h). Operator train-pull 47789980533 at 09:30 UTC: same; it asked agent 1 whether the long queue needs a decision -> the owner already chose (10:40 Cairo) to keep waiting on T4. Next pull ~10:30 UTC.
+- Agent 4: stage 2 -> GGUF job 47787486203 FAILED (the untrained adapters targeted the vision/audio towers, Gemma4ClippableLinear); fixed in 5d972dcf + 57ec5dea (language model only, as train.py); rerun under way. The 1B llama emulator test 47781882499 is still running.
+
 ### 2026-12-07 11:13 Cairo
 - Stage 3 smoke try 2: still QUEUED on Kaggle T4 x2 (~6 h 40 min). The operator ran at 08:25 UTC (2 min, nothing changed, so no new note); next run 09:25 UTC.
 - Agent 4 (stage5 6b7d55d5): setup B prep committed; stage 2 -> GGUF job 47787486203 and the Gemma 3 1B llama emulator test 47781882499 are both still running.
