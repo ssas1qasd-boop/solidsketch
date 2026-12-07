@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each 20-min status adds one block here)
 
+### 2026-12-07 09:55 Cairo
+- Agent 1 decision (owner left it to agent 1): per-role adapters use the full clean judge/plan pools; the single-weights mix keeps judge 150 / plan 250.
+- Agent 4 spot check (stage5 113b8d84): judge 312 rows all valid, 156 ok / 156 refused, refusal reasons exact, 0 duplicates; only one error kind (wrong height). Plan 884: 624 were one-step "plans" repeating the request, titles were truncated requests, 20 exact duplicates -> fixed: real part titles, duplicates removed, at most 200 one-step plans (plan adapter ~460 rows).
+- Same commit: in-app llama.cpp runtime (libss_llama.so, MIT, debug build only): one GGUF base + role adapters swapped per request; the liaison stays on the LiteRT-LM coordinator. Next: CI build + emulator run with a real Gemma 3 1B GGUF + untrained adapters.
+- OWNER: train Gemma 3 1B as soon as possible (now if allowed, else right after the main model). The one-GPU-kernel rule stands, so agent 4 prepares everything now (example plan, dataset upload, push script) for the operator to queue next.
+
 ### 2026-12-07 09:45 Cairo
 - OWNER CLARIFICATION (PIPELINE b723a63b): two setups, each = ONE base + 4 role LoRA adapters swapped per task: (1) Gemma 4 E2B + 4 adapters, (2) Gemma 3 1B + 4 adapters. No 4 copies. Agent 4 builds both (training 4 roles x 2 bases after stage 4; in-app llama.cpp runtime, debug build; emulator test with a real model), then compares them.
 - Stage 3 smoke try 2: still queued (no change since 09:43).
