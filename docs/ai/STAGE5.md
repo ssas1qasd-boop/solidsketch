@@ -155,3 +155,44 @@ Recommendation:
    one set of weights cannot learn all roles (measure after the stage 5 worker training on the frozen worker set).
 3. Run the 4 workers one after another on one NPU engine (the measured "parallelism" of LiteRT-LM is ~x1.1 on CPU);
    measure on the phone after training.
+
+## 11. Gemma 3 1B for the 4 workers on the S25 Ultra: 4 copies vs 1, and LoRA (owner 2026-12-07, research + runner numbers)
+
+### LoRA support for Gemma 3 1B, by runtime (official docs, December 2026)
+
+| Runtime | LoRA for Gemma 3 1B | NPU | Swap at run time | Licence | Source |
+|---|---|---|---|---|---|
+| LiteRT-LM 0.20 (in the app) | no: README, v0.20.0 notes and Kotlin API have no LoRA option | (base model only) | no | Apache-2.0 | github.com/google-ai-edge/LiteRT-LM |
+| MediaPipe LLM Inference | the Android guide we could read did not document it any more; earlier versions: one LoRA given in the options at load, GPU only | no | no (one engine per adapter) | Apache-2.0 | developers.google.com/edge/mediapipe/solutions/genai/llm_inference/android |
+| llama.cpp | yes (GGUF adapters, `llama_adapter_lora_init`, per-context `llama_set_adapter(s)_lora` with a scale); measured on the runner | no QNN NPU path in mainline; CPU, OpenCL (Adreno, Qualcomm's backend), Vulkan | yes (measured: no switch cost) | MIT | ggml-org/llama.cpp, Qualcomm blog "OpenCL GPU backend for Adreno" |
+| Qualcomm QAIRT / QNN HTP + Genie | yes, "LoRA v2/v3": the base context binary is prepared with LoRA attach points; adapters applied with `QnnContext_applyBinarySection`, strength with `GenieDialog_setLoraStrength`; example Llama-3.2-3B; Gemma 3 1B not shown | **yes** | yes | QAIRT SDK (Qualcomm licence, not open source; redistributable runtime libs as we already ship) | qairt-2-44-docs .../lora_v3_overview |
+| GenieX (Qualcomm, preview) | no LoRA in its docs | yes | — | BSD-3 | geniex.aihub.qualcomm.com |
+
+### 4 copies vs 1 copy (measured on the runner CPU, untrained, LiteRT-LM 0.20.1 and llama.cpp)
+
+| | 1 copy, 4 conversations in turn (LiteRT-LM) | 4 copies (LiteRT-LM) | 1 copy + 4 LoRAs (llama.cpp q8_0) | 4 copies + 4 LoRAs |
+|---|---|---|---|---|
+| RAM (1B) | 511 MB idle, 2.4-3.1 GB with 4 conversations (KV caches) | 3.6-4.3 GB | 1.21 GB base, 1.23 GB with 4 adapters, 1.27 GB after the run | about 4 x 1.25 = 5 GB (not run) |
+| Real parallelism | none: x1.02-1.07 (served one at a time) | x1.06-1.11 on 4 shared vCPU | x1.7 with the same adapter; x1.0 with 4 different adapters (not batched together) | CPU-bound: about x1.1 (as 4 LiteRT-LM copies) |
+| Speed of one request | 7.3 s free / 24 s under the grammar (1B, CPU) | same per request | 1.39 s (32 tokens, no grammar) | same |
+| Load | one load | 4 loads | 1.0 s + adapters (MB each) | 4 x |
+| Switch cost | — | — | +4 % (1.44 vs 1.39 s) | — |
+| NPU on the phone | YES: the sm8750 1B build; the HTP runs one graph at a time per session (Qualcomm docs show sequential graph switching, a VLM's encoder shares the LLM's HTP session or needs a second one): copies on the NPU queue, they do not run at once | no gain on the NPU (they queue), 4 x the memory; with Gemma 4 E2B (~5 GB) already loaded, 4 x 1B NPU buffers is a risk on 12 GB | CPU / Adreno only | CPU only |
+
+### Recommendation
+
+1. **1 copy of Gemma 3 1B (single weights, all worker roles trained in), on LiteRT-LM with the sm8750 NPU build, the 4
+   workers taking turns.** The NPU serves one graph at a time, so 4 copies give no real parallelism on the phone, only
+   4 x the RAM next to the 5 GB coordinator. The worker steps are short; the code reviewer runs while the next worker
+   thinks.
+2. LoRA per role: the app's runtime (LiteRT-LM) has no LoRA. The only NPU path is QAIRT/Genie LoRA v3, which means
+   leaving LiteRT-LM for the workers and preparing our own context binaries with attach points (large work; Gemma 3 1B
+   not in Qualcomm's examples). llama.cpp has free run-time swaps but CPU / Adreno only (1.4 s per short request on the
+   runner; phone speed not measured). Keep LoRA-per-role as plan B: only if one set of weights cannot learn all roles
+   (decided on the frozen worker test after training).
+3. If more speed is needed later: 1 NPU copy for worker turns + the coordinator on the NPU in turn is the limit; a second
+   worker on the Adreno GPU via llama.cpp OpenCL is the only true parallel path (not measured).
+
+NOT VERIFIED: anything on the phone (NPU speed of the 1B, RAM with the coordinator loaded, whether two LiteRT-LM NPU
+engines can be created at once or fail); QAIRT LoRA v3 on Gemma 3 1B; llama.cpp OpenCL speed on the Adreno 830; the
+untrained 1B score under the grammar (too slow on the runner CPU). Numbers above are the runner's x86 CPU.
