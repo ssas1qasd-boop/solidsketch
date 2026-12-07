@@ -257,3 +257,9 @@ if RANK == 0:
     json.dump({"base": base, "start": start, "trained": end, "curve": curve, "steps": steps, "prompts": len(picked),
                "lr": LR, "schedule": "cosine, 5 % warmup", "num_generations": NUM_GEN}, open(f"{OUT}/eval.json", "w"), indent=1)
     say("done: start", start["exact"], "-> after", end["exact"], "of", len(ev), "| reward", f"{start['reward']:.3f} -> {end['reward']:.3f}")
+
+# Stage 5 setup B (owner 2026-12-07 ~12:20 UTC): the 4 role adapters on the stage 3 model, in this same run (full mode,
+# once GRPO is done; a session that ends before that trains them in the session that finishes GRPO).
+# @@S5ROLES@@  (stage3.sh puts tools/train/stage5/roles_phase.py here; smoke: nothing)
+if MODE == "full" and RANK == 0 and is_done(steps, trainer.state.max_steps) and "s5_roles_phase" in globals():
+    s5_roles_phase(model, tok, T0, say=say)
