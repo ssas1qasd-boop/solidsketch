@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 22:35 UTC (hourly status, agent 1; this machine's clock)
+- Stage 3 session 2 (lora-g v4, run 48011040006) still RUNNING on Kaggle T4 x2, no error (operator train-pull 48176312221, 22:30 UTC); started ~18:30, ends ~00:45 UTC 12-09; next pull ~00:30 UTC. Step 8 waits for stage 3 COMPLETE.
+- Agents 3 and 4 DONE and idle: no new commits on stage4-prep (last 7cba5b0) or stage5-genie8k (last bcbd3cd) since 18:52 UTC.
+- Owner asked why role LoRAs are not in the 8192 bundle: answered, the bundle qairt-npu-stage2 was built from the stage 2 model; the 4 role adapters (worker/retry/judge/plan) come out of stage 3, so agent 3 reruns npu-stage2.sh S2_PHASE=ctx on the trained roles and agent 4 merges them into the APK after stage 3 is COMPLETE. Still no phone result for APK run 48131665051 (/genie, skills buttons).
+- OPEN: stage 3 run (~2.2 h left); owner's /genie + buttons phone result; NPU load never verified on a phone; load_skill on the TRAINED model; stage 2 per-family chat numbers; reward-log patch missing for session 2; Zero-to-CAD drop (62 vs 71); no role adapter bins in the 8192 bundle until stage 3 ends.
+
 ### 2026-12-08 21:34 UTC (hourly status, agent 1; this machine's clock)
 - Stage 3 session 2 (lora-g v4, run 48011040006) still RUNNING on Kaggle T4 x2, no error (operator train-pull 48165152990, 21:30 UTC); started ~18:30, ends ~00:45 UTC 12-09; next pull ~23:30. Step 8 waits for stage 3 COMPLETE.
 - Agents 3 and 4 DONE and idle: no new commits on stage4-prep (last 7cba5b0) or stage5-genie8k (last bcbd3cd) since 18:52 UTC.
