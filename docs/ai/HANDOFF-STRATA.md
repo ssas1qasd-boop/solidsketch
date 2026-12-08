@@ -11,6 +11,13 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 09:40 Cairo (new Claude took over from account 2; agent 1 again)
+- Takeover: repo cloned (ai-agents-skills ab5779c). The old hourly operator (trig_015inBy2C1CDKX6iLuUjMcs9, account 2) is NOT yet confirmed disabled; until then check `## Now` + git log before any action. No new operator/agents started yet (waiting for the owner).
+- Stage 3 full try 3 (lora-g v3, T4 x2) last operator note 03:35 UTC: RUNNING, no error; session 1 ends ~07:00 UTC, then plan=train-stage3-resume. Step 7 has 0 tries left after v3.
+- Agent 3: FULL stage 2 NPU build run 47963374981 = SUCCESS (05:17 UTC), artifact qairt-npu-stage2 (3.7 GB). Branch qairt-npu head cb718006 (split mode for the 6 h limit).
+- Agent 4: phone fix branch npu-audio-fix 463d02ac (token estimate calibrated on phone, fitSystem full/no-skills/compact/light, crash restart, AiFitTest 5/5, 47 tests); Build APK 47984515097 + Emulator check 47984517573 SUCCESS (04:10 UTC). Previous phone APK run 47977340423.
+- Agent 2 (operator): live branch emulator check 47986505112 success; no GPU kernel besides lora-g.
+
 ### 2026-12-08 05:44 Cairo
 - PHONE FIX APK (agent 4, branch npu-audio-fix 06e45bb9 + 2): run 47977340423 SUCCESS (emulator check passed), artifact apk-model-final-npu (5.39 GB, split APKs, SAI; ~11 GB free needed), sent to the owner. Fixes: token estimate on the high side (ASCII/3.3, Arabic/1.7); system + skills within 55 % of the window (< 3k tokens); every turn checked before sending (clear chat message instead of the JNI error); only ONE conversation on the NPU at a time; retry with plain defaults if a turn fails before any text; "Agent 1" wording removed for single requests (it was the normal one-request path, not team mode); failed agent marker cleared from the model; "you 0" read as "y 0". Tests AiNpuRetryTest 7/7, AiAgentsTest + AiSkillsTest 26/26, AiCommandsTest 12/12. Requested next from agent 4: auto-restart the AI process + reload after a native crash (seen on the phone after repeated overflows), a LIGHT chat path for general questions, worst-case budget incl. skills (solidsketch-commands ~907 + 2 largest skills) and selection context (+~180 tokens).
 - Phone recordings so far (old APK): direct commands work in EN and AR (createSphere, createBox, createCylinder); every model request overflowed (4166-4344 >= 4096) or failed with state 7; after repeated overflows the AI process crashed natively.
