@@ -11,6 +11,11 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 11:15 Cairo (08:12 UTC, hourly status, agent 1)
+- Stage 3 full: session 1 (lora-g v3) COMPLETE but GRPO only 48/75 steps (~370 s/step). Eval after 48: held-out 134/150 (start 133), Zero-to-CAD 62/100 (start 71): lower, judged at the end of stage 3 (owner: continue). Session 2 = lora-g v4 (run 48011040006, pushed 07:35 UTC): GRPO steps 49-75 + 4 role adapters, queued/running on T4 x2; next operator pull ~08:35 UTC. The log-only reward patch from agent 3 (grpo-reward-log, stage4-prep 7bad6e3) is NOT in the live code yet (session 2 started without it).
+- Agent 3: training review REVIEW-TRAINING.md (stage4-prep 76239f6, copy on ai-agents-skills d2dc170): 22 problems logged (15 solved/partly, rest OPEN). Safe items done on stage4-prep 7bad6e3 (reward log patch, clean-132 row 1323628, NPU-vs-checkpoint harness f8ef219). Now (owner ~08:10 UTC): clean stage 4 data rebuild (stage4_data.sh on the runner, 0 overlaps); stage 3 placeholders wait.
+- Agent 4: 8192 Genie APK in progress on branch stage5-genie8k (head 7824032b; ai-genie fits the chat prompt to the bundle's 8192; bundle check/swap script + test); emulator check 48016817167 running; no APK link yet. Owner plan: test the 8192 APK first, then merge the 4 trained role LoRAs. Latest delivered: phone fix APK run 47984517573 (npu-audio-fix, 4096); NPU stage 2 bundle run 47963374981 (qairt-npu-stage2).
+
 ### 2026-12-08 09:40 Cairo (new Claude took over from account 2; agent 1 again)
 - Takeover: repo cloned (ai-agents-skills ab5779c). The old hourly operator (trig_015inBy2C1CDKX6iLuUjMcs9, account 2) is NOT yet confirmed disabled; until then check `## Now` + git log before any action. No new operator/agents started yet (waiting for the owner).
 - Stage 3 full try 3 (lora-g v3, T4 x2) last operator note 03:35 UTC: RUNNING, no error; session 1 ends ~07:00 UTC, then plan=train-stage3-resume. Step 7 has 0 tries left after v3.
