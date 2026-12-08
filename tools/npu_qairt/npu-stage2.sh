@@ -14,7 +14,14 @@ CF=$(find "$CD" -name train.jsonl | head -1); echo "calibration rows from: $CF (
 [ -f "$AD/adapter_model.safetensors" ] && [ -f "$CF" ] || { echo "PROBLEM: stage 2 adapter or training rows missing"; exit 1; }
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
 B=$S/bin/x86_64-linux-clang; QM=${QMODE:-none}; DL=()
-for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}; WG=$W/$G; mkdir -p "$WG"
+# split mode (6 h job limit): S2_PHASE=dlc builds only ${S2_SEQS} and uploads its quantized DLC + role safetensors;
+# S2_PHASE=ctx fetches both from the latest qairt-npu-stage2-ar128 / -ar1 artifacts and does the ctx bin + bundle
+PH=${S2_PHASE:-all}
+if [ "$PH" = ctx ]; then for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}; mkdir -p "$W/$G/creator"
+    A=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=qairt-npu-stage2-ar$SEQ&per_page=1" -q '.artifacts[0].workflow_run.id')
+    gh run download "$A" -R "$GITHUB_REPOSITORY" -n "qairt-npu-stage2-ar$SEQ" -D "$W/dl$SEQ" || exit 1
+    mv "$W/dl$SEQ/${G}_q.dlc" "$W/"; mv "$W"/dl$SEQ/*.safetensors "$W/$G/creator/"; DL+=("$W/${G}_q.dlc"); done; fi
+[ "$PH" = ctx ] || for SEQ in ${S2_SEQS:-128 1}; do G=ar${SEQ}_cl${CTX}; WG=$W/$G; mkdir -p "$WG"
   TL_ADAPTERS="worker=$AD,retry=$AD,judge=$AD,plan=$AD" TL_CALIB="$CF" TL_NCAL=${S2_NCAL:-32} \
     step graphs_$G /mnt/q/vh/bin/python -u "$H/trunk_lora.py" "$MD" "$WG" "$LAY" "$SEQ" "$CTX" || exit 1
   grep -E "^IO|^attach|trained adapter|calibration:" "$WG/../graphs_$G.log" 2>/dev/null | cut -c1-1500; grep -E "trained adapter|calibration:" "$W/graphs_$G.log" | head -3
@@ -34,6 +41,7 @@ PY
   step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
   rm -f "$W/$G.dlc" "$WG"/creator/base_model.*; DL+=("$W/${G}_q.dlc"); df -h / | tail -1
 done
+if [ "$PH" = dlc ]; then for SEQ in ${S2_SEQS}; do G=ar${SEQ}_cl${CTX}; mv "$W/${G}_q.dlc" "$O/"; cp "$W/$G"/creator/{worker,retry,judge,plan}.safetensors "$O/"; done; ls -la "$O"; exit 0; fi
 /mnt/q/vh/bin/python "$H/fix_adapters.py" $(ls "$W"/ar*/creator/*.safetensors | grep -v _i32)
 { echo "use_case:"; for r in worker retry judge plan; do for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}
   printf -- "- name: %s\n  graph: %s_q\n  weights: %s\n  weights_only: true\n" "$r" "$G" "$W/$G/creator/${r}_i32.safetensors"; done; done; } > "$W/adapters.yaml"
