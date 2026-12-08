@@ -2,7 +2,7 @@
 mode settings, and no row in two roles."""
 import json, os, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "stage5"))
+sys.path.insert(0, os.path.join(HERE, "..", "stage5")); sys.path.insert(0, os.path.join(HERE, ".."))
 import roles
 
 
@@ -96,6 +96,81 @@ class SkillRows(unittest.TestCase):
         self.assertEqual(0, roles.main([f"{team},{p}:skill", os.path.join(d, "o"), "gemma4-e2b"]))
         n = sum(1 for _ in open(os.path.join(d, "o", "worker_train.jsonl"))) + sum(1 for _ in open(os.path.join(d, "o", "worker_eval.jsonl")))
         self.assertEqual(60, n)   # 30 team + 30 skill, not the stage 4 task row
+
+
+# ---- owner 2026-12-09 ~02:00 / 02:10 UTC: ALL 4 adapters (and the base) call load_skill on demand, in every mode ----
+import skill_rows as SR
+SK_DIR = os.path.join(HERE, "..", "..", "..", "app", "src", "debug", "assets", "ai", "skills")
+SKILLS = SR.load_skills(SK_DIR); IDX = SR.index_line(SKILLS)
+LIAISON = "You are the liaison of an AI team in SolidSketch (CAD). Split the user's request into steps."
+JUDGE = 'You check one CAD step of SolidSketch. Answer with ONE line: {"ok":true} or {"ok":false,"why":"<short reason>"}.'
+WORKER = "You are the assistant of SolidSketch, a CAD app. BASE.\nYou are Agent 1 of 1. Do only this task: X\nWrite your final {\"answer\"} in English."
+
+
+def trow(source, system, user, answers, sample, weights=None, extra=()):
+    ms = [{"role": "system", "content": system}, {"role": "user", "content": user}, {"role": "assistant", "content": answers[0]}]
+    for u, a in zip(extra, answers[1:]): ms += [{"role": "user", "content": u}, {"role": "assistant", "content": a}]
+    return {"messages": ms, "weights": weights or [1 if m["role"] == "assistant" else 0 for m in ms], "source": source, "kind": "", "sample": sample}
+
+
+PLAN = json.dumps({"steps": [{"title": "disc", "do": "make the disc"}, {"title": "hub", "do": "make the hub"}]})
+OK = '{"ok":true}'
+
+
+class OnDemand(unittest.TestCase):
+    def test_recipe_in_the_prompt_becomes_a_call_and_the_result(self):
+        r = trow("team_worker", WORKER + "\n# Skill: solidsketch-commands\nOLD\n# Skill: recipe-flange\nOLD RECIPE\n", "Bodies: none\nTask: make a flange", ['{"tool":"createCylinder","d":120}', '{"answer":"done"}'], "w1", extra=["Result: created Cylinder 1"])
+        o = roles.on_demand(r, SKILLS)
+        m = o["messages"]
+        self.assertNotIn("# Skill:", m[0]["content"]); self.assertTrue(m[0]["content"].endswith(IDX)); self.assertTrue(m[0]["content"].startswith(WORKER))
+        self.assertEqual('{"load_skill":"recipe-flange"}', m[2]["content"]); self.assertEqual("Result: " + SR.load_text(SKILLS, "recipe-flange"), m[3]["content"])
+        self.assertEqual([x["content"] for x in r["messages"][2:]], [x["content"] for x in m[4:]])     # the old turns follow unchanged
+        self.assertEqual([0, 0, 1, 0, 1, 0, 1], o["weights"]); self.assertEqual(len(m), len(o["weights"]))
+
+    def test_no_recipe_means_no_call_and_the_answer_is_kept(self):
+        r = trow("team_worker", WORKER + "\n# Skill: solidsketch-commands\nOLD\n", "Bodies: none\nTask: copy Box 1", ['{"tool":"linearPattern","body":"Box 1","n":2}'], "w2")
+        o = roles.on_demand(r, SKILLS)
+        self.assertEqual(3, len(o["messages"])); self.assertEqual(r["messages"][2], o["messages"][2]); self.assertEqual([0, 0, 1], o["weights"])
+        self.assertTrue(o["messages"][0]["content"].endswith(IDX))
+        self.assertEqual(o, roles.on_demand(o, SKILLS))     # already on demand: unchanged
+
+    def test_plan_and_judge_keep_their_json_and_get_the_index(self):
+        n_call = 0
+        for i in range(40):
+            for src, sysm, user, ans in (("team_plan", LIAISON, f"Make a flange {i}", PLAN), ("team_judge", JUDGE, f"Step: make a flange {i}\nBodies before: none\nBodies after: Cylinder 1", OK)):
+                o = roles.on_demand(trow(src, sysm, user, [ans], f"{src}{i}"), SKILLS)
+                self.assertTrue(o["messages"][0]["content"].startswith(sysm) and o["messages"][0]["content"].endswith(IDX))
+                self.assertEqual(ans, o["messages"][-1]["content"]); json.loads(o["messages"][-1]["content"])      # the role's own format
+                if len(o["messages"]) == 5:
+                    n_call += 1; self.assertEqual('{"load_skill":"recipe-flange"}', o["messages"][2]["content"]); self.assertTrue(o["messages"][3]["content"].startswith("Result: # Skill: recipe-flange"))
+                else: self.assertEqual(3, len(o["messages"]))
+        self.assertTrue(10 <= n_call <= 40, n_call)         # about a quarter of the matching rows load the recipe, the rest never call
+        o = roles.on_demand(trow("team_plan", LIAISON, "Make a plate", [PLAN], "x"), SKILLS)   # same input, same output
+        self.assertEqual(o, roles.on_demand(trow("team_plan", LIAISON, "Make a plate", [PLAN], "x"), SKILLS))
+
+    def test_every_mode_has_calls_continues_and_nocalls_in_the_role_files(self):
+        rs = []
+        for i in range(60):
+            rs += [trow("team_worker", WORKER + "\n# Skill: recipe-plate\nOLD\n", f"Task: make a plate {i}", ['{"tool":"createBox","w":1}'], f"wp{i}"),
+                   trow("team_worker", WORKER + "\n# Skill: solidsketch-commands\nOLD\n", f"Task: copy Box {i}", ['{"tool":"copy"}'], f"wc{i}"),
+                   trow("team_retry", WORKER + "\n# Skill: recipe-bushing\nOLD\n", f"Task: make a bushing {i}\nthe part is 1 mm", ['{"tool":"createCylinder","d":40}'], f"rr{i}"),
+                   trow("team_nudge", WORKER + "\n# Skill: solidsketch-commands\nOLD\n", f"Task: x {i}", ['{"answer":"made"}', '{"tool":"createBox","w":2}'], f"rn{i}", extra=["Tool error: nothing is built yet (no tool was called)."]),
+                   trow("team_plan", LIAISON, f"Make a bushing {i}", [PLAN], f"pl{i}"), trow("team_judge", JUDGE, f"Step: make a plate {i}\nBodies before: none\nBodies after: Box 1", [OK], f"ju{i}")]
+        d = tempfile.mkdtemp(); roles.split(rs, d, "gemma4-e2b", skills=SK_DIR)
+        for role in ("worker", "retry", "judge", "plan"):
+            ms = [json.loads(l)["messages"] for l in open(os.path.join(d, role + "_train.jsonl"))]
+            self.assertTrue(all(IDX in m[0]["content"] and "# Skill:" not in m[0]["content"] for m in ms), role)
+            self.assertTrue(any(len(m) >= 5 and "load_skill" in m[2]["content"] for m in ms), role + ": a call row")
+            self.assertTrue(any(all("load_skill" not in x["content"] for x in m if x["role"] == "assistant") for m in ms), role + ": a no-call row")
+        j = [json.loads(l)["messages"] for l in open(os.path.join(d, "judge_train.jsonl"))]
+        self.assertTrue(all(m[-1]["content"] == OK for m in j))        # the judge's last word is always its JSON
+        p = [json.loads(l)["messages"] for l in open(os.path.join(d, "plan_train.jsonl"))]
+        self.assertTrue(all(json.loads(m[-1]["content"]).get("steps") for m in p))
+
+    def test_gemma3_keeps_weights_and_the_index(self):
+        r = roles.on_demand(trow("team_worker", WORKER + "\n# Skill: recipe-plate\nOLD\n", "Task: plate", ['{"tool":"createBox","w":1}'], "g1"), SKILLS)
+        g = roles.fmt(r, "gemma3-1b")
+        self.assertEqual("user", g["messages"][0]["role"]); self.assertIn("load_skill", g["messages"][0]["content"]); self.assertEqual(len(g["messages"]), len(g["weights"]))
 
 
 if __name__ == "__main__":

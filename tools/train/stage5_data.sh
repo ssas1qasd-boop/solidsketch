@@ -56,8 +56,12 @@ echo "== LoRA per role (owner 2026-12-07): role files for both tracks"
 # they are checked again against every eval text of this build (first user turn, near-dup index) before they enter the role files
 python3 tools/train/stage5/skill_leak.py "$IN/solidsketch-ai-train-s4/train.jsonl" "$IN/solidsketch-ai-train/eval.jsonl" "$IN/solidsketch-evalsets/dev.jsonl" "$IN/solidsketch-evalsets/test.jsonl" \
   "$IN/chat_test.jsonl" "$B/frozen/team_test.jsonl" "$B/frozen/worker_test.jsonl" tools/train/stage5/emulator_cases.jsonl || exit 1
-python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl,$IN/solidsketch-ai-train-s4/train.jsonl:skill" "$O/roles-gemma3-1b" gemma3-1b
-python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl,$IN/solidsketch-ai-train-s4/train.jsonl:skill" "$O/roles-gemma4-e2b" gemma4-e2b
+python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl,$IN/solidsketch-ai-train-s4/train.jsonl:skill" "$O/roles-gemma3-1b" gemma3-1b --skills app/src/debug/assets/ai/skills
+python3 tools/train/stage5/roles.py "$O/clean_team.jsonl,$O/train.jsonl,$IN/solidsketch-ai-train-s4/train.jsonl:skill" "$O/roles-gemma4-e2b" gemma4-e2b --skills app/src/debug/assets/ai/skills
+# owner 2026-12-09 ~02:10 UTC: all 4 adapters call load_skill on demand in every mode (roles.on_demand); the finished role files are checked
+# row by row (every user turn) against every eval text of this build: 0 overlaps or nothing is uploaded
+for R in worker retry judge plan; do python3 tools/train/stage5/skill_leak.py --all "$O/roles-gemma4-e2b/${R}_train.jsonl" "$IN/solidsketch-ai-train/eval.jsonl" "$IN/solidsketch-evalsets/dev.jsonl" "$IN/solidsketch-evalsets/test.jsonl" \
+  "$IN/chat_test.jsonl" "$B/frozen/team_test.jsonl" "$B/frozen/worker_test.jsonl" tools/train/stage5/emulator_cases.jsonl || exit 1; done
 if [ -n "${S5W_UPLOAD:-}" ]; then   # the worker dataset alone (allowed before stage 4: no GPU; the coordinator's s5 waits)
   W=$B/s5w; rm -rf "${W:?}"; mkdir -p "$W"; cp "$O"/worker_train.jsonl "$O"/worker_eval.jsonl "$W"/; cp -r "$O"/roles-gemma3-1b "$O"/roles-gemma4-e2b "$W"/
   cp "$O/leak_report.md" "$W"/; python3 tools/train/evalsets/leak_gate.py "$W"/worker_train.jsonl "$W"/roles-*/*_train.jsonl || exit 1

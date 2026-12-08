@@ -54,8 +54,8 @@ class EvalIndex:
         if s and s in self.samples: return self.samples[s]
         texts = [user_text(r)]
         if "messages" in r:
-            us = [m["content"] for m in r["messages"] if m.get("role") == "user"]
-            if len(us) > 1: texts.append(us[0])
+            us = [m["content"] for m in r["messages"] if m.get("role") == "user" and not m["content"].startswith("Result: ")]
+            texts += [u for u in us if u not in texts]   # every user turn (owner 2026-12-09: near-dup on all turns); "Result:" = shared tool text
         for t in texts:
             w = self._text_why(t)
             if w: return w

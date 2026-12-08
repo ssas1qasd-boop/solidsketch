@@ -30,6 +30,9 @@ check("counts per eval set", idx.counts() == {"chat test": 1, "guide preview": 1
 check("normalize keeps numbers and Arabic", nd.norm("Ø11 at x = -54, إزاي؟") == "11atx54إزاي")
 multi = {"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "Show me how HOLE works please"}, {"role": "assistant", "content": '{"load_skill":"x"}'},
                       {"role": "user", "content": "Result: shared skill text"}, {"role": "assistant", "content": "{}"}], "sample": "skill_x-1", "target": "last"}
-check("a multi-turn row is also compared by its FIRST user turn (skill_calls continue: owner 2026-12-09)", idx.why(multi) == "guide preview")
+check("a multi-turn row is compared by every user turn, not only the last (owner 2026-12-09)", idx.why(multi) == "guide preview")
 check("multi-turn row with a clean request passes", idx.why(dict(multi, messages=[multi["messages"][0], dict(multi["messages"][1], content="Make a plate 77 x 55")] + multi["messages"][2:])) is None)
+mid = {"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "Make a plate 77 x 55"}, {"role": "assistant", "content": "{}"}, {"role": "user", "content": "Show me how HOLE works please"}, {"role": "assistant", "content": "{}"}], "sample": "m-1"}
+check("a middle/last user turn that equals an eval text is refused too", idx.why(mid) == "guide preview")
+check("a Result: tool text equal to an eval text is not compared", idx.why(dict(mid, messages=mid["messages"][:3] + [{"role": "user", "content": "Result: Show me how HOLE works please"}, mid["messages"][4]])) is None)
 print(f"neardup: {ok}/{n}"); sys.exit(0 if ok == n else 1)
