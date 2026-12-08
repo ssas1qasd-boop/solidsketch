@@ -612,12 +612,13 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
   if echo "$LAST_LINE" | grep -q "Genie bundle in the APK"; then
     # the libraries the /genie route needs must be in the APK (phone ABI): libGenie.so (QAIRT) and libss_genie.so (our JNI)
     for L in libGenie.so libss_genie.so; do
-      if unzip -l "$1" 2>/dev/null | grep -q "lib/arm64-v8a/$L"; then log "APK has lib/arm64-v8a/$L: OK"
+      if [ -z "${APKLIST:-}" ]; then APKLIST=$(unzip -Z1 "$1" 2>/dev/null || true); fi  # a list first: grep -q on a pipe + pipefail = false negative
+      if printf '%s\n' "$APKLIST" | grep -qx "lib/arm64-v8a/$L"; then log "APK has lib/arm64-v8a/$L: OK"
       else N=$((N + 1)); printf '| %d | Genie bundle but %s missing in the APK | fail | 0 | the /genie route cannot load |\n' $N $L >> "$OUT/steps.md"; fi
     done
     if echo "$LAST_LINE" | grep -q "not a LiteRT-LM"; then N=$((N + 1)); printf '| %d | loader route (Genie bundle) | fail | 0 | LiteRT-LM got the bundle |\n' $N >> "$OUT/steps.md"
     else log "loader route: Genie bundle -> /genie, LiteRT-LM not used: OK"; fi
-    WAIT=1500; quick "/genie: unpack the bundle + sha256 (the NPU load itself fails on the emulator: expected)" ai-genie genie 1 all; WAIT=300
+    WAIT=1500; cmd genie ai-genie genie 1 all > /dev/null; WAIT=300; log "/genie on the emulator (unpack + sha256; the NPU load fails there: expected): $(echo "$LAST_LINE" | cut -c1-200)"
     if echo "$LAST_LINE" | grep -q "bundle:"; then N=$((N + 1)); printf '| %d | genie bundle unpack + sha256 | fail | 0 | %s |\n' $N "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"
     else log "genie bundle unpacked and sha256 checked: OK"; fi
   elif echo "$LAST_LINE" | grep -q "in the APK.*checked"; then log "model unpacked and sha256 checked: OK"
