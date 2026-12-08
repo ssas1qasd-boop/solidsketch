@@ -20,8 +20,25 @@ class AiModelRouteTest {
     }
 
     @Test fun theHintTellsTheOwnerWhatToType() {
-        assertTrue(AiModel.GENIE_HINT.contains("/genie"))
+        assertTrue(AiModel.GENIE_HINT.contains("by itself"))
         assertEquals(-1, AiModel.GENIE_HINT.indexOf("not a LiteRT-LM model"))
+    }
+
+    @Test fun aCopyCheckedByAnEarlierBuildOfTheBundleIsReused() {
+        val sha64 = "a".repeat(64)
+        assertTrue(AiModel.reusable(man("genie.tar"), sha64))          // new build, new tar sha, same bundle
+        assertTrue(AiModel.reusable(man("gemma.litertlm"), "ab"))      // exact sha as before
+        assertFalse(AiModel.reusable(man("gemma.litertlm"), sha64))    // other models need the exact sha
+    }
+
+    @Test fun genieAutoStartsOnceAndOnlyForTheGenieBundle() {
+        assertTrue(AiGenieRoute.shouldAutoStart(true, "idle", false))
+        assertFalse(AiGenieRoute.shouldAutoStart(true, "idle", true))
+        assertFalse(AiGenieRoute.shouldAutoStart(true, "failed", false))
+        assertFalse(AiGenieRoute.shouldAutoStart(true, "ready", false))
+        assertFalse(AiGenieRoute.shouldAutoStart(false, "idle", false))
+        assertTrue(AiSendRule.canSend(AiGenieRoute.ready("ready"), true, false, "make a box", false))
+        assertFalse(AiSendRule.canSend(AiGenieRoute.ready("unpacking"), true, false, "make a box", false))
     }
 
     @Test fun theServiceChecksTheRouteBeforeCopyingOrOpening() {

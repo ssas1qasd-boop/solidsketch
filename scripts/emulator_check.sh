@@ -616,11 +616,24 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
       if printf '%s\n' "$APKLIST" | grep -qx "lib/arm64-v8a/$L"; then log "APK has lib/arm64-v8a/$L: OK"
       else N=$((N + 1)); printf '| %d | Genie bundle but %s missing in the APK | fail | 0 | the /genie route cannot load |\n' $N $L >> "$OUT/steps.md"; fi
     done
-    if echo "$LAST_LINE" | grep -q "not a LiteRT-LM"; then N=$((N + 1)); printf '| %d | loader route (Genie bundle) | fail | 0 | LiteRT-LM got the bundle |\n' $N >> "$OUT/steps.md"
+    if echo "$LAST_LINE" | grep -q "is not a LiteRT-LM model"; then N=$((N + 1)); printf '| %d | loader route (Genie bundle) | fail | 0 | LiteRT-LM got the bundle |\n' $N >> "$OUT/steps.md"
     else log "loader route: Genie bundle -> /genie, LiteRT-LM not used: OK"; fi
-    WAIT=1500; cmd genie ai-genie genie 1 all > /dev/null; WAIT=300; log "/genie on the emulator (unpack + sha256; the NPU load fails there: expected): $(echo "$LAST_LINE" | cut -c1-200)"
-    if echo "$LAST_LINE" | grep -q "bundle:"; then N=$((N + 1)); printf '| %d | genie bundle unpack + sha256 | fail | 0 | %s |\n' $N "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"
-    else log "genie bundle unpacked and sha256 checked: OK"; fi
+    # the Genie model loads BY ITSELF (owner 2026-12-09): the AI panel (ui-ai) started it; wait for its end state
+    for i in $(seq 1 90); do
+      WAIT=120; cmd ai-diag ai-diag > /dev/null; WAIT=300
+      echo "$LAST_LINE" | grep -qE "state (failed|ready)" && break
+      sleep 15
+    done
+    echo "GENIE_DIAG $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-1800)" | tee -a "$OUT/run.log"
+    for need in "route: Genie bundle" "step 1 ok" "step 2 ok"; do
+      if echo "$LAST_LINE" | grep -q "$need"; then log "genie auto-load: '$need' OK"
+      else N=$((N + 1)); printf '| %d | genie auto-load step | fail | 0 | missing: %s |\n' $N "$need" >> "$OUT/steps.md"; fi
+    done
+    # the NPU load itself fails on the emulator (no libGenie for x86_64): the diagnostics must NAME that step
+    if echo "$LAST_LINE" | grep -q "FAILED at step 3"; then log "genie auto-load: the failing step is named (step 3, NPU runtime): OK"
+    elif echo "$LAST_LINE" | grep -q "state ready"; then log "genie auto-load: ready"
+    else N=$((N + 1)); printf '| %d | genie diagnostics name the failing step | fail | 0 | no "FAILED at step" line |\n' $N >> "$OUT/steps.md"; fi
+    adb exec-out screencap -p > "$OUT/shots/apk-genie-state.png"
   elif echo "$LAST_LINE" | grep -q "in the APK.*checked"; then log "model unpacked and sha256 checked: OK"
   else N=$((N + 1)); printf '| %d | model unpacked + sha256 checked | fail | 0 | %s |\n' $N "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"; fi
   adb shell "run-as $PKG ls -l files/model" >> "$OUT/run.log" 2>&1 || true

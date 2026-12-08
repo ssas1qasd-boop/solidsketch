@@ -38,7 +38,7 @@ object AiModel {
      *  loaded by the chat command /genie through libGenie); anything else is a LiteRT-LM file (AiService). The two must never
      *  be mixed (owner's phone 2026-12-08: the LiteRT-LM loader was given genie.tar, header 2e 2f = "./"). */
     fun isGenieBundle(m: Manifest?): Boolean = m != null && m.name.endsWith(".tar", ignoreCase = true)
-    const val GENIE_HINT = "This APK carries the Genie NPU bundle (genie.tar), not a LiteRT-LM file. Type /genie in the AI chat to load it on the NPU."
+    const val GENIE_HINT = "This APK carries the Genie NPU bundle (genie.tar), not a LiteRT-LM file; the app loads it by itself (Model screen, Genie lines)."
 
     /** The manifest packed in the APK, or null (the model is not in this APK). */
     fun inApk(ctx: Context): Manifest? = try {
@@ -48,10 +48,15 @@ object AiModel {
     fun target(ctx: Context, m: Manifest) = File(File(ctx.filesDir, DIR), m.name)
     private fun marker(f: File) = File(f.path + ".sha256")
 
+    /** The marker holds the sha256 the copy was checked against. A Genie bundle is re-packed by every build (new tar timestamps, new sha) with the same
+     *  size and content, so a copy that was checked by an earlier build of the same bundle size is reused: the owner updates base.apk only and does
+     *  not download the 5.7 GB again (owner 2026-12-09). Other models need the exact sha. */
+    fun reusable(m: Manifest, markerSha: String): Boolean = markerSha == m.sha || (isGenieBundle(m) && markerSha.length == 64)
+
     /** True when the copy in files/model is complete and was checked. */
     fun ready(ctx: Context, m: Manifest): Boolean {
         val f = target(ctx, m)
-        return f.length() == m.size && marker(f).let { it.exists() && it.readText().trim() == m.sha }
+        return f.length() == m.size && marker(f).let { it.exists() && reusable(m, it.readText().trim()) }
     }
 
     /** Joins the parts into files/model (if not done yet) and returns the path. [progress] gets bytes done / total.

@@ -611,7 +611,7 @@ class EditorActivity : ComponentActivity() {
                 "ui-history" -> { histOpen = true; done(true, "") }
                 "ui-fold" -> { SsFold.open = args.getOrNull(0) != "0"; done(true, "") }
                 // AI-0: the assistant panel, the service's state (waits while loading, 60 s), the createBox tool's undo step
-                "ui-ai" -> { aiOpen = true; aiAccess = aiFileAccess(); done(true, "") }
+                "ui-ai" -> { aiOpen = true; aiAccess = aiFileAccess(); aiGenieAuto(); done(true, "") }
                 "ai-state" -> {
                     val until = SystemClock.uptimeMillis() + 60_000
                     fun poll() {
@@ -653,7 +653,7 @@ class EditorActivity : ComponentActivity() {
                 "cam-dist" -> { cam[SsView.DIST] = args[0].toDouble(); redraw(); done(true, "") }
                 "sky" -> sky.test(args, filesDir) { ok, d -> done(ok, d) }  // M10: Sky on | off, orbit, key, replay
                 "ai-set" -> { aiSet = args[0]; aiDiag = ""; aiState = "loading"; aiClient?.restartWith(args[0]); done(true, args[0]) }
-                "ai-diag" -> done(aiDiag.isNotEmpty(), aiDiag.lines().take(14).joinToString(" / "))
+                "ai-diag" -> done(aiDiag.isNotEmpty() || aiGenieBundle, (if (aiGenieBundle) aiGenieSummary() + " / " + aiGenieLog.lines().joinToString(" / ") + " / " else "") + aiDiag.lines().take(14).joinToString(" / "))
                 // AI-1: the AgentLoop on the real geometry with a scripted LLM (the emulator has no model): plate, hole, turn,
                 // move, shell, list; one undo step for the whole request
                 "ai-script" -> {
@@ -942,48 +942,7 @@ class EditorActivity : ComponentActivity() {
                 // NPU LoRA per role (owner 2026-12-07, debug switch): the team's seats on Qualcomm Genie (libGenie.so) with the
                 // role adapters as LoRA binary sections. files/<dir>: genie_config.json (agent 3's build, Genie's gemma4-e2b
                 // layout), its context binaries, lora-worker/retry/judge/plan.bin. args: dir, tries per step, "all" (chat seat too)
-                "ai-genie" -> Thread {
-                    val d = java.io.File(filesDir, args.getOrNull(0) ?: "genie")
-                    var cf = java.io.File(d, "genie_config.json")
-                    // the phone APK (apk-genie): the bundle genie.tar comes as the packed model (parts + sha256), unpacked once here
-                    val bundle = com.solidsketchapp.app.ai.AiModel.inApk(this@EditorActivity)?.takeIf { it.name.endsWith(".tar") }
-                    val tu = System.currentTimeMillis()
-                    val unpackErr = if (!cf.exists() && bundle != null) try {
-                        val t = com.solidsketchapp.app.ai.AiModel.ensure(this@EditorActivity, bundle) { _, _ -> }
-                        com.solidsketchapp.app.ai.AiTar.extract(java.io.File(t), d); null
-                    } catch (e: Exception) { "bundle: ${e.message}" } else null
-                    val unpackMs = System.currentTimeMillis() - tu
-                    if (!cf.exists()) java.io.File(d, args.getOrNull(3) ?: "genie_config.json").takeIf { it.exists() }?.let { cf = it }
-                    val roles = listOf("worker", "retry", "judge", "plan").filter { java.io.File(d, "lora-$it.bin").exists() }
-                    val t0 = System.currentTimeMillis()
-                    val why = when {
-                        unpackErr != null -> unpackErr
-                        !com.solidsketchapp.app.ai.SsGenie.available -> "libss_genie.so missing (no third_party/genie at build time)"
-                        !cf.exists() -> "no ${cf.path}"
-                        !com.solidsketchapp.app.ai.SsGenie.load(com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles)) -> com.solidsketchapp.app.ai.SsGenie.nLastError()
-                        else -> null
-                    }
-                    val ms = System.currentTimeMillis() - t0
-                    runOnUiThread {
-                        val mi = android.app.ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
-                        val ram = "app PSS ${android.os.Debug.getPss() / 1024} MB, phone free ${mi.availMem shr 20} of ${mi.totalMem shr 20} MB"
-                        aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot((if (why != null) "NPU team not loaded: $why" else
-                            "NPU team ready: Genie load ${ms} ms, seats chat=plan, worker, retry, judge (adapters ${roles.ifEmpty { listOf("none") }}). Ask for a team task now.") +
-                            "\nunpack ${if (bundle == null) "no bundle" else "${unpackMs / 1000} s"} · $ram"))
-                        if (why != null) done(false, "genie not loaded: $why") else {
-                            // the bundle's own window (8192 for the full stage 2 Genie build): the prompt is fitted to it, not to 4096
-                            com.solidsketchapp.app.ai.AiGenie.contextSize(cf.readText()).takeIf { it > 0 }?.let { aiCtx = it }
-                            val g = com.solidsketchapp.app.ai.AiGenie(com.solidsketchapp.app.ai.SsGenie, roles)
-                            // owner: no adb on the phone, so every NPU turn is printed in the chat (seat, swap µs, ms, tok/s, errors)
-                            g.onTurn = { t -> runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t.line())) } }
-                            val lm = com.solidsketchapp.app.ai.AiLlama(g, roles.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.uppercase()) }, systemTurn = true)
-                            val main = aiFakeModel ?: aiModel()
-                            aiLlama = lm; aiTeamTries = args.getOrNull(1)?.toIntOrNull()
-                            aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm, liaisonToo = args.getOrNull(2) == "all") else lm
-                            done(true, "genie loaded in $ms ms: ${d.name}, adapters $roles")
-                        }
-                    }
-                }.start()
+                "ai-genie" -> aiGenieRun(args) { ok, detail -> done(ok, detail) }
                 // Stage 5 (emulator): the same team seats on llama-server on the runner (adb reverse). args: url, tries, gemma4|gemma3, all
                 "ai-llama-remote" -> {
                     val r = com.solidsketchapp.app.ai.AiLlamaRemote(args.getOrNull(0) ?: "http://127.0.0.1:8766")
@@ -4304,6 +4263,83 @@ class EditorActivity : ComponentActivity() {
     private var aiDiagOpen by mutableStateOf(true)
     private var aiProgress by mutableStateOf(-1)
 
+    // ---- Genie NPU model (owner 2026-12-09: loads by itself, no /genie to type) ----
+    private val aiGenieBundle by lazy { com.solidsketchapp.app.ai.AiModel.isGenieBundle(com.solidsketchapp.app.ai.AiModel.inApk(this)) }
+    /** idle, unpacking, extracting, loading, ready, failed */
+    private var aiGenieState by mutableStateOf("idle")
+    private var aiGenieProgress by mutableStateOf(-1)
+    private var aiGenieLog by mutableStateOf("")
+    private var aiGenieError by mutableStateOf("")
+    private val aiGenieRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+    private fun aiGenieStep(line: String) { val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        runOnUiThread { aiGenieLog += "$t $line\n" }; android.util.Log.i("SsAi", "genie: $line") }
+    /** The Genie bundle loads by itself: on the first AI use / a few seconds after the app opens (background thread, never the UI thread). */
+    private fun aiGenieAuto() {
+        if (!AiTool.ENABLED || !aiGenieBundle || aiFakeModel != null || aiRemote != null) return
+        if (com.solidsketchapp.app.ai.AiGenieRoute.shouldAutoStart(true, aiGenieState, aiGenieRunning.get())) aiGenieRun(listOf("genie", "3", "all")) { ok, d -> android.util.Log.i("SsAi", "genie auto: $ok $d") }
+    }
+    /** One line that names the failing step (the Model screen shows it, Copy diagnostics includes it). */
+    private fun aiGenieSummary(): String {
+        val libs = listOf("libGenie.so", "libss_genie.so").joinToString(", ") { n -> "$n ${if (java.io.File(applicationInfo.nativeLibraryDir, n).exists()) "present" else "MISSING"}" }
+        return "Genie bundle: state $aiGenieState${if (aiGenieProgress >= 0) " $aiGenieProgress %" else ""} · $libs · SsGenie.available=${com.solidsketchapp.app.ai.SsGenie.available}"
+    }
+    private fun aiGenieRun(args: List<String>, done: (Boolean, String) -> Unit) {
+        if (!aiGenieRunning.compareAndSet(false, true)) { done(false, "genie: already running"); return }
+        aiGenieState = "unpacking"; aiGenieProgress = -1; aiGenieLog = ""
+        Thread {
+            val d = java.io.File(filesDir, args.getOrNull(0) ?: "genie")
+            var cf = java.io.File(d, "genie_config.json")
+            // the phone APK (apk-genie): the bundle genie.tar comes as the packed model (parts + sha256), unpacked once here
+            val bundle = com.solidsketchapp.app.ai.AiModel.inApk(this@EditorActivity)?.takeIf { it.name.endsWith(".tar") }
+            val tu = System.currentTimeMillis()
+            aiGenieStep("route: Genie bundle ${bundle?.name} (${bundle?.parts?.size} parts), LiteRT-LM not used")
+            val unpackErr = if (!cf.exists() && bundle != null) try {
+                aiGenieStep("step 1 copy + sha256 check of ${bundle.name} (once; skipped when already checked)")
+                val t = com.solidsketchapp.app.ai.AiModel.ensure(this@EditorActivity, bundle) { dn, tot -> runOnUiThread { aiGenieProgress = (dn * 100 / tot).toInt() } }
+                aiGenieStep("step 1 ok: $t")
+                runOnUiThread { aiGenieState = "extracting"; aiGenieProgress = -1 }
+                aiGenieStep("step 2 unpack the bundle into ${d.path}")
+                com.solidsketchapp.app.ai.AiTar.extract(java.io.File(t), d)
+                aiGenieStep("step 2 ok: genie_config.json ${if (java.io.File(d, "genie_config.json").exists()) "found" else "NOT found"}"); null
+            } catch (e: Exception) { aiGenieStep("FAILED at the unpack: ${e.message}"); "bundle: ${e.message}" } else { aiGenieStep("steps 1-2 skipped: already unpacked in ${d.path}"); null }
+            runOnUiThread { aiGenieState = "loading" }
+            val unpackMs = System.currentTimeMillis() - tu
+            if (!cf.exists()) java.io.File(d, args.getOrNull(3) ?: "genie_config.json").takeIf { it.exists() }?.let { cf = it }
+            val roles = listOf("worker", "retry", "judge", "plan").filter { java.io.File(d, "lora-$it.bin").exists() }
+            val t0 = System.currentTimeMillis()
+            val why = when {
+                unpackErr != null -> unpackErr
+                !com.solidsketchapp.app.ai.SsGenie.available -> "libss_genie.so missing (no third_party/genie at build time)"
+                !cf.exists() -> "no ${cf.path}"
+                !com.solidsketchapp.app.ai.SsGenie.load(com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles)) -> com.solidsketchapp.app.ai.SsGenie.nLastError()
+                else -> null
+            }
+            val ms = System.currentTimeMillis() - t0
+            aiGenieStep(if (why == null) "step 3 Genie load ok in $ms ms" else "FAILED at step 3 (Genie runtime): $why")
+            runOnUiThread {
+                aiGenieRunning.set(false); aiGenieState = if (why == null) "ready" else "failed"
+                if (why != null) aiGenieError = why
+                val mi = android.app.ActivityManager.MemoryInfo().also { (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(it) }
+                val ram = "app PSS ${android.os.Debug.getPss() / 1024} MB, phone free ${mi.availMem shr 20} of ${mi.totalMem shr 20} MB"
+                aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot((if (why != null) "NPU team not loaded: $why" else
+                    "NPU team ready: Genie load ${ms} ms, seats chat=plan, worker, retry, judge (adapters ${roles.ifEmpty { listOf("none") }}). Ask for a team task now.") +
+                    "\nunpack ${if (bundle == null) "no bundle" else "${unpackMs / 1000} s"} · $ram"))
+                if (why != null) { aiGenieLog += aiGenieSummary() + "\n"; done(false, "genie not loaded: $why") } else {
+                    // the bundle's own window (8192 for the full stage 2 Genie build): the prompt is fitted to it, not to 4096
+                    com.solidsketchapp.app.ai.AiGenie.contextSize(cf.readText()).takeIf { it > 0 }?.let { aiCtx = it }
+                    val g = com.solidsketchapp.app.ai.AiGenie(com.solidsketchapp.app.ai.SsGenie, roles)
+                    // owner: no adb on the phone, so every NPU turn is printed in the chat (seat, swap µs, ms, tok/s, errors)
+                    g.onTurn = { t -> runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t.line())) } }
+                    val lm = com.solidsketchapp.app.ai.AiLlama(g, roles.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.uppercase()) }, systemTurn = true)
+                    val main = aiFakeModel ?: aiModel()
+                    aiLlama = lm; aiTeamTries = args.getOrNull(1)?.toIntOrNull()
+                    aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm, liaisonToo = args.getOrNull(2) == "all") else lm
+                    done(true, "genie loaded in $ms ms: ${d.name}, adapters $roles")
+                }
+            }
+        }.start()
+    }
+
     private fun aiStart() {
         if (!AiTool.ENABLED) return
         aiSet = com.solidsketchapp.app.ai.AiNpuSets.current(this)
@@ -4316,6 +4352,7 @@ class EditorActivity : ComponentActivity() {
         }.also { aiClient = it }
         c.onNote = { n -> aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("NPU: the turn failed with the grammar / greedy sampler, sent again with the plain defaults (now off for this session). ${n.take(400)}")) }
         c.start()
+        if (aiGenieBundle) glView.postDelayed({ aiGenieAuto() }, 8000)  // after the editor is up; the work runs on its own thread
         // SKILLS-LOOP 1.2: the built-in skills to filesDir (keeps the learned rules)
         Thread { val line = try { com.solidsketchapp.app.ai.AiSkills.install(this) } catch (t: Throwable) { "skills install failed: ${t.message}" }
             android.util.Log.i("SsAi", line); aiSkillsLine = line }.start()
@@ -4644,10 +4681,14 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */
-    private val aiGenieBundle by lazy { com.solidsketchapp.app.ai.AiModel.isGenieBundle(com.solidsketchapp.app.ai.AiModel.inApk(this)) }
-    private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = aiModelLine0().let { l ->
-        if (l.ready || !aiGenieBundle) l else com.solidsketchapp.app.ai.AiModelLine(
-            "Genie NPU bundle in this APK: type /genie below and press Send to load it (the first time unpacks about 4 GB)", false, false, false, genie = true)
+    private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = if (!aiGenieBundle || aiRemote != null) aiModelLine0() else when {
+        aiGenieState == "ready" || aiFakeModel != null && aiGenieState == "ready" -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B on the NPU (Genie, context ${aiCtx.takeIf { it > 0 } ?: 8192})", true)
+        aiGenieState == "unpacking" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only, about 4 GB)… ${aiGenieProgress.coerceAtLeast(0)} %", false, genie = true)
+        aiGenieState == "extracting" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the Genie bundle (first start only)…", false, genie = true)
+        aiGenieState == "loading" -> com.solidsketchapp.app.ai.AiModelLine("Loading the model on the NPU (Genie)…", false, genie = true)
+        aiGenieState == "failed" -> com.solidsketchapp.app.ai.AiModelLine("The Genie model did not load: ${aiGenieError.lineSequence().firstOrNull() ?: ""} (Model for the diagnostics; Load again retries)", false, true, genie = true)
+        aiFakeModel != null -> aiModelLine0()
+        else -> com.solidsketchapp.app.ai.AiModelLine("Starting the Genie model…", false, genie = true)
     }
     private fun aiModelLine0(): com.solidsketchapp.app.ai.AiModelLine = when {
         aiRemote != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B, CPU build on the PC ($aiRemoteName) · not the NPU", true)
@@ -5170,6 +5211,15 @@ class EditorActivity : ComponentActivity() {
             title = { Text("AI assistant · Gemma 4 E2B · NPU") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (aiGenieBundle) {
+                        Text(when (aiGenieState) { "ready" -> "Genie model ready (NPU)"; "failed" -> "The Genie model did not load:"; "idle" -> "Genie model: starting…"
+                            else -> "Genie model: $aiGenieState${if (aiGenieProgress >= 0) " $aiGenieProgress %" else ""}…" }, fontSize = 13.sp)
+                        if (aiGenieError.isNotEmpty() && aiGenieState == "failed") Text(aiGenieError, fontSize = 11.sp, color = Color(0xFFD32F2F))
+                        if (aiGenieState == "failed") TextButton(onClick = { aiGenieError = ""; aiGenieState = "idle"; aiGenieAuto() }, Modifier.heightIn(min = 48.dp)) { Text("Load again (Genie)") }
+                        Text(aiGenieSummary() + "\n" + aiGenieLog, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(aiGenieSummary() + "\n" + aiGenieLog + "\n" + aiGenieError)); toast("Diagnostics copied") },
+                            Modifier.heightIn(min = 48.dp)) { Text("Copy Genie diagnostics") }
+                    } else
                     Text(when (aiState) {
                         "copying" -> "Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %"
                         "loading" -> "Loading the model on the NPU…"
