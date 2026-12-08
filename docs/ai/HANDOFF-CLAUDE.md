@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 17:28 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 18:29 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -31,7 +31,8 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 
 Don't touch `ai-agents`, the default branch or PR #2.
 
-## 2. State (refreshed with each hourly status; last UTC 17:28, takeover by the Claude of this session done at 06:40 UTC)
+## 2. State (refreshed with each hourly status; last UTC 18:29, takeover by the Claude of this session done at 06:40 UTC)
+- **18:29 UTC update:** stage 3 session 2 is RUNNING on Kaggle since ~18:30 UTC (ends ~00:45 UTC 12-09). Owner phone test of APK 48076297867 failed (genie.tar sent to the LiteRT-LM loader, no libGenie in the APK); agent 4 (a595184204a98d376, resumed) pushed the route fix + CI libs check + "Turn all skills off/on" buttons (69ae94c); full APK run 48124778954 in progress. Agent 3 (a45f77e03cb1fa644, resumed): stage 4 rebuild run 48107644953 still in progress (~2 h). Next hourly status 19:29.
 - **17:28 UTC update:** stage 3 still NOT complete (lora-g v4 QUEUED ~10 h). Agent 3 (a45f77e03cb1fa644): skill_calls index text synced to agent 4 (b2792f7); stage 4 rebuild = CI run 48107644953 in progress (~55 min), no numbers yet. Agent 4 (a595184204a98d376) idle/done. Next hourly status 18:28.
 - **16:27 UTC update:** stage 3 still NOT complete (lora-g v4 QUEUED ~8.9 h). Agent 4 (a595184204a98d376) DONE: APK run 48076297867 verified in CI only (emulator install, sha256, no crash; phone NPU not verified); grammar/index fix 0ba3904 not in that APK (LoRA APK will have it); real-model check on base Gemma: load_skill 0/7. Agent 3 (a45f77e03cb1fa644): skill_calls code done (1312e1b), stage 4 data REBUILD still to run (asked 16:30). Next hourly status 17:28.
 - **15:26 UTC update:** stage 3 still NOT complete (lora-g v4 QUEUED ~7.8 h). 8192 APK with on-demand skills BUILT: run 48076297867 success, artifact apk-model-genie-47963374981-qairt-npu-stage2 (5.7 GB), sent to the owner 14:42; agent 4 (a595184204a98d376) verification pending. Owner decided 14:40: stage 4 gets a new source `skill_calls` (model must learn load_skill). Agent 3 (a45f77e03cb1fa644) pushed skill_calls code (1312e1b, mix 300, z2c_new 400, tests green) but has NOT rebuilt stage 4 data yet; agent 4 pushed the format (a7b0c5a), emulator plan spot-chat-skillcalls (2a941f5) and a grammar fix (0ba3904); run 48084598775 failed, rerun 48089231885 in progress. Next hourly status 16:26.
