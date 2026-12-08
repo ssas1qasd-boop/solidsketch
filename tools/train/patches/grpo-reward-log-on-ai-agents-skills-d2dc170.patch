@@ -1,0 +1,85 @@
+diff --git a/tools/train/kernel/grpo.py b/tools/train/kernel/grpo.py
+index f15b723..ba0a3d6 100644
+--- a/tools/train/kernel/grpo.py
++++ b/tools/train/kernel/grpo.py
+@@ -61,6 +61,20 @@ def prompts_per_step(per_device, world, accum, num_gen):
+     return per_device * world * accum // num_gen
+ 
+ 
++def reward_line(step, logs):
++    """The reward diagnostics of one Trainer log (TRL's own metrics, nothing computed here), or None without any."""
++    keys = ("reward", "reward_std", "frac_reward_zero_std", "completions/mean_length")
++    got = {k: logs[k] for k in keys if isinstance(logs.get(k), (int, float))}
++    return {"step": step, **got} if got else None
++
++
++def zero_std_streak(streak, logs):
++    """Logs in a row where every prompt's group tied (frac_reward_zero_std 1.0): GRPO learns nothing from such a step."""
++    f = logs.get("frac_reward_zero_std")
++    if not isinstance(f, (int, float)): return streak
++    return streak + 1 if f >= 1.0 else 0
++
++
+ def is_done(global_step, max_steps):
+     """Done only when every planned step ran (review 2026-12-06: `steps > 0` called a time-limited run done)."""
+     return max_steps > 0 and global_step >= max_steps
+@@ -280,13 +294,27 @@ if any(needs_fp32_mm(torch.cuda.get_device_capability(i)) for i in range(NGPU)):
+     import trl.kernels.chunked_logprob as _clp, trl.kernels.chunked_divergence as _cdv
+     _clp._MM_OUT_DTYPE = False; _cdv._MM_OUT_DTYPE = False   # TRL then upcasts a, b to fp32 itself (same sum, slower)
+     say("GPU cc < 8.0: TRL chunked logprob uses fp32 addmm")
++class RewardLog(TrainerCallback):
++    """Log only (review 2026-12-08): reward mean/std and the share of tied groups at every step, to reward_log.jsonl and the log."""
++    streak = 0
++    def on_log(self, args, state, control, logs=None, **kw):
++        if RANK != 0 or not logs: return control
++        row = reward_line(state.global_step, logs)
++        if row is None: return control
++        with open(f"{OUT}/reward_log.jsonl", "a") as f: f.write(json.dumps(row) + "\n")
++        self.streak = zero_std_streak(self.streak, logs)
++        say("reward", " ".join(f"{k}={v:.3g}" for k, v in row.items() if k != "step"), f"(step {row['step']})")
++        if self.streak >= 3: say(f"WARNING: {self.streak} logs in a row with every group tied (frac_reward_zero_std 1.0): no learning signal")
++        return control
++
++
+ cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
+                  beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=TEMP,
+                  per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, generation_batch_size=GEN_BATCH, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
+                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
+-                 logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
++                 logging_steps=1, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
+                  ddp_timeout=7200, ddp_find_unused_parameters=False)
+-trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch()])
++trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch(), RewardLog()])
+ ck = None
+ if RESUME_DS:   # the next Kaggle session goes on from the last checkpoint (same prompts: seeded pick, same files)
+     hits = [d for d in glob.glob("/kaggle/input/**/versions.json", recursive=True) if f"/{RESUME_DS}/" in d]
+diff --git a/tools/train/tests/test_grpo_kernel.py b/tools/train/tests/test_grpo_kernel.py
+index 1fa0d6e..5307923 100644
+--- a/tools/train/tests/test_grpo_kernel.py
++++ b/tools/train/tests/test_grpo_kernel.py
+@@ -15,7 +15,7 @@ def check(name, cond):
+ # the pure helpers, taken out of the kernel without running it (it needs torch and a GPU)
+ ns = {"glob": glob, "os": os}
+ for node in tree.body:
+-    if isinstance(node, ast.FunctionDef) and node.name in ("prompts_per_step", "is_done", "latest_checkpoint"):
++    if isinstance(node, ast.FunctionDef) and node.name in ("prompts_per_step", "is_done", "latest_checkpoint", "reward_line", "zero_std_streak"):
+         exec(compile(ast.Module([node], []), "grpo.py", "exec"), ns)
+     if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("PINS",) for t in node.targets):
+         exec(compile(ast.Module([node], []), "grpo.py", "exec"), ns)
+@@ -148,4 +148,16 @@ gb = int(gm.group(1)) if gm else 0
+ check("full: TRL generation batch 8 (2 whole groups of 4), smoke unchanged", gb == 8 and gb % 4 == 0)
+ check("generation batch divides ACCUM (no old-logps pass, same on-policy math)", gb and pd and ac % (gb // pd) == 0)
+ check("GRPOConfig gets generation_batch_size=GEN_BATCH", "generation_batch_size=GEN_BATCH" in src)
++
++# review 2026-12-08 proposal 1: log-only reward diagnostics (TRL's own per-log metrics), no change to the training math
++logs = {"reward": 2.1, "reward_std": 0.4, "frac_reward_zero_std": 0.25, "completions/mean_length": 40.0, "loss": 0.1, "learning_rate": 5e-5}
++rl = ns["reward_line"](7, logs)
++check("reward_line keeps step + reward mean/std + zero-std fraction + length", rl == {"step": 7, "reward": 2.1, "reward_std": 0.4, "frac_reward_zero_std": 0.25, "completions/mean_length": 40.0})
++check("reward_line is None for a log without reward keys (e.g. the final summary)", ns["reward_line"](7, {"train_runtime": 3.0}) is None)
++check("streak grows while every group ties (fraction 1.0)", ns["zero_std_streak"](2, {"frac_reward_zero_std": 1.0}) == 3)
++check("streak resets when any group differs", ns["zero_std_streak"](2, {"frac_reward_zero_std": 0.75}) == 0)
++check("streak unchanged for a log without the key", ns["zero_std_streak"](2, {"loss": 1}) == 2)
++check("kernel logs every step (logging_steps=1) so the reward curve is per step", re.search(r"logging_steps=1\b", src) is not None)
++check("kernel registers the reward logger and writes reward_log.jsonl", "RewardLog()" in src and "reward_log.jsonl" in src)
++check("training math untouched: beta, LR, generations, temperature", all(x in src for x in ("beta=0.0", "learning_rate=LR", "num_generations=NUM_GEN", "temperature=TEMP")))
+ print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)
