@@ -1,4 +1,5 @@
 # sourced: swap + the qai-hub-models 0.68.0 gemma4 venv (/mnt/q/vh) + the E2B checkpoint in $MD (shared by npu-* plans)
+rm -f /mnt/q/gemma/*.tar.gz /mnt/q/*.zip /mnt/q/sdk*.zip 2>/dev/null   # run 47949036422 ran out of disk
 [ -f /mnt/swapq ] || { sudo fallocate -l ${SWAP_G:-28}G /mnt/swapq && sudo chmod 600 /mnt/swapq && sudo mkswap /mnt/swapq >/dev/null && sudo swapon /mnt/swapq; }
 [ -x /mnt/q/vh/bin/python ] || { python3.12 -m venv /mnt/q/vh && /mnt/q/vh/bin/pip install -q --extra-index-url https://download.pytorch.org/whl/cpu "qai-hub-models==0.68.0" 2>&1 | tail -1
 /mnt/q/vh/bin/pip install -q --extra-index-url https://download.pytorch.org/whl/cpu "transformers>=5.10,<5.11" "aimet-onnx==2.28.0" accelerate==1.12.0 \

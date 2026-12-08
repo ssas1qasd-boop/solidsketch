@@ -125,8 +125,8 @@ def calib(spec):
             if len(samples) >= n: break
             if not line.strip(): continue
             row = json.loads(line); ms = row.get("messages")
-            ids = tok.apply_chat_template(ms, tokenize=True) if ms else tok(row.get("text", ""))["input_ids"]
-            ids = list(ids["input_ids"] if isinstance(ids, dict) else ids)
+            text = tok.apply_chat_template(ms, tokenize=False) if ms else row.get("text", "")
+            ids = list(tok(text, add_special_tokens=False)["input_ids"])   # (run 47949036422: tokenize=True gave a BatchEncoding -> 0 rows)
             if len(ids) < SEQ: continue
             st = (len(samples) * 37) % max(1, len(ids) - SEQ + 1) if SEQ == 1 else 0
             with torch.no_grad():
@@ -134,6 +134,7 @@ def calib(spec):
                                               E2B.num_kv_shared_layers, E2B.head_dim, E2B.global_head_dim, E2B.sliding_window, rope)
             samples.append({k: d[k].float().numpy() for k in spec})
         del m; print(f"calibration: {len(samples)} training rows from {cf}", flush=True)
+        if not samples: raise SystemExit("PROBLEM: no calibration row long enough")
     rng = np.random.default_rng(0)
     for k in range(len(samples) or 4):
         parts = []
