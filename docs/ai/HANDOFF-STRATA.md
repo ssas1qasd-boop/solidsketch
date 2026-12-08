@@ -11,6 +11,10 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 ~05:15 Cairo
+- FIRST REAL PHONE NPU RESULT (owner's S25 Ultra, stage 2 APK v2 run 47748468756 with the audio fix): installed with SAI (after freeing space; an earlier try failed: needs 3.76 GB, only 2.79 GB free), unpacked the model, and loaded it: "Model ready · Gemma 4 E2B on the NPU · reads pictures" -> the audio fix WORKS.
+- But every request (even a plain question) was routed to team mode (Agent 1) and failed: with grammar on "LiteRtLmJniException Status Code 13 ... Task failed with state 7"; with grammar off "Status Code 3: Input token ids are too long ... 4166 >= 4096". Root causes: (1) the agent/worker prompt (system + skills) is 4,166 tokens > the NPU build's 4,096 context; (2) routing sends every message to team mode, against the owner's rule (team mode only when he asks). Sent to agent 4 to fix (single requests on the main conversation; trim the worker prompt to fit with a token guard) and build a new phone APK.
+
 ### 2026-12-08 04:42 Cairo
 - Stage 3 full try 2 still running on Kaggle (no operator change note). FULL stage 2 NPU rerun 47963374981 still running (~1 h 10 min in). A server restart stopped agent 3 at ~02:07 UTC; agent 1 resumed it at 02:42 UTC (watch 47963374981, split if near the 6 h limit). Agent 3 7ae9e0ef: the bundle now also ships the generator's *_default_adapter.bin.
 
