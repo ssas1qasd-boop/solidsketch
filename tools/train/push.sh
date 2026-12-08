@@ -20,6 +20,9 @@ sed -i 's/^RESUME_DS = ""$/RESUME_DS = "'$CK'"/' $K/train.py; grep -q "^RESUME_D
 sed -i 's/^TRAIN_N_SET = 0$/TRAIN_N_SET = '$N'/; s/^INIT_DS = ""$/INIT_DS = "'$INIT'"/' $K/train.py
 sed -i 's/^EVALSETS_DS = ""$/EVALSETS_DS = "'$EVS'"/' $K/train.py; grep -q "^EVALSETS_DS = \"$EVS\"$" $K/train.py || { echo "PROBLEM: EVALSETS_DS not set"; exit 1; }
 grep -q "^TRAIN_N_SET = $N$" $K/train.py && grep -q "^INIT_DS = \"$INIT\"$" $K/train.py || { echo "PROBLEM: TRAIN_N_SET / INIT_DS not set"; exit 1; }
+# owner 2026-12-09 (stage 4): optional session length (hours) and sequence length; train.py's own defaults when unset
+[ -z "${TIME_H_SET:-}" ] || { sed -i 's/"TIME_H": 6.5,/"TIME_H": '"$TIME_H_SET"',/' $K/train.py; grep -q "\"TIME_H\": $TIME_H_SET," $K/train.py || { echo "PROBLEM: TIME_H not set"; exit 1; }; }
+[ -z "${MAXLEN_SET:-}" ] || { sed -i 's/^MAXLEN = 3072;/MAXLEN = '"$MAXLEN_SET"';/' $K/train.py; grep -q "^MAXLEN = $MAXLEN_SET;" $K/train.py || { echo "PROBLEM: MAXLEN not set"; exit 1; }; }
 # owner 2026-12-04: the base score is computed once (a run's eval_base.json, committed as tools/train/eval_base.json) and reused
 [ -f tools/train/eval_base.json ] && python3 tools/train/embed_base.py tools/train/eval_base.json $K/train.py
 cat > $K/kernel-metadata.json <<JSON
