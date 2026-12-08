@@ -292,7 +292,7 @@ class AiService : Service() {
         current = c
         var useGrammar = constrained(book.system(sid)); var useSampler = sampler(book.system(sid)) != null
         val g0 = useGrammar; val s0 = useSampler
-        var retry: AiNpuRetry.Retry? = null; var firstErr: String? = null
+        var retry: AiNpuRetry.Retry? = null; var firstErr: String? = null; var broken = false
         val cb = object : MessageCallback {
             override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                 all.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
@@ -314,7 +314,10 @@ class AiService : Service() {
             fun fail(msg: String) {
                 val r = if (firstErr == null) AiNpuRetry.after(useGrammar, useSampler, all.isNotEmpty()) else null
                 if (r != null) { firstErr = msg; retry = r; android.util.Log.w("SsAi", "turn failed (grammar $useGrammar, sampler $useSampler), plain retry: $msg") }
-                else reply(to, ERROR, Bundle().apply { putString("error", firstErr?.let { AiNpuRetry.both(it, msg, g0, s0) } ?: msg) })
+                else {
+                    reply(to, ERROR, Bundle().apply { putString("error", firstErr?.let { AiNpuRetry.both(it, msg, g0, s0) } ?: msg) })
+                    broken = true   // owner's phone: a failed turn must not leave the engine in a bad state: its conversation goes
+                }
             }
         }
         // a picture goes with the turn only when the model reads pictures (the chat says so otherwise)
@@ -338,6 +341,7 @@ class AiService : Service() {
             } catch (t: Throwable) { cb.fail(describe(t)); done.countDown() }
             done.await()
         }
+        if (broken) { try { c.close() } catch (t: Throwable) { }; convs.remove(sid); if (live == sid) live = null }
         current = null
     }
 

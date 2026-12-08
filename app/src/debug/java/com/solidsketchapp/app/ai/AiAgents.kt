@@ -16,6 +16,8 @@ import java.util.concurrent.locks.ReentrantLock
 class AiAgents(private val model: Model, private val listener: Listener) {
     /** SKILLS-LOOP: the skills block for an agent's system prompt (AiSkills.promptBlock of its choice). */
     var skills: (Agent) -> String = { "" }
+    /** The model's window in tokens ([AiAgent.fitSystem]). */
+    var ctx: Int = 4096
     /** Part C: the body list put before an agent's task (AiAgent.bodyList), or "". */
     var bodies: () -> String = { "" }
     /** Where drawing requests keep their task map (AiMap plan-<hash>.json), or null (not kept). */
@@ -59,6 +61,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         internal val stop = AtomicBoolean(false)
         internal var cancelHook: (() -> Unit)? = null
         val cancelled get() = stop.get()
+        /** Which system prompt fitted: full / no-skills / compact / light / guide. */
+        @Volatile var fit: String = ""
         /** The title isolated (U+2068..U+2069), so an Arabic title keeps its place in "Agent N · <title>: <answer>". */
         val label get() = if (of == 1) "\u2068${task.title}\u2069" else "Agent $n · \u2068${task.title}\u2069"   // one request = no "Agent" wording (owner: team only when asked)
         /** 0..1: grows with each tool call, 1 when finished. */
@@ -178,7 +182,11 @@ class AiAgents(private val model: Model, private val listener: Listener) {
                 return
             }
             val block = skills(a)
-            model.open(a.session, AiAgent.questionSystem(block) ?: (system(a) + block))
+            // owner's S25 Ultra 2026-12-08: the prompt must fit the model's window (NPU build: 4,096) with room to work
+            val q = AiAgent.questionSystem(block)?.takeIf { AiSkills.approxTokens(it) + AiAgent.RESERVE <= ctx }
+            val fit = AiAgent.fitSystem(a.task.task, ctx, block, system(a).removePrefix(AiAgent.SYSTEM_PROMPT))
+            a.fit = if (q != null) "guide" else fit.kind
+            model.open(a.session, q ?: fit.system)
             val llm: (String) -> String = { msg ->
                 if (a.cancelled) throw Cancelled()
                 a.state = State.WAITING; listener.changed(a)

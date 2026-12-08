@@ -45,7 +45,7 @@ class AiGuideTest {
         assertTrue(AiSkills.trainable(all).any { it.name == "guide-c1-mirror" })
     }
 
-    private fun pick(req: String) = AiSkills.choose(all, req, emptyList(), 2000).skills.map { it.name }
+    private fun pick(req: String) = AiSkills.choose(all, req, emptyList(), 4400).skills.map { it.name }   // 2,000 in the old chars/4 units
 
     @Test fun aQuestionLoadsItsSection() {
         assertEquals("guide-c1-mirror", pick("How do I mirror a body?").first { it.startsWith("guide-") })

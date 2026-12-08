@@ -34,9 +34,9 @@ object AiSkills {
 
     /** About 4 characters per token (good enough for the budget; the log shows the real prompt size). */
     /** Gemma's tokens, estimated on the high side (owner's S25 Ultra 2026-12-08: chars / 4 said the agent prompt fit, the
-     *  NPU build refused it at 4,166 >= 4,096): ~3.3 characters per token for ASCII (JSON, tool names, English), ~1.7 for
-     *  Arabic and other non-ASCII text. */
-    fun approxTokens(s: String): Int { var a = 0; var o = 0; for (ch in s) if (ch.code < 128) a++ else o++; return (a * 3 + o * 6 + 9) / 10 }
+     *  NPU build refused it at 4,166 >= 4,096): ~1.8 characters per token for ASCII (the JSON-heavy agent prompt: 4,310 tokens on
+     *  the phone for about 7,900 characters), ~1.4 for Arabic and other non-ASCII text. */
+    fun approxTokens(s: String): Int { var a = 0; var o = 0; for (ch in s) if (ch.code < 128) a++ else o++; return (a * 55 + o * 70 + 99) / 100 }
 
     // ---- pure parsing (JVM-tested in AiSkillsTest) ----
 

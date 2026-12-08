@@ -24,7 +24,7 @@ class AiSkillsTest {
             all.map { it.name }.filter { !it.startsWith("guide-") }.toSet())   // guide-*: AiGuideTest
         for (s in all) {
             assertTrue("${s.name} description", s.description.length in 20..300)
-            assertTrue("${s.name} body ${s.tokens} tokens", s.tokens <= 1500)
+            assertTrue("${s.name} body ${s.tokens} tokens", s.tokens <= 3300)   // 1,500 in the old chars/4 units (estimate x2.2 since 2026-12-08)
             assertEquals("${s.name}: folder = name", true, File(dir, s.name).isDirectory)
         }
     }
