@@ -130,7 +130,7 @@ def build(skills_dir, cmd_dirs, n):
     rows = []
     for kind, base in (("call", 0), ("continue", 5000)):
         for i in range(n.get(kind, 0)):
-            fam = FAMILIES[i % len(FAMILIES)]; lang = "ar" if (i // len(FAMILIES)) % 2 else "en"; k = K0 + base + i
+            fam = FAMILIES[i % len(FAMILIES)]; lang = "ar" if (i // len(FAMILIES)) % 2 else "en"; k = n.get("k0", K0) + base + i
             text, gold = request(fam, lang, k)
             name = fam.replace("_", " ") if fam in ("flange",) and (i // (2 * len(FAMILIES))) % 3 == 2 else SKILL_OF[fam]
             call = compact({"load_skill": name})
