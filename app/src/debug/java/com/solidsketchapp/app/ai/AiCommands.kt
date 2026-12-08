@@ -172,6 +172,7 @@ object AiCommands {
             }
         }.joinToString("").replace(Regex("[\\u064B-\\u0652\\u0640]"), "")
         t = t.replace(Regex("([\\u0600-\\u06FFa-z])(-?[0-9])"), "$1 $2").replace(Regex("([0-9])([\\u0600-\\u06FFa-z])"), "$1 $2")
+        t = t.replace(Regex("\\byou(?=\\s+-?[0-9])"), "y")   // owner's phone: the keyboard turns "y 0" into "you 0"
         t = t.replace(Regex("[(),=:?!]"), " ")
         for ((a, e) in AR) t = t.replace(Regex("(?<![\\u0600-\\u06FF])$a(?![\\u0600-\\u06FF])"), e)
         return t.replace(Regex("\\s+"), " ").trim()
