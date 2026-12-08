@@ -67,7 +67,7 @@ class AiGuideQuestionTest {
      *  under the phone context; a modelling task keeps the full prompt. */
     @Test fun aQuestionGetsTheSmallSystemItWasTrainedOn() {
         val q = "How do I mirror a body?"
-        val block = AiSkills.promptBlock(AiSkills.choose(all, q, emptyList(), 2000))
+        val block = AiSkills.promptBlock(AiSkills.choose(all, q, emptyList(), 4400))   // 2,000 in the old chars/4 units
         val sys = AiAgent.questionSystem(block)
         org.junit.Assert.assertNotNull(sys)
         assertTrue(sys!!.startsWith(AiAgent.systemFor(emptySet())))
