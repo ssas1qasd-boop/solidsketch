@@ -20,6 +20,8 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
 
     @Volatile var last: Bundle = Bundle().apply { putString("state", "idle") }; private set
     @Volatile var stats: Stats? = null; private set
+    /** [AiNpuRetry]: the service sent a turn again with the plain defaults; the chat shows why (owner has no adb). */
+    @Volatile var onNote: ((String) -> Unit)? = null
     private var service: Messenger? = null
     private var bound = false
     @Volatile private var pending: CountDownLatch? = null
@@ -35,6 +37,7 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
             AiService.STATE -> { last = m.data; onState(m.data) }
             AiService.DONE -> {
                 stats = Stats(m.data.getDouble("ttft"), m.data.getDouble("tps"))
+                m.data.getString("note")?.let { n -> onNote?.invoke(n) }
                 answer = m.data.getString("text") ?: ""; pending?.countDown()
             }
             AiService.ERROR -> { failure = m.data.getString("error") ?: "unknown error"; pending?.countDown() }

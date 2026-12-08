@@ -4312,6 +4312,7 @@ class EditorActivity : ComponentActivity() {
             b.getInt("ctx", -1).let { if (it > 0) aiCtx = it }
             b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
         }.also { aiClient = it }
+        c.onNote = { n -> aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("NPU: the turn failed with the grammar / greedy sampler, sent again with the plain defaults (now off for this session). ${n.take(400)}")) }
         c.start()
         // SKILLS-LOOP 1.2: the built-in skills to filesDir (keeps the learned rules)
         Thread { val line = try { com.solidsketchapp.app.ai.AiSkills.install(this) } catch (t: Throwable) { "skills install failed: ${t.message}" }
