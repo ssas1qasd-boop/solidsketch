@@ -172,6 +172,21 @@ class OnDemand(unittest.TestCase):
         g = roles.fmt(r, "gemma3-1b")
         self.assertEqual("user", g["messages"][0]["role"]); self.assertIn("load_skill", g["messages"][0]["content"]); self.assertEqual(len(g["messages"]), len(g["weights"]))
 
+    def test_call_format_is_mode_agnostic(self):
+        """Owner 2026-12-09 02:30: two modes now (commands, team format); a later mode needs no retraining of the calling itself:
+        the call line, the Result text and the index line are the same string in every system, and a system of an unknown mode is handled the same."""
+        NEWMODE = "You are the DESIGNER of a mode that does not exist yet. Answer with one JSON line."
+        rows = [trow("team_worker", WORKER + "\n# Skill: recipe-flange\nOLD\n", "Task: make a flange", ['{"tool":"createCylinder","d":9}'], "a1"),          # commands / team worker
+                trow("team_retry", WORKER + "\n# Skill: recipe-flange\nOLD\n", "Task: make a flange\nthe part is 1 mm", ['{"tool":"createCylinder","d":9}'], "a2"),
+                trow("team_plan", LIAISON + "\n# Skill: recipe-flange\nOLD\n", "Make a flange", [PLAN], "a3"),
+                trow("team_judge", JUDGE + "\n# Skill: recipe-flange\nOLD\n", "Step: make a flange", [OK], "a4"),
+                dict(trow("team_worker", NEWMODE + "\n# Skill: recipe-flange\nOLD\n", "Make a flange", ['{"x":1}'], "a5"))]
+        outs = [roles.on_demand(r, SKILLS) for r in rows]
+        self.assertEqual(1, len({o["messages"][2]["content"] for o in outs}))      # one call line
+        self.assertEqual(1, len({o["messages"][3]["content"] for o in outs}))      # one Result text
+        self.assertTrue(all(o["messages"][0]["content"].endswith(IDX) for o in outs))   # one index line, appended to whatever the mode's system is
+        self.assertTrue(outs[-1]["messages"][0]["content"].startswith(NEWMODE) and outs[-1]["messages"][-1]["content"] == '{"x":1}')
+
 
 if __name__ == "__main__":
     unittest.main()
