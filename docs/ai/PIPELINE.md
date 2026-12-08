@@ -141,6 +141,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
+18:30 UTC 12-08 (operator): train-pull 48130142747: solidsketch-lora-g v4 (step 7 session 2, run 48011040006) LEFT THE QUEUE and is RUNNING on Kaggle T4 x2 (no error; only GPU kernel of ours). GRPO steps 49-75 + 4 role adapters; ends in about 6.3 h (~00:45 UTC 12-09). Nothing failed. Next train-pull about 20:30 UTC (progress lines print only when finished/failed); then step 8 when stage 3 is COMPLETE.
 17:30 UTC 12-08 (operator): train-pull 48118185405: solidsketch-lora-g v4 (step 7 session 2, run 48011040006, pushed ~07:35 UTC) still QUEUED on Kaggle T4 x2 (~10 h), no error; only GPU kernel of ours. Nothing failed, nothing to fix. Next train-pull about 18:30 UTC; then step 8 when stage 3 is COMPLETE.
 16:30 UTC 12-08 (operator): train-pull 48105851418: solidsketch-lora-g v4 (step 7 session 2, run 48011040006, pushed ~07:35 UTC) still QUEUED on Kaggle T4 x2 (~9 h), no error; only GPU kernel of ours. Nothing failed, nothing to fix. Next train-pull about 17:30 UTC; then step 8 when stage 3 is COMPLETE.
 15:30 UTC 12-08 (operator): train-pull 48093472123: solidsketch-lora-g v4 (step 7 session 2, run 48011040006, pushed ~07:35 UTC) still QUEUED on Kaggle T4 x2 (~8 h), no error; only GPU kernel of ours. Nothing failed, nothing to fix. Next train-pull about 16:30 UTC; then step 8 when stage 3 is COMPLETE.
