@@ -141,4 +141,11 @@ check("smoke: each mode has its own time margin", all("MARGIN_MIN" in m for m in
 check("smoke: room for 6 steps at 330 s after a 4.5 min load", sm["smoke"]["TIME_H"] * 60 - sm["smoke"].get("MARGIN_MIN", 45) >= 4.5 + 6 * 5.5)
 check("full: margin still 45 min, 6.3 h", sm["full"].get("MARGIN_MIN") == 45 and sm["full"]["TIME_H"] == 6.3)
 check("time guard uses the mode's margin", 'S["MARGIN_MIN"] * 60' in src and "3600 - 45 * 60" not in src)
+# step 7 try 2 (train-pull 47954200521): full OOM on GPU 0 in sdpa while TRL generated 16 completions in one batch
+# (generation_batch_size defaults to PER_DEV * ACCUM = 16; hard prompts are longer than the smoke's): full generates 8 at a time
+gm = re.search(r"^GEN_BATCH = (\d+) if MODE == \"full\" else None", src, re.M)
+gb = int(gm.group(1)) if gm else 0
+check("full: TRL generation batch 8 (2 whole groups of 4), smoke unchanged", gb == 8 and gb % 4 == 0)
+check("generation batch divides ACCUM (no old-logps pass, same on-policy math)", gb and pd and ac % (gb // pd) == 0)
+check("GRPOConfig gets generation_batch_size=GEN_BATCH", "generation_batch_size=GEN_BATCH" in src)
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)

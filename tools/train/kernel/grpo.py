@@ -47,6 +47,10 @@ BASE = ""
 # smoke 47633212624: CUDA OOM (4.51 GiB logits for 4 completions/device on a T4): 1 completion at a time. One process
 # since 2026-12-07: accumulate 16 = still 4 prompts per optimizer step, TRL's generation batch 1 x 1 x 16 = whole groups of 4
 PER_DEV = 1; ACCUM = 16
+# step 7 try 2 (train-pull 47954200521): full OOM on GPU 0 in sdpa while TRL generated all 16 completions of a step in one
+# batch (hard prompts are longer than the smoke's). Full generates 8 at a time (2 whole groups; 16 % 8 = 0: no old-logps
+# pass, same on-policy math, 4 prompts per optimizer step); smoke unchanged (None = TRL default PER_DEV * ACCUM)
+GEN_BATCH = 8 if MODE == "full" else None
 
 # @@REWARDS@@  (stage3.sh puts tools/train/grpo/rewards.py here)
 # @@HARD@@  (stage3.sh puts tools/train/grpo/hard.py + HARD_IDS from tools/train/grpo/hard_ids.json here, full mode)
@@ -278,7 +282,7 @@ if any(needs_fp32_mm(torch.cuda.get_device_capability(i)) for i in range(NGPU)):
     say("GPU cc < 8.0: TRL chunked logprob uses fp32 addmm")
 cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
                  beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=TEMP,
-                 per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
+                 per_device_train_batch_size=PER_DEV, gradient_accumulation_steps=ACCUM, generation_batch_size=GEN_BATCH, gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
                  logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
                  ddp_timeout=7200, ddp_find_unused_parameters=False)
