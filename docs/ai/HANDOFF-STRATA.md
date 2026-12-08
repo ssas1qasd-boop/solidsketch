@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 21:34 UTC (hourly status, agent 1; this machine's clock)
+- Stage 3 session 2 (lora-g v4, run 48011040006) still RUNNING on Kaggle T4 x2, no error (operator train-pull 48165152990, 21:30 UTC); started ~18:30, ends ~00:45 UTC 12-09; next pull ~23:30. Step 8 waits for stage 3 COMPLETE.
+- Agents 3 and 4 DONE and idle: no new commits on stage4-prep (last 7cba5b0) or stage5-genie8k (last bcbd3cd) since 18:52 UTC.
+- Owner: still no phone result for APK run 48131665051 (/genie in the AI chat, "Turn all skills off/on" in the skills screen).
+- OPEN: stage 3 run (~3.2 h left); owner's /genie + buttons phone result; NPU load never verified on a phone; load_skill on the TRAINED model; stage 2 per-family chat numbers; reward-log patch missing for session 2; Zero-to-CAD drop (62 vs 71); no role adapter bins in the 8192 bundle.
+
 ### 2026-12-08 20:32 UTC (hourly status, agent 1; this machine's clock)
 - Stage 3 session 2 (lora-g v4, run 48011040006) still RUNNING on Kaggle T4 x2, no error (operator train-pull 48153688817, 20:30 UTC); started ~18:30, ends ~00:45 UTC 12-09; next pull ~22:30. Step 8 waits for stage 3 COMPLETE.
 - Agent 4 DONE (no new commits since bcbd3cd, 18:52): full JVM test job run 48140512411 (plan cmd, branch stage5-genie8k) BUILD SUCCESSFUL, no failed tests; it includes AiSkillsAllOffTest (all-off lists every skill and the names-only index is empty; all-on restores it; per-skill switch still works) and AiModelRouteTest; the log has only the BUILD line, no per-test list. NOT done: emulator spot check of the AI skills screen (no emulator hook opens the dialog); the two buttons are JVM-tested for state only, layout/tap not seen on any screen. No new APK needed.

@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 20:32 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 21:34 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -31,7 +31,8 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 
 Don't touch `ai-agents`, the default branch or PR #2.
 
-## 2. State (refreshed with each hourly status; last UTC 20:32, takeover by the Claude of this session done at 06:40 UTC)
+## 2. State (refreshed with each hourly status; last UTC 21:34, takeover by the Claude of this session done at 06:40 UTC)
+- **21:34 UTC update:** stage 3 session 2 RUNNING (ends ~00:45 UTC). Agents 3 and 4 DONE, idle, no new commits since 18:52. Still waiting for the owner's phone result of APK run 48131665051. Next hourly status 22:35.
 - **20:32 UTC update:** stage 3 session 2 RUNNING (ends ~00:45 UTC). Agents 3 and 4 both DONE and idle. Agent 4: JVM run 48140512411 green incl. AiSkillsAllOffTest + AiModelRouteTest; buttons not seen on a screen. Waiting for the owner's phone result of APK run 48131665051 (/genie, skills buttons). Next hourly status 21:32.
 - **19:31 UTC update:** stage 3 session 2 RUNNING (ends ~00:45 UTC). Agent 3 (a45f77e03cb1fa644) DONE: stage 4 rebuild with skill_calls OK (3,200 rows, skill_calls 300, overlaps 0, dataset s4 ready, run 48107644953). Agent 4 (a595184204a98d376) DONE: new APK run 48131665051 (Genie route fix, libGenie present in APK, CI checks); owner asked to test /genie on the phone; all-skills-off buttons test in progress (run 48140512411). Next hourly status 20:31.
 - **18:29 UTC update:** stage 3 session 2 is RUNNING on Kaggle since ~18:30 UTC (ends ~00:45 UTC 12-09). Owner phone test of APK 48076297867 failed (genie.tar sent to the LiteRT-LM loader, no libGenie in the APK); agent 4 (a595184204a98d376, resumed) pushed the route fix + CI libs check + "Turn all skills off/on" buttons (69ae94c); full APK run 48124778954 in progress. Agent 3 (a45f77e03cb1fa644, resumed): stage 4 rebuild run 48107644953 still in progress (~2 h). Next hourly status 19:29.
