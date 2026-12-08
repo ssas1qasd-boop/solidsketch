@@ -48,10 +48,20 @@ class EvalIndex:
     def counts(self): return dict(self._counts)
 
     def why(self, r):
-        """The eval set a row duplicates (None = clean)."""
+        """The eval set a row duplicates (None = clean). A multi-turn row (skill_calls continue: the last user turn is the shared
+        skill text) is also compared by its FIRST user turn, the request (owner 2026-12-09)."""
         s = sid(r.get("sample"))
         if s and s in self.samples: return self.samples[s]
-        t = user_text(r)
+        texts = [user_text(r)]
+        if "messages" in r:
+            us = [m["content"] for m in r["messages"] if m.get("role") == "user"]
+            if len(us) > 1: texts.append(us[0])
+        for t in texts:
+            w = self._text_why(t)
+            if w: return w
+        return None
+
+    def _text_why(self, t):
         for d in DRAWING_ID.findall(t):
             if d in self.drawings: return self.drawings[d]
         if norm(t) in self.norms: return self.norms[norm(t)]

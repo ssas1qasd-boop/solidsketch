@@ -28,4 +28,8 @@ check("a new guide question passes", idx.why(row("What are the steps for Loft in
 check("system prompt text is not compared (only the user turn)", idx.why(row("Write the map.", "plate/300", sys_=D205)) is None)
 check("counts per eval set", idx.counts() == {"chat test": 1, "guide preview": 1, "held-out 150": 1})
 check("normalize keeps numbers and Arabic", nd.norm("Ø11 at x = -54, إزاي؟") == "11atx54إزاي")
+multi = {"messages": [{"role": "system", "content": "S"}, {"role": "user", "content": "Show me how HOLE works please"}, {"role": "assistant", "content": '{"load_skill":"x"}'},
+                      {"role": "user", "content": "Result: shared skill text"}, {"role": "assistant", "content": "{}"}], "sample": "skill_x-1", "target": "last"}
+check("a multi-turn row is also compared by its FIRST user turn (skill_calls continue: owner 2026-12-09)", idx.why(multi) == "guide preview")
+check("multi-turn row with a clean request passes", idx.why(dict(multi, messages=[multi["messages"][0], dict(multi["messages"][1], content="Make a plate 77 x 55")] + multi["messages"][2:])) is None)
 print(f"neardup: {ok}/{n}"); sys.exit(0 if ok == n else 1)
