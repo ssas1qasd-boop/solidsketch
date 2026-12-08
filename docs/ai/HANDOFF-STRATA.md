@@ -11,6 +11,13 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 09:20 UTC (hourly status, agent 1)
+- Stage 3 NOT complete: session 1 = GRPO 48/75 steps (held-out 134/150, start 133; Zero-to-CAD 62/100, start 71, lower, judged at the end). Session 2 (lora-g v4, 49-75 + 4 role adapters) is still QUEUED on Kaggle (train-pull run 48027272609 at 09:16 UTC). Next operator pull ~09:25 UTC; step 8 only when stage 3 is COMPLETE.
+- Owner (~08:55 UTC): NO new APK now. He switches skills activation OFF in the app to test the current 8192 Genie APK (run 48004744632, no role LoRAs inside, NPU load/seats/adapter switching not verified on a phone). On-demand skills ships in the NEXT APK, the one with the 4 trained role LoRAs.
+- Agent 4 had been stopped by the owner; its last push before that: 8b81a6d on stage5-genie8k (08:59 UTC) "On-demand skills: load_skill tool + names-only index" (tests AiOnDemandSkillsTest); CI runs 48024828215 (Build APK) and 48024829077 (Emulator check) were still in progress. Not restarted (owner did not ask). Where the skills switch is in the app: unknown, unverified.
+- Agent 3 had been stopped; owner approved restart at ~09:20 UTC (PIPELINE.md OWNER line f5cd467): finish the clean stage 4 data rebuild (counts, overlaps 0, dataset/run id) and prepare the stage 3 chat test; emulator_ok (c), reward_filtered refill and the chat test only after stage 3 COMPLETE. Stage 4 Emulator check 48014113296 on stage4-prep is in progress since 07:50 UTC.
+- OPEN: reward-log patch was missed for session 2; Zero-to-CAD drop; Kaggle queue time unknown; NPU accuracy unmeasured; bundle has no role adapter bins yet.
+
 ### 2026-12-08 11:15 Cairo (08:12 UTC, hourly status, agent 1)
 - Stage 3 full: session 1 (lora-g v3) COMPLETE but GRPO only 48/75 steps (~370 s/step). Eval after 48: held-out 134/150 (start 133), Zero-to-CAD 62/100 (start 71): lower, judged at the end of stage 3 (owner: continue). Session 2 = lora-g v4 (run 48011040006, pushed 07:35 UTC): GRPO steps 49-75 + 4 role adapters, queued/running on T4 x2; next operator pull ~08:35 UTC. The log-only reward patch from agent 3 (grpo-reward-log, stage4-prep 7bad6e3) is NOT in the live code yet (session 2 started without it).
 - Agent 3: training review REVIEW-TRAINING.md (stage4-prep 76239f6, copy on ai-agents-skills d2dc170): 22 problems logged (15 solved/partly, rest OPEN). Safe items done on stage4-prep 7bad6e3 (reward log patch, clean-132 row 1323628, NPU-vs-checkpoint harness f8ef219). Now (owner ~08:10 UTC): clean stage 4 data rebuild (stage4_data.sh on the runner, 0 overlaps); stage 3 placeholders wait.

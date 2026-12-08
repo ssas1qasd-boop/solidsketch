@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 08:30 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 09:20 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -31,7 +31,8 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 
 Don't touch `ai-agents`, the default branch or PR #2.
 
-## 2. State (refreshed with each hourly status; last UTC 08:12, takeover by the Claude of this session done at 06:40 UTC)
+## 2. State (refreshed with each hourly status; last UTC 09:20, takeover by the Claude of this session done at 06:40 UTC)
+- **09:20 UTC update:** stage 3 still NOT complete (lora-g v4 QUEUED on Kaggle, train-pull 48027272609). Agent 3 (`a50f81fab52fbe6ee`, restarted ~09:20 on owner approval) = clean stage 4 data rebuild + chat-test prep; agent 4 is STOPPED (owner), last push 8b81a6d on stage5-genie8k = on-demand skills (load_skill + names-only index), CI 48024828215 / 48024829077 were running. Owner: no new APK now; he turns skills OFF in the app to test the 8192 Genie APK; on-demand skills ships in the next APK (with the 4 role LoRAs). Restarting agent 4 needs the owner's explicit ask. Agent ids of the old stopped agents: a7da13140ba01c391 (3), a8f4834b987550392 (4) are dead.
 - **Team now (owner 2026-12-08):** old account-2 operator DISABLED by the owner. New operator = scheduled task "SolidSketch training operator (hourly)" (trig_01D4zcS871x2MEUhpeQFPeRq, minute 25). Agent 1 (this Claude) sends the owner an hourly status (send_later) and TWO reports each time: this file (for Claude accounts) and `HANDOFF-STRATA.md` section 0 (for Strata). Agent 3 (a7da13140ba01c391): training review done (`docs/ai/REVIEW-TRAINING.md`), now clean stage 4 data rebuild. Agent 4 (a8f4834b987550392): 8192 Genie APK on branch `stage5-genie8k`, then merge the 4 trained role LoRAs.
 - **Stage 3 (step 7):** session 1 (lora-g v3) COMPLETE, GRPO 48/75 steps; eval held-out 134/150 (start 133), Zero-to-CAD 62/100 (start 71, LOWER; judged at the end of stage 3; owner: continue). Session 2 = lora-g v4 (run 48011040006, pushed 07:35 UTC, T4 x2): GRPO steps 49-75 + 4 role adapters; next operator pull ~08:35 UTC. Then step 8 (train-export-grpo, train-npu-grpo). The log-only reward patch (stage4-prep 7bad6e3, patches/grpo-reward-log-on-ai-agents-skills-d2dc170.patch) was NOT applied before session 2.
 - **Already picked into ai-agents-skills:** stage2-fixes (bushing 15->26, stepped_shaft 19->27, plate 28->29, l_bracket 1->26), the NPU audio fix, 1aa9e3a Zero-to-CAD column, 96e956de + 297c8afe (role adapters in the stage 3 run).
