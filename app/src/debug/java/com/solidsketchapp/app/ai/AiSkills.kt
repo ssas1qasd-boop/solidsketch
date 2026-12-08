@@ -195,11 +195,15 @@ object AiSkills {
     }
 
     /** Every skill: installed built-ins, then the user's (same name replaces). Disabled names come from the Skills screen. */
+    /** The "all off" button (owner 2026-12-08): every skill's name goes into the off set; "all on" is the empty set. */
+    fun allOff(all: List<Skill>): Set<String> = all.map { it.name }.toSet()
+    fun withoutDisabled(all: List<Skill>, disabled: Set<String>): List<Skill> = all.filter { it.name !in disabled }
+
     fun all(ctx: Context, disabled: Set<String> = emptySet()): List<Skill> {
         val map = LinkedHashMap<String, Skill>()
         File(root(ctx), "builtin").listFiles()?.sortedBy { it.name }?.forEach { d -> readDirSkill(d, true)?.let { map[it.name] = it } }
         File(root(ctx), "user").listFiles()?.sortedBy { it.name }?.forEach { d -> readDirSkill(d, false)?.let { map[it.name] = it } }
-        return map.values.filter { it.name !in disabled }
+        return withoutDisabled(map.values.toList(), disabled)
     }
 
     // ---- the AI skills screen (SKILLS-LOOP 1.5) ----

@@ -5239,6 +5239,12 @@ class EditorActivity : ComponentActivity() {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("Loaded into the assistant when a request needs them (at most 2 + learned rules, within the model's context). " +
                         aiSkillsLine, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth()) {
+                        TextButton(onClick = { prefs.edit().putStringSet("aiSkillsOff", com.solidsketchapp.app.ai.AiSkills.allOff(all)).apply(); skillsTick++ },
+                            Modifier.heightIn(min = 48.dp).weight(1f)) { Text("Turn all skills off") }
+                        TextButton(onClick = { prefs.edit().putStringSet("aiSkillsOff", emptySet()).apply(); skillsTick++ },
+                            Modifier.heightIn(min = 48.dp).weight(1f)) { Text("Turn all skills on") }
+                    }
                     for (sk in all) {
                         val on = sk.name !in off
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
