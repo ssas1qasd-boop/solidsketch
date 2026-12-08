@@ -39,17 +39,22 @@ def to_app(r):
     return dict(r, messages=[{"role": "system", "content": s}, {"role": "user", "content": p}] + list(ms[1:]))
 
 
+def _target(r):
+    """Index of the assistant message a row trains: the first, or the last when the row says "target": "last" (skill_calls:
+    the answer after a load_skill call and its Result; the earlier messages are the prompt)."""
+    ix = [i for i, m in enumerate(r["messages"]) if m.get("role") == "assistant"]
+    if not ix: return len(r["messages"])
+    return ix[-1] if r.get("target") == "last" else ix[0]
+
+
 def prompt_messages(r):
-    """The messages the model gets for its answer: everything before the first assistant message."""
-    out = []
-    for m in r["messages"]:
-        if m.get("role") == "assistant": break
-        out.append(m)
-    return out
+    """The messages the model gets for its answer: everything before the trained assistant message."""
+    return r["messages"][:_target(r)]
 
 
 def answer_text(r):
-    return next((m.get("content", "") for m in r["messages"] if m.get("role") == "assistant"), "")
+    i = _target(r)
+    return r["messages"][i].get("content", "") if i < len(r["messages"]) else ""
 
 
 def full_prompt(r):
