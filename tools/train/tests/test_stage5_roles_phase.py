@@ -49,6 +49,12 @@ class RolesPhase(unittest.TestCase):
         self.assertEqual(n0, sum(p.numel() for p in m2.parameters()))   # the adapter is gone from the base
         self.assertTrue(json.load(open(os.path.join(out, "eval.json")))["rows_eval"])
 
+    def test_role_loss_never_copies_all_logits_to_fp32(self):
+        # lora-g v4 OOM (2026-12-08): logits.float() on a 4.5k-token row x 262k vocab = 4.4 GiB on GPU 0. Only supervised rows go to fp32.
+        s = open(os.path.join(HERE, "..", "stage5", "roles_phase.py"), encoding="utf-8").read()
+        self.assertNotIn("logits.float()", s)
+        self.assertIn("lab_t != -100", s)
+
     def test_grpo_and_stage3_hooks(self):
         g = open(os.path.join(ROOT, "tools/train/kernel/grpo.py"), encoding="utf-8").read()
         self.assertEqual(1, g.count("# @@S5ROLES@@"))

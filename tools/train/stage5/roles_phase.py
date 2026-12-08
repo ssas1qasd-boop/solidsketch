@@ -88,7 +88,9 @@ def s5_train_role(model, tok, role, train_rows, eval_rows, out_dir, t0, session_
             x = torch.tensor([ids], device=dev); y = torch.tensor([[t if l else -100 for t, l in zip(ids, lab)]], device=dev)
             with torch.autocast("cuda", dtype=torch.float16, enabled=half):
                 logits = pm(input_ids=x).logits[0, :-1]
-            loss = F.cross_entropy(logits.float(), y[0, 1:].to(logits.device), ignore_index=-100) / acc
+            lab_t = y[0, 1:].to(logits.device); keep = lab_t != -100   # fp32 only on supervised positions (a full-row fp32 copy OOMed on 4.5k tokens)
+            loss = F.cross_entropy(logits[keep].float(), lab_t[keep]) / acc
+            del logits
             scaler.scale(loss).backward(); seen += 1; loss_v = float(loss) * acc
             if seen % acc == 0:
                 scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_([p for p in pm.parameters() if p.requires_grad], 1.0)
