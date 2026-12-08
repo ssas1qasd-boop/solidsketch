@@ -4352,7 +4352,7 @@ class EditorActivity : ComponentActivity() {
         }.also { aiClient = it }
         c.onNote = { n -> aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("NPU: the turn failed with the grammar / greedy sampler, sent again with the plain defaults (now off for this session). ${n.take(400)}")) }
         c.start()
-        if (aiGenieBundle) glView.postDelayed({ aiGenieAuto() }, 8000)  // after the editor is up; the work runs on its own thread
+        if (aiGenieBundle) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ aiGenieAuto() }, 8000)  // after the editor is up; the work runs on its own thread
         // SKILLS-LOOP 1.2: the built-in skills to filesDir (keeps the learned rules)
         Thread { val line = try { com.solidsketchapp.app.ai.AiSkills.install(this) } catch (t: Throwable) { "skills install failed: ${t.message}" }
             android.util.Log.i("SsAi", line); aiSkillsLine = line }.start()
