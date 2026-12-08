@@ -610,6 +610,11 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
   # the loader route must match the bundle format (owner's phone 2026-12-08: LiteRT-LM was handed genie.tar): a Genie bundle
   # is never opened by the LiteRT-LM loader (no "not a LiteRT-LM model"), and /genie's own unpack + sha256 runs here
   if echo "$LAST_LINE" | grep -q "Genie bundle in the APK"; then
+    # the libraries the /genie route needs must be in the APK (phone ABI): libGenie.so (QAIRT) and libss_genie.so (our JNI)
+    for L in libGenie.so libss_genie.so; do
+      if unzip -l "$1" 2>/dev/null | grep -q "lib/arm64-v8a/$L"; then log "APK has lib/arm64-v8a/$L: OK"
+      else N=$((N + 1)); printf '| %d | Genie bundle but %s missing in the APK | fail | 0 | the /genie route cannot load |\n' $N $L >> "$OUT/steps.md"; fi
+    done
     if echo "$LAST_LINE" | grep -q "not a LiteRT-LM"; then N=$((N + 1)); printf '| %d | loader route (Genie bundle) | fail | 0 | LiteRT-LM got the bundle |\n' $N >> "$OUT/steps.md"
     else log "loader route: Genie bundle -> /genie, LiteRT-LM not used: OK"; fi
     WAIT=1500; quick "/genie: unpack the bundle + sha256 (the NPU load itself fails on the emulator: expected)" ai-genie genie 1 all; WAIT=300

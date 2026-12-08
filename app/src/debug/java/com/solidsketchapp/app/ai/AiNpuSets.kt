@@ -88,7 +88,7 @@ object AiNpuSets {
             val files = File(d).listFiles { f -> f.name.endsWith(".so") }?.sortedBy { it.name } ?: emptyList()
             if (files.isEmpty()) sb.append("  (no .so files)\n")
             for (f in files) {
-                val npu = f.name.contains("Qnn") || f.name.contains("LiteRt") || f.name.contains("litert") || f.name.contains("Gemma")
+                val npu = f.name.contains("Qnn") || f.name.contains("LiteRt") || f.name.contains("litert") || f.name.contains("Gemma") || f.name.contains("Genie", true)
                 if (!npu) continue  // the CAD libraries (OpenCASCADE, sscore) are not part of the NPU path
                 sb.append("  ").append(f.name).append("  ").append(f.length())
                 if (f.name.contains("Qnn") || f.name.contains("Dispatch")) qnnBuild(f)?.let { sb.append("  ").append(it) }
