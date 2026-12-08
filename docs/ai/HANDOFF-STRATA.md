@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 02:37 Cairo
+- No change since ~02:15: stage 3 full try 2 running on Kaggle; FULL stage 2 NPU rerun 47949036422 and smoke rerun 47955101758 running (agent 3 a761e69e: live key-line logs + memory ticks).
+
 ### 2026-12-08 ~02:15 Cairo
 - STAGE 3 FULL try 2 (solidsketch-lora-g v2, T4 x2) is RUNNING (owner's Kaggle screenshot at ~23:41 UTC: "Running: 10m"); it passed the point where try 1 failed. Dataset solidsketch-lora-z-final Successful.
 - CORRECTION: the first NPU test APK (run 47940517069) has the BASE model only (base.apk 130 MB + split_model0 2.45 GB, ~5 GB free needed): agent 3's rerun artifact 47931729487 had no lora-<role>.bin and no default adapter file. /genie still tests Genie load, speed and memory on the phone; no adapter switching yet.
