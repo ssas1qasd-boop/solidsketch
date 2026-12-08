@@ -4860,6 +4860,7 @@ class EditorActivity : ComponentActivity() {
                 aiTrace?.invoke("waits", org.json.JSONObject().put("agent", a.n).put("for", other.n))
             }
         })
+        ag.ctx = if (aiCtx > 0) aiCtx else 4096   // owner's S25 Ultra 2026-12-08: the prompt is fitted to this window
         // SKILLS-LOOP 1.2: each agent's skills within the real context budget; the body list before its task
         val all = try { aiSkillsAll() } catch (t: Throwable) { emptyList() }
         ag.skills = { a ->

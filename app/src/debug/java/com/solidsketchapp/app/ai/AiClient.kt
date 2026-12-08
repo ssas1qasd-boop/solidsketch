@@ -31,6 +31,11 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     /** The :ai process died on its own: the binding brings the service back, but it must not load again by itself
      *  (a load that crashes would crash again and again). A library-set switch or "Load again" loads. */
     @Volatile private var crashed = false
+    /** Owner's phone 2026-12-08: the :ai process died natively after a run of failed turns and never came back. A crash
+     *  of a READY model is restarted and loaded again automatically, at most once per 10 minutes (a load that crashes
+     *  still stops, as before). */
+    @Volatile private var autoReload = false
+    @Volatile private var lastAuto = 0L
 
     private val incoming = Messenger(Handler(Looper.getMainLooper()) { m ->
         when (m.what) {
@@ -53,8 +58,8 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, b: IBinder?) {
             service = Messenger(b)
-            if (crashed && !restarting) return
-            restarting = false; crashed = false; load()
+            if (crashed && !restarting && !autoReload) return
+            autoReload = false; restarting = false; crashed = false; load()
         }
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
@@ -63,6 +68,14 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
                 onState(last); return
             }
             crashed = true
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (last.getString("state") == "ready" && now - lastAuto > 10 * 60_000L) {
+                autoReload = true; lastAuto = now
+                val why = "The AI process stopped; restarting it and loading the model again (about a minute)."
+                failure = why; pending?.countDown()
+                last = Bundle().apply { putString("state", "loading"); putString("error", "") }; onState(last)
+                return
+            }
             val why = "The AI process stopped (native crash in the NPU set-up?).\n" + crashLog()
             last = Bundle().apply { putString("state", "failed"); putString("error", why) }
             onState(last)

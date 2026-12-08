@@ -175,6 +175,49 @@ object AiAgent {
         return systemFor(emptySet()) + guide.joinToString("") { "\n# Skill: $it" }
     }
 
+    // ---- owner's S25 Ultra 2026-12-08: the NPU build's window is 4,096 tokens and the full prompt alone is ~4,000 ----
+    /** Tokens kept free for the first message (bodies, selection, request), the tool turns and the answer. */
+    const val RESERVE = 1100
+    /** General questions and small talk (no number, no modelling word): the light prompt, no tools, no skills. */
+    const val LIGHT_SYSTEM = SYSTEM_HEAD +
+        "Answer in the user's language with exactly one line of JSON: {\"answer\":\"<your reply>\"}.\n" +
+        "You build 3D parts from typed requests (boxes, cylinders, spheres, holes, extrudes, fillets, copies, flanges, shafts); " +
+        "short commands like \"box 40 x 20 x 10\" run directly. Bend and twist are not tools: they are Sky-mode gestures (bulge and bend).\n"
+    private const val NO_BEND = "No tool bends or twists a body: for bend / twist / انحناء / لف answer " +
+        "{\"cannot\":\"Bend and twist are Sky-mode gestures (bulge and bend), not a typed tool\"}.\n"
+    private val MODEL_WORD = Regex("(?i)\\b(box|cube|block|cylinder|sphere|ball|hole|extrude|sketch|fillet|chamfer|shell|bend|twist|flange|shaft|bracket|plate|" +
+        "pipe|bushing|nut|bolt|gear|make|create|draw|move|rotate|copy|delete|combine|union|subtract|bigger|smaller)\\b|صندوق|مكعب|اسطوان|أسطوان|كور|كره|كرة|خرم|ثقب|" +
+        "اعمل|إعمل|ارسم|فلانش|عمود|لوح|انحن|انحني|لف |تويست|قص|احذف|امسح|حرك|لف|انسخ|ماسور|جلب|صامول|مسمار")
+    private val DIGIT = Regex("[0-9\u0660-\u0669\u06F0-\u06F9]")
+
+    fun isChat(text: String): Boolean = !DIGIT.containsMatchIn(text) && !MODEL_WORD.containsMatchIn(text)
+
+    private val CORE_TOOLS = setOf("createBox", "createBlock", "createCylinder", "createSphere", "move", "rotate", "combine", "delete", "listBodies")
+    /** The tools a request needs: the core ones plus every tool named (or hinted) in it. */
+    fun relevantTools(text: String): Set<String> {
+        val t = text.lowercase()
+        return CORE_TOOLS + TOOLS.map { it.name }.filter { n -> t.contains(n.lowercase()) ||
+            (n == "shell" && Regex("shell|hollow|فرغ|قشر").containsMatchIn(t)) ||
+            (n == "sketchExtrude" && Regex("extrude|sketch|profile|بثق|اسكتش").containsMatchIn(t)) }
+    }
+
+    class Fit(val kind: String, val system: String)
+
+    /** The biggest system prompt that leaves [reserve] tokens of [ctx]: full + skills, full, compact (the request's tools,
+     *  the skills that still fit, smallest first), else the light prompt. General questions always take the light one. */
+    fun fitSystem(request: String, ctx: Int, skillsBlock: String, agentLines: String = "", reserve: Int = RESERVE): Fit {
+        if (isChat(request)) return Fit("light", LIGHT_SYSTEM)
+        val room = (if (ctx > 0) ctx else 4096) - reserve
+        fun fits(s: String) = AiSkills.approxTokens(s) <= room
+        (SYSTEM_PROMPT + agentLines + skillsBlock).let { if (fits(it)) return Fit("full", it) }
+        (SYSTEM_PROMPT + agentLines).let { if (fits(it)) return Fit("no-skills", it) }
+        var c = systemFor(relevantTools(request)) + NO_BEND + agentLines
+        if (!fits(c)) return Fit("light", LIGHT_SYSTEM)
+        for (sk in skillsBlock.split("\n# Skill: ").filter { it.isNotBlank() }.sortedBy { it.length })
+            ("$c\n# Skill: $sk").let { if (fits(it)) c = it }
+        return Fit("compact", c)
+    }
+
     val SYSTEM_PROMPT: String = buildString {
         append(SYSTEM_HEAD)
         append("Work in steps. Each answer is exactly ONE line of JSON and nothing else:\n")
@@ -465,9 +508,9 @@ object AiAgent {
     /** Part C: the skills' context budget: what the context leaves after the base prompt and room for the turns. */
     fun skillsBudget(ctxTokens: Int): Int {
         val ctx = if (ctxTokens > 0) ctxTokens else 4096
-        // owner's S25 Ultra 2026-12-08 (4,166 >= 4,096 on the NPU): system + skills within 55 % of the window, the rest for
-        // the body list, the request, the tool turns and the answer
-        return (ctx * 55 / 100 - AiSkills.approxTokens(SYSTEM_PROMPT)).coerceAtLeast(150)
+        // owner's S25 Ultra 2026-12-08 (4,166 >= 4,096 on the NPU): system + skills leave RESERVE tokens for the body list,
+        // the request, the tool turns and the answer
+        return (ctx - RESERVE - AiSkills.approxTokens(SYSTEM_PROMPT)).coerceAtLeast(150)   // the rest: [fitSystem]
     }
 
     /** The Ø values of a drawing text. */
