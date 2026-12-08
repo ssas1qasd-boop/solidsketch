@@ -233,6 +233,11 @@ class AiAgentsTest {
         assertEquals("Agent 1 · \u2068لوح قاعدة بمسمارين\u2069", a.label)
     }
 
+    @Test fun aSingleRequestHasNoAgentWording() {
+        val t = AiPlan.Task("box", "box", listOf("createBox"), AiPlan.Target.Region(0.0, 0.0, 0.0, 10.0))
+        assertEquals("\u2068box\u2069", AiAgents.Agent(1, 1, t, null, "s").label)
+    }
+
     // ---- "+" > Files: STL ----
     @Test fun stlFilesBecomeOnePointPerCorner() {
         val ascii = """solid cube

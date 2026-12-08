@@ -18,4 +18,13 @@ object AiNpuRetry {
 
     /** One conversation at a time on the NPU (the phone); the emulator's CPU build keeps one per session. */
     fun oneConversation(onEmulator: Boolean) = !onEmulator
+
+    /** Owner's S25 Ultra 2026-12-08 ("Input token ids are too long ... 4166 >= 4096"): the turn is checked before it is sent;
+     *  null = it fits with [answerRoom] tokens left for the answer, else the clear message the chat shows. */
+    fun tooLong(system: String, history: List<String>, text: String, ctx: Int, answerRoom: Int = 300): String? {
+        if (ctx <= 0) return null
+        val n = AiSkills.approxTokens(system) + history.sumOf { AiSkills.approxTokens(it) + 4 } + AiSkills.approxTokens(text) + 8
+        return if (n + answerRoom <= ctx) null else
+            "This request does not fit the model's window (about $n tokens + $answerRoom for the answer, the model takes $ctx). Start a new chat or ask in shorter steps."
+    }
 }
