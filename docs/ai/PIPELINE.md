@@ -45,6 +45,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 ## Rules for the scheduled task
 - Read CLAUDE.md (token economy, tests first for code fixes) and only the files a step needs.
 - One fix try per failure per hour; after 3 failed tries of the same step, stop that step and tell the owner.
+- OWNER 2026-12-09 (~02:20 UTC): clarifies the 02:10 line: the whole team works in exactly TWO ways: (1) executing commands, or (2) the team-mode format already defined (liaison/worker/reviewer/judge/plan). No other mode. load_skill must work in both.
 - OWNER 2026-12-09 (~02:20 UTC): corrects the 02:10 line: the whole team works in EXACTLY TWO modes: (1) executing commands, or (2) the agreed team structure (liaison/worker/reviewer/judge/plan as already defined). No other mode. Skill-calling must work in both.
 - OWNER 2026-12-09 (~02:10 UTC): skill-calling is REQUIRED for all 4 adapters, because the 4 work either in normal mode (issuing commands and executing work only) or in any other mode (team mode etc.). load_skill must work in every mode; agent 3 covers each mode in the rows and the tests.
 - OWNER 2026-12-09 (~02:00 UTC): clarifies the 01:30 line: the base model AND all 4 role adapters (worker/retry/judge/plan) are trained on skill-calling (load_skill on demand). The 4 adapters ALSO get general training, like the previous model. This overrides agent 3's choice to leave skill rows out of judge/plan/retry; agent 3 designs the per-role format. Leak rule and near-dup gate unchanged; no GPU job until stage 3 is COMPLETE.
