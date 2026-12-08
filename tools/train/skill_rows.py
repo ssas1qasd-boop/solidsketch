@@ -18,7 +18,7 @@ FAMILIES = ("flange", "plate", "bushing", "stepped_shaft", "l_bracket")
 SKILL_OF = {"flange": "recipe-flange", "plate": "recipe-plate", "bushing": "recipe-bushing", "stepped_shaft": "recipe-stepped-shaft", "l_bracket": "recipe-l-bracket"}
 WORDS = {"flange": "recipe-flange"}   # words -> the skill the Kotlin test proves they load   # AiOnDemandSkillsTest.wordsFindTheBestSkill...: "flange" loads recipe-flange; other words may hit a guide-* section, so exact names only
 K0 = 3000
-INDEX_HEAD = 'Skills you can load when the request needs one: {"load_skill":"<name>"} gives its text. Names: '
+INDEX_HEAD = 'Skills (load one when needed): {"load_skill":"<name>"}. Names: '   # AiAgent.skillIndex at stage5-genie8k 0ba3904 (agent 4, "FOR AGENT 3")
 ARABIC = re.compile("[؀-ۿ]")
 
 

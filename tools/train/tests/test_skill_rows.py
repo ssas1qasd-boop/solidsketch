@@ -19,10 +19,10 @@ skills = S.load_skills(SK)
 names = [s["name"] for s in skills]
 idx = S.index_line(skills)
 # AiOnDemandSkillsTest.theIndexIsShortAndHasNoGuideOrExamAnswer + AiAgent.skillIndex
-check("index line text as AiAgent.skillIndex", idx.startswith('Skills you can load when the request needs one: {"load_skill":"<name>"} gives its text. Names: ') and idx.endswith(".\n"))
+check("index line text as AiAgent.skillIndex", idx.startswith('Skills (load one when needed): {"load_skill":"<name>"}. Names: ') and idx.endswith(".\n"))
 check("index has the recipes and drawing-reading, no guide-*, no exam skill", "recipe-flange" in idx and "drawing-reading" in idx and "guide-" not in idx
       and "crankshaft-example" not in idx and "recipe-crank-shaft" not in idx)
-check("index under 160 tokens (AiSkills.approxTokens; 152 here, the Kotlin test says < 150: told agent 1)", (sum(55 if ord(c) < 128 else 70 for c in idx) + 99) // 100 < 160)
+check("index under 160 tokens (AiSkills.approxTokens; 135 here)", (sum(55 if ord(c) < 128 else 70 for c in idx) + 99) // 100 < 160)
 check("index names in folder order (fromDir sortedBy name)", idx.split("Names: ")[1].rstrip(".\n").split(", ") == sorted(idx.split("Names: ")[1].rstrip(".\n").split(", ")))
 t = S.load_text(skills, "recipe-flange")
 check("load text: '# Skill: <name>' first, <= 6000 chars (AiOnDemandSkillsTest.anExactNameLoadsThatSkill)", t.startswith("# Skill: recipe-flange\n") and len(t) <= 6000)
