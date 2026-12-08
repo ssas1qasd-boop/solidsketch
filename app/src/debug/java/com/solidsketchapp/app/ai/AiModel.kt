@@ -34,6 +34,12 @@ object AiModel {
         return Manifest(m[1], m[2].toLong(), m[3].lowercase(), parts)
     }
 
+    /** Which loader a packed model belongs to: a ".tar" is agent 3's Genie/QAIRT bundle (genie_config.json + context binaries,
+     *  loaded by the chat command /genie through libGenie); anything else is a LiteRT-LM file (AiService). The two must never
+     *  be mixed (owner's phone 2026-12-08: the LiteRT-LM loader was given genie.tar, header 2e 2f = "./"). */
+    fun isGenieBundle(m: Manifest?): Boolean = m != null && m.name.endsWith(".tar", ignoreCase = true)
+    const val GENIE_HINT = "This APK carries the Genie NPU bundle (genie.tar), not a LiteRT-LM file. Type /genie in the AI chat to load it on the NPU."
+
     /** The manifest packed in the APK, or null (the model is not in this APK). */
     fun inApk(ctx: Context): Manifest? = try {
         ctx.assets.open(MANIFEST).bufferedReader().readLines().let { parse(it) }

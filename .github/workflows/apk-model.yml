@@ -138,7 +138,7 @@ jobs:
           bash ./gradlew --stop || true; rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets app/src/debug/assets/model app/src/debug/assets/score; df -h /
       - name: JVM tests of the score screen (#2) and greedy decoding (#19) (result in apk-check/jvm-tests.txt; the APK still uploads)
         continue-on-error: true
-        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' 2>&1 | tail -40 | tee apk-check/jvm-tests.txt
+        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' --tests '*AiModelRouteTest' 2>&1 | tail -40 | tee apk-check/jvm-tests.txt
       - uses: actions/upload-artifact@v4
         with: { name: '${{ inputs.which }}', path: apk-out, compression-level: 0 }
       - name: Enable KVM

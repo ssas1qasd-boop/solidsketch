@@ -607,7 +607,15 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
   WAIT=120; quick "model state after unpack (NPU load fails on the emulator: expected)" ai-state; WAIT=300
   adb exec-out screencap -p > "$OUT/shots/apk-ai-state.png"
   quick "AI diagnostics (model line)" ai-diag
-  if echo "$LAST_LINE" | grep -q "in the APK.*checked"; then log "model unpacked and sha256 checked: OK"
+  # the loader route must match the bundle format (owner's phone 2026-12-08: LiteRT-LM was handed genie.tar): a Genie bundle
+  # is never opened by the LiteRT-LM loader (no "not a LiteRT-LM model"), and /genie's own unpack + sha256 runs here
+  if echo "$LAST_LINE" | grep -q "Genie bundle in the APK"; then
+    if echo "$LAST_LINE" | grep -q "not a LiteRT-LM"; then N=$((N + 1)); printf '| %d | loader route (Genie bundle) | fail | 0 | LiteRT-LM got the bundle |\n' $N >> "$OUT/steps.md"
+    else log "loader route: Genie bundle -> /genie, LiteRT-LM not used: OK"; fi
+    WAIT=1500; quick "/genie: unpack the bundle + sha256 (the NPU load itself fails on the emulator: expected)" ai-genie genie 1 all; WAIT=300
+    if echo "$LAST_LINE" | grep -q "bundle:"; then N=$((N + 1)); printf '| %d | genie bundle unpack + sha256 | fail | 0 | %s |\n' $N "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"
+    else log "genie bundle unpacked and sha256 checked: OK"; fi
+  elif echo "$LAST_LINE" | grep -q "in the APK.*checked"; then log "model unpacked and sha256 checked: OK"
   else N=$((N + 1)); printf '| %d | model unpacked + sha256 checked | fail | 0 | %s |\n' $N "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"; fi
   adb shell "run-as $PKG ls -l files/model" >> "$OUT/run.log" 2>&1 || true
 elif [ "$PLAN" = ai0 ] || [ "$PLAN" = ai1 ] || [ "$PLAN" = k0 ] || [ "$PLAN" = k1 ] || [ "$PLAN" = k2 ]; then  # k0 (M10 K0): the ai0 checks of the base (ai0c) + Sky on / off

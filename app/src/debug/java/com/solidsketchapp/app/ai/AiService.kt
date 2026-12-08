@@ -112,6 +112,10 @@ class AiService : Service() {
             // AI-0d: the model packed in the APK (joined into files/model, sha256-checked once); else the Download folder
             val packed = AiModel.inApk(this)
             packedModel = packed != null
+            if (AiModel.isGenieBundle(packed)) {  // the bundle is for /genie (libGenie), never for the LiteRT-LM loader; nothing is copied here
+                modelInfo = "model: Genie bundle in the APK (${packed!!.parts.size} parts, sha256 ${packed.sha.take(12)}…): /genie unpacks and checks it"
+                error(AiModel.GENIE_HINT)
+            }
             val path = if (packed != null) {
                 if (!AiModel.ready(this, packed)) { state = "copying"; tell() }
                 val p = AiModel.ensure(this, packed) { done, total ->
