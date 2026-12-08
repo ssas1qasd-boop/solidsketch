@@ -78,4 +78,20 @@ class AiGenieTest {
         assertEquals("NPU worker · query 2000 ms · 40 tok · 20.0 tok/s", seen[1])
         assertTrue(seen[2], seen[2].contains("ERROR applyLora: Genie 1003"))
     }
+
+    /** Owner 2026-12-08: the Genie build of the full stage 2 has a context of 8192 (CL 8192); the LiteRT NPU build has 4096.
+     *  The chat prompt is fitted to the window the loaded bundle really has, so the size is read from its config. */
+    @Test fun contextSizeComesFromTheBundleConfig() {
+        assertEquals(8192, AiGenie.contextSize("""{"dialog":{"context":{"version":1,"size":8192,"n-vocab":262144}}}"""))
+        assertEquals(0, AiGenie.contextSize("""{"dialog":{}}"""))
+        assertEquals(0, AiGenie.contextSize("not json"))
+    }
+
+    @Test fun the8192WindowKeepsTheFullPromptThe4096OneCannot() {
+        val skills = "\n# Skill: solidsketch-commands\n" + "c".repeat(3000)
+        val req = "make a box 10 x 10 x 10"
+        val c = AiGenie.contextSize("""{"dialog":{"context":{"size":8192}}}""")
+        assertTrue("4096 cannot keep the full prompt", AiAgent.fitSystem(req, 4096, skills).kind != "full")
+        assertEquals("full", AiAgent.fitSystem(req, c, skills).kind)
+    }
 }
