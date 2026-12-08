@@ -465,7 +465,9 @@ object AiAgent {
     /** Part C: the skills' context budget: what the context leaves after the base prompt and room for the turns. */
     fun skillsBudget(ctxTokens: Int): Int {
         val ctx = if (ctxTokens > 0) ctxTokens else 4096
-        return (ctx * 6 / 10 - AiSkills.approxTokens(SYSTEM_PROMPT)).coerceAtLeast(300)
+        // owner's S25 Ultra 2026-12-08 (4,166 >= 4,096 on the NPU): system + skills within 55 % of the window, the rest for
+        // the body list, the request, the tool turns and the answer
+        return (ctx * 55 / 100 - AiSkills.approxTokens(SYSTEM_PROMPT)).coerceAtLeast(150)
     }
 
     /** The Ø values of a drawing text. */

@@ -60,7 +60,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
         internal var cancelHook: (() -> Unit)? = null
         val cancelled get() = stop.get()
         /** The title isolated (U+2068..U+2069), so an Arabic title keeps its place in "Agent N · <title>: <answer>". */
-        val label get() = "Agent $n · \u2068${task.title}\u2069"
+        val label get() = if (of == 1) "\u2068${task.title}\u2069" else "Agent $n · \u2068${task.title}\u2069"   // one request = no "Agent" wording (owner: team only when asked)
         /** 0..1: grows with each tool call, 1 when finished. */
         val progress: Double get() = when (state) {
             State.DONE, State.FAILED, State.CANCELLED -> 1.0

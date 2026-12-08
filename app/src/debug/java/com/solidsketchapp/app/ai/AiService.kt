@@ -283,6 +283,9 @@ class AiService : Service() {
             }
         } catch (t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); return }
         val before = book.history(sid)
+        // owner's S25 Ultra 2026-12-08: "Input token ids are too long ... 4166 >= 4096" came back as a JNI error; say it plainly
+        AiNpuRetry.tooLong(book.system(sid), before.map { it.text }, text, ctxTokens)?.let { m ->
+            android.util.Log.w("SsAi", "turn refused before sending: $m"); reply(to, ERROR, Bundle().apply { putString("error", m) }); return }
         book.add(sid, true, text)
         var done = CountDownLatch(1)
         val all = StringBuilder()

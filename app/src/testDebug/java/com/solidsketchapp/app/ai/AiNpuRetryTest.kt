@@ -30,4 +30,20 @@ class AiNpuRetryTest {
         assertTrue(AiNpuRetry.oneConversation(onEmulator = false))
         assertTrue(!AiNpuRetry.oneConversation(onEmulator = true))
     }
+
+    @Test fun tokensAreEstimatedHighForArabicAndJson() {
+        assertTrue(AiSkills.approxTokens("اعمل صندوق ٤٠ في ٢٠") >= 10)   // 19 chars: chars/4 said 5
+        assertEquals(30, AiSkills.approxTokens("x".repeat(100)))
+    }
+
+    @Test fun theAgentPromptLeavesRoomOn4096() {
+        val sys = AiSkills.approxTokens(AiAgent.SYSTEM_PROMPT)
+        assertTrue("system $sys + skills ${AiAgent.skillsBudget(4096)}", sys + AiAgent.skillsBudget(4096) <= 3000)
+    }
+
+    @Test fun aTurnThatDoesNotFitIsRefusedWithAClearMessage() {
+        assertNull(AiNpuRetry.tooLong("s".repeat(3000), listOf("hi"), "make a box", 4096))
+        val m = AiNpuRetry.tooLong("s".repeat(13000), emptyList(), "انت فاهم انا عاوز ايه ؟", 4096)!!
+        assertTrue(m, m.contains("does not fit") && m.contains("4096"))
+    }
 }
