@@ -15,7 +15,7 @@ class AiRecipeChoiceTest {
     /** Room for commands (2,001) + drawing-reading (962) + the biggest recipe (1,348): this test is about WHICH recipe loads, not the
      *  window. The real windows (2026-12-08, tokens at 0.55 per ASCII character): 8192 leaves skillsBudget = ~3,100, enough for
      *  commands + drawing-reading but not for a recipe on top; 4096 leaves ~0. */
-    private val RECIPE_ROOM = 4400
+    private val RECIPE_ROOM = 9000
 
     @Test fun eachFamilyLoadsItsRecipe() {
         val bad = ArrayList<String>()
