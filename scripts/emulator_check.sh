@@ -452,6 +452,26 @@ for l in open(sys.argv[1], encoding="utf-8"):
     if "answer" in r: print("TURN", r.get("id"), int(r.get("ms", 0)), "ms |", r["sent"][-160:].replace("\n", " "), "=>", r["answer"][:400].replace("\n", " "))
 PY
   [ -n "$(adb shell pidof $PKG | tr -d '\r')" ] && log "app still running after team: OK" || log "PROBLEM: the app is not running"
+elif [ "$PLAN" = spot-chat-skillcalls ]; then  # ---- owner 2026-12-08 ~14:40: does the CURRENT model emit load_skill? (7 requests, real Gemma CPU build, no training) ----
+  STEP_FILES=""
+  adb reverse tcp:8765 tcp:8765
+  quick "the real Gemma 4 E2B (CPU build) on the runner" ai-remote http://127.0.0.1:8765
+  cmd clear clear-all > /dev/null; cmd ui-close ui-close > /dev/null; cmd view view iso > /dev/null
+  quick "chat open" ai-chat open
+  n=0
+  for q in "make a bushing 30 mm outer diameter, 20 mm bore, 25 mm long" "make a stepped shaft: 20 mm diameter 40 mm long, then 30 mm diameter 30 mm long, then 16 mm diameter 20 mm long" "make an L bracket 60 x 40 mm legs, 5 mm thick, 30 mm wide" "make a plate 100 x 60 x 8 mm with 4 holes of 6 mm diameter near the corners" "how do I make a chamfer on an edge?" "make a box 20 x 30 x 10 mm" "delete last"; do
+    n=$((n+1)); WAIT=960; quick "$n: $q" ai-say "$(printf '%s' "$q" | base64 -w0)" model 900; WAIT=300
+    echo "SKILLCASE $n $LAST_RES ${LAST_DT}s $q"
+    cmd clear clear-all > /dev/null
+  done
+  cp "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" "$OUT/ai-turns.txt" 2>/dev/null || true
+  python3 -I - "${AI_LOOP_LOG:-logs/ai_loop_turns.jsonl}" <<'PY' || true
+import json, sys
+for l in open(sys.argv[1], encoding="utf-8"):
+    try: r = json.loads(l)
+    except Exception: continue
+    if "answer" in r: print("TURN", r.get("id"), int(r.get("ms", 0)), "ms |", r["sent"][-200:].replace("\n", " "), "=>", r["answer"][:500].replace("\n", " "))
+PY
 elif [ "${PLAN#spot-}" != "$PLAN" ]; then  # ---- AI plan Phase 1 spot check (owner 2026-12-04, round 2 rules) ----
   # spot-replay-<k>of<n>: shard k of every sample in tests/ai/spot/replay.txt, its calls.jsonl on the editor's own AI host
   # (no model). spot-chat-<family>-<k>of<n>: shard k of that family's samples in chat.txt, the PDF in the chat with the real
