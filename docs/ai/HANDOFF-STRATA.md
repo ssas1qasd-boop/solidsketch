@@ -11,6 +11,13 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 14:25 UTC (hourly status, agent 1; this machine's clock)
+- Stage 3 NOT complete: lora-g v4 (session 2) still QUEUED on Kaggle T4 x2, about 6.8 h since the ~07:35 UTC push, no error (last operator pull 48070044143 at 13:30 UTC; next ~14:30).
+- Owner (~13:40 UTC) overrode the "no new APK now" line: build the 8192 Genie phone APK with on-demand skills now. Owner (~14:05) wants agent 4 to own it. Run 48076297867 (Emulator check, plan=apk-model-genie-47963374981-qairt-npu-stage2, stage5-genie8k head 8b81a6d) started 14:00 UTC, still in progress; the previous build of this kind took 62 min, so about 15:00 UTC. No role LoRAs inside; phone NPU load / 8192 behaviour / adapter switching NOT verified on a phone.
+- Agent 4 (restarted ~14:05, owns the APK): pushed fd7ce0a on stage5-genie8k: skills on/off in the debug app = top-right menu (3 dots) > "AI skills..." (one switch per skill, also the "Skills" chip in the AI chat); no master switch; a skill switched off is not in the names-only index. A Build APK run 48080233156 (CI of that push) is in progress.
+- Agent 3 (restarted ~14:15): stage 4 data was already done: run 47746512361, 3,200 rows (replay 616, weak_kinds 300, howto 144, new_kinds 255, stage2_lessons 395, factory_new 434, z2c_new 1,056), overlaps 0, leak_gate OK, dataset solidsketch-ai-train-s4 "ready" in that run's log (artifacts expired, not re-verified on Kaggle); reward_filtered 0 and emulator_ok 0 until stage 3. Stage 3 chat test prepared, NOT run: docs/ai/STAGE3-CHAT-TEST.md (240 chat samples + held-out 150 / clean 132 + Zero-to-CAD 100). Pushed 7f39278 on stage4-prep.
+- OPEN: Kaggle queue (6.8 h); stage 2 per-family chat numbers are not in the repo (pull them from the stage 2 spot-chat run before the stage 3 table); reward-log patch missing for session 2; Zero-to-CAD drop; NPU accuracy unmeasured; no role adapter bins in the 8192 bundle.
+
 ### 2026-12-08 13:25 UTC (hourly status, agent 1; this machine's clock)
 - Stage 3 NOT complete: lora-g v4 (session 2, pushed ~07:35 UTC) is STILL QUEUED on Kaggle T4 x2 (train-pull run 48069122753 at ~13:22 UTC; operator pull 48059576950 at 12:30 UTC said the same). About 5.8 h in the queue, no error. Session 1 result unchanged: held-out 134/150 (start 133), Zero-to-CAD 62/100 (start 71).
 - Operator: alive (note 12:30 UTC, commit 11975bf); the 10:25 and 11:25 runs left no note. Next operator pull ~13:30 UTC.
