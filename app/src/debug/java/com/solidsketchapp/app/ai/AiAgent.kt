@@ -116,6 +116,8 @@ object AiAgent {
         }
         /** {"read_skill":"<name>","section":"<id>"}: a reference section of a loaded skill (AiSkills.section). */
         data class ReadSkill(val skill: String, val section: String) : Call() { override val changes = false }
+        /** {"load_skill":"<name or words>"}: the skills are not in the system prompt (owner 2026-12-08); the model asks for one (AiSkills.load). */
+        data class LoadSkill(val skill: String) : Call() { override val changes = false }
     }
 
     class Spec(val name: String, val args: String, val what: String)
@@ -201,6 +203,14 @@ object AiAgent {
             (n == "sketchExtrude" && Regex("extrude|sketch|profile|بثق|اسكتش").containsMatchIn(t)) }
     }
 
+    /** The one line that tells the model which skills it can load (names only; the guide-* sections and the exam answer are left out).
+     *  Owner 2026-12-08 ~08:35 UTC: the skills' bodies are not in the system prompt any more. */
+    fun skillIndex(all: List<AiSkills.Skill>): String {
+        val names = all.filter { !it.name.startsWith("guide-") && !AiSkills.examAnswer(it) }.map { it.name }
+        return if (names.isEmpty()) "" else "Skills you can load when the request needs one: {\"load_skill\":\"<name>\"} gives its text. Names: " +
+            names.joinToString(", ") + ".\n"
+    }
+
     class Fit(val kind: String, val system: String)
 
     /** The biggest system prompt that leaves [reserve] tokens of [ctx]: full + skills, full, compact (the request's tools,
@@ -250,6 +260,7 @@ object AiAgent {
         }
         if (json.has("cannot")) return Parsed.Cannot(json.optString("cannot"))
         if (json.has("answer")) return Parsed.Answer(json.optString("answer"))
+        if (json.has("load_skill")) return Parsed.Tool(Call.LoadSkill(json.optString("load_skill").trim().ifEmpty { return Parsed.Invalid("load_skill needs a skill name") }))
         if (json.has("read_skill")) return Parsed.Tool(Call.ReadSkill(json.optString("read_skill"), json.optString("section", "")))
         val tool = json.optString("tool", json.optString("name", ""))
         if (tool.isEmpty()) return Parsed.Invalid("write a tool call {\"tool\":...} or the final {\"answer\":\"...\"}")

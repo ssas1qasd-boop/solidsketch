@@ -128,6 +128,16 @@ object AiSkills {
         }
     }
 
+    /** The answer to {"load_skill":<name or words>}: the skill of that exact name, else the best match for the words
+     *  (as a question, so a guide-* section can answer); its text capped at 6,000 characters. Else an error naming the skills. */
+    fun load(all: List<Skill>, nameOrWords: String): String {
+        val w = nameOrWords.trim()
+        val s = all.firstOrNull { it.name.equals(w, true) }
+            ?: choose(all.filter { !it.always }, "$w ?", emptyList(), Int.MAX_VALUE).skills.firstOrNull { !examAnswer(it) }
+            ?: error("no skill \"$w\"; the skills are ${all.filter { !it.name.startsWith("guide-") && !examAnswer(it) }.joinToString(", ") { it.name }}")
+        return promptBlock(Choice(listOf(s), "")).trimStart('\n').take(6000)
+    }
+
     /** The answer to {"read_skill":<skill>,"section":<id>}: that section from the skill's reference files (or its body),
      *  else an error naming what exists (sent back to the model). */
     fun read(all: List<Skill>, skill: String, id: String): String {

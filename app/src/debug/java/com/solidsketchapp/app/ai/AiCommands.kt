@@ -130,6 +130,7 @@ object AiCommands {
         "\\{\"tool\":\"circularPattern\",${k("body", BODY)},${k("n", "[0-9]{1,2}")},${k("x", NUM)},${k("y", NUM)},${k("deg", NUM)}\\}",
     )
     val REGEX: String = (TOOL_LINES + listOf(
+        "\\{\"load_skill\":\"[^\"\\\\\\n]{1,60}\"\\}",
         "\\{\"read_skill\":\"[a-z-]{1,40}\",\"section\":\"[^\"\\\\\\n]{1,60}\"\\}",
         "\\{\"answer\":$TEXT\\}",
         "\\{\"cannot\":$TEXT\\}")).joinToString("|", "(", ")")

@@ -102,6 +102,7 @@ class AiLoopTest {
                 }
             }
             is AiAgent.Call.ReadSkill -> AiSkills.read(skills, call.skill, call.section)
+            is AiAgent.Call.LoadSkill -> AiSkills.load(skills, call.skill)
         }
     }
 

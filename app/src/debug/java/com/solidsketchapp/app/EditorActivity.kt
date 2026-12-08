@@ -4533,6 +4533,7 @@ class EditorActivity : ComponentActivity() {
                 } finally { SsNative.free(tm); SsNative.free(um) }
             }
             is AiAgent.Call.ReadSkill -> com.solidsketchapp.app.ai.AiSkills.read(aiSkillsAll(), call.skill, call.section)
+            is AiAgent.Call.LoadSkill -> com.solidsketchapp.app.ai.AiSkills.load(aiSkillsAll(), call.skill)
             is AiAgent.Call.SketchExtrude -> {  // AI plan Phase 1 (the factory's sketch + extrude; not in the model's tool list yet)
                 val m = com.solidsketchapp.app.ai.AiParts.sketchExtrude(call)
                 if (m == 0L) error("the profile has no closed region")
@@ -4865,6 +4866,7 @@ class EditorActivity : ComponentActivity() {
         ag.ctx = if (aiCtx > 0) aiCtx else 4096   // owner's S25 Ultra 2026-12-08: the prompt is fitted to this window
         // SKILLS-LOOP 1.2: each agent's skills within the real context budget; the body list before its task
         val all = try { aiSkillsAll() } catch (t: Throwable) { emptyList() }
+        ag.skillIndex = com.solidsketchapp.app.ai.AiAgent.skillIndex(all)   // owner 2026-12-08 ~08:35 UTC: skills load on demand
         ag.skills = { a ->
             val c = com.solidsketchapp.app.ai.AiSkills.choose(all, a.task.task, mimes, com.solidsketchapp.app.ai.AiAgent.skillsBudget(aiCtx))
             android.util.Log.i("SsAi", "agent ${a.n}: ${c.note} (context $aiCtx tokens)")

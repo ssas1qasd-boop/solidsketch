@@ -18,6 +18,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
     var skills: (Agent) -> String = { "" }
     /** The model's window in tokens ([AiAgent.fitSystem]). */
     var ctx: Int = 4096
+    /** The line that names the loadable skills ([AiAgent.skillIndex]); owner 2026-12-08: the skills are loaded on demand, not put in the prompt. */
+    var skillIndex: String = ""
     /** Part C: the body list put before an agent's task (AiAgent.bodyList), or "". */
     var bodies: () -> String = { "" }
     /** Where drawing requests keep their task map (AiMap plan-<hash>.json), or null (not kept). */
@@ -184,7 +186,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
             val block = skills(a)
             // owner's S25 Ultra 2026-12-08: the prompt must fit the model's window (NPU build: 4,096) with room to work
             val q = AiAgent.questionSystem(block)?.takeIf { AiSkills.approxTokens(it) + AiAgent.RESERVE <= ctx }
-            val fit = AiAgent.fitSystem(a.task.task, ctx, block, system(a).removePrefix(AiAgent.SYSTEM_PROMPT))
+            val fit = AiAgent.fitSystem(a.task.task, ctx, "", system(a).removePrefix(AiAgent.SYSTEM_PROMPT) + skillIndex)
             a.fit = if (q != null) "guide" else fit.kind
             model.open(a.session, q ?: fit.system)
             val llm: (String) -> String = { msg ->
