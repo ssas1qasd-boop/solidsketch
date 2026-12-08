@@ -5,7 +5,7 @@ Usage: python3 tools/train/compare.py v1/eval.json v2/eval.json"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "evalsets"))
 from metrics import table
-from frozen import z2c_eval, MANIFEST
+from frozen import z2c_eval, MANIFEST, held_out_clean, clean_score, HELD_N
 
 NAMES = {"right": "map line", "task": "task call", "fix": "fix", "howto": "user guide question"}
 
@@ -33,6 +33,15 @@ def main(paths):
     for k in [None] + kinds:
         print(f"| {'factory 150' if k is None else NAMES.get(k, k)} | {cell(base, 'base', k)} | " +
               " | ".join(cell(v, "trained", k) for v in vs) + " |")
+    # owner 2026-12-06 rule 1: every stage also on the clean subset (turns never in a training file), from the saved answers
+    clean = held_out_clean(os.environ.get("SS_FROZEN_MANIFEST") or MANIFEST)
+    def ccell(v, st):
+        r = ((v or {}).get(st) or {}).get("rows")
+        if not r: return "–"
+        if len(r) < HELD_N: return f"{len(r)} rows, not {HELD_N}"
+        ok, n = clean_score(r[:HELD_N], clean); return f"{ok}/{n} ({100 * ok / n:.0f} %)"
+    if clean:
+        print(f"| clean {len(clean)} (never in training) | {ccell(base, 'base')} | " + " | ".join(ccell(v, "trained") for v in vs) + " |")
     # review item #5: Zero-to-CAD on its own row (the 100 frozen turns, manifest z2c_eval); "-" = that run did not score it
     frz = z2c_eval(os.environ.get("SS_FROZEN_MANIFEST") or MANIFEST); want = frz["sig"] if frz else None
     def zcell(v, st):
