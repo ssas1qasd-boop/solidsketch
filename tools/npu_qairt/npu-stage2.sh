@@ -5,7 +5,7 @@
 # rows only (solidsketch-ai-train-z2c train.jsonl) -> SM8750 / HTP v79 ctx bin + adapter sections -> flat Genie bundle.
 set -uo pipefail
 O=${1:-out}; S=${QAIRT_SDK:?}; H=$(cd "$(dirname "$0")" && pwd); W=/mnt/q/s2; mkdir -p "$W" "$O"; CTX=${S2_CTX:-8192}; LAY=35
-step() { local n=$1; shift; echo "## $n $(date -u +%H:%M)"; "$@" > "$W/$n.log" 2>&1; local rc=$?; echo "rc=$rc"; tail -${TL:-25} "$W/$n.log" | cut -c1-600 | sed 's/^/    /'; return $rc; }
+step() { local n=$1; shift; echo "## $n $(date -u +%H:%M)"; set -o pipefail; "$@" 2>&1 | tee "$W/$n.log" | grep --line-buffered -E "ERROR|Error|rror:|Killed|saved|Saved|completed|calibration:|trained adapter|attach points" | cut -c1-300 | sed 's/^/  > /'; local rc=${PIPESTATUS[0]}; echo "rc=$rc $(date -u +%H:%M)"; tail -${TL:-25} "$W/$n.log" | cut -c1-600 | sed 's/^/    /'; return $rc; }
 SWAP_G=${SWAP_G:-48} . "$H/venv.sh"; ( while sleep 120; do echo "$(date -u +%H:%M) $(free -m | awk '/Mem/{print "mem "$3} /Swap/{print "swap "$3}' | tr '\n' ' ') $(df -h / | awk 'NR==2{print "disk "$3}')"; done ) &  echo "kaggle user: ${KU:-?}  model: $MD"; df -h / | tail -1
 AD=/mnt/q/s2ad; [ -f "$AD/adapter_model.safetensors" ] || kaggle datasets download -d "$KU/${S2_ADAPTER_DS:-solidsketch-lora-z-final}" -p "$AD" --unzip 2>&1 | tail -1
 AD=$(dirname "$(find "$AD" -name adapter_model.safetensors | head -1)"); cat "$AD/adapter_config.json" | head -c 600; echo

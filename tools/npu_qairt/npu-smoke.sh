@@ -5,10 +5,11 @@
 set -uo pipefail
 O=${1:-out}; S=${QAIRT_SDK:?}; H=$(cd "$(dirname "$0")" && pwd); W=/mnt/q/ns; mkdir -p "$W" "$O"
 LAY=${NS_LAYERS:-10}; SEQ=${NS_SEQ:-128}; CTX=${NS_CTX:-4096}
-step() { local n=$1; shift; echo "## $n"; "$@" > "$W/$n.log" 2>&1; local rc=$?; echo "rc=$rc"; tail -${TL:-25} "$W/$n.log" | cut -c1-600 | sed 's/^/    /'; return $rc; }
+step() { local n=$1; shift; echo "## $n $(date -u +%H:%M)"; set -o pipefail; "$@" 2>&1 | tee "$W/$n.log" | grep --line-buffered -E "ERROR|Error|rror:|Killed|saved|Saved|completed|calibration:|trained adapter|attach points" | cut -c1-300 | sed 's/^/  > /'; local rc=${PIPESTATUS[0]}; echo "rc=$rc $(date -u +%H:%M)"; tail -${TL:-25} "$W/$n.log" | cut -c1-600 | sed 's/^/    /'; return $rc; }
 MD=/mnt/q/gemma; mkdir -p $MD; [ -n "$(find $MD -name config.json)" ] || kaggle models instances versions download google/gemma-4/transformers/gemma-4-e2b-it/1 -p $MD --untar 2>&1 | tail -2
 MD=$(dirname "$(find $MD -name config.json | head -1)")
 [ -f /mnt/swapq ] || { sudo fallocate -l 28G /mnt/swapq && sudo chmod 600 /mnt/swapq && sudo mkswap /mnt/swapq >/dev/null && sudo swapon /mnt/swapq; }
+( while sleep 120; do echo "[tick $(date -u +%H:%M)] $(free -m | awk '/Mem/{print "mem "$3} /Swap/{print "swap "$3}' | tr '\n' ' ')"; done ) &
 python3.12 -m venv /mnt/q/vh && /mnt/q/vh/bin/pip install -q --extra-index-url https://download.pytorch.org/whl/cpu "qai-hub-models==0.68.0" 2>&1 | tail -1
 /mnt/q/vh/bin/pip install -q --extra-index-url https://download.pytorch.org/whl/cpu "transformers>=5.10,<5.11" "aimet-onnx==2.28.0" accelerate==1.12.0 \
   sentencepiece==0.2.1 onnx==1.18.0 onnxscript==0.7.0 onnx-ir==0.2.1 torch==2.10.0 torchvision==0.25.0 onnxruntime==1.31.0 psutil datasets \
