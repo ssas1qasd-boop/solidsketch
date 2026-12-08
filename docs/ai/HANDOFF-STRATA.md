@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 ~03:15 Cairo
+- NPU TEST APK WITH THE 4 ADAPTERS for the owner: run 47958249983, artifact apk-model-genie-47955101758-qairt-npu-smoke (base.apk 130 MB + split_model0 2.47 GB, SAI; ~5 GB free). Agent 3's smoke build (run 47955101758) + 4 adapters (worker/retry/judge/plan, 6.7 MB each). Replaces the base-only APK 47940517069. /genie in the AI chat prints load/unpack/RAM and per turn seat, adapter switch us, query ms, tok/s, errors. Emulator install + unpack OK; not verified on a phone. base_default_adapter.bin is not in the bundle; if Genie asks for it the error shows in the chat.
+
 ### 2026-12-08 02:37 Cairo
 - No change since ~02:15: stage 3 full try 2 running on Kaggle; FULL stage 2 NPU rerun 47949036422 and smoke rerun 47955101758 running (agent 3 a761e69e: live key-line logs + memory ticks).
 
