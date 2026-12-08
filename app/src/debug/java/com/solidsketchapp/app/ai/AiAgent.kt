@@ -207,7 +207,7 @@ object AiAgent {
      *  Owner 2026-12-08 ~08:35 UTC: the skills' bodies are not in the system prompt any more. */
     fun skillIndex(all: List<AiSkills.Skill>): String {
         val names = all.filter { !it.name.startsWith("guide-") && !AiSkills.examAnswer(it) }.map { it.name }
-        return if (names.isEmpty()) "" else "Skills you can load when the request needs one: {\"load_skill\":\"<name>\"} gives its text. Names: " +
+        return if (names.isEmpty()) "" else "Skills (load one when needed): {\"load_skill\":\"<name>\"}. Names: " +
             names.joinToString(", ") + ".\n"
     }
 
