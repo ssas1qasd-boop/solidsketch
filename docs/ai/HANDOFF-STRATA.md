@@ -11,6 +11,12 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 17:28 UTC (hourly status, agent 1; this machine's clock)
+- Stage 3 NOT complete: lora-g v4 (session 2, run 48011040006, pushed ~07:35 UTC) still QUEUED on Kaggle T4 x2, about 10 h, no error (operator train-pull 48118185405 at 17:30 UTC; next pull ~18:30). Step 8 waits for stage 3 COMPLETE (GRPO 75/75 + 4 role adapters).
+- Agent 3 (stage4-prep): skill_rows.py now uses agent 4's final names-only index text (commit b2792f7, 16:34 UTC). Stage 4 data rebuild with skill_calls = CI run 48107644953 (emulator-check workflow, plan train, job "train / train" in_progress since 16:34 UTC, about 55 min; other jobs skipped). No counts / overlaps / dataset id yet (log not readable until the run ends). Report expected when it finishes.
+- Agent 4 (stage5-genie8k): done, no new commits since 0ba3904 (15:05 UTC). APK run 48076297867 unchanged (CI-verified only; NPU on a phone not verified).
+- OPEN: Kaggle queue (~10 h); skill_calls rebuild numbers; real-model check of the TRAINED model for load_skill (only base Gemma tested: 0/7); stage 2 per-family chat numbers; reward-log patch missing for session 2; Zero-to-CAD drop (62 vs 71); NPU accuracy; no role adapter bins in the 8192 bundle.
+
 ### 2026-12-08 16:27 UTC (hourly status, agent 1; this machine's clock)
 - Stage 3 NOT complete: lora-g v4 (session 2) still QUEUED on Kaggle T4 x2, about 8.9 h since the ~07:35 UTC push, no error (operator pull 48093472123 at 15:30 UTC; the 16:30 pull run 48105851418 had just started).
 - Agent 4 final report (APK run 48076297867, head 8b81a6d): success; artifact apk-model-genie-47963374981-qairt-npu-stage2 = base.apk 129.8 MB + split_model0 3.76 GB (14 parts) + split_model1 1.82 GB (7 parts); read from the job log only (zip not downloaded): install-multiple OK on an Android 16 x86_64 emulator, model sha256 OK, no crash/ANR; skills-in-APK not unpacked. NOT verified: NPU load on a phone, 8192 behaviour, adapter switching. After that APK: 2 JVM failures fixed (tools/train/stage5/grammar.txt lacked the load_skill alternative; names-only index 163 -> 146 tokens, text `Skills (load one when needed): {"load_skill":"<name>"}. Names: <names>.`), commit 0ba3904, rerun 48089231885 all JVM green. The APK the owner has still has the older, longer index text; the LoRA APK will use the new head.
