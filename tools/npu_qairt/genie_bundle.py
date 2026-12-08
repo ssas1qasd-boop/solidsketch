@@ -22,7 +22,9 @@ if pf.stat().st_size == 262144 * nfull * bpe and pe["size"] < nfull:
     a = np.memmap(pf, dtype=np.uint8 if bpe == 1 else np.uint16, mode="r", shape=(262144, nfull))
     np.ascontiguousarray(a[:, :pe["size"]]).tofile(str(pf) + ".cut"); del a; os.replace(str(pf) + ".cut", pf)
     print("PLE LUT cut to", pe["size"], "columns:", pf.stat().st_size)
-shutil.copy(ctxbin, O / ctxbin.name); shutil.copy(ck / "tokenizer.json", O / "tokenizer.json")
+shutil.copy(ctxbin, O / ctxbin.name)
+for d in ctxbin.parent.glob("*_default_adapter.bin"): shutil.copy(d, O / d.name)   # written by the generator next to the sections
+shutil.copy(ck / "tokenizer.json", O / "tokenizer.json")
 adapters = []
 for r, b in ads.items():
     shutil.copy(b, O / f"lora-{r}.bin"); adapters.append({"version": 1, "name": r, "path": f"lora-{r}.bin"})
