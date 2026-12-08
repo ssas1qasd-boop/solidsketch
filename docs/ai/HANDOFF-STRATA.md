@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 04:42 Cairo
+- Stage 3 full try 2 still running on Kaggle (no operator change note). FULL stage 2 NPU rerun 47963374981 still running (~1 h 10 min in). A server restart stopped agent 3 at ~02:07 UTC; agent 1 resumed it at 02:42 UTC (watch 47963374981, split if near the 6 h limit). Agent 3 7ae9e0ef: the bundle now also ships the generator's *_default_adapter.bin.
+
 ### 2026-12-08 03:40 Cairo
 - No change: stage 3 full try 2 running on Kaggle (no new operator note since 23:31 UTC = no change); FULL stage 2 NPU rerun 47963374981 running (agent 3 head d5d7d38d). Waiting for the owner's /genie screenshot from APK 47958249983.
 
