@@ -82,6 +82,9 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             return c.toString()
         }
 
+        /** The context window (tokens) of a bundle's base config (dialog.context.size); 0 when it has none or is not JSON. */
+        fun contextSize(base: String): Int = try { JSONObject(base).getJSONObject("dialog").getJSONObject("context").optInt("size", 0) } catch (e: Exception) { 0 }
+
         private fun abs(dir: String, p: String) = if (p.startsWith("/")) p else "$dir/$p"
     }
 }

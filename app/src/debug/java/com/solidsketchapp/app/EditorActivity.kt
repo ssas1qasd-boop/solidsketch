@@ -971,6 +971,8 @@ class EditorActivity : ComponentActivity() {
                             "NPU team ready: Genie load ${ms} ms, seats chat=plan, worker, retry, judge (adapters ${roles.ifEmpty { listOf("none") }}). Ask for a team task now.") +
                             "\nunpack ${if (bundle == null) "no bundle" else "${unpackMs / 1000} s"} · $ram"))
                         if (why != null) done(false, "genie not loaded: $why") else {
+                            // the bundle's own window (8192 for the full stage 2 Genie build): the prompt is fitted to it, not to 4096
+                            com.solidsketchapp.app.ai.AiGenie.contextSize(cf.readText()).takeIf { it > 0 }?.let { aiCtx = it }
                             val g = com.solidsketchapp.app.ai.AiGenie(com.solidsketchapp.app.ai.SsGenie, roles)
                             // owner: no adb on the phone, so every NPU turn is printed in the chat (seat, swap µs, ms, tok/s, errors)
                             g.onTurn = { t -> runOnUiThread { aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot(t.line())) } }
