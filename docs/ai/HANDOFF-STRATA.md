@@ -11,6 +11,13 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 13:25 UTC (hourly status, agent 1; this machine's clock)
+- Stage 3 NOT complete: lora-g v4 (session 2, pushed ~07:35 UTC) is STILL QUEUED on Kaggle T4 x2 (train-pull run 48069122753 at ~13:22 UTC; operator pull 48059576950 at 12:30 UTC said the same). About 5.8 h in the queue, no error. Session 1 result unchanged: held-out 134/150 (start 133), Zero-to-CAD 62/100 (start 71).
+- Operator: alive (note 12:30 UTC, commit 11975bf); the 10:25 and 11:25 runs left no note. Next operator pull ~13:30 UTC.
+- Agent 3 (restarted ~09:20): still NO push and NO run on stage4-prep (head 7bad6e3 from 07:31); clean stage 4 rebuild result NOT available; probably stopped. Restart only on the owner's word.
+- Agent 4: stopped (owner), head 8b81a6d on stage5-genie8k (on-demand skills), CI green. No new APK until the LoRA one.
+- OPEN: Kaggle queue (5.8 h); agent 3 silent; reward-log patch missing for session 2; Zero-to-CAD drop; NPU accuracy unmeasured; no role adapter bins in the 8192 bundle.
+
 ### 2026-12-08 12:16 UTC (hourly status, agent 1; this machine's clock)
 - Stage 3 NOT complete: lora-g v4 (session 2, GRPO 49-75 + 4 role adapters, pushed ~07:35 UTC) is STILL QUEUED on Kaggle T4 x2 (train-pull run 48058020438 at 12:16 UTC; about 4.7 h in the queue). No error. Session 1 result unchanged: held-out 134/150 (start 133), Zero-to-CAD 62/100 (start 71).
 - Operator: last note 09:30 UTC (run 48029317243, still queued). No operator note or run since then (the 10:25 and 11:25 hourly runs left no trace on ai-agents-skills). Needs a check that the scheduled task trig_01D4zcS871x2MEUhpeQFPeRq is still firing.

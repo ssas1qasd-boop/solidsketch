@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 12:16 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 13:25 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -31,7 +31,8 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 
 Don't touch `ai-agents`, the default branch or PR #2.
 
-## 2. State (refreshed with each hourly status; last UTC 12:16, takeover by the Claude of this session done at 06:40 UTC)
+## 2. State (refreshed with each hourly status; last UTC 13:25, takeover by the Claude of this session done at 06:40 UTC)
+- **13:25 UTC update:** stage 3 still NOT complete: lora-g v4 QUEUED on Kaggle (train-pull 48069122753, ~5.8 h, no error). Operator alive (note 12:30). Agent 3 (a50f81fab52fbe6ee) still pushed nothing (probably stopped); agent 4 stopped (head 8b81a6d, CI green). Next hourly status 14:25.
 - **12:16 UTC update:** stage 3 still NOT complete: lora-g v4 QUEUED on Kaggle (train-pull 48058020438, ~4.7 h in queue, no error). Operator silent since its 09:30 note (check trig_01D4zcS871x2MEUhpeQFPeRq fires); agent 3 (a50f81fab52fbe6ee) pushed nothing since restart (stage 4 rebuild result unknown, maybe stopped); agent 4 stopped (head 8b81a6d, CI green). Next hourly status 13:16.
 - **09:20 UTC update:** stage 3 still NOT complete (lora-g v4 QUEUED on Kaggle, train-pull 48027272609). Agent 3 (`a50f81fab52fbe6ee`, restarted ~09:20 on owner approval) = clean stage 4 data rebuild + chat-test prep; agent 4 is STOPPED (owner), last push 8b81a6d on stage5-genie8k = on-demand skills (load_skill + names-only index), CI 48024828215 / 48024829077 were running. Owner: no new APK now; he turns skills OFF in the app to test the 8192 Genie APK; on-demand skills ships in the next APK (with the 4 role LoRAs). Restarting agent 4 needs the owner's explicit ask. Agent ids of the old stopped agents: a7da13140ba01c391 (3), a8f4834b987550392 (4) are dead.
 - **Team now (owner 2026-12-08):** old account-2 operator DISABLED by the owner. New operator = scheduled task "SolidSketch training operator (hourly)" (trig_01D4zcS871x2MEUhpeQFPeRq, minute 25). Agent 1 (this Claude) sends the owner an hourly status (send_later) and TWO reports each time: this file (for Claude accounts) and `HANDOFF-STRATA.md` section 0 (for Strata). Agent 3 (a7da13140ba01c391): training review done (`docs/ai/REVIEW-TRAINING.md`), now clean stage 4 data rebuild. Agent 4 (a8f4834b987550392): 8192 Genie APK on branch `stage5-genie8k`, then merge the 4 trained role LoRAs.
