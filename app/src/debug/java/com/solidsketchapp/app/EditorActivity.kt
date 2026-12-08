@@ -4644,7 +4644,12 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** The model line of the chat (owner 2026-12-03): unpacking, loading, ready; Send waits for "ready". */
-    private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = when {
+    private val aiGenieBundle by lazy { com.solidsketchapp.app.ai.AiModel.isGenieBundle(com.solidsketchapp.app.ai.AiModel.inApk(this)) }
+    private fun aiModelLine(): com.solidsketchapp.app.ai.AiModelLine = aiModelLine0().let { l ->
+        if (l.ready || !aiGenieBundle) l else com.solidsketchapp.app.ai.AiModelLine(
+            "Genie NPU bundle in this APK: type /genie below and press Send to load it (the first time unpacks about 4 GB)", false, false, false, genie = true)
+    }
+    private fun aiModelLine0(): com.solidsketchapp.app.ai.AiModelLine = when {
         aiRemote != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · Gemma 4 E2B, CPU build on the PC ($aiRemoteName) · not the NPU", true)
         aiFakeModel != null -> com.solidsketchapp.app.ai.AiModelLine("Model ready · TEST model (scripted, not Gemma: the emulator has no NPU)", true)
         aiState == "copying" -> com.solidsketchapp.app.ai.AiModelLine("Unpacking the model from the APK (first start only)… ${aiProgress.coerceAtLeast(0)} %", false)

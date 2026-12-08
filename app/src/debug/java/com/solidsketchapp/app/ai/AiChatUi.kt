@@ -202,7 +202,17 @@ fun AiAgentChip(a: AiAgents.Agent, tick: Int, onCancel: (AiAgents.Agent) -> Unit
 }
 
 /** What the chat shows about the model (owner 2026-12-03): unpacking progress, loading, ready, or why not. */
-class AiModelLine(val text: String, val ready: Boolean, val error: Boolean = false, val askFileAccess: Boolean = false)
+class AiModelLine(val text: String, val ready: Boolean, val error: Boolean = false, val askFileAccess: Boolean = false, val genie: Boolean = false)
+
+/** Send button rule. The LiteRT-LM model is not loaded in a Genie-bundle APK, so "/genie" (which loads the bundle) must be
+ *  sendable then (owner's phone 2026-12-09: Send stayed grey, the hint said to type /genie). */
+object AiSendRule {
+    fun canSend(ready: Boolean, genieBundle: Boolean, busy: Boolean, input: String, hasAttachments: Boolean): Boolean {
+        if (busy) return false
+        val genieCmd = genieBundle && !hasAttachments && input.trim().startsWith("/genie")
+        return (ready && (input.isNotBlank() || hasAttachments)) || genieCmd
+    }
+}
 
 /** The chat sheet: opaque, header, model line, bubbles and the agents' chips, attachments, the "+" menu and the input bar
  *  (the Claude app's: a round Send on the left, the text box in the middle, "+" on the right). It sits above the
@@ -250,9 +260,9 @@ fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose:
                 }
             }
             Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                AiInputBar(chat, model.ready, onSend) { chat.plusOpen = !chat.plusOpen }
+                AiInputBar(chat, model.ready, model.genie, onSend) { chat.plusOpen = !chat.plusOpen }
             }
-            if (!model.ready) Text("Send is available when the model is ready", color = AI_GREY, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            if (!model.ready) Text(if (model.genie) "Type /genie, then Send, to load the NPU model" else "Send is available when the model is ready", color = AI_GREY, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         }
         // the "+" menu, above the bar on the right (the Claude app's)
         if (chat.plusOpen) Column(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 74.dp).width(200.dp)
@@ -272,10 +282,10 @@ fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose:
 /** One rounded bar: Send (↑, round, grey and disabled while the box is empty or the model not ready) on the left, the
  *  text box in the middle (right-to-left text follows the text), "+" on the right. */
 @Composable
-private fun AiInputBar(chat: AiChat, ready: Boolean, onSend: () -> Unit, onPlus: () -> Unit) {
+private fun AiInputBar(chat: AiChat, ready: Boolean, genie: Boolean, onSend: () -> Unit, onPlus: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(AI_BAR, RoundedCornerShape(28.dp)).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        val can = ready && !chat.busy && (chat.input.isNotBlank() || chat.attachments.isNotEmpty())
+        val can = AiSendRule.canSend(ready, genie, chat.busy, chat.input, chat.attachments.isNotEmpty())
         Box(Modifier.size(44.dp).background(if (can) Color(0xFFF0F0F0) else Color(0xFF3A4452), CircleShape).clickable(enabled = can) { onSend() }.testTag("ai-send"),
             contentAlignment = Alignment.Center) {
             Text("↑", color = if (can) Color(0xFF1E2430) else Color(0xFF7D8796), fontSize = 22.sp, fontWeight = FontWeight.Bold)
