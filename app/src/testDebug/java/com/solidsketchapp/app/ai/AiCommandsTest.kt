@@ -116,4 +116,8 @@ class AiCommandsTest {
         assertEquals(listOf("""{"tool":"move","body":"Sphere 2","dx":0,"dy":0,"dz":-5}"""), direct("move sphere 2 down 5"))
         assertEquals(listOf("""{"tool":"createSphere","d":30}"""), direct("كرة نصف قطر ١٥"))
     }
+
+    @Test fun aKeyboardYouIsY() {   // owner's phone 2026-12-08: "sphere d 30 at x 0 you 0 z 50" went to the model
+        assertEquals(direct("sphere d 30 at x 0 y 0 z 50"), direct("sphere d 30 at x 0 you 0 z 50"))
+    }
 }

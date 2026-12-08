@@ -343,6 +343,8 @@ private fun BoxScope.AiAgentsLayer(chat: AiChat, fab: Offset, project: (DoubleAr
     LaunchedEffect(chat.splitAt) { fly.snapTo(0f); fly.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
     val sw = LocalConfiguration.current.screenWidthDp.toFloat()
     for (a in agents) {
+        // owner's phone 2026-12-08: a failed agent's red marker stayed on the body; once the run is over it goes
+        if (!chat.busy && (a.state == AiAgents.State.FAILED || a.state == AiAgents.State.CANCELLED)) continue
         val c = a.box?.let { b -> project(DoubleArray(3) { (b[it] + b[3 + it]) / 2 }) }
         // a region / body off screen or unknown: the agents line up above the strip
         val goal = if (c != null && c[0] in 0.0..2000.0 && c[1] in 0.0..4000.0) Offset(c[0].toFloat(), c[1].toFloat())
