@@ -141,6 +141,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
+22:30 UTC 12-08 (operator): train-pull 48176312221: solidsketch-lora-g v4 (step 7 session 2) still RUNNING on Kaggle T4 x2, no error (ends ~00:45 UTC 12-09). Nothing failed, nothing to fix. Next train-pull about 00:30 UTC; then step 8 when stage 3 is COMPLETE.
 21:30 UTC 12-08 (operator): train-pull 48165152990: solidsketch-lora-g v4 (step 7 session 2) still RUNNING on Kaggle T4 x2, no error (ends ~00:45 UTC 12-09). Nothing failed, nothing to fix. Next train-pull about 23:30 UTC; then step 8 when stage 3 is COMPLETE.
 20:30 UTC 12-08 (operator): train-pull 48153688817: solidsketch-lora-g v4 (step 7 session 2) still RUNNING on Kaggle T4 x2, no error (ends ~00:45 UTC 12-09). Nothing failed, nothing to fix. Next train-pull about 22:30 UTC; then step 8 when stage 3 is COMPLETE.
 19:30 UTC 12-08 (operator): train-pull 48141989754: solidsketch-lora-g v4 (step 7 session 2) still RUNNING on Kaggle T4 x2, no error (started ~18:30 UTC, ends ~00:45 UTC 12-09). Nothing failed, nothing to fix. Next train-pull about 20:30 UTC; then step 8 when stage 3 is COMPLETE.
