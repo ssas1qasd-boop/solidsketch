@@ -54,6 +54,20 @@ def prompts_per_step(per_device, world, accum, num_gen):
     return per_device * world * accum // num_gen
 
 
+def reward_line(step, logs):
+    """The reward diagnostics of one Trainer log (TRL's own metrics, nothing computed here), or None without any."""
+    keys = ("reward", "reward_std", "frac_reward_zero_std", "completions/mean_length")
+    got = {k: logs[k] for k in keys if isinstance(logs.get(k), (int, float))}
+    return {"step": step, **got} if got else None
+
+
+def zero_std_streak(streak, logs):
+    """Logs in a row where every prompt's group tied (frac_reward_zero_std 1.0): GRPO learns nothing from such a step."""
+    f = logs.get("frac_reward_zero_std")
+    if not isinstance(f, (int, float)): return streak
+    return streak + 1 if f >= 1.0 else 0
+
+
 def is_done(global_step, max_steps):
     """Done only when every planned step ran (review 2026-12-06: `steps > 0` called a time-limited run done)."""
     return max_steps > 0 and global_step >= max_steps
@@ -239,13 +253,27 @@ class Watch(TrainerCallback):
         return control
 
 
+class RewardLog(TrainerCallback):
+    """Log only (review 2026-12-08): reward mean/std and the share of tied groups at every step, to reward_log.jsonl and the log."""
+    streak = 0
+    def on_log(self, args, state, control, logs=None, **kw):
+        if RANK != 0 or not logs: return control
+        row = reward_line(state.global_step, logs)
+        if row is None: return control
+        with open(f"{OUT}/reward_log.jsonl", "a") as f: f.write(json.dumps(row) + "\n")
+        self.streak = zero_std_streak(self.streak, logs)
+        say("reward", " ".join(f"{k}={v:.3g}" for k, v in row.items() if k != "step"), f"(step {row['step']})")
+        if self.streak >= 3: say(f"WARNING: {self.streak} logs in a row with every group tied (frac_reward_zero_std 1.0): no learning signal")
+        return control
+
+
 cfg = GRPOConfig(output_dir=f"{OUT}/grpo", learning_rate=LR, lr_scheduler_type="cosine", warmup_steps=0.05,
                  beta=0.0, num_generations=NUM_GEN, max_completion_length=MAX_NEW, temperature=1.0,
                  per_device_train_batch_size=NUM_GEN, gradient_accumulation_steps=2, gradient_checkpointing=True,
                  num_train_epochs=1, max_grad_norm=0.5, fp16=dt == torch.float16, bf16=dt == torch.bfloat16,
-                 logging_steps=5, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
+                 logging_steps=1, save_strategy="steps", save_steps=SAVE_STEPS, save_total_limit=2, report_to="none", log_completions=False, remove_unused_columns=False,
                  ddp_timeout=7200, ddp_find_unused_parameters=False)
-trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch()])
+trainer = GRPOTrainer(model=model, reward_funcs=REWARDS, args=cfg, train_dataset=train, processing_class=tok, callbacks=[Watch(), RewardLog()])
 ck = None
 if RESUME_DS:   # the next Kaggle session goes on from the last checkpoint (same prompts: seeded pick, same files)
     hits = [d for d in glob.glob("/kaggle/input/**/versions.json", recursive=True) if f"/{RESUME_DS}/" in d]

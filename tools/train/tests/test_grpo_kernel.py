@@ -14,7 +14,7 @@ def check(name, cond):
 # the pure helpers, taken out of the kernel without running it (it needs torch and a GPU)
 ns = {"glob": glob, "os": os}
 for node in tree.body:
-    if isinstance(node, ast.FunctionDef) and node.name in ("prompts_per_step", "is_done", "latest_checkpoint"):
+    if isinstance(node, ast.FunctionDef) and node.name in ("prompts_per_step", "is_done", "latest_checkpoint", "reward_line", "zero_std_streak"):
         exec(compile(ast.Module([node], []), "grpo.py", "exec"), ns)
     if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("PINS",) for t in node.targets):
         exec(compile(ast.Module([node], []), "grpo.py", "exec"), ns)
@@ -56,4 +56,16 @@ k = open(out).read() if r.returncode == 0 else ""
 check("stage3.sh embedding sets RESUME_DS and the rewards", 'RESUME_DS = "solidsketch-lora-g-ckpt"' in k and "def r_match" in k)
 check("embedded kernel compiles", r.returncode == 0 and subprocess.run([sys.executable, "-m", "py_compile", out]).returncode == 0)
 check("stage3.sh attaches the checkpoint dataset", '$XS]' in s3 and 'XS=",\\"$U/$CK\\""' in s3)
+
+# review 2026-12-08 proposal 1: log-only reward diagnostics (TRL's own per-log metrics), no change to the training math
+logs = {"reward": 2.1, "reward_std": 0.4, "frac_reward_zero_std": 0.25, "completions/mean_length": 40.0, "loss": 0.1, "learning_rate": 5e-5}
+rl = ns["reward_line"](7, logs)
+check("reward_line keeps step + reward mean/std + zero-std fraction + length", rl == {"step": 7, "reward": 2.1, "reward_std": 0.4, "frac_reward_zero_std": 0.25, "completions/mean_length": 40.0})
+check("reward_line is None for a log without reward keys (e.g. the final summary)", ns["reward_line"](7, {"train_runtime": 3.0}) is None)
+check("streak grows while every group ties (fraction 1.0)", ns["zero_std_streak"](2, {"frac_reward_zero_std": 1.0}) == 3)
+check("streak resets when any group differs", ns["zero_std_streak"](2, {"frac_reward_zero_std": 0.75}) == 0)
+check("streak unchanged for a log without the key", ns["zero_std_streak"](2, {"loss": 1}) == 2)
+check("kernel logs every step (logging_steps=1) so the reward curve is per step", re.search(r"logging_steps=1\b", src) is not None)
+check("kernel registers the reward logger and writes reward_log.jsonl", "RewardLog()" in src and "reward_log.jsonl" in src)
+check("training math untouched: beta, LR, generations, temperature", all(x in src for x in ("beta=0.0", "learning_rate=LR", "num_generations=NUM_GEN", "temperature=1.0")))
 print(f"grpo kernel: {ok}/{n}"); sys.exit(0 if ok == n else 1)
