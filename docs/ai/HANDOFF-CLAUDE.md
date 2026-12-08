@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 22:35 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-08 23:37 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -31,7 +31,8 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 
 Don't touch `ai-agents`, the default branch or PR #2.
 
-## 2. State (refreshed with each hourly status; last UTC 22:35, takeover by the Claude of this session done at 06:40 UTC)
+## 2. State (refreshed with each hourly status; last UTC 23:37, takeover by the Claude of this session done at 06:40 UTC)
+- **23:37 UTC update:** stage 3 ENDED WITH ERROR (GRPO 75/75, plan+judge adapters done, retry OOM, retry+worker missing); owner choice a/b/c pending, agent 1 recommends c. New OWNER lines: next stage = adapters + base + skill-calling, all 4 adapters train on load_skill, two modes only, Genie auto-load. Agents 3 and 4 were cut by a server restart: agent 3 resumed, agent 4 lost (last push 25563f9, full-model APK job still running, no link yet).
 - **22:35 UTC update:** stage 3 session 2 RUNNING (ends ~00:45 UTC 12-09). Agents 3 and 4 DONE, idle, no new commits since 18:52. Owner asked why no role LoRA in the 8192 bundle (answer: stage 3 not finished; merge after it). Still waiting for the owner's phone result of APK run 48131665051. Next hourly status 23:36.
 - **21:34 UTC update:** stage 3 session 2 RUNNING (ends ~00:45 UTC). Agents 3 and 4 DONE, idle, no new commits since 18:52. Still waiting for the owner's phone result of APK run 48131665051. Next hourly status 22:35.
 - **20:32 UTC update:** stage 3 session 2 RUNNING (ends ~00:45 UTC). Agents 3 and 4 both DONE and idle. Agent 4: JVM run 48140512411 green incl. AiSkillsAllOffTest + AiModelRouteTest; buttons not seen on a screen. Waiting for the owner's phone result of APK run 48131665051 (/genie, skills buttons). Next hourly status 21:32.
