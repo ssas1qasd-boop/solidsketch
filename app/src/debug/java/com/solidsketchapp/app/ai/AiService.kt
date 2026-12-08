@@ -40,6 +40,10 @@ class AiService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
     private var engine: Engine? = null
     private var conv: Conversation? = null
+    /** Owner's S25 Ultra 2026-12-08: the chat agent's conversation failed on the NPU while the load-time chat conversation
+     *  was still open ("1 live" + the main one; "Task failed with state: 7"). On the NPU only ONE conversation lives at a
+     *  time: no conversation at load, sessions in swap mode, the old one-shot path closes the live session first. */
+    @Volatile private var oneConv = false
     @Volatile private var state = "idle"  // idle, loading, ready, failed
     @Volatile private var error = ""
     @Volatile private var loadMs = 0L
@@ -147,7 +151,9 @@ class AiService : Service() {
                 visionBackend = if (need.vision) Backend.CPU() else null, audioBackend = if (need.audio) Backend.CPU() else null, cacheDir = cacheDir.path))
             e.initialize()
             engine = e
-            conv = e.createConversation(ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = sampler(AiAgent.SYSTEM_PROMPT)))  // AI-1: all tools
+            oneConv = AiNpuRetry.oneConversation(onEmulator)
+            if (oneConv) { sessionMode = "swap"; conv = null }   // the NPU: one conversation at a time, made on its turn
+            else conv = e.createConversation(mainConfig())  // AI-1: all tools
             vision = need.vision
             // SKILLS-LOOP 1.2: the real context of this model file (the skills block must fit in it with the turns)
             ctxTokens = try { com.google.ai.edge.litertlm.ModelInfo.from(path).use { it.maxContextTokens() } } catch (t: Throwable) { -1 }
@@ -174,7 +180,13 @@ class AiService : Service() {
         for (w in ws) reply(w, STATE, stateBundle())
     }
 
+    private fun mainConfig() = ConversationConfig(systemInstruction = Contents.of(AiAgent.SYSTEM_PROMPT), samplerConfig = sampler(AiAgent.SYSTEM_PROMPT))
+
     private fun send(text: String, to: Messenger?) {
+        if (oneConv && conv == null) engine?.let { e ->   // close the live session (swap rebuilds it from its history)
+            live?.let { try { convs.remove(it)?.close() } catch (t: Throwable) { } }; live = null
+            conv = try { e.createConversation(mainConfig()) } catch (t: Throwable) { null }
+        }
         val c = conv ?: run { reply(to, ERROR, Bundle().apply { putString("error", if (state == "failed") error else "The model is not loaded yet") }); return }
         val done = CountDownLatch(1)
         val all = StringBuilder()
@@ -207,12 +219,13 @@ class AiService : Service() {
     /** Point 10b: agent sessions (system prompt = the agent's) answer under the command grammar ([AiCommands.REGEX]) while
      *  the engine takes it; after the first refusal the grammar is off for the rest of the process (the chat says so). */
     @Volatile private var grammar = true
+    @Volatile private var samplerOn = true   // [AiNpuRetry]: off after a turn failed with it (owner's S25 Ultra, 2026-12-08)
     private fun constrained(system: String) = grammar && AiMap.regexFor(system) != null
     private val format by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiCommands.REGEX) }
     private val mapFormat by lazy { ResponseFormat(ResponseFormat.Type.REGEX, AiMap.REGEX) }  // owner 2026-12-04: the map lines
 
     /** #19 (owner 2026-12-06): greedy for map lines / task calls, the default sampler (null) for free text. */
-    private fun sampler(system: String) = AiDecode.forSystem(system)?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) }
+    private fun sampler(system: String) = if (!samplerOn) null else AiDecode.forSystem(system)?.let { SamplerConfig(topK = it.topK, topP = it.topP, temperature = it.temperature) }
 
     private fun config(system: String, history: List<AiSessionBook.Turn> = emptyList()) = ConversationConfig(
         systemInstruction = Contents.of(system), samplerConfig = sampler(system), enableResponseFormat = constrained(system),
@@ -225,7 +238,7 @@ class AiService : Service() {
         if (e == null) { reply(to, ERROR, Bundle().apply { putString("error", if (state == "failed") error else "The model is not loaded yet") }); return }
         val (pss0, nat0) = mem()
         book.open(sid, system)
-        var why = ""
+        var why = if (oneConv) "NPU: one conversation at a time" else ""
         if (sessionMode == "native") {
             try { convs[sid] = e.createConversation(config(system)) }
             catch (t: Throwable) {
@@ -251,25 +264,32 @@ class AiService : Service() {
         book.close(sid)
     }
 
-    /** One turn of [sid]'s own conversation. */
+    /** One turn of [sid]'s own conversation. A turn that fails before any text with the grammar or the greedy sampler on
+     *  is sent once more in a fresh conversation with the engine's plain defaults ([AiNpuRetry]; owner's S25 Ultra
+     *  2026-12-08: "Status Code: 13 ... Task failed with state: 7" on the NPU); what failed stays off for this process. */
     private fun sendTo(sid: String, text: String, to: Messenger?, image: String? = null) {
         val e = engine ?: run { reply(to, ERROR, Bundle().apply { putString("error", "The model is not loaded yet") }); return }
         if (!book.has(sid)) { reply(to, ERROR, Bundle().apply { putString("error", "no session $sid") }); return }
-        val c = try {
-            if (sessionMode == "native") convs[sid] ?: e.createConversation(config(book.system(sid))).also { convs[sid] = it }
+        fun make(history: List<AiSessionBook.Turn>) = e.createConversation(config(book.system(sid), history))
+        var c = try {
+            if (sessionMode == "native") convs[sid] ?: make(emptyList()).also { convs[sid] = it }
             else {
                 if (live != sid) {  // swap: this agent's conversation from its own history only
                     live?.let { try { convs.remove(it)?.close() } catch (t: Throwable) { } }
-                    convs[sid] = e.createConversation(config(book.system(sid), book.history(sid))); live = sid
+                    if (oneConv) { try { conv?.close() } catch (t: Throwable) { }; conv = null }
+                    convs[sid] = make(book.history(sid)); live = sid
                 }
                 convs[sid]!!
             }
         } catch (t: Throwable) { reply(to, ERROR, Bundle().apply { putString("error", describe(t)) }); return }
+        val before = book.history(sid)
         book.add(sid, true, text)
         var done = CountDownLatch(1)
         val all = StringBuilder()
         current = c
-        var useGrammar = constrained(book.system(sid))
+        var useGrammar = constrained(book.system(sid)); var useSampler = sampler(book.system(sid)) != null
+        val g0 = useGrammar; val s0 = useSampler
+        var retry: AiNpuRetry.Retry? = null; var firstErr: String? = null
         val cb = object : MessageCallback {
             override fun onMessage(message: com.google.ai.edge.litertlm.Message) {
                 all.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
@@ -283,15 +303,15 @@ class AiService : Service() {
                     putDouble("ttft", b?.timeToFirstTokenInSecond ?: -1.0)
                     putDouble("tps", b?.lastDecodeTokensPerSecond ?: -1.0)
                     putLong("pssKb", pss); putLong("nativeKb", nat)
+                    if (firstErr != null) putString("note", "plain retry after: $firstErr")
                 })
                 done.countDown()
             }
-            override fun onError(t: Throwable) {
-                if (useGrammar && all.isEmpty()) {  // the engine refused the grammar: say why once, then send the turn again without it
-                    android.util.Log.w("SsAi", "grammar refused, sending without it: ${describe(t)}")
-                    grammar = false; useGrammar = false
-                } else reply(to, ERROR, Bundle().apply { putString("error", describe(t)) })
-                done.countDown()
+            override fun onError(t: Throwable) { fail(describe(t)); done.countDown() }
+            fun fail(msg: String) {
+                val r = if (firstErr == null) AiNpuRetry.after(useGrammar, useSampler, all.isNotEmpty()) else null
+                if (r != null) { firstErr = msg; retry = r; android.util.Log.w("SsAi", "turn failed (grammar $useGrammar, sampler $useSampler), plain retry: $msg") }
+                else reply(to, ERROR, Bundle().apply { putString("error", firstErr?.let { AiNpuRetry.both(it, msg, g0, s0) } ?: msg) })
             }
         }
         // a picture goes with the turn only when the model reads pictures (the chat says so otherwise)
@@ -300,14 +320,21 @@ class AiService : Service() {
             if (image != null && vision) c.sendMessageAsync(Contents.of(listOf(Content.ImageFile(image), Content.Text(text))), cb, emptyMap(), responseFormat = fmt)
             else c.sendMessageAsync(text, cb, emptyMap(), responseFormat = fmt)
         }
-        val tried = useGrammar
-        try { go() } catch (t: Throwable) {
-            if (!tried) throw t
-            android.util.Log.w("SsAi", "grammar refused, sending without it: ${describe(t)}"); grammar = false; useGrammar = false
-            done.countDown()
-        }
+        try { go() } catch (t: Throwable) { cb.fail(describe(t)); done.countDown() }
         done.await()
-        if (tried && !useGrammar) { done = CountDownLatch(1); all.setLength(0); go(); done.await() }
+        retry?.let { r ->
+            retry = null
+            if (r.dropGrammar) grammar = false
+            if (r.dropSampler) samplerOn = false
+            useGrammar = constrained(book.system(sid)); useSampler = sampler(book.system(sid)) != null
+            all.setLength(0); done = CountDownLatch(1)
+            try {
+                try { c.close() } catch (t: Throwable) { }
+                c = make(before); convs[sid] = c; if (sessionMode != "native") live = sid; current = c
+                go()
+            } catch (t: Throwable) { cb.fail(describe(t)); done.countDown() }
+            done.await()
+        }
         current = null
     }
 
