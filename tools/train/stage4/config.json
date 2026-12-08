@@ -49,13 +49,22 @@
    "_": "owner 2026-12-07 ~02:15: rows from the stage 2 tests (fix / self-correction from NEW look-alike samples, honesty, units / typos / clarifying questions, command and Arabic gaps; --lessons jsonl); multi-step plans stay out (multiturn 0). Short of rows: the rest goes to new_kinds, then factory_new"
   },
   {
+   "name": "skill_calls",
+   "quota": 300,
+   "spill": [
+    "new_kinds",
+    "factory_new"
+   ],
+   "_": "owner 2026-12-08 ~14:40 UTC: on-demand skills (tools/train/skill_rows.py, --skill-calls): the model asks {\"load_skill\":...} for a recipe (call 100), continues with the tool call after the skill text (100, row key target=last), and does NOT call for commands the base prompt covers (100). Taken from z2c_new (700 -> 400) so the total stays 3,200"
+  },
+  {
    "name": "factory_new",
    "quota": 434,
    "_": "factory rows not trained in stages 1-3"
   },
   {
    "name": "z2c_new",
-   "quota": 700,
+   "quota": 400,
    "_": "Zero-to-CAD rows not used in stage 2"
   },
   {

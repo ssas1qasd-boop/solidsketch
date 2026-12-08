@@ -151,7 +151,9 @@ def main(argv):
         "factory_new": [r for r in new if not z(r) and r.get("kind") not in NEW_KINDS and r.get("kind") != "howto"],
         "z2c_new": [r for r in new if z(r) and r.get("kind") not in NEW_KINDS and r.get("kind") != "howto"],
         "multiturn": [], "vision": [],
-        "stage2_lessons": clean([r for r in load(opt(argv, "--lessons")) if row_hash(r) not in t_rows and prompt_hash(r) not in t_prompts])}
+        "stage2_lessons": clean([r for r in load(opt(argv, "--lessons")) if row_hash(r) not in t_rows and prompt_hash(r) not in t_prompts]),
+        # owner 2026-12-08 ~14:40 UTC: on-demand skills (skill_rows.py): load_skill call / answer after the skill text / no call
+        "skill_calls": clean([r for r in load(opt(argv, "--skill-calls")) if row_hash(r) not in t_rows and prompt_hash(r) not in t_prompts])}
     rf = load(opt(argv, "--reward-filtered")); rf_ok = []
     for r in rf:   # re-check the reward here; the training answer is the model's own full-reward answer
         if r.get("gold") and r.get("got") and reward_total(user_of(r), r["got"], r["gold"]) >= 3.0 - 1e-9:
@@ -163,14 +165,14 @@ def main(argv):
     if cfg.get("chat_samples_from_factory"):
         pools["factory_new"] += [r for r in allt if sid(r.get("sample")) in chat and gate.why(r, True) is None
                                  and row_hash(r) not in t_rows]
-    placeholder = {"stage2_lessons": not opt(argv, "--lessons"), "weak_kinds": not weak.get("kinds") and not weak.get("families"), "reward_filtered": not rf, "emulator_ok": not opt(argv, "--emulator-ok"),
+    placeholder = {"stage2_lessons": not opt(argv, "--lessons"), "weak_kinds": not weak.get("kinds") and not weak.get("families"), "reward_filtered": not rf, "emulator_ok": not opt(argv, "--emulator-ok"), "skill_calls": not opt(argv, "--skill-calls"),
                    "multiturn": True, "vision": True}
     rnd = random.Random(cfg.get("seed", 4)); used = set(); picked = {}; spill = 0
     for src in cfg["sources"]:
         name = src["name"]; q = src["quota"]
         if name in cfg.get("spill_to", []): continue
         wf = name == "weak_kinds" and bool(weak.get("families"))
-        got = take(pools[name], q, used, rnd, balance=(name == "new_kinds" or wf), key=family if wf else None, ok=fresh)
+        got = take(pools[name], q, used, rnd, balance=(name in ("new_kinds", "skill_calls") or wf), key=family if wf else None, ok=fresh)
         picked[name] = got
         if src.get("spill"):   # owner 2026-12-07 ~02:15: stage2_lessons' rest goes to new_kinds, then factory_new
             rest = q - len(got)
@@ -209,12 +211,12 @@ def main(argv):
     os.makedirs(out, exist_ok=True)
     for name, rs in (("train", rows), ("grpo_pool", grpo)):
         with open(os.path.join(out, f"{name}.jsonl"), "w", encoding="utf-8") as w:
-            for r in rs: w.write(json.dumps({k: r[k] for k in ("messages", "kind", "sample", "src") if k in r}, ensure_ascii=False) + "\n")
+            for r in rs: w.write(json.dumps({k: r[k] for k in ("messages", "kind", "sample", "src", "target") if k in r}, ensure_ascii=False) + "\n")
     by_src = collections.Counter(r["src"] for r in rows); by_kind = collections.Counter(r.get("kind") for r in rows)
     md = ["# Stage 4 training mix (tools/train/stage4_mix.py)", "", f"Total: **{len(rows)}** rows (cap {cfg['total']}).", "",
           "| source | quota | rows | pool | note |", "|---|---|---|---|---|"]
     for s in cfg["sources"]:
-        n = s["name"]; note = ("PLACEHOLDER: waits for the stage 2 tests (--lessons)" if n == "stage2_lessons" else PLACEHOLDER) if placeholder.get(n) and n not in ("multiturn", "vision") else ("PLACEHOLDER: needs train.py support" if n in ("multiturn", "vision") else "")
+        n = s["name"]; note = ("PLACEHOLDER: waits for the stage 2 tests (--lessons)" if n == "stage2_lessons" else "PLACEHOLDER: waits for skill_rows.py (--skill-calls)" if n == "skill_calls" else PLACEHOLDER) if placeholder.get(n) and n not in ("multiturn", "vision") else ("PLACEHOLDER: needs train.py support" if n in ("multiturn", "vision") else "")
         md.append(f"| {n} | {s['quota']} | {by_src.get(n, 0)} | {len(pools[n])} | {note} |")
     md += ["", "| kind | rows |", "|---|---|"] + [f"| {k} | {v} |" for k, v in sorted(by_kind.items(), key=lambda x: -x[1])]
     md += ["", "| source x kind group | right | task | fix | howto |", "|---|---|---|---|---|"]

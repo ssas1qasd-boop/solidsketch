@@ -81,10 +81,10 @@ check("new rows in the app format: [system, user, assistant]", all([x["role"] fo
 c["system_role"] = True; c["sources"][0]["quota"] = 3400; c["total"] = 3200; json.dump(c, open(f"{D}/c.json", "w"))
 check("over the cap: PROBLEM", m.main([f"{D}/out6", "--config", f"{D}/c.json"] + base[1:]) == 1)
 cfg = json.load(open(os.path.join(TR, "stage4", "config.json")))
-check("shipped config: quotas sum to 3,200 = total, stage2_lessons 400 spilling to new_kinds then factory_new, the others unchanged",
+check("shipped config: quotas sum to 3,200 = total, stage2_lessons 400 spilling to new_kinds then factory_new, skill_calls 300 (owner 2026-12-08, taken from z2c_new 700 -> 400), the others unchanged",
       sum(s["quota"] for s in cfg["sources"]) == cfg["total"] == 3200 and cfg["system_role"]
       and {s["name"]: s["quota"] for s in cfg["sources"]} == {"replay": 616, "weak_kinds": 300, "reward_filtered": 200, "emulator_ok": 150, "howto": 150,
-          "new_kinds": 250, "stage2_lessons": 400, "factory_new": 434, "z2c_new": 700, "multiturn": 0, "vision": 0}
+          "new_kinds": 250, "stage2_lessons": 400, "skill_calls": 300, "factory_new": 434, "z2c_new": 400, "multiturn": 0, "vision": 0}
       and next(s for s in cfg["sources"] if s["name"] == "stage2_lessons").get("spill") == ["new_kinds", "factory_new"])
 r = subprocess.run([sys.executable, os.path.join(TR, "evalsets", "leak_gate.py"), f"{D}/out4/train.jsonl", "--manifest", man], capture_output=True, text=True)
 check("leak_gate.py passes the mix", r.returncode == 0)
@@ -123,4 +123,19 @@ import neardup
 ix = neardup.EvalIndex(); ix.add("dev", msgs(turn("flange/150", "right", 0)))
 check("leak_check finds a planted row (the build fails on it)", len(m.leak_check([dict(msgs(turn("flange/150", "right", 0)), sample="x-1", src="replay")], ix, lambda r: None)) == 1
       and m.leak_check([les[1]], ix, lambda r: None) == [])
+# skill_calls (owner 2026-12-08 ~14:40 UTC): on-demand skills rows (skill_rows.py): 300, balanced over the three kinds, target=last kept
+import skill_rows as SR
+cd = f"{D}/cmd"; os.makedirs(cd)
+sysd = {}; tl = []
+for k in range(1000, 1012):
+    for lang, tx in (("en", f"Drill hole {k} in Box 1"), ("ar", f"اعمل خرم {k} في Box 1")):
+        sysd[f"{lang}{k}"] = "BASE\nYou are Agent 1 of 1. Do only this task: " + tx + "\nWork only on R; never.\nWrite your final {\"answer\"} in X."
+        tl.append({"sample": f"cmd_hole_{lang}/{k}", "split": "train", "kind": "command:hole", "lang": lang, "sys": f"{lang}{k}", "prompt": "Bodies: none\nTask: " + tx, "answer": '{"tool":"hole","body":"Box 1","d":4}'})
+json.dump(sysd, open(f"{cd}/systems.json", "w")); open(f"{cd}/turns.jsonl", "w").write("".join(json.dumps(t, ensure_ascii=False) + "\n" for t in tl))
+sk = jl(f"{D}/skill_calls.jsonl", SR.build(os.path.join(TR, "..", "..", "app/src/debug/assets/ai/skills"), [cd], {"call": 140, "continue": 140, "nocall": 20}))
+rc10 = m.main([f"{D}/out10"] + base + ["--skill-calls", sk]); r10 = [json.loads(l) for l in open(f"{D}/out10/train.jsonl")]; st10 = json.load(open(f"{D}/out10/stats.json"))
+sc = [r for r in r10 if r["src"] == "skill_calls"]; kc = __import__("collections").Counter(r["kind"] for r in sc)
+check("skill_calls: 300 rows balanced over call / continue / nocall (nocall short: its rest to the others), total 3,200", rc10 == 0 and len(sc) == 300 and kc["skill:nocall"] == 20 and abs(kc["skill:call"] - kc["skill:continue"]) <= 1 and st10["rows"] == 3200)
+check("skill_calls: target=last survives into train.jsonl and the leak final check is 0", all(r.get("target") == "last" for r in sc if r["kind"] == "skill:continue") and st10["leak_final_overlaps"] == 0)
+check("no skill_calls file: placeholder note, its 300 spill", "waits for skill_rows.py" in open(f"{D}/out/mix.md").read() and "skill_calls" not in st["by_source"])
 print(f"stage 4 mix: {ok}/{n}"); sys.exit(0 if ok == n else 1)
