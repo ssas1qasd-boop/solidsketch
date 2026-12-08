@@ -11,6 +11,9 @@ committing. When you take over: `git pull` first, read section 0 (latest updates
 
 ## 0. Latest updates (newest first; each hourly status adds one block here (was every 20 min until 2026-12-07 13:10 UTC))
 
+### 2026-12-08 03:40 Cairo
+- No change: stage 3 full try 2 running on Kaggle (no new operator note since 23:31 UTC = no change); FULL stage 2 NPU rerun 47963374981 running (agent 3 head d5d7d38d). Waiting for the owner's /genie screenshot from APK 47958249983.
+
 ### 2026-12-08 ~03:50 Cairo
 - Agent 3: FULL stage 2 run 47949036422 got through the hard part: the full 35-layer E2B Genie graph (AR-128 / CL-8192, real weights) exported with stage 2's adapter on all 345 SHA modules. Then the disk filled at the creator and calibration found 0 rows (tokenization bug). Fixed (fail loudly on 0 rows, tar removed, swap 32 GB). Rerun 47963374981 -> artifact qairt-npu-stage2, ETA ~4-5 h; risk = 6 h job limit (then AR-128 and AR-1 split into two jobs). Smoke bundle with the 4 adapters = run 47955101758 (1.92 GB).
 
