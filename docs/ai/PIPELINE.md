@@ -136,6 +136,7 @@ stage's numbers come out, fill its column in the "النتايج" table. Edit on
 - Never change the owner's decisions written here or in docs/PROGRESS.md.
 
 ## Now
+13:30 UTC 12-08 (operator): train-pull 48070044143: solidsketch-lora-g v4 (step 7 session 2, run 48011040006, pushed ~07:35 UTC) still QUEUED on Kaggle T4 x2 (~6 h), no error; only GPU kernel of ours. Nothing failed, nothing to fix. Next train-pull about 14:30 UTC; then step 8 when stage 3 is COMPLETE.
 12:30 UTC 12-08 (operator): train-pull 48059576950: solidsketch-lora-g v4 (step 7 session 2, run 48011040006, pushed ~07:35 UTC) still QUEUED on Kaggle T4 x2 (~5 h), no error; only GPU kernel of ours. Nothing failed, nothing to fix. Next train-pull about 13:30 UTC; then step 8 when stage 3 is COMPLETE.
 09:30 UTC 12-08 (operator): train-pull 48029317243: solidsketch-lora-g v4 (step 7 session 2, run 48011040006) still QUEUED on Kaggle T4 x2, no error (only GPU kernel of ours). Nothing failed, nothing to fix. Next train-pull about 10:30 UTC; then step 8 when stage 3 is COMPLETE.
 08:30 UTC 12-08 (operator): train-pull 48019504066: solidsketch-lora-g v4 (step 7 session 2, run 48011040006) is QUEUED on Kaggle T4 x2 (pushed ~07:35 UTC), no error; only GPU kernel of ours. Nothing failed, nothing to fix. New owner notes (08:00 UTC: agent 4 does the 8192 APK, then merges the 4 role LoRAs after stage 3 session 2) need nothing from the operator yet. Next train-pull about 09:30 UTC; then step 8 when stage 3 is COMPLETE.
