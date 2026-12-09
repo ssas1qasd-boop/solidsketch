@@ -609,7 +609,7 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
   quick "AI diagnostics (model line)" ai-diag
   # the loader route must match the bundle format (owner's phone 2026-12-08: LiteRT-LM was handed genie.tar): a Genie bundle
   # is never opened by the LiteRT-LM loader (no "not a LiteRT-LM model"), and /genie's own unpack + sha256 runs here
-  if echo "$LAST_LINE" | grep -q "Genie bundle in the APK"; then
+  if echo "$LAST_LINE" | grep -q "Genie bundle"; then
     # the libraries the /genie route needs must be in the APK (phone ABI): libGenie.so (QAIRT) and libss_genie.so (our JNI)
     for L in libGenie.so libss_genie.so libQnnHtpNetRunExtensions.so; do
       if [ -z "${APKLIST:-}" ]; then APKLIST=$(unzip -Z1 "$1" 2>/dev/null || true); fi  # a list first: grep -q on a pipe + pipefail = false negative
