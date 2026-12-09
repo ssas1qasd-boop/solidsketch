@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-09 04:58 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-09 05:58 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -32,6 +32,7 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 Don't touch `ai-agents`, the default branch or PR #2.
 
 ## 2. State (refreshed with each hourly status; last UTC 01:50, takeover by the Claude of this session done at 06:40 UTC)
+- **05:58 UTC update:** stage 4 smoke PASSED (T4x2, MAXLEN 3584, no OOM, ~1 GB margin); full train-stage4 dispatch refused by the permission classifier for the operator, owner approval asked ~05:56; agent 4: missing libQnnHtpNetRunExtensions.so + SDK-verbatim backend extensions (8101591, 55337a1) = new candidate for Genie -1, emulator checks running, signing still unproven, no APK link.
 - **04:58 UTC update:** stage 4 smoke pushed (run 48228493472, pending); owner OK: full NPU APK (5 GB re-download acceptable if verified) + LiteRT-LM 8192 compile test; new agent 4 a54816edf59f4388c (old one lost): Genie backend-extensions fix 4dd7cf5 (soc 69/v79), base-only update test, SS_NPU_CACHE=8192 mode; signing key still unproven; no APK link yet.
 - **03:55 UTC update:** s4 data rebuilt green (0 overlaps, 0 rows over 3584, cf6b4dd), GO note for operator (smoke then full); fixed signing key NOT effective (APK certs differ per run, keystore cert D5:41:9F...), agent 4 stopped by owner, restart question open; Genie -1 fix 008f996 unproven on phone.
 - **01:50 UTC update:** re-gate clean (0 overlaps); smoke refused by length gate (120/3200 rows over 3584), agent 3 shortening rows then re-gate; Genie -1: agent 4 pushed 008f996 (absolute paths, Genie log, single route), light builds running; fixed key cert 32e5094b...6f14 seen once, second run pending.
