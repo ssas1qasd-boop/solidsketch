@@ -114,6 +114,13 @@ class AiGenieConfigTest {
 
     private val four = """{"dialog":{"engine":{"model":{"binary":{"ctx-bins":["m.bin"],"lora":{"version":1,"alpha-tensor-name":"lora_scale","lora-version":2,"adapters":[
       {"version":1,"name":"worker","path":"lora-worker.bin"},{"version":1,"name":"retry","path":"lora-retry.bin"},{"version":1,"name":"judge","path":"lora-judge.bin"},{"version":1,"name":"plan","path":"lora-plan.bin"}]}}}}}}"""
+    // owner 2026-12-09: the LoRA-free bundle (npu-nolora build): genie_config.json has NO lora block and no lora-<role>.bin; the app must add none
+    @Test fun aBundleWithoutLoraBlockStaysWithoutOneAndKeepsAbsolutePaths() {
+        val noLora = """{"dialog":{"tokenizer":{"path":"tokenizer.json"},"engine":{"backend":{"type":"QnnHtp"},"model":{"type":"binary","binary":{"version":1,"ctx-bins":["m.bin"]}}}}}"""
+        val b = bin(AiGenie.config(noLora, "/d", emptyList()))
+        assertTrue(!b.has("lora")); assertEquals("/d/m.bin", b.getJSONArray("ctx-bins").getString(0))
+    }
+
     private fun bin(c: String) = org.json.JSONObject(c).getJSONObject("dialog").getJSONObject("engine").getJSONObject("model").getJSONObject("binary")
 
     @Test fun adaptersWithoutFilesAreDroppedAndAnEmptyBlockGoes() {
