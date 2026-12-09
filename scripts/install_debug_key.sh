@@ -11,4 +11,4 @@ mv "$KS.tmp" "$KS"; chmod 600 "$KS"
 keytool -list -keystore "$KS" -storepass android -alias androiddebugkey >/dev/null 2>&1 || { rm -f "$KS"; echo "PROBLEM: the keystore does not open with alias androiddebugkey / password android"; exit 1; }
 echo "debug key: fixed key installed from the secret; its certificate $(keytool -list -keystore "$KS" -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 -i "SHA-256\|SHA256" | sed "s/^ *//")"; ls -l "$KS" | cut -c1-10
 # a copy outside ~/.android: android-emulator-runner clears ~/.android (base-only test run 48239282549: file gone)
-if [ -n "${GITHUB_ENV:-}" ]; then K2="${RUNNER_TEMP:-/tmp}/ss-debug.keystore"; cp "$KS" "$K2"; chmod 600 "$K2"; echo "SS_DEBUG_KEYSTORE=$K2" >> "$GITHUB_ENV"; fi
+if [ -n "${GITHUB_ENV:-}" ]; then K2="${RUNNER_TEMP:-/tmp}/ss-debug.keystore"; cp "$KS" "$K2"; chmod 600 "$K2"; echo "SS_DEBUG_KEYSTORE=$K2" >> "$GITHUB_ENV"; [ -n "${GITHUB_WORKSPACE:-}" ] && { cp "$KS" "$GITHUB_WORKSPACE/.ss-debug.keystore"; chmod 600 "$GITHUB_WORKSPACE/.ss-debug.keystore"; }; fi

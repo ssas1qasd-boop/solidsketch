@@ -637,7 +637,7 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
     # stage 5 (agent 4): does a BASE-ONLY update keep the model splits? Same base + one extra asset, re-signed with the same key, installed
     # as a partial install (-p = keep the installed splits). Result in $OUT/base-only-update.txt (evidence, not a gate: not a step failure)
     if [ -n "${SPLITS:-}" ]; then
-      BU="$OUT/base-only-update.txt"; : > "$BU"; BTD=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* | sort -V | tail -1); KSF=${SS_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}
+      BU="$OUT/base-only-update.txt"; : > "$BU"; BTD=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* | sort -V | tail -1); KSF=${SS_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}; [ -f "$KSF" ] || KSF=$PWD/.ss-debug.keystore  # the emulator runner does not pass the env and clears ~/.android
       B2=$OUT/base2.apk; cp "$1" "$B2.in"
       python3 -I -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'a'); z.writestr('assets/ss-base-update-probe.txt','base-only update probe'); z.close()" "$B2.in" \
         && "$BTD/zipalign" -f -p 4 "$B2.in" "$B2.al" \
