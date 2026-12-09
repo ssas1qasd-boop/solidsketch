@@ -138,4 +138,11 @@ sc = [r for r in r10 if r["src"] == "skill_calls"]; kc = __import__("collections
 check("skill_calls: 300 rows balanced over call / continue / nocall (nocall short: its rest to the others), total 3,200", rc10 == 0 and len(sc) == 300 and kc["skill:nocall"] == 20 and abs(kc["skill:call"] - kc["skill:continue"]) <= 1 and st10["rows"] == 3200)
 check("skill_calls: target=last survives into train.jsonl and the leak final check is 0", all(r.get("target") == "last" for r in sc if r["kind"] == "skill:continue") and st10["leak_final_overlaps"] == 0)
 check("no skill_calls file: placeholder note, its 300 spill", "waits for skill_rows.py" in open(f"{D}/out/mix.md").read() and "skill_calls" not in st["by_source"])
+# owner 2026-12-09: --maxlen drops rows over the length estimate (chars / 3) while picking; the pools refill, skill_calls stay balanced
+ests = sorted(m.est_tokens(r) for r in r10); cut = ests[-1] - 1
+rc11 = m.main([f"{D}/out11"] + base + ["--skill-calls", sk, "--maxlen", str(int(cut))]); r11 = [json.loads(l) for l in open(f"{D}/out11/train.jsonl")]; st11 = json.load(open(f"{D}/out11/stats.json"))
+sc11 = [r for r in r11 if r["src"] == "skill_calls"]; kc11 = __import__("collections").Counter(r["kind"] for r in sc11)
+check("maxlen: no row over the limit, over_maxlen 0, 'too long' counted, leak final check 0", all(m.est_tokens(r) <= cut for r in r11) and st11["over_maxlen"] == 0 and st11["refused"].get("too long", 0) > 0 and st11["leak_final_overlaps"] == 0)
+check("maxlen: skill_calls keep the three kinds and the continue rows keep target=last", len(kc11) == 3 and all(r.get("target") == "last" for r in sc11 if r["kind"] == "skill:continue"))
+check("maxlen: shipped config has maxlen 3584 (= stage4.sh MAXLEN_SET)", json.load(open(os.path.join(TR, "stage4", "config.json"))).get("maxlen") == 3584)
 print(f"stage 4 mix: {ok}/{n}"); sys.exit(0 if ok == n else 1)

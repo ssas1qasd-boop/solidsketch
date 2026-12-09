@@ -1,6 +1,7 @@
 {
  "_note": "Stage 4 mix quotas (owner 2026-12-06 06:13, docs/ai/STAGE4.md 4b). Rows per source, in order; a source that has fewer rows (or is a placeholder waiting for stage 3) gives its rest to spill_to. total is a hard cap.",
  "total": 3200,
+ "maxlen": 3584,
  "seed": 4,
  "system_role": true,
  "_system_role": "(b) DECIDED by the owner 2026-12-06 06:21: the app's prompt format, system prompt in its own system turn (tools/train/app_format.py); old rows are converted",

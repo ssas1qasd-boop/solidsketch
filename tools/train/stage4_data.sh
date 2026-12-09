@@ -38,7 +38,7 @@ AI_CMD_ROWS_OUT=build/cmd_rows AI_CMD_ROWS_N=20 bash scripts/gradlew.sh -q --max
 python3 tools/train/lessons_rows.py build/ai_train_lessons build/cmd_rows build/lessons.jsonl || exit 1
 S4_LESSONS=${S4_LESSONS:-build/lessons.jsonl}
 # owner 2026-12-08 ~14:40 UTC: skill_calls (on-demand skills): load_skill call / answer after the skill / no call (command turns 8+ per command; 0-7 are lessons')
-python3 tools/train/skill_rows.py app/src/debug/assets/ai/skills build/cmd_rows build/skill_calls.jsonl --call 100 --continue 100 --nocall 100 --skip 8 || exit 1
+python3 tools/train/skill_rows.py app/src/debug/assets/ai/skills build/cmd_rows build/skill_calls.jsonl --call "${S4_SKILL_N:-140}" --continue "${S4_SKILL_N:-140}" --nocall "${S4_SKILL_N:-140}" --skip 8 || exit 1
 S4_SKILL_CALLS=${S4_SKILL_CALLS:-build/skill_calls.jsonl}
 else read -r -a TURNS <<< "$S4_TEST_TURNS"; fi
 echo "== stages 1-2 training rows and the 150 held-out turns"
@@ -62,7 +62,7 @@ O=build/s4; rm -rf "${O:?}"; EX=(); rc=0
 python3 tools/train/stage4_mix.py "$O" --stage1 "$IN/solidsketch-ai-train-v2/train.jsonl" --stage2 "$IN/solidsketch-ai-train-z2c/train.jsonl" \
   --held-out "$IN/solidsketch-ai-train/eval.jsonl" --turns "${TURNS[@]}" \
   --eval-text "dev 300=$IN/solidsketch-evalsets/dev.jsonl" "test 200=$IN/solidsketch-evalsets/test.jsonl" ${S4_LESSONS:+--lessons "$S4_LESSONS"} ${S4_SKILL_CALLS:+--skill-calls "$S4_SKILL_CALLS"} \
-  "${EX[@]}" > stage4-mix.txt 2>&1 || rc=$?
+  --maxlen "${S4_MAXLEN:-3584}" "${EX[@]}" > stage4-mix.txt 2>&1 || rc=$?
 cp "$O/mix.md" stage4-mix.md 2>/dev/null || true; tail -120 stage4-mix.txt
 [ "$rc" = 0 ] || { echo "PROBLEM: the stage 4 mix failed a gate (stage4-mix.md): not uploaded"; exit 1; }
 python3 tools/train/evalsets/leak_gate.py "$O/train.jsonl" "$O/grpo_pool.jsonl" || exit 1

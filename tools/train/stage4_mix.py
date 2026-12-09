@@ -95,6 +95,11 @@ def take(pool, n, used, rnd, fix_share=None, balance=False, key=None, ok=None):
     return out
 
 
+def est_tokens(r):
+    """The stage4.sh length gate: characters / 3 over every message (conservative)."""
+    return sum(len(m["content"]) for m in r["messages"]) / 3.0
+
+
 def leak_check(rows, index, gate_why):
     """Owner 2026-12-07: the final check of a build: every output row against every gate and every eval text. [] = clean."""
     return [(r, w) for r in rows for w in [gate_why(r) or index.why(r)] if w]
@@ -136,7 +141,9 @@ def main(argv):
     skills = opt(argv, "--skills", os.path.join(ROOT, "app/src/debug/assets/ai/skills"))
     for name in sorted(exam_samples(skills)):
         index.add("exam", {"messages": [{"role": "user", "content": open(os.path.join(skills, name, "SKILL.md"), encoding="utf-8").read()}], "sample": name})
+    maxlen = int(opt(argv, "--maxlen", cfg.get("maxlen", 0)) or 0)   # owner 2026-12-09: rows over MAXLEN tokens (chars / 3, as stage4.sh) are dropped, the pool refills
     def fresh(r):
+        if maxlen and est_tokens(r) > maxlen: refused["too long"] += 1; return False
         w = index.why(r)
         if w: refused[f"near-duplicate: {w}"] += 1
         return w is None
@@ -231,10 +238,11 @@ def main(argv):
     md += ["", f"Refused by the gates (all sources): {dict(refused)}", f"{gate.frozen.note()}",
            f"New turns (not in stages 1-3): {len(new)} of {len(allt)}. GRPO pool: {len(grpo)} prompts (grpo_pool.jsonl).",
            "System prompt placement (b): its own system turn, as the app sends it (owner decision 2026-12-06 06:21; old rows converted)."]
+    md += [f"Length (chars / 3, maxlen {maxlen or 'off'}): rows over: {sum(1 for r in rows if maxlen and est_tokens(r) > maxlen)}, dropped as too long while picking: {refused.get('too long', 0)}."]
     md += [f"PROBLEM: {p}" for p in problems]
     open(os.path.join(out, "mix.md"), "w", encoding="utf-8").write("\n".join(md) + "\n")
     json.dump({"rows": len(rows), "by_source": by_src, "by_kind": by_kind, "refused": refused, "placeholders": placeholder,
-               "grpo_pool": len(grpo), "problems": problems, "weak_families": wfam, "leak_final_overlaps": len(leaks),
+               "grpo_pool": len(grpo), "maxlen": maxlen, "over_maxlen": sum(1 for r in rows if maxlen and est_tokens(r) > maxlen), "problems": problems, "weak_families": wfam, "leak_final_overlaps": len(leaks),
                "eval_texts": index.counts()}, open(os.path.join(out, "stats.json"), "w"), indent=1)
     print("\n".join(md))
     return 1 if problems else 0
