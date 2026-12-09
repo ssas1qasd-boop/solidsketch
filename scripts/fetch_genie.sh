@@ -13,7 +13,7 @@ URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_
 G=third_party/genie; J=app/src/debug/jniLibs/arm64-v8a
 if [ -f "$G/.done" ] && grep -q "$V" "$G/.done" && [ -f "$J/libGenie.so" ]; then echo "Genie present ($G/.done)"; exit 0; fi
 mkdir -p third_party "$J"; Z=third_party/qairt-$V.zip
-[ -f "$Z" ] || { curl -sSfL --retry 3 -o "$Z.part" "$URL"; unzip -tq "$Z.part" > /dev/null; mv "$Z.part" "$Z"; }
+[ -f "$Z" ] || { curl -sSfL --http1.1 --retry 5 --retry-all-errors --retry-delay 5 -C - -o "$Z.part" "$URL"; unzip -tq "$Z.part" > /dev/null; mv "$Z.part" "$Z"; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 unzip -q "$Z" '*/include/Genie/*' '*/lib/aarch64-android/libGenie.so' '*/LICENSE.pdf' '*/NOTICE.txt' \
   '*/examples/Genie/configs/gemma4/*' '*/examples/Genie/configs/gemma3/*' '*/examples/Genie/configs/llama3-3b/llama3-3b-htp-loraV1.json' -d "$T"
