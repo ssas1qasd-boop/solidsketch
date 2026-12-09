@@ -18,3 +18,7 @@ jobs:
         run: |
           CXX=$(ls $ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++)
           $CXX -std=c++17 -O2 -Wall -Ithird_party/genie/include -c app/src/main/cpp/ss_genie_jni.cpp -o /tmp/ss_genie.o && echo "COMPILE OK"
+      - name: SDK Genie example configs + libGenie strings (read-only evidence)
+        run: |
+          for f in $(find third_party/genie/examples -name '*.json' | sort); do echo "=== $f"; cat "$f"; echo; done
+          echo "=== libGenie.so strings"; strings -n 6 app/src/debug/jniLibs/arm64-v8a/libGenie.so | grep -E "soc_model|dsp_arch|weight_sharing|shared_buffer|lora|default_adapter|QnnHtp|extensions|\.so" | sort -u | head -120
