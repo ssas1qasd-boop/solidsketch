@@ -39,9 +39,14 @@ jobs:
         with:
           path: occ-prefix/V7_9_3-ndk30/arm64-v8a
           key: occ-V7_9_3-ndk30-arm64-v8a
+      - name: Fixed debug key (secret DEBUG_KEYSTORE_B64; empty = random key)
+        env: { DEBUG_KEYSTORE_B64: "${{ secrets.DEBUG_KEYSTORE_B64 }}" }
+        run: bash scripts/install_debug_key.sh
       - name: Debug APK (arm64-v8a, no model inside)
         run: |
           test ! -d app/src/debug/assets/model || { echo "PROBLEM: a model in the assets"; exit 1; }
           bash ./gradlew assembleDebug -Pabis=arm64-v8a
+      - name: Signing certificate SHA-256 of the APK (compare two runs)
+        run: bash scripts/print_apk_cert.sh "$(ls app/build/outputs/apk/debug/*.apk | head -1)"
       - uses: actions/upload-artifact@v4
         with: { name: solidsketch-apk, path: app/build/outputs/apk/debug/*.apk }

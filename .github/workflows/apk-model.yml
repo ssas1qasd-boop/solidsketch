@@ -108,6 +108,9 @@ jobs:
         if: steps.occx.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with: { path: occ-prefix/V7_9_3-ndk30/x86_64, key: occ-V7_9_3-ndk30-x86_64 }
+      - name: Fixed debug key (secret DEBUG_KEYSTORE_B64; empty = random key)
+        env: { DEBUG_KEYSTORE_B64: "${{ secrets.DEBUG_KEYSTORE_B64 }}" }
+        run: bash scripts/install_debug_key.sh
       - name: Debug APK, arm64-v8a (phone) + x86_64 (emulator), model inside
         run: |
           set -o pipefail; bash ./gradlew assembleDebug -Pabis=arm64-v8a,x86_64 -Dorg.gradle.jvmargs=-Xmx7g --max-workers=2 2>&1 | tail -40
@@ -127,6 +130,7 @@ jobs:
           python3 tools/train/export/apk_splits.py --package "$PKG" --version-code "$VC" --android-jar "$PL/android.jar" --build-tools "$BT" \
             --ks "$KS" --ks-pass android --alias androiddebugkey --out apk-out /mnt/m/model/part*.litertlm 2>&1 | grep -v "^OK:" | tee -a apk-check/splits.txt
           [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apk_splits.py failed"; exit 1; }
+          bash scripts/print_apk_cert.sh apk-out/base.apk "$BT/apksigner" | tee apk-check/cert.txt
           for f in apk-out/*.apk; do "$BT/apksigner" verify "$f" || { echo "PROBLEM: apksigner verify $f"; exit 1; }; done
           ls -l apk-out | tee -a apk-check/splits.txt; cp apk-out/install.txt apk-check/
           rm -rf /mnt/m/model; APK=apk-out/base.apk
