@@ -4321,7 +4321,16 @@ class EditorActivity : ComponentActivity() {
                 !cf.exists() -> "no ${cf.path}"
                 cfg == null -> "genie_config.json could not be read"
                 gone.isNotEmpty() -> "bundle file missing: " + gone.joinToString()
-                !com.solidsketchapp.app.ai.SsGenie.load(cfg) -> com.solidsketchapp.app.ai.SsGenie.nLastError()
+                !com.solidsketchapp.app.ai.SsGenie.load(cfg) -> {
+                    // try 2 (one install, two tests): the lora block exactly as the build wrote it (empty adapters list + alpha tensor),
+                    // because the context binary has LoRA graph nodes (lora_alpha, loraA/loraB) and Genie may want the block
+                    val e1 = com.solidsketchapp.app.ai.SsGenie.nLastError()
+                    aiGenieStep("step 3 try 1 (no lora block) failed: $e1")
+                    com.solidsketchapp.app.ai.SsGenie.nLog().lines().filter { it.isNotBlank() }.takeLast(60).forEach { aiGenieStep("genie log try 1: $it") }
+                    val cfg2 = com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles, keepEmptyLora = true)
+                    if (cfg2 == cfg) e1 else if (com.solidsketchapp.app.ai.SsGenie.load(cfg2)) null
+                    else "try 1 (no lora block): $e1; try 2 (lora block as built): ${com.solidsketchapp.app.ai.SsGenie.nLastError()}"
+                }
                 else -> null
             }
             if (com.solidsketchapp.app.ai.SsGenie.available && why != null && unpackErr == null) com.solidsketchapp.app.ai.SsGenie.nLog().lines().filter { it.isNotBlank() }.takeLast(200).forEach { aiGenieStep("genie log: $it") }

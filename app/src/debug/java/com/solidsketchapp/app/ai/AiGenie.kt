@@ -62,7 +62,7 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
         /** Genie's dialog config from the base config agent 3's build writes (Genie's own gemma4-e2b-htp.json layout),
          *  with relative file names made absolute under [dir] and the role adapters as LoRA v2 binary sections
          *  (lora-<role>.bin), as in the SDK's llama3-3b-htp-loraV1.json example. */
-        fun config(base: String, dir: String, roles: List<String>): String {
+        fun config(base: String, dir: String, roles: List<String>, keepEmptyLora: Boolean = false): String {
             val c = JSONObject(base)
             val bin = c.getJSONObject("dialog").getJSONObject("engine").getJSONObject("model").getJSONObject("binary")
             bin.optJSONArray("ctx-bins")?.let { a -> for (i in 0 until a.length()) a.put(i, abs(dir, a.getString(i))) }
@@ -70,6 +70,11 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             // (llama3-3b-htp-loraV1.json: version, alpha-tensor-name, lora-version, adapters[name, ...]) with LoRA v2
             // binary sections. The v2 key names are NOT VERIFIED until a config from the real build loads on the phone.
             val have = bin.optJSONObject("lora")
+            // the build lists all four role adapters, but a bundle may ship without their files (stage 2: none): an adapter whose
+            // name is not in [roles] (= its lora-<role>.bin is on disk) is dropped, and with none left the block goes (no-adapter config)
+            have?.optJSONArray("adapters")?.let { a ->
+                val keep = JSONArray(); for (i in 0 until a.length()) if (a.getJSONObject(i).optString("name") in roles) keep.put(a.getJSONObject(i))
+                have.put("adapters", keep) }
             if (have != null) have.optJSONArray("adapters")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
                 o.optString("path").takeIf { it.isNotEmpty() }?.let { o.put("path", abs(dir, it)) }
                 o.optJSONArray("bin-sections")?.let { b -> for (k in 0 until b.length()) b.put(k, abs(dir, b.getString(k))) } } }
@@ -87,13 +92,17 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             // the SDK's own gemma4 example sets backend.extensions (htp_backend_ext_config.json); the build left it out
             backend.put("extensions", abs(dir, backend.optString("extensions").ifEmpty { EXT_FILE }))
             // an adapters list with no adapter makes Genie look for LoRA tensors a context binary built without LoRA does not have
-            if (bin.optJSONObject("lora")?.optJSONArray("adapters")?.length() == 0) bin.remove("lora")
+            if (!keepEmptyLora && bin.optJSONObject("lora")?.optJSONArray("adapters")?.length() == 0) bin.remove("lora")
             return c.toString()
         }
 
         const val EXT_FILE = "htp_backend_ext_config.json"
-        /** The SDK's examples/Genie/configs/htp_backend_ext_config.json (QAIRT 2.52). */
-        const val EXT_JSON = "{\"devices\":[{\"cores\":[{\"perf_profile\":\"burst\",\"rpc_control_latency\":100}]}]}"
+        /** The runtime twin of the generator config agent 3 built the context binary with ({"devices":[{"soc_model":69,"dsp_arch":"v79"}],
+         *  "context":{"weight_sharing_enabled":true}}, npu-stage2.sh) plus the cores/memory part of the SDK's htp_backend_ext_config.json
+         *  layout. The binary is weight-sharing (ar128 + ar1 graphs), so the runtime has to be told, and SM8750 = soc_model 69 / v79.
+         *  NOT VERIFIED on the phone; CI prints the SDK's own file next to it (apk-check/genie-sdk-examples.txt). */
+        const val EXT_JSON = "{\"devices\":[{\"soc_model\":69,\"dsp_arch\":\"v79\",\"cores\":[{\"core_id\":0,\"perf_profile\":\"burst\",\"rpc_control_latency\":100}]}]," +
+            "\"memory\":{\"mem_type\":\"shared_buffer\"},\"context\":{\"weight_sharing_enabled\":true}}"
 
         /** Files the final config names that are not on disk (empty = the bundle is complete). Checked before Genie is asked, so a
          *  missing file is named instead of "GenieDialog_create -1". */

@@ -112,6 +112,24 @@ class AiGenieConfigTest {
         assertTrue(!c.getJSONObject("engine").getJSONObject("model").getJSONObject("binary").has("lora"))
     }
 
+    private val four = """{"dialog":{"engine":{"model":{"binary":{"ctx-bins":["m.bin"],"lora":{"version":1,"alpha-tensor-name":"lora_scale","lora-version":2,"adapters":[
+      {"version":1,"name":"worker","path":"lora-worker.bin"},{"version":1,"name":"retry","path":"lora-retry.bin"},{"version":1,"name":"judge","path":"lora-judge.bin"},{"version":1,"name":"plan","path":"lora-plan.bin"}]}}}}}}"""
+    private fun bin(c: String) = org.json.JSONObject(c).getJSONObject("dialog").getJSONObject("engine").getJSONObject("model").getJSONObject("binary")
+
+    @Test fun adaptersWithoutFilesAreDroppedAndAnEmptyBlockGoes() {
+        assertTrue(!bin(AiGenie.config(four, "/d", emptyList())).has("lora"))
+        val one = bin(AiGenie.config(four, "/d", listOf("judge"))).getJSONObject("lora").getJSONArray("adapters")
+        assertEquals(1, one.length()); assertEquals("/d/lora-judge.bin", one.getJSONObject(0).getString("path"))
+    }
+
+    @Test fun theBackendExtensionsFileIsWeightSharingForSoc69AndKeepEmptyLoraKeepsTheBlock() {
+        val e = org.json.JSONObject(AiGenie.EXT_JSON)
+        assertEquals(69, e.getJSONArray("devices").getJSONObject(0).getInt("soc_model"))
+        assertEquals("v79", e.getJSONArray("devices").getJSONObject(0).getString("dsp_arch"))
+        assertTrue(e.getJSONObject("context").getBoolean("weight_sharing_enabled"))
+        assertTrue(bin(AiGenie.config(base, "/d", emptyList(), keepEmptyLora = true)).has("lora"))
+    }
+
     @Test fun missingFilesAreNamed() {
         val d = java.nio.file.Files.createTempDirectory("g").toFile()
         java.io.File(d, "m.bin").writeText("x")

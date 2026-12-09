@@ -86,6 +86,14 @@ jobs:
       - name: Qualcomm Genie (apk-model-genie-* only; QAIRT 2.52 "AI Stack License", object code in our debug APK)
         if: startsWith(inputs.which, 'apk-model-genie-')
         run: bash scripts/fetch_genie.sh && rm -f third_party/qairt-*.zip && df -h /
+      - name: SDK Genie example configs + libGenie strings next to our bundle config (apk-check/genie-sdk-examples.txt; read-only evidence)
+        if: startsWith(inputs.which, 'apk-model-genie-')
+        run: |
+          mkdir -p apk-check; O=apk-check/genie-sdk-examples.txt; : > "$O"
+          for f in $(find third_party/genie/examples -name '*.json' | sort); do echo "=== $f" >> "$O"; cat "$f" >> "$O"; echo >> "$O"; done
+          echo "=== libGenie.so strings (.so names, config keys)" >> "$O"
+          strings -n 6 app/src/debug/jniLibs/arm64-v8a/libGenie.so | grep -E "\.so$|^lib[A-Za-z0-9_]+\.so|soc_model|dsp_arch|weight_sharing|shared_buffer|lora|default_adapter" | sort -u | head -80 >> "$O" || true
+          wc -c "$O"
       - name: OpenCASCADE arm64 from the cache
         id: occa
         uses: actions/cache/restore@v4
