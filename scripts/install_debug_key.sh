@@ -9,4 +9,4 @@ printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$KS.tmp" 2>/dev/null || { rm -f
 [ -s "$KS.tmp" ] || { rm -f "$KS.tmp"; echo "PROBLEM: DEBUG_KEYSTORE_B64 decoded to nothing"; exit 1; }
 mv "$KS.tmp" "$KS"; chmod 600 "$KS"
 keytool -list -keystore "$KS" -storepass android -alias androiddebugkey >/dev/null 2>&1 || { rm -f "$KS"; echo "PROBLEM: the keystore does not open with alias androiddebugkey / password android"; exit 1; }
-echo "debug key: fixed key installed from the secret"
+echo "debug key: fixed key installed from the secret; its certificate $(keytool -list -keystore "$KS" -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 -i "SHA-256\|SHA256" | sed "s/^ *//")"; ls -l "$KS" | cut -c1-10
