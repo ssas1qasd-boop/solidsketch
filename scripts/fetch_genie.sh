@@ -15,7 +15,7 @@ if [ -f "$G/.done" ] && grep -q "$V" "$G/.done" && [ -f "$J/libGenie.so" ]; then
 mkdir -p third_party "$J"; Z=third_party/qairt-$V.zip
 [ -f "$Z" ] || { curl -sSfL --http1.1 --retry 5 --retry-all-errors --retry-delay 5 -C - -o "$Z.part" "$URL"; unzip -tq "$Z.part" > /dev/null; mv "$Z.part" "$Z"; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-unzip -q "$Z" '*/include/Genie/*' '*/lib/aarch64-android/libGenie.so' '*/LICENSE.pdf' '*/NOTICE.txt' \
+unzip -q "$Z" '*/include/Genie/*' '*/lib/aarch64-android/libGenie.so' '*/lib/aarch64-android/libQnnHtpNetRunExtensions.so' '*/examples/Genie/configs/htp_backend_ext_config.json' '*/LICENSE.pdf' '*/NOTICE.txt' \
   '*/examples/Genie/configs/gemma4/*' '*/examples/Genie/configs/gemma3/*' '*/examples/Genie/configs/llama3-3b/llama3-3b-htp-loraV1.json' -d "$T"
 R=$(dirname "$(dirname "$(find "$T" -path '*/include/Genie' -type d | head -1)")")
 [ -f "$R/lib/aarch64-android/libGenie.so" ] || { echo "PROBLEM: no libGenie.so in the zip"; exit 1; }
@@ -23,6 +23,9 @@ rm -rf "$G.tmp"; mkdir -p "$G.tmp/include" "$G.tmp/examples"
 cp "$R"/include/Genie/*.h "$G.tmp/include/"; cp "$R/LICENSE.pdf" "$R/NOTICE.txt" "$G.tmp/" 2>/dev/null || true
 cp -r "$R"/examples/Genie/configs/* "$G.tmp/examples/" 2>/dev/null || true
 cp "$R/lib/aarch64-android/libGenie.so" "$J/libGenie.so"
+# libGenie.so loads this one by name when backend.extensions is set (strings: "Unable to load backend extensions lib"); the Maven qnn-runtime AAR has no copy
+[ -f "$R/lib/aarch64-android/libQnnHtpNetRunExtensions.so" ] && cp "$R/lib/aarch64-android/libQnnHtpNetRunExtensions.so" "$J/libQnnHtpNetRunExtensions.so" || echo "PROBLEM: no libQnnHtpNetRunExtensions.so in the SDK zip"
+[ -f "$R/examples/Genie/configs/htp_backend_ext_config.json" ] && cp "$R/examples/Genie/configs/htp_backend_ext_config.json" "$G.tmp/htp_backend_ext_config.json" || true
 rm -rf "$G"; mv "$G.tmp" "$G"
 echo "version=$V date=$(date -u +%FT%TZ) sha256=$(sha256sum "$J/libGenie.so" | cut -d' ' -f1)" > "$G/.done"
 echo "Genie $V: $(ls "$G/include" | tr '\n' ' ')"; echo "libGenie.so $(stat -c %s "$J/libGenie.so") bytes, NEEDED:"
