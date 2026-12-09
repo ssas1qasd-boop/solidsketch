@@ -34,3 +34,15 @@ w = lm.model.layers[0].self_attn.q_proj_sha[1].lora_B["a"].weight[:, :, 0, 0]
 assert torch.allclose(w, B[4:8]), "head 1 rows"
 assert torch.allclose(lm.model.layers[1].self_attn.o_proj_conv.lora_A["a"].weight[:, :, 0, 0], sd["base_model.model.model.language_model.layers.1.self_attn.o_proj.lora_A.weight"])
 print("load_trained ok")
+# merge_unload (no-LoRA graph, owner 2026-12-09): the adapter is folded into the base convs; no lora_A/lora_B module or parameter is left,
+# and the outputs equal the LoRA-on model's outputs
+x = torch.randn(1, 6, 1, 3)
+with torch.no_grad():
+    want = {i: (lm.model.layers[i].self_attn.o_proj_conv(torch.ones(1, 8, 1, 3)), lm.model.layers[i].self_attn.q_proj_sha[0](x)) for i in (0, 1)}
+    g["merge_unload"](m)
+    assert not [n for n, _ in lm.named_parameters() if "lora_" in n], "lora parameters left"
+    assert not [n for n, mod in lm.named_modules() if hasattr(mod, "lora_A")], "lora modules left"
+    for i in (0, 1):
+        o, q = lm.model.layers[i].self_attn.o_proj_conv(torch.ones(1, 8, 1, 3)), lm.model.layers[i].self_attn.q_proj_sha[0](x)
+        assert torch.allclose(o, want[i][0], atol=1e-5) and torch.allclose(q, want[i][1], atol=1e-5), f"merged output differs in layer {i}"
+print("merge_unload ok")

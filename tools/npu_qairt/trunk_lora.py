@@ -3,7 +3,7 @@
 base ONNX + one ONNX per role with Conv LoRA branches on the SHA projections (q/k/v_proj_sha.<h>, o_proj_conv), static
 AR-<seq> / CL-<ctx>, Genie I/O names. Tiny mode (cut layers, random init) for the smoke; full mode loads the E2B weights.
 usage: trunk_lora.py <hf_ckpt_dir> <out> <layers> <seq> <ctx>"""
-import json, os, sys
+import json, os, shutil, sys
 from pathlib import Path
 import numpy as np, torch
 
@@ -112,6 +112,17 @@ def load_trained(m, d):
     if ok == 0: raise SystemExit("PROBLEM: no adapter tensor matched")
 
 
+def merge_unload(m):
+    """No-LoRA graph (owner 2026-12-09): fold every injected LoRA branch into its base conv and put the base conv back, so the
+    export has no LoRA ops. Same outputs as the LoRA-on model."""
+    from peft.tuners.tuners_utils import BaseTunerLayer
+    for name, mod in list(m.model.named_modules()):
+        for cn, ch in list(mod.named_children()):
+            if isinstance(ch, BaseTunerLayer):
+                ch.merge(adapter_names=["a"]); setattr(mod, cn, ch.get_base_layer())
+    assert not [n for n, _ in m.model.named_parameters() if "lora_" in n], "lora parameters left"
+
+
 def calib(spec):
     """input_list.txt: TL_CALIB = a training jsonl (training rows only; never eval/held-out) -> real Genie inputs via the
     template's build_gemma4_genie_inputs; without it, placeholder tensors (smoke)."""
@@ -159,6 +170,15 @@ def main():
     io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.graph.input},
           "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.graph.output}}
     json.dump(io, open(f"{out}/genie_io.json", "w"), indent=1); print("IO", json.dumps(io)[:2500], flush=True)
+    if os.environ.get("TL_NOLORA") == "1":   # owner 2026-12-09: one graph with no LoRA ops: the first adapter merged into the base (none: plain base)
+        calib(spec); d = next(iter(dict(x.split("=", 1) for x in os.environ.get("TL_ADAPTERS", "").split(",") if x).values()), None)
+        if d:
+            ac = json.load(open(f"{d}/adapter_config.json")); m = build()
+            inject_adapter_in_model(LoraConfig(r=ac.get("r", 16), lora_alpha=ac.get("lora_alpha", 32), lora_dropout=0.0, target_modules=TARGET), m.model, adapter_name="a")
+            with torch.no_grad(): load_trained(m, d); merge_unload(m)
+            export(m, f"{out}/nolora/nolora.onnx"); del m
+        else: os.makedirs(f"{out}/nolora", exist_ok=True); shutil.copytree(f"{out}/base", f"{out}/nolora", dirs_exist_ok=True); os.replace(f"{out}/nolora/base.onnx", f"{out}/nolora/nolora.onnx")
+        print("no-LoRA graph:", f"{out}/nolora/nolora.onnx", "merged adapter:", d, flush=True); return 0
     mapping = {n.name: n.name for n in g.graph.node if n.op_type == "Conv" and n.name.startswith("layers.")}
     print("attach points:", len(mapping), sorted(mapping)[:6], flush=True)
     if not mapping:

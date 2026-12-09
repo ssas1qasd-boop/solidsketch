@@ -25,9 +25,8 @@ if pf.stat().st_size == 262144 * nfull * bpe and pe["size"] < nfull:
 shutil.copy(ctxbin, O / ctxbin.name)
 for d in ctxbin.parent.glob("*_default_adapter.bin"): shutil.copy(d, O / d.name)   # written by the generator next to the sections
 shutil.copy(ck / "tokenizer.json", O / "tokenizer.json")
-adapters = []
-for r, b in ads.items():
-    shutil.copy(b, O / f"lora-{r}.bin"); adapters.append({"version": 1, "name": r, "path": f"lora-{r}.bin"})
+from genie_lora import lora_block
+for r, b in ads.items(): shutil.copy(b, O / f"lora-{r}.bin")
 
 
 def lut(e, key):
@@ -47,11 +46,12 @@ cfg = {"dialog": {"version": 1, "type": "basic", "max-num-tokens": 500,
                          {"version": 1, "prefix": "swa_", "kv-dim": 256, "attention-mask-tensor-name": "swa_attention_mask",
                           "longcontext": {"version": 1, "type": "sliding-window", "sliding-window": {"version": 1, "window-size": 512}}}],
         "model": {"version": 1, "type": "binary",
-            "binary": {"version": 1, "ctx-bins": [ctxbin.name],
-                       "lora": {"version": 1, "alpha-tensor-name": alpha, "lora-version": 2, "adapters": adapters}},
+            "binary": {"version": 1, "ctx-bins": [ctxbin.name]},
             "positional-encoding": [{"type": "rope", "rope-dim": 256, "rope-theta": 1000000.0,
                                      "rope-scaling": {"rope-type": "proportional", "partial-rotary-factor": 0.25}},
                                     {"prefix": "swa_", "type": "rope", "rope-dim": 128, "rope-theta": 10000.0}]}},
     "embedding": lut(emb, "embedding"), "perlayer-embedding": lut(emb, "perlayer_embedding")}}
+lb = lora_block(alpha, list(ads))   # no adapter -> no lora block; adapters carry bin-sections, never path
+if lb: cfg["dialog"]["engine"]["model"]["binary"]["lora"] = lb
 json.dump(cfg, open(O / "genie_config.json", "w"), indent=2)
 for f in sorted(O.iterdir()): print(f"{f.stat().st_size:>12}  {f.name}")
