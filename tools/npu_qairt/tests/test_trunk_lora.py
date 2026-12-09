@@ -46,3 +46,14 @@ with torch.no_grad():
         o, q = lm.model.layers[i].self_attn.o_proj_conv(torch.ones(1, 8, 1, 3)), lm.model.layers[i].self_attn.q_proj_sha[0](x)
         assert torch.allclose(o, want[i][0], atol=1e-5) and torch.allclose(q, want[i][1], atol=1e-5), f"merged output differs in layer {i}"
 print("merge_unload ok")
+# disk (runs 48286323688 / 48286328148: runner "No space left on device" after 68 min): the no-LoRA path must delete the plain base export
+# (base/base.onnx + external data, ~10 GB) BEFORE it builds and exports the merged graph
+import tempfile
+src2 = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "trunk_lora.py")).read()
+assert "def drop_base" in src2, "drop_base missing"
+g2 = {"os": os, "shutil": __import__("shutil")}; exec(src2[src2.index("def drop_base"):src2.index("def calib")], g2)
+T = tempfile.mkdtemp(); os.makedirs(f"{T}/base"); open(f"{T}/base/base.onnx", "w").write("x"); open(f"{T}/base/base.onnx.data", "w").write("y" * 10)
+g2["drop_base"](T); assert not os.path.exists(f"{T}/base"), "base dir left"; g2["drop_base"](T)   # twice is fine
+main_src = src2[src2.index("def main"):]; nl = main_src[main_src.index('TL_NOLORA'):main_src.index("mapping = {")]
+assert nl.index("drop_base(out)") < nl.index("build()"), "drop_base must run before the merged graph is built"
+print("drop_base ok")

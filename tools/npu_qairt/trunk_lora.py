@@ -123,6 +123,12 @@ def merge_unload(m):
     assert not [n for n, _ in m.model.named_parameters() if "lora_" in n], "lora parameters left"
 
 
+def drop_base(out):
+    """Disk (runs 48286323688 / 48286328148: 'No space left on device'): the plain base export (~10 GB with its external data) is not
+    needed once the merged graph is built from the model itself, so the no-LoRA path deletes it before that export."""
+    shutil.rmtree(f"{out}/base", ignore_errors=True)
+
+
 def calib(spec):
     """input_list.txt: TL_CALIB = a training jsonl (training rows only; never eval/held-out) -> real Genie inputs via the
     template's build_gemma4_genie_inputs; without it, placeholder tensors (smoke)."""
@@ -173,6 +179,7 @@ def main():
     if os.environ.get("TL_NOLORA") == "1":   # owner 2026-12-09: one graph with no LoRA ops: the first adapter merged into the base (none: plain base)
         calib(spec); d = next(iter(dict(x.split("=", 1) for x in os.environ.get("TL_ADAPTERS", "").split(",") if x).values()), None)
         if d:
+            drop_base(out)
             ac = json.load(open(f"{d}/adapter_config.json")); m = build()
             inject_adapter_in_model(LoraConfig(r=ac.get("r", 16), lora_alpha=ac.get("lora_alpha", 32), lora_dropout=0.0, target_modules=TARGET), m.model, adapter_name="a")
             with torch.no_grad(): load_trained(m, d); merge_unload(m)
