@@ -4356,6 +4356,8 @@ class EditorActivity : ComponentActivity() {
                 }
                 else -> null
             }
+            val ms = System.currentTimeMillis() - t0
+            aiGenieStep(if (why == null) "step 3 Genie load ok in $ms ms" else "FAILED at step 3 (Genie runtime): $why")
             if (com.solidsketchapp.app.ai.SsGenie.available && why != null && unpackErr == null) {
                 // the whole Genie log (every line, none cut) goes to files/genie_failure.txt, to logcat (SsAi) and into the screen log
                 val full = com.solidsketchapp.app.ai.AiGenie.failureReport(why, com.solidsketchapp.app.ai.SsGenie.nLog(), aiLibListing())
@@ -4370,8 +4372,7 @@ class EditorActivity : ComponentActivity() {
                 val saved = downloadsSave("genie-log.txt", "text/plain", text)
                 aiGenieStep("full log: $saved (${text.length} chars)")
             }
-            val ms = System.currentTimeMillis() - t0
-            aiGenieStep(if (why == null) "step 3 Genie load ok in $ms ms" else "FAILED at step 3 (Genie runtime): $why")
+
             runOnUiThread {
                 aiGenieRunning.set(false); aiGenieState = if (why == null) "ready" else "failed"
                 if (why != null) aiGenieError = why
