@@ -1,0 +1,20 @@
+# Light check (stage 5, agent 4): ss_genie_jni.cpp compiles against the SDK's own Genie headers (the Genie JNI is built only
+# in the 25-minute model APK; run 48230699646 died there on an ambiguous `logl`). NDK clang, arm64, no Gradle, no deps build.
+name: Genie JNI compile
+on:
+  push:
+    paths: ['app/src/main/cpp/ss_genie_jni.cpp', '.github/workflows/genie-compile.yml', 'scripts/fetch_genie.sh']
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with: { packages: platform-tools }
+      - run: sdkmanager "ndk;30.0.16248370" > /dev/null
+      - run: bash scripts/fetch_genie.sh && rm -f third_party/qairt-*.zip
+      - name: syntax + compile
+        run: |
+          CXX=$(ls $ANDROID_SDK_ROOT/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++)
+          $CXX -std=c++17 -O2 -Wall -Ithird_party/genie/include -c app/src/main/cpp/ss_genie_jni.cpp -o /tmp/ss_genie.o && echo "COMPILE OK"
