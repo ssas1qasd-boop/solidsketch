@@ -645,11 +645,16 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
       rm -f "$B2.in" "$B2.al" "$B2.idsig"
       { echo "before: $(adb shell pm path $PKG | tr -d '\r' | sed 's|.*/||' | tr '\n' ' ')"
         echo "base cert: $(bash scripts/print_apk_cert.sh "$1")"; echo "base2 cert: $(bash scripts/print_apk_cert.sh "$B2")"
+        echo "--- pm clear first (the emulator disk is too small for 5.5 GB splits + the 5.5 GB unpacked copy + a staged update: INSUFFICIENT_STORAGE, run 48243261708)"
+        adb shell pm clear $PKG | tr -d '\r'; adb shell df /data | tail -1 | tr -d '\r'
         echo "--- adb install-multiple -r -p $PKG base2.apk (base only, same versionCode)"
         adb install-multiple --no-incremental -r -p $PKG "$B2" 2>&1 | tail -3
         echo "after: $(adb shell pm path $PKG | tr -d '\r' | sed 's|.*/||' | tr '\n' ' ')"
         echo "versionCode installed: $(adb shell dumpsys package $PKG | grep -m1 versionCode | tr -d '\r')"
         echo "splits registered: $(adb shell dumpsys package $PKG | grep -m1 -i 'splits=' | tr -d '\r')"; } >> "$BU" 2>&1
+      # the unpacked copy is gone (pm clear): the AI panel unpacks again from the asset parts, which live in the SPLITS = proof they survived
+      quick "AI panel after the base-only update (re-unpacks the model from the splits)" ui-ai; sleep 2
+      for i in $(seq 1 90); do WAIT=120; cmd ai-diag ai-diag > /dev/null; WAIT=300; echo "$LAST_LINE" | grep -qE "state (failed|ready)" && break; sleep 15; done
       WAIT=120; cmd ai-diag ai-diag > /dev/null; WAIT=300
       echo "ai-diag after the base-only update: $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-500)" >> "$BU"
       adb shell "run-as $PKG ls -l files/model" >> "$BU" 2>&1 || true
