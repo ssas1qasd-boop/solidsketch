@@ -615,8 +615,11 @@ class EditorActivity : ComponentActivity() {
                 "ai-state" -> {
                     val until = SystemClock.uptimeMillis() + 60_000
                     fun poll() {
-                        if ((aiState == "loading" || aiState == "copying" || aiState == "idle") && SystemClock.uptimeMillis() < until) glView.postDelayed({ poll() }, 500)
-                        else done(aiState != "loading", "state=$aiState access=$aiAccess error=${aiError.replace('\n', ' ')}")
+                        // a Genie bundle runs only the Genie route: its own state (unpacking / extracting / loading -> "loading")
+                        val st = if (aiGenieBundle) when (aiGenieState) { "unpacking", "extracting", "loading" -> "loading"; else -> aiGenieState } else aiState
+                        val er = if (aiGenieBundle) aiGenieError else aiError
+                        if ((st == "loading" || st == "copying" || st == "idle") && SystemClock.uptimeMillis() < until) glView.postDelayed({ poll() }, 500)
+                        else done(st != "loading", "state=$st access=$aiAccess error=${er.replace('\n', ' ')}")
                     }
                     poll()
                 }
@@ -4307,13 +4310,21 @@ class EditorActivity : ComponentActivity() {
             if (!cf.exists()) java.io.File(d, args.getOrNull(3) ?: "genie_config.json").takeIf { it.exists() }?.let { cf = it }
             val roles = listOf("worker", "retry", "judge", "plan").filter { java.io.File(d, "lora-$it.bin").exists() }
             val t0 = System.currentTimeMillis()
+            val cfg = if (cf.exists() && unpackErr == null) try {
+                java.io.File(d, com.solidsketchapp.app.ai.AiGenie.EXT_FILE).takeIf { !it.exists() }?.writeText(com.solidsketchapp.app.ai.AiGenie.EXT_JSON)
+                com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles) } catch (e: Exception) { null } else null
+            val gone = cfg?.let { com.solidsketchapp.app.ai.AiGenie.missingFiles(it) }.orEmpty()
+            aiGenieStep("step 3a bundle files: ${if (cfg == null) "config unreadable" else if (gone.isEmpty()) "all present" else "MISSING " + gone.joinToString()}")
             val why = when {
                 unpackErr != null -> unpackErr
                 !com.solidsketchapp.app.ai.SsGenie.available -> "libss_genie.so missing (no third_party/genie at build time)"
                 !cf.exists() -> "no ${cf.path}"
-                !com.solidsketchapp.app.ai.SsGenie.load(com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles)) -> com.solidsketchapp.app.ai.SsGenie.nLastError()
+                cfg == null -> "genie_config.json could not be read"
+                gone.isNotEmpty() -> "bundle file missing: " + gone.joinToString()
+                !com.solidsketchapp.app.ai.SsGenie.load(cfg) -> com.solidsketchapp.app.ai.SsGenie.nLastError()
                 else -> null
             }
+            if (com.solidsketchapp.app.ai.SsGenie.available && why != null && unpackErr == null) com.solidsketchapp.app.ai.SsGenie.nLog().lines().filter { it.isNotBlank() }.takeLast(200).forEach { aiGenieStep("genie log: $it") }
             val ms = System.currentTimeMillis() - t0
             aiGenieStep(if (why == null) "step 3 Genie load ok in $ms ms" else "FAILED at step 3 (Genie runtime): $why")
             runOnUiThread {
@@ -4351,7 +4362,7 @@ class EditorActivity : ComponentActivity() {
             b.getString("diag")?.let { if (it.isNotEmpty()) aiDiag = it }
         }.also { aiClient = it }
         c.onNote = { n -> aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.Bot("NPU: the turn failed with the grammar / greedy sampler, sent again with the plain defaults (now off for this session). ${n.take(400)}")) }
-        c.start()
+        if (!aiGenieBundle) c.start()  // a Genie bundle never goes to the LiteRT-LM loader (its load() throws and set the red failed state)
         if (aiGenieBundle) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ aiGenieAuto() }, 8000)  // after the editor is up; the work runs on its own thread
         // SKILLS-LOOP 1.2: the built-in skills to filesDir (keeps the learned rules)
         Thread { val line = try { com.solidsketchapp.app.ai.AiSkills.install(this) } catch (t: Throwable) { "skills install failed: ${t.message}" }

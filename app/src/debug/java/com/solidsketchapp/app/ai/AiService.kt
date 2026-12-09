@@ -113,7 +113,7 @@ class AiService : Service() {
             val packed = AiModel.inApk(this)
             packedModel = packed != null
             if (AiModel.isGenieBundle(packed)) {  // the bundle is for /genie (libGenie), never for the LiteRT-LM loader; nothing is copied here
-                modelInfo = "model: Genie bundle in the APK (${packed!!.parts.size} parts, sha256 ${packed.sha.take(12)}…): /genie unpacks and checks it"
+                modelInfo = "model: Genie bundle in the APK (${packed!!.parts.size} parts, sha256 ${packed.sha.take(12)}…): loads by itself (Model screen, Genie lines)"
                 error(AiModel.GENIE_HINT)
             }
             val path = if (packed != null) {

@@ -95,3 +95,27 @@ class AiGenieTest {
         assertEquals("full", AiAgent.fitSystem(req, c, skills).kind)
     }
 }
+
+/** The stage 2 bundle's genie_config.json (agent 3's build) turned into the phone's config: every file name absolute (Genie resolves from "/"). */
+class AiGenieConfigTest {
+    private val base = """{"dialog":{"tokenizer":{"version":1,"path":"tokenizer.json"},"engine":{"backend":{"type":"QnnHtp","QnnHtp":{"version":1}},
+      "model":{"type":"binary","binary":{"ctx-bins":["m.bin"],"lora":{"version":1,"alpha-tensor-name":"lora_alpha","lora-version":2,"adapters":[]}}}},
+      "embedding":{"type":"lut","lut-path":"./embedding_int16_lut.bin"},"perlayer-embedding":{"type":"lut","lut-path":"./embed_token_int8_lut.bin"}}}"""
+
+    @Test fun everyFileNameIsAbsoluteAndTheEmptyLoraBlockIsGone() {
+        val c = org.json.JSONObject(AiGenie.config(base, "/d", emptyList())).getJSONObject("dialog")
+        assertEquals("/d/tokenizer.json", c.getJSONObject("tokenizer").getString("path"))
+        assertEquals("/d/m.bin", c.getJSONObject("engine").getJSONObject("model").getJSONObject("binary").getJSONArray("ctx-bins").getString(0))
+        assertEquals("/d/embedding_int16_lut.bin", c.getJSONObject("embedding").getString("lut-path"))
+        assertEquals("/d/embed_token_int8_lut.bin", c.getJSONObject("perlayer-embedding").getString("lut-path"))
+        assertEquals("/d/htp_backend_ext_config.json", c.getJSONObject("engine").getJSONObject("backend").getString("extensions"))
+        assertTrue(!c.getJSONObject("engine").getJSONObject("model").getJSONObject("binary").has("lora"))
+    }
+
+    @Test fun missingFilesAreNamed() {
+        val d = java.nio.file.Files.createTempDirectory("g").toFile()
+        java.io.File(d, "m.bin").writeText("x")
+        val m = AiGenie.missingFiles(AiGenie.config(base, d.path, emptyList()))
+        assertTrue(m.toString(), m.any { it.endsWith("tokenizer.json") } && m.any { it.endsWith("embedding_int16_lut.bin") } && m.none { it.endsWith("m.bin") })
+    }
+}

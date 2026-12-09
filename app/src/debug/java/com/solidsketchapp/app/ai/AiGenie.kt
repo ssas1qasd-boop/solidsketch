@@ -79,13 +79,40 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
                 bin.put("lora", JSONObject().put("version", 1).put("alpha-tensor-name", "lora_scale").put("lora-version", 2).put("adapters", ad))
             }
             c.getJSONObject("dialog").optJSONObject("tokenizer")?.let { t -> t.optString("path").takeIf { it.isNotEmpty() }?.let { t.put("path", abs(dir, it)) } }
+            // Genie opens relative names from the process's working directory ("/" in an app), not the config's folder:
+            // the embedding tables and the backend extensions file must be absolute too (phone: GenieDialog_create -1)
+            for (k in listOf("embedding", "perlayer-embedding")) c.getJSONObject("dialog").optJSONObject(k)?.let { e ->
+                e.optString("lut-path").takeIf { it.isNotEmpty() }?.let { e.put("lut-path", abs(dir, it)) } }
+            val backend = c.getJSONObject("dialog").getJSONObject("engine").getJSONObject("backend")
+            // the SDK's own gemma4 example sets backend.extensions (htp_backend_ext_config.json); the build left it out
+            backend.put("extensions", abs(dir, backend.optString("extensions").ifEmpty { EXT_FILE }))
+            // an adapters list with no adapter makes Genie look for LoRA tensors a context binary built without LoRA does not have
+            if (bin.optJSONObject("lora")?.optJSONArray("adapters")?.length() == 0) bin.remove("lora")
             return c.toString()
+        }
+
+        const val EXT_FILE = "htp_backend_ext_config.json"
+        /** The SDK's examples/Genie/configs/htp_backend_ext_config.json (QAIRT 2.52). */
+        const val EXT_JSON = "{\"devices\":[{\"cores\":[{\"perf_profile\":\"burst\",\"rpc_control_latency\":100}]}]}"
+
+        /** Files the final config names that are not on disk (empty = the bundle is complete). Checked before Genie is asked, so a
+         *  missing file is named instead of "GenieDialog_create -1". */
+        fun missingFiles(config: String): List<String> {
+            val d = JSONObject(config).getJSONObject("dialog"); val out = mutableListOf<String>()
+            fun chk(p: String?) { if (!p.isNullOrEmpty() && !java.io.File(p).exists()) out.add(p) }
+            val bin = d.getJSONObject("engine").getJSONObject("model").getJSONObject("binary")
+            bin.optJSONArray("ctx-bins")?.let { a -> for (i in 0 until a.length()) chk(a.getString(i)) }
+            bin.optJSONObject("lora")?.optJSONArray("adapters")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { o ->
+                chk(o.optString("path")); o.optJSONArray("bin-sections")?.let { b -> for (k in 0 until b.length()) chk(b.getString(k)) } } }
+            chk(d.optJSONObject("tokenizer")?.optString("path"))
+            for (k in listOf("embedding", "perlayer-embedding")) chk(d.optJSONObject(k)?.optString("lut-path"))
+            return out
         }
 
         /** The context window (tokens) of a bundle's base config (dialog.context.size); 0 when it has none or is not JSON. */
         fun contextSize(base: String): Int = try { JSONObject(base).getJSONObject("dialog").getJSONObject("context").optInt("size", 0) } catch (e: Exception) { 0 }
 
-        private fun abs(dir: String, p: String) = if (p.startsWith("/")) p else "$dir/$p"
+        private fun abs(dir: String, p: String) = if (p.startsWith("/")) p else "$dir/${p.removePrefix("./")}"
     }
 }
 
@@ -98,6 +125,8 @@ object SsGenie : AiGenie.Runtime {
     @JvmStatic external fun nApplyLora(name: String): Boolean
     @JvmStatic external fun nQuery(prompt: String, maxTokens: Int): String?
     @JvmStatic external fun nLastError(): String
+    /** Genie's own log (verbose, last 200 lines) of the last [load]; names the cause of a failed GenieDialog_create. */
+    @JvmStatic external fun nLog(): String
     @JvmStatic external fun nStats(): LongArray
     @JvmStatic external fun free()
     override fun reset() = nReset()

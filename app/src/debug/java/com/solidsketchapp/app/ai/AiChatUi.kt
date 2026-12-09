@@ -262,7 +262,7 @@ fun AiChatOverlay(chat: AiChat, model: AiModelLine, onSend: () -> Unit, onClose:
             Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 AiInputBar(chat, model.ready, model.genie, onSend) { chat.plusOpen = !chat.plusOpen }
             }
-            if (!model.ready) Text(if (model.genie) "Type /genie, then Send, to load the NPU model" else "Send is available when the model is ready", color = AI_GREY, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            if (!model.ready) Text(if (model.genie) "The NPU model is loading by itself; Send turns on when it is ready" else "Send is available when the model is ready", color = AI_GREY, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
         }
         // the "+" menu, above the bar on the right (the Claude app's)
         if (chat.plusOpen) Column(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 74.dp).width(200.dp)

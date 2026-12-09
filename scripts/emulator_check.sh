@@ -625,7 +625,7 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
       sleep 15
     done
     echo "GENIE_DIAG $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-1800)" | tee -a "$OUT/run.log"
-    for need in "route: Genie bundle" "step 1 ok" "step 2 ok"; do
+    for need in "route: Genie bundle" "step 1 ok" "step 2 ok" "step 3a bundle files: all present"; do
       if echo "$LAST_LINE" | grep -q "$need"; then log "genie auto-load: '$need' OK"
       else N=$((N + 1)); printf '| %d | genie auto-load step | fail | 0 | missing: %s |\n' $N "$need" >> "$OUT/steps.md"; fi
     done
