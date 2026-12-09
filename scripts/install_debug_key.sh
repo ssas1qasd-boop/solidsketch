@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Owner-approved fixed debug key: DEBUG_KEYSTORE_B64 (GitHub secret) -> ~/.android/debug.keystore before the build.
+# Owner-approved fixed debug key: DEBUG_KEYSTORE_B64 (GitHub secret) -> ~/.android/debug.keystore, and its path is exported as SS_DEBUG_KEYSTORE (app/build.gradle signs debug with it; AGP itself looks in ~/.config/.android).
 # Empty secret = nothing happens (AGP / the workflow makes a random key as before). Never echoes the secret or the key.
 set -e
 [ -n "${DEBUG_KEYSTORE_B64:-}" ] || { echo "debug key: secret DEBUG_KEYSTORE_B64 empty, a random key will be used"; exit 0; }
@@ -10,3 +10,4 @@ printf '%s' "$DEBUG_KEYSTORE_B64" | base64 -d > "$KS.tmp" 2>/dev/null || { rm -f
 mv "$KS.tmp" "$KS"; chmod 600 "$KS"
 keytool -list -keystore "$KS" -storepass android -alias androiddebugkey >/dev/null 2>&1 || { rm -f "$KS"; echo "PROBLEM: the keystore does not open with alias androiddebugkey / password android"; exit 1; }
 echo "debug key: fixed key installed from the secret; its certificate $(keytool -list -keystore "$KS" -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 -i "SHA-256\|SHA256" | sed "s/^ *//")"; ls -l "$KS" | cut -c1-10
+if [ -n "${GITHUB_ENV:-}" ]; then echo "SS_DEBUG_KEYSTORE=$KS" >> "$GITHUB_ENV"; fi

@@ -120,7 +120,7 @@ jobs:
           # model split APKs (owner decision PIPELINE 40b9be1a; Zip64 APK refused by Android, run 47650469461)
           # owner decision PIPELINE 40b9be1a: Android refuses a v2/v3-signed Zip64 APK (run 47650469461), so: base APK + model
           # split APKs (each < 4 GiB), same debug key, installed with adb install-multiple (tools/train/export/apk_splits.py)
-          KS=${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore; mkdir -p "$(dirname "$KS")"
+          KS=${SS_DEBUG_KEYSTORE:-${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore}; mkdir -p "$(dirname "$KS")"
           [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 \
             -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
           mkdir -p apk-out; "$BT/apksigner" sign --ks "$KS" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false --in "$APK" --out apk-out/base.apk

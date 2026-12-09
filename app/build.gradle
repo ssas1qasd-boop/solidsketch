@@ -30,6 +30,16 @@ android {
         }
     }
 
+    // Debug signing with the fixed key (stage 5): AGP 8.7 does NOT read ~/.android/debug.keystore on the CI runner, it uses
+    // ~/.config/.android/debug.keystore (proved by `signingReport`, sign-diag run 48224759403), so the key from the secret was ignored.
+    // scripts/install_debug_key.sh exports SS_DEBUG_KEYSTORE; when it points to a file, the debug build is signed with it explicitly.
+    def ssDebugKs = System.getenv('SS_DEBUG_KEYSTORE')
+    if (ssDebugKs && file(ssDebugKs).exists()) {
+        signingConfigs {
+            debug { storeFile file(ssDebugKs); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' }
+        }
+    }
+
     // Release signing: put your keystore details in keystore.properties (see README) — never commit it
     def ksFile = rootProject.file('keystore.properties')
     if (ksFile.exists()) {
