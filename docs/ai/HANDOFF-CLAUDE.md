@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-09 10:04 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-09 11:05 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -32,6 +32,7 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 Don't touch `ai-agents`, the default branch or PR #2.
 
 ## 2. State (refreshed with each hourly status; last UTC 01:50, takeover by the Claude of this session done at 06:40 UTC)
+- **11:05 UTC update:** owner phone test of the full Genie APK: install + unpack OK, `GenieDialog_create -1` on both tries, all libs present, DSP init OK (log /home/claude/genie-log-phone-1249.txt); cause unproven (leading hypothesis: LoRA graph nodes in the ctx without adapter bins; QAIRT version mismatch NOT supported). Owner approved the LoRA-free build (PIPELINE f03acfb): agent 3 branches qairt-npu-nolora 205b30c and genie-diag ba71320; DLC builds 48286323688/48286328148 and APK build 48286424160 running; nothing verified on a phone. lora-s4 still QUEUED (train-pull 48286215182, 10:57 UTC); owner said it finished, asked him where he sees it.
 - **10:04 UTC update:** stage 4 full lora-s4 QUEUED on Kaggle (operator 09:30); Genie APK handed over to the owner (run 48234748579, its run conclusion is failure at the emulator ABI check, libs likely arm64-only); owner tried QDC (no API Keys tab, PC download of the APK fails); waiting for the owner's phone result.
 - **09:02 UTC update:** owner said yes: train-stage4 full dispatched (run 48266221117, 08:59 UTC); agent 4: signing fixed and proven (cert d5419f82...), LiteRT-LM 8192 compile passed (48228925763), full Genie APK built (48234748579) but NOT sent, Genie -1 unproven (ctx has LoRA nodes but no adapters; rebuild without LoRA recommended); owner asked whether to send that APK.
 - **06:58 UTC update:** owner has not answered the train-stage4 approval, not dispatched; agent 4 resumed after a restart, found the DEBUG_KEYSTORE_B64 secret was empty in the emulator splits check (c374430 secrets: inherit) = likely cause of per-run APK certs; emulator checks green, base-only update test being fixed; no APK link.
