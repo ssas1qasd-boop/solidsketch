@@ -653,6 +653,7 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
         echo "versionCode installed: $(adb shell dumpsys package $PKG | grep -m1 versionCode | tr -d '\r')"
         echo "splits registered: $(adb shell dumpsys package $PKG | grep -m1 -i 'splits=' | tr -d '\r')"; } >> "$BU" 2>&1
       # the unpacked copy is gone (pm clear): the AI panel unpacks again from the asset parts, which live in the SPLITS = proof they survived
+      adb shell am start -W -n $PKG/.EditorActivity > /dev/null 2>&1; sleep 15   # pm clear stopped the app
       quick "AI panel after the base-only update (re-unpacks the model from the splits)" ui-ai; sleep 2
       for i in $(seq 1 90); do WAIT=120; cmd ai-diag ai-diag > /dev/null; WAIT=300; echo "$LAST_LINE" | grep -qE "state (failed|ready)" && break; sleep 15; done
       WAIT=120; cmd ai-diag ai-diag > /dev/null; WAIT=300
