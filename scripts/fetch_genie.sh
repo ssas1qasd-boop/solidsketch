@@ -35,6 +35,6 @@ echo "Genie $V: $(ls "$G/include" | tr '\n' ' ')"; echo "libGenie.so $(stat -c %
 # bytes (the AAR's V79Skel is the 20 MB signed one, the SDK's unsigned one is 13.6 MB: do NOT swap it in). libGenie.so has no version string.
 for f in libQnnHtp.so libQnnSystem.so libQnnHtpV79Stub.so libQnnHtpNetRunExtensions.so; do
   [ -f "$J/$f" ] || continue
-  v=$(strings -n 8 "$J/$f" | grep -oE '2\.[0-9]{2}\.[0-9]+\.[0-9]{6,}' | sort -u | tr '\n' ' ')
+  v=$(strings -n 8 "$J/$f" | grep -oE '2\.[0-9]{2}\.[0-9]+\.[0-9]{6,}' | sort -u | tr '\n' ' ' || true)
   case "$v" in "") echo "  $f: no version string";; "${V%.*}"*|*"${V}"*) echo "  $f: $v";; *) echo "PROBLEM: $f says '$v', the Genie SDK is $V"; exit 1;; esac
 done
