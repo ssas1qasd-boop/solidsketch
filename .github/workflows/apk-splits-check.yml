@@ -21,6 +21,9 @@ jobs:
           P='${{ inputs.plan }}'; R=${P#apk-splits-check-}; A=apk-model-final-npu; case "$R" in *-*) A=${R#*-}; R=${R%%-*};; esac
           echo "run $R artifact $A"; mkdir -p apk-out apk-check; gh run download "$R" -n "$A" -D apk-out
           rm -f apk-out/*.idsig; ls -l apk-out | tee apk-check/apk-out.txt
+      - name: Fixed debug key (needed to re-sign a changed base for the base-only update test)
+        env: { DEBUG_KEYSTORE_B64: "${{ secrets.DEBUG_KEYSTORE_B64 }}" }
+        run: bash scripts/install_debug_key.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

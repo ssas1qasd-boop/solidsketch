@@ -634,6 +634,27 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
     elif echo "$LAST_LINE" | grep -q "state ready"; then log "genie auto-load: ready"
     else N=$((N + 1)); printf '| %d | genie diagnostics name the failing step | fail | 0 | no "FAILED at step" line |\n' $N >> "$OUT/steps.md"; fi
     adb exec-out screencap -p > "$OUT/shots/apk-genie-state.png"
+    # stage 5 (agent 4): does a BASE-ONLY update keep the model splits? Same base + one extra asset, re-signed with the same key, installed
+    # as a partial install (-p = keep the installed splits). Result in $OUT/base-only-update.txt (evidence, not a gate: not a step failure)
+    if [ -n "${SPLITS:-}" ]; then
+      BU="$OUT/base-only-update.txt"; : > "$BU"; BTD=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* | sort -V | tail -1); KSF=${SS_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}
+      B2=$OUT/base2.apk; cp "$1" "$B2.in"
+      python3 -I -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],'a'); z.writestr('assets/ss-base-update-probe.txt','base-only update probe'); z.close()" "$B2.in" \
+        && "$BTD/zipalign" -f -p 4 "$B2.in" "$B2.al" \
+        && "$BTD/apksigner" sign --ks "$KSF" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false --in "$B2.al" --out "$B2" 2>> "$BU" || echo "could not build base2" >> "$BU"
+      rm -f "$B2.in" "$B2.al" "$B2.idsig"
+      { echo "before: $(adb shell pm path $PKG | tr -d '\r' | sed 's|.*/||' | tr '\n' ' ')"
+        echo "base cert: $(bash scripts/print_apk_cert.sh "$1")"; echo "base2 cert: $(bash scripts/print_apk_cert.sh "$B2")"
+        echo "--- adb install-multiple -r -p $PKG base2.apk (base only, same versionCode)"
+        adb install-multiple --no-incremental -r -p $PKG "$B2" 2>&1 | tail -3
+        echo "after: $(adb shell pm path $PKG | tr -d '\r' | sed 's|.*/||' | tr '\n' ' ')"
+        echo "versionCode installed: $(adb shell dumpsys package $PKG | grep -m1 versionCode | tr -d '\r')"
+        echo "splits registered: $(adb shell dumpsys package $PKG | grep -m1 -i 'splits=' | tr -d '\r')"; } >> "$BU" 2>&1
+      WAIT=120; cmd ai-diag ai-diag > /dev/null; WAIT=300
+      echo "ai-diag after the base-only update: $(echo "$LAST_LINE" | sed 's/.*SSTEST[^:]*: //' | cut -c1-500)" >> "$BU"
+      adb shell "run-as $PKG ls -l files/model" >> "$BU" 2>&1 || true
+      cat "$BU" | tee -a "$OUT/run.log"
+    fi
   elif echo "$LAST_LINE" | grep -q "in the APK.*checked"; then log "model unpacked and sha256 checked: OK"
   else N=$((N + 1)); printf '| %d | model unpacked + sha256 checked | fail | 0 | %s |\n' $N "$(echo "$LAST_LINE" | cut -c1-300 | tr '|' '·')" >> "$OUT/steps.md"; fi
   adb shell "run-as $PKG ls -l files/model" >> "$OUT/run.log" 2>&1 || true
