@@ -102,6 +102,23 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             return "Genie load failed: $error\nlib/arm64-v8a: $libs\n--- genie log ($n lines) ---\n${log.trimEnd('\n')}\n"
         }
 
+        /** Everything the owner needs from a failed load in ONE text (file Download/SolidSketch/genie-log.txt and the Copy button). */
+        fun fullLog(header: String, steps: String, error: String, versions: String): String =
+            header.trimEnd('\n') + "\nversions: $versions\nerror: $error\n--- steps and genie log (both tries) ---\n" + steps.trimEnd('\n') + "\n"
+
+        private val QAIRT_VER = Regex("2\\.\\d{2}\\.\\d+\\.\\d{6,}")
+        /** QAIRT/QNN build numbers ("2.52.0.261104115025") embedded in a binary (ctx bin, libGenie, libQnn*): the sorted distinct matches. Streams the file. */
+        fun qairtVersions(f: java.io.File): List<String> {
+            if (!f.isFile) return emptyList()
+            val found = java.util.TreeSet<String>(); val buf = ByteArray(65536); var tail = ""
+            f.inputStream().use { i -> while (true) {
+                val n = i.read(buf); if (n <= 0) break
+                val text = tail + String(buf, 0, n, Charsets.ISO_8859_1)
+                QAIRT_VER.findAll(text).forEach { found.add(it.value) }
+                tail = text.takeLast(24) } }
+            return found.toList()
+        }
+
         /** Files of a native-lib folder with their sizes ("name bytes, ..."), sorted by name. */
         fun libListing(dir: java.io.File?): String =
             if (dir == null) "(none)" else dir.listFiles()?.sortedBy { it.name }?.joinToString(", ") { "${it.name} ${it.length()}" } ?: "(no folder)"

@@ -150,4 +150,23 @@ class AiGenieConfigTest {
         assertEquals("liba.so 7, libb.so 5", AiGenie.libListing(d)); assertEquals("(no folder)", AiGenie.libListing(java.io.File(d, "nope")))
         assertEquals("(none)", AiGenie.libListing(null)); d.deleteRecursively()
     }
+
+    // owner 2026-12-09: the QAIRT version of the ctx bin and libGenie goes into the log
+    @Test fun qairtVersionsAreFoundInBinaryFiles() {
+        val f = java.io.File.createTempFile("ctx", ".bin")
+        val junk = ByteArray(70000) { (it % 7).toByte() }
+        f.writeBytes(junk + "xx v2.44.0.260225143659 yy".toByteArray() + junk + "\u0000QNN v2.52.0.261104115025\u0000".toByteArray())
+        assertEquals(listOf("2.44.0.260225143659", "2.52.0.261104115025"), AiGenie.qairtVersions(f))
+        f.writeBytes(ByteArray(10) + "2.52.0.26".toByteArray()); assertEquals(emptyList<String>(), AiGenie.qairtVersions(f))
+        assertEquals(emptyList<String>(), AiGenie.qairtVersions(java.io.File(f.path + ".none"))); f.delete()
+        // a version split over the read-chunk boundary is still found
+        val g = java.io.File.createTempFile("ctx2", ".bin"); g.writeBytes(ByteArray(65536 - 8) + "v2.52.0.261104115025".toByteArray())
+        assertEquals(listOf("2.52.0.261104115025"), AiGenie.qairtVersions(g)); g.delete()
+    }
+
+    @Test fun fullLogTextHasHeaderStepsErrorAndVersions() {
+        val r = AiGenie.fullLog("Genie bundle: state failed", "10:00:01 step 1 ok\n10:00:02 genie log try 1: L3 x\n", "try 1: -1; try 2: -1", "ctx bin 2.52.0.261104115025; libGenie sha256 abc")
+        assertTrue(r.startsWith("Genie bundle: state failed")); assertTrue(r.contains("genie log try 1: L3 x")); assertTrue(r.contains("try 1: -1; try 2: -1"))
+        assertTrue(r.contains("ctx bin 2.52.0.261104115025")); assertTrue(r.endsWith("\n"))
+    }
 }

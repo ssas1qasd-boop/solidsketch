@@ -4272,10 +4272,24 @@ class EditorActivity : ComponentActivity() {
     private var aiGenieState by mutableStateOf("idle")
     private var aiGenieProgress by mutableStateOf(-1)
     private var aiGenieLog by mutableStateOf("")
+    /** The complete failure text (header, versions, error, all steps + Genie log of both tries); the Copy button uses it once a load failed. */
+    private var aiGenieFull by mutableStateOf("")
+    private fun aiGenieFullText(): String = aiGenieFull.ifEmpty { aiGenieSummary() + "\n" + aiGenieLog + "\n" + aiGenieError }
+    /** QAIRT build numbers of the ctx bin(s), libGenie and the QNN libs: from the files themselves, not from the file names. */
+    private fun aiGenieVersions(d: java.io.File, cfgText: String?): String {
+        val nl = java.io.File(applicationInfo.nativeLibraryDir)
+        fun one(f: java.io.File) = "${f.name} " + (com.solidsketchapp.app.ai.AiGenie.qairtVersions(f).joinToString("/").ifEmpty { "no version string" }) + " sha256 " +
+            (try { java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }.take(12) } catch (_: Exception) { "?" })
+        val bins = d.listFiles { f -> f.name.endsWith(".bin") && !f.name.startsWith("lora-") }.orEmpty().sortedBy { it.name }.map { it.name + " " + com.solidsketchapp.app.ai.AiGenie.qairtVersions(it).joinToString("/").ifEmpty { "no version string" } }
+        return "ctx " + bins.joinToString("; ").ifEmpty { "none" } + " | " + listOf("libGenie.so", "libQnnHtp.so", "libQnnSystem.so", "libQnnHtpV79Stub.so", "libQnnHtpNetRunExtensions.so")
+            .joinToString("; ") { n -> java.io.File(nl, n).takeIf { it.exists() }?.let { one(it) } ?: "$n MISSING" }
+    }
     private var aiGenieError by mutableStateOf("")
     private val aiGenieRunning = java.util.concurrent.atomic.AtomicBoolean(false)
     private fun aiGenieStep(line: String) { val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        synchronized(aiGenieRaw) { aiGenieRaw.append("$t $line\n") }   // complete and in order even before the UI thread has caught up
         runOnUiThread { aiGenieLog += "$t $line\n" }; android.util.Log.i("SsAi", "genie: $line") }
+    private val aiGenieRaw = StringBuilder()
     /** The Genie bundle loads by itself: on the first AI use / a few seconds after the app opens (background thread, never the UI thread). */
     private fun aiGenieAuto() {
         if (!AiTool.ENABLED || !aiGenieBundle || aiFakeModel != null || aiRemote != null) return
@@ -4295,7 +4309,7 @@ class EditorActivity : ComponentActivity() {
     }
     private fun aiGenieRun(args: List<String>, done: (Boolean, String) -> Unit) {
         if (!aiGenieRunning.compareAndSet(false, true)) { done(false, "genie: already running"); return }
-        aiGenieState = "unpacking"; aiGenieProgress = -1; aiGenieLog = ""
+        aiGenieState = "unpacking"; aiGenieProgress = -1; aiGenieLog = ""; aiGenieFull = ""; synchronized(aiGenieRaw) { aiGenieRaw.setLength(0) }
         Thread {
             val d = java.io.File(filesDir, args.getOrNull(0) ?: "genie")
             var cf = java.io.File(d, "genie_config.json")
@@ -4322,6 +4336,8 @@ class EditorActivity : ComponentActivity() {
                 com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles) } catch (e: Exception) { null } else null
             val gone = cfg?.let { com.solidsketchapp.app.ai.AiGenie.missingFiles(it) }.orEmpty()
             aiGenieStep("step 3a bundle files: ${if (cfg == null) "config unreadable" else if (gone.isEmpty()) "all present" else "MISSING " + gone.joinToString()}")
+            val verText = try { aiGenieVersions(d, cfg) } catch (e: Exception) { "versions unreadable: ${e.message}" }
+            aiGenieStep("QAIRT versions: $verText")
             val why = when {
                 unpackErr != null -> unpackErr
                 !com.solidsketchapp.app.ai.SsGenie.available -> "libss_genie.so missing (no third_party/genie at build time)"
@@ -4346,6 +4362,13 @@ class EditorActivity : ComponentActivity() {
                 try { java.io.File(filesDir, "genie_failure.txt").writeText(full) } catch (_: Exception) {}
                 full.lines().chunked(40).forEach { c -> android.util.Log.i("SsAi", "genie failure:\n" + c.joinToString("\n")) }
                 full.lines().filter { it.isNotBlank() }.forEach { aiGenieStep("genie log: $it") }
+            }
+            if (why != null) {
+                val steps = synchronized(aiGenieRaw) { aiGenieRaw.toString() }   // all steps so far, including "genie log try 1" and the failure log above
+                val text = com.solidsketchapp.app.ai.AiGenie.fullLog(aiGenieSummary(), steps, why, verText)
+                aiGenieFull = text
+                val saved = downloadsSave("genie-log.txt", "text/plain", text)
+                aiGenieStep("full log: $saved (${text.length} chars)")
             }
             val ms = System.currentTimeMillis() - t0
             aiGenieStep(if (why == null) "step 3 Genie load ok in $ms ms" else "FAILED at step 3 (Genie runtime): $why")
@@ -5250,7 +5273,7 @@ class EditorActivity : ComponentActivity() {
                         if (aiGenieError.isNotEmpty() && aiGenieState == "failed") Text(aiGenieError, fontSize = 11.sp, color = Color(0xFFD32F2F))
                         if (aiGenieState == "failed") TextButton(onClick = { aiGenieError = ""; aiGenieState = "idle"; aiGenieAuto() }, Modifier.heightIn(min = 48.dp)) { Text("Load again (Genie)") }
                         Text(aiGenieSummary() + "\n" + aiGenieLog, fontSize = 9.sp, lineHeight = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(aiGenieSummary() + "\n" + aiGenieLog + "\n" + aiGenieError)); toast("Diagnostics copied") },
+                        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(aiGenieFullText())); toast("Diagnostics copied (${aiGenieFullText().length} chars)") },
                             Modifier.heightIn(min = 48.dp)) { Text("Copy Genie diagnostics") }
                     } else
                     Text(when (aiState) {
@@ -7872,11 +7895,16 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** score-export.json to Download/SolidSketch (API 29+: MediaStore; older: the app's own files). */
-    private fun scoreSave(json: String): String = try {
-        val name = "score-export-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.json"
+    private fun scoreSave(json: String): String =
+        downloadsSave("score-export-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.json", "application/json", json)
+
+    /** A text file to Download/SolidSketch/<name>; an older file of the same name is replaced (API 29+: MediaStore; older: the app's own files). */
+    private fun downloadsSave(name: String, mime: String, json: String): String = try {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try { contentResolver.delete(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND ${android.provider.MediaStore.Downloads.RELATIVE_PATH} LIKE ?", arrayOf(name, android.os.Environment.DIRECTORY_DOWNLOADS + "/SolidSketch%")) } catch (_: Exception) {}
             val v = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name); put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name); put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
                 put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/SolidSketch")
             }
             val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("no Downloads entry")
