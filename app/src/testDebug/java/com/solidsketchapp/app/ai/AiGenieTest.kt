@@ -122,11 +122,9 @@ class AiGenieConfigTest {
         assertEquals(1, one.length()); assertEquals("/d/lora-judge.bin", one.getJSONObject(0).getString("path"))
     }
 
-    @Test fun theBackendExtensionsFileIsWeightSharingForSoc69AndKeepEmptyLoraKeepsTheBlock() {
-        val e = org.json.JSONObject(AiGenie.EXT_JSON)
-        assertEquals(69, e.getJSONArray("devices").getJSONObject(0).getInt("soc_model"))
-        assertEquals("v79", e.getJSONArray("devices").getJSONObject(0).getString("dsp_arch"))
-        assertTrue(e.getJSONObject("context").getBoolean("weight_sharing_enabled"))
+    @Test fun theBackendExtensionsFileIsTheSdksAndKeepEmptyLoraKeepsTheBlock() {
+        val c = org.json.JSONObject(AiGenie.EXT_JSON).getJSONArray("devices").getJSONObject(0).getJSONArray("cores").getJSONObject(0)
+        assertEquals("burst", c.getString("perf_profile")); assertEquals(100, c.getInt("rpc_control_latency"))
         assertTrue(bin(AiGenie.config(base, "/d", emptyList(), keepEmptyLora = true)).has("lora"))
     }
 

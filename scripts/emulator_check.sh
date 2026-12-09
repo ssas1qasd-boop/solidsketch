@@ -611,7 +611,7 @@ elif [ "$PLAN" = apk-model ]; then  # ---- owner 2026-12-06 13:10 Cairo: the big
   # is never opened by the LiteRT-LM loader (no "not a LiteRT-LM model"), and /genie's own unpack + sha256 runs here
   if echo "$LAST_LINE" | grep -q "Genie bundle in the APK"; then
     # the libraries the /genie route needs must be in the APK (phone ABI): libGenie.so (QAIRT) and libss_genie.so (our JNI)
-    for L in libGenie.so libss_genie.so; do
+    for L in libGenie.so libss_genie.so libQnnHtpNetRunExtensions.so; do
       if [ -z "${APKLIST:-}" ]; then APKLIST=$(unzip -Z1 "$1" 2>/dev/null || true); fi  # a list first: grep -q on a pipe + pipefail = false negative
       if printf '%s\n' "$APKLIST" | grep -qx "lib/arm64-v8a/$L"; then log "APK has lib/arm64-v8a/$L: OK"
       else N=$((N + 1)); printf '| %d | Genie bundle but %s missing in the APK | fail | 0 | the /genie route cannot load |\n' $N $L >> "$OUT/steps.md"; fi

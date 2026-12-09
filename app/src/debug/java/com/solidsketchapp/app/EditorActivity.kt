@@ -4283,7 +4283,7 @@ class EditorActivity : ComponentActivity() {
     }
     /** One line that names the failing step (the Model screen shows it, Copy diagnostics includes it). */
     private fun aiGenieSummary(): String {
-        val libs = listOf("libGenie.so", "libss_genie.so").joinToString(", ") { n -> "$n ${if (java.io.File(applicationInfo.nativeLibraryDir, n).exists()) "present" else "MISSING"}" }
+        val libs = listOf("libGenie.so", "libss_genie.so", "libQnnHtpNetRunExtensions.so", "libQnnHtp.so", "libQnnHtpV79Stub.so", "libQnnHtpV79Skel.so", "libQnnSystem.so").joinToString(", ") { n -> "$n ${if (java.io.File(applicationInfo.nativeLibraryDir, n).exists()) "present" else "MISSING"}" }
         return "Genie bundle: state $aiGenieState${if (aiGenieProgress >= 0) " $aiGenieProgress %" else ""} · $libs · SsGenie.available=${com.solidsketchapp.app.ai.SsGenie.available}"
     }
     private fun aiGenieRun(args: List<String>, done: (Boolean, String) -> Unit) {

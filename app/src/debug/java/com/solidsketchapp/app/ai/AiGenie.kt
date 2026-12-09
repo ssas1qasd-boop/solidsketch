@@ -97,12 +97,9 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
         }
 
         const val EXT_FILE = "htp_backend_ext_config.json"
-        /** The runtime twin of the generator config agent 3 built the context binary with ({"devices":[{"soc_model":69,"dsp_arch":"v79"}],
-         *  "context":{"weight_sharing_enabled":true}}, npu-stage2.sh) plus the cores/memory part of the SDK's htp_backend_ext_config.json
-         *  layout. The binary is weight-sharing (ar128 + ar1 graphs), so the runtime has to be told, and SM8750 = soc_model 69 / v79.
-         *  NOT VERIFIED on the phone; CI prints the SDK's own file next to it (apk-check/genie-sdk-examples.txt). */
-        const val EXT_JSON = "{\"devices\":[{\"soc_model\":69,\"dsp_arch\":\"v79\",\"cores\":[{\"core_id\":0,\"perf_profile\":\"burst\",\"rpc_control_latency\":100}]}]," +
-            "\"memory\":{\"mem_type\":\"shared_buffer\"},\"context\":{\"weight_sharing_enabled\":true}}"
+        /** The SDK's own examples/Genie/configs/htp_backend_ext_config.json (QAIRT 2.52.0.261104, read from the SDK zip in CI run
+         *  48234240119), verbatim. The SDK's gemma4 example uses the same weight-sharing ctx-bin layout as ours with exactly this file. */
+        const val EXT_JSON = "{\"devices\":[{\"cores\":[{\"perf_profile\":\"burst\",\"rpc_control_latency\":100}]}]}"
 
         /** Files the final config names that are not on disk (empty = the bundle is complete). Checked before Genie is asked, so a
          *  missing file is named instead of "GenieDialog_create -1". */
