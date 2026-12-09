@@ -96,6 +96,16 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             return c.toString()
         }
 
+        /** What the phone shows when GenieDialog_create fails: the error, the lib folder listing and the WHOLE Genie log (no line cut, no line dropped). */
+        fun failureReport(error: String, log: String, libs: String): String {
+            val n = if (log.isBlank()) 0 else log.trimEnd('\n').lines().size
+            return "Genie load failed: $error\nlib/arm64-v8a: $libs\n--- genie log ($n lines) ---\n${log.trimEnd('\n')}\n"
+        }
+
+        /** Files of a native-lib folder with their sizes ("name bytes, ..."), sorted by name. */
+        fun libListing(dir: java.io.File?): String =
+            if (dir == null) "(none)" else dir.listFiles()?.sortedBy { it.name }?.joinToString(", ") { "${it.name} ${it.length()}" } ?: "(no folder)"
+
         const val EXT_FILE = "htp_backend_ext_config.json"
         /** The SDK's own examples/Genie/configs/htp_backend_ext_config.json (QAIRT 2.52.0.261104, read from the SDK zip in CI run
          *  48234240119), verbatim. The SDK's gemma4 example uses the same weight-sharing ctx-bin layout as ours with exactly this file. */

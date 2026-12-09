@@ -4282,6 +4282,13 @@ class EditorActivity : ComponentActivity() {
         if (com.solidsketchapp.app.ai.AiGenieRoute.shouldAutoStart(true, aiGenieState, aiGenieRunning.get())) aiGenieRun(listOf("genie", "3", "all")) { ok, d -> android.util.Log.i("SsAi", "genie auto: $ok $d") }
     }
     /** One line that names the failing step (the Model screen shows it, Copy diagnostics includes it). */
+    /** lib/arm64-v8a as installed: the app's native-lib folder, plus the lib/ entries of the base and split APKs (a split APK keeps its libs inside the split). */
+    private fun aiLibListing(): String {
+        val inApks = (listOf(applicationInfo.sourceDir) + (applicationInfo.splitSourceDirs ?: emptyArray())).joinToString("; ") { p ->
+            try { java.util.zip.ZipFile(p).use { z -> java.io.File(p).name + ": " + z.entries().asSequence().filter { it.name.startsWith("lib/") }.joinToString(", ") { "${it.name.removePrefix("lib/")} ${it.size}" }.ifEmpty { "no lib/" } } }
+            catch (e: Exception) { java.io.File(p).name + ": unreadable" } }
+        return "nativeLibraryDir ${applicationInfo.nativeLibraryDir}: ${com.solidsketchapp.app.ai.AiGenie.libListing(java.io.File(applicationInfo.nativeLibraryDir))} | in APKs: $inApks"
+    }
     private fun aiGenieSummary(): String {
         val libs = listOf("libGenie.so", "libss_genie.so", "libQnnHtpNetRunExtensions.so", "libQnnHtp.so", "libQnnHtpV79Stub.so", "libQnnHtpV79Skel.so", "libQnnSystem.so").joinToString(", ") { n -> "$n ${if (java.io.File(applicationInfo.nativeLibraryDir, n).exists()) "present" else "MISSING"}" }
         return "Genie bundle: state $aiGenieState${if (aiGenieProgress >= 0) " $aiGenieProgress %" else ""} · $libs · SsGenie.available=${com.solidsketchapp.app.ai.SsGenie.available}"
@@ -4333,7 +4340,13 @@ class EditorActivity : ComponentActivity() {
                 }
                 else -> null
             }
-            if (com.solidsketchapp.app.ai.SsGenie.available && why != null && unpackErr == null) com.solidsketchapp.app.ai.SsGenie.nLog().lines().filter { it.isNotBlank() }.takeLast(200).forEach { aiGenieStep("genie log: $it") }
+            if (com.solidsketchapp.app.ai.SsGenie.available && why != null && unpackErr == null) {
+                // the whole Genie log (every line, none cut) goes to files/genie_failure.txt, to logcat (SsAi) and into the screen log
+                val full = com.solidsketchapp.app.ai.AiGenie.failureReport(why, com.solidsketchapp.app.ai.SsGenie.nLog(), aiLibListing())
+                try { java.io.File(filesDir, "genie_failure.txt").writeText(full) } catch (_: Exception) {}
+                full.lines().chunked(40).forEach { c -> android.util.Log.i("SsAi", "genie failure:\n" + c.joinToString("\n")) }
+                full.lines().filter { it.isNotBlank() }.forEach { aiGenieStep("genie log: $it") }
+            }
             val ms = System.currentTimeMillis() - t0
             aiGenieStep(if (why == null) "step 3 Genie load ok in $ms ms" else "FAILED at step 3 (Genie runtime): $why")
             runOnUiThread {

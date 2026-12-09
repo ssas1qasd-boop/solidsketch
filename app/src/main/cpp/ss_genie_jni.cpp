@@ -39,9 +39,11 @@ GenieLog_Handle_t logh = nullptr;
 std::deque<std::string> ss_log_lines;
 std::mutex logmu;
 void on_log(const GenieLog_Handle_t, const char* fmt, GenieLog_Level_t level, uint64_t, va_list args) {
-    char b[1024]; vsnprintf(b, sizeof b, fmt ? fmt : "", args);
-    std::lock_guard<std::mutex> g(logmu); ss_log_lines.push_back(std::string("L") + std::to_string((int) level) + " " + b); if (ss_log_lines.size() > 200) ss_log_lines.pop_front();
-    __android_log_print(ANDROID_LOG_INFO, "SsGenieLog", "%s", b);
+    // owner 2026-12-09: no line is cut (the old 1024-byte buffer cut the QnnDsp line) and 2000 lines are kept
+    va_list again; va_copy(again, args); int n = vsnprintf(nullptr, 0, fmt ? fmt : "", again); va_end(again);
+    std::string b(n > 0 ? n : 0, '\0'); if (n > 0) vsnprintf(&b[0], n + 1, fmt ? fmt : "", args);
+    std::lock_guard<std::mutex> g(logmu); ss_log_lines.push_back(std::string("L") + std::to_string((int) level) + " " + b); if (ss_log_lines.size() > 2000) ss_log_lines.pop_front();
+    __android_log_print(ANDROID_LOG_INFO, "SsGenieLog", "%s", b.c_str());
 }
 decltype(&GenieDialog_signal) p_GenieDialog_signal = nullptr;   // optional (abort after maxTokens)
 

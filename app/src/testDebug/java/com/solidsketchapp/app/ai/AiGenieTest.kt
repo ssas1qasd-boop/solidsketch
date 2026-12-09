@@ -134,4 +134,20 @@ class AiGenieConfigTest {
         val m = AiGenie.missingFiles(AiGenie.config(base, d.path, emptyList()))
         assertTrue(m.toString(), m.any { it.endsWith("tokenizer.json") } && m.any { it.endsWith("embedding_int16_lut.bin") } && m.none { it.endsWith("m.bin") })
     }
+
+    // owner 2026-12-09 (phone: GenieDialog_create -1, the log line was cut off): the failure report keeps the WHOLE Genie log text and lists lib/arm64-v8a
+    @Test fun failureReportKeepsTheFullLogAndTheLibListing() {
+        val long = "L3 QnnDsp <I> " + "x".repeat(3000)
+        val r = AiGenie.failureReport("GenieDialog_create -1", listOf("L2 first", long, "L1 last").joinToString("\n"), "libGenie.so 100, libQnnHtp.so 200")
+        assertTrue(r.contains("GenieDialog_create -1")); assertTrue(r.contains("libGenie.so 100, libQnnHtp.so 200"))
+        assertTrue("long line kept whole", r.contains(long)); assertTrue(r.contains("3 lines")); assertTrue(r.indexOf("L2 first") < r.indexOf("L1 last"))
+        assertTrue(AiGenie.failureReport("e", "", "none").contains("0 lines"))
+    }
+
+    @Test fun libListingNamesFilesWithSizesAndSaysWhenTheFolderIsMissing() {
+        val d = java.nio.file.Files.createTempDirectory("libs").toFile()
+        java.io.File(d, "libb.so").writeBytes(ByteArray(5)); java.io.File(d, "liba.so").writeBytes(ByteArray(7))
+        assertEquals("liba.so 7, libb.so 5", AiGenie.libListing(d)); assertEquals("(no folder)", AiGenie.libListing(java.io.File(d, "nope")))
+        assertEquals("(none)", AiGenie.libListing(null)); d.deleteRecursively()
+    }
 }
