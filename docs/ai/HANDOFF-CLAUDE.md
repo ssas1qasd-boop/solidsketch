@@ -1,4 +1,4 @@
-# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-09 06:58 UTC)
+# Hand-off to another Claude account (checkpoint `ckpt-2026-12-07-0800`, state refreshed 2026-12-09 09:02 UTC)
 
 You are a new Claude taking over the SolidSketch AI training work from the Claude on account 2 (session
 `session_01WuKK1k9AEscGFP5J23es7e`). Read this, then `docs/ai/HANDOFF-STRATA.md` (same repo, same branch; its section 0 holds the dated updates): it holds
@@ -32,6 +32,7 @@ Repo `ssas1qasd-boop/solidsketch` (private).
 Don't touch `ai-agents`, the default branch or PR #2.
 
 ## 2. State (refreshed with each hourly status; last UTC 01:50, takeover by the Claude of this session done at 06:40 UTC)
+- **09:02 UTC update:** owner said yes: train-stage4 full dispatched (run 48266221117, 08:59 UTC); agent 4: signing fixed and proven (cert d5419f82...), LiteRT-LM 8192 compile passed (48228925763), full Genie APK built (48234748579) but NOT sent, Genie -1 unproven (ctx has LoRA nodes but no adapters; rebuild without LoRA recommended); owner asked whether to send that APK.
 - **06:58 UTC update:** owner has not answered the train-stage4 approval, not dispatched; agent 4 resumed after a restart, found the DEBUG_KEYSTORE_B64 secret was empty in the emulator splits check (c374430 secrets: inherit) = likely cause of per-run APK certs; emulator checks green, base-only update test being fixed; no APK link.
 - **05:58 UTC update:** stage 4 smoke PASSED (T4x2, MAXLEN 3584, no OOM, ~1 GB margin); full train-stage4 dispatch refused by the permission classifier for the operator, owner approval asked ~05:56; agent 4: missing libQnnHtpNetRunExtensions.so + SDK-verbatim backend extensions (8101591, 55337a1) = new candidate for Genie -1, emulator checks running, signing still unproven, no APK link.
 - **04:58 UTC update:** stage 4 smoke pushed (run 48228493472, pending); owner OK: full NPU APK (5 GB re-download acceptable if verified) + LiteRT-LM 8192 compile test; new agent 4 a54816edf59f4388c (old one lost): Genie backend-extensions fix 4dd7cf5 (soc 69/v79), base-only update test, SS_NPU_CACHE=8192 mode; signing key still unproven; no APK link yet.
