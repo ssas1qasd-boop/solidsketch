@@ -168,24 +168,30 @@ def calib(spec):
     open(f"{out}/input_list.txt", "w").write("\n".join(lines) + "\n")
 
 
+def nolora_main():
+    """One graph with no LoRA ops (owner 2026-12-09): the first TL_ADAPTERS adapter merged into the base (none: plain base). ONE model in
+    memory and ONE export: the first version exported the plain base first and lost the runner in AR-128 (run 48306982675)."""
+    from peft import LoraConfig, inject_adapter_in_model
+    d = next(iter(dict(x.split("=", 1) for x in os.environ.get("TL_ADAPTERS", "").split(",") if x).values()), None)
+    m = build()
+    if d:
+        ac = json.load(open(f"{d}/adapter_config.json"))
+        inject_adapter_in_model(LoraConfig(r=ac.get("r", 16), lora_alpha=ac.get("lora_alpha", 32), lora_dropout=0.0, target_modules=TARGET), m.model, adapter_name="a")
+        with torch.no_grad(): load_trained(m, d); merge_unload(m)
+    spec = m.get_input_spec(sequence_length=SEQ, context_length=CTX); calib(spec)
+    export(m, f"{out}/nolora/nolora.onnx"); del m
+    print("no-LoRA graph:", f"{out}/nolora/nolora.onnx", "merged adapter:", d, flush=True); return 0
+
+
 def main():
     import onnx, yaml
     from peft import LoraConfig, inject_adapter_in_model
+    if os.environ.get("TL_NOLORA") == "1": return nolora_main()
     spec = export(build(), f"{out}/base/base.onnx")
     g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
     io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.graph.input},
           "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.graph.output}}
     json.dump(io, open(f"{out}/genie_io.json", "w"), indent=1); print("IO", json.dumps(io)[:2500], flush=True)
-    if os.environ.get("TL_NOLORA") == "1":   # owner 2026-12-09: one graph with no LoRA ops: the first adapter merged into the base (none: plain base)
-        calib(spec); d = next(iter(dict(x.split("=", 1) for x in os.environ.get("TL_ADAPTERS", "").split(",") if x).values()), None)
-        if d:
-            drop_base(out)
-            ac = json.load(open(f"{d}/adapter_config.json")); m = build()
-            inject_adapter_in_model(LoraConfig(r=ac.get("r", 16), lora_alpha=ac.get("lora_alpha", 32), lora_dropout=0.0, target_modules=TARGET), m.model, adapter_name="a")
-            with torch.no_grad(): load_trained(m, d); merge_unload(m)
-            export(m, f"{out}/nolora/nolora.onnx"); del m
-        else: os.makedirs(f"{out}/nolora", exist_ok=True); shutil.copytree(f"{out}/base", f"{out}/nolora", dirs_exist_ok=True); os.replace(f"{out}/nolora/base.onnx", f"{out}/nolora/nolora.onnx")
-        print("no-LoRA graph:", f"{out}/nolora/nolora.onnx", "merged adapter:", d, flush=True); return 0
     mapping = {n.name: n.name for n in g.graph.node if n.op_type == "Conv" and n.name.startswith("layers.")}
     print("attach points:", len(mapping), sorted(mapping)[:6], flush=True)
     if not mapping:

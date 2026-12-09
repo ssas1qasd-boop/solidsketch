@@ -54,6 +54,12 @@ assert "def drop_base" in src2, "drop_base missing"
 g2 = {"os": os, "shutil": __import__("shutil")}; exec(src2[src2.index("def drop_base"):src2.index("def calib")], g2)
 T = tempfile.mkdtemp(); os.makedirs(f"{T}/base"); open(f"{T}/base/base.onnx", "w").write("x"); open(f"{T}/base/base.onnx.data", "w").write("y" * 10)
 g2["drop_base"](T); assert not os.path.exists(f"{T}/base"), "base dir left"; g2["drop_base"](T)   # twice is fine
-main_src = src2[src2.index("def main"):]; nl = main_src[main_src.index('TL_NOLORA'):main_src.index("mapping = {")]
-assert nl.index("drop_base(out)") < nl.index("build()"), "drop_base must run before the merged graph is built"
 print("drop_base ok")
+# memory (run 48306982675, ar128: "runner lost communication" after 54 min while ar1 passed): the no-LoRA path builds ONE model and exports ONCE
+# (no plain base export first, no second model in memory); main() hands over to nolora_main() before the base export
+assert "def nolora_main" in src2, "nolora_main missing"
+nm = src2[src2.index("def nolora_main"):src2.index("def main")]
+assert nm.count("export(") == 1 and nm.count("build()") == 1, "nolora_main must build once and export once"
+mn = src2[src2.index("def main"):]
+assert mn.index("nolora_main()") < mn.index('export(build(), f"{out}/base/base.onnx")'), "main must hand over before the base export"
+print("nolora_main ok")
