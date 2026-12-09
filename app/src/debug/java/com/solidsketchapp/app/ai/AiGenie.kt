@@ -88,7 +88,7 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             // the embedding tables and the backend extensions file must be absolute too (phone: GenieDialog_create -1)
             for (k in listOf("embedding", "perlayer-embedding")) c.getJSONObject("dialog").optJSONObject(k)?.let { e ->
                 e.optString("lut-path").takeIf { it.isNotEmpty() }?.let { e.put("lut-path", abs(dir, it)) } }
-            val backend = c.getJSONObject("dialog").getJSONObject("engine").getJSONObject("backend")
+            val eng = c.getJSONObject("dialog").getJSONObject("engine"); val backend = eng.optJSONObject("backend") ?: JSONObject().also { eng.put("backend", it) }
             // the SDK's own gemma4 example sets backend.extensions (htp_backend_ext_config.json); the build left it out
             backend.put("extensions", abs(dir, backend.optString("extensions").ifEmpty { EXT_FILE }))
             // an adapters list with no adapter makes Genie look for LoRA tensors a context binary built without LoRA does not have
