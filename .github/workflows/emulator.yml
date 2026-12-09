@@ -29,6 +29,7 @@ jobs:
     if: startsWith(inputs.plan, 'apk-splits-check-')
     uses: ./.github/workflows/apk-splits-check.yml
     with: { plan: "${{ inputs.plan }}" }
+    secrets: inherit   # DEBUG_KEYSTORE_B64 for the base-only update test (re-signs a changed base)
     permissions: { actions: read, contents: read }
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
