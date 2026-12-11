@@ -11,6 +11,8 @@
 #include <cstdarg>
 #include <cstdio>
 #include "ss_log_keep.h"
+#include "ss_stderr_tap.h"
+#include <vector>
 #include "GenieLog.h"
 #include "GenieCommon.h"
 #include "GenieDialog.h"
@@ -100,6 +102,10 @@ JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_SsGenie_load(JNIEnv* e
     note("call 1 GenieLog_create (level VERBOSE, the highest): " + std::string(logh ? "already made" : (p_GenieLog_create ? "making it" : "not in libGenie.so")));
     if (!logh && p_GenieLog_create) { Genie_Status_t ls = p_GenieLog_create(nullptr, on_log, GENIE_LOG_LEVEL_VERBOSE, &logh);
         note("call 1 GenieLog_create status " + std::to_string((int) ls)); if (ls != GENIE_STATUS_SUCCESS) logh = nullptr; }
+    // owner 2026-12-11 14:16 UTC: Genie writes why it fails only to stderr, which Android drops; catch it in the log
+    std::vector<std::string> errl;
+    SsStderrTap tap([&errl](const std::string& l) { std::lock_guard<std::mutex> lg(logmu); ss_log_keep.add(1, "STDERR " + l); errl.push_back(l); });
+    note(std::string("stderr capture ") + (tap.active() ? "on" : "could not start"));
     long t = now_ms();
     Genie_Status_t s = p_GenieDialogConfig_createFromJson(j.c_str(), &cfg);
     note("call 2 GenieDialogConfig_createFromJson (" + std::to_string(j.size()) + " chars) status " + std::to_string((int) s) + " in " + std::to_string(now_ms() - t) + " ms");
@@ -108,8 +114,10 @@ JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_SsGenie_load(JNIEnv* e
     else note("call 3 GenieDialogConfig_bindLogger: skipped (" + std::string(logh ? "not in libGenie.so" : "no logger") + ")");
     t = now_ms();
     s = p_GenieDialog_create(cfg, &dlg);
+    tap.stop();
     note("call 4 GenieDialog_create status " + std::to_string((int) s) + " in " + std::to_string(now_ms() - t) + " ms");
-    if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialog_create " + std::to_string(s); dlg = nullptr; release(); return JNI_FALSE; }
+    note("Genie stderr lines: " + std::to_string(errl.size()) + (errl.empty() ? "" : ", last: " + errl.back()));
+    if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialog_create " + std::to_string(s) + (errl.empty() ? "" : ": " + errl.back()); dlg = nullptr; release(); return JNI_FALSE; }
     LOGI("dialog created"); err.clear(); return JNI_TRUE;
 }
 
