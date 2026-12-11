@@ -96,6 +96,34 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
             return c.toString()
         }
 
+        /** Owner 2026-12-11 (phone log: the engine's "Model Init complete" is followed straight by "model destruct", no error
+         *  line, GenieDialog_create -1): config-only tries after try 1/2, in ONE launch, each one step toward the SDK's own gemma4
+         *  example (enable-graph-switching false, allow-async-init false, mmap-budget 0) and then without the embedding tables,
+         *  so the next phone test needs only base.apk, not the 5 GB model splits. First = most likely. */
+        fun variants(cfg: String): List<Pair<String, String>> {
+            fun edit(f: (JSONObject, JSONObject) -> Unit): String {
+                val c = JSONObject(cfg); val d = c.getJSONObject("dialog")
+                val eng = d.getJSONObject("engine"); val be = eng.optJSONObject("backend") ?: JSONObject().also { eng.put("backend", it) }
+                f(d, be.optJSONObject("QnnHtp") ?: JSONObject().put("version", 1).also { be.put("QnnHtp", it) }); return c.toString()
+            }
+            fun off(h: JSONObject, async: Boolean) { h.put("enable-graph-switching", false); if (!async) h.put("allow-async-init", false) }
+            return listOf(
+                "graph switching off" to edit { _, h -> off(h, true) },
+                "graph switching off, async init off" to edit { _, h -> off(h, false) },
+                "graph switching off, async init off, mmap-budget 0" to edit { _, h -> off(h, false); h.put("mmap-budget", 0) },
+                "graph switching off, async init off, no per-layer embedding" to edit { d, h -> off(h, false); d.remove("perlayer-embedding") },
+                "graph switching off, async init off, no embedding tables" to edit { d, h -> off(h, false); d.remove("perlayer-embedding"); d.remove("embedding") })
+        }
+
+        /** The config tries help only when libGenie loaded and read the config, and Genie itself refused the dialog. */
+        fun triesHelp(error: String): Boolean = error.startsWith("GenieDialog_create")
+
+        /** A short view of one try's Genie log: the line count, every L1/L2 line and the last [tail] lines, in order. */
+        fun logDigest(log: String, tail: Int = 15): List<String> {
+            val ls = log.lines().filter { it.isNotBlank() }; val from = (ls.size - tail).coerceAtLeast(0)
+            return ls.filterIndexed { i, l -> i == 0 || i >= from || l.startsWith("L1 ") || l.startsWith("L2 ") }
+        }
+
         /** What the phone shows when GenieDialog_create fails: the error, the lib folder listing and the WHOLE Genie log (no line cut, no line dropped). */
         fun failureReport(error: String, log: String, libs: String): String {
             val n = if (log.isBlank()) 0 else log.trimEnd('\n').lines().size

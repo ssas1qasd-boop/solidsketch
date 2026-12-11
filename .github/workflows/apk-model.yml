@@ -29,7 +29,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules || true
           sudo mkdir -p /mnt/m && sudo chown $USER /mnt/m; df -h / /mnt
       - name: The stage's model (artifact litertlm-<which>, newest run that has it)
-        if: ${{ !startsWith(inputs.which, 'apk-model-genie-') }}
+        if: ${{ !startsWith(inputs.which, 'apk-model-genie-') && !startsWith(inputs.which, 'apk-model-base-') }}
         run: |
           A=litertlm-${WHICH#apk-model-}
           RID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$A&per_page=10" -q '[.artifacts[]|select(.expired==false)][0].workflow_run.id')
@@ -59,7 +59,24 @@ jobs:
           PACK_OUT=/mnt/m/model bash scripts/pack_model.sh --any /mnt/m/genie.tar 268435456
           mkdir -p app/src/debug/assets/model; cp /mnt/m/model/manifest.tsv app/src/debug/assets/model/
           rm -f /mnt/m/genie.tar; df -h /
+      # owner 2026-12-11 (each phone test was a 5 GB download): plan=apk-model-base-<run id> rebuilds ONLY base.apk with the
+      # code of this branch; the model splits stay the ones of run <run id> already on the phone (same versionCode + key, and
+      # the base keeps that run's assets/model manifest so the parts' sha256 still match). The artifact holds base.apk only.
+      - name: Base-only rebuild over the phone's model splits (artifact apk-model-genie-* of run <run id>)
+        if: startsWith(inputs.which, 'apk-model-base-')
+        run: |
+          RID=${WHICH#apk-model-base-}
+          A=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RID/artifacts" -q '[.artifacts[]|select(.name|startswith("apk-model-genie-"))][0].name')
+          [ -n "$A" ] || { echo "PROBLEM: no apk-model-genie-* artifact in run $RID"; exit 1; }
+          echo "base-only rebuild: model splits = $A of run $RID (kept as they are, not uploaded again)" | tee model-source.txt
+          gh run download "$RID" -n "$A" -D /mnt/m/old
+          ls -l /mnt/m/old | tee -a model-source.txt; sha256sum /mnt/m/old/split_*.apk | tee -a model-source.txt
+          mkdir -p /mnt/m/oldbase app/src/debug/assets; unzip -o -q /mnt/m/old/base.apk 'assets/model/*' 'assets/score/*' -d /mnt/m/oldbase
+          cp -r /mnt/m/oldbase/assets/model /mnt/m/oldbase/assets/score app/src/debug/assets/
+          [ -s app/src/debug/assets/model/manifest.tsv ] || { echo "PROBLEM: the old base.apk has no assets/model/manifest.tsv"; exit 1; }
+          ls -l app/src/debug/assets/model app/src/debug/assets/score | tee -a model-source.txt
       - name: Held-out turns for the debug score screen (#2; first 20 of the 150, never committed, never training data)
+        if: ${{ !startsWith(inputs.which, 'apk-model-base-') }}
         env: { KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
         run: |
           pip install -q six "kaggle>=1.7" > /dev/null
@@ -84,7 +101,7 @@ jobs:
       - name: Qualcomm NPU libraries (debug only, git-ignored)
         run: bash scripts/fetch_qnn_libs.sh
       - name: Qualcomm Genie (apk-model-genie-* only; QAIRT 2.52 "AI Stack License", object code in our debug APK)
-        if: startsWith(inputs.which, 'apk-model-genie-')
+        if: startsWith(inputs.which, 'apk-model-genie-') || startsWith(inputs.which, 'apk-model-base-')
         run: bash scripts/fetch_genie.sh && rm -f third_party/qairt-*.zip && df -h /
       - name: SDK Genie example configs + libGenie strings next to our bundle config (apk-check/genie-sdk-examples.txt; read-only evidence)
         if: startsWith(inputs.which, 'apk-model-genie-')
@@ -135,9 +152,19 @@ jobs:
           PKG=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/^package: name='\([^']*\)'.*/\1/p"); VC=$("$BT/aapt2" dump badging apk-out/base.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
           PL=$(ls -d $ANDROID_SDK_ROOT/platforms/android-* | sort -V | tail -1)
           echo "base: $PKG versionCode $VC" | tee apk-check/splits.txt
+          if [ "${WHICH#apk-model-base-}" != "$WHICH" ]; then
+            # base only: it must install over the phone's old splits (same versionCode, same signing key)
+            OV=$("$BT/aapt2" dump badging /mnt/m/old/base.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+            [ "$OV" = "$VC" ] || { echo "PROBLEM: new base versionCode $VC, the phone's splits need $OV"; exit 1; }
+            OC=$(bash scripts/print_apk_cert.sh /mnt/m/old/base.apk "$BT/apksigner"); NC=$(bash scripts/print_apk_cert.sh apk-out/base.apk "$BT/apksigner")
+            [ "$OC" = "$NC" ] || { echo "PROBLEM: the new base's signing key is not the old splits' key"; exit 1; }
+            echo "base only: versionCode $VC and signing key match the old splits of $(head -1 model-source.txt)" | tee -a apk-check/splits.txt
+            echo "SAI (or adb install-multiple -r): this base.apk + the split_model0.apk and split_model1.apk already on the phone" > apk-out/install.txt
+          else
           python3 tools/train/export/apk_splits.py --package "$PKG" --version-code "$VC" --android-jar "$PL/android.jar" --build-tools "$BT" \
             --ks "$KS" --ks-pass android --alias androiddebugkey --out apk-out /mnt/m/model/part*.litertlm 2>&1 | grep -v "^OK:" | tee -a apk-check/splits.txt
           [ ${PIPESTATUS[0]} = 0 ] || { echo "PROBLEM: apk_splits.py failed"; exit 1; }
+          fi
           bash scripts/print_apk_cert.sh apk-out/base.apk "$BT/apksigner" | tee apk-check/cert.txt
           for f in apk-out/*.apk; do "$BT/apksigner" verify "$f" || { echo "PROBLEM: apksigner verify $f"; exit 1; }; done
           ls -l apk-out | tee -a apk-check/splits.txt; cp apk-out/install.txt apk-check/
@@ -150,7 +177,7 @@ jobs:
           bash ./gradlew --stop || true; rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets app/src/debug/assets/model app/src/debug/assets/score; df -h /
       - name: JVM tests of the score screen (#2) and greedy decoding (#19) (result in apk-check/jvm-tests.txt; the APK still uploads)
         continue-on-error: true
-        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' --tests '*AiModelRouteTest' --tests '*AiSendRuleTest' --tests '*AiSkillsAllOffTest' 2>&1 | tail -40 | tee apk-check/jvm-tests.txt
+        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' --tests '*AiModelRouteTest' --tests '*AiSendRuleTest' --tests '*AiSkillsAllOffTest' --tests '*AiGenieConfigTest' 2>&1 | tail -40 | tee apk-check/jvm-tests.txt
       - uses: actions/upload-artifact@v4
         with: { name: '${{ inputs.which }}', path: apk-out, compression-level: 0 }
       - name: Enable KVM
@@ -170,7 +197,7 @@ jobs:
           disk-size: 20000M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: PLAN=apk-model SPLITS="$(ls apk-out/split_*.apk | tr '\n' ' ')" bash scripts/emulator_check.sh apk-out/base.apk apk-check
+          script: PLAN=apk-model SPLITS="$(ls apk-out/split_*.apk /mnt/m/old/split_*.apk 2>/dev/null | tr '\n' ' ')" bash scripts/emulator_check.sh apk-out/base.apk apk-check
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: apk-model-check, path: apk-check }

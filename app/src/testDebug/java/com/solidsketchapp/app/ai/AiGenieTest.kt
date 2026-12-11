@@ -129,6 +129,47 @@ class AiGenieConfigTest {
         assertEquals(1, one.length()); assertEquals("/d/lora-judge.bin", one.getJSONObject(0).getString("path"))
     }
 
+    // owner 2026-12-11 phone log: the engine's "Model Init complete" is followed straight by "model destruct", no error line;
+    // config-only tries in ONE launch, each one step toward the SDK's gemma4 example, so only base.apk changes (no 5 GB download)
+    private val phone = """{"dialog":{"engine":{"backend":{"type":"QnnHtp","QnnHtp":{"version":1,"enable-graph-switching":true,"allow-async-init":true,"mmap-budget":40}},
+      "model":{"type":"binary","binary":{"ctx-bins":["/d/m.bin"]}}},"embedding":{"type":"lut","lut-path":"/d/e.bin"},"perlayer-embedding":{"type":"lut","lut-path":"/d/p.bin"}}}"""
+    private fun dlg(c: String) = org.json.JSONObject(c).getJSONObject("dialog")
+    private fun htp(c: String) = dlg(c).getJSONObject("engine").getJSONObject("backend").getJSONObject("QnnHtp")
+
+    @Test fun configTriesChangeOneThingAtATimeTowardTheSdkExample() {
+        val v = AiGenie.variants(phone)
+        assertEquals(5, v.size)
+        assertEquals(5, v.map { it.second }.distinct().size); assertEquals(5, v.map { it.first }.distinct().size)
+        assertTrue(v.none { it.second == phone })
+        assertEquals(false, htp(v[0].second).getBoolean("enable-graph-switching")); assertEquals(true, htp(v[0].second).getBoolean("allow-async-init"))
+        assertTrue(v.drop(1).all { !htp(it.second).getBoolean("enable-graph-switching") && !htp(it.second).getBoolean("allow-async-init") })
+        assertEquals(0, htp(v[2].second).getInt("mmap-budget")); assertEquals(40, htp(v[3].second).getInt("mmap-budget"))
+        assertTrue(dlg(v[3].second).has("embedding") && !dlg(v[3].second).has("perlayer-embedding"))
+        assertTrue(!dlg(v[4].second).has("embedding") && !dlg(v[4].second).has("perlayer-embedding"))
+        assertTrue(v.take(3).all { dlg(it.second).has("embedding") && dlg(it.second).has("perlayer-embedding") })
+        assertTrue(v.all { bin(it.second).getJSONArray("ctx-bins").getString(0) == "/d/m.bin" })
+    }
+
+    @Test fun aConfigWithoutAnHtpBlockStillGetsDifferentTries() {
+        val bare = """{"dialog":{"engine":{"backend":{"type":"QnnHtp"},"model":{"type":"binary","binary":{"ctx-bins":["/d/m.bin"]}}}}}"""
+        val v = AiGenie.variants(bare)
+        assertTrue(v.none { it.second == bare })
+        assertEquals(false, htp(v[0].second).getBoolean("enable-graph-switching"))
+    }
+
+    @Test fun theTriesRunOnlyWhenGenieItselfRefusedTheDialog() {
+        assertTrue(AiGenie.triesHelp("GenieDialog_create -1"))
+        assertTrue(!AiGenie.triesHelp("dlopen libGenie.so: not found"))
+        assertTrue(!AiGenie.triesHelp("GenieDialogConfig_createFromJson 3"))
+    }
+
+    @Test fun logDigestKeepsTheCountErrorsWarningsAndTheLastLines() {
+        val log = "genie log lines seen: 33\n" + (1..30).joinToString("\n") { "L4 line $it" } + "\nL1 boom\nL2 warn\nL4 last\n"
+        val d = AiGenie.logDigest(log, 3)
+        assertEquals(listOf("genie log lines seen: 33", "L1 boom", "L2 warn", "L4 last"), d)
+        assertEquals(listOf("genie log lines seen: 33", "L4 line 1", "L4 line 2"), AiGenie.logDigest("genie log lines seen: 33\nL4 line 1\nL4 line 2", 5))
+    }
+
     @Test fun theBackendExtensionsFileIsTheSdksAndKeepEmptyLoraKeepsTheBlock() {
         val c = org.json.JSONObject(AiGenie.EXT_JSON).getJSONArray("devices").getJSONObject(0).getJSONArray("cores").getJSONObject(0)
         assertEquals("burst", c.getString("perf_profile")); assertEquals(100, c.getInt("rpc_control_latency"))

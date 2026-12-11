@@ -4351,8 +4351,21 @@ class EditorActivity : ComponentActivity() {
                     aiGenieStep("step 3 try 1 (no lora block) failed: $e1")
                     com.solidsketchapp.app.ai.SsGenie.nLog().lines().filter { it.isNotBlank() }.takeLast(60).forEach { aiGenieStep("genie log try 1: $it") }
                     val cfg2 = com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles, keepEmptyLora = true)
-                    if (cfg2 == cfg) e1 else if (com.solidsketchapp.app.ai.SsGenie.load(cfg2)) null
+                    val r2 = if (cfg2 == cfg) e1 else if (com.solidsketchapp.app.ai.SsGenie.load(cfg2)) null
                     else "try 1 (no lora block): $e1; try 2 (lora block as built): ${com.solidsketchapp.app.ai.SsGenie.nLastError()}"
+                    if (r2 == null || !com.solidsketchapp.app.ai.AiGenie.triesHelp(e1)) r2 else {
+                        // owner 2026-12-11: config-only tries 3+ in this same launch (base.apk only, no 5 GB download), each logged
+                        com.solidsketchapp.app.ai.AiGenie.logDigest(com.solidsketchapp.app.ai.SsGenie.nLog(), 30).forEach { aiGenieStep("genie log try 2: $it") }
+                        val tried = mutableListOf<String>(); var good: String? = null
+                        for ((i, v) in com.solidsketchapp.app.ai.AiGenie.variants(cfg).withIndex()) {
+                            val n = i + 3
+                            if (com.solidsketchapp.app.ai.SsGenie.load(v.second)) { good = v.first; aiGenieStep("step 3 try $n (${v.first}): OK, Genie loaded"); break }
+                            val e = com.solidsketchapp.app.ai.SsGenie.nLastError(); tried += "try $n (${v.first}): $e"
+                            aiGenieStep("step 3 try $n (${v.first}) failed: $e")
+                            com.solidsketchapp.app.ai.AiGenie.logDigest(com.solidsketchapp.app.ai.SsGenie.nLog(), 30).forEach { aiGenieStep("genie log try $n: $it") }
+                        }
+                        if (good != null) null else r2 + "; " + tried.joinToString("; ")
+                    }
                 }
                 else -> null
             }
