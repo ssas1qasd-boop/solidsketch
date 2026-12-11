@@ -30,7 +30,7 @@ if [ "$PH" = ctx ]; then for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}; mkdir -p "$W/
     step graphs_$G /mnt/q/vh/bin/python -u "$H/trunk_lora.py" "$MD" "$WG" "$LAY" "$SEQ" "$CTX" || exit 1
   grep -E "^IO|^attach|trained adapter|calibration:" "$WG/../graphs_$G.log" 2>/dev/null | cut -c1-1500; grep -E "trained adapter|calibration:" "$W/graphs_$G.log" | head -3
   if [ "$NL" = 1 ]; then
-    step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/nolora/nolora.onnx" --output_path "$W/$G.dlc" || exit 1
+    step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/nolora/nolora.onnx" --output_path "$W/$G.dlc" --quantization_overrides "$H/io_overrides.json" || exit 1
     step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
     rm -f "$W/$G.dlc"; rm -rf "$WG"/nolora "$WG"/base; DL+=("$W/${G}_q.dlc"); continue
   fi # nolora
@@ -46,7 +46,7 @@ for i in g.input:
 open(f"{W}/input_list.txt", "w").write("\n".join(lines))
 PY
   rm -rf "$WG"/g0 "$WG"/base   # free disk: the creator wrote base_model.onnx + the role safetensors
-  step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/creator/base_model.onnx" --output_path "$W/$G.dlc" --lora_weight_list "$WG/creator/lora_tensor_names.txt" --quant_updatable_mode "$QM" || exit 1
+  step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/creator/base_model.onnx" --output_path "$W/$G.dlc" --quantization_overrides "$H/io_overrides.json" --lora_weight_list "$WG/creator/lora_tensor_names.txt" --quant_updatable_mode "$QM" || exit 1
   step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
   rm -f "$W/$G.dlc" "$WG"/creator/base_model.*; DL+=("$W/${G}_q.dlc"); df -h / | tail -1
 done
@@ -63,6 +63,9 @@ if [ "$NL" = 1 ]; then step context_noadapter "${CB[@]}" --dlc_path "$(IFS=,; ec
 else step context "${CB[@]}" --dlc_path "$(IFS=,; echo "${DL[*]}")" --adapter_weight_config "$W/adapters.yaml" || step context_noadapter "${CB[@]}" --dlc_path "$(IFS=,; echo "${DL[*]}")" || exit 1
 fi
 step utility "$B/qnn-context-binary-utility" --context_binary "$W/bin/$N.bin" --json_file "$W/bin/$N.json" || true
+# Genie validateModel Check 4 (same I/O quantization in both graphs); a ctx that fails it makes GenieDialog_create return -1
+step io_check python3 "$H/genie_io_check.py" check "$W/bin/$N.json" || exit 1
+cp "$W/bin/$N.json" "$O/" || true
 ls -la "$W/bin"; python3 -c "import json;d=json.load(open('$W/bin/$N.json'))['info'];print([(g['info']['graphName'],g['info']['numGraphInputs']) for g in d['graphs']])" 2>/dev/null
 A=(); for r in worker retry judge plan; do f=$(ls "$W"/bin/*"_${r}_"* "$W"/bin/*"_${r}."* 2>/dev/null | head -1); [ -n "$f" ] && A+=("$r=$f"); done; echo "adapter bins: ${A[*]:-none}"
 step bundle /mnt/q/vh/bin/python -u "$H/genie_bundle.py" "$W" "$O" "$MD" "$LAY" "$CTX" "$W/bin/$N.bin" lora_alpha "${A[@]}" || true

@@ -1,0 +1,753 @@
+{
+ "activation_encodings": {
+  "attention_mask": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -99.99999997671694,
+    "max": 0.0,
+    "offset": -65535,
+    "scale": 0.0015259021893143654
+   }
+  ],
+  "inputs_embeds": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -18.907075854367577,
+    "max": 21.892239789885934,
+    "offset": -30370,
+    "scale": 0.0006225576507858932
+   }
+  ],
+  "past_key_14_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.534083579066646,
+    "max": 0.9090254897109844,
+    "offset": -24254,
+    "scale": 2.2020432879799046e-05
+   }
+  ],
+  "past_key_14_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.534083579066646,
+    "max": 0.9090254897109844,
+    "offset": -24254,
+    "scale": 2.2020432879799046e-05
+   }
+  ],
+  "past_key_4_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.6169035365019226,
+    "max": 0.8413554905018827,
+    "offset": -27724,
+    "scale": 2.2251606424106285e-05
+   }
+  ],
+  "past_key_4_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.6169035365019226,
+    "max": 0.8413554905018827,
+    "offset": -27724,
+    "scale": 2.2251606424106285e-05
+   }
+  ],
+  "past_key_9_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.5501828315900639,
+    "max": 0.731451969826594,
+    "offset": -28133,
+    "scale": 1.9556493498384953e-05
+   }
+  ],
+  "past_key_9_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.5501828315900639,
+    "max": 0.731451969826594,
+    "offset": -28133,
+    "scale": 1.9556493498384953e-05
+   }
+  ],
+  "past_value_14_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -21.788450439926237,
+    "max": 22.12010120769264,
+    "offset": -32520,
+    "scale": 0.0006700015510432422
+   }
+  ],
+  "past_value_14_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -21.788450439926237,
+    "max": 22.12010120769264,
+    "offset": -32520,
+    "scale": 0.0006700015510432422
+   }
+  ],
+  "past_value_4_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -8.114000822708476,
+    "max": 22.148991830879822,
+    "offset": -17571,
+    "scale": 0.0004617836675606668
+   }
+  ],
+  "past_value_4_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -8.114000822708476,
+    "max": 22.148991830879822,
+    "offset": -17571,
+    "scale": 0.0004617836675606668
+   }
+  ],
+  "past_value_9_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -21.32075335731497,
+    "max": 10.940232795663178,
+    "offset": -43311,
+    "scale": 0.0004922710941173136
+   }
+  ],
+  "past_value_9_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -21.32075335731497,
+    "max": 10.940232795663178,
+    "offset": -43311,
+    "scale": 0.0004922710941173136
+   }
+  ],
+  "per_layer_inputs": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -17.99999999580905,
+    "max": 15.749999996332917,
+    "offset": -34952,
+    "scale": 0.0005149919888935983
+   }
+  ],
+  "position_ids_cos": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.0000152587890625,
+    "max": 0.9999847407452762,
+    "offset": -32768,
+    "scale": 3.051804378628731e-05
+   }
+  ],
+  "position_ids_sin": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.0000152587890625,
+    "max": 0.9999847407452762,
+    "offset": -32768,
+    "scale": 3.051804378628731e-05
+   }
+  ],
+  "swa_attention_mask": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -99.99999997671694,
+    "max": 0.0,
+    "offset": -65535,
+    "scale": 0.0015259021893143654
+   }
+  ],
+  "swa_key_0_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.4410585036239354,
+    "max": 0.8280373405614228,
+    "offset": -41620,
+    "scale": 3.462418317212723e-05
+   }
+  ],
+  "swa_key_0_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.4410585036239354,
+    "max": 0.8280373405614228,
+    "offset": -41620,
+    "scale": 3.462418317212723e-05
+   }
+  ],
+  "swa_key_10_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.8980865340781747,
+    "max": 1.4102674295572797,
+    "offset": -25497,
+    "scale": 3.5223223676439375e-05
+   }
+  ],
+  "swa_key_10_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.8980865340781747,
+    "max": 1.4102674295572797,
+    "offset": -25497,
+    "scale": 3.5223223676439375e-05
+   }
+  ],
+  "swa_key_11_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.9117859136640618,
+    "max": 1.4443471194172162,
+    "offset": -25361,
+    "scale": 3.5952285543316975e-05
+   }
+  ],
+  "swa_key_11_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.9117859136640618,
+    "max": 1.4443471194172162,
+    "offset": -25361,
+    "scale": 3.5952285543316975e-05
+   }
+  ],
+  "swa_key_12_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.9028085557802115,
+    "max": 1.3577484572888352,
+    "offset": -26173,
+    "scale": 3.449388896115124e-05
+   }
+  ],
+  "swa_key_12_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.9028085557802115,
+    "max": 1.3577484572888352,
+    "offset": -26173,
+    "scale": 3.449388896115124e-05
+   }
+  ],
+  "swa_key_13_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.727571590901789,
+    "max": 0.8955465993567486,
+    "offset": -43161,
+    "scale": 4.0026217902777717e-05
+   }
+  ],
+  "swa_key_13_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.727571590901789,
+    "max": 0.8955465993567486,
+    "offset": -43161,
+    "scale": 4.0026217902777717e-05
+   }
+  ],
+  "swa_key_1_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.7637958231207449,
+    "max": 0.8205353558441857,
+    "offset": -31594,
+    "scale": 2.4175344151444733e-05
+   }
+  ],
+  "swa_key_1_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.7637958231207449,
+    "max": 0.8205353558441857,
+    "offset": -31594,
+    "scale": 2.4175344151444733e-05
+   }
+  ],
+  "swa_key_2_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.8234268767409958,
+    "max": 1.1995639523956925,
+    "offset": -26675,
+    "scale": 3.0868861358612776e-05
+   }
+  ],
+  "swa_key_2_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.8234268767409958,
+    "max": 1.1995639523956925,
+    "offset": -26675,
+    "scale": 3.0868861358612776e-05
+   }
+  ],
+  "swa_key_3_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.9629539515663055,
+    "max": 0.9636301006958092,
+    "offset": -32756,
+    "scale": 2.9397788239293732e-05
+   }
+  ],
+  "swa_key_3_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.9629539515663055,
+    "max": 0.9636301006958092,
+    "offset": -32756,
+    "scale": 2.9397788239293732e-05
+   }
+  ],
+  "swa_key_5_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.2797739765555889,
+    "max": 0.8217566945604631,
+    "offset": -39909,
+    "scale": 3.206730252713896e-05
+   }
+  ],
+  "swa_key_5_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.2797739765555889,
+    "max": 0.8217566945604631,
+    "offset": -39909,
+    "scale": 3.206730252713896e-05
+   }
+  ],
+  "swa_key_6_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.6532052470574854,
+    "max": 1.0558256482599973,
+    "offset": -25048,
+    "scale": 2.6078139853780158e-05
+   }
+  ],
+  "swa_key_6_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.6532052470574854,
+    "max": 1.0558256482599973,
+    "offset": -25048,
+    "scale": 2.6078139853780158e-05
+   }
+  ],
+  "swa_key_7_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.1801525580813177,
+    "max": 0.857021099072881,
+    "offset": -37965,
+    "scale": 3.108527744188905e-05
+   }
+  ],
+  "swa_key_7_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.1801525580813177,
+    "max": 0.857021099072881,
+    "offset": -37965,
+    "scale": 3.108527744188905e-05
+   }
+  ],
+  "swa_key_8_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.2600308350520208,
+    "max": 1.4566463848168496,
+    "offset": -30396,
+    "scale": 4.1453837184235454e-05
+   }
+  ],
+  "swa_key_8_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.2600308350520208,
+    "max": 1.4566463848168496,
+    "offset": -30396,
+    "scale": 4.1453837184235454e-05
+   }
+  ],
+  "swa_position_ids_cos": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -1.0000152587890625,
+    "max": 0.9999847407452762,
+    "offset": -32768,
+    "scale": 3.051804378628731e-05
+   }
+  ],
+  "swa_position_ids_sin": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -0.9999847407452762,
+    "max": 1.0000152587890625,
+    "offset": -32767,
+    "scale": 3.051804378628731e-05
+   }
+  ],
+  "swa_value_0_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -9.657914356328547,
+    "max": 13.702660580631346,
+    "offset": -27094,
+    "scale": 0.00035645952448248863
+   }
+  ],
+  "swa_value_0_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -9.657914356328547,
+    "max": 13.702660580631346,
+    "offset": -27094,
+    "scale": 0.00035645952448248863
+   }
+  ],
+  "swa_value_10_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -11.185609364882112,
+    "max": 15.586565125733614,
+    "offset": -27381,
+    "scale": 0.0004085171967744827
+   }
+  ],
+  "swa_value_10_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -11.185609364882112,
+    "max": 15.586565125733614,
+    "offset": -27381,
+    "scale": 0.0004085171967744827
+   }
+  ],
+  "swa_value_11_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -13.248460542439716,
+    "max": 12.392774555424694,
+    "offset": -33861,
+    "scale": 0.00039126016781665385
+   }
+  ],
+  "swa_value_11_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -13.248460542439716,
+    "max": 12.392774555424694,
+    "offset": -33861,
+    "scale": 0.00039126016781665385
+   }
+  ],
+  "swa_value_12_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.722178531315876,
+    "max": 10.636975451896433,
+    "offset": -39089,
+    "scale": 0.00040221490780822933
+   }
+  ],
+  "swa_value_12_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.722178531315876,
+    "max": 10.636975451896433,
+    "offset": -39089,
+    "scale": 0.00040221490780822933
+   }
+  ],
+  "swa_value_13_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -13.25313622757676,
+    "max": 15.985856624611188,
+    "offset": -29705,
+    "scale": 0.00044615843216888607
+   }
+  ],
+  "swa_value_13_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -13.25313622757676,
+    "max": 15.985856624611188,
+    "offset": -29705,
+    "scale": 0.00044615843216888607
+   }
+  ],
+  "swa_value_1_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -7.837815343402326,
+    "max": 15.125848306895932,
+    "offset": -22368,
+    "scale": 0.0003504030464682728
+   }
+  ],
+  "swa_value_1_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -7.837815343402326,
+    "max": 15.125848306895932,
+    "offset": -22368,
+    "scale": 0.0003504030464682728
+   }
+  ],
+  "swa_value_2_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.707951417716686,
+    "max": 9.311384981847368,
+    "offset": -41145,
+    "scale": 0.0003817706019617617
+   }
+  ],
+  "swa_value_2_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.707951417716686,
+    "max": 9.311384981847368,
+    "offset": -41145,
+    "scale": 0.0003817706019617617
+   }
+  ],
+  "swa_value_3_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -12.437586167128757,
+    "max": 10.26327746186871,
+    "offset": -35906,
+    "scale": 0.00034639297518879175
+   }
+  ],
+  "swa_value_3_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -12.437586167128757,
+    "max": 10.26327746186871,
+    "offset": -35906,
+    "scale": 0.00034639297518879175
+   }
+  ],
+  "swa_value_5_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.82691932519083,
+    "max": 7.128996793180704,
+    "offset": -45183,
+    "scale": 0.00035028482670895755
+   }
+  ],
+  "swa_value_5_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.82691932519083,
+    "max": 7.128996793180704,
+    "offset": -45183,
+    "scale": 0.00035028482670895755
+   }
+  ],
+  "swa_value_6_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -14.748862175212707,
+    "max": 5.437990285106935,
+    "offset": -47881,
+    "scale": 0.00030803162371739745
+   }
+  ],
+  "swa_value_6_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -14.748862175212707,
+    "max": 5.437990285106935,
+    "offset": -47881,
+    "scale": 0.00030803162371739745
+   }
+  ],
+  "swa_value_7_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.792353481752798,
+    "max": 8.842905984260142,
+    "offset": -42011,
+    "scale": 0.00037590996362268925
+   }
+  ],
+  "swa_value_7_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -15.792353481752798,
+    "max": 8.842905984260142,
+    "offset": -42011,
+    "scale": 0.00037590996362268925
+   }
+  ],
+  "swa_value_8_h0_in": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -11.67914661418763,
+    "max": 15.899597066163551,
+    "offset": -27753,
+    "scale": 0.00042082465370185673
+   }
+  ],
+  "swa_value_8_h0_out": [
+   {
+    "bitwidth": 16,
+    "dtype": "int",
+    "is_symmetric": "False",
+    "min": -11.67914661418763,
+    "max": 15.899597066163551,
+    "offset": -27753,
+    "scale": 0.00042082465370185673
+   }
+  ]
+ },
+ "param_encodings": {}
+}
