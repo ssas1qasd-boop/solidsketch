@@ -91,6 +91,12 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/stage4.sh "$U" ${{ inputs.mode == 'train-stage4-smoke' && 'smoke' || 'full' }} 2>&1 | tee stage4.txt; exit ${PIPESTATUS[0]}
+      - name: Stage 4 next session (owner 2026-12-11 09:47 UTC) - lora-s4 again on its checkpoint, only while no kernel of ours runs or is queued (check = gates only)
+        if: inputs.mode == 'train-stage4-resume' || inputs.mode == 'train-stage4-resume-check'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/tests/test_stage4_resume.sh
+          bash tools/train/stage4_resume.sh "$U" ${{ inputs.mode == 'train-stage4-resume-check' && 'check' || 'full' }} 2>&1 | tee stage4.txt; exit ${PIPESTATUS[0]}
       - name: Stage 3 next session (review 2026-12-06) - pushes lora-g again on its newest checkpoint when a session ended before every step ran
         if: inputs.mode == 'train-stage3-resume'
         run: |

@@ -34,6 +34,14 @@ jobs:
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/z2c-turns.yml
 
+  # owner 2026-12-11 09:47 UTC: plan=later-YYYYMMDDHHMM-<train plan> starts that plan by itself at a UTC time (after Kaggle's
+  # weekly GPU quota resets), waiting on GitHub runners; only plans listed in tools/train/later.sh (.github/workflows/train-later.yml)
+  later:
+    if: startsWith(inputs.plan, 'later-')
+    uses: ./.github/workflows/train-later.yml
+    with: { plan: "${{ inputs.plan }}" }
+    permissions: { actions: read, contents: read }
+    secrets: inherit
   rows-tests:
     if: inputs.plan == 'rows-tests'
     runs-on: ubuntu-latest
@@ -52,7 +60,7 @@ jobs:
         if: always()
         run: for f in app/build/test-results/testDebugUnitTest/*.xml; do grep -oE 'testsuite name="[^"]+" tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"' "$f"; grep -A3 "<failure" "$f" | head -20; done
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && inputs.plan != 'rows-tests' && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'later-') && inputs.plan != 'rows-tests' && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240

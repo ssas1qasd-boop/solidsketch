@@ -1,0 +1,42 @@
+# Owner 2026-12-11 09:47 UTC: stage 4's second session waits for Kaggle's weekly GPU quota to reset. Started through emulator.yml with
+# plan=later-YYYYMMDDHHMM-<train plan> (UTC); three jobs wait on GitHub runners (each at most 340 min, under the 6 h job limit), then
+# train.yml runs the plan once. Only plans listed in tools/train/later.sh. No schedule is left behind: it is one run.
+name: Train later
+on:
+  workflow_call:
+    inputs:
+      plan: { type: string, required: true }
+jobs:
+  wait1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs: { at: "${{ steps.p.outputs.at }}", mode: "${{ steps.p.outputs.mode }}" }
+    env: { PLAN: "${{ inputs.plan }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          bash tools/train/tests/test_stage4_resume.sh
+          r=$(bash tools/train/later.sh parse "$PLAN"); echo "$r"
+          echo "at=${r% *}" >> "$GITHUB_OUTPUT"; echo "mode=${r#* }" >> "$GITHUB_OUTPUT"
+      - run: bash tools/train/later.sh wait "${{ steps.p.outputs.at }}" 340
+  wait2:
+    needs: wait1
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/train/later.sh wait "${{ needs.wait1.outputs.at }}" 340
+  wait3:
+    needs: [wait1, wait2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/train/later.sh wait "${{ needs.wait1.outputs.at }}" 340 last
+  go:
+    needs: [wait1, wait3]
+    uses: ./.github/workflows/train.yml
+    with: { mode: "${{ needs.wait1.outputs.mode }}" }
+    permissions: { actions: read, contents: read }
+    secrets: inherit
