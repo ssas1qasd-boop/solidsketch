@@ -11,7 +11,7 @@ URL=${QAIRT_URL:-https://softwarecenter.qualcomm.com/api/download/software/sdks/
 H=${QAIRT_HOME:-build/qairt-sdk}; O=${1:-build/npu_qairt}; mkdir -p "$O" "$(dirname "$H")"
 if [ -f "$H/.done" ]; then echo "SDK already in place: $(cat "$H/.done")" >&2
 else
-  rm -rf "$H.tmp" "$H"; curl -sSfL --retry 3 -o "$H.zip.part" "$URL"
+  rm -rf "$H.tmp" "$H"; for i in 1 2 3 4 5; do curl -sSfL --http1.1 --retry 5 --retry-all-errors -C - -o "$H.zip.part" "$URL" && break; echo "SDK download try $i failed, resuming" >&2; sleep 20; done
   unzip -tq "$H.zip.part" > /dev/null || { echo "PROBLEM: the QAIRT zip is damaged" >&2; rm -f "$H.zip.part"; exit 1; }
   SHA=$(sha256sum "$H.zip.part" | cut -d' ' -f1); mkdir -p "$H.tmp"; unzip -q "$H.zip.part" -d "$H.tmp"; rm -f "$H.zip.part"
   R=$(dirname "$(find "$H.tmp" -maxdepth 5 -type d -path '*/bin/x86_64-linux-clang' | head -1)"); R=$(dirname "$R")
