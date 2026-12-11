@@ -26,9 +26,9 @@ python3 - "$C" "$G/genie_config_x86.json" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1])); d = c["dialog"]; d["max-num-tokens"] = 8
 q = d["engine"]["backend"]["QnnHtp"]
-for k in ("use-mmap", "mmap-budget", "poll", "cpu-mask", "allow-async-init"): q.pop(k, None)
+# run 48817629456: the schema requires mmap-budget, so only graph switching changes (x86 has no memory-limit hint)
 q["enable-graph-switching"] = False
-json.dump(c, open(sys.argv[2], "w"), indent=1); print("x86 config: graph switching off, mmap/poll/cpu-mask/async off, max-num-tokens 8")
+json.dump(c, open(sys.argv[2], "w"), indent=1); print("x86 config: phone config with graph switching off, max-num-tokens 8")
 PY
 T=$(ls "$S"/bin/x86_64-linux-clang/genie-t2t-run* 2>/dev/null | head -1)
 cd "$G"; timeout ${GC_TIMEOUT:-3600} "$T" -c genie_config_x86.json -p "<start_of_turn>user
