@@ -4338,6 +4338,9 @@ class EditorActivity : ComponentActivity() {
             aiGenieStep("step 3a bundle files: ${if (cfg == null) "config unreadable" else if (gone.isEmpty()) "all present" else "MISSING " + gone.joinToString()}")
             val verText = try { aiGenieVersions(d, cfg) } catch (e: Exception) { "versions unreadable: ${e.message}" }
             aiGenieStep("QAIRT versions: $verText")
+            // owner 2026-12-11 12:33 UTC: the whole Genie log of every try goes to the file, not only a digest
+            val genieAll = StringBuilder()
+            fun keepLog(label: String) { genieAll.append("===== genie log, $label =====\n").append(com.solidsketchapp.app.ai.SsGenie.nLog().trimEnd('\n')).append('\n') }
             val why = when {
                 unpackErr != null -> unpackErr
                 !com.solidsketchapp.app.ai.SsGenie.available -> "libss_genie.so missing (no third_party/genie at build time)"
@@ -4348,18 +4351,19 @@ class EditorActivity : ComponentActivity() {
                     // try 2 (one install, two tests): the lora block exactly as the build wrote it (empty adapters list + alpha tensor),
                     // because the context binary has LoRA graph nodes (lora_alpha, loraA/loraB) and Genie may want the block
                     val e1 = com.solidsketchapp.app.ai.SsGenie.nLastError()
-                    aiGenieStep("step 3 try 1 (no lora block) failed: $e1")
-                    com.solidsketchapp.app.ai.SsGenie.nLog().lines().filter { it.isNotBlank() }.takeLast(60).forEach { aiGenieStep("genie log try 1: $it") }
+                    aiGenieStep("step 3 try 1 (no lora block) failed: $e1"); keepLog("try 1 (no lora block)")
+                    com.solidsketchapp.app.ai.AiGenie.logDigest(com.solidsketchapp.app.ai.SsGenie.nLog(), 30).forEach { aiGenieStep("genie log try 1: $it") }
                     val cfg2 = com.solidsketchapp.app.ai.AiGenie.config(cf.readText(), d.path, roles, keepEmptyLora = true)
-                    val r2 = if (cfg2 == cfg) e1 else if (com.solidsketchapp.app.ai.SsGenie.load(cfg2)) null
-                    else "try 1 (no lora block): $e1; try 2 (lora block as built): ${com.solidsketchapp.app.ai.SsGenie.nLastError()}"
+                    val r2 = if (cfg2 == cfg) e1 else { val ok2 = com.solidsketchapp.app.ai.SsGenie.load(cfg2); keepLog("try 2 (lora block as built)")
+                        if (ok2) null else "try 1 (no lora block): $e1; try 2 (lora block as built): ${com.solidsketchapp.app.ai.SsGenie.nLastError()}" }
                     if (r2 == null || !com.solidsketchapp.app.ai.AiGenie.triesHelp(e1)) r2 else {
                         // owner 2026-12-11: config-only tries 3+ in this same launch (base.apk only, no 5 GB download), each logged
                         com.solidsketchapp.app.ai.AiGenie.logDigest(com.solidsketchapp.app.ai.SsGenie.nLog(), 30).forEach { aiGenieStep("genie log try 2: $it") }
                         val tried = mutableListOf<String>(); var good: String? = null
                         for ((i, v) in com.solidsketchapp.app.ai.AiGenie.variants(cfg).withIndex()) {
                             val n = i + 3
-                            if (com.solidsketchapp.app.ai.SsGenie.load(v.second)) { good = v.first; aiGenieStep("step 3 try $n (${v.first}): OK, Genie loaded"); break }
+                            val okN = com.solidsketchapp.app.ai.SsGenie.load(v.second); keepLog("try $n (${v.first})")
+                            if (okN) { good = v.first; aiGenieStep("step 3 try $n (${v.first}): OK, Genie loaded"); break }
                             val e = com.solidsketchapp.app.ai.SsGenie.nLastError(); tried += "try $n (${v.first}): $e"
                             aiGenieStep("step 3 try $n (${v.first}) failed: $e")
                             com.solidsketchapp.app.ai.AiGenie.logDigest(com.solidsketchapp.app.ai.SsGenie.nLog(), 30).forEach { aiGenieStep("genie log try $n: $it") }
@@ -4376,14 +4380,20 @@ class EditorActivity : ComponentActivity() {
                 val full = com.solidsketchapp.app.ai.AiGenie.failureReport(why, com.solidsketchapp.app.ai.SsGenie.nLog(), aiLibListing())
                 try { java.io.File(filesDir, "genie_failure.txt").writeText(full) } catch (_: Exception) {}
                 full.lines().chunked(40).forEach { c -> android.util.Log.i("SsAi", "genie failure:\n" + c.joinToString("\n")) }
-                full.lines().filter { it.isNotBlank() }.forEach { aiGenieStep("genie log: $it") }
+                com.solidsketchapp.app.ai.AiGenie.logDigest(com.solidsketchapp.app.ai.SsGenie.nLog(), 30).forEach { aiGenieStep("genie log: $it") }
             }
-            if (why != null) {
-                val steps = synchronized(aiGenieRaw) { aiGenieRaw.toString() }   // all steps so far, including "genie log try 1" and the failure log above
-                val text = com.solidsketchapp.app.ai.AiGenie.fullLog(aiGenieSummary(), steps, why, verText)
-                aiGenieFull = text
-                val saved = downloadsSave("genie-log.txt", "text/plain", text)
-                aiGenieStep("full log: $saved (${text.length} chars)")
+            if (why != null || genieAll.isNotEmpty()) {
+                // owner 2026-12-11 12:33 UTC: one file with every line: the steps, Genie's log of every try, and this app's own logcat
+                // (QnnDsp / adsprpc / Genie lines from the NPU side). The screen and Copy keep the short form; the file is the whole.
+                val steps = synchronized(aiGenieRaw) { aiGenieRaw.toString() }
+                val logcat = try {
+                    val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "--pid=${android.os.Process.myPid()}").redirectErrorStream(true).start()
+                    val t = p.inputStream.bufferedReader().readText(); p.waitFor(); t } catch (e: Exception) { "logcat unreadable: ${e.message}" }
+                val err = why ?: "loaded on a later try (see steps)"
+                aiGenieFull = com.solidsketchapp.app.ai.AiGenie.fullLog(aiGenieSummary(), steps, err, verText)
+                val (name, bytes) = com.solidsketchapp.app.ai.AiGenie.logFile(com.solidsketchapp.app.ai.AiGenie.fullLog(aiGenieSummary(), steps, err, verText, genieAll.toString(), logcat))
+                val saved = downloadsSave(name, if (name.endsWith(".gz")) "application/gzip" else "text/plain", bytes)
+                aiGenieStep("full log: $saved (${bytes.size / 1024} KB, ${genieAll.count { it == '\n' }} genie lines, ${logcat.count { it == '\n' }} logcat lines)")
             }
 
             runOnUiThread {
@@ -7913,7 +7923,8 @@ class EditorActivity : ComponentActivity() {
         downloadsSave("score-export-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())}.json", "application/json", json)
 
     /** A text file to Download/SolidSketch/<name>; an older file of the same name is replaced (API 29+: MediaStore; older: the app's own files). */
-    private fun downloadsSave(name: String, mime: String, json: String): String = try {
+    private fun downloadsSave(name: String, mime: String, json: String): String = downloadsSave(name, mime, json.toByteArray())
+    private fun downloadsSave(name: String, mime: String, bytes: ByteArray): String = try {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             try { contentResolver.delete(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND ${android.provider.MediaStore.Downloads.RELATIVE_PATH} LIKE ?", arrayOf(name, android.os.Environment.DIRECTORY_DOWNLOADS + "/SolidSketch%")) } catch (_: Exception) {}
@@ -7922,10 +7933,10 @@ class EditorActivity : ComponentActivity() {
                 put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/SolidSketch")
             }
             val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("no Downloads entry")
-            contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) }
+            contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
             "Saved: Download/SolidSketch/$name"
         } else {
-            val f = java.io.File(getExternalFilesDir(null), name); f.writeText(json); "Saved: ${f.path}"
+            val f = java.io.File(getExternalFilesDir(null), name); f.writeBytes(bytes); "Saved: ${f.path}"
         }
     } catch (e: Exception) { "Not saved: ${e.message}" }
 

@@ -3,12 +3,17 @@
 // (Genie level 1/2, up to `keepErr`), and the last `tail` lines, in time order, with one line that says how many were cut.
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <string>
 #include <vector>
 class SsLogKeep {
 public:
     SsLogKeep(size_t head = 400, size_t tail = 1600, size_t keepErr = 500) : headN(head), tailN(tail), errN(keepErr) {}
+    /** owner 2026-12-11 12:33 UTC: the whole log, no line cut, so the real cause is read instead of guessed. */
+    static SsLogKeep all() { return SsLogKeep(SIZE_MAX, 0, 0); }
+    /** Our own line (which Genie call, its status, its time), kept in order with Genie's lines. */
+    void note(const std::string& text) { ++count; Line l{0, "SS " + text}; if (headL.size() < headN) headL.push_back(l); else tailL.push_back(l); }
     void add(int level, const std::string& text) {
         ++count;
         Line l{level, "L" + std::to_string(level) + " " + text};

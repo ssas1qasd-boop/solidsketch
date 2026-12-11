@@ -26,6 +26,17 @@ int main() {
     k.clear(); CHECK(k.total() == 0 && k.dump().empty());
     SsLogKeep e(2, 2); for (int i = 0; i < 6; ++i) e.add(1, "e" + std::to_string(i));   // error lines never doubled
     std::string ed = e.dump(); CHECK(ed.find("e3") == ed.rfind("e3") && ed.find("e5") == ed.rfind("e5"));
+    // owner 2026-12-11 12:33 UTC: SsLogKeep::all() keeps EVERY line (the phone sends 4000+ per load), with our own call lines in order
+    SsLogKeep a = SsLogKeep::all();
+    a.note("call 2 createFromJson status 0");
+    for (int i = 0; i < 50000; ++i) a.add(i % 7 == 0 ? 1 : 5, "v" + std::to_string(i));
+    a.note("call 4 GenieDialog_create status -1");
+    std::string ad = a.dump();
+    CHECK(a.total() == 50002);
+    CHECK(ad.find("lines cut") == std::string::npos);
+    CHECK(ad.find("L5 v1\n") != std::string::npos && ad.find("L5 v25000\n") != std::string::npos && ad.find("L5 v49999\n") != std::string::npos);
+    CHECK(ad.find("SS call 2") == 0 && ad.rfind("SS call 4 GenieDialog_create status -1\n") + 39 == ad.size());
+    size_t nl = 0; for (char c : ad) nl += c == '\n'; CHECK(nl == 50002);
     std::printf(fails ? "ss_log_keep: %d FAILED\n" : "ss_log_keep: all passed%.0d\n", fails);
     return fails ? 1 : 0;
 }

@@ -1,6 +1,7 @@
 package com.solidsketchapp.app.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -161,6 +162,23 @@ class AiGenieConfigTest {
         assertTrue(AiGenie.triesHelp("GenieDialog_create -1"))
         assertTrue(!AiGenie.triesHelp("dlopen libGenie.so: not found"))
         assertTrue(!AiGenie.triesHelp("GenieDialogConfig_createFromJson 3"))
+    }
+
+    // owner 2026-12-11 12:33 UTC: the shared file is the whole log, never cut (plain text, gzip only when big)
+    @Test fun theLogFileKeepsEveryLineOfEveryTryAndTheLogcat() {
+        val genie = (1..30000).joinToString("\n") { "L5 verbose line $it" } + "\nSS call 4 GenieDialog_create status -1"
+        val logcat = (1..5000).joinToString("\n") { "12-11 12:00:00.000 1 2 E adsprpc : line $it" }
+        val text = AiGenie.fullLog("summary", "step 1 ok", "GenieDialog_create -1", "2.52", genie, logcat)
+        assertTrue(text.contains("L5 verbose line 1\n") && text.contains("L5 verbose line 15000\n") && text.contains("L5 verbose line 30000\n"))
+        assertTrue(text.contains("SS call 4 GenieDialog_create status -1") && text.contains("adsprpc : line 5000"))
+        assertFalse(text.contains("cut"))
+        val (small, sb) = AiGenie.logFile("abc\n")
+        assertEquals("genie-log.txt", small); assertEquals("abc\n", String(sb))
+        val (big, bb) = AiGenie.logFile(text, plainMax = 1000)
+        assertEquals("genie-log.txt.gz", big)
+        assertEquals(text, java.util.zip.GZIPInputStream(bb.inputStream()).readBytes().toString(Charsets.UTF_8))
+        assertTrue(bb.size < text.length)
+        assertEquals("genie-log.txt", AiGenie.logFile(text).first)   // the real limit (4 MB) keeps this plain
     }
 
     @Test fun logDigestKeepsTheCountErrorsWarningsAndTheLastLines() {

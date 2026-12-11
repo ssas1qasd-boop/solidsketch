@@ -131,8 +131,19 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
         }
 
         /** Everything the owner needs from a failed load in ONE text (file Download/SolidSketch/genie-log.txt and the Copy button). */
-        fun fullLog(header: String, steps: String, error: String, versions: String): String =
-            header.trimEnd('\n') + "\nversions: $versions\nerror: $error\n--- steps and genie log (both tries) ---\n" + steps.trimEnd('\n') + "\n"
+        fun fullLog(header: String, steps: String, error: String, versions: String, genieLogs: String = "", logcat: String = ""): String =
+            header.trimEnd('\n') + "\nversions: $versions\nerror: $error\n--- steps ---\n" + steps.trimEnd('\n') + "\n" +
+                (if (genieLogs.isBlank()) "" else "--- genie log of every try, every line (SS lines = which Genie call and its status) ---\n" + genieLogs.trimEnd('\n') + "\n") +
+                (if (logcat.isBlank()) "" else "--- logcat of the app process (QnnDsp, adsprpc, Genie, SsAi), every line ---\n" + logcat.trimEnd('\n') + "\n")
+
+        /** owner 2026-12-11 12:33 UTC: the file the owner shares is never cut. Plain text up to [plainMax] bytes, gzip above it
+         *  (same text, smaller to send). Returns the file name and its bytes. */
+        fun logFile(text: String, plainMax: Int = 4_000_000): Pair<String, ByteArray> {
+            val b = text.toByteArray(Charsets.UTF_8)
+            if (b.size <= plainMax) return "genie-log.txt" to b
+            val o = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(b) }
+            return "genie-log.txt.gz" to o.toByteArray()
+        }
 
         private val QAIRT_VER = Regex("2\\.\\d{2}\\.\\d+\\.\\d{6,}")
         /** QAIRT/QNN build numbers ("2.52.0.261104115025") embedded in a binary (ctx bin, libGenie, libQnn*): the sorted distinct matches. Streams the file. */
@@ -186,7 +197,7 @@ object SsGenie : AiGenie.Runtime {
     @JvmStatic external fun nApplyLora(name: String): Boolean
     @JvmStatic external fun nQuery(prompt: String, maxTokens: Int): String?
     @JvmStatic external fun nLastError(): String
-    /** Genie's own log (verbose, last 200 lines) of the last [load]; names the cause of a failed GenieDialog_create. */
+    /** Genie's own log (VERBOSE) of the last [load], every line, with SS lines naming each Genie call and its status. */
     @JvmStatic external fun nLog(): String
     @JvmStatic external fun nStats(): LongArray
     @JvmStatic external fun free()
