@@ -25,7 +25,7 @@ for KN in solidsketch-lora solidsketch-lora-v2 solidsketch-lora-f solidsketch-lo
     # a failed kernel: its log tail in the run log itself (the artifact is not always reachable)
     grep -Eq "/$KN has status \"KernelWorkerStatus.ERROR" status.txt && [ -s "kernel-log-$KN.txt" ] && { echo "-- $KN ERROR, error lines:"; python3 -c "import json,sys,re; t=''.join(e.get('data','') for e in json.load(open(sys.argv[1]))); print('\\n'.join([l for l in t.splitlines() if re.search(r'Error|STOP|PROBLEM|Exception', l) and 'elastic' not in l][:40]))" "$L"; echo "-- $KN progress lines:"; python3 -c "import json,sys,re; t=''.join(e.get('data','') for e in json.load(open(sys.argv[1]))); print('\\n'.join([l[:700] for l in t.splitlines() if re.match(r'\\[ *[0-9.]+ min\\]', l)][:60]))" "$L"; echo "-- $KN kernel log tail:"; tail -c 4000 "kernel-log-$KN.txt"; echo; }
     # a finished stage 3 GRPO kernel: its result in the run log too (train.log tail, else the kernel log tail)
-    case "$KN" in solidsketch-lora-g*) grep -Eq "/$KN has status \"KernelWorkerStatus.COMPLETE" status.txt && {
+    case "$KN" in solidsketch-lora-g*|solidsketch-lora-s4*) grep -Eq "/$KN has status \"KernelWorkerStatus.COMPLETE" status.txt && {
       echo "-- $KN COMPLETE, outputs: $(ls "kaggle-out/$KN" | tr '\n' ' ')"
       if [ -s "train-log-$KN.txt" ]; then echo "-- $KN train.log tail:"; cat "train-log-$KN.txt"; fi
       for f in progress curve; do [ -s "$f-$KN.txt" ] && { echo "-- $KN $f:"; tail -c 1500 "$f-$KN.txt"; echo; }; done
@@ -37,3 +37,5 @@ python3 tools/train/compare.py kaggle-out/solidsketch-lora/eval.json kaggle-out/
 # owner 2026-12-05: base -> after 2,800 factory rows -> after 2,800 Zero-to-CAD rows on top
 [ -f kaggle-out/solidsketch-lora-f/eval.json ] && SS_NAMES="stage 1,stage 2" python3 tools/train/compare.py kaggle-out/solidsketch-lora-f/eval.json $( [ -f kaggle-out/solidsketch-lora-z/eval.json ] && echo kaggle-out/solidsketch-lora-z/eval.json) | tee compare-stages.txt || true
 [ -f kaggle-out/solidsketch-lora-smoke/eval.json ] && SS_NAMES="smoke" python3 tools/train/compare.py kaggle-out/solidsketch-lora-smoke/eval.json | tee compare-smoke.txt || true
+# owner 2026-12-11: the stage 4 result in the run log itself (the artifact host is not reachable from every session)
+[ -f kaggle-out/solidsketch-lora-s4/eval.json ] && { echo "-- stage 4 eval:"; SS_NAMES="stage 4" python3 tools/train/compare.py kaggle-out/solidsketch-lora-s4/eval.json | tee compare-s4.txt; } || true
