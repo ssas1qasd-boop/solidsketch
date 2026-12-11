@@ -10,6 +10,7 @@
 #include <deque>
 #include <cstdarg>
 #include <cstdio>
+#include "ss_log_keep.h"
 #include "GenieLog.h"
 #include "GenieCommon.h"
 #include "GenieDialog.h"
@@ -36,13 +37,13 @@ GENIE_FN(GenieLog_create)
 GENIE_FN(GenieLog_free)
 GENIE_FN(GenieDialogConfig_bindLogger)
 GenieLog_Handle_t logh = nullptr;
-std::deque<std::string> ss_log_lines;
+SsLogKeep ss_log_keep(400, 1600, 500);   // owner 2026-12-11: keep head + every L1/L2 + tail, not only the last 2000
 std::mutex logmu;
 void on_log(const GenieLog_Handle_t, const char* fmt, GenieLog_Level_t level, uint64_t, va_list args) {
     // owner 2026-12-09: no line is cut (the old 1024-byte buffer cut the QnnDsp line) and 2000 lines are kept
     va_list again; va_copy(again, args); int n = vsnprintf(nullptr, 0, fmt ? fmt : "", again); va_end(again);
     std::string b(n > 0 ? n : 0, '\0'); if (n > 0) vsnprintf(&b[0], n + 1, fmt ? fmt : "", args);
-    std::lock_guard<std::mutex> g(logmu); ss_log_lines.push_back(std::string("L") + std::to_string((int) level) + " " + b); if (ss_log_lines.size() > 2000) ss_log_lines.pop_front();
+    std::lock_guard<std::mutex> g(logmu); ss_log_keep.add((int) level, b);
     __android_log_print(ANDROID_LOG_INFO, "SsGenieLog", "%s", b.c_str());
 }
 decltype(&GenieDialog_signal) p_GenieDialog_signal = nullptr;   // optional (abort after maxTokens)
@@ -82,7 +83,7 @@ void on_piece(const char* response, const GenieDialog_SentenceCode_t, const void
 
 extern "C" {
 JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_ai_SsGenie_nLog(JNIEnv* env, jclass) {
-    std::lock_guard<std::mutex> g(logmu); std::string r; for (auto& l : ss_log_lines) { r += l; r += '\n'; }
+    std::lock_guard<std::mutex> g(logmu); std::string r = "genie log lines seen: " + std::to_string(ss_log_keep.total()) + "\n" + ss_log_keep.dump();
     return env->NewStringUTF(r.c_str());
 }
 
@@ -93,7 +94,7 @@ JNIEXPORT jboolean JNICALL Java_com_solidsketchapp_app_ai_SsGenie_load(JNIEnv* e
     std::string j = jstr(env, json);
     Genie_Status_t s = p_GenieDialogConfig_createFromJson(j.c_str(), &cfg);
     if (s != GENIE_STATUS_SUCCESS) { err = "GenieDialogConfig_createFromJson " + std::to_string(s); cfg = nullptr; return JNI_FALSE; }
-    { std::lock_guard<std::mutex> lg(logmu); ss_log_lines.clear(); }
+    { std::lock_guard<std::mutex> lg(logmu); ss_log_keep.clear(); }
     if (!logh && p_GenieLog_create) { if (p_GenieLog_create(nullptr, on_log, GENIE_LOG_LEVEL_VERBOSE, &logh) != GENIE_STATUS_SUCCESS) logh = nullptr; }
     if (logh && p_GenieDialogConfig_bindLogger) p_GenieDialogConfig_bindLogger(cfg, logh);
     s = p_GenieDialog_create(cfg, &dlg);

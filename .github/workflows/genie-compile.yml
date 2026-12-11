@@ -3,13 +3,15 @@
 name: Genie JNI compile
 on:
   push:
-    paths: ['app/src/main/cpp/ss_genie_jni.cpp', '.github/workflows/genie-compile.yml', 'scripts/fetch_genie.sh']
+    paths: ['app/src/main/cpp/ss_genie_jni.cpp', 'app/src/main/cpp/ss_log_keep.h', 'app/src/main/cpp/tests/**', '.github/workflows/genie-compile.yml', 'scripts/fetch_genie.sh']
 jobs:
   compile:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: host test ss_log_keep (owner 2026-12-11, Genie log head + L1/L2 + tail)
+        run: g++ -std=c++17 -Wall -Iapp/src/main/cpp app/src/main/cpp/tests/test_ss_log_keep.cpp -o /tmp/t && /tmp/t
       - uses: android-actions/setup-android@v3
         with: { packages: platform-tools }
       - run: sdkmanager "ndk;30.0.16248370" > /dev/null
