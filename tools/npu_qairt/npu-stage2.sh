@@ -7,11 +7,16 @@ set -uo pipefail
 O=${1:-out}; S=${QAIRT_SDK:?}; H=$(cd "$(dirname "$0")" && pwd); W=/mnt/q/s2; mkdir -p "$W" "$O"; CTX=${S2_CTX:-8192}; LAY=35
 step() { local n=$1; shift; echo "## $n $(date -u +%H:%M)"; set -o pipefail; "$@" 2>&1 | tee "$W/$n.log" | grep --line-buffered -E "ERROR|Error|rror:|Killed|saved|Saved|completed|calibration:|trained adapter|attach points" | cut -c1-300 | sed 's/^/  > /'; local rc=${PIPESTATUS[0]}; echo "rc=$rc $(date -u +%H:%M)"; tail -${TL:-25} "$W/$n.log" | cut -c1-600 | sed 's/^/    /'; return $rc; }
 SWAP_G=${SWAP_G:-32} . "$H/venv.sh"; ( while sleep 120; do echo "$(date -u +%H:%M) $(free -m | awk '/Mem/{print "mem "$3} /Swap/{print "swap "$3}' | tr '\n' ' ') $(df -h / | awk 'NR==2{print "disk "$3}')"; done ) &  echo "kaggle user: ${KU:-?}  model: $MD"; df -h / | tail -1
-AD=/mnt/q/s2ad; [ -f "$AD/adapter_model.safetensors" ] || kaggle datasets download -d "$KU/${S2_ADAPTER_DS:-solidsketch-lora-z-final}" -p "$AD" --unzip 2>&1 | tail -1
-AD=$(dirname "$(find "$AD" -name adapter_model.safetensors | head -1)"); cat "$AD/adapter_config.json" | head -c 600; echo
+AD=/mnt/q/s2ad
+# S2_ADAPTER_KERNEL (owner 2026-12-12, stage 4 NPU model): the adapter comes from that Kaggle kernel's output (its adapter/ folder)
+# instead of the dataset; stage 4's LoRA started from stage 2's adapter, so it replaces it in the merge
+if [ -n "${S2_ADAPTER_KERNEL:-}" ]; then [ -n "$(find "$AD" -path '*adapter/adapter_model.safetensors' 2>/dev/null)" ] || kaggle kernels output "$KU/$S2_ADAPTER_KERNEL" -p "$AD" 2>&1 | tail -2
+  AD=$(dirname "$(find "$AD" -path '*adapter/adapter_model.safetensors' | head -1)"); echo "adapter from kernel $S2_ADAPTER_KERNEL: $AD"
+else [ -f "$AD/adapter_model.safetensors" ] || kaggle datasets download -d "$KU/${S2_ADAPTER_DS:-solidsketch-lora-z-final}" -p "$AD" --unzip 2>&1 | tail -1
+  AD=$(dirname "$(find "$AD" -name adapter_model.safetensors | head -1)"); fi; cat "$AD/adapter_config.json" | head -c 600; echo
 CD=/mnt/q/s2cal; [ -n "$(find "$CD" -name train.jsonl 2>/dev/null)" ] || kaggle datasets download -d "$KU/${S2_CALIB_DS:-solidsketch-ai-train-z2c}" -p "$CD" --unzip 2>&1 | tail -1
 CF=$(find "$CD" -name train.jsonl | head -1); echo "calibration rows from: $CF ($(wc -l < "$CF") training rows; eval/held-out files are not read)"
-[ -f "$AD/adapter_model.safetensors" ] && [ -f "$CF" ] || { echo "PROBLEM: stage 2 adapter or training rows missing"; exit 1; }
+[ -f "$AD/adapter_model.safetensors" ] && [ -f "$CF" ] || { echo "PROBLEM: adapter or training rows missing"; exit 1; }
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
 B=$S/bin/x86_64-linux-clang; QM=${QMODE:-none}; DL=()
 # split mode (6 h job limit): S2_PHASE=dlc builds only ${S2_SEQS} and uploads its quantized DLC + role safetensors;
@@ -20,7 +25,7 @@ PH=${S2_PHASE:-all}
 # S2_NOLORA=1 (owner 2026-12-09, phone: GenieDialog_create -1 with the LoRA ctx bin): ONE graph per AR with no LoRA ops (the stage 2
 # adapter merged into the base convs), plain converter + quantizer, ctx bin without an adapter config, bundle without a lora block.
 # Plans qairt-npu-nolora-ar128 / -ar1 / -ctx; artifacts are named after the plan.
-NL=${S2_NOLORA:-0}; AP=qairt-npu-$([ "$NL" = 1 ] && echo nolora || echo stage2)
+NL=${S2_NOLORA:-0}; AP=qairt-npu-${S2_TAG:-$([ "$NL" = 1 ] && echo nolora || echo stage2)}   # S2_TAG: artifact prefix (s4 = stage 4)
 if [ "$PH" = ctx ]; then for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}; mkdir -p "$W/$G/creator"
     A=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$AP-ar$SEQ&per_page=1" -q '.artifacts[0].workflow_run.id')
     gh run download "$A" -R "$GITHUB_REPOSITORY" -n "$AP-ar$SEQ" -D "$W/dl$SEQ" || exit 1
