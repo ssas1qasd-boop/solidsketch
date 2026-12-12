@@ -4413,7 +4413,9 @@ class EditorActivity : ComponentActivity() {
                     val lm = com.solidsketchapp.app.ai.AiLlama(g, roles.map { com.solidsketchapp.app.ai.AiLlama.Role.valueOf(it.uppercase()) }, systemTurn = true)
                     val main = aiFakeModel ?: aiModel()
                     aiLlama = lm; aiTeamTries = args.getOrNull(1)?.toIntOrNull()
-                    aiFakeModel = if (main != null) com.solidsketchapp.app.ai.AiLlama.Route(main, lm, liaisonToo = args.getOrNull(2) == "all") else lm
+                    // owner 2026-12-12: no connected LiteRT service (Genie bundle) -> every seat on Genie, plain chat too
+                    val mainOk = aiClient?.connected == true || (aiFakeModel != null && aiFakeModel !is com.solidsketchapp.app.ai.AiLlama)
+                    aiFakeModel = com.solidsketchapp.app.ai.AiLlama.team(main, lm, liaisonToo = args.getOrNull(2) == "all", mainUsable = mainOk)
                     done(true, "genie loaded in $ms ms: ${d.name}, adapters $roles")
                 }
             }

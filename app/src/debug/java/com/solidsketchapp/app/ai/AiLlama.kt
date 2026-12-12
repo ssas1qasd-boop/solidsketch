@@ -33,6 +33,12 @@ class AiLlama(private val native: Native, adapters: List<Role>, private val syst
             append(if (template == "gemma4") "<|turn>model\n" else "<start_of_turn>model\n")
         }
 
+        /** The chat's model after a local load (owner 2026-12-12): with the coordinator [main] usable, the [Route]; with
+         *  none (Genie bundle: LiteRT-LM not used, so its service is never connected) every seat, plain chat agents too,
+         *  on [workers]. */
+        fun team(main: AiAgents.Model?, workers: AiLlama, liaisonToo: Boolean, mainUsable: Boolean = main != null): AiAgents.Model =
+            if (main != null && mainUsable) Route(main, workers, liaisonToo) else workers
+
         fun roleOf(id: String): Role? = when {
             id.endsWith("-liaison") -> Role.PLAN
             id.contains("-review-") -> Role.JUDGE

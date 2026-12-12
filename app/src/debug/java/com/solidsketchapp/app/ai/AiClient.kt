@@ -23,6 +23,8 @@ class AiClient(private val ctx: Context, private val onState: (Bundle) -> Unit) 
     /** [AiNpuRetry]: the service sent a turn again with the plain defaults; the chat shows why (owner has no adb). */
     @Volatile var onNote: ((String) -> Unit)? = null
     private var service: Messenger? = null
+    /** The service is bound (false with the Genie bundle: LiteRT-LM not used). */
+    val connected: Boolean get() = service != null
     private var bound = false
     @Volatile private var pending: CountDownLatch? = null
     @Volatile private var answer: String? = null
