@@ -29,5 +29,25 @@ for be in libQnnCpu.so libQnnHtp.so; do run "q_${be%.so}" "$QD" "$be" && QR=$(fi
 fi
 rm -f "$W/float.dlc"
 FR="$W/float_logits.raw"; step float_ort /mnt/q/vh/bin/python -u "$H/quant_check.py" ort "$W/g/nolora/nolora.onnx" "$W/one.txt" "$FR" || exit 1
+if [ "${QC_DEVICE:-0}" = 1 ]; then  # owner 14:47 "ابدأ بسرعة": the phone's quantized AR-128 graph on the real SM8750 (QDC), same row
+  T=${QDC_TARGET:-sa1097963.sa.svc.cluster.local:5037}; D=/data/local/tmp/ss
+  curl -sSLo /mnt/q/pt.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo /mnt/q/pt.zip -d /mnt/q; ADB=/mnt/q/platform-tools/adb; "$ADB" kill-server 2>/dev/null
+  umask 077; printf '%s\n' "$QDC_SSH_KEY" > /tmp/qdc_key; umask 022
+  ssh -i /tmp/qdc_key -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L "5037:$T" -N sshtunnel@ssh.qdc.qualcomm.com > "$W/ssh.txt" 2>&1 & SP=$!
+  for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/5037) 2>/dev/null && break; sleep 1; done; rm -f /tmp/qdc_key
+  SV=$(python3 -c 'import socket;s=socket.create_connection(("127.0.0.1",5037),20);s.sendall(b"000chost:version");r=s.recv(64);print(int(r[8:12],16) if r[:4]==b"OKAY" else -1)')
+  CV=$("$ADB" version | sed -n 's/.*version 1\.0\.\([0-9]*\).*/\1/p' | head -1); echo "adb server $SV client $CV"; [ "$SV" = "$CV" ] || { echo "PROBLEM: adb mismatch/tunnel down"; exit 1; }
+  A() { timeout ${QDC_T:-3600} "$ADB" "$@"; }; A devices
+  A shell "mkdir -p $D/lib $D/nr/in"
+  for f in "$S/bin/aarch64-android/qnn-net-run" "$S/lib/aarch64-android/libQnnModelDlc.so" "$S/lib/aarch64-android/libQnnHtpPrepare.so" "$S/lib/aarch64-android/libQnnHtp.so" \
+           "$S"/lib/aarch64-android/libQnnHtpV79*.so "$S/lib/aarch64-android/libQnnSystem.so" "$S"/lib/hexagon-v79/unsigned/libQnnHtpV79*.so; do [ -f "$f" ] && A push "$f" "$D/lib/" | tail -1; done
+  A push "$W/dl/${G}_q.dlc" "$D/nr/q.dlc" | tail -1
+  L2=""; for kv in $(cat "$W/one.txt"); do n=${kv%%:=*}; f=${kv#*:=}; A push "$f" "$D/nr/in/$(basename "$f")" > /dev/null || echo "push fail $n"; L2="$L2 $n:=$D/nr/in/$(basename "$f")"; done
+  echo "${L2# }" > "$W/dev_list.txt"; A push "$W/dev_list.txt" "$D/nr/list.txt" | tail -1
+  A shell "chmod 755 $D/lib/qnn-net-run; cd $D/nr && export LD_LIBRARY_PATH=$D/lib ADSP_LIBRARY_PATH=$D/lib && $D/lib/qnn-net-run --backend $D/lib/libQnnHtp.so --model $D/lib/libQnnModelDlc.so --dlc_path q.dlc --input_list list.txt --output_dir out 2>&1 | tail -25; echo rc=\$?; find out -name '*.raw' | head" | tee "$W/dev_run.txt" | cut -c1-300
+  OF=$(grep -o 'out/[^ ]*logits[^ ]*\.raw' "$W/dev_run.txt" | head -1); [ -n "$OF" ] || OF=$(grep -o 'out/[^ ]*\.raw' "$W/dev_run.txt" | head -1)
+  [ -n "$OF" ] && A pull "$D/nr/$OF" "$W/dev_logits.raw" | tail -1 && QR=$W/dev_logits.raw; ls -l "$W/dev_logits.raw" 2>/dev/null
+  kill $SP 2>/dev/null; [ -n "${QR:-}" ] || { echo "PROBLEM: no logits from the device"; exit 1; }
+fi
 [ -n "${QR:-}" ] || QR=$FR   # float-only (owner 13:44 step 1): float judged alone against the row
 /mnt/q/vh/bin/python "$H/quant_check.py" "$MD" "$CF" "$FR" "$QR" 2>&1 | tee "$O/quant_check.txt"
