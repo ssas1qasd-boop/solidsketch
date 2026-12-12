@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     permissions: { actions: read, contents: read }
-    env: { GH_TOKEN: "${{ github.token }}", KAGGLE_API_TOKEN: "${{ secrets.MON2 }}" }
+    env: { GH_TOKEN: "${{ github.token }}", KAGGLE_API_TOKEN: "${{ secrets.MON2 }}", QDC_SSH_KEY: "${{ inputs.plan == 'qairt-qdc' && secrets.QDC_SSH_KEY || '' }}" }
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space (QAIRT zip + model)
