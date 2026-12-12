@@ -23,7 +23,9 @@ def compare(f, q, ids=None):
     return r, fa, qa
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and sys.argv[1] == "ort":
+    pass
+elif __name__ == "__main__":
     md, cf, fr, qr = sys.argv[1:5]
     from transformers import AutoTokenizer
     tok = AutoTokenizer.from_pretrained(md); ids = None
@@ -41,3 +43,18 @@ if __name__ == "__main__":
     if ids: print("row next tokens (last 12):", show(ids[-11:]))
     for nm, a in (("float", f), ("quant", q)):
         last = a.reshape(-1, V)[-1]; top = np.argsort(-last)[:8]; print(nm, "last-position top8:", [(tok.decode([int(i)]), round(float(last[i]), 2)) for i in top])
+
+
+def ort_float(onnx_path, input_line, out_raw):
+    """Float reference with onnxruntime (run 48973028073: the float DLC does not compose on the QNN CPU backend, Reshape)."""
+    import onnxruntime as ort
+    so = ort.SessionOptions(); so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    s = ort.InferenceSession(onnx_path, so, providers=["CPUExecutionProvider"])
+    files = dict(p.split(":=", 1) for p in input_line.split())
+    feed = {i.name: np.fromfile(files[i.name], np.float32).reshape([d if isinstance(d, int) else 1 for d in i.shape]) for i in s.get_inputs()}
+    outs = s.get_outputs(); k = next(j for j, o in enumerate(outs) if o.shape and o.shape[-1] == V)
+    r = s.run([outs[k].name], feed)[0]; r.astype(np.float32).tofile(out_raw); print("float logits", outs[k].name, r.shape)
+
+
+if __name__ == "__main__" and sys.argv[1] == "ort":
+    ort_float(sys.argv[2], open(sys.argv[3]).readline(), sys.argv[4])

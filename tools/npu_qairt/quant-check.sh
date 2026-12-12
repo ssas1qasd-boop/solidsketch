@@ -19,11 +19,12 @@ gh run download "$A" -R "$GITHUB_REPOSITORY" -n qairt-npu-nolora-ar128 -D "$W/dl
 TL_NOLORA=1 TL_ADAPTERS="worker=$AD" TL_CALIB="$CF" TL_NCAL=1 step graphs /mnt/q/vh/bin/python -u "$H/trunk_lora.py" "$MD" "$W/g" 35 128 8192 || exit 1
 head -1 "$W/g/input_list.txt" > "$W/one.txt"; tr ' ' '\n' < "$W/one.txt" | head -5
 step convert_float python3.12 "$B/qairt-converter" --input_network "$W/g/nolora/nolora.onnx" --output_path "$W/float.dlc" --quantization_overrides "$H/io_overrides.json" || exit 1
-rm -rf "$W/g/nolora"; df -h / | tail -1
+df -h / | tail -1
 run() { local n=$1 dlc=$2 be=$3; TL=8 step "run_$n" timeout ${QC_T:-5400} "$B/qnn-net-run" --backend "$L/$be" --model "$L/libQnnModelDlc.so" --dlc_path "$dlc" --input_list "$W/one.txt" --output_dir "$W/r_$n"; }
-run float "$W/float.dlc" libQnnCpu.so || exit 1
-FR=$(find "$W/r_float" -name "*logit*.raw" | head -1); [ -n "$FR" ] || FR=$(find "$W/r_float" -name "*.raw" -size +500k | head -1); echo "float logits: $FR"
+# run 48973028073: the float DLC does not compose on the QNN CPU backend (Reshape validation) -> float reference with onnxruntime
 QD="$W/dl/${G}_q.dlc"; QR=""
-for be in libQnnCpu.so libQnnHtp.so; do run "q_${be%.so}" "$QD" "$be" && QR=$(find "$W/r_q_${be%.so}" -name "$(basename "$FR")" | head -1); [ -n "$QR" ] && { echo "quantized ran on $be: $QR"; break; }; done
+for be in libQnnCpu.so libQnnHtp.so; do run "q_${be%.so}" "$QD" "$be" && QR=$(find "$W/r_q_${be%.so}" -name "*.raw" -size +900k | head -1); [ -n "$QR" ] && { echo "quantized ran on $be: $QR"; ls -la "$(dirname "$QR")" | head; break; }; done
 [ -n "$QR" ] || { echo "PROBLEM: the quantized DLC ran on neither x86 backend"; exit 1; }
+rm -f "$W/float.dlc"
+FR="$W/float_logits.raw"; step float_ort /mnt/q/vh/bin/python -u "$H/quant_check.py" ort "$W/g/nolora/nolora.onnx" "$W/one.txt" "$FR" || exit 1
 /mnt/q/vh/bin/python "$H/quant_check.py" "$MD" "$CF" "$FR" "$QR" 2>&1 | tee "$O/quant_check.txt"
