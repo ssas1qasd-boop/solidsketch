@@ -51,7 +51,8 @@ def ort_float(onnx_path, input_line, out_raw):
     so = ort.SessionOptions(); so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
     s = ort.InferenceSession(onnx_path, so, providers=["CPUExecutionProvider"])
     files = dict(p.split(":=", 1) for p in input_line.split())
-    feed = {i.name: np.fromfile(files[i.name], np.float32).reshape([d if isinstance(d, int) else 1 for d in i.shape]) for i in s.get_inputs()}
+    DT = {"tensor(float)": np.float32, "tensor(float16)": np.float16, "tensor(int64)": np.int64, "tensor(int32)": np.int32}
+    feed = {i.name: np.fromfile(files[i.name], np.float32).reshape([d if isinstance(d, int) else 1 for d in i.shape]).astype(DT.get(i.type, np.float32)) for i in s.get_inputs()}
     outs = s.get_outputs(); k = next(j for j, o in enumerate(outs) if o.shape and o.shape[-1] == V)
     r = s.run([outs[k].name], feed)[0]; r.astype(np.float32).tofile(out_raw); print("float logits", outs[k].name, r.shape)
 
