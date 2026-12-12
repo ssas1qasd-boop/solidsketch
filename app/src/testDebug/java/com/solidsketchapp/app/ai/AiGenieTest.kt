@@ -95,6 +95,27 @@ class AiGenieTest {
         assertTrue("4096 cannot keep the full prompt", AiAgent.fitSystem(req, 4096, skills).kind != "full")
         assertEquals("full", AiAgent.fitSystem(req, c, skills).kind)
     }
+
+    /** Owner 2026-12-12 (ai-log.txt: "draw circle" -> "The AI service is not connected", no Genie query): with the Genie
+     *  bundle the LiteRT service is never connected, so a plain chat agent (role null) must go to Genie, not to it. */
+    @Test fun chatAgentGoesToGenieWhenTheAiServiceIsNotConnected() {
+        val f = Fake(); val lm = AiLlama(AiGenie(f, listOf("worker")), listOf(AiLlama.Role.WORKER))
+        var mainCalls = 0
+        val main = object : AiAgents.Model {
+            override fun open(id: String, system: String) {}
+            override fun send(id: String, text: String): String { mainCalls++; error("The AI service is not connected") }
+            override fun close(id: String) {}
+        }
+        val m = AiLlama.team(main, lm, liaisonToo = false, mainUsable = false)
+        m.open("r1-agent-1", "system"); m.open("r1-liaison", "system")
+        assertTrue(m.send("r1-agent-1", "draw circle").startsWith("{\"tool\""))
+        assertTrue(m.send("r1-liaison", "draw circle").startsWith("{\"tool\""))
+        assertEquals(0, mainCalls)
+        assertEquals(2, f.calls.count { it.startsWith("query:") })
+        // with the service connected the coordinator keeps plain chat agents (unchanged)
+        assertTrue(AiLlama.team(main, lm, liaisonToo = false, mainUsable = true) is AiLlama.Route)
+        assertTrue(AiLlama.team(null, lm, liaisonToo = false) === lm)
+    }
 }
 
 /** The stage 2 bundle's genie_config.json (agent 3's build) turned into the phone's config: every file name absolute (Genie resolves from "/"). */
@@ -246,24 +267,4 @@ class AiGenieConfigTest {
         assertEquals("genie-log.txt", AiGenie.logFile("x").first)
     }
 
-    /** Owner 2026-12-12 (ai-log.txt: "draw circle" -> "The AI service is not connected", no Genie query): with the Genie
-     *  bundle the LiteRT service is never connected, so a plain chat agent (role null) must go to Genie, not to it. */
-    @Test fun chatAgentGoesToGenieWhenTheAiServiceIsNotConnected() {
-        val f = Fake(); val lm = AiLlama(AiGenie(f, listOf("worker")), listOf(AiLlama.Role.WORKER))
-        var mainCalls = 0
-        val main = object : AiAgents.Model {
-            override fun open(id: String, system: String) {}
-            override fun send(id: String, text: String): String { mainCalls++; error("The AI service is not connected") }
-            override fun close(id: String) {}
-        }
-        val m = AiLlama.team(main, lm, liaisonToo = false, mainUsable = false)
-        m.open("r1-agent-1", "system"); m.open("r1-liaison", "system")
-        assertTrue(m.send("r1-agent-1", "draw circle").startsWith("{\"tool\""))
-        assertTrue(m.send("r1-liaison", "draw circle").startsWith("{\"tool\""))
-        assertEquals(0, mainCalls)
-        assertEquals(2, f.calls.count { it.startsWith("query:") })
-        // with the service connected the coordinator keeps plain chat agents (unchanged)
-        assertTrue(AiLlama.team(main, lm, liaisonToo = false, mainUsable = true) is AiLlama.Route)
-        assertTrue(AiLlama.team(null, lm, liaisonToo = false) === lm)
-    }
 }
