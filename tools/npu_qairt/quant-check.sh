@@ -35,7 +35,7 @@ if [ "${QC_DEVICE:-0}" = 1 ]; then  # owner 14:47 "ابدأ بسرعة": the pho
   umask 077; printf '%s\n' "$QDC_SSH_KEY" > /tmp/qdc_key; umask 022
   ssh -i /tmp/qdc_key -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L "5037:$T" -N sshtunnel@ssh.qdc.qualcomm.com > "$W/ssh.txt" 2>&1 & SP=$!
   for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/5037) 2>/dev/null && break; sleep 1; done; rm -f /tmp/qdc_key
-  SV=$(python3 -c 'import socket;s=socket.create_connection(("127.0.0.1",5037),20);s.sendall(b"000chost:version");r=s.recv(64);print(int(r[8:12],16) if r[:4]==b"OKAY" else -1)')
+  for i in $(seq 1 20); do SV=$(python3 -c 'import socket;s=socket.create_connection(("127.0.0.1",5037),20);s.sendall(b"000chost:version");r=s.recv(64);print(int(r[8:12],16) if r[:4]==b"OKAY" else -1)' 2>/dev/null); [ -n "$SV" ] && [ "$SV" != -1 ] && break; sleep 3; done  # run 48997341265: one-shot check raced the tunnel
   CV=$("$ADB" version | sed -n 's/.*version 1\.0\.\([0-9]*\).*/\1/p' | head -1); echo "adb server $SV client $CV"; [ "$SV" = "$CV" ] || { echo "PROBLEM: adb mismatch/tunnel down"; sed "s/^/    ssh: /" "$W/ssh.txt" | head -5; exit 1; }
   A() { timeout ${QDC_T:-3600} "$ADB" "$@"; }; A devices
   A shell "mkdir -p $D/lib $D/nr/in"
