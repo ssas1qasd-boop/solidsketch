@@ -25,13 +25,14 @@ if [ "$PH" = ctx ]; then for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}; mkdir -p "$W/
     A=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$AP-ar$SEQ&per_page=1" -q '.artifacts[0].workflow_run.id')
     gh run download "$A" -R "$GITHUB_REPOSITORY" -n "$AP-ar$SEQ" -D "$W/dl$SEQ" || exit 1
     mv "$W/dl$SEQ/${G}_q.dlc" "$W/"; [ "$NL" = 1 ] || mv "$W"/dl$SEQ/*.safetensors "$W/$G/creator/"; DL+=("$W/${G}_q.dlc"); done; fi
+[ "$PH" = ctx ] || step test_qnn_norms /mnt/q/vh/bin/python -u "$H/tests/test_qnn_norms.py" || exit 1   # tests first (owner rule)
 [ "$PH" = ctx ] || for SEQ in ${S2_SEQS:-128 1}; do G=ar${SEQ}_cl${CTX}; WG=$W/$G; mkdir -p "$WG"
   TL_NOLORA=$NL TL_ADAPTERS="worker=$AD,retry=$AD,judge=$AD,plan=$AD" TL_CALIB="$CF" TL_NCAL=${S2_NCAL:-32} \
     step graphs_$G /mnt/q/vh/bin/python -u "$H/trunk_lora.py" "$MD" "$WG" "$LAY" "$SEQ" "$CTX" || exit 1
   grep -E "^IO|^attach|trained adapter|calibration:" "$WG/../graphs_$G.log" 2>/dev/null | cut -c1-1500; grep -E "trained adapter|calibration:" "$W/graphs_$G.log" | head -3
   if [ "$NL" = 1 ]; then
     step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/nolora/nolora.onnx" --output_path "$W/$G.dlc" --quantization_overrides "$H/io_overrides.json" || exit 1
-    step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
+    step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 --use_per_channel_quantization || exit 1
     rm -f "$W/$G.dlc"; rm -rf "$WG"/nolora "$WG"/base; DL+=("$W/${G}_q.dlc"); continue
   fi # nolora
   step creator_$G python3.12 "$B/qairt-lora-model-creator" --lora_config "$WG/lora.yaml" --output_dir "$WG/creator" --quant_updatable_mode "$QM" || exit 1
@@ -47,7 +48,7 @@ open(f"{W}/input_list.txt", "w").write("\n".join(lines))
 PY
   rm -rf "$WG"/g0 "$WG"/base   # free disk: the creator wrote base_model.onnx + the role safetensors
   step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/creator/base_model.onnx" --output_path "$W/$G.dlc" --quantization_overrides "$H/io_overrides.json" --lora_weight_list "$WG/creator/lora_tensor_names.txt" --quant_updatable_mode "$QM" || exit 1
-  step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 || exit 1
+  step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 --use_per_channel_quantization || exit 1
   rm -f "$W/$G.dlc" "$WG"/creator/base_model.*; DL+=("$W/${G}_q.dlc"); df -h / | tail -1
 done
 if [ "$PH" = dlc ]; then for SEQ in ${S2_SEQS}; do G=ar${SEQ}_cl${CTX}; mv "$W/${G}_q.dlc" "$O/"; [ "$NL" = 1 ] || cp "$W/$G"/creator/{worker,retry,judge,plan}.safetensors "$O/"; done; ls -la "$O"; exit 0; fi

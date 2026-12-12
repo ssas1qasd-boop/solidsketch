@@ -63,6 +63,7 @@ class E2B(Gemma4PreSplitBase):
 def build(keep_tables=False):
     torch.manual_seed(0); m = E2B(checkpoint=str(cdir), load_pretrained=not tiny); m._exporting_onnx = True
     if not keep_tables: drop_tables(m)
+    qnn_norms(m)   # owner 2026-12-12 20:02 "الطريق الأول"
     return m
 
 
@@ -75,6 +76,37 @@ def drop_tables(m):
         if w is None or id(w) in heads or w.data_ptr() in {p.data_ptr() for n, p in m.model.named_parameters() if "lm_head" in n}: continue
         e.weight = torch.nn.Parameter(torch.zeros(1, w.shape[1]), requires_grad=False); del w
     import gc; gc.collect()
+
+
+class QNorm(torch.nn.Module):
+    """Qualcomm's QNNCompatibleRMSNorm form (qai_hub_models gemma4/vision_encoder_adaptations.py): x / sqrt(mean(x^2)+eps) * w
+    with no casts, which qairt-converter fuses into one RmsNorm op. The template's rsqrt form (pow -0.5) stayed as separate
+    16-bit ops whose x^2 ranges reached 3.3e6 in the phone's DLC (run 49008928008), so most squares rounded to 0."""
+    def __init__(s, eps, w=None):
+        super().__init__(); s.eps = eps
+        if w is not None: s.weight = torch.nn.Parameter(w, requires_grad=False)
+
+    def forward(s, x):
+        y = x / torch.sqrt(x.pow(2).mean(-1, keepdim=True) + s.eps)
+        return y * s.weight if hasattr(s, "weight") else y
+
+
+def qnn_norms(m):
+    """Swap every *RMSNorm module for QNorm, checked numerically against the original (weight w or 1+w)."""
+    n = 0
+    for name, mod in list(m.named_modules()):
+        if isinstance(mod, QNorm) or not type(mod).__name__.endswith("RMSNorm"): continue
+        eps = float(getattr(mod, "eps", getattr(mod, "variance_epsilon", 1e-6)))
+        w = getattr(mod, "weight", None) if getattr(mod, "with_scale", True) else None
+        x = torch.randn(3, w.shape[-1] if w is not None else 8)
+        with torch.no_grad():
+            ref = mod(x).float()
+            for c in ([None] if w is None else [w.detach().float().clone(), 1 + w.detach().float()]):
+                q = QNorm(eps, c)
+                if torch.allclose(q(x), ref, atol=1e-4, rtol=1e-3): break
+            else: raise RuntimeError(f"no QNN RMSNorm form matches {name} ({type(mod).__name__})")
+        parent, _, leaf = name.rpartition("."); setattr(m.get_submodule(parent) if parent else m, leaf, q); n += 1
+    print("RMSNorms in QNN form:", n, flush=True); return n
 
 
 class Wrap(torch.nn.Module):
