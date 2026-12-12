@@ -47,6 +47,15 @@ if [ "${QC_DEVICE:-0}" = 1 ]; then  # owner 14:47 "ابدأ بسرعة": the pho
   A shell "chmod 755 $D/lib/qnn-net-run; cd $D/nr && export LD_LIBRARY_PATH=$D/lib ADSP_LIBRARY_PATH=$D/lib && $D/lib/qnn-net-run --backend $D/lib/libQnnHtp.so --model $D/lib/libQnnModelDlc.so --dlc_path q.dlc --input_list list.txt --output_dir out 2>&1 | tail -25; echo rc=\$?; find out -name '*.raw' | head" | tee "$W/dev_run.txt" | cut -c1-300
   OF=$(grep -o 'out/[^ ]*logits[^ ]*\.raw' "$W/dev_run.txt" | head -1); [ -n "$OF" ] || OF=$(grep -o 'out/[^ ]*\.raw' "$W/dev_run.txt" | head -1)
   [ -n "$OF" ] && A pull "$D/nr/$OF" "$W/dev_logits.raw" | tail -1 && QR=$W/dev_logits.raw; ls -l "$W/dev_logits.raw" 2>/dev/null
+  if [ "${QC_LAYERS:-0}" = 1 ]; then  # owner 15:35 "ابدأ لسرعة": per-tensor dump on the device vs float intermediates
+    A shell "cd $D/nr && rm -rf dbg && export LD_LIBRARY_PATH=$D/lib ADSP_LIBRARY_PATH=$D/lib && $D/lib/qnn-net-run --backend $D/lib/libQnnHtp.so --model $D/lib/libQnnModelDlc.so --dlc_path q.dlc --input_list list.txt --output_dir dbg --debug > dbg.log 2>&1; echo rc=\$?; tail -3 dbg.log; cd dbg && find . -name '*.raw' | wc -l; du -sh ." | cut -c1-300
+    A shell "cd $D/nr/dbg && find . -name '*.raw' -exec stat -c '%s %n' {} +" > "$W/dev_names.txt"; wc -l < "$W/dev_names.txt"
+    TL=25 step lprep /mnt/q/vh/bin/python -u "$H/layer_check.py" prep "$W/g/nolora/nolora.onnx" "$W/dev_names.txt" "$W/g/nolora/nolora_dbg.onnx" "$W/sel.json" || exit 1
+    A push "$W/sel.json.paths" "$D/nr/sel.txt" | tail -1; mkdir -p "$W/dbg"
+    A exec-out "cd $D/nr/dbg && tar cf - -T $D/nr/sel.txt" | tar xf - -C "$W/dbg" || while read -r p; do mkdir -p "$W/dbg/$(dirname "$p")"; A pull "$D/nr/dbg/$p" "$W/dbg/$p" > /dev/null; done < "$W/sel.json.paths"
+    du -sh "$W/dbg"; A shell "rm -rf $D/nr/dbg"
+    TL=90 step lcmp /mnt/q/vh/bin/python -u "$H/layer_check.py" cmp "$W/g/nolora/nolora_dbg.onnx" "$W/one.txt" "$W/sel.json" "$W/dbg"
+  fi
   kill $SP 2>/dev/null; [ -n "${QR:-}" ] || { echo "PROBLEM: no logits from the device"; exit 1; }
 fi
 [ -n "${QR:-}" ] || QR=$FR   # float-only (owner 13:44 step 1): float judged alone against the row
