@@ -235,4 +235,14 @@ class AiGenieConfigTest {
         assertTrue(r.startsWith("Genie bundle: state failed")); assertTrue(r.contains("genie log try 1: L3 x")); assertTrue(r.contains("try 1: -1; try 2: -1"))
         assertTrue(r.contains("ctx bin 2.52.0.261104115025")); assertTrue(r.endsWith("\n"))
     }
+
+    @Test fun chatLogKeepsEverySectionUncutAndSavesAsAiLog() {
+        val cat = (1..5000).joinToString("\n") { "logcat line $it" }
+        val t = AiGenie.chatLog("ready", listOf("you: draw a circle", "bot: → the model"), "step 3 ok", "SS call 5 query status 0", cat)
+        assertTrue(t.contains("you: draw a circle") && t.contains("step 3 ok") && t.contains("SS call 5 query status 0"))
+        assertTrue(t.contains("logcat line 1\n") && t.contains("logcat line 5000\n"))
+        assertEquals("ai-log.txt", AiGenie.logFile(t, base = "ai-log").first)
+        assertEquals("ai-log.txt.gz", AiGenie.logFile(t, plainMax = 10, base = "ai-log").first)
+        assertEquals("genie-log.txt", AiGenie.logFile("x").first)
+    }
 }

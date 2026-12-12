@@ -4832,6 +4832,31 @@ class EditorActivity : ComponentActivity() {
         val typed = aiChat.input.trim()
         val atts = aiChat.attachments.toList()
         if ((typed.isEmpty() && atts.isEmpty()) || aiChat.busy) return
+        // owner 2026-12-12 09:18 UTC: "/log" saves the whole AI log to Download/SolidSketch/ai-log.txt (phone without adb)
+        if (atts.isEmpty() && typed == "/log") {
+            aiChat.input = ""; aiChat.msgs.add(com.solidsketchapp.app.ai.AiChat.Msg.User(typed))
+            val chat = aiChat.msgs.map { m -> when (m) {
+                is com.solidsketchapp.app.ai.AiChat.Msg.User -> "you: ${m.text}"
+                is com.solidsketchapp.app.ai.AiChat.Msg.Bot -> "bot: ${m.text}"
+                is com.solidsketchapp.app.ai.AiChat.Msg.Agents -> "bot: ${m.head} " + m.agents.joinToString(" | ") { it.line() }
+                is com.solidsketchapp.app.ai.AiChat.Msg.Lines -> "bot: " + m.lines.joinToString(" | ")
+                is com.solidsketchapp.app.ai.AiChat.Msg.Status -> "status: ${m.text}"
+                is com.solidsketchapp.app.ai.AiChat.Msg.Team -> "team card"
+                is com.solidsketchapp.app.ai.AiChat.Msg.Picture -> "picture: ${m.name}"
+            } } + "busy=${aiChat.busy} status=${aiChat.status}"
+            Thread {
+                val logcat = try {
+                    val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "--pid=${android.os.Process.myPid()}").redirectErrorStream(true).start()
+                    val t = p.inputStream.bufferedReader().readText(); p.waitFor(); t } catch (e: Exception) { "logcat unreadable: ${e.message}" }
+                val genie = try { if (com.solidsketchapp.app.ai.SsGenie.available) com.solidsketchapp.app.ai.SsGenie.nLog() else "libss_genie not loaded" } catch (t: Throwable) { "genie log unreadable: ${t.message}" }
+                val steps = synchronized(aiGenieRaw) { aiGenieRaw.toString() }
+                val text = com.solidsketchapp.app.ai.AiGenie.chatLog("$aiGenieState ${aiError}", chat, steps, genie, logcat)
+                val (name, bytes) = com.solidsketchapp.app.ai.AiGenie.logFile(text, base = "ai-log")
+                val saved = downloadsSave(name, if (name.endsWith(".gz")) "application/gzip" else "text/plain", bytes)
+                aiBot("Log saved: $saved (${bytes.size / 1024} KB, ${logcat.count { it == '\n' }} logcat lines)")
+            }.start()
+            return
+        }
         // NPU LoRA (owner 2026-12-07, phone without adb): "/genie [tries]" = the debug switch ai-genie from the chat: unpacks
         // the Genie bundle of this APK once, then the team's 4 seats run on the NPU with their adapters
         if (atts.isEmpty() && typed.startsWith("/genie")) {

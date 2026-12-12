@@ -138,12 +138,19 @@ class AiGenie(private val rt: Runtime, private val names: List<String>) : AiLlam
 
         /** owner 2026-12-11 12:33 UTC: the file the owner shares is never cut. Plain text up to [plainMax] bytes, gzip above it
          *  (same text, smaller to send). Returns the file name and its bytes. */
-        fun logFile(text: String, plainMax: Int = 4_000_000): Pair<String, ByteArray> {
+        fun logFile(text: String, plainMax: Int = 4_000_000, base: String = "genie-log"): Pair<String, ByteArray> {
             val b = text.toByteArray(Charsets.UTF_8)
-            if (b.size <= plainMax) return "genie-log.txt" to b
+            if (b.size <= plainMax) return "$base.txt" to b
             val o = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(b) }
-            return "genie-log.txt.gz" to o.toByteArray()
+            return "$base.txt.gz" to o.toByteArray()
         }
+
+        /** owner 2026-12-12 09:18 UTC ("/log"): a loaded model's request writes no file (only logcat, which needs adb), so the chat
+         *  command saves the chat, the load steps, Genie's own log and this app's logcat in one uncut text (file ai-log.txt). */
+        fun chatLog(state: String, chat: List<String>, steps: String, genieLog: String, logcat: String): String =
+            "SolidSketch /log\nmodel: $state\n--- chat (${chat.size} messages) ---\n" + chat.joinToString("\n") + "\n" +
+                "--- model load steps ---\n" + steps.trimEnd('\n') + "\n--- genie log (load + every query), every line ---\n" + genieLog.trimEnd('\n') +
+                "\n--- logcat of the app process (SsAi, Genie, QnnDsp, errors), every line ---\n" + logcat.trimEnd('\n') + "\n"
 
         private val QAIRT_VER = Regex("2\\.\\d{2}\\.\\d+\\.\\d{6,}")
         /** QAIRT/QNN build numbers ("2.52.0.261104115025") embedded in a binary (ctx bin, libGenie, libQnn*): the sorted distinct matches. Streams the file. */
