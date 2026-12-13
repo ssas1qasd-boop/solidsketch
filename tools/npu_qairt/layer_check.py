@@ -77,5 +77,34 @@ def cmp(onnx_p, input_line, sel_f, devdir):
     print("COMPARED", n); print("FIRST_BAD", first)
 
 
+def cut(onnx_in, frac, out_onnx, list_in, list_out):
+    """Keep the first `frac` of the nodes (topological order) and make every tensor that crosses the cut a graph output,
+    so the first layers can be quantized and simulated alone (run 49104168005: the whole 2.3 GB graph does not finalize
+    on the x86 HTP simulator with --debug). Weights stay in the same external data files (same folder)."""
+    import onnx
+    m = onnx.load(onnx_in, load_external_data=False); g = m.graph
+    k = max(1, int(len(g.node) * float(frac))); pre, post = g.node[:k], g.node[k:]
+    made = {o for n in pre for o in n.output if o}
+    used_after = {i for n in post for i in n.input} | {o.name for o in g.output}
+    outs = [o for n in pre for o in n.output if o and o in used_after]
+    need = {i for n in pre for i in n.input}
+    vi = {v.name: v for v in list(g.value_info) + list(g.output)}
+    inits = [x for x in g.initializer if x.name in need]
+    ins = [x for x in g.input if x.name in need and x.name not in {i.name for i in inits}]
+    new = onnx.helper.make_graph(list(pre), g.name + "_cut", ins, [vi.get(o) or onnx.ValueInfoProto(name=o) for o in outs], inits)
+    nm = onnx.helper.make_model(new, opset_imports=m.opset_import, ir_version=m.ir_version)
+    if any(not o.type.HasField("tensor_type") for o in nm.graph.output):
+        inf = {v.name: v for v in onnx.shape_inference.infer_shapes(nm).graph.value_info}
+        for o in nm.graph.output:
+            if not o.type.HasField("tensor_type") and o.name in inf:
+                o.CopyFrom(inf[o.name])
+    onnx.save(nm, out_onnx)
+    keep = {x.name for x in ins}
+    with open(list_out, "w") as f:
+        for line in open(list_in):
+            f.write(" ".join(p for p in line.split() if p.split(":=", 1)[0] in keep) + "\n")
+    print(f"cut: {k}/{len(g.node)} nodes, {len(ins)} inputs, {len(outs)} outputs, {len(inits)} weights; last node {pre[-1].name}")
+
+
 if __name__ == "__main__":
-    {"prep": lambda a: prep(*a), "cmp": lambda a: cmp(a[0], open(a[1]).readline(), a[2], a[3])}[sys.argv[1]](sys.argv[2:])
+    {"prep": lambda a: prep(*a), "cut": lambda a: cut(*a), "cmp": lambda a: cmp(a[0], open(a[1]).readline(), a[2], a[3])}[sys.argv[1]](sys.argv[2:])
