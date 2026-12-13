@@ -12,10 +12,11 @@ U=$1; B=$2; R=$3; DS=solidsketch-ai-train-s5w; KN=solidsketch-s5w-$B-$R; K=build
 case "$B" in
   gemma3-1b) MS=google/gemma-3/transformers/gemma-3-1b-it/1; SPLIT=0; ACC=NvidiaTeslaT4;;
   gemma4-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4;;
-  stage2-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4; INIT=/kaggle/input/solidsketch-lora-z;;   # OUR stage 2 model (owner 2026-12-07)
-  *) echo "base must be gemma3-1b, gemma4-e2b or stage2-e2b"; exit 2;;
+  stage2-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4; INIT=/kaggle/input/solidsketch-lora-z; IK=solidsketch-lora-z;;   # OUR stage 2 model (owner 2026-12-07)
+  stage4-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4; INIT=/kaggle/input/solidsketch-lora-s4; IK=solidsketch-lora-s4;;   # OUR stage 4 model (owner 2026-12-13: role LoRAs go with the stage 4 model)
+  *) echo "base must be gemma3-1b, gemma4-e2b, stage2-e2b or stage4-e2b"; exit 2;;
 esac
-RB=$B; [ "$B" = stage2-e2b ] && RB=gemma4-e2b   # the same app-format role files
+RB=$B; case "$B" in stage2-e2b|stage4-e2b) RB=gemma4-e2b;; esac   # the same app-format role files
 case "$R" in worker|retry|judge|plan) ROLE=$R; DATA=/kaggle/input/$DS/roles-$RB;; single) ROLE=""; DATA=/kaggle/input/$DS;; *) echo "bad role $R"; exit 2;; esac
 [ "$B" != gemma3-1b ] && [ "$R" = single ] && { echo "single weights are the 1B track only"; exit 2; }
 rm -rf "${K:?}"; mkdir -p "$K"
@@ -23,10 +24,11 @@ sed -e "s|os.environ.get(\"S5_BASE\", \"[^\"]*\")|os.environ.get(\"S5_BASE\", \"
     -e "s|os.environ.get(\"S5_DATA\", \"[^\"]*\")|os.environ.get(\"S5_DATA\", \"$DATA\")|" \
     -e "s|os.environ.get(\"S5_ROLE\", \"\")|os.environ.get(\"S5_ROLE\", \"$ROLE\")|" \
     -e "s|os.environ.get(\"S5_SPLIT_GPUS\", \"0\")|os.environ.get(\"S5_SPLIT_GPUS\", \"$SPLIT\")|" \
-    -e "s|os.environ.get(\"S5_INIT\", \"\")|os.environ.get(\"S5_INIT\", \"${INIT:-}\")|" tools/train/stage5/kernel_worker.py > "$K/kernel_worker.py"
+    -e "s|os.environ.get(\"S5_INIT\", \"\")|os.environ.get(\"S5_INIT\", \"${INIT:-}\")|" \
+    -e "s|os.environ.get(\"S5_EVAL_BEFORE\", \"0\")|os.environ.get(\"S5_EVAL_BEFORE\", \"${EVAL_BEFORE:-0}\")|" tools/train/stage5/kernel_worker.py > "$K/kernel_worker.py"
 grep -q "\"S5_DATA\", \"$DATA\"" "$K/kernel_worker.py" && grep -q "\"S5_ROLE\", \"$ROLE\"" "$K/kernel_worker.py" && grep -q "\"S5_BASE\", \"/kaggle/input/${MS#google/}\"" "$K/kernel_worker.py" \
   || { echo "PROBLEM: settings not set in the kernel"; exit 1; }
-KS=""; [ -n "${INIT:-}" ] && KS="\"$U/solidsketch-lora-z\""   # the stage 2 kernel's output (its adapter)
+KS=""; [ -n "${INIT:-}" ] && KS="\"$U/$IK\""   # the stage 2 / stage 4 kernel's output (its adapter)
 cat > "$K/kernel-metadata.json" <<JSON
 {"id":"$U/$KN","title":"$KN","code_file":"kernel_worker.py","language":"python","kernel_type":"script",
  "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"$ACC",

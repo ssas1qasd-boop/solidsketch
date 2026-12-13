@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Owner 2026-12-13: the 4 stage 5 role LoRAs (worker, retry, judge, plan) on OUR stage 4 model (base stage4-e2b = Gemma 4 E2B
+# with the solidsketch-lora-s4 adapter merged in), so they can be combined with the stage 4 model later. ONE Kaggle GPU kernel at a
+# time, in order. Each run: per role, COMPLETE -> its eval.json is saved (s5-role-<role>.txt); RUNNING / QUEUED -> wait;
+# not there yet -> push it (scored before AND after training) and wait; ERROR -> log tail, stop red. Time guard ~5.4 h: the run
+# dispatches itself again (emulator.yml plan=train-s5-roles) and ends; the chain stops by itself when all 4 are COMPLETE.
+# Usage: bash tools/train/stage5_roles_chain.sh <kaggle user>     (plan=train-s5-roles)
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+U=$1; B=stage4-e2b; T0=$(date +%s); LIM=$((54 * 360))
+echo "== our kernels now:"; kaggle kernels list --mine --page-size 20 2>&1 | head -25
+again() { echo "time guard: next chain run"; gh workflow run emulator.yml --ref "$GITHUB_REF_NAME" -f plan=train-s5-roles && exit 0
+  echo "PROBLEM: could not dispatch the next chain run"; exit 1; }
+for R in worker retry judge plan; do
+  KN=solidsketch-s5w-$B-$R; pushed=0
+  while :; do
+    s=$(kaggle kernels status "$U/$KN" 2>&1 | tr -d '\r' | tail -1); echo "$(date -u +%H:%M) $KN: $s"
+    case "$s" in
+      *COMPLETE*)
+        O=build/s5r/$R; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
+        [ -s "$O/eval.json" ] || { echo "PROBLEM: $KN complete but no eval.json"; ls -la "$O"; exit 1; }
+        cp "$O/eval.json" "s5-role-$R.txt"; [ -s "$O/progress.json" ] && cp "$O/progress.json" "s5-role-$R-progress.txt"
+        python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); b=e.get("before") or {}; print(f"RESULT {e[\"role\"]}: after {e[\"exact\"]}/{e[\"of\"]} exact, before {b.get(\"exact\",\"?\")}/{e[\"of\"]}")' "$O/eval.json" | tee -a s5-roles-summary.txt
+        break;;
+      *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && again; sleep 300;;
+      *ERROR*|*CANCEL*)
+        O=build/s5r/$R; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
+        ls "$O"; L=$(ls "$O"/*.log 2>/dev/null | head -1); [ -n "$L" ] && tail -c 6000 "$L" > "s5-role-$R-error.txt" && cat "s5-role-$R-error.txt"
+        echo "PROBLEM: $KN ended with $s"; exit 1;;
+      *[Nn]ot\ [Ff]ound*|*404*)
+        [ "$pushed" = 1 ] && { sleep 60; continue; }
+        EVAL_BEFORE=1 bash tools/train/stage5_push_worker.sh "$U" "$B" "$R" 2>&1 | tee -a s5-roles-push.txt; rc=${PIPESTATUS[0]}
+        grep -q PROBLEM s5-roles-push.txt && rc=1; [ "$rc" = 0 ] || { echo "PROBLEM: push of $KN failed"; exit 1; }
+        pushed=1; sleep 120;;
+      *) echo "PROBLEM: unknown status for $KN"; exit 1;;
+    esac
+  done
+done
+echo "all 4 role LoRAs on the stage 4 model are COMPLETE"; cat s5-roles-summary.txt

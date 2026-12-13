@@ -187,6 +187,11 @@ jobs:
           if-no-files-found: ignore
           compression-level: 0
           retention-days: 7
+      - name: Stage 5 role LoRAs on the stage 4 model (owner 2026-12-13) - one Kaggle GPU kernel at a time, chained runs
+        if: inputs.mode == 'train-s5-roles'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/stage5_roles_chain.sh "$U" 2>&1 | tee s5-roles-run.txt; exit ${PIPESTATUS[0]}
       - name: Kernel status and output
         if: inputs.mode == 'train-pull'
         run: bash tools/train/pull.sh 2>&1 | tee pull.txt

@@ -52,6 +52,7 @@ INIT = os.environ.get("S5_INIT", "")   # setup B base = OUR stage 2 model: the s
 ROLE = os.environ.get("S5_ROLE", "")   # LoRA per role (roles.py): worker | retry | judge | plan; "" = all worker rows
 SPLIT = os.environ.get("S5_SPLIT_GPUS", "0") == "1"   # Gemma 4 E2B: the model split over both T4s (device_map auto)
 RANK = int(os.environ.get("S5_RANK", "16")); ACC = int(os.environ.get("S5_ACC", "8"))
+EVAL_BEFORE = os.environ.get("S5_EVAL_BEFORE", "0") == "1"   # also score the eval rows BEFORE training (the base / INIT model alone)
 MAXLEN = int(os.environ.get("S5_MAXLEN", "4608"))   # worker rows: system + skills block ~3.3k tokens (2048 cut every span)
 
 
@@ -66,6 +67,19 @@ def examples(tok, rs):
         ids, lab = encode(tok, r["messages"], r.get("weights"), MAXLEN)
         if any(lab): out.append((ids, lab))
     return out
+
+
+def score(model, tok, ev):
+    import torch
+    ok = 0; res = []
+    model.eval()
+    with torch.no_grad():
+        for r in ev:
+            ms = r["messages"]; k = next(i for i, m in enumerate(ms) if m["role"] == "assistant")
+            p = tok.apply_chat_template(ms[:k], add_generation_prompt=True, return_tensors="pt").to(model.device)
+            got = tok.decode(model.generate(p, max_new_tokens=200, do_sample=False)[0, p.shape[1]:], skip_special_tokens=True).strip()
+            good = got == ms[k]["content"]; ok += good; res.append({"sample": r.get("sample"), "ok": good, "got": got[:300]})
+    return ok, res
 
 
 def main():
@@ -85,11 +99,15 @@ def main():
         cands = sorted(glob.glob(os.path.join(INIT, "**", "adapter_model.safetensors"), recursive=True), key=lambda p: ("resume" not in p, p))
         if not cands: raise SystemExit(f"no stage 2 adapter under {INIT}")
         model = PeftModel.from_pretrained(model, os.path.dirname(cands[0])).merge_and_unload()
-        print("merged the stage 2 adapter", cands[0], flush=True)
+        print("merged the INIT adapter", cands[0], flush=True)
+    pre = (ROLE + "_") if ROLE else "worker_"
+    before = None
+    if EVAL_BEFORE:
+        b_ok, b_res = score(model, tok, rows(pre + "eval.jsonl")); before = {"exact": b_ok, "rows": b_res}
+        print(f"eval BEFORE training: {b_ok}/{len(b_res)} exact", flush=True); model.train()
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05,
                                              target_modules=r"^(?!.*(?:vision|audio)).*layers\.\d+\.(?:self_attn\.(?:q|k|v|o)_proj|mlp\.(?:gate|up|down)_proj)$"))   # language model only (E2B's vision / audio towers have Gemma4ClippableLinear, peft refuses them)
-    pre = (ROLE + "_") if ROLE else "worker_"
     train = examples(tok, rows(pre + "train.jsonl")); ev = rows(pre + "eval.jsonl")
     print(f"rows {len(rows(pre + 'train.jsonl'))}, learned examples {len(train)} (max {MAXLEN} tokens), eval {len(ev)}", flush=True)
     scaler = torch.amp.GradScaler("cuda", enabled=not bf16)
@@ -109,15 +127,8 @@ def main():
             if seen % 50 == 0:
                 log.append({"seen": seen, "loss": float(loss) * ACC, "min": round((time.time() - t0) / 60, 1)}); print(log[-1], flush=True)
     model.save_pretrained(os.path.join(OUT, "adapter" + ("-" + ROLE if ROLE else "")))
-    ok = 0; res = []
-    model.eval()
-    with torch.no_grad():
-        for r in ev:
-            ms = r["messages"]; k = next(i for i, m in enumerate(ms) if m["role"] == "assistant")
-            p = tok.apply_chat_template(ms[:k], add_generation_prompt=True, return_tensors="pt").to(model.device)
-            got = tok.decode(model.generate(p, max_new_tokens=200, do_sample=False)[0, p.shape[1]:], skip_special_tokens=True).strip()
-            good = got == ms[k]["content"]; ok += good; res.append({"sample": r.get("sample"), "ok": good, "got": got[:300]})
-    json.dump({"role": ROLE or "all", "exact": ok, "of": len(ev), "rows": res}, open(os.path.join(OUT, "eval.json"), "w"), indent=1)
+    ok, res = score(model, tok, ev)
+    json.dump({"role": ROLE or "all", "exact": ok, "of": len(ev), "before": before, "rows": res}, open(os.path.join(OUT, "eval.json"), "w"), indent=1)
     json.dump({"seen": seen, "of": len(train) * EPOCHS, "examples": len(train), "minutes": round((time.time() - t0) / 60, 1), "done": True, "log": log}, open(os.path.join(OUT, "progress.json"), "w"))
 
 
