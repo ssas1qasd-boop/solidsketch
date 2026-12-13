@@ -44,7 +44,8 @@ if [ "${QC_DEVICE:-0}" = 1 ]; then  # owner 14:47 "ابدأ بسرعة": the pho
   A push "$W/dl/${G}_q.dlc" "$D/nr/q.dlc" | tail -1
   L2=""; for kv in $(cat "$W/one.txt"); do n=${kv%%:=*}; f=${kv#*:=}; A push "$f" "$D/nr/in/$(basename "$f")" > /dev/null || echo "push fail $n"; L2="$L2 $n:=$D/nr/in/$(basename "$f")"; done
   echo "${L2# }" > "$W/dev_list.txt"; A push "$W/dev_list.txt" "$D/nr/list.txt" | tail -1
-  A shell "chmod 755 $D/lib/qnn-net-run; cd $D/nr && export LD_LIBRARY_PATH=$D/lib ADSP_LIBRARY_PATH=$D/lib && $D/lib/qnn-net-run --backend $D/lib/libQnnHtp.so --model $D/lib/libQnnModelDlc.so --dlc_path q.dlc --input_list list.txt --output_dir out 2>&1 | tail -25; echo rc=\$?; find out -name '*.raw' | head" | tee "$W/dev_run.txt" | cut -c1-300
+  A shell "chmod 755 $D/lib/qnn-net-run; cd $D/nr && rm -rf out && export LD_LIBRARY_PATH=$D/lib ADSP_LIBRARY_PATH=$D/lib && $D/lib/qnn-net-run --backend $D/lib/libQnnHtp.so --model $D/lib/libQnnModelDlc.so --dlc_path q.dlc --input_list list.txt --output_dir out 2>&1 | tail -25; echo rc=\$?; find out -name '*.raw' | head" | tee "$W/dev_run.txt" | cut -c1-300
+  grep -q "Finalize failure" "$W/dev_run.txt" && { echo "PROBLEM: graph did not finalize on the device, no logits"; exit 1; }
   OF=$(grep -o 'out/[^ ]*logits[^ ]*\.raw' "$W/dev_run.txt" | head -1); [ -n "$OF" ] || OF=$(grep -o 'out/[^ ]*\.raw' "$W/dev_run.txt" | head -1)
   [ -n "$OF" ] && A pull "$D/nr/$OF" "$W/dev_logits.raw" | tail -1 && QR=$W/dev_logits.raw; ls -l "$W/dev_logits.raw" 2>/dev/null
   if [ "${QC_LAYERS:-0}" = 1 ]; then  # owner 15:35 "ابدأ لسرعة": per-tensor dump on the device vs float intermediates
