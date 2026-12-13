@@ -24,10 +24,10 @@ jobs:
       - name: Kaggle CLI
         run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
       - uses: actions/setup-java@v4
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data'
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data'
         with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: Data, private dataset and kernel
         if: inputs.mode == 'train-run'
@@ -119,6 +119,15 @@ jobs:
           bash scripts/fetch_deps.sh > logs-fetch.txt 2>&1 || true
           S5W_UPLOAD=1 S5_NO_UPLOAD=1 bash tools/train/stage5_data.sh "$U" 2>&1 | tee stage5-data.txt; rc=${PIPESTATUS[0]}
           mkdir -p train-out; cp -r build/s5/mix/mix.md build/s5/mix/leak_report.md stage5-data.txt train-out/ 2>/dev/null; exit $rc
+      - name: Stage 5 main mix uploaded (owner 2026-12-13, stage 4 final) - team rows + mix + leak gate, CPU only, private dataset solidsketch-ai-train-s5
+        if: inputs.mode == 'train-s5-main-data'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          bash scripts/fetch_deps.sh > logs-fetch.txt 2>&1 || true
+          bash tools/train/stage5_data.sh "$U" 2>&1 | tee stage5-main-data.txt; rc=${PIPESTATUS[0]}
+          cp build/s5/mix/mix.md s5-main-mix.txt 2>/dev/null; cp build/s5/mix/leak_report.md s5-main-leak.txt 2>/dev/null; exit $rc
       - name: Stage 5 setup B - our stage 2 model as GGUF + 4 untrained role adapters (agent 4, CPU only)
         if: inputs.mode == 'train-stage2-gguf'
         run: |

@@ -10,7 +10,10 @@ import base64, collections, glob, gzip, hashlib, json, os, random, shutil, subpr
 # then starts torchrun on this same file; each rank trains on its half of every step and the LoRA gradients are summed
 # (all_reduce), so all ranks keep the same weights. The threads before this ran the two GPUs in turn (smoke: 57 s/step).
 LAUNCHER = "LOCAL_RANK" not in os.environ
-if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "transformers", "peft", "accelerate"], check=False)
+# review 2026-12-06 (stage 4): pinned like grpo.py, so every session of a run has the same libraries (confirm against
+# stage 2's log before stage 4: transformers / peft / accelerate it installed)
+PINS = ["transformers==5.26.0", "peft==0.22.0", "accelerate==1.16.0"]
+if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PINS], check=False)
 import torch
 import torch.nn.functional as F
 import torch.distributed as dist
@@ -47,6 +50,9 @@ mdir = os.path.dirname(sorted(glob.glob("/kaggle/input/**/gemma-4-e2b-it/**/conf
 # run.sh writes the run's own dataset and the eval dataset here. Owner 2026-12-04: every version is scored on the same 150
 # held-out turns, the ones of version 1's dataset (solidsketch-ai-train), so versions compare side by side.
 TRAIN_DS = "solidsketch-ai-train"; EVAL_DS = "solidsketch-ai-train"
+# review 2026-12-06 (stage 4): push.sh names the frozen eval sets dataset; set = the run is scored on its whole dev set
+# (the same 150 first, then Zero-to-CAD), with scores per domain; empty = the 150 held-out turns as before
+EVALSETS_DS = ""
 # push.sh names the checkpoint dataset of the session before (tools/train/resume.sh); empty = start from the beginning
 RESUME_DS = ""
 # Owner 2026-12-04: the base score does not change. push.sh puts the saved one (tools/train/eval_base.json) here; it is
@@ -76,17 +82,22 @@ def to_app(r):
     return dict(r, messages=[{"role": "system", "content": s}, {"role": "user", "content": p}] + list(ms[1:]))
 
 
+def _target(r):
+    """Index of the assistant message a row trains: the first, or the last when the row says "target": "last" (skill_calls:
+    the answer after a load_skill call and its Result; the earlier messages are the prompt)."""
+    ix = [i for i, m in enumerate(r["messages"]) if m.get("role") == "assistant"]
+    if not ix: return len(r["messages"])
+    return ix[-1] if r.get("target") == "last" else ix[0]
+
+
 def prompt_messages(r):
-    """The messages the model gets for its answer: everything before the first assistant message."""
-    out = []
-    for m in r["messages"]:
-        if m.get("role") == "assistant": break
-        out.append(m)
-    return out
+    """The messages the model gets for its answer: everything before the trained assistant message."""
+    return r["messages"][:_target(r)]
 
 
 def answer_text(r):
-    return next((m.get("content", "") for m in r["messages"] if m.get("role") == "assistant"), "")
+    i = _target(r)
+    return r["messages"][i].get("content", "") if i < len(r["messages"]) else ""
 
 
 def full_prompt(r):
@@ -96,6 +107,27 @@ def full_prompt(r):
     us = [m.get("content", "") for m in ms if m.get("role") == "user"]
     return (sy[0] + "\n\n" if sy else "") + "\n\n".join(us)
 # @@APP_FORMAT end
+# review item #5: Zero-to-CAD scored on its own column (tools/train/z2c_eval.py is the source of this block)
+# @@Z2C_EVAL begin
+Z2C_DS = "solidsketch-evalsets"   # the frozen eval sets dataset (plan=train-evalsets); not attached = no Zero-to-CAD column
+
+
+def z2c_sig(hashes):
+    """One sha256 over the row hashes, in order: the same 100 turns <=> the same sig (manifest z2c_eval.sig)."""
+    import hashlib
+    return hashlib.sha256("\n".join(hashes).encode("utf-8")).hexdigest()
+
+
+def z2c_load(root, slug, n):
+    """The first n Zero-to-CAD rows of <root>/**/<slug>/dev.jsonl and {n, sig, note}; ([], note) when it is not there."""
+    import glob, hashlib, json
+    hits = sorted(f for f in glob.glob(f"{root}/**/dev.jsonl", recursive=True) if f"/{slug}/" in f)
+    if not hits: return [], {"n": 0, "note": f"{slug} not attached: no Zero-to-CAD score"}
+    dev = [json.loads(l) for l in open(hits[0], encoding="utf-8") if l.strip()]
+    z = [r for r in dev if r.get("domain") == "z2c"][:n]
+    hs = [hashlib.sha256((full_prompt(r) + "\x00" + answer_text(r)).encode("utf-8")).hexdigest() for r in z]
+    return z, {"n": len(z), "sig": z2c_sig(hs), "note": f"first {len(z)} Zero-to-CAD rows of the frozen dev set"}
+# @@Z2C_EVAL end
 def eval_sig(ev):
     """The eval set + the prompt format: a base score saved in the old format is not reused (it is scored again)."""
     return hashlib.sha256(json.dumps(["app-format"] + [[r["kind"], full_prompt(r), answer_text(r)] for r in ev],
@@ -250,15 +282,17 @@ def score(ev, tag):
     if WORLD > 1: res = [None] * WORLD; dist.all_gather_object(res, mine)
     answer = {}
     for p, g in zip(parts, res): answer.update(zip(p, g))
-    ok = 0; kinds = {}; seen = []
+    ok = 0; kinds = {}; seen = []; doms = {}
     for j, r in enumerate(ev):
         got = answer[j]; good = same(got, answer_text(r)); ok += good
         k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
+        d = r.get("domain") or "factory"; doms.setdefault(d, [0, 0]); doms[d][0] += good; doms[d][1] += 1
         seen.append({"kind": r["kind"], "got": got, "want": answer_text(r)})
     say(f"eval {tag}: {ok}/{len(ev)} exact in {(time.time() - t0) / 60:.1f} min on {WORLD} GPU(s)", kinds)
     for k in kinds:   # 3 answers per kind in the log; all of them in eval.json for tools/train/metrics.py
         for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
-    return {"exact": ok, "n": len(ev), "by_kind": kinds, "rows": seen}
+    if len(doms) > 1: say("  by domain:", doms)
+    return {"exact": ok, "n": len(ev), "by_kind": kinds, "by_domain": doms, "rows": seen}
 
 def pick(rows, n, rnd):
     """Owner 2026-12-04: v2 v5 saw 1,816 of 19,764 rows in 8 h (about 1.8 min a step of 8): train on a planned TRAIN_N
@@ -276,6 +310,9 @@ def pick(rows, n, rnd):
 
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
+if EVALSETS_DS:   # the dev set's first 150 rows are these same 150 in this order (tools/train/evalsets/build.py)
+    ev = [to_app(json.loads(l)) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE == "smoke" else None]
+ev_z, z_info = z2c_load("/kaggle/input", Z2C_DS, 8 if MODE == "smoke" else 100); say("Zero-to-CAD eval:", z_info)
 all_train = rows("train"); train = pick(all_train, TRAIN_N or len(all_train), rnd)
 enc = [x for x in (encode(r) for r in train) if x[1] < len(x[0])] * EPOCHS   # the prompt alone fills MAXLEN: nothing to learn
 sig = eval_sig(ev); tsig = train_sig(enc)
@@ -308,6 +345,11 @@ else:
     base = score_base()
     if not RANK: json.dump(base, open(f"{OUT}/eval_base.json", "w"), indent=1)
 res = {"base": base}
+base_z = state.get("base_z2c")   # the base on the Zero-to-CAD 100: scored once, kept in the state for later sessions
+if ev_z and not (base_z and base_z.get("sig") == z_info["sig"]):
+    with model.disable_adapter():
+        base_z = score(ev_z, "base z2c")
+    base_z = dict(base_small(base_z), sig=z_info["sig"]); state["base_z2c"] = base_z
 model.train()
 step0 = state["step"]; run = 0.0; t_train = time.time(); n_tok = 0; n_ex = 0
 deadline = T0 + TIME_H * 3600 - 30 * 60   # leave 30 min for the last eval and save
@@ -359,5 +401,8 @@ if not state["done"]:   # the next session (tools/train/resume.sh) goes on from 
 else:
     if not RANK: model.save_pretrained(f"{OUT}/adapter"); tok.save_pretrained(f"{OUT}/adapter")
     res["trained"] = score(ev, "trained")
+    if ev_z:   # own column beside the 150 factory turns (compare.py)
+        res["z2c"] = {"n": z_info["n"], "sig": z_info["sig"], "base": base_z, "trained": score(ev_z, "trained z2c")}
+        say("Zero-to-CAD", base_z["exact"], "->", res["z2c"]["trained"]["exact"], "of", z_info["n"])
     if not RANK: json.dump(res, open(f"{OUT}/eval.json", "w"), indent=1); say("done", res["base"]["exact"], "->", res["trained"]["exact"])
 if WORLD > 1: dist.barrier(); dist.destroy_process_group()

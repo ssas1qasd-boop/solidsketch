@@ -38,3 +38,28 @@ for R in worker retry judge plan; do
   done
 done
 echo "all 4 role LoRAs on the stage 4 model are COMPLETE"; cat s5-roles-summary.txt
+# owner 2026-12-13: then the main stage 5 model (tools/train/stage5_main.sh), one GPU kernel at a time like the roles
+KN=solidsketch-lora-s5; pushed=0
+while :; do
+  s=$(kaggle kernels status "$U/$KN" 2>&1 | tr -d '\r' | tail -1); echo "$(date -u +%H:%M) $KN: $s"
+  case "$s" in
+    *COMPLETE*)
+      O=build/s5m; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
+      [ -s "$O/eval.json" ] || { echo "PROBLEM: $KN complete but no eval.json"; ls -la "$O"; exit 1; }
+      cp "$O/eval.json" s5-main-eval.txt; [ -s "$O/progress.json" ] && cp "$O/progress.json" s5-main-progress.txt
+      python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); t=e.get("trained") or {}; print("RESULT main:", {k: v for k, v in e.items() if k not in ("trained", "base")}, "trained exact", t.get("exact"), "of", t.get("n"), "z2c", (e.get("z2c") or t.get("z2c")))' "$O/eval.json" | tee -a s5-roles-summary.txt
+      echo "stage 5 done: 4 role LoRAs + the main model"; exit 0;;
+    *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && again; sleep 300;;
+    *ERROR*|*CANCEL*)
+      O=build/s5m; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
+      L=$(ls "$O"/*.log 2>/dev/null | head -1); [ -n "$L" ] && tail -c 6000 "$L" > s5-main-error.txt && cat s5-main-error.txt
+      echo "PROBLEM: $KN ended with $s"; exit 1;;
+    *[Nn]ot\ [Ff]ound*|*404*|*"Cannot access kernel"*)
+      [ "$pushed" = 1 ] && { sleep 60; continue; }
+      d=$(kaggle datasets status "$U/solidsketch-ai-train-s5" 2>&1 | tail -1); [ "$d" = ready ] || { echo "PROBLEM: the stage 5 mix (plan=train-s5-main-data) is not on Kaggle: $d"; exit 1; }
+      bash tools/train/stage5_main.sh "$U" 2>&1 | tee -a s5-main-push.txt; rc=${PIPESTATUS[0]}
+      grep -q PROBLEM s5-main-push.txt && rc=1; [ "$rc" = 0 ] || { echo "PROBLEM: push of $KN failed"; exit 1; }
+      pushed=1; sleep 120;;
+    *) echo "PROBLEM: unknown status for $KN"; exit 1;;
+  esac
+done
