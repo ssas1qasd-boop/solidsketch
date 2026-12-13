@@ -29,6 +29,17 @@ for be in libQnnCpu.so libQnnHtp.so; do run "q_${be%.so}" "$QD" "$be" && QR=$(fi
 fi
 rm -f "$W/float.dlc"
 FR="$W/float_logits.raw"; step float_ort /mnt/q/vh/bin/python -u "$H/quant_check.py" ort "$W/g/nolora/nolora.onnx" "$W/one.txt" "$FR" || exit 1
+if [ "${QC_HOST_LAYERS:-0}" = 1 ]; then  # owner 12-13 10:50 path 1: per-tensor dump on Qualcomm's x86 HTP simulator (no QDC minutes) vs float ONNX
+  QD="$W/dl/${G}_q.dlc"; rm -rf "$W/dbg"; df -h / | tail -1
+  ( while sleep 15; do a=$(df --output=avail -k "$W" | tail -1); [ "$a" -lt 6000000 ] && { pkill -f "qnn-net-run.*--debug"; echo "disk guard: stopped the dump at $(du -sh "$W/dbg" | cut -f1), the first layers are kept"; break; }; done ) & DG=$!
+  TL=8 step hrun timeout ${QC_T:-12600} "$B/qnn-net-run" --backend "$L/libQnnHtp.so" --model "$L/libQnnModelDlc.so" --dlc_path "$QD" --input_list "$W/one.txt" --output_dir "$W/dbg" --debug
+  kill $DG 2>/dev/null
+  (cd "$W/dbg" 2>/dev/null && find . -name '*.raw' -exec stat -c '%s %n' {} +) > "$W/dev_names.txt"; wc -l < "$W/dev_names.txt"; du -sh "$W/dbg" 2>/dev/null
+  [ -s "$W/dev_names.txt" ] || { echo "PROBLEM: no per-tensor dumps from the x86 HTP simulator"; exit 1; }
+  TL=25 step lprep /mnt/q/vh/bin/python -u "$H/layer_check.py" prep "$W/g/nolora/nolora.onnx" "$W/dev_names.txt" "$W/g/nolora/nolora_dbg.onnx" "$W/sel.json" || exit 1
+  TL=90 step lcmp /mnt/q/vh/bin/python -u "$H/layer_check.py" cmp "$W/g/nolora/nolora_dbg.onnx" "$W/one.txt" "$W/sel.json" "$W/dbg"
+  grep -c -i "rmsnorm" "$W/hrun.log" || true; exit 0
+fi
 if [ "${QC_DEVICE:-0}" = 1 ]; then  # owner 14:47 "ابدأ بسرعة": the phone's quantized AR-128 graph on the real SM8750 (QDC), same row
   T=${QDC_TARGET:-sa1107349.sa.svc.cluster.local:5037}; D=/data/local/tmp/ss
   curl -sSLo /mnt/q/pt.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo /mnt/q/pt.zip -d /mnt/q; ADB=/mnt/q/platform-tools/adb; "$ADB" kill-server 2>/dev/null
