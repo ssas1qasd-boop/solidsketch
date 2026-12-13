@@ -13,26 +13,37 @@ CD=/mnt/q/s2cal; [ -n "$(find "$CD" -name train.jsonl 2>/dev/null)" ] || kaggle 
 CF=$(find "$CD" -name train.jsonl | head -1); echo "calibration rows from: $CF ($(wc -l < "$CF") training rows; eval/held-out files are not read)"
 [ -f "$AD/adapter_model.safetensors" ] && [ -f "$CF" ] || { echo "PROBLEM: stage 2 adapter or training rows missing"; exit 1; }
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
-B=$S/bin/x86_64-linux-clang; QM=${QMODE:-none}; DL=()
+B=$S/bin/x86_64-linux-clang; QM=${QMODE:-none}; DL=(); QX=()
+if [ "${S2_MINMAX:-0}" = 1 ]; then mapfile -t QX < <(python3.12 "$B/qairt-quantizer" --help 2>&1 | python3 -c "
+import re, sys
+t = sys.stdin.read()
+for f in ('act_quantizer_calibration', 'param_quantizer_calibration'):
+    i = t.find('--' + f)
+    if i >= 0 and 'min-max' in t[i:i + 600]: print('--' + f); print('min-max')
+"); echo "quantizer range flags: ${QX[*]:-none (tool default)}"; fi
 # split mode (6 h job limit): S2_PHASE=dlc builds only ${S2_SEQS} and uploads its quantized DLC + role safetensors;
 # S2_PHASE=ctx fetches both from the latest qairt-npu-stage2-ar128 / -ar1 artifacts and does the ctx bin + bundle
 PH=${S2_PHASE:-all}
 # S2_NOLORA=1 (owner 2026-12-09, phone: GenieDialog_create -1 with the LoRA ctx bin): ONE graph per AR with no LoRA ops (the stage 2
 # adapter merged into the base convs), plain converter + quantizer, ctx bin without an adapter config, bundle without a lora block.
 # Plans qairt-npu-nolora-ar128 / -ar1 / -ctx; artifacts are named after the plan.
-NL=${S2_NOLORA:-0}; AP=qairt-npu-$([ "$NL" = 1 ] && echo nolora || echo stage2)
+NL=${S2_NOLORA:-0}; AP=${S2_AP:-qairt-npu-$([ "$NL" = 1 ] && echo nolora || echo stage2)}
+# path 2 (owner 2026-12-13 10:50): S2_GRAPHS=h2l_graphs.py writes its own data-derived io_overrides.json next to input_list.txt;
+# S2_MINMAX=1 asks qairt-quantizer for min-max ranges explicitly (h2loop: min_max beat tf_enhanced)
 if [ "$PH" = ctx ]; then for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}; mkdir -p "$W/$G/creator"
     A=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$AP-ar$SEQ&per_page=1" -q '.artifacts[0].workflow_run.id')
     gh run download "$A" -R "$GITHUB_REPOSITORY" -n "$AP-ar$SEQ" -D "$W/dl$SEQ" || exit 1
     mv "$W/dl$SEQ/${G}_q.dlc" "$W/"; [ "$NL" = 1 ] || mv "$W"/dl$SEQ/*.safetensors "$W/$G/creator/"; DL+=("$W/${G}_q.dlc"); done; fi
+[ "$PH" = ctx ] || [ -z "${S2_GRAPHS:-}" ] || step test_h2l_enc python3 "$H/tests/test_h2l_enc.py" || exit 1
 [ "$PH" = ctx ] || step test_qnn_norms /mnt/q/vh/bin/python -u "$H/tests/test_qnn_norms.py" || exit 1   # tests first (owner rule)
 [ "$PH" = ctx ] || for SEQ in ${S2_SEQS:-128 1}; do G=ar${SEQ}_cl${CTX}; WG=$W/$G; mkdir -p "$WG"
   TL_NOLORA=$NL TL_ADAPTERS="worker=$AD,retry=$AD,judge=$AD,plan=$AD" TL_CALIB="$CF" TL_NCAL=${S2_NCAL:-32} \
-    step graphs_$G /mnt/q/vh/bin/python -u "$H/trunk_lora.py" "$MD" "$WG" "$LAY" "$SEQ" "$CTX" || exit 1
+    step graphs_$G /mnt/q/vh/bin/python -u "${S2_GRAPHS:-$H/trunk_lora.py}" "$MD" "$WG" "$LAY" "$SEQ" "$CTX" || exit 1
+  IO=$H/io_overrides.json; [ -f "$WG/io_overrides.json" ] && IO=$WG/io_overrides.json; echo "I/O encodings: $IO"; grep -E "FLOAT REFERENCE|^  [a-z_0-9]+: \[" "$W/graphs_$G.log" | cut -c1-700
   grep -E "^IO|^attach|trained adapter|calibration:" "$WG/../graphs_$G.log" 2>/dev/null | cut -c1-1500; grep -E "trained adapter|calibration:" "$W/graphs_$G.log" | head -3
   if [ "$NL" = 1 ]; then
-    step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/nolora/nolora.onnx" --output_path "$W/$G.dlc" --quantization_overrides "$H/io_overrides.json" || exit 1
-    step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 --use_per_channel_quantization || exit 1
+    step convert_$G python3.12 "$B/qairt-converter" --input_network "$WG/nolora/nolora.onnx" --output_path "$W/$G.dlc" --quantization_overrides "$IO" || exit 1
+    step quantize_$G python3.12 "$B/qairt-quantizer" --input_dlc "$W/$G.dlc" --output_dlc "$W/${G}_q.dlc" --input_list "$WG/input_list.txt" --act_bitwidth 16 --weights_bitwidth 8 --use_per_channel_quantization "${QX[@]}" || exit 1
     rm -f "$W/$G.dlc"; rm -rf "$WG"/nolora "$WG"/base; DL+=("$W/${G}_q.dlc"); continue
   fi # nolora
   step creator_$G python3.12 "$B/qairt-lora-model-creator" --lora_config "$WG/lora.yaml" --output_dir "$WG/creator" --quant_updatable_mode "$QM" || exit 1

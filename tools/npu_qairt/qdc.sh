@@ -8,12 +8,12 @@
 # QDC_TARGET (host:port of the device's adb server behind QDC's ssh gateway) comes from the owner's QDC session.
 set -uo pipefail
 S=$QAIRT_SDK; O=${1:-qairt-out}; mkdir -p "$O"; O=$(cd "$O" && pwd); H=$(cd "$(dirname "$0")" && pwd); B=/mnt/q/qdc
-T=${QDC_TARGET:-sa1107349.sa.svc.cluster.local:5037}; D=/data/local/tmp/ss; R=${QDC_CTX_RUN:-49095363992}
+T=${QDC_TARGET:-sa1107349.sa.svc.cluster.local:5037}; D=${QDC_DIR:-/data/local/tmp/ss}; R=${QDC_CTX_RUN:-49095363992}
 sec() { echo; echo "=================== QDC $* ==================="; }
 [ -n "${QDC_SSH_KEY:-}" ] || { echo "PROBLEM: secret QDC_SSH_KEY is empty in this job"; exit 1; }
 
 sec "1 bundle of ctx run $R (the one the phone has)"
-mkdir -p "$B"; gh run download "$R" -R "$GITHUB_REPOSITORY" -n qairt-npu-nolora-ctx -D "$B" 2>&1 | tail -3
+mkdir -p "$B"; gh run download "$R" -R "$GITHUB_REPOSITORY" -n "${QDC_ART:-qairt-npu-nolora-ctx}" -D "$B" 2>&1 | tail -3
 C=$(find "$B" -name genie_config.json | head -1); G=$(dirname "$C"); ls -l "$G"; du -sh "$G"
 python3 - "$C" "$G/genie_config_qdc.json" <<'PY'
 import json, sys
