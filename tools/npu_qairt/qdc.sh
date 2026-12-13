@@ -31,12 +31,15 @@ ssh -i "$K" -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -o S
 for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/5037) 2>/dev/null && break; sleep 1; done
 kill -0 $SP 2>/dev/null || { echo "PROBLEM: tunnel did not start"; sed 's/[A-Za-z0-9+\/=]\{40,\}/<redacted>/g' "$O/ssh.txt" | tail -5; rm -f /tmp/qdc_key; exit 1; }
 # A client whose version differs from the server's would KILL the device's adb server: compare first, raw protocol.
-SV=$(python3 - <<'PY'
+for try in 1 2 3 4 5 6; do  # a fresh QDC session's adb server can take a few minutes to accept connections
+SV=$(python3 - <<'PY' 2>/dev/null
 import socket
 s = socket.create_connection(("127.0.0.1", 5037), 20); s.sendall(b"000chost:version")
 r = s.recv(64); print(int(r[8:12], 16) if r[:4] == b"OKAY" else -1)
 PY
 )
+[ -n "$SV" ] && break; echo "adb server not answering yet (try $try)"; sleep 45; done
+[ -n "$SV" ] || { echo "PROBLEM: the device's adb server never answered through the tunnel"; sed 's/[A-Za-z0-9+\/=]\{40,\}/<redacted>/g' "$O/ssh.txt" | tail -5; }
 CV=$("$ADB" version | sed -n 's/.*version 1\.0\.\([0-9]*\).*/\1/p' | head -1); echo "adb server $SV, client $CV"
 [ "$SV" = "$CV" ] || { echo "PROBLEM: adb version mismatch, stopping so the device's adb server is not killed"; kill $SP; rm -f /tmp/qdc_key; exit 1; }
 "$ADB" devices -l; A() { timeout ${QDC_T:-1800} "$ADB" "$@"; }
