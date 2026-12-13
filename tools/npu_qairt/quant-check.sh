@@ -31,8 +31,11 @@ rm -f "$W/float.dlc"
 FR="$W/float_logits.raw"; step float_ort /mnt/q/vh/bin/python -u "$H/quant_check.py" ort "$W/g/nolora/nolora.onnx" "$W/one.txt" "$FR" || exit 1
 if [ "${QC_HOST_LAYERS:-0}" = 1 ]; then  # owner 12-13 10:50 path 1: per-tensor dump on Qualcomm's x86 HTP simulator (no QDC minutes) vs float ONNX
   QD="$W/dl/${G}_q.dlc"; rm -rf "$W/dbg"; df -h / | tail -1
+  # run 49100540803: default x86 HTP target rejected node_matmul (0xc26) -> simulate the phone's SM8750 / v79 as the ctx build does
+  printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$W/htp.json"
+  printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s"}}' "$L/libQnnHtpNetRunExtensions.so" "$W/htp.json" > "$W/hbe.json"
   ( while sleep 15; do a=$(df --output=avail -k "$W" | tail -1); [ "$a" -lt 6000000 ] && { pkill -f "qnn-net-run.*--debug"; echo "disk guard: stopped the dump at $(du -sh "$W/dbg" | cut -f1), the first layers are kept"; break; }; done ) & DG=$!
-  TL=8 step hrun timeout ${QC_T:-12600} "$B/qnn-net-run" --backend "$L/libQnnHtp.so" --model "$L/libQnnModelDlc.so" --dlc_path "$QD" --input_list "$W/one.txt" --output_dir "$W/dbg" --debug
+  TL=8 step hrun timeout ${QC_T:-12600} "$B/qnn-net-run" --backend "$L/libQnnHtp.so" --model "$L/libQnnModelDlc.so" --dlc_path "$QD" --input_list "$W/one.txt" --output_dir "$W/dbg" --debug --config_file "$W/hbe.json"
   kill $DG 2>/dev/null
   (cd "$W/dbg" 2>/dev/null && find . -name '*.raw' -exec stat -c '%s %n' {} +) > "$W/dev_names.txt"; wc -l < "$W/dev_names.txt"; du -sh "$W/dbg" 2>/dev/null
   [ -s "$W/dev_names.txt" ] || { echo "PROBLEM: no per-tensor dumps from the x86 HTP simulator"; exit 1; }
