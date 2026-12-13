@@ -8,7 +8,7 @@
 # QDC_TARGET (host:port of the device's adb server behind QDC's ssh gateway) comes from the owner's QDC session.
 set -uo pipefail
 S=$QAIRT_SDK; O=${1:-qairt-out}; mkdir -p "$O"; O=$(cd "$O" && pwd); H=$(cd "$(dirname "$0")" && pwd); B=/mnt/q/qdc
-T=${QDC_TARGET:-sa1097963.sa.svc.cluster.local:5037}; D=/data/local/tmp/ss; R=${QDC_CTX_RUN:-49095363992}
+T=${QDC_TARGET:-sa1107349.sa.svc.cluster.local:5037}; D=/data/local/tmp/ss; R=${QDC_CTX_RUN:-49095363992}
 sec() { echo; echo "=================== QDC $* ==================="; }
 [ -n "${QDC_SSH_KEY:-}" ] || { echo "PROBLEM: secret QDC_SSH_KEY is empty in this job"; exit 1; }
 

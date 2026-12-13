@@ -30,7 +30,7 @@ fi
 rm -f "$W/float.dlc"
 FR="$W/float_logits.raw"; step float_ort /mnt/q/vh/bin/python -u "$H/quant_check.py" ort "$W/g/nolora/nolora.onnx" "$W/one.txt" "$FR" || exit 1
 if [ "${QC_DEVICE:-0}" = 1 ]; then  # owner 14:47 "ابدأ بسرعة": the phone's quantized AR-128 graph on the real SM8750 (QDC), same row
-  T=${QDC_TARGET:-sa1097963.sa.svc.cluster.local:5037}; D=/data/local/tmp/ss
+  T=${QDC_TARGET:-sa1107349.sa.svc.cluster.local:5037}; D=/data/local/tmp/ss
   curl -sSLo /mnt/q/pt.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo /mnt/q/pt.zip -d /mnt/q; ADB=/mnt/q/platform-tools/adb; "$ADB" kill-server 2>/dev/null
   umask 077; printf '%s\n' "$QDC_SSH_KEY" > /tmp/qdc_key; umask 022
   ssh -i /tmp/qdc_key -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L "5037:$T" -N sshtunnel@ssh.qdc.qualcomm.com > "$W/ssh.txt" 2>&1 & SP=$!
