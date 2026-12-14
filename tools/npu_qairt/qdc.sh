@@ -82,6 +82,7 @@ import sys
 k, q, app, out = sys.argv[1:5]
 if k == "plain": t = "<|turn>user\n" + q + "<turn|>\n<|turn>model\n"
 else:
+    if k != "app": app = app.replace(".txt", "_" + k[4:] + ".txt")   # app_fix1 -> qdc_app_prompt_fix1.txt (qairt-qdc-aihub-why)
     t = open(app, encoding="utf-8").read(); old = "cylinder diameter 5o mm , height 10 mm at x 0 , y 0"
     assert t.count(old) == 2; t = t.replace(old, q)
 open(out, "w", encoding="utf-8").write(t)

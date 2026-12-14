@@ -1,0 +1,70 @@
+a6-f1|app_fix1|cylinder diameter 40 mm at x 0 , y 0
+a7-f1|app_fix1|اسطوانة قطرها ٣٠ وارتفاعها ٥٠ عند x 0 y 0
+b8-f1|app_fix1|sphere at x 10 y 10 z 10
+b9-f1|app_fix1|box 50 x 25 mm at x 0 , y 0
+b10-f1|app_fix1|pentagon prism across flats 30 mm , height 12 mm at x -20 , y -20
+e10-f1|app_fix1|triangle prism across flats 20 mm , height 15 mm at x 0 , y 0
+e19-f1|app_fix1|منشور سداسي عرضه ١٨ وارتفاعه ٦ عند x ٠ y ٠
+e25-f1|app_fix1|منشور مثلث عرضه 15 وارتفاعه 10 عند x 0 y 0
+e29-f1|app_fix1|cylindr diameter 1O mm , height 5O mm at x 0 , y 0
+e34-f1|app_fix1|box 2 x 3 x 4 cm at x 0 y 0
+e35-f1|app_fix1|cylinder diameter 1 cm , height 5 cm at x 0 , y 0
+e36-f1|app_fix1|cylinder height 30 mm at x 0 , y 0
+e37-f1|app_fix1|box 40 x 40 at x 10 y 10
+e38-f1|app_fix1|cube at x 0 y 0
+e39-f1|app_fix1|cylinder at x 5 , y 5
+e40-f1|app_fix1|اعمل كرة عند x ٠ y ٠ z ١٠
+e41-f1|app_fix1|صندوق عند x 0 y 0
+e42-f1|app_fix1|hexagon prism height 10 mm at x 0 , y 0
+e43-f1|app_fix1|prism across flats 20 mm , height 10 mm at x 0 , y 0
+e44-f1|app_fix1|box 10 x 20 mm at x 0 , y 0 , z 5
+e45-f1|app_fix1|اسطوانة ارتفاعها 20 عند x 0 y 0
+e52-f1|app_fix1|pentagon prism across flats 22 mm , height 9 mm at x 0 , y 0
+e53-f1|app_fix1|heptagon prism across flats 28 mm , height 14 mm at x 0 , y 0
+e54-f1|app_fix1|12-sided prism across flats 50 mm , height 5 mm at x 0 , y 0
+a1-f1|app_fix1|box 40 x 30 x 20 mm at x 10 y -5
+a3-f1|app_fix1|cylinder diameter 12 mm , height 80 mm at x -30 , y 15
+a4-f1|app_fix1|hexagon prism across flats 17 mm , height 8 mm at x 0 , y 0
+e11-f1|app_fix1|octagon prism across flats 40 mm , height 20 mm at x 30 , y 0
+e20-f1|app_fix1|صندوق طوله 70 وعرضه 30 وارتفاعه 15 عند x 5 y 5
+a6-f2|app_fix2|cylinder diameter 40 mm at x 0 , y 0
+a7-f2|app_fix2|اسطوانة قطرها ٣٠ وارتفاعها ٥٠ عند x 0 y 0
+b8-f2|app_fix2|sphere at x 10 y 10 z 10
+b9-f2|app_fix2|box 50 x 25 mm at x 0 , y 0
+b10-f2|app_fix2|pentagon prism across flats 30 mm , height 12 mm at x -20 , y -20
+e10-f2|app_fix2|triangle prism across flats 20 mm , height 15 mm at x 0 , y 0
+e19-f2|app_fix2|منشور سداسي عرضه ١٨ وارتفاعه ٦ عند x ٠ y ٠
+e25-f2|app_fix2|منشور مثلث عرضه 15 وارتفاعه 10 عند x 0 y 0
+e29-f2|app_fix2|cylindr diameter 1O mm , height 5O mm at x 0 , y 0
+e34-f2|app_fix2|box 2 x 3 x 4 cm at x 0 y 0
+e35-f2|app_fix2|cylinder diameter 1 cm , height 5 cm at x 0 , y 0
+e36-f2|app_fix2|cylinder height 30 mm at x 0 , y 0
+e37-f2|app_fix2|box 40 x 40 at x 10 y 10
+e38-f2|app_fix2|cube at x 0 y 0
+e39-f2|app_fix2|cylinder at x 5 , y 5
+e40-f2|app_fix2|اعمل كرة عند x ٠ y ٠ z ١٠
+e41-f2|app_fix2|صندوق عند x 0 y 0
+e42-f2|app_fix2|hexagon prism height 10 mm at x 0 , y 0
+e43-f2|app_fix2|prism across flats 20 mm , height 10 mm at x 0 , y 0
+e44-f2|app_fix2|box 10 x 20 mm at x 0 , y 0 , z 5
+e45-f2|app_fix2|اسطوانة ارتفاعها 20 عند x 0 y 0
+e52-f2|app_fix2|pentagon prism across flats 22 mm , height 9 mm at x 0 , y 0
+e53-f2|app_fix2|heptagon prism across flats 28 mm , height 14 mm at x 0 , y 0
+e54-f2|app_fix2|12-sided prism across flats 50 mm , height 5 mm at x 0 , y 0
+a1-f2|app_fix2|box 40 x 30 x 20 mm at x 10 y -5
+a3-f2|app_fix2|cylinder diameter 12 mm , height 80 mm at x -30 , y 15
+a4-f2|app_fix2|hexagon prism across flats 17 mm , height 8 mm at x 0 , y 0
+e11-f2|app_fix2|octagon prism across flats 40 mm , height 20 mm at x 30 , y 0
+e20-f2|app_fix2|صندوق طوله 70 وعرضه 30 وارتفاعه 15 عند x 5 y 5
+a7-n|app|اسطوانة قطرها 30 وارتفاعها 50 عند x 0 y 0
+e19-n|app|منشور سداسي عرضه 18 وارتفاعه 6 عند x 0 y 0
+e29-n|app|cylindr diameter 10 mm , height 50 mm at x 0 , y 0
+e34-n|app|box 20 x 30 x 40 mm at x 0 y 0
+e35-n|app|cylinder diameter 10 mm , height 50 mm at x 0 , y 0
+e40-n|app|اعمل كرة عند x 0 y 0 z 10
+a7-nf2|app_fix2|اسطوانة قطرها 30 وارتفاعها 50 عند x 0 y 0
+e19-nf2|app_fix2|منشور سداسي عرضه 18 وارتفاعه 6 عند x 0 y 0
+e29-nf2|app_fix2|cylindr diameter 10 mm , height 50 mm at x 0 , y 0
+e34-nf2|app_fix2|box 20 x 30 x 40 mm at x 0 y 0
+e35-nf2|app_fix2|cylinder diameter 10 mm , height 50 mm at x 0 , y 0
+e40-nf2|app_fix2|اعمل كرة عند x 0 y 0 z 10
