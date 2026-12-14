@@ -1,0 +1,29 @@
+a6|app|cylinder diameter 40 mm at x 0 , y 0
+a7|app|اسطوانة قطرها ٣٠ وارتفاعها ٥٠ عند x 0 y 0
+b8|app|sphere at x 10 y 10 z 10
+b9|app|box 50 x 25 mm at x 0 , y 0
+b10|app|pentagon prism across flats 30 mm , height 12 mm at x -20 , y -20
+e10|app|triangle prism across flats 20 mm , height 15 mm at x 0 , y 0
+e19|app|منشور سداسي عرضه ١٨ وارتفاعه ٦ عند x ٠ y ٠
+e25|app|منشور مثلث عرضه 15 وارتفاعه 10 عند x 0 y 0
+e29|app|cylindr diameter 1O mm , height 5O mm at x 0 , y 0
+e34|app|box 2 x 3 x 4 cm at x 0 y 0
+e35|app|cylinder diameter 1 cm , height 5 cm at x 0 , y 0
+e36|app|cylinder height 30 mm at x 0 , y 0
+e37|app|box 40 x 40 at x 10 y 10
+e38|app|cube at x 0 y 0
+e39|app|cylinder at x 5 , y 5
+e40|app|اعمل كرة عند x ٠ y ٠ z ١٠
+e41|app|صندوق عند x 0 y 0
+e42|app|hexagon prism height 10 mm at x 0 , y 0
+e43|app|prism across flats 20 mm , height 10 mm at x 0 , y 0
+e44|app|box 10 x 20 mm at x 0 , y 0 , z 5
+e45|app|اسطوانة ارتفاعها 20 عند x 0 y 0
+e52|app|pentagon prism across flats 22 mm , height 9 mm at x 0 , y 0
+e53|app|heptagon prism across flats 28 mm , height 14 mm at x 0 , y 0
+e54|app|12-sided prism across flats 50 mm , height 5 mm at x 0 , y 0
+a1|app|box 40 x 30 x 20 mm at x 10 y -5
+a3|app|cylinder diameter 12 mm , height 80 mm at x -30 , y 15
+a4|app|hexagon prism across flats 17 mm , height 8 mm at x 0 , y 0
+e11|app|octagon prism across flats 40 mm , height 20 mm at x 30 , y 0
+e20|app|صندوق طوله 70 وعرضه 30 وارتفاعه 15 عند x 5 y 5
