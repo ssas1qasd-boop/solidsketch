@@ -508,10 +508,13 @@ object AiAgent {
     private val PRISM = Regex("prism|منشور", RegexOption.IGNORE_CASE)
     private val RADIUS = Regex("radius|\\br\\s*=?\\s*\\d|نصف قطر|نصف القطر", RegexOption.IGNORE_CASE)
 
+    /** "40 x 30 x 20" -> "40 ; 30 ; 20", so an x between two sizes is not read as an x position. */
+    private fun unSep(t: String) = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:x|×|\\*|by)\\s*(?=\\d)", RegexOption.IGNORE_CASE).replace(t) { it.groupValues[1] + " ; " }
+
     /** x / y / z the request gives ("at x 10 y -5", "x ٠", "at 0,0"). */
     fun axesGiven(text: String): Map<Char, Double> {
-        val t = normTask(text); val m = HashMap<Char, Double>()
-        Regex("(?<![\\p{L}\\d.])(?<!\\d\\s{1,3})([xyz])\\s*[=:]?\\s*(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).findAll(t).forEach { m[it.groupValues[1].lowercase()[0]] = it.groupValues[2].toDouble() }
+        val t = unSep(normTask(text)); val m = HashMap<Char, Double>()
+        Regex("(?<![\\p{L}\\d.])([xyz])\\s*[=:]?\\s*(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).findAll(t).forEach { m[it.groupValues[1].lowercase()[0]] = it.groupValues[2].toDouble() }
         if (m.isEmpty()) Regex("\\bat\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)(?:\\s*,\\s*(-?\\d+(?:\\.\\d+)?))?", RegexOption.IGNORE_CASE).find(t)?.let { g ->
             m['x'] = g.groupValues[1].toDouble(); m['y'] = g.groupValues[2].toDouble(); g.groupValues[3].toDoubleOrNull()?.let { m['z'] = it } }
         return m
@@ -537,8 +540,8 @@ object AiAgent {
             is Call.Prism -> listOf("across-flats size" to b.af, "height" to b.h)
             else -> return null
         }
-        val pool = Regex("(?<![\\p{L}\\d.])(?<!\\d\\s{1,3})[xyz]\\s*[=:]?\\s*-?\\d+(?:\\.\\d+)?|\\bat\\s*-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\s*,\\s*-?\\d+(?:\\.\\d+)?)?", RegexOption.IGNORE_CASE)
-            .replace(t, " ").let { r -> Regex("\\d+(?:\\.\\d+)?").findAll(r).map { it.value.toDouble() }.toMutableList() }
+        val pool = Regex("(?<![\\p{L}\\d.])[xyz]\\s*[=:]?\\s*-?\\d+(?:\\.\\d+)?|\\bat\\s*-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\s*,\\s*-?\\d+(?:\\.\\d+)?)?", RegexOption.IGNORE_CASE)
+            .replace(unSep(t), " ").let { r -> Regex("\\d+(?:\\.\\d+)?").findAll(r).map { it.value.toDouble() }.toMutableList() }
         val cube = Regex("cube|مكعب", RegexOption.IGNORE_CASE).containsMatchIn(t) && pool.size == 1; val radius = RADIUS.containsMatchIn(t)
         for ((k, v) in sizes) {
             val i = pool.indexOfFirst { Math.abs(it - v) < 1e-6 || (radius && Math.abs(2 * it - v) < 1e-6) }
