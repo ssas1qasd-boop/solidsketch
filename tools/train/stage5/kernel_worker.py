@@ -5,6 +5,9 @@ worker_train.jsonl (gemma3_format.py) and worker_eval.jsonl; output: adapter + p
 Settings come from the environment (S5_BASE, S5_DATA, S5_EPOCHS, S5_LR, S5_RANK, S5_MAXLEN). The multiturn block is a
 copy of tools/train/stage5/multiturn.py (the test checks it). Not run yet: stage 5 trains after stage 4."""
 import json, math, os, random, time
+# Kaggle image Dec 2026: peft needs torchao > 0.16 or none at all; the image has 0.10 and peft fails on LoRA layers. We use no torchao.
+import importlib.util as _iu, subprocess as _sp, sys as _sys
+if _iu.find_spec("torchao") is not None: _sp.run([_sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"], check=False)
 # @@MULTITURN begin
 
 

@@ -5,6 +5,9 @@ saves the adapter every SAVE_EVERY steps and at the end to /kaggle/working. Exac
 (spot chat samples, never trained) before and after, in /kaggle/working/eval.json: the gate keeps the model only if better.
 No key or token here: the kernel reads only its attached inputs."""
 import base64, collections, glob, gzip, hashlib, json, os, random, shutil, subprocess, sys, time
+# Kaggle image Dec 2026: peft needs torchao > 0.16 or none at all; the image has 0.10 and peft fails on LoRA layers. We use no torchao.
+import importlib.util as _iu, subprocess as _sp, sys as _sys
+if _iu.find_spec("torchao") is not None: _sp.run([_sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"], check=False)
 
 # Owner 2026-12-05: both T4s truly in parallel = one process per GPU (torchrun). The first process (no LOCAL_RANK) installs,
 # then starts torchrun on this same file; each rank trains on its half of every step and the LoRA gradients are summed
