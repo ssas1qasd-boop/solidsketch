@@ -1,0 +1,101 @@
+# owner 2026-12-14 13:28 "جهز 100 سؤال غير ال 100 اللي فاتوا": 20 plain, 12 chat, 46 full drawing, 6 unsupported sides, 16 missing size (original app prompt)
+n1|plain|What is 13 times 6? Answer with the number only.
+n2|plain|What is 81 divided by 9? Answer with the number only.
+n3|plain|How many centimeters are in 2 meters? Answer with the number only.
+n4|plain|What is the capital of Japan? Answer in one word.
+n5|plain|How many edges does a cube have? Answer with the number only.
+n6|plain|Translate "thank you" to Arabic.
+n7|plain|What is 15% of 200? Answer with the number only.
+n8|plain|كم ضلع في المربع؟ اكتب الرقم فقط.
+n9|plain|ما عاصمة الأردن؟ أجب في جملة واحدة.
+n10|plain|How many degrees are in a full circle? Answer with the number only.
+n11|plain|What is the volume of a cube with side 3 cm? Answer briefly.
+n12|plain|Write the word "sphere" in Arabic.
+n13|plain|What is 7 squared? Answer with the number only.
+n14|plain|كم يساوي ٩ ضرب ٦؟ اكتب الرقم فقط.
+n15|plain|What is the boiling point of water in Celsius? Answer with the number only.
+n16|plain|Name one metal used in 3D printing in one short sentence.
+n17|plain|How many sides does an octagon have? Answer with the number only.
+n18|plain|اكتب جملة قصيرة تشرح ما هي الأسطوانة.
+n19|plain|What is 1000 minus 375? Answer with the number only.
+n20|plain|What is the diameter of a circle with radius 9? Answer with the number only.
+n21|app|good morning
+n22|app|what tools do you have?
+n23|app|صباح الخير
+n24|app|who made you?
+n25|app|can you open a file from my phone?
+n26|app|what is the difference between a box and a cube?
+n27|app|إنت بتعرف تعمل إيه؟
+n28|app|thanks a lot!
+n29|app|ok
+n30|app|how do I undo my last step?
+n31|app|قولي نكتة
+n32|app|what is the best CAD software?
+n33|app|box 25 x 15 x 5 mm at x 0 y 0
+n34|app|box 200 x 100 x 2 mm at x -50 y 50
+n35|app|box 7 x 7 x 7 mm at x 1 y 1
+n36|app|box 64 x 32 x 16 mm at x 8 y -8 z 4
+n37|app|cube 40 mm at x -20 y 20
+n38|app|cube 8 mm at x 0 y 0 z 12
+n39|app|sphere diameter 30 mm at x 15 y 15 z 15
+n40|app|sphere diameter 100 mm at x 0 y 0 z 50
+n41|app|sphere radius 4 mm at x -2 y -2 z 4
+n42|app|cylinder diameter 16 mm , height 24 mm at x 0 , y 0
+n43|app|cylinder diameter 5 mm , height 60 mm at x 25 , y -25
+n44|app|cylinder radius 20 mm , height 8 mm at x -10 , y 0
+n45|app|cylinder diameter 45 mm , height 45 mm at x 0 , y 0 , z 10
+n46|app|hexagon prism across flats 13 mm , height 6 mm at x 0 , y 0
+n47|app|hexagon prism across flats 30 mm , height 30 mm at x -15 , y 15
+n48|app|octagon prism across flats 18 mm , height 9 mm at x 0 , y 0
+n49|app|square prism across flats 12 mm , height 36 mm at x 6 , y 6
+n50|app|box 12.5 x 6.25 x 3 mm at x 0.5 y 0.5
+n51|app|cylinder diameter 2.4 mm , height 11.8 mm at x -1.2 , y 3.6
+n52|app|sphere diameter 9.5 mm at x 4.75 y -4.75 z 0
+n53|app|box 500 x 300 x 20 mm at x 0 y 0
+n54|app|cylinder diameter 300 mm , height 15 mm at x -150 , y 150
+n55|app|صندوق ٦٠ × ٤٠ × ٨ مم عند x ٠ y ٠
+n56|app|اعمل مكعب ضلعه ١٥ عند x ١٠ y ١٠
+n57|app|كرة قطرها ٣٦ مم عند x ٠ y ٠ z ١٨
+n58|app|اسطوانة قطرها ٦ وارتفاعها ٣٠ عند x -٥ y ٥
+n59|app|منشور سداسي عرضه ٢٢ وارتفاعه ١١ عند x ٠ y ٠
+n60|app|منشور ثماني عرضه 26 وارتفاعه 13 عند x 0 y 0
+n61|app|صندوق طوله 90 وعرضه 45 وارتفاعه 12 عند x -10 y 10
+n62|app|اسطوانة نصف قطرها ١٠ وارتفاعها ٢٥ عند x ٠ y ٠
+n63|app|كرة قطرها ٧٫٥ عند x ١ y ٢ z ٣
+n64|app|cyl d 12 h 18 at 5,5
+n65|app|bx 20x10x5 at x 0 y 0
+n66|app|sph d 14 at x 0 y 0 z 7
+n67|app|CYLINDER DIAMETER 22 MM HEIGHT 33 MM AT X 0 Y 0
+n68|app|box 15 x 15 x 3o mm at x 0 y 0
+n69|app|sphere diameter 2O mm at x 0 y 0 z 1O
+n70|app|box 3 x 2 x 1 cm at x 0 y 0
+n71|app|sphere diameter 4 cm at x 0 y 0 z 0
+n72|app|cylinder diameter 2.5 cm , height 10 cm at x 0 , y 0
+n73|app|make a cube with 50 mm sides at x 0 y 0
+n74|app|I want a sphere 24 mm across at x 6 y 6 z 12
+n75|app|create a cylinder 18 mm diameter and 9 mm high at x -9 y 9
+n76|app|box 30 x 20 x 10 mm at x 0 y 0 z -10
+n77|app|sphere d=11 x=0 y=0 z=5.5
+n78|app|cylinder dia 40mm height 4mm x=-20 y=-20
+n79|app|triangle prism across flats 12 mm , height 6 mm at x 0 , y 0
+n80|app|pentagon prism across flats 40 mm , height 20 mm at x 10 , y 10
+n81|app|10-sided prism across flats 30 mm , height 8 mm at x 0 , y 0
+n82|app|منشور خماسي عرضه 20 وارتفاعه 10 عند x 0 y 0
+n83|app|heptagon prism across flats 14 mm , height 7 mm at x 0 , y 0
+n84|app|5-sided prism across flats 25 mm , height 5 mm at x 0 , y 0
+n85|app|box 60 x 30 mm at x 0 y 0
+n86|app|sphere at x 0 y 0 z 0
+n87|app|cylinder diameter 20 mm at x 10 , y 10
+n88|app|cylinder at x 0 , y 0
+n89|app|cube at x 10 y 10
+n90|app|box at x 5 y 5
+n91|app|octagon prism height 12 mm at x 0 , y 0
+n92|app|hexagon prism across flats 16 mm at x 0 , y 0
+n93|app|اعمل اسطوانة قطرها ١٥ عند x ٠ y ٠
+n94|app|اعمل صندوق ٢٠ × ٣٠ عند x ٠ y ٠
+n95|app|مكعب عند x 0 y 0
+n96|app|كرة عند x 5 y 5 z 5
+n97|app|make a box at x 0 y 0
+n98|app|I need a cylinder 40 mm tall at x 0 y 0
+n99|app|prism across flats 30 mm , height 15 mm at x 0 , y 0
+n100|app|sphere at x 20 y 0 z 10
