@@ -58,6 +58,26 @@ jobs:
       - name: Test report
         if: always()
         run: for f in app/build/test-results/testDebugUnitTest/*.xml; do grep -oE 'testsuite name="[^"]+" tests="[0-9]+" skipped="[0-9]+" failures="[0-9]+" errors="[0-9]+"' "$f"; grep -A3 "<failure" "$f" | head -20; done
+  qdc-loop:
+    if: startsWith(inputs.plan, 'qdc-loop-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env: { QDC_SSH_KEY: "${{ secrets.Q_SS_KEY || secrets.Q_S_KEY }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The new APK's code (branch h2l-apk) beside this branch's QDC scripts
+        run: git fetch -q --depth=1 origin h2l-apk && git worktree add /tmp/app FETCH_HEAD && git -C /tmp/app log --oneline -1
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: platform-tools }
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" > /dev/null; echo "sdk.dir=$ANDROID_SDK_ROOT" > /tmp/app/local.properties
+      - run: cd /tmp/app && bash scripts/fetch_deps.sh
+      - name: QDC loop through the APK's code (owner 2026-12-14 16:24)
+        run: P="${{ inputs.plan }}"; bash tools/npu_qairt/qdc-loop.sh "${P#qdc-loop-}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: qdc-loop-out, path: "qdc-loop-out/*.jsonl\nqdc-loop-out/device.txt", if-no-files-found: ignore }
   qairt:
     if: startsWith(inputs.plan, 'qairt-')
     runs-on: ubuntu-latest
@@ -109,7 +129,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'qairt-') && inputs.plan != 'chat-loops' && inputs.plan != 'jvm-tests' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'qairt-') && !startsWith(inputs.plan, 'qdc-loop-') && inputs.plan != 'chat-loops' && inputs.plan != 'jvm-tests' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
