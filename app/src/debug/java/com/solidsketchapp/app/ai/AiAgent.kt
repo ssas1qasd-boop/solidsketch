@@ -520,14 +520,20 @@ object AiAgent {
         return m
     }
 
+    /** The refusal when [request] asks for a prism of 3, 5, 7, 12 ... sides; null otherwise. */
+    fun unsupportedPrism(request: String): String? {
+        val t = normTask(request); val n = sidesNamed(t) ?: return null
+        return if (n !in listOf(4, 6, 8) && PRISM.containsMatchIn(t))
+            "the request asks for a $n-sided prism and createPrism makes 4, 6 or 8 sides only. Answer {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}" else null
+    }
+
     /** The refusal when the first create of [c] uses a size, a position or a number of sides that [request] does not give; null
      *  otherwise. Sizes come from the request's numbers other than its x / y / z, each used once (a cube's one size for all three). */
     fun notInRequest(c: Call, request: String): String? {
         val t = normTask(request)
         val what = when (c) { is Call.Box, is Call.Block -> "box"; is Call.Cylinder -> "cylinder"; is Call.Sphere -> "sphere"; is Call.Prism -> "prism"; else -> return null }
         val n = sidesNamed(t)
-        if (n != null && n !in listOf(4, 6, 8) && PRISM.containsMatchIn(t))
-            return "the request asks for a $n-sided prism and createPrism makes 4, 6 or 8 sides only. Answer {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}"
+        unsupportedPrism(t)?.let { return it }
         if (c is Call.Prism) {
             if (n == null) return "the request names no number of sides. Answer {\"answer\":\"How many sides should the prism have: 4, 6 or 8?\"}"
             if (n != c.sides) return "the request asks for $n sides: use \"sides\":$n"
@@ -585,6 +591,11 @@ object AiAgent {
             var p0 = validate(said)
             if (p0 is Parsed.Invalid || (p0 is Parsed.Answer && KEYS.keys.any { said.trimStart('`', ' ', '[', '"').startsWith(it) }))
                 repair(said)?.let { r -> validate(r).let { if (it is Parsed.Tool) p0 = it } }
+            // QDC 2026-12-14: before the size check, so an invented 2000 mm cube is refused, not asked about
+            // e10 / e54 (sides 3, 12): the validator's "sides must be 4, 6 or 8" made the model pick 4; it should say cannot
+            if (request != null && p0 is Parsed.Invalid && said.contains("createPrism")) unsupportedPrism(request)?.let { p0 = Parsed.Invalid(it) }
+            if (request != null && steps.none { it.ok && it.call.changes })
+                (p0 as? Parsed.Tool)?.call?.let { c -> notInRequest(c, request)?.let { p0 = Parsed.Invalid(it) } }
             val big = (p0 as? Parsed.Tool)?.call?.let(::bigSize) ?: 0.0
             if (big > ASK_MM && !confirmed(user)) p0 = Parsed.Invalid("${big.toInt()} mm is above $ASK_MM mm: ask the user first with " +
                 "{\"answer\":\"That is ${big.toInt()} mm - sure?\"} and build only after the yes")
@@ -597,8 +608,6 @@ object AiAgent {
             } }
             // spot check error 7 (flange "Disc Ø60" made as a 60 x 60 box): a square box whose side is a diameter of the text
             (p0 as? Parsed.Tool)?.call?.let { c -> roundAsBox(c, diameters)?.let { p0 = Parsed.Invalid(it) } }
-            if (request != null && steps.none { it.ok && it.call.changes })
-                (p0 as? Parsed.Tool)?.call?.let { c -> notInRequest(c, request)?.let { p0 = Parsed.Invalid(it) } }
             (p0 as? Parsed.Tool)?.call?.let { c -> created[c]?.let { was ->
                 p0 = Parsed.Invalid("this is the same call that already made \"$was\"; that feature is built. Build the NEXT feature " +
                     "the drawing names, or answer if every feature is made") } }

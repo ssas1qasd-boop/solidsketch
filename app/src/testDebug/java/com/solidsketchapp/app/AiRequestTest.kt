@@ -103,4 +103,21 @@ class AiRequestTest {
         AiAgent.run(req, FakeLlm("""{"tool":"createCylinder","d":40,"h":50,"x":0,"y":0}""", """{"answer":"Done."}"""), host2)
         assertEquals(1, host2.made.size)
     }
+
+    /** e10: sides 3 fails the validator; the model is told to answer cannot, not to pick 4. e38: an invented 2000 mm cube is
+     *  refused as invented before the large-size question. */
+    @Test fun loopSaysCannotAndRefusesInventedCube() {
+        val req = "triangle prism across flats 20 mm , height 15 mm at x 0 , y 0"
+        val llm = FakeLlm("""{"tool":"createPrism","sides":3,"af":20,"h":15,"x":0,"y":0}""", """{"cannot":"createPrism makes 4, 6 or 8 sides only"}""")
+        val host = FakeHost()
+        AiAgent.run(req, llm, host, request = req)
+        assertTrue(host.made.isEmpty())
+        assertTrue(llm.sent[1], llm.sent[1].contains("cannot"))
+        val req2 = "cube at x 0 y 0"
+        val llm2 = FakeLlm("""{"tool":"createBox","w":2000,"d":2000,"h":2000}""", """{"answer":"What size should the cube be?"}""")
+        val host2 = FakeHost()
+        AiAgent.run(req2, llm2, host2, request = req2)
+        assertTrue(host2.made.isEmpty())
+        assertTrue(llm2.sent[1], llm2.sent[1].contains("never invent"))
+    }
 }

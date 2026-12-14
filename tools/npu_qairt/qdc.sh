@@ -82,9 +82,13 @@ import sys
 k, q, app, out = sys.argv[1:5]
 if k == "plain": t = "<|turn>user\n" + q + "<turn|>\n<|turn>model\n"
 else:
+    extra = ""
+    if k == "retry":   # question§first reply§app error: the second turn after the app refuses the first reply (2026-12-14)
+        q, said, err = q.split("\u00a7"); k = "app"
+        extra = said + "<turn|>\n<|turn>user\nTool error: " + err + ". Answer with exactly one corrected line of JSON.<turn|>\n<|turn>model\n"
     if k != "app": app = app.replace(".txt", "_" + k[4:] + ".txt")   # app_fix1 -> qdc_app_prompt_fix1.txt (qairt-qdc-aihub-why)
     t = open(app, encoding="utf-8").read(); old = "cylinder diameter 5o mm , height 10 mm at x 0 , y 0"
-    assert t.count(old) == 2; t = t.replace(old, q)
+    assert t.count(old) == 2; t = t.replace(old, q) + extra
 open(out, "w", encoding="utf-8").write(t)
 PY
     A push "$O/q_$n.txt" "$D/b/" > /dev/null; t0=$(date +%s.%N)
