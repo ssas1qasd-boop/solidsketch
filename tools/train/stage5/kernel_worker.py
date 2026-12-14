@@ -56,6 +56,30 @@ EVAL_BEFORE = os.environ.get("S5_EVAL_BEFORE", "0") == "1"   # also score the ev
 MAXLEN = int(os.environ.get("S5_MAXLEN", "4608"))   # worker rows: system + skills block ~3.3k tokens (2048 cut every span)
 
 
+def _find(path, want):
+    """Kaggle mounts inputs under several layouts (/kaggle/input/<slug>/... or deeper, e.g. models/<owner>/...): keep the path
+    when it exists, else find the input whose path ends with the same last parts (model: config.json, data: the role dir,
+    INIT: a dir holding adapter_model.safetensors whose path names the kernel)."""
+    import glob
+    if not path or os.path.exists(path): return path
+    parts = [x for x in path.replace("/kaggle/input/", "").split("/") if x]
+    if want == "model":
+        hits = [os.path.dirname(f) for f in glob.glob("/kaggle/input/**/config.json", recursive=True) if parts[-2] in f]
+    elif want == "data":
+        hits = [d for d in glob.glob("/kaggle/input/**/" + parts[-1], recursive=True) if os.path.isdir(d) and parts[0] in d]
+    else:
+        hits = sorted({os.path.dirname(os.path.dirname(f)) if os.path.basename(os.path.dirname(f)) == "adapter" else os.path.dirname(f)
+                       for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if parts[0] in f})
+    print(f"input {want}: {path} not there; found {hits[:3]}", flush=True)
+    if not hits:
+        for d in sorted(glob.glob("/kaggle/input/*/*/*")): print("  input:", d, flush=True)
+        raise SystemExit(f"STOP: no {want} input for {path}")
+    return sorted(hits, key=len)[0]
+
+
+BASE = _find(BASE, "model"); DATA = _find(DATA, "data"); INIT = _find(INIT, "init")
+
+
 def rows(name):
     p = os.path.join(DATA, name)
     return [json.loads(l) for l in open(p, encoding="utf-8") if l.strip()] if os.path.exists(p) else []

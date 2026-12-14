@@ -27,7 +27,8 @@ for R in worker retry judge plan; do
       *ERROR*|*CANCEL*)
         O=build/s5r/$R; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
         ls "$O"; L=$(ls "$O"/*.log 2>/dev/null | head -1); [ -n "$L" ] && tail -c 6000 "$L" > "s5-role-$R-error.txt" && cat "s5-role-$R-error.txt"
-        echo "PROBLEM: $KN ended with $s"; exit 1;;
+        [ "$pushed" = 1 ] && { echo "PROBLEM: $KN ended with $s"; exit 1; }
+        echo "$KN ended with ERROR before this run (older code): pushing it again once";&
       *[Nn]ot\ [Ff]ound*|*404*|*"Cannot access kernel"*)
         [ "$pushed" = 1 ] && { sleep 60; continue; }
         EVAL_BEFORE=1 bash tools/train/stage5_push_worker.sh "$U" "$B" "$R" 2>&1 | tee -a s5-roles-push.txt; rc=${PIPESTATUS[0]}
