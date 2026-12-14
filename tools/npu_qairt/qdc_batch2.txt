@@ -1,0 +1,10 @@
+b1|plain|How many sides does a hexagon have? Answer with the number only.
+b2|plain|كم يساوي ١٥ زائد ٢٧؟ اكتب الرقم فقط.
+b3|app|What is the weather like in Cairo today?
+b4|app|اكتبلي قصيدة قصيرة عن البحر
+b5|app|cylinder diameter 7.5 mm , height 22.5 mm at x -12.5 , y 40
+b6|app|صندوق ٢٠ × ٢٠ × ١٠ مم عند x ٥ y -١٠
+b7|app|كرة قطرها ١٢ مم عند x -٨ y ٣ z ١٥
+b8|app|sphere at x 10 y 10 z 10
+b9|app|box 50 x 25 mm at x 0 , y 0
+b10|app|pentagon prism across flats 30 mm , height 12 mm at x -20 , y -20
