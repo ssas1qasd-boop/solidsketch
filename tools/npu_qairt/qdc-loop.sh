@@ -49,6 +49,6 @@ sec "3 the APK's code path, $BATCH ${ONLY:+only $ONLY}"
 cp "$H/qdc_$BATCH.txt" "$O/"
 ( cd "$APP" && QDC_LOOP_BATCH="$O/qdc_$BATCH.txt" QDC_LOOP_ONLY="$ONLY" QDC_LOOP_OUT="$O/loop_$BATCH.jsonl" QDC_ADB="$ADB" QDC_DIR="$D" \
   QDC_CTX="$CTX" QDC_PF="$PF" QDC_T="${QDC_T:-900}" \
-  bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*QdcAppLoopTest' -i 2>&1 | grep -E "^\s*LOOP |QDC loop:|FAILED|Exception|error:|BUILD" | cut -c1-700 )
+  bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*QdcAppLoopTest' -i 2>&1 | grep -E "^\s*(LOOP |JSONL )|QDC loop:|FAILED|Exception|error:|BUILD" )
 echo "results: $(wc -l < "$O/loop_$BATCH.jsonl" 2>/dev/null || echo 0) questions in loop_$BATCH.jsonl"
 end; sec "END"
