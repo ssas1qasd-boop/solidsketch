@@ -49,8 +49,7 @@ def enc(qdq, out):
             for nd in g.node:
                 if nd.op_type == "Constant" and nd.output[0] == n: return nh.to_array(nd.attribute[0].t)
             return None
-        if t.data_location == onnx.TensorProto.EXTERNAL: onnx.external_data_helper.load_external_data_for_tensor(t, base)
-        return nh.to_array(t)
+        return nh.to_array(t, base_dir=base)
     def dt(n, zp_name):
         t = init.get(zp_name)
         if t is not None: return t.data_type
@@ -67,9 +66,9 @@ def enc(qdq, out):
         if s is None or t not in QR: continue
         s = np.atleast_1d(s).astype(np.float64); z = np.zeros_like(s, dtype=np.int64) if z is None else np.atleast_1d(z).astype(np.int64)
         e = [_enc(a, b, t) for a, b in zip(s, np.broadcast_to(z, s.shape))]
-        if nd.op_type == "QuantizeLinear":
+        if nd.op_type == "QuantizeLinear" and x not in init:
             act.setdefault(x, e)                                  # activation: the tensor the Q node reads
-        elif x in init:
+        elif x in init:   # float weight -> Q -> DQ (AI Hub keeps float weights) or int weight -> DQ
             if BITS[t] == 32: continue                            # int32 bias: the quantizer derives it
             key = x
             for suf in ("_quantized", "_q", "_int8", "_qdq"):
