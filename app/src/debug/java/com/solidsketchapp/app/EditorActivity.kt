@@ -5027,6 +5027,8 @@ class EditorActivity : ComponentActivity() {
             com.solidsketchapp.app.ai.AiSkills.promptBlock(c)
         }
         ag.bodies = { onUi { aiBodyList(extruder.bodies.filter { !it.hidden }) } }
+        // the size and position check reads the user's own words: plain text only (a drawing or picture gives sizes the text does not)
+        ag.request = if (notes.isEmpty() && mimes.isEmpty()) text else null
         val list = onUi {
             val l = ag.agents(tasks, run) { tg -> aiBox(tg) }
             for (a in l) aiScopes[a] = AgentScope(a, aiTargetIds(a))
