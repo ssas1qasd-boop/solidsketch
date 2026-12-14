@@ -194,6 +194,9 @@ class QdcAppLoopTest {
             for (c in dev.calls) prompts.put(JSONObject().put("prompt", c.prompt).put("reply", c.reply).put("s", c.seconds).put("error", c.error ?: ""))
             rec.put("genie", prompts).put("bodies", JSONArray(host.bodies.keys)).put("seconds", (System.nanoTime() - t0) / 1e9)
             out.appendText(rec.toString() + "\n")
+            // the CI log is the only way out (artifacts are not reachable): the record, with the full prompt of the first turn only
+            val log = JSONObject(rec.toString()); log.optJSONArray("genie")?.let { g -> for (i in 1 until g.length()) g.getJSONObject(i).remove("prompt") }
+            println("JSONL " + log.toString())
             val summary = rec.optJSONArray("agents")?.let { a -> (0 until a.length()).joinToString(" | ") { a.getJSONObject(it).let { o -> o.getString("outcome") + ": " + o.getString("text").take(160) } } }
                 ?: rec.optJSONObject("direct")?.getJSONArray("results")?.join("; ") ?: rec.optString("bad", rec.optString("error"))
             println("LOOP $name (${rec.getString("path")}, ${"%.1f".format(rec.getDouble("seconds"))} s, ${dev.calls.size} turns) Q: $text")
