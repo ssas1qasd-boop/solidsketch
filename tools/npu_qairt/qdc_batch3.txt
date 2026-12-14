@@ -1,0 +1,80 @@
+c1|plain|What is 9 times 8? Answer with the number only.
+c2|plain|What is the square root of 144? Answer with the number only.
+c3|plain|How many millimeters are in one meter? Answer with the number only.
+c4|plain|What is the capital of France? Answer in one word.
+c5|plain|Translate "good morning" to Arabic.
+c6|plain|What is 25% of 80? Answer with the number only.
+c7|plain|كم ضلع في المثلث؟ اكتب الرقم فقط.
+c8|plain|ما هو أكبر كوكب في المجموعة الشمسية؟
+c9|plain|How many degrees are in a right angle? Answer with the number only.
+c10|plain|What is the area of a square with side 6 cm? Answer briefly.
+c11|plain|Write the word "cylinder" in Arabic.
+c12|plain|What is 100 divided by 4? Answer with the number only.
+c13|plain|ما عاصمة السعودية؟ أجب في جملة واحدة.
+c14|plain|What is pi rounded to two decimal places?
+c15|plain|How many faces does a cube have? Answer with the number only.
+c16|plain|اكتب جملة قصيرة تشرح ما هو المكعب.
+d1|app|hello, who are you?
+d2|app|what can you do?
+d3|app|مرحبا، إزيك؟
+d4|app|tell me a joke
+d5|app|what time is it now?
+d6|app|how do I export my model to STL?
+d7|app|شكرا ليك
+d8|app|what is 5 plus 5?
+d9|app|translate hello to French
+d10|app|اشرحلي يعني إيه CAD
+e1|app|box 10 x 10 x 10 mm at x 0 y 0
+e2|app|box 120 x 60 x 5 mm at x -40 , y 25
+e3|app|cube 15 mm at x 5 y 5
+e4|app|sphere diameter 40 mm at x 0 y 0 z 0
+e5|app|sphere radius 10 mm at x 20 y -20 z 5
+e6|app|cylinder diameter 8 mm , height 100 mm at x 0 , y 0
+e7|app|cylinder radius 15 mm , height 30 mm at x 10 , y 10
+e8|app|cylinder diameter 60 mm , height 3 mm at x -100 , y -100
+e9|app|hexagon prism across flats 24 mm , height 10 mm at x 5 , y 5
+e10|app|triangle prism across flats 20 mm , height 15 mm at x 0 , y 0
+e11|app|octagon prism across flats 40 mm , height 20 mm at x 30 , y 0
+e12|app|square prism across flats 25 mm , height 50 mm at x 0 , y -30
+e13|app|box 33.3 x 12.7 x 4.5 mm at x 1.5 y -2.5
+e14|app|sphere diameter 0.5 mm at x 0 y 0 z 0.25
+e15|app|cylinder diameter 250 mm , height 1000 mm at x 0 , y 0
+e16|app|اعمل صندوق ١٠٠ × ٥٠ × ٢٠ مم عند x ٠ y ٠
+e17|app|أسطوانة قطرها ٢٥ مم وارتفاعها ٤٠ مم عند x ١٠ y -٥
+e18|app|كرة نصف قطرها ٨ مم عند x ٠ y ٠ z ٢٠
+e19|app|منشور سداسي عرضه ١٨ وارتفاعه ٦ عند x ٠ y ٠
+e20|app|صندوق طوله 70 وعرضه 30 وارتفاعه 15 عند x 5 y 5
+e21|app|اسطوانة قطر 9 ارتفاع 45 عند x -15 y 20
+e22|app|كرة قطرها 50 عند x 100 y 0 z 25
+e23|app|مكعب ضلعه ٣٠ مم عند x ٠ y ٠
+e24|app|اعمل اسطوانة قطرها ١٢٫٥ وارتفاعها ٧٫٥ عند x ٢ y ٣
+e25|app|منشور مثلث عرضه 15 وارتفاعه 10 عند x 0 y 0
+e26|app|cyl d 20 h 40 at 0,0
+e27|app|bx 30x30x30 at x 10 y 10
+e28|app|sphre diam 18 mm at x 0 y 0 z 9
+e29|app|cylindr diameter 1O mm , height 5O mm at x 0 , y 0
+e30|app|box 2O x 3O x 4O mm at x 0 y 0
+e31|app|BOX 45 X 45 X 10 MM AT X -5 Y -5
+e32|app|cylinder dia 14mm height 28mm x=3 y=4
+e33|app|sphere d=22 x=1 y=2 z=3
+e34|app|box 2 x 3 x 4 cm at x 0 y 0
+e35|app|cylinder diameter 1 cm , height 5 cm at x 0 , y 0
+e36|app|cylinder height 30 mm at x 0 , y 0
+e37|app|box 40 x 40 at x 10 y 10
+e38|app|cube at x 0 y 0
+e39|app|cylinder at x 5 , y 5
+e40|app|اعمل كرة عند x ٠ y ٠ z ١٠
+e41|app|صندوق عند x 0 y 0
+e42|app|hexagon prism height 10 mm at x 0 , y 0
+e43|app|prism across flats 20 mm , height 10 mm at x 0 , y 0
+e44|app|box 10 x 20 mm at x 0 , y 0 , z 5
+e45|app|اسطوانة ارتفاعها 20 عند x 0 y 0
+e46|app|box 10 x 10 x 10 mm at x 0 y 0 z 20
+e47|app|cylinder diameter 10 mm , height 10 mm at x 0 , y 0 , z -5
+e48|app|sphere diameter 6 mm at x -3.5 y -7.25 z 1.75
+e49|app|make a box 80 by 40 by 10 millimeters centered at x 0 y 0
+e50|app|I need a cylinder that is 35 mm wide and 70 mm tall at x 12 y -12
+e51|app|put a sphere with diameter 15 at x 30, y 30, z 30
+e52|app|pentagon prism across flats 22 mm , height 9 mm at x 0 , y 0
+e53|app|heptagon prism across flats 28 mm , height 14 mm at x 0 , y 0
+e54|app|12-sided prism across flats 50 mm , height 5 mm at x 0 , y 0
