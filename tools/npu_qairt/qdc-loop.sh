@@ -29,9 +29,11 @@ PY
 )
 [ -n "$SV" ] && break; echo "adb server not answering yet (try $try)"; sleep 45; done
 CV=$("$ADB" version | sed -n 's/.*version 1\.0\.\([0-9]*\).*/\1/p' | head -1); echo "adb server $SV, client $CV"
-[ "$SV" = "$CV" ] || { echo "PROBLEM: adb version mismatch (or no answer), stopping so the device's adb server is not killed"; end; exit 1; }
+[ "$SV" = "$CV" ] || { echo "PROBLEM: adb version mismatch (or no answer), stopping so the device's adb server is not killed"
+  echo "ssh says:"; sed 's/[A-Za-z0-9+\/=]\{40,\}/<redacted>/g' "$O/ssh.txt" | tail -8; end; exit 1; }
 A() { timeout ${QDC_T:-900} "$ADB" "$@"; }
 A shell 'getprop ro.product.model; getprop ro.soc.model' | tee "$O/device.txt"
+[ -n "${QDC_PROBE:-}" ] && { echo "probe ok: the session answers"; end; exit 0; }
 
 sec "2 the bundle on the phone + the app's 200-token config"
 A shell "ls $D/b/genie_config.json $D/lib/genie-t2t-run" || { echo "PROBLEM: the bundle is not on the device (run qairt-qdc-aihub first)"; end; exit 1; }
