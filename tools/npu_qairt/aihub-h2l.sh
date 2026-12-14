@@ -12,8 +12,9 @@ python3.12 -c "import qai_hub as h; h.get_devices(); print('AI Hub token OK')" 2
 echo "AI Hub token OK"
 if [ -n "${AH_JOB:-}" ]; then python3.12 "$H/aihub_h2l.py" status "$AH_JOB"; exit $?; fi
 SWAP_G=${SWAP_G:-32} . "$H/venv.sh"; echo "model: $MD"; df -h / /mnt | tail -2
+if [ -n "${NPU_KERNELS:-}" ]; then . "$H/adapters.sh"; else
 AD=/mnt/q/s2ad; [ -f "$AD/adapter_model.safetensors" ] || kaggle datasets download -d "$KU/solidsketch-lora-z-final" -p "$AD" --unzip 2>&1 | tail -1
-AD=$(dirname "$(find "$AD" -name adapter_model.safetensors | head -1)")
+AD=$(dirname "$(find "$AD" -name adapter_model.safetensors | head -1)"); fi
 CD=/mnt/q/s2cal; [ -n "$(find "$CD" -name train.jsonl 2>/dev/null)" ] || kaggle datasets download -d "$KU/solidsketch-ai-train-z2c" -p "$CD" --unzip 2>&1 | tail -1
 CF=$(find "$CD" -name train.jsonl | head -1); echo "calibration from: $CF (training rows only)"
 TL_NOLORA=1 TL_ADAPTERS="worker=$AD" TL_CALIB="$CF" step graphs /mnt/q/vh/bin/python -u "$H/h2l_graphs.py" "$MD" "$W/g" 35 128 8192 || exit 1

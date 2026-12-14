@@ -17,14 +17,15 @@ P=/mnt/q/vh/bin/python
 step fetch $P -u "$H/aihub_qdq.py" fetch "$J" "$W/m" || exit 1
 QO=$(cat "$W/m/onnx_path.txt"); step enc $P -u "$H/aihub_qdq.py" enc "$QO" "$W/aihub_enc.json" || exit 1
 SP=""; if [ "${AQ_SAVE:-0}" = 1 ]; then   # private Kaggle dataset (no --public) in the owner's Kaggle account
-  DS="$KU/solidsketch-h2l-aihub-w8a16"; DD=$(dirname "$QO"); cp "$W/aihub_enc.json" "$DD/"
-  printf '{"title":"solidsketch h2l aihub w8a16","id":"%s","licenses":[{"name":"other"}]}' "$DS" > "$DD/dataset-metadata.json"
+  DS="$KU/${AQ_DS:-solidsketch-h2l-aihub-w8a16}"; DD=$(dirname "$QO"); cp "$W/aihub_enc.json" "$DD/"
+  printf '{"title":"%s","id":"%s","licenses":[{"name":"other"}]}' "${DS#*/}" "$DS" > "$DD/dataset-metadata.json"
   ( echo "save start $(date -u +%H:%M)"; if kaggle datasets status "$DS" > /dev/null 2>&1; then kaggle datasets version -p "$DD" -m "AI Hub job $J" -r zip
     else kaggle datasets create -p "$DD" -r zip; fi; echo "save rc=$? $(date -u +%H:%M)"; kaggle datasets status "$DS" ) > "$W/save.log" 2>&1 & SP=$!
   echo "saving to PRIVATE Kaggle dataset https://www.kaggle.com/datasets/$DS (background, pid $SP)"
 fi
+if [ -n "${NPU_KERNELS:-}" ]; then . "$H/adapters.sh"; else
 AD=/mnt/q/s2ad; [ -f "$AD/adapter_model.safetensors" ] || kaggle datasets download -d "$KU/solidsketch-lora-z-final" -p "$AD" --unzip 2>&1 | tail -1
-AD=$(dirname "$(find "$AD" -name adapter_model.safetensors | head -1)")
+AD=$(dirname "$(find "$AD" -name adapter_model.safetensors | head -1)"); fi
 CD=/mnt/q/s2cal; [ -n "$(find "$CD" -name train.jsonl 2>/dev/null)" ] || kaggle datasets download -d "$KU/solidsketch-ai-train-z2c" -p "$CD" --unzip 2>&1 | tail -1
 CF=$(find "$CD" -name train.jsonl | head -1); echo "calibration from: $CF (training rows only)"
 TL_NOLORA=1 TL_ADAPTERS="worker=$AD" TL_CALIB="$CF" TL_NCAL=${AQ_NCAL:-32} step graphs $P -u "$H/h2l_graphs.py" "$MD" "$GD" 35 "$SEQ" "$CTX" || exit 1
