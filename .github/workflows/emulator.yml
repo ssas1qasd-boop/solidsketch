@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     permissions: { actions: read, contents: read }
-    env: { GH_TOKEN: "${{ github.token }}", KAGGLE_API_TOKEN: "${{ secrets.MON2 }}", QDC_SSH_KEY: "${{ (inputs.plan == 'qairt-qdc' || inputs.plan == 'qairt-device-check' || inputs.plan == 'qairt-layer-check' || inputs.plan == 'qairt-qdc-h2l' || inputs.plan == 'qairt-layer-check-h2l') && secrets.Q_S_KEY || '' }}", AIHUB_TOKEN: "${{ startsWith(inputs.plan, 'qairt-aihub-') && secrets.AIHUB_TOKEN || '' }}" }
+    env: { GH_TOKEN: "${{ github.token }}", KAGGLE_API_TOKEN: "${{ secrets.MON2 }}", QDC_SSH_KEY: "${{ (inputs.plan == 'qairt-qdc' || inputs.plan == 'qairt-device-check' || inputs.plan == 'qairt-layer-check' || inputs.plan == 'qairt-qdc-h2l' || inputs.plan == 'qairt-layer-check-h2l' || inputs.plan == 'qairt-qdc-aihub') && secrets.Q_S_KEY || '' }}", AIHUB_TOKEN: "${{ startsWith(inputs.plan, 'qairt-aihub-') && secrets.AIHUB_TOKEN || '' }}" }
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space (QAIRT zip + model)
