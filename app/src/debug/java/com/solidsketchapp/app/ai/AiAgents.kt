@@ -18,6 +18,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
     var skills: (Agent) -> String = { "" }
     /** Part C: the body list put before an agent's task (AiAgent.bodyList), or "". */
     var bodies: () -> String = { "" }
+    /** The user's own words when the whole request is one plain-text task: only then does the agent loop refuse sizes the request never gave (AiAgent.notInRequest). Planner-written tasks keep their own sizes. */
+    @Volatile var request: String? = null
     /** Where drawing requests keep their task map (AiMap plan-<hash>.json), or null (not kept). */
     var mapDir: java.io.File? = null
 
@@ -210,7 +212,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
             }
             val task = AiAgent.normTask(a.task.task)
             val first = bodies().let { if (it.isEmpty()) task else "$it\nTask: $task" }
-            val out = try { AiAgent.run(first, llm, counted, AiAgent.maxSteps(a.task.task), request = a.task.task) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
+            val out = try { AiAgent.run(first, llm, counted, AiAgent.maxSteps(a.task.task), request = request?.takeIf { a.of == 1 && a.task.task == it }) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
             when {
                 a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
                 out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)
