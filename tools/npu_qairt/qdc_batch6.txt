@@ -1,0 +1,100 @@
+b6_1|plain|What is 25 times 4? Answer with the number only.
+b6_2|plain|What is 31 times 3? Answer with the number only.
+b6_3|plain|What is 39 minus 13? Answer with the number only.
+b6_4|plain|كم يساوي 11 زائد 37؟ اكتب الرقم فقط.
+b6_5|plain|كم يساوي 77 زائد 50؟ اكتب الرقم فقط.
+b6_6|plain|كم يساوي 92 زائد 30؟ اكتب الرقم فقط.
+b6_7|plain|How many millimeters are in 39 centimeters? Answer with the number only.
+b6_8|plain|How many millimeters are in 6 centimeters? Answer with the number only.
+b6_9|plain|How many days are in a week? Answer with the number only.
+b6_10|plain|What is the capital of Italy? One short sentence.
+b6_11|plain|كم عدد أيام السنة؟ اكتب الرقم فقط.
+b6_12|app|صباح النور
+b6_13|app|what does CAD stand for?
+b6_14|app|ايه هو الـ CAD؟
+b6_15|app|who are you?
+b6_16|app|الوحدات بالمليمتر ولا بالسنتي؟
+b6_17|app|ممكن تساعدني؟
+b6_18|app|make a box 112 by 45 by 28 mm centered at x 10 y -35
+b6_19|app|make a box 54 by 64 by 50 mm centered at x 35 y -25
+b6_20|app|add a plate 84 x 67 x 8 mm at x 40 y -5
+b6_21|app|add a plate 6 x 32 x 19 mm at x 25 y 30
+b6_22|app|make a box 21 by 43 by 18 mm centered at x -35 y -50
+b6_23|app|make a box 28 by 55 by 50 mm centered at x -50 y -20
+b6_24|app|make a round rod, diameter 10 mm, 69 mm tall, at x 10 y 35
+b6_25|app|create a disc of diameter 26 mm and thickness 71 mm at x 50 y 5
+b6_26|app|I need a cylinder with diameter 14 and height 20 mm at x 25, y 5
+b6_27|app|I need a cylinder with diameter 72 and height 5 mm at x -25, y 10
+b6_28|app|add a cylinder radius 22 mm height 34 mm at x 10 y 5
+b6_29|app|add a cylinder radius 14 mm height 31 mm at x 50 y -50
+b6_30|app|make a ball 4 mm across at x 5, y -15, z 0
+b6_31|app|create a sphere of diameter 32 mm at x 20 y -20 z 20
+b6_32|app|create a sphere of diameter 34 mm at x 10 y -35 z 35
+b6_33|app|please add a cube with side 15 mm at x -20 y -5
+b6_34|app|please add a cube with side 24 mm at x 20 y -25
+b6_35|app|make a 54 mm cube at x 0, y -45
+b6_36|app|please add a cube with side 49 mm at x -5 y -20
+b6_37|app|put a square prism, across flats 46 mm, height 23 mm, at x -15 y -10
+b6_38|app|put a hexagonal prism, across flats 34 mm, height 15 mm, at x 0 y 5
+b6_39|app|put a octagonal prism, across flats 49 mm, height 36 mm, at x 10 y 10
+b6_40|app|اعمل صندوق 97 في 16 في 43 مم عند x 15 و y 5
+b6_41|app|اعمل صندوق 90 في 22 في 36 مم عند x 20 و y 25
+b6_42|app|اعمل صندوق 75 في 12 في 33 مم عند x -40 و y 10
+b6_43|app|اعمل صندوق 9 في 88 في 30 مم عند x 10 و y 30
+b6_44|app|ارسم أسطوانة قطرها 43 مم وارتفاعها 59 مم عند x -30 و y -10
+b6_45|app|ارسم أسطوانة قطرها 56 مم وارتفاعها 34 مم عند x 30 و y 15
+b6_46|app|ارسم أسطوانة قطرها 63 مم وارتفاعها 47 مم عند x 5 و y 15
+b6_47|app|ارسم أسطوانة قطرها 23 مم وارتفاعها 11 مم عند x -5 و y -5
+b6_48|app|اعمل كرة قطرها 49 مم عند x -10 و y 40 و z 0
+b6_49|app|اعمل كرة قطرها 60 مم عند x -35 و y 30 و z 30
+b6_50|app|مكعب ضلعه 56 مم عند x 40 و y 20
+b6_51|app|مكعب ضلعه 11 مم عند x -20 و y 50
+b6_52|app|box 5 x 2 x 1 cm at x 0 y 0
+b6_53|app|box 3 x 6 x 1 cm at x 0 y 0
+b6_54|app|cylinder diameter 3 inch height 1 inch at x 0 y 0
+b6_55|app|اعمل أسطوانة قطرها 1 سم وارتفاعها 4 سم عند x 2 سم و y 0
+b6_56|app|اعمل أسطوانة قطرها 7 سم وارتفاعها 7 سم عند x 1 سم و y 0
+b6_57|app|make a box 51 x 39 x 11 mm at x 0 y 0, then a cylinder diameter 22 mm height 11 mm at x 0 y 0, and subtract the cylinder from the box
+b6_58|app|make a box 56 x 78 x 17 mm at x 0 y 0, then a cylinder diameter 38 mm height 17 mm at x 0 y 0, and subtract the cylinder from the box
+b6_59|app|make a box 34 x 94 x 26 mm at x 0 y 0, then a cylinder diameter 16 mm height 26 mm at x 0 y 0, and subtract the cylinder from the box
+b6_60|app|create two cubes of 15 mm, one at x 0 y 0 and one at x 72 y 0
+b6_61|app|create two cubes of 25 mm, one at x 0 y 0 and one at x 45 y 0
+b6_62|app|make a box 47 x 28 x 9 mm at x 0 y 0 and move it up by 36 mm
+b6_63|app|make a box 28 x 45 x 20 mm at x 0 y 0 and move it up by 9 mm
+b6_64|app|make a box 88 x 45 x 26 mm at x 0 y 0 and make it hollow with 1 mm walls
+b6_65|app|make a box 52 x 74 x 31 mm at x 0 y 0 and make it hollow with 1 mm walls
+b6_66|app|make a box 24 x 24 x 10 mm at x 0 y 0, put a cylinder diameter 27 mm height 24 mm on top of it at x 0 y 0 z 10, and join them
+b6_67|app|make a box 52 x 52 x 18 mm at x 0 y 0, put a cylinder diameter 20 mm height 22 mm on top of it at x 0 y 0 z 18, and join them
+b6_68|app|اعمل صندوق 74 في 74 في 18 مم عند x 0 و y 0 واعمل فيه خرم قطره 18 مم في النص
+b6_69|app|اعمل صندوق 40 في 40 في 21 مم عند x 0 و y 0 واعمل فيه خرم قطره 10 مم في النص
+b6_70|app|make a cube 21 mm at x 0 y 0, then delete it
+b6_71|app|make a cube 5 mm at x 0 y 0, then delete it
+b6_72|app|5-sided prism across flats 16 mm, height 20 mm at x 0 , y 0
+b6_73|app|7-sided prism across flats 38 mm, height 27 mm at x 0 , y 0
+b6_74|app|4-sided prism across flats 19 mm, height 7 mm at x 0 , y 0
+b6_75|app|5-sided prism across flats 29 mm, height 15 mm at x 0 , y 0
+b6_76|app|6-sided prism across flats 31 mm, height 8 mm at x 0 , y 0
+b6_77|app|10-sided prism across flats 25 mm, height 27 mm at x 0 , y 0
+b6_78|app|add a cube at x 25 y -30
+b6_79|app|ارسم أسطوانة ارتفاعها 57 مم عند x 25 و y -30
+b6_80|app|make a sphere at x -30 y 20 z 20
+b6_81|app|add a cube at x 15 y -5
+b6_82|app|add a cube at x 25 y -10
+b6_83|app|cylinder diameter 33 mm at x 10 , y 25
+b6_84|app|cylinder height 22 mm at x 20 , y 5
+b6_85|app|اعمل صندوق 30 في 69 مم عند x -30 و y 15
+b6_86|app|ارسم أسطوانة ارتفاعها 9 مم عند x 15 و y -15
+b6_87|app|cylinder height 59 mm at x 20 , y 20
+b6_88|app|make a chair
+b6_89|app|make a gear with 20 teeth module 2
+b6_90|app|اعمل لعبة
+b6_91|app|make a helix 30 mm tall
+b6_92|app|create a tree
+b6_93|app|what is the volume of a box 34 x 22 x 32 mm in mm3?
+b6_94|app|what is the volume of a box 29 x 6 x 30 mm in mm3?
+b6_95|app|what is the area of a circle with diameter 89 mm?
+b6_96|app|what is the area of a circle with diameter 54 mm?
+b6_97|app|how many cubic centimeters is a cube of 34 mm?
+b6_98|app|box -6 x 6 x 5 mm at x 0 y 0
+b6_99|app|cylinder diameter 0 mm height 43 mm at x 0 , y 0
+b6_100|app|cylinder diameter 0 mm height 30 mm at x 0 , y 0

@@ -1,0 +1,100 @@
+b5_1|plain|What is 33 plus 28? Answer with the number only.
+b5_2|plain|What is 37 minus 16? Answer with the number only.
+b5_3|plain|What is 43 plus 12? Answer with the number only.
+b5_4|plain|كم يساوي 81 زائد 95؟ اكتب الرقم فقط.
+b5_5|plain|كم يساوي 33 زائد 73؟ اكتب الرقم فقط.
+b5_6|plain|كم يساوي 26 زائد 84؟ اكتب الرقم فقط.
+b5_7|plain|How many millimeters are in 22 centimeters? Answer with the number only.
+b5_8|plain|How many millimeters are in 25 centimeters? Answer with the number only.
+b5_9|plain|What planet do we live on? One word.
+b5_10|plain|What is the chemical symbol of iron? One word.
+b5_11|plain|How many hours are in a day? Number only.
+b5_12|app|how big can a box be?
+b5_13|app|good afternoon!
+b5_14|app|what is SolidSketch?
+b5_15|app|what units do you use?
+b5_16|app|good evening
+b5_17|app|bye for now
+b5_18|app|make a box 86 by 63 by 24 mm centered at x 15 y 50
+b5_19|app|add a plate 59 x 60 x 36 mm at x -25 y -50
+b5_20|app|add a plate 50 x 47 x 16 mm at x 20 y -30
+b5_21|app|add a plate 81 x 34 x 45 mm at x 30 y 30
+b5_22|app|add a plate 30 x 85 x 25 mm at x 45 y -55
+b5_23|app|make a box 37 by 19 by 39 mm centered at x 60 y -10
+b5_24|app|make a round rod, diameter 9 mm, 14 mm tall, at x 50 y 45
+b5_25|app|make a round rod, diameter 61 mm, 50 mm tall, at x -45 y 50
+b5_26|app|create a disc of diameter 64 mm and thickness 47 mm at x 15 y 40
+b5_27|app|make a round rod, diameter 61 mm, 24 mm tall, at x -5 y 30
+b5_28|app|make a round rod, diameter 13 mm, 68 mm tall, at x 45 y -30
+b5_29|app|I need a cylinder with diameter 14 and height 43 mm at x -10, y -35
+b5_30|app|create a sphere of diameter 55 mm at x 0 y 30 z 15
+b5_31|app|make a ball 13 mm across at x 0, y 30, z 30
+b5_32|app|make a ball 31 mm across at x -5, y 20, z 30
+b5_33|app|please add a cube with side 11 mm at x -20 y 50
+b5_34|app|please add a cube with side 51 mm at x 50 y -5
+b5_35|app|make a 3 mm cube at x 10, y -40
+b5_36|app|make a 8 mm cube at x 0, y 25
+b5_37|app|put a hexagonal prism, across flats 46 mm, height 23 mm, at x 20 y 10
+b5_38|app|put a octagonal prism, across flats 25 mm, height 9 mm, at x -10 y 25
+b5_39|app|put a octagonal prism, across flats 13 mm, height 8 mm, at x 5 y -25
+b5_40|app|اعمل صندوق 79 في 58 في 22 مم عند x 40 و y 40
+b5_41|app|اعمل صندوق 24 في 52 في 38 مم عند x -10 و y 15
+b5_42|app|اعمل صندوق 69 في 29 في 13 مم عند x 10 و y -25
+b5_43|app|اعمل صندوق 73 في 47 في 31 مم عند x 20 و y 0
+b5_44|app|ارسم أسطوانة قطرها 33 مم وارتفاعها 3 مم عند x 15 و y 10
+b5_45|app|ارسم أسطوانة قطرها 47 مم وارتفاعها 58 مم عند x -30 و y -40
+b5_46|app|ارسم أسطوانة قطرها 60 مم وارتفاعها 15 مم عند x 15 و y 35
+b5_47|app|ارسم أسطوانة قطرها 62 مم وارتفاعها 27 مم عند x 35 و y 45
+b5_48|app|اعمل كرة قطرها 58 مم عند x -15 و y -10 و z 5
+b5_49|app|اعمل كرة قطرها 5 مم عند x 40 و y -15 و z 25
+b5_50|app|مكعب ضلعه 26 مم عند x 25 و y 15
+b5_51|app|مكعب ضلعه 58 مم عند x 15 و y 0
+b5_52|app|box 4 x 11 x 6 cm at x 0 y 0
+b5_53|app|box 1 x 5 x 2 cm at x 0 y 0
+b5_54|app|cylinder diameter 2 inch height 3 inch at x 0 y 0
+b5_55|app|اعمل أسطوانة قطرها 2 سم وارتفاعها 2 سم عند x 1 سم و y 0
+b5_56|app|اعمل أسطوانة قطرها 3 سم وارتفاعها 9 سم عند x 5 سم و y 0
+b5_57|app|make a box 60 x 99 x 6 mm at x 0 y 0, then a cylinder diameter 4 mm height 6 mm at x 0 y 0, and subtract the cylinder from the box
+b5_58|app|make a box 48 x 99 x 11 mm at x 0 y 0, then a cylinder diameter 22 mm height 11 mm at x 0 y 0, and subtract the cylinder from the box
+b5_59|app|make a box 83 x 91 x 12 mm at x 0 y 0, then a cylinder diameter 48 mm height 12 mm at x 0 y 0, and subtract the cylinder from the box
+b5_60|app|create two cubes of 20 mm, one at x 0 y 0 and one at x 84 y 0
+b5_61|app|create two cubes of 5 mm, one at x 0 y 0 and one at x 85 y 0
+b5_62|app|make a box 12 x 17 x 7 mm at x 0 y 0 and move it up by 20 mm
+b5_63|app|make a box 55 x 51 x 3 mm at x 0 y 0 and move it up by 32 mm
+b5_64|app|make a box 34 x 33 x 53 mm at x 0 y 0 and make it hollow with 1 mm walls
+b5_65|app|make a box 40 x 53 x 51 mm at x 0 y 0 and make it hollow with 3 mm walls
+b5_66|app|make a box 66 x 66 x 10 mm at x 0 y 0, put a cylinder diameter 8 mm height 40 mm on top of it at x 0 y 0 z 10, and join them
+b5_67|app|make a box 23 x 23 x 13 mm at x 0 y 0, put a cylinder diameter 18 mm height 38 mm on top of it at x 0 y 0 z 13, and join them
+b5_68|app|اعمل صندوق 86 في 86 في 18 مم عند x 0 و y 0 واعمل فيه خرم قطره 19 مم في النص
+b5_69|app|اعمل صندوق 60 في 60 في 14 مم عند x 0 و y 0 واعمل فيه خرم قطره 19 مم في النص
+b5_70|app|make a cube 16 mm at x 0 y 0, then delete it
+b5_71|app|make a cube 38 mm at x 0 y 0, then delete it
+b5_72|app|10-sided prism across flats 24 mm, height 26 mm at x 0 , y 0
+b5_73|app|12-sided prism across flats 7 mm, height 13 mm at x 0 , y 0
+b5_74|app|3-sided prism across flats 36 mm, height 5 mm at x 0 , y 0
+b5_75|app|6-sided prism across flats 29 mm, height 22 mm at x 0 , y 0
+b5_76|app|12-sided prism across flats 40 mm, height 18 mm at x 0 , y 0
+b5_77|app|6-sided prism across flats 11 mm, height 15 mm at x 0 , y 0
+b5_78|app|اعمل صندوق 76 في 31 مم عند x -25 و y 5
+b5_79|app|add a cube at x 10 y 25
+b5_80|app|ارسم أسطوانة ارتفاعها 42 مم عند x 0 و y 30
+b5_81|app|اعمل صندوق 46 في 36 مم عند x 0 و y 5
+b5_82|app|cylinder height 14 mm at x -15 , y -15
+b5_83|app|cylinder height 58 mm at x -10 , y -15
+b5_84|app|cylinder diameter 36 mm at x -25 , y 0
+b5_85|app|make a sphere at x 20 y 0 z 0
+b5_86|app|cylinder height 29 mm at x -25 , y 25
+b5_87|app|make a box 47 x 80 mm at x -25 y -20
+b5_88|app|make a vase
+b5_89|app|build a house
+b5_90|app|design a phone case for me
+b5_91|app|make a boat hull
+b5_92|app|sculpt a cat
+b5_93|app|what is the volume of a box 33 x 27 x 26 mm in mm3?
+b5_94|app|what is the volume of a box 3 x 6 x 28 mm in mm3?
+b5_95|app|what is the area of a circle with diameter 88 mm?
+b5_96|app|what is the area of a circle with diameter 22 mm?
+b5_97|app|how many cubic centimeters is a cube of 24 mm?
+b5_98|app|box -18 x 18 x 5 mm at x 0 y 0
+b5_99|app|cylinder diameter 0 mm height 39 mm at x 0 , y 0
+b5_100|app|make a box 32 x 32 x 5 meters at x 0 y 0

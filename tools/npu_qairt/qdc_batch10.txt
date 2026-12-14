@@ -1,0 +1,100 @@
+b10_1|plain|What is 45 times 22? Answer with the number only.
+b10_2|plain|What is 37 plus 5? Answer with the number only.
+b10_3|plain|What is 30 times 16? Answer with the number only.
+b10_4|plain|كم يساوي 29 زائد 66؟ اكتب الرقم فقط.
+b10_5|plain|كم يساوي 37 زائد 24؟ اكتب الرقم فقط.
+b10_6|plain|كم يساوي 76 زائد 93؟ اكتب الرقم فقط.
+b10_7|plain|How many millimeters are in 34 centimeters? Answer with the number only.
+b10_8|plain|How many millimeters are in 24 centimeters? Answer with the number only.
+b10_9|plain|How many legs does a spider have? Answer with the number only.
+b10_10|plain|How many centimeters are in one meter? Number only.
+b10_11|plain|What is the capital of Japan? Answer in one short sentence.
+b10_12|app|what is the difference between a fillet and a chamfer?
+b10_13|app|what is a shell in CAD?
+b10_14|app|hi there
+b10_15|app|what is a boolean subtract?
+b10_16|app|ايه هو مسمار M6؟
+b10_17|app|is my data private?
+b10_18|app|add a plate 119 x 36 x 5 mm at x -45 y 15
+b10_19|app|make a box 118 by 50 by 4 mm centered at x -15 y 55
+b10_20|app|make a box 69 by 5 by 13 mm centered at x 45 y 60
+b10_21|app|make a box 84 by 72 by 36 mm centered at x 30 y 40
+b10_22|app|I need a block 95 x 62 x 17 mm at x -60, y -55
+b10_23|app|create a rectangular box, width 108 mm, depth 32 mm, height 18 mm, at x 40 y 0
+b10_24|app|add a cylinder radius 37 mm height 29 mm at x -10 y -10
+b10_25|app|I need a cylinder with diameter 31 and height 3 mm at x -30, y 20
+b10_26|app|I need a cylinder with diameter 66 and height 26 mm at x 15, y -25
+b10_27|app|make a round rod, diameter 34 mm, 63 mm tall, at x 40 y -30
+b10_28|app|I need a cylinder with diameter 35 and height 77 mm at x 35, y -15
+b10_29|app|create a disc of diameter 34 mm and thickness 68 mm at x 15 y 0
+b10_30|app|make a ball 39 mm across at x 30, y 20, z 10
+b10_31|app|make a ball 50 mm across at x 35, y 35, z 0
+b10_32|app|make a ball 58 mm across at x 20, y 35, z 5
+b10_33|app|make a 16 mm cube at x 0, y -45
+b10_34|app|make a 51 mm cube at x -40, y -40
+b10_35|app|please add a cube with side 55 mm at x 5 y -35
+b10_36|app|make a 41 mm cube at x 20, y 30
+b10_37|app|put a hexagonal prism, across flats 36 mm, height 28 mm, at x 20 y 20
+b10_38|app|put a octagonal prism, across flats 17 mm, height 36 mm, at x -10 y -25
+b10_39|app|put a hexagonal prism, across flats 20 mm, height 11 mm, at x 5 y 30
+b10_40|app|اعمل صندوق 76 في 16 في 30 مم عند x 40 و y 25
+b10_41|app|اعمل صندوق 52 في 59 في 27 مم عند x 45 و y -35
+b10_42|app|اعمل صندوق 25 في 72 في 6 مم عند x 0 و y 35
+b10_43|app|اعمل صندوق 92 في 14 في 33 مم عند x 0 و y 15
+b10_44|app|ارسم أسطوانة قطرها 30 مم وارتفاعها 55 مم عند x 35 و y -15
+b10_45|app|ارسم أسطوانة قطرها 43 مم وارتفاعها 50 مم عند x 45 و y 20
+b10_46|app|ارسم أسطوانة قطرها 42 مم وارتفاعها 14 مم عند x 25 و y -30
+b10_47|app|ارسم أسطوانة قطرها 5 مم وارتفاعها 16 مم عند x 30 و y -20
+b10_48|app|اعمل كرة قطرها 30 مم عند x 25 و y 10 و z 20
+b10_49|app|اعمل كرة قطرها 37 مم عند x 20 و y -30 و z 30
+b10_50|app|مكعب ضلعه 11 مم عند x 30 و y -20
+b10_51|app|مكعب ضلعه 42 مم عند x -10 و y -10
+b10_52|app|box 12 x 3 x 1 cm at x 0 y 0
+b10_53|app|box 9 x 7 x 1 cm at x 0 y 0
+b10_54|app|cylinder diameter 2.5 inch height 1 inch at x 0 y 0
+b10_55|app|اعمل أسطوانة قطرها 9 سم وارتفاعها 9 سم عند x 4 سم و y 0
+b10_56|app|اعمل أسطوانة قطرها 4 سم وارتفاعها 3 سم عند x 2 سم و y 0
+b10_57|app|make a box 67 x 54 x 22 mm at x 0 y 0, then a cylinder diameter 20 mm height 22 mm at x 0 y 0, and subtract the cylinder from the box
+b10_58|app|make a box 89 x 42 x 30 mm at x 0 y 0, then a cylinder diameter 30 mm height 30 mm at x 0 y 0, and subtract the cylinder from the box
+b10_59|app|make a box 54 x 69 x 9 mm at x 0 y 0, then a cylinder diameter 44 mm height 9 mm at x 0 y 0, and subtract the cylinder from the box
+b10_60|app|create two cubes of 6 mm, one at x 0 y 0 and one at x 55 y 0
+b10_61|app|create two cubes of 24 mm, one at x 0 y 0 and one at x 79 y 0
+b10_62|app|make a box 47 x 44 x 8 mm at x 0 y 0 and move it up by 24 mm
+b10_63|app|make a box 26 x 34 x 20 mm at x 0 y 0 and move it up by 18 mm
+b10_64|app|make a box 48 x 72 x 36 mm at x 0 y 0 and make it hollow with 3 mm walls
+b10_65|app|make a box 68 x 63 x 55 mm at x 0 y 0 and make it hollow with 3 mm walls
+b10_66|app|make a box 36 x 36 x 11 mm at x 0 y 0, put a cylinder diameter 19 mm height 29 mm on top of it at x 0 y 0 z 11, and join them
+b10_67|app|make a box 40 x 40 x 14 mm at x 0 y 0, put a cylinder diameter 16 mm height 17 mm on top of it at x 0 y 0 z 14, and join them
+b10_68|app|اعمل صندوق 74 في 74 في 14 مم عند x 0 و y 0 واعمل فيه خرم قطره 6 مم في النص
+b10_69|app|اعمل صندوق 81 في 81 في 15 مم عند x 0 و y 0 واعمل فيه خرم قطره 18 مم في النص
+b10_70|app|make a cube 40 mm at x 0 y 0, then delete it
+b10_71|app|make a cube 36 mm at x 0 y 0, then delete it
+b10_72|app|5-sided prism across flats 7 mm, height 26 mm at x 0 , y 0
+b10_73|app|8-sided prism across flats 27 mm, height 14 mm at x 0 , y 0
+b10_74|app|5-sided prism across flats 24 mm, height 17 mm at x 0 , y 0
+b10_75|app|12-sided prism across flats 9 mm, height 22 mm at x 0 , y 0
+b10_76|app|5-sided prism across flats 40 mm, height 21 mm at x 0 , y 0
+b10_77|app|5-sided prism across flats 18 mm, height 19 mm at x 0 , y 0
+b10_78|app|make a box 12 x 46 mm at x 10 y 10
+b10_79|app|make a box 9 x 9 mm at x 5 y 15
+b10_80|app|اعمل صندوق 55 في 60 مم عند x -15 و y -25
+b10_81|app|اعمل صندوق 18 في 12 مم عند x 25 و y 0
+b10_82|app|cylinder height 8 mm at x -10 , y 30
+b10_83|app|ارسم أسطوانة ارتفاعها 44 مم عند x -30 و y -10
+b10_84|app|cylinder height 12 mm at x 15 , y 30
+b10_85|app|make a box 66 x 14 mm at x 10 y -30
+b10_86|app|add a cube at x 0 y 15
+b10_87|app|اعمل صندوق 76 في 68 مم عند x 30 و y -20
+b10_88|app|اعمل وش انسان
+b10_89|app|create a text label saying HELLO
+b10_90|app|make a bottle
+b10_91|app|make a cloud
+b10_92|app|اعمل ملف STEP
+b10_93|app|what is the volume of a box 10 x 29 x 29 mm in mm3?
+b10_94|app|what is the volume of a box 16 x 31 x 34 mm in mm3?
+b10_95|app|what is the area of a circle with diameter 42 mm?
+b10_96|app|what is the area of a circle with diameter 35 mm?
+b10_97|app|how many cubic centimeters is a cube of 44 mm?
+b10_98|app|make a box 41 x 41 x 5 meters at x 0 y 0
+b10_99|app|box -40 x 40 x 5 mm at x 0 y 0
+b10_100|app|cylinder diameter 0 mm height 19 mm at x 0 , y 0

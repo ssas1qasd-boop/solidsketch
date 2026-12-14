@@ -1,0 +1,100 @@
+b13_1|plain|What is 34 plus 27? Answer with the number only.
+b13_2|plain|What is 47 minus 29? Answer with the number only.
+b13_3|plain|What is 47 minus 8? Answer with the number only.
+b13_4|plain|كم يساوي 83 زائد 14؟ اكتب الرقم فقط.
+b13_5|plain|كم يساوي 60 زائد 18؟ اكتب الرقم فقط.
+b13_6|plain|كم يساوي 60 زائد 42؟ اكتب الرقم فقط.
+b13_7|plain|How many millimeters are in 18 centimeters? Answer with the number only.
+b13_8|plain|How many millimeters are in 23 centimeters? Answer with the number only.
+b13_9|app|ازيك النهارده؟
+b13_10|app|مساء الخير
+b13_11|app|يعني ايه across flats؟
+b13_12|app|nice work, thank you
+b13_13|app|I need a block 44 x 14 x 20 mm at x 50, y -30
+b13_14|app|make a box 101 by 86 by 25 mm centered at x 45 y -15
+b13_15|app|make a box 74 by 74 by 56 mm centered at x 40 y -20
+b13_16|app|add a plate 91 x 89 x 15 mm at x -25 y 5
+b13_17|app|make a box 25 by 45 by 38 mm centered at x 60 y 5
+b13_18|app|create a rectangular box, width 99 mm, depth 85 mm, height 58 mm, at x -45 y 40
+b13_19|app|add a cylinder radius 39 mm height 28 mm at x -35 y -10
+b13_20|app|I need a cylinder with diameter 41 and height 70 mm at x -20, y -40
+b13_21|app|make a round rod, diameter 32 mm, 53 mm tall, at x 20 y -45
+b13_22|app|create a disc of diameter 24 mm and thickness 6 mm at x -45 y 10
+b13_23|app|add a cylinder radius 2 mm height 71 mm at x -10 y -45
+b13_24|app|create a disc of diameter 61 mm and thickness 63 mm at x -30 y -10
+b13_25|app|create a sphere of diameter 25 mm at x 5 y -5 z 0
+b13_26|app|make a ball 50 mm across at x -25, y 10, z 10
+b13_27|app|create a sphere of diameter 48 mm at x 25 y 40 z 40
+b13_28|app|make a 64 mm cube at x -10, y -45
+b13_29|app|please add a cube with side 25 mm at x -50 y 25
+b13_30|app|make a 14 mm cube at x 20, y 5
+b13_31|app|make a 67 mm cube at x -30, y -50
+b13_32|app|put a hexagonal prism, across flats 17 mm, height 29 mm, at x -20 y -20
+b13_33|app|put a hexagonal prism, across flats 10 mm, height 39 mm, at x -15 y 20
+b13_34|app|put a hexagonal prism, across flats 24 mm, height 11 mm, at x 10 y 20
+b13_35|app|اعمل صندوق 91 في 71 في 25 مم عند x 45 و y -50
+b13_36|app|اعمل صندوق 80 في 75 في 25 مم عند x 15 و y -5
+b13_37|app|اعمل صندوق 43 في 55 في 22 مم عند x 15 و y -45
+b13_38|app|اعمل صندوق 80 في 98 في 32 مم عند x -35 و y 5
+b13_39|app|ارسم أسطوانة قطرها 7 مم وارتفاعها 32 مم عند x 20 و y -10
+b13_40|app|ارسم أسطوانة قطرها 66 مم وارتفاعها 44 مم عند x -30 و y 35
+b13_41|app|ارسم أسطوانة قطرها 31 مم وارتفاعها 18 مم عند x -45 و y 25
+b13_42|app|ارسم أسطوانة قطرها 5 مم وارتفاعها 44 مم عند x 40 و y -5
+b13_43|app|اعمل كرة قطرها 26 مم عند x -5 و y -5 و z 30
+b13_44|app|اعمل كرة قطرها 40 مم عند x -15 و y -35 و z 0
+b13_45|app|مكعب ضلعه 15 مم عند x 50 و y -30
+b13_46|app|مكعب ضلعه 29 مم عند x 25 و y 30
+b13_47|app|box 10 x 4 x 6 cm at x 0 y 0
+b13_48|app|box 7 x 7 x 4 cm at x 0 y 0
+b13_49|app|cylinder diameter 1 inch height 3 inch at x 0 y 0
+b13_50|app|اعمل أسطوانة قطرها 2 سم وارتفاعها 6 سم عند x 3 سم و y 0
+b13_51|app|اعمل أسطوانة قطرها 6 سم وارتفاعها 4 سم عند x 1 سم و y 0
+b13_52|app|make a box 85 x 38 x 15 mm at x 0 y 0, then a cylinder diameter 13 mm height 15 mm at x 0 y 0, and subtract the cylinder from the box
+b13_53|app|make a box 39 x 51 x 19 mm at x 0 y 0, then a cylinder diameter 23 mm height 19 mm at x 0 y 0, and subtract the cylinder from the box
+b13_54|app|make a box 96 x 49 x 20 mm at x 0 y 0, then a cylinder diameter 9 mm height 20 mm at x 0 y 0, and subtract the cylinder from the box
+b13_55|app|create two cubes of 17 mm, one at x 0 y 0 and one at x 51 y 0
+b13_56|app|create two cubes of 6 mm, one at x 0 y 0 and one at x 50 y 0
+b13_57|app|make a box 59 x 37 x 17 mm at x 0 y 0 and move it up by 18 mm
+b13_58|app|make a box 39 x 46 x 14 mm at x 0 y 0 and move it up by 12 mm
+b13_59|app|make a box 38 x 75 x 53 mm at x 0 y 0 and make it hollow with 2 mm walls
+b13_60|app|make a box 77 x 68 x 21 mm at x 0 y 0 and make it hollow with 2 mm walls
+b13_61|app|make a box 40 x 40 x 12 mm at x 0 y 0, put a cylinder diameter 11 mm height 35 mm on top of it at x 0 y 0 z 12, and join them
+b13_62|app|make a box 21 x 21 x 8 mm at x 0 y 0, put a cylinder diameter 18 mm height 32 mm on top of it at x 0 y 0 z 8, and join them
+b13_63|app|اعمل صندوق 73 في 73 في 18 مم عند x 0 و y 0 واعمل فيه خرم قطره 12 مم في النص
+b13_64|app|اعمل صندوق 74 في 74 في 24 مم عند x 0 و y 0 واعمل فيه خرم قطره 16 مم في النص
+b13_65|app|make a cube 35 mm at x 0 y 0, then delete it
+b13_66|app|make a cube 15 mm at x 0 y 0, then delete it
+b13_67|app|6-sided prism across flats 31 mm, height 7 mm at x 0 , y 0
+b13_68|app|7-sided prism across flats 26 mm, height 13 mm at x 0 , y 0
+b13_69|app|3-sided prism across flats 20 mm, height 21 mm at x 0 , y 0
+b13_70|app|12-sided prism across flats 10 mm, height 16 mm at x 0 , y 0
+b13_71|app|8-sided prism across flats 27 mm, height 27 mm at x 0 , y 0
+b13_72|app|6-sided prism across flats 35 mm, height 25 mm at x 0 , y 0
+b13_73|app|ارسم أسطوانة ارتفاعها 60 مم عند x 5 و y -15
+b13_74|app|add a cube at x -10 y -30
+b13_75|app|اعمل صندوق 32 في 29 مم عند x -30 و y -15
+b13_76|app|cylinder diameter 31 mm at x 15 , y 15
+b13_77|app|cylinder diameter 40 mm at x 5 , y -10
+b13_78|app|make a box 59 x 33 mm at x -10 y 30
+b13_79|app|ارسم أسطوانة ارتفاعها 10 مم عند x -20 و y -30
+b13_80|app|اعمل صندوق 53 في 16 مم عند x -15 و y -5
+b13_81|app|ارسم أسطوانة ارتفاعها 5 مم عند x -20 و y -30
+b13_82|app|ارسم أسطوانة ارتفاعها 23 مم عند x -30 و y 20
+b13_83|app|ارسم عربية
+b13_84|app|make a heart shape
+b13_85|app|draw a car
+b13_86|app|export to STL
+b13_87|app|create a pipe elbow 90 degrees
+b13_88|app|what is the volume of a box 36 x 21 x 31 mm in mm3?
+b13_89|app|what is the volume of a box 11 x 15 x 30 mm in mm3?
+b13_90|app|what is the area of a circle with diameter 7 mm?
+b13_91|app|what is the area of a circle with diameter 80 mm?
+b13_92|app|how many cubic centimeters is a cube of 22 mm?
+b13_93|app|box -13 x 13 x 5 mm at x 0 y 0
+b13_94|app|make a box 49 x 49 x 5 meters at x 0 y 0
+b13_95|app|box -50 x 50 x 5 mm at x 0 y 0
+b13_96|plain|What is 15 plus 25? Answer with the number only.
+b13_97|app|create a rectangular box, width 35 mm, depth 25 mm, height 57 mm, at x -20 y -45
+b13_98|app|ارسم أسطوانة قطرها 60 مم وارتفاعها 51 مم عند x 20 و y 45
+b13_99|app|make a sphere at x 5 y 25 z 25
+b13_100|plain|What is 4 plus 24? Answer with the number only.
