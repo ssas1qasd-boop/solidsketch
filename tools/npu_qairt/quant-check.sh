@@ -16,7 +16,7 @@ export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONP
 B=$S/bin/x86_64-linux-clang; L=$S/lib/x86_64-linux-clang
 A=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=${QC_ART:-qairt-npu-nolora-ar128}&per_page=1" -q '.artifacts[0].workflow_run.id'); echo "quantized DLC from run $A"
 gh run download "$A" -R "$GITHUB_REPOSITORY" -n "${QC_ART:-qairt-npu-nolora-ar128}" -D "$W/dl" || exit 1; ls -la "$W/dl"
-TL_NOLORA=1 TL_ADAPTERS="worker=$AD" TL_CALIB="$CF" TL_NCAL=1 step graphs /mnt/q/vh/bin/python -u "${QC_GRAPHS:-$H/trunk_lora.py}" "$MD" "$W/g" 35 128 8192 || exit 1
+TL_NOLORA=1 TL_ADAPTERS="worker=$AD" TL_CALIB="$CF" TL_NCAL=${QC_NCAL:-1} step graphs /mnt/q/vh/bin/python -u "${QC_GRAPHS:-$H/trunk_lora.py}" "$MD" "$W/g" 35 128 8192 || exit 1
 head -1 "$W/g/input_list.txt" > "$W/one.txt"; tr ' ' '\n' < "$W/one.txt" | head -5
 [ "${QC_FLOAT_ONLY:-0}" = 1 ] || step convert_float python3.12 "$B/qairt-converter" --input_network "$W/g/nolora/nolora.onnx" --output_path "$W/float.dlc" --quantization_overrides "$H/io_overrides.json" || exit 1
 df -h / | tail -1
@@ -30,14 +30,26 @@ fi
 rm -f "$W/float.dlc"
 FR="$W/float_logits.raw"; step float_ort /mnt/q/vh/bin/python -u "$H/quant_check.py" ort "$W/g/nolora/nolora.onnx" "$W/one.txt" "$FR" || exit 1
 if [ "${QC_HOST_LAYERS:-0}" = 1 ]; then  # owner 12-13 10:50 path 1: per-tensor dump on Qualcomm's x86 HTP simulator (no QDC minutes) vs float ONNX
-  QD="$W/dl/${G}_q.dlc"; rm -rf "$W/dbg"; df -h / | tail -1
+  QD="$W/dl/${G}_q.dlc"; HONE=$W/one.txt; HO=$W/g/nolora/nolora.onnx; IO=${QC_IO:-$H/io_overrides.json}
+  if [ -n "${QC_CUT:-}" ]; then  # path 1 run 49104168005: the whole graph does not finalize on the simulator with --debug -> first layers alone, same calibration rows and flags as npu-stage2.sh
+    /mnt/q/vh/bin/python "$H/tests/test_layer_cut.py" || exit 1
+    TL=5 step cut /mnt/q/vh/bin/python -u "$H/layer_check.py" cut "$HO" "$QC_CUT" "$W/g/nolora/cut.onnx" "$W/g/input_list.txt" "$W/cut_list.txt" || exit 1
+    HO=$W/g/nolora/cut.onnx; head -1 "$W/cut_list.txt" > "$W/cut_one.txt"; HONE=$W/cut_one.txt
+    step cconv python3.12 "$B/qairt-converter" --input_network "$HO" --output_path "$W/cut.dlc" --quantization_overrides "$IO" || exit 1
+    step cquant python3.12 "$B/qairt-quantizer" --input_dlc "$W/cut.dlc" --output_dlc "$W/cut_q.dlc" --input_list "$W/cut_list.txt" --act_bitwidth 16 --weights_bitwidth 8 --use_per_channel_quantization || exit 1
+    QD=$W/cut_q.dlc; grep -ci "rmsnorm" "$W/cconv.log" || true
+  fi
+  rm -rf "$W/dbg"; df -h / | tail -1
+  # path 1 run 49100540803: default x86 HTP target rejected node_matmul -> simulate the phone's SM8750 / v79 as the ctx build does
+  printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$W/htp.json"
+  printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s"}}' "$L/libQnnHtpNetRunExtensions.so" "$W/htp.json" > "$W/hbe.json"
   ( while sleep 15; do a=$(df --output=avail -k "$W" | tail -1); [ "$a" -lt 6000000 ] && { pkill -f "qnn-net-run.*--debug"; echo "disk guard: stopped the dump at $(du -sh "$W/dbg" | cut -f1), the first layers are kept"; break; }; done ) & DG=$!
-  TL=8 step hrun timeout ${QC_T:-12600} "$B/qnn-net-run" --backend "$L/libQnnHtp.so" --model "$L/libQnnModelDlc.so" --dlc_path "$QD" --input_list "$W/one.txt" --output_dir "$W/dbg" --debug
+  TL=8 step hrun timeout ${QC_T:-12600} "$B/qnn-net-run" --backend "$L/libQnnHtp.so" --model "$L/libQnnModelDlc.so" --dlc_path "$QD" --input_list "$HONE" --output_dir "$W/dbg" --debug --config_file "$W/hbe.json"
   kill $DG 2>/dev/null
   (cd "$W/dbg" 2>/dev/null && find . -name '*.raw' -exec stat -c '%s %n' {} +) > "$W/dev_names.txt"; wc -l < "$W/dev_names.txt"; du -sh "$W/dbg" 2>/dev/null
   [ -s "$W/dev_names.txt" ] || { echo "PROBLEM: no per-tensor dumps from the x86 HTP simulator"; exit 1; }
-  TL=25 step lprep /mnt/q/vh/bin/python -u "$H/layer_check.py" prep "$W/g/nolora/nolora.onnx" "$W/dev_names.txt" "$W/g/nolora/nolora_dbg.onnx" "$W/sel.json" || exit 1
-  TL=90 step lcmp /mnt/q/vh/bin/python -u "$H/layer_check.py" cmp "$W/g/nolora/nolora_dbg.onnx" "$W/one.txt" "$W/sel.json" "$W/dbg"
+  TL=25 step lprep /mnt/q/vh/bin/python -u "$H/layer_check.py" prep "$HO" "$W/dev_names.txt" "${HO%.onnx}_dbg.onnx" "$W/sel.json" || exit 1
+  TL=90 step lcmp /mnt/q/vh/bin/python -u "$H/layer_check.py" cmp "${HO%.onnx}_dbg.onnx" "$W/one.txt" "$W/sel.json" "$W/dbg"
   grep -c -i "rmsnorm" "$W/hrun.log" || true; exit 0
 fi
 if [ "${QC_DEVICE:-0}" = 1 ]; then  # owner 14:47 "ابدأ بسرعة": the phone's quantized AR-128 graph on the real SM8750 (QDC), same row
