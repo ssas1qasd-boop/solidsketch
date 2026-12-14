@@ -143,7 +143,7 @@ class QdcAppLoopTest {
                     is AiCommands.Result.Direct -> {
                         rec.put("path", "direct")
                         val res = JSONArray(); for (c in d.calls) res.put(try { host.exec(c) } catch (e: Exception) { "error: ${e.message}" })
-                        rec.put("direct", JSONObject().put("lines", JSONArray(d.lines)).put("results", res))
+                        rec.put("direct", JSONObject().put("lines", JSONArray(d.lines)).put("calls", JSONArray(d.calls.map { it.toString() })).put("results", res))
                     }
                     is AiCommands.Result.Bad -> rec.put("path", "bad").put("bad", "${d.part}: ${d.why}")
                     else -> {
