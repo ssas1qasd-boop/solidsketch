@@ -26,6 +26,9 @@ sec "2 ssh tunnel to the QDC device's adb server"
 curl -sSLo /mnt/q/pt.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo /mnt/q/pt.zip -d /mnt/q
 ADB=/mnt/q/platform-tools/adb; "$ADB" kill-server 2>/dev/null; "$ADB" version | head -2
 K=/tmp/qdc_key; umask 077; printf '%s\n' "$QDC_SSH_KEY" > "$K"
+# Safe facts about the key (never the key): its type line and the public fingerprint, to compare with QDC's.
+sed -n '1{s/[A-Za-z0-9+\/=]\{20,\}/<redacted>/g;p}' "$K" | cut -c1-60; echo "key lines: $(wc -l < "$K")"
+ssh-keygen -l -f "$K" 2>&1 | sed 's/^/key fingerprint: /' | head -2
 ssh -i "$K" -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
   -L "5037:$T" -N sshtunnel@ssh.qdc.qualcomm.com > "$O/ssh.txt" 2>&1 & SP=$!
 for i in $(seq 1 30); do (exec 3<>/dev/tcp/127.0.0.1/5037) 2>/dev/null && break; sleep 1; done
