@@ -1,0 +1,10 @@
+p1|plain|What is 12 times 7? Answer with the number only.
+p2|plain|Name the three primary colors in one short sentence.
+p3|plain|ما هي عاصمة مصر؟ أجب في جملة واحدة.
+a1|app|box 40 x 30 x 20 mm at x 10 y -5
+a2|app|sphere diameter 25 mm at x 0 y 0 z 50
+a3|app|cylinder diameter 12 mm , height 80 mm at x -30 , y 15
+a4|app|hexagon prism across flats 17 mm , height 8 mm at x 0 , y 0
+a5|app|cylinder diamter 3O mm , height 2o mm at x 5 , y 5
+a6|app|cylinder diameter 40 mm at x 0 , y 0
+a7|app|اسطوانة قطرها ٣٠ وارتفاعها ٥٠ عند x 0 y 0

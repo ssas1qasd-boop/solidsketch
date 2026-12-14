@@ -74,6 +74,25 @@ A shell "LD_LIBRARY_PATH=$D/lib $D/lib/genie-t2t-run --help 2>&1" > "$O/help.txt
 grep -q prompt_file "$O/help.txt" && PF=1 || PF=0; echo "prompt_file option: $PF"
 run plain q_plain.txt
 run app qdc_app_prompt.txt
+if [ -n "${QDC_BATCH:-}" ]; then   # owner 2026-12-14 09:16 "جرب الموديل اللي خلص علي كوالكم، شوية أسئلة كمان": name|plain|app|text per line
+  sec "5 batch $QDC_BATCH"
+  while IFS='|' read -r n k q; do [ -n "$n" ] || continue
+    python3 - "$k" "$q" "$H/qdc_app_prompt.txt" "$O/q_$n.txt" <<'PY'
+import sys
+k, q, app, out = sys.argv[1:5]
+if k == "plain": t = "<|turn>user\n" + q + "<turn|>\n<|turn>model\n"
+else:
+    t = open(app, encoding="utf-8").read(); old = "cylinder diameter 5o mm , height 10 mm at x 0 , y 0"
+    assert t.count(old) == 2; t = t.replace(old, q)
+open(out, "w", encoding="utf-8").write(t)
+PY
+    A push "$O/q_$n.txt" "$D/b/" > /dev/null; t0=$(date +%s.%N)
+    A shell "cd $D/b && export LD_LIBRARY_PATH=$D/lib ADSP_LIBRARY_PATH=$D/lib && $D/lib/genie-t2t-run -c genie_config_qdc.json $([ "$PF" = 1 ] && echo "--prompt_file q_$n.txt" || echo "-p \"\$(cat q_$n.txt)\"") 2>&1" < /dev/null > "$O/t2t_$n.txt"
+    dt=$(python3 -c "import time;print(f'{time.time()-$t0:.1f}')")
+    r=$(grep -v "QnnDsp <V>\|FWL_MTSB" "$O/t2t_$n.txt" | sed -n '/\[BEGIN\]/,/\[END\]/p' | tr '\n' ' ' | sed 's/\[BEGIN\]: *//; s/\[END\].*//' | cut -c1-400)
+    echo "BATCH $n ($k, ${dt}s) Q: $q"; echo "BATCH $n A: $r"
+  done < "$H/$QDC_BATCH"
+fi
 # files stay on the device (QDC session ~12 h) so a fixed model can be compared without a second push
 kill $SP 2>/dev/null; rm -f /tmp/qdc_key
 sec "END"
