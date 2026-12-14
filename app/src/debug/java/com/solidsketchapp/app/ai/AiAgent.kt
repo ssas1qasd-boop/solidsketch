@@ -480,6 +480,80 @@ object AiAgent {
             "{\"tool\":\"createCylinder\",\"d\":${AiCommands.f(c.w)},\"h\":${AiCommands.f(c.h)},\"x\":${AiCommands.f(c.x)},\"y\":${AiCommands.f(c.y)},\"z\":${AiCommands.f(c.z)}}, not a box"
     }
 
+    // ---- QDC 100-question test, 2026-12-14 (owner 10:53 "عاوز أعرف أسباب الغلط ايه و نصلحها"): 24 of 100 failed. The training rows
+    // (22,564 in solidsketch-ai-train-z2c and -v2) have no "cannot" answer, no createPrism call, no cm size and no question back to
+    // the user, so the model invents what the request leaves out. These checks hold the first create of a one-request agent
+    // (AiAgents) to what the request says; the model gets a Tool error and asks the user or answers "cannot" instead.
+
+    /** The request text the model gets: Arabic-Indic digits as 0-9 (e19 "١٨" was read as 14), a letter O inside a number as 0
+     *  (e29 "5O" was read as 5) and "N cm" / "a x b x c cm" as mm (e34, e35 used cm values as mm). */
+    fun normTask(text: String): String {
+        var t = buildString { for (c in text) append(when (c) { in '٠'..'٩' -> '0' + (c - '٠'); in '۰'..'۹' -> '0' + (c - '۰'); else -> c }) }
+        t = Regex("(?<![\\p{L}\\d.])(?=[0-9oO.]*\\d)[0-9oO]+(?:\\.[0-9oO]+)?(?![\\p{L}\\d])").replace(t) { it.value.replace('o', '0').replace('O', '0') }
+        val n = "\\d+(?:\\.\\d+)?"
+        t = Regex("($n)((?:\\s*(?:x|×|\\*|by)\\s*$n)*)\\s*(?:cm|centimet(?:er|re)s?|سم)(?![\\p{L}])", RegexOption.IGNORE_CASE).replace(t) { m ->
+            Regex(n).replace(m.groupValues[1] + m.groupValues[2]) { AiCommands.f(it.value.toDouble() * 10) } + " mm" }
+        return t
+    }
+
+    /** The number of sides a request names (triangle 3, pentagon 5, "12-sided" ...); null when it names none. */
+    fun sidesNamed(text: String): Int? {
+        val t = normTask(text).lowercase()
+        Regex("(\\d+)\\s*-?\\s*(?:sided|sides|أضلاع|ضلع)").find(t)?.let { return it.groupValues[1].toIntOrNull() }
+        for ((w, k) in listOf("triang" to 3, "مثلث" to 3, "square" to 4, "مربع" to 4, "pentagon" to 5, "خماسي" to 5, "hexagon" to 6, "hex" to 6,
+                "سداسي" to 6, "heptagon" to 7, "سباعي" to 7, "octagon" to 8, "ثماني" to 8)) if (t.contains(w)) return k
+        return null
+    }
+
+    private val PRISM = Regex("prism|منشور", RegexOption.IGNORE_CASE)
+    private val RADIUS = Regex("radius|\\br\\s*=?\\s*\\d|نصف قطر|نصف القطر", RegexOption.IGNORE_CASE)
+
+    /** x / y / z the request gives ("at x 10 y -5", "x ٠", "at 0,0"). */
+    fun axesGiven(text: String): Map<Char, Double> {
+        val t = normTask(text); val m = HashMap<Char, Double>()
+        Regex("(?<![\\p{L}\\d.])(?<!\\d\\s{1,3})([xyz])\\s*[=:]?\\s*(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).findAll(t).forEach { m[it.groupValues[1].lowercase()[0]] = it.groupValues[2].toDouble() }
+        if (m.isEmpty()) Regex("\\bat\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)(?:\\s*,\\s*(-?\\d+(?:\\.\\d+)?))?", RegexOption.IGNORE_CASE).find(t)?.let { g ->
+            m['x'] = g.groupValues[1].toDouble(); m['y'] = g.groupValues[2].toDouble(); g.groupValues[3].toDoubleOrNull()?.let { m['z'] = it } }
+        return m
+    }
+
+    /** The refusal when the first create of [c] uses a size, a position or a number of sides that [request] does not give; null
+     *  otherwise. Sizes come from the request's numbers other than its x / y / z, each used once (a cube's one size for all three). */
+    fun notInRequest(c: Call, request: String): String? {
+        val t = normTask(request)
+        val what = when (c) { is Call.Box, is Call.Block -> "box"; is Call.Cylinder -> "cylinder"; is Call.Sphere -> "sphere"; is Call.Prism -> "prism"; else -> return null }
+        val n = sidesNamed(t)
+        if (n != null && n !in listOf(4, 6, 8) && PRISM.containsMatchIn(t))
+            return "the request asks for a $n-sided prism and createPrism makes 4, 6 or 8 sides only. Answer {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}"
+        if (c is Call.Prism) {
+            if (n == null) return "the request names no number of sides. Answer {\"answer\":\"How many sides should the prism have: 4, 6 or 8?\"}"
+            if (n != c.sides) return "the request asks for $n sides: use \"sides\":$n"
+        }
+        val b = if (c is Call.Block) c.box() else c
+        val sizes = when (b) {
+            is Call.Box -> listOf("width" to b.w, "depth" to b.d, "height" to b.h)
+            is Call.Cylinder -> listOf("diameter" to b.dia, "height" to b.h)
+            is Call.Sphere -> listOf("diameter" to b.dia)
+            is Call.Prism -> listOf("across-flats size" to b.af, "height" to b.h)
+            else -> return null
+        }
+        val pool = Regex("(?<![\\p{L}\\d.])(?<!\\d\\s{1,3})[xyz]\\s*[=:]?\\s*-?\\d+(?:\\.\\d+)?|\\bat\\s*-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\s*,\\s*-?\\d+(?:\\.\\d+)?)?", RegexOption.IGNORE_CASE)
+            .replace(t, " ").let { r -> Regex("\\d+(?:\\.\\d+)?").findAll(r).map { it.value.toDouble() }.toMutableList() }
+        val cube = Regex("cube|مكعب", RegexOption.IGNORE_CASE).containsMatchIn(t) && pool.size == 1; val radius = RADIUS.containsMatchIn(t)
+        for ((k, v) in sizes) {
+            val i = pool.indexOfFirst { Math.abs(it - v) < 1e-6 || (radius && Math.abs(2 * it - v) < 1e-6) }
+            if (i < 0) return "the request gives no $k ${AiCommands.f(v)} for the $what: never invent a size. Answer {\"answer\":\"What $k should the $what be?\"}"
+            if (!cube) pool.removeAt(i)
+        }
+        val ax = axesGiven(t)
+        val pos = when (b) { is Call.Box -> Triple(b.x, b.y, b.z); is Call.Cylinder -> Triple(b.x, b.y, b.z); is Call.Sphere -> Triple(b.x, b.y, b.z); is Call.Prism -> Triple(b.x, b.y, b.z); else -> null }
+        if (pos != null) for ((a, v) in listOf('x' to pos.first, 'y' to pos.second, 'z' to pos.third)) {
+            val g = ax[a] ?: 0.0
+            if (Math.abs(g - v) > 1e-6) return "the request gives $a ${AiCommands.f(g)}, not ${AiCommands.f(v)}: use \"$a\":${AiCommands.f(g)}"
+        }
+        return null
+    }
+
     /** Owner 2026-12-07 (agent 4's control case): the request asks for a part (make, create, add, drill, extrude ...). */
     private val BUILD = Regex("\\b(make|create|build|model|draw|add|drill|extrude|revolve|loft|sweep|fillet|round|chamfer|copy|pattern|cut|hollow|shell)\\b|" +
         "اعمل|ارسم|ضيف|زود|اخرم|خرم|لف|دوّر|دور|انسخ|اقطع|فرّغ", RegexOption.IGNORE_CASE)
@@ -489,7 +563,8 @@ object AiAgent {
     /** The answer asks the user something (a question back is a normal end, not a false success). */
     private fun asksBack(text: String) = text.contains('?') || text.contains('؟')
 
-    fun run(user: String, llm: (String) -> String, host: Host, maxSteps: Int = MAX_STEPS): Outcome {
+    /** [request]: the one task an agent was given (AiAgents); its first create is held to it (notInRequest). */
+    fun run(user: String, llm: (String) -> String, host: Host, maxSteps: Int = MAX_STEPS, request: String? = null): Outcome {
         val steps = ArrayList<Step>()
         var nudged = false   // owner 2026-12-07: "Made a flange" before any tool call is sent back once
         var msg = user
@@ -519,6 +594,8 @@ object AiAgent {
             } }
             // spot check error 7 (flange "Disc Ø60" made as a 60 x 60 box): a square box whose side is a diameter of the text
             (p0 as? Parsed.Tool)?.call?.let { c -> roundAsBox(c, diameters)?.let { p0 = Parsed.Invalid(it) } }
+            if (request != null && steps.none { it.ok && it.call.changes })
+                (p0 as? Parsed.Tool)?.call?.let { c -> notInRequest(c, request)?.let { p0 = Parsed.Invalid(it) } }
             (p0 as? Parsed.Tool)?.call?.let { c -> created[c]?.let { was ->
                 p0 = Parsed.Invalid("this is the same call that already made \"$was\"; that feature is built. Build the NEXT feature " +
                     "the drawing names, or answer if every feature is made") } }

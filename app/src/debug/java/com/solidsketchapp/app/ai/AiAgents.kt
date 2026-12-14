@@ -95,7 +95,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
             return doubleArrayOf(r.x - h, r.y - h, r.z - h, r.x + h, r.y + h, r.z + h)
         }
 
-        fun system(a: Agent): String = AiAgent.SYSTEM_PROMPT + "\nYou are Agent ${a.n} of ${a.of}. Do only this task: ${a.task.task}\n" +
+        fun system(a: Agent): String = AiAgent.SYSTEM_PROMPT + "\nYou are Agent ${a.n} of ${a.of}. Do only this task: ${AiAgent.normTask(a.task.task)}\n" +
             "Work only on ${a.task.target}" + (if (a.task.target is AiPlan.Target.Body) " (and bodies you create)" else
             " (make new bodies there)") + "; never change other bodies. Tools you need: ${a.task.tools.joinToString(", ")}.\n" +
             "Write your final {\"answer\"} in ${AiPlan.language(a.task.task + a.task.title)}."
@@ -208,8 +208,9 @@ class AiAgents(private val model: Model, private val listener: Listener) {
                     finally { a.steps++; listener.tool(a, call, res, ok, t0, System.currentTimeMillis()); listener.changed(a) }
                 }
             }
-            val first = bodies().let { if (it.isEmpty()) a.task.task else "$it\nTask: ${a.task.task}" }
-            val out = try { AiAgent.run(first, llm, counted, AiAgent.maxSteps(a.task.task)) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
+            val task = AiAgent.normTask(a.task.task)
+            val first = bodies().let { if (it.isEmpty()) task else "$it\nTask: $task" }
+            val out = try { AiAgent.run(first, llm, counted, AiAgent.maxSteps(a.task.task), request = a.task.task) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
             when {
                 a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
                 out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)
