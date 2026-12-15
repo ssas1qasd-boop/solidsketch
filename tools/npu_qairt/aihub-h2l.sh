@@ -8,7 +8,8 @@ step() { local n=$1; shift; echo "## $n $(date -u +%H:%M)"; "$@" > "$W/$n.log" 2
 [ -n "${AIHUB_TOKEN:-}" ] || { echo "PROBLEM: secret AIHUB_TOKEN is empty in this run"; exit 1; }
 python3.12 -m pip install -q qai-hub 2>&1 | tail -1
 qai-hub configure --api_token "$AIHUB_TOKEN" > /dev/null 2>&1 || { echo "PROBLEM: qai-hub configure failed"; exit 1; }
-python3.12 -c "import qai_hub as h; h.get_devices(); print('AI Hub token OK')" 2>&1 | tail -1 | grep -q "token OK" || { echo "PROBLEM: AI Hub did not accept the token (auth failed)"; exit 1; }
+AHC=$(python3.12 -c "import qai_hub as h; h.get_devices(); print('AI Hub token OK')" 2>&1 | tail -4 | sed "s/${AIHUB_TOKEN}/***/g")
+echo "$AHC" | grep -q "token OK" || { echo "qai-hub $(python3.12 -m pip show qai-hub 2>/dev/null | grep ^Version) said:"; echo "$AHC" | cut -c1-300; echo "PROBLEM: AI Hub check failed (see the error above)"; exit 1; }
 echo "AI Hub token OK"
 if [ -n "${AH_JOB:-}" ]; then python3.12 "$H/aihub_h2l.py" status "$AH_JOB"; exit $?; fi
 SWAP_G=${SWAP_G:-32} . "$H/venv.sh"; echo "model: $MD"; df -h / /mnt | tail -2
