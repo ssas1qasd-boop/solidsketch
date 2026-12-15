@@ -103,7 +103,10 @@ def score(model, tok, ev):
     with torch.no_grad():
         for r in ev:
             ms = r["messages"]; k = next(i for i, m in enumerate(ms) if m["role"] == "assistant")
-            p = tok.apply_chat_template(ms[:k], add_generation_prompt=True, return_tensors="pt").to(model.device)
+            p = tok.apply_chat_template(ms[:k], add_generation_prompt=True, return_tensors="pt")
+            if not torch.is_tensor(p):
+                p = p["input_ids"]
+            p = p.to(model.device)
             got = tok.decode(model.generate(p, max_new_tokens=200, do_sample=False)[0, p.shape[1]:], skip_special_tokens=True).strip()
             good = got == ms[k]["content"]; ok += good; res.append({"sample": r.get("sample"), "ok": good, "got": got[:300]})
     return ok, res
