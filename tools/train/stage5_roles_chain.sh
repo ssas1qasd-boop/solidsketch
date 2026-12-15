@@ -21,7 +21,10 @@ for R in worker retry judge plan; do
         O=build/s5r/$R; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
         [ -s "$O/eval.json" ] || { echo "PROBLEM: $KN complete but no eval.json"; ls -la "$O"; exit 1; }
         cp "$O/eval.json" "s5-role-$R.txt"; [ -s "$O/progress.json" ] && cp "$O/progress.json" "s5-role-$R-progress.txt"
-        python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); b=e.get("before") or {}; print(f"RESULT {e[\"role\"]}: after {e[\"exact\"]}/{e[\"of\"]} exact, before {b.get(\"exact\",\"?\")}/{e[\"of\"]}")' "$O/eval.json" | tee -a s5-roles-summary.txt
+        D=build/s5d; mkdir -p "$D"; kaggle datasets download "$U/solidsketch-ai-train-s5w" -f "roles-gemma4-e2b/${R}_eval.jsonl" -p "$D" -q > /dev/null 2>&1 || true
+        if [ -f "$D/${R}_eval.jsonl.zip" ]; then (cd "$D" && unzip -o -q "${R}_eval.jsonl.zip"); fi
+        echo "FILES $KN:"; (cd "$O" && find . -maxdepth 2 -type f | sort | head -20)
+        python3 tools/train/stage5_report.py "$O/eval.json" "$D/${R}_eval.jsonl" | tee -a s5-roles-summary.txt
         break;;
       *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && again; sleep 300;;
       *ERROR*|*CANCEL*)
@@ -47,6 +50,7 @@ while :; do
     *COMPLETE*)
       O=build/s5m; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
       [ -s "$O/eval.json" ] || { echo "PROBLEM: $KN complete but no eval.json"; ls -la "$O"; exit 1; }
+      echo "FILES $KN:"; (cd "$O" && find . -maxdepth 2 -type f | sort | head -20)
       cp "$O/eval.json" s5-main-eval.txt; [ -s "$O/progress.json" ] && cp "$O/progress.json" s5-main-progress.txt
       python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); t=e.get("trained") or {}; print("RESULT main:", {k: v for k, v in e.items() if k not in ("trained", "base")}, "trained exact", t.get("exact"), "of", t.get("n"), "z2c", (e.get("z2c") or t.get("z2c")))' "$O/eval.json" | tee -a s5-roles-summary.txt
       echo "stage 5 done: 4 role LoRAs + the main model"; exit 0;;
