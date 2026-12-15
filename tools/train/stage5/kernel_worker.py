@@ -117,9 +117,12 @@ def main():
     from peft import LoraConfig, get_peft_model
     tok = AutoTokenizer.from_pretrained(BASE)
     bf16 = torch.cuda.is_bf16_supported() and torch.cuda.get_device_capability()[0] >= 8   # T4 (7.5): fp32 weights, fp16 autocast
-    dt = torch.bfloat16 if bf16 else torch.float32
-    model = (AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt, device_map="auto", max_memory={0: "7GiB", 1: "7GiB"}) if SPLIT
+    dt = torch.bfloat16 if bf16 else torch.float16   # T4: fp16 weights as train.py (stage 4); fp32 (20 GB) spilled to CPU/meta and broke the INIT merge
+    model = (AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt, device_map="auto", max_memory={0: "13GiB", 1: "13GiB"}) if SPLIT
              else AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt).cuda())
+    dm = set(str(v) for v in (getattr(model, "hf_device_map", None) or {}).values())
+    print("device map:", sorted(dm), flush=True)
+    if dm & {"cpu", "disk", "meta"}: raise SystemExit(f"STOP: part of the model is off the GPUs: {sorted(dm)}")
     if INIT:
         import glob
         from peft import PeftModel
@@ -135,6 +138,8 @@ def main():
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05,
                                              target_modules=r"^(?!.*(?:vision|audio)).*layers\.\d+\.(?:self_attn\.(?:q|k|v|o)_proj|mlp\.(?:gate|up|down)_proj)$"))   # language model only (E2B's vision / audio towers have Gemma4ClippableLinear, peft refuses them)
+    for p_ in model.parameters():
+        if p_.requires_grad: p_.data = p_.data.float()   # LoRA in fp32 (GradScaler cannot unscale fp16 grads), as train.py
     train = examples(tok, rows(pre + "train.jsonl")); ev = rows(pre + "eval.jsonl")
     print(f"rows {len(rows(pre + 'train.jsonl'))}, learned examples {len(train)} (max {MAXLEN} tokens), eval {len(ev)}", flush=True)
     scaler = torch.amp.GradScaler("cuda", enabled=not bf16)
