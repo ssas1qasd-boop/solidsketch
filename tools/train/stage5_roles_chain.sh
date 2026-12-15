@@ -21,10 +21,10 @@ for R in worker retry judge plan; do
         O=build/s5r/$R; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
         [ -s "$O/eval.json" ] || { echo "PROBLEM: $KN complete but no eval.json"; ls -la "$O"; exit 1; }
         cp "$O/eval.json" "s5-role-$R.txt"; [ -s "$O/progress.json" ] && cp "$O/progress.json" "s5-role-$R-progress.txt"
-        D=build/s5d; mkdir -p "$D"; kaggle datasets download "$U/solidsketch-ai-train-s5w" -f "roles-gemma4-e2b/${R}_eval.jsonl" -p "$D" -q > /dev/null 2>&1 || true
-        if [ -f "$D/${R}_eval.jsonl.zip" ]; then (cd "$D" && unzip -o -q "${R}_eval.jsonl.zip"); fi
+        D=build/s5d; if [ ! -d "$D" ]; then mkdir -p "$D"; kaggle datasets download "$U/solidsketch-ai-train-s5w" -p "$D" --unzip 2>&1 | tail -2; fi
+        EV=$(find "$D" -path "*roles-gemma4-e2b/${R}_eval.jsonl" | head -1); echo "eval rows: ${EV:-not found}"
         echo "FILES $KN:"; (cd "$O" && find . -maxdepth 2 -type f | sort | head -20)
-        python3 tools/train/stage5_report.py "$O/eval.json" "$D/${R}_eval.jsonl" | tee -a s5-roles-summary.txt
+        python3 tools/train/stage5_report.py "$O/eval.json" "${EV:-none}" | tee -a s5-roles-summary.txt
         break;;
       *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && again; sleep 300;;
       *ERROR*|*CANCEL*)
