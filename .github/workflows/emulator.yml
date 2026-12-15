@@ -17,6 +17,26 @@ on:
         required: false
         default: ''
 jobs:
+  # Owner 2026-12-15 15:57: the 4 stage 5 role LoRAs on the QDC phone, 1000 questions. The questions' model conversations are
+  # recorded from the app's own team code (AiTeamRowsTest.fullBuild) on TEST-split specs (role_test_specs.py).
+  role-rows:
+    if: inputs.plan == 'role-rows'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Record the role test conversations
+        run: |
+          mkdir -p logs role-rows; bash scripts/fetch_deps.sh > logs/fetch_deps.log 2>&1 || { tail -20 logs/fetch_deps.log; exit 1; }
+          python3 tools/train/stage5/role_test_specs.py role-rows/specs.jsonl
+          AI_TEAM_SPECS=$PWD/role-rows/specs.jsonl AI_TEAM_ROWS=$PWD/role-rows/rows.jsonl bash scripts/gradlew.sh -q --max-workers=4 testDebugUnitTest --rerun \
+            --tests '*AiTeamRowsTest.fullBuild' -i > logs/role_rows.log 2>&1 || { grep -E "error:|FAILED|team did not end|Exception" logs/role_rows.log | head -20; exit 1; }
+          grep "team rows:" logs/role_rows.log | tail -1; wc -l role-rows/rows.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: role-rows, path: "role-rows\nlogs/role_rows.log", retention-days: 30 }
   # AI plan Phase 10: plan=train-<mode> runs .github/workflows/train.yml from the same branch instead of the emulator
   train:
     if: startsWith(inputs.plan, 'train-')
