@@ -53,6 +53,9 @@ while :; do
       echo "FILES $KN:"; (cd "$O" && find . -maxdepth 2 -type f | sort | head -20)
       cp "$O/eval.json" s5-main-eval.txt; [ -s "$O/progress.json" ] && cp "$O/progress.json" s5-main-progress.txt
       python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); t=e.get("trained") or {}; print("RESULT main:", {k: v for k, v in e.items() if k not in ("trained", "base")}, "trained exact", t.get("exact"), "of", t.get("n"), "z2c", (e.get("z2c") or t.get("z2c")))' "$O/eval.json" | tee -a s5-roles-summary.txt
+      DE=build/s5e; if [ ! -d "$DE" ]; then mkdir -p "$DE"; kaggle datasets download "$U/solidsketch-evalsets" -p "$DE" --unzip 2>&1 | tail -2; fi
+      DV=$(find "$DE" -name dev.jsonl | head -1); echo "dev rows: ${DV:-not found}"
+      python3 tools/train/stage5_main_report.py "$O/eval.json" "${DV:-none}" | tee -a s5-roles-summary.txt
       echo "stage 5 done: 4 role LoRAs + the main model"; exit 0;;
     *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && again; sleep 300;;
     *ERROR*|*CANCEL*)
