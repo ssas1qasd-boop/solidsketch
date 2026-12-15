@@ -121,10 +121,10 @@ def main():
     tok = AutoTokenizer.from_pretrained(BASE)
     bf16 = torch.cuda.is_bf16_supported() and torch.cuda.get_device_capability()[0] >= 8   # T4 (7.5): fp32 weights, fp16 autocast
     dt = torch.bfloat16 if bf16 else torch.float16   # T4: fp16 weights as train.py (stage 4); fp32 (20 GB) spilled to CPU/meta and broke the INIT merge
-    model = (AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt, device_map="auto", max_memory={0: "13GiB", 1: "13GiB"}) if SPLIT
+    model = (AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt, device_map="auto", max_memory={0: "7GiB", 1: "8GiB"}) if SPLIT
              else AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=dt).cuda())
     dm = set(str(v) for v in (getattr(model, "hf_device_map", None) or {}).values())
-    print("device map:", sorted(dm), flush=True)
+    print("device map:", sorted(dm), "GiB per GPU:", [round(torch.cuda.memory_allocated(i) / 2**30, 1) for i in range(torch.cuda.device_count())], flush=True)
     if dm & {"cpu", "disk", "meta"}: raise SystemExit(f"STOP: part of the model is off the GPUs: {sorted(dm)}")
     if INIT:
         import glob
@@ -152,10 +152,13 @@ def main():
     for ep in range(EPOCHS):
         rnd.shuffle(train)
         for i, (ids, lab) in enumerate(train):
-            dev = model.device; x = torch.tensor([ids], device=dev); y = torch.tensor([[t if l else -100 for t, l in zip(ids, lab)]], device=dev)
+            # loss from the answer's own logits only (as train.py, stage 4): full logits x 262k vocab ran out of memory (v6)
+            first = max(1, next(j for j, l in enumerate(lab) if l)); k = len(ids) - first + 1
+            dev = model.device; x = torch.tensor([ids], device=dev)
             with torch.autocast("cuda", dtype=torch.float16, enabled=not bf16):
-                logits = model(input_ids=x).logits[0, :-1]
-            loss = F.cross_entropy(logits.float(), y[0, 1:], ignore_index=-100) / ACC
+                logits = model(input_ids=x, logits_to_keep=k).logits[0, -k:-1]
+            y = torch.tensor([t if l else -100 for t, l in zip(ids[first:], lab[first:])], device=logits.device)
+            loss = F.cross_entropy(logits.float(), y, ignore_index=-100) / ACC
             scaler.scale(loss).backward(); seen += 1
             if seen % ACC == 0:
                 scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); scaler.step(opt); scaler.update(); sched.step(); opt.zero_grad()
