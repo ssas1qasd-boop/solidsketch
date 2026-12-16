@@ -19,6 +19,8 @@ def fetch(job_id, d):
     import qai_hub as hub
     os.makedirs(d, exist_ok=True)
     j = hub.get_job(job_id); s = j.get_status(); print(f"job {j.job_id} status={s.code}", flush=True)
+    if not s.finished:   # the h2l step only submits; wait here for AI Hub's quantize job (about an hour)
+        s = j.wait(); print(f"job {j.job_id} status={s.code} after waiting", flush=True)
     if not s.success: sys.exit(f"PROBLEM: job {job_id} is {s.code}, no model to fetch")
     p = j.get_target_model().download(os.path.join(d, "aihub_model"))
     print("downloaded:", p, flush=True)
