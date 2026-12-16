@@ -55,7 +55,7 @@ def main():
     for r in ROLES[1:]:
         d = adapter_dir(f"solidsketch-s5w-stage4-e2b-{r}", f"adapter-{r}"); model.load_adapter(d, adapter_name=r); print("role", r, d, flush=True)
     model.eval(); dev = model.get_input_embeddings().weight.device
-    bos = tok("x", add_special_tokens=True).input_ids[0] == tok.bos_token_id; print("tokenizer adds bos:", bos, flush=True)
+    bos = True; print("bos id", tok.bos_token_id, flush=True)
     tot = {r: [0, 0] for r in ROLES}; t0 = time.time()
     f = open(os.path.join(OUT, "q1000-results.csv"), "w", encoding="utf-8", newline=""); w = csv.writer(f)
     w.writerow(["id", "role", "pass", "prompt", "expected", "reply"])
@@ -64,7 +64,9 @@ def main():
     for n, i in enumerate(order):
         q = qs[i]
         if q["role"] != cur: model.set_adapter(q["role"]); cur = q["role"]
-        ids = tok(q["prompt"], return_tensors="pt", add_special_tokens=True).input_ids.to(dev)
+        t = tok(q["prompt"], add_special_tokens=False).input_ids
+        if not q["prompt"].startswith("<bos>"): t = [tok.bos_token_id] + t   # the app prompt and the training template start with <bos> (test_app_format.py); run 1 had none
+        ids = torch.tensor([t], device=dev)
         with torch.no_grad():
             out = model.generate(input_ids=ids, max_new_tokens=200, do_sample=False)
         got = tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)

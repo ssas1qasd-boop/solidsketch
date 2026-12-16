@@ -5,7 +5,8 @@
 # the results csv (gzip + base64 between Q1000-B64 lines, the artifact host is not reachable from where it is read).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-U=$1; DS=solidsketch-lora-1000q; KN=solidsketch-s5-q1000; T0=$(date +%s); LIM=$((54 * 360))
+U=$1; DS=solidsketch-lora-1000q; KN=solidsketch-s5-q1000-bos;   # run 1 (solidsketch-s5-q1000) had no <bos> at the start of the prompt
+ T0=$(date +%s); LIM=$((54 * 360))
 D=build/q1000-data; rm -rf "$D"; mkdir -p "$D"; gunzip -c tools/train/stage5/q1000/lora-1000-questions.csv.gz > "$D/lora-1000-questions.csv"
 echo "questions file: $(wc -c < "$D/lora-1000-questions.csv") bytes, sha256 $(sha256sum "$D/lora-1000-questions.csv" | cut -c1-16)"
 if ! kaggle datasets status "$U/$DS" > /dev/null 2>&1; then
