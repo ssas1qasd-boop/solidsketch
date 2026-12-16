@@ -61,7 +61,9 @@ def load_mlp(m, d):
     return ok
 
 
-def model(role):
+def model():
+    """One build: base + stage 4 merged (attention + mlp). The role branches are injected into this same model after the base
+    export (one E2B in memory, not two; run 49744508728 lost its runner during this step with two builds, cause not confirmed)."""
     m = T.build()
     kinds = {}
     for n, mod in m.model.named_modules():
@@ -70,10 +72,12 @@ def model(role):
     print("mlp projection modules by type:", kinds, flush=True)
     base = os.environ["LG_BASE"]; inject(m, cfg(base)); T.load_trained(m, base); load_mlp(m, base); T.merge_unload(m)
     print("base: stage 4 adapter merged (attention + mlp):", base, flush=True)
-    if role:
-        inject(m, cfg(role)); T.load_trained(m, role); load_mlp(m, role)
-        print("role LoRA attached as branches:", role, flush=True)
     m.eval(); return m
+
+
+def attach(m, role):
+    inject(m, cfg(role)); T.load_trained(m, role); load_mlp(m, role); m.eval()
+    print("role LoRA attached as branches:", role, flush=True)
 
 
 def main():
@@ -81,8 +85,9 @@ def main():
     out = T.out; role = os.environ["LG_ROLE"]; ac = cfg(role)
     print("role adapter config:", {k: ac.get(k) for k in ("r", "lora_alpha", "use_rslora", "target_modules")}, flush=True)
     print("base adapter config:", {k: cfg(os.environ["LG_BASE"]).get(k) for k in ("r", "lora_alpha", "use_rslora", "target_modules")}, flush=True)
-    m = model(None); T.export(m, f"{out}/base/base.onnx"); del m
+    m = model(); T.export(m, f"{out}/base/base.onnx")
     g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
+    import gc; gc.collect()
     io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.graph.input},
           "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.graph.output}}
     json.dump(io, open(f"{out}/genie_io.json", "w"), indent=1)
@@ -92,7 +97,7 @@ def main():
     print("attach points:", len(mapping), kinds, flush=True)
     if not any("mlp" in a for a in mapping): raise SystemExit("PROBLEM: no mlp attach point named in base.onnx")
     json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
-    m = model(role); gp = f"{out}/g0/g0.onnx"; T.export(m, gp); del m
+    attach(m, role); gp = f"{out}/g0/g0.onnx"; T.export(m, gp); del m
     rank, alpha = ac.get("r", 16), ac.get("lora_alpha", 32)
     c = {"name": "role", "peft_type": "LORA", "rank": rank, "alpha": alpha, "r": rank, "lora_alpha": alpha, "lora_dropout": 0.0,
          "bias": "none", "use_rslora": bool(ac.get("use_rslora")), "target_modules": MODULES, "task_type": "CAUSAL_LM",
