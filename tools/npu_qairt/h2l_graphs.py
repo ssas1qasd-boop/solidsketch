@@ -168,6 +168,7 @@ def main():
     print(f"calibration: {len(lines)} AR-{SEQ} samples; shared I/O encodings for {len(ov['activation_encodings'])} tensors:", flush=True)
     for n in ("attention_mask", "inputs_embeds", "per_layer_inputs", "past_key_4_h0_in", "swa_key_0_h0_in", "past_value_4_h0_in"):
         e = ov["activation_encodings"].get(n, [{}])[0]; print(f"  {n}: [{e.get('min')}, {e.get('max')}]", flush=True)
+    if os.environ.get("H2_NOEXPORT") == "1": return   # lora4.sh: calibration + I/O encodings only, the graph comes from lora_graphs.py
     T.drop_tables(m); T.export(m, f"{out}/nolora/nolora.onnx")
     print("no-LoRA graph:", f"{out}/nolora/nolora.onnx", "merged adapter:", AD, flush=True)
 

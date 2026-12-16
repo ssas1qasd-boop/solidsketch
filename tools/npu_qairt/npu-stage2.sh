@@ -72,7 +72,9 @@ printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s
 N=weight_sharing_model_ar128_ar1_cl${CTX}_scl512_1_of_1.serialized
 CB=("$B/qnn-context-binary-generator" --backend "$S/lib/x86_64-linux-clang/libQnnHtp.so" --model "$S/lib/x86_64-linux-clang/libQnnModelDlc.so" --output_dir "$W/bin" --config_file "$W/be.json" --binary_file "$N")
 if [ "$NL" = 1 ]; then step context_noadapter "${CB[@]}" --dlc_path "$(IFS=,; echo "${DL[*]}")" || exit 1
-else step context "${CB[@]}" --dlc_path "$(IFS=,; echo "${DL[*]}")" --adapter_weight_config "$W/adapters.yaml" || step context_noadapter "${CB[@]}" --dlc_path "$(IFS=,; echo "${DL[*]}")" || exit 1
+else step context "${CB[@]}" --dlc_path "$(IFS=,; echo "${DL[*]}")" --adapter_weight_config "$W/adapters.yaml" || {   # S2_STRICT=1 (qairt-lora4-ctx): no silent fallback
+  [ "${S2_STRICT:-0}" = 1 ] && { echo "PROBLEM: ctx bin with the role adapters failed (context.log above)"; exit 1; }
+  step context_noadapter "${CB[@]}" --dlc_path "$(IFS=,; echo "${DL[*]}")" || exit 1; }
 fi
 step utility "$B/qnn-context-binary-utility" --context_binary "$W/bin/$N.bin" --json_file "$W/bin/$N.json" || true
 # Genie validateModel Check 4 (same I/O quantization in both graphs); a ctx that fails it makes GenieDialog_create return -1
@@ -80,5 +82,6 @@ step io_check python3 "$H/genie_io_check.py" check "$W/bin/$N.json" || exit 1
 cp "$W/bin/$N.json" "$O/" || true
 ls -la "$W/bin"; python3 -c "import json;d=json.load(open('$W/bin/$N.json'))['info'];print([(g['info']['graphName'],g['info']['numGraphInputs']) for g in d['graphs']])" 2>/dev/null
 A=(); for r in worker retry judge plan; do f=$(ls "$W"/bin/*"_${r}_"* "$W"/bin/*"_${r}."* 2>/dev/null | head -1); [ -n "$f" ] && A+=("$r=$f"); done; echo "adapter bins: ${A[*]:-none}"
+[ "${S2_STRICT:-0}" = 1 ] && [ ${#A[@]} -ne 4 ] && { echo "PROBLEM: expected 4 adapter bins (worker retry judge plan), got ${#A[@]}"; exit 1; }
 step bundle /mnt/q/vh/bin/python -u "$H/genie_bundle.py" "$W" "$O" "$MD" "$LAY" "$CTX" "$W/bin/$N.bin" lora_alpha "${A[@]}" || true
 tail -20 "$W/bundle.log"; du -sh "$O"
