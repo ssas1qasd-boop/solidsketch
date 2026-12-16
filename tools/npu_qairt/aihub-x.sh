@@ -3,7 +3,8 @@
 # the AI Hub path that passed on the Qualcomm device (run 49214124760), for a stage 5 model once its Kaggle kernel is complete.
 #   key  worker|retry|judge|plan = base + stage 4 adapter (kernel solidsketch-lora-s4) + role LoRA (kernel solidsketch-s5w-stage4-e2b-<key>),
 #        both merged (kernel_worker.py trains the role on base + stage 4 merged); main = stage 5 main adapter (kernel solidsketch-lora-s5,
-#        continued from the stage 4 adapter, so it replaces it)
+#        continued from the stage 4 adapter, so it replaces it); s4 = base + stage 4 adapter only, the base of the APK with
+#        4 switchable role LoRAs (owner 2026-12-16 07:04 "اختياري رقم ١")
 #   step h2l   float no-LoRA AR-128 graph + calibration (training rows) -> AI Hub quantize job (job id in artifact <plan>)
 #        ar128 that job's ranges -> simulator compare + AR-128 DLC, AI Hub model saved to private Kaggle dataset solidsketch-h2l-aihub-<key>
 #        ar1   same ranges -> AR-1 DLC          ctx  ctx bin + Genie Check 4 + bundle        qdc  Qualcomm device test of that bundle
@@ -13,7 +14,8 @@ P=${PLAN:?}; X=${P#qairt-aihub-x-}; STEP=${X##*-}; KEY=${X%-*}; AX=qairt-aihub-x
 case "$KEY" in
   worker|retry|judge|plan) export NPU_KERNELS="solidsketch-lora-s4 solidsketch-s5w-stage4-e2b-$KEY";;
   main) export NPU_KERNELS="solidsketch-lora-s5";;
-  *) echo "PROBLEM: key '$KEY' must be worker, retry, judge, plan or main"; exit 1;;
+  s4) export NPU_KERNELS="solidsketch-lora-s4";;   # base + stage 4 only (attention + mlp merged): AI Hub ranges for the switchable-LoRA APK
+  *) echo "PROBLEM: key '$KEY' must be worker, retry, judge, plan, main or s4"; exit 1;;
 esac
 echo "model $KEY: kernels $NPU_KERNELS, step $STEP"
 job() { local R; R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$AX-h2l&per_page=1" -q '.artifacts[0].workflow_run.id')
