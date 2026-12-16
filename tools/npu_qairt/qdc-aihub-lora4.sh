@@ -10,6 +10,7 @@
 set -uo pipefail
 S=$QAIRT_SDK; O=${1:-qairt-out}; mkdir -p "$O"; O=$(cd "$O" && pwd); H=$(cd "$(dirname "$0")" && pwd)
 N=${QDC_L4_BATCH:?}; T=${QDC_TARGET:-$(cat "$H/lora4_q/qdc_target.txt" 2>/dev/null)}; DR=/data/local/tmp/ssl4
+W=/mnt/l4; sudo mkdir -p "$W" && sudo chown "$(id -u):$(id -g)" "$W" || { W=$RUNNER_TEMP/l4; mkdir -p "$W"; }
 sec() { echo; echo "=================== QDC lora4 b$N: $* ==================="; }
 [ -n "${QDC_SSH_KEY:-}" ] || { echo "PROBLEM: secret QDC_SSH_KEY is empty in this job"; exit 1; }
 [ -n "$T" ] || { echo "PROBLEM: no QDC session (lora4_q/qdc_target.txt)"; exit 1; }
@@ -24,8 +25,8 @@ echo "questions in batch $N: $(wc -l < "$O/list.tsv"), target $T"; [ -s "$O/list
 python3 -m pip install -q tokenizers > /dev/null 2>&1 || echo "NOTE: tokenizers install failed"
 
 sec "1 ssh tunnel"
-curl -sSLo /mnt/pt.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo /mnt/pt.zip -d /mnt
-ADB=/mnt/platform-tools/adb; "$ADB" kill-server 2>/dev/null
+curl -sSLo "$W/pt.zip" https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo "$W/pt.zip" -d "$W"
+ADB=$W/platform-tools/adb; "$ADB" kill-server 2>/dev/null
 K=/tmp/qdc_key; umask 077; printf '%s\n' "$QDC_SSH_KEY" > "$K"; umask 022
 ssh -i "$K" -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
   -L "5037:$T" -N sshtunnel@ssh.qdc.qualcomm.com > "$O/ssh.txt" 2>&1 & SP=$!
@@ -54,7 +55,7 @@ if [ "$(A shell "ls $DR/lib/genie-t2t-run 2>/dev/null" | tr -d '\r')" != "$DR/li
 fi
 R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=qairt-lora4-ctx&per_page=1" -q '.artifacts[0].workflow_run.id')
 [ -n "$R" ] || { echo "PROBLEM: no qairt-lora4-ctx artifact"; kill $SP; rm -f "$K"; exit 1; }
-B=/mnt/b; rm -rf "$B"; gh run download "$R" -R "$GITHUB_REPOSITORY" -n qairt-lora4-ctx -D "$B" 2>&1 | tail -2
+B=$W/b; rm -rf "$B"; gh run download "$R" -R "$GITHUB_REPOSITORY" -n qairt-lora4-ctx -D "$B" 2>&1 | tail -2
 C=$(find "$B" -name genie_config.json | head -1); G=$(dirname "$C"); TJ=$(find "$B" -name tokenizer.json | head -1)
 python3 - "$C" "$G/genie_config_qdc.json" <<'PY'
 import json, sys
