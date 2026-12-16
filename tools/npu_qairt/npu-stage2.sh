@@ -81,7 +81,9 @@ step utility "$B/qnn-context-binary-utility" --context_binary "$W/bin/$N.bin" --
 step io_check python3 "$H/genie_io_check.py" check "$W/bin/$N.json" || exit 1
 cp "$W/bin/$N.json" "$O/" || true
 ls -la "$W/bin"; python3 -c "import json;d=json.load(open('$W/bin/$N.json'))['info'];print([(g['info']['graphName'],g['info']['numGraphInputs']) for g in d['graphs']])" 2>/dev/null
-A=(); for r in worker retry judge plan; do f=$(ls "$W"/bin/*"_${r}_"* "$W"/bin/*"_${r}."* 2>/dev/null | head -1); [ -n "$f" ] && A+=("$r=$f"); done; echo "adapter bins: ${A[*]:-none}"
-[ "${S2_STRICT:-0}" = 1 ] && [ ${#A[@]} -ne 4 ] && { echo "PROBLEM: expected 4 adapter bins (worker retry judge plan), got ${#A[@]}"; exit 1; }
+# one section file per graph and role (generator: <graph>_<role>_weights.bin); a role's sections in the graph order AR-128, AR-1
+A=(); for r in worker retry judge plan; do f=$(for SEQ in 128 1; do ls "$W"/bin/ar${SEQ}_cl${CTX}_${r}_weights.bin 2>/dev/null; done | paste -sd,)
+  [ -n "$f" ] || f=$(ls "$W"/bin/*"_${r}_"* "$W"/bin/*"_${r}."* 2>/dev/null | head -1); [ -n "$f" ] && A+=("$r=$f"); done; echo "adapter bins: ${A[*]:-none}"
+[ "${S2_STRICT:-0}" = 1 ] && { [ ${#A[@]} -ne 4 ] || printf '%s\n' "${A[@]}" | grep -qv ","; } && { echo "PROBLEM: expected 4 roles x 2 graph sections, got ${A[*]:-none}"; exit 1; }
 step bundle /mnt/q/vh/bin/python -u "$H/genie_bundle.py" "$W" "$O" "$MD" "$LAY" "$CTX" "$W/bin/$N.bin" lora_alpha "${A[@]}" || true
 tail -20 "$W/bundle.log"; du -sh "$O"

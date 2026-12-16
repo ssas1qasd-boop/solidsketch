@@ -26,7 +26,10 @@ shutil.copy(ctxbin, O / ctxbin.name)
 for d in ctxbin.parent.glob("*_default_adapter.bin"): shutil.copy(d, O / d.name)   # written by the generator next to the sections
 shutil.copy(ck / "tokenizer.json", O / "tokenizer.json")
 from genie_lora import lora_block
-for r, b in ads.items(): shutil.copy(b, O / f"lora-{r}.bin")
+sec = {}   # role -> its section files in the bundle: lora-<role>.bin (AR-128 graph), lora-<role>-2.bin (AR-1 graph) ...
+for r, b in ads.items():
+    sec[r] = [f"lora-{r}.bin" if i == 0 else f"lora-{r}-{i + 1}.bin" for i in range(len(b.split(",")))]
+    for f, n in zip(b.split(","), sec[r]): shutil.copy(f, O / n)
 
 
 def lut(e, key):
@@ -51,7 +54,7 @@ cfg = {"dialog": {"version": 1, "type": "basic", "max-num-tokens": 500,
                                      "rope-scaling": {"rope-type": "proportional", "partial-rotary-factor": 0.25}},
                                     {"prefix": "swa_", "type": "rope", "rope-dim": 128, "rope-theta": 10000.0}]}},
     "embedding": lut(emb, "embedding"), "perlayer-embedding": lut(emb, "perlayer_embedding")}}
-lb = lora_block(alpha, list(ads))   # no adapter -> no lora block; adapters carry bin-sections, never path
+lb = lora_block(alpha, sec)   # no adapter -> no lora block; adapters carry bin-sections, never path
 if lb: cfg["dialog"]["engine"]["model"]["binary"]["lora"] = lb
 json.dump(cfg, open(O / "genie_config.json", "w"), indent=2)
 for f in sorted(O.iterdir()): print(f"{f.stat().st_size:>12}  {f.name}")
