@@ -18,7 +18,8 @@ esac
 echo "model $KEY: kernels $NPU_KERNELS, step $STEP"
 job() { local R; R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$AX-h2l&per_page=1" -q '.artifacts[0].workflow_run.id')
   [ -n "$R" ] || { echo "PROBLEM: no $AX-h2l artifact (run step h2l first)" >&2; return 1; }
-  gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$AX-h2l" -D /mnt/q/axj >&2 || return 1; head -1 "$(find /mnt/q/axj -name aihub_job.txt | head -1)"; }
+  gh run download "$R" -R "$GITHUB_REPOSITORY" -n "$AX-h2l" -D /mnt/q/axj >&2 || return 1
+  grep -h "LoRA tensors\|merged adapter" $(find /mnt/q/axj -name graphs.log) >&2; head -1 "$(find /mnt/q/axj -name aihub_job.txt | head -1)"; }
 case "$STEP" in
   h2l)   exec bash "$H/aihub-h2l.sh" "$@";;
   ar128|ar1) J=$(job) || exit 1; echo "AI Hub job $J"
