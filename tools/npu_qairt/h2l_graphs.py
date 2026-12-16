@@ -52,12 +52,19 @@ def model():
     # TL_MERGE_CHAIN=dir1:dir2 (owner 2026-12-14 06:29 stage 5 the same way): merged into the base in that order, e.g. stage 4 then a
     # stage 5 role LoRA (kernel_worker.py trains the role on base + stage 4 merged)
     chain = [x for x in os.environ.get("TL_MERGE_CHAIN", "").split(":") if x] or ([d] if d else [])
+    # H2_ATTACH=1 (owner 2026-12-16 07:04 option 1, switchable role LoRAs): the last adapter of the chain is NOT merged but attached as
+    # LoRA branches (attention SHA + mlp, lora_graphs.py), so AI Hub's job gives ranges for the branch tensors too; the calibration
+    # rows then run through base + stage 4 + that role, as the phone will
+    role = chain.pop() if os.environ.get("H2_ATTACH") == "1" and len(chain) > 1 else None
     for a in chain:
         ac = json.load(open(f"{a}/adapter_config.json"))
         inject_adapter_in_model(LoraConfig(r=ac.get("r", 16), lora_alpha=ac.get("lora_alpha", 32), lora_dropout=0.0,
                                            use_rslora=bool(ac.get("use_rslora")), target_modules=T.TARGET), m.model, adapter_name="a")
         T.load_trained(m, a); T.merge_unload(m)
         if os.environ.get("TL_MLP", "1") == "1": merge_mlp(m, a, ac)
+    if role:
+        import lora_graphs as LG
+        LG.attach(m, role); return m, role
     m.eval(); return m, (chain[-1] if chain else d)
 
 
