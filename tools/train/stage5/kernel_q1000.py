@@ -4,6 +4,9 @@ retry, judge, plan), each question with the LoRA of its role. The prompt is the 
 template), greedy, 200 new tokens at most (as the device test). Pass = reply == expected (both stripped), as the role evals.
 Output: /kaggle/working/q1000-results.csv (id, role, pass, prompt, expected, reply) + q1000-totals.json, written as it goes."""
 import csv, glob, json, os, sys, time
+import importlib.util as _iu, subprocess as _sp
+# Kaggle image Dec 2026: peft needs torchao > 0.16 or none at all; the image has 0.10 (as kernel_worker.py). We use no torchao.
+if _iu.find_spec("torchao") is not None: _sp.run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"], check=False)
 
 csv.field_size_limit(10**9)
 OUT = "/kaggle/working"; ROLES = ("worker", "retry", "judge", "plan")

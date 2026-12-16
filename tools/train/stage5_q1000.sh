@@ -29,7 +29,8 @@ while :; do
       O=build/q1000; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
       ls -la "$O"; L=$(ls "$O"/*.log 2>/dev/null | head -1); [ -n "$L" ] && tail -c 8000 "$L"
       [ -s "$O/q1000-totals.json" ] && echo "PARTIAL $(cat "$O/q1000-totals.json")"
-      echo "PROBLEM: $KN ended with $s"; exit 1;;
+      [ "$pushed" = 1 ] && { echo "PROBLEM: $KN ended with $s"; exit 1; }
+      echo "$KN ended with ERROR before this run (older code): pushing it again once";&
     *[Nn]ot\ [Ff]ound*|*404*|*"Cannot access kernel"*)
       [ "$pushed" = 1 ] && { sleep 60; continue; }
       kaggle kernels list --mine 2>/dev/null | grep -iE "running|queued" && { echo "another kernel is running: wait"; sleep 300; continue; }
