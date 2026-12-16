@@ -10,7 +10,7 @@ set -uo pipefail
 O=${1:-out}; S=${QAIRT_SDK:?}; H=$(cd "$(dirname "$0")" && pwd); SEQ=${L4_SEQ:?}; CTX=8192; G=ar${SEQ}_cl${CTX}
 W=/mnt/q/l4; GD=$W/g; mkdir -p "$W" "$O" "$GD"; P=/mnt/q/vh/bin/python
 step() { local n=$1; shift; echo "## $n $(date -u +%H:%M)"; "$@" > "$W/$n.log" 2>&1; local rc=$?; echo "rc=$rc $(date -u +%H:%M)"; tail -${TL:-15} "$W/$n.log" | cut -c1-500 | sed 's/^/    /'; cp "$W/$n.log" "$O/" 2>/dev/null; return $rc; }
-SWAP_G=${SWAP_G:-32} . "$H/venv.sh"; echo "model: $MD"; df -h / /mnt | tail -2
+SWAP_G=${SWAP_G:-40} . "$H/venv.sh"; echo "model: $MD"; df -h / /mnt | tail -2
 ( while sleep 120; do echo "$(date -u +%H:%M) $(free -m | awk '/Mem/{print "mem "$3} /Swap/{print "swap "$3}' | tr '\n' ' ') $(df -h /mnt | awk 'NR==2{print "disk "$3}')"; done ) &
 RS="worker retry judge plan"; export NPU_KERNELS="solidsketch-lora-s4$(for r in $RS; do printf ' solidsketch-s5w-stage4-e2b-%s' "$r"; done)"
 . "$H/adapters.sh"; IFS=: read -r S4 RW RR RJ RP <<< "$TL_MERGE_CHAIN"; [ -n "$RP" ] || { echo "PROBLEM: expected 5 adapters, got $TL_MERGE_CHAIN"; exit 1; }

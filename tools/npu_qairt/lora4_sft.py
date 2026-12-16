@@ -4,7 +4,10 @@ The creator ran once, on the worker graph (lora_graphs.py LG_PART=role): its rol
 dtypes, the integer *_indices). Every role is written from its own HF adapter with the same mapping trunk_lora.load_trained /
 lora_graphs.mlp_lora use (q/k/v: lora_A = A, lora_B = the rows of head h; o_proj_conv and mlp: A, B), so no extra export is needed.
 Where the creator puts the HF scaling (alpha / r) is not assumed: the worker built here must equal the creator's worker for one of
-the placements A*1,B*1 | A*1,B*s | A*s,B*1, otherwise PROBLEM and nothing is written.
+the placements A*1,B*1 | A*1,B*s | A*s,B*1, otherwise PROBLEM and nothing is written. Run qairt-lora4-ar128 (2026-12-16) showed
+the creator keeps the weights unscaled; whether its graph still multiplies by alpha/r is read from base_model.onnx next to the
+template (graph_scale): a constant Mul = s on every branch -> weights stay unscaled; no constant Mul -> s goes into B, so that
+lora_alpha = 1 (the calibrated value, Genie applyLora sets no strength) gives the HF result.
 usage: lora4_sft.py <creator role.safetensors> <out dir> worker=<dir> retry=<dir> judge=<dir> plan=<dir>   (worker first)"""
 import json, re, sys
 import numpy as np
@@ -25,6 +28,35 @@ def hf(d):
         if m: out[(int(m.group(1)), m.group(2))] = (A.astype(np.float32), sd[k.replace("lora_A", "lora_B")].astype(np.float32))
     r, al = ac.get("r", 16), ac.get("lora_alpha", 32)
     return out, al / (r ** 0.5 if ac.get("use_rslora") else r)
+
+
+def graph_scale(onnx_path, aps):
+    """Constant factors on each LoRA branch (loraA Conv .. the Add into the base path) of the creator graph: {ap: [values]}."""
+    import onnx
+    from onnx import numpy_helper
+    g = onnx.load(onnx_path, load_external_data=False).graph
+    const = {i.name: numpy_helper.to_array(i) for i in g.initializer if not i.data_location}
+    for n in g.node:
+        if n.op_type == "Constant" and n.attribute: const[n.output[0]] = numpy_helper.to_array(n.attribute[0].t)
+    cons = {}
+    for n in g.node:
+        for i in n.input: cons.setdefault(i, []).append(n)
+    out = {}
+    for ap in aps:
+        st = [n for n in g.node if n.op_type == "Conv" and n.name.startswith(f"{ap}_loraA_Conv")]
+        if len(st) != 1: raise SystemExit(f"PROBLEM: {ap}: {len(st)} loraA Conv nodes in {onnx_path}")
+        seen, todo, f, adds = set(), [st[0]], [], 0
+        while todo:
+            n = todo.pop()
+            if id(n) in seen: continue
+            seen.add(id(n))
+            if n.op_type == "Add": adds += 1; continue
+            if n.op_type == "Mul":
+                f += [float(np.asarray(const[i]).reshape(-1)[0]) for i in n.input if i in const and np.asarray(const[i]).size == 1]
+            for o in n.output: todo += cons.get(o, [])
+        if adds == 0: raise SystemExit(f"PROBLEM: {ap}: branch reaches no Add")
+        out[ap] = f
+    return out
 
 
 def build(tmpl, aps, heads, d):
@@ -75,6 +107,15 @@ def main():
         if err < 1e-3 and best is None: best = (ca != 1.0, cb != 1.0, nm)
     if best is None: raise SystemExit("PROBLEM: no scaling placement reproduces the creator's worker tensors; nothing written")
     sa, sb, nm = best; print(f"placement: {nm}", flush=True)
+    import os
+    gs = graph_scale(os.path.join(os.path.dirname(tp), "base_model.onnx"), aps)
+    kinds = {tuple(round(v, 4) for v in f) for f in gs.values()}
+    print(f"constant factors on the branches (loraA .. Add): {sorted(kinds)}; HF scale {s:g}", flush=True)
+    if kinds == {(round(s, 4),)}: print("graph multiplies by alpha/r itself -> weights as placed", flush=True)
+    elif kinds == {()}:
+        if sa or sb: raise SystemExit("PROBLEM: creator weights scaled and no constant in the graph: not expected, nothing written")
+        sb = True; print("graph has no alpha/r constant -> alpha/r goes into B (lora_alpha stays 1.0)", flush=True)
+    else: raise SystemExit("PROBLEM: branch constants not understood, nothing written")
     for r, d in roles.items():
         res, s = build(tmpl, aps, heads, d) if r != first else (res, s); out = {k: tmpl[k] for k in other}
         for ap, (A, B) in res.items():
