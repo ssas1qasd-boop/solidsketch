@@ -116,6 +116,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: '${{ inputs.plan }}', path: qairt-out }
+  # the 1000 LoRA-role questions as one CSV, printed into the log (gzip+base64) because artifacts can't be fetched by the agent
+  role-qfile:
+    if: inputs.plan == 'role-qfile'
+    runs-on: ubuntu-latest
+    permissions: { actions: read, contents: read }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          RR=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=role-rows&per_page=1" -q '.artifacts[0].workflow_run.id'); echo "role-rows run $RR"
+          gh run download "$RR" -n role-rows -D /tmp/rr
+          python3 tools/npu_qairt/role_test_questions.py /tmp/rr/role-rows/rows.jsonl /tmp/rq
+          python3 tools/npu_qairt/role_qfile.py /tmp/rq lora-1000-questions.csv; sha256sum lora-1000-questions.csv
+          echo "QFILE-BEGIN"; gzip -9c lora-1000-questions.csv | base64 -w 200; echo "QFILE-END"
+      - uses: actions/upload-artifact@v4
+        with: { name: role-qfile, path: lora-1000-questions.csv }
   apk-model:
     if: startsWith(inputs.plan, 'apk-model-')
     uses: ./.github/workflows/apk-model.yml
@@ -133,7 +149,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'qairt-') && !startsWith(inputs.plan, 'qdc-loop-') && inputs.plan != 'chat-loops' && inputs.plan != 'jvm-tests' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'qairt-') && !startsWith(inputs.plan, 'qdc-loop-') && inputs.plan != 'chat-loops' && inputs.plan != 'jvm-tests' && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' && inputs.plan != 'role-qfile' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 240
