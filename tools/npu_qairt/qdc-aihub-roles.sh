@@ -7,11 +7,15 @@
 # The SSH key comes from secret QDC_SSH_KEY (env); it is written to a 600 file and never printed.
 set -uo pipefail
 S=$QAIRT_SDK; O=${1:-qairt-out}; mkdir -p "$O"; O=$(cd "$O" && pwd); H=$(cd "$(dirname "$0")" && pwd)
-N=${QDC_ROLE_BATCH:?}; Q="$H/role_q/b$N.jsonl"; T=${QDC_TARGET:-$(cat "$H/role_q/qdc_target.txt" 2>/dev/null)}
+N=${QDC_ROLE_BATCH:?}; Q=/mnt/rq/b$N.jsonl; T=${QDC_TARGET:-$(cat "$H/role_q/qdc_target.txt" 2>/dev/null)}
 DR=/data/local/tmp/ssr; sec() { echo; echo "=================== QDC roles b$N: $* ==================="; }
 [ -n "${QDC_SSH_KEY:-}" ] || { echo "PROBLEM: secret QDC_SSH_KEY is empty in this job"; exit 1; }
 [ -n "$T" ] || { echo "PROBLEM: no QDC session (role_q/qdc_target.txt)"; exit 1; }
-[ -f "$Q" ] || { echo "PROBLEM: $Q missing"; exit 1; }; echo "questions: $(wc -l < "$Q"), target $T"
+# the 1000 questions come from the latest role-rows artifact (plan role-rows on branch s5-role-test), the same every batch
+RR=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=role-rows&per_page=1" -q '.artifacts[0].workflow_run.id')
+gh run download "$RR" -R "$GITHUB_REPOSITORY" -n role-rows -D /mnt/rr > /dev/null 2>&1
+python3 "$H/role_test_questions.py" /mnt/rr/role-rows/rows.jsonl /mnt/rq || echo "NOTE: fewer than 1000 questions"
+[ -s "$Q" ] || { echo "PROBLEM: $Q missing (role-rows run $RR)"; exit 1; }; echo "role-rows run $RR, questions: $(wc -l < "$Q"), target $T"
 
 sec "1 ssh tunnel"
 curl -sSLo /mnt/pt.zip https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo /mnt/pt.zip -d /mnt
@@ -71,15 +75,15 @@ PY
 while IFS=$'\t' read -r id r; do
   A push "$O/p/$id.txt" "$DR/$r/q.txt" > /dev/null; t0=$(date +%s.%N)
   A shell "cd $DR/$r && export LD_LIBRARY_PATH=$DR/lib ADSP_LIBRARY_PATH=$DR/lib && $DR/lib/genie-t2t-run -c genie_config_qdc.json --prompt_file q.txt 2>&1" < /dev/null > "$O/t.txt"
-  python3 - "$id" "$r" "$t0" "$O/t.txt" >> "$O/role_b$N.jsonl" <<'PY'
+  python3 - "$id" "$r" "$t0" "$O/t.txt" /mnt/rq/expect.json >> "$O/role_b$N.jsonl" <<'PY'
 import json, re, sys, time
-i, r, t0, f = sys.argv[1:5]; t = open(f, encoding="utf-8", errors="replace").read()
+i, r, t0, f = sys.argv[1:5]; t = open(f, encoding="utf-8", errors="replace").read(); e = json.load(open(sys.argv[5], encoding="utf-8"))[i]
 m = re.search(r"\[BEGIN\]:\s?(.*?)\[END\]", t, re.S)
 err = "" if m else "\n".join(l for l in t.splitlines() if "QnnDsp <V>" not in l and "FWL_MTSB" not in l)[-600:]
 print(json.dumps({"id": i, "role": r, "reply": m.group(1).strip() if m else "", "seconds": round(time.time() - float(t0), 1),
-                  "error": err}, ensure_ascii=False))
+                  "error": err, "lang": e["lang"], "source": e["source"], "ask": e["ask"][-400:], "gold": e["gold"]}, ensure_ascii=False))
 PY
-  tail -1 "$O/role_b$N.jsonl" | cut -c1-300
+  echo "ROLEQ $(tail -1 "$O/role_b$N.jsonl")"
 done < <(python3 -c "import json,sys
 for l in open(sys.argv[1],encoding='utf-8'):
   if l.strip(): q=json.loads(l); print(q['id']+'\t'+q['role'])" "$Q")
