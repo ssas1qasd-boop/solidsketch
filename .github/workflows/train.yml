@@ -201,6 +201,11 @@ jobs:
         run: |
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/stage5_roles_chain.sh "$U" 2>&1 | tee s5-roles-run.txt; exit ${PIPESTATUS[0]}
+      - name: Stage 5 role LoRAs, the 1000 role questions before compression (owner 2026-12-16) - one Kaggle GPU kernel
+        if: inputs.mode == 'train-s5-q1000'
+        run: |
+          U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          bash tools/train/stage5_q1000.sh "$U" 2>&1 | tee s5-q1000-run.txt; exit ${PIPESTATUS[0]}
       - name: Kernel status and output
         if: inputs.mode == 'train-pull'
         run: bash tools/train/pull.sh 2>&1 | tee pull.txt
