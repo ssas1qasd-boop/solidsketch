@@ -65,7 +65,7 @@ done
 if [ "$PH" = dlc ]; then for SEQ in ${S2_SEQS}; do G=ar${SEQ}_cl${CTX}; mv "$W/${G}_q.dlc" "$O/"; [ "$NL" = 1 ] || cp "$W/$G"/creator/{worker,retry,judge,plan}.safetensors "$O/"; done; ls -la "$O"; exit 0; fi
 [ "$NL" = 1 ] || /mnt/q/vh/bin/python "$H/fix_adapters.py" $(ls "$W"/ar*/creator/*.safetensors | grep -v _i32)
 [ "$NL" = 1 ] || { echo "use_case:"; for r in worker retry judge plan; do for SEQ in 128 1; do G=ar${SEQ}_cl${CTX}
-  printf -- "- name: %s\n  graph: %s_q\n  weights: %s\n  weights_only: true\n" "$r" "$G" "$W/$G/creator/${r}_i32.safetensors"; done; done; } > "$W/adapters.yaml"
+  printf -- "- name: %s\n  graph: %s\n  weights: %s\n  weights_only: true\n" "$r" "$G" "$W/$G/creator/${r}_i32.safetensors"; done; done; } > "$W/adapters.yaml"
 TL=400 step cbg_help "$B/qnn-context-binary-generator" --help >/dev/null; grep -n -A6 "dlc_path\|weight_sharing\|graph_names" "$W/cbg_help.log" | head -40
 printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}],"context":{"weight_sharing_enabled":true}}' > "$W/htp.json"
 printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s"}}' "$S/lib/x86_64-linux-clang/libQnnHtpNetRunExtensions.so" "$W/htp.json" > "$W/be.json"
