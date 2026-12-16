@@ -13,7 +13,10 @@ export NPU_KERNELS="solidsketch-lora-s4 solidsketch-s5w-stage4-e2b-worker"; . "$
 export LG_BASE=${TL_MERGE_CHAIN%%:*} LG_ROLE=${TL_MERGE_CHAIN##*:}; echo "base adapter $LG_BASE, role adapter $LG_ROLE"
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" PYTHONPATH="$S/lib/python:${PYTHONPATH:-}" LD_LIBRARY_PATH="$S/lib/x86_64-linux-clang:${LD_LIBRARY_PATH:-}"
 B=$S/bin/x86_64-linux-clang; G=$W/g
-TL=40 step graphs /mnt/q/vh/bin/python -u "$H/lora_graphs.py" "$MD" "$G" 35 128 8192 || exit 1
+# one export per process (two in one process lost the runner twice, cause not confirmed); memory/disk ticks like npu-stage2
+( while sleep 120; do echo "$(date -u +%H:%M) $(free -m | awk '/Mem/{print "mem "$3} /Swap/{print "swap "$3}' | tr '\n' ' ') $(df -h /mnt | awk 'NR==2{print "disk "$3}')"; done ) &
+LG_PART=base TL=40 step graphs_base /mnt/q/vh/bin/python -u "$H/lora_graphs.py" "$MD" "$G" 35 128 8192 || exit 1
+LG_PART=role TL=20 step graphs_role /mnt/q/vh/bin/python -u "$H/lora_graphs.py" "$MD" "$G" 35 128 8192 || exit 1
 df -h / /mnt | tail -2
 step creator python3.12 "$B/qairt-lora-model-creator" --lora_config "$G/lora.yaml" --output_dir "$G/creator" --quant_updatable_mode none || exit 1
 ls -la "$G/creator" | head -20

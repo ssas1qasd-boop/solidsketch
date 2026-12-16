@@ -122,23 +122,29 @@ def attach(m, role):
 
 
 def main():
+    """LG_PART=base: base + stage 4 merged -> base.onnx, genie_io.json, node_mapping.json. LG_PART=role: the same base build with the
+    role LoRA attached -> g0.onnx, role.json, lora.yaml. One E2B and one export per process: runs 49744508728 and 49758024519 lost
+    their runner about 54 min in with two exports in one process (cause not confirmed; nolora_main notes the same for run 48306982675)."""
     import onnx, yaml
-    out = T.out; role = os.environ["LG_ROLE"]; ac = cfg(role)
-    print("role adapter config:", {k: ac.get(k) for k in ("r", "lora_alpha", "use_rslora", "target_modules")}, flush=True)
-    print("base adapter config:", {k: cfg(os.environ["LG_BASE"]).get(k) for k in ("r", "lora_alpha", "use_rslora", "target_modules")}, flush=True)
-    m = model(); T.export(m, f"{out}/base/base.onnx")
-    g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
-    import gc; gc.collect()
-    io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.graph.input},
-          "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.graph.output}}
-    json.dump(io, open(f"{out}/genie_io.json", "w"), indent=1)
-    mapping = {n.name: n.name for n in g.graph.node if n.op_type == "Conv" and n.name.startswith("layers.")}
-    kinds = {}
-    for a in mapping: k = re.sub(r"^layers\.\d+\.\w+\.", "", re.sub(r"\.\d+$", "", a)); kinds[k] = kinds.get(k, 0) + 1
-    print("attach points:", len(mapping), kinds, flush=True)
-    if not any("mlp" in a for a in mapping): raise SystemExit("PROBLEM: no mlp attach point named in base.onnx")
-    json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
-    attach(m, role); gp = f"{out}/g0/g0.onnx"; T.export(m, gp); del m
+    out = T.out; role = os.environ["LG_ROLE"]; ac = cfg(role); part = os.environ.get("LG_PART", "base")
+    print("part:", part, "role adapter config:", {k: ac.get(k) for k in ("r", "lora_alpha", "use_rslora", "target_modules")}, flush=True)
+    if part == "base":
+        print("base adapter config:", {k: cfg(os.environ["LG_BASE"]).get(k) for k in ("r", "lora_alpha", "use_rslora", "target_modules")}, flush=True)
+        m = model(); T.export(m, f"{out}/base/base.onnx"); del m
+        import gc; gc.collect()
+        g = onnx.load(f"{out}/base/base.onnx", load_external_data=False)
+        io = {"inputs": {i.name: [d.dim_value for d in i.type.tensor_type.shape.dim] for i in g.graph.input},
+              "outputs": {o.name: [d.dim_value for d in o.type.tensor_type.shape.dim] for o in g.graph.output}}
+        json.dump(io, open(f"{out}/genie_io.json", "w"), indent=1)
+        mapping = {n.name: n.name for n in g.graph.node if n.op_type == "Conv" and n.name.startswith("layers.")}
+        kinds = {}
+        for a in mapping: k = re.sub(r"^layers\.\d+\.\w+\.", "", re.sub(r"\.\d+$", "", a)); kinds[k] = kinds.get(k, 0) + 1
+        print("attach points:", len(mapping), kinds, flush=True)
+        if not any("mlp" in a for a in mapping): raise SystemExit("PROBLEM: no mlp attach point named in base.onnx")
+        json.dump(mapping, open(f"{out}/base/node_mapping.json", "w"), indent=1)
+        return 0
+    mapping = json.load(open(f"{out}/base/node_mapping.json"))
+    m = model(); attach(m, role); gp = f"{out}/g0/g0.onnx"; T.export(m, gp); del m
     rank, alpha = ac.get("r", 16), ac.get("lora_alpha", 32)
     c = {"name": "role", "peft_type": "LORA", "rank": rank, "alpha": alpha, "r": rank, "lora_alpha": alpha, "lora_dropout": 0.0,
          "bias": "none", "use_rslora": bool(ac.get("use_rslora")), "target_modules": MODULES, "task_type": "CAUSAL_LM",
