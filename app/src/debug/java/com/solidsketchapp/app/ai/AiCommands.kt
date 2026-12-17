@@ -82,7 +82,16 @@ object AiCommands {
         append("A question about the model (where is Box 1?, فين Box 1؟, what is there?) -> {\"tool\":\"listBodies\"}\n")
         append("then, after Result: \"Box 1\": 20.0 x 60.0 x 100.0 mm at x 0.0, y 0.0, z 0.0..100.0 ->\n")
         append("{\"answer\":\"Box 1 is 20 x 60 x 100 mm, centred at x 0, y 0, from z 0 to 100.\"}\n")
-        append("Never write Result lines yourself, never more than one line, never a size or position the user did not give.")
+        // owner 2026-12-14 13:45 "الاتنين": the QDC-tested prompt rules (qdc_app_prompt_fix2.txt, run 49274913963: a7 and e19 right, controls unchanged)
+        append("cylinder d 25 at x 3 y 3 -> {\"answer\":\"What height should the cylinder be?\"}\n")
+        append("box 30 x 12 at x 0 y 0 -> {\"answer\":\"What height should the box be?\"}\n")
+        append("sphere at x 0 y 0 -> {\"answer\":\"What diameter should the sphere be?\"}\n")
+        append("pentagon prism af 16 h 4 -> {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}\n")
+        append("box 1 x 2 x 3 cm -> {\"tool\":\"createBox\",\"w\":10,\"d\":20,\"h\":30,\"x\":0,\"y\":0,\"z\":0}\n")
+        append("Never write Result lines yourself, never more than one line, never a size or position the user did not give.\n")
+        append("If the task leaves out a size the tool needs (cylinder: d and h; box: w, d and h; sphere: d; prism: af and h), do not make one up: answer {\"answer\":\"<ask for the missing size>?\"} and build nothing.\n")
+        append("createPrism makes 4, 6 or 8 sides only: a triangle (3), pentagon (5), heptagon (7), 12 sides or any other count -> {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}.\n")
+        append("Sizes in cm are 10 times as many mm (2 cm -> 20). Arabic digits ٠-٩ are 0-9 (١٨ -> 18); a letter O inside a number is 0 (5O -> 50).")
     }
 
     // ---- b) the grammar ----
