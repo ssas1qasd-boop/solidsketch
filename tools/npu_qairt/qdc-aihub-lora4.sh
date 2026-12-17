@@ -55,22 +55,25 @@ if [ "$(A shell "ls $DR/lib/genie-t2t-run 2>/dev/null" | tr -d '\r')" != "$DR/li
 fi
 R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=qairt-lora4-ctx&per_page=1" -q '.artifacts[0].workflow_run.id')
 [ -n "$R" ] || { echo "PROBLEM: no qairt-lora4-ctx artifact"; kill $SP; rm -f "$K"; exit 1; }
-B=$W/b; rm -rf "$B"; gh run download "$R" -R "$GITHUB_REPOSITORY" -n qairt-lora4-ctx -D "$B" 2>&1 | tail -2
-C=$(find "$B" -name genie_config.json | head -1); G=$(dirname "$C"); TJ=$(find "$B" -name tokenizer.json | head -1)
-python3 - "$C" "$G/genie_config_qdc.json" <<'PY'
+# the 4.7GB download only when the device lacks this ctx run (later batches reuse the bundle and its genie_config_qdc.json)
+if [ "$(A shell "cat $DR/m/ctx_run 2>/dev/null" | tr -d '\r')" = "$R" ] && A shell "ls $DR/m/genie_config_qdc.json" > /dev/null 2>&1; then
+  echo "bundle of ctx run $R already on the device, no download"
+  G=$W/b; rm -rf "$G"; mkdir -p "$G"; A pull "$DR/m/tokenizer.json" "$G/" > /dev/null; TJ=$G/tokenizer.json
+else
+  B=$W/b; rm -rf "$B"; gh run download "$R" -R "$GITHUB_REPOSITORY" -n qairt-lora4-ctx -D "$B" 2>&1 | tail -2
+  C=$(find "$B" -name genie_config.json | head -1); G=$(dirname "$C"); TJ=$(find "$B" -name tokenizer.json | head -1)
+  python3 - "$C" "$G/genie_config_qdc.json" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1])); c["dialog"]["max-num-tokens"] = 200   # the app's maxTokens
 lo = c["dialog"]["engine"]["model"]["binary"].get("lora"); print("lora block:", json.dumps(lo))
 json.dump(c, open(sys.argv[2], "w"), indent=1)
 PY
-if [ "$(A shell "cat $DR/m/ctx_run 2>/dev/null" | tr -d '\r')" = "$R" ]; then echo "bundle of ctx run $R already on the device"
-else
   A shell "rm -rf $DR/m; mkdir -p $DR/m"; t0=$(date +%s)
   for f in "$G"/*; do A push "$f" "$DR/m/" | tail -1 || echo "PROBLEM: push failed for $(basename "$f")"; done
   printf '%s' "$R" > /tmp/ctx_run; A push /tmp/ctx_run "$DR/m/ctx_run" > /dev/null
   echo "pushed ctx run $R ($(du -sh "$G" | cut -f1)) in $(( $(date +%s) - t0 )) s"
+  A push "$G/genie_config_qdc.json" "$DR/m/" > /dev/null
 fi
-A push "$G/genie_config_qdc.json" "$DR/m/" > /dev/null
 GR() { A shell "cd $DR/m && export LD_LIBRARY_PATH=$DR/lib ADSP_LIBRARY_PATH=$DR/lib && $DR/lib/genie-t2t-run -c genie_config_qdc.json $* 2>&1" < /dev/null; }
 
 sec "3 BOS check (once per session)"
