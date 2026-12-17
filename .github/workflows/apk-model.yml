@@ -55,6 +55,7 @@ jobs:
           C=$(find /mnt/m/g -name genie_config.json | head -1); [ -n "$C" ] || { echo "PROBLEM: no genie_config.json in $A"; exit 1; }
           G=$(dirname "$C"); ls -l "$G" | tee -a model-source.txt
           for r in worker retry judge plan; do [ -f "$G/lora-$r.bin" ] || echo "WARNING: no lora-$r.bin" | tee -a model-source.txt; done
+          bash scripts/skill_tokens_ci.sh "$G/tokenizer.json" | tee -a model-source.txt   # owner 2026-12-17: real skill token counts
           (cd "$G" && tar --format=ustar -cf /mnt/m/genie.tar .); rm -rf /mnt/m/g
           PACK_OUT=/mnt/m/model bash scripts/pack_model.sh --any /mnt/m/genie.tar 268435456
           mkdir -p app/src/debug/assets/model; cp /mnt/m/model/manifest.tsv app/src/debug/assets/model/
@@ -74,6 +75,8 @@ jobs:
           mkdir -p /mnt/m/oldbase app/src/debug/assets; unzip -o -q /mnt/m/old/base.apk 'assets/model/*' 'assets/score/*' -d /mnt/m/oldbase
           cp -r /mnt/m/oldbase/assets/model /mnt/m/oldbase/assets/score app/src/debug/assets/
           [ -s app/src/debug/assets/model/manifest.tsv ] || { echo "PROBLEM: the old base.apk has no assets/model/manifest.tsv"; exit 1; }
+          # owner 2026-12-17: real skill token counts from the tokenizer of the Genie bundle these splits hold (apk-model-genie-<run>-<artifact>)
+          GR=${A#apk-model-genie-}; bash scripts/skill_tokens_ci.sh --artifact "${GR%%-*}" "${GR#*-}" | tee -a model-source.txt
           ls -l app/src/debug/assets/model app/src/debug/assets/score | tee -a model-source.txt
       - name: Held-out turns for the debug score screen (#2; first 20 of the 150, never committed, never training data)
         if: ${{ !startsWith(inputs.which, 'apk-model-base-') }}
@@ -177,7 +180,7 @@ jobs:
           bash ./gradlew --stop || true; rm -rf app/build/intermediates/assets app/build/intermediates/merged_assets app/build/intermediates/compressed_assets app/src/debug/assets/model app/src/debug/assets/score; df -h /
       - name: JVM tests of the score screen (#2) and greedy decoding (#19) (result in apk-check/jvm-tests.txt; the APK still uploads)
         continue-on-error: true
-        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' --tests '*AiModelRouteTest' --tests '*AiSendRuleTest' --tests '*AiSkillsAllOffTest' --tests '*AiGenieConfigTest' --tests '*AiGenieTest' 2>&1 | tail -40 | tee apk-check/jvm-tests.txt
+        run: set -o pipefail; bash ./gradlew testDebugUnitTest -Pabis=x86_64 --tests '*AiScoreTest' --tests '*AiDecodeTest' --tests '*AiModelRouteTest' --tests '*AiSendRuleTest' --tests '*AiSkillsAllOffTest' --tests '*AiSkillsOnDemandTest' --tests '*AiSkillMatchTest' --tests '*AiOnDemandSkillsTest' --tests '*AiSkillsTest' --tests '*AiGenieConfigTest' --tests '*AiGenieTest' 2>&1 | tail -40 | tee apk-check/jvm-tests.txt
       - uses: actions/upload-artifact@v4
         with: { name: '${{ inputs.which }}', path: apk-out, compression-level: 0 }
       - name: Enable KVM

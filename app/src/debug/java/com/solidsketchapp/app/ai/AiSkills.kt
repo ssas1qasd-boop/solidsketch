@@ -29,8 +29,33 @@ object AiSkills {
         val refs: Map<String, String>,
         val builtin: Boolean,
     ) {
-        val tokens: Int get() = approxTokens(body)
+        /** Gemma's real token count of the body (assets/ai/skills-tokens.json, made by tools/ai_skill_tokens.py with the
+         *  bundle's own tokenizer.json at build time) when this exact body was counted; else the estimate. */
+        val tokens: Int get() = realTokens[bodyKey(body)] ?: approxTokens(body)
+        val tokensMeasured: Boolean get() = realTokens.containsKey(bodyKey(body))
     }
+
+    // ---- owner 2026-12-17: real per-skill token counts (not the estimate) ----
+    /** sha256 (hex) of a body -> Gemma tokens. Empty until [loadRealTokens]; a changed body (learned rules, a user skill) is not in it. */
+    @Volatile var realTokens: Map<String, Int> = emptyMap()
+    fun bodyKey(body: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(body.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    /** Reads {"by_sha":{"<sha256>":<tokens>,...}} (other keys ignored). Bad text -> nothing changes. */
+    fun loadRealTokens(json: String) {
+        try {
+            val o = org.json.JSONObject(json).getJSONObject("by_sha"); val m = HashMap<String, Int>()
+            for (k in o.keys()) m[k] = o.getInt(k)
+            realTokens = m
+        } catch (t: Throwable) { }
+    }
+
+    // ---- owner 2026-12-17: every skill is OFF by default; a skill is on only for the request that needs it ----
+    /** The skills a request may use: all of them (a skill switched off is turned on for this request only, by [choose] or
+     *  load_skill, and is off again when the request's session closes). Only the ones in [on] (switched on by the user on
+     *  the skills screen) stay on for every request, like "load: always"; no skill is "always" by default. */
+    fun forRequest(all: List<Skill>, on: Set<String>): List<Skill> = all.map { it.copy(always = it.name in on) }
+    /** The name in load()'s answer ("# Skill: <name>\n..."), or null. */
+    fun loadedName(text: String): String? = text.lineSequence().firstOrNull()?.takeIf { it.startsWith("# Skill: ") }?.removePrefix("# Skill: ")?.trim()
 
     /** About 4 characters per token (good enough for the budget; the log shows the real prompt size). */
     /** Gemma's tokens, estimated on the high side (owner's S25 Ultra 2026-12-08: chars / 4 said the agent prompt fit, the
@@ -96,6 +121,34 @@ object AiSkills {
     fun examAnswer(s: Skill) = s.exclude.any { it.equals("CS-4L60", ignoreCase = true) }
     fun trainable(all: List<Skill>) = all.filter { !examAnswer(it) }
 
+    /** Owner 2026-12-17: solidsketch-commands is off by default like every skill, but any request that is a command to
+     *  use the program (make, change, move, show, ask about bodies) always turns it on. Missing it is worse than loading
+     *  it once too often, so the test is wide: any tool name, its English or Arabic word, a modelling verb or noun, or a
+     *  size in mm. */
+    const val COMMANDS = "solidsketch-commands"
+    private val COMMAND_WORDS = listOf(
+        "box", "cube", "cylinder", "sphere", "cone", "prism", "plate", "block", "rod", "tube", "pipe", "ring", "disc", "disk",
+        "hole", "slot", "keyway", "fillet", "round", "chamfer", "thread", "bolt", "nut", "screw", "washer", "flange",
+        "shaft", "gear", "bracket", "extrude", "revolve", "sweep", "loft", "sketch", "pattern", "mirror", "array", "scale",
+        "resize", "move", "rotate", "turn", "union", "combine", "join", "merge", "subtract", "cut", "intersect", "shell",
+        "hollow", "delete", "remove", "erase", "undo", "redo", "select", "frame", "zoom", "show", "hide", "where", "body", "bodies",
+        "what is there", "what's there", "how big", "how long", "how far", "part",
+        "make", "create", "draw", "add", "build", "model", "place", "put", "insert", "change", "set ", "edit", "modify",
+        "bigger", "smaller", "wider", "taller", "thicker", "height", "width", "depth", "diameter", "radius", "thickness",
+        "صندوق", "مكعب", "اسطوانة", "أسطوانة", "اسطوانه", "كرة", "كره", "مخروط", "منشور", "لوح", "لوحة", "بلاطة", "ماسورة", "حلقة",
+        "ثقب", "خرم", "فتحة", "شطف", "تدوير", "سن", "مسمار", "صامولة", "صاموله", "فلانشة", "عمود", "ترس", "حامل", "بثق",
+        "حرك", "حرّك", "لف", "دور", "ادمج", "اجمع", "اطرح", "اقطع", "قص", "تقاطع", "فرغ", "امسح", "احذف", "شيل", "تراجع",
+        "اختار", "اختر", "اعرض", "وري", "ورّي", "اخفي", "فين", "اعمل", "إعمل", "ارسم", "إرسم", "ضيف", "أضف", "اضف", "انشئ",
+        "أنشئ", "عدل", "عدّل", "غير", "غيّر", "كبر", "كبّر", "صغر", "صغّر", "ارتفاع", "عرض", "عمق", "قطر", "نصف قطر", "سمك",
+        "جسم", "اجسام", "أجسام", "موجود", "مقاس")
+    private val SIZE = Regex("[0-9٠-٩]+(\\.[0-9]+)?\\s*(mm|مم|ملم|ملي)|\\b(x|y|z)\\s*-?[0-9]")
+
+    fun isCommand(request: String): Boolean {
+        val req = request.lowercase()
+        return AiAgent.KEYS.keys.any { req.contains(it.lowercase()) } || COMMAND_WORDS.any { req.contains(it) } ||
+            SIZE.containsMatchIn(req)
+    }
+
     fun choose(all: List<Skill>, request: String, attachMimes: List<String>, budgetTokens: Int): Choice {
         val req = request.lowercase()
         fun excluded(s: Skill) = s.exclude.any { req.contains(it.lowercase()) }
@@ -103,8 +156,13 @@ object AiSkills {
             if (p.endsWith("/*")) m.startsWith(p.dropLast(1)) else m == p } }
         // the user guide's sections (guide-*) answer questions about using the app; a modelling task keeps its context
         val question = req.contains('?') || req.contains('؟') || QUESTION.containsMatchIn(req)
-        fun score(s: Skill) = if (s.name.startsWith("guide-") && !question) 0
-            else s.triggers.count { req.contains(it.lowercase()) } + if (mimeOk(s)) 3 else 0
+        val command = isCommand(request)
+        // owner 2026-12-17: the question -> skills link (BM25F over every skill, Arabic and English, AiSkillMatch)
+        val eligible = all.filter { !it.always && !excluded(it) && !(it.name.startsWith("guide-") && !question) }
+        val matched = AiSkillMatch.pick(eligible, all, request).toMap()
+        fun score(s: Skill): Double = if (s.name.startsWith("guide-") && !question) 0.0
+            else if (s.name == COMMANDS && command) 1000.0
+            else 3.0 * s.triggers.count { req.contains(it.lowercase()) } + (if (mimeOk(s)) 9.0 else 0.0) + (matched[s.name] ?: 0.0)
         val ordered = all.filter { it.always && !excluded(it) } +
             all.filter { !it.always && !excluded(it) && score(it) > 0 }.sortedByDescending { score(it) }
         val picked = ArrayList<Skill>(); var used = 0; val skipped = ArrayList<String>()
@@ -115,7 +173,8 @@ object AiSkills {
             picked += s; used += s.tokens
         }
         val note = "skills: " + (if (picked.isEmpty()) "none" else picked.joinToString(", ") { it.name }) +
-            " (~$used tokens of $budgetTokens)" + (if (skipped.isEmpty()) "" else "; not loaded: " + skipped.joinToString(", "))
+            " (~$used tokens of $budgetTokens)" + (if (skipped.isEmpty()) "" else "; not loaded: " + skipped.joinToString(", ")) +
+            (if (matched.isEmpty()) "" else "; match: " + matched.entries.joinToString(", ") { "${it.key} " + String.format(java.util.Locale.ROOT, "%.1f", it.value) })
         return Choice(picked, note)
     }
 
@@ -200,6 +259,7 @@ object AiSkills {
     fun withoutDisabled(all: List<Skill>, disabled: Set<String>): List<Skill> = all.filter { it.name !in disabled }
 
     fun all(ctx: Context, disabled: Set<String> = emptySet()): List<Skill> {
+        if (realTokens.isEmpty()) try { ctx.assets.open("ai/skills-tokens.json").use { loadRealTokens(String(it.readBytes(), Charsets.UTF_8)) } } catch (t: Throwable) { }
         val map = LinkedHashMap<String, Skill>()
         File(root(ctx), "builtin").listFiles()?.sortedBy { it.name }?.forEach { d -> readDirSkill(d, true)?.let { map[it.name] = it } }
         File(root(ctx), "user").listFiles()?.sortedBy { it.name }?.forEach { d -> readDirSkill(d, false)?.let { map[it.name] = it } }

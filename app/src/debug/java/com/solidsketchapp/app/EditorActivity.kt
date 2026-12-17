@@ -4443,9 +4443,27 @@ class EditorActivity : ComponentActivity() {
     /** The model's context (tokens) as the :ai process measured it; -1 until known. */
     @Volatile private var aiCtx = -1
     @Volatile private var aiSkillsLine = ""
-    /** Skills switched off on the AI skills screen. */
-    private fun aiSkillsOff(): Set<String> = prefs.getStringSet("aiSkillsOff", emptySet()) ?: emptySet()
-    private fun aiSkillsAll() = com.solidsketchapp.app.ai.AiSkills.all(this, aiSkillsOff())
+    /** owner 2026-12-17: every skill is OFF by default ("aiSkillsOn" starts empty; the old "aiSkillsOff" is not read). A skill
+     *  the user switches on on the AI skills screen stays on for every request. */
+    private fun aiSkillsOn(): Set<String> = prefs.getStringSet("aiSkillsOn", emptySet()) ?: emptySet()
+    /** The skills a request may use: all of them; one that is off is turned on for this request only (chosen for it, or
+     *  load_skill / read_skill) and goes off again when the request's last model session closes ([aiSkillsNow]). */
+    private fun aiSkillsAll() = com.solidsketchapp.app.ai.AiSkills.forRequest(com.solidsketchapp.app.ai.AiSkills.all(this), aiSkillsOn())
+    /** The skills on for the request running now (owner 2026-12-17), and the model sessions still open for it. */
+    @Volatile private var aiSkillsNow: Set<String> = emptySet()
+    private val aiOpenSessions = java.util.Collections.synchronizedSet(HashSet<String>())
+    private fun aiSkillsTurnOn(names: Collection<String>) {
+        if (names.isEmpty()) return
+        aiSkillsNow = aiSkillsNow + names
+        android.util.Log.i("SsAi", "skills on for this request: ${aiSkillsNow.joinToString(", ")}")
+        runOnUiThread { skillsTick++ }
+    }
+    /** Every session of the request closed: the skills it turned on go off (their text left the model's context with it). */
+    private fun aiSkillsTurnOffIfIdle() {
+        if (aiOpenSessions.isNotEmpty() || aiSkillsNow.isEmpty()) return
+        android.util.Log.i("SsAi", "skills off again: ${aiSkillsNow.joinToString(", ")}")
+        aiSkillsNow = emptySet(); runOnUiThread { skillsTick++ }
+    }
 
     /** Part C: the visible (or an agent's own) bodies as the model sees them, with [last] and [selected]. */
     private fun aiBodyList(list: List<Extruder.Body>): String {
@@ -4488,6 +4506,7 @@ class EditorActivity : ComponentActivity() {
                 catch (e: Throwable) { AiAgent.Outcome.Failed(e.message ?: e.toString(), emptyList()) }
             runOnUiThread {
                 aiBusy = false
+                aiSkillsTurnOffIfIdle()   // owner 2026-12-17: a skill loaded for this question goes off with its answer
                 val st = c.last
                 val s = c.stats
                 val head = AiTool.statsText("NPU", st.getLong("loadMs"), s?.ttft ?: -1.0, s?.tps ?: -1.0, st.getString("delegate"))
@@ -4652,7 +4671,9 @@ class EditorActivity : ComponentActivity() {
                 } finally { SsNative.free(tm); SsNative.free(um) }
             }
             is AiAgent.Call.ReadSkill -> com.solidsketchapp.app.ai.AiSkills.read(aiSkillsAll(), call.skill, call.section)
+                .also { aiSkillsTurnOn(listOfNotNull(aiSkillsAll().firstOrNull { s -> s.name.equals(call.skill.trim(), true) }?.name)) }
             is AiAgent.Call.LoadSkill -> com.solidsketchapp.app.ai.AiSkills.load(aiSkillsAll(), call.skill)
+                .also { aiSkillsTurnOn(listOfNotNull(com.solidsketchapp.app.ai.AiSkills.loadedName(it))) }
             is AiAgent.Call.SketchExtrude -> {  // AI plan Phase 1 (the factory's sketch + extrude; not in the model's tool list yet)
                 val m = com.solidsketchapp.app.ai.AiParts.sketchExtrude(call)
                 if (m == 0L) error("the profile has no closed region")
@@ -4819,13 +4840,14 @@ class EditorActivity : ComponentActivity() {
         val c = aiClient ?: return null
         return object : com.solidsketchapp.app.ai.AiAgents.Model {
             override fun open(id: String, system: String) {
+                aiOpenSessions.add(id)
                 val b = c.open(id, system)
                 if (b != null) android.util.Log.i("SsAi", "agent session $id: ${b.getString("mode")}, pss +${b.getLong("pssDeltaKb")} kB, native +${b.getLong("nativeDeltaKb")} kB")
                 if (system.startsWith(AiAgent.SYSTEM_PROMPT)) b?.let { aiGrammar = if (it.getBoolean("grammar")) "grammar on" else "grammar off" }
                 b?.let { o -> runOnUiThread { aiChat.status = "Sessions: ${o.getString("mode")} · ${o.getInt("live")} live · +${o.getLong("pssDeltaKb") / 1024} MB for the last one · $aiGrammar" } }
             }
             override fun send(id: String, text: String) = c.ask(id, text)
-            override fun close(id: String) = c.close(id)
+            override fun close(id: String) { try { c.close(id) } finally { aiOpenSessions.remove(id); aiSkillsTurnOffIfIdle() } }
             override fun cancel(id: String) = c.cancel()
         }
     }
@@ -5023,6 +5045,7 @@ class EditorActivity : ComponentActivity() {
         ag.skills = { a ->
             val c = com.solidsketchapp.app.ai.AiSkills.choose(all, a.task.task, mimes, com.solidsketchapp.app.ai.AiAgent.skillsBudget(aiCtx))
             android.util.Log.i("SsAi", "agent ${a.n}: ${c.note} (context $aiCtx tokens)")
+            aiSkillsTurnOn(c.skills.map { it.name })
             aiTrace?.invoke("skills", org.json.JSONObject().put("agent", a.n).put("note", c.note).put("ctx", aiCtx))
             com.solidsketchapp.app.ai.AiSkills.promptBlock(c)
         }
@@ -5244,8 +5267,9 @@ class EditorActivity : ComponentActivity() {
         t.autoTickMs = 15_000
         // a worker step is the chat agent's own turn: the same skills (within the context budget) and body list (aiRun)
         val allSkills = try { aiSkillsAll() } catch (e: Throwable) { emptyList() }
-        t.skills = { task -> com.solidsketchapp.app.ai.AiSkills.promptBlock(com.solidsketchapp.app.ai.AiSkills.choose(allSkills, task, emptyList(),
-            com.solidsketchapp.app.ai.AiAgent.skillsBudget(aiCtx))) }
+        t.skills = { task -> com.solidsketchapp.app.ai.AiSkills.choose(allSkills, task, emptyList(),
+            com.solidsketchapp.app.ai.AiAgent.skillsBudget(aiCtx)).also { aiSkillsTurnOn(it.skills.map { s -> s.name }) }
+            .let { com.solidsketchapp.app.ai.AiSkills.promptBlock(it) } }
         t.bodies = { onUi { aiBodyList(extruder.bodies.filter { !it.hidden }) } }
         t.timer.set(skill?.everyMin ?: aiTeamEvery, System.currentTimeMillis())
         skill?.let { t.tries = it.tries }
@@ -5386,11 +5410,12 @@ class EditorActivity : ComponentActivity() {
     private fun SkillsDialog() {
         val tick = skillsTick
         val all = remember(tick) { try { com.solidsketchapp.app.ai.AiSkills.install(this); com.solidsketchapp.app.ai.AiSkills.all(this) } catch (t: Throwable) { emptyList() } }
-        val off = remember(tick) { aiSkillsOff() }
+        val pinned = remember(tick) { aiSkillsOn() }
+        val now = aiSkillsNow
         val shown = skillShown
         if (shown != null) {
             AlertDialog(onDismissRequest = { skillShown = null }, title = { Text(shown.name) },
-                text = { Text("v${shown.version} · ~${shown.tokens} tokens · ${if (shown.builtin) "built-in" else "user"}\n\n" + shown.body +
+                text = { Text("v${shown.version} · ${if (shown.tokensMeasured) "" else "~"}${shown.tokens} tokens · ${if (shown.builtin) "built-in" else "user"}\n\n" + shown.body +
                     shown.refs.keys.joinToString("") { "\n• $it" }, fontSize = 12.sp, modifier = Modifier.verticalScroll(rememberScrollState())) },
                 confirmButton = { TextButton(onClick = { skillShown = null }, Modifier.heightIn(min = 48.dp)) { Text("Close") } })
             return
@@ -5399,22 +5424,24 @@ class EditorActivity : ComponentActivity() {
             title = { Text("AI skills") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Loaded into the assistant when a request needs them (at most 2 + learned rules, within the model's context). " +
-                        aiSkillsLine, fontSize = 12.sp)
+                    Text("Every skill is off until a request needs it: it is turned on for that request only and off again when " +
+                        "the answer is done. A skill you switch on here stays on for every request. " + aiSkillsLine, fontSize = 12.sp)
+                    if (now.isNotEmpty()) Text("On for the request running now: ${now.joinToString(", ")}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { prefs.edit().putStringSet("aiSkillsOff", com.solidsketchapp.app.ai.AiSkills.allOff(all)).apply(); skillsTick++ },
+                        TextButton(onClick = { prefs.edit().putStringSet("aiSkillsOn", emptySet()).apply(); skillsTick++ },
                             Modifier.heightIn(min = 48.dp).weight(1f)) { Text("Turn all skills off") }
-                        TextButton(onClick = { prefs.edit().putStringSet("aiSkillsOff", emptySet()).apply(); skillsTick++ },
+                        TextButton(onClick = { prefs.edit().putStringSet("aiSkillsOn", com.solidsketchapp.app.ai.AiSkills.allOff(all)).apply(); skillsTick++ },
                             Modifier.heightIn(min = 48.dp).weight(1f)) { Text("Turn all skills on") }
                     }
                     for (sk in all) {
-                        val on = sk.name !in off
+                        val on = sk.name in pinned
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${sk.name}  v${sk.version} · ~${sk.tokens} tok · ${if (sk.builtin) "built-in" else "user"}",
+                                Text("${sk.name}  v${sk.version} · ${if (sk.tokensMeasured) "" else "~"}${sk.tokens} tok · ${if (sk.builtin) "built-in" else "user"}" +
+                                    (if (sk.name in now) " · on now" else ""),
                                     fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                 androidx.compose.material3.Switch(checked = on, onCheckedChange = { v ->
-                                    prefs.edit().putStringSet("aiSkillsOff", if (v) off - sk.name else off + sk.name).apply(); skillsTick++ })
+                                    prefs.edit().putStringSet("aiSkillsOn", if (v) pinned + sk.name else pinned - sk.name).apply(); skillsTick++ })
                             }
                             Text(sk.description, fontSize = 12.sp)
                             Row {
