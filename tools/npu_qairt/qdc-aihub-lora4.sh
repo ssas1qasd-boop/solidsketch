@@ -76,6 +76,7 @@ PY
 fi
 GR() { A shell "cd $DR/m && export LD_LIBRARY_PATH=$DR/lib ADSP_LIBRARY_PATH=$DR/lib && $DR/lib/genie-t2t-run -c genie_config_qdc.json $* 2>&1" < /dev/null; }
 
+echo "device free space:"; A shell "df -h /data" | tail -1
 sec "3 BOS check (once per session)"
 BOS=$(A shell "cat $DR/m/bos_mode 2>/dev/null" | tr -d '\r')
 if [ -z "$BOS" ]; then
