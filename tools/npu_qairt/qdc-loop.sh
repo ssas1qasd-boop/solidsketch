@@ -9,7 +9,7 @@ H=$(cd "$(dirname "$0")" && pwd); APP=${APP:-/tmp/app}; O=${O:-$PWD/qdc-loop-out
 T=${QDC_TARGET:-sa1110647.sa.svc.cluster.local:5037}; D=${QDC_DIR:-/data/local/tmp/ss_aq}
 sec() { echo; echo "=================== QDC loop $* ==================="; }
 [ -f "$H/qdc_$BATCH.txt" ] || { echo "PROBLEM: no tools/npu_qairt/qdc_$BATCH.txt"; exit 1; }
-[ -n "${QDC_SSH_KEY:-}" ] || { echo "PROBLEM: secret Q_SS_KEY is empty in this job"; exit 1; }
+[ -n "${QDC_SSH_KEY:-}" ] || { echo "PROBLEM: QDC key secret (QDC_HSH_KEY) is empty in this job"; exit 1; }
 
 sec "1 ssh tunnel (as qdc.sh)"
 curl -sSLo "$Q/pt.zip" https://dl.google.com/android/repository/platform-tools-latest-linux.zip && unzip -qo "$Q/pt.zip" -d "$Q"
