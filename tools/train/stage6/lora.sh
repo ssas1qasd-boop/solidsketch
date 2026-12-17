@@ -31,7 +31,7 @@ while :; do
       kaggle kernels list --mine 2>/dev/null | grep -iE "running|queued" && { echo "another kernel is running: wait"; sleep 300; continue; }
       for d in $DS $INIT solidsketch-evalsets; do echo "$d: $(kaggle datasets status "$U/$d" 2>&1 | tail -1)"; done
       EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 INIT_DS=$INIT MAXLEN_SET=3584 LR_SET=5e-5 TIME_H_SET=6.3 \
-        CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" || exit 1
+        SMOKE_TIME_H_SET=1.25 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" || exit 1
       pushed=1; sleep 120;;
     *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && { echo "time guard: run train-s6-$MODE again to read it"; exit 0; }; sleep 240;;
     *) echo "PROBLEM: unknown status for $KN"; exit 1;;
