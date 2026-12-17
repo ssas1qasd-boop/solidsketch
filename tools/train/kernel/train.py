@@ -345,9 +345,12 @@ if RESUME_DS:
     state = load_state(os.path.dirname(sorted(hits)[0]), model, opt, scaler)
     if state["train_sig"] != tsig: say("STOP: the checkpoint was made on another training list", state); sys.exit(3)
     say(f"resumed: step {state['step']}, {state['seen']} of {state['of']} examples, session {state['sessions'] + 1}")
-    best_in = [f for f in glob.glob("/kaggle/input/**/best/adapter_model.safetensors", recursive=True) if f"/{RESUME_DS}/" in f]
-    if best_in and not RANK:   # the best checkpoint so far goes on to this session's output
-        shutil.copytree(os.path.dirname(sorted(best_in)[0]), f"{OUT}/best", dirs_exist_ok=True)
+    # stage 6: the best checkpoint so far rides in the resume dataset as best_* files (resume.sh) and goes on to this output
+    best_in = [f for f in glob.glob("/kaggle/input/**/best_adapter_model.safetensors", recursive=True) if f"/{RESUME_DS}/" in f]
+    if best_in and not RANK:
+        os.makedirs(f"{OUT}/best", exist_ok=True); src = os.path.dirname(sorted(best_in)[0])
+        for f in ("adapter_model.safetensors", "adapter_config.json", "eval_best.json"): shutil.copy(f"{src}/best_{f}", f"{OUT}/best/{f}")
+        say("best checkpoint so far carried over: step", state.get("best", {}).get("step"))
 elif INIT_DS:   # stage 2: the LoRA of the stage before, a new optimizer and a new list
     hits = [f for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{INIT_DS}/" in f]
     if not hits: say(f"STOP: start dataset {INIT_DS} has no adapter"); sys.exit(3)
@@ -461,7 +464,7 @@ elif CKPTS:   # stage 6: the adapter is the best checkpoint, already scored; the
     res["trained"] = be["dev"] if be else None; res["ckpts"] = state["ckpts"]; res["best"] = bst; res["rows"] = ROWS
     if ev_z and be: res["z2c"] = {"n": z_info["n"], "sig": z_info["sig"], "base": base_z, "trained": be["z2c"]}
     if not RANK:
-        shutil.copytree(f"{OUT}/best", f"{OUT}/adapter", dirs_exist_ok=True)
+        shutil.copytree(f"{OUT}/best", f"{OUT}/adapter", dirs_exist_ok=True); tok.save_pretrained(f"{OUT}/adapter")
         g = (f"{'PASS' if bst['pass'] else 'FAIL'} best step {bst['step']}: dev {bst['dev']}/{bst['n']} (gate {GATE_DEV}), "
              f"z2c {bst['z2c']}/{bst['z2c_n']} (gate {GATE_Z2C}); all: {json.dumps(state['ckpts'])}\n")
         open(f"{OUT}/GATE.txt", "w").write(g); say("GATE", g.strip())

@@ -24,6 +24,10 @@ while :; do
         [ -n "$L" ] && grep -E "training rows|too long|checkpoint|GATE|STOP|Error|error|Traceback|eval |s/step|done" "$L" | tail -60
         [ -n "$L" ] && echo "== LOG TAIL" && tail -c 3000 "$L"
         [ -s "$O/eval.json" ] && python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("EVAL", json.dumps({k: r.get(k) for k in ("ckpts","best","rows","steps","train_s_per_step")}))' "$O/eval.json"
+        if [ "$MODE" = full ] && [ ! -s "$O/GATE.txt" ] && echo "$s" | grep -q COMPLETE; then   # session ended, training not done
+          export EVALSETS_DS=solidsketch-evalsets MAXLEN_SET=3584 LR_SET=5e-5 TIME_H_SET=6.3 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF
+          bash tools/train/resume.sh "$U" "$DS" "$KN" full || exit 1; pushed=1; sleep 120; continue
+        fi
         case "$s" in *COMPLETE*) exit 0;; *) echo "PROBLEM: $KN ended with $s"; exit 1;; esac
       fi;&
     *[Nn]ot\ [Ff]ound*|*404*|*"Cannot access kernel"*|new)
@@ -33,7 +37,8 @@ while :; do
       EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 INIT_DS=$INIT MAXLEN_SET=3584 LR_SET=5e-5 TIME_H_SET=6.3 \
         SMOKE_TIME_H_SET=1.25 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" || exit 1
       pushed=1; sleep 120;;
-    *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && { echo "time guard: run train-s6-$MODE again to read it"; exit 0; }; sleep 240;;
+    *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && { P=train-s6-full; [ "$MODE" = smoke ] && P=train-s6-smoke-pull
+      echo "time guard: next run $P"; gh workflow run emulator.yml --ref "${GITHUB_REF_NAME:-stage6}" -f plan=$P && exit 0; echo "PROBLEM: could not dispatch"; exit 1; }; sleep 240;;
     *) echo "PROBLEM: unknown status for $KN"; exit 1;;
   esac
 done

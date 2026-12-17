@@ -21,6 +21,8 @@ then :; else echo "training done: nothing to resume (plan=train-pull for the res
 R=$(dirname "$(find "$O" -path '*resume/state.json' | head -1)"); [ -f "$R/adapter_model.safetensors" ] && [ -f "$R/opt.pt" ] \
   || { echo "PROBLEM: the output has no complete resume point"; exit 1; }
 D=build/kaggle/ckpt-$KN; rm -rf "${D:?}"; mkdir -p "$D"; cp "$R"/* "$D"/
+B=$(dirname "$(find "$O" -path '*best/adapter_model.safetensors' | head -1)")   # stage 6: the best scored checkpoint so far
+[ -f "$B/eval_best.json" ] && for f in adapter_model.safetensors adapter_config.json eval_best.json; do cp "$B/$f" "$D/best_$f"; done
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$CK" "$U" "$CK" > "$D/dataset-metadata.json"
 if kaggle datasets status "$U/$CK" > /dev/null 2>&1; then
   kaggle datasets version -p "$D" -m "resume $(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["seen"])' "$P")" -q 2>&1 | tail -2
