@@ -418,7 +418,8 @@ def ck_eval():
         f" best so far step {state['best']['step']}; {state['eval_min']:.1f} min")
     if not RANK: save_state(f"{OUT}/resume", model, opt, scaler, state); json.dump(state, open(f"{OUT}/progress.json", "w"), indent=1)
     model.train()
-def ck_time(): return agree(time.time() + (state.get("eval_min", 45) + 10) * 60 > T0 + TIME_H * 3600)
+def ck_time():   # not enough time left to score a checkpoint (its time measured on the first one; 5 min until then)
+    return agree(time.time() + (state.get("eval_min", 5) + 10) * 60 > T0 + TIME_H * 3600)
 stopped = False
 if CKPTS and ck_due():   # a checkpoint the last session had no time to score
     if ck_time(): say("no time to score the waiting checkpoint in this session"); stopped = True
