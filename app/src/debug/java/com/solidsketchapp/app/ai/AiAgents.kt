@@ -219,7 +219,8 @@ class AiAgents(private val model: Model, private val listener: Listener) {
             }
             val task = AiAgent.normTask(a.task.task)
             val first = bodies().let { if (it.isEmpty()) task else "$it\nTask: $task" }
-            val out = try { AiAgent.run(first, llm, counted, AiAgent.maxSteps(a.task.task), request = request?.takeIf { a.of == 1 && a.task.task == it }) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
+            val out = try { AiAgent.run(first, llm, counted, AiAgent.maxSteps(a.task.task), request = request?.takeIf { a.of == 1 && a.task.task == it },
+                reopen = { modelLock.lock(); try { model.close(a.session); model.open(a.session, q ?: fit.system) } finally { modelLock.unlock() } }) } catch (c: Cancelled) { AiAgent.Outcome.Failed("cancelled", emptyList()) }
             when {
                 a.cancelled -> finish(a, State.CANCELLED, AiAgent.Outcome.Failed("cancelled", out.steps))
                 out is AiAgent.Outcome.Done -> finish(a, State.DONE, out)

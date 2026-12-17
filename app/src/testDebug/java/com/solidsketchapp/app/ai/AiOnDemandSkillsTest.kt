@@ -35,7 +35,7 @@ class AiOnDemandSkillsTest {
         val line = AiAgent.skillIndex(all)
         assertTrue(line, line.contains("recipe-flange") && line.contains("drawing-reading") && line.contains("load_skill"))
         assertTrue(line, !line.contains("guide-") && !line.contains("crankshaft-example"))
-        assertTrue("index ${est(line)} tokens", est(line) < 150)
+        assertTrue("index ${est(line)} tokens", est(line) < 1000)   // stage 6: name + one-line description each (~875 tokens on 2026-12-17)
         assertEquals("", AiAgent.skillIndex(emptyList()))
     }
 

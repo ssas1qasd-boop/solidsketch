@@ -118,6 +118,9 @@ object AiAgent {
         data class ReadSkill(val skill: String, val section: String) : Call() { override val changes = false }
         /** {"load_skill":"<name or words>"}: the skills are not in the system prompt (owner 2026-12-08); the model asks for one (AiSkills.load). */
         data class LoadSkill(val skill: String) : Call() { override val changes = false }
+        /** {"unload_skill":"<name>"} (stage 6, owner 2026-12-17): the model is done with a loaded skill; the app takes its text
+         *  out of the context (a new session with the same system prompt, see [run]) and answers "unloaded: <name>". */
+        data class UnloadSkill(val skill: String, val reopen: Boolean = false) : Call() { override val changes = false }
     }
 
     class Spec(val name: String, val args: String, val what: String)
@@ -203,13 +206,22 @@ object AiAgent {
             (n == "sketchExtrude" && Regex("extrude|sketch|profile|بثق|اسكتش").containsMatchIn(t)) }
     }
 
-    /** The one line that tells the model which skills it can load (names only; the guide-* sections and the exam answer are left out).
-     *  Owner 2026-12-08 ~08:35 UTC: the skills' bodies are not in the system prompt any more. */
+    /** The skills index in the system prompt: each loadable skill's name and one-line description (the guide-* sections and the
+     *  exam answer are left out). Owner 2026-12-08 ~08:35 UTC: the skills' bodies are not in the system prompt; stage 6
+     *  (owner 2026-12-17): one line of description each, and the model unloads a skill when it is done with it. */
     fun skillIndex(all: List<AiSkills.Skill>): String {
-        val names = all.filter { !it.name.startsWith("guide-") && !AiSkills.examAnswer(it) }.map { it.name }
-        return if (names.isEmpty()) "" else "Skills (load one when needed): {\"load_skill\":\"<name>\"}. Names: " +
-            names.joinToString(", ") + ".\n"
+        val list = all.filter { !it.name.startsWith("guide-") && !AiSkills.examAnswer(it) }
+        if (list.isEmpty()) return ""
+        return "Skills (load one when needed with {\"load_skill\":\"<name>\"}; when you are done with it, {\"unload_skill\":\"<name>\"}):\n" +
+            list.joinToString("") { "- ${it.name}: ${oneLine(it.description)}\n" }
     }
+
+    /** A skill's description on one line of at most [DESC_MAX] characters. */
+    fun oneLine(d: String): String {
+        val t = d.replace(Regex("\\s+"), " ").trim()
+        return if (t.length <= DESC_MAX) t else t.take(DESC_MAX - 3).trimEnd() + "..."
+    }
+    const val DESC_MAX = 160
 
     class Fit(val kind: String, val system: String)
 
@@ -261,6 +273,7 @@ object AiAgent {
         if (json.has("cannot")) return Parsed.Cannot(json.optString("cannot"))
         if (json.has("answer")) return Parsed.Answer(json.optString("answer"))
         if (json.has("load_skill")) return Parsed.Tool(Call.LoadSkill(json.optString("load_skill").trim().ifEmpty { return Parsed.Invalid("load_skill needs a skill name") }))
+        if (json.has("unload_skill")) return Parsed.Tool(Call.UnloadSkill(json.optString("unload_skill").trim().ifEmpty { return Parsed.Invalid("unload_skill needs a skill name") }))
         if (json.has("read_skill")) return Parsed.Tool(Call.ReadSkill(json.optString("read_skill"), json.optString("section", "")))
         val tool = json.optString("tool", json.optString("name", ""))
         if (tool.isEmpty()) return Parsed.Invalid("write a tool call {\"tool\":...} or the final {\"answer\":\"...\"}")
@@ -544,11 +557,16 @@ object AiAgent {
     /** The request text the model gets: Arabic-Indic digits as 0-9 (e19 "١٨" was read as 14), a letter O inside a number as 0
      *  (e29 "5O" was read as 5) and "N cm" / "a x b x c cm" as mm (e34, e35 used cm values as mm). */
     fun normTask(text: String): String {
-        var t = buildString { for (c in text) append(when (c) { in '٠'..'٩' -> '0' + (c - '٠'); in '۰'..'۹' -> '0' + (c - '۰'); else -> c }) }
+        // stage 6 group 6 (n63 "٧٫٥" came out as "7٫5"): the Arabic decimal mark ٫ is a "."
+        var t = buildString { for (c in text) append(when (c) { in '٠'..'٩' -> '0' + (c - '٠'); in '۰'..'۹' -> '0' + (c - '۰'); '٫' -> '.'; else -> c }) }
         t = Regex("(?<![\\p{L}\\d.])(?=[0-9oO.]*\\d)[0-9oO]+(?:\\.[0-9oO]+)?(?![\\p{L}\\d])").replace(t) { it.value.replace('o', '0').replace('O', '0') }
         val n = "\\d+(?:\\.\\d+)?"
         t = Regex("($n)((?:\\s*(?:x|×|\\*|by)\\s*$n)*)\\s*(?:cm|centimet(?:er|re)s?|سم)(?![\\p{L}])", RegexOption.IGNORE_CASE).replace(t) { m ->
             Regex(n).replace(m.groupValues[1] + m.groupValues[2]) { AiCommands.f(it.value.toDouble() * 10) } + " mm" }
+        // stage 6 group 9 (b5_54 "2 inch", b5_100 "32 x 32 x 5 meters"): inch and m as mm too; not before a digit (m3) or a letter (mm)
+        for ((unit, k) in listOf("inch(?:es)?|بوصة|بوصه|بوصات|انش|إنش" to 25.4, "m|meters?|metres?|متر|مترات|أمتار|امتار" to 1000.0))
+            t = Regex("($n)((?:\\s*(?:x|×|\\*|by)\\s*$n)*)\\s*(?:$unit)(?![\\p{L}\\d²³])", RegexOption.IGNORE_CASE).replace(t) { m ->
+                Regex(n).replace(m.groupValues[1] + m.groupValues[2]) { AiCommands.f(it.value.toDouble() * k) } + " mm" }
         return t
     }
 
@@ -575,6 +593,20 @@ object AiAgent {
             m['x'] = g.groupValues[1].toDouble(); m['y'] = g.groupValues[2].toDouble(); g.groupValues[3].toDoubleOrNull()?.let { m['z'] = it } }
         return m
     }
+
+    /** Every x / y / z value the request gives, in order (a request for two bodies gives two x's). */
+    fun axesAll(text: String): Map<Char, List<Double>> {
+        val t = unSep(normTask(text)); val m = HashMap<Char, MutableList<Double>>()
+        Regex("(?<![\\p{L}\\d.])([xyz])\\s*[=:]?\\s*(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).findAll(t).forEach {
+            m.getOrPut(it.groupValues[1].lowercase()[0]) { ArrayList() } += it.groupValues[2].toDouble() }
+        axesGiven(text).forEach { (a, v) -> if (m[a]?.contains(v) != true) m.getOrPut(a) { ArrayList() } += v }
+        return m
+    }
+
+    private val SHAPE = Regex("(?i)\\b(?:box|cube|cylinder|sphere|ball|prism|plate|disc|disk|block)\\b|صندوق|مكعب|اسطوان|أسطوان|كرة|كره|منشور|لوح")
+    private val SHAPES = Regex("(?i)\\b(?:boxes|cubes|cylinders|spheres|balls|prisms|plates|discs|disks|blocks)\\b|صندوقين|صناديق|مكعبين|مكعبات|اسطوانتين|أسطوانتين|اسطوانات|أسطوانات|كرتين|كرات")
+    /** Stage 6 group 7 (b5_60 two cubes at x 0 and x 84, b5_66 a box at z 0 and a cylinder at z 10): the request names more than one body. */
+    fun multiBody(text: String): Boolean = SHAPES.containsMatchIn(text) || SHAPE.findAll(text).count() >= 2
 
     /** Owner 2026-12-14 (e40): an Arabic request gets the question back in Arabic. */
     private fun arabic(s: String) = s.any { it in '\u0600'..'\u06FF' }
@@ -617,15 +649,39 @@ object AiAgent {
         }
         val ax = axesGiven(t)
         val pos = when (b) { is Call.Box -> Triple(b.x, b.y, b.z); is Call.Cylinder -> Triple(b.x, b.y, b.z); is Call.Sphere -> Triple(b.x, b.y, b.z); is Call.Prism -> Triple(b.x, b.y, b.z); else -> null }
+        // stage 6 group 7: in a request for more than one body a place is right when it is 0 or any value the request gives on that axis
+        val many = if (multiBody(t)) axesAll(t) else null
         if (pos != null) for ((a, v) in listOf('x' to pos.first, 'y' to pos.second, 'z' to pos.third)) {
+            if (many != null) {
+                val ok = listOf(0.0) + (many[a] ?: emptyList())
+                if (ok.none { Math.abs(it - v) <= 1e-6 }) return "the request gives $a ${ok.distinct().joinToString(" or ") { AiCommands.f(it) }}, not ${AiCommands.f(v)}"
+                continue
+            }
             val g = ax[a] ?: 0.0
             if (Math.abs(g - v) > 1e-6) return "the request gives $a ${AiCommands.f(g)}, not ${AiCommands.f(v)}: use \"$a\":${AiCommands.f(g)}"
         }
         return null
     }
 
-    fun run(user: String, llm: (String) -> String, host: Host, maxSteps: Int = MAX_STEPS, request: String? = null): Outcome {
+    /** One done turn of the request, as [unloadMessage] sends it again: the model's line and the app's reply ([skill]: the
+     *  skill a load_skill turn loaded). */
+    class Turn(val said: String, val reply: String, val skill: String? = null)
+
+    /** Stage 6 (owner 2026-12-17): after {"unload_skill":"NAME"} the model's session is opened again with the same system prompt
+     *  (the KV cache cannot drop the skill's text from the middle) and gets ONE message: the request's first message, the turns
+     *  done so far without the unloaded skill's load turn, then "unloaded: NAME". */
+    fun unloadMessage(user: String, done: List<Turn>, reply: String): String = buildString {
+        append(user)
+        if (done.isNotEmpty()) { append("\nDone so far:\n"); for (d in done) append(d.said).append('\n').append(d.reply).append('\n') } else append('\n')
+        append(reply)
+    }
+
+    /** [reopen]: closes the model's session and opens it again with the same system prompt; given by the app (AiAgents), it makes
+     *  unload_skill take the skill's text out of the context; without it the reply "unloaded: NAME" goes on in the same session. */
+    fun run(user: String, llm: (String) -> String, host: Host, maxSteps: Int = MAX_STEPS, request: String? = null, reopen: (() -> Unit)? = null): Outcome {
         val steps = ArrayList<Step>()
+        // stage 6: the turns done (invalid and failed ones left out) and the skills loaded now, for unload_skill
+        val done = ArrayList<Turn>()
         var msg = user
         var bad = 0
         var lastError = ""
@@ -658,6 +714,11 @@ object AiAgent {
             } }
             // spot check error 7 (flange "Disc Ø60" made as a 60 x 60 box): a square box whose side is a diameter of the text
             (p0 as? Parsed.Tool)?.call?.let { c -> roundAsBox(c, diameters)?.let { p0 = Parsed.Invalid(it) } }
+            (p0 as? Parsed.Tool)?.call?.let { c -> if (c is Call.UnloadSkill) {
+                val k = done.firstOrNull { it.skill != null && it.skill.equals(c.skill.trim(), true) }
+                p0 = if (k == null) Parsed.Invalid("\"${c.skill.trim()}\" is not loaded" + done.mapNotNull { it.skill }.let { l -> if (l.isEmpty()) "; no skill is loaded" else "; loaded: " + l.joinToString(", ") })
+                    else Parsed.Tool(Call.UnloadSkill(k.skill!!, reopen != null))
+            } }
             (p0 as? Parsed.Tool)?.call?.let { c -> created[c]?.let { was ->
                 p0 = Parsed.Invalid("this is the same call that already made \"$was\"; that feature is built. Build the NEXT feature " +
                     "the drawing names, or answer if every feature is made") } }
@@ -681,7 +742,13 @@ object AiAgent {
                         val pc = p.call
                         if (pc is Call.Combine) { usedUp[pc.with.trim()] = pc.target.trim(); made.removeAll { it.equals(pc.with.trim(), true) } }
                         if (pc is Call.Delete) made.removeAll { it.equals(pc.body.trim(), true) }
-                        "Result: $r"
+                        if (pc is Call.UnloadSkill) {
+                            done.removeAll { it.skill.equals(pc.skill, true) }
+                            if (reopen != null) { reopen(); unloadMessage(user, done, r) } else r
+                        } else {
+                            done += Turn(said.trim(), "Result: $r", if (pc is Call.LoadSkill) AiSkills.loadedName(r) else null)
+                            "Result: $r"
+                        }
                     } catch (e: Exception) {
                         val err = e.message ?: e.toString()
                         steps.add(Step(p.call, err, false)); bad++; lastError = err

@@ -4451,6 +4451,8 @@ class EditorActivity : ComponentActivity() {
     private fun aiSkillsAll() = com.solidsketchapp.app.ai.AiSkills.forRequest(com.solidsketchapp.app.ai.AiSkills.all(this), aiSkillsOn())
     /** The skills on for the request running now (owner 2026-12-17), and the model sessions still open for it. */
     @Volatile private var aiSkillsNow: Set<String> = emptySet()
+    /** The skills still loaded when unload_skill reopens a session (its close would turn every skill off; the open puts these back). */
+    @Volatile private var aiSkillsKeep: Set<String>? = null
     private val aiOpenSessions = java.util.Collections.synchronizedSet(HashSet<String>())
     private fun aiSkillsTurnOn(names: Collection<String>) {
         if (names.isEmpty()) return
@@ -4674,6 +4676,8 @@ class EditorActivity : ComponentActivity() {
                 .also { aiSkillsTurnOn(listOfNotNull(aiSkillsAll().firstOrNull { s -> s.name.equals(call.skill.trim(), true) }?.name)) }
             is AiAgent.Call.LoadSkill -> com.solidsketchapp.app.ai.AiSkills.load(aiSkillsAll(), call.skill)
                 .also { aiSkillsTurnOn(listOfNotNull(com.solidsketchapp.app.ai.AiSkills.loadedName(it))) }
+            // stage 6 (owner 2026-12-17): the model is done with a skill; AiAgent.run reopens the session without its text
+            is AiAgent.Call.UnloadSkill -> { if (call.reopen) aiSkillsKeep = aiSkillsNow - call.skill; aiSkillsNow = aiSkillsNow - call.skill; runOnUiThread { skillsTick++ }; "unloaded: ${call.skill}" }
             is AiAgent.Call.SketchExtrude -> {  // AI plan Phase 1 (the factory's sketch + extrude; not in the model's tool list yet)
                 val m = com.solidsketchapp.app.ai.AiParts.sketchExtrude(call)
                 if (m == 0L) error("the profile has no closed region")
@@ -4841,6 +4845,7 @@ class EditorActivity : ComponentActivity() {
         return object : com.solidsketchapp.app.ai.AiAgents.Model {
             override fun open(id: String, system: String) {
                 aiOpenSessions.add(id)
+                aiSkillsKeep?.let { aiSkillsNow = it; aiSkillsKeep = null }
                 val b = c.open(id, system)
                 if (b != null) android.util.Log.i("SsAi", "agent session $id: ${b.getString("mode")}, pss +${b.getLong("pssDeltaKb")} kB, native +${b.getLong("nativeDeltaKb")} kB")
                 if (system.startsWith(AiAgent.SYSTEM_PROMPT)) b?.let { aiGrammar = if (it.getBoolean("grammar")) "grammar on" else "grammar off" }
