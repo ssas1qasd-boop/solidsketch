@@ -4,7 +4,7 @@ set -uo pipefail
 # on the QDC SM8750 phone with qnn-net-run + HTP backend only (no CPU/GPU backend is pushed), 3 inferences, basic profile.
 # Run only after the 1000-question QDC test has finished. Own device folder, deleted at the end. Key: secret, never printed.
 S=$QAIRT_SDK; O=${1:-qairt-out}; mkdir -p "$O"; O=$(cd "$O" && pwd); H=$(cd "$(dirname "$0")" && pwd); B=/mnt/q/qdc
-T=${QDC_TARGET:-sa1116203.sa.svc.cluster.local:5037}; D=${QDC_DIR:-/data/local/tmp/ss_c16}
+T=${QDC_TARGET:-$(cat "$H/lora4_q/qdc_target.txt" 2>/dev/null)}; D=${QDC_DIR:-/data/local/tmp/ss_c16}
 sec() { echo; echo "=================== QDC $* ==================="; }
 [ -n "${QDC_SSH_KEY:-}" ] || { echo "PROBLEM: secret QDC_SSH_KEY is empty in this job"; exit 1; }
 sec "1 probe ctx bin"
