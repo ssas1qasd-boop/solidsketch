@@ -102,6 +102,7 @@ class QdcAppLoopTest {
             AiAgent.Call.ListBodies -> list()
             is AiAgent.Call.ReadSkill -> AiSkills.read(skills, call.skill, call.section)
             is AiAgent.Call.LoadSkill -> AiSkills.load(skills, call.skill)
+            is AiAgent.Call.UnloadSkill -> "unloaded: ${call.skill}"
             is AiAgent.Call.Place -> "\"${take(call.body)}\": placed by its frame"
             is AiAgent.Call.Chamfer -> "\"${take(call.body)}\": chamfered ${call.edges} (${f(call.c)} mm, ${f(call.deg)}°)"
             is AiAgent.Call.Thread -> "\"${take(call.body)}\": thread M${f(call.d)} x ${f(call.pitch)}, ${f(call.length)} mm from the ${call.from}"

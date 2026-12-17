@@ -101,8 +101,11 @@ jobs:
         run: |
           mkdir -p emulator-out
           set -o pipefail
-          bash ./gradlew testDebugUnitTest -Pabis=x86_64 2>&1 | tail -60 | tee emulator-out/jvm-tests.txt
+          r=0; bash ./gradlew testDebugUnitTest -Pabis=x86_64 2>&1 | tail -60 | tee emulator-out/jvm-tests.txt || r=$?
           cp -r app/build/reports/tests/testDebugUnitTest emulator-out/jvm-report || true
+          grep -h -A6 '<failure' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -150 || true   # failure messages in the log
+          cat app/build/stage6-prompt-example.txt 2>/dev/null || true   # stage 6 worked prompt example (AiStage6Test)
+          exit $r
       - name: Free disk space for the emulator (it needs about 7.5 GB)
         run: |
           bash ./gradlew --stop || true
