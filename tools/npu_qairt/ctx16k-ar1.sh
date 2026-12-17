@@ -4,11 +4,11 @@
 # the question is only whether the 16384 graph builds for the HTP and loads/runs fully on the NPU (QDC step comes later).
 # PROBE_CTX=12288 runs the same probe at 12288. Does not touch the npu-h2loop branch or its artifacts.
 set -uo pipefail
-O=${1:-out}; S=${QAIRT_SDK:?}; H=$(cd "$(dirname "$0")" && pwd); CTX=${PROBE_CTX:-16384}; mkdir -p "$O"
+O=${1:-out}; S=${QAIRT_SDK:?}; H=$(cd "$(dirname "$0")" && pwd); CTX=${PROBE_CTX:-16384}; SEQ=${PROBE_SEQ:-1}; mkdir -p "$O"
 D=/mnt/q/probe; mkdir -p "$D"
 echo "## probe ctx=$CTX $(date -u +%H:%M)"
-S2_CTX=$CTX S2_NOLORA=1 S2_SEQS=1 S2_PHASE=dlc S2_AP=qairt-ctx16k bash "$H/npu-stage2.sh" "$D" || { echo "PROBLEM: AR-1 DLC at ctx $CTX failed (log above)"; exit 1; }
-G=ar1_cl${CTX}; DLC=$D/${G}_q.dlc; ls -la "$DLC" || exit 1
+S2_CTX=$CTX S2_NOLORA=1 S2_SEQS=$SEQ S2_PHASE=dlc S2_AP=qairt-ctx16k bash "$H/npu-stage2.sh" "$D" || { echo "PROBLEM: AR-$SEQ DLC at ctx $CTX failed (log above)"; exit 1; }
+G=ar${SEQ}_cl${CTX}; DLC=$D/${G}_q.dlc; ls -la "$DLC" || exit 1
 B=$S/bin/x86_64-linux-clang; L=$S/lib/x86_64-linux-clang
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" LD_LIBRARY_PATH="$L:${LD_LIBRARY_PATH:-}"
 printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$D/htp.json"
