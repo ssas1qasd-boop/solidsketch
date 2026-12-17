@@ -212,7 +212,7 @@ object AiAgent {
     fun skillIndex(all: List<AiSkills.Skill>): String {
         val list = all.filter { !it.name.startsWith("guide-") && !AiSkills.examAnswer(it) }
         if (list.isEmpty()) return ""
-        return "Skills (load one when needed with {\"load_skill\":\"<name>\"}; when you are done with it, {\"unload_skill\":\"<name>\"}):\n" +
+        return "\nSkills (load one when needed with {\"load_skill\":\"<name>\"}; when you are done with it, {\"unload_skill\":\"<name>\"}):\n" +
             list.joinToString("") { "- ${it.name}: ${oneLine(it.description)}\n" }
     }
 

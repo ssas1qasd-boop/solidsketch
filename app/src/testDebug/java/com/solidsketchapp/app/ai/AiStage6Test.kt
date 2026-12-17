@@ -61,18 +61,20 @@ class AiStage6Test {
     }
 
     private val TASK = "make a plate 60 x 40 x 5 mm at x 0 y 0"
+    /** The first message as AiAgents sends it on an empty scene: the body list, then the task. */
+    private val FIRST = "${AiAgent.bodyList(emptyList(), null)}\nTask: $TASK"
     private val SAID = arrayOf("""{"load_skill":"recipe-plate"}""", """{"tool":"createBox","w":60,"d":40,"h":5,"x":0,"y":0,"z":0}""",
         """{"unload_skill":"recipe-plate"}""", """{"answer":"Made Box 1, a 60 x 40 x 5 mm plate."}""")
 
     @Test fun unloadReopensTheSessionAndSendsTheTurnsWithoutTheSkillText() {
         val (sent, llm) = script(*SAID)
         var reopened = 0
-        val out = AiAgent.run(TASK, llm, Host(all), request = TASK, reopen = { reopened++ })
+        val out = AiAgent.run(FIRST, llm, Host(all), request = TASK, reopen = { reopened++ })
         assertTrue(out.toString(), out is AiAgent.Outcome.Done)
         assertEquals(1, reopened)
         assertTrue(sent[1].startsWith("Result: # Skill: recipe-plate"))
         assertEquals("Result: created \"Box 1\" (60.0 x 40.0 x 5.0 mm)", sent[2])
-        assertEquals("$TASK\nDone so far:\n${SAID[1]}\nResult: created \"Box 1\" (60.0 x 40.0 x 5.0 mm)\nunloaded: recipe-plate", sent[3])
+        assertEquals("$FIRST\nDone so far:\n${SAID[1]}\nResult: created \"Box 1\" (60.0 x 40.0 x 5.0 mm)\nunloaded: recipe-plate", sent[3])
         assertFalse(sent[3].contains("# Skill:"))
         assertEquals(3, out.steps.size)   // load, createBox, unload; the answer is not a step
         writeExample(sent)
@@ -102,7 +104,10 @@ class AiStage6Test {
 
     /** The worked example in app-prompt-format-s6.md comes from this run (system prompt as AiAgents builds it at 8,192). */
     private fun writeExample(sent: List<String>) {
-        val sys = AiAgent.fitSystem(TASK, 8192, "", AiAgent.skillIndex(all)).system
+        // as AiAgents builds it: agent 1 of 1 (the region is an example; the app takes it from the plan)
+        val a = AiAgents.Agent(1, 1, AiPlan.Task(TASK, TASK, listOf("createBox"), AiPlan.Target.Region(0.0, 0.0, 0.0, 60.0)), null, "s")
+        val sys = AiAgent.fitSystem(TASK, 8192, "", AiAgents.system(a).removePrefix(AiAgent.SYSTEM_PROMPT) + AiAgent.skillIndex(all)).system
+        assertTrue(sys, sys.contains(".\nSkills (load one") && !sys.contains(").Skills"))
         File(root, "app/build").mkdirs()
         File(root, "app/build/stage6-prompt-example.txt").writeText(buildString {
             append("=== SYSTEM ===\n").append(sys).append("\n")
