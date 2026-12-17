@@ -32,6 +32,7 @@ class AiStage6Test {
         val o = AiAgent.oneLine(d)
         assertFalse(o.contains('\n')); assertTrue(o.length <= AiAgent.DESC_MAX); assertTrue(o.endsWith("..."))
         assertEquals("short one", AiAgent.oneLine("  short\n one "))
+        assertEquals("Recipe for a flange.", AiAgent.oneLine("Recipe for a flange (disc + hub) (AI plan family \"flange\"). More text."))
     }
 
     // ---- unload_skill ----
@@ -73,7 +74,7 @@ class AiStage6Test {
         assertEquals("Result: created \"Box 1\" (60.0 x 40.0 x 5.0 mm)", sent[2])
         assertEquals("$TASK\nDone so far:\n${SAID[1]}\nResult: created \"Box 1\" (60.0 x 40.0 x 5.0 mm)\nunloaded: recipe-plate", sent[3])
         assertFalse(sent[3].contains("# Skill:"))
-        assertEquals(4, out.steps.size)
+        assertEquals(3, out.steps.size)   // load, createBox, unload; the answer is not a step
         writeExample(sent)
     }
 

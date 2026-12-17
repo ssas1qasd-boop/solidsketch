@@ -216,12 +216,14 @@ object AiAgent {
             list.joinToString("") { "- ${it.name}: ${oneLine(it.description)}\n" }
     }
 
-    /** A skill's description on one line of at most [DESC_MAX] characters. */
+    /** A skill's description as one short line: brackets dropped, the first sentence, at most [DESC_MAX] characters
+     *  (the 8,192 window is tight: SYSTEM_PROMPT is about 4,500 tokens; 2026-12-17). */
     fun oneLine(d: String): String {
-        val t = d.replace(Regex("\\s+"), " ").trim()
+        var t = d.replace(Regex("\\s*\\([^()]*\\)"), "").replace(Regex("\\s+"), " ").trim()
+        Regex("^(.+?[.!?])(?:\\s|$)").find(t)?.let { t = it.groupValues[1] }
         return if (t.length <= DESC_MAX) t else t.take(DESC_MAX - 3).trimEnd() + "..."
     }
-    const val DESC_MAX = 160
+    const val DESC_MAX = 100
 
     class Fit(val kind: String, val system: String)
 

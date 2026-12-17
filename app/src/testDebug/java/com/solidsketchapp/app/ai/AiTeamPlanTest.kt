@@ -103,11 +103,12 @@ class AiTeamPlanTest {
     }
 
     /** Stage 5: the grammar the data builder checks every gold line against is the app's own. */
-    @Test fun theStage5GrammarIsTheAppsGrammar() {
-        assertEquals(AiCommands.REGEX, repoFile("tools/train/stage5/grammar.txt").readText())
+    // stage 6 (2026-12-17): the app adds unload_skill and the Dec 14 prompt rules, so its grammar and prompt are tools/train/stage6/*
+    @Test fun theStage6GrammarIsTheAppsGrammar() {
+        assertEquals(AiCommands.REGEX, repoFile("tools/train/stage6/grammar.txt").readText())
         // the worker study uses the coordinator's own tool definitions
-        assertEquals(AiAgent.SYSTEM_PROMPT, repoFile("tools/train/stage5/worker_system.txt").readText())
-        val per = org.json.JSONObject(repoFile("tools/train/stage5/worker_systems.json").readText())
+        assertEquals(AiAgent.SYSTEM_PROMPT, repoFile("tools/train/stage6/worker_system.txt").readText())
+        val per = org.json.JSONObject(repoFile("tools/train/stage6/worker_systems.json").readText())
         for (k in per.keys()) assertEquals(k, AiAgent.systemFor(setOf(k)), per.getString(k))
     }
 

@@ -35,14 +35,15 @@ class AiOnDemandSkillsTest {
         val line = AiAgent.skillIndex(all)
         assertTrue(line, line.contains("recipe-flange") && line.contains("drawing-reading") && line.contains("load_skill"))
         assertTrue(line, !line.contains("guide-") && !line.contains("crankshaft-example"))
-        assertTrue("index ${est(line)} tokens", est(line) < 1000)   // stage 6: name + one-line description each (~875 tokens on 2026-12-17)
+        assertTrue("index ${est(line)} tokens", est(line) < 600)   // stage 6: name + one short description each (~470 tokens on 2026-12-17)
         assertEquals("", AiAgent.skillIndex(emptyList()))
     }
 
     @Test fun at8192TheFullPromptWithTheIndexLeavesTheRoom() {
         val f = AiAgent.fitSystem("make a flange 80 mm", 8192, "", AiAgent.skillIndex(all))
         assertEquals("full", f.kind)
-        assertTrue(est(f.system) + AiAgent.RESERVE <= 8192 - 2500)   // the 8192 window keeps >= 2,500 more tokens than before for the work
+        // stage 6 (2026-12-17): SYSTEM_PROMPT (~4,500 with the Dec 14 rules) + the described index leave >= 2,000 beyond RESERVE
+        assertTrue("system ${est(f.system)} + reserve ${AiAgent.RESERVE}", est(f.system) + AiAgent.RESERVE <= 8192 - 2000)
         assertTrue(f.system.contains("load_skill"))
     }
 
