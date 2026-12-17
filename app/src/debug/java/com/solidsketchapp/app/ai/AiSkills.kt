@@ -126,6 +126,7 @@ object AiSkills {
      *  it once too often, so the test is wide: any tool name, its English or Arabic word, a modelling verb or noun, or a
      *  size in mm. */
     const val COMMANDS = "solidsketch-commands"
+    const val C1_BONUS = 0.5
     private val COMMAND_WORDS = listOf(
         "box", "cube", "cylinder", "sphere", "cone", "prism", "plate", "block", "rod", "tube", "pipe", "ring", "disc", "disk",
         "hole", "slot", "keyway", "fillet", "round", "chamfer", "thread", "bolt", "nut", "screw", "washer", "flange",
@@ -162,7 +163,9 @@ object AiSkills {
         val matched = AiSkillMatch.pick(eligible, all, request).toMap()
         fun score(s: Skill): Double = if (s.name.startsWith("guide-") && !question) 0.0
             else if (s.name == COMMANDS && command) 1000.0
-            else 3.0 * s.triggers.count { req.contains(it.lowercase()) } + (if (mimeOk(s)) 9.0 else 0.0) + (matched[s.name] ?: 0.0)
+            else 3.0 * s.triggers.count { req.contains(it.lowercase()) } + (if (mimeOk(s)) 9.0 else 0.0) + (matched[s.name] ?: 0.0) +
+                // chapter 1 of the guide is this native app (chapter 2 is Sky mode, 3 the AI assistant): it wins a near tie
+                (if (s.name.startsWith("guide-c1-") && s.name in matched) C1_BONUS else 0.0)
         val ordered = all.filter { it.always && !excluded(it) } +
             all.filter { !it.always && !excluded(it) && score(it) > 0 }.sortedByDescending { score(it) }
         val picked = ArrayList<Skill>(); var used = 0; val skipped = ArrayList<String>()
