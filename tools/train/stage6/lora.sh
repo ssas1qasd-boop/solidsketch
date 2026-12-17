@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Stage 6 main LoRA (owner 2026-12-17, /mnt/project-files plan stage6-kaggle-training-plan.md): starts from the stage 4 adapter
+# (private dataset solidsketch-lora-s4-final), lr 5e-5, MAXLEN 3584, 5 scored checkpoints (dev 300 + Zero-to-CAD 100 each),
+# the best one kept; gate 269 / 76 (GATE.txt FAIL = nothing after it runs). One Kaggle GPU kernel at a time.
+# smoke: 96 rows of the stage 4 mix, small eval, no gate, rows that do not fit are reported (checks the kernel code).
+# full:  the stage 6 mix (S6_DS, default solidsketch-ai-train-s6), any row longer than MAXLEN stops the run before training.
+# Usage: bash tools/train/stage6/lora.sh <user> [smoke|full]
+set -uo pipefail
+cd "$(dirname "$0")/../../.."
+U=$1; MODE=${2:-smoke}; INIT=solidsketch-lora-s4-final
+if [ "$MODE" = smoke ]; then DS=solidsketch-ai-train-s4; KN=solidsketch-lora-s6-smoke; GD=0; GZ=0; LF=0
+else DS=${S6_DS:-solidsketch-ai-train-s6}; KN=solidsketch-lora-s6; GD=269; GZ=76; LF=1; fi
+T0=$(date +%s); LIM=$((54 * 360)); pushed=0
+while :; do
+  s=$(kaggle kernels status "$U/$KN" 2>&1 | tr -d '\r' | tail -1); echo "$(date -u +%H:%M) $KN: $s"
+  case "$s" in
+    *COMPLETE*|*ERROR*|*CANCEL*)
+      if [ "$pushed" = 0 ] && [ "$MODE" = smoke ] && [ -z "${S6_PULL_ONLY:-}" ]; then echo "older $KN run: pushing again"; s=new; fi
+      if [ "$s" != new ]; then
+        O=build/s6-$KN; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
+        find "$O" -path '*/resume' -prune -o -name '*.safetensors' -print | head -3
+        echo "== GATE"; cat "$O/GATE.txt" 2>/dev/null || echo "(no GATE.txt)"
+        echo "== LOG (training rows, checkpoints, errors)"; L=$(ls "$O"/*.log 2>/dev/null | head -1)
+        [ -n "$L" ] && grep -E "training rows|too long|checkpoint|GATE|STOP|Error|error|Traceback|eval |s/step|done" "$L" | tail -60
+        [ -n "$L" ] && echo "== LOG TAIL" && tail -c 3000 "$L"
+        [ -s "$O/eval.json" ] && python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("EVAL", json.dumps({k: r.get(k) for k in ("ckpts","best","rows","steps","train_s_per_step")}))' "$O/eval.json"
+        case "$s" in *COMPLETE*) exit 0;; *) echo "PROBLEM: $KN ended with $s"; exit 1;; esac
+      fi;&
+    *[Nn]ot\ [Ff]ound*|*404*|*"Cannot access kernel"*|new)
+      [ "$pushed" = 1 ] && { sleep 60; continue; }
+      kaggle kernels list --mine 2>/dev/null | grep -iE "running|queued" && { echo "another kernel is running: wait"; sleep 300; continue; }
+      for d in $DS $INIT solidsketch-evalsets; do echo "$d: $(kaggle datasets status "$U/$d" 2>&1 | tail -1)"; done
+      EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 INIT_DS=$INIT MAXLEN_SET=3584 LR_SET=5e-5 TIME_H_SET=6.3 \
+        CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" || exit 1
+      pushed=1; sleep 120;;
+    *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && { echo "time guard: run train-s6-$MODE again to read it"; exit 0; }; sleep 240;;
+    *) echo "PROBLEM: unknown status for $KN"; exit 1;;
+  esac
+done

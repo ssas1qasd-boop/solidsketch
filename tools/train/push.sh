@@ -24,6 +24,10 @@ grep -q "^TRAIN_N_SET = $N$" $K/train.py && grep -q "^INIT_DS = \"$INIT\"$" $K/t
 [ -z "${TIME_H_SET:-}" ] || { sed -i 's/"TIME_H": 6.5,/"TIME_H": '"$TIME_H_SET"',/' $K/train.py; grep -q "\"TIME_H\": $TIME_H_SET," $K/train.py || { echo "PROBLEM: TIME_H not set"; exit 1; }; }
 [ -z "${MAXLEN_SET:-}" ] || { sed -i 's/^MAXLEN = 3072;/MAXLEN = '"$MAXLEN_SET"';/' $K/train.py; grep -q "^MAXLEN = $MAXLEN_SET;" $K/train.py || { echo "PROBLEM: MAXLEN not set"; exit 1; }; }
 [ -z "${EPOCHS_SET:-}" ] || { sed -i 's/"EPOCHS": 1, "EVAL_N": 150,/"EPOCHS": '"$EPOCHS_SET"', "EVAL_N": 150,/' $K/train.py; grep -q "\"EPOCHS\": $EPOCHS_SET, \"EVAL_N\": 150," $K/train.py || { echo "PROBLEM: EPOCHS not set"; exit 1; }; }
+# owner 2026-12-17 (stage 6): learning rate, scored checkpoints, the stage 4 gate and the length stop (train.py top)
+[ -z "${LR_SET:-}" ] || { sed -i 's/^MAXLEN = \([0-9]*\); ACC = 8; LR = 1e-4 /MAXLEN = \1; ACC = 8; LR = '"$LR_SET"' /' $K/train.py; grep -q "; LR = $LR_SET " $K/train.py || { echo "PROBLEM: LR not set"; exit 1; }; }
+S6="CKPTS = ${CKPTS_SET:-0}; GATE_DEV = ${GATE_DEV_SET:-0}; GATE_Z2C = ${GATE_Z2C_SET:-0}; LEN_FAIL = ${LEN_FAIL_SET:-0}"
+sed -i "s/^CKPTS = 0; GATE_DEV = 0; GATE_Z2C = 0; LEN_FAIL = 0$/$S6/" $K/train.py; grep -q "^$S6$" $K/train.py || { echo "PROBLEM: stage 6 settings not set"; exit 1; }
 # owner 2026-12-04: the base score is computed once (a run's eval_base.json, committed as tools/train/eval_base.json) and reused
 [ -f tools/train/eval_base.json ] && python3 tools/train/embed_base.py tools/train/eval_base.json $K/train.py
 cat > $K/kernel-metadata.json <<JSON

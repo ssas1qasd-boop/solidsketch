@@ -30,6 +30,11 @@ MODE = "full"
 # (0 = the whole mix) and the dataset holding the adapter to start from (stage 2 = stage 1's last resume point).
 TRAIN_N_SET = 0
 INIT_DS = ""
+# owner 2026-12-17 (stage 6, stage6-kaggle-training-plan.md): push.sh sets these; 0 = off, stages 1-5 run as before.
+# CKPTS: score dev + Zero-to-CAD at that many evenly spaced steps (5 = every 20 %), keep the best as the adapter.
+# GATE_DEV / GATE_Z2C: the best must reach both (stage 4 = 269 / 76) or GATE.txt says FAIL and nothing after it runs.
+# LEN_FAIL: 1 = stop before training if any row's prompt fills MAXLEN or its answer is cut (stage 5 lost 54 % of its rows).
+CKPTS = 0; GATE_DEV = 0; GATE_Z2C = 0; LEN_FAIL = 0
 def settings(mode):
     """smoke: 500 rows, 1 epoch, 50 held-out turns, the base scored again (to see its answers), about 30 min end to end.
     full: sized from the smoke run's step time to end in about 6 h; the saved base score is reused (tests/test_two_gpu.py)."""
@@ -259,7 +264,8 @@ def encode(r):
     p = prompt_ids(r)
     full = as_ids(tok.apply_chat_template(prompt_messages(r) + [{"role": "assistant", "content": answer_text(r)}], tokenize=True))
     if full[:len(p)] != p: raise SystemExit("chat template: the full chat does not start with the prompt")
-    return full[:MAXLEN], len(p)
+    FULL_LEN.append(len(full)); return full[:MAXLEN], len(p)
+FULL_LEN = []   # each training row's full length before the cut, for the row count and LEN_FAIL
 def answer_loss(model, ids, n_prompt, dev="cuda"):
     """Loss on the answer only, from the answer's own logits: the model's built-in loss turns the whole sequence's
     logits (x 262k vocab) to float and ran out of memory on a T4 (tools/train/tests/test_loss.py)."""
@@ -317,18 +323,31 @@ if EVALSETS_DS:   # the dev set's first 150 rows are these same 150 in this orde
     ev = [to_app(json.loads(l)) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE == "smoke" else None]
 ev_z, z_info = z2c_load("/kaggle/input", Z2C_DS, 8 if MODE == "smoke" else 100); say("Zero-to-CAD eval:", z_info)
 all_train = rows("train"); train = pick(all_train, TRAIN_N or len(all_train), rnd)
-enc = [x for x in (encode(r) for r in train) if x[1] < len(x[0])] * EPOCHS   # the prompt alone fills MAXLEN: nothing to learn
+raw = [encode(r) for r in train]
+enc = [x for x in raw if x[1] < len(x[0])] * EPOCHS   # the prompt alone fills MAXLEN: nothing to learn
+# owner 2026-12-17: say how many rows really train (stage 5 trained 950 of 2,078 and nobody saw it)
+bad = [(r.get("kind"), n_full, x[1]) for r, x, n_full in zip(train, raw, FULL_LEN) if n_full > MAXLEN]
+ROWS = {"picked": len(train), "trained": sum(x[1] < len(x[0]) for x in raw), "prompt_fills_maxlen": sum(x[1] >= MAXLEN for x in raw),
+        "answer_cut": sum(1 for _, n, p in bad if p < MAXLEN), "longest": max(FULL_LEN, default=0), "maxlen": MAXLEN}
+say("training rows:", ROWS)
+for b_ in bad[:10]: say("  too long (kind, tokens, prompt tokens):", b_)
+if LEN_FAIL and bad:
+    if not RANK: open(f"{OUT}/GATE.txt", "w").write(f"FAIL length: {len(bad)} rows longer than MAXLEN {MAXLEN} {json.dumps(ROWS)}\n")
+    say(f"STOP: {len(bad)} rows do not fit MAXLEN {MAXLEN}; fix the data, no row is dropped or cut"); sys.exit(3)
 sig = eval_sig(ev); tsig = train_sig(enc)
 opt = torch.optim.AdamW(trainable, lr=LR)
 scaler = torch.cuda.amp.GradScaler(enabled=not bf16); scaler.scale(torch.ones((), device="cuda"))   # its scale exists
 state = {"step": 0, "seen": 0, "of": len(enc), "train_sig": tsig, "sessions": 0, "done": False, "train_n": TRAIN_N_SET,
-         "init_ds": INIT_DS}
+         "init_ds": INIT_DS, "rows": ROWS}
 if RESUME_DS:
     hits = [f for f in glob.glob("/kaggle/input/**/state.json", recursive=True) if f"/{RESUME_DS}/" in f]
     if not hits: say(f"STOP: resume dataset {RESUME_DS} has no state.json"); sys.exit(3)
     state = load_state(os.path.dirname(sorted(hits)[0]), model, opt, scaler)
     if state["train_sig"] != tsig: say("STOP: the checkpoint was made on another training list", state); sys.exit(3)
     say(f"resumed: step {state['step']}, {state['seen']} of {state['of']} examples, session {state['sessions'] + 1}")
+    best_in = [f for f in glob.glob("/kaggle/input/**/best/adapter_model.safetensors", recursive=True) if f"/{RESUME_DS}/" in f]
+    if best_in and not RANK:   # the best checkpoint so far goes on to this session's output
+        shutil.copytree(os.path.dirname(sorted(best_in)[0]), f"{OUT}/best", dirs_exist_ok=True)
 elif INIT_DS:   # stage 2: the LoRA of the stage before, a new optimizer and a new list
     hits = [f for f in glob.glob("/kaggle/input/**/adapter_model.safetensors", recursive=True) if f"/{INIT_DS}/" in f]
     if not hits: say(f"STOP: start dataset {INIT_DS} has no adapter"); sys.exit(3)
@@ -343,12 +362,16 @@ def score_base():
     b["sig"] = sig; state["base"] = base_small(b); return b
 def base_small(b): return {k: b[k] for k in ("exact", "n", "by_kind", "rows", "sig") if k in b}
 base = (cached_base(BASE, sig) if S["REUSE_BASE"] else None) or state.get("base")
+if CKPTS and not base:   # stage 6: the bar is stage 4's adapter (GATE_DEV / GATE_Z2C), so the bare base is not scored again
+    base = {"exact": GATE_DEV, "n": len(ev), "note": "stage 4 adapter, not scored here"}; state["base"] = base
 if base: say(f"eval base: reused, {base['exact']}/{base['n']} exact (saved, same 150 turns)")
 else:
     base = score_base()
     if not RANK: json.dump(base, open(f"{OUT}/eval_base.json", "w"), indent=1)
 res = {"base": base}
 base_z = state.get("base_z2c")   # the base on the Zero-to-CAD 100: scored once, kept in the state for later sessions
+if CKPTS and ev_z and not base_z:
+    base_z = {"exact": GATE_Z2C, "n": z_info["n"], "sig": z_info["sig"], "note": "stage 4 adapter, not scored here"}; state["base_z2c"] = base_z
 if ev_z and not (base_z and base_z.get("sig") == z_info["sig"]):
     with model.disable_adapter():
         base_z = score(ev_z, "base z2c")
@@ -373,8 +396,34 @@ def lr_at(step, total, lr=LR, warm=0.05, floor=0.1):
     p = min(1.0, (step - w) / max(1, total - w))
     return lr * (floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * p)))
 TOTAL_STEPS = -(-len(enc) // ACC)
+CK_AT = sorted({max(1, round(TOTAL_STEPS * i / CKPTS)) for i in range(1, CKPTS + 1)}) if CKPTS else []
+if CKPTS: say("checkpoints scored at steps", CK_AT, "of", TOTAL_STEPS)
+def ck_due(): return state["step"] in CK_AT and state["step"] not in [c["step"] for c in state.get("ckpts", [])]
+def ck_eval():
+    """Owner 2026-12-17: score this checkpoint on the dev set and Zero-to-CAD; keep the adapter if it is the best so far
+    (passes the gate first, then the higher dev + Zero-to-CAD; the earlier one on a tie)."""
+    t = time.time(); s = state["step"]
+    d = score(ev, f"checkpoint step {s}"); z = score(ev_z, f"checkpoint step {s} z2c") if ev_z else None
+    row = {"step": s, "dev": d["exact"], "n": d["n"], "z2c": z["exact"] if z else None, "z2c_n": z["n"] if z else None}
+    row["pass"] = row["dev"] >= GATE_DEV and (z is None or row["z2c"] >= GATE_Z2C)
+    key = lambda c: (c["pass"], c["dev"] + (c["z2c"] or 0))
+    best = state.get("best")
+    if best is None or key(row) > key(best):
+        state["best"] = row
+        if not RANK:
+            shutil.rmtree(f"{OUT}/best", ignore_errors=True); model.save_pretrained(f"{OUT}/best"); tok.save_pretrained(f"{OUT}/best")
+            json.dump({"dev": d, "z2c": z, "step": s}, open(f"{OUT}/best/eval_best.json", "w"), indent=1)
+    state.setdefault("ckpts", []).append(row); state["eval_min"] = (time.time() - t) / 60
+    say(f"checkpoint step {s}: dev {row['dev']}/{row['n']}, z2c {row['z2c']}/{row['z2c_n']}, gate {'pass' if row['pass'] else 'below'};"
+        f" best so far step {state['best']['step']}; {state['eval_min']:.1f} min")
+    if not RANK: save_state(f"{OUT}/resume", model, opt, scaler, state); json.dump(state, open(f"{OUT}/progress.json", "w"), indent=1)
+    model.train()
+def ck_time(): return agree(time.time() + (state.get("eval_min", 45) + 10) * 60 > T0 + TIME_H * 3600)
 stopped = False
-for b in range(state["seen"], len(enc), ACC):
+if CKPTS and ck_due():   # a checkpoint the last session had no time to score
+    if ck_time(): say("no time to score the waiting checkpoint in this session"); stopped = True
+    else: ck_eval()
+for b in (range(0) if stopped else range(state["seen"], len(enc), ACC)):
     if agree(time.time() > deadline): say("time budget reached for this session"); stopped = True; break
     batch = enc[b:b + ACC]; tot, ntok = part_loss(shards(batch, WORLD)[RANK])
     sync_grads(trainable, REDUCE)
@@ -389,6 +438,11 @@ for b in range(state["seen"], len(enc), ACC):
         say(f"step {state['step']}/{-(-len(enc) // ACC)} ({state['seen']} of {len(enc)} examples) loss {run / 5:.4f} "
             f"{el / k:.1f} s/step = {k / el:.3f} steps/s, {n_tok / n_ex:.0f} tokens/example | {gpu_use(smi())}"); run = 0.0
     if k % SAVE_EVERY == 0 and not RANK: save_state(f"{OUT}/resume", model, opt, scaler, state); say(f"checkpoint at step {state['step']}")
+    if CKPTS and ck_due():
+        if ck_time():
+            if not RANK: save_state(f"{OUT}/resume", model, opt, scaler, state)
+            say("no time left to score this checkpoint: next session scores it first"); stopped = True; break
+        ck_eval()
 state["done"] = not stopped
 k = state["step"] - step0
 res.update({"train_s_per_step": (time.time() - t_train) / max(1, k), "gpus": WORLD, "mode": MODE, "steps": state["step"],
@@ -401,6 +455,16 @@ if not RANK:
     json.dump(state, open(f"{OUT}/progress.json", "w"), indent=1)
 if not state["done"]:   # the next session (tools/train/resume.sh) goes on from OUT/resume; scored once training ends
     say(f"session {state['sessions']} ends at {state['seen']} of {len(enc)} examples; next: resume")
+elif CKPTS:   # stage 6: the adapter is the best checkpoint, already scored; the gate decides whether anything follows
+    bst = state["best"]; be = json.load(open(f"{OUT}/best/eval_best.json")) if not RANK else None
+    res["trained"] = be["dev"] if be else None; res["ckpts"] = state["ckpts"]; res["best"] = bst; res["rows"] = ROWS
+    if ev_z and be: res["z2c"] = {"n": z_info["n"], "sig": z_info["sig"], "base": base_z, "trained": be["z2c"]}
+    if not RANK:
+        shutil.copytree(f"{OUT}/best", f"{OUT}/adapter", dirs_exist_ok=True)
+        g = (f"{'PASS' if bst['pass'] else 'FAIL'} best step {bst['step']}: dev {bst['dev']}/{bst['n']} (gate {GATE_DEV}), "
+             f"z2c {bst['z2c']}/{bst['z2c_n']} (gate {GATE_Z2C}); all: {json.dumps(state['ckpts'])}\n")
+        open(f"{OUT}/GATE.txt", "w").write(g); say("GATE", g.strip())
+        json.dump(res, open(f"{OUT}/eval.json", "w"), indent=1)
 else:
     if not RANK: model.save_pretrained(f"{OUT}/adapter"); tok.save_pretrained(f"{OUT}/adapter")
     res["trained"] = score(ev, "trained")
