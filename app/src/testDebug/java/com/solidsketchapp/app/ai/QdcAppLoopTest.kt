@@ -108,6 +108,7 @@ class QdcAppLoopTest {
             is AiAgent.Call.Thread -> "\"${take(call.body)}\": thread M${f(call.d)} x ${f(call.pitch)}, ${f(call.length)} mm from the ${call.from}"
             is AiAgent.Call.Hole -> "\"${take(call.body)}\": hole Ø${f(call.d)} along ${call.axis} " + (if (call.depth > 0) "${f(call.depth)} deep" else "through") +
                 (if (call.cbore > 0) ", counterbore Ø${f(call.cbore)} x ${f(call.cdepth)}" else "")
+            is AiAgent.Call.CornerHole -> take(call.body).let { n -> "\"$n\": " + AiAgent.cornersWhat(call, AiAgent.cornerPoints(bodies[n]!!, call.corner, call.ex, call.ey, call.d)) }
             is AiAgent.Call.HoleCircle -> "\"${take(call.body)}\": ${call.n} holes Ø${f(call.d)} on PCD ${f(call.pcd)} " + (if (call.depth > 0) "${f(call.depth)} deep" else "through")
             is AiAgent.Call.Fillet -> "\"${take(call.body)}\": ${call.edges} edges " + (if (call.chamfer) "chamfered ${f(call.r)}" else "rounded R${f(call.r)}")
             is AiAgent.Call.Mirror -> "\"${take(call.body)}\": joined with its mirror image across ${call.plane} = ${f(call.at)}"

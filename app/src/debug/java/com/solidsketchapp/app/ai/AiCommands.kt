@@ -126,6 +126,7 @@ object AiCommands {
         "\\{\"tool\":\"thread\",${k("body", BODY)},${k("d", NUM)},${k("pitch", NUM)},${k("length", NUM)},${k("from", "\"(top|bottom)\"")},${k("hand", "\"r\"")}\\}",
         "\\{\"tool\":\"subtractKeep\",${k("target", BODY)},${k("with", BODY)}\\}",
         "\\{\"tool\":\"hole\",${k("body", BODY)},${k("d", NUM)},${k("axis", "\"[zxy]\"")},${k("x", NUM)},${k("y", NUM)},${k("z", NUM)},${k("depth", NUM)},${k("cbore", NUM)},${k("cdepth", NUM)}\\}",
+        "\\{\"tool\":\"cornerHole\",${k("body", BODY)},${k("d", NUM)},${k("corner", "\"(all|\\+x\\+y|\\+x-y|-x\\+y|-x-y)\"")},${k("ex", NUM)},${k("ey", NUM)},${k("depth", NUM)},${k("cbore", NUM)},${k("cdepth", NUM)}\\}",
         "\\{\"tool\":\"holeCircle\",${k("body", BODY)},${k("n", "[0-9]{1,2}")},${k("d", NUM)},${k("pcd", NUM)},${k("x", NUM)},${k("y", NUM)},${k("angle", NUM)},${k("depth", NUM)}\\}",
         "\\{\"tool\":\"keyway\",${k("body", BODY)},${k("b", NUM)},${k("t1", NUM)},${k("length", NUM)},${k("z", NUM)}\\}",
         "\\{\"tool\":\"hexBolt\",${k("d", NUM)},${k("pitch", NUM)},${k("L", NUM)},${k("b", NUM)},${k("s", NUM)},${k("k", NUM)},${k("endChamfer", NUM)},${k("headChamfer", NUM)}$POS\\}",
@@ -261,6 +262,7 @@ object AiCommands {
             is AiAgent.Call.Chamfer -> "{\"tool\":\"chamfer\",\"body\":\"${c.body}\",\"c\":${f(c.c)},\"edges\":\"${c.edges}\",\"deg\":${f(c.deg)}}"
             is AiAgent.Call.Thread -> "{\"tool\":\"thread\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"length\":${f(c.length)},\"from\":\"${c.from}\",\"hand\":\"${c.hand}\"}"
             is AiAgent.Call.Hole -> "{\"tool\":\"hole\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"axis\":\"${c.axis}\"${pos(c.x, c.y, c.z)},\"depth\":${f(c.depth)},\"cbore\":${f(c.cbore)},\"cdepth\":${f(c.cdepth)}}"
+            is AiAgent.Call.CornerHole -> "{\"tool\":\"cornerHole\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"corner\":\"${c.corner}\",\"ex\":${f(c.ex)},\"ey\":${f(c.ey)},\"depth\":${f(c.depth)},\"cbore\":${f(c.cbore)},\"cdepth\":${f(c.cdepth)}}"
             is AiAgent.Call.HoleCircle -> "{\"tool\":\"holeCircle\",\"body\":\"${c.body}\",\"n\":${c.n},\"d\":${f(c.d)},\"pcd\":${f(c.pcd)},\"x\":${f(c.x)},\"y\":${f(c.y)},\"angle\":${f(c.angle)},\"depth\":${f(c.depth)}}"
             is AiAgent.Call.Block -> "{\"tool\":\"createBlock\",\"x0\":${f(c.x0)},\"x1\":${f(c.x1)},\"y0\":${f(c.y0)},\"y1\":${f(c.y1)},\"z0\":${f(c.z0)},\"z1\":${f(c.z1)}}"
             // key order fixed by hand: the host JVM's org.json does not keep it, and the grammar wants "tool" first

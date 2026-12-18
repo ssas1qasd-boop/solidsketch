@@ -75,6 +75,11 @@ object AiAgent {
          *  (0 = through the whole body); [cbore] > 0 adds a counterbore of that diameter [cdepth] deep from the same face. */
         data class Hole(val body: String, val d: Double, val axis: Char, val x: Double, val y: Double, val z: Double,
                         val depth: Double, val cbore: Double, val cdepth: Double) : Call()
+        /** owner 2026-12-18 "هنعمل رقم ١": vertical holes of [d] at the body's corners, each centre [ex] mm from its X edge
+         *  and [ey] mm from its Y edge as the request says; the app works out x and y from the body's box ([cornerPoints]).
+         *  [corner] is all (the 4 corners) or one of +x+y, +x-y, -x+y, -x-y. Shape agreed with the stage-6 Kaggle thread. */
+        data class CornerHole(val body: String, val d: Double, val corner: String, val ex: Double, val ey: Double,
+                              val depth: Double, val cbore: Double, val cdepth: Double) : Call()
         /** [n] vertical holes of [d] on a circle of diameter [pcd] round (x, y), the first at [angle]° from +X, [depth] from
          *  the top (0 = through). */
         data class HoleCircle(val body: String, val n: Int, val d: Double, val pcd: Double, val x: Double, val y: Double,
@@ -144,6 +149,8 @@ object AiAgent {
         Spec("thread", "body, d, pitch, length (mm), from (top|bottom), hand (r)", "cuts an outer thread M d x pitch, length from that end (60° V)"),
         Spec("hole", "body, d, axis (z|x|y), x, y, z (centre; the coordinate along the axis is not used), depth (0 = through), cbore (0 = none), cdepth",
             "drills a round hole into the body from its top (+ side), with an optional counterbore cbore x cdepth"),
+        Spec("cornerHole", "body, d, corner (all|+x+y|+x-y|-x+y|-x-y), ex, ey (mm from the X and Y edges to the hole centre, as written), depth (0 = through), cbore (0 = none), cdepth",
+            "vertical holes at the body's corners (all = 4); the app works out x and y: never compute them"),
         Spec("holeCircle", "body, n, d, pcd, x, y (circle centre), angle (first hole, deg from +X), depth (0 = through)",
             "drills n vertical holes of d on the circle pcd (bolt circle)"),
         Spec("keyway", "body, b, t1, length, z (start)", "cuts a keyway b wide and t1 deep into the +X side of a shaft along Z, from z to z + length"),
@@ -397,6 +404,14 @@ object AiAgent {
             Call.Hole(body(a), d, ax, pos(a, "x"), pos(a, "y"), pos(a, "z"), num(a, "depth", 0.0, MAX_MM, 0.0), cb,
                 if (cb > 0) size(a, "cdepth") else num(a, "cdepth", 0.0, MAX_MM, 0.0))
         }
+        "cornerHole" -> {
+            val corner = a.optString("corner", "").trim().lowercase()
+            if (corner !in CORNERS) throw Bad("\"corner\" must be one of ${CORNERS.joinToString(", ")}")
+            val cb = num(a, "cbore", 0.0, MAX_MM, 0.0); val d = size(a, "d")
+            if (cb > 0 && cb <= d) throw Bad("cbore must be bigger than d (or 0 for none)")
+            Call.CornerHole(body(a), d, corner, size(a, "ex"), size(a, "ey"), num(a, "depth", 0.0, MAX_MM, 0.0), cb,
+                if (cb > 0) size(a, "cdepth") else num(a, "cdepth", 0.0, MAX_MM, 0.0))
+        }
         "holeCircle" -> {
             val n = num(a, "n", 1.0, 64.0).toInt()
             Call.HoleCircle(body(a), n, size(a, "d"), size(a, "pcd"), pos(a, "x"), pos(a, "y"), num(a, "angle", -360.0, 360.0, 0.0),
@@ -477,12 +492,36 @@ object AiAgent {
     /** The AgentLoop: ask, validate, run, send the result back, until the model answers, [TRIES] invalid answers in a row,
      *  or [MAX_STEPS] calls. */
     /** Each tool's keys in order (for the repairs of positional calls). */
+    /** cornerHole's corner names: all, or one corner by the signs of its x and y. */
+    val CORNERS = listOf("all", "+x+y", "+x-y", "-x+y", "-x-y")
+
+    /** owner 2026-12-18 "هنعمل رقم ١" (the model kept flipping corner-hole signs): the hole centres of a cornerHole call in a
+     *  body whose box is [bb] (x0 y0 z0 x1 y1 z1): x = x1 - ex for +x, x0 + ex for -x, the same for y; order -x-y, +x-y,
+     *  +x+y, -x+y. A hole that would cut an edge, or holes that would run into each other, is an error. */
+    fun cornerPoints(bb: DoubleArray, corner: String, ex: Double, ey: Double, d: Double): List<DoubleArray> {
+        val w = bb[3] - bb[0]; val dd = bb[4] - bb[1]
+        if (ex < d / 2 || ey < d / 2) throw IllegalArgumentException("ex and ey must be at least half of d (${AiCommands.f(d / 2)}): the hole would cut the edge")
+        val fits = if (corner == "all") w - 2 * ex >= d && dd - 2 * ey >= d   // the two holes along each edge do not meet
+                   else ex <= w - d / 2 && ey <= dd - d / 2
+        if (!fits) throw IllegalArgumentException("ex ${AiCommands.f(ex)}, ey ${AiCommands.f(ey)} do not fit holes Ø${AiCommands.f(d)} in a body ${AiCommands.f(w)} x ${AiCommands.f(dd)} mm")
+        val all = linkedMapOf("-x-y" to doubleArrayOf(bb[0] + ex, bb[1] + ey), "+x-y" to doubleArrayOf(bb[3] - ex, bb[1] + ey),
+            "+x+y" to doubleArrayOf(bb[3] - ex, bb[4] - ey), "-x+y" to doubleArrayOf(bb[0] + ex, bb[4] - ey))
+        return if (corner == "all") all.values.toList() else listOf(all[corner] ?: throw IllegalArgumentException("no corner \"$corner\""))
+    }
+
+    /** The Result text of a cornerHole call: the hole count, size and the centres the app worked out. */
+    fun cornersWhat(c: Call.CornerHole, pts: List<DoubleArray>): String =
+        (if (pts.size == 1) "hole" else "${pts.size} holes") + " Ø${AiCommands.f(c.d)} " + (if (c.depth > 0) "${AiCommands.f(c.depth)} deep" else "through") +
+            (if (c.cbore > 0) ", counterbore Ø${AiCommands.f(c.cbore)} x ${AiCommands.f(c.cdepth)}" else "") +
+            " at " + pts.joinToString(", ") { "x ${AiCommands.f(it[0])} y ${AiCommands.f(it[1])}" }
+
     val KEYS = mapOf("createBox" to listOf("w", "d", "h", "x", "y", "z"), "createCylinder" to listOf("d", "h", "x", "y", "z"),
         "createSphere" to listOf("d", "x", "y", "z"), "createBlock" to listOf("x0", "x1", "y0", "y1", "z0", "z1"), "move" to listOf("body", "dx", "dy", "dz"), "rotate" to listOf("body", "axis", "deg"),
         "combine" to listOf("op", "target", "with"), "shell" to listOf("body", "t"), "delete" to listOf("body"), "listBodies" to emptyList(), "calc" to listOf("expr"), "sketchExtrude" to listOf("origin", "u", "v", "lines", "circles", "arcs", "from", "to", "op", "target"),
         "createPrism" to listOf("sides", "af", "h", "x", "y", "z"), "chamfer" to listOf("body", "c", "edges", "deg"),
         "thread" to listOf("body", "d", "pitch", "length", "from", "hand"), "subtractKeep" to listOf("target", "with"),
         "hole" to listOf("body", "d", "axis", "x", "y", "z", "depth", "cbore", "cdepth"),
+        "cornerHole" to listOf("body", "d", "corner", "ex", "ey", "depth", "cbore", "cdepth"),
         "holeCircle" to listOf("body", "n", "d", "pcd", "x", "y", "angle", "depth"), "keyway" to listOf("body", "b", "t1", "length", "z"),
         "hexBolt" to listOf("d", "pitch", "L", "b", "s", "k", "endChamfer", "headChamfer", "x", "y", "z"),
         "hexNut" to listOf("d", "pitch", "s", "m", "hole", "chamfer", "x", "y", "z"),

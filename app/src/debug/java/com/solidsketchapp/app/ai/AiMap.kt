@@ -645,6 +645,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
         fun unit(a: Char) = DoubleArray(3) { if ("xyz"[it] == a) 1.0 else 0.0 }
         val nc: AiAgent.Call? = when (c) {
             is AiAgent.Call.Hole -> { val p = AiFrame.point(m, doubleArrayOf(c.x, c.y, c.z)); c.copy(axis = axisOf(AiFrame.vector(m, unit(c.axis))), x = p[0], y = p[1], z = p[2]) }
+            // the corners come from the body's own box where it stands; only the drill direction must stay z
+            is AiAgent.Call.CornerHole -> { axisOf(AiFrame.vector(m, unit('z'))).let { require(it == 'z') { "${t.ref}: corner holes drill along z; its frame turns z to $it" } }; c }
             is AiAgent.Call.HoleCircle -> { axisOf(AiFrame.vector(m, unit('z'))).let { require(it == 'z') { "${t.ref}: a hole circle drills along z; its frame turns z to $it" } }
                 val p = AiFrame.point(m, doubleArrayOf(c.x, c.y, 0.0)); val a = AiFrame.vector(m, doubleArrayOf(1.0, 0.0, 0.0))
                 c.copy(x = p[0], y = p[1], angle = c.angle + Math.toDegrees(Math.atan2(a[1], a[0]))) }

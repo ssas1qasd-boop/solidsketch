@@ -40,6 +40,7 @@ class AiTeamRowsTest {
                 "${call.w} x ${call.d} x ${call.h} mm")
             is AiAgent.Call.Block -> exec(call.box())
             is AiAgent.Call.Hole -> { val b = find(call.body); "\"${b.name}\": hole Ø${f(call.d)} along ${call.axis} " + (if (call.depth > 0) "${f(call.depth)} deep" else "through") }
+            is AiAgent.Call.CornerHole -> { val b = find(call.body); "\"${b.name}\": " + AiAgent.cornersWhat(call, AiAgent.cornerPoints(b.box, call.corner, call.ex, call.ey, call.d)) }
             is AiAgent.Call.HoleCircle -> { val b = find(call.body); "\"${b.name}\": ${call.n} holes Ø${f(call.d)} on PCD ${f(call.pcd)} " + (if (call.depth > 0) "${f(call.depth)} deep" else "through") }
             is AiAgent.Call.Combine -> {
                 val t = find(call.target); val w = find(call.with)

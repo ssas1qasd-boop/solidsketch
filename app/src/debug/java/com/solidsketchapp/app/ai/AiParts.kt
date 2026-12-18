@@ -164,7 +164,7 @@ object AiParts {
 
     /** The body a changing composite call works on. */
     fun changedBody(c: AiAgent.Call): String = when (c) {
-        is AiAgent.Call.Chamfer -> c.body; is AiAgent.Call.Thread -> c.body; is AiAgent.Call.Hole -> c.body
+        is AiAgent.Call.Chamfer -> c.body; is AiAgent.Call.Thread -> c.body; is AiAgent.Call.Hole -> c.body; is AiAgent.Call.CornerHole -> c.body
         is AiAgent.Call.HoleCircle -> c.body; is AiAgent.Call.Keyway -> c.body; is AiAgent.Call.Place -> c.body
         is AiAgent.Call.Fillet -> c.body; is AiAgent.Call.Mirror -> c.body; is AiAgent.Call.LinearPattern -> c.body
         is AiAgent.Call.CircularPattern -> c.body; else -> error("not a changing call")
@@ -204,6 +204,16 @@ object AiParts {
             if (c.cbore > 0) r = op(r, drill(c.cbore, c.cdepth), SUBTRACT, "counterbore")
             r to "hole Ø${f(c.d)} along ${c.axis} " + (if (c.depth > 0) "${f(c.depth)} deep" else "through") +
                 (if (c.cbore > 0) ", counterbore Ø${f(c.cbore)} x ${f(c.cdepth)}" else "")
+        }
+        is AiAgent.Call.CornerHole -> {
+            val bb = SsMove.bounds(m) ?: error("the body has no bounds")
+            val pts = try { AiAgent.cornerPoints(bb, c.corner, c.ex, c.ey, c.d) } catch (e: IllegalArgumentException) { error(e.message ?: "bad corner") }
+            var r = SsNative.retain(m)
+            for (p in pts) {   // each corner is a plain z hole; change() keeps its input, so free the one before
+                val (n, _) = change(AiAgent.Call.Hole(c.body, c.d, 'z', p[0], p[1], 0.0, c.depth, c.cbore, c.cdepth), r)!!
+                SsNative.free(r); r = n
+            }
+            r to AiAgent.cornersWhat(c, pts)
         }
         is AiAgent.Call.HoleCircle -> {
             val bb = SsMove.bounds(m) ?: error("the body has no bounds")
