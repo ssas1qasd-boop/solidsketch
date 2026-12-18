@@ -237,7 +237,8 @@ object AiAgent {
         val room = (if (ctx > 0) ctx else 4096) - reserve
         fun fits(s: String) = AiSkills.approxTokens(s) <= room
         (SYSTEM_PROMPT + agentLines + skillsBlock).let { if (fits(it)) return Fit("full", it) }
-        (SYSTEM_PROMPT + agentLines).let { if (fits(it)) return Fit("no-skills", it) }
+        // 2026-12-18: the shrunk SYSTEM_PROMPT fits a 4,096 window without skills, so this fit keeps the no-bend rule too
+        (SYSTEM_PROMPT + "\n" + NO_BEND.trimEnd() + agentLines).let { if (fits(it)) return Fit("no-skills", it) }
         var c = systemFor(relevantTools(request)) + NO_BEND + agentLines
         if (!fits(c)) return Fit("light", LIGHT_SYSTEM)
         for (sk in skillsBlock.split("\n# Skill: ").filter { it.isNotBlank() }.sortedBy { it.length })
