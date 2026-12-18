@@ -11,7 +11,17 @@ S2_CTX=$CTX S2_NOLORA=1 S2_SEQS=$SEQ S2_PHASE=dlc S2_AP=qairt-ctx16k bash "$H/np
 G=ar${SEQ}_cl${CTX}; DLC=$D/${G}_q.dlc; ls -la "$DLC" || exit 1
 B=$S/bin/x86_64-linux-clang; L=$S/lib/x86_64-linux-clang
 export QAIRT_SDK_ROOT="$S" QNN_SDK_ROOT="$S" LD_LIBRARY_PATH="$L:${LD_LIBRARY_PATH:-}"
-printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$D/htp.json"
+# PROBE_VTCM (owner 2026-12-18 10:46 UTC, find the 16384 cause): set vtcm_mb for this graph explicitly; unset = SDK default (as before)
+if [ -n "${PROBE_VTCM:-}" ]; then
+  printf '{"graphs":[{"graph_names":["%s"],"vtcm_mb":%s}],"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' "$G" "$PROBE_VTCM" > "$D/htp.json"
+else
+  printf '{"devices":[{"soc_model":69,"dsp_arch":"v79"}]}' > "$D/htp.json"
+fi
+cat "$D/htp.json"; echo
+echo "## SDK VTCM facts (headers/docs, for the confirmed VTCM size of soc 69 / v79)"
+grep -rn -i "vtcm" "$S/include" 2>/dev/null | grep -v "^Binary" | head -60
+grep -rln -i "vtcm" "$S/docs" 2>/dev/null | head -20
+grep -rhoi -E "[^<>]{0,120}(SM8750|soc_model[^0-9]{0,6}69|v79)[^<>]{0,160}" "$S/docs" 2>/dev/null | grep -i -E "vtcm|tcm|MB" | sort -u | head -40
 printf '{"backend_extensions":{"shared_library_path":"%s","config_file_path":"%s"}}' "$L/libQnnHtpNetRunExtensions.so" "$D/htp.json" > "$D/be.json"
 N=probe_${G}
 echo "## context $(date -u +%H:%M)"
