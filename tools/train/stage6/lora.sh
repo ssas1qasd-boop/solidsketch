@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stage 6 main LoRA (owner 2026-12-17, /mnt/project-files plan stage6-kaggle-training-plan.md): starts from the stage 4 adapter
-# (private dataset solidsketch-lora-s4-final), lr 5e-5, MAXLEN 3584, 5 scored checkpoints (dev 300 + Zero-to-CAD 100 each),
+# (private dataset solidsketch-lora-s4-final), lr 5e-5, MAXLEN 4096, 5 scored checkpoints (dev 300 + Zero-to-CAD 100 each),
 # the best one kept; gate 269 / 76 (GATE.txt FAIL = nothing after it runs). One Kaggle GPU kernel at a time.
 # smoke: 96 rows of the stage 6 mix, small eval, no gate, rows that do not fit are reported (checks the kernel code).
 # full:  the stage 6 mix (S6_DS, default solidsketch-ai-train-s6), any row longer than MAXLEN stops the run before training.
@@ -25,7 +25,7 @@ while :; do
         [ -n "$L" ] && echo "== LOG TAIL" && tail -c 3000 "$L"
         [ -s "$O/eval.json" ] && python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("EVAL", json.dumps({k: r.get(k) for k in ("ckpts","best","rows","steps","train_s_per_step")}))' "$O/eval.json"
         if [ "$MODE" = full ] && [ ! -s "$O/GATE.txt" ] && echo "$s" | grep -q COMPLETE; then   # session ended, training not done
-          export EVALSETS_DS=solidsketch-evalsets MAXLEN_SET=3584 LR_SET=5e-5 TIME_H_SET=6.3 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF
+          export EVALSETS_DS=solidsketch-evalsets MAXLEN_SET=4096 LR_SET=5e-5 TIME_H_SET=6.3 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF
           bash tools/train/resume.sh "$U" "$DS" "$KN" full || exit 1; pushed=1; sleep 120; continue
         fi
         case "$s" in *COMPLETE*) exit 0;; *) echo "PROBLEM: $KN ended with $s"; exit 1;; esac
@@ -34,7 +34,7 @@ while :; do
       [ "$pushed" = 1 ] && { sleep 60; continue; }
       kaggle kernels list --mine 2>/dev/null | grep -iE "running|queued" && { echo "another kernel is running: wait"; sleep 300; continue; }
       for d in $DS $INIT solidsketch-evalsets; do echo "$d: $(kaggle datasets status "$U/$d" 2>&1 | tail -1)"; done
-      EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 INIT_DS=$INIT MAXLEN_SET=3584 LR_SET=5e-5 TIME_H_SET=6.3 \
+      EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 INIT_DS=$INIT MAXLEN_SET=4096 LR_SET=5e-5 TIME_H_SET=6.3 \
         SMOKE_TIME_H_SET=1.25 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" || exit 1
       pushed=1; sleep 120;;
     *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt $LIM ] && { P=train-s6-full; [ "$MODE" = smoke ] && P=train-s6-smoke-pull

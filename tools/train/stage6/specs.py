@@ -275,9 +275,127 @@ class G:
                    else f"Done: a {D} x {L} mm bushing with a {b} mm bore and a {cb} x {cd} mm counterbore.")]
         return self.spec("sk_bushing", arq if ar else en, say)
 
+    # ---- owner 2026-12-18 14:40: one Skill at a time; unload it once its part of the request is done and it is not needed
+    #      again, then the next Skill (or plain steps). Parts are placed by the request; the app's body names follow its counters.
+    def part(self, kind, x, cnt):
+        """One recipe part at x: (en, ar, lines, done_en, done_ar, size along x). cnt = the body counters so far."""
+        r = self.r
+        if kind == "plate":
+            w, d = sorted(self.size(2), reverse=True); t = r.choice([4, 5, 6, 8, 10]); dh = r.choice(HOLE); e = max(r.choice([8, 10, 12, 15]), dh)
+            if w < 2 * e + 2 * dh or d < 2 * e + 2 * dh: w, d = w + 40, d + 40
+            cnt["Box"] += 1; b = "Box %d" % cnt["Box"]
+            en = f"a plate {w} x {d} x {t} mm with a {dh} mm hole in each corner, {e} mm from the edges"
+            ar = f"لوح {w} × {d} × {t} مم فيه خرم قطر {dh} مم في كل ركن على بعد {e} مم من الحروف"
+            lines = [j("createBox", w=w, d=d, h=t, x=x, y=0, z=0), j("cornerHole", body=b, d=dh, corner="all", ex=e, ey=e, depth=0, cbore=0, cdepth=0)]
+            return en, ar, lines, f"a {w} x {d} x {t} mm plate with 4 holes of {dh} mm", f"لوح {w} × {d} × {t} مم فيه 4 خروم قطر {dh} مم", w, "recipe-plate"
+        if kind == "bushing":
+            D = r.choice([24, 30, 32, 36, 40, 48]); L = r.choice([30, 40, 50, 60, 64]); bo = r.choice([10, 12, 14, 16])
+            cb = min(bo + r.choice([6, 8, 10]), D - 6); cd = r.choice([5, 6, 8, 10])
+            cnt["Cylinder"] += 1; b = "Cylinder %d" % cnt["Cylinder"]
+            en = f"a bushing {D} mm diameter, {L} mm long, bore {bo} mm with a counterbore {cb} mm diameter {cd} mm deep"
+            ar = f"جلبة قطرها {D} مم وطولها {L} مم، bore قطره {bo} مم وcounterbore قطره {cb} مم بعمق {cd} مم"
+            lines = [j("createCylinder", d=D, h=L, x=x, y=0, z=0), j("hole", body=b, d=bo, axis="z", x=x, y=0, z=0, depth=0, cbore=cb, cdepth=cd)]
+            return en, ar, lines, f"a {D} x {L} mm bushing with a {bo} mm bore", f"جلبة {D} × {L} مم فيها bore {bo} مم", D, "recipe-bushing"
+        D = r.choice([100, 120, 140, 160, 90, 110]); T = r.choice([10, 12, 15, 16, 20]); hub = r.choice([40, 50, 56, 60]); hh = r.choice([20, 24, 30, 36])
+        bore = r.choice([20, 24, 30, 32]); n = r.choice([4, 6, 8]); dh = r.choice([8, 10, 12])
+        pcd = r.choice([v for v in [70, 76, 80, 84, 88, 96, 100, 110, 120] if hub + dh + 4 < v < D - dh - 4] or [round((hub + D) / 2)])
+        cnt["Cylinder"] += 2; a, b = "Cylinder %d" % (cnt["Cylinder"] - 1), "Cylinder %d" % cnt["Cylinder"]
+        en = f"a flange: disc {D} mm diameter, {T} mm thick, hub {hub} mm diameter {hh} mm high, bore {bore} mm, {n} holes of {dh} mm on a {pcd} mm PCD"
+        ar = f"فلانشة: قرص قطره {D} مم وسمكه {T} مم، hub قطره {hub} مم وارتفاعه {hh} مم، bore قطره {bore} مم، و{n} خروم قطر {dh} مم على PCD {pcd} مم"
+        lines = [j("createCylinder", d=D, h=T, x=x, y=0, z=0), j("createCylinder", d=hub, h=hh, x=x, y=0, z=T),
+                 j("combine", op="union", target=a, **{"with": b}), j("hole", body=a, d=bore, axis="z", x=x, y=0, z=0, depth=0, cbore=0, cdepth=0),
+                 j("holeCircle", body=a, n=n, d=dh, pcd=pcd, x=x, y=0, angle=0, depth=0)]
+        return en, ar, lines, f"a {D} mm flange with {n} holes of {dh} mm", f"فلانشة قطرها {D} مم فيها {n} خروم قطر {dh} مم", D, "recipe-flange"
+
+    def gap(self, a, b): return int(math.ceil((a / 2 + b / 2 + 20) / 10.0) * 10)
+
+    def sk_seq(self):
+        """Two parts that need two different Skills: load A, its lines, unload A, load B, its lines, unload B, answer."""
+        r = self.r; ar = r.random() < .5; ka, kb = r.sample(["plate", "bushing", "flange"], 2); cnt = {"Box": 0, "Cylinder": 0}
+        A = self.part(ka, 0, cnt); X = None
+        B0 = self.r.getstate(); B = self.part(kb, 0, dict(cnt)); X = self.gap(A[5], B[5]); self.r.setstate(B0); B = self.part(kb, X, cnt)
+        en = f"make {A[0]} at x 0, and {B[0]} at x {X}"; arq = f"اعمل {A[1]} عند x 0، و{B[1]} عند x {X}"
+        done = ans(f"تم: {A[4]} عند x 0، و{B[4]} عند x {X}." if ar else f"Done: {A[3]} at x 0, and {B[3]} at x {X}.")
+        say = [load(A[6])] + A[2] + [unload(A[6]), load(B[6])] + B[2] + [unload(B[6]), done]
+        return self.spec("sk_seq", arq if ar else en, say)
+
+    def sk_twice(self):
+        """Two parts of the same kind: the Skill stays loaded for both (it is needed again), one unload at the end."""
+        r = self.r; ar = r.random() < .5; k = r.choice(["plate", "plate", "bushing"]); cnt = {"Box": 0, "Cylinder": 0}
+        A = self.part(k, 0, cnt); s0 = r.getstate(); B = self.part(k, 0, dict(cnt)); X = self.gap(A[5], B[5]); r.setstate(s0); B = self.part(k, X, cnt)
+        en = f"make {A[0]} at x 0, and {B[0]} at x {X}"; arq = f"اعمل {A[1]} عند x 0، و{B[1]} عند x {X}"
+        done = ans(f"تم: {A[4]} عند x 0، و{B[4]} عند x {X}." if ar else f"Done: {A[3]} at x 0, and {B[3]} at x {X}.")
+        return self.spec("sk_twice", arq if ar else en, [load(A[6])] + A[2] + B[2] + [unload(A[6]), done])
+
+    def sk_then(self):
+        """A recipe part, the Skill unloaded, then plain steps that need no Skill (a move, or a box beside it)."""
+        r = self.r; ar = r.random() < .5; k = r.choice(["plate", "bushing", "flange"]); cnt = {"Box": 0, "Cylinder": 0}
+        A = self.part(k, 0, cnt); first = json.loads(A[2][0])["tool"]; body = ("Box %d" if first == "createBox" else "Cylinder %d") % 1
+        if r.random() < .5:
+            dz = r.choice([10, 20, 30, 40, 50])
+            en = f"make {A[0]}, then move it up {dz} mm"; arq = f"اعمل {A[1]}، وبعدين ارفعه {dz} مم لفوق"
+            more = [j("move", body=body, dx=0, dy=0, dz=dz)]
+            done = ans(f"تم: {A[4]}، ورفعته {dz} مم." if ar else f"Done: {A[3]}, moved up {dz} mm.")
+        else:
+            w, d, h = self.size(3); X = self.gap(A[5], w)
+            en = f"make {A[0]} at x 0, then a box {w} x {d} x {h} mm at x {X}"; arq = f"اعمل {A[1]} عند x 0، وبعدين صندوق {w} × {d} × {h} مم عند x {X}"
+            more = [j("createBox", w=w, d=d, h=h, x=X, y=0, z=0)]
+            done = ans(f"تم: {A[4]} عند x 0، وصندوق {w} × {d} × {h} مم عند x {X}." if ar else f"Done: {A[3]} at x 0, and a {w} x {d} x {h} mm box at x {X}.")
+        return self.spec("sk_then", arq if ar else en, [load(A[6])] + A[2] + [unload(A[6])] + more + [done])
+
+    # ---- solidsketch-commands (owner 2026-12-18, proposal pending): a request that changes or asks about bodies that are
+    #      already there loads solidsketch-commands, does its steps, unloads it, answers ----
+    def scene2(self):
+        """Two bodies already there: a box at the origin and a cylinder beside it, with the names a longer session leaves."""
+        r = self.r; w, d, h = self.size(3); c, ch = r.choice([24, 30, 36, 40, 48]), r.choice([20, 30, 40, 50]); X = self.gap(w, c)
+        bn, cn = "Box %d" % r.choice([1, 1, 2, 3]), "Cylinder %d" % r.choice([1, 1, 2, 3])
+        return [[bn, -w / 2, -d / 2, 0, w / 2, d / 2, h], [cn, X - c / 2, -c / 2, 0, X + c / 2, c / 2, ch]], (w, d, h, c, ch, X, bn, cn)
+
+    def cmd(self):
+        r = self.r; ar = r.random() < .5; scene, (w, d, h, c, ch, X, BX, CY) = self.scene2(); C = "solidsketch-commands"; u = r.random()
+        if u < .25:
+            b = r.choice([BX, CY]); ax = r.choice("xyz"); v = r.choice([10, 15, 20, 25, 30, 40, 50, 60])
+            dd = {"dx": 0, "dy": 0, "dz": 0}; dd["d" + ax] = v
+            en = f"move {b} {v} mm along {ax}"; arq = f"حرك {b} {v} مم على محور {ax}"
+            mid = [j("move", body=b, **dd)]; done = f"تم: حركت {b} {v} مم على {ax}." if ar else f"Done: moved {b} {v} mm along {ax}."
+        elif u < .45:
+            t = r.choice([1, 2, 3, 4, 5]); en = f"make {BX} hollow with {t} mm walls"; arq = f"فرغ {BX} وخلي سمك الجدار {t} مم"
+            mid = [j("shell", body=BX, t=t)]; done = f"تم: {BX} بقى مفرغ بجدار {t} مم." if ar else f"Done: {BX} is hollow with {t} mm walls."
+        elif u < .6:
+            b = r.choice([BX, CY]); en = f"delete {b}"; arq = f"امسح {b}"
+            mid = [j("delete", body=b)]; done = f"تم: مسحت {b}." if ar else f"Done: deleted {b}."
+        elif u < .75:
+            en = f"join {BX} and {CY} into one body"; arq = f"ادمج {BX} و{CY} في جسم واحد"
+            mid = [j("combine", op="union", target=BX, **{"with": CY})]; done = f"تم: {BX} و{CY} بقوا جسم واحد اسمه {BX}." if ar else f"Done: {BX} and {CY} are one body now, {BX}."
+        elif u < .9:
+            dh = r.choice(HOLE); en = f"drill a {dh} mm through hole in the middle of {BX}"; arq = f"اعمل خرم نافذ قطر {dh} مم في نص {BX}"
+            mid = [j("hole", body=BX, d=dh, axis="z", x=0, y=0, z=0, depth=0, cbore=0, cdepth=0)]
+            done = f"تم: خرم نافذ قطر {dh} مم في نص {BX}." if ar else f"Done: a {dh} mm through hole in the middle of {BX}."
+        else:
+            en = f"where is {CY}?"; arq = f"فين {CY}؟"; mid = [j("listBodies")]
+            done = f"{CY} عند x {X} y 0، قطره {c} مم وارتفاعه {ch} مم." if ar else f"{CY} is at x {X}, y 0: {c} mm in diameter and {ch} mm high."
+        return self.spec("cmd", arq if ar else en, [load(C)] + mid + [unload(C), ans(done)], scene=scene)
+
+    def cmd_seq(self):
+        """solidsketch-commands for the change to the bodies that are there, unloaded, then a recipe Skill for the new part (or the other way)."""
+        r = self.r; ar = r.random() < .5; scene, (w, d, h, c, ch, X0, BX, CY) = self.scene2(); C = "solidsketch-commands"
+        cnt = {"Box": int(BX.split()[1]), "Cylinder": int(CY.split()[1])}; k = r.choice(["plate", "bushing"]); s0 = r.getstate(); P = self.part(k, 0, dict(cnt)); r.setstate(s0)
+        X = int(math.ceil((X0 + c / 2 + P[5] / 2 + 20) / 10.0) * 10); P = self.part(k, X, cnt)
+        if r.random() < .5:
+            en = f"join {BX} and {CY}, then make {P[0]} at x {X}"; arq = f"ادمج {BX} و{CY}، وبعدين اعمل {P[1]} عند x {X}"
+            say = [load(C), j("combine", op="union", target=BX, **{"with": CY}), unload(C), load(P[6])] + P[2] + [unload(P[6])]
+            done = f"تم: دمجت {BX} و{CY}، وعملت {P[4]} عند x {X}." if ar else f"Done: joined {BX} and {CY}, and made {P[3]} at x {X}."
+        else:
+            v = r.choice([10, 20, 30])
+            en = f"make {P[0]} at x {X}, then move {BX} up {v} mm"; arq = f"اعمل {P[1]} عند x {X}، وبعدين ارفع {BX} {v} مم لفوق"
+            say = [load(P[6])] + P[2] + [unload(P[6]), load(C), j("move", body=BX, dx=0, dy=0, dz=v), unload(C)]
+            done = f"تم: عملت {P[4]} عند x {X}، ورفعت {BX} {v} مم." if ar else f"Done: made {P[3]} at x {X}, and moved {BX} up {v} mm."
+        return self.spec("cmd_seq", arq if ar else en, say + [ans(done)], scene=scene)
+
 
 PLAN = [("g1", 300), ("g2", 200), ("g3", 200), ("g4", 300), ("g6", 50), ("n61", 100), ("g8", 150), ("g9", 150), ("g10", 80),
-        ("shell", 80), ("two", 50), ("plain", 200), ("sk_plate", 350), ("sk_flange", 175), ("sk_bushing", 175)]
+        ("shell", 80), ("two", 50), ("plain", 200), ("sk_plate", 350), ("sk_flange", 175), ("sk_bushing", 175),
+        ("sk_seq", 240), ("sk_twice", 100), ("sk_then", 120), ("cmd", 200), ("cmd_seq", 100)]
 
 
 def main(argv):

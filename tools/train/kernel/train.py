@@ -351,6 +351,9 @@ if EVALSETS_DS:   # the dev set's first 150 rows are these same 150 in this orde
     ev = [to_app(json.loads(l)) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE == "smoke" else None]
 ev_z, z_info = z2c_load("/kaggle/input", Z2C_DS, 8 if MODE == "smoke" else 100); say("Zero-to-CAD eval:", z_info)
 all_train = rows("train"); train = pick(all_train, TRAIN_N or len(all_train), rnd)
+if MODE == "smoke":   # owner 2026-12-18: the trial must hold the longest rows too, so a run that fits MAXLEN also fits the T4's memory
+    longest = sorted(all_train, key=lambda r: -len(json.dumps(r.get("messages", r), ensure_ascii=False)))[:8]
+    train = longest + [r for r in train if not any(r is x for x in longest)][:max(0, len(train) - len(longest))]
 raw = [encode(r) for r in train]
 enc = [x for x in raw if x[1] < len(x[0])] * EPOCHS   # the prompt alone fills MAXLEN: nothing to learn
 # owner 2026-12-17: say how many rows really train (stage 5 trained 950 of 2,078 and nobody saw it)
