@@ -293,11 +293,13 @@ def answer_loss(model, ids, n_prompt, mask=None, dev="cuda"):
     """Loss on the answer only, from the answer's own logits: the model's built-in loss turns the whole sequence's
     logits (x 262k vocab) to float and ran out of memory on a T4 (tools/train/tests/test_loss.py). With a mask (stage 6
     multi-turn rows) only the learned tokens count; the tool Results between them are context."""
+    if mask is not None:   # multi-turn: logits only where a learned token is predicted (the whole span x 262k ran out of memory)
+        pos = [n_prompt + i for i, m in enumerate(mask) if m]
+        logits = model(input_ids=torch.tensor([ids], device=dev), logits_to_keep=torch.tensor([p - 1 for p in pos], device=dev)).logits[0]
+        return F.cross_entropy(logits.float(), torch.tensor([ids[p] for p in pos], device=dev))
     k = len(ids) - n_prompt + 1
     logits = model(input_ids=torch.tensor([ids], device=dev), logits_to_keep=k).logits[0, -k:-1]
-    tgt = list(ids[n_prompt:])
-    if mask is not None: tgt = [t if m else -100 for t, m in zip(tgt, mask)]
-    return F.cross_entropy(logits.float(), torch.tensor(tgt, device=dev), ignore_index=-100)
+    return F.cross_entropy(logits.float(), torch.tensor(list(ids[n_prompt:]), device=dev))
 
 def same(a, b):
     try: return json.loads(a) == json.loads(b)

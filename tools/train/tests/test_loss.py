@@ -20,6 +20,9 @@ class Out:
 class Fake(torch.nn.Module):   # logits at t depend on token t; refuses labels and full logits like a 262k-vocab T4 would
     def forward(self, input_ids, labels=None, logits_to_keep=0):
         assert labels is None, "labels make the model build the full-sequence loss (OOM)"
+        if isinstance(logits_to_keep, torch.Tensor):   # transformers: a 1-D tensor = the sequence positions to keep
+            assert logits_to_keep.dim() == 1 and len(logits_to_keep) < input_ids.shape[1], "full-sequence logits (OOM)"
+            return Out(table[input_ids][:, logits_to_keep])
         assert 0 < logits_to_keep < input_ids.shape[1], "full-sequence logits (OOM)"
         return Out(table[input_ids][:, -logits_to_keep:])
 
