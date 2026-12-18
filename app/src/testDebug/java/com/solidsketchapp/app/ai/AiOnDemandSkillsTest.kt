@@ -9,7 +9,7 @@ import java.io.File
 class AiOnDemandSkillsTest {
     private val root = File(System.getProperty("ss.root") ?: "..")
     private val all = AiSkills.fromDir(File(root, "app/src/debug/assets/ai/skills"))
-    private fun est(s: String) = AiSkills.approxTokens(s)
+    private fun est(s: String) = AiTokens.count(s)   // owner 2026-12-18: real Gemma 4 tokens
 
     @Test fun loadSkillIsInTheGrammarAndTheValidator() {
         val line = """{"load_skill":"recipe-flange"}"""
@@ -35,14 +35,14 @@ class AiOnDemandSkillsTest {
         val line = AiAgent.skillIndex(all)
         assertTrue(line, line.contains("recipe-flange") && line.contains("drawing-reading") && line.contains("load_skill"))
         assertTrue(line, !line.contains("guide-") && !line.contains("crankshaft-example"))
-        assertTrue("index ${est(line)} tokens", est(line) < 600)   // stage 6: name + one short description each (~470 tokens on 2026-12-17)
+        assertTrue("index ${est(line)} tokens", est(line) < 600)   // stage 6: name + one short description each (207 Gemma 4 tokens on 2026-12-18)
         assertEquals("", AiAgent.skillIndex(emptyList()))
     }
 
     @Test fun at8192TheFullPromptWithTheIndexLeavesTheRoom() {
         val f = AiAgent.fitSystem("make a flange 80 mm", 8192, "", AiAgent.skillIndex(all))
         assertEquals("full", f.kind)
-        // stage 6 (2026-12-17): SYSTEM_PROMPT (~2,600 app estimate since the Dec 18 shrink) + the described index leave >= 2,000 beyond RESERVE
+        // stage 6 (2026-12-17): SYSTEM_PROMPT (1,667 Gemma 4 tokens since the Dec 18 shrink) + the described index leave >= 2,000 beyond RESERVE
         assertTrue("system ${est(f.system)} + reserve ${AiAgent.RESERVE}", est(f.system) + AiAgent.RESERVE <= 8192 - 2000)
         assertTrue(f.system.contains("load_skill"))
     }

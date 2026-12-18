@@ -8,12 +8,16 @@ import org.junit.Test
  *  (4,166 .. 4,344), even "انت مين؟" with no skills: the full agent prompt alone is about 4,000 tokens there. */
 class AiFitTest {
     private val ctx = 4096
-    private fun est(s: String) = AiSkills.approxTokens(s)
+    private fun est(s: String) = AiTokens.count(s)   // owner 2026-12-18: real Gemma 4 tokens
+    private val root = java.io.File(System.getProperty("ss.root") ?: "..")
 
-    @Test fun theEstimateMatchesThePhone() {   // phone 2026-12-08: the old system(a) + a short first message = 4,310 tokens
-        // owner 2026-12-18 "الأمثلة تقل": the shrunk prompt is 1,667 real Gemma 4 tokens; the app's estimate is about 2,800 here
-        val n = est(AiAgent.SYSTEM_PROMPT + "\nYou are Agent 1 of 1. Do only this task: انت مين؟\n" + "x".repeat(300))
-        assertTrue("estimate $n", n in 2400..3200)
+    @Test fun theWindowIsCountedInRealTokens() {   // phone 2026-12-08: the old system(a) + a short first message = 4,310 tokens
+        // owner 2026-12-18 "خليه يقيس بالحقيقي": the shrunk prompt + this message are 1,724 Gemma 4 tokens (sentencepiece);
+        // the old estimate said about 2,800 for the same text
+        assertTrue(AiTokens.measured)
+        assertEquals(1724, est(AiAgent.SYSTEM_PROMPT + "\nYou are Agent 1 of 1. Do only this task: انت مين؟\n" + "x".repeat(300)))
+        val old = AiTokens.withoutTable { est(AiAgent.SYSTEM_PROMPT + "\nYou are Agent 1 of 1. Do only this task: انت مين؟\n" + "x".repeat(300)) }
+        assertTrue("estimate $old", old in 2400..3200)
     }
 
     @Test fun generalQuestionsTakeTheLightPrompt() {
@@ -31,9 +35,11 @@ class AiFitTest {
     }
 
     @Test fun theWorstCaseFitsByDroppingSkillsThenTools() {
-        // solidsketch-commands 907 + the 2 largest skills (611 + 474) + learned rules, a selection and history on top
-        val skills = "\n# Skill: solidsketch-commands\n" + "c".repeat(3000) + "\n# Skill: recipe-crank-shaft\n" + "r".repeat(2000) +
-            "\n# Skill: recipe-sketch-extrude\n" + "s".repeat(1600) + "\n# Skill: learned-rules\n" + "l".repeat(400)
+        // owner 2026-12-18: the real bodies of solidsketch-commands + the 2 largest skills + learned rules are 3,486 Gemma 4 tokens:
+        // with the 1,667-token prompt they pass a 4,096 window's room (2,996), so the prompt keeps the no-bend rule without skills
+        val all = AiSkills.fromDir(java.io.File(root, "app/src/debug/assets/ai/skills"))
+        val skills = listOf("solidsketch-commands", "recipe-crank-shaft", "recipe-sketch-extrude", "learned-rules")
+            .joinToString("") { n -> all.first { it.name == n }.let { "\n# Skill: ${it.name}\n${it.body}\n" } }
         val req = "المكعب اللي أنا حددته اعملي ليه twist حول محور z مقداره 30 درجة"
         val f = AiAgent.fitSystem(req, ctx, skills, reserve = AiAgent.RESERVE)
         assertTrue("${f.kind} ${est(f.system)}", est(f.system) + AiAgent.RESERVE <= ctx)

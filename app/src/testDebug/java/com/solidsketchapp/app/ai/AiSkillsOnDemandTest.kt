@@ -60,7 +60,7 @@ class AiSkillsOnDemandTest {
             AiSkills.loadRealTokens("""{"by_sha":{"${AiSkills.bodyKey(s.body)}":123}}""")
             assertEquals(123, s.tokens); assertTrue(s.tokensMeasured)
             val changed = s.copy(body = s.body + "\n- one more rule")
-            assertEquals(AiSkills.approxTokens(changed.body), changed.tokens); assertTrue(!changed.tokensMeasured)
+            assertEquals(AiTokens.count(changed.body), changed.tokens); assertEquals(AiTokens.measured, changed.tokensMeasured)
             AiSkills.loadRealTokens("not json")                   // bad text: nothing changes
             assertEquals(123, s.tokens)
         } finally { AiSkills.realTokens = keep }

@@ -30,9 +30,10 @@ object AiSkills {
         val builtin: Boolean,
     ) {
         /** Gemma's real token count of the body (assets/ai/skills-tokens.json, made by tools/ai_skill_tokens.py with the
-         *  bundle's own tokenizer.json at build time) when this exact body was counted; else the estimate. */
-        val tokens: Int get() = realTokens[bodyKey(body)] ?: approxTokens(body)
-        val tokensMeasured: Boolean get() = realTokens.containsKey(bodyKey(body))
+         *  bundle's own tokenizer.json at build time) when this exact body was counted; else the Gemma 4 table's count ([AiTokens]). */
+        val tokens: Int get() = realTokens[bodyKey(body)] ?: AiTokens.count(body)
+        /** False only when neither the bundle's count nor the Gemma 4 table ([AiTokens]) is there: the screen shows "~". */
+        val tokensMeasured: Boolean get() = realTokens.containsKey(bodyKey(body)) || AiTokens.measured
     }
 
     // ---- owner 2026-12-17: real per-skill token counts (not the estimate) ----
@@ -262,6 +263,7 @@ object AiSkills {
     fun withoutDisabled(all: List<Skill>, disabled: Set<String>): List<Skill> = all.filter { it.name !in disabled }
 
     fun all(ctx: Context, disabled: Set<String> = emptySet()): List<Skill> {
+        AiTokens.init(ctx)
         if (realTokens.isEmpty()) try { ctx.assets.open("ai/skills-tokens.json").use { loadRealTokens(String(it.readBytes(), Charsets.UTF_8)) } } catch (t: Throwable) { }
         val map = LinkedHashMap<String, Skill>()
         File(root(ctx), "builtin").listFiles()?.sortedBy { it.name }?.forEach { d -> readDirSkill(d, true)?.let { map[it.name] = it } }

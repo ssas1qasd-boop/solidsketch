@@ -89,7 +89,11 @@ class AiGenieTest {
     }
 
     @Test fun the8192WindowKeepsTheFullPromptThe4096OneCannot() {
-        val skills = "\n# Skill: solidsketch-commands\n" + "c".repeat(3000)
+        // owner 2026-12-18: real Gemma 4 tokens; the prompt (1,667) + solidsketch-commands (1,259) + recipe-crank-shaft (1,072)
+        // pass a 4,096 window's room (2,996) but fit 8,192
+        val all = AiSkills.fromDir(java.io.File(System.getProperty("ss.root") ?: "..", "app/src/debug/assets/ai/skills"))
+        val skills = listOf("solidsketch-commands", "recipe-crank-shaft")
+            .joinToString("") { n -> all.first { it.name == n }.let { "\n# Skill: ${it.name}\n${it.body}\n" } }
         val req = "make a box 10 x 10 x 10"
         val c = AiGenie.contextSize("""{"dialog":{"context":{"size":8192}}}""")
         assertTrue("4096 cannot keep the full prompt", AiAgent.fitSystem(req, 4096, skills).kind != "full")

@@ -235,7 +235,7 @@ object AiAgent {
     fun fitSystem(request: String, ctx: Int, skillsBlock: String, agentLines: String = "", reserve: Int = RESERVE): Fit {
         if (isChat(request)) return Fit("light", LIGHT_SYSTEM)
         val room = (if (ctx > 0) ctx else 4096) - reserve
-        fun fits(s: String) = AiSkills.approxTokens(s) <= room
+        fun fits(s: String) = AiTokens.count(s) <= room   // owner 2026-12-18: real Gemma 4 tokens
         (SYSTEM_PROMPT + agentLines + skillsBlock).let { if (fits(it)) return Fit("full", it) }
         // 2026-12-18: the shrunk SYSTEM_PROMPT fits a 4,096 window without skills, so this fit keeps the no-bend rule too
         (SYSTEM_PROMPT + "\n" + NO_BEND.trimEnd() + agentLines).let { if (fits(it)) return Fit("no-skills", it) }
@@ -569,7 +569,7 @@ object AiAgent {
         val ctx = if (ctxTokens > 0) ctxTokens else 4096
         // owner's S25 Ultra 2026-12-08 (4,166 >= 4,096 on the NPU): system + skills leave RESERVE tokens for the body list,
         // the request, the tool turns and the answer
-        return (ctx - RESERVE - AiSkills.approxTokens(SYSTEM_PROMPT)).coerceAtLeast(150)   // the rest: [fitSystem]
+        return (ctx - RESERVE - AiTokens.count(SYSTEM_PROMPT)).coerceAtLeast(150)   // the rest: [fitSystem]
     }
 
     /** The Ø values of a drawing text. */

@@ -187,7 +187,7 @@ class AiAgents(private val model: Model, private val listener: Listener) {
             }
             val block = skills(a)
             // owner's S25 Ultra 2026-12-08: the prompt must fit the model's window (NPU build: 4,096) with room to work
-            val q = AiAgent.questionSystem(block)?.takeIf { AiSkills.approxTokens(it) + AiAgent.RESERVE <= ctx }
+            val q = AiAgent.questionSystem(block)?.takeIf { AiTokens.count(it) + AiAgent.RESERVE <= ctx }
             val fit = AiAgent.fitSystem(a.task.task, ctx, "", system(a).removePrefix(AiAgent.SYSTEM_PROMPT) + skillIndex)
             a.fit = if (q != null) "guide" else fit.kind
             model.open(a.session, q ?: fit.system)

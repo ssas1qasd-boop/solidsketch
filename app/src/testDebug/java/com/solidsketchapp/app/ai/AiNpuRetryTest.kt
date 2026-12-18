@@ -38,7 +38,8 @@ class AiNpuRetryTest {
 
     @Test fun aTurnThatDoesNotFitIsRefusedWithAClearMessage() {
         assertNull(AiNpuRetry.tooLong("s".repeat(3000), listOf("hi"), "make a box", 4096))
-        val m = AiNpuRetry.tooLong("s".repeat(13000), emptyList(), "انت فاهم انا عاوز ايه ؟", 4096)!!
+        // owner 2026-12-18: real Gemma 4 tokens; the prompt 3 times is 5,001 tokens, past a 4,096 window
+        val m = AiNpuRetry.tooLong(AiAgent.SYSTEM_PROMPT.repeat(3), emptyList(), "انت فاهم انا عاوز ايه ؟", 4096)!!
         assertTrue(m, m.contains("does not fit") && m.contains("4096"))
     }
 }

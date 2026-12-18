@@ -23,7 +23,8 @@ object AiNpuRetry {
      *  null = it fits with [answerRoom] tokens left for the answer, else the clear message the chat shows. */
     fun tooLong(system: String, history: List<String>, text: String, ctx: Int, answerRoom: Int = 300): String? {
         if (ctx <= 0) return null
-        val n = AiSkills.approxTokens(system) + history.sumOf { AiSkills.approxTokens(it) + 4 } + AiSkills.approxTokens(text) + 8
+        // owner 2026-12-18: real Gemma 4 tokens; the chat template adds <bos> 1, "<|turn>role\n" + "<turn|>\n" 5 a message, "<|turn>model\n" 3
+        val n = 1 + AiTokens.count(system) + 5 + history.sumOf { AiTokens.count(it) + 5 } + AiTokens.count(text) + 5 + 3
         return if (n + answerRoom <= ctx) null else
             "This request does not fit the model's window (about $n tokens + $answerRoom for the answer, the model takes $ctx). Start a new chat or ask in shorter steps."
     }
