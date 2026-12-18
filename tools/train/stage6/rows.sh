@@ -46,4 +46,23 @@ for r in rej[:12]: print("  REJ", json.dumps(r,ensure_ascii=False)[:600])
 print("SAMPLE", json.dumps(rows[0],ensure_ascii=False)[-1500:])
 PY
 python3 tools/train/evalsets/leak_gate.py "$O/rows.jsonl" || exit 1
-git worktree remove --force "$W" 2>/dev/null; true
+git worktree remove --force "$W" 2>/dev/null
+# Mix ~1:1 with the stage 4 replay (owner plan) and upload the private dataset the stage 6 LoRA trains on (train.jsonl only:
+# the kernel's eval rows come from solidsketch-ai-train and the dev / Zero-to-CAD sets from solidsketch-evalsets).
+[ -n "${S6_USER:-}" ] || { echo "no Kaggle user: rows not uploaded"; exit 0; }
+M=$O/mix; mkdir -p "$M/in"; kaggle datasets download "$S6_USER/solidsketch-ai-train-s4" -f train.jsonl -p "$M/in" -q > /dev/null 2>&1
+[ -s "$M/in/train.jsonl" ] || { [ -s "$M/in/train.jsonl.zip" ] && (cd "$M/in" && unzip -oq train.jsonl.zip); }
+[ -s "$M/in/train.jsonl" ] || { echo "PROBLEM: no stage 4 replay rows"; exit 1; }
+python3 - "$O/rows.jsonl" "$M/in/train.jsonl" "$M/train.jsonl" <<'PY2'
+import json,random,sys
+new=[l for l in open(sys.argv[1]) if l.strip()]; old=[l for l in open(sys.argv[2]) if l.strip()]
+r=random.Random(6); rep=r.sample(old, min(len(old), len(new))); mix=new+rep; r.shuffle(mix)
+open(sys.argv[3],"w").writelines(x if x.endswith("\n") else x+"\n" for x in mix)
+print("MIX new %d + replay %d (of %d) = %d rows" % (len(new), len(rep), len(old), len(mix)))
+PY2
+python3 tools/train/evalsets/leak_gate.py "$M/train.jsonl" || exit 1
+DS=solidsketch-ai-train-s6; rm -rf "$M/in"
+printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$S6_USER" "$DS" > "$M/dataset-metadata.json"
+if kaggle datasets status "$S6_USER/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$M" -m "stage 6 rows $(git -C "$R" rev-parse --short HEAD)" -q
+else kaggle datasets create -p "$M" -q; fi || { echo "PROBLEM: upload failed"; exit 1; }
+echo "UPLOADED $DS: $(kaggle datasets status "$S6_USER/$DS" 2>&1 | tail -1)"

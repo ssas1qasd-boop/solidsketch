@@ -216,6 +216,7 @@ jobs:
         run: |
           sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          export S6_USER=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/stage6/rows.sh 2>&1 | tee s6-rows-run.txt; exit ${PIPESTATUS[0]}
       - name: Stage 6 main LoRA (owner 2026-12-17) - smoke on the stage 4 mix / full on the stage 6 mix, 5 scored checkpoints, gate 269/76
         if: inputs.mode == 'train-s6-smoke' || inputs.mode == 'train-s6-smoke-pull' || inputs.mode == 'train-s6-full'

@@ -2,13 +2,13 @@
 # Stage 6 main LoRA (owner 2026-12-17, /mnt/project-files plan stage6-kaggle-training-plan.md): starts from the stage 4 adapter
 # (private dataset solidsketch-lora-s4-final), lr 5e-5, MAXLEN 3584, 5 scored checkpoints (dev 300 + Zero-to-CAD 100 each),
 # the best one kept; gate 269 / 76 (GATE.txt FAIL = nothing after it runs). One Kaggle GPU kernel at a time.
-# smoke: 96 rows of the stage 4 mix, small eval, no gate, rows that do not fit are reported (checks the kernel code).
+# smoke: 96 rows of the stage 6 mix, small eval, no gate, rows that do not fit are reported (checks the kernel code).
 # full:  the stage 6 mix (S6_DS, default solidsketch-ai-train-s6), any row longer than MAXLEN stops the run before training.
 # Usage: bash tools/train/stage6/lora.sh <user> [smoke|full]
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 U=$1; MODE=${2:-smoke}; INIT=solidsketch-lora-s4-final
-if [ "$MODE" = smoke ]; then DS=solidsketch-ai-train-s4; KN=solidsketch-lora-s6-smoke; GD=0; GZ=0; LF=0
+if [ "$MODE" = smoke ]; then DS=${S6_DS:-solidsketch-ai-train-s6}; KN=solidsketch-lora-s6-smoke; GD=0; GZ=0; LF=0
 else DS=${S6_DS:-solidsketch-ai-train-s6}; KN=solidsketch-lora-s6; GD=269; GZ=76; LF=1; fi
 T0=$(date +%s); LIM=$((54 * 360)); pushed=0
 while :; do
