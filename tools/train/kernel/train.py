@@ -237,7 +237,7 @@ def load_state(d, model, opt, scaler):
     return json.load(open(f"{d}/state.json"))
 def train_sig(enc):
     """The training order, so a resumed session checks it continues the same list (same data, same pick)."""
-    return hashlib.sha256(json.dumps([[len(i), n] for i, n in enc]).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps([[len(x[0]), x[1]] for x in enc]).encode()).hexdigest()[:16]
 model = load(LOCAL); models = [model]
 trainable = [p for p in model.parameters() if p.requires_grad]
 if WORLD > 1:   # every rank starts from rank 0's LoRA
@@ -260,62 +260,42 @@ def prompt_ids(r):
     """The prompt as the app sends it: [system, user] through the model's chat template, generation prompt on."""
     return as_ids(tok.apply_chat_template(prompt_messages(r), add_generation_prompt=True, tokenize=True))
 def encode(r):
+    """(ids cut at MAXLEN, n_prompt, mask). Single-answer rows: mask None, the loss is on everything after the prompt.
+    Stage 6 rows with "weights" (one per message): the loss is on the weighted assistant turns only (stage5/multiturn.py
+    spans: an unload_skill reopen is its own row, a corrected turn keeps weight 0); n_prompt = the first learned token."""
+    if r.get("weights") is not None:
+        full, sp = mt_spans(tok, r["messages"], r["weights"])
+        if not sp: raise SystemExit("a row with weights learns no assistant turn")
+        n0 = sp[0][0]; mask = [0] * (len(full) - n0)
+        for a, b in sp:
+            for i in range(a, b): mask[i - n0] = 1
+        FULL_LEN.append(len(full)); return full[:MAXLEN], n0, mask[:max(0, MAXLEN - n0)]
     # the template's own end-of-turn tokens: the full chat must start with the prompt (checked), the rest is the answer
     p = prompt_ids(r)
     full = as_ids(tok.apply_chat_template(prompt_messages(r) + [{"role": "assistant", "content": answer_text(r)}], tokenize=True))
     if full[:len(p)] != p: raise SystemExit("chat template: the full chat does not start with the prompt")
-    FULL_LEN.append(len(full)); return full[:MAXLEN], len(p)
+    FULL_LEN.append(len(full)); return full[:MAXLEN], len(p), None
+def mt_spans(tok, msgs, weights):
+    """stage5/multiturn.py spans(): the full chat's ids and the [start, end) spans of the learned assistant turns."""
+    full = as_ids(tok.apply_chat_template(msgs, tokenize=True)); out = []
+    for k, m in enumerate(msgs):
+        if m["role"] != "assistant" or not weights[k]: continue
+        pre = as_ids(tok.apply_chat_template(msgs[:k], add_generation_prompt=True, tokenize=True))
+        upto = as_ids(tok.apply_chat_template(msgs[:k + 1], tokenize=True))
+        if upto[:len(pre)] != pre or full[:len(upto)] != upto:
+            raise SystemExit("chat template: the chat does not grow by prefix at assistant turn %d" % k)
+        out.append((len(pre), len(upto)))
+    return full, out
 FULL_LEN = []   # each training row's full length before the cut, for the row count and LEN_FAIL
-def answer_loss(model, ids, n_prompt, dev="cuda"):
+def answer_loss(model, ids, n_prompt, mask=None, dev="cuda"):
     """Loss on the answer only, from the answer's own logits: the model's built-in loss turns the whole sequence's
-    logits (x 262k vocab) to float and ran out of memory on a T4 (tools/train/tests/test_loss.py)."""
+    logits (x 262k vocab) to float and ran out of memory on a T4 (tools/train/tests/test_loss.py). With a mask (stage 6
+    multi-turn rows) only the learned tokens count; the tool Results between them are context."""
     k = len(ids) - n_prompt + 1
     logits = model(input_ids=torch.tensor([ids], device=dev), logits_to_keep=k).logits[0, -k:-1]
-    return F.cross_entropy(logits.float(), torch.tensor(ids[n_prompt:], device=dev))
-
-def same(a, b):
-    try: return json.loads(a) == json.loads(b)
-    except Exception: return a.strip() == b.strip()
-def score(ev, tag):
-    t0 = time.time()
-    @torch.no_grad()
-    def gen(part):
-        model.eval(); got = []
-        for r in part:
-            ids = torch.tensor([prompt_ids(r)], device="cuda")
-            out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
-            got.append(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip())
-        model.train(); return got
-    parts = shards(list(range(len(ev))), WORLD); mine = gen([ev[j] for j in parts[RANK]])
-    res = [mine]
-    if WORLD > 1: res = [None] * WORLD; dist.all_gather_object(res, mine)
-    answer = {}
-    for p, g in zip(parts, res): answer.update(zip(p, g))
-    ok = 0; kinds = {}; seen = []; doms = {}
-    for j, r in enumerate(ev):
-        got = answer[j]; good = same(got, answer_text(r)); ok += good
-        k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
-        d = r.get("domain") or "factory"; doms.setdefault(d, [0, 0]); doms[d][0] += good; doms[d][1] += 1
-        seen.append({"kind": r["kind"], "got": got, "want": answer_text(r)})
-    say(f"eval {tag}: {ok}/{len(ev)} exact in {(time.time() - t0) / 60:.1f} min on {WORLD} GPU(s)", kinds)
-    for k in kinds:   # 3 answers per kind in the log; all of them in eval.json for tools/train/metrics.py
-        for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
-    if len(doms) > 1: say("  by domain:", doms)
-    return {"exact": ok, "n": len(ev), "by_kind": kinds, "by_domain": doms, "rows": seen}
-
-def pick(rows, n, rnd):
-    """Owner 2026-12-04: v2 v5 saw 1,816 of 19,764 rows in 8 h (about 1.8 min a step of 8): train on a planned TRAIN_N
-    rows that fit about 6 h, each kind its share and at least one row of each, shuffled."""
-    if n >= len(rows): out = list(rows); rnd.shuffle(out); return out
-    by = collections.defaultdict(list)
-    for r in rows: by[r["kind"]].append(r)
-    want = {k: max(1, round(n * len(v) / len(rows))) for k, v in by.items()}
-    while sum(want.values()) > n: want[max(want, key=want.get)] -= 1
-    while sum(want.values()) < n: want[max(by, key=lambda k: len(by[k]) - want[k])] += 1
-    out = []
-    for k in sorted(by): v = list(by[k]); rnd.shuffle(v); out += v[:want[k]]
-    rnd.shuffle(out); return out
-
+    tgt = list(ids[n_prompt:])
+    if mask is not None: tgt = [t if m else -100 for t, m in zip(tgt, mask)]
+    return F.cross_entropy(logits.float(), torch.tensor(tgt, device=dev), ignore_index=-100)
 
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
@@ -385,9 +365,9 @@ deadline = T0 + TIME_H * 3600 - 30 * 60   # leave 30 min for the last eval and s
 def part_loss(part):
     """This rank's share of a step: answer-only loss, scaled by the GradScaler, backward."""
     tot = 0.0; ntok = 0
-    for ids, n_prompt in part:
+    for ids, n_prompt, mask in part:
         with torch.autocast("cuda", dtype=dt):
-            loss = answer_loss(model, ids, n_prompt) / ACC
+            loss = answer_loss(model, ids, n_prompt, mask) / ACC
         scaler.scale(loss).backward(); tot += loss.item(); ntok += len(ids)
     return tot, ntok
 def lr_at(step, total, lr=LR, warm=0.05, floor=0.1):

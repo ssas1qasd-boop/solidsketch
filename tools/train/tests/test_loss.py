@@ -26,6 +26,12 @@ class Fake(torch.nn.Module):   # logits at t depend on token t; refuses labels a
 
 ids = [3, 7, 1, 9, 4, 4, 2, 8, 5]; n_prompt = 5
 ref = F.cross_entropy(table[torch.tensor(ids)][n_prompt - 1:-1].float(), torch.tensor(ids[n_prompt:]))
-got = answer_loss(Fake(), ids, n_prompt, "cpu")
+got = answer_loss(Fake(), ids, n_prompt, dev="cpu")
 assert abs(got.item() - ref.item()) < 1e-5, (got.item(), ref.item())
-print("answer_loss: 1/1")
+# stage 6 multi-turn: only the masked-in tokens count (the tool Result between two turns is context)
+mask = [1, 1, 0, 0]
+lg = table[torch.tensor(ids)][n_prompt - 1:-1].float(); keep = [i for i, m in enumerate(mask) if m]
+ref2 = F.cross_entropy(lg[keep], torch.tensor(ids[n_prompt:])[keep])
+got2 = answer_loss(Fake(), ids, n_prompt, mask, dev="cpu")
+assert abs(got2.item() - ref2.item()) < 1e-5, (got2.item(), ref2.item())
+print("answer_loss: 2/2")
