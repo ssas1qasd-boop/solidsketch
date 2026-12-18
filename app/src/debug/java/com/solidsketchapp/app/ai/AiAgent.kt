@@ -595,11 +595,11 @@ object AiAgent {
         var t = buildString { for (c in text) append(when (c) { in '٠'..'٩' -> '0' + (c - '٠'); in '۰'..'۹' -> '0' + (c - '۰'); '٫' -> '.'; else -> c }) }
         t = Regex("(?<![\\p{L}\\d.])(?=[0-9oO.]*\\d)[0-9oO]+(?:\\.[0-9oO]+)?(?![\\p{L}\\d])").replace(t) { it.value.replace('o', '0').replace('O', '0') }
         val n = "\\d+(?:\\.\\d+)?"
-        t = Regex("($n)((?:\\s*(?:x|×|\\*|by)\\s*$n)*)\\s*(?:cm|centimet(?:er|re)s?|سم)(?![\\p{L}])", RegexOption.IGNORE_CASE).replace(t) { m ->
+        t = Regex("($n)((?:\\s*(?:x|×|\\*|by|في)\\s*$n)*)\\s*(?:cm|centimet(?:er|re)s?|سم)(?![\\p{L}])", RegexOption.IGNORE_CASE).replace(t) { m ->
             Regex(n).replace(m.groupValues[1] + m.groupValues[2]) { AiCommands.f(it.value.toDouble() * 10) } + " mm" }
         // stage 6 group 9 (b5_54 "2 inch", b5_100 "32 x 32 x 5 meters"): inch and m as mm too; not before a digit (m3) or a letter (mm)
         for ((unit, k) in listOf("inch(?:es)?|بوصة|بوصه|بوصات|انش|إنش" to 25.4, "m|meters?|metres?|متر|مترات|أمتار|امتار" to 1000.0))
-            t = Regex("($n)((?:\\s*(?:x|×|\\*|by)\\s*$n)*)\\s*(?:$unit)(?![\\p{L}\\d²³])", RegexOption.IGNORE_CASE).replace(t) { m ->
+            t = Regex("($n)((?:\\s*(?:x|×|\\*|by|في)\\s*$n)*)\\s*(?:$unit)(?![\\p{L}\\d²³])", RegexOption.IGNORE_CASE).replace(t) { m ->
                 Regex(n).replace(m.groupValues[1] + m.groupValues[2]) { AiCommands.f(it.value.toDouble() * k) } + " mm" }
         return t
     }
@@ -642,6 +642,18 @@ object AiAgent {
     /** Stage 6 group 7 (b5_60 two cubes at x 0 and x 84, b5_66 a box at z 0 and a cylinder at z 10): the request names more than one body. */
     fun multiBody(text: String): Boolean = SHAPES.containsMatchIn(text) || SHAPE.findAll(text).count() >= 2
 
+    private val HOLE = Regex("(?i)\\bholes?\\b|ثقب|ثقوب|خرم|خروم")
+    /** Coordinator 2026-12-18 (stage-6 rows: "plate 100 x 64 x 5, centred on the origin, with 8 mm holes at x -25 y 0 and x 25 y 0"):
+     *  the text without its hole clauses (a hole word up to the next body word), so a hole's x / y is not read as the body's place. */
+    fun withoutHoles(text: String): String {
+        var t = text
+        while (true) {
+            val h = HOLE.find(t) ?: return t
+            val end = SHAPE.find(t, h.range.last + 1)?.range?.first ?: t.length
+            t = t.substring(0, h.range.first) + " " + t.substring(end)
+        }
+    }
+
     /** Owner 2026-12-14 (e40): an Arabic request gets the question back in Arabic. */
     private fun arabic(s: String) = s.any { it in '\u0600'..'\u06FF' }
     private val AR = mapOf("width" to "العرض", "depth" to "العمق", "height" to "الارتفاع", "diameter" to "القطر", "across-flats size" to "العرض بين الوجهين",
@@ -675,16 +687,18 @@ object AiAgent {
         }
         val pool = Regex("(?<![\\p{L}\\d.])[xyz]\\s*[=:]?\\s*-?\\d+(?:\\.\\d+)?|\\bat\\s*-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?(?:\\s*,\\s*-?\\d+(?:\\.\\d+)?)?", RegexOption.IGNORE_CASE)
             .replace(unSep(t), " ").let { r -> Regex("\\d+(?:\\.\\d+)?").findAll(r).map { it.value.toDouble() }.toMutableList() }
-        val cube = Regex("cube|مكعب", RegexOption.IGNORE_CASE).containsMatchIn(t) && pool.size == 1; val radius = RADIUS.containsMatchIn(t)
+        // coordinator 2026-12-18: a cube in a request for two bodies ("a cube 36 mm at x 0 and a cylinder ...") keeps its one size
+        val cubeCall = b is Call.Box && b.w == b.d && b.d == b.h
+        val cube = Regex("cube|مكعب", RegexOption.IGNORE_CASE).containsMatchIn(t) && (pool.size == 1 || cubeCall); val radius = RADIUS.containsMatchIn(t)
         for ((k, v) in sizes) {
             val i = pool.indexOfFirst { Math.abs(it - v) < 1e-6 || (radius && Math.abs(2 * it - v) < 1e-6) }
             if (i < 0) return "the request gives no $k ${AiCommands.f(v)} for the $what: never invent a size. Answer {\"answer\":\"${if (arabic(request)) "${AR[what]}: كام ${AR[k]} المطلوب؟" else "What $k should the $what be?"}\"}"
             if (!cube) pool.removeAt(i)
         }
-        val ax = axesGiven(t)
+        val tb = withoutHoles(t); val ax = axesGiven(tb)
         val pos = when (b) { is Call.Box -> Triple(b.x, b.y, b.z); is Call.Cylinder -> Triple(b.x, b.y, b.z); is Call.Sphere -> Triple(b.x, b.y, b.z); is Call.Prism -> Triple(b.x, b.y, b.z); else -> null }
         // stage 6 group 7: in a request for more than one body a place is right when it is 0 or any value the request gives on that axis
-        val many = if (multiBody(t)) axesAll(t) else null
+        val many = if (multiBody(t)) axesAll(tb) else null
         if (pos != null) for ((a, v) in listOf('x' to pos.first, 'y' to pos.second, 'z' to pos.third)) {
             if (many != null) {
                 val ok = listOf(0.0) + (many[a] ?: emptyList())
