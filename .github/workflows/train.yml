@@ -24,10 +24,10 @@ jobs:
       - name: Kaggle CLI
         run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
       - uses: actions/setup-java@v4
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data' || inputs.mode == 'train-s6-rows'
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data' || inputs.mode == 'train-s6-rows'
         with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: Data, private dataset and kernel
         if: inputs.mode == 'train-run'
