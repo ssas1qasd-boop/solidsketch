@@ -21,7 +21,7 @@ Tools:
 - chamfer(body, c (mm), edges (top|bottom|both), deg (optional, 45)): cuts the round edge of a face: a cone starting c inside the body's outline (c 0 + deg 30: the 30° chamfer of a hexagon head or nut)
 - thread(body, d, pitch, length (mm), from (top|bottom), hand (r)): cuts an outer thread M d x pitch, length from that end (60° V)
 - hole(body, d, axis (z|x|y), x, y, z (centre; the coordinate along the axis is not used), depth (0 = through), cbore (0 = none), cdepth): drills a round hole into the body from its top (+ side), with an optional counterbore cbore x cdepth
-- cornerHole(body, d, corner (all|+x+y|+x-y|-x+y|-x-y), ex, ey (mm from the X and Y edges to the hole centre, as written), depth (0 = through), cbore (0 = none), cdepth): vertical holes at the body's corners (all = 4); the app works out x and y: never compute them
+- cornerHole(body, d, corner (all|+x+y|+x-y|-x+y|-x-y), ex, ey, depth, cbore, cdepth): corner holes (all = 4); ex, ey = edge distances as written; the app finds x, y
 - holeCircle(body, n, d, pcd, x, y (circle centre), angle (first hole, deg from +X), depth (0 = through)): drills n vertical holes of d on the circle pcd (bolt circle)
 - keyway(body, b, t1, length, z (start)): cuts a keyway b wide and t1 deep into the +X side of a shaft along Z, from z to z + length
 - subtractKeep(target, with): target minus with, and "with" stays (tapping a nut with its bolt)
