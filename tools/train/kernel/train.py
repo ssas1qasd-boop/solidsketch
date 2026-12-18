@@ -297,6 +297,50 @@ def answer_loss(model, ids, n_prompt, mask=None, dev="cuda"):
     if mask is not None: tgt = [t if m else -100 for t, m in zip(tgt, mask)]
     return F.cross_entropy(logits.float(), torch.tensor(tgt, device=dev), ignore_index=-100)
 
+def same(a, b):
+    try: return json.loads(a) == json.loads(b)
+    except Exception: return a.strip() == b.strip()
+def score(ev, tag):
+    t0 = time.time()
+    @torch.no_grad()
+    def gen(part):
+        model.eval(); got = []
+        for r in part:
+            ids = torch.tensor([prompt_ids(r)], device="cuda")
+            out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=False, use_cache=True)
+            got.append(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True).strip())
+        model.train(); return got
+    parts = shards(list(range(len(ev))), WORLD); mine = gen([ev[j] for j in parts[RANK]])
+    res = [mine]
+    if WORLD > 1: res = [None] * WORLD; dist.all_gather_object(res, mine)
+    answer = {}
+    for p, g in zip(parts, res): answer.update(zip(p, g))
+    ok = 0; kinds = {}; seen = []; doms = {}
+    for j, r in enumerate(ev):
+        got = answer[j]; good = same(got, answer_text(r)); ok += good
+        k = r["kind"].split(":")[0]; kinds.setdefault(k, [0, 0]); kinds[k][0] += good; kinds[k][1] += 1
+        d = r.get("domain") or "factory"; doms.setdefault(d, [0, 0]); doms[d][0] += good; doms[d][1] += 1
+        seen.append({"kind": r["kind"], "got": got, "want": answer_text(r)})
+    say(f"eval {tag}: {ok}/{len(ev)} exact in {(time.time() - t0) / 60:.1f} min on {WORLD} GPU(s)", kinds)
+    for k in kinds:   # 3 answers per kind in the log; all of them in eval.json for tools/train/metrics.py
+        for x in [x for x in seen if x["kind"].split(":")[0] == k][:3]: say("  sample", json.dumps(x, ensure_ascii=False)[:800])
+    if len(doms) > 1: say("  by domain:", doms)
+    return {"exact": ok, "n": len(ev), "by_kind": kinds, "by_domain": doms, "rows": seen}
+
+def pick(rows, n, rnd):
+    """Owner 2026-12-04: v2 v5 saw 1,816 of 19,764 rows in 8 h (about 1.8 min a step of 8): train on a planned TRAIN_N
+    rows that fit about 6 h, each kind its share and at least one row of each, shuffled."""
+    if n >= len(rows): out = list(rows); rnd.shuffle(out); return out
+    by = collections.defaultdict(list)
+    for r in rows: by[r["kind"]].append(r)
+    want = {k: max(1, round(n * len(v) / len(rows))) for k, v in by.items()}
+    while sum(want.values()) > n: want[max(want, key=want.get)] -= 1
+    while sum(want.values()) < n: want[max(by, key=lambda k: len(by[k]) - want[k])] += 1
+    out = []
+    for k in sorted(by): v = list(by[k]); rnd.shuffle(v); out += v[:want[k]]
+    rnd.shuffle(out); return out
+
+
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
 if EVALSETS_DS:   # the dev set's first 150 rows are these same 150 in this order (tools/train/evalsets/build.py)
