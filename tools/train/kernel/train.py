@@ -278,6 +278,8 @@ def encode(r):
 def mt_spans(tok, msgs, weights):
     """stage5/multiturn.py spans(): the full chat's ids and the [start, end) spans of the learned assistant turns."""
     full = as_ids(tok.apply_chat_template(msgs, tokenize=True)); out = []
+    if len(weights) != len(msgs):   # the stage 6 recorder writes one weight per assistant turn, in order
+        it = iter(weights); weights = [next(it) if m["role"] == "assistant" else 0 for m in msgs]
     for k, m in enumerate(msgs):
         if m["role"] != "assistant" or not weights[k]: continue
         pre = as_ids(tok.apply_chat_template(msgs[:k], add_generation_prompt=True, tokenize=True))

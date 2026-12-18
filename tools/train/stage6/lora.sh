@@ -21,7 +21,7 @@ while :; do
         find "$O" -path '*/resume' -prune -o -name '*.safetensors' -print | head -3
         echo "== GATE"; cat "$O/GATE.txt" 2>/dev/null || echo "(no GATE.txt)"
         echo "== LOG (training rows, checkpoints, errors)"; L=$(ls "$O"/*.log 2>/dev/null | head -1)
-        [ -n "$L" ] && grep -E "training rows|too long|checkpoint|GATE|STOP|Error|error|Traceback|eval |s/step|done" "$L" | tail -60
+        [ -n "$L" ] && grep -E "training rows|too long|checkpoint|GATE|STOP|Error|error|Traceback|File |eval |s/step|done" "$L" | tail -60
         [ -n "$L" ] && echo "== LOG TAIL" && tail -c 3000 "$L"
         [ -s "$O/eval.json" ] && python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("EVAL", json.dumps({k: r.get(k) for k in ("ckpts","best","rows","steps","train_s_per_step")}))' "$O/eval.json"
         if [ "$MODE" = full ] && [ ! -s "$O/GATE.txt" ] && echo "$s" | grep -q COMPLETE; then   # session ended, training not done
