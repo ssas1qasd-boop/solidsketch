@@ -32,12 +32,17 @@ class AiCommandsTest {
         val prompt = AiAgent.SYSTEM_PROMPT
         val doc = listOf(File("../docs/ai/COMMANDS.md"), File("docs/ai/COMMANDS.md")).first { it.exists() }.readText()
         for (e in AiCommands.TABLE) {
-            if (!e.call.contains("listBodies")) assertTrue("prompt: ${e.en}", prompt.contains("${e.en} -> ${e.call}"))
             assertTrue("COMMANDS.md: ${e.en}", doc.contains(e.en))
             assertTrue("COMMANDS.md: ${e.ar}", doc.contains(e.ar))
             assertTrue("COMMANDS.md: ${e.call}", doc.contains(e.call))
         }
         assertTrue(prompt.contains("{\"tool\":\"listBodies\"}"))
+        // owner 2026-12-18 "الأمثلة تقل": the prompt keeps a few examples; each one is in the prompt and its call is allowed
+        for (ex in AiCommands.PROMPT_EXAMPLES) {
+            assertTrue("prompt: $ex", prompt.contains(ex))
+            val call = ex.substringAfter(" -> ").substringBefore(", then")
+            assertTrue("allowed: $call", AiCommands.allowed(call))
+        }
         assertTrue(doc.contains(AiCommands.UNION_ALL_EN) && doc.contains(AiCommands.UNION_ALL_AR))
     }
 

@@ -130,42 +130,38 @@ object AiAgent {
 
     class Spec(val name: String, val args: String, val what: String)
 
+    // owner 2026-12-18 "الأمثلة تقل": short descriptions (keys unchanged; the grammar checks them)
     val TOOLS = listOf(
-        Spec("createBox", "w, d, h (mm), x, y, z (optional, base centre)", "a new box w wide (X), d deep (Y), h high (Z)"),
-        Spec("createBlock", "x0, x1, y0, y1, z0, z1 (mm)", "a new box from x0 to x1, y0 to y1, z0 to z1 (the extents a drawing gives)"),
-        Spec("createCylinder", "d, h (mm), x, y, z (optional, base centre)", "a new upright cylinder of diameter d and height h"),
-        Spec("createSphere", "d (mm), x, y, z (optional, centre)", "a new sphere of diameter d"),
-        Spec("move", "body, dx, dy, dz (mm)", "moves a body"),
-        Spec("rotate", "body, axis (x|y|z), deg", "turns a body about its own centre"),
-        Spec("combine", "op (union|subtract|intersect), target, with", "target op with; the result keeps the target's name, the \"with\" body is used up"),
-        Spec("shell", "body, t (mm)", "hollows a body to wall thickness t (closed)"),
+        Spec("createBox", "w, d, h, x, y, z (base centre, optional)", "box: w along X, d along Y, h up"),
+        Spec("createBlock", "x0, x1, y0, y1, z0, z1", "box between these extents (a drawing's)"),
+        Spec("createCylinder", "d, h, x, y, z (base centre, optional)", "upright cylinder"),
+        Spec("createSphere", "d, x, y, z (centre, optional)", "sphere"),
+        Spec("move", "body, dx, dy, dz", "moves a body"),
+        Spec("rotate", "body, axis (x|y|z), deg", "turns a body about its centre"),
+        Spec("combine", "op (union|subtract|intersect), target, with", "keeps the target's name; with is used up"),
+        Spec("shell", "body, t", "hollows a body to wall t"),
         Spec("delete", "body", "removes a body"),
-        Spec("listBodies", "", "the bodies with their sizes"),
-        Spec("sketchExtrude", "origin [x,y,z], u [x,y,z], v [x,y,z], lines [[ax,ay,bx,by],...], circles [[cx,cy,r],...], arcs [[sx,sy,ex,ey,cx,cy,sweep deg],...], from, to, op (new|union|subtract|intersect), target (not for new)",
-            "a sketch on the plane through origin (x axis u, y axis v, normal u x v) extruded from..to along the normal; copy the drawing's sketch list"),
-        Spec("calc", "expr (+ - * / ^ ( ), sqrt sin cos tan in degrees, pi)", "the number of a sum: use it for EVERY value you would compute; copy the drawing's numbers into it"),
-        Spec("createPrism", "sides (4|6|8), af (across flats, mm), h, x, y, z (optional, base centre)", "a regular prism (hexagon heads and nuts: sides 6); corners on X"),
-        Spec("chamfer", "body, c (mm), edges (top|bottom|both), deg (optional, 45)", "cuts the round edge of a face: a cone starting c inside the body's outline (c 0 + deg 30: the 30° chamfer of a hexagon head or nut)"),
-        Spec("thread", "body, d, pitch, length (mm), from (top|bottom), hand (r)", "cuts an outer thread M d x pitch, length from that end (60° V)"),
-        Spec("hole", "body, d, axis (z|x|y), x, y, z (centre; the coordinate along the axis is not used), depth (0 = through), cbore (0 = none), cdepth",
-            "drills a round hole into the body from its top (+ side), with an optional counterbore cbore x cdepth"),
-        Spec("cornerHole", "body, d, corner (all|+x+y|+x-y|-x+y|-x-y), ex, ey, depth, cbore, cdepth",
-            "corner holes (all = 4); ex, ey = edge distances as written; the app finds x, y"),
-        Spec("holeCircle", "body, n, d, pcd, x, y (circle centre), angle (first hole, deg from +X), depth (0 = through)",
-            "drills n vertical holes of d on the circle pcd (bolt circle)"),
-        Spec("keyway", "body, b, t1, length, z (start)", "cuts a keyway b wide and t1 deep into the +X side of a shaft along Z, from z to z + length"),
-        Spec("subtractKeep", "target, with", "target minus with, and \"with\" stays (tapping a nut with its bolt)"),
-        Spec("revolve", "profile [[r,z],...] (closed outline, r >= 0), deg (optional, 360), x, y (optional, axis)", "a new body: the outline turned about the vertical axis (shafts, pulleys, turned parts)"),
-        Spec("loft", "sections [[z,d] or [z,x1,y1,x2,y2,...],...] (bottom to top), x, y (optional, centre of the circles), smooth (optional, false)", "a new body through the sections in order (a circle of d, or a closed outline, at each height z)"),
-        Spec("sweep", "d (a round section) or profile [[u,v],...] (round the path's start, square to its first leg), path [[x,y,z],...], round (optional, corner radius)", "a new body: the section carried along the path (pipes, handles, springs)"),
-        Spec("fillet", "body, r (mm), edges (top|bottom|vertical|all)", "rounds those edges of the body with radius r"),
-        Spec("chamferEdges", "body, c (mm), edges (top|bottom|vertical|all)", "cuts those edges of the body flat, c along each face (45°)"),
-        Spec("mirror", "body, plane (x|y|z), at (mm)", "the body joined with its mirror image across the plane x = at (or y, z)"),
-        Spec("linearPattern", "body, n, dx, dy, dz (mm, the step)", "the body and n - 1 copies, each one step further, joined"),
-        Spec("circularPattern", "body, n, x, y (axis), deg (optional, 360)", "the body and n - 1 copies turned about the vertical axis through x, y, equally spaced round deg, joined"),
-        Spec("hexBolt", "d, pitch, L, b, s, k, endChamfer, headChamfer (deg), x, y, z (optional: z = head bearing face)",
-            "a finished hexagon bolt: head s x k above z-k..z, shank d x L, thread b long at the end, chamfers"),
-        Spec("hexNut", "d, pitch, s, m, hole, chamfer (deg), x, y, z (optional: z = bottom face)", "a finished hexagon nut m high with a drilled hole and both chamfers (tap it: subtractKeep target nut with the bolt)"))
+        Spec("listBodies", "", "the bodies and their sizes"),
+        Spec("sketchExtrude", "origin [x,y,z], u [x,y,z], v [x,y,z], lines [[ax,ay,bx,by],...], circles [[cx,cy,r],...], arcs [[sx,sy,ex,ey,cx,cy,sweep deg],...], from, to, op (new|union|subtract|intersect), target (not for new)", "sketch on the plane origin, u, v extruded from..to along u x v; copy the drawing's sketch list"),
+        Spec("calc", "expr (+ - * / ^ ( ) sqrt sin cos tan pi, degrees)", "use it for EVERY value you would compute"),
+        Spec("createPrism", "sides (4|6|8), af (across flats), h, x, y, z (optional)", "regular prism, corners on X (hex heads, nuts)"),
+        Spec("chamfer", "body, c, edges (top|bottom|both), deg (optional, 45)", "cone chamfer of a round face, c inside the outline (hex head or nut: c 0, deg 30)"),
+        Spec("thread", "body, d, pitch, length, from (top|bottom), hand (r)", "outer thread M d x pitch from that end"),
+        Spec("hole", "body, d, axis (z|x|y), x, y, z (centre), depth (0 = through), cbore (0 = none), cdepth", "round hole from the + side, optional counterbore"),
+        Spec("cornerHole", "body, d, corner (all|+x+y|+x-y|-x+y|-x-y), ex, ey, depth, cbore, cdepth", "corner holes (all = 4); ex, ey = edge distances as written; the app finds x, y"),
+        Spec("holeCircle", "body, n, d, pcd, x, y (centre), angle (first hole, from +X), depth (0 = through)", "n vertical holes on the bolt circle pcd"),
+        Spec("keyway", "body, b, t1, length, z (start)", "keyway b wide, t1 deep, +X side, along Z"),
+        Spec("subtractKeep", "target, with", "target minus with; with stays (tap a nut with its bolt)"),
+        Spec("revolve", "profile [[r,z],...] (closed, r >= 0), deg (optional, 360), x, y (optional, axis)", "outline turned about the vertical axis"),
+        Spec("loft", "sections [[z,d] or [z,x1,y1,x2,y2,...],...] (bottom up), x, y (optional), smooth (optional, false)", "body through the sections"),
+        Spec("sweep", "d or profile [[u,v],...], path [[x,y,z],...], round (optional, corner radius)", "section carried along the path (pipes, springs)"),
+        Spec("fillet", "body, r, edges (top|bottom|vertical|all)", "rounds those edges"),
+        Spec("chamferEdges", "body, c, edges (top|bottom|vertical|all)", "45° chamfer on those edges"),
+        Spec("mirror", "body, plane (x|y|z), at", "joined with its mirror across plane = at"),
+        Spec("linearPattern", "body, n, dx, dy, dz (step)", "n copies in a row, joined"),
+        Spec("circularPattern", "body, n, x, y (axis), deg (optional, 360)", "n copies round the vertical axis, joined"),
+        Spec("hexBolt", "d, pitch, L, b, s, k, endChamfer, headChamfer (deg), x, y, z (head bearing face, optional)", "finished hex bolt"),
+        Spec("hexNut", "d, pitch, s, m, hole, chamfer (deg), x, y, z (bottom face, optional)", "finished hex nut (tap it with subtractKeep)"))
 
     /** The first line of every command-conversation system prompt (the grammar is chosen by it). */
     const val SYSTEM_HEAD = "You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\n"
@@ -224,7 +220,7 @@ object AiAgent {
     }
 
     /** A skill's description as one short line: brackets dropped, the first sentence, at most [DESC_MAX] characters
-     *  (the 8,192 window is tight: SYSTEM_PROMPT is about 4,500 tokens; 2026-12-17). */
+     *  (the 8,192 window is tight; SYSTEM_PROMPT is about 1,700 Gemma 4 tokens since 2026-12-18). */
     fun oneLine(d: String): String {
         var t = d.replace(Regex("\\s*\\([^()]*\\)"), "").replace(Regex("\\s+"), " ").trim()
         Regex("^(.+?[.!?])(?:\\s|$)").find(t)?.let { t = it.groupValues[1] }
@@ -251,14 +247,11 @@ object AiAgent {
 
     val SYSTEM_PROMPT: String = buildString {
         append(SYSTEM_HEAD)
-        append("Work in steps. Each answer is exactly ONE line of JSON and nothing else:\n")
-        append("- a tool call: {\"tool\":\"<name>\", <arguments>}\n")
-        append("- when the task is done: {\"answer\":\"<short reply to the user>\"}\n")
-        append("- when the tools cannot do the task: {\"cannot\":\"<why, in one short sentence>\"} (never pretend it is done)\n")
-        append("After each tool call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\n")
-        append("Tools:\n")
+        append("Each turn, answer with exactly ONE line of JSON: a tool call {\"tool\":\"<name>\", <arguments>}; when done {\"answer\":\"<short reply>\"}; if the tools cannot do it {\"cannot\":\"<why>\"} (never pretend it is done).\n")
+        append("After a call you get \"Result: ...\" (new bodies are named there, e.g. \"Box 3\") or \"Tool error: ...\" (fix the call).\n")
+        append("Tools (sizes in mm):\n")
         for (t in TOOLS) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
-        append("Bodies are named as listBodies shows them; \"last\" means the newest body. Sizes $MIN_MM to $MAX_MM mm.\n")
+        append("Bodies are named as listBodies shows them; \"last\" is the newest. Sizes $MIN_MM to $MAX_MM mm.\n")
         append(AiCommands.promptBlock())  // point 10a: the command dictionary's examples
     }
 

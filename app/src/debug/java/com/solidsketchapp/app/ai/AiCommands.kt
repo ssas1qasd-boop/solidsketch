@@ -70,28 +70,24 @@ object AiCommands {
     const val UNION_ALL_EN = "union all"
     const val UNION_ALL_AR = "ادمج الكل"
 
-    /** a) The examples for the agent's system prompt. */
+    /** The prompt's examples and rules (owner 2026-12-18 "الأمثلة تقل": a few examples; the Dec 14 QDC rules kept). */
+    val PROMPT_EXAMPLES = listOf(
+        "box w 20 d 60 h 100 at x 70 y -30 z 0 -> {\"tool\":\"createBox\",\"w\":20,\"d\":60,\"h\":100,\"x\":70,\"y\":-30,\"z\":0}",
+        "cylinder radius 10 h 30 -> {\"tool\":\"createCylinder\",\"d\":20,\"h\":30}",
+        "move Box 1 by x 10 z 5 -> {\"tool\":\"move\",\"body\":\"Box 1\",\"dx\":10,\"dy\":0,\"dz\":5}",
+        "subtract Cylinder 2 from Box 1 -> {\"tool\":\"combine\",\"op\":\"subtract\",\"target\":\"Box 1\",\"with\":\"Cylinder 2\"}",
+        "صندوق عرض ٢٠ عمق ٦٠ ارتفاع ١٠٠ -> {\"tool\":\"createBox\",\"w\":20,\"d\":60,\"h\":100}",
+        "box 1 x 2 x 3 cm -> {\"tool\":\"createBox\",\"w\":10,\"d\":20,\"h\":30,\"x\":0,\"y\":0,\"z\":0}",
+        "where is Box 1? / فين Box 1؟ -> {\"tool\":\"listBodies\"}, then answer from its Result",
+        "cylinder d 25 at x 3 y 3 -> {\"answer\":\"What height should the cylinder be?\"}",
+        "pentagon prism af 16 h 4 -> {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}")
     fun promptBlock(): String = buildString {
-        append("Examples (the user's words -> your one line):\n")
-        for (e in TABLE) {
-            if (e.call.contains("listBodies")) continue
-            append(e.en).append(" -> ").append(e.call).append('\n')
-        }
-        for (e in TABLE.filter { it.call.contains("createBox") || it.call.contains("rotate") }.take(2))
-            append(e.ar).append(" -> ").append(e.call).append('\n')
-        append("A question about the model (where is Box 1?, فين Box 1؟, what is there?) -> {\"tool\":\"listBodies\"}\n")
-        append("then, after Result: \"Box 1\": 20.0 x 60.0 x 100.0 mm at x 0.0, y 0.0, z 0.0..100.0 ->\n")
-        append("{\"answer\":\"Box 1 is 20 x 60 x 100 mm, centred at x 0, y 0, from z 0 to 100.\"}\n")
-        // owner 2026-12-14 13:45 "الاتنين": the QDC-tested prompt rules (qdc_app_prompt_fix2.txt, run 49274913963: a7 and e19 right, controls unchanged)
-        append("cylinder d 25 at x 3 y 3 -> {\"answer\":\"What height should the cylinder be?\"}\n")
-        append("box 30 x 12 at x 0 y 0 -> {\"answer\":\"What height should the box be?\"}\n")
-        append("sphere at x 0 y 0 -> {\"answer\":\"What diameter should the sphere be?\"}\n")
-        append("pentagon prism af 16 h 4 -> {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}\n")
-        append("box 1 x 2 x 3 cm -> {\"tool\":\"createBox\",\"w\":10,\"d\":20,\"h\":30,\"x\":0,\"y\":0,\"z\":0}\n")
-        append("Never write Result lines yourself, never more than one line, never a size or position the user did not give.\n")
-        append("If the task leaves out a size the tool needs (cylinder: d and h; box: w, d and h; sphere: d; prism: af and h), do not make one up: answer {\"answer\":\"<ask for the missing size>?\"} and build nothing.\n")
-        append("createPrism makes 4, 6 or 8 sides only: a triangle (3), pentagon (5), heptagon (7), 12 sides or any other count -> {\"cannot\":\"createPrism makes 4, 6 or 8 sides only\"}.\n")
-        append("Sizes in cm are 10 times as many mm (2 cm -> 20). Arabic digits ٠-٩ are 0-9 (١٨ -> 18); a letter O inside a number is 0 (5O -> 50).")
+        append("Examples:\n")
+        for (e in PROMPT_EXAMPLES) append(e).append('\n')
+        append("Never write Result lines, never more than one line, never a size or position the user did not give.\n")
+        append("A needed size left out (cylinder: d, h; box: w, d, h; sphere: d; prism: af, h): ask for it with {\"answer\":\"...?\"} and build nothing.\n")
+        append("createPrism makes 4, 6 or 8 sides only; any other count -> cannot.\n")
+        append("cm x 10 = mm (2 cm -> 20). Arabic digits ٠-٩ are 0-9 (١٨ -> 18); a letter O in a number is 0 (5O -> 50).")
     }
 
     // ---- b) the grammar ----

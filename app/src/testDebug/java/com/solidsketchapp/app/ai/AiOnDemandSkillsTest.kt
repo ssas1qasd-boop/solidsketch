@@ -42,7 +42,7 @@ class AiOnDemandSkillsTest {
     @Test fun at8192TheFullPromptWithTheIndexLeavesTheRoom() {
         val f = AiAgent.fitSystem("make a flange 80 mm", 8192, "", AiAgent.skillIndex(all))
         assertEquals("full", f.kind)
-        // stage 6 (2026-12-17): SYSTEM_PROMPT (~4,500 with the Dec 14 rules) + the described index leave >= 2,000 beyond RESERVE
+        // stage 6 (2026-12-17): SYSTEM_PROMPT (~2,600 app estimate since the Dec 18 shrink) + the described index leave >= 2,000 beyond RESERVE
         assertTrue("system ${est(f.system)} + reserve ${AiAgent.RESERVE}", est(f.system) + AiAgent.RESERVE <= 8192 - 2000)
         assertTrue(f.system.contains("load_skill"))
     }
