@@ -124,4 +124,5 @@ tasks.withType(Test).configureEach {
     System.getenv().each { k, v -> if (k.startsWith('AI_LOOP') || k.startsWith('AI_FACTORY')) environment k, v }
     if (System.getenv('AI_LOOP') || System.getenv('AI_FACTORY_N')) outputs.upToDateWhen { false }
     maxHeapSize = '2g'
+    testLogging { showStandardStreams = true; exceptionFormat 'full' }   // tmp: s6 compare
 }
