@@ -15,7 +15,7 @@ while :; do
   s=$(kaggle kernels status "$U/$KN" 2>&1 | tr -d '\r' | tail -1); echo "$(date -u +%H:%M) $KN: $s"
   case "$s" in
     *COMPLETE*|*ERROR*|*CANCEL*)
-      if [ "$pushed" = 0 ] && [ "$MODE" = smoke ] && [ -z "${S6_PULL_ONLY:-}" ]; then echo "older $KN run: pushing again"; s=new; fi
+      if [ "$pushed" = 0 ] && [ -z "${S6_PULL_ONLY:-}" ] && { [ "$MODE" = smoke ] || ! echo "$s" | grep -q COMPLETE; }; then echo "older $KN run ($s): pushing again"; s=new; fi   # full: an older run that ended in ERROR/CANCEL (e.g. the Dec 18 length stop) starts over; a COMPLETE one resumes
       if [ "$s" != new ]; then
         O=build/s6-$KN; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
         find "$O" -path '*/resume' -prune -o -name '*.safetensors' -print | head -3
