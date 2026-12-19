@@ -319,6 +319,19 @@ class G:
         say = [load(A[6])] + A[2] + [unload(A[6]), load(B[6])] + B[2] + [unload(B[6]), done]
         return self.spec("sk_seq", arq if ar else en, say)
 
+    def sk_keep(self):
+        """Skill A is needed again after Skill B, so A stays loaded while B works; B is unloaded the moment its part is done,
+        A is unloaded right after its last part (owner 2026-12-18: close a Skill as soon as its role is fully over)."""
+        r = self.r; ar = r.random() < .5; ka, kb = r.sample(["plate", "bushing", "flange"], 2); cnt = {"Box": 0, "Cylinder": 0}
+        A = self.part(ka, 0, cnt)
+        s0 = r.getstate(); B = self.part(kb, 0, dict(cnt)); X1 = self.gap(A[5], B[5]); r.setstate(s0); B = self.part(kb, X1, cnt)
+        s1 = r.getstate(); C = self.part(ka, 0, dict(cnt)); X2 = X1 + self.gap(B[5], C[5]); r.setstate(s1); C = self.part(ka, X2, cnt)
+        en = f"make {A[0]} at x 0, {B[0]} at x {X1}, and {C[0]} at x {X2}"
+        arq = f"اعمل {A[1]} عند x 0، و{B[1]} عند x {X1}، و{C[1]} عند x {X2}"
+        done = ans(f"تم: {A[4]} عند x 0، و{B[4]} عند x {X1}، و{C[4]} عند x {X2}." if ar else f"Done: {A[3]} at x 0, {B[3]} at x {X1}, and {C[3]} at x {X2}.")
+        say = [load(A[6])] + A[2] + [load(B[6])] + B[2] + [unload(B[6])] + C[2] + [unload(A[6]), done]
+        return self.spec("sk_keep", arq if ar else en, say)
+
     def sk_twice(self):
         """Two parts of the same kind: the Skill stays loaded for both (it is needed again), one unload at the end."""
         r = self.r; ar = r.random() < .5; k = r.choice(["plate", "plate", "bushing"]); cnt = {"Box": 0, "Cylinder": 0}
@@ -395,7 +408,7 @@ class G:
 
 PLAN = [("g1", 300), ("g2", 200), ("g3", 200), ("g4", 300), ("g6", 50), ("n61", 100), ("g8", 150), ("g9", 150), ("g10", 80),
         ("shell", 80), ("two", 50), ("plain", 200), ("sk_plate", 350), ("sk_flange", 175), ("sk_bushing", 175),
-        ("sk_seq", 240), ("sk_twice", 100), ("sk_then", 120), ("cmd", 200), ("cmd_seq", 100)]
+        ("sk_seq", 240), ("sk_keep", 150), ("sk_twice", 100), ("sk_then", 120), ("cmd", 200), ("cmd_seq", 100)]
 
 
 def main(argv):
