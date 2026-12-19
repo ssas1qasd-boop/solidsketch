@@ -22,7 +22,7 @@ jobs:
     if: startsWith(inputs.plan, 'train-')
     uses: ./.github/workflows/train.yml
     with: { mode: "${{ inputs.plan }}", z2c_turns_run: "${{ inputs.z2c_run }}" }
-    permissions: { actions: write, contents: read }
+    permissions: { actions: write, contents: write }   # stage7-data branch only: rows.sh pushes its rows back
     secrets: inherit
   # owner 2026-12-06 13:10/13:15 Cairo: plan=apk-model-<which> = one big debug APK with litertlm-<which> inside + emulator check
   apk-splits-check:
