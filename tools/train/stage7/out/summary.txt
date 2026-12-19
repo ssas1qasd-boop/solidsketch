@@ -1,11 +1,7 @@
-SPECS 988 {'washer': 140, 'bearing': 202, 'bolt': 127, 'nut': 94, 'bolt_nut': 127, 'plate_corner': 126, 'plate_points': 84, 'plate_block': 84, 'cq_example': 4}
+Stage 7 rows, recorder run 50477555584 (genie-diag 5caec63c, branch stage7-data 421fc267), plate_block specs removed after the run.
+SPECS 904 {'washer': 140, 'bearing': 202, 'bolt': 127, 'nut': 94, 'bolt_nut': 127, 'plate_corner': 126, 'plate_points': 84, 'cq_example': 4}
 ROWS 1460 {'washer': 280, 'bearing': 404, 'bolt': 127, 'nut': 94, 'bolt_nut': 127, 'plate_corner': 252, 'plate_points': 168, 'cq_example': 8}
-REJECTS 84 {'plate_block': 84}
-    53 used 3 of 4 lines; outcome Failed(error=3 failed answers in a row; last: no body "Box 1"; the bodies are none, steps=[St
-    31 used 3 of 6 lines; outcome Failed(error=3 failed answers in a row; last: no body "Box 1"; the bodies are none, steps=[St
+REJECTS 0 (the run had 84, all plate_block: the app refuses createBlock from drawing extents as the first create; that kind is dropped)
 TOKENS (estimate chars/3.2) p50 2136 p90 2356 max 2526, over 4096: 0
 SKILL RULE problems: 0
-frozen eval sets: 406 samples, 499 prompts refused
-/home/runner/work/solidsketch/solidsketch/build/s7rows/rows.jsonl: 1460 rows, 0 frozen
-leak gate: OK
-genie-diag 5caec63c, branch 421fc267
+leak gate: 1460 rows, 0 frozen, OK

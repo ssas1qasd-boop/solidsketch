@@ -214,7 +214,8 @@ class G:
                     say = [j("createBlock", x0=0, x1=l, y0=0, y1=w, z0=0, z1=t)] + \
                           [j("hole", body="Box 1", d=d0, axis="z", x=x, y=y, z=0, depth=0, cbore=0, cdepth=0) for x, y in pts] + \
                           [ans(f"تم: لوح {l} × {w} × {t} مم فيه {len(pts)} خروم قطر {f(d0)} مم." if ar else f"Done: a {l} x {w} x {t} mm plate with {len(pts)} holes of {f(d0)} mm.")]
-                    self.spec("plate_block", "cq_warehouse clearance_hole_sizes + EN 10058 + EN 1993-1-8", t_, say); continue
+                    # dropped: the app refuses createBlock from drawing extents as the first create (README 6); drawn anyway so the seed gives the recorded specs
+                    continue
                 done = (f"تم: لوح {l} × {w} × {t} مم فيه {nh} خروم قطر {f(d0)} مم." if nh > 1 else f"تم: لوح {l} × {w} × {t} مم فيه خرم قطر {f(d0)} مم.") if ar else \
                        (f"Done: a {l} x {w} x {t} mm plate with {nh} holes of {f(d0)} mm." if nh > 1 else f"Done: a {l} x {w} x {t} mm plate with one {f(d0)} mm hole.")
                 self.spec(kind, "cq_warehouse clearance_hole_sizes + EN 10058 + EN 1993-1-8", t_, [load("recipe-plate"), first] + mid + [unload("recipe-plate"), ans(done)])
