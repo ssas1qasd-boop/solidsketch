@@ -17,6 +17,7 @@ LAUNCHER = "LOCAL_RANK" not in os.environ
 # stage 2's log before stage 4: transformers / peft / accelerate it installed)
 PINS = ["transformers==5.26.0", "peft==0.22.0", "accelerate==1.16.0"]
 if LAUNCHER: subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PINS], check=False)
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")   # s6 full 2026-12-19: OOM at step ~59 asking 472 MiB with 380 MiB free (fragmentation); same math, no accuracy change
 import torch
 import torch.nn.functional as F
 import torch.distributed as dist
