@@ -15,10 +15,11 @@ P=${PLAN:?}; X=${P#qairt-aihub-x-}; STEP=${X##*-}; KEY=${X%-*}; AX=qairt-aihub-x
 case "$KEY" in
   worker|retry|judge|plan) export NPU_KERNELS="solidsketch-lora-s4 solidsketch-s5w-stage4-e2b-$KEY";;
   main) export NPU_KERNELS="solidsketch-lora-s5";;
-  s4) export NPU_KERNELS="solidsketch-lora-s4";;   # base + stage 4 only (attention + mlp merged): AI Hub ranges for the switchable-LoRA APK
+  s4) export NPU_KERNELS="solidsketch-lora-s4";;
+  s6) export NPU_KERNELS="solidsketch-lora-s6";;   # TEST ONLY (owner 2026-12-21, branch s6-export-test): base + the stage 6 best checkpoint (step 412), to find export problems early; no APK   # base + stage 4 only (attention + mlp merged): AI Hub ranges for the switchable-LoRA APK
   lworker|lretry|ljudge|lplan) export NPU_KERNELS="solidsketch-lora-s4 solidsketch-s5w-stage4-e2b-${KEY#l}" H2_ATTACH=1
          [ "$STEP" = h2l ] || { echo "PROBLEM: key $KEY only has step h2l (AI Hub ranges of the role LoRA branch graph)"; exit 1; };;   # option 1
-  *) echo "PROBLEM: key '$KEY' must be worker, retry, judge, plan, main, s4 or lworker/lretry/ljudge/lplan"; exit 1;;
+  *) echo "PROBLEM: key '$KEY' must be worker, retry, judge, plan, main, s4, s6 or lworker/lretry/ljudge/lplan"; exit 1;;
 esac
 echo "model $KEY: kernels $NPU_KERNELS, step $STEP"
 job() { local R; R=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$AX-h2l&per_page=1" -q '.artifacts[0].workflow_run.id')
