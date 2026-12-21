@@ -11,7 +11,8 @@ Gold calls are the app's tool lines (AiCommands grammar); "$1", "$2" = the body 
 Train and test never share a size: test sizes come from TEST_GRID (odd fives: 45, 55, ...), train sizes from TRAIN_GRID
 (multiples of ten and other values), and the stage 5 mix's near-duplicate gate checks again (0 overlaps or the build fails).
 Usage: specs.py test <out_dir>     the frozen team (120) and worker (200) sets + manifest
-       specs.py train <out.jsonl> [--n N] [--seed S]   training specs for AiTeamRowsTest"""
+       specs.py train <out.jsonl> [--n N] [--seed S]   training specs for AiTeamRowsTest
+       specs.py train-s6 <out.jsonl> [--seed S]      stage 6 role specs (the 1000-run error kinds)"""
 import hashlib, json, os, random, re, sys
 
 TEST_GRID = [45, 55, 65, 75, 85, 95, 105, 115]          # frozen test sizes (mm)
@@ -233,6 +234,21 @@ def train_specs(n, seed=5100):
     return out
 
 
+def train_specs_s6(seed=6200):
+    """Stage 6 role rows (stage6-kaggle-training-plan.md section 5, owner 2026-12-17): NEW requests for the error kinds of the
+    1000-question run, in the plan's counts: judge 400 (a first try built too big -> ok=false with the sizes, then ok=true),
+    retry 300 (the reviewer's size reason -> the corrected calls), worker 300 (part 200 + then 100: corner holes, L brackets,
+    blocks), plan 150. Train grid sizes only (never a test size); another seed than stage 5's 5100."""
+    rnd = random.Random(seed); out = []
+    for kind, n in (("judge", 400), ("retry", 300), ("part", 200), ("then", 100), ("planner", 150)):
+        for i in range(n):
+            k = "part" if kind == "judge" else kind
+            sp = team_spec(rnd, "train", k, "en" if i % 2 == 0 else "ar", i)
+            sp["kind"] = kind; sp["id"] = "s6r-" + sp["id"].replace(f"-{k}-", f"-{kind}-", 1)
+            out.append(sp)
+    return out
+
+
 def manifest(team, worker):
     def h(t): return hashlib.sha256(t.encode("utf-8")).hexdigest()
     return {"_note": "stage 5 frozen sets (docs/ai/STAGE5.md 5): never trained; the stage 5 mix refuses any row near them",
@@ -265,6 +281,11 @@ def main(argv):
         with open(argv[1], "w", encoding="utf-8") as w:
             for r in rows: w.write(json.dumps(r, ensure_ascii=False) + "\n")
         print(f"{len(rows)} training specs -> {argv[1]}")
+    elif argv[:1] == ["train-s6"]:
+        rows = train_specs_s6(int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 6200)
+        with open(argv[1], "w", encoding="utf-8") as w:
+            for r in rows: w.write(json.dumps(r, ensure_ascii=False) + "\n")
+        print(f"{len(rows)} stage 6 role specs -> {argv[1]}", {k: sum(1 for r in rows if r["kind"] == k) for k in ("judge", "retry", "part", "then", "planner")})
     else:
         print(__doc__); return 2
     return 0

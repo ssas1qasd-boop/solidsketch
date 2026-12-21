@@ -40,9 +40,10 @@ def settings(mode):
     """smoke: 500 rows, 1 epoch, 50 held-out turns, the base scored again (to see its answers), about 30 min end to end.
     full: sized from the smoke run's step time to end in about 6 h; the saved base score is reused (tests/test_two_gpu.py)."""
     # owner 2026-12-05 (after DDP): smoke about 10-15 min, about 100 rows; full = the whole mix, 6 h sessions that resume
-    if mode == "smoke" or mode.startswith("gen"): return {"TRAIN_N": 96, "EPOCHS": 1, "EVAL_N": 16, "REUSE_BASE": False, "TIME_H": 0.75, "SAVE_EVERY": 4}
+    if mode == "smoke" or mode.startswith(("gen", "dpo")): return {"TRAIN_N": 96, "EPOCHS": 1, "EVAL_N": 16, "REUSE_BASE": False, "TIME_H": 0.75, "SAVE_EVERY": 4}
     return {"TRAIN_N": None, "EPOCHS": 1, "EVAL_N": 150, "REUSE_BASE": True, "TIME_H": 6.5, "SAVE_EVERY": 25}   # 2,800 rows fit one session
 S = settings(MODE)
+if MODE == "dpo": S.update(TIME_H=6.3, SAVE_EVERY=25)   # stage 6 plan B: the SFT rows are not trained, only the pairs
 if TRAIN_N_SET: S["TRAIN_N"] = TRAIN_N_SET
 TRAIN_N, EPOCHS, EVAL_N, TIME_H, SAVE_EVERY = S["TRAIN_N"], S["EPOCHS"], S["EVAL_N"], S["TIME_H"], S["SAVE_EVERY"]
 MAXLEN = 3072; ACC = 8; LR = 1e-4   # ACC examples per optimizer step, split over the GPUs
@@ -349,8 +350,8 @@ def pick(rows, n, rnd):
 rnd = random.Random(1)
 ev = rows("eval"); rnd.shuffle(ev); ev = ev[:EVAL_N]
 if EVALSETS_DS:   # the dev set's first 150 rows are these same 150 in this order (tools/train/evalsets/build.py)
-    ev = [to_app(json.loads(l)) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE == "smoke" else None]
-ev_z, z_info = z2c_load("/kaggle/input", Z2C_DS, 8 if MODE == "smoke" else 100); say("Zero-to-CAD eval:", z_info)
+    ev = [to_app(json.loads(l)) for l in open(f"{ds_dir(EVALSETS_DS, 'dev')}/dev.jsonl", encoding="utf-8") if l.strip()][:EVAL_N if MODE in ("smoke", "dpo-smoke") else None]
+ev_z, z_info = z2c_load("/kaggle/input", Z2C_DS, 8 if MODE in ("smoke", "dpo-smoke") else 100); say("Zero-to-CAD eval:", z_info)
 all_train = rows("train"); train = pick(all_train, TRAIN_N or len(all_train), rnd)
 if MODE == "smoke":   # owner 2026-12-18: the trial must hold the longest rows too, so a run that fits MAXLEN also fits the T4's memory
     longest = sorted(all_train, key=lambda r: -len(json.dumps(r.get("messages", r), ensure_ascii=False)))[:8]
@@ -390,16 +391,21 @@ elif INIT_DS:   # stage 2: the LoRA of the stage before, a new optimizer and a n
     from safetensors.torch import load_file
     set_peft_model_state_dict(model, load_file(sorted(hits)[0], device="cpu")); say("started from the adapter in", INIT_DS)
 state["sessions"] += 1
-if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples per trained turn from the kept adapter (INIT_DS); the
-    # checker = exact match with the app's own gold turn (same()). Right samples feed SFT, wrong ones next to the gold feed DPO.
-    K = 8; TEMP = 1.0; TOP_P = 0.95; GEN_TIME_H = 1.0 if MODE == "gen-smoke" else 6.0
+def gen_points(rs):
+    """Every trained assistant turn of rows rs (prompt = the messages before it, gold = its text), shuffled with seed 6 and
+    numbered (gi): the gen sessions and the DPO kernel rebuild the same list from the same dataset."""
     pts = []
-    for r in all_train:
+    for r in rs:
         ms = r["messages"]; ai = [i for i, m in enumerate(ms) if m.get("role") == "assistant"]; w = r.get("weights") or [1] * len(ai)
         for n, i in enumerate(ai):
             if n < len(w) and w[n]: pts.append({"id": r.get("id"), "kind": r.get("kind"), "turn": n, "prompt": ms[:i], "gold": ms[i].get("content", "")})
-    rg = random.Random(6); rg.shuffle(pts); n_all = len(pts)
+    random.Random(6).shuffle(pts)
     for gi, p in enumerate(pts): p["gi"] = gi
+    return pts
+if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples per trained turn from the kept adapter (INIT_DS); the
+    # checker = exact match with the app's own gold turn (same()). Right samples feed SFT, wrong ones next to the gold feed DPO.
+    K = 8; TEMP = 1.0; TOP_P = 0.95; GEN_TIME_H = 1.0 if MODE == "gen-smoke" else 6.0
+    pts = gen_points(all_train); n_all = len(pts)
     done = set()   # gen (owner 2026-12-21: new questions, then every trained turn, ~72 GPU h over weeks): turns earlier sessions wrote
     for f in glob.glob("/kaggle/input/**/solidsketch-gen-s6*-out/**/*.jsonl", recursive=True):
         for l in open(f, encoding="utf-8"):
@@ -441,6 +447,55 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
         json.dump(summ, open(f"{OUT}/gen_summary.json", "w"), indent=1); say("GEN", json.dumps(summ))
     if WORLD > 1: dist.barrier()
     sys.exit(0)
+DPO_BETA = 0.1
+def seq_logp(ids, n_prompt):
+    """Sum of the log-probabilities of the answer tokens ids[n_prompt:] (logits only at those positions)."""
+    pos = list(range(n_prompt, len(ids)))
+    logits = model(input_ids=torch.tensor([ids], device="cuda"), logits_to_keep=torch.tensor([p - 1 for p in pos], device="cuda")).logits[0]
+    return torch.log_softmax(logits.float(), -1).gather(1, torch.tensor([[ids[p]] for p in pos], device="cuda")).sum()
+if MODE.startswith("dpo"):   # stage 6 plan B (owner 2026-12-17/21): DPO on the gen pairs (gold = chosen, a wrong sample = rejected).
+    # The reference is the starting adapter (INIT_DS, step 412): its log-probabilities are computed once before training, so
+    # no second model is kept. Checkpoints and the gate as in the SFT run (push.sh sets the gate to the stage 6 result).
+    pairs = []
+    for out_ds, q_ds in (("solidsketch-gen-s6-out", "solidsketch-gen-s6-q"), ("solidsketch-gen-s6-train-out", "solidsketch-ai-train-s6")):
+        files = sorted(glob.glob(f"/kaggle/input/**/{out_ds}/**/*.jsonl", recursive=True))
+        if not files: continue
+        pts = gen_points([to_app(json.loads(l)) for l in open(f"{ds_dir(q_ds, 'train')}/train.jsonl", encoding="utf-8") if l.strip()]); seen = set()
+        for f in files:
+            for l in open(f, encoding="utf-8"):
+                if not l.strip(): continue
+                x = json.loads(l)
+                if x["gi"] in seen: continue
+                seen.add(x["gi"]); p = pts[x["gi"]]
+                if p["gold"] != x["gold"]: say("STOP: gen part does not match", q_ds, x["gi"]); sys.exit(3)
+                bad = list(dict.fromkeys(s_["t"] for s_ in x["samples"] if not s_["ok"] and s_["t"].strip()))[:2]
+                pairs += [(p["prompt"], p["gold"], b_) for b_ in bad]
+        say(f"dpo: {out_ds}: {len(seen)} turns read")
+    if MODE == "dpo-smoke": pairs = pairs[:96]
+    def pair_ids(prompt, ans):
+        pi = as_ids(tok.apply_chat_template(prompt, add_generation_prompt=True, tokenize=True))
+        fi = as_ids(tok.apply_chat_template(prompt + [{"role": "assistant", "content": ans}], tokenize=True))
+        if fi[:len(pi)] != pi: raise SystemExit("chat template: the full chat does not start with the prompt")
+        return fi, len(pi)
+    penc = []
+    for pr, ch, rj in pairs:
+        (ci, cn), (ri, rn) = pair_ids(pr, ch), pair_ids(pr, rj)
+        if max(len(ci), len(ri)) <= MAXLEN: penc.append([ci, cn, ri, rn])
+    say(f"dpo: {len(pairs)} pairs, {len(penc)} fit MAXLEN {MAXLEN}")
+    if not penc: say("STOP: no DPO pairs"); sys.exit(3)
+    if len(state.get("dpo_refs") or []) != len(penc):   # once, from the starting adapter; a resumed session reads them from its state
+        model.eval(); refs = []
+        with torch.no_grad(), torch.autocast("cuda", dtype=dt):
+            for j in shards(list(range(len(penc))), WORLD)[RANK]:
+                ci, cn, ri, rn = penc[j]; refs.append((j, seq_logp(ci, cn).item(), seq_logp(ri, rn).item()))
+        got_ = [refs]
+        if WORLD > 1: got_ = [None] * WORLD; dist.all_gather_object(got_, refs)
+        state["dpo_refs"] = [None] * len(penc)
+        for g_ in got_:
+            for j, a_, b_ in g_: state["dpo_refs"][j] = [a_, b_]
+        model.train(); say("dpo: reference log-probabilities done")
+    for j, rf in enumerate(state["dpo_refs"]): penc[j] += rf
+    random.Random(7).shuffle(penc); enc = penc
 def score_base():
     """The base model = the adapter switched off (smoke 2026-12-05: after a resume the adapter is loaded)."""
     with model.disable_adapter():
@@ -468,6 +523,12 @@ deadline = T0 + TIME_H * 3600 - 30 * 60   # leave 30 min for the last eval and s
 def part_loss(part):
     """This rank's share of a step: answer-only loss, scaled by the GradScaler, backward."""
     tot = 0.0; ntok = 0
+    if MODE.startswith("dpo"):   # -log sigmoid(beta * ((chosen - its reference) - (rejected - its reference)))
+        for ci, cn, ri, rn, rc, rr in part:
+            with torch.autocast("cuda", dtype=dt):
+                loss = -F.logsigmoid(DPO_BETA * ((seq_logp(ci, cn) - rc) - (seq_logp(ri, rn) - rr))) / ACC
+            scaler.scale(loss).backward(); tot += loss.item(); ntok += len(ci) + len(ri)
+        return tot, ntok
     for ids, n_prompt, mask in part:
         with torch.autocast("cuda", dtype=dt):
             loss = answer_loss(model, ids, n_prompt, mask) / ACC

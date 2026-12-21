@@ -11,7 +11,7 @@ U=$1; DS=$2; KN=$3; MODE=${4:-full}; CK=${5:-}
 SRC="\"$U/$DS\""; [ "$DS" = solidsketch-ai-train ] || SRC="$SRC,\"$U/solidsketch-ai-train\""
 [ -z "$CK" ] || SRC="$SRC,\"$U/$CK\""
 N=${TRAIN_N_SET:-0}; INIT=${INIT_DS:-}; [ -z "$INIT" ] || SRC="$SRC,\"$U/$INIT\""
-[ -z "${EXTRA_DS_SET:-}" ] || SRC="$SRC,\"$U/$EXTRA_DS_SET\""   # stage 6 gen: the turns earlier sessions wrote
+for x in ${EXTRA_DS_SET:-}; do SRC="$SRC,\"$U/$x\""; done   # stage 6 gen / dpo: more of our datasets (space-separated)
 EVS=${EVALSETS_DS:-}; [ -z "$EVS" ] || SRC="$SRC,\"$U/$EVS\""   # review 2026-12-06 (stage 4): the frozen dev set
 [ "$EVS" = solidsketch-evalsets ] || SRC="$SRC,\"$U/solidsketch-evalsets\""   # review item #5: the Zero-to-CAD 100 (own column)
 K=build/kaggle/kernel-$KN; rm -rf "${K:?}"; mkdir -p $K; sed 's/^TRAIN_DS = "solidsketch-ai-train"/TRAIN_DS = "'$DS'"/' tools/train/kernel/train.py > $K/train.py

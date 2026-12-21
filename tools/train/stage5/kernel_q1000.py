@@ -10,6 +10,10 @@ if _iu.find_spec("torchao") is not None: _sp.run([sys.executable, "-m", "pip", "
 
 csv.field_size_limit(10**9)
 OUT = "/kaggle/working"; ROLES = ("worker", "retry", "judge", "plan")
+# stage 6 (plan 6-a.3, owner 2026-12-17): the stage 6 model (solidsketch-lora-s6 best checkpoint merged) with BOTH role sets, the
+# new stage 6 LoRAs (solidsketch-s6w-<role>) and the stage 5 ones (solidsketch-s5w-stage4-e2b-<role>); choice.json keeps a
+# new LoRA only when it beats its role's 1000-run number, else the stage 5 one. The push script sets STAGE = 6.
+STAGE = 5; BAR = {"worker": 238, "retry": 230, "judge": 228, "plan": 249}
 
 
 def find_model():
@@ -50,20 +54,29 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=torch.float16, device_map="auto", max_memory={0: "7GiB", 1: "8GiB"})
     dm = set(str(v) for v in (getattr(model, "hf_device_map", None) or {}).values())
     if dm & {"cpu", "disk", "meta"}: raise SystemExit(f"STOP: part of the model is off the GPUs: {sorted(dm)}")
-    s4 = adapter_dir("solidsketch-lora-s4"); model = PeftModel.from_pretrained(model, s4).merge_and_unload(); print("merged stage 4", s4, flush=True)
-    model = PeftModel.from_pretrained(model, adapter_dir("solidsketch-s5w-stage4-e2b-worker", "adapter-worker"), adapter_name="worker")
-    for r in ROLES[1:]:
-        d = adapter_dir(f"solidsketch-s5w-stage4-e2b-{r}", f"adapter-{r}"); model.load_adapter(d, adapter_name=r); print("role", r, d, flush=True)
+    if STAGE == 6:
+        b6 = adapter_dir("solidsketch-lora-s6", "adapter"); model = PeftModel.from_pretrained(model, b6).merge_and_unload(); print("merged stage 6", b6, flush=True)
+        sets = {"new": "solidsketch-s6w-{r}", "old": "solidsketch-s5w-stage4-e2b-{r}"}
+    else:
+        s4 = adapter_dir("solidsketch-lora-s4"); model = PeftModel.from_pretrained(model, s4).merge_and_unload(); print("merged stage 4", s4, flush=True)
+        sets = {"": "solidsketch-s5w-stage4-e2b-{r}"}
+    first = True
+    for tag, kn in sets.items():
+        for r in ROLES:
+            d = adapter_dir(kn.format(r=r), f"adapter-{r}"); name = (tag + "-" if tag else "") + r
+            if first: model = PeftModel.from_pretrained(model, d, adapter_name=name); first = False
+            else: model.load_adapter(d, adapter_name=name)
+            print("role", name, d, flush=True)
     model.eval(); dev = model.get_input_embeddings().weight.device
     bos = True; print("bos id", tok.bos_token_id, flush=True)
-    tot = {r: [0, 0] for r in ROLES}; t0 = time.time()
+    tags = list(sets); tot = {(t + "-" if t else "") + r: [0, 0] for t in tags for r in ROLES}; t0 = time.time()
     f = open(os.path.join(OUT, "q1000-results.csv"), "w", encoding="utf-8", newline=""); w = csv.writer(f)
-    w.writerow(["id", "role", "pass", "prompt", "expected", "reply"])
-    order = sorted(range(len(qs)), key=lambda i: ROLES.index(qs[i]["role"]))   # one adapter switch per role
+    w.writerow(["id", "role", "set", "pass", "prompt", "expected", "reply"])
+    order = [(t, i) for t in tags for i in sorted(range(len(qs)), key=lambda i: ROLES.index(qs[i]["role"]))]   # one adapter switch per role
     cur = None
-    for n, i in enumerate(order):
-        q = qs[i]
-        if q["role"] != cur: model.set_adapter(q["role"]); cur = q["role"]
+    for n, (tag, i) in enumerate(order):
+        q = qs[i]; name = (tag + "-" if tag else "") + q["role"]
+        if name != cur: model.set_adapter(name); cur = name
         t = tok(q["prompt"], add_special_tokens=False).input_ids
         if not q["prompt"].startswith("<bos>"): t = [tok.bos_token_id] + t   # the app prompt and the training template start with <bos> (test_app_format.py); run 1 had none
         ids = torch.tensor([t], device=dev)
@@ -71,13 +84,20 @@ def main():
             out = model.generate(input_ids=ids, max_new_tokens=200, do_sample=False)
         got = tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
         got = got.split("<turn|>")[0].strip()
-        ok = got == q["expected"].strip(); tot[q["role"]][0] += ok; tot[q["role"]][1] += 1
-        w.writerow([q["id"], q["role"], "pass" if ok else "fail", q["prompt"], q["expected"], got]); f.flush()
+        ok = got == q["expected"].strip(); tot[name][0] += ok; tot[name][1] += 1
+        w.writerow([q["id"], q["role"], tag, "pass" if ok else "fail", q["prompt"], q["expected"], got]); f.flush()
         if (n + 1) % 25 == 0:
-            print(f"{n + 1}/{len(qs)} {round((time.time() - t0) / 60, 1)} min", {r: f"{a}/{b}" for r, (a, b) in tot.items()}, flush=True)
-            json.dump({"done": n + 1, "of": len(qs), "totals": tot}, open(os.path.join(OUT, "q1000-totals.json"), "w"))
+            print(f"{n + 1}/{len(order)} {round((time.time() - t0) / 60, 1)} min", {r: f"{a}/{b}" for r, (a, b) in tot.items()}, flush=True)
+            json.dump({"done": n + 1, "of": len(order), "totals": tot}, open(os.path.join(OUT, "q1000-totals.json"), "w"))
     f.close()
-    json.dump({"done": len(qs), "of": len(qs), "totals": tot, "minutes": round((time.time() - t0) / 60, 1), "bos": bos},
+    if STAGE == 6:   # the fallback rule: a new LoRA ships only above its role's 1000-run number
+        ch = {}
+        for r in ROLES:
+            nw, od = tot["new-" + r][0], tot["old-" + r][0]
+            ch[r] = {"new_on_s6": nw, "old_on_s6": od, "bar": BAR[r], "pick": "new" if nw > BAR[r] else "old",
+                     "why": f"new {nw} {'>' if nw > BAR[r] else '<='} {BAR[r]}" + ("" if od >= BAR[r] else f"; the stage 5 LoRA on the stage 6 model gets {od} < {BAR[r]}: check the stage 4 model with the stage 5 LoRAs before shipping")}
+        json.dump(ch, open(os.path.join(OUT, "choice.json"), "w"), indent=1); print("CHOICE", json.dumps(ch), flush=True)
+    json.dump({"done": len(order), "of": len(order), "totals": tot, "minutes": round((time.time() - t0) / 60, 1), "bos": bos},
               open(os.path.join(OUT, "q1000-totals.json"), "w"))
     print("TOTALS", tot, flush=True)
 

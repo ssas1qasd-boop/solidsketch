@@ -56,6 +56,9 @@ ROLE = os.environ.get("S5_ROLE", "")   # LoRA per role (roles.py): worker | retr
 SPLIT = os.environ.get("S5_SPLIT_GPUS", "0") == "1"   # Gemma 4 E2B: the model split over both T4s (device_map auto)
 RANK = int(os.environ.get("S5_RANK", "16")); ACC = int(os.environ.get("S5_ACC", "8"))
 EVAL_BEFORE = os.environ.get("S5_EVAL_BEFORE", "0") == "1"   # also score the eval rows BEFORE training (the base / INIT model alone)
+# stage 6 roles (owner 2026-12-17): the base adapter's sub-folder (the stage 6 kernel's "adapter" = its best checkpoint, not
+# "resume" = the last step), the stage 5 role adapter to start from (a kernel output, "" = a new LoRA) and scored checkpoints.
+INIT_SUB = os.environ.get("S5_INIT_SUB", ""); START = os.environ.get("S5_START", ""); CKPTS = int(os.environ.get("S5_CKPTS", "0"))
 MAXLEN = int(os.environ.get("S5_MAXLEN", "4608"))   # worker rows: system + skills block ~3.3k tokens (2048 cut every span)
 
 
@@ -80,7 +83,7 @@ def _find(path, want):
     return sorted(hits, key=len)[0]
 
 
-BASE = _find(BASE, "model"); DATA = _find(DATA, "data"); INIT = _find(INIT, "init")
+BASE = _find(BASE, "model"); DATA = _find(DATA, "data"); INIT = _find(INIT, "init"); START = _find(START, "start")
 
 
 def rows(name):
@@ -130,6 +133,7 @@ def main():
         import glob
         from peft import PeftModel
         cands = sorted(glob.glob(os.path.join(INIT, "**", "adapter_model.safetensors"), recursive=True), key=lambda p: ("resume" not in p, p))
+        if INIT_SUB: cands = [c for c in cands if f"/{INIT_SUB}/" in c]
         if not cands: raise SystemExit(f"no stage 2 adapter under {INIT}")
         model = PeftModel.from_pretrained(model, os.path.dirname(cands[0])).merge_and_unload()
         print("merged the INIT adapter", cands[0], flush=True)
@@ -139,7 +143,14 @@ def main():
         b_ok, b_res = score(model, tok, rows(pre + "eval.jsonl")); before = {"exact": b_ok, "rows": b_res}
         print(f"eval BEFORE training: {b_ok}/{len(b_res)} exact", flush=True); model.train()
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False}); model.enable_input_require_grads()
-    model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05,
+    if START:   # stage 6: go on from this role's stage 5 adapter (trainable), not a new LoRA
+        import glob
+        from peft import PeftModel
+        sc = sorted(f for f in glob.glob(os.path.join(START, "**", "adapter_model.safetensors"), recursive=True) if f"adapter-{ROLE}" in f)
+        if not sc: raise SystemExit(f"STOP: no adapter-{ROLE} under {START}")
+        model = PeftModel.from_pretrained(model, os.path.dirname(sc[0]), is_trainable=True); print("started from", sc[0], flush=True)
+    else:
+        model = get_peft_model(model, LoraConfig(r=RANK, lora_alpha=2 * RANK, lora_dropout=0.05,
                                              target_modules=r"^(?!.*(?:vision|audio)).*layers\.\d+\.(?:self_attn\.(?:q|k|v|o)_proj|mlp\.(?:gate|up|down)_proj)$"))   # language model only (E2B's vision / audio towers have Gemma4ClippableLinear, peft refuses them)
     for p_ in model.parameters():
         if p_.requires_grad: p_.data = p_.data.float()   # LoRA in fp32 (GradScaler cannot unscale fp16 grads), as train.py
@@ -149,6 +160,8 @@ def main():
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=LR)
     steps = math.ceil(len(train) * EPOCHS / ACC); sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min(1.0, (s + 1) / 20) * max(0.05, 1 - s / steps))
     rnd = random.Random(5); t0 = time.time(); seen = 0; log = []
+    total = len(train) * EPOCHS; ck_at = sorted({max(1, round(total * i / CKPTS)) for i in range(1, CKPTS + 1)}) if CKPTS else []
+    ckpts = []; best = None; adir = os.path.join(OUT, "adapter" + ("-" + ROLE if ROLE else ""))
     for ep in range(EPOCHS):
         rnd.shuffle(train)
         for i, (ids, lab) in enumerate(train):
@@ -164,9 +177,13 @@ def main():
                 scaler.unscale_(opt); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); scaler.step(opt); scaler.update(); sched.step(); opt.zero_grad()
             if seen % 50 == 0:
                 log.append({"seen": seen, "loss": float(loss) * ACC, "min": round((time.time() - t0) / 60, 1)}); print(log[-1], flush=True)
-    model.save_pretrained(os.path.join(OUT, "adapter" + ("-" + ROLE if ROLE else "")))
-    ok, res = score(model, tok, ev)
-    json.dump({"role": ROLE or "all", "exact": ok, "of": len(ev), "before": before, "rows": res}, open(os.path.join(OUT, "eval.json"), "w"), indent=1)
+            if seen in ck_at:   # stage 6: score this checkpoint on the role's eval rows, keep the best adapter (the earlier on a tie)
+                c_ok, c_res = score(model, tok, ev); ckpts.append({"seen": seen, "exact": c_ok, "of": len(ev)}); print("checkpoint", ckpts[-1], flush=True)
+                if best is None or c_ok > best[0]: best = (c_ok, c_res, seen); model.save_pretrained(adir)
+                model.train()
+    if best is None: model.save_pretrained(adir); ok, res = score(model, tok, ev)
+    else: ok, res = best[0], best[1]; print("best checkpoint at", best[2], "examples:", ok, "of", len(ev), flush=True)
+    json.dump({"role": ROLE or "all", "exact": ok, "of": len(ev), "before": before, "ckpts": ckpts, "rows": res}, open(os.path.join(OUT, "eval.json"), "w"), indent=1)
     json.dump({"seen": seen, "of": len(train) * EPOCHS, "examples": len(train), "minutes": round((time.time() - t0) / 60, 1), "done": True, "log": log}, open(os.path.join(OUT, "progress.json"), "w"))
 
 
