@@ -40,7 +40,7 @@ def settings(mode):
     """smoke: 500 rows, 1 epoch, 50 held-out turns, the base scored again (to see its answers), about 30 min end to end.
     full: sized from the smoke run's step time to end in about 6 h; the saved base score is reused (tests/test_two_gpu.py)."""
     # owner 2026-12-05 (after DDP): smoke about 10-15 min, about 100 rows; full = the whole mix, 6 h sessions that resume
-    if mode == "smoke": return {"TRAIN_N": 96, "EPOCHS": 1, "EVAL_N": 16, "REUSE_BASE": False, "TIME_H": 0.75, "SAVE_EVERY": 4}
+    if mode == "smoke" or mode.startswith("gen"): return {"TRAIN_N": 96, "EPOCHS": 1, "EVAL_N": 16, "REUSE_BASE": False, "TIME_H": 0.75, "SAVE_EVERY": 4}
     return {"TRAIN_N": None, "EPOCHS": 1, "EVAL_N": 150, "REUSE_BASE": True, "TIME_H": 6.5, "SAVE_EVERY": 25}   # 2,800 rows fit one session
 S = settings(MODE)
 if TRAIN_N_SET: S["TRAIN_N"] = TRAIN_N_SET
@@ -390,6 +390,44 @@ elif INIT_DS:   # stage 2: the LoRA of the stage before, a new optimizer and a n
     from safetensors.torch import load_file
     set_peft_model_state_dict(model, load_file(sorted(hits)[0], device="cpu")); say("started from the adapter in", INIT_DS)
 state["sessions"] += 1
+if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples per trained turn from the kept adapter (INIT_DS); the
+    # checker = exact match with the app's own gold turn (same()). Right samples feed SFT, wrong ones next to the gold feed DPO.
+    K = 8; TEMP = 1.0; TOP_P = 0.95; GEN_TIME_H = 1.0 if MODE == "gen-smoke" else 6.0
+    pts = []
+    for r in all_train:
+        ms = r["messages"]; ai = [i for i, m in enumerate(ms) if m.get("role") == "assistant"]; w = r.get("weights") or [1] * len(ai)
+        for n, i in enumerate(ai):
+            if n < len(w) and w[n]: pts.append({"id": r.get("id"), "kind": r.get("kind"), "turn": n, "prompt": ms[:i], "gold": ms[i].get("content", "")})
+    rg = random.Random(6); rg.shuffle(pts); n_all = len(pts)
+    if MODE == "gen-smoke":   # the 4 longest prompts (memory with K sequences) + 28 drawn at random
+        lg = sorted(pts, key=lambda p: -len(json.dumps(p["prompt"], ensure_ascii=False)))[:4]
+        pts = lg + [p for p in pts if not any(p is x for x in lg)][:28]
+    say(f"gen: {len(pts)} of {n_all} trained turns, {K} samples each, temperature {TEMP}, top_p {TOP_P}")
+    model.eval(); mine = []; t_g = time.time()
+    with torch.no_grad():
+        for p in shards(pts, WORLD)[RANK]:
+            if time.time() - T0 > GEN_TIME_H * 3600: say("gen: time is up", every_rank=True); break
+            ids = torch.tensor([as_ids(tok.apply_chat_template(p["prompt"], add_generation_prompt=True, tokenize=True))], device="cuda")
+            out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=True, temperature=TEMP, top_p=TOP_P, num_return_sequences=K, use_cache=True)
+            ss = [tok.decode(o[ids.shape[1]:], skip_special_tokens=True).strip() for o in out]
+            mine.append({"id": p["id"], "kind": p["kind"], "turn": p["turn"], "gold": p["gold"], "prompt_tokens": ids.shape[1],
+                         "samples": [{"t": x, "ok": same(x, p["gold"])} for x in ss]})
+    secs = time.time() - t_g; got = [mine]
+    if WORLD > 1: got = [None] * WORLD; dist.all_gather_object(got, mine); tot = [None] * WORLD; dist.all_gather_object(tot, secs); secs = max(tot)
+    if not RANK:
+        allr = [x for g in got for x in g]
+        with open(f"{OUT}/gen.jsonl", "w", encoding="utf-8") as f:
+            for x in allr: f.write(json.dumps(x, ensure_ascii=False) + "\n")
+        nr = [sum(s["ok"] for s in x["samples"]) for x in allr]; kinds = {}
+        for x, k_ in zip(allr, nr): kk = (x["kind"] or "?").split(":")[0]; kinds.setdefault(kk, [0, 0]); kinds[kk][0] += k_; kinds[kk][1] += K
+        summ = {"turns": len(allr), "of": n_all, "K": K, "secs": round(secs), "s_per_turn_per_gpu": round(secs / max(1, len(allr) / WORLD), 1),
+                "right_samples": sum(nr), "turns_all_right": sum(k_ == K for k_ in nr), "turns_none_right": sum(k_ == 0 for k_ in nr),
+                "dpo_pairs": sum(K - k_ for k_ in nr), "max_prompt_tokens": max((x["prompt_tokens"] for x in allr), default=0),
+                "gpu_gb": [round(torch.cuda.max_memory_allocated(d) / 2**30, 1) for d in range(torch.cuda.device_count())], "by_kind": kinds,
+                "full_estimate_h": round(n_all * secs / max(1, len(allr)) / 3600, 1)}
+        json.dump(summ, open(f"{OUT}/gen_summary.json", "w"), indent=1); say("GEN", json.dumps(summ))
+    if WORLD > 1: dist.barrier()
+    sys.exit(0)
 def score_base():
     """The base model = the adapter switched off (smoke 2026-12-05: after a resume the adapter is loaded)."""
     with model.disable_adapter():

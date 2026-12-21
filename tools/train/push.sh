@@ -4,7 +4,7 @@
 # plan=train-push (push the kernels again on the datasets already on Kaggle, no new data).
 # Usage: bash tools/train/push.sh <user> <dataset> <kernel> [full|smoke] [checkpoint dataset]
 # (owner 2026-12-05: smoke = about 100 rows; the checkpoint dataset = the session before's resume point, tools/train/resume.sh)
-# Env: TRAIN_N_SET = rows to train (0 = all), INIT_DS = dataset with the adapter to start from (stage 2).
+# Env: KSRC_SET = a kernel of ours whose output is an input (stage 6 gen: solidsketch-lora-s6). TRAIN_N_SET = rows to train (0 = all), INIT_DS = dataset with the adapter to start from (stage 2).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 U=$1; DS=$2; KN=$3; MODE=${4:-full}; CK=${5:-}
@@ -35,6 +35,6 @@ cat > $K/kernel-metadata.json <<JSON
 {"id":"$U/$KN","title":"$KN","code_file":"train.py","language":"python","kernel_type":"script",
  "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"${ACCEL:-NvidiaTeslaT4}",
  "dataset_sources":[$SRC],"model_sources":["google/gemma-4/transformers/gemma-4-e2b-it/1"],
- "competition_sources":[],"kernel_sources":[]}
+ "competition_sources":[],"kernel_sources":[${KSRC_SET:+\"$U/$KSRC_SET\"}]}
 JSON
 kaggle kernels push -p $K --accelerator "${ACCEL:-NvidiaTeslaT4}" 2>&1 | tail -3 | tee push.txt
