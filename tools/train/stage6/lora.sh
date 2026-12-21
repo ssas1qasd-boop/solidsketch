@@ -24,6 +24,19 @@ while :; do
         [ -n "$L" ] && grep -E "training rows|too long|checkpoint|GATE|STOP|Error|error|Traceback|File |eval |s/step|done" "$L" | tail -60
         [ -n "$L" ] && echo "== LOG TAIL" && tail -c 3000 "$L"
         [ -s "$O/eval.json" ] && python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); print("EVAL", json.dumps({k: r.get(k) for k in ("ckpts","best","rows","steps","train_s_per_step")}))' "$O/eval.json"
+        B=$(find "$O" -path '*/best/eval_best.json' | head -1)   # stage 7 learns from stage 6 (README 5): every miss of the kept checkpoint, test data, never trained on
+        [ -n "$B" ] && python3 - "$B" <<'PY'
+import json, sys
+def same(a, b):
+    try: return json.loads(a) == json.loads(b)
+    except Exception: return a.strip() == b.strip()
+e = json.load(open(sys.argv[1]))
+for part in ("dev", "z2c"):
+    rows = (e.get(part) or {}).get("rows") or []; miss = [r for r in rows if not same(r["got"], r["want"])]
+    print(f"S6MISS-COUNT {part} {len(miss)} of {len(rows)} (step {e.get('step')})")
+    for i, r in enumerate(rows):
+        if not same(r["got"], r["want"]): print("S6MISS", json.dumps({"set": part, "i": i, **r}, ensure_ascii=False))
+PY
         if [ "$MODE" = full ] && [ ! -s "$O/GATE.txt" ] && echo "$s" | grep -q COMPLETE; then   # session ended, training not done
           export EVALSETS_DS=solidsketch-evalsets MAXLEN_SET=4096 LR_SET=5e-5 TIME_H_SET=6.3 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF
           bash tools/train/resume.sh "$U" "$DS" "$KN" full || exit 1; pushed=1; sleep 120; continue
