@@ -322,6 +322,8 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             if (t == w) { val ch = call.getString(if (call.getString("with") != t) "with" else "target")
                 return "$ch changed $t's body itself and made no new body; there is nothing to join. If every feature of the drawing has its task, answer {\"map_done\":true}" }
         }
+        // owner 2026-12-21 (stage 6 step-412 misses: union/subtract swapped, wrong combine target): the shape check
+        shapeCheck(call)?.let { return it }
         val p = AiAgent.validate(call.toString())
         // plan item 12: name the tool with the cause (the generic "tool error" split into exact messages)
         if (p !is AiAgent.Parsed.Tool) return "the ${call.optString("tool").ifEmpty { "call" }} call: " + ((p as? AiAgent.Parsed.Invalid)?.error ?: "\"call\" must be one tool call {\"tool\":...}")
@@ -595,6 +597,58 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
                 if (used.none { Math.abs(it - v) <= 0.0101 } && signed.none { a -> signed.any { b -> Math.abs(Math.abs(a - b) - v) <= 0.0101 } }) return v to l }
         }
         return null
+    }
+
+    /** Owner 2026-12-21 (stage 6 step-412 misses): the parts' own shapes against the combine. A part an earlier combine
+     *  used as "with" has no body any more (it was joined into or cut from the target); a subtract whose "with" does not
+     *  reach into the target removes nothing; a subtract whose "with" lies mostly outside the target (and is no hole, slot,
+     *  pocket ...) throws that part away and cuts the target's corner, where the drawing joins them; a union whose "with"
+     *  lies inside one box of the target adds nothing. Shapes are the parts' boxes (createBlock / createBox exactly,
+     *  createCylinder by its bounding box); a part that is moved, rotated or of another tool is not checked. */
+    private fun shapeCheck(call: JSONObject): String? {
+        val combines = tasks.mapNotNull { t -> t.call?.takeIf { it.optString("tool") == "combine" }?.let { t to it } }
+        for (k in BODY_KEYS) if (call.has(k)) { val r = call.getString(k)
+            combines.firstOrNull { it.second.optString("with") == r }?.let { (t, c) -> val into = root(c.optString("target"))
+                return "\"$k\":\"$r\" has no body any more: ${t.id} ${t.ref} (${t.name}) ${if (c.optString("op") == "subtract") "cut it from" else "joined it into"} $into; name $into" } }
+        if (call.optString("tool") != "combine") return null
+        val op = call.optString("op"); val tg = root(call.optString("target")); val w = call.optString("with")
+        val wb = shape(w) ?: return null
+        val members = ArrayList<String>(); fun add(r: String) { if (r in members) return; members += r
+            combines.filter { it.second.optString("op") == "union" && root(it.second.optString("target")) == r }.forEach { add(it.second.optString("with")) } }
+        add(tg)
+        val boxes = members.map { shape(it) ?: return null }
+        val vol = { b: DoubleArray -> (b[1] - b[0]) * (b[3] - b[2]) * (b[5] - b[4]) }
+        val inter = { a: DoubleArray, b: DoubleArray -> doubleArrayOf(maxOf(a[0], b[0]), minOf(a[1], b[1]), maxOf(a[2], b[2]), minOf(a[3], b[3]), maxOf(a[4], b[4]), minOf(a[5], b[5]))
+            .let { i -> if (i[1] <= i[0] || i[3] <= i[2] || i[5] <= i[4]) 0.0 else vol(i) } }
+        val wv = vol(wb); if (wv <= 0) return null
+        val inside = minOf(wv, boxes.sumOf { inter(it, wb) }) / wv
+        val wn = task(w)?.name ?: w
+        if (op == "subtract") {
+            if (inside < 1e-6) return "$w ($wn) does not reach into $tg: subtract removes nothing. Parts that touch or stand on each other are joined: \"op\":\"union\""
+            if (inside < 0.25 && !CUT_WORDS.containsMatchIn(wn)) return "most of $w ($wn) lies outside $tg: subtract would throw it away and cut $tg's corner. A part of the drawing is joined: \"op\":\"union\""
+        }
+        if (op == "union" && boxes.zip(members).any { (b, m) -> task(m)?.call?.optString("tool") != "createCylinder" && inter(b, wb) >= wv * (1 - 1e-9) })
+            return "$w ($wn) lies inside $tg: union adds nothing. A hole, slot or pocket is cut: \"op\":\"subtract\""
+        return null
+    }
+
+    private val CUT_WORDS = Regex("hole|bore|slot|pocket|groove|cut|recess|cavity|keyway|notch|counterbore|clearance", RegexOption.IGNORE_CASE)
+
+    /** The box [ref]'s own call makes (x0, x1, y0, y1, z0, z1), or null when it is not a plain block, box or cylinder or a
+     *  later task moves or rotates it. */
+    private fun shape(ref: String): DoubleArray? {
+        val t = task(ref) ?: return null; val c = t.call ?: return null
+        val f = t.frame   // a part framed in a group or placed in its own frame: its numbers are not world numbers
+        if (f.parent.isNotEmpty() || f.deg != 0.0 || f.at.any { it != 0.0 } || !f.axis.contentEquals(doubleArrayOf(0.0, 0.0, 1.0))) return null
+        if (tasks.any { it.call?.optString("tool") in setOf("move", "rotate") && it.call?.optString("body") == ref }) return null
+        fun d(k: String) = c.optDouble(k, 0.0)
+        val b = when (c.optString("tool")) {
+            "createBlock" -> doubleArrayOf(minOf(d("x0"), d("x1")), maxOf(d("x0"), d("x1")), minOf(d("y0"), d("y1")), maxOf(d("y0"), d("y1")), minOf(d("z0"), d("z1")), maxOf(d("z0"), d("z1")))
+            "createBox" -> doubleArrayOf(d("x") - d("w") / 2, d("x") + d("w") / 2, d("y") - d("d") / 2, d("y") + d("d") / 2, d("z"), d("z") + d("h"))
+            "createCylinder" -> doubleArrayOf(d("x") - d("d") / 2, d("x") + d("d") / 2, d("y") - d("d") / 2, d("y") + d("d") / 2, d("z"), d("z") + d("h"))
+            else -> return null
+        }
+        return if (b.any { it.isNaN() }) null else b
     }
 
     /** The part whose body [ref] ends up in (a hole, move or combine on D1 works on D1's body). */
