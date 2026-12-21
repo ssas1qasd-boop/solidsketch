@@ -105,6 +105,17 @@ class AiMistakeFactoryTest {
         if (c.optString("tool") == "hole" && c.optDouble("depth", 1.0) == 0.0) out += "depth on a through hole" to with { it.put("depth", 10) }
         if (!Regex("chamfer", RegexOption.IGNORE_CASE).containsMatchIn(drawing) && creates.isNotEmpty())
             out += "invented feature" to line(JSONObject().put("name", "edge chamfer").put("call", JSONObject().put("tool", "chamfer").put("body", "X1").put("c", 1).put("edges", "top").put("deg", 45)))
+        // stage 6 step-412 misses (owner 2026-12-21, tools/train/stage6/out/S6FIX.md on stage6): three mistakes the stage 6 model made
+        if (c.optString("tool") == "combine" && c.optString("op") in setOf("union", "subtract"))
+            out += "op swapped" to with { it.put("op", if (c.getString("op") == "union") "subtract" else "union") }
+        if (c.optString("tool") == "sketchExtrude") c.optJSONArray("u")?.let { u ->
+            out += "sign flipped" to with { it.put("u", org.json.JSONArray((0 until u.length()).map { i -> -u.getDouble(i) })) } }
+        if (c.optString("tool") == "hole" && c.optDouble("y", 0.0) != 0.0) out += "sign flipped" to with { it.put("y", -c.getDouble("y")) }
+        if (c.optString("tool") == "combine") {   // another body the map already named (a real part, not an unknown one)
+            val tg = c.optString("target"); val wi = c.optString("with")
+            (0 until k).flatMap { i -> m[i].optJSONObject("call")?.let { p -> listOf("target", "with", "body").map { p.optString(it) } } ?: emptyList() }
+                .firstOrNull { it.isNotEmpty() && it != tg && it != wi && ' ' !in it }?.let { o2 -> out += "wrong target" to with { it.put("target", o2) } }
+        }
         if (k == 0) out += "group with no repeated set" to """{"name":"assembly","frame":{"in":"","at":[0,0,0],"axis":[0,0,1],"deg":0}}"""
         return out
     }
@@ -251,6 +262,9 @@ class AiMistakeFactoryTest {
         // but gets no mistake turns (each mistake rebuilds the map up to that line: a heavy part would hold the shard for hours)
         val noGuide = System.getenv("AI_TURNS_NO_GUIDE") == "1"; val maxS = System.getenv("AI_TURNS_MAX_S")?.toDoubleOrNull()
         var heavy = 0
+        // owner 2026-12-21 (stage 7 from the stage 6 misses): AI_MISTAKES_KINDS = only these kinds (comma list); per kind, how many the map refused (a row) or took
+        val onlyKinds = System.getenv("AI_MISTAKES_KINDS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+        val perKind = java.util.TreeMap<String, IntArray>()
         try {
             for (dir in samples) {
                 val m = File(dir, "map.jsonl").readLines().filter { it.isNotBlank() }
@@ -275,8 +289,11 @@ class AiMistakeFactoryTest {
                     if (slow) break
                     if (!m[k].startsWith("{\"name\"")) continue   // calc lines stay as they are
                     for ((kind, mistake) in mistakes(objs, k, drawing)) {
+                        if (onlyKinds != null && kind !in onlyKinds) continue
+                        val pk = perKind.getOrPut(kind) { IntArray(2) }
                         val r = replies(req, m.subList(0, k) + mistake + m[k])
-                        if (r.size < k + 2 || !refused(r[k]) || refused(r[k + 1])) { notRefused++; continue }
+                        if (r.size < k + 2 || !refused(r[k]) || refused(r[k + 1])) { notRefused++; pk[1]++; continue }
+                        pk[0]++
                         turn(label, "fix:$kind", last!!.prompts[k + 1], m[k])
                         ex.write(JSONObject().put("sample", label).put("kind", kind).put("k", k).put("mistake", mistake)
                             .put("check", r[k].removePrefix(SAME).substringBefore("\nParts:")).put("fix", m[k]).toString()); ex.write("\n"); n++
@@ -302,6 +319,7 @@ class AiMistakeFactoryTest {
         } finally { ex.close(); turns.close()
             File(outDir, "systems.json").writeText(JSONObject(systems as Map<*, *>).toString()) }
         File(outDir, "clean_maps.txt").writeText("${samples.size} factory maps, $cleanOk accepted as they are\n" + clean.joinToString("\n", postfix = "\n"))
+        perKind.forEach { (kk, v) -> println("KIND $kk: refused (a row) ${v[0]}, taken by the map ${v[1]}") }
         println("synthetic mistake -> fix: $n examples, $notRefused injected lines not refused; clean maps $cleanOk/${samples.size}, task runs failed $taskFail; heavy (no mistake turns) $heavy")
         assertTrue("no factory maps under $dirArg", samples.isNotEmpty())
     }
