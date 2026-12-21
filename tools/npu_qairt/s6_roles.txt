@@ -1,0 +1,6 @@
+# Stage 6 role LoRA per role for the APK (owner 2026-12-17 fallback rule): update from choice.json of plan train-s6-q1000
+# (new = solidsketch-s6w-<role>, old = solidsketch-s5w-stage4-e2b-<role>). Read by aihub-x.sh keys s6<role> and lora4.sh L4_STAGE=6.
+worker solidsketch-s6w-worker
+retry solidsketch-s6w-retry
+judge solidsketch-s6w-judge
+plan solidsketch-s6w-plan
