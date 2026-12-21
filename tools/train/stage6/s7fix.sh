@@ -13,6 +13,8 @@ echo "$REF at $(git -C "$W" rev-parse --short HEAD)"; cp local.properties "$W/" 
 sudo apt-get install -y -q poppler-utils > /dev/null
 bash scripts/fetch_deps.sh > "$R/logs/s7-fetch_deps.log" 2>&1 && bash scripts/host_jni.sh > "$R/logs/s7-host_jni.log" 2>&1 \
   || { tail -20 "$R/logs/s7-fetch_deps.log" "$R/logs/s7-host_jni.log"; exit 1; }
+bash scripts/gradlew.sh -q testDebugUnitTest --tests '*AiMapTest*' > "$R/logs/s7-aimap.log" 2>&1 || { echo "PROBLEM: AiMapTest failed"; grep -E "FAILED|Exception|expected" "$R/logs/s7-aimap.log" | head -30; exit 1; }
+echo "AiMapTest: OK"
 AI_MISTAKES=tests/ai/factory AI_MISTAKES_OUT=build/s7fix AI_TURNS_NO_GUIDE=1 AI_MISTAKES_KINDS="op swapped,sign flipped,wrong target" \
   bash scripts/gradlew.sh -q testDebugUnitTest --rerun --tests '*AiMistakeFactoryTest.synthetic' -i > "$R/logs/s7fix.log" 2>&1; rc=$?
 grep -h "KIND \|synthetic mistake" "$R/logs/s7fix.log" | tail -8
