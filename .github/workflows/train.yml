@@ -24,10 +24,10 @@ jobs:
       - name: Kaggle CLI
         run: pip install -q six "kaggle>=1.7" > /dev/null && kaggle --version
       - uses: actions/setup-java@v4
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data' || inputs.mode == 'train-s6-rows'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data' || inputs.mode == 'train-s6-rows' || inputs.mode == 'train-s6-genq'
         with: { distribution: temurin, java-version: '17' }
       - uses: android-actions/setup-android@v3
-        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data' || inputs.mode == 'train-s6-rows'
+        if: inputs.mode == 'train-run' || inputs.mode == 'train-stage2' || inputs.mode == 'train-evalsets' || inputs.mode == 'train-stage5-data' || inputs.mode == 'train-s5-main-data' || inputs.mode == 'train-s6-rows' || inputs.mode == 'train-s6-genq'
         with: { packages: platform-tools }  # its default also asks for 'tools', which no longer exists
       - name: Data, private dataset and kernel
         if: inputs.mode == 'train-run'
@@ -212,11 +212,12 @@ jobs:
           U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
           bash tools/train/stage6/drop_check.sh "$U" 2>&1 | tee s6-dropcheck-run.txt; exit ${PIPESTATUS[0]}
       - name: Stage 6 new rows (owner 2026-12-18) - gold specs through the app's real AiAgents (genie-diag), no GPU
-        if: inputs.mode == 'train-s6-rows'
+        if: inputs.mode == 'train-s6-rows' || inputs.mode == 'train-s6-genq'
         run: |
           sdkmanager "ndk;30.0.16248370" "cmake;4.1.2" "platforms;android-35" > /dev/null
           echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
           export S6_USER=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
+          [ "${{ inputs.mode }}" = train-s6-genq ] && export S6_GENQ=1
           bash tools/train/stage6/rows.sh 2>&1 | tee s6-rows-run.txt; exit ${PIPESTATUS[0]}
       - name: Stage 6 rejection sampling (owner 2026-12-21) - 8 samples per trained turn from the kept stage 6 adapter
         if: inputs.mode == 'train-s6-gen-smoke' || inputs.mode == 'train-s6-gen'

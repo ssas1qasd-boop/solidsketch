@@ -399,16 +399,22 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
         for n, i in enumerate(ai):
             if n < len(w) and w[n]: pts.append({"id": r.get("id"), "kind": r.get("kind"), "turn": n, "prompt": ms[:i], "gold": ms[i].get("content", "")})
     rg = random.Random(6); rg.shuffle(pts); n_all = len(pts)
+    for gi, p in enumerate(pts): p["gi"] = gi
+    done = set()   # gen (owner 2026-12-21: new questions, ~9 GPU h, more than one 6 h session): turns earlier sessions wrote
+    for f in glob.glob("/kaggle/input/**/solidsketch-gen-s6-out/**/*.jsonl", recursive=True):
+        for l in open(f, encoding="utf-8"):
+            if l.strip(): done.add(json.loads(l)["gi"])
+    if MODE == "gen": pts = [p for p in pts if p["gi"] not in done]
     if MODE == "gen-smoke":   # the 4 longest prompts (memory with K sequences) + 28 drawn at random
         lg = sorted(pts, key=lambda p: -len(json.dumps(p["prompt"], ensure_ascii=False)))[:4]
         pts = lg + [p for p in pts if not any(p is x for x in lg)][:28]
-    say(f"gen: {len(pts)} of {n_all} trained turns, {K} samples each, temperature {TEMP}, top_p {TOP_P}")
-    model.eval(); mine = []; t_g = time.time(); CH = K; out = None
+    say(f"gen: {len(pts)} of {n_all} trained turns left ({len(done)} done earlier), {K} samples each, temperature {TEMP}, top_p {TOP_P}")
+    model.eval(); mine = []; t_g = time.time(); out = None
     with torch.no_grad():
         for p in shards(pts, WORLD)[RANK]:
             if time.time() - T0 > GEN_TIME_H * 3600: say("gen: time is up", every_rank=True); break
             ids = torch.tensor([as_ids(tok.apply_chat_template(p["prompt"], add_generation_prompt=True, tokenize=True))], device="cuda")
-            ss = []
+            ss = []; L = ids.shape[1]; CH = K if L < 2000 else 4 if L < 3000 else 2   # gen-smoke: 8 at once ran out of memory at 3,661 tokens; halved again on an out-of-memory
             while len(ss) < K:   # gen-smoke 2026-12-21: 8 sequences of the longest prompt (~3,900 tokens) asked 3.2 GiB more than a T4 has
                 try:
                     out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=True, temperature=TEMP, top_p=TOP_P, num_return_sequences=min(CH, K - len(ss)), use_cache=True)
@@ -416,7 +422,7 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
                 except torch.OutOfMemoryError:
                     if CH == 1: raise
                     out = None; gc.collect(); torch.cuda.empty_cache(); CH //= 2; say(f"gen: out of memory at {ids.shape[1]} prompt tokens, {CH} sequences at a time from now", every_rank=True)
-            mine.append({"id": p["id"], "kind": p["kind"], "turn": p["turn"], "gold": p["gold"], "prompt_tokens": ids.shape[1],
+            mine.append({"gi": p["gi"], "id": p["id"], "kind": p["kind"], "turn": p["turn"], "gold": p["gold"], "prompt_tokens": ids.shape[1],
                          "samples": [{"t": x, "ok": same(x, p["gold"])} for x in ss]})
     secs = time.time() - t_g; got = [mine]
     if WORLD > 1: got = [None] * WORLD; dist.all_gather_object(got, mine); tot = [None] * WORLD; dist.all_gather_object(tot, secs); secs = max(tot)
@@ -430,7 +436,8 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
                 "right_samples": sum(nr), "turns_all_right": sum(k_ == K for k_ in nr), "turns_none_right": sum(k_ == 0 for k_ in nr),
                 "dpo_pairs": sum(K - k_ for k_ in nr), "max_prompt_tokens": max((x["prompt_tokens"] for x in allr), default=0),
                 "gpu_gb": [round(torch.cuda.max_memory_allocated(d) / 2**30, 1) for d in range(torch.cuda.device_count())], "by_kind": kinds,
-                "full_estimate_h": round(n_all * secs / max(1, len(allr)) / 3600, 1)}
+                "full_estimate_h": round(n_all * secs / max(1, len(allr)) / 3600, 1),
+                "done_before": len(done), "left_after": n_all - len(done) - len(allr) if MODE == "gen" else None}
         json.dump(summ, open(f"{OUT}/gen_summary.json", "w"), indent=1); say("GEN", json.dumps(summ))
     if WORLD > 1: dist.barrier()
     sys.exit(0)

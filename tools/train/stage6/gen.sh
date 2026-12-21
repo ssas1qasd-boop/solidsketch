@@ -1,25 +1,51 @@
 #!/usr/bin/env bash
 # Stage 6 plan A, rejection sampling (owner 2026-12-21): the kept stage 6 adapter (kernel solidsketch-lora-s6, step 412)
 # writes 8 samples per trained turn of the stage 6 mix; the checker keeps the ones equal to the app's gold turn.
-# gen-smoke: 32 turns (the 4 longest + 28 at random), about 1 h at most, to measure time and memory for the full run.
+# gen-smoke: 32 turns (the 4 longest + 28 at random), to measure time and memory.
+# gen (owner 2026-12-21: NEW questions of the stage 6 kinds, rows.sh S6_GENQ=1 -> solidsketch-gen-s6-q, ~9 GPU h): 6 h sessions; after each one the
+# session's gen.jsonl is added to the private dataset solidsketch-gen-s6-out, and the next session skips those turns.
+# When Kaggle refuses a push (weekly GPU quota) it stops; dispatching train-s6-gen again after the quota renews goes on.
 # Usage: bash tools/train/stage6/gen.sh <user> [gen-smoke|gen]
-U=$1; MODE=${2:-gen-smoke}; DS=${S6_DS:-solidsketch-ai-train-s6}; KN=solidsketch-gen-s6${MODE#gen}; pushed=0; T0=$(date +%s)
+U=$1; MODE=${2:-gen-smoke}; DS=${S6_DS:-solidsketch-ai-train-s6}; [ "$MODE" = gen ] && DS=${S6_DS:-solidsketch-gen-s6-q}; KN=solidsketch-gen-s6${MODE#gen}; GO=solidsketch-gen-s6-out
+pushed=0; T0=$(date +%s); W=build/s6-gen-out
+out_ds() {   # $1 = a new part to add (or nothing: create the dataset with an empty part)
+  rm -rf "$W"; mkdir -p "$W"
+  if kaggle datasets status "$U/$GO" > /dev/null 2>&1; then
+    kaggle datasets download "$U/$GO" -p "$W" -q --unzip > /dev/null 2>&1 || { echo "PROBLEM: could not read $GO"; return 1; }
+    find "$W" -mindepth 2 -name '*.jsonl' -exec mv {} "$W/" \;
+  else : > "$W/part-0000.jsonl"; fi
+  [ -n "${1:-}" ] && cp "$1" "$W/part-$(date -u +%Y%m%d%H%M).jsonl"
+  printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$GO" "$U" "$GO" > "$W/dataset-metadata.json"
+  if kaggle datasets status "$U/$GO" > /dev/null 2>&1; then kaggle datasets version -p "$W" -m "gen part" -q; else kaggle datasets create -p "$W" -q; fi || { echo "PROBLEM: upload failed"; return 1; }
+  for i in $(seq 1 40); do [ "$(kaggle datasets status "$U/$GO" 2>&1 | tail -1)" = ready ] && break; sleep 30; done
+  echo "$GO: $(cat "$W"/part-*.jsonl | python3 -c 'import json,sys; print(len({json.loads(l)["gi"] for l in sys.stdin if l.strip()}))') turns written so far"
+}
 while :; do
   s=$(kaggle kernels status "$U/$KN" 2>&1 | tr -d '\r' | tail -1); echo "$(date -u +%H:%M) $KN: $s"
   case "$s" in
-    *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt 19000 ] && { echo "still running: look again later"; exit 0; }; sleep 240; continue;;
-    *COMPLETE*|*ERROR*|*CANCEL*) if [ "$pushed" = 1 ]; then
+    *RUNNING*|*QUEUED*) [ $(( $(date +%s) - T0 )) -gt 19000 ] && { echo "still running: dispatch train-s6-gen again to keep watching"; exit 0; }
+      pushed=1; sleep 240; continue;;   # a session pushed by an earlier job: watch it
+    *COMPLETE*|*ERROR*|*CANCEL*) if [ "$pushed" = 1 ] || { [ "$MODE" = gen ] && echo "$s" | grep -q COMPLETE; }; then   # gen: a session that ended while no job watched is merged too (a part added twice is harmless: the kernel counts each turn once)
         O=build/s6-$KN; rm -rf "$O"; mkdir -p "$O"; kaggle kernels output "$U/$KN" -p "$O" -q > /dev/null 2>&1 || true
-        L=$(ls "$O"/*.log 2>/dev/null | head -1); [ -n "$L" ] && grep -E "gen:|GEN|STOP|Error|error|Traceback|started from" "$L" | tail -30
+        L=$(ls "$O"/*.log 2>/dev/null | head -1); [ -n "$L" ] && grep -E "gen:|GEN|STOP|Error|error|Traceback|started from" "$L" | tail -20
         G=$(find "$O" -name gen.jsonl | head -1)
-        [ -n "$G" ] && python3 -c 'import json,sys
-for l in list(open(sys.argv[1]))[:3]:
-    r=json.loads(l); print("SAMPLE", json.dumps({"kind": r["kind"], "gold": r["gold"][:200], "ok": [s["ok"] for s in r["samples"]], "first": r["samples"][0]["t"][:200]}, ensure_ascii=False))' "$G"
-        case "$s" in *COMPLETE*) exit 0;; *) echo "PROBLEM: $KN ended with $s"; exit 1;; esac
+        if [ "$MODE" = gen ]; then
+          [ -s "$G" ] && { out_ds "$G" || exit 1; }
+          F=$(find "$O" -name gen_summary.json | head -1); left=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("left_after") or 0)' "$F" 2>/dev/null || echo "")
+          [ "$left" = 0 ] && { echo "GEN DONE: every trained turn has its samples in $GO"; exit 0; }
+          case "$s" in *COMPLETE*) echo "left: $left turns; next session"; pushed=0;; *) echo "PROBLEM: $KN ended with $s (dispatch train-s6-gen again to restart the session)"; exit 1;; esac
+        else
+          [ -n "$G" ] && head -3 "$G" | cut -c1-400
+          case "$s" in *COMPLETE*) exit 0;; *) echo "PROBLEM: $KN ended with $s"; exit 1;; esac
+        fi
       fi;;
   esac
+  [ $(( $(date +%s) - T0 )) -gt 19000 ] && { echo "job time is up between sessions: dispatch train-s6-gen again"; exit 0; }
   kaggle kernels list --mine 2>/dev/null | grep -iE "running|queued" && { echo "another kernel is running: wait"; sleep 300; continue; }
-  KSRC_SET=solidsketch-lora-s6 INIT_DS=solidsketch-lora-s6 EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 MAXLEN_SET=4096 \
-    bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" || exit 1
+  [ "$MODE" = gen ] && ! kaggle datasets status "$U/$GO" > /dev/null 2>&1 && { out_ds || exit 1; }
+  r=$(KSRC_SET=solidsketch-lora-s6 INIT_DS=solidsketch-lora-s6 EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 MAXLEN_SET=4096 \
+    EXTRA_DS_SET=$([ "$MODE" = gen ] && echo $GO) bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" 2>&1); rc=$?; echo "$r"
+  echo "$r" | grep -qiE "quota|exceed|limit" && { echo "GPU QUOTA: Kaggle refused the session; dispatch train-s6-gen after the weekly quota renews"; exit 0; }
+  [ $rc = 0 ] || exit 1
   pushed=1; sleep 120
 done

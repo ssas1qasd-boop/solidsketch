@@ -7,7 +7,15 @@
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 R=$PWD; O=$R/build/s6rows; W=$R/build/s6gd; mkdir -p "$O" logs
-python3 tools/train/stage6/specs.py "$O/specs.jsonl" --seed "${S6_SEED:-6}" || exit 1
+if [ -n "${S6_GENQ:-}" ]; then   # owner 2026-12-21: NEW questions of the same kinds for the 8-sample step (seed 7, about a fifth), none the training specs have
+  python3 tools/train/stage6/specs.py "$O/train-specs.jsonl" --seed 6 > /dev/null || exit 1
+  python3 tools/train/stage6/specs.py "$O/all.jsonl" --seed 7 --scale 0.2 || exit 1
+  python3 - "$O/train-specs.jsonl" "$O/all.jsonl" "$O/specs.jsonl" <<'PY'
+import json,sys
+seen={json.loads(l)["task"] for l in open(sys.argv[1])}; keep=[l for l in open(sys.argv[2]) if json.loads(l)["task"] not in seen]
+open(sys.argv[3],"w").writelines(keep); print("GENQ specs: %d new (dropped %d that the training specs have)" % (len(keep), sum(1 for _ in open(sys.argv[2])) - len(keep)))
+PY
+else python3 tools/train/stage6/specs.py "$O/specs.jsonl" --seed "${S6_SEED:-6}" || exit 1; fi
 git fetch -q origin genie-diag:refs/remotes/origin/genie-diag || exit 1
 rm -rf "$W"; git worktree prune; git worktree add -q --detach "$W" origin/genie-diag || exit 1
 echo "genie-diag at $(git -C "$W" rev-parse --short HEAD)"
@@ -47,6 +55,13 @@ print("SAMPLE", json.dumps(rows[0],ensure_ascii=False)[-1500:])
 PY
 python3 tools/train/evalsets/leak_gate.py "$O/rows.jsonl" || exit 1
 git worktree remove --force "$W" 2>/dev/null
+if [ -n "${S6_GENQ:-}" ]; then   # the 8-sample questions: the recorded rows alone, as train.jsonl of solidsketch-gen-s6-q (never a training set)
+  [ -n "${S6_USER:-}" ] || { echo "no Kaggle user: not uploaded"; exit 0; }
+  Q=$O/genq; DS=solidsketch-gen-s6-q; rm -rf "$Q"; mkdir -p "$Q"; cp "$O/rows.jsonl" "$Q/train.jsonl"
+  printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$S6_USER" "$DS" > "$Q/dataset-metadata.json"
+  if kaggle datasets status "$S6_USER/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$Q" -m "gen questions" -q; else kaggle datasets create -p "$Q" -q; fi || { echo "PROBLEM: upload failed"; exit 1; }
+  echo "UPLOADED $DS: $(kaggle datasets status "$S6_USER/$DS" 2>&1 | tail -1)"; exit 0
+fi
 # Mix ~1:1 with the stage 4 replay (owner plan) and upload the private dataset the stage 6 LoRA trains on (train.jsonl only:
 # the kernel's eval rows come from solidsketch-ai-train and the dev / Zero-to-CAD sets from solidsketch-evalsets).
 [ -n "${S6_USER:-}" ] || { echo "no Kaggle user: rows not uploaded"; exit 0; }
