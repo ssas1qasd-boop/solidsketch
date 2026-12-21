@@ -400,8 +400,8 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
             if n < len(w) and w[n]: pts.append({"id": r.get("id"), "kind": r.get("kind"), "turn": n, "prompt": ms[:i], "gold": ms[i].get("content", "")})
     rg = random.Random(6); rg.shuffle(pts); n_all = len(pts)
     for gi, p in enumerate(pts): p["gi"] = gi
-    done = set()   # gen (owner 2026-12-21: new questions, ~9 GPU h, more than one 6 h session): turns earlier sessions wrote
-    for f in glob.glob("/kaggle/input/**/solidsketch-gen-s6-out/**/*.jsonl", recursive=True):
+    done = set()   # gen (owner 2026-12-21: new questions, then every trained turn, ~72 GPU h over weeks): turns earlier sessions wrote
+    for f in glob.glob("/kaggle/input/**/solidsketch-gen-s6*-out/**/*.jsonl", recursive=True):
         for l in open(f, encoding="utf-8"):
             if l.strip(): done.add(json.loads(l)["gi"])
     if MODE == "gen": pts = [p for p in pts if p["gi"] not in done]

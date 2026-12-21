@@ -2,11 +2,17 @@
 # Stage 6 plan A, rejection sampling (owner 2026-12-21): the kept stage 6 adapter (kernel solidsketch-lora-s6, step 412)
 # writes 8 samples per trained turn of the stage 6 mix; the checker keeps the ones equal to the app's gold turn.
 # gen-smoke: 32 turns (the 4 longest + 28 at random), to measure time and memory.
-# gen (owner 2026-12-21: NEW questions of the stage 6 kinds, rows.sh S6_GENQ=1 -> solidsketch-gen-s6-q, ~9 GPU h): 6 h sessions; after each one the
+# gen (owner 2026-12-21: NEW questions of the stage 6 kinds first, rows.sh S6_GENQ=1 -> solidsketch-gen-s6-q, then every trained
+# turn of solidsketch-ai-train-s6, ~72 GPU h over weeks): 6 h sessions; after each one the
 # session's gen.jsonl is added to the private dataset solidsketch-gen-s6-out, and the next session skips those turns.
 # When Kaggle refuses a push (weekly GPU quota) it stops; dispatching train-s6-gen again after the quota renews goes on.
 # Usage: bash tools/train/stage6/gen.sh <user> [gen-smoke|gen]
-U=$1; MODE=${2:-gen-smoke}; DS=${S6_DS:-solidsketch-ai-train-s6}; [ "$MODE" = gen ] && DS=${S6_DS:-solidsketch-gen-s6-q}; KN=solidsketch-gen-s6${MODE#gen}; GO=solidsketch-gen-s6-out
+U=$1; MODE=${2:-gen-smoke}; DS=solidsketch-ai-train-s6; KN=solidsketch-gen-s6-smoke; GO=
+phase() {   # owner 2026-12-21 ("3"): the new questions first, then every trained turn; a DONE file in an out dataset ends its phase
+  if ! kaggle datasets files "$U/solidsketch-gen-s6-out" 2>/dev/null | grep -q DONE; then DS=solidsketch-gen-s6-q; KN=solidsketch-gen-s6; GO=solidsketch-gen-s6-out
+  elif ! kaggle datasets files "$U/solidsketch-gen-s6-train-out" 2>/dev/null | grep -q DONE; then DS=solidsketch-ai-train-s6; KN=solidsketch-gen-s6-train; GO=solidsketch-gen-s6-train-out
+  else echo "GEN DONE: both phases (new questions and every trained turn) have their samples"; exit 0; fi; echo "phase: $DS -> $GO"; }
+[ "$MODE" = gen ] && phase
 pushed=0; T0=$(date +%s); W=build/s6-gen-out
 out_ds() {   # $1 = a new part to add (or nothing: create the dataset with an empty part)
   rm -rf "$W"; mkdir -p "$W"
@@ -14,7 +20,7 @@ out_ds() {   # $1 = a new part to add (or nothing: create the dataset with an em
     kaggle datasets download "$U/$GO" -p "$W" -q --unzip > /dev/null 2>&1 || { echo "PROBLEM: could not read $GO"; return 1; }
     find "$W" -mindepth 2 -name '*.jsonl' -exec mv {} "$W/" \;
   else : > "$W/part-0000.jsonl"; fi
-  [ -n "${1:-}" ] && cp "$1" "$W/part-$(date -u +%Y%m%d%H%M).jsonl"
+  [ -n "${1:-}" ] && cp "$1" "$W/part-$(date -u +%Y%m%d%H%M).jsonl"; [ -n "${2:-}" ] && echo done > "$W/DONE"
   printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$GO" "$U" "$GO" > "$W/dataset-metadata.json"
   if kaggle datasets status "$U/$GO" > /dev/null 2>&1; then kaggle datasets version -p "$W" -m "gen part" -q; else kaggle datasets create -p "$W" -q; fi || { echo "PROBLEM: upload failed"; return 1; }
   for i in $(seq 1 40); do [ "$(kaggle datasets status "$U/$GO" 2>&1 | tail -1)" = ready ] && break; sleep 30; done
@@ -30,9 +36,9 @@ while :; do
         L=$(ls "$O"/*.log 2>/dev/null | head -1); [ -n "$L" ] && grep -E "gen:|GEN|STOP|Error|error|Traceback|started from" "$L" | tail -20
         G=$(find "$O" -name gen.jsonl | head -1)
         if [ "$MODE" = gen ]; then
-          [ -s "$G" ] && { out_ds "$G" || exit 1; }
-          F=$(find "$O" -name gen_summary.json | head -1); left=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("left_after") or 0)' "$F" 2>/dev/null || echo "")
-          [ "$left" = 0 ] && { echo "GEN DONE: every trained turn has its samples in $GO"; exit 0; }
+          F=$(find "$O" -name gen_summary.json | head -1); left=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("left_after"))' "$F" 2>/dev/null || echo "")
+          [ -s "$G" ] && { out_ds "$G" $([ "$left" = 0 ] && echo last) || exit 1; }
+          [ "$left" = 0 ] && { echo "PHASE DONE: $GO"; phase; pushed=0; continue; }
           case "$s" in *COMPLETE*) echo "left: $left turns; next session"; pushed=0;; *) echo "PROBLEM: $KN ended with $s (dispatch train-s6-gen again to restart the session)"; exit 1;; esac
         else
           [ -n "$G" ] && head -3 "$G" | cut -c1-400
