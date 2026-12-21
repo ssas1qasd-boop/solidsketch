@@ -403,13 +403,19 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
         lg = sorted(pts, key=lambda p: -len(json.dumps(p["prompt"], ensure_ascii=False)))[:4]
         pts = lg + [p for p in pts if not any(p is x for x in lg)][:28]
     say(f"gen: {len(pts)} of {n_all} trained turns, {K} samples each, temperature {TEMP}, top_p {TOP_P}")
-    model.eval(); mine = []; t_g = time.time()
+    model.eval(); mine = []; t_g = time.time(); CH = K; out = None
     with torch.no_grad():
         for p in shards(pts, WORLD)[RANK]:
             if time.time() - T0 > GEN_TIME_H * 3600: say("gen: time is up", every_rank=True); break
             ids = torch.tensor([as_ids(tok.apply_chat_template(p["prompt"], add_generation_prompt=True, tokenize=True))], device="cuda")
-            out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=True, temperature=TEMP, top_p=TOP_P, num_return_sequences=K, use_cache=True)
-            ss = [tok.decode(o[ids.shape[1]:], skip_special_tokens=True).strip() for o in out]
+            ss = []
+            while len(ss) < K:   # gen-smoke 2026-12-21: 8 sequences of the longest prompt (~3,900 tokens) asked 3.2 GiB more than a T4 has
+                try:
+                    out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=True, temperature=TEMP, top_p=TOP_P, num_return_sequences=min(CH, K - len(ss)), use_cache=True)
+                    ss += [tok.decode(o[ids.shape[1]:], skip_special_tokens=True).strip() for o in out]
+                except torch.OutOfMemoryError:
+                    if CH == 1: raise
+                    out = None; gc.collect(); torch.cuda.empty_cache(); CH //= 2; say(f"gen: out of memory at {ids.shape[1]} prompt tokens, {CH} sequences at a time from now", every_rank=True)
             mine.append({"id": p["id"], "kind": p["kind"], "turn": p["turn"], "gold": p["gold"], "prompt_tokens": ids.shape[1],
                          "samples": [{"t": x, "ok": same(x, p["gold"])} for x in ss]})
     secs = time.time() - t_g; got = [mine]
