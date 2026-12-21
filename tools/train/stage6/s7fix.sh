@@ -26,6 +26,7 @@ open(o + "/s6fix_turns.jsonl", "w", encoding="utf-8").writelines(keep)
 print("S7FIX rows", len(keep), dict(collections.Counter(json.loads(l)["kind"] for l in keep)))
 for l in keep[:2]: print("SAMPLE", l[:600])
 PY
+python3 tools/train/evalsets/leak_gate.py "$O/s6fix_turns.jsonl" || exit 1
 n=$(grep -c . "$O/s6fix_turns.jsonl"); [ "$n" -gt 0 ] || { echo "no rows: the map takes these mistakes (nothing to fix after a refusal)"; exit 0; }
 [ -n "${S6_USER:-}" ] || { echo "no Kaggle user: not uploaded"; exit 0; }
 DS=solidsketch-ai-train-s7-s6fix; M=$O/ds; mkdir -p "$M"; cp "$O/s6fix_turns.jsonl" "$O/systems.json" "$M/"
