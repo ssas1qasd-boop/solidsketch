@@ -14,6 +14,11 @@ phase() {   # owner 2026-12-21 ("3"): the new questions first, then every traine
   else echo "GEN DONE: both phases (new questions and every trained turn) have their samples"; exit 0; fi; echo "phase: $DS -> $GO"; }
 [ "$MODE" = gen ] && phase
 pushed=0; T0=$(date +%s); W=build/s6-gen-out
+# 2026-12-26: check the questions are there, then wait for the weekly GPU quota (renews about 00:00 UTC Saturday)
+if [ "$MODE" = gen ]; then
+  kaggle datasets files "$U/$DS" > /dev/null 2>&1 || { echo "PROBLEM: dataset $DS not found"; exit 1; }
+  NB=$(date -u -d '2026-12-26 00:05' +%s); [ "$T0" -lt "$NB" ] && { echo "dataset $DS ok; waiting for the quota until 00:05 UTC"; sleep $((NB - T0)); }
+fi
 out_ds() {   # $1 = a new part to add (or nothing: create the dataset with an empty part)
   rm -rf "$W"; mkdir -p "$W"
   if kaggle datasets status "$U/$GO" > /dev/null 2>&1; then
@@ -51,7 +56,7 @@ while :; do
   [ "$MODE" = gen ] && ! kaggle datasets status "$U/$GO" > /dev/null 2>&1 && { out_ds || exit 1; }
   r=$(KSRC_SET=solidsketch-lora-s6 INIT_DS=solidsketch-lora-s6 EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 MAXLEN_SET=4096 \
     EXTRA_DS_SET=$([ "$MODE" = gen ] && echo $GO) bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" 2>&1); rc=$?; echo "$r"
-  echo "$r" | grep -qiE "quota|exceed|limit" && { echo "GPU QUOTA: Kaggle refused the session; dispatch train-s6-gen after the weekly quota renews"; exit 0; }
+  echo "$r" | grep -qiE "quota|exceed|limit" && { echo "GPU QUOTA: Kaggle refused the session; trying again in 15 min"; sleep 900; continue; }
   [ $rc = 0 ] || exit 1
   pushed=1; sleep 120
 done
