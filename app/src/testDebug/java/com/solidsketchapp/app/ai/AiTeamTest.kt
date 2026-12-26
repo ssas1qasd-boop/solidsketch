@@ -32,6 +32,7 @@ class AiTeamTest {
         override fun exec(call: AiAgent.Call): String {
             if (slow > 0) Thread.sleep(slow)
             return when (call) {
+                is com.solidsketchapp.app.ai.AiAgent.Call.Smooth, is com.solidsketchapp.app.ai.AiAgent.Call.FieldLine, is com.solidsketchapp.app.ai.AiAgent.Call.Groove, is com.solidsketchapp.app.ai.AiAgent.Call.RingGroove, is com.solidsketchapp.app.ai.AiAgent.Call.Opening, is com.solidsketchapp.app.ai.AiAgent.Call.Mountain, is com.solidsketchapp.app.ai.AiAgent.Call.Material, is com.solidsketchapp.app.ai.AiAgent.Call.StudioView, is com.solidsketchapp.app.ai.AiAgent.Call.Lens -> error("scene tool: not in this test host")
                 is AiAgent.Call.Box -> add("Box", call.x - call.w / 2, call.y - call.d / 2, call.z, call.w, call.d, call.h, call.w * call.d * call.h)
                 is AiAgent.Call.SketchExtrude -> {
                     val s = call.segs; val xs = s.filterIndexed { i, _ -> i % 2 == 0 }; val ys = s.filterIndexed { i, _ -> i % 2 == 1 }

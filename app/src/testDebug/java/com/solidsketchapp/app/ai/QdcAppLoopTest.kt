@@ -70,6 +70,7 @@ class QdcAppLoopTest {
             return AiAgent.bodyList(bodies.map { (n, b) -> n to "${g(b[3] - b[0])} x ${g(b[4] - b[1])} x ${g(b[5] - b[2])} mm at x ${g((b[0] + b[3]) / 2)}, y ${g((b[1] + b[4]) / 2)}, z ${g(b[2])}..${g(b[5])}" }, null)
         }
         override fun exec(call: AiAgent.Call): String = when (call) {
+            is com.solidsketchapp.app.ai.AiAgent.Call.Smooth, is com.solidsketchapp.app.ai.AiAgent.Call.FieldLine, is com.solidsketchapp.app.ai.AiAgent.Call.Groove, is com.solidsketchapp.app.ai.AiAgent.Call.RingGroove, is com.solidsketchapp.app.ai.AiAgent.Call.Opening, is com.solidsketchapp.app.ai.AiAgent.Call.Mountain, is com.solidsketchapp.app.ai.AiAgent.Call.Material, is com.solidsketchapp.app.ai.AiAgent.Call.StudioView, is com.solidsketchapp.app.ai.AiAgent.Call.Lens -> error("scene tool: not in this test host")
             is AiAgent.Call.Block -> exec(call.box())
             is AiAgent.Call.Box -> add("Box", "${call.w} x ${call.d} x ${call.h} mm",
                 box(call.x - call.w / 2, call.y - call.d / 2, call.z, call.x + call.w / 2, call.y + call.d / 2, call.z + call.h))

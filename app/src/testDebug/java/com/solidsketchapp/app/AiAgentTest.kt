@@ -22,6 +22,7 @@ class AiAgentTest {
             fun need(b: String) = (if (b == "last") bodies.keys.lastOrNull() else bodies.keys.firstOrNull { it.equals(b, true) })
                 ?: error("no body \"$b\"; the bodies are ${bodies.keys}")
             return when (call) {
+                is com.solidsketchapp.app.ai.AiAgent.Call.Smooth, is com.solidsketchapp.app.ai.AiAgent.Call.FieldLine, is com.solidsketchapp.app.ai.AiAgent.Call.Groove, is com.solidsketchapp.app.ai.AiAgent.Call.RingGroove, is com.solidsketchapp.app.ai.AiAgent.Call.Opening, is com.solidsketchapp.app.ai.AiAgent.Call.Mountain, is com.solidsketchapp.app.ai.AiAgent.Call.Material, is com.solidsketchapp.app.ai.AiAgent.Call.StudioView, is com.solidsketchapp.app.ai.AiAgent.Call.Lens -> error("scene tool: not in this test host")
                 is Call.Box, is Call.Block -> "Box ${++n}".also { bodies[it] = "box" }.let { "created $it" }
                 is Call.Cylinder -> "Cylinder ${++n}".also { bodies[it] = "cyl" }.let { "created $it" }
                 is Call.Sphere -> "Sphere ${++n}".also { bodies[it] = "sph" }.let { "created $it" }

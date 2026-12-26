@@ -62,6 +62,7 @@ class AiFactoryTest {
     private fun mapLines(s: AiFactory.Sample, lines: List<String>): List<String> {
         val h = AiLoopTest.Host(emptyList()); val refOf = HashMap<String, String>(); val cnt = HashMap<String, Int>(); val out = ArrayList<String>()
         fun byTool(c: AiAgent.Call): Pair<String, String> = when (c) {
+            is com.solidsketchapp.app.ai.AiAgent.Call.Smooth, is com.solidsketchapp.app.ai.AiAgent.Call.FieldLine, is com.solidsketchapp.app.ai.AiAgent.Call.Groove, is com.solidsketchapp.app.ai.AiAgent.Call.RingGroove, is com.solidsketchapp.app.ai.AiAgent.Call.Opening, is com.solidsketchapp.app.ai.AiAgent.Call.Mountain, is com.solidsketchapp.app.ai.AiAgent.Call.Material, is com.solidsketchapp.app.ai.AiAgent.Call.StudioView, is com.solidsketchapp.app.ai.AiAgent.Call.Lens -> error("scene tool: not in this test host")
             is AiAgent.Call.Combine -> "U" to (if (c.op == "union") "join" else if (c.op == "subtract") "cut" else "common part")
             is AiAgent.Call.SubtractKeep -> "U" to "tap"; is AiAgent.Call.Hole -> "H" to "hole"; is AiAgent.Call.HoleCircle -> "HC" to "hole circle"
             is AiAgent.Call.Keyway -> "K" to "keyway"; is AiAgent.Call.Chamfer -> "C" to "chamfer"; is AiAgent.Call.Thread -> "TH" to "thread"

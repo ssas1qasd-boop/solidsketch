@@ -34,6 +34,7 @@ class AiTeamRowsTest {
         private fun f(v: Double) = AiCommands.f(v)
         private fun find(n: String) = if (n == "last") bodies.last() else bodies.firstOrNull { it.name == n } ?: error("no body \"$n\"; the bodies are ${bodies.joinToString { "\"${it.name}\"" }.ifEmpty { "none" }}")
         override fun exec(call: AiAgent.Call): String = when (call) {
+            is com.solidsketchapp.app.ai.AiAgent.Call.Smooth, is com.solidsketchapp.app.ai.AiAgent.Call.FieldLine, is com.solidsketchapp.app.ai.AiAgent.Call.Groove, is com.solidsketchapp.app.ai.AiAgent.Call.RingGroove, is com.solidsketchapp.app.ai.AiAgent.Call.Opening, is com.solidsketchapp.app.ai.AiAgent.Call.Mountain, is com.solidsketchapp.app.ai.AiAgent.Call.Material, is com.solidsketchapp.app.ai.AiAgent.Call.StudioView, is com.solidsketchapp.app.ai.AiAgent.Call.Lens -> error("scene tool: not in this test host")
             is AiAgent.Call.Cylinder -> add("Cylinder", doubleArrayOf(call.x - call.dia / 2, call.y - call.dia / 2, call.z, call.x + call.dia / 2, call.y + call.dia / 2, call.z + call.h),
                 "d ${call.dia}, h ${call.h} mm")
             is AiAgent.Call.Box -> add("Box", doubleArrayOf(call.x - call.w / 2, call.y - call.d / 2, call.z, call.x + call.w / 2, call.y + call.d / 2, call.z + call.h),

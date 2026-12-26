@@ -84,6 +84,7 @@ class AiPartCTest {
         val out = AiAgent.run("drawing", { m -> sent += m; answers.next() }, object : AiAgent.Host {
             override fun beginChange() {}
             override fun exec(call: AiAgent.Call): String { ran += call; return when (call) {
+                is com.solidsketchapp.app.ai.AiAgent.Call.Smooth, is com.solidsketchapp.app.ai.AiAgent.Call.FieldLine, is com.solidsketchapp.app.ai.AiAgent.Call.Groove, is com.solidsketchapp.app.ai.AiAgent.Call.RingGroove, is com.solidsketchapp.app.ai.AiAgent.Call.Opening, is com.solidsketchapp.app.ai.AiAgent.Call.Mountain, is com.solidsketchapp.app.ai.AiAgent.Call.Material, is com.solidsketchapp.app.ai.AiAgent.Call.StudioView, is com.solidsketchapp.app.ai.AiAgent.Call.Lens -> error("scene tool: not in this test host")
                 is AiAgent.Call.Prism -> "created \"Prism ${++n}\" (...)"; is AiAgent.Call.Cylinder -> "created \"Cylinder ${++n}\" (...)"
                 else -> "ok" } }
         }, 20)
