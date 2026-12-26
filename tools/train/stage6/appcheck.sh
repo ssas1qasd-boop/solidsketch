@@ -10,7 +10,7 @@ for ref in genie-diag "$NEW"; do
   rm -rf "$W"; git worktree prune; git worktree add -q --detach "$W" "origin/$ref" || exit 1
   echo "$ref at $(git -C "$W" rev-parse --short HEAD)"; cp local.properties "$W/" 2>/dev/null
   ( cd "$W" && bash scripts/fetch_deps.sh > "$R/logs/ac-$ref-deps.log" 2>&1 && bash scripts/host_jni.sh > "$R/logs/ac-$ref-jni.log" 2>&1 ) || { tail -20 "$R/logs/ac-$ref-deps.log" "$R/logs/ac-$ref-jni.log"; exit 1; }
-  ( cd "$W" && bash scripts/gradlew.sh -q testDebugUnitTest --continue --tests 'com.solidsketchapp.app.ai.*' > "$R/logs/ac-$ref-tests.log" 2>&1 ); echo "$ref tests rc $?"
+  ( cd "$W" && bash scripts/gradlew.sh -q testDebugUnitTest --continue --tests 'com.solidsketchapp.app.ai.*' > "$R/logs/ac-$ref-tests.log" 2>&1 ); echo "$ref tests rc $?"; grep -E "^e:|error:|What went wrong" -A2 "$R/logs/ac-$ref-tests.log" | head -40
   rm -rf "$R/build/ac-$ref-xml"; cp -r "$W/app/build/test-results/testDebugUnitTest" "$R/build/ac-$ref-xml" 2>/dev/null; grep -E " FAILED$" "$R/logs/ac-$ref-tests.log" | head -20
   ( cd "$W" && AI_MISTAKES=tests/ai/factory AI_MISTAKES_OUT=build/acf bash scripts/gradlew.sh -q testDebugUnitTest --rerun --tests '*AiMistakeFactoryTest.synthetic' -i > "$R/logs/ac-$ref-factory.log" 2>&1 ); echo "$ref factory rc $?"
   grep -h "synthetic mistake" "$R/logs/ac-$ref-factory.log" | tail -1
