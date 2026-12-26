@@ -47,6 +47,14 @@ object SsMove {
     /** L4: the loft with end directions (a body's face normal; empty = free) and their weights (0..3). */
     @JvmStatic external fun loftTangent(pts: DoubleArray, counts: IntArray, smooth: Boolean, rail: DoubleArray, t0: DoubleArray, w0: Double, t1: DoubleArray, w1: Double): Long
     @JvmStatic external fun sweepError(): String
+    /** Scene tools (docs/SCENE-TOOLS.md; sscore scene.cpp). 0 if refused ([sweepError], on the same thread). [side] and
+     *  [arrows] may be empty; [frame] = corner, side u, side v of the ground. */
+    @JvmStatic external fun smooth(mesh: Long, amount: Double, level: Int): Long
+    @JvmStatic external fun fieldLine(pts: DoubleArray, r: Double, companions: Int, spread: Double, side: DoubleArray, arrows: DoubleArray): Long
+    @JvmStatic external fun terrain(frame: DoubleArray, nu: Int, nv: Int, thick: Double, pts: DoubleArray, counts: IntArray,
+                                    slope: DoubleArray, rough: Double, seed: Int): Long
+    @JvmStatic external fun groove(mesh: Long, path: DoubleArray, closed: Boolean, width: Double): Long
+    @JvmStatic external fun ringGroove(mesh: Long, n: DoubleArray, d: Double, width: Double): Long
     /** M9 items 14-16: the body's box [min x, y, z, max x, y, z], or null. */
     @JvmStatic external fun bounds(mesh: Long): DoubleArray?
     /** Bolt task: Section View: the part of the body where n . x >= d (web trimByPlane). 0 on failure. */

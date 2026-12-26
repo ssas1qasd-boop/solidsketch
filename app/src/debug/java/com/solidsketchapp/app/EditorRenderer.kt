@@ -45,7 +45,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val previewColor: Int = 0x5c9eed, val previewThrough: Boolean = false,
                 val selected: Extruder.Body? = null, val shaded: List<Batch> = emptyList(),
                 val moving: Extruder.Body? = null, val movingMatrix: FloatArray? = null, val ghost: Boolean = false,
-                val ghostColor: Int? = null, val ghostAlpha: Float = 1f, val refImage: RefImage? = null)
+                val ghostColor: Int? = null, val ghostAlpha: Float = 1f, val refImage: RefImage? = null,
+                /** Studio view (docs/SCENE-TOOLS.md): every mesh edge, a dark graded background, no grid and no axes. */
+                val studio: Boolean = false)
 
     /** M9 item 8: a reference image on the sketch plane: its picture and its four corners (world, in strip order:
      *  bottom-left, bottom-right, top-left, top-right), drawn behind the bodies at [opacity] (web: refImgs, renderOrder -1). */
@@ -63,6 +65,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
     private var tex = 0
     private var texOf: android.graphics.Bitmap? = null
     private var meshProgram = 0
+    private var backProgram = 0
+    private val wires = HashMap<Extruder.Body, FloatBuffer>()  // Studio view: the mesh edges, made when first shown
     // GPU-side copies of the bodies (direct buffers), made on the GL thread when a body first shows
     private val bodyBuffers = HashMap<Extruder.Body, Pair<FloatBuffer, FloatBuffer>>()
     private val view = FloatArray(16)
@@ -82,8 +86,10 @@ class EditorRenderer : GLSurfaceView.Renderer {
         flatProgram = link(FLAT_VS, FLAT_FS)
         meshProgram = link(MESH_VS, MESH_FS)
         texProgram = link(TEX_VS, TEX_FS)
+        backProgram = link(BACK_VS, BACK_FS)
         tex = 0; texOf = null
         bodyBuffers.clear()
+        wires.clear()
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -160,6 +166,14 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glDepthMask(false)
         val p = s.gridPlane
         val camPos = SsView.position(cam)
+        if (s.studio) {
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+            GLES30.glUseProgram(backProgram)
+            uniform3(backProgram, "uTop", STUDIO_TOP[0], STUDIO_TOP[1], STUDIO_TOP[2])
+            uniform3(backProgram, "uBottom", STUDIO_BOTTOM[0], STUDIO_BOTTOM[1], STUDIO_BOTTOM[2])
+            draw(quad, 2, GLES30.GL_TRIANGLE_STRIP, 4)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        }
         GLES30.glUseProgram(gridProgram)
         uniformMatrix(gridProgram, "uViewProj", viewProj)
         uniform3(gridProgram, "uOrigin", p[0], p[1], p[2])
@@ -173,7 +187,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(loc(gridProgram, "uStep"), SsView.gridStep(cam).toFloat())
         GLES30.glUniform3f(loc(gridProgram, "uMinor"), r(GRID_MINOR), g(GRID_MINOR), b(GRID_MINOR))
         GLES30.glUniform3f(loc(gridProgram, "uMajor"), r(GRID_MAJOR), g(GRID_MAJOR), b(GRID_MAJOR))
-        draw(quad, 2, GLES30.GL_TRIANGLE_STRIP, 4)
+        if (!s.studio) draw(quad, 2, GLES30.GL_TRIANGLE_STRIP, 4)
         s.refImage?.let { drawImage(it) }  // M9 item 8: behind everything else, no depth
         GLES30.glDepthMask(true)
 
@@ -185,7 +199,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         uniformMatrix(meshProgram, "uModel", IDENTITY)
         GLES30.glUseProgram(flatProgram)
         GLES30.glUniform1f(loc(flatProgram, "uScale"), size)
-        for ((i, c) in AXES.withIndex()) {
+        if (!s.studio) for ((i, c) in AXES.withIndex()) {
             GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), 1f)
             val n = s.gridPlane
             val ax = if (kotlin.math.abs(n[10]) > 0.9) axesFront else if (kotlin.math.abs(n[9]) > 0.9) axesSide else axes
@@ -194,9 +208,11 @@ class EditorRenderer : GLSurfaceView.Renderer {
 
         // bodies: lit faces pushed back a little so their edge lines show on top
         bodyBuffers.keys.retainAll(s.bodies.toSet())
+        wires.keys.retainAll(s.bodies.toSet())
         if (s.bodies.isNotEmpty() || s.preview.isNotEmpty()) {
             GLES30.glUseProgram(meshProgram)
             uniformMatrix(meshProgram, "uViewProj", viewProj)
+            GLES30.glUniform1f(loc(meshProgram, "uInflate"), 0f)
             GLES30.glUniform3f(loc(meshProgram, "uEye"), camPos[0].toFloat(), camPos[1].toFloat(), camPos[2].toFloat())
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(1f, 1f)
@@ -214,7 +230,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (inside) GLES30.glDisable(GLES30.GL_CULL_FACE)
                 val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
-                val e = if (sel) SELECTED_GLOW else 0
+                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) GLOW_LIGHT else 0
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 1f)
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
                 val shift = moved != null && body === s.moving && !s.ghost
@@ -223,6 +239,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (shift) uniformMatrix(meshProgram, "uModel", IDENTITY)
                 if (inside) GLES30.glEnable(GLES30.GL_CULL_FACE)
             }
+            drawHalos(s, cam, moved)
             GLES30.glDisable(GLES30.GL_CULL_FACE)  // ghosts, previews and highlights: both sides (web DoubleSide)
             if (moved != null && s.ghost) bodyBuffers[s.moving]?.let { (tris, _) ->
                 val c = s.ghostColor ?: s.moving!!.color
@@ -262,6 +279,13 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             for (body in s.bodies) {
+                if (s.studio) {
+                    if (body.color == MatRules.GLOW || moved != null && body === s.moving) continue  // light has no wires
+                    val w = wires.getOrPut(body) { buffer(SceneRules.meshEdges(body.tris)) }
+                    GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), STUDIO_WIRE)
+                    if (w.capacity() > 0) draw(w, 3, GLES30.GL_LINES, w.capacity() / 3)
+                    continue
+                }
                 val edges = bodyBuffers[body]?.second ?: continue
                 // owner 2026-11-17: dense edges (a thread's teeth seen whole) fade so the faces' colour shows
                 GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), edgeAlpha(body, cam))
@@ -317,6 +341,34 @@ class EditorRenderer : GLSurfaceView.Renderer {
             }
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         }
+    }
+
+    /** Glow (docs/SCENE-TOOLS.md): light around the glowing bodies: a few shells of the body blown up by some pixels,
+     *  added to what is behind them, strongest where the shell faces the eye, hidden behind other bodies. */
+    private fun drawHalos(s: State, cam: DoubleArray, moved: FloatArray?) {
+        if (s.bodies.none { it.color == MatRules.GLOW }) return
+        val ortho = cam[SsView.ORTHO] > 0.5
+        // world size of a dp at distance 1 from the eye (perspective) or everywhere (orthographic)
+        val per = if (ortho) SsView.worldPerPx(cam, null) else 2 * kotlin.math.tan(Math.toRadians(cam[6] / 2)) / cam[SsView.HEIGHT]
+        GLES30.glDepthMask(false)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
+        GLES30.glUniform1f(loc(meshProgram, "uFar"), if (ortho) 0f else 1f)
+        GLES30.glUniform1f(loc(meshProgram, "uHalo"), 1f)
+        GLES30.glUniform3f(loc(meshProgram, "uEmissive"), 0f, 0f, 0f)
+        val c = GLOW_HALO
+        for (body in s.bodies) {
+            if (body.color != MatRules.GLOW || (moved != null && body === s.moving)) continue
+            val tris = bodyBuffers[body]?.first ?: continue
+            for ((dp, a) in HALO) {
+                GLES30.glUniform1f(loc(meshProgram, "uInflate"), (dp * per).toFloat())
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), a)
+                drawMesh(tris, body.tris.size / 6)
+            }
+        }
+        GLES30.glUniform1f(loc(meshProgram, "uInflate"), 0f)
+        GLES30.glUniform1f(loc(meshProgram, "uHalo"), 0f)
+        GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+        GLES30.glDepthMask(true)
     }
 
     /** How strongly a body's edge lines are drawn: 1 when they lie 8 screen units or more apart on average (the body's
@@ -417,6 +469,13 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val CARD_COLOR = 0x7f92b3                      // fill at 22 %, edge at 80 %
         const val EDGE = 0x262b34                            // web: edgeMaterial (light theme)
         val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+        // Glow and Studio view (docs/SCENE-TOOLS.md)
+        const val GLOW_LIGHT = 0x2a5c60
+        const val GLOW_HALO = 0x1c9fe0
+        val HALO = listOf(1.5 to 0.34f, 3.5 to 0.20f, 7.0 to 0.10f)  // dp out, strength
+        val STUDIO_TOP = doubleArrayOf(0.17, 0.18, 0.19)
+        val STUDIO_BOTTOM = doubleArrayOf(0.52, 0.53, 0.54)
+        const val STUDIO_WIRE = 0.6f
         const val SELECTED = 0x38bdf0
         const val SELECTED_TINT = 0x38bdf0                   // web trDraw: Translate's see-through ghost                        // web: a selected body, colour and emissive (step 6.2)
         const val SELECTED_GLOW = 0x143a4a
@@ -511,6 +570,8 @@ uniform mat4 uModel;
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
 uniform vec3 uEye;
+uniform float uInflate;
+uniform float uFar;
 out vec3 vNor;
 out vec3 vToEye;
 void main() {
@@ -519,6 +580,7 @@ void main() {
     // owner 2026-11-17: the direction to the eye is worked out here, at full precision: in the orthographic views the
     // eye is 1000 x the distance away, and uEye - position overflowed the fragment shader's mediump (white bodies)
     vToEye = normalize(uEye - w.xyz);
+    if (uInflate > 0.0) w.xyz += normalize(vNor) * uInflate * (uFar > 0.5 ? distance(uEye, w.xyz) : 1.0);
     gl_Position = uViewProj * w;
 }"""
 
@@ -526,6 +588,7 @@ void main() {
 precision mediump float;
 uniform vec4 uColor;
 uniform vec3 uEmissive;
+uniform float uHalo;
 in vec3 vNor;
 in vec3 vToEye;
 out vec4 color;
@@ -533,9 +596,23 @@ void main() {
     vec3 n = normalize(vNor);
     vec3 v = normalize(vToEye);
     float head = abs(dot(n, v));                    // headlight: with the camera, both sides (previews are double-sided)
+    if (uHalo > 0.5) { color = vec4(uColor.rgb, uColor.a * head * head); return; }
     float light = min(0.45 + 0.55 * head, 1.0);     // ambient 0.45 + headlight 0.55: never above 1, no face goes black
     color = vec4(uColor.rgb * light + uEmissive, uColor.a);
 }"""
+
+        const val BACK_VS = """#version 300 es
+layout(location = 0) in vec2 aPos;
+out float vUp;
+void main() { vUp = aPos.y * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }"""
+
+        const val BACK_FS = """#version 300 es
+precision mediump float;
+uniform vec3 uTop;
+uniform vec3 uBottom;
+in float vUp;
+out vec4 color;
+void main() { color = vec4(mix(uBottom, uTop, vUp), 1.0); }"""
 
         const val FLAT_VS = """#version 300 es
 uniform mat4 uViewProj;

@@ -407,6 +407,48 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loftTangen
     g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
     return reinterpret_cast<jlong>(res);
 }
+// Scene tools (docs/SCENE-TOOLS.md): Smooth, Field line, Mountain, Groove (0 if refused: sweepError on the same thread).
+static jlong scene_result(ss_mesh *res, const char *err) {
+    g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
+    return reinterpret_cast<jlong>(res);
+}
+static std::vector<double> doubles(JNIEnv *env, jdoubleArray a) {
+    std::vector<double> v(env->GetArrayLength(a));
+    env->GetDoubleArrayRegion(a, 0, static_cast<jsize>(v.size()), v.data());
+    return v;
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_smooth(JNIEnv *, jclass, jlong m, jdouble amount, jint level) {
+    char err[256] = "";
+    return scene_result(ss_mesh_smooth(mesh(m), amount, level, err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_fieldLine(JNIEnv *env, jclass, jdoubleArray pts, jdouble r, jint companions,
+                                                                                jdouble spread, jdoubleArray side, jdoubleArray arrows) {
+    const auto P = doubles(env, pts), S = doubles(env, side), A = doubles(env, arrows);
+    char err[256] = "";
+    return scene_result(ss_field_line(P.data(), static_cast<int>(P.size() / 3), r, companions, spread, S.size() == 3 ? S.data() : nullptr,
+                                      A.data(), static_cast<int>(A.size()), err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_terrain(JNIEnv *env, jclass, jdoubleArray frame, jint nu, jint nv, jdouble thick,
+                                                                              jdoubleArray pts, jintArray counts, jdoubleArray slope, jdouble rough, jint seed) {
+    const auto F = doubles(env, frame), P = doubles(env, pts), W = doubles(env, slope);
+    std::vector<jint> C(env->GetArrayLength(counts));
+    env->GetIntArrayRegion(counts, 0, static_cast<jsize>(C.size()), C.data());
+    char err[256] = "";
+    if (F.size() != 9 || W.size() != C.size()) return scene_result(nullptr, "Bad ground");
+    return scene_result(ss_terrain(F.data(), F.data() + 3, F.data() + 6, nu, nv, thick, P.data(), reinterpret_cast<const int *>(C.data()), W.data(),
+                                   static_cast<int>(C.size()), rough, static_cast<unsigned>(seed), err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_groove(JNIEnv *env, jclass, jlong m, jdoubleArray path, jboolean closed, jdouble width) {
+    const auto P = doubles(env, path);
+    char err[256] = "";
+    return scene_result(ss_mesh_groove(mesh(m), P.data(), static_cast<int>(P.size() / 3), closed ? 1 : 0, width, err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_ringGroove(JNIEnv *env, jclass, jlong m, jdoubleArray n, jdouble d, jdouble width) {
+    const auto N = doubles(env, n);
+    char err[256] = "";
+    if (N.size() != 3) return scene_result(nullptr, "Bad plane");
+    return scene_result(ss_mesh_ring_groove(mesh(m), N.data(), d, width, err, sizeof err), err);
+}
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_sweepError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_sw_err.c_str());
 }

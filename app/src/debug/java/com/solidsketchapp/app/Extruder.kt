@@ -340,6 +340,12 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         return Body(id, "$name $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh)
     }
 
+    /** A new body in a given colour (Field line: Glow). Safe on a worker. */
+    fun colouredBody(mesh: Long, name: String, color: Int): Body {
+        val id = synchronized(this) { nextId++ }
+        return Body(id, "$name $id", color, mesh)
+    }
+
     /** A copy made by Move/Rotate with Copy (web: "Copy N", the next colour); [like] keeps a copy this session made
      *  already. Safe on a worker. */
     fun copyBody(mesh: Long, like: Body?): Body {

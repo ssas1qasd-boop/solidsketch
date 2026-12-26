@@ -1164,6 +1164,47 @@ elif [ "$PLAN" = lf ]; then  # ---- M10 Loft / faces step (owner 2026-12-01): vi
   quick "Bug 1: the eye inside the giant body" cam-inside; lfshot bug1-inside
   quick "  drawn from inside (back faces), depth still fits" render-check
   # ---- end lf ----
+elif [ "$PLAN" = scene ]; then  # docs/SCENE-TOOLS.md: Mountain, Field line, Smooth, Groove, Glow, Studio view, Lens
+  STEP_FILES=""
+  sshot() { sleep 1; adb exec-out screencap -p > "$OUT/shots/scene-$1.png"; }
+  quick "Clear all" clear-all
+  quick "Ground 200x120x10" box 200 120 10
+  cmd cam cam 100 -60 170 100 262 15 75 > /dev/null; sshot 01-ground
+  quick "Mountain" scene Mountain last
+  quick "  foot of the ridge" stroke 1200 25 285 10 100 292 10 175 285 10
+  sshot 02-foot
+  quick "  skyline" stroke 1500 25 285 10 60 288 45 90 290 30 130 290 60 175 285 10
+  sshot 03-ridge
+  quick "  second ridge: foot" stroke 800 40 235 10 90 240 10
+  quick "  second ridge: pulled up" stroke 800 65 238 10 65 238 35
+  sshot 04-ridges
+  quick "  Apply" scene-end apply
+  quick "Field line" scene FieldLine last
+  quick "  thickness, threads, arrow" scene-set thickness=1 threads=4 spread=8 arrow=1
+  quick "  draw one" stroke 1500 60 215 10 60 215 45 85 215 75 130 215 85
+  quick "  and another" stroke 1500 130 215 10 135 215 40 160 215 60
+  sshot 05-lines
+  quick "  Done" scene-end done
+  quick "Studio view" studio 1; sshot 06-studio
+  quick "Undo (one line)" undo
+  quick "Clear all" clear-all
+  quick "Box 60x60x40" box 60 60 40
+  cmd cam cam -10 80 90 30 230 20 45 > /dev/null; sshot 07-box
+  quick "Smooth" scene Smooth last
+  quick "  drag on the body" stroke 1200 10 200 20 50 200 20
+  sshot 08-smooth
+  quick "  Apply" scene-end apply
+  quick "Groove" scene Groove last
+  quick "  around the body" scene-set around=1 width=1
+  quick "  drawn across" stroke 900 30 205 8 30 205 32
+  sshot 09-ring
+  quick "  along the finger" scene-set around=0
+  quick "  drawn" stroke 1200 12 200 20 25 200 28
+  sshot 10-groove
+  quick "  Done" scene-end done
+  quick "Glow" material 6 last; sshot 11-glow
+  quick "Lens very wide" lens 105; sshot 12-lens
+  quick "Studio view off" studio 0
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }
