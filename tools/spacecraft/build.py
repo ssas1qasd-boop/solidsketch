@@ -38,7 +38,7 @@ def pointed(P,i,j,n=14):
 def sink(n,P,deep,slope=.1): B[n][0]=K.opening(B[n][0],P,deep,slope)
 def ship():
     say('1 · بدن المركبة: مقاطع مرسومة ثم Loft'); over()
-    add('hull',K.loft([sect(v) for v in np.load(os.path.dirname(os.path.abspath(__file__))+'/sections.npy')]))
+    v=np.load(os.path.dirname(os.path.abspath(__file__))+'/sections.npy')[2:-2]; add('hull',K.loft([sect(q,48,np.pi/4) for q in v],True,True))
     say('2 · خطوط حول البدن: Groove · Around')
     for x,w in ((108.4,.55),(165.5,.55),(167.4,.2)): B['hull'][0]=K.ring(B['hull'][0],[1,0,0],x,w)
     T=np.linspace(0,np.pi,21); L=[]
@@ -101,6 +101,27 @@ def pods_():
         for k,b,c in m:
             add(f'{k}_{i}',b,c,k=='pod')
             if far: add(f'{k}_{i}m',K.xf(b,MIR),c,k=='pod')
+def skin():
+    """the picture's own line work, drawn on the bodies it lies on (Surface lines), and their mesh lines hidden (Clean lines)"""
+    say('11 · خطوط السطح: Surface lines بالإصبع')
+    d=np.load('traced.npz'); X,n,w=d['X'],d['n'],d['w']; on={k:b[0] for k,b in B.items() if b[1] in(WHITE,STEEL,GRAPH) and not k.endswith('2') and not (k.startswith('pod') and k.endswith('m')) and k!='vent'}; seen={k:b[0] for k,b in B.items() if not k.startswith('line')}
+    who,P,face=K.rays(seen,cam.C,X,px=cam); names=list(seen); at=np.r_[0,np.cumsum(n)]; got={}
+    for i in range(len(n)):
+        r=range(at[i],at[i+1]); run=[]
+        for j in list(r)+[None]:
+            good=j is not None and who[j]>=0 and names[who[j]] in on and face[j]>.1
+            if run and (not good or who[j]!=who[run[-1]] or np.linalg.norm(P[j]-P[run[-1]])>6*np.linalg.norm(X[j]-X[run[-1]])/F*np.linalg.norm(P[j]-cam.C)):
+                q=P[run]
+                if len(q)>2 and np.linalg.norm(np.diff(q,axis=0),axis=1).sum()>2.5: got.setdefault(names[who[run[0]]],[]).append((q,w[i]))
+                run=[]
+            if good: run.append(j)
+    for k,L in got.items():
+        L.sort(key=lambda q:q[0][:,0].mean()); V={j:(lambda j=j,L=L:K.look(np.concatenate([q for q,_ in L[j:j+25]]))) for j in range(0,len(L),25)}
+        add('ink_'+k,K.surface(B[k][0],[q for q,_ in L],[round(float(x),2) for _,x in L],V),DARK,False)
+        if k+'2' in B or k+'m' in B: add('ink_'+k+'2',K.xf(B['ink_'+k][0],MIR),DARK,False)
+    say('12 · إخفاء خطوط الشبكة: Clean lines'); over()
+    for k,b in B.items():
+        if b[1] in(WHITE,STEEL,GRAPH): b[0]=K.clean(b[0])
 def view(name,eye,target,fov=45,ms=0): K.REC.append('cam '+K.f3(np.r_[A(eye,float)*K.FLIP,A(target,float)*K.FLIP])+' %g'%fov)
 def over(turn=0,far=800.,up=.32):
     """the whole ship, from the picture's side turned by [turn] degrees"""
@@ -108,7 +129,7 @@ def over(turn=0,far=800.,up=.32):
 def picture(): view('',cam.C,cam.C+cam.f*300,float(np.degrees(2*np.arctan(1170/(F*1080/683)))))   # the picture's own view, 683 px of it across the phone
 def lines():
     look=K.Eye({n:b[0] for n,b in B.items()},cam.C); near=sorted([(x,y) for x in range(-14,15) for y in range(-14,15)],key=lambda q:q[0]**2+q[1]**2); picture()
-    say('11 · خطوط المجال: Field line بالإصبع')
+    say('13 · خطوط المجال: Field line بالإصبع')
     for i,(pod,k,L,Q) in enumerate(lines3()):
         r,th,sp={'m':(.5,12,6.5),'t':(.24,3,2.),'l':(.22,1,.6),'a':(.3,4,2.5),'h':(.14,0,0.)}[k]
         # a line starts on its pod, where the finger touches it: on the light of the near ones, on the rim of the far ones
@@ -163,7 +184,7 @@ def base():
         elif k=='flare': T=m(l); b=rev([(0,-3),(W,-3),(W,H*.12),(W*.72,H*.22),(T*1.35,H*.5),(T*1.05,H*.8),(T,H),(0,H)])
         else: b=rev([(0,-3),(W,-3),(W,H),(0,H)])
         add('b_'+nm,b,STEEL)
-PARTS=dict(ship=ship,pods=pods_,lines=lines,grid=grid_,land=land,base=base)
+PARTS=dict(ship=ship,pods=pods_,skin=skin,lines=lines,grid=grid_,land=land,base=base)
 if __name__=='__main__':
     for n in sys.argv[1:] or PARTS: t=time.time(); PARTS[n](); print(n,'%.1f s'%(time.time()-t))
     bodies=[]; N=0

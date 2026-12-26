@@ -1102,11 +1102,11 @@ class EditorActivity : ComponentActivity() {
                         done(profs.size == n + 1 && profs.last().size == (v.size - 12) / 2 * 3, "${profs.lastOrNull()?.size?.div(3)} points")
                     }
                 }
-                "loft2" -> {  // name, smooth | straight: Loft through every profile there is; the profiles then go
+                "loft2" -> {  // name, smooth | straight [ends]: Loft through every profile there is; the profiles then go
                     val n = extruder.bodies.size
                     selProfs.clear(); selProfs.addAll(profs.indices); selPath = -1
                     startSw(true)
-                    sw?.let { if (args[1] == "straight") { it.smooth = false; swBuild(it) } }
+                    sw?.let { if (args[1] == "straight" || "ends" in args) { it.smooth = args[1] != "straight"; it.ends = "ends" in args; swBuild(it) } }
                     testWaitIdle {
                         val why = sw?.err ?: ""
                         sw?.let { swApply(it) }
@@ -3659,7 +3659,7 @@ class EditorActivity : ComponentActivity() {
     private val selProfs = mutableListOf<Int>()       // in tap order: the loft's order
     private var selPath = -1
     private class Sw(val loft: Boolean) {
-        var rounded = false; var round = 0.0; var smooth = true
+        var rounded = false; var round = 0.0; var smooth = true; var ends = false  // ends: Round ends
         var preview: Extruder.Body? = null; var working = false; var pending = false; var err = ""
     }
     private var sw by mutableStateOf<Sw?>(null)
@@ -3746,11 +3746,11 @@ class EditorActivity : ComponentActivity() {
         val path = paths.getOrNull(selPath)
         if (prof.isEmpty() || (!s.loft && path == null)) return
         s.working = true
-        val loft = s.loft; val smooth = s.smooth; val round = if (s.rounded) s.round else 0.0
+        val loft = s.loft; val smooth = s.smooth; val ends = s.ends; val round = if (s.rounded) s.round else 0.0
         redraw()
         val t0 = SystemClock.uptimeMillis()
         Thread {
-            val m = if (loft) SsMove.loft(prof.fold(DoubleArray(0)) { a, b -> a + b }, IntArray(prof.size) { prof[it].size / 3 }, smooth)
+            val m = if (loft) SsMove.loftEnds(prof.fold(DoubleArray(0)) { a, b -> a + b }, IntArray(prof.size) { prof[it].size / 3 }, smooth, ends)
                     else SsMove.sweep(prof[0], path!!, round)
             val why = if (m == 0L) SsMove.sweepError() else ""
             timeLog(if (loft) "Loft preview" else "Sweep preview", t0)
@@ -3826,6 +3826,7 @@ class EditorActivity : ComponentActivity() {
                 if (s.loft) {
                     SsChip("Smooth", s.smooth, { s.smooth = true; swBuild(s) })
                     SsChip("Straight", !s.smooth, { s.smooth = false; swBuild(s) })
+                    SsChip("Round ends", s.ends, { s.ends = !s.ends; swBuild(s) })
                 } else {
                     SsChip("Sharp", !s.rounded, { s.rounded = false; swBuild(s) })
                     SsChip("Round", s.rounded, { s.rounded = true; if (s.round <= 0) s.round = swAutoRound(); swBuild(s) })

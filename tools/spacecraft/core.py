@@ -4,7 +4,7 @@ lib=C.CDLL(os.environ.get('SS_LIB','/tmp/w/ss.so')); P=C.c_void_p; D=C.POINTER(C
 for n,r,a in [('ss_box',P,[d]*6),('ss_cylinder',P,[d]*5+[i]),('ss_boolean',P,[P,P,i]),('ss_mesh_transform',P,[P,D]),('ss_last_error',S,[]),
  ('ss_revolve',P,[D,i,d,d,D,D,D,D,S,i]),('ss_loft',P,[D,I,i,i,S,i]),('ss_mesh_render_data',C.POINTER(C.c_float),[P,d,I]),('ss_free',None,[P]),
  ('ss_mesh_feature_edges',C.POINTER(C.c_float),[P,I]),('ss_mesh_wire_data',C.POINTER(C.c_float),[P,I]),('ss_mesh_opening',P,[P,D,i,d,d,S,i]),('ss_mesh_free',None,[P]),('ss_mesh_smooth',P,[P,d,i,S,i]),('ss_field_line',P,[D,i,d,i,d,D,D,i,S,i]),
- ('ss_terrain',P,[D,D,D,i,i,d,D,I,D,i,d,C.c_uint,S,i]),('ss_mesh_groove',P,[P,D,i,i,d,S,i]),('ss_mesh_ring_groove',P,[P,D,d,d,S,i]),
+ ('ss_terrain',P,[D,D,D,i,i,d,D,I,D,i,d,C.c_uint,S,i]),('ss_mesh_groove',P,[P,D,i,i,d,S,i]),('ss_mesh_ring_groove',P,[P,D,d,d,S,i]),('ss_surface_lines',P,[P,D,I,D,i,S,i]),('ss_mesh_clean',P,[P,d,S,i]),
  ('ss_sketch_new',P,[]),('ss_sketch_free',None,[P]),('ss_sketch_add_line',i,[P,d,d,d,d,i]),('ss_sketch_regions',P,[P]),('ss_regions_free',None,[P]),('ss_regions_count',i,[P]),('ss_region_loop',i,[P,i,i,D,i])]:
     f=getattr(lib,n); f.restype=r; f.argtypes=a
 _=lambda a:np.ascontiguousarray(a,float).ravel().ctypes.data_as(D)
@@ -38,9 +38,9 @@ def section(L):
     u=np.cross([0,0,1.],n) if abs(n[2])<.9 else np.cross([0,1.,0],n); u/=np.linalg.norm(u); v=np.cross(n,u); q=np.round(np.stack([(L-c)@u,(L-c)@v],1),4)
     B=np.array([float('%.7g'%x) for x in np.r_[c,u,v,n]]).reshape(4,3); REC.append('section '+f6(B)+' '+f6(q)); q=region(q)
     return B[0]+q[:,:1]*B[1]+q[:,1:]*B[2]
-def loft(L,smooth=True):
+def loft(L,smooth=True,ends=False):
     L=list(map(section,L)); p=np.concatenate(L).ravel(); n=(C.c_int*len(L))(*map(len,L))
-    return born(call(lib.ss_loft,_(p),n,len(L),int(smooth)),'loft2 @ '+('smooth' if smooth else 'straight'))
+    return born(call(lib.ss_loft,_(p),n,len(L),int(smooth)+2*ends),'loft2 @ '+('smooth' if smooth else 'straight')+' ends'*ends)
 def look(P,dirn=None,near=12):
     """the view the stroke P is drawn in: from the picture's eye, moved in until the stroke fills the screen (or along dirn)"""
     P=np.asarray(P,float)*FLIP; c=(P.min(0)+P.max(0))/2; e=(CAM*FLIP-c) if dirn is None else np.asarray(dirn,float)*FLIP; e/=np.linalg.norm(e)
@@ -70,6 +70,15 @@ def ring(m,n,dd,width):
     a=tris(m,40.).reshape(-1,6)[:,:3]*FLIP; a=a[np.abs(a[:,0]-dd)<6]; z=a[:,2]; P=np.c_[np.full(9,dd),np.full(9,a[:,1].max()),np.linspace(z.min()+.25*np.ptp(z),z.max()-.12*np.ptp(z),9)]
     look(P,dirn=[0,1,0],near=150); REC.append('scene Groove '+nm(m)); REC.append('scene-set around=1 width=%g'%width); stroke(P,False)
     return born(call(lib.ss_mesh_ring_groove,m,_(hold(n)),float(dd),float(width)),'scene-end done',nm(m))
+def surface(m,L,W,views=None):
+    """thin lines drawn on the body: one body of all of them; views: {line number: the view it and the next ones are drawn in}"""
+    REC.append('scene SurfaceLines '+nm(m)); w0=None
+    for k,(q,w) in enumerate(zip(L,W)):
+        if views and k in views: views[k]()
+        if w!=w0: REC.append('scene-set width=%g'%w); w0=w
+        stroke(q,False); REC[-1]='stroke %d '%max(200,12*len(q))+REC[-1].split(' ',2)[2]
+    p=hold(np.concatenate(L)); n=(C.c_int*len(L))(*map(len,L)); return born(call(lib.ss_surface_lines,m,_(p),n,_(num(W)),len(L)),'scene-end apply @')
+def clean(m,angle=40.): return born(call(lib.ss_mesh_clean,m,float(angle)),'clean %s %g'%(nm(m),angle),nm(m))
 def line(P_,r,threads=0,spread=0.,side=None,arrows=(),start=None):
     """a field line; start: the body it is drawn from (the recipe draws it in the picture's own view)"""
     if start is not None:
@@ -83,6 +92,23 @@ def wires(m,f="wire_data"):
 def tris(m,crease=40.):
     n=C.c_int(); q=lib.ss_mesh_render_data(m,crease,C.byref(n)); a=np.ctypeslib.as_array(q,(n.value,)).copy(); lib.ss_free(q); return a
 def volume(m): a=tris(m).reshape(-1,3,6)[:,:,:3]; return abs(np.einsum('ij,ij',a[:,0],np.cross(a[:,1],a[:,2])))/6
+def rays(bodies,o,Q,cell=6.,px=None):
+    """what the eye o sees at each picture point: Q picture points, px the picture's own projection. -> names, points, facing (0 edge on .. 1)"""
+    T=[tris(m).reshape(-1,3,6)[:,:,:3]*FLIP for m in bodies.values()]; who=np.repeat(np.arange(len(T)),[len(t) for t in T]); T=np.concatenate(T); n=np.cross(T[:,1]-T[:,0],T[:,2]-T[:,0]); k=((T[:,0]-o)*n).sum(1)>0; T,who,n=T[k],who[k],n[k]
+    S=px(T.reshape(-1,3)).reshape(-1,3,2); lo=np.floor(S.min(1)/cell).astype(int); hi=np.floor(S.max(1)/cell).astype(int); G={}; want={tuple(c) for c in np.floor(Q/cell).astype(int)}
+    for t,(a,b) in enumerate(zip(lo,hi)):
+        for x in range(a[0],b[0]+1):
+            for y in range(a[1],b[1]+1):
+                if (x,y) in want: G.setdefault((x,y),[]).append(t)
+    G={c:np.array(v) for c,v in G.items()}; z=np.linalg.norm(T-o,axis=2); N,P_,F_=[],[],[]
+    for q in Q:
+        t=G.get(tuple(np.floor(q/cell).astype(int))); best=None
+        if t is not None:
+            a,b,c=S[t,0],S[t,1],S[t,2]; cr=lambda u,v:u[...,0]*v[...,1]-u[...,1]*v[...,0]; A=cr(b-a,c-a); A=np.where(np.abs(A)<1e-12,1e-12,A); w1=cr(q-a,c-a)/A; w2=cr(b-a,q-a)/A; w0=1-w1-w2; j=np.where((w0>=-1e-6)&(w1>=-1e-6)&(w2>=-1e-6))[0]
+            if len(j): W=np.stack([w0,w1,w2],1)[j]; i=(W*z[t[j]]).sum(1).argmin(); best=t[j[i]],W[i]
+        if best is None: N.append(-1); P_.append([np.nan]*3); F_.append(0.); continue
+        t,W=best; N.append(who[t]); W=W/z[t]; W/=W.sum(); p=W@T[t]; P_.append(p); F_.append(abs((p-o)@n[t])/np.linalg.norm(p-o)/np.linalg.norm(n[t]))
+    return np.array(N),np.array(P_),np.array(F_)
 class Eye:
     """what a finger at a point of the picture touches first: rays from the picture's eye on the bodies {name: mesh}"""
     def __init__(s,bodies,o):

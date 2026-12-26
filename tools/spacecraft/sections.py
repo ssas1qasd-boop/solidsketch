@@ -11,8 +11,8 @@ def cr(P,S=8):
     for i in range(k-1):
         a,b,c,d=q[i:i+4]; out.append(.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-3*c+d-a)*t**3))
     return np.r_[np.concatenate(out),P[-1:]]
-def sect(v,n=44):
-    x,w,zc,hu,hd,eu,el=v; T=np.linspace(0,2*np.pi,n,endpoint=False); c,q=np.cos(T),np.sin(T); e=np.where(q>=0,eu,el)
+def sect(v,n=48,start=0.):
+    x,w,zc,hu,hd,eu,el=v; T=start+np.linspace(0,2*np.pi,n,endpoint=False); c,q=np.cos(T),np.sin(T); e=np.where(q>=0,eu,el)
     return np.stack([np.full(n,x),w*np.sign(c)*abs(c)**(2/e),zc+np.where(q>=0,hu,hd)*np.sign(q)*abs(q)**(2/e)],-1)
 if __name__=='__main__':
     K=int(sys.argv[1]); G=np.linspace(0,300,6001); PG=props(G); f=lambda x:np.stack([np.interp(x,G,PG[:,i]) for i in range(4)],-1)

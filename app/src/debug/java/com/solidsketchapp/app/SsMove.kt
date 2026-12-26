@@ -41,7 +41,9 @@ object SsMove {
      *  corners (web Round). Loft through the profiles in order (all points one after the other, [counts] per profile);
      *  [smooth] a curve through them, else ruled. 0 if refused ([sweepError], the web's words). */
     @JvmStatic external fun sweep(profile: DoubleArray, path: DoubleArray, round: Double): Long
-    @JvmStatic external fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long
+    @JvmStatic fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long = loftEnds(pts, counts, smooth, false)
+    /** round: each end closes past its profile, smoothly, instead of flat (Loft > Round ends) */
+    @JvmStatic external fun loftEnds(pts: DoubleArray, counts: IntArray, smooth: Boolean, round: Boolean): Long
     /** M10 Loft L3: [loft] with a guide rail (x, y, z points; empty = none). */
     @JvmStatic external fun loftRail(pts: DoubleArray, counts: IntArray, smooth: Boolean, rail: DoubleArray): Long
     /** L4: the loft with end directions (a body's face normal; empty = free) and their weights (0..3). */

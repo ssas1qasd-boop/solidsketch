@@ -81,6 +81,8 @@ std::vector<std::array<int, 3>> capTris(const std::vector<V> &l) {
 }
 
 // rings (each the same number of points, in the same order) skinned, both ends capped, wound outward, made a body
+ss_mesh *round_skin(const std::vector<std::vector<V>> &rings, char *err, int cap);  // the ends rounded instead of flat
+
 ss_mesh *skin(const std::vector<std::vector<V>> &rings, char *err, int cap) {
     const int m = static_cast<int>(rings[0].size());
     std::vector<double> pos;
@@ -112,6 +114,81 @@ ss_mesh *skin(const std::vector<std::vector<V>> &rings, char *err, int cap) {
     // Studio's wires: the side's own four-sided cells and each end as one, not guessed from the triangles
     ss_mesh *out = ss_mesh_decode_cells(pos.data(), static_cast<int>(pos.size() / 3), tri.data(), static_cast<int>(tri.size() / 3), (k - 1) * m);
     if (!out) put(err, cap, "Operation produced invalid geometry");
+    return out;
+}
+
+// A loft with Round ends: past each end profile a cap that leaves it along the skin's own slope and closes smoothly, on an
+// even net of four-sided cells (a square net pressed into the disc, its rim points the profile's own), so no fan of thin
+// triangles meets at the tip. The profiles have 4 q points.
+ss_mesh *round_skin(const std::vector<std::vector<V>> &rings, char *err, int cap) {
+    const int m = static_cast<int>(rings[0].size()), k = static_cast<int>(rings.size()), q = m / 4;
+    std::vector<V> pos;
+    std::vector<int> tri, id;
+    int cells = 0;
+    for (const auto &r : rings) pos.insert(pos.end(), r.begin(), r.end());
+    auto quad = [&](int a, int b, int c, int d) {
+        // cut along the shorter way across
+        if (len(sub(pos[a], pos[c])) <= len(sub(pos[b], pos[d]))) for (int v : {a, b, c, a, c, d}) tri.push_back(v);
+        else for (int v : {a, b, d, b, c, d}) tri.push_back(v);
+        id.push_back(cells); id.push_back(cells++);
+    };
+    for (int i = 0; i + 1 < k; ++i)
+        for (int j = 0; j < m; ++j) quad(i * m + j, (i + 1) * m + j, (i + 1) * m + (j + 1) % m, i * m + (j + 1) % m);
+    for (int end = 0; end < 2; ++end) {
+        const std::vector<V> &R = end ? rings[k - 1] : rings[0], &I = end ? rings[k - 2] : rings[1];
+        const V c = centroid(R);
+        V n = unit(newell(R));
+        if (dot(n, sub(c, centroid(I))) < 0) n = mul(n, -1);
+        // how steeply the skin arrives at each point of the rim: s = rise along n per unit of radius toward the centre
+        std::vector<double> rise(m), rad(m);
+        double mean = 0;
+        for (int j = 0; j < m; ++j) {
+            const V e = sub(R[j], c), t = sub(R[j], I[j]);
+            rad[j] = len(e);
+            const double in = -dot(t, e) / std::max(1e-12, rad[j]), up = std::max(0.0, dot(t, n));
+            rise[j] = rad[j] * std::min(2.5, in > 1e-12 ? up / in : 2.5);
+            mean += rise[j] / m;
+        }
+        const double a = mean / 2;  // one height at the middle, the slope kept on the rim
+        // the rim at a point between two of its own points: a smooth curve through them
+        auto rim = [&](double x, V &e, double &b) {
+            const int j = static_cast<int>(std::floor(x));
+            const double t = x - j, t2 = t * t, t3 = t2 * t;
+            const double w[4] = {0.5 * (-t + 2 * t2 - t3), 0.5 * (2 - 5 * t2 + 3 * t3), 0.5 * (t + 4 * t2 - 3 * t3), 0.5 * (t3 - t2)};
+            e = V{0, 0, 0}; b = -a;
+            for (int h = 0; h < 4; ++h) { const int g = ((j - 1 + h) % m + m) % m; e = add(e, mul(sub(R[g], c), w[h])); b += w[h] * rise[g] / 2; }
+        };
+        const int base = end ? (k - 1) * m : 0, first = static_cast<int>(pos.size());
+        auto at = [&](int x, int y) {  // the net's point (x, y), 0..q: on its border the rim's own point, a quarter turn a side
+            if (y == 0) return base + x;
+            if (x == q) return base + q + y;
+            if (y == q) return base + 2 * q + (q - x);
+            if (x == 0) return base + (4 * q - y) % m;
+            return first + (y - 1) * (q - 1) + x - 1;
+        };
+        auto line = [&](int i) { return std::sqrt(2.0) * std::sin((static_cast<double>(i) / q - 0.5) * kPi / 2); };
+        for (int y = 1; y < q; ++y)
+            for (int x = 1; x < q; ++x) {
+                const double u = line(x), v = line(y), X = u * std::sqrt(1 - v * v / 2), Y = v * std::sqrt(1 - u * u / 2), r2 = X * X + Y * Y;
+                double g = std::atan2(Y, X) / (kPi / 2) * q + 1.5 * q;  // the corner (0, 0) is the rim's first point
+                g -= m * std::floor(g / m);
+                V e; double b;
+                rim(g, e, b);
+                pos.push_back(add(add(c, mul(e, std::sqrt(r2))), mul(n, a * (1 - r2) + b * r2 * (1 - r2))));
+            }
+        for (int y = 0; y < q; ++y)
+            for (int x = 0; x < q; ++x) {
+                if (end) quad(at(x, y), at(x, y + 1), at(x + 1, y + 1), at(x + 1, y));
+                else quad(at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1));
+            }
+    }
+    double vol = 0;
+    for (std::size_t t = 0; t < tri.size(); t += 3) vol += dot(pos[tri[t]], cross(pos[tri[t + 1]], pos[tri[t + 2]]));
+    if (vol < 0) for (std::size_t t = 0; t < tri.size(); t += 3) std::swap(tri[t + 1], tri[t + 2]);
+    std::vector<double> flat;
+    for (const V &p : pos) flat.insert(flat.end(), p.begin(), p.end());
+    ss_mesh *out = ss_mesh_decode_ids(flat.data(), static_cast<int>(pos.size()), tri.data(), static_cast<int>(tri.size() / 3), id.data());
+    if (!out) put(err, cap, "The ends could not be rounded");
     return out;
 }
 
@@ -195,7 +272,7 @@ extern "C" ss_mesh *ss_sweep(const double *profile, int n, const double *path, i
 
 namespace {
 // the profiles as loops of N points each, turned the same way and started at matching points (ss_loft); empty on refusal
-std::vector<std::vector<V>> loft_loops(const double *pts, const int *counts, int k, char *err, int err_cap) {
+std::vector<std::vector<V>> loft_loops(const double *pts, const int *counts, int k, char *err, int err_cap, bool fours = false) {
     if (err && err_cap > 0) err[0] = 0;
     if (!pts || !counts || k < 2) { put(err, err_cap, "Tap at least two profiles, in the order the loft passes through them"); return {}; }
     std::vector<std::vector<V>> L;
@@ -208,7 +285,8 @@ std::vector<std::vector<V>> loft_loops(const double *pts, const int *counts, int
         if (i && L.back().size() != L[0].size()) same = false;
         nmax = std::max(nmax, static_cast<int>(L.back().size()));
     }
-    const int N = same ? static_cast<int>(L[0].size()) : std::min(256, std::max(64, 4 * nmax));
+    int N = same ? static_cast<int>(L[0].size()) : std::min(256, std::max(64, 4 * nmax));
+    if (fours && (N % 4 || N < 12)) { N = std::max(12, (N + 3) / 4 * 4); same = false; }
     for (int i = 0; i < k; ++i) {
         // every loop turns the same way about the loft direction, then starts at the point nearest the previous loop's start
         const V dir = i + 1 < k ? sub(centroid(L[i + 1]), centroid(L[i])) : sub(centroid(L[i]), centroid(L[i - 1]));
@@ -255,8 +333,11 @@ std::vector<std::vector<V>> loft_spans(const std::vector<std::vector<V>> &L, int
 
 extern "C" ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap) {
     if (err && err_cap > 0) err[0] = 0;
-    const std::vector<std::vector<V>> L = loft_loops(pts, counts, k, err, err_cap);
+    const bool round = smooth & 2;
+    smooth &= 1;
+    const std::vector<std::vector<V>> L = loft_loops(pts, counts, k, err, err_cap, round);
     if (L.empty()) return nullptr;
+    if (round) return round_skin(smooth && k > 2 ? loft_spans(L, 1, 8) : L, err, err_cap);
     if (!smooth || k == 2) return skin(L, err, err_cap);
     return skin(loft_spans(L, 1, 8), err, err_cap);
 }

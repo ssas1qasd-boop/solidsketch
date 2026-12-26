@@ -538,7 +538,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val STUDIO_BOTTOM = doubleArrayOf(0.80, 0.80, 0.80)
         const val STUDIO_LINE = 0.35  // dp
         const val STUDIO_THIN = 0.16  // dp added round a line body
-        const val STUDIO_DARK = 0.6f  // strength of a dark line body
+        const val STUDIO_DARK = 0.85f  // strength of a dark line body
         const val STUDIO_INK = 0x0c0d0f  // its lines on the bodies
         const val STUDIO_EDGE = 0.75f
         const val STUDIO_WIRE = 0.5f
@@ -668,7 +668,7 @@ void main() {
     vec3 n = normalize(vNor);
     vec3 v = normalize(vToEye);
     float head = abs(dot(n, v));                    // headlight: with the camera, both sides (previews are double-sided)
-    if (uHalo > 2.5) { float w = length(vNor); color = vec4(uColor.rgb + uEmissive * w, uColor.a * smoothstep(0.05, 0.7, w)); return; }    // Studio line body
+    if (uHalo > 2.5) { float w = length(vNor); color = vec4(uColor.rgb + uEmissive * w, uColor.a * (uEmissive.b > 0.0 ? smoothstep(0.05, 0.7, w) : 1.0)); return; }    // Studio line body
     if (uHalo > 1.5) { color = vec4(uColor.rgb, uColor.a * vFade); return; }    // Studio outline
     if (uHalo > 0.5) { color = vec4(uColor.rgb, uColor.a * head * head * length(vNor)); return; }
     float light = min(0.45 + 0.55 * head, 1.0);     // ambient 0.45 + headlight 0.55: never above 1, no face goes black

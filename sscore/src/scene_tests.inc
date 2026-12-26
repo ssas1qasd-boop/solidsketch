@@ -120,6 +120,47 @@
              expect(o, ss_mesh_is_solid(g.get()) == 1 && ss_mesh_volume(l.get()) < ss_mesh_volume(cyl.get()), "closed");
              return o;
          }, false},
+        {"scene surface lines: a ring and an open line on a cylinder become one closed body lying on it", [] {
+             Outcome o = checks();
+             P cyl = own(ss_cylinder(0, 0, 0, 10, 20, 128));
+             std::vector<double> l; for (int i = 0; i < 90; ++i) { const double a = 2 * kPi * i / 90; l.insert(l.end(), {10.3 * std::cos(a), 10.3 * std::sin(a), 10}); }
+             l.insert(l.end(), {10, 0, 3, 10, 0, 17});
+             const int c[2] = {-90, 2};
+             const double w[2] = {0.2, 0.2}, bad[2] = {0.2, 0};
+             char err[256] = "";
+             P g = own(ss_surface_lines(cyl.get(), l.data(), c, w, 2, err, sizeof err));
+             expect(o, g != nullptr, std::string("made: ") + err);
+             if (!o.error.empty()) return o;
+             const double want = 1.5 * std::sqrt(3.0) * 0.01 * (2 * kPi * 10 + 14 - 0.2), v = ss_mesh_volume(g.get());
+             expect(o, std::fabs(v - want) < 0.03 * want && ss_mesh_is_solid(g.get()) == 1, "volume " + std::to_string(v) + " wanted " + std::to_string(want));
+             P none = own(ss_surface_lines(cyl.get(), l.data(), c, bad, 2, err, sizeof err));
+             expect(o, !none && err[0], "no width is refused");
+             return o;
+         }, false},
+        {"scene clean lines: a sphere keeps its shape and loses its mesh lines; a box keeps its 12 edges", [] {
+             Outcome o = checks();
+             P ball = own(ss_sphere(0, 0, 0, 10, 48, 24)), box = own(ss_box(0, 0, 0, 5, 5, 5));
+             char err[256] = "";
+             P a = own(ss_mesh_clean(ball.get(), 40, err, sizeof err)), b = own(ss_mesh_clean(box.get(), 40, err, sizeof err));
+             expect(o, a && b, std::string("made: ") + err);
+             if (!o.error.empty()) return o;
+             auto wires = [](const P &m) { int n = 0; float *w = ss_mesh_wire_data(m.get(), &n); ss_free(w); return n; };
+             expect(o, wires(ball) > 0 && wires(a) == 0, "ball lines " + std::to_string(wires(ball)) + " to " + std::to_string(wires(a)));
+             expect(o, wires(b) == wires(box), "box lines " + std::to_string(wires(b)));
+             expect(o, std::fabs(ss_mesh_volume(a.get()) - ss_mesh_volume(ball.get())) < 1e-6, "same shape");
+             return o;
+         }, false},
+        {"loft with round ends: closes past both profiles without a flat cap", [] {
+             Outcome o = checks();
+             std::vector<double> p; std::vector<int> c{32, 32};
+             for (double x : {0.0, 20.0}) for (int i = 0; i < 32; ++i) { const double t = 2 * kPi * i / 32; p.insert(p.end(), {x, 5 * std::cos(t), 5 * std::sin(t)}); }
+             char err[256] = "";
+             P flat = own(ss_loft(p.data(), c.data(), 2, 1, err, sizeof err)), round = own(ss_loft(p.data(), c.data(), 2, 3, err, sizeof err));
+             expect(o, flat && round, std::string("made: ") + err);
+             if (!o.error.empty()) return o;
+             expect(o, ss_mesh_is_solid(round.get()) == 1 && ss_mesh_volume(round.get()) >= ss_mesh_volume(flat.get()) - 1e-6, "solid");
+             return o;
+         }, false},
         {"scene ring groove: the plane z = 10 through a cylinder r 10 cuts the same groove all round", [] {
              Outcome o = checks();
              P cyl = own(ss_cylinder(0, 0, 0, 10, 20, 128));

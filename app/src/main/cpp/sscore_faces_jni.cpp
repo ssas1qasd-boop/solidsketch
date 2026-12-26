@@ -365,14 +365,14 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_sweep(JNIE
     return reinterpret_cast<jlong>(res);
 }
 // pts: every profile's points one after the other (x, y, z); counts: points per profile, in the loft's order.
-extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loft(JNIEnv *env, jclass, jdoubleArray pts, jintArray counts, jboolean smooth) {
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loftEnds(JNIEnv *env, jclass, jdoubleArray pts, jintArray counts, jboolean smooth, jboolean round) {
     const jsize n = env->GetArrayLength(pts), k = env->GetArrayLength(counts);
     std::vector<double> P(n);
     std::vector<int> C(k);
     env->GetDoubleArrayRegion(pts, 0, n, P.data());
     env->GetIntArrayRegion(counts, 0, k, C.data());
     char err[256] = "";
-    ss_mesh *res = ss_loft(P.data(), C.data(), static_cast<int>(k), smooth ? 1 : 0, err, sizeof err);
+    ss_mesh *res = ss_loft(P.data(), C.data(), static_cast<int>(k), (smooth ? 1 : 0) | (round ? 2 : 0), err, sizeof err);
     g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
     return reinterpret_cast<jlong>(res);
 }

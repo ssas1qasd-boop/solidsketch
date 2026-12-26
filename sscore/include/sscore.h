@@ -549,7 +549,8 @@ int ss_mesh_encode(const ss_mesh *m, double **vp, int *nv, int **tv, int *nt);
 ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt);
 /* M9 items 9-10 (sweep.cpp). Sweep: the closed planar profile (n points x, y, z) carried along the path (m points) with
    mitred corners, or each corner first replaced by an arc of radius round_r (> 0: web "Round"). Loft: k closed profiles one
-   after the other in pts (counts[i] points each), in the loft's order; smooth 1 = a Catmull-Rom skin through them, 0 = ruled.
+   after the other in pts (counts[i] points each), in the loft's order; smooth 1 = a Catmull-Rom skin through them, 0 = ruled; + 2 = Round ends (each
+   end closes past its profile, along the skin's own slope, on an even net of cells instead of a flat cap).
    Both capped; NULL with err (the web's words) when refused. */
 ss_mesh *ss_sweep(const double *profile, int n, const double *path, int m, double round_r, char *err, int err_cap);
 ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap);
@@ -589,6 +590,11 @@ ss_mesh *ss_terrain(const double corner[3], const double u[3], const double v[3]
                     char *err, int err_cap);
 /* A round groove (`width` across, half as deep) along a line laid on the body's surface; closed: 1 = a ring. */
 ss_mesh *ss_mesh_groove(const ss_mesh *m, const double *path, int n, int closed, double width, char *err, int err_cap);
+/* Surface lines: strokes laid on m as one body of thin lines, half sunk in its surface. counts[k]: the points of line k,
+ * negative for a closed one; width[k]: how thick it is. */
+ss_mesh *ss_surface_lines(const ss_mesh *m, const double *path, const int *counts, const double *width, int lines, char *err, int err_cap);
+/* Clean lines: the mesh lines go wherever the surface bends less than angle degrees (up to 60); its edges stay. */
+ss_mesh *ss_mesh_clean(const ss_mesh *m, double angle, char *err, int err_cap);
 /* The same groove all the way round where the plane n . x = d (n of length 1) cuts the body. */
 ss_mesh *ss_mesh_ring_groove(const ss_mesh *m, const double n[3], double d, double width, char *err, int err_cap);
 /* An opening: the closed outline laid on the body's surface, sunk by depth (> 0) or raised by it (< 0) along the

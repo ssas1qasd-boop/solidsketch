@@ -168,6 +168,36 @@ V onto(const MeshGL64 &g, const V &p) {
     return best;
 }
 
+// The same for many points close to each other: far triangles are left out by their own ball, starting from the last hit.
+struct Surface {
+    const MeshGL64 &g;
+    std::vector<V> c;
+    std::vector<double> r;
+    std::size_t last = 0;
+    explicit Surface(const MeshGL64 &m) : g(m), c(m.triVerts.size() / 3), r(c.size()) {
+        for (std::size_t t = 0; t < c.size(); ++t) {
+            const V a = vert(g, g.triVerts[3 * t]), b = vert(g, g.triVerts[3 * t + 1]), d = vert(g, g.triVerts[3 * t + 2]);
+            c[t] = (a + b + d) * (1.0 / 3);
+            r[t] = std::max({len(a - c[t]), len(b - c[t]), len(d - c[t])});
+        }
+    }
+    V hit(const V &p, std::size_t t) const { return nearest(p, vert(g, g.triVerts[3 * t]), vert(g, g.triVerts[3 * t + 1]), vert(g, g.triVerts[3 * t + 2])); }
+    V onto(const V &p, V &normal) {
+        V best = hit(p, last);
+        double bd = len(best - p);
+        for (std::size_t t = 0; t < c.size(); ++t) {
+            const V u = c[t] - p;
+            const double reach = bd + r[t];
+            if (dot(u, u) >= reach * reach) continue;
+            const V q = hit(p, t);
+            const double d = len(q - p);
+            if (d < bd) { bd = d; best = q; last = t; }
+        }
+        normal = unit(cross(vert(g, g.triVerts[3 * last + 1]) - vert(g, g.triVerts[3 * last]), vert(g, g.triVerts[3 * last + 2]) - vert(g, g.triVerts[3 * last])));
+        return best;
+    }
+};
+
 // smooth value noise, 0..1, the same on every device
 double hash2(int x, int y, unsigned seed) {
     std::uint32_t h = static_cast<std::uint32_t>(x) * 374761393u + static_cast<std::uint32_t>(y) * 668265263u + seed * 2246822519u;
@@ -371,6 +401,70 @@ extern "C" ss_mesh *ss_mesh_groove(const ss_mesh *m, const double *path, int n, 
         const Manifold out = body - cut;
         if (!(out.Volume() < body.Volume())) { put(err, err_cap, "The line does not touch the body"); return nullptr; }
         return result(out, err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}
+
+// Surface lines (3ds Max "Draw On: Surface"): strokes laid on a body's surface as one body of thin lines, resting on it.
+extern "C" ss_mesh *ss_surface_lines(const ss_mesh *m, const double *path, const int *counts, const double *width, int lines, char *err, int err_cap) {
+    if (!m || !path || !counts || !width || lines < 1) { put(err, err_cap, "Draw a line on the body first"); return nullptr; }
+    try {
+        const MeshGL64 g = ss::to_manifold(m->mesh).GetMeshGL64();
+        Surface on(g);
+        std::vector<Manifold> all;
+        for (int k = 0; k < lines; path += 3 * std::abs(counts[k]), ++k) {
+            const bool closed = counts[k] < 0;  // a negative count: a closed line
+            std::vector<V> p = points(path, std::abs(counts[k]), closed);
+            if (!(width[k] > 0)) { put(err, err_cap, "The line needs a width"); return nullptr; }
+            if (p.size() < (closed ? 3u : 2u)) continue;
+            for (V &q : p) { V n; q = on.onto(q, n); q = q + n * (.3 * width[k]); }
+            // corners closer than the width would fold the tube
+            std::vector<V> q{p[0]};
+            for (std::size_t i = 1; i < p.size(); ++i) if (len(p[i] - q.back()) > width[k]) q.push_back(p[i]);
+            while (closed && q.size() > 3 && len(q.back() - q[0]) < width[k]) q.pop_back();
+            if (q.size() < (closed ? 3u : 2u)) continue;
+            const Manifold t = tube(q, std::vector<double>(q.size(), width[k] / 2), 6, closed);
+            if (good(t)) all.push_back(t);
+        }
+        if (all.empty()) { put(err, err_cap, "Draw a longer line on the body"); return nullptr; }
+        return result(Manifold::BatchBoolean(all, manifold::OpType::Add), err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}
+
+// Clean lines: every patch of the surface with no bend sharper than `angle` degrees becomes one face, so the mesh lines
+// inside it go and its edges stay. The shape itself does not change.
+extern "C" ss_mesh *ss_mesh_clean(const ss_mesh *m, double angle, char *err, int err_cap) {
+    if (!m || !(angle > 0) || angle > 60) { put(err, err_cap, "Pick an angle up to 60"); return nullptr; }
+    try {
+        const MeshGL64 g = ss::to_manifold(m->mesh).GetMeshGL64();
+        const std::size_t nt = g.NumTri(), nv = g.NumVert();
+        std::vector<double> P;
+        std::vector<int> T(g.triVerts.begin(), g.triVerts.end());
+        for (std::size_t i = 0; i < nv; ++i) for (int k = 0; k < 3; ++k) P.push_back(g.vertProperties[i * g.numProp + k]);
+        std::vector<int> same(nv);
+        for (std::size_t i = 0; i < nv; ++i) same[i] = static_cast<int>(i);
+        for (std::size_t i = 0; i < g.mergeFromVert.size(); ++i) same[g.mergeFromVert[i]] = static_cast<int>(g.mergeToVert[i]);
+        for (int &t : T) t = same[t];
+        auto at = [&](int i) { return V{P[3 * i], P[3 * i + 1], P[3 * i + 2]}; };
+        std::vector<V> N(nt);
+        std::vector<int> root(nt);
+        for (std::size_t t = 0; t < nt; ++t) { N[t] = unit(cross(at(T[3 * t + 1]) - at(T[3 * t]), at(T[3 * t + 2]) - at(T[3 * t]))); root[t] = static_cast<int>(t); }
+        auto find = [&](int a) { while (root[a] != a) a = root[a] = root[root[a]]; return a; };
+        std::vector<std::pair<std::uint64_t, int>> E;
+        for (std::size_t i = 0; i < T.size(); ++i) {
+            const std::size_t j = i % 3 == 2 ? i - 2 : i + 1;
+            const std::uint64_t a = static_cast<std::uint64_t>(std::min(T[i], T[j])), b = static_cast<std::uint64_t>(std::max(T[i], T[j]));
+            E.push_back({a * nv + b, static_cast<int>(i / 3)});
+        }
+        std::sort(E.begin(), E.end());
+        const double c = std::cos(angle * kPi / 180);
+        for (std::size_t i = 1; i < E.size(); ++i) {
+            const int a = E[i - 1].second, b = E[i].second;
+            if (E[i].first == E[i - 1].first && (dot(N[a], N[b]) > c || len(N[a]) < 0.5 || len(N[b]) < 0.5)) root[find(a)] = find(b);
+        }
+        for (std::size_t t = 0; t < nt; ++t) root[t] = find(static_cast<int>(t));
+        ss_mesh *out = ss_mesh_decode_ids(P.data(), static_cast<int>(nv), T.data(), static_cast<int>(nt), root.data());
+        if (!out) put(err, err_cap, "Operation produced invalid geometry");
+        return out;
     } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
 }
 
