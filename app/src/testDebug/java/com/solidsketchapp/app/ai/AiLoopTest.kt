@@ -101,6 +101,12 @@ class AiLoopTest {
                     set(t, r, "\"${t.name}\" ${call.op} profile extruded ${call.from}..${call.to} mm")
                 }
             }
+            is AiAgent.Call.FieldLine -> AiParts.make(call)!!.let { (m, k, w) -> add(m, k, w) }
+            is AiAgent.Call.Smooth, is AiAgent.Call.Groove, is AiAgent.Call.RingGroove, is AiAgent.Call.Opening, is AiAgent.Call.Mountain ->
+                take(AiParts.changedBody(call)).let { b -> AiParts.change(call, b.mesh)!!.let { (m, w) -> set(b, m, "\"${b.name}\": $w") } }
+            is AiAgent.Call.Material -> "\"${take(call.body).name}\" is now ${call.mat}"
+            is AiAgent.Call.StudioView -> "studio view ${if (call.on) "on" else "off"}"
+            is AiAgent.Call.Lens -> "lens ${call.kind}"
             is AiAgent.Call.ReadSkill -> AiSkills.read(skills, call.skill, call.section)
             is AiAgent.Call.LoadSkill -> AiSkills.load(skills, call.skill)
             is AiAgent.Call.UnloadSkill -> "unloaded: ${call.skill}"
