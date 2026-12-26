@@ -531,6 +531,7 @@ class EditorActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 SsTheme {  // web v27 tokens (docs/UI-TOKENS.md), light like the web build in the app
                     Screen()
+                    hand.Dot()
                 }
             }
         }
@@ -563,6 +564,8 @@ class EditorActivity : ComponentActivity() {
     // ---- a recorded build (tools/spacecraft, docs/SCENE-TOOLS.md "Replaying a build"): a file of the commands below, one
     // step per line, run one after another with the app's own tools; a failed line is logged (tag SSPLAY) and the rest goes on ----
     private var playing = false
+    private val hand by lazy { Hand(window.decorView) }  // the finger of a build recorded by hand
+    private var playPdf: java.io.File? = null  // the drawing the check's Image button opens (the phone's file list is not ours to tap)
     private var playSay by mutableStateOf("")  // the step's caption, shown in the check's video
 
     private fun play(lines: List<String>, done: (Int) -> Unit) {
@@ -1080,7 +1083,7 @@ class EditorActivity : ComponentActivity() {
                             "rough" -> t.rough = v.toDouble()
                             "ridge" -> t.setWidth(v.toDouble())
                             "around" -> t.around = v == "1"
-                            "width" -> t.grooveWidth = v.toDouble()
+                            "width" -> { t.grooveWidth = v.toDouble(); t.penWidth = v.toDouble() }
                             "depth" -> { t.raised = v.toDouble() < 0; t.depth = kotlin.math.abs(v.toDouble()) }
                             "slope" -> t.slope = v.toDouble()
                             else -> return done(false, "no value $key")
@@ -1095,6 +1098,86 @@ class EditorActivity : ComponentActivity() {
                     done(scene == null, "$n bodies before") }
                 "play" -> play(java.io.File(filesDir, args[0]).readLines()) { bad -> done(bad == 0, "$bad steps failed, ${extruder.bodies.size} bodies") }
                 "say" -> { playSay = args.joinToString(" "); done(true, "") }
+                // ---- the build done by hand: the finger really touches the screen's buttons and the sketch plane ----
+                "pdf" -> { playPdf = java.io.File(filesDir, args[0]); done(playPdf!!.length() > 0, args[0]) }
+                "wait" -> glView.postDelayed({ done(true, "") }, args[0].toLong())
+                "hide" -> { hand.hide(); done(true, "") }
+                "chip" -> { val l = args.joinToString(" "); hand.chip(l) { ok -> done(ok, l) } }
+                "type" -> { val l = args.joinToString(" "); hand.type(l.substringBeforeLast('='), l.substringAfterLast('=')) { ok -> done(ok, l) } }
+                "keys" -> hand.keys(args[0]) { ok -> done(ok, args[0]) }
+                "fold" -> hand.fold(args[0] == "0") { done(SsFold.open == (args[0] == "0"), "") }
+                "frame" -> {  // u0 v0 u1 v1: straight at the sketch plane, that part of it between the bars and the panel
+                    val p = plane ?: return done(false, "no plane")
+                    val e = DoubleArray(4) { args[it].toDouble() }
+                    val f = hand.free()
+                    val to = SsView.lookAtPlane(cam, p.basis, e)
+                    fun box(): DoubleArray? {
+                        val c = listOf(e[0] to e[1], e[2] to e[1], e[2] to e[3], e[0] to e[3]).map { SsView.project(to, p.toWorld(it.first, it.second)) ?: return null }
+                        return doubleArrayOf(c.minOf { it[0] }, c.minOf { it[1] }, c.maxOf { it[0] }, c.maxOf { it[1] })
+                    }
+                    repeat(3) {
+                        val b = box() ?: return done(false, "behind the camera")
+                        to[SsView.DIST] *= max((b[2] - b[0]) / (f[2] - f[0]), (b[3] - b[1]) / (f[3] - f[1])) * 1.04
+                        val c = box() ?: return done(false, "behind the camera")
+                        val a = SsView.planeRayHit(p.basis, SsView.ray(to, (c[0] + c[2]) / 2, (c[1] + c[3]) / 2)); val q = SsView.planeRayHit(p.basis, SsView.ray(to, (f[0] + f[2]) / 2, (f[1] + f[3]) / 2))
+                        if (a != null && q != null) for (k in 0..2) to[k] += a[k] - q[k]
+                    }
+                    animateCam(cam.copyOf(), to)
+                    glView.postDelayed({ anim?.cancel(); to.copyInto(cam); redraw(); done(true, "%.3f mm per dp".format(java.util.Locale.US, SsView.worldPerPx(cam, null))) }, 520)
+                }
+                "taps" -> {  // u,v[,c] ...: the curve's points; c = tapped again (a corner); the first again closes it
+                    val p = plane ?: return done(false, "no plane")
+                    val v = args.map { it.split(',') }
+                    fun at(i: Int) = SsView.project(cam, p.toWorld(v[i][0].toDouble(), v[i][1].toDouble()))
+                    fun next(i: Int) {
+                        val k = i % v.size
+                        val s = at(k)
+                        if (s == null || hand.covers(s[0], s[1])) { done(false, "point ${k + 1} is not in the open: ${s?.joinToString()}"); return }
+                        hand.tap(s[0], s[1], if (i < v.size && v[k].size > 2) 2 else 1) { if (i < v.size) next(i + 1) else done(tools.selectedRegion() >= 0, "${v.size} points, ${tools.regions().size} shapes") }
+                    }
+                    next(0)
+                }
+                "tapplane" -> {  // u,v: one tap on the sketch plane
+                    val p = plane ?: return done(false, "no plane")
+                    val v = args[0].split(',')
+                    val s = SsView.project(cam, p.toWorld(v[0].toDouble(), v[1].toDouble())) ?: return done(false, "behind the camera")
+                    hand.tap(s[0], s[1]) { done(true, "") }
+                }
+                "tapprofiles" -> {  // every profile there is, in order
+                    val f = hand.free()
+                    fun next(i: Int) {
+                        if (i == profs.size) { done(selProfs == profs.indices.toList(), "${selProfs.size} of ${profs.size}"); return }
+                        val w = profs[i]
+                        val s = (0 until w.size / 3).mapNotNull { k -> SsView.project(cam, DoubleArray(3) { w[3 * k + it] }) }
+                            .filter { it[0] in f[0]..f[2] && it[1] in f[1]..f[3] && !hand.covers(it[0], it[1]) }
+                            .mapNotNull { q -> swAt(q[0], q[1])?.takeIf { it[0] == 1.0 && it[1].toInt() == i }?.let { q to it[2] } }.maxByOrNull { it.second }?.first
+                        if (s == null) { done(false, "profile ${i + 1} can't be reached"); return }
+                        hand.tap(s[0], s[1]) { if (i in selProfs) next(i + 1) else done(false, "profile ${i + 1} was not picked") }
+                    }
+                    next(0)
+                }
+                "tapbody" -> {  // name [2]: a tap (or double tap) on a part of the body that can be seen
+                    val b = sceneBody(args[0]) ?: return done(false, "no body")
+                    val f = hand.free()
+                    val bb = b.bounds
+                    val seen = ArrayList<DoubleArray>()
+                    val pr = (0..7).mapNotNull { k -> SsView.project(cam, DoubleArray(3) { bb[if (k shr it and 1 == 1) 3 + it else it] }) }
+                    if (pr.isNotEmpty()) for (a in 1..15) for (c in 1..15) {
+                        val x = pr.minOf { it[0] } + (pr.maxOf { it[0] } - pr.minOf { it[0] }) * a / 16; val y = pr.minOf { it[1] } + (pr.maxOf { it[1] } - pr.minOf { it[1] }) * c / 16
+                        if (x < f[0] || x > f[2] || y < f[1] || y > f[3]) continue
+                        val h = pickAt(x, y) ?: continue
+                        if (h.body.id == b.id && !hand.covers(x, y) && (ub != null || tapEdge(x, y, h) == null)) seen.add(doubleArrayOf(x, y))
+                    }
+                    if (seen.isEmpty()) return done(false, "${b.name} can't be seen")
+                    val mx = seen.sumOf { it[0] } / seen.size; val my = seen.sumOf { it[1] } / seen.size
+                    val q = seen.minByOrNull { hypot(it[0] - mx, it[1] - my) }!!
+                    hand.tap(q[0], q[1], args.getOrNull(1)?.toInt() ?: 1) { done(true, "") }
+                }
+                "clean" -> {
+                    val b = sceneBody(args[0]) ?: return done(false, "no body")
+                    cleanLines(b)
+                    testWaitIdle { done(sceneBody(args[0]) != null, "") }
+                }
                 "section" -> {  // a closed shape drawn on its own plane, then Profile
                     val v = DoubleArray(args.size) { args[it].toDouble() }
                     val n = profs.size
@@ -1210,7 +1293,7 @@ class EditorActivity : ComponentActivity() {
                     val p = SceneRules.resample(s, max(2, (ms / 16).toInt()))
                     val t = SystemClock.uptimeMillis()
                     fun send(i: Int, action: Int) {
-                        testDot = p[i]
+                        if (playing) hand.draw(p[i][0], p[i][1], action != MotionEvent.ACTION_UP) else testDot = p[i]
                         val e = MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, (p[i][0] * dn).toFloat(), (p[i][1] * dn).toFloat(), 0)
                         try { gestures.onTouch(glView, e) } finally { e.recycle() }
                         redraw()
@@ -3700,6 +3783,15 @@ class EditorActivity : ComponentActivity() {
     /** A tap near a profile or path (24 dp) picks or unpicks it. */
     private fun swPick(x: Double, y: Double): Boolean {
         if (profs.isEmpty() && paths.isEmpty()) return false
+        val (kind, idx) = swAt(x, y)?.let { it[0].toInt() to it[1].toInt() } ?: return false
+        clearSelection()
+        if (kind == 1) { if (idx in selProfs) selProfs.remove(idx) else selProfs.add(idx) } else selPath = if (selPath == idx) -1 else idx
+        redraw()
+        return true
+    }
+
+    /** The profile (1) or path (2) nearest to (x, y) within 24 dp: kind, index, how much farther the next one is. */
+    private fun swAt(x: Double, y: Double): DoubleArray? {
         fun dist(w: DoubleArray, closed: Boolean): Double {
             val n = w.size / 3
             var best = Double.MAX_VALUE
@@ -3710,14 +3802,11 @@ class EditorActivity : ComponentActivity() {
             }
             return best
         }
-        var best = 24.0; var kind = 0; var idx = -1
-        profs.forEachIndexed { i, w -> val d = dist(w, true); if (d < best) { best = d; kind = 1; idx = i } }
-        paths.forEachIndexed { i, w -> val d = dist(w, false); if (d < best) { best = d; kind = 2; idx = i } }
-        if (idx < 0) return false
-        clearSelection()
-        if (kind == 1) { if (idx in selProfs) selProfs.remove(idx) else selProfs.add(idx) } else selPath = if (selPath == idx) -1 else idx
-        redraw()
-        return true
+        var best = 24.0; var next = 1e3; var kind = 0; var idx = -1
+        fun see(d: Double, k: Int, i: Int) { if (d < best) { if (idx >= 0) next = best; best = d; kind = k; idx = i } else next = min(next, d) }
+        profs.forEachIndexed { i, w -> see(dist(w, true), 1, i) }
+        paths.forEachIndexed { i, w -> see(dist(w, false), 2, i) }
+        return if (idx < 0) null else doubleArrayOf(kind.toDouble(), idx.toDouble(), next - best)
     }
 
     private fun swDeselect() { selProfs.clear(); selPath = -1 }
@@ -8223,8 +8312,12 @@ class EditorActivity : ComponentActivity() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         StatusLine()
                         Toast()
-                        if (playSay.isNotEmpty()) Text(playSay, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(8.dp).background(Ss.toast, Ss.rMenu).padding(horizontal = 14.dp, vertical = 8.dp))
+                        if (playSay.isNotEmpty()) Column(Modifier.padding(6.dp).background(Color(0xE61A1D24), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            for ((k, t) in Hand.caption(playSay).withIndex())
+                                Text(t, color = if (k == 0) Color.White else Color(0xFFC9CED4), fontSize = if (k == 0) 15.sp else 12.5.sp,
+                                    fontWeight = if (k == 0) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center)
+                        }
                     }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                     FloatButtons(Modifier.align(Alignment.BottomEnd), lifted = plane != null && offset == null)
@@ -9621,10 +9714,11 @@ class EditorActivity : ComponentActivity() {
                     PRow(PR.FIRST) {
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Sketch plane: ${p.name}", color = Ss.muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                            if (tools.mode == SketchTools.MODE_CURVE && tools.curveFresh() && tools.selectedRegion() >= 0) SsChip("Make profile", true, { makeProfile() })
                             SsChip("View plane", false, { viewPlane() })
                             SsChip("Change plane", false, { changePlane() })
                             SsChip("Offset plane", false, { startOffset() })
-                            SsChip(if (refImg != null) "Image ✓" else "Image", refImg != null, { if (refImg != null) { imgPanel = true; redraw() } else imagePicker.launch(arrayOf("image/*", "application/pdf")) })  // M9 item 8
+                            SsChip(if (refImg != null) "Image ✓" else "Image", refImg != null, { if (refImg != null) { imgPanel = true; redraw() } else playPdf?.let { openRefPdf(it.inputStream()) } ?: imagePicker.launch(arrayOf("image/*", "application/pdf")) })  // M9 item 8
                         }
                     }
                     PRow(if (extra) PR.OTHER else PR.ACT) { ToolRow() }
