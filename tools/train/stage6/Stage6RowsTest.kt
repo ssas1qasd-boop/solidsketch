@@ -65,6 +65,22 @@ class Stage6RowsTest {
                 "\"${b.name}\": ${call.n} holes Ø${f(call.d)} on PCD ${f(call.pcd)} " + (if (call.depth > 0) "${f(call.depth)} deep" else "through") }
             is AiAgent.Call.Calc -> AiCalc.result(call.expr)
             AiAgent.Call.ListBodies -> AiAgent.bodyList(bodies.map { it.name to sizeText(it.bb) }, null)
+            is AiAgent.Call.FieldLine -> {
+                val p = call.points; val t = call.thickness / 2
+                add("Field line", DoubleArray(6) { i -> val c = (0 until p.size / 3).map { p[3 * it + i % 3] }; if (i < 3) c.min() - t else c.max() + t },
+                    "${p.size / 3} points, thickness ${f(call.thickness)} mm")
+            }
+            is AiAgent.Call.Smooth -> "\"${take(call.body).name}\": smoothed ${Math.round(call.amount * 100)} %"
+            is AiAgent.Call.Groove -> "\"${take(call.body).name}\": groove ${f(call.width)} mm wide"
+            is AiAgent.Call.RingGroove -> "\"${take(call.body).name}\": groove round it at ${call.axis} = ${f(call.at)}"
+            is AiAgent.Call.Opening -> { val b = take(call.body); if (call.depth < 0) b.bb = b.bb.copyOf().also { it[5] -= call.depth }
+                "\"${b.name}\": " + if (call.depth > 0) "opening sunk ${f(call.depth)} mm" else "pad raised ${f(-call.depth)} mm" }
+            is AiAgent.Call.Mountain -> { val b = take(call.body)
+                b.bb = b.bb.copyOf().also { bb -> bb[5] += (0 until call.ridge.size / 3).maxOf { call.ridge[3 * it + 2] } }
+                "\"${b.name}\": mountain on its top face" }
+            is AiAgent.Call.Material -> "\"${take(call.body).name}\" is now ${call.mat}"
+            is AiAgent.Call.StudioView -> "studio view ${if (call.on) "on" else "off"}"
+            is AiAgent.Call.Lens -> "lens ${call.kind}"
             is AiAgent.Call.LoadSkill -> AiSkills.load(skills, call.skill)
             is AiAgent.Call.UnloadSkill -> "unloaded: ${call.skill}"
             else -> throw UnsupportedOperationException("not in the row recorder: $call")
@@ -80,12 +96,14 @@ class Stage6RowsTest {
     }
 
     /** The scripted gold model; records every conversation as the app sent it. */
-    private class Gold(val say: List<String>) : AiAgents.Model {
+    private class Gold(val say: List<String>, var loadFirst: Boolean = false) : AiAgents.Model {
         class Conv(val system: String) { val turns = ArrayList<Pair<String, String>>(); val idx = ArrayList<Int>() }
         val convs = ArrayList<Conv>(); var i = 0
         override fun open(id: String, system: String) { if (!id.endsWith("-plan")) convs.add(Conv(system)) }
         override fun close(id: String) {}
         override fun send(id: String, text: String): String {
+            if (loadFirst) { loadFirst = false; val c = convs.last()
+                if (!c.system.contains("# Scene tools")) { val a = "{\"load_skill\":\"scene-tools\"}"; c.turns.add(text to a); c.idx.add(-1); return a } }
             if (i >= say.size) throw IllegalStateException("script used up")
             val c = convs.last(); val a = say[i]; c.turns.add(text to a); c.idx.add(i); i++; return a
         }
@@ -108,7 +126,7 @@ class Stage6RowsTest {
                 val w0 = s.optJSONArray("w0")?.let { a -> (0 until a.length()).map { a.getInt(it) }.toSet() } ?: emptySet()
                 val scene = s.optJSONArray("scene")?.let { a -> (0 until a.length()).map { k -> val b = a.getJSONArray(k)
                     Body(b.getString(0), DoubleArray(6) { b.getDouble(it + 1) }) } } ?: emptyList()
-                val gold = Gold(say); val host = Host(all, scene)
+                val gold = Gold(say, say[0].substringAfter("{\"tool\":\"").substringBefore('"') in AiAgent.SCENE_TOOLS.map { it.name }); val host = Host(all, scene)
                 val errors = ArrayList<Pair<Int, String>>()
                 val ag = AiAgents(gold, object : AiAgents.Listener {
                     override fun changed(a: AiAgents.Agent) {}

@@ -16,9 +16,17 @@ seen={json.loads(l)["task"] for l in open(sys.argv[1])}; keep=[l for l in open(s
 open(sys.argv[3],"w").writelines(keep); print("GENQ specs: %d new (dropped %d that the training specs have)" % (len(keep), sum(1 for _ in open(sys.argv[2])) - len(keep)))
 PY
 else python3 tools/train/stage6/specs.py "$O/specs.jsonl" --seed "${S6_SEED:-6}" || exit 1; fi
-git fetch -q origin genie-diag:refs/remotes/origin/genie-diag || exit 1
-rm -rf "$W"; git worktree prune; git worktree add -q --detach "$W" origin/genie-diag || exit 1
-echo "genie-diag at $(git -C "$W" rev-parse --short HEAD)"
+REF=${S6_REF:-stage6-scene}   # owner 2026-12-26: the app with the scene tools
+python3 tools/train/stage6/specs_scene.py "$O/scene.jsonl" ${S6_GENQ:+--seed 7 --per 40} || exit 1
+python3 tools/train/stage6/specs_scene.py "$O/scene_test.jsonl" --test || exit 1
+python3 - "$O/specs.jsonl" "$O/scene.jsonl" "$O/scene_test.jsonl" <<'PY0' || exit 1
+import json,sys
+held={json.loads(l)["task"] for l in open(sys.argv[3])}; add=[l for l in open(sys.argv[2]) if json.loads(l)["task"] not in held]
+open(sys.argv[1],"a").writelines(add); print("scene specs added", len(add), "held out test questions", len(held))
+PY0
+git fetch -q origin "$REF:refs/remotes/origin/$REF" || exit 1
+rm -rf "$W"; git worktree prune; git worktree add -q --detach "$W" "origin/$REF" || exit 1
+echo "$REF at $(git -C "$W" rev-parse --short HEAD)"
 D=$W/app/src/testDebug/java/com/solidsketchapp/app/ai; mkdir -p "$D"; cp tools/train/stage6/Stage6RowsTest.kt "$D/"
 sed -i "/systemProperty 'ss.root'/a\\    System.getenv().each { k, v -> if (k.startsWith('S6_')) systemProperty k.toLowerCase().replace('_', '.'), v }" "$W/app/build.gradle"
 grep -n "S6_" "$W/app/build.gradle" || { echo "build.gradle patch failed"; exit 1; }
@@ -64,6 +72,7 @@ if [ -n "${S6_GENQ:-}" ]; then   # the 8-sample questions: the recorded rows alo
 fi
 # Mix ~1:1 with the stage 4 replay (owner plan) and upload the private dataset the stage 6 LoRA trains on (train.jsonl only:
 # the kernel's eval rows come from solidsketch-ai-train and the dev / Zero-to-CAD sets from solidsketch-evalsets).
+[ "${S6_UPLOAD:-0}" = 1 ] || { echo "dry run (S6_UPLOAD not 1): rows not uploaded"; exit 0; }
 [ -n "${S6_USER:-}" ] || { echo "no Kaggle user: rows not uploaded"; exit 0; }
 M=$O/mix; mkdir -p "$M/in"; kaggle datasets download "$S6_USER/solidsketch-ai-train-s4" -f train.jsonl -p "$M/in" -q > /dev/null 2>&1
 [ -s "$M/in/train.jsonl" ] || { [ -s "$M/in/train.jsonl.zip" ] && (cd "$M/in" && unzip -oq train.jsonl.zip); }
