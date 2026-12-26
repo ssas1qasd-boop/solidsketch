@@ -23,7 +23,7 @@
              if (!o.error.empty()) return o;
              // decagons (area 5 sin 36 deg r^2) of the line's own radii, 40 rings
              double want = 0;
-             const auto rr = [](double x) { return (1 - 0.35 * x) * std::min(1.0, 0.05 + 0.95 * (1 - x) / 0.3); };
+             const auto rr = [](double x) { return (1 - 0.35 * x) * std::min(1.0, 0.05 + 0.95 * (1 - x) / 0.3) * std::min(1.0, 0.15 + 0.85 * x / 0.08); };
              for (int i = 0; i < 39; ++i) {
                  const double a = rr(i / 39.0), b = rr((i + 1) / 39.0);
                  want += 5 * std::sin(std::acos(-1.0) / 5) * 100 / 39 * (a * a + a * b + b * b) / 3;

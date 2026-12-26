@@ -239,8 +239,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (inside) GLES30.glDisable(GLES30.GL_CULL_FACE)
                 val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
-                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) GLOW_LIGHT else if (c == MatRules.BLUE) BLUE_LIGHT else 0
-                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), if (lineBody && c == MatRules.DARK) STUDIO_DARK else 1f)
+                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) (if (lineBody) GLOW_CORE else GLOW_LIGHT) else if (c == MatRules.BLUE) BLUE_LIGHT else 0
+                val shown = if (lineBody && c == MatRules.GLOW) GLOW_LINE else c
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(shown), g(shown), b(shown), if (!lineBody) 1f else if (c == MatRules.DARK) STUDIO_DARK else lightStrength(body, cam))
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
                 val shift = moved != null && body === s.moving && !s.ghost
                 if (shift) uniformMatrix(meshProgram, "uModel", moved!!)
@@ -374,6 +375,13 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(loc(meshProgram, "uInflate"), if (on) (STUDIO_THIN * perDp(cam)).toFloat() else 0f)
     }
 
+    /** A thin line of light is fainter than a thick one: 1 from [LIGHT_FULL] dp of radius on the screen, down to [LIGHT_LEAST]. */
+    private fun lightStrength(body: Extruder.Body, cam: DoubleArray): Float {
+        val b = body.bounds; val e = SsView.position(cam)
+        val d = if (cam[SsView.ORTHO] > 0.5) 1.0 else kotlin.math.sqrt((0..2).sumOf { val x = (b[it] + b[3 + it]) / 2 - e[it]; x * x })
+        return (body.lightRadius / (d * perDp(cam)) / LIGHT_FULL).coerceIn(LIGHT_LEAST, 1.0).toFloat()
+    }
+
     /** Studio: a dark line round every body: its back faces, blown up by [STUDIO_LINE] dp. */
     private fun drawOutline(s: State, cam: DoubleArray, moved: FloatArray?) {
         GLES30.glCullFace(GLES30.GL_FRONT)
@@ -406,9 +414,10 @@ class EditorRenderer : GLSurfaceView.Renderer {
         for (body in s.bodies) {
             if (body.color != MatRules.GLOW || (moved != null && body === s.moving)) continue
             val tris = bodyBuffers[body]?.first ?: continue
+            val k = lightStrength(body, cam)
             for ((dp, a) in HALO) {
-                GLES30.glUniform1f(loc(meshProgram, "uInflate"), (dp * per).toFloat())
-                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), a)
+                GLES30.glUniform1f(loc(meshProgram, "uInflate"), (dp * per * k).toFloat())
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), a * k)
                 drawMesh(tris, body.tris.size / 6)
             }
         }
@@ -518,9 +527,13 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
         // Glow and Studio view (docs/SCENE-TOOLS.md)
         const val GLOW_LIGHT = 0xa00a00
+        const val GLOW_LINE = 0x78daf0   // Studio: the pale light of a line and what its thickest part adds
+        const val GLOW_CORE = 0x501c0c
         const val BLUE_LIGHT = 0x104054
         const val GLOW_HALO = 0x7ccff6
-        val HALO = listOf(0.6 to 0.40f, 1.5 to 0.22f, 3.5 to 0.11f, 7.0 to 0.06f, 14.0 to 0.035f)  // dp out, strength
+        val HALO = listOf(0.6 to 0.40f, 1.5 to 0.22f, 3.5 to 0.11f, 7.0 to 0.08f, 14.0 to 0.06f)  // dp out, strength
+        const val LIGHT_FULL = 0.45
+        const val LIGHT_LEAST = 0.3
         val STUDIO_TOP = doubleArrayOf(0.17, 0.17, 0.17)
         val STUDIO_BOTTOM = doubleArrayOf(0.80, 0.80, 0.80)
         const val STUDIO_LINE = 0.35  // dp

@@ -241,7 +241,8 @@ extern "C" ss_mesh *ss_field_line(const double *pts, int n, double r, int compan
         V s = side ? unit(V{side[0], side[1], side[2]}) : V{0, 0, 0};
         std::vector<Manifold> parts;
         std::vector<double> R(N);
-        const auto thin = [](double x) { return (1 - 0.35 * x) * std::min(1.0, 0.05 + 0.95 * (1 - x) / 0.3); };  // it runs out over its last third
+        // it comes up over its first twelfth (the light starts softly on the body it is drawn from) and runs out over its last third
+        const auto thin = [](double x) { return (1 - 0.35 * x) * std::min(1.0, 0.05 + 0.95 * (1 - x) / 0.3) * std::min(1.0, 0.15 + 0.85 * x / 0.08); };
         for (int i = 0; i < N; ++i) R[i] = r * thin(double(i) / (N - 1));
         parts.push_back(tube(c, R, 10, false));
         for (int k = 0; k < companions; ++k) {

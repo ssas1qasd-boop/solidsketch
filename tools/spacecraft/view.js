@@ -6,9 +6,9 @@ const kt = fs.readFileSync(__dirname + '/../../app/src/debug/java/com/solidsketc
 const sh = {}
 for (const n of ['MESH_VS', 'MESH_FS', 'FLAT_VS', 'FLAT_FS', 'BACK_VS', 'BACK_FS']) sh[n] = kt.split(`const val ${n} = """`)[1].split('"""')[0]
 const num = n => kt.match(new RegExp(`val ${n} = doubleArrayOf\\(([^)]*)`))[1].split(',').map(Number)
-sh.top = num('STUDIO_TOP'); sh.bottom = num('STUDIO_BOTTOM'); sh.line = +kt.match(/STUDIO_LINE = ([\d.]+)/)[1]; sh.edge = +kt.match(/STUDIO_EDGE = ([\d.]+)f/)[1]; sh.thin = +kt.match(/STUDIO_THIN = ([\d.]+)/)[1]; sh.dark = +kt.match(/STUDIO_DARK = ([\d.]+)f/)[1]; sh.wire = +kt.match(/STUDIO_WIRE = ([\d.]+)f/)[1]
+sh.top = num('STUDIO_TOP'); sh.bottom = num('STUDIO_BOTTOM'); sh.line = +kt.match(/STUDIO_LINE = ([\d.]+)/)[1]; sh.edge = +kt.match(/STUDIO_EDGE = ([\d.]+)f/)[1]; sh.full = +kt.match(/LIGHT_FULL = ([\d.]+)/)[1]; sh.least = +kt.match(/LIGHT_LEAST = ([\d.]+)/)[1]; sh.thin = +kt.match(/STUDIO_THIN = ([\d.]+)/)[1]; sh.dark = +kt.match(/STUDIO_DARK = ([\d.]+)f/)[1]; sh.wire = +kt.match(/STUDIO_WIRE = ([\d.]+)f/)[1]
 sh.halo = [...kt.match(/val HALO = listOf\((.*)\)/)[1].matchAll(/([\d.]+) to ([\d.]+)f/g)].map(m => [+m[1], +m[2]])
-for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'BLUE_LIGHT', 'STUDIO_INK']) sh[n] = Number(kt.match(new RegExp(`const val ${n} = (0x\\w+)`))[1])
+for (const n of ['GLOW_LINE', 'GLOW_CORE', 'GLOW_LIGHT', 'GLOW_HALO', 'BLUE_LIGHT', 'STUDIO_INK']) sh[n] = Number(kt.match(new RegExp(`const val ${n} = (0x\\w+)`))[1])
 ;(async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] })
   const p = await b.newPage({ viewport: { width: sc.w, height: sc.h }, deviceScaleFactor: 1 })
@@ -40,13 +40,16 @@ for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'BLUE_LIGHT', 'STUDIO_INK']) sh[n] =
     const glow = b => b.color === 0x35e6ff
     const per = 2 * Math.tan(sc.fov * Math.PI / 360) / (sc.dp || sc.h)
     g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uReach'), dist)
-    const bodies = ps => { for (const b of sc.bodies) { const ln = glow(b) || b.color === 0x1f2328; if (ln !== ps) continue; g.depthMask(!ln); g.uniform1f(u(M, 'uHalo'), ln ? 3 : 0); g.uniform1f(u(M, 'uInflate'), ln ? sh.thin * per : 0); g.uniform4f(u(M, 'uColor'), ...rgb(b.color), b.color === 0x1f2328 ? sh.dark : 1); g.uniform3f(u(M, 'uEmissive'), ...(glow(b) ? rgb(sh.GLOW_LIGHT) : b.color === 0x1f6f92 ? rgb(sh.BLUE_LIGHT) : [0, 0, 0])); mesh(b) } }
+    // SceneRules.lightRadius and EditorRenderer.lightStrength
+    const radius = v => { const R = [], n = v.length / 18, st = Math.max(1, Math.floor(n / 4000)); for (let t = 0; t < n; t += st) { let m = Infinity; for (let c = 0; c < 3; c++) { const a = 18 * t + 6 * c, b = 18 * t + 6 * ((c + 1) % 3); const na = Math.hypot(v[a + 3], v[a + 4], v[a + 5]), nb = Math.hypot(v[b + 3], v[b + 4], v[b + 5]); if (na < .95 || nb < .95) continue; const dn = Math.hypot(v[a + 3] - v[b + 3], v[a + 4] - v[b + 4], v[a + 5] - v[b + 5]); if (dn > .1) m = Math.min(m, Math.hypot(v[a] - v[b], v[a + 1] - v[b + 1], v[a + 2] - v[b + 2]) / dn) } if (m < Infinity) R.push(m) } R.sort((x, y) => x - y); return R.length ? R[R.length >> 1] : Infinity }
+    for (const b of sc.bodies) if (glow(b)) { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < b.t.length; i += 6) for (let j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], b.t[i + j]); hi[j] = Math.max(hi[j], b.t[i + j]) } b.k = Math.max(sh.least, Math.min(1, radius(b.t) / (len(sub(lo.map((x, j) => (x + hi[j]) / 2), e)) * per) / sh.full)); if (sc.log) console.log(b.file.split('/').pop(), radius(b.t).toFixed(3), b.k.toFixed(2)) }
+    const bodies = ps => { for (const b of sc.bodies) { const ln = glow(b) || b.color === 0x1f2328; if (ln !== ps) continue; g.depthMask(!ln); g.uniform1f(u(M, 'uHalo'), ln ? 3 : 0); g.uniform1f(u(M, 'uInflate'), ln ? sh.thin * per : 0); g.uniform4f(u(M, 'uColor'), ...rgb(glow(b) ? sh.GLOW_LINE : b.color), b.color === 0x1f2328 ? sh.dark : ln ? b.k : 1); g.uniform3f(u(M, 'uEmissive'), ...(glow(b) ? rgb(sh.GLOW_CORE) : b.color === 0x1f6f92 ? rgb(sh.BLUE_LIGHT) : [0, 0, 0])); mesh(b) } }
     bodies(false); g.depthMask(true)
     g.cullFace(g.FRONT); g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uHalo'), 2); g.uniform1f(u(M, 'uInflate'), sh.line * per); g.uniform4f(u(M, 'uColor'), .07, .08, .09, 1)
     for (const b of sc.bodies) if (!glow(b) && b.color !== 0x1f2328) mesh(b)
     g.cullFace(g.BACK); g.uniform1f(u(M, 'uInflate'), 0)
     g.depthMask(false); g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uHalo'), 1); g.uniform3f(u(M, 'uEmissive'), 0, 0, 0)
-    for (const b of sc.bodies) if (glow(b)) for (const [d, a] of sh.halo) { g.uniform1f(u(M, 'uInflate'), d * per); g.uniform4f(u(M, 'uColor'), ...rgb(sh.GLOW_HALO), a); mesh(b) }
+    for (const b of sc.bodies) if (glow(b)) for (const [d, a] of sh.halo) { g.uniform1f(u(M, 'uInflate'), d * per * b.k); g.uniform4f(u(M, 'uColor'), ...rgb(sh.GLOW_HALO), a * b.k); mesh(b) }
     bodies(true); g.uniform1f(u(M, 'uInflate'), 0)
     g.depthMask(true); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE); g.disable(g.POLYGON_OFFSET_FILL)
     g.useProgram(L); g.uniformMatrix4fv(u(L, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(L, 'uModel'), false, I); g.uniform1f(u(L, 'uScale'), 1); g.uniform1f(u(L, 'uReach'), dist); g.uniform4f(u(L, 'uColor'), ...rgb(sh.STUDIO_INK), sh.wire)

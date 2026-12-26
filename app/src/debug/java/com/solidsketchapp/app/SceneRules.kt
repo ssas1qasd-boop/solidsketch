@@ -117,6 +117,29 @@ object SceneRules {
         return c.toTypedArray()
     }
 
+    /** The radius of the thickest part of a light body ([tris]: x, y, z, normal per corner; a normal is as long as the body's
+     *  width there against its thickest part): the median over its triangles' tightest bends. A flat body: no limit. */
+    fun lightRadius(tris: FloatArray): Double {
+        val n = tris.size / 18
+        val step = maxOf(1, n / 4000)
+        val all = ArrayList<Double>()
+        fun d(a: Int, b: Int) = kotlin.math.sqrt((0..2).sumOf { val x = (tris[a + it] - tris[b + it]).toDouble(); x * x })
+        fun l(a: Int) = kotlin.math.sqrt((0..2).sumOf { val x = tris[a + it].toDouble(); x * x })
+        for (t in 0 until n step step) {
+            var m = Double.MAX_VALUE
+            for (c in 0..2) {
+                val a = 18 * t + 6 * c; val b = 18 * t + 6 * ((c + 1) % 3)
+                if (l(a + 3) < 0.95 || l(b + 3) < 0.95) continue
+                val turn = d(a + 3, b + 3)
+                if (turn > 0.1) m = minOf(m, d(a, b) / turn)
+            }
+            if (m < Double.MAX_VALUE) all.add(m)
+        }
+        if (all.isEmpty()) return Double.MAX_VALUE
+        all.sort()
+        return all[all.size / 2]
+    }
+
     /** Studio view: the edges of the drawn triangles ([tris]: x, y, z, normal per corner) as line ends, without the
      *  diagonals that split a four-sided cell (the longest side of both its triangles, on nearly one plane). */
     fun meshEdges(tris: FloatArray): FloatArray {

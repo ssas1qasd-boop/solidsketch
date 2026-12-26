@@ -210,8 +210,8 @@ static void light_width(std::vector<float> &d) {
     if (bend.empty()) return;
     std::vector<double> all;
     for (const auto &b : bend) all.push_back(b.second);
-    std::nth_element(all.begin(), all.begin() + all.size() / 20, all.end());
-    const double thick = all[all.size() / 20];
+    std::nth_element(all.begin(), all.begin() + all.size() / 16, all.end());
+    const double thick = all[all.size() / 16];
     for (size_t c = 0; c < d.size() / 6; ++c) {
         const double w = std::max(0.12, std::min(1.0, thick / std::max(1e-9, bend[at(c)])));
         for (int j = 3; j < 6; ++j) d[6 * c + j] *= static_cast<float>(w);

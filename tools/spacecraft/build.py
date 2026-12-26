@@ -71,15 +71,17 @@ def ship():
     m=K.loft([low(r) for r in N],False)
     M=nac(v,A([0,.05,.2,.38]),TT); M[0]-=[3,0,0]; k=[.95,.93,.76,.4]; m=K.boolean(m,K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),1)
     M[0]=nac(v,A([.012]),TT)[0]
-    c=K.loft([low(scale(r,q-.02),1) for r,q in zip(M,k)]); T=np.eye(4); T[2,3]=.35; h=K.boolean(K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),c,1,True); d=K.xf(K.boolean(c,B['hull'][0],2,True),T)
-    for n_,b,c_ in(('intake',h,STEEL),('deck',d,GRAPH)): add(n_,b,c_); add(n_+'2',K.xf(b,MIR),c_)
+    c=K.loft([low(scale(r,q-.07),1) for r,q in zip(M,k)]); T=np.eye(4); T[2,3]=1.; h=K.boolean(K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),c,1,True); d=K.xf(K.boolean(c,B['hull'][0],2,True),T)
+    for n_,b,c_ in(('intake',h,WHITE),('deck',d,GRAPH)): add(n_,b,c_); add(n_+'2',K.xf(b,MIR),c_)
     add('nacelle',m); add('nacelle2',K.xf(m,MIR))
     # the ramp into the intake: its edge as in the picture, 6 px over the deck
     q=lambda L:A(L,float)/7+[480,390]
     t=q([(-70,296),(-30,288),(10,277),(55,298),(100,320),(150,343),(200,365),(243,384),(285,402),(345,425)]); e=A([.4,2.6,5,6,6.4,6.4,6.2,5.8,5,2.])
     lo=px(q([(-66,306),(-12,322),(38,350),(82,378),(128,400),(180,420),(232,436),(280,449),(330,458),(385,460)])); hi=px(t+e[:,None]*[0,1])
     up=e*np.linalg.norm(hi-cam.C,axis=1)/F/.94
-    mi=px((cam(lo)+cam(hi))/2); a=K.loft([A([b-[0,0,.5],m+[0,0,.3+z*.45],h+[0,0,z],h-[0,0,1.5]]) for b,m,h,z in zip(lo,mi,hi,up)],False); add('ramp',a); add('ramp2',K.xf(a,MIR))
+    mi=px((cam(lo)+cam(hi))/2); a=K.loft([A([b-[0,0,.5],m+[0,0,.3+z*.45],h+[0,0,z],h-[0,0,1.5]]) for b,m,h,z in list(zip(lo,mi,hi,up))[::3]],False); add('ramp',a); add('ramp2',K.xf(a,MIR))
+    # the dark slot below it, on the picture's own rays just over the ramp
+    a=px([(488,442.6),(495,442.4),(503,443.8),(511,446),(518,448.4)]); a=a+(cam.C-a)*(20/np.linalg.norm(cam.C-a,axis=1))[:,None]; w=A([.1,.55,.55,.35,.1]); a=K.loft([A([p+cam.u*s-cam.f*.1,p-cam.u*s-cam.f*.1,p-cam.u*s+cam.f*.2,p+cam.u*s+cam.f*.2]) for p,s in zip(a,w)],False); add('slot',a,DARK,False); add('slot2',K.xf(a,MIR),DARK,False)
     say('9 · الزعنفة: Loft'); over()
     F0=plane(FIN,[0,1,0],0); lo=np.r_[F0[:1]-[4,0,14],F0[:3]]; hi=np.r_[F0[-1:]+[2,0,-14],F0[::-1][:2]]; L=[]
     for z in np.linspace(F0[0,2]-10,F0[3,2]+.8,6):
@@ -108,16 +110,31 @@ def lines():
     look=K.Eye({n:b[0] for n,b in B.items()},cam.C); near=sorted([(x,y) for x in range(-14,15) for y in range(-14,15)],key=lambda q:q[0]**2+q[1]**2); picture()
     say('11 · خطوط المجال: Field line بالإصبع')
     for i,(pod,k,L,Q) in enumerate(lines3()):
-        t=[np.linalg.norm(L-q,axis=1).argmin()/(len(L)-1) for q in Q]
-        r,th,sp={'m':(.5,12,7.),'t':(.26,3,2.),'l':(.22,0,0.)}[k]
-        # a line starts on its pod: the nearest point of the picture where the finger touches it
-        px=L[0]; z=(px-cam.C)@cam.f
-        for tol,(x,y) in [(.09,q) for q in near]+[(.17,q) for q in near]:
-            q=px+(x*cam.r-y*cam.u)*z/F; h=look.hit(q)
-            if h and h[0][:3] in('pod','rin','wel') and abs(h[1]/h[2]-1)<tol: break
-        else: raise RuntimeError(f'line {i}: no pod at its start')
+        r,th,sp={'m':(.5,12,6.5),'t':(.24,3,2.),'l':(.22,1,.6),'a':(.3,4,2.5),'h':(.14,0,0.)}[k]
+        # a line starts on its pod, where the finger touches it: on the light of the near ones, on the rim of the far ones
+        px=L[0]; z=(px-cam.C)@cam.f; c0=PODC[pod]; h=None
+        if pod[1]=='n':
+            i_={'fn':0,'rn':1}[pod]; v=pods[i_]; n,e,f=frame(v[3],v[4]); w=(L[0]-c0)@cam.r; g=np.array([cam.r@e,cam.r@f]); u=(g[0]*e+g[1]*f)/np.linalg.norm(g)
+            q=c0+n*(v[7]*1.25-1.)+u*np.clip(w*.72,-.8*v[6],.8*v[6]); h=look.hit(q); d=0 if h else 1; j=int(np.searchsorted(np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1)),6.)); L=np.r_[[q],L[j:]]
+            if abs(w)>v[6]*1.15 or not h or h[0][:3] not in('pod','rin','wel') or abs(h[1]/h[2]-1)>.17: h=None
+        if h is None:
+            for tol,y_,(x,y) in [(a,b,q) for a,b in(((.09,-9),(.17,-9),(.17,-4)) if k in 'ma' and pod[1]=='f' else ())+((.09,99),(.17,99)) for q in near]:
+                if y>y_: continue
+                q=px+(x*cam.r-y*cam.u)*z/F; h=look.hit(q)
+                if h and h[0][:3] in('pod','rin','wel') and abs(h[1]/h[2]-1)<tol: break
+            else: raise RuntimeError(f'line {i}: no pod at its start')
+            if x or y: L=np.r_[[q],L]
         at=h[0]
-        if x or y: L=np.r_[[q],L]
+        # where the pod's rim would hide it, the line runs just before the rim: moved along the picture's own rays, so the picture stays
+        s_=np.linspace(0,1,81); u_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; L=np.stack([np.interp(s_*u_[-1],u_,x) for x in L.T],1)
+        if k!='h':
+            D_=np.linalg.norm(L-cam.C,axis=1); m_=D_.copy()
+            for j in range(1,30):
+                g=look.hit(L[j])
+                if g and g[0][:3] in('pod','rin','wel') and g[1]<D_[j]*1.004: m_[j]=g[1]-1.2
+            from scipy.ndimage import minimum_filter1d,gaussian_filter1d
+            f_=np.minimum(gaussian_filter1d(minimum_filter1d(m_/D_,5),2),m_/D_); f_[0]=1; L=cam.C+(L-cam.C)*f_[:,None]
+        u_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; t=[u_[np.linalg.norm(np.cross(L-cam.C,(q-cam.C)/np.linalg.norm(q-cam.C)),axis=1).argmin()]/u_[-1] for q in Q]
         add(f'line{i}',K.line(L,r,th,sp,f0,t,at),GLOW)
 def grid_():
     for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.14 if i in(8,25) else .03),DARK,False)

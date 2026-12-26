@@ -49,4 +49,18 @@ class SceneRulesTest {
         for (f in q) for (i in listOf(0, 1, 2, 0, 2, 3)) { for (c in f[i]) t.add(c.toFloat()); repeat(3) { t.add(0f) } }
         assertEquals(12 * 6, SceneRules.meshEdges(t.toFloatArray()).size)
     }
+
+    @Test fun lightRadiusIsThatOfTheThickestPart() {
+        // two tubes along z: radius 0.5 with full normals, and a thin thread whose normals say 0.3 of it
+        val t = ArrayList<Float>()
+        fun tube(r: Double, w: Double) {
+            val k = 24
+            fun c(i: Int, z: Double) { val a = 2 * Math.PI * i / k; for (x in listOf(r * Math.cos(a), r * Math.sin(a), z, w * Math.cos(a), w * Math.sin(a), 0.0)) t.add(x.toFloat()) }
+            for (i in 0 until k) { c(i, 0.0); c(i + 1, 0.0); c(i + 1, 5.0); c(i, 0.0); c(i + 1, 5.0); c(i, 5.0) }
+        }
+        tube(0.5, 1.0); tube(0.15, 0.3)
+        assertEquals(0.5, SceneRules.lightRadius(t.toFloatArray()), 0.01)
+        // a flat side has no bend: no limit
+        assertEquals(Double.MAX_VALUE, SceneRules.lightRadius(FloatArray(18) { if (it % 6 == 5) 1f else (it * 7 % 5).toFloat() }), 0.0)
+    }
 }

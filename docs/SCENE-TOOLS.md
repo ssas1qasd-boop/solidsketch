@@ -7,7 +7,7 @@ panels and hooks in `EditorActivity.kt`, drawing in `EditorRenderer.kt`. Emulato
 | Tool | Where | Gesture | Panel | 3ds Max |
 |---|---|---|---|---|
 | Smooth | body panel | drag right / left on the body = how round | Amount, Coarse / Fine / Finer, Apply, Cancel | TurboSmooth |
-| Field line | body panel | each stroke starting on a body = one glowing line (its own body and undo step), in the upright plane facing the camera | Thickness, threads, Arrow, Straight, Spread, Done | Renderable spline |
+| Field line | body panel | each stroke starting on a body = one glowing line (its own body and undo step), in the upright plane facing the camera; it comes up softly over its first twelfth and runs out over its last third, and a thinner line shines fainter | Thickness, threads, Arrow, Straight, Spread, Done | Renderable spline |
 | Mountain | flat face panel (a box as ground) | stroke 1 = foot of the ridge, stroke 2 = its skyline, or a pull straight up; again for more ridges | Roughness, Width, Undo line, Apply, Cancel | Noise / Displace |
 | Opening | body panel | outline drawn on the body = sunk (window, vent, hatch) or raised (pad); its floor follows the surface | Sunk / Raised, Depth, Wall slope, Done | inset + extrude of picked polygons |
 | Groove | body panel | stroke on the body = a groove along it; "Around the body" = a seam all round (snaps to a world axis within 3 degrees) | Width, Done | inset + inward extrude |
