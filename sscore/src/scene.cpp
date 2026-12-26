@@ -1,0 +1,387 @@
+// Scene tools (owner 2026-12-26, the hovering spacecraft): smooth body, tubes, field line strokes, mountains pulled from
+// drawn ridge lines, and panel grooves
+// on a curved surface.
+#include "manifold_bridge.hpp"
+#include "mesh_handle.hpp"
+#include "sscore.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <exception>
+#include <vector>
+
+namespace {
+using manifold::Manifold;
+using manifold::MeshGL64;
+using V = manifold::vec3;
+constexpr double kPi = 3.14159265358979323846;
+
+void put(char *err, int cap, const char *s) { if (err && cap > 0) std::snprintf(err, static_cast<std::size_t>(cap), "%s", s); }
+double dot(const V &a, const V &b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V cross(const V &a, const V &b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+double len(const V &a) { return std::sqrt(dot(a, a)); }
+V unit(const V &a) { const double l = len(a); return l > 0 ? a / l : V{0, 0, 0}; }
+V across(const V &n) { return unit(cross(n, std::fabs(n.z) < 0.9 ? V{0, 0, 1} : V{1, 0, 0})); }
+
+std::vector<V> points(const double *p, int n, bool closed = false) {
+    std::vector<V> out;
+    for (int i = 0; i < n; ++i) {
+        const V q{p[3 * i], p[3 * i + 1], p[3 * i + 2]};
+        if (out.empty() || len(q - out.back()) > 1e-7) out.push_back(q);
+    }
+    while (closed && out.size() > 1 && len(out.front() - out.back()) < 1e-7) out.pop_back();
+    return out;
+}
+
+// the polyline with points at most `step` apart
+std::vector<V> dense(const std::vector<V> &p, double step, bool closed) {
+    std::vector<V> out;
+    const std::size_t n = p.size(), segs = closed ? n : n - 1;
+    for (std::size_t i = 0; i < segs; ++i) {
+        const V &a = p[i], &b = p[(i + 1) % n];
+        const int k = std::max(1, static_cast<int>(std::ceil(len(b - a) / step)));
+        for (int j = 0; j < k; ++j) out.push_back(a + (b - a) * (static_cast<double>(j) / k));
+    }
+    if (!closed) out.push_back(p.back());
+    return out;
+}
+
+// the stroke resampled to n points evenly by length and smoothed (its ends stay)
+std::vector<V> even(const std::vector<V> &p, int n, int smooth) {
+    std::vector<double> at{0};
+    for (std::size_t i = 1; i < p.size(); ++i) at.push_back(at.back() + len(p[i] - p[i - 1]));
+    std::vector<V> out;
+    std::size_t s = 0;
+    for (int k = 0; k < n; ++k) {
+        const double d = at.back() * k / (n - 1);
+        while (s + 2 < at.size() && at[s + 1] < d) ++s;
+        const double f = at[s + 1] > at[s] ? std::min(1.0, (d - at[s]) / (at[s + 1] - at[s])) : 0;
+        out.push_back(p[s] + (p[s + 1] - p[s]) * f);
+    }
+    for (int r = 0; r < smooth; ++r) {
+        std::vector<V> q = out;
+        for (int k = 1; k + 1 < n; ++k) q[k] = out[k] * 0.5 + (out[k - 1] + out[k + 1]) * 0.25;
+        out = q;
+    }
+    return out;
+}
+
+Manifold made(const std::vector<double> &pos, const std::vector<std::uint64_t> &tri) {
+    MeshGL64 g;
+    g.numProp = 3;
+    g.vertProperties = pos;
+    g.triVerts = tri;
+    return Manifold(g);
+}
+
+// a round tube along P (radius R[i] at P[i]); closed: a ring. The section keeps its turn along the path.
+Manifold tube(const std::vector<V> &P, const std::vector<double> &R, int sides, bool closed) {
+    const int n = static_cast<int>(P.size());
+    auto at = [&](int i) { return closed ? P[(i + n) % n] : P[std::max(0, std::min(n - 1, i))]; };
+    std::vector<V> T(n), U(n);
+    for (int i = 0; i < n; ++i) {
+        T[i] = unit(unit(at(i + 1) - at(i)) + unit(at(i) - at(i - 1)));
+        if (len(T[i]) < 0.5) T[i] = unit(at(i + 1) - at(i - 1));
+    }
+    U[0] = across(T[0]);
+    for (int i = 1; i < n; ++i) { const V u = U[i - 1] - T[i] * dot(U[i - 1], T[i]); U[i] = len(u) > 1e-6 ? unit(u) : across(T[i]); }
+    double turn = 0;  // a closed path: the turn left at the end is spread over the ring
+    if (closed) {
+        const V u = unit(U[n - 1] - T[0] * dot(U[n - 1], T[0]));
+        turn = std::atan2(dot(cross(u, U[0]), T[0]), dot(u, U[0]));
+    }
+    std::vector<double> pos;
+    std::vector<std::uint64_t> tri;
+    auto add = [&](const V &q) { pos.push_back(q.x); pos.push_back(q.y); pos.push_back(q.z); };
+    for (int i = 0; i < n; ++i) {
+        const V w = cross(T[i], U[i]);
+        for (int j = 0; j < sides; ++j) {
+            const double a = 2 * kPi * j / sides + turn * i / n;
+            add(P[i] + (U[i] * std::cos(a) + w * std::sin(a)) * R[i]);
+        }
+    }
+    auto t3 = [&](int a, int b, int c) { tri.push_back(a); tri.push_back(b); tri.push_back(c); };
+    for (int i = 0; i < (closed ? n : n - 1); ++i)
+        for (int j = 0; j < sides; ++j) {
+            const int k = (i + 1) % n, l = (j + 1) % sides;
+            t3(i * sides + j, i * sides + l, k * sides + l);
+            t3(i * sides + j, k * sides + l, k * sides + j);
+        }
+    if (!closed) {
+        add(P[0]); add(P[n - 1]);
+        for (int j = 0; j < sides; ++j) {
+            const int l = (j + 1) % sides;
+            t3(n * sides, l, j);
+            t3(n * sides + 1, (n - 1) * sides + j, (n - 1) * sides + l);
+        }
+    }
+    return made(pos, tri);
+}
+
+Manifold cone(const V &tip, const V &dir, double r, double h) {
+    const V d = unit(dir);
+    return tube({tip - d * h, tip}, {r, r * 0.02}, 10, false);
+}
+
+bool good(const Manifold &m) { return m.Status() == Manifold::Error::NoError && m.Volume() > 1e-12; }
+
+ss_mesh *result(const Manifold &m, char *err, int cap) {
+    if (!good(m)) { put(err, cap, "Operation produced invalid geometry"); return nullptr; }
+    return new ss_mesh{ss::from_manifold(m)};
+}
+
+// the nearest point of triangle abc to p (Ericson)
+V nearest(const V &p, const V &a, const V &b, const V &c) {
+    const V ab = b - a, ac = c - a, ap = p - a;
+    const double d1 = dot(ab, ap), d2 = dot(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return a;
+    const V bp = p - b;
+    const double d3 = dot(ab, bp), d4 = dot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return b;
+    const double vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) return a + ab * (d1 / (d1 - d3));
+    const V cp = p - c;
+    const double d5 = dot(ab, cp), d6 = dot(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return c;
+    const double vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) return a + ac * (d2 / (d2 - d6));
+    const double va = d3 * d6 - d5 * d4;
+    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    const double k = 1 / (va + vb + vc);
+    return a + ab * (vb * k) + ac * (vc * k);
+}
+
+V vert(const MeshGL64 &g, std::uint64_t i) { const double *p = &g.vertProperties[i * g.numProp]; return {p[0], p[1], p[2]}; }
+
+V onto(const MeshGL64 &g, const V &p) {
+    V best = p;
+    double bd = 1e300;
+    for (std::size_t t = 0; t < g.triVerts.size(); t += 3) {
+        const V q = nearest(p, vert(g, g.triVerts[t]), vert(g, g.triVerts[t + 1]), vert(g, g.triVerts[t + 2]));
+        const double d = dot(q - p, q - p);
+        if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+}
+
+// smooth value noise, 0..1, the same on every device
+double hash2(int x, int y, unsigned seed) {
+    std::uint32_t h = static_cast<std::uint32_t>(x) * 374761393u + static_cast<std::uint32_t>(y) * 668265263u + seed * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return ((h ^ (h >> 16)) & 0xffffffu) / 16777215.0;
+}
+double noise(double x, double y, unsigned seed) {
+    const double fx = std::floor(x), fy = std::floor(y);
+    const int ix = static_cast<int>(fx), iy = static_cast<int>(fy);
+    double u = x - fx, v = y - fy;
+    u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    const double a = hash2(ix, iy, seed), b = hash2(ix + 1, iy, seed), c = hash2(ix, iy + 1, seed), d = hash2(ix + 1, iy + 1, seed);
+    return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+}
+double ridged(double x, double y, unsigned seed) {  // -1..1, creased
+    double s = 0, amp = 1, sum = 0;
+    for (int o = 0; o < 4; ++o) {
+        s += amp * (1 - 2 * std::fabs(2 * noise(x, y, seed + static_cast<unsigned>(o)) - 1));
+        sum += amp; amp *= 0.5; x *= 2.03; y *= 2.03;
+    }
+    return s / sum;
+}
+}  // namespace
+
+extern "C" ss_mesh *ss_mesh_smooth(const ss_mesh *m, double amount, int level, char *err, int err_cap) {
+    if (!m) { put(err, err_cap, "Tap a body first"); return nullptr; }
+    try {
+        const double a = std::max(0.0, std::min(1.0, amount));
+        const int k = 1 << std::max(1, std::min(4, level));
+        const Manifold body = ss::to_manifold(m->mesh);
+        if (static_cast<double>(body.NumTri()) * k * k > 400000) { put(err, err_cap, "Too many triangles - use a lower level"); return nullptr; }
+        MeshGL64 g = body.Refine(k).GetMeshGL64();
+        // the refined body's points averaged over their neighbours, then mixed by `amount`
+        const std::size_t n = g.NumVert(), np = g.numProp;
+        std::vector<std::uint64_t> id(n);
+        for (std::size_t i = 0; i < n; ++i) id[i] = i;
+        for (std::size_t i = 0; i < g.mergeFromVert.size(); ++i) id[g.mergeFromVert[i]] = g.mergeToVert[i];
+        std::vector<V> p(n), start;
+        for (std::size_t i = 0; i < n; ++i) p[i] = vert(g, i);
+        start = p;
+        std::vector<V> sum(n);
+        std::vector<int> deg(n);
+        for (int it = 0; it < k * k / 6 + 1; ++it) {
+            std::fill(sum.begin(), sum.end(), V{0, 0, 0});
+            std::fill(deg.begin(), deg.end(), 0);
+            for (std::size_t t = 0; t < g.triVerts.size(); t += 3)
+                for (int e = 0; e < 3; ++e) {
+                    const std::uint64_t u = id[g.triVerts[t + e]], v = id[g.triVerts[t + (e + 1) % 3]];
+                    sum[u] += p[v]; ++deg[u];
+                }
+            for (std::size_t i = 0; i < n; ++i) if (id[i] == i && deg[i]) p[i] = p[i] + (sum[i] / static_cast<double>(deg[i]) - p[i]) * 0.5;
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            const V q = start[i] + (p[id[i]] - start[i]) * a;
+            for (int d = 0; d < 3; ++d) g.vertProperties[i * np + d] = q[d];
+        }
+        return result(Manifold(g), err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}
+
+extern "C" ss_mesh *ss_field_line(const double *pts, int n, double r, int companions, double spread, const double side[3],
+                                  const double *arrows, int arrow_count, char *err, int err_cap) {
+    if (!pts || n < 2 || !(r > 0)) { put(err, err_cap, "Draw a line first"); return nullptr; }
+    try {
+        const std::vector<V> in = points(pts, n);
+        if (in.size() < 2) { put(err, err_cap, "Draw a line first"); return nullptr; }
+        const int N = 40;
+        const std::vector<V> c = even(in, N, 4);
+        double L = 0;
+        for (int i = 1; i < N; ++i) L += len(c[i] - c[i - 1]);
+        V s = side ? unit(V{side[0], side[1], side[2]}) : V{0, 0, 0};
+        std::vector<Manifold> parts;
+        std::vector<double> R(N);
+        for (int i = 0; i < N; ++i) R[i] = r * (1 - 0.55 * i / (N - 1));  // it thins out to its end
+        parts.push_back(tube(c, R, 8, false));
+        for (int k = 0; k < companions; ++k) {
+            // threads either side of the main line, close at the start and fanning out along it
+            const double off = spread * (k / 2 + 1) / std::max(1, (companions + 1) / 2) * (k % 2 ? -1 : 1);
+            std::vector<V> q(N);
+            for (int i = 0; i < N; ++i) {
+                const V t = unit(c[std::min(N - 1, i + 1)] - c[std::max(0, i - 1)]);
+                V w = cross(t, s);
+                w = len(w) > 1e-6 ? unit(w) : across(t);
+                q[i] = c[i] + w * (off * (0.35 + 0.65 * i / (N - 1)));
+            }
+            for (int i = 0; i < N; ++i) R[i] = 0.4 * r * (1 - 0.6 * i / (N - 1));
+            parts.push_back(tube(q, R, 6, false));
+        }
+        for (int k = 0; k < arrow_count; ++k) {
+            const double f = std::max(0.0, std::min(1.0, arrows[k])) * (N - 1);
+            const int i = std::min(N - 2, static_cast<int>(f));
+            const V d = unit(c[i + 1] - c[i]);
+            const double h = std::min(0.1 * L, 7 * r);
+            parts.push_back(cone(c[i] + (c[i + 1] - c[i]) * (f - i) + d * (h / 2), d, 0.4 * h, h));
+        }
+        return result(Manifold::BatchBoolean(parts, manifold::OpType::Add), err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}
+
+extern "C" ss_mesh *ss_terrain(const double corner[3], const double u[3], const double v[3], int nu, int nv, double thick,
+                               const double *pts, const int *counts, const double *slope, int k, double rough, unsigned seed,
+                               char *err, int err_cap) {
+    if (!corner || !u || !v || nu < 2 || nv < 2 || nu > 400 || nv > 400 || !(thick > 0) || (k > 0 && (!pts || !counts || !slope))) {
+        put(err, err_cap, "Draw a ridge on the ground first");
+        return nullptr;
+    }
+    try {
+        const V O{corner[0], corner[1], corner[2]}, Uv{u[0], u[1], u[2]}, Vv{v[0], v[1], v[2]};
+        const double lu = len(Uv), lv = len(Vv);
+        const V eu = unit(Uv), ev = unit(Vv), up = unit(cross(eu, ev));
+        if (len(up) < 0.5) { put(err, err_cap, "The ground needs two directions"); return nullptr; }
+        struct Pt { double x, y, h; };
+        std::vector<std::vector<Pt>> ridge;
+        double big = 0;
+        for (int i = 0, a = 0; i < k; a += counts[i++]) {
+            ridge.emplace_back();
+            for (int j = 0; j < counts[i]; ++j) {
+                const V q = V{pts[3 * (a + j)], pts[3 * (a + j) + 1], pts[3 * (a + j) + 2]} - O;
+                ridge.back().push_back({dot(q, eu), dot(q, ev), std::max(0.0, dot(q, up))});
+                big = std::max(big, ridge.back().back().h);
+            }
+        }
+        const double cell = 0.16 * std::min(lu, lv);
+        auto height = [&](double x, double y) {
+            double h = 0, near = 1;  // near: 0 on a crest line, 1 away from all of them
+            for (int i = 0; i < k; ++i) {
+                const std::vector<Pt> &r = ridge[i];
+                for (std::size_t j = 0; j < r.size(); ++j) {
+                    if (j + 1 == r.size() && r.size() > 1) break;
+                    const Pt &a = r[j], &b = r[std::min(j + 1, r.size() - 1)];
+                    const double dx = b.x - a.x, dy = b.y - a.y, q = dx * dx + dy * dy;
+                    const double t = q > 0 ? std::max(0.0, std::min(1.0, ((x - a.x) * dx + (y - a.y) * dy) / q)) : 0;
+                    const double d = std::hypot(x - a.x - t * dx, y - a.y - t * dy) / std::max(1e-6, slope[i]);
+                    if (d >= 1) continue;
+                    h = std::max(h, (a.h + (b.h - a.h) * t) * std::pow(1 - d, 1.35));
+                    near = std::min(near, d);
+                }
+            }
+            const double nz = rough * ridged(x / cell + 7.3, y / cell + 3.1, seed) * std::min(1.0, 4 * near);
+            return std::max(0.0, h * (1 + 0.45 * nz) + 0.03 * big * std::max(0.0, nz));
+        };
+        const int a = nu + 1, b = nv + 1;
+        std::vector<double> pos;
+        std::vector<std::uint64_t> tri;
+        for (int layer = 0; layer < 2; ++layer)
+            for (int j = 0; j < b; ++j)
+                for (int i = 0; i < a; ++i) {
+                    const double x = lu * i / nu, y = lv * j / nv;
+                    const V q = O + eu * x + ev * y + up * (layer ? -thick : height(x, y));
+                    pos.push_back(q.x); pos.push_back(q.y); pos.push_back(q.z);
+                }
+        const int low = a * b;
+        auto quad = [&](int p, int q, int r, int s) { for (int z : {p, q, r, p, r, s}) tri.push_back(static_cast<std::uint64_t>(z)); };
+        for (int j = 0; j < nv; ++j)
+            for (int i = 0; i < nu; ++i) {
+                const int p = j * a + i;
+                quad(p, p + 1, p + a + 1, p + a);
+                quad(low + p, low + p + a, low + p + a + 1, low + p + 1);
+            }
+        for (int i = 0; i < nu; ++i) { quad(low + i, low + i + 1, i + 1, i); const int p = nv * a + i; quad(p, p + 1, low + p + 1, low + p); }
+        for (int j = 0; j < nv; ++j) { const int p = j * a, q = p + nu; quad(p, p + a, low + p + a, low + p); quad(low + q, low + q + a, q + a, q); }
+        return result(made(pos, tri), err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}
+
+extern "C" ss_mesh *ss_mesh_groove(const ss_mesh *m, const double *path, int n, int closed, double width, char *err, int err_cap) {
+    if (!m || !path || n < 2 || !(width > 0)) { put(err, err_cap, "Draw a line on the body first"); return nullptr; }
+    try {
+        const Manifold body = ss::to_manifold(m->mesh);
+        const MeshGL64 g = body.GetMeshGL64();
+        std::vector<V> p = points(path, n, closed != 0);
+        if (p.size() < (closed ? 3u : 2u)) { put(err, err_cap, "Draw a line on the body first"); return nullptr; }
+        double L = 0;
+        for (std::size_t i = 1; i < p.size(); ++i) L += len(p[i] - p[i - 1]);
+        p = dense(p, std::max(L / 300, 1.5 * width), closed != 0);
+        for (V &q : p) q = onto(g, q);
+        std::vector<double> flat;
+        for (const V &q : p) { flat.push_back(q.x); flat.push_back(q.y); flat.push_back(q.z); }
+        p = points(flat.data(), static_cast<int>(p.size()), closed != 0);
+        if (p.size() < (closed ? 3u : 2u)) { put(err, err_cap, "Draw a line on the body first"); return nullptr; }
+        const Manifold cut = tube(p, std::vector<double>(p.size(), width / 2), 8, closed != 0);
+        if (!good(cut)) { put(err, err_cap, "The line turns too sharply for this width"); return nullptr; }
+        const Manifold out = body - cut;
+        if (!(out.Volume() < body.Volume())) { put(err, err_cap, "The line does not touch the body"); return nullptr; }
+        return result(out, err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}
+
+extern "C" ss_mesh *ss_mesh_ring_groove(const ss_mesh *m, const double n[3], double d, double width, char *err, int err_cap) {
+    if (!m || !n || !(width > 0)) { put(err, err_cap, "Draw a line across the body first"); return nullptr; }
+    try {
+        const V N = unit(V{n[0], n[1], n[2]});
+        const Manifold body = ss::to_manifold(m->mesh);
+        const V a = across(N), b = cross(N, a);
+        // the body turned so that the plane is z = 0: its section's loops, then back on the body
+        manifold::mat3x4 M;
+        M[0] = V{a.x, b.x, N.x}; M[1] = V{a.y, b.y, N.y}; M[2] = V{a.z, b.z, N.z}; M[3] = V{0, 0, -d};
+        const manifold::Polygons loops = body.Transform(M).Slice(0);
+        std::vector<Manifold> cuts;
+        for (const auto &l : loops) {
+            std::vector<double> flat;
+            for (const auto &q : l) { const V w = a * q.x + b * q.y + N * d; flat.push_back(w.x); flat.push_back(w.y); flat.push_back(w.z); }
+            std::vector<V> p = points(flat.data(), static_cast<int>(l.size()), true);
+            if (p.size() < 3) continue;
+            double L = 0;
+            for (std::size_t i = 0; i < p.size(); ++i) L += len(p[(i + 1) % p.size()] - p[i]);
+            if (L < 4 * width) continue;
+            // corners closer than half the width would fold the round section: thin them
+            std::vector<V> q{p[0]};
+            for (std::size_t i = 1; i < p.size(); ++i) if (len(p[i] - q.back()) > 0.5 * width && len(p[i] - q[0]) > 0.5 * width) q.push_back(p[i]);
+            if (q.size() < 3) continue;
+            const Manifold t = tube(q, std::vector<double>(q.size(), width / 2), 8, true);
+            if (good(t)) cuts.push_back(t);
+        }
+        if (cuts.empty()) { put(err, err_cap, "The line does not cross the body"); return nullptr; }
+        const Manifold out = body - Manifold::BatchBoolean(cuts, manifold::OpType::Add);
+        return result(out, err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}

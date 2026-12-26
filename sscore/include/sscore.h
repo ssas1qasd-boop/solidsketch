@@ -570,6 +570,26 @@ unsigned char *ss_stl_binary(const ss_mesh *const *m, int n, const char *header,
    malloc'ed NUL-terminated text (ss_free) and its length in *size, or NULL. */
 char *ss_obj_text(const ss_mesh *const *m, int n, const char *app, int *size);
 
+/* Scene tools (docs/SCENE-TOOLS.md, owner 2026-12-26). All return a new closed body, or NULL with a message in err. */
+/* The body rounded like a subdivision surface: every triangle split 2^level per side (level 1..4), then averaged with its
+   neighbours; amount 0..1 mixes between the sharp and the smooth body. */
+ss_mesh *ss_mesh_smooth(const ss_mesh *m, double amount, int level, char *err, int err_cap);
+/* A field line drawn by one stroke (n points, 3 numbers each): a round line of radius r that thins out to its end, with
+   `companions` finer threads fanning out up to `spread` at right angles to `side` (NULL: any), and an arrowhead at each
+   of `arrows` (0..1 along the line). */
+ss_mesh *ss_field_line(const double *pts, int n, double r, int companions, double spread, const double side[3],
+                       const double *arrows, int arrow_count, char *err, int err_cap);
+/* A ground patch (corner, two sides u and v, nu x nv cells, thick below) with a mountain under each of k ridge lines:
+   counts[i] points at their crest height, falling to the ground over slope[i]. rough 0..1 adds creases (the same for the
+   same seed); the crest lines themselves keep their height. */
+ss_mesh *ss_terrain(const double corner[3], const double u[3], const double v[3], int nu, int nv, double thick,
+                    const double *pts, const int *counts, const double *slope, int k, double rough, unsigned seed,
+                    char *err, int err_cap);
+/* A round groove (`width` across, half as deep) along a line laid on the body's surface; closed: 1 = a ring. */
+ss_mesh *ss_mesh_groove(const ss_mesh *m, const double *path, int n, int closed, double width, char *err, int err_cap);
+/* The same groove all the way round where the plane n . x = d (n of length 1) cuts the body. */
+ss_mesh *ss_mesh_ring_groove(const ss_mesh *m, const double n[3], double d, double width, char *err, int err_cap);
+
 #ifdef __cplusplus
 }
 #endif
