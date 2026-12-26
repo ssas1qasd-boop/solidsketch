@@ -61,6 +61,6 @@ class SceneRulesTest {
         tube(0.5, 1.0); tube(0.15, 0.3)
         assertEquals(0.5, SceneRules.lightRadius(t.toFloatArray()), 0.01)
         // a flat side has no bend: no limit
-        assertEquals(Double.MAX_VALUE, SceneRules.lightRadius(FloatArray(18) { if (it % 6 == 5) 1f else (it * 7 % 5).toFloat() }), 0.0)
+        assertEquals(Double.MAX_VALUE, SceneRules.lightRadius(FloatArray(18) { if (it % 6 == 5) 1f else if (it % 6 > 2) 0f else (it * 7 % 5).toFloat() }), 0.0)
     }
 }

@@ -5,7 +5,7 @@ import org.junit.Test
 
 class MatRulesTest {
     @Test fun materials() {
-        assertEquals(7, MatRules.NAMES.size)
+        assertEquals(9, MatRules.NAMES.size)
         assertEquals("Glow", MatRules.name(MatRules.keyOf(MatRules.GLOW)))
         assertEquals(0xe0b54a, MatRules.color(2, 0x123456))
         assertEquals(0x123456, MatRules.color(-1, 0x123456))

@@ -125,17 +125,19 @@ def lines():
             else: raise RuntimeError(f'line {i}: no pod at its start')
             if x or y: L=np.r_[[q],L]
         at=h[0]
-        # where the pod's rim would hide it, the line runs just before the rim: moved along the picture's own rays, so the picture stays
+        # the app lays a finger's line in the upright plane that faces the eye, through the point first touched: the same here
         s_=np.linspace(0,1,81); u_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; L=np.stack([np.interp(s_*u_[-1],u_,x) for x in L.T],1)
-        if k!='h':
-            D_=np.linalg.norm(L-cam.C,axis=1); m_=D_.copy()
-            for j in range(1,30):
-                g=look.hit(L[j])
-                if g and g[0][:3] in('pod','rin','wel') and g[1]<D_[j]*1.004: m_[j]=g[1]-1.2
-            from scipy.ndimage import minimum_filter1d,gaussian_filter1d
-            f_=np.minimum(gaussian_filter1d(minimum_filter1d(m_/D_,5),2),m_/D_); f_[0]=1; L=cam.C+(L-cam.C)*f_[:,None]
+        if pod[1]=='n' and k!='h':
+            # the finger goes down on the upper lip of the pod's rim, the part nearest to the eye, and runs over the light: the line then passes in front of the lower rim
+            z=(L[0]-cam.C)@cam.f; up=None; lit=False
+            for y in range(1,60):
+                q=L[0]+y*cam.u*z/F; g=look.hit(q); n_=g[0][:3] if g else ''
+                if n_ in('rin','wel'): lit=True
+                elif lit and n_=='pod': up=q; break
+            if up is not None: L=np.r_[[up],L]; u_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; L=np.stack([np.interp(s_*u_[-1],u_,x) for x in L.T],1)
+        h=look.hit(L[0]); at=h[0]; d_=L-cam.C; p0=cam.C+d_[0]*h[1]/h[2]; n0=(p0-cam.C)*[1,1,0]; n0/=np.linalg.norm(n0); L=cam.C+d_*(((p0-cam.C)@n0)/(d_@n0))[:,None]
         u_=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; t=[u_[np.linalg.norm(np.cross(L-cam.C,(q-cam.C)/np.linalg.norm(q-cam.C)),axis=1).argmin()]/u_[-1] for q in Q]
-        add(f'line{i}',K.line(L,r,th,sp,f0,t,at),GLOW)
+        add(f'line{i}',K.line(L,r,th,sp,n0,t,at),GLOW)
 def grid_():
     for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.14 if i in(8,25) else .03),DARK,False)
 def land():
