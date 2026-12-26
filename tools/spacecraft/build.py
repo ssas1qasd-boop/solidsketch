@@ -69,7 +69,7 @@ def pods_():
         d=h*1.25; rings=[(R*.95,-14),(R*.97,-.6),(R,.0),(R*.985,.7),(R-(R-r)*.3,d*.84),(R-(R-r)*.55,d),(r*1.05,d*1.02)]
         m=[('pod',K.boolean(K.loft([at(*v_) for v_ in rings],False),K.loft([at(r*1.0,d-1.1),at(r*1.02,d*1.5)],False),1),WHITE)]
         w=[(0,d-1.6),(r*.99,d-1.6),(r*.99,d-1.),(0,d-1.)]; m.append(('well',K.revolve(w,[x,y,z],e,f,n),STEEL))
-        for j,(p,q_) in enumerate([(.965,.86),(.73,.722),(.61,.604),(.49,.484),(.36,.354),(.21,.202)]):
+        for j,(p,q_) in enumerate([(.965,.86),(.7,.69),(.52,.512),(.34,.332)]):
             w=[(r*q_,d-1.2),(r*p,d-1.2),(r*p,d-.4),(r*q_,d-.4)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW))
         for k,b,c in m:
             add(f'{k}_{i}',b,c,k=='pod')
@@ -77,14 +77,18 @@ def pods_():
 def lines():
     for i,(pod,k,L,Q) in enumerate(lines3()):
         t=[np.linalg.norm(L-q,axis=1).argmin()/(len(L)-1) for q in Q]
-        r,th,sp={'m':(.42,10,8.),'t':(.3,1,1.2),'l':(.22,0,0.)}[k]
+        r,th,sp={'m':(.75,10,8.),'t':(.36,2,2.),'l':(.3,0,0.)}[k]
         add(f'line{i}',K.line(L,r,th,sp,f0,t),GLOW)
 def grid_():
-    for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.28 if i in(8,25) else .06),DARK,False)
+    for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.14 if i in(8,25) else .03),DARK,False)
 def land():
     c=xyz(A([-HALF]),A([DNEAR]),A([GZ]))[0]; R=ridges3()
-    add('land',K.terrain(c,r0*2*HALF,f0*(DFAR-DNEAR),232,176,30,[q for q,_ in R],[w for _,w in R],.55,3),STEEL)
-    for i,L in enumerate(roads3()): add(f'road{i}',K.line(L+[0,0,1.4],.05),DARK,False)
+    add('land',K.terrain(c,r0*2*HALF,f0*(DFAR-DNEAR),320,250,30,[q for q,_ in R],[w for _,w in R],.55,3),STEEL)
+    # the roads lie on the ground: every point is put on the terrain's own surface
+    t=K.tris(B['land'][0],40.).reshape(-1,6)[:,:3]; t=t[t[:,2]>GZ-1]; from scipy.spatial import cKDTree; k=cKDTree(t[:,:2])
+    for i,L in enumerate(roads3()):
+        n=max(2,int(np.linalg.norm(np.diff(L,axis=0),axis=1).sum()/6)); s=np.r_[0,np.cumsum(np.linalg.norm(np.diff(L,axis=0),axis=1))]; L=np.stack([np.interp(np.linspace(0,s[-1],n),s,c) for c in L.T],1)
+        L[:,2]=t[k.query(L[:,:2]*K.FLIP[:2],k=8)[1],2].max(1)+.7; add(f'road{i}',K.line(L,.03),DARK,False)
 def base():
     Rz=A([[np.cos(BANG),-np.sin(BANG)],[np.sin(BANG),np.cos(BANG)]])
     for nm,k,p,w,l,h in BASE:
@@ -105,7 +109,7 @@ if __name__=='__main__':
     for n in sys.argv[1:] or PARTS: t=time.time(); PARTS[n](); print(n,'%.1f s'%(time.time()-t))
     bodies=[]; N=0
     for n,(m,c,w) in B.items():
-        a=K.tris(m,180. if c==GLOW else 40.); a.astype(np.float32).tofile(OUT+n+'.bin'); N+=len(a)//18; bodies.append(dict(file=OUT+n+'.bin',color=c))
+        a=K.tris(m,180. if c in(GLOW,DARK) else 40.); a.astype(np.float32).tofile(OUT+n+'.bin'); N+=len(a)//18; bodies.append(dict(file=OUT+n+'.bin',color=c))
         if c not in(GLOW,DARK): K.wires(m,'feature_edges').astype(np.float32).tofile(OUT+n+'.e.bin'); bodies[-1]['edges']=OUT+n+'.e.bin'
         if w and c!=GLOW: K.wires(m).astype(np.float32).tofile(OUT+n+'.w.bin'); bodies[-1]['wires']=OUT+n+'.w.bin'
     print(len(B),'bodies',N,'triangles')

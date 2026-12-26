@@ -225,9 +225,14 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glCullFace(GLES30.GL_BACK)
             GLES30.glFrontFace(GLES30.GL_CCW)
             val moved = s.movingMatrix?.takeIf { s.moving != null }
-            for (lines in 0..(if (s.studio) 1 else 0)) for (body in s.bodies) {
+            for (lines in 0..1) { if (lines == 1) {  // Studio: the see-through lines after everything solid and the light round them
+                if (s.studio) drawOutline(s, cam, moved)
+                drawHalos(s, cam, moved)
+                if (!s.studio) break
+            }
+            for (body in s.bodies) {
                 val lineBody = s.studio && body !== s.selected && (body.color == MatRules.GLOW || body.color == MatRules.DARK)
-                if (lineBody != (lines == 1)) continue  // Studio: the see-through lines after everything solid
+                if (lineBody != (lines == 1)) continue
                 val (tris, _) = bodyBuffers.getOrPut(body) { buffer(body.tris) to buffer(body.edges) }
                 // owner 2026-12-01 bug 1: the eye inside a body (a huge one after a step): its back faces are what is seen
                 val inside = body in insideBodies
@@ -235,7 +240,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
                 val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) GLOW_LIGHT else 0
-                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), 1f)
+                GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), if (lineBody && c == MatRules.DARK) STUDIO_DARK else 1f)
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
                 val shift = moved != null && body === s.moving && !s.ghost
                 if (shift) uniformMatrix(meshProgram, "uModel", moved!!)
@@ -245,9 +250,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (lineBody) lineMode(cam, false)
                 if (shift) uniformMatrix(meshProgram, "uModel", IDENTITY)
                 if (inside) GLES30.glEnable(GLES30.GL_CULL_FACE)
-            }
-            if (s.studio) drawOutline(s, cam, moved)
-            drawHalos(s, cam, moved)
+            } }
             GLES30.glDisable(GLES30.GL_CULL_FACE)  // ghosts, previews and highlights: both sides (web DoubleSide)
             if (moved != null && s.ghost) bodyBuffers[s.moving]?.let { (tris, _) ->
                 val c = s.ghostColor ?: s.moving!!.color
@@ -514,13 +517,14 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val EDGE = 0x262b34                            // web: edgeMaterial (light theme)
         val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
         // Glow and Studio view (docs/SCENE-TOOLS.md)
-        const val GLOW_LIGHT = 0x9a6478
+        const val GLOW_LIGHT = 0xa00a00
         const val GLOW_HALO = 0x7ccff6
-        val HALO = listOf(0.6 to 0.42f, 1.7 to 0.24f, 4.0 to 0.13f, 8.0 to 0.07f, 14.0 to 0.03f)  // dp out, strength
+        val HALO = listOf(0.6 to 0.40f, 1.5 to 0.22f, 3.5 to 0.11f, 7.0 to 0.06f, 14.0 to 0.035f)  // dp out, strength
         val STUDIO_TOP = doubleArrayOf(0.17, 0.17, 0.17)
         val STUDIO_BOTTOM = doubleArrayOf(0.80, 0.80, 0.80)
         const val STUDIO_LINE = 0.35  // dp
-        const val STUDIO_THIN = 0.3  // dp added round a line body
+        const val STUDIO_THIN = 0.16  // dp added round a line body
+        const val STUDIO_DARK = 0.6f  // strength of a dark line body
         const val STUDIO_EDGE = 0.6f
         const val STUDIO_WIRE = 0.5f
         const val SELECTED = 0x38bdf0
@@ -620,7 +624,7 @@ uniform vec3 uEye;
 uniform float uInflate;
 uniform highp float uHalo;
 uniform float uFar;
-out vec3 vNor;
+centroid out vec3 vNor;  // centroid: a line thinner than a pixel must not read its width outside its own triangle
 out vec3 vToEye;
 uniform float uReach;  // Studio: see FLAT_VS
 out float vFade;
@@ -641,7 +645,7 @@ uniform vec4 uColor;
 uniform vec3 uEmissive;
 uniform highp float uHalo;
 uniform float uStudio;
-in vec3 vNor;
+centroid in vec3 vNor;
 in vec3 vToEye;
 in float vFade;
 out vec4 color;
@@ -654,8 +658,8 @@ void main() {
     if (uHalo > 0.5) { color = vec4(uColor.rgb, uColor.a * head * head * length(vNor)); return; }
     float light = min(0.45 + 0.55 * head, 1.0);     // ambient 0.45 + headlight 0.55: never above 1, no face goes black
     // Studio view: light from the sky, so tops are bright and undersides dark (docs/SCENE-TOOLS.md)
-    if (uStudio > 0.5) light = min(0.98, 0.45 + 0.07 * head + 0.38 * smoothstep(-0.9, 0.3, n.z));
-    vec3 warm = uStudio > 0.5 ? vec3(1.03, 1.0, 0.97) : vec3(1.0);  // Studio's lamp is a little warm: steel reads grey, not blue
+    if (uStudio > 0.5) light = min(0.98, 0.45 + 0.07 * head + 0.38 * smoothstep(-0.9, 0.3, n.z)) - 0.16 * max(0.0, dot(n.xy, vec2(0.86, -0.52)));  // and the sun low on the other side
+    vec3 warm = uStudio > 0.5 ? vec3(1.015, 1.0, 0.985) : vec3(1.0);  // Studio's lamp is a little warm: steel reads grey, not blue
     color = vec4(uColor.rgb * light * warm + uEmissive, uColor.a);
 }"""
 

@@ -21,8 +21,14 @@
              P all = own(ss_field_line(p.data(), 21, 1, 4, 6, side, ar, 1, err, sizeof err));
              expect(o, line && all, std::string("made: ") + err);
              if (!o.error.empty()) return o;
-             // a decagon r going from 1 to 0.2: area 5 sin 36 deg r^2
-             const double want = 5 * std::sin(std::acos(-1.0) / 5) * 100 * (1 + 0.2 + 0.2 * 0.2) / 3, v = ss_mesh_volume(line.get());
+             // decagons (area 5 sin 36 deg r^2) of the line's own radii, 40 rings
+             double want = 0;
+             const auto rr = [](double x) { return (1 - 0.35 * x) * std::min(1.0, 0.05 + 0.95 * (1 - x) / 0.3); };
+             for (int i = 0; i < 39; ++i) {
+                 const double a = rr(i / 39.0), b = rr((i + 1) / 39.0);
+                 want += 5 * std::sin(std::acos(-1.0) / 5) * 100 / 39 * (a * a + a * b + b * b) / 3;
+             }
+             const double v = ss_mesh_volume(line.get());
              expect(o, std::fabs(v - want) < 0.002 * want, "volume " + std::to_string(v) + " wanted " + std::to_string(want));
              expect(o, ss_mesh_volume(all.get()) > 1.2 * v && ss_mesh_is_solid(all.get()) == 1, "threads and the arrow added, closed");
              int n = 0; float *d = ss_mesh_render_data(all.get(), 0, &n);
@@ -30,7 +36,7 @@
              for (int i = 0; i < n; i += 6) { x0 = std::min(x0, d[i]); x1 = std::max(x1, d[i]); y = std::max(y, std::fabs(d[i + 1])); z = std::max(z, std::fabs(d[i + 2])); }
              ss_free(d);
              expect(o, std::fabs(x0) < 0.2 && std::fabs(x1 - 100) < 0.2, "runs from 0 to 100: " + std::to_string(x0) + " to " + std::to_string(x1));
-             expect(o, z > 5.9 && z < 6.5 && y < 4.4, "the threads fan out in the plane at right angles to side: y " + std::to_string(y) + " z " + std::to_string(z));
+             expect(o, z > 8.3 && z < 8.8 && y < 4.4, "the threads fan out in the plane at right angles to side: y " + std::to_string(y) + " z " + std::to_string(z));
              return o;
          }, false},
         {"scene terrain: a ridge 40 high keeps its crest height, the far ground stays flat, closed; the same seed gives the same body", [] {

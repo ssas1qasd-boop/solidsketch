@@ -241,19 +241,21 @@ extern "C" ss_mesh *ss_field_line(const double *pts, int n, double r, int compan
         V s = side ? unit(V{side[0], side[1], side[2]}) : V{0, 0, 0};
         std::vector<Manifold> parts;
         std::vector<double> R(N);
-        for (int i = 0; i < N; ++i) R[i] = r * (1 - 0.8 * i / (N - 1));  // it thins out to its end
+        const auto thin = [](double x) { return (1 - 0.35 * x) * std::min(1.0, 0.05 + 0.95 * (1 - x) / 0.3); };  // it runs out over its last third
+        for (int i = 0; i < N; ++i) R[i] = r * thin(double(i) / (N - 1));
         parts.push_back(tube(c, R, 10, false));
         for (int k = 0; k < companions; ++k) {
             // threads either side of the main line, close at the start and fanning out along it
             const double off = spread * (k / 2 + 1) / std::max(1, (companions + 1) / 2) * (k % 2 ? -1 : 1);
+            const double clear = (1.6 + 0.8 * (k / 2)) * r * (k % 2 ? -1 : 1);  // the threads start beside each other, not inside the main line
             std::vector<V> q(N);
             for (int i = 0; i < N; ++i) {
                 const V t = unit(c[std::min(N - 1, i + 1)] - c[std::max(0, i - 1)]);
                 V w = cross(t, s);
                 w = len(w) > 1e-6 ? unit(w) : across(t);
-                q[i] = c[i] + w * (off * (0.12 + 0.88 * std::pow(double(i) / (N - 1), 1.4)));
+                q[i] = c[i] + w * (clear + off * (0.12 + 0.88 * std::pow(double(i) / (N - 1), 1.4)));
             }
-            for (int i = 0; i < N; ++i) R[i] = (k % 3 ? 0.35 : 0.5) * r * (1 - 0.85 * i / (N - 1));
+            for (int i = 0; i < N; ++i) R[i] = (k % 3 ? 0.2 : 0.32) * r * thin(double(i) / (N - 1));
             parts.push_back(tube(q, R, 6, false));
         }
         for (int k = 0; k < arrow_count; ++k) {
@@ -306,11 +308,12 @@ extern "C" ss_mesh *ss_terrain(const double corner[3], const double u[3], const 
                     const double t = q > 0 ? std::max(0.0, std::min(1.0, ((x - a.x) * dx + (y - a.y) * dy) / q)) : 0;
                     const double d = std::hypot(x - a.x - t * dx, y - a.y - t * dy) / std::max(1e-6, slope[i]);
                     if (d >= 1) continue;
+                    const double dr = std::sqrt(d * d + 0.0064) - 0.08;  // the crest is rounded, not a knife's edge
                     // water cuts gullies straight down a slope: they follow the place along the crest, or the angle round its ends
                     double s = at[i][j] + t * std::sqrt(q);
                     if (t <= 0 || t >= 1 || q <= 0) s += (t >= 1 ? 1 : -1) * 0.5 * slope[i] * std::atan2(y - (t >= 1 ? b.y : a.y), x - (t >= 1 ? b.x : a.x));
                     const double g = ridged(s / (0.5 * slope[i]) + 11.7 * i, 0.5 * d + 5.1 * ((x - a.x) * dy > (y - a.y) * dx), seed + 17u, 2) - 0.3;
-                    h = std::max(h, (a.h + (b.h - a.h) * t) * std::pow(1 - d, 1.35) * (1 + 0.45 * rough * g * std::min(1.0, 2.5 * d)));
+                    h = std::max(h, (a.h + (b.h - a.h) * t) * std::pow(1 - dr, 1.35) * (1 + 0.45 * rough * g * std::min(1.0, 2.5 * d)));
                     near = std::min(near, d);
                 }
             }
@@ -320,23 +323,29 @@ extern "C" ss_mesh *ss_terrain(const double corner[3], const double u[3], const 
         const int a = nu + 1, b = nv + 1;
         std::vector<double> pos;
         std::vector<std::uint64_t> tri;
-        for (int layer = 0; layer < 2; ++layer)
-            for (int j = 0; j < b; ++j)
-                for (int i = 0; i < a; ++i) {
-                    const double x = lu * i / nu, y = lv * j / nv;
-                    const V q = O + eu * x + ev * y + up * (layer ? -thick : height(x, y));
-                    pos.push_back(q.x); pos.push_back(q.y); pos.push_back(q.z);
-                }
-        const int low = a * b;
+        auto put_at = [&](double x, double y, double z) { const V q = O + eu * x + ev * y + up * z; pos.push_back(q.x); pos.push_back(q.y); pos.push_back(q.z); };
+        for (int j = 0; j < b; ++j)
+            for (int i = 0; i < a; ++i) { const double x = lu * i / nu, y = lv * j / nv; put_at(x, y, height(x, y)); }
+        // below: only the rim and one middle point, the flat underside needs no grid
+        std::vector<int> rim;
+        for (int i = 0; i < nu; ++i) rim.push_back(i);
+        for (int j = 0; j < nv; ++j) rim.push_back(j * a + nu);
+        for (int i = nu; i > 0; --i) rim.push_back(nv * a + i);
+        for (int j = nv; j > 0; --j) rim.push_back(j * a);
+        const int low = a * b, m = static_cast<int>(rim.size());
+        for (int p : rim) put_at(lu * (p % a) / nu, lv * (p / a) / nv, -thick);
+        put_at(lu / 2, lv / 2, -thick);
         auto quad = [&](int p, int q, int r, int s) { for (int z : {p, q, r, p, r, s}) tri.push_back(static_cast<std::uint64_t>(z)); };
         for (int j = 0; j < nv; ++j)
             for (int i = 0; i < nu; ++i) {
                 const int p = j * a + i;
                 quad(p, p + 1, p + a + 1, p + a);
-                quad(low + p, low + p + a, low + p + a + 1, low + p + 1);
             }
-        for (int i = 0; i < nu; ++i) { quad(low + i, low + i + 1, i + 1, i); const int p = nv * a + i; quad(p, p + 1, low + p + 1, low + p); }
-        for (int j = 0; j < nv; ++j) { const int p = j * a, q = p + nu; quad(p, p + a, low + p + a, low + p); quad(low + q, low + q + a, q + a, q); }
+        for (int i = 0; i < m; ++i) {
+            const int n = (i + 1) % m;
+            quad(rim[i], low + i, low + n, rim[n]);
+            for (int z : {low + n, low + i, low + m}) tri.push_back(static_cast<std::uint64_t>(z));
+        }
         return result(made(pos, tri), err, err_cap);
     } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
 }
