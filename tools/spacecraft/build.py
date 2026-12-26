@@ -40,7 +40,7 @@ def ship():
     say('1 · بدن المركبة: مقاطع مرسومة ثم Loft'); over()
     v=np.load(os.path.dirname(os.path.abspath(__file__))+'/sections.npy')[2:-2]; add('hull',K.loft([sect(q,48,np.pi/4) for q in v],True,True))
     say('2 · خطوط حول البدن: Groove · Around')
-    for x,w in ((108.4,.55),(165.5,.55),(167.4,.2)): B['hull'][0]=K.ring(B['hull'][0],[1,0,0],x,w)
+    for x,w in ((108.4,.2),(165.5,.2)): B['hull'][0]=K.ring(B['hull'][0],[1,0,0],x,w)
     T=np.linspace(0,np.pi,21); L=[]
     for u in (.004,.06,.2,.4,.62,.82,.94,.985):
         q=s.canopy(A([u]),T)[0]; w=abs(q[0,1]); b=q[0,2]-5-0*T[1:-1]; L.append(np.r_[q,np.c_[q[1:-1,0],q[1:-1,1][::-1],b][::4]])
@@ -48,10 +48,10 @@ def ship():
     say('4 · الشبابيك: Groove بالإصبع')
     W=surf(FE['win1'],True); W=cornered(W,80,2)
     for P in (W,closed(surf(FE['win2'],True),60)):   # each window: a bold line and a thin one round it
-        B['canopy'][0]=K.groove(B['canopy'][0],P,.5,True); c=P.mean(0); B['canopy'][0]=K.groove(B['canopy'][0],P+(P-c)/np.linalg.norm(P-c,axis=1)[:,None]*1.5,.2,True)
+        B['canopy'][0]=K.groove(B['canopy'][0],P,.2,True)
     say('5 · العين الجانبية: Groove ثم Subtract')
     lo,li=pointed(surf(FE['lensO']),0,6),pointed(surf(FE['lensI']),0,5)
-    for P,w in((lo,.55),(scale(li,1.09),.3)): B['hull'][0]=K.groove(B['hull'][0],P,w,True)
+    for P,w in((lo,.2),): B['hull'][0]=K.groove(B['hull'][0],P,w,True)
     c=li.mean(0); n=np.linalg.svd(li-c)[2][2]; n*=np.sign(n@(cam.C-c)); U,V=li[:15],np.r_[li[14:],li[:1]][::-1]; t=np.linspace(0,1,7)[:,None]    # the eye: quads across it
     ix=np.r_[.3,1:14,13.7]; U,V=[np.stack([np.interp(ix,np.arange(15),q[:,j]) for j in range(3)],1) for q in (U,V)]
     e=[np.r_[[u+n*3],u+(v-u)*t-n*(2.4*np.sin(np.pi*np.clip(i/14,.06,.94))**.5*(1-t)+.15),[v+n*3]] for i,(u,v) in enumerate(zip(U,V))]; cut('hull',K.loft(e,False))
@@ -60,7 +60,7 @@ def ship():
     B['hull'][0]=K.groove(B['hull'][0],surf(FE['slotL']),.9,False)
     px=lambda L:surf(A(L,float)); v=cornered(px([(417,504.6),(476,506.6),(536,509.8),(520,517),(502.5,522.6),(465,521.2),(428,518.6),(419,512)]),48,2)
     vi=px([(421,505.3),(520,509.4),(506,518.4),(429,515.6)]); c=v.mean(0); n=np.linalg.svd(v-c)[2][2]; n*=np.sign(n@(cam.C-c)); sink('hull',v,.6,.02); vi=cornered(vi,40,2); sink('hull',vi,.9,0); add('vent',K.loft([scale(vi,.995)-n*1.45,scale(vi,.995)-n*2.2],False),STEEL,False)
-    B['hull'][0]=K.groove(B['hull'][0],scale(v,1.03),.3,True)
+    B['hull'][0]=K.groove(B['hull'][0],scale(v,1.03),.15,True)
     say('7 · شرائح التهوية: Loft')
     for i,x in enumerate(np.linspace(442,513,15)):
         y=506.1+(x-441)*.045; r=min(1,(521.5-x)/9.) if x>512 else 1; p,q=px([(x,y),(x-10*r,y+10*r)]); e=px([(x+.45,y)])[0]-p; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*.9,A([p-e,p+e,q+e,q-e])-n*1.45],False),DARK,False)
@@ -90,14 +90,17 @@ def ship():
     add('fin',K.loft(L,False))
 def pods_():
     say('10 · المحركات السفلية: Loft و Revolve و Mirror'); over(0,900,.05)
+    fit=np.load('pods3.npy')
     for i,(v,far) in enumerate([(pods[0],1),(pods[1],1),(pods[2],0)]):
-        x,y,z,ax,ay,R,r,h=v; n,e,f=frame(ax,ay)
-        q=np.linspace(0,2*np.pi,32,endpoint=False); at=lambda rr,hh:A([x,y,z])+rr*(np.cos(q)[:,None]*e+np.sin(q)[:,None]*f)+hh*n
-        d=h*1.25; rings=[(R*.95,-14),(R*.97,-.6),(R,.0),(r+(R-r)*.6,d*.9),(r+(R-r)*.45,d),(r*1.02,d*1.02)]
-        m=[('pod',K.boolean(K.loft([at(*v_) for v_ in rings],False),K.loft([at(r*1.0,d-1.1),at(r*1.02,d*1.5)],False),1),WHITE)]
+        if far: x,y,z,ax,ay,R,R1,h1,R2,h2,r,h=fit[i]
+        else: x,y,z,ax,ay,R,r,h=v; R1,h1,R2,h2,h=R*.98,1.2,R*.88,h*1.1,h*1.35
+        n,e,f=frame(ax,ay)
+        q=np.linspace(0,2*np.pi,48,endpoint=False); at=lambda rr,hh:A([x,y,z])+rr*(np.cos(q)[:,None]*e+np.sin(q)[:,None]*f)+hh*n
+        d=h; rings=[(R*.95,-14),(R*.985,-.8),(R,0),(R1,h1),((R1+R2)/2+.25,(h1+h2)/2+.1),(R2,h2),((R2+r)/2+.5,h2+(d-h2)*.72),(r*1.05,d+.05),(r*1.0,d)]
+        m=[('pod',K.boolean(K.loft([at(*v_) for v_ in rings],False),K.loft([at(r*.99,d-1.1),at(r*1.01,d*1.5)],False),1),WHITE)]
         w=[(0,d-1.6),(r*.99,d-1.6),(r*.99,d-1.),(0,d-1.)]; m.append(('well',K.revolve(w,[x,y,z],e,f,n),BLUE))
-        for j,(p,q_) in enumerate([(.985,.84),(.76,.745),(.66,.64),(.52,.51),(.36,.345)]):
-            w=[(r*q_,d-1.2),(r*p,d-1.2),(r*p,d-.4),(r*q_,d-.4)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW if j in (0,2,4) else DARK))
+        for j,(p,q_) in enumerate([(.985,.82),(.71,.695),(.61,.585),(.56,.55)]):
+            w=[(r*q_,d-1.2),(r*p,d-1.2),(r*p,d-.4),(r*q_,d-.4)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW if j in (0,2) else DARK))
         for k,b,c in m:
             add(f'{k}_{i}',b,c,k=='pod')
             if far: add(f'{k}_{i}m',K.xf(b,MIR),c,k=='pod')
@@ -109,10 +112,10 @@ def skin():
     for i in range(len(n)):
         r=range(at[i],at[i+1]); run=[]
         for j in list(r)+[None]:
-            good=j is not None and who[j]>=0 and names[who[j]] in on and face[j]>.1
-            if run and (not good or who[j]!=who[run[-1]] or np.linalg.norm(P[j]-P[run[-1]])>6*np.linalg.norm(X[j]-X[run[-1]])/F*np.linalg.norm(P[j]-cam.C)):
+            good=j is not None and who[j]>=0 and names[who[j]] in on and face[j]>.02
+            if run and (not good or who[j]!=who[run[-1]] or np.linalg.norm(P[j]-P[run[-1]])>14*np.linalg.norm(X[j]-X[run[-1]])/F*np.linalg.norm(P[j]-cam.C)):
                 q=P[run]
-                if len(q)>2 and np.linalg.norm(np.diff(q,axis=0),axis=1).sum()>2.5: got.setdefault(names[who[run[0]]],[]).append((q,w[i]))
+                if len(q)>1 and np.linalg.norm(np.diff(q,axis=0),axis=1).sum()>.9: got.setdefault(names[who[run[0]]],[]).append((q,w[i]))
                 run=[]
             if good: run.append(j)
     for k,L in got.items():

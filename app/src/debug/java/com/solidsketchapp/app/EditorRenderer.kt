@@ -673,7 +673,7 @@ void main() {
     if (uHalo > 0.5) { color = vec4(uColor.rgb, uColor.a * head * head * length(vNor)); return; }
     float light = min(0.45 + 0.55 * head, 1.0);     // ambient 0.45 + headlight 0.55: never above 1, no face goes black
     // Studio view: light from the sky, so tops are bright and undersides dark (docs/SCENE-TOOLS.md)
-    if (uStudio > 0.5) light = min(1.0, 0.46 + 0.08 * head + 0.42 * smoothstep(-0.9, 0.3, n.z)) - 0.16 * max(0.0, dot(n.xy, vec2(0.86, -0.52)));  // and the sun low on the other side
+    if (uStudio > 0.5) light = 0.493 + 0.423 * smoothstep(-0.841, 0.107, n.z) - 0.063 * max(0.0, n.z - 0.2) - 0.259 * max(0.0, dot(n.xy, vec2(-0.869, 0.495)));  // and one side a little darker
     vec3 warm = uStudio > 0.5 ? vec3(1.015, 1.0, 0.985) : vec3(1.0);  // Studio's lamp is a little warm: steel reads grey, not blue
     color = vec4(uColor.rgb * light * warm + uEmissive, uColor.a);
 }"""
