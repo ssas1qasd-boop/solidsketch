@@ -114,7 +114,7 @@ PLAN=${PLAN:-$(cat scripts/emulator_plan 2>/dev/null || echo full)}
 STEP_FILES="box-shell.step"
 log "plan: $PLAN"
 shot 00-start
-step "Open crankshaft.ss" open crankshaft.ss
+[ "$PLAN" = craft ] || step "Open crankshaft.ss" open crankshaft.ss  # craft: an empty screen from its first frame
 cmd fit fit > /dev/null
 if [ "$PLAN" = m9 ]; then  # M9 final (owner 2026-11-24): everything once, the crankshaft STEP included
   STEP_FILES="box-shell.step crankshaft.step"
@@ -1201,6 +1201,10 @@ elif [ "$PLAN" = scene ]; then  # docs/SCENE-TOOLS.md: Mountain, Field line, Smo
   quick "  along the finger" scene-set around=0
   quick "  drawn" stroke 1200 12 200 20 25 200 28
   sshot 10-groove
+  quick "  Done" scene-end done
+  quick "Opening" scene Opening last
+  quick "  its outline drawn" stroke 1600 36 203 12 48 203 12 48 203 24 36 203 24 36 203 12
+  sshot 10b-opening
   quick "  Done" scene-end done
   quick "Glow" paint 6 last; sshot 11-glow
   quick "Lens very wide" lens 105; sshot 12-lens

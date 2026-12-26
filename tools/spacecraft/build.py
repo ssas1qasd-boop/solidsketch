@@ -14,7 +14,7 @@ def add(n,m,c=WHITE,wire=True):
     B[n]=[m,c,wire]
     if K.key(m) not in K.NM: return
     K.REC.append(f'name {K.nm(m)} {n}'); K.NM[K.key(m)]=n
-    if c!=GLOW: K.REC.append(f'paint2 {KEY[c]} {n}')
+    if c!=GLOW or n[:4]!='line': K.REC.append(f'paint2 {KEY[c]} {n}')
 def say(t): K.REC.append('say '+t)
 K.CAM=cam.C
 def cut(n,m): B[n][0]=K.boolean(B[n][0],m,1)
@@ -66,13 +66,20 @@ def ship():
         y=506.1+(x-441)*.045; r=min(1,(521.5-x)/9.) if x>512 else 1; p,q=px([(x,y),(x-10*r,y+10*r)]); e=px([(x+.45,y)])[0]-p; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*.9,A([p-e,p+e,q+e,q-e])-n*1.45],False),DARK,False)
     say('8 · المحرك: Loft ثم Subtract و Mirror'); over(-25,560)
     # engine nacelle: rings along it, closed below the deck, the open intake hollowed
-    v=np.load('nac.npy'); U=A([0,.07,.18,.31,.44,.57,.7,.82,.92,.985]); TT=np.linspace(0,np.pi,9); N=nac(v,U,TT)
+    v=np.load('nac.npy'); U=A([0,.07,.18,.31,.44,.57,.7,.82,.92,.985]); TT=np.linspace(0,np.pi,13); N=nac(v,U,TT)
     def low(r,z=6): return np.r_[r,(r[1:-1][::-1]-[0,0,0])*[1,1,0]+[0,0,r[:,2].min()-z]]
     m=K.loft([low(r) for r in N],False)
     M=nac(v,A([0,.05,.2,.38]),TT); M[0]-=[3,0,0]; k=[.95,.93,.76,.4]; m=K.boolean(m,K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),1)
+    M[0]=nac(v,A([.012]),TT)[0]
     c=K.loft([low(scale(r,q-.02),1) for r,q in zip(M,k)]); T=np.eye(4); T[2,3]=.35; h=K.boolean(K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),c,1,True); d=K.xf(K.boolean(c,B['hull'][0],2,True),T)
-    for n_,b in(('intake',h),('deck',d)): add(n_,b,GRAPH); add(n_+'2',K.xf(b,MIR),GRAPH)
+    for n_,b,c_ in(('intake',h,STEEL),('deck',d,GRAPH)): add(n_,b,c_); add(n_+'2',K.xf(b,MIR),c_)
     add('nacelle',m); add('nacelle2',K.xf(m,MIR))
+    # the ramp into the intake: its edge as in the picture, 6 px over the deck
+    q=lambda L:A(L,float)/7+[480,390]
+    t=q([(-70,296),(-30,288),(10,277),(55,298),(100,320),(150,343),(200,365),(243,384),(285,402),(345,425)]); e=A([.4,2.6,5,6,6.4,6.4,6.2,5.8,5,2.])
+    lo=px(q([(-66,306),(-12,322),(38,350),(82,378),(128,400),(180,420),(232,436),(280,449),(330,458),(385,460)])); hi=px(t+e[:,None]*[0,1])
+    up=e*np.linalg.norm(hi-cam.C,axis=1)/F/.94
+    mi=px((cam(lo)+cam(hi))/2); a=K.loft([A([b-[0,0,.5],m+[0,0,.3+z*.45],h+[0,0,z],h-[0,0,1.5]]) for b,m,h,z in zip(lo,mi,hi,up)],False); add('ramp',a); add('ramp2',K.xf(a,MIR))
     say('9 · الزعنفة: Loft'); over()
     F0=plane(FIN,[0,1,0],0); lo=np.r_[F0[:1]-[4,0,14],F0[:3]]; hi=np.r_[F0[-1:]+[2,0,-14],F0[::-1][:2]]; L=[]
     for z in np.linspace(F0[0,2]-10,F0[3,2]+.8,6):
@@ -146,6 +153,7 @@ if __name__=='__main__':
         if c not in(GLOW,DARK): K.wires(m,'feature_edges').astype(np.float32).tofile(OUT+n+'.e.bin'); bodies[-1]['edges']=OUT+n+'.e.bin'
         if w and c!=GLOW: K.wires(m).astype(np.float32).tofile(OUT+n+'.w.bin'); bodies[-1]['wires']=OUT+n+'.w.bin'
     print(len(B),'bodies',N,'triangles')
-    picture(); K.REC+=['studio 1','say ']+[f'expect {n} {K.volume(m):.6g}' for n,(m,c,w) in B.items()]
+    # a field line's depth comes from the finger's own plane in the app: same picture, a little longer or shorter
+    K.REC.append('ui-close'); picture(); K.REC+=['studio 1','say ']+[f'expect {n} {K.volume(m):.6g}'+' 20'*(n[:4]=='line') for n,(m,c,w) in B.items()]
     open(OUT+'recipe.txt','w').write('\n'.join(K.REC)+'\n'); print(len(K.REC),'recipe lines')
     json.dump(dict(w=1182,h=1820,dp=648,eye=list(cam.C*K.FLIP),target=list((cam.C+cam.f*300)*K.FLIP),fov=float(np.degrees(2*np.arctan(576/F))),bodies=bodies),open(OUT+'scene.json','w'))

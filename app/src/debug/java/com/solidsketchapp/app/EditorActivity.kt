@@ -1175,10 +1175,10 @@ class EditorActivity : ComponentActivity() {
                 }
                 "name" -> { val b = sceneBody(args[0]) ?: return done(false, "no body"); nameBody(b, args[1]); done(true, "") }
                 "paint2" -> { val b = sceneBody(args[1]) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); done(true, "") }
-                "expect" -> {  // body, volume: how far the body is from the drawing's own
+                "expect" -> {  // body, volume, [percent allowed]: how far the body is from the drawing's own
                     val b = sceneBody(args[0]) ?: return done(false, "no body")
                     val v = abs(SsNative.volume(b.mesh)); val w = args[1].toDouble()
-                    done(abs(v / w - 1) < 0.03, "%.2f %% off".format(java.util.Locale.US, (v / w - 1) * 100))
+                    done(abs(v / w - 1) * 100 < (args.getOrNull(2)?.toDouble() ?: 3.0), "%.2f %% off".format(java.util.Locale.US, (v / w - 1) * 100))
                 }
                 "save" -> { val f = java.io.File(filesDir, args[0]); saveTo(Uri.fromFile(f)); testWaitIdle { done(f.length() > 0, "${f.length()} bytes") } }
                 "studio" -> { studioOn = args[0] == "1"; redraw(); done(true, args[0]) }
@@ -1400,7 +1400,7 @@ class EditorActivity : ComponentActivity() {
             }
         }
         updateStatus()
-        renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio,
+        val drawn =
             scene?.let { t -> extruder.shown.map { if (it === t.body) t.preview ?: it else it } }
                 ?: bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } }
                 ?: lat?.let { l -> extruder.shown.map { if (it === l.body) l.preview ?: it else it } }
@@ -1409,7 +1409,10 @@ class EditorActivity : ComponentActivity() {
                 ?: sh?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } }
                 ?: of?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it === q.body) pv else it } } }
                 ?: sc?.let { q -> q.preview?.let { pv -> if (q.copy) extruder.shown + pv else extruder.shown.map { if (it === q.body) pv else it } } }
-                ?: impOp?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it.id == q.imp.bodyId) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList())),
+                ?: impOp?.let { q -> q.preview?.let { pv -> extruder.shown.map { if (it.id == q.imp.bodyId) pv else it } } } ?: (ubTint(secShown(extruder.shown)) + (rv?.preview ?: emptyList()) + listOfNotNull(sw?.preview) + (xf?.preview ?: emptyList()))
+        // the wires read the body's mesh: here, while a live preview still holds it (on the drawing thread it may be freed already)
+        if (studioOn) drawn.forEach { it.wires }
+        renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio, drawn,
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null && scene == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha,
