@@ -26,7 +26,7 @@ namespace PMP = CGAL::Polygon_mesh_processing;
 
 namespace ss {
 
-namespace { constexpr std::uint64_t kCellId = 1u << 30; }  // above Manifold's own face numbers (triangle indices)
+// kCellId (geometry.hpp): above Manifold's own face numbers (triangle indices)
 
 manifold::Manifold to_manifold(const Mesh &m0) {
     const Mesh *m = &m0;

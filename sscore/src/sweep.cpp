@@ -3,6 +3,7 @@
 // (Sharp) or the corner is first replaced by an arc of the given radius (Round). Loft: a skin through two or more closed
 // profiles in order, ruled between neighbours (Straight) or a Catmull-Rom curve through them (Smooth). Both are capped
 // at the ends and built as one closed mesh through ss_mesh_decode (Manifold), wound outward.
+#include "mesh_handle.hpp"
 #include "sscore.h"
 
 #include <algorithm>
@@ -108,7 +109,8 @@ ss_mesh *skin(const std::vector<std::vector<V>> &rings, char *err, int cap) {
         vol += A[0] * (B[1] * C[2] - B[2] * C[1]) - A[1] * (B[0] * C[2] - B[2] * C[0]) + A[2] * (B[0] * C[1] - B[1] * C[0]);
     }
     if (vol < 0) for (std::size_t t = 0; t < tri.size(); t += 3) std::swap(tri[t + 1], tri[t + 2]);
-    ss_mesh *out = ss_mesh_decode(pos.data(), static_cast<int>(pos.size() / 3), tri.data(), static_cast<int>(tri.size() / 3));
+    // Studio's wires: the side's own four-sided cells and each end as one, not guessed from the triangles
+    ss_mesh *out = ss_mesh_decode_cells(pos.data(), static_cast<int>(pos.size() / 3), tri.data(), static_cast<int>(tri.size() / 3), (k - 1) * m);
     if (!out) put(err, cap, "Operation produced invalid geometry");
     return out;
 }

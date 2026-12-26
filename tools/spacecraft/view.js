@@ -6,7 +6,7 @@ const kt = fs.readFileSync(__dirname + '/../../app/src/debug/java/com/solidsketc
 const sh = {}
 for (const n of ['MESH_VS', 'MESH_FS', 'FLAT_VS', 'FLAT_FS', 'BACK_VS', 'BACK_FS']) sh[n] = kt.split(`const val ${n} = """`)[1].split('"""')[0]
 const num = n => kt.match(new RegExp(`val ${n} = doubleArrayOf\\(([^)]*)`))[1].split(',').map(Number)
-sh.top = num('STUDIO_TOP'); sh.bottom = num('STUDIO_BOTTOM'); sh.wire = +kt.match(/STUDIO_WIRE = ([\d.]+)f/)[1]
+sh.top = num('STUDIO_TOP'); sh.bottom = num('STUDIO_BOTTOM'); sh.line = +kt.match(/STUDIO_LINE = ([\d.]+)/)[1]; sh.edge = +kt.match(/STUDIO_EDGE = ([\d.]+)f/)[1]; sh.wire = +kt.match(/STUDIO_WIRE = ([\d.]+)f/)[1]
 sh.halo = [...kt.match(/val HALO = listOf\((.*)\)/)[1].matchAll(/([\d.]+) to ([\d.]+)f/g)].map(m => [+m[1], +m[2]])
 for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'EDGE']) sh[n] = Number(kt.match(new RegExp(`const val ${n} = (0x\\w+)`))[1])
 ;(async () => {
@@ -33,18 +33,22 @@ for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'EDGE']) sh[n] = Number(kt.match(new
     g.viewport(0, 0, sc.w, sc.h); g.enable(g.BLEND); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE)
     g.useProgram(B); buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0)
     g.uniform3fv(u(B, 'uTop'), sh.top); g.uniform3fv(u(B, 'uBottom'), sh.bottom); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); g.clear(g.DEPTH_BUFFER_BIT)
-    for (const b of sc.bodies) { b.t = new Float32Array(await (await fetch('/x?f=' + encodeURIComponent(b.file))).arrayBuffer()); b.b = buf(b.t); if (b.wires) b.w = new Float32Array(await (await fetch('/x?f=' + encodeURIComponent(b.wires))).arrayBuffer()) }
+    for (const b of sc.bodies) { b.t = new Float32Array(await (await fetch('/x?f=' + encodeURIComponent(b.file))).arrayBuffer()); b.b = buf(b.t); if (b.edges) b.e = new Float32Array(await (await fetch('/x?f=' + encodeURIComponent(b.edges))).arrayBuffer()); if (b.wires) b.w = new Float32Array(await (await fetch('/x?f=' + encodeURIComponent(b.wires))).arrayBuffer()) }
     g.enable(g.DEPTH_TEST); g.enable(g.CULL_FACE); g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(1, 1)
     g.useProgram(M); g.uniformMatrix4fv(u(M, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(M, 'uModel'), false, I); g.uniform3fv(u(M, 'uEye'), e); g.uniform1f(u(M, 'uStudio'), 1)
     const mesh = b => { g.bindBuffer(g.ARRAY_BUFFER, b.b); g.enableVertexAttribArray(0); g.enableVertexAttribArray(1); g.vertexAttribPointer(0, 3, g.FLOAT, false, 24, 0); g.vertexAttribPointer(1, 3, g.FLOAT, false, 24, 12); g.drawArrays(g.TRIANGLES, 0, b.t.length / 6); g.disableVertexAttribArray(1) }
     const glow = b => b.color === 0x35e6ff
     for (const b of sc.bodies) { g.uniform4f(u(M, 'uColor'), ...rgb(b.color), 1); g.uniform3f(u(M, 'uEmissive'), ...(glow(b) ? rgb(sh.GLOW_LIGHT) : [0, 0, 0])); mesh(b) }
-    g.depthMask(false); g.blendFunc(g.SRC_ALPHA, g.ONE); g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uHalo'), 1); g.uniform3f(u(M, 'uEmissive'), 0, 0, 0)
     const per = 2 * Math.tan(sc.fov * Math.PI / 360) / (sc.dp || sc.h)
+    g.cullFace(g.FRONT); g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uHalo'), 2); g.uniform1f(u(M, 'uInflate'), sh.line * per); g.uniform4f(u(M, 'uColor'), .07, .08, .09, 1)
+    for (const b of sc.bodies) if (!glow(b)) mesh(b)
+    g.cullFace(g.BACK); g.uniform1f(u(M, 'uInflate'), 0)
+    g.depthMask(false); g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uHalo'), 1); g.uniform3f(u(M, 'uEmissive'), 0, 0, 0)
     for (const b of sc.bodies) if (glow(b)) for (const [d, a] of sh.halo) { g.uniform1f(u(M, 'uInflate'), d * per); g.uniform4f(u(M, 'uColor'), ...rgb(sh.GLOW_HALO), a); mesh(b) }
     g.depthMask(true); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE); g.disable(g.POLYGON_OFFSET_FILL)
     g.useProgram(L); g.uniformMatrix4fv(u(L, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(L, 'uModel'), false, I); g.uniform1f(u(L, 'uScale'), 1); g.uniform4f(u(L, 'uColor'), ...rgb(sh.EDGE), sh.wire)
     for (const b of sc.bodies) if (!glow(b) && b.w && b.w.length) { const w = b.w; buf(w); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0); g.drawArrays(g.LINES, 0, w.length / 3) }
+    g.uniform4f(u(L, 'uColor'), ...rgb(sh.EDGE), sh.edge); for (const b of sc.bodies) if (!glow(b) && b.e && b.e.length) { buf(b.e); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0); g.drawArrays(g.LINES, 0, b.e.length / 3) }
     if (g.getError()) console.log('GL error')
   }, { sc, sh })
   await p.screenshot({ path: out }); await b.close()

@@ -260,8 +260,8 @@ extern "C" ss_mesh *ss_field_line(const double *pts, int n, double r, int compan
             const double f = std::max(0.0, std::min(1.0, arrows[k])) * (N - 1);
             const int i = std::min(N - 2, static_cast<int>(f));
             const V d = unit(c[i + 1] - c[i]);
-            const double h = std::min(0.1 * L, 7 * r);
-            parts.push_back(cone(c[i] + (c[i + 1] - c[i]) * (f - i) + d * (h / 2), d, 0.4 * h, h));
+            const double h = std::min(0.12 * L, 13 * r);
+            parts.push_back(cone(c[i] + (c[i + 1] - c[i]) * (f - i) + d * (h / 2), d, 0.36 * h, h));
         }
         return result(Manifold::BatchBoolean(parts, manifold::OpType::Add), err, err_cap);
     } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }

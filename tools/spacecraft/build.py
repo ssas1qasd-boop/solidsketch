@@ -17,46 +17,63 @@ def closed(P,n=60):
     """a closed smooth line through the traced points, n points evenly spaced"""
     P=P[~np.isnan(P[:,0])]; P=np.r_[P,P[:1]]; t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(P,axis=0),axis=1))]
     return CubicSpline(t,P,bc_type='periodic')(np.linspace(0,t[-1],n,endpoint=False))
+def cornered(P,n=60,it=3):
+    """a closed line through the points with small round corners"""
+    P=P[~np.isnan(P[:,0])]
+    for k in range(it): N=np.roll(P,-1,0); f=.12 if k==0 else .25; P=np.stack([P+(N-P)*f,N-(N-P)*f],1).reshape(-1,3)
+    Q=np.r_[P,P[:1]]; t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(Q,axis=0),axis=1))]; return np.stack([np.interp(np.linspace(0,t[-1],n,endpoint=False),t,Q[:,i]) for i in range(3)],-1)
+def pointed(P,i,j,n=14):
+    """a closed line smooth but for two sharp ends, points i and j"""
+    out=[]
+    for q in (P[i:j+1],np.r_[P[j:],P[:i+1]]):
+        t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(q,axis=0),axis=1))]; out.append(CubicSpline(t,q)(np.linspace(0,t[-1],n,endpoint=False)))
+    return np.concatenate(out)
 def pocket(L,out,deep,k):
     """a cutter for a sunk opening: the outline a little outside the skin, lofted to a k times smaller one, deep inside"""
     c=L.mean(0); n=np.linalg.svd(L-c)[2][2]; n*=np.sign(n@(cam.C-c)); return K.loft([L+n*out,scale(L,k)-n*deep],False),n
 def ship():
     add('hull',K.loft([sect(v) for v in np.load(os.path.dirname(os.path.abspath(__file__))+'/sections.npy')]))
     for x in (108.4,165.5): B['hull'][0]=K.ring(B['hull'][0],[1,0,0],x,.7)
-    T=np.linspace(0,np.pi,29); L=[]
-    for u in (.004,.04,.12,.24,.38,.52,.66,.8,.92,.985):
+    T=np.linspace(0,np.pi,21); L=[]
+    for u in (.004,.06,.2,.4,.62,.82,.94,.985):
         q=s.canopy(A([u]),T)[0]; w=abs(q[0,1]); b=q[0,2]-5-0*T[1:-1]; L.append(np.r_[q,np.c_[q[1:-1,0],q[1:-1,1][::-1],b][::4]])
     add('canopy',K.loft(L))
-    for n in('win1','win2'): B['canopy'][0]=K.groove(B['canopy'][0],closed(surf(FE[n],True),70),1.0,True)
-    lo,li=closed(surf(FE['lensO'])),closed(surf(FE['lensI']))
+    W=surf(FE['win1'],True); W=cornered(W,80,2)
+    for P in (W,closed(surf(FE['win2'],True),60)): B['canopy'][0]=K.groove(B['canopy'][0],P,.8,True)
+    lo,li=pointed(surf(FE['lensO']),0,6),pointed(surf(FE['lensI']),0,5)
     c,n=pocket(lo,.6,0,1); K.lib.ss_mesh_free(c); cut('hull',K.loft([lo+n*2.5,lo-n*0.2,li-n*2.2],False)); cut('hull',K.loft([li+n*3,li-n*4.5],False))
-    for k,dp in(('slotN',.7),('slotR',.9),('slotT',.9),('oval',.8),('oval2',1.5)): cut('hull',pocket(closed(surf(FE[k]),36),1.5,dp,.85)[0])
+    for k,dp in(('slotN',.7),('slotR',.9),('slotT',.9),('oval',.8),('oval2',1.5)): cut('hull',pocket(closed(surf(FE[k]),16) if 'oval' in k else cornered(surf(FE[k]),14,1),1.5,dp,.85)[0])
     B['hull'][0]=K.groove(B['hull'][0],surf(FE['slotL']),.9,False)
-    v,vi=closed(surf(FE['vent']),48),closed(surf(FE['ventI']),48); c,n=pocket(v,3,2.5,.9); cut('hull',c)
+    v,vi=cornered(surf(FE['vent']),40),cornered(surf(FE['ventI']),40); c,n=pocket(v,3,1.6,.94); cut('hull',c)
     a,b=surf(FE['ventI'][[0,1]]); a2,b2=surf(FE['ventI'][[3,2]])
     for i,t in enumerate(np.linspace(.03,.97,16)):
-        p,q=a+(b-a)*t,a2+(b2-a2)*t; e=(b-a)/np.linalg.norm(b-a)*.45; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*.4,A([p-e,p+e,q+e,q-e])-n*3],False),WHITE)
+        p,q=a+(b-a)*t,a2+(b2-a2)*t; e=(b-a)/np.linalg.norm(b-a)*.4; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*.9,A([p-e,p+e,q+e,q-e])-n*3],False),DARK,False)
     # engine nacelle: rings along it, closed below the deck, the open intake hollowed
-    v=np.load('nac.npy'); U=A([0,.06,.2,.4,.6,.78,.9,.97,.995]); TT=np.linspace(0,np.pi,21); N=nac(v,U,TT)
+    v=np.load('nac.npy'); U=A([0,.08,.3,.58,.82,.95,.995]); TT=np.linspace(0,np.pi,15); N=nac(v,U,TT)
     def low(r,z=6): return np.r_[r,(r[1:-1][::-1]-[0,0,0])*[1,1,0]+[0,0,r[:,2].min()-z]]
     m=K.loft([low(r) for r in N])
     M=nac(v,A([0,.05,.2,.38]),TT); M[0]-=[3,0,0]; k=[.9,.88,.7,.3]; m=K.boolean(m,K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),1)
     add('nacelle',m); add('nacelle2',K.xf(m,MIR))
-    F0=plane(FIN,[0,1,0],0); F0=np.r_[F0,F0[-1:]-[0,0,14],F0[:1]-[0,0,14]]; add('fin',K.loft([F0+[0,1.5,0],F0-[0,1.5,0]],False))
+    F0=plane(FIN,[0,1,0],0); lo=np.r_[F0[:1]-[4,0,14],F0[:3]]; hi=np.r_[F0[-1:]+[2,0,-14],F0[::-1][:2]]; L=[]
+    for z in np.linspace(F0[0,2]-10,F0[3,2]+.8,7):
+        a=np.interp(z,lo[:,2],lo[:,0]); b=np.interp(z,hi[:,2],hi[:,0]); t=np.linspace(0,1,8); w=1.6*np.sin(np.pi*t)**.6
+        L.append(np.r_[np.c_[a+(b-a)*t,w,0*t+z],np.c_[a+(b-a)*t,-w,0*t+z][1:-1][::-1]])
+    add('fin',K.loft(L,False))
 def pods_():
     for i,(v,far) in enumerate([(pods[0],1),(pods[1],1),(pods[2],0)]):
         x,y,z,ax,ay,R,r,h=v; n,e,f=frame(ax,ay)
-        L=[(0,-14),(R*.97,-14),(R,0),(R*.995,.6),(r*1.02,h),(r*.9,h+.25),(r*.86,h-.3),(r*.8,h-1),(r*.62,h-1.6),(0,h-1.6)]
-        m=[('pod',K.revolve(L,[x,y,z],e,f,n),WHITE)]
-        for j,(p,q,t) in enumerate([(.88,.79,.0),(.66,.62,-.9),(.52,.48,-.9),(.38,.33,-.9),(.18,.0,-.9)]):
-            w=[(r*q,h-1.7),(r*p,h-1.7),(r*p,h+t),(r*q,h+t)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW))
+        q=np.linspace(0,2*np.pi,40,endpoint=False); at=lambda rr,hh:A([x,y,z])+rr*(np.cos(q)[:,None]*e+np.sin(q)[:,None]*f)+hh*n
+        rings=[(R*.95,-14),(R*.97,-.6),(R,.2),(R*.985,h*.55),(r*1.12,h*.98),(r*1.03,h*1.02)]
+        m=[('pod',K.loft([at(*v_) for v_ in rings],False),WHITE)]; m[0]=('pod',K.boolean(m[0][1],K.loft([at(r*.96,h-2.2),at(r*1.0,h*1.5)],False),1),WHITE)
+        for j,(p,q_,t) in enumerate([(.95,.83,.0),(.72,.68,-1.2),(.57,.535,-1.2),(.42,.39,-1.2),(.2,.0,-1.2)]):
+            w=[(r*q_,h-2.3),(r*p,h-2.3),(r*p,h+t),(r*q_,h+t)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW))
         for k,b,c in m:
             add(f'{k}_{i}',b,c)
             if far: add(f'{k}_{i}m',K.xf(b,MIR),c)
 def lines():
     for i,(pod,k,L,Q) in enumerate(lines3()):
         t=[np.linalg.norm(L-q,axis=1).argmin()/(len(L)-1) for q in Q]
-        r,th,sp={'m':(.75,4,4.),'t':(.32,1,1.2),'l':(.3,0,0.)}[k]
+        r,th,sp={'m':(.42,4,4.),'t':(.26,1,1.2),'l':(.22,0,0.)}[k]
         add(f'line{i}',K.line(L,r,th,sp,f0,t),GLOW)
 def grid_():
     for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.35 if i in(8,25) else .13),DARK,False)
@@ -82,7 +99,8 @@ if __name__=='__main__':
     for n in sys.argv[1:] or PARTS: t=time.time(); PARTS[n](); print(n,'%.1f s'%(time.time()-t))
     bodies=[]; N=0
     for n,(m,c,w) in B.items():
-        a=K.tris(m); a.astype(np.float32).tofile(OUT+n+'.bin'); N+=len(a)//18; bodies.append(dict(file=OUT+n+'.bin',color=c))
+        a=K.tris(m,180. if c==GLOW else 40.); a.astype(np.float32).tofile(OUT+n+'.bin'); N+=len(a)//18; bodies.append(dict(file=OUT+n+'.bin',color=c))
+        if c!=GLOW: K.wires(m,'feature_edges').astype(np.float32).tofile(OUT+n+'.e.bin'); bodies[-1]['edges']=OUT+n+'.e.bin'
         if w and c!=GLOW: K.wires(m).astype(np.float32).tofile(OUT+n+'.w.bin'); bodies[-1]['wires']=OUT+n+'.w.bin'
     print(len(B),'bodies',N,'triangles')
     json.dump(dict(w=748,h=1152,eye=list(cam.C*K.FLIP),target=list((cam.C+cam.f*300)*K.FLIP),fov=float(np.degrees(2*np.arctan(576/F))),bodies=bodies),open(OUT+'scene.json','w'))

@@ -43,7 +43,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         private val shownTris: FloatArray? = src?.shownTris
             ?: if (skyParent == null) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { SsNative.renderData(it.shown, CREASE) }
         /** What is drawn: the shown mesh (base + Sky ops) or the body itself. */
-        val tris: FloatArray = src?.tris ?: shownTris ?: SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
+        val tris: FloatArray = src?.tris ?: shownTris ?: SsNative.renderData(mesh, if (color == MatRules.GLOW) 180.0 else CREASE) ?: FloatArray(0)
         // step 6.2: the web build v27's faces (whole smooth surfaces) and edges, worked out here (on the worker for a
         // new result), so a tap finds them ready. M10 K2: faces and chains are the base's (commands edit the base)
         val faces: IntArray = src?.faces ?: SsFaces.triFaces(mesh)

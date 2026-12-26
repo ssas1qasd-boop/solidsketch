@@ -30,7 +30,7 @@
              for (int i = 0; i < n; i += 6) { x0 = std::min(x0, d[i]); x1 = std::max(x1, d[i]); y = std::max(y, std::fabs(d[i + 1])); z = std::max(z, std::fabs(d[i + 2])); }
              ss_free(d);
              expect(o, std::fabs(x0) < 0.2 && std::fabs(x1 - 100) < 0.2, "runs from 0 to 100: " + std::to_string(x0) + " to " + std::to_string(x1));
-             expect(o, z > 5.9 && z < 6.5 && y < 3.5, "the threads fan out in the plane at right angles to side: y " + std::to_string(y) + " z " + std::to_string(z));
+             expect(o, z > 5.9 && z < 6.5 && y < 4.4, "the threads fan out in the plane at right angles to side: y " + std::to_string(y) + " z " + std::to_string(z));
              return o;
          }, false},
         {"scene terrain: a ridge 40 high keeps its crest height, the far ground stays flat, closed; the same seed gives the same body", [] {

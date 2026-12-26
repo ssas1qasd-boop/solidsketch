@@ -195,8 +195,8 @@ float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
         return nullptr;
     }
     try {
-        std::vector<float> data = ss::render_data(m->mesh, crease_deg > 0 ? 0 : crease_deg);
-        if (crease_deg > 0) {
+        std::vector<float> data = ss::render_data(m->mesh, crease_deg > 0 && crease_deg < 180 ? 0 : crease_deg);
+        if (crease_deg > 0 && crease_deg < 180) {  // 180: one skin, smooth over every edge (light, Studio's glow)
             // step 6.6e (web rebuildShading): smooth within each face, never across faces
             const ss::Topo *t = ss::topo_of(m);
             if (t && t->shade.size() * 2 == data.size())

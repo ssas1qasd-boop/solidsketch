@@ -99,6 +99,7 @@ std::vector<float> wire_data(const Mesh &m);
 std::vector<int> curved_cells(const Mesh &m);
 // The face map in which a boolean's result remembers those cells.
 constexpr const char *kCellMap = "f:cell";
+constexpr std::uint64_t kCellId = 1u << 30;  // a Manifold faceID from here up is a cell
 
 // A prism (milestone 5.5): the loops (x, y pairs; outlines counter-clockwise, holes clockwise, as ss_region_loop gives
 // them) on the plane with origin o and axes u, v, n, swept along n from offset `from` to offset `to` (from < to).
