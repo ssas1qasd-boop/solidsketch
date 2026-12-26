@@ -714,6 +714,9 @@ class AiMap(private val model: Talk, private val host: AiAgent.Host, private val
             is AiAgent.Call.Mirror, is AiAgent.Call.CircularPattern -> {
                 require((0 until 12).all { Math.abs(m[it] - (if (it % 5 == 0) 1.0 else 0.0)) < 1e-12 }) { "${t.ref}: a mirror or circular pattern frame may only move, not turn" }
                 if (c is AiAgent.Call.Mirror) c.copy(at = c.at + m[12 + "xyz".indexOf(c.plane)]) else (c as AiAgent.Call.CircularPattern).copy(x = c.x + m[12], y = c.y + m[13]) }
+            is AiAgent.Call.Smooth, is AiAgent.Call.Material, is AiAgent.Call.StudioView, is AiAgent.Call.Lens -> c
+            is AiAgent.Call.Groove, is AiAgent.Call.RingGroove, is AiAgent.Call.Opening, is AiAgent.Call.Mountain, is AiAgent.Call.FieldLine ->
+                throw IllegalArgumentException("${t.ref}: a part frame cannot turn or move this tool's points")
             is AiAgent.Call.Move, is AiAgent.Call.Rotate -> throw IllegalArgumentException("${t.ref}: give the part a frame instead of moving or turning it")
             else -> null   // a new body: built in its local frame, then placed
         }

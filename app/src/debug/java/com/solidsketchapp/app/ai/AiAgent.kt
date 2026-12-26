@@ -87,6 +87,17 @@ object AiAgent {
         /** A keyway [b] wide (Y), [t1] deep into the shaft's +X side, [length] long from [z] up; the shaft radius there is
          *  read from the body. */
         data class Keyway(val body: String, val b: Double, val t1: Double, val length: Double, val z: Double) : Call()
+        /** docs/SCENE-TOOLS.md as model tools (owner 2026-12-26, stage 6): the numeric forms of the finger gestures ([AiScene]).
+         *  Points are x, y, z triples on the body; [Mountain.ridge] is x, y, height triples on a box's top face. */
+        data class Smooth(val body: String, val amount: Double, val level: Int) : Call()
+        data class FieldLine(val points: DoubleArray, val thickness: Double, val threads: Int, val spread: Double, val arrow: Boolean) : Call()
+        data class Groove(val body: String, val path: DoubleArray, val width: Double, val closed: Boolean) : Call()
+        data class RingGroove(val body: String, val axis: Char, val at: Double, val width: Double) : Call()
+        data class Opening(val body: String, val outline: DoubleArray, val depth: Double, val slope: Double) : Call()
+        data class Mountain(val body: String, val ridge: DoubleArray, val width: Double, val rough: Double) : Call()
+        data class Material(val body: String, val mat: String) : Call()
+        data class StudioView(val on: Boolean) : Call()
+        data class Lens(val kind: String) : Call()
         /** Not a model tool: the map code places a body built in its local frame by the world matrix [m] (4 x 4,
          *  column-major; docs/ai/ID-FRAMES.md). */
         data class Place(val body: String, val m: List<Double>) : Call()
@@ -163,6 +174,19 @@ object AiAgent {
         Spec("hexBolt", "d, pitch, L, b, s, k, endChamfer, headChamfer (deg), x, y, z (head bearing face, optional)", "finished hex bolt"),
         Spec("hexNut", "d, pitch, s, m, hole, chamfer (deg), x, y, z (bottom face, optional)", "finished hex nut (tap it with subtractKeep)"))
 
+    /** The scene tools: in the grammar, but not in [SYSTEM_PROMPT] (their lines come with the scene-tools skill, so the
+     *  base prompt and the longest training rows do not grow). */
+    val SCENE_TOOLS = listOf(
+        Spec("smooth", "body, amount (0..1), level (1..3)", "rounds the whole shape"),
+        Spec("fieldLine", "points [[x,y,z],...], thickness, threads (0..8), spread, arrow (true|false)", "a new glowing line through the points"),
+        Spec("groove", "body, path [[x,y,z],...], width, closed (true|false)", "a groove along the path on the body"),
+        Spec("ringGroove", "body, axis (x|y|z), at, width", "a groove all round where the plane axis = at cuts the body"),
+        Spec("opening", "body, outline [[x,y,z],...], depth (+ sunk, - raised), slope (0..0.9)", "window, vent or pad inside the outline"),
+        Spec("mountain", "body, ridge [[x,y,h],...], width, rough (0..1)", "a mountain under the ridge on a box's top face; h = crest height above it"),
+        Spec("material", "body, mat (glow|graphite|blueGlass)", "the body's material"),
+        Spec("studioView", "on (true|false)", "all edges on a dark background"),
+        Spec("lens", "kind (normal|wide|veryWide)", "the camera lens"))
+
     /** The first line of every command-conversation system prompt (the grammar is chosen by it). */
     const val SYSTEM_HEAD = "You are the assistant of SolidSketch, a CAD app. Units are millimetres; Z is up; the ground is z = 0.\n"
 
@@ -171,7 +195,7 @@ object AiAgent {
         append(SYSTEM_HEAD)
         append("Each answer is exactly ONE line of JSON: a tool call {\"tool\":\"<name>\", <arguments>}, then {\"answer\":\"<short reply>\"} when done.\n")
         append("After a call you get \"Result: ...\" or \"Tool error: ...\" (fix the call).\nTools:\n")
-        for (t in TOOLS) if (t.name in tools) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
+        for (t in TOOLS + SCENE_TOOLS) if (t.name in tools) append("- ").append(t.name).append('(').append(t.args).append("): ").append(t.what).append('\n')
     }
 
     /** A question answered from the user guide (owner 2026-12-04): when the chosen skills include a guide-* section, the
@@ -270,7 +294,7 @@ object AiAgent {
         val end = answer.lastIndexOf('}')
         if (start < 0 || end <= start) return Parsed.Answer(answer.trim())
         val json = try { JSONObject(answer.substring(start, end + 1)) } catch (e: Exception) {
-            return if (TOOLS.any { answer.contains(it.name) }) Parsed.Invalid("the JSON could not be read (${e.message})")
+            return if ((TOOLS + SCENE_TOOLS).any { answer.contains(it.name) }) Parsed.Invalid("the JSON could not be read (${e.message})")
             else Parsed.Answer(answer.trim())
         }
         if (json.has("cannot")) return Parsed.Cannot(json.optString("cannot"))
@@ -304,6 +328,9 @@ object AiAgent {
             if (e.length() != n) throw Bad("\"$k\": each point is a list of $n numbers")
             for (q in 0 until n) o += e.optDouble(q, Double.NaN).also { if (it.isNaN() || Math.abs(it) > MAX_POS) throw Bad("\"$k\" has a bad number") } }
         return o.toDoubleArray()
+    }
+    private fun points(a: JSONObject, k: String, min: Int): DoubleArray = pairs(a, k, 3).also {
+        if (it.size < 3 * min) throw Bad("\"$k\" needs at least $min points")
     }
     private fun body(a: JSONObject, k: String = "body"): String {
         val v = a.optString(k, "").trim()
@@ -398,6 +425,27 @@ object AiAgent {
             Call.Hole(body(a), d, ax, pos(a, "x"), pos(a, "y"), pos(a, "z"), num(a, "depth", 0.0, MAX_MM, 0.0), cb,
                 if (cb > 0) size(a, "cdepth") else num(a, "cdepth", 0.0, MAX_MM, 0.0))
         }
+        "smooth" -> Call.Smooth(body(a), num(a, "amount", 0.01, 1.0), num(a, "level", 1.0, 3.0, 2.0).toInt())
+        "fieldLine" -> Call.FieldLine(points(a, "points", 2), size(a, "thickness"), num(a, "threads", 0.0, 8.0, 2.0).toInt(),
+            num(a, "spread", 0.0, MAX_MM, 0.0), a.optBoolean("arrow", false))
+        "groove" -> Call.Groove(body(a), points(a, "path", 2), size(a, "width"), a.optBoolean("closed", false))
+        "ringGroove" -> {
+            val ax = a.optString("axis", "").lowercase()
+            if (ax !in listOf("x", "y", "z")) throw Bad("\"axis\" must be x, y or z")
+            Call.RingGroove(body(a), ax[0], pos(a, "at"), size(a, "width"))
+        }
+        "opening" -> {
+            val depth = num(a, "depth", -MAX_MM, MAX_MM)
+            if (depth == 0.0) throw Bad("\"depth\" must not be 0 (+ sunk, - raised)")
+            Call.Opening(body(a), points(a, "outline", 3), depth, num(a, "slope", 0.0, 0.9, 0.1))
+        }
+        "mountain" -> Call.Mountain(body(a), points(a, "ridge", 2), size(a, "width"), num(a, "rough", 0.0, 1.0, 0.35))
+        "material" -> {
+            val m = a.optString("mat", "").trim()
+            Call.Material(body(a), listOf("glow", "graphite", "blueGlass").firstOrNull { it.equals(m, true) } ?: throw Bad("\"mat\" must be glow, graphite or blueGlass"))
+        }
+        "studioView" -> { if (!a.has("on")) throw Bad("\"on\" is missing"); Call.StudioView(a.optBoolean("on")) }
+        "lens" -> Call.Lens(listOf("normal", "wide", "veryWide").firstOrNull { it.equals(a.optString("kind"), true) } ?: throw Bad("\"kind\" must be normal, wide or veryWide"))
         "cornerHole" -> {
             val corner = a.optString("corner", "").trim().lowercase()
             if (corner !in CORNERS) throw Bad("\"corner\" must be one of ${CORNERS.joinToString(", ")}")
@@ -463,7 +511,7 @@ object AiAgent {
             num(a, "chamfer", 0.0, 60.0, 0.0), pos(a, "x"), pos(a, "y"), pos(a, "z")).also {
             if (it.hole >= it.s) throw Bad("the hole must be smaller than s")
         }
-        else -> throw Bad("unknown tool \"$tool\"; the tools are ${TOOLS.joinToString(", ") { it.name }}")
+        else -> throw Bad("unknown tool \"$tool\"; the tools are ${(TOOLS + SCENE_TOOLS).joinToString(", ") { it.name }}")
     }
 
     /** The CAD side: runs a valid call and returns the result text, or throws with the reason (sent back to the model). */
@@ -521,7 +569,11 @@ object AiAgent {
         "hexNut" to listOf("d", "pitch", "s", "m", "hole", "chamfer", "x", "y", "z"),
         "revolve" to listOf("profile", "deg", "x", "y"), "loft" to listOf("sections", "x", "y", "smooth"), "sweep" to listOf("d", "profile", "path", "round"),
         "fillet" to listOf("body", "r", "edges"), "chamferEdges" to listOf("body", "c", "edges"), "mirror" to listOf("body", "plane", "at"), "linearPattern" to listOf("body", "n", "dx", "dy", "dz"),
-        "circularPattern" to listOf("body", "n", "x", "y", "deg"))
+        "circularPattern" to listOf("body", "n", "x", "y", "deg"),
+        "smooth" to listOf("body", "amount", "level"), "fieldLine" to listOf("points", "thickness", "threads", "spread", "arrow"),
+        "groove" to listOf("body", "path", "width", "closed"), "ringGroove" to listOf("body", "axis", "at", "width"),
+        "opening" to listOf("body", "outline", "depth", "slope"), "mountain" to listOf("body", "ridge", "width", "rough"),
+        "material" to listOf("body", "mat"), "studioView" to listOf("on"), "lens" to listOf("kind"))
 
     /** Part C: the usual slips turned into the one JSON line, or null: createBox(20, 30, 40) / createBox(w=20, ...),
      *  ["createBox", 20, 30, 40], {"tool":"createBox","args":[20, 30, 40]} and code fences. Used once per bad answer. */

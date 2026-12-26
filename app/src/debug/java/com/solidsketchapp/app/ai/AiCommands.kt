@@ -122,6 +122,15 @@ object AiCommands {
         "\\{\"tool\":\"thread\",${k("body", BODY)},${k("d", NUM)},${k("pitch", NUM)},${k("length", NUM)},${k("from", "\"(top|bottom)\"")},${k("hand", "\"r\"")}\\}",
         "\\{\"tool\":\"subtractKeep\",${k("target", BODY)},${k("with", BODY)}\\}",
         "\\{\"tool\":\"hole\",${k("body", BODY)},${k("d", NUM)},${k("axis", "\"[zxy]\"")},${k("x", NUM)},${k("y", NUM)},${k("z", NUM)},${k("depth", NUM)},${k("cbore", NUM)},${k("cdepth", NUM)}\\}",
+        "\\{\"tool\":\"smooth\",${k("body", BODY)},${k("amount", NUM)},${k("level", "[1-3]")}\\}",
+        "\\{\"tool\":\"fieldLine\",\"points\":${list(3)},${k("thickness", NUM)},${k("threads", "[0-8]")},${k("spread", NUM)},${k("arrow", "(true|false)")}\\}",
+        "\\{\"tool\":\"groove\",${k("body", BODY)},\"path\":${list(3)},${k("width", NUM)},${k("closed", "(true|false)")}\\}",
+        "\\{\"tool\":\"ringGroove\",${k("body", BODY)},${k("axis", "\"[xyz]\"")},${k("at", NUM)},${k("width", NUM)}\\}",
+        "\\{\"tool\":\"opening\",${k("body", BODY)},\"outline\":${list(3)},${k("depth", NUM)},${k("slope", NUM)}\\}",
+        "\\{\"tool\":\"mountain\",${k("body", BODY)},\"ridge\":${list(3)},${k("width", NUM)},${k("rough", NUM)}\\}",
+        "\\{\"tool\":\"material\",${k("body", BODY)},${k("mat", "\"(glow|graphite|blueGlass)\"")}\\}",
+        "\\{\"tool\":\"studioView\",${k("on", "(true|false)")}\\}",
+        "\\{\"tool\":\"lens\",${k("kind", "\"(normal|wide|veryWide)\"")}\\}",
         "\\{\"tool\":\"cornerHole\",${k("body", BODY)},${k("d", NUM)},${k("corner", "\"(all|\\+x\\+y|\\+x-y|-x\\+y|-x-y)\"")},${k("ex", NUM)},${k("ey", NUM)},${k("depth", NUM)},${k("cbore", NUM)},${k("cdepth", NUM)}\\}",
         "\\{\"tool\":\"holeCircle\",${k("body", BODY)},${k("n", "[0-9]{1,2}")},${k("d", NUM)},${k("pcd", NUM)},${k("x", NUM)},${k("y", NUM)},${k("angle", NUM)},${k("depth", NUM)}\\}",
         "\\{\"tool\":\"keyway\",${k("body", BODY)},${k("b", NUM)},${k("t1", NUM)},${k("length", NUM)},${k("z", NUM)}\\}",
@@ -258,6 +267,15 @@ object AiCommands {
             is AiAgent.Call.Chamfer -> "{\"tool\":\"chamfer\",\"body\":\"${c.body}\",\"c\":${f(c.c)},\"edges\":\"${c.edges}\",\"deg\":${f(c.deg)}}"
             is AiAgent.Call.Thread -> "{\"tool\":\"thread\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"pitch\":${f(c.pitch)},\"length\":${f(c.length)},\"from\":\"${c.from}\",\"hand\":\"${c.hand}\"}"
             is AiAgent.Call.Hole -> "{\"tool\":\"hole\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"axis\":\"${c.axis}\"${pos(c.x, c.y, c.z)},\"depth\":${f(c.depth)},\"cbore\":${f(c.cbore)},\"cdepth\":${f(c.cdepth)}}"
+            is AiAgent.Call.Smooth -> "{\"tool\":\"smooth\",\"body\":\"${c.body}\",\"amount\":${f(c.amount)},\"level\":${c.level}}"
+            is AiAgent.Call.FieldLine -> "{\"tool\":\"fieldLine\",\"points\":${groups(c.points, 3)},\"thickness\":${f(c.thickness)},\"threads\":${c.threads},\"spread\":${f(c.spread)},\"arrow\":${c.arrow}}"
+            is AiAgent.Call.Groove -> "{\"tool\":\"groove\",\"body\":\"${c.body}\",\"path\":${groups(c.path, 3)},\"width\":${f(c.width)},\"closed\":${c.closed}}"
+            is AiAgent.Call.RingGroove -> "{\"tool\":\"ringGroove\",\"body\":\"${c.body}\",\"axis\":\"${c.axis}\",\"at\":${f(c.at)},\"width\":${f(c.width)}}"
+            is AiAgent.Call.Opening -> "{\"tool\":\"opening\",\"body\":\"${c.body}\",\"outline\":${groups(c.outline, 3)},\"depth\":${f(c.depth)},\"slope\":${f(c.slope)}}"
+            is AiAgent.Call.Mountain -> "{\"tool\":\"mountain\",\"body\":\"${c.body}\",\"ridge\":${groups(c.ridge, 3)},\"width\":${f(c.width)},\"rough\":${f(c.rough)}}"
+            is AiAgent.Call.Material -> "{\"tool\":\"material\",\"body\":\"${c.body}\",\"mat\":\"${c.mat}\"}"
+            is AiAgent.Call.StudioView -> "{\"tool\":\"studioView\",\"on\":${c.on}}"
+            is AiAgent.Call.Lens -> "{\"tool\":\"lens\",\"kind\":\"${c.kind}\"}"
             is AiAgent.Call.CornerHole -> "{\"tool\":\"cornerHole\",\"body\":\"${c.body}\",\"d\":${f(c.d)},\"corner\":\"${c.corner}\",\"ex\":${f(c.ex)},\"ey\":${f(c.ey)},\"depth\":${f(c.depth)},\"cbore\":${f(c.cbore)},\"cdepth\":${f(c.cdepth)}}"
             is AiAgent.Call.HoleCircle -> "{\"tool\":\"holeCircle\",\"body\":\"${c.body}\",\"n\":${c.n},\"d\":${f(c.d)},\"pcd\":${f(c.pcd)},\"x\":${f(c.x)},\"y\":${f(c.y)},\"angle\":${f(c.angle)},\"depth\":${f(c.depth)}}"
             is AiAgent.Call.Block -> "{\"tool\":\"createBlock\",\"x0\":${f(c.x0)},\"x1\":${f(c.x1)},\"y0\":${f(c.y0)},\"y1\":${f(c.y1)},\"z0\":${f(c.z0)},\"z1\":${f(c.z1)}}"

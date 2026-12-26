@@ -4891,6 +4891,20 @@ class EditorActivity : ComponentActivity() {
                 onUi { extruder.bodies.firstOrNull { it.id == b.id }?.let { scope?.keep(it) }; extruder.setBodies(extruder.bodies.filter { it.id != b.id }); "deleted \"${b.name}\"" }
             }
             is AiAgent.Call.Calc -> com.solidsketchapp.app.ai.AiCalc.result(call.expr)
+            is AiAgent.Call.FieldLine -> { val (m, kind, what) = com.solidsketchapp.app.ai.AiParts.make(call)!!; add(m, kind, what) }
+            is AiAgent.Call.Smooth, is AiAgent.Call.Groove, is AiAgent.Call.RingGroove, is AiAgent.Call.Opening, is AiAgent.Call.Mountain -> {
+                val (b, m) = take(com.solidsketchapp.app.ai.AiParts.changedBody(call))
+                try {
+                    val (r, what) = com.solidsketchapp.app.ai.AiParts.change(call, m)!!
+                    replace(b, r, "\"${b.name}\": $what")
+                } finally { SsNative.free(m) }
+            }
+            is AiAgent.Call.Material -> {
+                val (b, m) = take(call.body); SsNative.free(m)
+                onUi { setMaterial(b, MatRules.NAMES.indexOfFirst { it.replace(" ", "").equals(call.mat, true) }); "\"${b.name}\" is now ${call.mat}" }
+            }
+            is AiAgent.Call.StudioView -> onUi { studioOn = call.on; redraw(); "studio view ${if (call.on) "on" else "off"}" }
+            is AiAgent.Call.Lens -> onUi { setLens(when (call.kind) { "normal" -> 45.0; "wide" -> 85.0; else -> 105.0 }); "lens ${call.kind}" }
             AiAgent.Call.ListBodies -> onUi { aiBodyList(mine()) }
             is AiAgent.Call.Prism, is AiAgent.Call.HexBolt, is AiAgent.Call.HexNut, is AiAgent.Call.Revolve, is AiAgent.Call.Loft, is AiAgent.Call.Sweep -> {
                 val (m, kind, what) = com.solidsketchapp.app.ai.AiParts.make(call)!!

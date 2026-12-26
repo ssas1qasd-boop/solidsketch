@@ -159,7 +159,7 @@ object AiParts {
         is AiAgent.Call.Sweep -> Triple(sweep(c), "Sweep", (if (c.d > 0) "Ø${f(c.d)}" else "${c.profile.size / 2}-point section") + " along ${c.path.size / 3} points")
         is AiAgent.Call.HexNut -> Triple(hexNut(c.d, c.pitch, c.s, c.m, c.hole, c.chamfer, c.z, c.x, c.y), "Nut",
             "M${f(c.d)} s ${f(c.s)} m ${f(c.m)}, hole ${f(c.hole)}, z ${f(c.z)}..${f(c.z + c.m)}, not threaded yet: subtractKeep it with the bolt")
-        else -> null
+        else -> AiScene.make(c)
     }
 
     /** The body a changing composite call works on. */
@@ -167,7 +167,7 @@ object AiParts {
         is AiAgent.Call.Chamfer -> c.body; is AiAgent.Call.Thread -> c.body; is AiAgent.Call.Hole -> c.body; is AiAgent.Call.CornerHole -> c.body
         is AiAgent.Call.HoleCircle -> c.body; is AiAgent.Call.Keyway -> c.body; is AiAgent.Call.Place -> c.body
         is AiAgent.Call.Fillet -> c.body; is AiAgent.Call.Mirror -> c.body; is AiAgent.Call.LinearPattern -> c.body
-        is AiAgent.Call.CircularPattern -> c.body; else -> error("not a changing call")
+        is AiAgent.Call.CircularPattern -> c.body; else -> AiScene.changedBody(c)
     }
 
     /** [m] (kept) changed by a Chamfer or Thread call: a new mesh and what was done, or null for other calls. */
@@ -265,7 +265,7 @@ object AiParts {
             op(SsNative.retain(m), ok(SsNative.box(rad - c.t1, -c.b / 2, c.z, w, c.b, c.length), "keyway"), SUBTRACT, "keyway") to
                 "keyway ${f(c.b)} x ${f(c.t1)} deep, z ${f(c.z)}..${f(c.z + c.length)} on the Ø${f(2 * rad)} part"
         }
-        else -> null
+        else -> AiScene.change(c, m)
     }
 
     /** The largest distance from the Z axis of the points of [m]'s triangles that reach into z0..z1 (a shaft's radius
