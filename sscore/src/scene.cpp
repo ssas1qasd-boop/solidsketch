@@ -182,9 +182,9 @@ double noise(double x, double y, unsigned seed) {
     const double a = hash2(ix, iy, seed), b = hash2(ix + 1, iy, seed), c = hash2(ix, iy + 1, seed), d = hash2(ix + 1, iy + 1, seed);
     return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
 }
-double ridged(double x, double y, unsigned seed) {  // -1..1, creased
+double ridged(double x, double y, unsigned seed, int octaves = 4) {  // -1..1, creased
     double s = 0, amp = 1, sum = 0;
-    for (int o = 0; o < 4; ++o) {
+    for (int o = 0; o < octaves; ++o) {
         s += amp * (1 - 2 * std::fabs(2 * noise(x, y, seed + static_cast<unsigned>(o)) - 1));
         sum += amp; amp *= 0.5; x *= 2.03; y *= 2.03;
     }
@@ -241,8 +241,8 @@ extern "C" ss_mesh *ss_field_line(const double *pts, int n, double r, int compan
         V s = side ? unit(V{side[0], side[1], side[2]}) : V{0, 0, 0};
         std::vector<Manifold> parts;
         std::vector<double> R(N);
-        for (int i = 0; i < N; ++i) R[i] = r * (1 - 0.55 * i / (N - 1));  // it thins out to its end
-        parts.push_back(tube(c, R, 8, false));
+        for (int i = 0; i < N; ++i) R[i] = r * (1 - 0.8 * i / (N - 1));  // it thins out to its end
+        parts.push_back(tube(c, R, 10, false));
         for (int k = 0; k < companions; ++k) {
             // threads either side of the main line, close at the start and fanning out along it
             const double off = spread * (k / 2 + 1) / std::max(1, (companions + 1) / 2) * (k % 2 ? -1 : 1);
@@ -251,9 +251,9 @@ extern "C" ss_mesh *ss_field_line(const double *pts, int n, double r, int compan
                 const V t = unit(c[std::min(N - 1, i + 1)] - c[std::max(0, i - 1)]);
                 V w = cross(t, s);
                 w = len(w) > 1e-6 ? unit(w) : across(t);
-                q[i] = c[i] + w * (off * (0.35 + 0.65 * i / (N - 1)));
+                q[i] = c[i] + w * (off * (0.12 + 0.88 * std::pow(double(i) / (N - 1), 1.4)));
             }
-            for (int i = 0; i < N; ++i) R[i] = 0.4 * r * (1 - 0.6 * i / (N - 1));
+            for (int i = 0; i < N; ++i) R[i] = (k % 3 ? 0.35 : 0.5) * r * (1 - 0.85 * i / (N - 1));
             parts.push_back(tube(q, R, 6, false));
         }
         for (int k = 0; k < arrow_count; ++k) {
@@ -291,6 +291,10 @@ extern "C" ss_mesh *ss_terrain(const double corner[3], const double u[3], const 
             }
         }
         const double cell = 0.16 * std::min(lu, lv);
+        std::vector<std::vector<double>> at(static_cast<std::size_t>(k));  // the length along each crest
+        for (int i = 0; i < k; ++i)
+            for (std::size_t j = 0; j < ridge[i].size(); ++j)
+                at[i].push_back(j ? at[i][j - 1] + std::hypot(ridge[i][j].x - ridge[i][j - 1].x, ridge[i][j].y - ridge[i][j - 1].y) : 0);
         auto height = [&](double x, double y) {
             double h = 0, near = 1;  // near: 0 on a crest line, 1 away from all of them
             for (int i = 0; i < k; ++i) {
@@ -302,12 +306,16 @@ extern "C" ss_mesh *ss_terrain(const double corner[3], const double u[3], const 
                     const double t = q > 0 ? std::max(0.0, std::min(1.0, ((x - a.x) * dx + (y - a.y) * dy) / q)) : 0;
                     const double d = std::hypot(x - a.x - t * dx, y - a.y - t * dy) / std::max(1e-6, slope[i]);
                     if (d >= 1) continue;
-                    h = std::max(h, (a.h + (b.h - a.h) * t) * std::pow(1 - d, 1.35));
+                    // water cuts gullies straight down a slope: they follow the place along the crest, or the angle round its ends
+                    double s = at[i][j] + t * std::sqrt(q);
+                    if (t <= 0 || t >= 1 || q <= 0) s += (t >= 1 ? 1 : -1) * 0.5 * slope[i] * std::atan2(y - (t >= 1 ? b.y : a.y), x - (t >= 1 ? b.x : a.x));
+                    const double g = ridged(s / (0.5 * slope[i]) + 11.7 * i, 0.5 * d + 5.1 * ((x - a.x) * dy > (y - a.y) * dx), seed + 17u, 2) - 0.3;
+                    h = std::max(h, (a.h + (b.h - a.h) * t) * std::pow(1 - d, 1.35) * (1 + 0.45 * rough * g * std::min(1.0, 2.5 * d)));
                     near = std::min(near, d);
                 }
             }
-            const double nz = rough * ridged(x / cell + 7.3, y / cell + 3.1, seed) * std::min(1.0, 4 * near);
-            return std::max(0.0, h * (1 + 0.45 * nz) + 0.03 * big * std::max(0.0, nz));
+            const double nz = rough * ridged(x / cell + 7.3, y / cell + 3.1, seed, 3) * std::min(1.0, 3 * near);
+            return std::max(0.0, h * (1 + 0.25 * nz) + 0.012 * big * std::max(0.0, nz));
         };
         const int a = nu + 1, b = nv + 1;
         std::vector<double> pos;

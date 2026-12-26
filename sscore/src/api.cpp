@@ -8,14 +8,18 @@
 #include <CGAL/Polygon_mesh_processing/orientation.h>
 #include <CGAL/boost/graph/helpers.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <map>
 #include <new>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace PMP = CGAL::Polygon_mesh_processing;
 
@@ -188,6 +192,32 @@ int ss_mesh_is_solid(const ss_mesh *m) {
     }
 }
 
+// Light: the length of each normal says how thick the body is there (its bend radius against the thickest part, 0.12..1),
+// so the glow of a line narrows and fades with it.
+static void light_width(std::vector<float> &d) {
+    std::map<std::array<float, 3>, double> bend;
+    const auto at = [&](size_t c) { return std::array<float, 3>{d[6 * c], d[6 * c + 1], d[6 * c + 2]}; };
+    for (size_t c = 0; c < d.size() / 6; ++c) {
+        const size_t e = c / 3 * 3 + (c + 1) % 3;
+        double l = 0, n = 0;
+        for (int j = 0; j < 3; ++j) {
+            l += std::pow(d[6 * c + j] - d[6 * e + j], 2);
+            n += std::pow(d[6 * c + 3 + j] - d[6 * e + 3 + j], 2);
+        }
+        const double k = l > 0 ? std::sqrt(n / l) : 0;
+        for (const size_t x : {c, e}) { double &b = bend[at(x)]; b = std::max(b, k); }
+    }
+    if (bend.empty()) return;
+    std::vector<double> all;
+    for (const auto &b : bend) all.push_back(b.second);
+    std::nth_element(all.begin(), all.begin() + all.size() / 20, all.end());
+    const double thick = all[all.size() / 20];
+    for (size_t c = 0; c < d.size() / 6; ++c) {
+        const double w = std::max(0.12, std::min(1.0, thick / std::max(1e-9, bend[at(c)])));
+        for (int j = 3; j < 6; ++j) d[6 * c + j] *= static_cast<float>(w);
+    }
+}
+
 float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
     if (count) *count = 0;
     if (!m || !count) {
@@ -204,6 +234,7 @@ float *ss_mesh_render_data(const ss_mesh *m, double crease_deg, int *count) {
                     for (int j = 0; j < 3; ++j) data[6 * c + 3 + j] = t->shade[3 * c + j];
             else data = ss::render_data(m->mesh, crease_deg);
         }
+        if (crease_deg >= 180) light_width(data);
         float *out = static_cast<float *>(std::malloc(data.size() * sizeof(float) + 1));
         if (!out) throw std::bad_alloc();
         if (!data.empty()) std::memcpy(out, data.data(), data.size() * sizeof(float));

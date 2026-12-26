@@ -21,8 +21,8 @@
              P all = own(ss_field_line(p.data(), 21, 1, 4, 6, side, ar, 1, err, sizeof err));
              expect(o, line && all, std::string("made: ") + err);
              if (!o.error.empty()) return o;
-             // an octagon r going from 1 to 0.45: area 2 sqrt(2) r^2
-             const double want = 2 * std::sqrt(2.0) * 100 * (1 + 0.45 + 0.45 * 0.45) / 3, v = ss_mesh_volume(line.get());
+             // a decagon r going from 1 to 0.2: area 5 sin 36 deg r^2
+             const double want = 5 * std::sin(std::acos(-1.0) / 5) * 100 * (1 + 0.2 + 0.2 * 0.2) / 3, v = ss_mesh_volume(line.get());
              expect(o, std::fabs(v - want) < 0.002 * want, "volume " + std::to_string(v) + " wanted " + std::to_string(want));
              expect(o, ss_mesh_volume(all.get()) > 1.2 * v && ss_mesh_is_solid(all.get()) == 1, "threads and the arrow added, closed");
              int n = 0; float *d = ss_mesh_render_data(all.get(), 0, &n);

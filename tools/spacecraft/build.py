@@ -41,13 +41,16 @@ def ship():
     W=surf(FE['win1'],True); W=cornered(W,80,2)
     for P in (W,closed(surf(FE['win2'],True),60)): B['canopy'][0]=K.groove(B['canopy'][0],P,.8,True)
     lo,li=pointed(surf(FE['lensO']),0,6),pointed(surf(FE['lensI']),0,5)
-    c,n=pocket(lo,.6,0,1); K.lib.ss_mesh_free(c); cut('hull',K.loft([lo+n*2.5,lo-n*0.2,li-n*2.2],False)); cut('hull',K.loft([li+n*3,li-n*4.5],False))
+    for P,w in((lo,.55),(scale(li,1.09),.3)): B['hull'][0]=K.groove(B['hull'][0],P,w,True)
+    c,n=pocket(li,1,1,1); K.lib.ss_mesh_free(c); U,V=li[:15],np.r_[li[14:],li[:1]][::-1]; t=np.linspace(0,1,7)[:,None]    # the eye: quads across it
+    e=[np.r_[[u+n*3],u+(v-u)*t-n*(2.4*np.sin(np.pi*np.clip(i/14,.06,.94))**.5*(1-t)+.15),[v+n*3]] for i,(u,v) in enumerate(zip(U,V))]; h=(V[7]-U[7])*.012; e[0][4:]+=h; e[-1][4:]+=h; cut('hull',K.loft(e,False))
     for k,dp in(('slotN',.7),('slotR',.9),('slotT',.9),('oval',.8),('oval2',1.5)): cut('hull',pocket(closed(surf(FE[k]),16) if 'oval' in k else cornered(surf(FE[k]),14,1),1.5,dp,.85)[0])
     B['hull'][0]=K.groove(B['hull'][0],surf(FE['slotL']),.9,False)
-    v,vi=cornered(surf(FE['vent']),40),cornered(surf(FE['ventI']),40); c,n=pocket(v,3,1.6,.94); cut('hull',c)
-    a,b=surf(FE['ventI'][[0,1]]); a2,b2=surf(FE['ventI'][[3,2]])
-    for i,t in enumerate(np.linspace(.03,.97,16)):
-        p,q=a+(b-a)*t,a2+(b2-a2)*t; e=(b-a)/np.linalg.norm(b-a)*.4; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*.9,A([p-e,p+e,q+e,q-e])-n*3],False),DARK,False)
+    px=lambda L:surf(A(L,float)); v=cornered(px([(417,504.6),(476,506.6),(536,509.8),(520,517),(502.5,522.6),(465,521.2),(428,518.6),(419,512)]),48,2)
+    vi=px([(421,505.3),(517,509.4),(502.5,517.8),(431.5,514.6)]); c,n=pocket(v,3,.7,.985); cut('hull',c); cut('hull',pocket(cornered(vi,40,2),3,3.,1)[0])
+    B['hull'][0]=K.groove(B['hull'][0],scale(v,1.03),.3,True)
+    for i,x in enumerate(np.linspace(442,513,15)):
+        y=506.1+(x-441)*.045; r=min(1,(521.5-x)/9.) if x>512 else 1; p,q=px([(x,y),(x-9*r,y+8.6*r)]); e=px([(x+.45,y)])[0]-p; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*2.2,A([p-e,p+e,q+e,q-e])-n*3.6],False),DARK,False)
     # engine nacelle: rings along it, closed below the deck, the open intake hollowed
     v=np.load('nac.npy'); U=A([0,.08,.3,.58,.82,.95,.995]); TT=np.linspace(0,np.pi,15); N=nac(v,U,TT)
     def low(r,z=6): return np.r_[r,(r[1:-1][::-1]-[0,0,0])*[1,1,0]+[0,0,r[:,2].min()-z]]
@@ -63,23 +66,25 @@ def pods_():
     for i,(v,far) in enumerate([(pods[0],1),(pods[1],1),(pods[2],0)]):
         x,y,z,ax,ay,R,r,h=v; n,e,f=frame(ax,ay)
         q=np.linspace(0,2*np.pi,40,endpoint=False); at=lambda rr,hh:A([x,y,z])+rr*(np.cos(q)[:,None]*e+np.sin(q)[:,None]*f)+hh*n
-        rings=[(R*.95,-14),(R*.97,-.6),(R,.2),(R*.985,h*.55),(r*1.12,h*.98),(r*1.03,h*1.02)]
-        m=[('pod',K.loft([at(*v_) for v_ in rings],False),WHITE)]; m[0]=('pod',K.boolean(m[0][1],K.loft([at(r*.96,h-2.2),at(r*1.0,h*1.5)],False),1),WHITE)
-        for j,(p,q_,t) in enumerate([(.95,.83,.0),(.72,.68,-1.2),(.57,.535,-1.2),(.42,.39,-1.2),(.2,.0,-1.2)]):
-            w=[(r*q_,h-2.3),(r*p,h-2.3),(r*p,h+t),(r*q_,h+t)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW))
+        d=h*1.25; rings=[(R*.95,-14),(R*.97,-.6),(R,.0),(R*.985,.7),(R-(R-r)*.3,d*.84),(R-(R-r)*.55,d),(r*1.05,d*1.02)]
+        m=[('pod',K.boolean(K.loft([at(*v_) for v_ in rings],False),K.loft([at(r*1.0,d-1.1),at(r*1.02,d*1.5)],False),1),WHITE)]
+        w=[(0,d-1.6),(r*.99,d-1.6),(r*.99,d-1.),(0,d-1.)]; m.append(('well',K.revolve(w,[x,y,z],e,f,n),STEEL))
+        for j,(p,q_) in enumerate([(.965,.86),(.73,.722),(.61,.604),(.49,.484),(.36,.354),(.21,.202)]):
+            w=[(r*q_,d-1.2),(r*p,d-1.2),(r*p,d-.4),(r*q_,d-.4)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW))
         for k,b,c in m:
-            add(f'{k}_{i}',b,c)
-            if far: add(f'{k}_{i}m',K.xf(b,MIR),c)
+            add(f'{k}_{i}',b,c,k=='pod')
+            if far: add(f'{k}_{i}m',K.xf(b,MIR),c,k=='pod')
 def lines():
     for i,(pod,k,L,Q) in enumerate(lines3()):
         t=[np.linalg.norm(L-q,axis=1).argmin()/(len(L)-1) for q in Q]
-        r,th,sp={'m':(.42,4,4.),'t':(.26,1,1.2),'l':(.22,0,0.)}[k]
+        r,th,sp={'m':(.42,10,8.),'t':(.3,1,1.2),'l':(.22,0,0.)}[k]
         add(f'line{i}',K.line(L,r,th,sp,f0,t),GLOW)
 def grid_():
-    for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.35 if i in(8,25) else .13),DARK,False)
+    for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.28 if i in(8,25) else .06),DARK,False)
 def land():
     c=xyz(A([-HALF]),A([DNEAR]),A([GZ]))[0]; R=ridges3()
-    add('land',K.terrain(c,r0*2*HALF,f0*(DFAR-DNEAR),110,66,30,[q for q,_ in R],[w for _,w in R],.45,3),STEEL)
+    add('land',K.terrain(c,r0*2*HALF,f0*(DFAR-DNEAR),232,176,30,[q for q,_ in R],[w for _,w in R],.55,3),STEEL)
+    for i,L in enumerate(roads3()): add(f'road{i}',K.line(L+[0,0,1.4],.05),DARK,False)
 def base():
     Rz=A([[np.cos(BANG),-np.sin(BANG)],[np.sin(BANG),np.cos(BANG)]])
     for nm,k,p,w,l,h in BASE:
@@ -92,6 +97,7 @@ def base():
         elif k=='dome': t=np.linspace(0,np.pi/2,7); b=rev([(0,-3),(W,-3)]+[(W*np.cos(a),H*.35+H*.65*np.sin(a)) for a in t[:-1]]+[(0,H)])
         elif k=='rocket': b=rev([(0,-3),(W*.7,-3),(W*.7,H*.1),(W,H*.18),(W,H*.65),(W*.6,H*.85),(0,H)])
         elif k=='tower': T=m(l); b=rev([(0,-3),(W,-3),(W*.8,H*.04),(T*1.1,H*.1),(T*.9,H*.62),(W*.62,H*.68),(W*.68,H*.74),(W*.5,H*.8),(T*.5,H*.83),(T*.18,H*.9),(0,H)])
+        elif k=='flare': T=m(l); b=rev([(0,-3),(W,-3),(W,H*.12),(W*.72,H*.22),(T*1.35,H*.5),(T*1.05,H*.8),(T,H),(0,H)])
         else: b=rev([(0,-3),(W,-3),(W,H),(0,H)])
         add('b_'+nm,b,STEEL)
 PARTS=dict(ship=ship,pods=pods_,lines=lines,grid=grid_,land=land,base=base)
@@ -100,7 +106,7 @@ if __name__=='__main__':
     bodies=[]; N=0
     for n,(m,c,w) in B.items():
         a=K.tris(m,180. if c==GLOW else 40.); a.astype(np.float32).tofile(OUT+n+'.bin'); N+=len(a)//18; bodies.append(dict(file=OUT+n+'.bin',color=c))
-        if c!=GLOW: K.wires(m,'feature_edges').astype(np.float32).tofile(OUT+n+'.e.bin'); bodies[-1]['edges']=OUT+n+'.e.bin'
+        if c not in(GLOW,DARK): K.wires(m,'feature_edges').astype(np.float32).tofile(OUT+n+'.e.bin'); bodies[-1]['edges']=OUT+n+'.e.bin'
         if w and c!=GLOW: K.wires(m).astype(np.float32).tofile(OUT+n+'.w.bin'); bodies[-1]['wires']=OUT+n+'.w.bin'
     print(len(B),'bodies',N,'triangles')
-    json.dump(dict(w=748,h=1152,eye=list(cam.C*K.FLIP),target=list((cam.C+cam.f*300)*K.FLIP),fov=float(np.degrees(2*np.arctan(576/F))),bodies=bodies),open(OUT+'scene.json','w'))
+    json.dump(dict(w=1182,h=1820,dp=648,eye=list(cam.C*K.FLIP),target=list((cam.C+cam.f*300)*K.FLIP),fov=float(np.degrees(2*np.arctan(576/F))),bodies=bodies),open(OUT+'scene.json','w'))
