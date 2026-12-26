@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 U=$(python3 -c 'from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values.get("username") or "")')
 # 2026-12-26: stage 6 sampling kernels (gen.sh), status first
 for KN in solidsketch-gen-s6 solidsketch-gen-s6-train; do echo "GENSTAT $KN: $(kaggle kernels status "$U/$KN" 2>&1 | tail -1)"; done
+timeout 90 kaggle kernels logs -f "$U/solidsketch-gen-s6" > gen-live.raw 2>&1; grep -aE "gen:|GEN|STOP|Error|Traceback" gen-live.raw | tail -c 1500 | sed 's/^/GENLOG /'; rm -f gen-live.raw
 kaggle kernels list --mine --sort-by dateRun 2>&1 | head -5 | sed 's/^/GENLIST /'
 # owner 2026-12-04: version 1 (solidsketch-lora, trained on data with 6 CS-4L60 exam-answer turns: never for the CS-4L60
 # demo, never shipped) and version 2 (solidsketch-lora-v2, clean), side by side on the same 150 held-out turns
