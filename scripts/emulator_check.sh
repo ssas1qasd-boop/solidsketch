@@ -1205,6 +1205,18 @@ elif [ "$PLAN" = scene ]; then  # docs/SCENE-TOOLS.md: Mountain, Field line, Smo
   quick "Glow" paint 6 last; sshot 11-glow
   quick "Lens very wide" lens 105; sshot 12-lens
   quick "Studio view off" studio 0
+elif [ "$PLAN" = craft ]; then  # the spacecraft of tools/spacecraft, built from its recorded steps on camera (docs/SCENE-TOOLS.md)
+  STEP_FILES="spacecraft.ss"
+  sshot() { sleep 1; adb exec-out screencap -p > "$OUT/shots/craft-$1.png"; }
+  quick "Clear all" clear-all
+  adb shell "run-as $PKG sh -c 'cat > files/recipe.txt'" < tools/spacecraft/recipe.txt
+  WAIT=5400; quick "Build the spacecraft" play recipe.txt; WAIT=300
+  sshot 01-picture-view
+  quick "Studio view off" studio 0; sshot 02-no-studio
+  quick "Save" save spacecraft.ss
+  quick "Studio view" studio 1
+  for v in front side iso; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; sshot 03-$v; done
+  { echo '```'; grep -o "SSPLAY.*" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

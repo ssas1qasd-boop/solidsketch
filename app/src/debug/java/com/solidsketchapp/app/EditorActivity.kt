@@ -551,11 +551,61 @@ class EditorActivity : ComponentActivity() {
         super.onPause()
     }
 
+    private var n0 = 0         // the bodies when a scene tool was opened by a command
     private var testDot: DoubleArray? = null  // the emulator check's finger, shown in its video (dp)
     private fun sceneBody(which: String?) = when (which) {
         null, "last" -> extruder.bodies.lastOrNull { !it.hidden }
         "first" -> extruder.bodies.firstOrNull { !it.hidden }
-        else -> extruder.bodies.firstOrNull { it.id == which.toIntOrNull() }
+        else -> extruder.bodies.firstOrNull { it.id == which.toIntOrNull() } ?: extruder.bodies.lastOrNull { it.name == which }
+    }
+
+    // ---- a recorded build (tools/spacecraft, docs/SCENE-TOOLS.md "Replaying a build"): a file of the commands below, one
+    // step per line, run one after another with the app's own tools; a failed line is logged (tag SSPLAY) and the rest goes on ----
+    private var playing = false
+    private var playSay by mutableStateOf("")  // the step's caption, shown in the check's video
+
+    private fun play(lines: List<String>, done: (Int) -> Unit) {
+        val turn = autoTurn
+        autoTurn = false
+        playing = true
+        var bad = 0
+        fun next(i: Int) {
+            if (i == lines.size) { playing = false; autoTurn = turn; done(bad); return }
+            val a = lines[i].split(' ').filter { it.isNotEmpty() }
+            if (a.isEmpty()) { next(i + 1); return }
+            val t0 = SystemClock.uptimeMillis()
+            testCommand(a[0], a.drop(1)) { ok, detail ->
+                if (!ok) bad++
+                android.util.Log.i("SSPLAY", "${i + 1}/${lines.size} ${lines[i].take(60)} ${if (ok) "ok" else "FAIL"} ${SystemClock.uptimeMillis() - t0} $detail | toast=${toastText ?: ""}")
+                next(i + 1)
+            }
+        }
+        next(0)
+    }
+
+    /** The newest body gets the name a recorded build calls it by. */
+    private fun nameBody(b: Extruder.Body, name: String) {
+        val cur = extruder.bodies.firstOrNull { it.id == b.id } ?: return
+        replaceBody(cur, Extruder.Body(cur.id, name, cur.color, SsNative.retain(cur.mesh)))
+    }
+
+    /** The lines of a closed shape on the plane [v] (origin, u, v, normal, then its points) appear as if drawn. */
+    private fun playShape(v: DoubleArray, then: () -> Unit) {
+        setTool(SketchTools.SELECT)
+        setSketchPlane(SketchPlane(v.copyOf(12), "Section"), "Section")
+        setTool(SketchTools.LINE)
+        step("Line")
+        val n = (v.size - 12) / 2
+        val per = max(1, (n + 9) / 10)
+        fun go(i: Int) {
+            for (k in i until min(n, i + per)) {
+                val a = 12 + 2 * k; val b = 12 + 2 * ((k + 1) % n)
+                SsSketch.addLine(tools.sketch, v[a], v[a + 1], v[b], v[b + 1], 0)
+            }
+            redraw()
+            if (i + per < n) glView.postDelayed({ go(i + per) }, 25) else glView.postDelayed(then, 60)
+        }
+        go(0)
     }
 
     private class CancelledJob : Exception("Cancelled")
@@ -563,9 +613,12 @@ class EditorActivity : ComponentActivity() {
     // ---- owner 2026-11-23: emulator check (scripts/emulator_check.sh, debug builds only). Each command calls what the
     // buttons call, waits until the workers are idle, then logs "SSTEST <cmd> ok|fail <ms> <detail>" (tag SSTEST). ----
 
-    private fun testCommand(cmd: String, args: List<String>) {
+    private fun testCommand(cmd: String, args: List<String>) = testCommand(cmd, args, null)
+
+    private fun testCommand(cmd: String, args: List<String>, after: ((Boolean, String) -> Unit)?) {
         val t0 = SystemClock.uptimeMillis()
         fun done(ok: Boolean, detail: String) = testWaitIdle {
+            if (after != null) { after(ok, detail); return@testWaitIdle }
             val vols = extruder.bodies.joinToString(";") { b -> "${b.name}${if (b.hidden) "(hidden)" else ""}=${"%.3f".format(java.util.Locale.US, abs(SsNative.volume(b.mesh)))}" }
             android.util.Log.i("SSTEST", "$cmd ${if (ok) "ok" else "fail"} ${SystemClock.uptimeMillis() - t0} $detail | status=${status ?: ""} | toast=${toastText ?: ""} | bodies=$vols")
         }
@@ -1007,6 +1060,7 @@ class EditorActivity : ComponentActivity() {
                         if (f[7] == 1.0 && f[6] > 0.99) on = facePlane(b, fi)
                     }
                     startScene(kind, b, on)
+                    n0 = extruder.bodies.size
                     done(scene?.kind == kind, "${args[0]} on ${b.name}")
                 }
                 "scene-set" -> {
@@ -1020,6 +1074,7 @@ class EditorActivity : ComponentActivity() {
                             "threads" -> t.threads = v.toInt()
                             "spread" -> t.spread = v.toDouble()
                             "arrow" -> t.arrow = v == "1"
+                            "arrows" -> t.arrowsAt = if (v == "-") DoubleArray(0) else v.split(',').map { it.toDouble() }.toDoubleArray()
                             "straight" -> t.straight = v == "1"
                             "rough" -> t.rough = v.toDouble()
                             "ridge" -> t.setWidth(v.toDouble())
@@ -1033,7 +1088,99 @@ class EditorActivity : ComponentActivity() {
                     if (t.kind == SceneTool.SMOOTH || t.kind == SceneTool.MOUNTAIN) t.changed()
                     redraw(); done(true, args.joinToString(" "))
                 }
-                "scene-end" -> { val n = extruder.bodies.size; if (args.getOrNull(0) == "apply") scene?.apply() else closeScene(); done(scene == null, "$n bodies before") }
+                "scene-end" -> { val n = extruder.bodies.size; if (args.getOrNull(0) == "apply") scene?.apply() else closeScene()
+                    args.getOrNull(1)?.let { if (extruder.bodies.size <= n0) return done(false, "nothing drawn"); nameBody(extruder.bodies.last(), it) }
+                    n0 = extruder.bodies.size
+                    done(scene == null, "$n bodies before") }
+                "play" -> play(java.io.File(filesDir, args[0]).readLines()) { bad -> done(bad == 0, "$bad steps failed, ${extruder.bodies.size} bodies") }
+                "say" -> { playSay = args.joinToString(" "); done(true, "") }
+                "section" -> {  // a closed shape drawn on its own plane, then Profile
+                    val v = DoubleArray(args.size) { args[it].toDouble() }
+                    val n = profs.size
+                    playShape(v) {
+                        makeProfile()
+                        done(profs.size == n + 1 && profs.last().size == (v.size - 12) / 2 * 3, "${profs.lastOrNull()?.size?.div(3)} points")
+                    }
+                }
+                "loft2" -> {  // name, smooth | straight: Loft through every profile there is; the profiles then go
+                    val n = extruder.bodies.size
+                    selProfs.clear(); selProfs.addAll(profs.indices); selPath = -1
+                    startSw(true)
+                    sw?.let { if (args[1] == "straight") { it.smooth = false; swBuild(it) } }
+                    testWaitIdle {
+                        val why = sw?.err ?: ""
+                        sw?.let { swApply(it) }
+                        val ok = extruder.bodies.size == n + 1
+                        swDrop()
+                        selProfs.clear(); selProfs.addAll(profs.indices); selPath = -1
+                        swDelete()
+                        if (ok) nameBody(extruder.bodies.last(), args[0])
+                        done(ok, why)
+                    }
+                }
+                "section2" -> { val v = DoubleArray(args.size) { args[it].toDouble() }; playShape(v) { done(tools.regions().size == 1, "${tools.regions().size} shapes") } }
+                "revolve2" -> {  // name: the drawn shape round its plane's vertical axis; the sketch then goes
+                    val n = extruder.bodies.size
+                    startRevolve()
+                    rv?.let { rvAxis(it, doubleArrayOf(0.0, 0.0, 0.0, 1.0)) }
+                    testWaitIdle {
+                        rv?.let { rvDone(it) }
+                        val ok = extruder.bodies.size == n + 1
+                        rvDrop(); tools.clearAll(); setTool(SketchTools.SELECT)
+                        if (ok) nameBody(extruder.bodies.last(), args[0])
+                        done(ok, "")
+                    }
+                }
+                "mirror2" -> {  // new name, body: Mirror across Y, the original kept; the view stays
+                    val b = sceneBody(args[1]) ?: return done(false, "no body")
+                    val n = extruder.bodies.size
+                    val view = cam.copyOf()
+                    startMirror(b)
+                    mir?.let { setMirKind(it, MIR_Y); mirDone() }
+                    testWaitIdle {
+                        view.copyInto(cam); redraw()
+                        val ok = extruder.bodies.size == n + 1
+                        if (ok) nameBody(extruder.bodies.last(), args[0])
+                        done(ok, "")
+                    }
+                }
+                "shift" -> {
+                    val b = sceneBody(args[0]) ?: return done(false, "no body")
+                    step("Move ${b.name}")
+                    transformBody(b, SsMove.translation(DoubleArray(3) { args[1 + it].toDouble() }), null) { nb -> if (nb != null) replaceBody(b, nb) }
+                    done(true, "")
+                }
+                "bool" -> {  // union | subtract | intersect, A, B, [keep]: the result is A; B goes unless keep
+                    val a = sceneBody(args[1]) ?: return done(false, "no body ${args[1]}")
+                    val b = sceneBody(args[2]) ?: return done(false, "no body ${args[2]}")
+                    val op = UbRules.NAMES.indexOfFirst { it.equals(args[0], true) }
+                    startUB(op, a)
+                    val u = ub ?: return done(false, "not started")
+                    u.tap(b.id)
+                    u.keep = args.getOrNull(3) == "keep"
+                    redraw()
+                    glView.postDelayed({
+                        ubDone(u)
+                        testWaitIdle {
+                            val ok = ub == null
+                            ub = null
+                            if (ok && u.keep && op != UbRules.SUBTRACT) {  // the result is a new body: it takes A's place
+                                val made = extruder.bodies.last()
+                                extruder.bodies.firstOrNull { it.id == a.id }?.let { selBody = it; deleteSelected() }
+                                nameBody(made, args[1])
+                            }
+                            done(ok, toastText ?: "")
+                        }
+                    }, 250)
+                }
+                "name" -> { val b = sceneBody(args[0]) ?: return done(false, "no body"); nameBody(b, args[1]); done(true, "") }
+                "paint2" -> { val b = sceneBody(args[1]) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); done(true, "") }
+                "expect" -> {  // body, volume: how far the body is from the drawing's own
+                    val b = sceneBody(args[0]) ?: return done(false, "no body")
+                    val v = abs(SsNative.volume(b.mesh)); val w = args[1].toDouble()
+                    done(abs(v / w - 1) < 0.03, "%.2f %% off".format(java.util.Locale.US, (v / w - 1) * 100))
+                }
+                "save" -> { val f = java.io.File(filesDir, args[0]); saveTo(Uri.fromFile(f)); testWaitIdle { done(f.length() > 0, "${f.length()} bytes") } }
                 "studio" -> { studioOn = args[0] == "1"; redraw(); done(true, args[0]) }
                 "lens" -> { setLens(args[0].toDouble()); done(true, args[0]) }
                 "paint" -> { val b = sceneBody(args.getOrNull(1)) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); done(true, b.name) }
@@ -1041,12 +1188,18 @@ class EditorActivity : ComponentActivity() {
                     val v = args.map { it.toDouble() }
                     val d = DoubleArray(3) { v[it] - v[3 + it] }
                     val l = Mover.len(d)
+                    val was = cam.copyOf()
                     for (k in 0..2) cam[k] = v[3 + k]
                     cam[SsView.DIST] = l; cam[4] = kotlin.math.atan2(d[1], d[0]); cam[5] = kotlin.math.asin(d[2] / l)
                     v.getOrNull(6)?.let { cam[6] = it }
                     for (k in 9..12) cam[k] = 0.0
                     cam[SsView.ORTHO] = 0.0
-                    redraw(); done(true, "")
+                    if (playing) {  // the view glides there
+                        val to = cam.copyOf()
+                        was.copyInto(cam); cam[6] = to[6]
+                        animateCam(was, to)
+                        glView.postDelayed({ anim?.cancel(); to.copyInto(cam); redraw(); done(true, "") }, 480)
+                    } else { redraw(); done(true, "") }
                 }
                 "stroke" -> {  // ms, then x y z per point
                     val ms = args[0].toLong()
@@ -1137,8 +1290,8 @@ class EditorActivity : ComponentActivity() {
 
     /** Runs [then] once no worker is busy (extrude, move / fillet / shell, file), checking every 200 ms. */
     private fun testWaitIdle(then: () -> Unit) {
-        if (extruder.busy || moveBusy || fileBusy || faceWorking || extruder.session != null || (sh?.let { it.working } == true) || scene?.working == true) glView.postDelayed({ testWaitIdle(then) }, 200)
-        else glView.postDelayed(then, 300)
+        if (extruder.busy || moveBusy || fileBusy || faceWorking || extruder.session != null || (sh?.let { it.working } == true) || scene?.working == true || sw?.working == true || rv?.working == true) glView.postDelayed({ testWaitIdle(then) }, if (playing) 40 else 200)
+        else glView.postDelayed(then, if (playing) 50 else 300)
     }
 
     override fun onDestroy() {
@@ -7990,6 +8143,8 @@ class EditorActivity : ComponentActivity() {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         StatusLine()
                         Toast()
+                        if (playSay.isNotEmpty()) Text(playSay, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(8.dp).background(Ss.toast, Ss.rMenu).padding(horizontal = 14.dp, vertical = 8.dp))
                     }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                     FloatButtons(Modifier.align(Alignment.BottomEnd), lifted = plane != null && offset == null)

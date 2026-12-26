@@ -47,6 +47,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
     var threads = 2
     var spread = round2(size * 0.03)
     var arrow = false
+    var arrowsAt: DoubleArray? = null  // a replayed build: where the arrows sit on the line (0..1), instead of one in the middle
     var straight = false
     var ground: Ground? = null
     var rough = 0.35
@@ -143,7 +144,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         if (w.size < 2) return
         val pts = if (straight) listOf(w.first(), w.last()) else w
         val flat = flat(pts); val r = radius; val k = threads; val sp = spread; val n = draw!!.second
-        val arrows = if (arrow) doubleArrayOf(0.5) else DoubleArray(0)
+        val arrows = arrowsAt ?: if (arrow) doubleArrayOf(0.5) else DoubleArray(0)
         host.commit("Field line", null, { SsMove.fieldLine(flat, r, k, sp, n, arrows) }) {}
     }
 
