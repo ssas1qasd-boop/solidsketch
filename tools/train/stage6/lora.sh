@@ -12,9 +12,11 @@ cd "$(dirname "$0")/../../.."
 U=$1; MODE=${2:-smoke}; INIT=solidsketch-lora-s4-final
 LR=5e-5; unset KSRC_SET EXTRA_DS_SET
 if [ "$MODE" = smoke ]; then DS=${S6_DS:-solidsketch-ai-train-s6}; KN=solidsketch-lora-s6-smoke; GD=0; GZ=0; LF=0
-elif [ "$MODE" = full ]; then DS=${S6_DS:-solidsketch-ai-train-s6}; KN=solidsketch-lora-s6; GD=269; GZ=76; LF=1
-else DS=solidsketch-ai-train-s6; KN=solidsketch-$MODE-s6; KN=${KN/dpo-smoke-s6/dpo-s6-smoke}; INIT=solidsketch-lora-s6; LR=1e-5; LF=0
-  GD=272; GZ=79; [ "$MODE" = dpo-smoke ] && { GD=0; GZ=0; }; export KSRC_SET=solidsketch-lora-s6 EXTRA_DS_SET=""
+elif [ "$MODE" = full ]; then DS=${S6_DS:-solidsketch-ai-train-s6b}; KN=solidsketch-lora-s6b; GD=269; GZ=76; LF=1
+  # owner 2026-12-26 (scene tools): go on from the stage 6 adapter (kept kernel output, dev 272 / z2c 79)
+  INIT=solidsketch-lora-s6; export KSRC_SET=solidsketch-lora-s6
+else DS=solidsketch-ai-train-s6b; KN=solidsketch-$MODE-s6; KN=${KN/dpo-smoke-s6/dpo-s6-smoke}; INIT=solidsketch-lora-s6b; LR=1e-5; LF=0
+  GD=272; GZ=79; [ "$MODE" = dpo-smoke ] && { GD=0; GZ=0; }; export KSRC_SET=solidsketch-lora-s6b EXTRA_DS_SET=""
   for d in solidsketch-gen-s6-q solidsketch-gen-s6-out solidsketch-gen-s6-train-out; do kaggle datasets status "$U/$d" > /dev/null 2>&1 && EXTRA_DS_SET="$EXTRA_DS_SET $d"; done
   echo "dpo inputs:$EXTRA_DS_SET"; fi
 FULLISH=0; { [ "$MODE" = full ] || [ "$MODE" = dpo ]; } && FULLISH=1
@@ -54,7 +56,7 @@ PY
     *[Nn]ot\ [Ff]ound*|*404*|*"Cannot access kernel"*|new)
       [ "$pushed" = 1 ] && { sleep 60; continue; }
       kaggle kernels list --mine 2>/dev/null | grep -iE "running|queued" && { echo "another kernel is running: wait"; sleep 300; continue; }
-      for d in $DS $INIT solidsketch-evalsets; do echo "$d: $(kaggle datasets status "$U/$d" 2>&1 | tail -1)"; done
+      for d in $DS solidsketch-evalsets; do echo "$d: $(kaggle datasets status "$U/$d" 2>&1 | tail -1)"; done
       EVALSETS_DS=solidsketch-evalsets TRAIN_N_SET=0 INIT_DS=$INIT MAXLEN_SET=4096 LR_SET=$LR TIME_H_SET=6.3 \
         SMOKE_TIME_H_SET=1.25 CKPTS_SET=5 GATE_DEV_SET=$GD GATE_Z2C_SET=$GZ LEN_FAIL_SET=$LF bash tools/train/push.sh "$U" "$DS" "$KN" "$MODE" || exit 1
       pushed=1; sleep 120;;
