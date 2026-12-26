@@ -234,6 +234,25 @@ float *ss_mesh_edge_data(const ss_mesh *m, double crease_deg, int *count) {
     }
 }
 
+float *ss_mesh_wire_data(const ss_mesh *m, int *count) {
+    if (count) *count = 0;
+    if (!m || !count) {
+        fail(SS_ERR_ARGS, "ss_mesh_wire_data: bad arguments");
+        return nullptr;
+    }
+    try {
+        const std::vector<float> data = ss::wire_data(m->mesh);
+        float *out = static_cast<float *>(std::malloc(data.size() * sizeof(float) + 1));
+        if (!out) throw std::bad_alloc();
+        if (!data.empty()) std::memcpy(out, data.data(), data.size() * sizeof(float));
+        *count = static_cast<int>(data.size());
+        return out;
+    } catch (const std::exception &e) {
+        fail(SS_ERR_FAILED, e.what());
+        return nullptr;
+    }
+}
+
 ss_mesh *ss_extrude_region(const ss_regions *r, int i, const ss_plane *p, double from, double to) {
     if (!r || !p || i < 0 || i >= ss_regions_count(r)) {
         fail(SS_ERR_ARGS, "ss_extrude_region: bad arguments");

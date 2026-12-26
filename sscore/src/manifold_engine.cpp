@@ -17,6 +17,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstdint>
+#include <map>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -24,6 +25,8 @@
 namespace PMP = CGAL::Polygon_mesh_processing;
 
 namespace ss {
+
+namespace { constexpr std::uint64_t kCellId = 1u << 30; }  // above Manifold's own face numbers (triangle indices)
 
 manifold::Manifold to_manifold(const Mesh &m0) {
     const Mesh *m = &m0;
@@ -47,6 +50,13 @@ manifold::Manifold to_manifold(const Mesh &m0) {
     }
     for (auto f : m->faces())
         for (auto v : CGAL::vertices_around_face(m->halfedge(f), *m)) g.triVerts.push_back(id[v]);
+    // the drawn four-sided cells of a curved face keep their number through the operation (Studio view's wires); a
+    // flat face stays unmarked, so Manifold joins its triangles as before
+    const std::vector<int> cell = curved_cells(*m);
+    if (!cell.empty()) {
+        g.faceID.reserve(cell.size());
+        for (int c : cell) g.faceID.push_back(c < 0 ? ~std::uint64_t(0) : kCellId + static_cast<std::uint64_t>(c));
+    }
     manifold::Manifold r(g);
     if (r.Status() != manifold::Manifold::Error::NoError)
         throw std::runtime_error("Manifold: input rejected (error " + std::to_string(static_cast<int>(r.Status())) + ")");
@@ -72,7 +82,19 @@ Mesh from_manifold(const manifold::Manifold &r, std::vector<std::uint32_t> *orig
     bool ok = true;
     for (std::size_t t = 0; t < nt && ok; ++t)
         ok = out.add_face(v[g.triVerts[3 * t]], v[g.triVerts[3 * t + 1]], v[g.triVerts[3 * t + 2]]) != Mesh::null_face();
-    if (ok) return out;
+    if (ok) {
+        if (g.faceID.size() == nt && std::any_of(g.faceID.begin(), g.faceID.end(), [](std::uint64_t f) { return f >= kCellId; })) {
+            auto cell = out.add_property_map<Mesh::Face_index, int>(kCellMap, -1).first;
+            std::map<std::pair<std::size_t, std::uint64_t>, int> seen;
+            std::size_t run = 0;
+            for (std::size_t t = 0; t < nt; ++t) {
+                while (run + 2 < g.runIndex.size() && 3 * t >= g.runIndex[run + 1]) ++run;
+                cell[Mesh::Face_index(static_cast<Mesh::size_type>(t))] =
+                    seen.emplace(std::make_pair(run, g.faceID[t]), static_cast<int>(seen.size())).first->second;
+            }
+        }
+        return out;
+    }
     // Manifold's result can touch itself at a vertex (e.g. two cubes meeting at a corner); a halfedge mesh needs
     // that vertex split, which the polygon-soup path does.
     std::vector<Point> points;

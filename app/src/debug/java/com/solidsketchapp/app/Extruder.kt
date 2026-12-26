@@ -52,6 +52,8 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         val edges: FloatArray = src?.edges
             ?: (if (skyParent == null) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { SsFaces.featureEdges(it.shown) })
             ?: SsFaces.featureEdges(mesh)
+        /** Studio view's wires, worked out when first shown (a Sky body's from its drawn triangles). */
+        val wires: FloatArray by lazy { (if (skyParent == null) SsSketch.wireData(mesh) else null) ?: SceneRules.meshEdges(tris) }
         /** Total length of [edges] (owner 2026-11-17: the renderer fades crowded edge lines). */
         val edgeLength: Double by lazy {
             var l = 0.0

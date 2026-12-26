@@ -213,6 +213,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glUseProgram(meshProgram)
             uniformMatrix(meshProgram, "uViewProj", viewProj)
             GLES30.glUniform1f(loc(meshProgram, "uInflate"), 0f)
+            GLES30.glUniform1f(loc(meshProgram, "uStudio"), if (s.studio) 1f else 0f)
             GLES30.glUniform3f(loc(meshProgram, "uEye"), camPos[0].toFloat(), camPos[1].toFloat(), camPos[2].toFloat())
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(1f, 1f)
@@ -281,7 +282,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
             for (body in s.bodies) {
                 if (s.studio) {
                     if (body.color == MatRules.GLOW || moved != null && body === s.moving) continue  // light has no wires
-                    val w = wires.getOrPut(body) { buffer(SceneRules.meshEdges(body.tris)) }
+                    val w = wires.getOrPut(body) { buffer(body.wires) }
                     GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), STUDIO_WIRE)
                     if (w.capacity() > 0) draw(w, 3, GLES30.GL_LINES, w.capacity() / 3)
                     continue
@@ -473,8 +474,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val GLOW_LIGHT = 0x2a5c60
         const val GLOW_HALO = 0x1c9fe0
         val HALO = listOf(1.5 to 0.34f, 3.5 to 0.20f, 7.0 to 0.10f)  // dp out, strength
-        val STUDIO_TOP = doubleArrayOf(0.17, 0.18, 0.19)
-        val STUDIO_BOTTOM = doubleArrayOf(0.52, 0.53, 0.54)
+        val STUDIO_TOP = doubleArrayOf(0.17, 0.17, 0.17)
+        val STUDIO_BOTTOM = doubleArrayOf(0.80, 0.80, 0.80)
         const val STUDIO_WIRE = 0.6f
         const val SELECTED = 0x38bdf0
         const val SELECTED_TINT = 0x38bdf0                   // web trDraw: Translate's see-through ghost                        // web: a selected body, colour and emissive (step 6.2)
@@ -589,6 +590,7 @@ precision mediump float;
 uniform vec4 uColor;
 uniform vec3 uEmissive;
 uniform float uHalo;
+uniform float uStudio;
 in vec3 vNor;
 in vec3 vToEye;
 out vec4 color;
@@ -598,6 +600,8 @@ void main() {
     float head = abs(dot(n, v));                    // headlight: with the camera, both sides (previews are double-sided)
     if (uHalo > 0.5) { color = vec4(uColor.rgb, uColor.a * head * head); return; }
     float light = min(0.45 + 0.55 * head, 1.0);     // ambient 0.45 + headlight 0.55: never above 1, no face goes black
+    // Studio view: light from the sky, so tops are bright and undersides dark (docs/SCENE-TOOLS.md)
+    if (uStudio > 0.5) light = 0.30 + 0.25 * head + 0.45 * smoothstep(-0.9, 0.9, n.z);
     color = vec4(uColor.rgb * light + uEmissive, uColor.a);
 }"""
 

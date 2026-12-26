@@ -92,6 +92,13 @@ std::vector<float> render_data(const Mesh &m, double crease_deg);
 // Edges for drawing: x,y,z of both ends (6 floats per edge) where two faces meet at more than crease_deg, and open
 // edges (web: the body's edge lines).
 std::vector<float> edge_data(const Mesh &m, double crease_deg);
+// Studio view's wires (6 floats per edge): the mesh as a modeller draws it, four-sided cells without their diagonals and
+// flat faces without the lines a cut leaves inside them.
+std::vector<float> wire_data(const Mesh &m);
+// The cell of each face (in face order) that lies on a curved face; -1: a flat face or a lone triangle.
+std::vector<int> curved_cells(const Mesh &m);
+// The face map in which a boolean's result remembers those cells.
+constexpr const char *kCellMap = "f:cell";
 
 // A prism (milestone 5.5): the loops (x, y pairs; outlines counter-clockwise, holes clockwise, as ss_region_loop gives
 // them) on the plane with origin o and axes u, v, n, swept along n from offset `from` to offset `to` (from < to).

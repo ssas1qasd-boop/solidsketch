@@ -1,0 +1,51 @@
+// Draws bodies the way the app's Studio view does, with the app's own shaders. node view.js scene.json out.png
+// scene: {w, h, eye, target, fov, bodies: [{file: float32 x,y,z,nx,ny,nz per corner, color, wire}]}
+const fs = require('fs'), { chromium } = require('playwright')
+const sc = JSON.parse(fs.readFileSync(process.argv[2])), out = process.argv[3]
+const kt = fs.readFileSync(__dirname + '/../../app/src/debug/java/com/solidsketchapp/app/EditorRenderer.kt', 'utf8')
+const sh = {}
+for (const n of ['MESH_VS', 'MESH_FS', 'FLAT_VS', 'FLAT_FS', 'BACK_VS', 'BACK_FS']) sh[n] = kt.split(`const val ${n} = """`)[1].split('"""')[0]
+const num = n => kt.match(new RegExp(`val ${n} = doubleArrayOf\\(([^)]*)`))[1].split(',').map(Number)
+sh.top = num('STUDIO_TOP'); sh.bottom = num('STUDIO_BOTTOM'); sh.wire = +kt.match(/STUDIO_WIRE = ([\d.]+)f/)[1]
+sh.halo = [...kt.match(/val HALO = listOf\((.*)\)/)[1].matchAll(/([\d.]+) to ([\d.]+)f/g)].map(m => [+m[1], +m[2]])
+for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'EDGE']) sh[n] = Number(kt.match(new RegExp(`const val ${n} = (0x\\w+)`))[1])
+;(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] })
+  const p = await b.newPage({ viewport: { width: sc.w, height: sc.h }, deviceScaleFactor: 1 })
+  p.on('console', m => console.log(m.text())); p.on('pageerror', e => console.log('ERR', e.message))
+  await p.route('http://v/**', r => { const u = r.request().url(); u.endsWith('/') ? r.fulfill({ contentType: 'text/html', body: '<body style="margin:0"><canvas id=c>' }) : r.fulfill({ body: fs.readFileSync(decodeURIComponent(u.split('?f=')[1])) }) })
+  await p.goto('http://v/')
+  await p.evaluate(async ({ sc, sh }) => {
+    const c = document.getElementById('c'); c.width = sc.w; c.height = sc.h; c.style.display = 'block'
+    const g = c.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true })
+    const prog = (v, f) => { const q = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, v], [g.FRAGMENT_SHADER, f]]) { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(o)); g.attachShader(q, o) } g.linkProgram(q); return q }
+    const M = prog(sh.MESH_VS, sh.MESH_FS), L = prog(sh.FLAT_VS, sh.FLAT_FS), B = prog(sh.BACK_VS, sh.BACK_FS)
+    const u = (q, n) => g.getUniformLocation(q, n), rgb = c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255]
+    const sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(...a), un = a => { const l = len(a) || 1; return a.map(x => x / l) }
+    const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    const e = sc.eye, f = un(sub(sc.target, e)), r = un(cr(f, [0, 0, 1])), up = cr(r, f), dist = len(sub(sc.target, e))
+    const n = dist * .001, fa = dist * 1500, ty = 1 / Math.tan(sc.fov * Math.PI / 360), tx = ty * sc.h / sc.w
+    const V = [r[0], up[0], -f[0], 0, r[1], up[1], -f[1], 0, r[2], up[2], -f[2], 0, -dot(r, e), -dot(up, e), dot(f, e), 1]
+    const P = [tx, 0, 0, 0, 0, ty, 0, 0, 0, 0, -(fa + n) / (fa - n), -1, 0, 0, -2 * fa * n / (fa - n), 0]
+    const VP = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) VP[4 * i + j] += P[4 * k + j] * V[4 * i + k]
+    const I = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    const buf = a => { const o = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, o); g.bufferData(g.ARRAY_BUFFER, a, g.STATIC_DRAW); return o }
+    g.viewport(0, 0, sc.w, sc.h); g.enable(g.BLEND); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE)
+    g.useProgram(B); buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0)
+    g.uniform3fv(u(B, 'uTop'), sh.top); g.uniform3fv(u(B, 'uBottom'), sh.bottom); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); g.clear(g.DEPTH_BUFFER_BIT)
+    for (const b of sc.bodies) { b.t = new Float32Array(await (await fetch('/x?f=' + encodeURIComponent(b.file))).arrayBuffer()); b.b = buf(b.t); if (b.wires) b.w = new Float32Array(await (await fetch('/x?f=' + encodeURIComponent(b.wires))).arrayBuffer()) }
+    g.enable(g.DEPTH_TEST); g.enable(g.CULL_FACE); g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(1, 1)
+    g.useProgram(M); g.uniformMatrix4fv(u(M, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(M, 'uModel'), false, I); g.uniform3fv(u(M, 'uEye'), e); g.uniform1f(u(M, 'uStudio'), 1)
+    const mesh = b => { g.bindBuffer(g.ARRAY_BUFFER, b.b); g.enableVertexAttribArray(0); g.enableVertexAttribArray(1); g.vertexAttribPointer(0, 3, g.FLOAT, false, 24, 0); g.vertexAttribPointer(1, 3, g.FLOAT, false, 24, 12); g.drawArrays(g.TRIANGLES, 0, b.t.length / 6); g.disableVertexAttribArray(1) }
+    const glow = b => b.color === 0x35e6ff
+    for (const b of sc.bodies) { g.uniform4f(u(M, 'uColor'), ...rgb(b.color), 1); g.uniform3f(u(M, 'uEmissive'), ...(glow(b) ? rgb(sh.GLOW_LIGHT) : [0, 0, 0])); mesh(b) }
+    g.depthMask(false); g.blendFunc(g.SRC_ALPHA, g.ONE); g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uHalo'), 1); g.uniform3f(u(M, 'uEmissive'), 0, 0, 0)
+    const per = 2 * Math.tan(sc.fov * Math.PI / 360) / (sc.dp || sc.h)
+    for (const b of sc.bodies) if (glow(b)) for (const [d, a] of sh.halo) { g.uniform1f(u(M, 'uInflate'), d * per); g.uniform4f(u(M, 'uColor'), ...rgb(sh.GLOW_HALO), a); mesh(b) }
+    g.depthMask(true); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE); g.disable(g.POLYGON_OFFSET_FILL)
+    g.useProgram(L); g.uniformMatrix4fv(u(L, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(L, 'uModel'), false, I); g.uniform1f(u(L, 'uScale'), 1); g.uniform4f(u(L, 'uColor'), ...rgb(sh.EDGE), sh.wire)
+    for (const b of sc.bodies) if (!glow(b) && b.w && b.w.length) { const w = b.w; buf(w); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0); g.drawArrays(g.LINES, 0, w.length / 3) }
+    if (g.getError()) console.log('GL error')
+  }, { sc, sh })
+  await p.screenshot({ path: out }); await b.close()
+})()

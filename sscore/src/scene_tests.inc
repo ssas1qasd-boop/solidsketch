@@ -51,6 +51,56 @@
              expect(o, std::fabs(at - 40) < 1e-3, "crest at 40: " + std::to_string(at));
              return o;
          }, false},
+        {"studio wires: a 32-sided tube of 4 rings keeps its clean cells after a cut", [] {
+             Outcome o = checks();
+             std::vector<double> pts; std::vector<int> cn;
+             for (int r = 0; r < 4; ++r) { cn.push_back(32); for (int i = 0; i < 32; ++i) { const double a = 2 * kPi * i / 32, R = 10 + 2 * r; pts.insert(pts.end(), {R * std::cos(a + 0.05 * r), R * std::sin(a + 0.05 * r), 10.0 * r}); } }
+             char err[256] = "";
+             P t = own(ss_loft(pts.data(), cn.data(), 4, 0, err, sizeof err));
+             expect(o, bool(t), std::string("made: ") + err);
+             if (!o.error.empty()) return o;
+             auto wires = [](const ss_mesh *m) { int n = 0; float *d = ss_mesh_wire_data(m, &n); std::vector<float> v(d, d + n); ss_free(d); return v; };
+             const std::vector<float> w = wires(t.get());
+             expect(o, w.size() / 6 == 32 * 7, "7 x 32 cell sides, no diagonals: " + std::to_string(w.size() / 6));  // 4 rings + 3 rows
+             P b = own(ss_box(8, -3, 12, 20, 6, 6)), c = own(ss_boolean(t.get(), b.get(), SS_SUBTRACT));
+             expect(o, bool(c), "cut");
+             if (!o.error.empty()) return o;
+             // away from the box every wire is as it was
+             auto far = [](const std::vector<float> &v) { int n = 0; for (std::size_t i = 0; i < v.size(); i += 6) n += v[i] < 0 && v[i + 3] < 0; return n; };
+             const std::vector<float> x = wires(c.get());
+             expect(o, far(x) == far(w), "the far side is unchanged");
+             // on the outer wall no new line runs into the uncut cells: each wire lies on an old one or on the box
+             int stray = 0;
+             for (std::size_t i = 0; i < x.size(); i += 6) {
+                 const double q[3] = {(x[i] + x[i + 3]) / 2, (x[i + 1] + x[i + 4]) / 2, (x[i + 2] + x[i + 5]) / 2};
+                 bool ok = std::fabs(std::fabs(q[1]) - 3) < 1e-3 || std::fabs(q[2] - 12) < 1e-3 || std::fabs(q[2] - 18) < 1e-3 || std::fabs(q[0] - 8) < 1e-3;
+                 for (std::size_t j = 0; j < w.size() && !ok; j += 6) {
+                     double ab = 0, l = 0, d = 0;
+                     for (int k = 0; k < 3; ++k) { const double e = w[j + 3 + k] - w[j + k]; l += e * e; ab += e * (q[k] - w[j + k]); }
+                     for (int k = 0; k < 3; ++k) { const double e = q[k] - w[j + k] - std::min(1.0, std::max(0.0, ab / l)) * (w[j + 3 + k] - w[j + k]); d += e * e; }
+                     ok = d < 1e-6;
+                 }
+                 stray += !ok;
+             }
+             expect(o, stray == 0, std::to_string(stray) + " stray wires");
+             return o;
+         }, false},
+        {"scene opening: a square drawn on a box's top sinks 3 or rises 2; one on a ball follows it", [] {
+             Outcome o = checks();
+             P b = own(ss_box(0, 0, 0, 40, 40, 20));
+             const double sq[12] = {10, 10, 20, 30, 10, 20, 30, 30, 20, 10, 30, 20};
+             char err[256] = "";
+             P s = own(ss_mesh_opening(b.get(), sq, 4, 3, 0, err, sizeof err)), r = own(ss_mesh_opening(b.get(), sq, 4, -2, 0, err, sizeof err));
+             expect(o, s && r, std::string("made: ") + err);
+             if (!o.error.empty()) return o;
+             expect(o, std::fabs(ss_mesh_volume(s.get()) - (32000 - 1200)) < 12, "sunk: " + std::to_string(ss_mesh_volume(s.get())));
+             expect(o, std::fabs(ss_mesh_volume(r.get()) - (32000 + 800)) < 8, "raised: " + std::to_string(ss_mesh_volume(r.get())));
+             P ball = own(ss_sphere(0, 0, 0, 20, 64, 32));
+             std::vector<double> oval; for (int i = 0; i < 40; ++i) { const double a = -2 * kPi * i / 40; oval.insert(oval.end(), {19, 9 * std::cos(a), 4 * std::sin(a)}); }
+             P q = own(ss_mesh_opening(ball.get(), oval.data(), 40, 1, 0.1, err, sizeof err));
+             expect(o, q && ss_mesh_is_solid(q.get()) == 1 && ss_mesh_volume(q.get()) < ss_mesh_volume(ball.get()) - 50, std::string("on a ball: ") + err);
+             return o;
+         }, false},
         {"scene groove: a ring 0.5 wide round a cylinder r 10 takes a half torus; an open line works too", [] {
              Outcome o = checks();
              P cyl = own(ss_cylinder(0, 0, 0, 10, 20, 128));

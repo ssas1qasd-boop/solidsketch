@@ -331,6 +331,17 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_solidsketchapp_app_SsSketch_ed
     return out;
 }
 
+// Studio view's wires: 6 floats per edge, or null.
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_solidsketchapp_app_SsSketch_wireData(JNIEnv *env, jclass, jlong m) {
+    int n = 0;
+    float *e = ss_mesh_wire_data(reinterpret_cast<const ss_mesh *>(m), &n);
+    if (!e) return nullptr;
+    jfloatArray out = env->NewFloatArray(n);
+    if (out) env->SetFloatArrayRegion(out, 0, n, e);
+    ss_free(e);
+    return out;
+}
+
 // ---- editing (step 5.6). A drag crosses JNI as a jlong handle; release it with dragFree. ----
 namespace {
 ss_sketch_drag *dr(jlong d) { return reinterpret_cast<ss_sketch_drag *>(d); }

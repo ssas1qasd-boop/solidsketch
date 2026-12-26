@@ -12,6 +12,8 @@
 #include <exception>
 #include <vector>
 
+#include <manifold/polygon.h>
+
 namespace {
 using manifold::Manifold;
 using manifold::MeshGL64;
@@ -383,5 +385,60 @@ extern "C" ss_mesh *ss_mesh_ring_groove(const ss_mesh *m, const double n[3], dou
         if (cuts.empty()) { put(err, err_cap, "The line does not cross the body"); return nullptr; }
         const Manifold out = body - Manifold::BatchBoolean(cuts, manifold::OpType::Add);
         return result(out, err, err_cap);
+    } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
+}
+
+extern "C" ss_mesh *ss_mesh_opening(const ss_mesh *m, const double *path, int n, double depth, double slope, char *err, int err_cap) {
+    if (!m || !path || n < 3 || depth == 0 || !std::isfinite(depth)) { put(err, err_cap, "Draw a closed outline on the body first"); return nullptr; }
+    try {
+        const Manifold body = ss::to_manifold(m->mesh);
+        const MeshGL64 g = body.GetMeshGL64();
+        std::vector<V> p = points(path, n, true);
+        if (p.size() < 3) { put(err, err_cap, "Draw a closed outline on the body first"); return nullptr; }
+        double L = 0;
+        for (std::size_t i = 0; i < p.size(); ++i) L += len(p[(i + 1) % p.size()] - p[i]);
+        p = dense(p, L / 72, true);
+        V c{0, 0, 0}, N{0, 0, 0};
+        for (V &q : p) { q = onto(g, q); c = c + q * (1.0 / p.size()); }
+        for (std::size_t i = 0; i < p.size(); ++i) N = N + cross(p[i] - c, p[(i + 1) % p.size()] - c);
+        if (len(N) < 1e-9 * L * L) { put(err, err_cap, "The outline is too thin"); return nullptr; }
+        N = unit(N);
+        // outward: a short step along N from the surface's middle must leave the body
+        const V mid = onto(g, c);
+        const double probe = L * 1e-3;
+        const Manifold dot3 = Manifold::Cube({probe, probe, probe}, true);
+        if ((dot3.Translate(mid + N * (2 * probe)) ^ body).Volume() > (dot3.Translate(mid - N * (2 * probe)) ^ body).Volume()) {
+            N = N * -1.0;
+            std::reverse(p.begin(), p.end());
+        }
+        const int k = static_cast<int>(p.size());
+        const double out = std::max(std::fabs(depth), L * 0.05), s = std::min(0.9, std::max(0.0, slope));
+        std::vector<V> rings;
+        auto ring = [&](double h, double in) { for (const V &q : p) rings.push_back(q + (c - q) * in + N * h); };
+        // from inside to outside: a sunk cutter opens outwards, a raised block starts under the skin
+        if (depth > 0) { ring(-depth, s); ring(0, 0); ring(out, 0); }
+        else { ring(-out, 0); ring(0, 0); ring(-depth, s); }
+        std::vector<double> pos;
+        std::vector<std::uint64_t> tri;
+        for (const V &q : rings) { pos.push_back(q.x); pos.push_back(q.y); pos.push_back(q.z); }
+        const std::uint64_t K = static_cast<std::uint64_t>(k);
+        for (std::uint64_t r = 0; r < 2; ++r)
+            for (std::uint64_t j = 0; j < K; ++j) {
+                const std::uint64_t a = r * K + j, b = r * K + (j + 1) % K;
+                for (std::uint64_t t : {a, b, b + K, a, b + K, a + K}) tri.push_back(t);
+            }
+        // the two lids: the outline seen along N, cut into triangles
+        const V U = across(N), W = cross(N, U);
+        manifold::SimplePolygonIdx poly;
+        for (int j = 0; j < k; ++j) poly.push_back({{dot(p[j], U), dot(p[j], W)}, j});
+        for (const auto &t : manifold::TriangulateIdx({poly}, 0)) {
+            for (int v : {t[0], t[2], t[1]}) tri.push_back(static_cast<std::uint64_t>(v));
+            for (int v : {t[0], t[1], t[2]}) tri.push_back(2 * K + static_cast<std::uint64_t>(v));
+        }
+        const Manifold tool = made(pos, tri);
+        if (!good(tool)) { put(err, err_cap, "The outline crosses itself"); return nullptr; }
+        const Manifold res = depth > 0 ? body - tool : body + tool;
+        if (depth > 0 ? !(res.Volume() < body.Volume()) : !(res.Volume() > body.Volume())) { put(err, err_cap, "The outline does not touch the body"); return nullptr; }
+        return result(res, err, err_cap);
     } catch (const std::exception &e) { put(err, err_cap, e.what()); return nullptr; }
 }

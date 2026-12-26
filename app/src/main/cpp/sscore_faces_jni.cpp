@@ -443,6 +443,11 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_groove(JNI
     char err[256] = "";
     return scene_result(ss_mesh_groove(mesh(m), P.data(), static_cast<int>(P.size() / 3), closed ? 1 : 0, width, err, sizeof err), err);
 }
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_opening(JNIEnv *env, jclass, jlong m, jdoubleArray path, jdouble depth, jdouble slope) {
+    const auto P = doubles(env, path);
+    char err[256] = "";
+    return scene_result(ss_mesh_opening(mesh(m), P.data(), static_cast<int>(P.size() / 3), depth, slope, err, sizeof err), err);
+}
 extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_ringGroove(JNIEnv *env, jclass, jlong m, jdoubleArray n, jdouble d, jdouble width) {
     const auto N = doubles(env, n);
     char err[256] = "";

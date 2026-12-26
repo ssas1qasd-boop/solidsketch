@@ -1025,6 +1025,8 @@ class EditorActivity : ComponentActivity() {
                             "ridge" -> t.setWidth(v.toDouble())
                             "around" -> t.around = v == "1"
                             "width" -> t.grooveWidth = v.toDouble()
+                            "depth" -> { t.raised = v.toDouble() < 0; t.depth = kotlin.math.abs(v.toDouble()) }
+                            "slope" -> t.slope = v.toDouble()
                             else -> return done(false, "no value $key")
                         }
                     }
@@ -1034,7 +1036,7 @@ class EditorActivity : ComponentActivity() {
                 "scene-end" -> { val n = extruder.bodies.size; if (args.getOrNull(0) == "apply") scene?.apply() else closeScene(); done(scene == null, "$n bodies before") }
                 "studio" -> { studioOn = args[0] == "1"; redraw(); done(true, args[0]) }
                 "lens" -> { setLens(args[0].toDouble()); done(true, args[0]) }
-                "material" -> { val b = sceneBody(args.getOrNull(1)) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); done(true, b.name) }
+                "paint" -> { val b = sceneBody(args.getOrNull(1)) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); done(true, b.name) }
                 "cam" -> {  // eye x y z, looked-at x y z, [vertical field of view]
                     val v = args.map { it.toDouble() }
                     val d = DoubleArray(3) { v[it] - v[3 + it] }
@@ -6644,6 +6646,14 @@ class EditorActivity : ComponentActivity() {
                 PRow(PR.FIRST) { FilSlider("Roughness %", Math.round(t.rough * 100).toDouble(), 0.0, 100.0, 1.0, "%.0f") { t.rough = (it / 100).coerceIn(0.0, 1.0); t.changed() } }
                 t.ridges.lastOrNull()?.let { r -> PRow { FilSlider("Width of the last one", r.width, r.height.max() * 0.3, r.height.max() * 4, 0.5, "%.1f") { t.setWidth(max(0.01, it)) } } }
             }
+            SceneTool.OPENING -> {
+                PRow(PR.FIRST) { chips {
+                    SsChip("Sunk", !t.raised, { t.raised = false; redraw() })
+                    SsChip("Raised", t.raised, { t.raised = true; redraw() })
+                } }
+                PRow { FilSlider(if (t.raised) "Height" else "Depth", t.depth, t.size * 0.001, t.size * 0.1, 0.05, "%.2f") { t.depth = max(0.01, it); redraw() } }
+                PRow { FilSlider("Wall slope %", Math.round(t.slope * 100).toDouble(), 0.0, 90.0, 1.0, "%.0f") { t.slope = (it / 100).coerceIn(0.0, 0.9); redraw() } }
+            }
             else -> {
                 PRow(PR.FIRST) { chips {
                     SsChip("Along the finger", !t.around, { t.around = false; redraw() })
@@ -9352,6 +9362,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Smooth", false, { startScene(SceneTool.SMOOTH, b) })  // docs/SCENE-TOOLS.md
                             SsChip("Field line", false, { startScene(SceneTool.LINE, b) })
                             SsChip("Groove", false, { startScene(SceneTool.GROOVE, b) })
+                            SsChip("Opening", false, { startScene(SceneTool.OPENING, b) })
                             SsChip("Translate", false, { startTranslate(b) })
                             SsChip("Zoom to", false, { zoomTo(b) })
                             SsChip("Delete", false, { deleteSelected() })
@@ -9782,7 +9793,7 @@ class EditorActivity : ComponentActivity() {
         const val OFFSET_COLOR = 0x22d3ee  // web: the offset plane preview, opacity 0.25
         const val STUDIO = "studioView"
         /** ⋮ > Lens: the vertical field of view; the shape keeps its size on screen, only the perspective changes. */
-        val LENS = listOf("normal" to 45.0, "wide" to 75.0, "very wide" to 105.0)
+        val LENS = listOf("normal" to 45.0, "wide" to 85.0, "very wide" to 105.0)
         const val AUTO_TURN = "autoTurn"
         const val EXPORT_NAME = "solidsketch-model.zip"  // web exportModel
         const val DXF_ZIP = "solidsketch-drawing.zip"    // web exportDxfDrawing

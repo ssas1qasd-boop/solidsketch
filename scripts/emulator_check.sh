@@ -1202,7 +1202,7 @@ elif [ "$PLAN" = scene ]; then  # docs/SCENE-TOOLS.md: Mountain, Field line, Smo
   quick "  drawn" stroke 1200 12 200 20 25 200 28
   sshot 10-groove
   quick "  Done" scene-end done
-  quick "Glow" material 6 last; sshot 11-glow
+  quick "Glow" paint 6 last; sshot 11-glow
   quick "Lens very wide" lens 105; sshot 12-lens
   quick "Studio view off" studio 0
 elif [ "$PLAN" = m9a ]; then  # M9-A

@@ -54,6 +54,8 @@ object SsMove {
     @JvmStatic external fun terrain(frame: DoubleArray, nu: Int, nv: Int, thick: Double, pts: DoubleArray, counts: IntArray,
                                     slope: DoubleArray, rough: Double, seed: Int): Long
     @JvmStatic external fun groove(mesh: Long, path: DoubleArray, closed: Boolean, width: Double): Long
+    /** An opening: the closed outline on the body, sunk by [depth] (below 0: raised), its wall leaning in by [slope] (0..0.9). */
+    @JvmStatic external fun opening(mesh: Long, path: DoubleArray, depth: Double, slope: Double): Long
     @JvmStatic external fun ringGroove(mesh: Long, n: DoubleArray, d: Double, width: Double): Long
     /** M9 items 14-16: the body's box [min x, y, z, max x, y, z], or null. */
     @JvmStatic external fun bounds(mesh: Long): DoubleArray?

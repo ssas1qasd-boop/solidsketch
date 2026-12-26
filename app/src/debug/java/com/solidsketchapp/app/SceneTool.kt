@@ -10,7 +10,8 @@ import kotlin.math.roundToInt
  *  - SMOOTH: a drag on the body = how round it gets (live), Apply / Cancel;
  *  - LINE (Field line): every stroke that starts on a body becomes a glowing line, its own body and undo step;
  *  - MOUNTAIN: on a flat rectangular ground, one stroke = the ridge's foot, the next = its skyline; Apply / Cancel;
- *  - GROOVE: every stroke on the body cuts a groove along it, or (Around) one all the way round.
+ *  - GROOVE: every stroke on the body cuts a groove along it, or (Around) one all the way round;
+ *  - OPENING: an outline drawn on the body sinks (or rises): a window, a vent, a hatch, a pad.
  * EditorActivity draws the panel and passes the touches on; two fingers, or a drag on empty space, stay the camera's.
  */
 class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) {
@@ -52,6 +53,9 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
     var ridgeWidth: Double? = null  // null: from the ridge's height
     var grooveWidth = max(0.1, round2(size * 0.002))
     var around = false
+    var depth = max(0.1, round2(size * 0.01))
+    var raised = false
+    var slope = 0.1  // how far the opening's wall leans in
 
     val ridges = ArrayList<Ridge>()
     var foot: List<DoubleArray>? = null   // the ridge's foot, waiting for its skyline
@@ -72,6 +76,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         SMOOTH -> "Smooth ${(amount * 100).roundToInt()} % · drag right or left on the body · then Apply"
         LINE -> "Field line · draw from a body with one finger · each stroke is one line"
         GROOVE -> if (around) "Groove round the body · draw across it where the seam goes" else "Groove · draw on the body with one finger"
+        OPENING -> "Opening · draw its outline on the body with one finger"
         else -> if (foot == null) "Mountain ${ridges.size + 1} · draw the foot of the ridge on the ground"
                 else "Now draw its skyline above it · or pull straight up"
     }
@@ -90,7 +95,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
                 draw = p to SceneRules.drawNormal(SceneRules.sub(p, SsView.position(host.cam)))
                 trace.add(p)
             }
-            GROOVE -> { if (h?.first !== body) return false; trace.add(h.second) }
+            GROOVE, OPENING -> { if (h?.first !== body) return false; trace.add(h.second) }
             MOUNTAIN -> if (foot == null) { trace.add(groundAt(x, y) ?: return false) }
         }
         stroke.add(doubleArrayOf(x, y))
@@ -105,7 +110,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         when (kind) {
             SMOOTH -> { amount = (amount0 + (x - downX) / 200).coerceIn(0.0, 1.0); stroke.add(doubleArrayOf(x, y)); changed(); return }
             LINE -> { val (p, n) = draw ?: return; trace.add(SceneRules.onPlane(SsView.ray(host.cam, x, y), p, n) ?: return) }
-            GROOVE -> { val h = host.hit(x, y); if (h != null && h.first === body) trace.add(h.second) else if (!around) return }
+            GROOVE, OPENING -> { val h = host.hit(x, y); if (h != null && h.first === body) trace.add(h.second) else if (!around) return }
             MOUNTAIN -> if (foot == null) trace.add(groundAt(x, y) ?: return)
         }
         stroke.add(doubleArrayOf(x, y))
@@ -125,6 +130,10 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         when (kind) {
             LINE -> lineUp(w)
             GROOVE -> grooveUp(s, w)
+            OPENING -> if (w.size > 2) {
+                val b = body; val p = flat(w); val d = if (raised) -depth else depth; val k = slope
+                host.commit("Opening", b, { SsMove.opening(b.mesh, p, d, k) }) { nb -> if (nb != null) body = nb }
+            }
             MOUNTAIN -> if (foot == null) { foot = SceneRules.resample(w, 24) } else skyline(s)
         }
         host.redraw()
@@ -290,7 +299,8 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         const val LINE = 1
         const val MOUNTAIN = 2
         const val GROOVE = 3
-        val NAMES = listOf("Smooth", "Field line", "Mountain", "Groove")
+        const val OPENING = 4
+        val NAMES = listOf("Smooth", "Field line", "Mountain", "Groove", "Opening")
         const val CELLS = 110.0  // the longer side of the ground in cells
         const val ACCENT = 0xe8590c
         fun round2(v: Double) = Math.round(v * 100) / 100.0

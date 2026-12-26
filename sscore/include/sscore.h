@@ -93,6 +93,8 @@ void ss_free(void *p);
 /* Edges for drawing: both ends x,y,z (6 floats per edge) where faces meet at more than crease_deg, and open edges.
    Release with ss_free. */
 float *ss_mesh_edge_data(const ss_mesh *m, double crease_deg, int *count);
+/* Studio view's wires, the same way: the mesh's four-sided cells without their diagonals, also after a cut. */
+float *ss_mesh_wire_data(const ss_mesh *m, int *count);
 
 /* Why the last call on this thread failed. Valid until the next sscore call on the same thread. */
 const char *ss_last_error(void);
@@ -589,6 +591,10 @@ ss_mesh *ss_terrain(const double corner[3], const double u[3], const double v[3]
 ss_mesh *ss_mesh_groove(const ss_mesh *m, const double *path, int n, int closed, double width, char *err, int err_cap);
 /* The same groove all the way round where the plane n . x = d (n of length 1) cuts the body. */
 ss_mesh *ss_mesh_ring_groove(const ss_mesh *m, const double n[3], double d, double width, char *err, int err_cap);
+/* An opening: the closed outline laid on the body's surface, sunk by depth (> 0) or raised by it (< 0) along the
+   surface's mean normal; the floor follows the surface. slope: how far the wall leans in, 0..0.9 of the way to the
+   outline's middle. */
+ss_mesh *ss_mesh_opening(const ss_mesh *m, const double *path, int n, double depth, double slope, char *err, int err_cap);
 
 #ifdef __cplusplus
 }
