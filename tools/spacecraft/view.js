@@ -8,7 +8,7 @@ for (const n of ['MESH_VS', 'MESH_FS', 'FLAT_VS', 'FLAT_FS', 'BACK_VS', 'BACK_FS
 const num = n => kt.match(new RegExp(`val ${n} = doubleArrayOf\\(([^)]*)`))[1].split(',').map(Number)
 sh.top = num('STUDIO_TOP'); sh.bottom = num('STUDIO_BOTTOM'); sh.line = +kt.match(/STUDIO_LINE = ([\d.]+)/)[1]; sh.edge = +kt.match(/STUDIO_EDGE = ([\d.]+)f/)[1]; sh.thin = +kt.match(/STUDIO_THIN = ([\d.]+)/)[1]; sh.dark = +kt.match(/STUDIO_DARK = ([\d.]+)f/)[1]; sh.wire = +kt.match(/STUDIO_WIRE = ([\d.]+)f/)[1]
 sh.halo = [...kt.match(/val HALO = listOf\((.*)\)/)[1].matchAll(/([\d.]+) to ([\d.]+)f/g)].map(m => [+m[1], +m[2]])
-for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'EDGE']) sh[n] = Number(kt.match(new RegExp(`const val ${n} = (0x\\w+)`))[1])
+for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'BLUE_LIGHT', 'STUDIO_INK']) sh[n] = Number(kt.match(new RegExp(`const val ${n} = (0x\\w+)`))[1])
 ;(async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] })
   const p = await b.newPage({ viewport: { width: sc.w, height: sc.h }, deviceScaleFactor: 1 })
@@ -40,7 +40,7 @@ for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'EDGE']) sh[n] = Number(kt.match(new
     const glow = b => b.color === 0x35e6ff
     const per = 2 * Math.tan(sc.fov * Math.PI / 360) / (sc.dp || sc.h)
     g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uReach'), dist)
-    const bodies = ps => { for (const b of sc.bodies) { const ln = glow(b) || b.color === 0x1f2328; if (ln !== ps) continue; g.depthMask(!ln); g.uniform1f(u(M, 'uHalo'), ln ? 3 : 0); g.uniform1f(u(M, 'uInflate'), ln ? sh.thin * per : 0); g.uniform4f(u(M, 'uColor'), ...rgb(b.color), b.color === 0x1f2328 ? sh.dark : 1); g.uniform3f(u(M, 'uEmissive'), ...(glow(b) ? rgb(sh.GLOW_LIGHT) : [0, 0, 0])); mesh(b) } }
+    const bodies = ps => { for (const b of sc.bodies) { const ln = glow(b) || b.color === 0x1f2328; if (ln !== ps) continue; g.depthMask(!ln); g.uniform1f(u(M, 'uHalo'), ln ? 3 : 0); g.uniform1f(u(M, 'uInflate'), ln ? sh.thin * per : 0); g.uniform4f(u(M, 'uColor'), ...rgb(b.color), b.color === 0x1f2328 ? sh.dark : 1); g.uniform3f(u(M, 'uEmissive'), ...(glow(b) ? rgb(sh.GLOW_LIGHT) : b.color === 0x1f6f92 ? rgb(sh.BLUE_LIGHT) : [0, 0, 0])); mesh(b) } }
     bodies(false); g.depthMask(true)
     g.cullFace(g.FRONT); g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uHalo'), 2); g.uniform1f(u(M, 'uInflate'), sh.line * per); g.uniform4f(u(M, 'uColor'), .07, .08, .09, 1)
     for (const b of sc.bodies) if (!glow(b) && b.color !== 0x1f2328) mesh(b)
@@ -49,9 +49,9 @@ for (const n of ['GLOW_LIGHT', 'GLOW_HALO', 'EDGE']) sh[n] = Number(kt.match(new
     for (const b of sc.bodies) if (glow(b)) for (const [d, a] of sh.halo) { g.uniform1f(u(M, 'uInflate'), d * per); g.uniform4f(u(M, 'uColor'), ...rgb(sh.GLOW_HALO), a); mesh(b) }
     bodies(true); g.uniform1f(u(M, 'uInflate'), 0)
     g.depthMask(true); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE); g.disable(g.POLYGON_OFFSET_FILL)
-    g.useProgram(L); g.uniformMatrix4fv(u(L, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(L, 'uModel'), false, I); g.uniform1f(u(L, 'uScale'), 1); g.uniform1f(u(L, 'uReach'), dist); g.uniform4f(u(L, 'uColor'), ...rgb(sh.EDGE), sh.wire)
+    g.useProgram(L); g.uniformMatrix4fv(u(L, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(L, 'uModel'), false, I); g.uniform1f(u(L, 'uScale'), 1); g.uniform1f(u(L, 'uReach'), dist); g.uniform4f(u(L, 'uColor'), ...rgb(sh.STUDIO_INK), sh.wire)
     for (const b of sc.bodies) if (!glow(b) && b.w && b.w.length) { const w = b.w; buf(w); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0); g.drawArrays(g.LINES, 0, w.length / 3) }
-    g.uniform4f(u(L, 'uColor'), ...rgb(sh.EDGE), sh.edge); for (const b of sc.bodies) if (!glow(b) && b.e && b.e.length) { buf(b.e); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0); g.drawArrays(g.LINES, 0, b.e.length / 3) }
+    g.uniform4f(u(L, 'uColor'), ...rgb(sh.STUDIO_INK), sh.edge); for (const b of sc.bodies) if (!glow(b) && b.e && b.e.length) { buf(b.e); g.vertexAttribPointer(0, 3, g.FLOAT, false, 0, 0); g.drawArrays(g.LINES, 0, b.e.length / 3) }
     if (g.getError()) console.log('GL error')
   }, { sc, sh })
   await p.screenshot({ path: out }); await b.close()

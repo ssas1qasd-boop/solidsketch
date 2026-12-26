@@ -7,7 +7,7 @@ from sections import sect
 from fit_pods import frame
 from fit_nac import nac
 OUT='/tmp/w/b/'; os.makedirs(OUT,exist_ok=True)
-WHITE,STEEL,DARK,GLOW=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff
+WHITE,STEEL,DARK,GLOW,GRAPH,BLUE=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff,0x5c6166,0x1f6f92
 B={}                                    # name -> [mesh, colour, wire]
 def add(n,m,c=WHITE,wire=True): B[n]=[m,c,wire]
 def cut(n,m): B[n][0]=K.boolean(B[n][0],m,1)
@@ -33,13 +33,14 @@ def pocket(L,out,deep,k):
     c=L.mean(0); n=np.linalg.svd(L-c)[2][2]; n*=np.sign(n@(cam.C-c)); return K.loft([L+n*out,scale(L,k)-n*deep],False),n
 def ship():
     add('hull',K.loft([sect(v) for v in np.load(os.path.dirname(os.path.abspath(__file__))+'/sections.npy')]))
-    for x in (108.4,165.5): B['hull'][0]=K.ring(B['hull'][0],[1,0,0],x,.7)
+    for x,w in ((108.4,.55),(165.5,.55),(167.4,.2)): B['hull'][0]=K.ring(B['hull'][0],[1,0,0],x,w)
     T=np.linspace(0,np.pi,21); L=[]
     for u in (.004,.06,.2,.4,.62,.82,.94,.985):
         q=s.canopy(A([u]),T)[0]; w=abs(q[0,1]); b=q[0,2]-5-0*T[1:-1]; L.append(np.r_[q,np.c_[q[1:-1,0],q[1:-1,1][::-1],b][::4]])
     add('canopy',K.loft(L))
     W=surf(FE['win1'],True); W=cornered(W,80,2)
-    for P in (W,closed(surf(FE['win2'],True),60)): B['canopy'][0]=K.groove(B['canopy'][0],P,.8,True)
+    for P in (W,closed(surf(FE['win2'],True),60)):   # each window: a bold line and a thin one round it
+        B['canopy'][0]=K.groove(B['canopy'][0],P,.5,True); c=P.mean(0); B['canopy'][0]=K.groove(B['canopy'][0],P+(P-c)/np.linalg.norm(P-c,axis=1)[:,None]*1.5,.2,True)
     lo,li=pointed(surf(FE['lensO']),0,6),pointed(surf(FE['lensI']),0,5)
     for P,w in((lo,.55),(scale(li,1.09),.3)): B['hull'][0]=K.groove(B['hull'][0],P,w,True)
     c,n=pocket(li,1,1,1); K.lib.ss_mesh_free(c); U,V=li[:15],np.r_[li[14:],li[:1]][::-1]; t=np.linspace(0,1,7)[:,None]    # the eye: quads across it
@@ -47,37 +48,39 @@ def ship():
     for k,dp in(('slotN',.7),('slotR',.9),('slotT',.9),('oval',.8),('oval2',1.5)): cut('hull',pocket(closed(surf(FE[k]),16) if 'oval' in k else cornered(surf(FE[k]),14,1),1.5,dp,.85)[0])
     B['hull'][0]=K.groove(B['hull'][0],surf(FE['slotL']),.9,False)
     px=lambda L:surf(A(L,float)); v=cornered(px([(417,504.6),(476,506.6),(536,509.8),(520,517),(502.5,522.6),(465,521.2),(428,518.6),(419,512)]),48,2)
-    vi=px([(421,505.3),(517,509.4),(502.5,517.8),(431.5,514.6)]); c,n=pocket(v,3,.7,.985); cut('hull',c); cut('hull',pocket(cornered(vi,40,2),3,3.,1)[0])
+    vi=px([(421,505.3),(520,509.4),(506,518.4),(429,515.6)]); c,n=pocket(v,3,.6,.985); cut('hull',c); vi=cornered(vi,40,2); cut('hull',pocket(vi,3,1.5,1)[0]); add('vent',K.loft([scale(vi,.995)-n*1.45,scale(vi,.995)-n*2.2],False),STEEL,False)
     B['hull'][0]=K.groove(B['hull'][0],scale(v,1.03),.3,True)
     for i,x in enumerate(np.linspace(442,513,15)):
-        y=506.1+(x-441)*.045; r=min(1,(521.5-x)/9.) if x>512 else 1; p,q=px([(x,y),(x-9*r,y+8.6*r)]); e=px([(x+.45,y)])[0]-p; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*2.2,A([p-e,p+e,q+e,q-e])-n*3.6],False),DARK,False)
+        y=506.1+(x-441)*.045; r=min(1,(521.5-x)/9.) if x>512 else 1; p,q=px([(x,y),(x-10*r,y+10*r)]); e=px([(x+.45,y)])[0]-p; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*.9,A([p-e,p+e,q+e,q-e])-n*1.45],False),DARK,False)
     # engine nacelle: rings along it, closed below the deck, the open intake hollowed
-    v=np.load('nac.npy'); U=A([0,.08,.3,.58,.82,.95,.995]); TT=np.linspace(0,np.pi,15); N=nac(v,U,TT)
+    v=np.load('nac.npy'); U=A([0,.07,.18,.31,.44,.57,.7,.82,.92,.985]); TT=np.linspace(0,np.pi,9); N=nac(v,U,TT)
     def low(r,z=6): return np.r_[r,(r[1:-1][::-1]-[0,0,0])*[1,1,0]+[0,0,r[:,2].min()-z]]
-    m=K.loft([low(r) for r in N])
-    M=nac(v,A([0,.05,.2,.38]),TT); M[0]-=[3,0,0]; k=[.9,.88,.7,.3]; m=K.boolean(m,K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),1)
+    m=K.loft([low(r) for r in N],False)
+    M=nac(v,A([0,.05,.2,.38]),TT); M[0]-=[3,0,0]; k=[.95,.93,.76,.4]; m=K.boolean(m,K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),1)
+    c=K.loft([low(scale(r,q-.02),1) for r,q in zip(M,k)]); T=np.eye(4); T[2,3]=.35; h=K.boolean(K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),c,1); d=K.xf(K.boolean(c,B['hull'][0],2),T)
+    for n_,b in(('intake',h),('deck',d)): add(n_,b,GRAPH); add(n_+'2',K.xf(b,MIR),GRAPH)
     add('nacelle',m); add('nacelle2',K.xf(m,MIR))
     F0=plane(FIN,[0,1,0],0); lo=np.r_[F0[:1]-[4,0,14],F0[:3]]; hi=np.r_[F0[-1:]+[2,0,-14],F0[::-1][:2]]; L=[]
-    for z in np.linspace(F0[0,2]-10,F0[3,2]+.8,7):
-        a=np.interp(z,lo[:,2],lo[:,0]); b=np.interp(z,hi[:,2],hi[:,0]); t=np.linspace(0,1,8); w=1.6*np.sin(np.pi*t)**.6
+    for z in np.linspace(F0[0,2]-10,F0[3,2]+.8,6):
+        a=np.interp(z,lo[:,2],lo[:,0]); b=np.interp(z,hi[:,2],hi[:,0]); t=np.linspace(0,1,6); w=1.6*np.sin(np.pi*t)**.6
         L.append(np.r_[np.c_[a+(b-a)*t,w,0*t+z],np.c_[a+(b-a)*t,-w,0*t+z][1:-1][::-1]])
     add('fin',K.loft(L,False))
 def pods_():
     for i,(v,far) in enumerate([(pods[0],1),(pods[1],1),(pods[2],0)]):
         x,y,z,ax,ay,R,r,h=v; n,e,f=frame(ax,ay)
-        q=np.linspace(0,2*np.pi,40,endpoint=False); at=lambda rr,hh:A([x,y,z])+rr*(np.cos(q)[:,None]*e+np.sin(q)[:,None]*f)+hh*n
-        d=h*1.25; rings=[(R*.95,-14),(R*.97,-.6),(R,.0),(R*.985,.7),(R-(R-r)*.3,d*.84),(R-(R-r)*.55,d),(r*1.05,d*1.02)]
+        q=np.linspace(0,2*np.pi,32,endpoint=False); at=lambda rr,hh:A([x,y,z])+rr*(np.cos(q)[:,None]*e+np.sin(q)[:,None]*f)+hh*n
+        d=h*1.25; rings=[(R*.95,-14),(R*.97,-.6),(R,.0),(r+(R-r)*.6,d*.9),(r+(R-r)*.45,d),(r*1.02,d*1.02)]
         m=[('pod',K.boolean(K.loft([at(*v_) for v_ in rings],False),K.loft([at(r*1.0,d-1.1),at(r*1.02,d*1.5)],False),1),WHITE)]
-        w=[(0,d-1.6),(r*.99,d-1.6),(r*.99,d-1.),(0,d-1.)]; m.append(('well',K.revolve(w,[x,y,z],e,f,n),STEEL))
-        for j,(p,q_) in enumerate([(.965,.86),(.7,.69),(.52,.512),(.34,.332)]):
-            w=[(r*q_,d-1.2),(r*p,d-1.2),(r*p,d-.4),(r*q_,d-.4)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW))
+        w=[(0,d-1.6),(r*.99,d-1.6),(r*.99,d-1.),(0,d-1.)]; m.append(('well',K.revolve(w,[x,y,z],e,f,n),BLUE))
+        for j,(p,q_) in enumerate([(.985,.84),(.76,.745),(.66,.64),(.52,.51),(.36,.345)]):
+            w=[(r*q_,d-1.2),(r*p,d-1.2),(r*p,d-.4),(r*q_,d-.4)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW if j in (0,2,4) else DARK))
         for k,b,c in m:
             add(f'{k}_{i}',b,c,k=='pod')
             if far: add(f'{k}_{i}m',K.xf(b,MIR),c,k=='pod')
 def lines():
     for i,(pod,k,L,Q) in enumerate(lines3()):
         t=[np.linalg.norm(L-q,axis=1).argmin()/(len(L)-1) for q in Q]
-        r,th,sp={'m':(.75,10,8.),'t':(.36,2,2.),'l':(.3,0,0.)}[k]
+        r,th,sp={'m':(.5,12,7.),'t':(.26,3,2.),'l':(.22,0,0.)}[k]
         add(f'line{i}',K.line(L,r,th,sp,f0,t),GLOW)
 def grid_():
     for i,(a,b) in enumerate(grid()): add(f'grid{i}',K.line([a,b],.14 if i in(8,25) else .03),DARK,False)

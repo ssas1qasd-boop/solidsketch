@@ -239,7 +239,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (inside) GLES30.glDisable(GLES30.GL_CULL_FACE)
                 val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
-                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) GLOW_LIGHT else 0
+                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) GLOW_LIGHT else if (c == MatRules.BLUE) BLUE_LIGHT else 0
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(c), g(c), b(c), if (lineBody && c == MatRules.DARK) STUDIO_DARK else 1f)
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
                 val shift = moved != null && body === s.moving && !s.ghost
@@ -294,9 +294,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (s.studio) {
                     if (body.color == MatRules.GLOW || body.color == MatRules.DARK || moved != null && body === s.moving) continue  // light and lines have no wires
                     val w = wires.getOrPut(body) { buffer(body.wires) }
-                    GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), STUDIO_WIRE)
+                    GLES30.glUniform4f(loc(flatProgram, "uColor"), r(STUDIO_INK), g(STUDIO_INK), b(STUDIO_INK), STUDIO_WIRE)
                     if (w.capacity() > 0) draw(w, 3, GLES30.GL_LINES, w.capacity() / 3)
-                    GLES30.glUniform4f(loc(flatProgram, "uColor"), r(EDGE), g(EDGE), b(EDGE), STUDIO_EDGE)
+                    GLES30.glUniform4f(loc(flatProgram, "uColor"), r(STUDIO_INK), g(STUDIO_INK), b(STUDIO_INK), STUDIO_EDGE)
                     bodyBuffers[body]?.second?.let { draw(it, 3, GLES30.GL_LINES, body.edges.size / 3) }
                     continue
                 }
@@ -518,6 +518,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
         // Glow and Studio view (docs/SCENE-TOOLS.md)
         const val GLOW_LIGHT = 0xa00a00
+        const val BLUE_LIGHT = 0x104054
         const val GLOW_HALO = 0x7ccff6
         val HALO = listOf(0.6 to 0.40f, 1.5 to 0.22f, 3.5 to 0.11f, 7.0 to 0.06f, 14.0 to 0.035f)  // dp out, strength
         val STUDIO_TOP = doubleArrayOf(0.17, 0.17, 0.17)
@@ -525,7 +526,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val STUDIO_LINE = 0.35  // dp
         const val STUDIO_THIN = 0.16  // dp added round a line body
         const val STUDIO_DARK = 0.6f  // strength of a dark line body
-        const val STUDIO_EDGE = 0.6f
+        const val STUDIO_INK = 0x0c0d0f  // its lines on the bodies
+        const val STUDIO_EDGE = 0.75f
         const val STUDIO_WIRE = 0.5f
         const val SELECTED = 0x38bdf0
         const val SELECTED_TINT = 0x38bdf0                   // web trDraw: Translate's see-through ghost                        // web: a selected body, colour and emissive (step 6.2)
@@ -658,7 +660,7 @@ void main() {
     if (uHalo > 0.5) { color = vec4(uColor.rgb, uColor.a * head * head * length(vNor)); return; }
     float light = min(0.45 + 0.55 * head, 1.0);     // ambient 0.45 + headlight 0.55: never above 1, no face goes black
     // Studio view: light from the sky, so tops are bright and undersides dark (docs/SCENE-TOOLS.md)
-    if (uStudio > 0.5) light = min(0.98, 0.45 + 0.07 * head + 0.38 * smoothstep(-0.9, 0.3, n.z)) - 0.16 * max(0.0, dot(n.xy, vec2(0.86, -0.52)));  // and the sun low on the other side
+    if (uStudio > 0.5) light = min(1.0, 0.46 + 0.08 * head + 0.42 * smoothstep(-0.9, 0.3, n.z)) - 0.16 * max(0.0, dot(n.xy, vec2(0.86, -0.52)));  // and the sun low on the other side
     vec3 warm = uStudio > 0.5 ? vec3(1.015, 1.0, 0.985) : vec3(1.0);  // Studio's lamp is a little warm: steel reads grey, not blue
     color = vec4(uColor.rgb * light * warm + uEmissive, uColor.a);
 }"""

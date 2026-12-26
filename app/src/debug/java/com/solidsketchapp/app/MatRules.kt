@@ -5,9 +5,10 @@ package com.solidsketchapp.app
 object MatRules {
     /** Glow (docs/SCENE-TOOLS.md): drawn lit from inside with a halo; the .ss file keeps it as this colour. */
     const val GLOW = 0x35e6ff
-    val NAMES = listOf("Chrome", "Brushed steel", "Gold", "Matte black", "Red plastic", "White plastic", "Glow")
+    val NAMES = listOf("Chrome", "Brushed steel", "Gold", "Matte black", "Red plastic", "White plastic", "Glow", "Graphite", "Blue glass")
+    const val BLUE = 0x1f6f92  // Blue glass: lit a little from inside
     const val DARK = 0x1f2328  // no outline in Studio: it is a line itself
-    private val COLORS = intArrayOf(0xe8ebef, 0xc9ced4, 0xe0b54a, DARK, 0xc8202a, 0xf2f2f0, GLOW)
+    private val COLORS = intArrayOf(0xe8ebef, 0xc9ced4, 0xe0b54a, DARK, 0xc8202a, 0xf2f2f0, GLOW, 0x5c6166, BLUE)
     fun name(key: Int) = NAMES.getOrNull(key) ?: "Default"
     /** The body's colour with material [key]; [base] is its own colour (Default). */
     fun color(key: Int, base: Int) = if (key in COLORS.indices) COLORS[key] else base
