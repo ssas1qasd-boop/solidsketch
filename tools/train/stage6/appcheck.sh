@@ -4,7 +4,7 @@
 # Nothing is uploaded. No GPU. Prints APPCHECK OK only when the new ref fails no test that passes on the base.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-R=$PWD; NEW=${APPCHECK_NEW:-gd-merge}; mkdir -p logs; sudo apt-get install -y -q poppler-utils > /dev/null
+R=$PWD; NEW=${APPCHECK_NEW:-stage6-scene}; mkdir -p logs; sudo apt-get install -y -q poppler-utils > /dev/null
 for ref in genie-diag "$NEW"; do
   W=$R/build/ac-$ref; git fetch -q origin "$ref:refs/remotes/origin/$ref" || exit 1
   rm -rf "$W"; git worktree prune; git worktree add -q --detach "$W" "origin/$ref" || exit 1
