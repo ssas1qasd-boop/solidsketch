@@ -448,6 +448,20 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_opening(JN
     char err[256] = "";
     return scene_result(ss_mesh_opening(mesh(m), P.data(), static_cast<int>(P.size() / 3), depth, slope, err, sizeof err), err);
 }
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_surfaceLines(JNIEnv *env, jclass, jlong m, jdoubleArray pts, jintArray counts, jdoubleArray widths) {
+    const auto P = doubles(env, pts), W = doubles(env, widths);
+    std::vector<jint> C(env->GetArrayLength(counts));
+    env->GetIntArrayRegion(counts, 0, static_cast<jsize>(C.size()), C.data());
+    char err[256] = "";
+    size_t n = 0;
+    for (jint c : C) n += static_cast<size_t>(c < 0 ? -c : c);
+    if (n * 3 != P.size() || W.size() != C.size() || C.empty()) return scene_result(nullptr, "No lines");
+    return scene_result(ss_surface_lines(mesh(m), P.data(), reinterpret_cast<const int *>(C.data()), W.data(), static_cast<int>(C.size()), err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_clean(JNIEnv *, jclass, jlong m, jdouble angle) {
+    char err[256] = "";
+    return scene_result(ss_mesh_clean(mesh(m), angle, err, sizeof err), err);
+}
 extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_ringGroove(JNIEnv *env, jclass, jlong m, jdoubleArray n, jdouble d, jdouble width) {
     const auto N = doubles(env, n);
     char err[256] = "";

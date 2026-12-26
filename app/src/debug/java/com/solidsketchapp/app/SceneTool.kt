@@ -12,6 +12,8 @@ import kotlin.math.roundToInt
  *  - MOUNTAIN: on a flat rectangular ground, one stroke = the ridge's foot, the next = its skyline; Apply / Cancel;
  *  - GROOVE: every stroke on the body cuts a groove along it, or (Around) one all the way round;
  *  - OPENING: an outline drawn on the body sinks (or rises): a window, a vent, a hatch, a pad.
+ *  - LINES (Surface lines): pen lines on the body: every stroke is one line; Apply makes them one thin dark body.
+ * Groove, Opening and Surface lines also take the kept profiles and paths ([project]): each is projected onto the body along its plane's normal.
  * EditorActivity draws the panel and passes the touches on; two fingers, or a drag on empty space, stay the camera's.
  */
 class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) {
@@ -28,8 +30,10 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         fun close()
         /** Makes a mesh on a worker; it becomes a new glowing body ([replace] null) or takes [replace]'s place, as one
          *  undo step called [label]. [then] gets the new body, or null when it was refused (the toast is shown). */
-        fun commit(label: String, replace: Extruder.Body?, make: () -> Long, then: (Extruder.Body?) -> Unit)
+        fun commit(label: String, replace: Extruder.Body?, make: () -> Long, color: Int = MatRules.GLOW, then: (Extruder.Body?) -> Unit)
     }
+
+    class Ink(val pts: List<DoubleArray>, val closed: Boolean, val width: Double)
 
     class Ridge(val foot: List<DoubleArray>, val height: DoubleArray, val width: Double)
     class Ground(val frame: DoubleArray, val n: DoubleArray, val thick: Double) {
@@ -54,6 +58,8 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
     var ridgeWidth: Double? = null  // null: from the ridge's height
     var grooveWidth = max(0.1, round2(size * 0.002))
     var around = false
+    var penWidth = max(0.05, round2(size * 0.0007))
+    val inks = ArrayList<Ink>()
     var depth = max(0.1, round2(size * 0.01))
     var raised = false
     var slope = 0.1  // how far the opening's wall leans in
@@ -77,6 +83,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         SMOOTH -> "Smooth ${(amount * 100).roundToInt()} % · drag right or left on the body · then Apply"
         LINE -> "Field line · draw from a body with one finger · each stroke is one line"
         GROOVE -> if (around) "Groove round the body · draw across it where the seam goes" else "Groove · draw on the body with one finger"
+        LINES -> "Surface lines · draw on the body with one finger · ${inks.size} drawn · then Apply"
         OPENING -> "Opening · draw its outline on the body with one finger"
         else -> if (foot == null) "Mountain ${ridges.size + 1} · draw the foot of the ridge on the ground"
                 else "Now draw its skyline above it · or pull straight up"
@@ -96,7 +103,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
                 draw = p to SceneRules.drawNormal(SceneRules.sub(p, SsView.position(host.cam)))
                 trace.add(p)
             }
-            GROOVE, OPENING -> { if (h?.first !== body) return false; trace.add(h.second) }
+            GROOVE, OPENING, LINES -> { if (h?.first !== body) return false; trace.add(h.second) }
             MOUNTAIN -> if (foot == null) { trace.add(groundAt(x, y) ?: return false) }
         }
         stroke.add(doubleArrayOf(x, y))
@@ -111,7 +118,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         when (kind) {
             SMOOTH -> { amount = (amount0 + (x - downX) / 200).coerceIn(0.0, 1.0); stroke.add(doubleArrayOf(x, y)); changed(); return }
             LINE -> { val (p, n) = draw ?: return; trace.add(SceneRules.onPlane(SsView.ray(host.cam, x, y), p, n) ?: return) }
-            GROOVE, OPENING -> { val h = host.hit(x, y); if (h != null && h.first === body) trace.add(h.second) else if (!around) return }
+            GROOVE, OPENING, LINES -> { val h = host.hit(x, y); if (h != null && h.first === body) trace.add(h.second) else if (!around) return }
             MOUNTAIN -> if (foot == null) trace.add(groundAt(x, y) ?: return)
         }
         stroke.add(doubleArrayOf(x, y))
@@ -131,6 +138,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         when (kind) {
             LINE -> lineUp(w)
             GROOVE -> grooveUp(s, w)
+            LINES -> if (w.size > 1) inks.add(Ink(w, loops(s), penWidth))
             OPENING -> if (w.size > 2) {
                 val b = body; val p = flat(w); val d = if (raised) -depth else depth; val k = slope
                 host.commit("Opening", b, { SsMove.opening(b.mesh, p, d, k) }) { nb -> if (nb != null) body = nb }
@@ -159,11 +167,32 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
             make = { SsMove.ringGroove(b.mesh, pl.copyOfRange(0, 3), pl[3], width) }
         } else {
             if (w.size < 2) return
-            val closed = s.size > 8 && hypot(s.last()[0] - s[0][0], s.last()[1] - s[0][1]) < 14
+            val closed = loops(s)
             val flat = flat(w)
             make = { SsMove.groove(b.mesh, flat, closed, width) }
         }
         host.commit("Groove", b, make) { nb -> if (nb != null) body = nb }
+    }
+
+    private fun loops(s: List<DoubleArray>) = s.size > 8 && hypot(s.last()[0] - s[0][0], s.last()[1] - s[0][1]) < 14
+
+    /** Project: the drawn outlines (world points, closed or not, the direction they are projected along) onto the body. */
+    fun project(lines: List<Triple<List<DoubleArray>, Boolean, DoubleArray>>, then: (Boolean) -> Unit) {
+        val on = lines.map { (p, closed, n) -> SceneRules.projected(p, closed, n, size / 400) { r -> SsSketch.rayHit(body.mesh, r)?.get(1) } to closed }
+        if (on.isEmpty() || on.any { it.first == null }) { host.toast("The outline does not lie over the body all the way"); then(false); return }
+        if (kind == LINES) { for ((p, c) in on) inks.add(Ink(p!!, c, penWidth)); host.redraw(); then(true); return }
+        val b = body; val width = grooveWidth; val d = if (raised) -depth else depth; val k = slope; val cut = kind == OPENING
+        if (cut && on.any { !it.second }) { host.toast("An opening needs a closed outline"); then(false); return }
+        val make = {
+            var h = SsNative.retain(b.mesh)
+            for ((p, c) in on) if (h != 0L) {
+                val f = flat(p!!); val was = h
+                h = if (cut) SsMove.opening(was, f, d, k) else SsMove.groove(was, f, c, width)
+                SsNative.free(was)
+            }
+            h
+        }
+        host.commit(NAMES[kind], b, make) { nb -> if (nb != null) body = nb; then(nb != null) }
     }
 
     // ---- Mountain ----
@@ -270,6 +299,15 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
     fun drop() = show(null)
 
     fun apply() {
+        if (kind == LINES) {
+            if (inks.isEmpty()) { host.toast("Nothing applied · draw on the body"); return }
+            val b = body; val f = flat(inks.flatMap { it.pts })
+            val counts = IntArray(inks.size) { if (inks[it].closed) -inks[it].pts.size else inks[it].pts.size }
+            val w = DoubleArray(inks.size) { inks[it].width }
+            host.close()
+            host.commit(NAMES[kind], null, { SsMove.surfaceLines(b.mesh, f, counts, w) }, INK) {}
+            return
+        }
         val make = maker() ?: run { host.toast(if (kind == SMOOTH) "Nothing applied · drag on the body" else "Nothing applied · draw a ridge and its skyline"); return }
         val b = body
         if (!host.holds(b)) { host.close(); return }
@@ -282,6 +320,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         val out = ArrayList<EditorRenderer.Batch>()
         fun add(p: List<DoubleArray>, color: Int, px: Double) { if (p.size > 1) out.add(host.line(segs(p), color, px)) }
         foot?.let { add(it, ACCENT, 4.0) }
+        for (i in inks) add(if (i.closed) i.pts + listOf(i.pts[0]) else i.pts, INK, 2.0)
         if (grab && kind != SMOOTH) {
             if (trace.isNotEmpty()) add(trace, if (kind == LINE) MatRules.GLOW else ACCENT, 4.0)
             else if (kind == MOUNTAIN) foot?.let { f ->  // the skyline, in the upright plane of the ridge's middle
@@ -301,7 +340,9 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         const val MOUNTAIN = 2
         const val GROOVE = 3
         const val OPENING = 4
-        val NAMES = listOf("Smooth", "Field line", "Mountain", "Groove", "Opening")
+        const val LINES = 5
+        const val INK = 0x1f2328
+        val NAMES = listOf("Smooth", "Field line", "Mountain", "Groove", "Opening", "Surface lines")
         const val CELLS = 110.0  // the longer side of the ground in cells
         const val ACCENT = 0xe8590c
         fun round2(v: Double) = Math.round(v * 100) / 100.0

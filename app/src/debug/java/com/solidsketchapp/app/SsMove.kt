@@ -58,6 +58,10 @@ object SsMove {
     @JvmStatic external fun groove(mesh: Long, path: DoubleArray, closed: Boolean, width: Double): Long
     /** An opening: the closed outline on the body, sunk by [depth] (below 0: raised), its wall leaning in by [slope] (0..0.9). */
     @JvmStatic external fun opening(mesh: Long, path: DoubleArray, depth: Double, slope: Double): Long
+    /** Surface lines: the strokes [pts] ([counts] points each, below 0 = closed) laid on the body as one body of thin lines. */
+    @JvmStatic external fun surfaceLines(mesh: Long, pts: DoubleArray, counts: IntArray, widths: DoubleArray): Long
+    /** Clean lines: the mesh without the lines where its surface bends less than [angle] degrees. */
+    @JvmStatic external fun clean(mesh: Long, angle: Double): Long
     @JvmStatic external fun ringGroove(mesh: Long, n: DoubleArray, d: Double, width: Double): Long
     /** M9 items 14-16: the body's box [min x, y, z, max x, y, z], or null. */
     @JvmStatic external fun bounds(mesh: Long): DoubleArray?

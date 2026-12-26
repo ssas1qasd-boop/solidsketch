@@ -9,10 +9,47 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** M9: sketch operations of the web build v27 as plain geometry (no Android, no sscore), so the JVM tests can check them.
  *  A segment is [ax, ay, bx, by] in plane millimetres. */
 object SketchOps {
+    const val CURVE_SEGS = 4  // straight pieces between two taps: the same for every curve, so profiles with as many taps loft
+
+    /** The smooth curve through the tapped points [p] (Curve): a tap in [corner] stays sharp, [closed] goes back to the first.
+     *  Centripetal Catmull-Rom tangents, cubic pieces, [CURVE_SEGS] lines each; two sharp taps in a row make one straight line.
+     *  Returns the points of the line; a closed one does not repeat its first point. */
+    fun curve(p: List<DoubleArray>, corner: Set<Int>, closed: Boolean): List<DoubleArray> {
+        val n = p.size
+        if (n < 2) return p.toList()
+        val spans = if (closed) n else n - 1
+        val h = DoubleArray(spans) { sqrt(hypot(p[(it + 1) % n][0] - p[it][0], p[(it + 1) % n][1] - p[it][1])).coerceAtLeast(1e-9) }
+        fun sharp(i: Int) = i in corner || (!closed && (i == 0 || i == n - 1))
+        fun slope(s: Int) = DoubleArray(2) { (p[(s + 1) % n][it] - p[s][it]) / h[s] }
+        fun mid(i: Int): DoubleArray {  // the tangent at a smooth tap
+            val a = (i - 1 + spans) % spans; val b = i % spans
+            val sa = slope(a); val sb = slope(b)
+            return DoubleArray(2) { sa[it] - (sa[it] * h[a] + sb[it] * h[b]) / (h[a] + h[b]) + sb[it] }
+        }
+        val out = ArrayList<DoubleArray>()
+        for (s in 0 until spans) {
+            val i = s; val j = (s + 1) % n
+            val a = p[i]; val b = p[j]
+            out.add(a.copyOf())
+            if (sharp(i) && sharp(j)) continue
+            val e = slope(s)
+            val m1 = if (sharp(j)) null else mid(j)
+            val m0 = if (sharp(i)) DoubleArray(2) { 1.5 * e[it] - m1!![it] / 2 } else mid(i)
+            val m2 = m1 ?: DoubleArray(2) { 1.5 * e[it] - m0[it] / 2 }
+            for (k in 1 until CURVE_SEGS) {
+                val t = k / CURVE_SEGS.toDouble(); val t2 = t * t; val t3 = t2 * t
+                out.add(DoubleArray(2) { (2 * t3 - 3 * t2 + 1) * a[it] + (t3 - 2 * t2 + t) * h[s] * m0[it] + (3 * t2 - 2 * t3) * b[it] + (t3 - t2) * h[s] * m2[it] })
+            }
+        }
+        if (!closed) out.add(p[n - 1].copyOf())
+        return out
+    }
+
     /** web arcSegs (reference/solidsketch_v27.html, after trimAt): the circular arc from [a] to [b] through [m] as straight
      *  pieces, max(8, ceil(sweep / 2π · 72)) of them; null when the three points are in a line. */
     fun arcSegs(a: DoubleArray, b: DoubleArray, m: DoubleArray): List<DoubleArray>? {

@@ -63,4 +63,21 @@ class SceneRulesTest {
         // a flat side has no bend: no limit
         assertEquals(Double.MAX_VALUE, SceneRules.lightRadius(FloatArray(18) { if (it % 6 == 5) 1f else if (it % 6 > 2) 0f else (it * 7 % 5).toFloat() }), 0.0)
     }
+
+    @Test fun loopNormalOfADrawnProfile() {
+        val n = SceneRules.loopNormal(listOf(v(0.0, 0.0, 2.0), v(4.0, 0.0, 2.0), v(4.0, 3.0, 2.0), v(0.0, 3.0, 2.0)))!!
+        assertEquals(1.0, n[2], 1e-9)
+        assertEquals(-1.0, SceneRules.facing(n, v(0.0, 0.0, -5.0))[2], 1e-9)
+        assertNull(SceneRules.loopNormal(listOf(v(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), v(2.0, 0.0, 0.0))))
+    }
+
+    @Test fun projectPutsAProfileOnTheSurface() {
+        // the surface is the plane z = x / 2, seen from above; x > 5 is empty
+        val hit = { r: DoubleArray -> if (r[0] > 5) null else r[2] - r[0] / 2 }
+        val square = listOf(v(0.0, 0.0, 30.0), v(4.0, 0.0, 30.0), v(4.0, 4.0, 30.0), v(0.0, 4.0, 30.0))
+        val q = SceneRules.projected(square, true, v(0.0, 0.0, 1.0), 1.0, hit)!!
+        assertEquals(16, q.size)
+        for (p in q) assertEquals(p[0] / 2, p[2], 1e-6)
+        assertNull(SceneRules.projected(square.map { v(it[0] + 3, it[1], it[2]) }, true, v(0.0, 0.0, 1.0), 1.0, hit))
+    }
 }

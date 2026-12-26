@@ -420,8 +420,9 @@ class EditorActivity : ComponentActivity() {
         } catch (e: Exception) { toast("Import failed: ${e.message ?: e}") }
     }
     // M9 item 8: a reference image on the sketch plane (web: Image, then size, move, opacity, Hide image, Remove image)
-    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { u ->
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) try {
+            if (contentResolver.getType(u) == "application/pdf") { contentResolver.openInputStream(u)?.use { openRefPdf(it) }; return@registerForActivityResult }
             val bm = contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("not an image")
             val max = 2048
             val k = minOf(1.0, max.toDouble() / maxOf(bm.width, bm.height))
@@ -1488,8 +1489,11 @@ class EditorActivity : ComponentActivity() {
      */
     private class Offset(val base: DoubleArray, val cu: Double, val cv: Double, val size: Double) {
         var d = 1.0
+        var tilt = 0.0  // degrees, about u, then turn about the leaning v
+        var turn = 0.0
+        fun plane() = SketchPlane.tilted(base, d, tilt, turn)
         fun batches(): List<EditorRenderer.Batch> {
-            val p = SketchPlane.offset(base, d)
+            val p = plane()
             val h = size / 2
             fun at(u: Double, v: Double) = p.toWorld(cu + u, cv + v).map { it.toFloat() }
             val fill = listOf(-h to -h, h to -h, h to h, -h to -h, h to h, -h to h).flatMap { (u, v) -> at(u, v) }
@@ -1749,7 +1753,7 @@ class EditorActivity : ComponentActivity() {
     /** Sketch on the offset plane being set (web: opSketch). */
     private fun sketchOnOffset() {
         val o = offset ?: return
-        setSketchPlane(SketchPlane.offset(o.base, o.d), "Sketching on the offset plane")
+        setSketchPlane(o.plane(), "Sketching on the offset plane")
     }
 
     /** The body face under the screen point (x, y) dp: the body and its triangle, or null (web: pick, C.rayMesh). */
@@ -4392,7 +4396,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     // ---- M9 item 8: reference image (one at a time, on the plane it was placed on; not in Undo or the .ss file) ----
-    private class RefImg(val bitmap: android.graphics.Bitmap, val plane: SketchPlane) {
+    private class RefImg(val bitmap: android.graphics.Bitmap, val plane: SketchPlane, val page: Int = -1) {
         var size = 100.0; var du = 0.0; var dv = 0.0; var opacity = 0.6; var hidden = false
     }
     private var refImg by mutableStateOf<RefImg?>(null)
@@ -4403,6 +4407,35 @@ class EditorActivity : ComponentActivity() {
         refImg = RefImg(bm, p)
         imgPanel = true
         toast("Reference image placed on the sketch plane · set its size and position")
+        redraw()
+    }
+
+    // A PDF drawing as the reference: one page at a time, at its true paper size (1 mm on paper = 1 mm), its middle on the
+    // plane's origin; it stays open, so the next plane gets its own page.
+    private var refPages = 0
+    private val refFile get() = java.io.File(cacheDir, "reference.pdf")
+    private fun openRefPdf(s: java.io.InputStream) {
+        refFile.outputStream().use { s.copyTo(it) }
+        refPages = pdf { it.pageCount }
+        placePage(0)
+    }
+    private fun <T> pdf(f: (android.graphics.pdf.PdfRenderer) -> T): T =
+        android.os.ParcelFileDescriptor.open(refFile, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> android.graphics.pdf.PdfRenderer(fd).use(f) }
+    private fun placePage(k: Int) {
+        val pl = plane ?: run { toast("Pick a sketch plane first"); return }
+        val i = k.coerceIn(0, refPages - 1)
+        val old = refImg
+        refImg = pdf { d ->
+            d.openPage(i).use { pg ->
+                val s = REF_PX.toDouble() / max(pg.width, pg.height)
+                val bm = android.graphics.Bitmap.createBitmap((pg.width * s).roundToInt(), (pg.height * s).roundToInt(), android.graphics.Bitmap.Config.ARGB_8888)
+                bm.eraseColor(android.graphics.Color.WHITE)
+                pg.render(bm, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                RefImg(bm, pl, i).also { r -> r.size = RefImageRules.paperMm(pg.width); old?.let { r.opacity = it.opacity } }
+            }
+        }
+        imgPanel = true
+        toast("Page ${i + 1} of $refPages on the sketch plane at its true size")
         redraw()
     }
 
@@ -4418,7 +4451,20 @@ class EditorActivity : ComponentActivity() {
     private fun ImgRows(r: RefImg) {
         version
         SsFoldHandle(panelHint())
-        PRow(PR.FIRST) { FilSlider("Size", r.size, 1.0, 1000.0, 1.0, "%.0f") { r.size = it; redraw() } }
+        if (r.page >= 0) PRow(PR.FIRST) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                SsChip("‹ Page", false, { placePage(r.page - 1) })
+                SsChip("Page ${r.page + 1} / $refPages", true, {
+                    keypad = Keypad("PAGE", r.page + 1.0, null, unit = "") { t ->
+                        val v = t.trim().toDoubleOrNull()?.toInt()
+                        if (v == null || v < 1 || v > refPages) "1 to $refPages" else { placePage(v - 1); null }
+                    }
+                })
+                SsChip("Page ›", false, { placePage(r.page + 1) })
+                if (r.plane !== plane && plane != null) SsChip("Bring here", false, { placePage(r.page) })
+            }
+        }
+        PRow(if (r.page >= 0) PR.OTHER else PR.FIRST) { FilSlider("Size", r.size, 1.0, 1000.0, 1.0, "%.0f") { r.size = it; redraw() } }
         PRow { FilSlider("Move across", r.du, -500.0, 500.0, 0.5, "%.1f") { r.du = it; redraw() } }
         PRow { FilSlider("Move up", r.dv, -500.0, 500.0, 0.5, "%.1f") { r.dv = it; redraw() } }
         PRow { FilSlider("Opacity", r.opacity, 0.05, 1.0, 0.05, "%.2f") { r.opacity = it; redraw() } }
@@ -6717,14 +6763,14 @@ class EditorActivity : ComponentActivity() {
         override fun toast(text: String) = this@EditorActivity.toast(text)
         override fun isOpen(t: SceneTool) = scene === t
         override fun close() = closeScene()
-        override fun commit(label: String, replace: Extruder.Body?, make: () -> Long, then: (Extruder.Body?) -> Unit) {
+        override fun commit(label: String, replace: Extruder.Body?, make: () -> Long, color: Int, then: (Extruder.Body?) -> Unit) {
             if (bodyBusy()) return
             moveBusy = true
             val held = replace?.let { SsNative.retain(it.mesh) }
             Thread {
                 val h = make()
                 val why = if (h == 0L) SsMove.sweepError() else ""
-                val nb = if (h == 0L) null else replace?.let { Extruder.Body(it.id, it.name, it.color, h) } ?: extruder.colouredBody(h, label, MatRules.GLOW)
+                val nb = if (h == 0L) null else replace?.let { Extruder.Body(it.id, it.name, it.color, h) } ?: extruder.colouredBody(h, label, color)
                 held?.let { SsNative.free(it) }
                 runOnUiThread {
                     moveBusy = false
@@ -6809,9 +6855,15 @@ class EditorActivity : ComponentActivity() {
                     SsChip("Raised", t.raised, { t.raised = true; redraw() })
                 } }
                 PRow { FilSlider(if (t.raised) "Height" else "Depth", t.depth, t.size * 0.001, t.size * 0.1, 0.05, "%.2f") { t.depth = max(0.01, it); redraw() } }
+                ProjectRow(t)
                 PRow { FilSlider("Wall slope %", Math.round(t.slope * 100).toDouble(), 0.0, 90.0, 1.0, "%.0f") { t.slope = (it / 100).coerceIn(0.0, 0.9); redraw() } }
             }
+            SceneTool.LINES -> {
+                PRow(PR.FIRST) { FilSlider("Thickness", t.penWidth, 0.05, 2.0, 0.05, "%.2f") { t.penWidth = max(0.02, it); redraw() } }
+                ProjectRow(t)
+            }
             else -> {
+                ProjectRow(t)
                 PRow(PR.FIRST) { chips {
                     SsChip("Along the finger", !t.around, { t.around = false; redraw() })
                     SsChip("Around the body", t.around, { t.around = true; redraw() })
@@ -6821,14 +6873,34 @@ class EditorActivity : ComponentActivity() {
         }
         PRow(PR.ACT) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (t.kind == SceneTool.SMOOTH || t.kind == SceneTool.MOUNTAIN) {
+                if (t.kind == SceneTool.SMOOTH || t.kind == SceneTool.MOUNTAIN || t.kind == SceneTool.LINES) {
                     SsChip("Apply", true, { t.apply() })
                     if (t.kind == SceneTool.MOUNTAIN && (t.foot != null || t.ridges.isNotEmpty())) SsChip("Undo line", false, { t.dropRidge() })
+                    if (t.inks.isNotEmpty()) SsChip("Undo line", false, { t.inks.removeAt(t.inks.size - 1); redraw() })
                     SsChip("Cancel", false, { closeScene() })
                 } else SsChip("Done", true, { closeScene() })
             }
         }
     }
+
+    /** Project (scene tools): the kept profiles and paths go onto the body, each along its own plane's normal. */
+    @Composable
+    private fun ProjectRow(t: SceneTool) {
+        val n = profs.size + paths.size
+        if (n > 0) PRow(PR.ACT) { SsChip("Project ${if (n == 1) "the profile" else "$n profiles"}", true, { projectProfiles(t) }) }
+    }
+
+    private fun projectProfiles(t: SceneTool, then: (Boolean) -> Unit = {}) {
+        fun pts(w: DoubleArray) = List(w.size / 3) { w.copyOfRange(3 * it, 3 * it + 3) }
+        val side = plane?.normal
+        val all = profs.map { Triple(pts(it), true, SceneRules.loopNormal(pts(it))) } + paths.map { Triple(pts(it), false, SceneRules.loopNormal(pts(it)) ?: side) }
+        t.project(all.mapNotNull { (p, c, n) -> n?.let { Triple(p, c, SceneRules.facing(it, SceneRules.sub(SsView.position(cam), p[0]))) } }) { ok ->
+            if (ok) { profs.clear(); paths.clear(); swDeselect(); redraw() }
+            then(ok)
+        }
+    }
+
+    private fun cleanLines(b: Extruder.Body) = sceneHost.commit("Clean lines", b, { SsMove.clean(b.mesh, 40.0) }) {}
 
     /** Bend in the body panel: the body's bend frame, the concept's start values, the live result drawn. */
     private fun startBend(b: Extruder.Body) {
@@ -7731,6 +7803,10 @@ class EditorActivity : ComponentActivity() {
             if (tools.mode == SketchTools.MODE_ARC) {
                 if (tools.arcPts.size == 2) step("Arc")
                 toast(tools.arcTap(p))
+            } else if (tools.mode == SketchTools.MODE_CURVE) {
+                val wpp = SsView.worldPerPx(cam, null)
+                if (tools.curveFresh()) step("Curve")
+                toast(tools.curveTap(p, 14 * wpp, if (wpp < 0.2) 0.1 else 0.5))
             } else if (tools.mode == SketchTools.MODE_SYM) {  // M9 item 4
                 if (tools.symPicks.size == 2) step("Symmetry")
                 tools.symTap(p, 24 * SsView.worldPerPx(cam, null))?.let { toast(it) }
@@ -9522,6 +9598,8 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Field line", false, { startScene(SceneTool.LINE, b) })
                             SsChip("Groove", false, { startScene(SceneTool.GROOVE, b) })
                             SsChip("Opening", false, { startScene(SceneTool.OPENING, b) })
+                            SsChip("Surface lines", false, { startScene(SceneTool.LINES, b) })
+                            SsChip("Clean lines", false, { cleanLines(b) })
                             SsChip("Translate", false, { startTranslate(b) })
                             SsChip("Zoom to", false, { zoomTo(b) })
                             SsChip("Delete", false, { deleteSelected() })
@@ -9546,7 +9624,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("View plane", false, { viewPlane() })
                             SsChip("Change plane", false, { changePlane() })
                             SsChip("Offset plane", false, { startOffset() })
-                            SsChip(if (refImg != null) "Image ✓" else "Image", refImg != null, { if (refImg != null) { imgPanel = true; redraw() } else imagePicker.launch("image/*") })  // M9 item 8
+                            SsChip(if (refImg != null) "Image ✓" else "Image", refImg != null, { if (refImg != null) { imgPanel = true; redraw() } else imagePicker.launch(arrayOf("image/*", "application/pdf")) })  // M9 item 8
                         }
                     }
                     PRow(if (extra) PR.OTHER else PR.ACT) { ToolRow() }
@@ -9560,6 +9638,7 @@ class EditorActivity : ComponentActivity() {
                             } else if (tools.mode != 0) SsChip("Done", true, { tools.endModes(); redraw() })
                             if (tools.tool == SketchTools.LINE) {  // web: Arc and Trim sit with the Line tool's buttons
                                 SsChip("Arc", tools.mode == SketchTools.MODE_ARC, { tools.startArc(); redraw() })
+                                SsChip("Curve", tools.mode == SketchTools.MODE_CURVE, { tools.startCurve(); redraw() })
                                 SsChip("Trim", tools.mode == SketchTools.MODE_TRIM, { tools.startTrim(); redraw() })
                             }
                             SsChip("⬡ Polygon", false, { startPolygon() })
@@ -9595,6 +9674,8 @@ class EditorActivity : ComponentActivity() {
         SsFoldHandle(panelHint())
         PRow { Text(note, color = Ss.muted, fontSize = 12.sp, style = SsText.base) }
         PRow { FilSlider("Distance", o.d, -50.0, 50.0, 0.1, "") { v -> o.d = (v * 10).roundToInt() / 10.0; redraw() } }
+        PRow { FilSlider("Tilt °", o.tilt, -90.0, 90.0, 0.5, "") { v -> o.tilt = (v * 10).roundToInt() / 10.0; redraw() } }
+        PRow { FilSlider("Turn °", o.turn, -90.0, 90.0, 0.5, "") { v -> o.turn = (v * 10).roundToInt() / 10.0; redraw() } }
         PRow(PR.ACT) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SsChip("Sketch", true, { sketchOnOffset() })
@@ -9903,6 +9984,7 @@ class EditorActivity : ComponentActivity() {
         const val PINCH_MIN = 60.0    // finger distances below this count as this (web: pinch)
         const val MAX_PIXEL_RATIO = 2.0  // web: renderer.setPixelRatio(min(devicePixelRatio, 2))
         const val TOAST_MS = 2500L
+        const val REF_PX = 3072       // longest side of a PDF page used as the reference
         const val SNAP_DP = 24.0      // snap distance under the finger (owner decision D4; the web build uses 16 px)
         const val KEPT_LINE = 0x0f2f7a  // web: keptLines
         const val KEPT_POINT = 0x2f6fed // web: keptPts

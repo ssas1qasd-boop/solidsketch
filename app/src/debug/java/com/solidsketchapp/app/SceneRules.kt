@@ -32,6 +32,38 @@ object SceneRules {
         }
     }
 
+    /** [n] turned to the side [toEye] is on. */
+    fun facing(n: DoubleArray, toEye: DoubleArray) = if (dot(n, toEye) >= 0) n else DoubleArray(3) { -n[it] }
+
+    /** The normal of a loop's own plane (Newell), or null when its points lie on one line. */
+    fun loopNormal(p: List<DoubleArray>): DoubleArray? {
+        val n = DoubleArray(3)
+        for (i in p.indices) { val c = cross(sub(p[i], p[0]), sub(p[(i + 1) % p.size], p[0])); for (k in 0..2) n[k] += c[k] }
+        val l = p.maxOf { len(sub(it, p[0])) }
+        return if (len(n) > 1e-9 * l * l) unit(n) else null
+    }
+
+    /** Project: the outline [p] seen from the side [n] points to, as points on the surface at most [step] apart; [hit]
+     *  gives the distance along a ray, or null. Null when a part of the outline is not over the body. */
+    fun projected(p: List<DoubleArray>, closed: Boolean, n: DoubleArray, step: Double, hit: (DoubleArray) -> Double?): List<DoubleArray>? {
+        val far = 1e4
+        val out = ArrayList<DoubleArray>()
+        fun put(q: DoubleArray): Boolean {
+            val o = DoubleArray(6) { if (it < 3) q[it] + far * n[it] else -n[it - 3] }
+            val d = hit(o) ?: return false
+            out.add(DoubleArray(3) { o[it] + d * o[3 + it] })
+            return true
+        }
+        val m = if (closed) p.size else p.size - 1
+        for (i in 0 until m) {
+            val a = p[i]; val b = p[(i + 1) % p.size]
+            val k = max(1, kotlin.math.ceil(len(sub(b, a)) / step).toInt())
+            for (j in 0 until k) if (!put(DoubleArray(3) { a[it] + (b[it] - a[it]) * j / k })) return null
+        }
+        if (!closed && !put(p.last())) return null
+        return out
+    }
+
     fun length2(s: List<DoubleArray>): Double { var l = 0.0; for (i in 1 until s.size) l += hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); return l }
 
     /** The normal of the plane a field line is drawn in: facing the camera and upright (it holds Z), or the view

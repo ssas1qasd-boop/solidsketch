@@ -94,5 +94,17 @@ class SketchPlane(val basis: DoubleArray, val name: String, val principal: Int? 
         fun offset(base: DoubleArray, d: Double) = SketchPlane(
             DoubleArray(12) { if (it < 3) base[it] + base[9 + it] * d else base[it] },
             "Offset plane (${SketchTools.fmtNum(d)} mm)")
+
+        /** The offset plane leaning by [tilt] degrees about its u, then turned by [turn] degrees about its new v (scene tools). */
+        fun tilted(base: DoubleArray, d: Double, tilt: Double, turn: Double): SketchPlane {
+            if (tilt == 0.0 && turn == 0.0) return offset(base, d)
+            val a = Math.toRadians(tilt); val b = Math.toRadians(turn)
+            val o = DoubleArray(3) { base[it] + base[9 + it] * d }
+            val v = DoubleArray(3) { base[6 + it] * Math.cos(a) + base[9 + it] * Math.sin(a) }
+            val n = DoubleArray(3) { base[9 + it] * Math.cos(a) - base[6 + it] * Math.sin(a) }
+            val u = DoubleArray(3) { base[3 + it] * Math.cos(b) - n[it] * Math.sin(b) }
+            val m = DoubleArray(3) { n[it] * Math.cos(b) + base[3 + it] * Math.sin(b) }
+            return SketchPlane(o + u + v + m, "Offset plane (${SketchTools.fmtNum(d)} mm, tilt ${SketchTools.fmtNum(tilt)}°, turn ${SketchTools.fmtNum(turn)}°)")
+        }
     }
 }
