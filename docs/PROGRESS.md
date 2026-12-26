@@ -1,9 +1,9 @@
 # Progress
 
 ## Current milestone
-**Spacecraft (2026-12-26, branch `claude/project-thread-5ahu5h`):** scene tools added (docs/SCENE-TOOLS.md); the ship matches the
-picture on the host; now playing its recorded steps in the app on CI (emulator plan `craft`, results in branch `spacecraft-shots`).
-Next: compare with the picture, final video, APK + spacecraft.ss, PR.
+**Spacecraft (2026-12-26, branch `claude/project-thread-5ahu5h`): done, waiting for the owner's look.** The app built the whole ship
+on the emulator (run 51982438278: 724 steps, 0 failed, 96 bodies; results in branch `spacecraft-shots`); plan `scene` ran with no crash
+(51982440396). Small differences left: field-line beams a bit thinner, engine intake edge, far pods not lit blue. Tools: docs/SCENE-TOOLS.md.
 **NOW (2026-12-04, later): Phase 10 + Zero-to-CAD prep on `ai-agents-skills`.**
 - Context: every map line and task runs in a fresh conversation, under 80 % of 4096 tokens (test everyMapLineAndTaskFitsThePhoneContext).
 - Gates on this code: data gate 1607/1607; check gate 0 holes (211 accepted map_done, all caught by the final check).
