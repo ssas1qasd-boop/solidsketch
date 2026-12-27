@@ -23,8 +23,9 @@ double *ss_clay_from_mesh(const ss_mesh *m, int *count, char *err, int err_cap);
    their border moved inwards by v. SS_CLAY_RING: ids = an edge (2 points), a new ring across it at v (0..1).
    SS_CLAY_DIVIDE: ids = faces (none: all), each cut into four; all with v = 1: the
    new points smoothed too, so the body smoothed once less is exactly the one before. SS_CLAY_CREASE: ids = edges (2 points each), sharpness v.
-   SS_CLAY_BRIDGE: ids = faces in two separate places with as many points round each: both taken off, their borders joined. */
-enum { SS_CLAY_EXTRUDE = 0, SS_CLAY_INSET = 1, SS_CLAY_RING = 2, SS_CLAY_DIVIDE = 3, SS_CLAY_CREASE = 4, SS_CLAY_BRIDGE = 5 };
+   SS_CLAY_BRIDGE: ids = faces in two separate places with as many points round each: both taken off, their borders joined.
+   SS_CLAY_OUTLINE: ids = faces, their border moved outwards by v (below 0: inwards), no new faces. */
+enum { SS_CLAY_EXTRUDE = 0, SS_CLAY_INSET = 1, SS_CLAY_RING = 2, SS_CLAY_DIVIDE = 3, SS_CLAY_CREASE = 4, SS_CLAY_BRIDGE = 5, SS_CLAY_OUTLINE = 6 };
 double *ss_clay_edit(const double *cage, int n, int op, const int *ids, int ni, double v, int *count, char *err, int err_cap);
 /* Where the body smoothed level times passes for each point of the cage: x y z per point (count = 3 x points). */
 double *ss_clay_on_surface(const double *cage, int n, int level, int *count, char *err, int err_cap);

@@ -43,6 +43,32 @@
              ss_free(c); if (i1) ss_free(i1); if (h) ss_free(h);
              return o;
          }, false},
+        {"clay bevel: the top of a box pulled up by 4 and its outline 1 smaller makes a sloped block of the exact volume", [] {
+             Outcome o = checks();
+             const double a[9] = {0, 0, 0, 20, 10, 6, 2, 2, 1};
+             char err[256] = ""; int n = 0, k = 0, j = 0;
+             double *c = ss_clay_make(SS_CLAY_BOX, a, 9, &n, err, sizeof err);
+             expect(o, c != nullptr, err);
+             if (!c) return o;
+             std::vector<int> top;
+             const double *q = c + 3 + 3 * int(c[0]);
+             for (int f = 0; f < int(c[1]); ++f) {
+                 bool up = true;
+                 for (int i = 1; i <= int(q[0]); ++i) up = up && c[3 + 3 * int(q[i]) + 2] == 6;
+                 if (up) top.push_back(f);
+                 q += 1 + int(q[0]);
+             }
+             double *h = ss_clay_edit(c, n, SS_CLAY_EXTRUDE, top.data(), int(top.size()), 4, &k, err, sizeof err);
+             double *b = h ? ss_clay_edit(h, k, SS_CLAY_OUTLINE, top.data(), int(top.size()), -1, &j, err, sizeof err) : nullptr;
+             P m = own(b ? ss_clay_mesh(b, j, 0, err, sizeof err) : nullptr);
+             const double want = 1200 + 4.0 / 6 * (200 + 4 * 19 * 9 + 144);
+             expect(o, m && j == k && std::fabs(ss_mesh_volume(m.get()) - want) < 1e-6 && ss_mesh_is_solid(m.get()) == 1, std::string("1200 + 685.333: ") + (m ? std::to_string(ss_mesh_volume(m.get())) : err));
+             std::vector<int> all;
+             for (int f = 0; f < int(c[1]); ++f) all.push_back(f);
+             expect(o, ss_clay_edit(c, n, SS_CLAY_OUTLINE, all.data(), int(all.size()), 1, &j, err, sizeof err) == nullptr, "every face: no border, refused");
+             ss_free(c); if (h) ss_free(h); if (b) ss_free(b);
+             return o;
+         }, false},
         {"clay from a body: a box's faces become a closed cage of the same volume", [] {
              Outcome o = checks();
              char err[256] = ""; int n = 0;

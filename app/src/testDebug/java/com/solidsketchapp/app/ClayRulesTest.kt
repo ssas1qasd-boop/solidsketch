@@ -127,4 +127,16 @@ class ClayRulesTest {
         assertEquals(c.x(i, along), r[3 * i + along], 0.01)
         assertEquals(c.x(i, out), r[3 * i + out], 1e-9)
     }
+
+    @Test fun rungsSpreadAndSlideAsConnectDoes() {
+        assertArrayEquals(doubleArrayOf(1 / 3.0, 2 / 3.0), ClayRules.rungs(2, 0.0, 0.0), 1e-12)
+        val far = ClayRules.rungs(2, 57.0, 0.0)  // close to both ends, the same on both sides
+        assertTrue(far[0] < 0.17 && far[0] > 0); assertEquals(1.0, far[0] + far[1], 1e-12)
+        val near = ClayRules.rungs(3, -90.0, 0.0)
+        assertTrue(near[2] - near[0] < 0.06); assertEquals(0.5, near[1], 1e-12)
+        assertEquals(0.5, ClayRules.rungs(1, 80.0, 0.0)[0], 1e-12)
+        val up = ClayRules.rungs(1, 0.0, 90.0)[0]
+        assertEquals(0.95, up, 1e-12)
+        for (p in listOf(-99.0, 0.0, 99.0)) for (s in listOf(-99.0, 0.0, 99.0)) ClayRules.rungs(5, p, s).let { r -> assertTrue(r.all { it > 0 && it < 1 }); assertTrue((1 until 5).all { r[it] > r[it - 1] }) }
+    }
 }

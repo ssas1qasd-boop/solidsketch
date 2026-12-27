@@ -6,7 +6,7 @@ package com.solidsketchapp.app
 object SsClay {
     init { System.loadLibrary("sscore_jni") }
     const val BOX = 0; const val BALL = 1; const val CYLINDER = 2
-    const val EXTRUDE = 0; const val INSET = 1; const val RING = 2; const val DIVIDE = 3; const val CREASE = 4; const val BRIDGE = 5
+    const val EXTRUDE = 0; const val INSET = 1; const val RING = 2; const val DIVIDE = 3; const val CREASE = 4; const val BRIDGE = 5; const val OUTLINE = 6
     @JvmStatic external fun error(): String
     @JvmStatic external fun make(kind: Int, a: DoubleArray): DoubleArray?
     @JvmStatic external fun fromMesh(mesh: Long): DoubleArray?

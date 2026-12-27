@@ -304,6 +304,25 @@ inline Cage inset(Cage c, const std::vector<int> &faces, double dist) {
     check(c);
     return c;
 }
+/** The border of the faces moved outwards by dist in their own plane, nothing new made (3ds Max Outline; after an extrude: Bevel). */
+inline Cage outline(Cage c, const std::vector<int> &faces, double dist) {
+    const std::vector<char> in = pick_faces(c, faces);
+    std::map<Edge, V3> side;  // directed edge of a picked face -> inwards
+    for (std::size_t i = 0; i < c.f.size(); ++i) if (in[i]) {
+        const V3 n = unit(face_normal(c, c.f[i]));
+        for (std::size_t k = 0; k < c.f[i].size(); ++k) {
+            const int a = c.f[i][k], b = c.f[i][(k + 1) % c.f[i].size()];
+            side[{a, b}] = unit(cross(n, c.v[b] - c.v[a]));
+        }
+    }
+    std::map<int, V3> to, from;  // border point -> inwards of the edge that ends there / starts there
+    for (const auto &[e, u] : side) if (!side.count({e.second, e.first}))
+        if (!from.emplace(e.first, u).second || !to.emplace(e.second, u).second) refuse("The picked faces meet in one point only · pick them one after the other");
+    if (to.empty()) refuse("These faces have no border");
+    for (const auto &[p, a] : to) { const V3 b = from.at(p); c.v[p] = c.v[p] - (a + b) * (dist / std::max(0.3, 1 + dot(a, b))); }
+    check(c);
+    return c;
+}
 
 // The ring of edges facing edge (a, b) across four-sided faces: directed so that they all run the same way.
 inline std::vector<Edge> ring(const Cage &c, int a, int b, std::vector<int> *through = nullptr) {

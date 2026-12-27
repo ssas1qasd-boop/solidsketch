@@ -107,6 +107,7 @@ extern "C" double *ss_clay_edit(const double *cage, int n, int op, const int *id
             case SS_CLAY_DIVIDE: return out(v > 0 && pick.empty() ? clay::divide_smooth(c) : clay::divide(std::move(c), pick), count);
             case SS_CLAY_CREASE: return out(clay::set_crease(std::move(c), pick, v), count);
             case SS_CLAY_BRIDGE: return out(clay::bridge(std::move(c), pick), count);
+            case SS_CLAY_OUTLINE: return out(clay::outline(std::move(c), pick, v), count);
             default: clay::refuse("Bad edit");
         }
     });

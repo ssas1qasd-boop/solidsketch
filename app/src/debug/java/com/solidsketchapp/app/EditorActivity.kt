@@ -7254,6 +7254,24 @@ class EditorActivity : ComponentActivity() {
             }
         }
         val step = Math.round(t.cage.size * 2) / 100.0
+        if (t.liveConnect || t.liveBevel) {  // Connect, Bevel: the body follows while the numbers change
+            val v = t.liveValues
+            fun put(i: Int, x: Double) { t.tune(v.copyOf().also { it[i] = x }); redraw() }
+            if (t.liveConnect) {
+                PRow(PR.FIRST) { FilSlider("Rings", v[0], 1.0, 8.0, 1.0, "%.0f") { put(0, it) } }
+                PRow { FilSlider("Pinch %", v[1], -99.0, 99.0, 1.0, "%.0f") { put(1, it) } }
+                PRow { FilSlider("Slide %", v[2], -99.0, 99.0, 1.0, "%.0f") { put(2, it) } }
+            } else {
+                val m = max(1.0, t.cage.size / 2)
+                PRow(PR.FIRST) { FilSlider("Height", v[0], -m, m, 0.1, "%.1f") { put(0, it) } }
+                PRow { FilSlider("Outline", v[1], -m / 2, m / 2, 0.1, "%.1f") { put(1, it) } }
+            }
+            PRow(PR.ACT) { chips {
+                SsChip("OK", true, { t.endLive(true); redraw() })
+                SsChip("Back", false, { t.endLive(false); redraw() })
+            } }
+            return
+        }
         PRow(PR.FIRST) { chips {
             for ((m, n) in listOf(ClayRules.POINTS to "Points", ClayRules.EDGES to "Edges", ClayRules.FACES to "Faces")) SsChip(n, t.mode == m, { t.mode(m) })
             SsChip("Frame", t.frame, { t.frame = !t.frame; redraw() })
@@ -7279,10 +7297,13 @@ class EditorActivity : ComponentActivity() {
                 ClayRules.FACES -> if (t.sel.isNotEmpty()) {
                     SsChip("Extrude", false, { ask("EXTRUDE (below 0: a hollow)", step) { v -> t.edit(SsClay.EXTRUDE, v) } })
                     SsChip("Inset", false, { ask("INSET", step) { v -> t.edit(SsClay.INSET, v) } })
+                    SsChip("Bevel", false, { t.startLive(false, doubleArrayOf(step, -step / 2, 0.0)); redraw() })
+                    SsChip("Outline", false, { ask("OUTLINE (below 0: smaller)", -step) { v -> t.edit(SsClay.OUTLINE, v) } })
                     SsChip("Bridge", false, { t.edit(SsClay.BRIDGE, 0.0) })
                 }
                 ClayRules.EDGES -> {
                     if (t.sel.size == 1) SsChip("Add ring", false, { ask("PLACE ALONG THE EDGE", 50.0, " %") { v -> t.edit(SsClay.RING, v / 100) } })
+                    if (t.sel.isNotEmpty()) SsChip("Connect", false, { t.startLive(true, doubleArrayOf(2.0, 0.0, 0.0)); redraw() })
                     if (t.sel.isNotEmpty()) for ((k, n) in listOf(0.0 to "Round", 1.5 to "Firm", ClayRules.SHARP to "Sharp")) SsChip(n, false, { t.edit(SsClay.CREASE, k) })
                 }
                 else -> {}
@@ -7294,7 +7315,8 @@ class EditorActivity : ComponentActivity() {
                 for (u in l) SsChip("Snap to ${Underlay.NAMES[u.plane]}", false, { ask("SNAP TO LINES WITHIN", max(1.0, Math.round(t.cage.size * 5) / 100.0)) { v -> if (v > 0) t.snap(u, v); true } })
             }
         } }
-        PRow { chips { for (k in 0..4) SsChip(if (k == 0) "Smooth 0" else "$k", t.level == k, { t.smooth(k) }) } }
+        PRow { chips { for (k in 0..4) SsChip(if (k == 0) "Smooth 0" else "$k", t.level == k, { t.smooth(k) })
+            SsChip("Hide cage", t.bare, { t.bare = !t.bare; redraw() }) } }
         PRow { chips {
             for (a in 0..2) SsChip(if (a == t.axis) "Both sides ${"XYZ"[a]}" else "${"XYZ"[a]}", t.both && t.axis == a, { t.setBoth(a) })
             SsChip("Far side too", t.farSide, { t.farSide = !t.farSide; redraw() })

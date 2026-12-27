@@ -124,6 +124,16 @@ object ClayRules {
         return out
     }
 
+    /** Where [n] new rings cross an edge (0..1), evenly spaced; [pinch] % pushes them apart (100: to the ends) or together
+     *  (-100: all in one place), then [slide] % moves them all along it (3ds Max Connect: Segments, Pinch, Slide). */
+    fun rungs(n: Int, pinch: Double, slide: Double): DoubleArray {
+        val half = (n - 1) / (2.0 * (n + 1))  // from the middle to the last one
+        val p = pinch.coerceIn(-99.0, 99.0) / 100
+        val k = if (n < 2) 0.0 else if (p >= 0) 1 + p * (0.5 / half - 1) else 1 + p
+        val s = slide.coerceIn(-99.0, 99.0) / 100 * (0.5 - half * k)
+        return DoubleArray(n) { 0.5 + ((it + 1.0) / (n + 1) - 0.5) * k + s }
+    }
+
     /** One step wider (3ds Max Grow). */
     fun grow(c: Cage, mode: Int, sel: Collection<Int>): Set<Int> {
         val p = pointsOf(c, mode, sel)

@@ -86,6 +86,13 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     private var twin: IntArray? = null
     private var weight: DoubleArray? = null
     private var weightKey = ""
+    /** Connect and Bevel while their numbers change (3ds Max's own little window): always worked out again from [base]. */
+    private class Live(val connect: Boolean, val base: State, val v: DoubleArray)
+    private var live: Live? = null
+    val liveConnect get() = live?.connect == true
+    val liveBevel get() = live?.connect == false
+    val liveValues get() = live?.v ?: DoubleArray(3)
+    var bare = false                // the smooth body alone, the cage hidden (3ds Max: Show end result)
 
     var preview: Extruder.Body? = null
         private set
@@ -123,6 +130,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
 
     /** Undo inside the session: remembered before a change; a slider's many small ones ([key]) are one. */
     private fun remember(key: String = "") {
+        if (live != null) endLive(true)
         if (key.isNotEmpty() && key == lastKey) return
         lastKey = key
         past.add(State(cage, level, mode, sel.toSet()))
@@ -132,6 +140,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     private fun set(c: ClayRules.Cage) { cage = c; twin = null; weight = null; make() }
 
     fun undo(): Boolean {
+        if (live != null) { endLive(false); return true }
         val s = past.removeLastOrNull() ?: return false
         cage = s.cage; level = s.level; mode = s.mode; sel.clear(); sel.addAll(s.sel)
         lastKey = ""; twin = null; weight = null; resetScale()
@@ -163,6 +172,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     fun drop() { preview?.let { SsNative.free(it.mesh) }; preview = null }
 
     fun apply() {
+        if (live != null) endLive(true)
         if (working || pending) { host.toast("Still working · wait a moment"); return }
         val p = preview
         if (p == null || !changed) { host.toast("Nothing changed yet · pick points and move them"); return }
@@ -175,7 +185,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         both = false; set(ClayRules.Cage(c)); middle(); both = ClayRules.twins(cage, axis, mid[axis]).all { it >= 0 }
     }
 
-    fun smooth(l: Int) { if (l == level) return; remember("level"); level = l; make() }
+    fun smooth(l: Int) { if (l == level) return; if (live == null) remember("level"); level = l; make() }
 
     fun mode(m: Int) { val s = ClayRules.convert(cage, mode, sel, m); mode = m; pick(s) }
     fun pick(s: Collection<Int>) { val t = s.toList(); sel.clear(); sel.addAll(t); lastKey = ""; resetScale(); host.redraw() }
@@ -245,6 +255,71 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         remember(); set(ClayRules.Cage(out))
         if (op != SsClay.CREASE) pick(keep)
         return true
+    }
+
+    // ---- Connect and Bevel, seen while their numbers change ----
+
+    /** Connect: v = rings, pinch %, slide % across the picked edges; Bevel: v = height, outline of the picked faces. */
+    fun startLive(connect: Boolean, v: DoubleArray): Boolean {
+        if (live != null) endLive(true)
+        if (sel.isEmpty() || mode != (if (connect) ClayRules.EDGES else ClayRules.FACES)) { host.toast(if (connect) "Pick edges first" else "Pick faces first"); return false }
+        live = Live(connect, State(cage, level, mode, sel.toSet()), DoubleArray(3))
+        if (tune(v)) return true
+        live = null
+        return false
+    }
+
+    /** Other numbers for it; refused ones leave it as it was. */
+    fun tune(v: DoubleArray): Boolean {
+        val l = live ?: return false
+        val r = (if (l.connect) connected(l.base, v[0].toInt().coerceIn(1, 12), v[1], v[2]) else beveled(l.base, v[0], v[1])) ?: return false
+        v.copyInto(l.v)
+        set(r.first); pick(r.second)
+        return true
+    }
+
+    /** OK (one step for Undo) or back to how it was. */
+    fun endLive(keep: Boolean) {
+        val l = live ?: return
+        live = null
+        if (keep) { past.add(l.base); if (past.size > 200) past.removeAt(0); lastKey = "" }
+        else { set(l.base.cage); pick(l.base.sel) }
+        host.redraw()
+    }
+
+    private fun twinsOf(c: ClayRules.Cage) = if (both) ClayRules.twins(c, axis, mid[axis]) else null
+
+    private fun connected(b: State, n: Int, pinch: Double, slide: Double): Pair<ClayRules.Cage, List<Int>>? {
+        val c = b.cage; val t = twinsOf(c)
+        val ends = ArrayList<IntArray>()
+        val done = HashSet<Int>()
+        for (e in b.sel) {
+            val q = c.edges[e]
+            for (r in listOfNotNull(q, t?.let { intArrayOf(it[q[0]], it[q[1]]) }?.takeIf { it[0] >= 0 && it[1] >= 0 })) {
+                val i = c.edge(r[0], r[1]) ?: continue
+                if (i !in done) { done.addAll(ClayRules.ring(c, i)); ends.add(r) }
+            }
+        }
+        var d = c.data
+        val made = ArrayList<IntRange>()  // the points of each new ring
+        for (r in ends) {
+            var from = r[0]; var was = 0.0
+            for (x in ClayRules.rungs(n, pinch, slide)) {
+                val nv = d[0].toInt()
+                d = SsClay.edit(d, SsClay.RING, intArrayOf(from, r[1]), (x - was) / (1 - was)) ?: run { host.toast(SsClay.error()); return null }
+                made.add(nv until d[0].toInt()); from = nv; was = x
+            }
+        }
+        val o = ClayRules.Cage(d)
+        return o to o.edges.indices.filter { k -> made.any { o.edges[k][0] in it && o.edges[k][1] in it } }
+    }
+
+    private fun beveled(b: State, height: Double, outline: Double): Pair<ClayRules.Cage, List<Int>>? {
+        val t = twinsOf(b.cage)
+        val s = (if (t != null) ClayRules.withTwins(b.cage, b.mode, b.sel, t) else b.sel).toIntArray()
+        val up = SsClay.edit(b.cage.data, SsClay.EXTRUDE, s, height)
+        val o = up?.let { if (outline == 0.0) it else SsClay.edit(it, SsClay.OUTLINE, s, outline) } ?: run { host.toast(SsClay.error()); return null }
+        return ClayRules.Cage(o) to b.sel.toList()  // Extrude keeps the picked faces' numbers
     }
 
     /** Relax: the picked points' lines even out along the surface (all points when none is picked). */
@@ -435,6 +510,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             }
         }
         if (mode == ClayRules.POINTS && on.isNotEmpty()) out.add(EditorRenderer.Batch(GLES30.GL_POINTS, PICKED, pts(on.toList()), size = 13f))
+        if (bare) out.clear()
         target()?.let { out.addAll(mover.batches(mover.live(it))) }
         return out.filter { it.verts.isNotEmpty() }
     }
@@ -478,6 +554,12 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             "cut" -> return ok(edit(SsClay.RING, n(1)))
             "divide" -> return ok(edit(SsClay.DIVIDE, 0.0))
             "crease" -> return ok(edit(SsClay.CREASE, n(1)))
+            "connect" -> return ok(startLive(true, doubleArrayOf(n(1), a.getOrNull(2)?.toDouble() ?: 0.0, a.getOrNull(3)?.toDouble() ?: 0.0)).also { if (it) endLive(true) })
+            "bevel" -> return ok(startLive(false, doubleArrayOf(n(1), n(2), 0.0)).also { if (it) endLive(true) })
+            "live" -> return ok(if (a[1] == "connect" || a[1] == "bevel") startLive(a[1] == "connect", doubleArrayOf(n(2), n(3), a.getOrNull(4)?.toDouble() ?: 0.0))
+                else if (a[1] == "ok" || a[1] == "back") { endLive(a[1] == "ok"); true } else tune(doubleArrayOf(n(1), n(2), a.getOrNull(3)?.toDouble() ?: 0.0)))
+            "outline" -> return ok(edit(SsClay.OUTLINE, n(1)))
+            "bare" -> { bare = a[1] == "on"; host.redraw() }
             "bridge" -> return ok(edit(SsClay.BRIDGE, 0.0))
             "relax" -> relax(a.getOrNull(1)?.toInt() ?: 4)
             "smooth" -> smooth(a[1].toInt())

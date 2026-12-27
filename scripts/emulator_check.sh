@@ -1292,6 +1292,40 @@ elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, 
   views clay-bridge 15 215 5 32
   quick "  Apply" clay apply
   quick "Clear all" clear-all
+  quick "Box 60x40x30" box 60 40 30
+  quick "Clay, one part a side" clay start last box 1 1 1
+  quick "  edges" clay edges
+  quick "  the long one on top" clay in 0 200 30 60 200 30
+  quick "  Connect, live: 2 rings" clay live connect 2 0
+  quick "  Smooth 3" clay smooth 3
+  views clay-connect 30 220 15 60
+  quick "  pinched 57 (the edges hold the shape)" clay live 2 57 0
+  views clay-pinch 30 220 15 60
+  quick "  and slid 40" clay live 2 57 40
+  quick "  Back" clay live back
+  quick "  Connect 2 57" clay connect 2 57
+  quick "  the long side's short edge" clay in 0 200 0 0 200 30
+  quick "  Connect 2 57" clay connect 2 57
+  quick "  the end's edge" clay in 0 200 30 0 240 30
+  quick "  Connect 2 57" clay connect 2 57
+  views clay-support 30 220 15 60
+  quick "  faces: the top" clay faces
+  quick "  picked" clay in 5 205 30 55 235 30
+  quick "  Bevel, live: up 8, 4 smaller" clay live bevel 8 -4
+  views clay-bevel 30 220 18 62
+  quick "  up 14, 8 smaller" clay live 14 -8
+  quick "  OK" clay live ok
+  quick "  Hide cage" clay bare on
+  views clay-bevel-bare 30 220 18 62
+  quick "  Show it" clay bare off
+  quick "  Undo step" clay undo
+  quick "  Bevel -6 -3 (inwards)" clay bevel -6 -3
+  views clay-bevel-in 30 220 18 62
+  quick "  Apply" clay apply
+  quick "Undo" undo
+  quick "  the box again" volume last 72000
+  quick "Redo" redo
+  quick "Clear all" clear-all
   quick "Box 40x40x40" box 40 40 40
   quick "Clay: a ball round it" clay start last ball 4
   views ball-start 20 220 20 55
