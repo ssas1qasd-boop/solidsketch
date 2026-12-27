@@ -1,5 +1,4 @@
-"""The film from a clay-film run: python3 cut.py <run folder: ss-rec-*.mp4, play.md, rec-start.md> <work folder> <facts.json> [encode|join|pics]
-encode: every recording to 30 frames a second, cut where the next one starts; join: the parts, each with its card, at step borders; pics: a picture and the time of every step."""
+"""The film from a clay-film run: python3 cut.py <run folder: ss-rec-*.mp4, play.md, rec-start.md> <work folder> <facts.json> list | encode N | step N.. | pics | join N"""
 import sys, os, re, json, glob, subprocess as sp
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFont
@@ -43,32 +42,69 @@ def card(name, big, small, rows=(), pic=None, s=4.0):
         d.text((985, y + 52), a, font=f(33), fill='#dfe5ec', anchor='rm', direction='rtl'); d.text((95, y + 52), b, font=f(35, True), fill='#7fd1ff', anchor='lm', direction='rtl' if re.search('[\u0600-\u06ff]', b) else 'ltr'); y += 122
     im.save(f'{W}/{name}.png')
     ff('-loop', '1', '-t', str(s), '-i', f'{W}/{name}.png', '-vf', f'fade=in:0:10,fade=out:st={s - .35}:d=0.35,format=yuv420p', '-r', '30', *X264, f'{W}/{name}.mp4')
-X264 = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-profile:v', 'high', '-video_track_timescale', '30000', '-an']
-if DO == 'encode':
-    k = int(sys.argv[5]) if len(sys.argv) > 5 else None
-    ff('-i', f'{RUN}/ss-rec-{k:02d}.mp4', '-vf', f'fps=30,tpad=stop_mode=clone:stop_duration=6,trim=duration={length[k]:.3f},scale=1080:2400,setsar=1,format=yuv420p', '-g', '30', *X264, f'{W}/r{k:02d}.mp4')
-elif DO == 'list': print(*keys); print(round(total), 's', [round(a) for a in at][:5])
-else:
-    open(f'{W}/all.txt', 'w').write(''.join(f"file '{W}/r{k:02d}.mp4'\n" for k in keys))
-    if not os.path.exists(f'{W}/all.mp4'): ff('-f', 'concat', '-safe', '0', '-i', f'{W}/all.txt', '-c', 'copy', f'{W}/all.mp4')
-if DO == 'pics':
-    os.makedirs(W + '/pics', exist_ok=True); P = parts()
-    for a, b, p in P:
-        t0 = lead(a) - (p['card'])
-        for i in range(a, b + 1): m = at[i - 1] - t0; S[i - 1]['at'] = f'الجزء {P.index((a, b, p)) + 1}، ‎{int(m // 60)}:{int(m % 60):02d}‎'
-    json.dump(S, open(W + '/steps.json', 'w'), ensure_ascii=False, indent=0)
+X264 = ['-c:v', 'libx264', '-preset', os.environ.get('PRESET', 'veryfast'), '-crf', os.environ.get('CRF', '26'), '-profile:v', 'high', '-video_track_timescale', '30000', '-an']
+FILM = open(HERE + '/film.txt').read().split('\n'); NN = len([l for l in FILM if l])
+def speed(i):
+    """How much quicker step i (from 1) plays: a kind of step seen for the first time near its own pace, one seen before three times as quick."""
+    a = FILM.index(next(l for l in FILM if l.startswith(f'say {i}/'))); pace = float(FILM[a + 1].split()[2])
+    return F.get('speed', {}).get(str(i)) or (3 if pace > 2 else 1.5 if pace > 1 else 1.0 if i < 4 or i > len(S) - 3 else 1.25)
+SP = [speed(i) for i in range(1, len(S) + 1)]
+BAR = (250, 332)  # y, height: over the app's own caption, whose mixed lines read from the wrong side
+def notes():
+    """[(second of the film, step, what is being done)]"""
+    out = []; k = 0
+    for l in open(RUN + '/play.md'):
+        m = re.match(r'\d\d-\d\d (\S+) .*SSPLAY.*?: (\d+)/\d+ (\S+)', l)
+        w = m and F['say_at'].get(m[2])  # words for a view, by its line in film.txt
+        if w: out.append((sec(m[1]) - rec[keys[0]], k, w)); continue
+        if m and m[3] in ('say', 'note'):
+            if m[3] == 'say': k += 1
+            out.append((sec(m[1]) - rec[keys[0]], k, FILM[int(m[2]) - 1][5:] if m[3] == 'note' else ''))
+    return out
+def ass(i, a, b, v):
+    t = lambda x: f'{int(x // 3600)}:{int(x // 60 % 60):02d}:{x % 60:05.2f}'; R = '\u200f'; s = S[i - 1]; o = []
+    N = [n for n in NOTES if n[1] == i]; N = [(max(a, n[0]), n[2]) for n in N]
+    for (x, w), y in zip(N, [n[0] for n in N[1:]] + [b]):
+        if y > x: o.append(f"Dialogue: 1,{t((x - a) / v)},{t((y - a) / v + .001)},T,,0,0,0,,{R}خطوة {i} من {len(S)} · {s['ar']}" + (f"\\N{{\\c&H7AD2FF&\\b0\\fs46}}{R}{w}" if w else '') + f"\\N{{\\c&HE6E2DF&\\b0\\fs35}}{R}{s['why']}\\N{{\\c&HB5AEA8&\\fs27}}{s['en']}" + (f"  ·  {v:g}x speed" if v > 1 else ''))
+    return """[Script Info]
+PlayResX: 1080
+PlayResY: 2400
+WrapStyle: 0
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: T,DejaVu Sans,45,&H00FFFFFF,&H0,&H0,&H0,1,0,0,0,100,100,0,0,1,0,0,8,36,36,%d,-1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+""" % (BAR[0] + 14) + '\n'.join(o) + '\n'
+NOTES = notes()
+if DO == 'encode':  # every recording at 30 frames a second, cut where the next one starts
+    k = int(sys.argv[5])
+    ff('-i', f'{RUN}/ss-rec-{k:02d}.mp4', '-vf', f'fps=30,tpad=stop_mode=clone:stop_duration=6,trim=duration={length[k]:.3f},setsar=1,format=yuv420p', '-g', '30', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-video_track_timescale', '30000', '-an', f'{W}/r{k:02d}.mp4')
+elif DO == 'list': print(*keys); print(round(total), 's, played in', round(sum(((lead(i + 1) if i < len(S) else total) - lead(i)) / SP[i - 1] for i in range(1, len(S) + 1))), 's'); P = parts(); print([round(sum(((lead(i + 1) if i < len(S) else total) - lead(i)) / SP[i - 1] for i in range(a, b + 1))) for a, b, p in P])
+elif DO == 'step':
+    if not os.path.exists(f'{W}/all.txt'): open(f'{W}/all.txt', 'w').write(''.join(f"file '{W}/r{k:02d}.mp4'\n" for k in keys))
     def one(i):
-        t = (at[i] if i < len(S) else total - 1.5) - 0.7
-        ff('-ss', f'{t:.2f}', '-i', f'{W}/all.mp4', '-frames:v', '1', f'{W}/pics/f{i:03d}.png')
-        im = Image.open(f'{W}/pics/f{i:03d}.png').convert('RGB'); im.resize((540, 1200)).save(f'{W}/pics/full-{i:03d}.jpg', quality=82); os.remove(f'{W}/pics/f{i:03d}.png')
-    with ThreadPoolExecutor(4) as e: list(e.map(one, range(1, len(S) + 1)))
+        a = lead(i); b = lead(i + 1) if i < len(S) else total; v = SP[i - 1]; n = f'{W}/s{i:03d}'
+        if os.path.exists(n + '.mp4'): return
+        open(n + '.ass', 'w').write(ass(i, a, b, v))
+        ff('-f', 'concat', '-safe', '0', '-ss', f'{a:.3f}', '-t', f'{b - a:.3f}', '-i', f'{W}/all.txt', '-vf', f'setpts=(PTS-STARTPTS)/{v},fps=30,drawbox=y={BAR[0]}:h={BAR[1]}:w=iw:color=0x1A1D24:t=fill,ass={n}.ass,format=yuv420p', '-g', '60', *X264, n + '.tmp.mp4'); os.rename(n + '.tmp.mp4', n + '.mp4')
+    for i in map(int, sys.argv[5:]): one(i)
+dur = lambda f: float(sp.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout)
+if DO == 'pics':  # the picture at each step's end, and where the step is in the film
+    os.makedirs(W + '/pics', exist_ok=True)
+    for j, (a, b, p) in enumerate(parts()):
+        m = p['card']
+        for i in range(a, b + 1): S[i - 1]['at'] = f'الجزء {j + 1}، الدقيقة \u200e{int(m // 60)}:{int(m % 60):02d}\u200e'; m += dur(f'{W}/s{i:03d}.mp4')
+    json.dump(S, open(W + '/steps.json', 'w'), ensure_ascii=False, indent=0)
+    def shot(i):
+        t = max(0, dur(f'{W}/s{i:03d}.mp4') - F.get('back', {}).get(str(i), 0.6)); f = f'{W}/pics/f{i:03d}.png'
+        ff('-ss', f'{t:.2f}', '-i', f'{W}/s{i:03d}.mp4', '-frames:v', '1', f); im = Image.open(f).convert('RGB'); im.resize((540, 1200)).save(f'{W}/pics/full-{i:03d}.jpg', quality=84); os.remove(f)
+    with ThreadPoolExecutor(4) as e: list(e.map(shot, range(1, len(S) + 1)))
 if DO == 'join':
-    P = parts(); j = int(sys.argv[5]) - 1; a, b, p = P[j]; last = j == len(P) - 1
-    t0 = lead(a); t1 = lead(P[j + 1][0]) if not last else total
+    P = parts(); j = int(sys.argv[5]) - 1; a, b, p = P[j]
     card(f'c{j}', p['title'], p['lines'], pic=F.get('pic') if j == 0 else None, s=p['card'])
-    ff('-ss', f'{t0:.3f}', '-t', f'{t1 - t0:.3f}', '-i', f'{W}/all.mp4', '-vf', 'fps=30,format=yuv420p', '-g', '60', *X264, f'{W}/b{j}.mp4')
-    l = [f'c{j}', f'b{j}']
-    if last: card('end', F['end']['title'], F['end']['lines'], F['end']['rows'], s=9); l.append('end')
+    l = [f'c{j}'] + [f's{i:03d}' for i in range(a, b + 1)]
+    if j == len(P) - 1: card('end', F['end']['title'], F['end']['lines'], F['end']['rows'], s=9); l.append('end')
     open(f'{W}/p{j}.txt', 'w').write(''.join(f"file '{W}/{x}.mp4'\n" for x in l))
     ff('-f', 'concat', '-safe', '0', '-i', f'{W}/p{j}.txt', '-c', 'copy', '-movflags', '+faststart', f'{W}/part-{j + 1}.mp4')
-    print(j + 1, os.path.getsize(f'{W}/part-{j + 1}.mp4') // 1024, 'KB', round(t1 - t0), 's')
+    print(j + 1, os.path.getsize(f'{W}/part-{j + 1}.mp4') >> 20, 'MB', round(dur(f'{W}/part-{j + 1}.mp4')), 's')

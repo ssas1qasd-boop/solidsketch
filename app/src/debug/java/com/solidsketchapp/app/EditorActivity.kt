@@ -8935,8 +8935,9 @@ class EditorActivity : ComponentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             for ((k, t) in Hand.caption(playSay).withIndex())
                                 Text(t, color = if (k == 0) Color.White else Color(0xFFC9CED4), fontSize = if (k == 0) 15.sp else 12.5.sp,
-                                    fontWeight = if (k == 0) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center)
-                            if (playNote.isNotEmpty()) Text(playNote, color = Color(0xFFFFD27A), fontSize = 14.sp, textAlign = TextAlign.Center)
+                                    fontWeight = if (k == 0) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center,
+                                    style = androidx.compose.ui.text.TextStyle(textDirection = if (k == 0) androidx.compose.ui.text.style.TextDirection.Rtl else androidx.compose.ui.text.style.TextDirection.Ltr))
+                            if (playNote.isNotEmpty()) Text(playNote, color = Color(0xFFFFD27A), fontSize = 14.sp, textAlign = TextAlign.Center, style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Rtl))
                         }
                     }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
