@@ -32,4 +32,6 @@ Lines: `pdf` reference file · `tapplane` / `taps` / `tapprofiles` sections trac
 ## Checking the ship against the picture
 `scan.py` compares both pictures cell by cell (tone, and lines found both ways) per area. `reference.py` writes `reference.pdf`, the dimensioned
 drawing (every section 1:1 with its plane) the recorded build imports and traces. Mesh lines the picture shows are traced from it;
+Order of the traced lines: wires.py, core.py, views.py, unseen.py, extend.py, rims.py, rear.py, belly.py (writes traced.npz). Dark engine rings use the material Deep glass (#1b5468).
+`taps` zooms in by itself where two points are closer than 14 dp or a point lies under a button.
 `unseen.py` designs the ones on the far side and the back, which the picture does not show.
