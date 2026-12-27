@@ -6,7 +6,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); PICS, FACTS, OUT = sys.argv[1
 S = json.load(open(PICS + '/steps.json' if os.path.exists(PICS + '/steps.json') else HERE + '/steps.json')); F = json.load(open(FACTS)); T = tempfile.mkdtemp()
 E = html.escape; AR = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')
 def rich(t):  # commands and numbers keep their own order and stand out
-    return re.sub(r'\u200e([^\u200e]*)\u200e', lambda m: f'<span dir="ltr" lang="en">\u200e{m[1]}\u200e</span>', E(t))
+    ltr = lambda x: f'<span dir="ltr" lang="en">\u200e{x}\u200e</span>'; t = re.sub('(?<=[0-9]\u200e) مم|(?<=[0-9]) مم(?= *$)', ' mm', t) if '›' in t or 'Extrude' in t else t
+    return ''.join(ltr(x) if i % 2 else x for i, x in enumerate(E(t).split('\u200e')))
 def sig(t): return re.sub(r'[\d.,-]+', '#', re.sub('نقطة|نقط', 'ن', t))
 def nums(t): return re.findall(r'\u200e([^\u200e]*)\u200e', t)
 def join(c):
@@ -14,7 +15,7 @@ def join(c):
     k = lambda t: 'size' if re.match('Size [XYZ] ›|[XYZ] ›', t) else 'turn' if t.startswith('Turn') else 'pick' if t in ('Points', 'All: كل النقط') else ''
     out = []
     for t in c:
-        if out and k(t) and out[-1][0] == k(t) and out[-1][1] < (6 if k(t) == 'size' else 3) and not (k(t) == 'size' and out[-1][1] == 2 and out[-1][2].startswith('Size')): out[-1][1] += 1; out[-1][2] += '، ‏' + t
+        if out and k(t) and out[-1][0] == k(t) and out[-1][1] < (6 if k(t) == 'size' else 3) and not (k(t) == 'size' and out[-1][1] == 2 and out[-1][2].startswith('Size')): out[-1][1] += 1; out[-1][2] += '  ·  ' + t
         else: out.append([k(t), 1, t])
     return [t for _, _, t in out]
 def rows(c):
@@ -40,7 +41,7 @@ def rows(c):
                 cells.append(E(name) + f'<br><font size="1" color="#4b5563"><span dir="ltr">{E(v)}</span></font>')
         out.append(f'<b>{k} مرات</b>: ' + ' ← '.join(cells) if k < 11 else f'<b>{k} مرة</b>: ' + ' ← '.join(cells)); i += p * k
     return out
-P = lambda t, z=2, c='#1a1d24', x='': f'<p dir="rtl" align="right" style="margin:0 0 3pt 0;{x}"><font face="DejaVu Sans" size="{z}" color="{c}">{t}</font></p>'
+P = lambda t, z=2, c='#1a1d24', x='', gap=3: f'<p dir="rtl" align="right" style="margin:0 0 {gap}pt 0;{x}"><font face="DejaVu Sans" size="{z}" color="{c}">{t}</font></p>'
 def pic(n, w):
     f = f'{PICS}/step-{n:03d}.jpg'
     if not os.path.exists(f): return ''
@@ -53,10 +54,11 @@ H.append('<table dir="rtl" width="100%" border="0" cellspacing="0">' + ''.join(f
 H.append('<p style="page-break-before:always">&nbsp;</p>' + P('<b>إزاي تقرا الملف</b>', 4))
 for t in F['how']: H.append(P(rich(t), 2, x='margin-bottom:6pt'))
 H.append(P('<b>الأوامر ومكانها</b>', 4, x='margin-top:10pt') + '<table dir="rtl" width="100%" border="0" cellspacing="0">' + ''.join(
-    f'<tr bgcolor="{"#e5e7eb" if i == 0 else "#f9fafb" if i % 2 else "#ffffff"}">' + ''.join(f'<td width="{w}%">{P(rich(x) if i else "<b>" + E(x) + "</b>", 2)}</td>' for x, w in zip(r, (24, 52, 24))) + '</tr>' for i, r in enumerate(F['commands'])) + '</table>')
+    f'<tr bgcolor="{"#e5e7eb" if i == 0 else "#f9fafb" if i % 2 else "#ffffff"}">' + ''.join(f'<td width="{w}%">{P(rich(x) if i else "<b>" + E(x) + "</b>", 2, gap=0)}</td>' for x, w in zip(r, (24, 52, 24))) + '</tr>' for i, r in enumerate(F['commands'])) + '</table>')
 H.append('<p style="page-break-before:always">&nbsp;</p>')
 for s in S:
-    c = ''.join(f'<tr><td width="7%">{P(str(i + 1).translate(AR), 1, "#6b7280")}</td><td>{P(x)}</td></tr>' for i, x in enumerate(rows(s['cmds'])))
+    r = rows([x.replace(' على Top، وبعده Extrude', ' (Top) › Extrude') for x in s['cmds']] or F.get('cmds', {}).get(str(s['n']), [])); g = 0 if len(r) > 12 else 3
+    c = ''.join(f'<tr><td width="7%">{P(str(i + 1).translate(AR), 1, "#6b7280", gap=g)}</td><td>{P(x, gap=g)}</td></tr>' for i, x in enumerate(r))
     H.append(f'<table dir="rtl" width="100%" border="0" cellspacing="0" style="page-break-inside:avoid;margin-bottom:10pt"><tr bgcolor="#1f3a5f"><td colspan="2">' +
              P(f'<b>خطوة {s["n"]} من {len(S)} · {rich(s["ar"])}</b>', 3, '#ffffff') + f'<p dir="ltr" align="left" style="margin:0"><font face="DejaVu Sans" size="1" color="#c9d6e6">{E(s["en"])}</font></p></td></tr>'
              f'<tr><td width="66%">{P(rich(s["why"]), 2, "#374151", "margin-bottom:5pt")}<table dir="rtl" width="100%" border="0" cellspacing="0">{c}</table>'

@@ -2,6 +2,7 @@
 
 ## Current milestone
 **Clay (2026-12-27, branch `claude/clay-track2`, docs/CLAY.md):** shaping by a cage, a lattice on a part, drawings on Plan / Front / Side.
+The same build filmed (plan `clay-film`, run 52131666986: 4037 lines, 0 failed, 106 captioned steps) with close pictures (`clay-close`, run 52156469055); `cut.py` makes the film, `steps_pdf.py` the steps with their commands.
 The spacecraft shaped from balls, cylinders and discs (`tools/clay`, emulator plan `clay-ship`): run 52101720857, 2194 steps, 0 failed, 47 bodies, saved
 and reopened. The app's own bodies against the drawing set v2: worst visible place 0.089 mm, openings and seams 0.050 mm. Not on a real phone.
 Next: the owner looks at the measure, then the film (captions numbered, a clean last screen), then side by side with track 1.

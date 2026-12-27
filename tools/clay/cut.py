@@ -2,7 +2,7 @@
 import sys, os, re, json, glob, subprocess as sp
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFont
-HERE = os.path.dirname(os.path.abspath(__file__)); RUN, W, FACTS, DO = sys.argv[1:5]; os.makedirs(W, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); RUN, W, FACTS, DO = sys.argv[1:5]; W = os.path.abspath(W); os.makedirs(W, exist_ok=True)
 S = json.load(open(HERE + '/steps.json')); F = json.load(open(FACTS)); SIZE = (1080, 2400)
 sec = lambda t: sum(float(x) * k for x, k in zip(t.split(':'), (3600, 60, 1)))
 rec = {int(l.split()[0]): sec(l.split()[2]) for l in open(RUN + '/rec-start.md') if len(l.split()) > 2}
@@ -82,12 +82,16 @@ if DO == 'encode':  # every recording at 30 frames a second, cut where the next 
     ff('-i', f'{RUN}/ss-rec-{k:02d}.mp4', '-vf', f'fps=30,tpad=stop_mode=clone:stop_duration=6,trim=duration={length[k]:.3f},setsar=1,format=yuv420p', '-g', '30', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-video_track_timescale', '30000', '-an', f'{W}/r{k:02d}.mp4')
 elif DO == 'list': print(*keys); print(round(total), 's, played in', round(sum(((lead(i + 1) if i < len(S) else total) - lead(i)) / SP[i - 1] for i in range(1, len(S) + 1))), 's'); P = parts(); print([round(sum(((lead(i + 1) if i < len(S) else total) - lead(i)) / SP[i - 1] for i in range(a, b + 1))) for a, b, p in P])
 elif DO == 'step':
-    if not os.path.exists(f'{W}/all.txt'): open(f'{W}/all.txt', 'w').write(''.join(f"file '{W}/r{k:02d}.mp4'\n" for k in keys))
     def one(i):
         a = lead(i); b = lead(i + 1) if i < len(S) else total; v = SP[i - 1]; n = f'{W}/s{i:03d}'
         if os.path.exists(n + '.mp4'): return
         open(n + '.ass', 'w').write(ass(i, a, b, v))
-        ff('-f', 'concat', '-safe', '0', '-ss', f'{a:.3f}', '-t', f'{b - a:.3f}', '-i', f'{W}/all.txt', '-vf', f'setpts=(PTS-STARTPTS)/{v},fps=30,drawbox=y={BAR[0]}:h={BAR[1]}:w=iw:color=0x1A1D24:t=fill,ass={n}.ass,format=yuv420p', '-g', '60', *X264, n + '.tmp.mp4'); os.rename(n + '.tmp.mp4', n + '.mp4')
+        src = []; o = 0.0; m = 0  # only the recordings this step is in, each from the second it is needed
+        for k in keys:
+            x, y = max(a, o), min(b, o + length[k])
+            if y - x > .02: src += ['-ss', f'{x - o:.3f}', '-t', f'{y - x:.3f}', '-i', f'{W}/r{k:02d}.mp4']; m += 1
+            o += length[k]
+        ff(*src, '-filter_complex', ''.join(f'[{j}:v]setpts=PTS-STARTPTS[p{j}];' for j in range(m)) + ''.join(f'[p{j}]' for j in range(m)) + f'concat=n={m}:v=1,setpts=(PTS-STARTPTS)/{v},fps=30,drawbox=y={BAR[0]}:h={BAR[1]}:w=iw:color=0x1A1D24:t=fill,ass={n}.ass,format=yuv420p', '-g', '60', *X264, n + '.tmp.mp4'); os.rename(n + '.tmp.mp4', n + '.mp4')
     for i in map(int, sys.argv[5:]): one(i)
 dur = lambda f: float(sp.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout)
 def close(i):
