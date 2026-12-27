@@ -90,11 +90,20 @@ elif DO == 'step':
         ff('-f', 'concat', '-safe', '0', '-ss', f'{a:.3f}', '-t', f'{b - a:.3f}', '-i', f'{W}/all.txt', '-vf', f'setpts=(PTS-STARTPTS)/{v},fps=30,drawbox=y={BAR[0]}:h={BAR[1]}:w=iw:color=0x1A1D24:t=fill,ass={n}.ass,format=yuv420p', '-g', '60', *X264, n + '.tmp.mp4'); os.rename(n + '.tmp.mp4', n + '.mp4')
     for i in map(int, sys.argv[5:]): one(i)
 dur = lambda f: float(sp.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout)
+def close(i):
+    """The finished opening from near, held after step i: close-N.png of a clay-close run in <work folder>/close."""
+    f = f'{W}/close/close-{i}.png'; n = f'{W}/x{i:03d}'
+    if not os.path.exists(f): return None
+    if not os.path.exists(n + '.mp4'):
+        R = '\u200f'; head = ass(i, 0, 0, 1)
+        open(n + '.ass', 'w').write(head + f"Dialogue: 1,0:00:00.00,0:00:09.00,T,,0,0,0,,{{\\pos(540,{BAR[0] + 40})}}{R}خطوة {i} من {len(S)} · النتيجة من قريب\\N{{\\c&HE6E2DF&\\b0\\fs35}}{R}صورة من SolidSketch لنفس الملف بعد ما البناء خلص\\N{{\\c&HB5AEA8&\\fs27}}The result from near, in the finished file\n")
+        ff('-loop', '1', '-t', '3', '-i', f, '-vf', f'fps=30,scale=1080:2400,setsar=1,drawbox=y={BAR[0]}:h={BAR[1]}:w=iw:color=0x1A1D24:t=fill,ass={n}.ass,format=yuv420p', '-g', '60', *X264, n + '.mp4')
+    return n + '.mp4'
 if DO == 'pics':  # the picture at each step's end, and where the step is in the film
     os.makedirs(W + '/pics', exist_ok=True)
     for j, (a, b, p) in enumerate(parts()):
         m = p['card']
-        for i in range(a, b + 1): S[i - 1]['at'] = f'الجزء {j + 1}، الدقيقة \u200e{int(m // 60)}:{int(m % 60):02d}\u200e'; m += dur(f'{W}/s{i:03d}.mp4')
+        for i in range(a, b + 1): S[i - 1]['at'] = f'الجزء {j + 1}، الدقيقة \u200e{int(m // 60)}:{int(m % 60):02d}\u200e'; m += dur(f'{W}/s{i:03d}.mp4') + (dur(close(i)) if close(i) else 0)
     json.dump(S, open(W + '/steps.json', 'w'), ensure_ascii=False, indent=0)
     def shot(i):
         t = max(0, dur(f'{W}/s{i:03d}.mp4') - F.get('back', {}).get(str(i), 0.6)); f = f'{W}/pics/f{i:03d}.png'
@@ -103,7 +112,7 @@ if DO == 'pics':  # the picture at each step's end, and where the step is in the
 if DO == 'join':
     P = parts(); j = int(sys.argv[5]) - 1; a, b, p = P[j]
     card(f'c{j}', p['title'], p['lines'], pic=F.get('pic') if j == 0 else None, s=p['card'])
-    l = [f'c{j}'] + [f's{i:03d}' for i in range(a, b + 1)]
+    l = [f'c{j}'] + [x for i in range(a, b + 1) for x in [f's{i:03d}'] + ([f'x{i:03d}'] if close(i) else [])]
     if j == len(P) - 1: card('end', F['end']['title'], F['end']['lines'], F['end']['rows'], s=9); l.append('end')
     open(f'{W}/p{j}.txt', 'w').write(''.join(f"file '{W}/{x}.mp4'\n" for x in l))
     ff('-f', 'concat', '-safe', '0', '-i', f'{W}/p{j}.txt', '-c', 'copy', '-movflags', '+faststart', f'{W}/part-{j + 1}.mp4')

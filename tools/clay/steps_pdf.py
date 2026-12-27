@@ -3,7 +3,7 @@ LibreOffice sets the Arabic. facts.json: rows of [label, value] for the first pa
 import sys, os, re, json, html, base64, subprocess, tempfile, shutil
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); PICS, FACTS, OUT = sys.argv[1:4]
-S = json.load(open(HERE + '/steps.json')); F = json.load(open(FACTS)); T = tempfile.mkdtemp()
+S = json.load(open(PICS + '/steps.json' if os.path.exists(PICS + '/steps.json') else HERE + '/steps.json')); F = json.load(open(FACTS)); T = tempfile.mkdtemp()
 E = html.escape; AR = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩')
 def rich(t):  # commands and numbers keep their own order and stand out
     return re.sub(r'\u200e([^\u200e]*)\u200e', lambda m: f'<span dir="ltr" lang="en">\u200e{m[1]}\u200e</span>', E(t))
