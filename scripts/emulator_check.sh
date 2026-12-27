@@ -1297,6 +1297,56 @@ elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, 
   quick "  Apply" part apply
   quick "  still has its cage" clay start last kept
   quick "  Cancel" clay cancel
+elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
+  STEP_FILES="views.ss"
+  python3 - "$OUT" <<'PY'
+import sys, zlib, struct
+# three line drawings of a 100 x 40 x 30 mm box, 10 pixels a mm, 20 mm of paper all round, with a cross on the origin (its near left corner)
+def png(name, w, h):
+    W, H = (w + 40) * 10, (h + 40) * 10
+    px = [bytearray(b"\xff" * W) for _ in range(H)]
+    def line(x0, y0, x1, y1):
+        for y in range(min(y0, y1) - 2, max(y0, y1) + 3):
+            px[y][min(x0, x1) - 2:max(x0, x1) + 3] = b"\x00" * (abs(x1 - x0) + 5)
+    a, b, c, d = 200, H - 200, 200 + w * 10, H - 200 - h * 10
+    line(a, b, c, b); line(a, d, c, d); line(a, b, a, d); line(c, b, c, d)
+    line(a - 60, b, a + 60, b); line(a, b - 60, a, b + 60)
+    raw = b"".join(b"\0" + bytes(r) for r in px)
+    k = lambda t, z: struct.pack(">I", len(z)) + t + z + struct.pack(">I", zlib.crc32(t + z))
+    open(f"{sys.argv[1]}/{name}.png", "wb").write(b"\x89PNG\r\n\x1a\n" + k(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 0, 0, 0, 0)) + k(b"IDAT", zlib.compress(raw)) + k(b"IEND", b""))
+png("v-plan", 100, 40); png("v-front", 100, 30); png("v-side", 40, 30)
+PY
+  for v in plan front side; do adb push "$OUT/v-$v.png" /data/local/tmp/v-$v.png > /dev/null; adb shell "run-as $PKG sh -c 'cat /data/local/tmp/v-$v.png > files/v-$v.png'"; done
+  quick "Clear all" clear-all
+  quick "Box 100x40x30, its corner at 0,200,0" box 100 40 30
+  quick "Plan drawing on Top" views add plan v-plan.png
+  quick "  a known length: the long side is 100" views real 0 -35.7143 -14.2857 35.7143 -14.2857 100
+  quick "  its place" views set 0 140 50 220
+  quick "Front drawing" views add front v-front.png
+  quick "  size and place" views set 1 140 50 15
+  quick "Side drawing" views add side v-side.png
+  quick "  size and place" views set 2 80 220 15
+  quick "  three views" views count 3
+  for v in top front side iso; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; sleep 2; shot "views-$v"; done
+  quick "Undo: the side drawing back where it came" undo
+  quick "  still three" views count 3
+  quick "Undo: no side drawing" undo
+  quick "  two" views count 2
+  quick "Redo" redo
+  quick "Redo" redo
+  quick "  three" views count 3
+  quick "Save" save views.ss
+  quick "Clear all" clear-all
+  quick "Open it again" open views.ss
+  quick "  three views again" views count 3
+  cmd view view front > /dev/null; cmd fit fit > /dev/null; sleep 2; shot "views-reopened-front"
+  quick "Views panel" views open
+  shot "views-panel"
+  quick "  closed" views close
+  quick "Clay on the box over the views" clay start last box 3 2 2
+  quick "  smooth" clay smooth 3
+  cmd view view top > /dev/null; cmd fit fit > /dev/null; sleep 2; shot "views-clay-top"
+  quick "  Cancel" clay cancel
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

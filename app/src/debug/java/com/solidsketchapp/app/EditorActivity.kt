@@ -402,7 +402,11 @@ class EditorActivity : ComponentActivity() {
     // step 7.2, Save / Open .ss (web ssSave, ssSaveDialog, ssOpenData; owner's M7 answers)
     /** What an opened .ss file had that this app does not use (owner's M7 answer 5): the document's other parts
      *  (profiles, paths, newer fields) as JSON text and each body's other keys; written back on Save. Part of a step. */
-    class DocState(val rest: String, val bodyExtra: Map<Int, String>)
+    class DocState(val rest: String, val bodyExtra: Map<Int, String>, val views: List<Underlay> = emptyList())
+    /** docs/CLAY.md: the drawings laid on Plan, Front and Side; part of the document, so Undo and the file keep them. */
+    private var views: List<Underlay>
+        get() = docState?.views ?: emptyList()
+        set(v) { docState = DocState(docState?.rest ?: "{}", docState?.bodyExtra ?: emptyMap(), v); if (vw >= v.size) vw = v.size - 1 }
     private var docState: DocState? = null
     private var ssFileName = "model" + SsDoc.EXT              // web ssFileName: the last name saved or opened
     private var saveName by mutableStateOf<String?>(null)     // the Save dialog's field while it is open (web #ss-save)
@@ -1114,6 +1118,33 @@ class EditorActivity : ComponentActivity() {
                     val (ok, why) = t.command(args)
                     testWaitIdle { done(ok && (args[0] != "apply" || extruder.bodies !== was), why) }
                 }
+                "views" -> {  // add plan|front|side file [page] · set i size du dv [off] · scale i n · origin i u v · real i u0 v0 u1 v1 mm · opacity i v · lines i on|off · hide i · show i · plane i p · remove i · count n · open · close
+                    fun n(k: Int) = args[k].toDouble()
+                    val plane = { t: String -> when (t) { "front" -> SsView.FRONT; "side" -> SsView.SIDE; else -> SsView.TOP } }
+                    if (args[0] == "add") {
+                        val f = java.io.File(filesDir, args[2]); vwPlane = plane(args[1])
+                        vwAdd({ if (args[2].endsWith(".pdf")) Underlay.page(f, (args.getOrNull(3)?.toInt() ?: 1) - 1, args[2]) else Underlay.picture(f.readBytes(), args[2]) }) { why -> val u = views.lastOrNull(); done(why == null, why ?: "${views.size} views, ${u?.pic?.w} x ${u?.pic?.h}, ${u?.size} mm") }
+                        return
+                    }
+                    if (args[0] == "open") { openViews(); return testWaitIdle { done(true, "") } }
+                    if (args[0] == "close") { closeViews(); return testWaitIdle { done(true, "") } }
+                    if (args[0] == "count") return done(views.size == args[1].toInt(), views.joinToString { "${Underlay.NAMES[it.plane]} ${ClayRules.num(it.size)} at ${ClayRules.num(it.du)},${ClayRules.num(it.dv)}" })
+                    vw = args[1].toInt()
+                    val u = views.getOrNull(vw) ?: return done(false, "no view")
+                    when (args[0]) {
+                        "set" -> vwSet("Move view", u.with(size = n(2), du = n(3), dv = n(4), off = args.getOrNull(5)?.toDouble() ?: 0.0))
+                        "scale" -> vwSet("View scale", u.sized(u.pic.paperMm * n(2)))
+                        "origin" -> vwSet("View origin", u.originAt(n(2), n(3)))
+                        "real" -> vwSet("View scale", u.realSize(n(2), n(3), n(4), n(5), n(6)) ?: return done(false, "one point"))
+                        "opacity" -> vwSet("", u.with(opacity = n(2)), record = false)
+                        "lines" -> vwSet("View lines", u.with(lines = args[2] == "on"))
+                        "hide", "show" -> vwSet("Hide view", u.with(hidden = args[0] == "hide"))
+                        "plane" -> vwSet("View plane", u.with(plane = plane(args[2])))
+                        "remove" -> vwSet("Remove view", null)
+                        else -> return done(false, "unknown")
+                    }
+                    testWaitIdle { done(true, views.getOrNull(vw)?.let { "${it.size} mm at ${it.du}, ${it.dv}" } ?: "") }
+                }
                 "bounds" -> {  // body x0 y0 z0 x1 y1 z1: its box, to 0.05 mm
                     val b = sceneBody(args[0]) ?: return done(false, "no body")
                     done((0..5).all { abs(b.bounds[it] - args[1 + it].toDouble()) < 0.05 }, b.bounds.joinToString { ClayRules.num(it) })
@@ -1549,7 +1580,7 @@ class EditorActivity : ComponentActivity() {
             selected = if (showSel && selFace < 0 && bend == null && fil == null && scene == null && clay == null && lat == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha,
             refImage = refImg?.takeIf { !it.hidden }?.let { ri -> EditorRenderer.RefImage(ri.bitmap, imgCorners(ri), ri.opacity.toFloat()) },
-            studio = studioOn))
+            studio = studioOn, underlays = views))
         glView.requestRender()
         version++
         autosaveCheck()
@@ -1645,6 +1676,7 @@ class EditorActivity : ComponentActivity() {
         pg = null
         latDrop()
         closeClay()
+        if (vwOpen) closeViews()
         tools.endModes()  // M9: a tool change ends Arc / Trim (web setTool: endModes)
         swDrop()
         xfDrop()
@@ -7072,6 +7104,139 @@ class EditorActivity : ComponentActivity() {
         redraw()
     }
 
+    // ---- Views (docs/CLAY.md): drawings on Plan, Front and Side to shape a body on ----
+    private var vwOpen by mutableStateOf(false)
+    private var vw = 0              // the one the panel shows
+    private var vwTap = 0           // the next tap: 1 the origin, 2 the first point of a known distance, 3 the second
+    private var vwFirst: DoubleArray? = null
+    private var vwPlane = SsView.TOP
+    private var vwPdf: java.io.File? = null
+    private var vwPages = 0
+    private var vwName = ""
+    private val vwPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) vwFrom(u) }
+
+    private fun openViews() { vwOpen = true; vwTap = 0; vwPlane = views.getOrNull(vw)?.plane ?: SsView.TOP; redraw() }
+    private fun closeViews() { vwOpen = false; vwTap = 0; vwFirst = null; redraw() }
+    private fun vwHint() = when (vwTap) {
+        1 -> "Tap the point of the drawing that is the model's origin"
+        2 -> "Tap the first end of a length you know"
+        3 -> "Tap its other end"
+        else -> if (views.isEmpty()) "Views · lay the plan and the elevations on their planes and shape the body on them" else "View ${vw + 1} of ${views.size} · ${Underlay.NAMES[views[vw].plane]}"
+    }
+
+    /** One undo step: the view shown becomes [u] (null: it is taken off). */
+    private fun vwSet(label: String, u: Underlay?, record: Boolean = true) {
+        if (record) step(label)
+        views = if (u == null) views.filterIndexed { i, _ -> i != vw } else views.mapIndexed { i, o -> if (i == vw) u else o }
+        vw = vw.coerceIn(0, max(0, views.size - 1))
+        redraw()
+    }
+
+    private fun vwFrom(u: Uri) {
+        val name = displayName(u) ?: "Drawing"
+        try {
+            val isPdf = contentResolver.getType(u) == "application/pdf" || name.lowercase().endsWith(".pdf")
+            val bytes = contentResolver.openInputStream(u)?.use { it.readBytes() } ?: error("not readable")
+            if (isPdf) {
+                val f = java.io.File(cacheDir, "views.pdf")
+                f.writeBytes(bytes)
+                vwPdf = f; vwPages = Underlay.pages(f); vwName = name
+                vwAdd({ Underlay.page(f, 0, name) })
+            } else vwAdd({ Underlay.picture(bytes, name) })
+        } catch (e: Exception) { toast("Import failed: ${e.message ?: e}") }
+    }
+
+    /** [make] on a worker; then the picture is a new view on [vwPlane], or ([swap]) takes the place of the one shown. */
+    private fun vwAdd(make: () -> Underlay.Pic, swap: Boolean = false, then: (String?) -> Unit = {}) {
+        if (!swap && views.size >= Underlay.MAX) { toast("Up to ${Underlay.MAX} views · remove one first"); then("full"); return }
+        busyText = "Reading the drawing…"
+        Thread {
+            val r = runCatching(make)
+            runOnUiThread {
+                busyText = null
+                val p = r.getOrNull()
+                if (p == null) { val why = "Import failed: ${r.exceptionOrNull()?.message}"; toast(why); then(why); return@runOnUiThread }
+                val old = views.getOrNull(vw)
+                if (swap && old != null) vwSet("View page", Underlay(p, old.plane, if (old.pic.paperMm > 0 && p.paperMm > 0) p.paperMm * old.scale else old.size, old.du, old.dv, old.off, old.opacity, old.hidden, old.lines))
+                else {
+                    step("Add view")
+                    views = views + Underlay(p, vwPlane, if (p.paperMm > 0) p.paperMm else 100.0)
+                    vw = views.size - 1
+                }
+                redraw()
+                then(null)
+            }
+        }.start()
+    }
+
+    private fun vwTapped(x: Double, y: Double) {
+        val u = views.getOrNull(vw) ?: return
+        val h = SsView.planeRayHit(SsView.planeBasis(u.plane), SsView.ray(cam, x, y)) ?: return toast("Look at the view's plane first")
+        when (vwTap) {
+            1 -> { vwTap = 0; vwSet("View origin", u.originAt(h[0], h[1])) }
+            2 -> { vwFirst = doubleArrayOf(h[0], h[1]); vwTap = 3; redraw() }
+            else -> {
+                val a = vwFirst ?: return
+                vwTap = 0
+                keypad = Keypad("REAL LENGTH", kotlin.math.hypot(h[0] - a[0], h[1] - a[1]), null) { s ->
+                    val mm = s.trim().replace(',', '.').toDoubleOrNull() ?: return@Keypad "Type a number"
+                    val n = u.realSize(a[0], a[1], h[0], h[1], mm) ?: return@Keypad "Tap two points apart and type more than 0"
+                    vwSet("View scale", n); null
+                }
+                redraw()
+            }
+        }
+    }
+
+    @Composable
+    private fun ViewRows() {
+        version
+        SsFoldHandle(panelHint())
+        @Composable fun chips(content: @Composable () -> Unit) =
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+        fun ask(title: String, start: Double, unit: String = " mm", ok: (Double) -> Unit) {
+            keypad = Keypad(title, start, null, unit = unit) { s ->
+                val v = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() } ?: return@Keypad "Type a number"
+                ok(v); redraw(); null
+            }
+        }
+        val u = views.getOrNull(vw)
+        PRow(PR.FIRST) { chips {
+            for ((i, o) in views.withIndex()) SsChip("${i + 1} ${Underlay.NAMES[o.plane]}", i == vw, { vw = i; vwPlane = o.plane; vwTap = 0; redraw() })
+            if (views.size < Underlay.MAX) SsChip("Add drawing", views.isEmpty(), { vwPicker.launch(arrayOf("image/*", "application/pdf")) })
+        } }
+        PRow(PR.FIRST) { chips { for (p in 0..2) SsChip(Underlay.NAMES[p], (u?.plane ?: vwPlane) == p, {
+            vwPlane = p
+            if (u != null && u.plane != p) vwSet("View plane", u.with(plane = p))
+            changeView(listOf(1, 2, 3)[p])
+            redraw()
+        }) } }
+        if (u != null) {
+            if (vwPages > 1 && u.pic.paperMm > 0) PRow { chips {
+                val f = vwPdf!!
+                SsChip("Page of $vwPages", false, { ask("PAGE", 1.0, "") { v -> val k = v.toInt().coerceIn(1, vwPages) - 1; vwAdd({ Underlay.page(f, k, vwName) }, swap = true) } })
+            } }
+            PRow(PR.FIRST) { chips {
+                if (u.scale > 0) SsChip("Scale 1 : ${ClayRules.num(u.scale)}", false, { ask("DRAWING SCALE 1 :", u.scale, "") { v -> if (v > 0) vwSet("View scale", u.sized(u.pic.paperMm * v)) } })
+                SsChip("Width ${ClayRules.num(u.size)}", false, { ask("WIDTH OF THE DRAWING", u.size) { v -> if (v > 0) vwSet("View scale", u.sized(v)) } })
+                SsChip("Known length", vwTap >= 2, { vwTap = 2; redraw() })
+                SsChip("Origin here", vwTap == 1, { vwTap = 1; redraw() })
+            } }
+            PRow { chips {
+                SsChip("Across ${ClayRules.num(u.du)}", false, { ask("MOVE ACROSS", u.du) { v -> vwSet("Move view", u.with(du = v)) } })
+                SsChip("Up ${ClayRules.num(u.dv)}", false, { ask("MOVE UP", u.dv) { v -> vwSet("Move view", u.with(dv = v)) } })
+                SsChip("Stand off ${ClayRules.num(u.off)}", false, { ask("STAND OFF THE PLANE", u.off) { v -> vwSet("Move view", u.with(off = v)) } })
+            } }
+            PRow { FilSlider("Opacity", u.opacity, 0.05, 1.0, 0.05, "%.2f") { v -> vwSet("", u.with(opacity = v), record = false) } }
+            PRow { chips {
+                SsChip("Lines only", u.lines, { vwSet("View lines", u.with(lines = !u.lines)) })
+                SsChip(if (u.hidden) "Show" else "Hide", false, { vwSet("Hide view", u.with(hidden = !u.hidden)) })
+                SsChip("Remove", false, { vwSet("Remove view", null) })
+            } }
+        }
+        PRow(PR.ACT) { SsChip("Done", true, { closeViews() }) }
+    }
+
     @Composable
     private fun ClayRows(t: ClayTool) {
         version
@@ -7126,6 +7291,9 @@ class EditorActivity : ComponentActivity() {
             SsChip("Far side too", t.farSide, { t.farSide = !t.farSide; redraw() })
         } }
         PRow { FilSlider("Soft selection", t.soft, 0.0, t.cage.size / 2, 0.1, "%.1f") { v -> t.soft = max(0.0, v); redraw() } }
+        PRow { chips {
+            SsChip(if (views.isEmpty()) "Views" else "Views ✓", views.isNotEmpty(), { openViews() })
+        } }
         PRow { chips {  // what the cage is made from
             for ((k, n) in listOf(ClayTool.OWN to "Own faces", ClayTool.BOX to "Box", ClayTool.BALL to "Ball", ClayTool.ROUND to "Cylinder")) SsChip(n, t.shape == k, {
                 fun go(p: IntArray) = Thread { val c = ClayTool.start(t.body, k, p); val why = if (c == null) SsClay.error() else ""; runOnUiThread { if (clay === t) { if (c == null) toast(why) else t.restart(c.cage, c.level, k); redraw() } } }.start()
@@ -8111,6 +8279,7 @@ class EditorActivity : ComponentActivity() {
         tr?.let { trTap(it, x, y); return }  // web: Translate takes every tap
         if (sh != null) return  // Shell: Apply or Cancel in the panel
         if (viewsOpen || gridOpen) { viewsOpen = false; gridOpen = false; return }  // a tap outside the menus closes them
+        if (vwOpen && vwTap != 0) { vwTapped(x, y); return }
         lat?.let { latTap(it, x, y); return }
         clay?.let { it.tap(x, y); return }
         pg?.let { pgTap(it, x, y); return }
@@ -8285,7 +8454,7 @@ class EditorActivity : ComponentActivity() {
                         if (latGrab == null && (l.boxSelect || l.framing)) l.rect = doubleArrayOf(downX, downY, downX, downY)
                         if (latGrab != null || l.rect != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     }
-                    if (clay?.down(downX, downY) == true) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
+                    if (!(vwOpen && vwTap != 0) && clay?.down(downX, downY) == true) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     mirGrab = mir?.takeIf { extruder.session == null && !moveBusy }?.let { mirHit(it, downX, downY) }
                     if (mirGrab != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     if (scene?.down(downX, downY) == true) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
@@ -8604,7 +8773,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||
-                    tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null || lat != null || scene != null || clay != null) {
+                    tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null || lat != null || scene != null || clay != null || vwOpen) {
                     if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(panelHint()) }  // web #hint: above the panel unless folded into the handle
                     Panel()
                 } else Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) {
@@ -8974,7 +9143,7 @@ class EditorActivity : ComponentActivity() {
                     Clay.extra(com.solidsketchapp.app.sky.SkySs.extra(st?.bodyExtra?.get(b.id), b), b))
             }
             // L5: "skySketch" at the top level (the web build keeps unknown fields and opens the bodies as meshes)
-            val rest = org.json.JSONObject(st?.rest ?: "{}").apply { if (skyState != null) put("skySketch", org.json.JSONObject(skyState)) else remove("skySketch") }.toString()
+            val rest = org.json.JSONObject(st?.rest ?: "{}").apply { if (skyState != null) put("skySketch", org.json.JSONObject(skyState)) else remove("skySketch"); st?.views?.takeIf { it.isNotEmpty() }?.let { put(Underlay.KEY, Underlay.write(it)) } }.toString()
             return SsDoc.Doc(counters[0], counters[1], sketch, plane, kept, docBodies, rest)
         }
 
@@ -9281,7 +9450,11 @@ class EditorActivity : ComponentActivity() {
         }
         val extras = HashMap<Int, String>()
         for (b in doc.bodies) b.extra?.let { extras[b.id] = it }
-        docState = DocState(doc.rest, extras)
+        val restJson = org.json.JSONObject(doc.rest)
+        docState = DocState(doc.rest.takeIf { !restJson.has(Underlay.KEY) } ?: org.json.JSONObject(doc.rest).apply { remove(Underlay.KEY) }.toString(),
+            extras, Underlay.read(restJson.optJSONArray(Underlay.KEY)))
+        vw = 0
+        vwOpen = false
         // L5: the Sky sketch saved with the file comes back editable over its bodies
         val skySk = runCatching { org.json.JSONObject(doc.rest).optJSONObject("skySketch") }.getOrNull()
         if (skySk != null) sky.sketch?.adopt(skySk.toString()) else if (skyMade) sky.sketch?.adopt(null)
@@ -9881,7 +10054,8 @@ class EditorActivity : ComponentActivity() {
                 val bd = bend
                 val fl = fil
                 val shs = sh
-                if (scene != null) SceneRows(scene!!)
+                if (vwOpen) ViewRows()
+                else if (scene != null) SceneRows(scene!!)
                 else if (clay != null) ClayRows(clay!!)
                 else if (fl != null) FilRows(fl)
                 else if (shs != null) ShRows(shs)
@@ -10001,6 +10175,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Change plane", false, { changePlane() })
                             SsChip("Offset plane", false, { startOffset() })
                             SsChip(if (refImg != null) "Image ✓" else "Image", refImg != null, { if (refImg != null) { imgPanel = true; redraw() } else playPdf?.let { openRefPdf(it.inputStream()) } ?: imagePicker.launch(arrayOf("image/*", "application/pdf")) })  // M9 item 8
+                            SsChip(if (views.isEmpty()) "Views" else "Views ✓", views.isNotEmpty(), { openViews() })
                         }
                     }
                     PRow(if (extra) PR.OTHER else PR.ACT) { ToolRow() }
@@ -10062,6 +10237,7 @@ class EditorActivity : ComponentActivity() {
 
     /** web hint(): the line above the panel (and in its handle while it is folded) for what is on now. */
     private fun panelHint(): String {
+        if (vwOpen) return vwHint()
         scene?.let { return it.hint() }
         clay?.let { return it.hint() }
         fil?.let { return filHint(it) }

@@ -47,7 +47,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val moving: Extruder.Body? = null, val movingMatrix: FloatArray? = null, val ghost: Boolean = false,
                 val ghostColor: Int? = null, val ghostAlpha: Float = 1f, val refImage: RefImage? = null,
                 /** Studio view (docs/SCENE-TOOLS.md): every mesh edge, a dark graded background, no grid and no axes. */
-                val studio: Boolean = false)
+                val studio: Boolean = false,
+                /** docs/CLAY.md: the drawings on Plan, Front and Side to shape a body on. */
+                val underlays: List<Underlay> = emptyList())
 
     /** M9 item 8: a reference image on the sketch plane: its picture and its four corners (world, in strip order:
      *  bottom-left, bottom-right, top-left, top-right), drawn behind the bodies at [opacity] (web: refImgs, renderOrder -1). */
@@ -62,6 +64,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
     private var gridProgram = 0
     private var flatProgram = 0
     private var texProgram = 0
+    private val underlayGl = UnderlayGl()
     private var tex = 0
     private var texOf: android.graphics.Bitmap? = null
     private var meshProgram = 0
@@ -86,6 +89,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         flatProgram = link(FLAT_VS, FLAT_FS)
         meshProgram = link(MESH_VS, MESH_FS)
         texProgram = link(TEX_VS, TEX_FS)
+        underlayGl.reset(link(TEX_VS, UnderlayGl.FS))
         backProgram = link(BACK_VS, BACK_FS)
         tex = 0; texOf = null
         bodyBuffers.clear()
@@ -342,6 +346,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         }
 
         // the sketch: on top of everything
+        if (s.underlays.isNotEmpty()) for (front in listOf(false, true))
+            underlayGl.draw(s.underlays, viewProj, DoubleArray(3) { cam[it] - camPos[it] }, front)
         if (s.overlay.isNotEmpty()) {
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
