@@ -1228,7 +1228,7 @@ elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, 
     local n=$1 x=$2 y=$3 z=$4 r=$5 i=0
     for e in "1 -1 0.7" "-1 -1 0.4" "0.2 1 0.8" "0.6 -0.7 -0.6"; do
       set -- $e; i=$((i + 1))
-      cmd cam cam $(awk -v x=$x -v y=$y -v z=$z -v r=$r -v a=$1 -v b=$2 -v c=$3 'BEGIN{print x+a*r, y+b*r, z+c*r, x, y, z, 40}') > /dev/null
+      cmd cam cam $(awk -v x=$x -v y=$y -v z=$z -v r=$r -v a=$1 -v b=$2 -v c=$3 'BEGIN{r*=2.6; print x+a*r, y+b*r, z+c*r, x, y, z, 40}') > /dev/null
       sleep 1; adb exec-out screencap -p > "$OUT/shots/clay-$n-$i.png"
     done
   }
@@ -1351,17 +1351,20 @@ elif [ "$PLAN" = clay-ship ]; then  # the spacecraft shaped from balls and cylin
   cshot 00-end
   quick "Save" save clay-ship.ss
   quick "Hide the drawings" views hide 0; quick "  2" views hide 1; quick "  3" views hide 2
-  quick "The picture's own place" cam -70.429 -340.249 -58.375 150 26 5 70; cshot 01-picture
-  quick "Into the intake" cam 95 -95 62 180 -52 26 50; cshot 02-intake
-  quick "Both intakes from the front" cam -190 -130 62 170 -48 24 70; cshot 03-front-low
-  quick "From below" cam 60 -320 -800 150 0 0 45; cshot 04-below
-  for v in top front side back iso; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; cshot 05-$v; done
+  quick "The picture's own place" cam -70.429 -340.249 -58.375 150 26 5 105; cshot 01-picture
+  quick "Into the intake" cam 60 -150 80 190 -48 26 55; cshot 02-intake
+  quick "Both intakes from the front" cam -420 -290 110 150 0 12 60; cshot 03-front-low
+  quick "From below" cam 60 -380 -940 150 0 0 45; cshot 04-below
+  far() {  # the whole ship between the sides of an upright screen, straight at one side of it
+    case $1 in top) cmd cam cam 150 -0.5 980 150 0 10 45;; front) cmd cam cam 150 -960 12 150 0 12 45;; back) cmd cam cam 150 960 12 150 0 12 45;; side) cmd cam cam -640 0 12 150 0 12 45;; tail) cmd cam cam 900 0 12 150 0 12 45;; iso) cmd cam cam -390 -640 420 150 0 10 45;; esac > /dev/null
+  }
+  for v in top front side tail back iso; do far $v; cshot 05-$v; done
   quick "The drawings again" views show 0; quick "  2" views show 1; quick "  3" views show 2
-  for v in top front side; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; cshot 06-on-drawing-$v; done
+  for v in top front side; do far $v; cshot 06-on-drawing-$v; done
   quick "Clear all" clear-all
   quick "Open it again" open clay-ship.ss
   quick "  the drawings too" views count 3
-  cmd view view iso > /dev/null; cmd fit fit > /dev/null; cshot 07-reopened
+  far iso; cshot 07-reopened
   { echo '```'; grep -o "SSPLAY.*" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"

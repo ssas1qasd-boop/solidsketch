@@ -215,7 +215,7 @@ inline std::vector<int> twins(const std::vector<V3> &v) {
     for (std::size_t i = 0; i < v.size(); ++i) { double b = 1e-3; for (std::size_t j = 0; j < v.size(); ++j) { const double d = norm(v[j] - V3{v[i][0], -v[i][1], v[i][2]}); if (d < b) { b = d; t[i] = int(j); } } }
     return t;
 }
-struct Plan { int rounds = 40, level = 2; double even = 0.02, even0 = 50, gap = 6; bool mirror = true; double cos = 0.2; double edge = 4, reach = 3, hold = 0.03, deg = 35, push = 0; };  // push: places more than this far off count for more, round after round
+struct Plan { int rounds = 40, level = 2; double even = 0.02, even0 = 50, gap = 6; bool mirror = true; double cos = 0.2; double edge = 4, reach = 3, hold = 0.03, deg = 35, push = 0; std::vector<std::pair<V3, V3>> flat; };  // push: places more than this far off count for more, round after round; flat: planes (point, normal), what lies on one stays on it
 
 /** The cage's points moved until its smooth body lies on the target: every place of the body to the nearest place of the
  *  target and the other way round, with the lines kept even (strongly at first, then less and less). */
@@ -239,6 +239,8 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
     for (const auto &q : S.f) for (std::size_t k = 1; k + 1 < q.size(); ++k) { corner.push_back(q[0]); corner.push_back(q[k]); corner.push_back(q[k + 1]); }
     std::vector<V3> x = c.v;
     const auto heavy = [&](double d) { return o.push > 0 ? std::min(60.0, 1 + d * d / (o.push * o.push)) : 1.0; };
+    std::vector<int> on(nv, -1);
+    for (int i = 0; i < nv; ++i) for (std::size_t k = 0; k < o.flat.size(); ++k) if (std::fabs(dot(c.v[i] - o.flat[k].first, o.flat[k].second)) < 2e-3) on[i] = int(k);
     for (int r = 0; r < o.rounds; ++r) {
         const std::vector<V3> s = S.at(x), n = S.normals(s);
         std::vector<Wish> w(s.size());
@@ -280,6 +282,7 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
             w.push_back({S.row[i], {0, 0, 0}, q, o.edge, false});
         }
         solve(x, w, 60);
+        for (int i = 0; i < nv; ++i) if (on[i] >= 0) { const auto &[p, n] = o.flat[on[i]]; x[i] = x[i] - n * dot(x[i] - p, n); }
         for (int i = 0; i < nv; ++i) if (twin[i] >= i) {
             V3 b = x[twin[i]]; b[1] = -b[1];
             V3 m = (x[i] + b) * 0.5; if (twin[i] == i) m[1] = 0;

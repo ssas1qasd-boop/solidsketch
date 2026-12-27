@@ -54,9 +54,9 @@ static std::vector<V> samples(const Mesh &m, double step) {  // corners, and poi
     std::vector<V> o; for (const Tri &t : m) { const V a = t[1] - t[0], b = t[2] - t[0], c = t[2] - t[1]; const double l = std::sqrt(std::max({dot(a, a), dot(b, b), dot(c, c)})); const int n = std::max(1, std::min(40, int(l / step)));
         for (int i = 0; i <= n; ++i) for (int j = 0; i + j <= n; ++j) o.push_back(t[0] + a * (double(i) / n) + b * (double(j) / n)); } return o;
 }
-static Stat far(const std::vector<V> &p, const std::vector<const Tree *> &t, const Tree *not_in = nullptr) {
+static Stat far(const std::vector<V> &p, const std::vector<const Tree *> &t, const Tree *not_in = nullptr, const std::vector<const Tree *> &under = {}) {  // under: bodies that cover a place, so nobody sees it
     std::vector<double> d(p.size()); std::vector<std::thread> th; const int T = int(std::max(1u, std::thread::hardware_concurrency()));
-    for (int k = 0; k < T; ++k) th.emplace_back([&, k] { for (std::size_t i = k; i < p.size(); i += T) { double b = 1e9; for (auto *q : t) b = std::min(b, q->dist(p[i])); d[i] = b > 0.05 && not_in && not_in->inside(p[i]) ? -1 : b; } });
+    for (int k = 0; k < T; ++k) th.emplace_back([&, k] { for (std::size_t i = k; i < p.size(); i += T) { double b = 1e9; for (auto *q : t) b = std::min(b, q->dist(p[i])); bool no = b > 0.05 && not_in && not_in->inside(p[i]); if (b > 0.05 && !no) for (auto *q : under) if (q->dist(p[i]) > 0.01 && q->inside(p[i])) { no = true; break; } d[i] = no ? -1 : b; } });
     for (auto &x : th) x.join(); Stat s; for (std::size_t i = 0; i < p.size(); ++i) if (d[i] >= 0) s.add(d[i], p[i]); return s;
 }
 // ---- flat pictures: which body is seen at every point
@@ -88,6 +88,11 @@ int main(int c, char **v) {
     for (auto &n : all) { const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr);
         const bool tiny = n.rfind("ring", 0) == 0; if (!tiny) { row(n, "clay to drawing", s, more); row(n, "drawing to clay", r, more); } else { auto &q = small["rings_" + n.substr(6)]; for (auto *x : {&s, &r}) for (std::size_t i = 0; i < x->e.size(); ++i) q.add(x->e[i], x->at[i]); } }
     for (auto &[n, s] : small) row(n, "both ways", s, more);
+    std::puts("== the same, only what can be seen: places inside another body left out");
+    std::map<std::string, Mesh> whole{{"hull", b["hull"]}, {"canopy", b["canopy"]}, {"fin", b["fin"]}, {"nacelle", b["nacelle"]}, {"nacelle2", mirrored(b["nacelle"])}}; std::map<std::string, Tree> wt; for (auto &[n, m] : whole) wt.emplace(n, m);
+    for (std::string n : {"hull", "canopy", "nacelle", "lining", "fin", "pod_0", "pod_1", "pod_2"}) { std::vector<const Tree *> u; for (auto &[k, t] : wt) if (k != n && !(n == "lining" && k == "nacelle")) u.push_back(&t);
+        const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}, nullptr, u), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr, u);
+        for (std::size_t i = 0; i < r.e.size(); ++i) s.add(r.e[i], r.at[i]); row(n, "seen, both ways", s, more); }
     for (auto n : {"nacelle", "lining"}) { a[std::string(n) + "2"] = mirrored(a[n]); b[std::string(n) + "2"] = mirrored(b[n]); }
     std::vector<std::string> nm; for (auto &[n, m] : a) nm.push_back(n);
     std::puts("== outlines of the whole ship on the drawing's planes, mm");

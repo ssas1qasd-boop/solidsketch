@@ -19,7 +19,7 @@ for name, (b, u, v) in VIEWS.items():
 open(OUT + '/views.txt', 'w').write('\n'.join(places) + '\n')
 S = load(SET + '/generator/v2/ship.pkl'); R = S['rec']; a = next(i for i, r in enumerate(R) if 'Front window' in r); b = next(i for i, r in enumerate(R) if 'Upper engine profile 1' in r)
 R = R[a:b]; i = R.index('chip Page ›'); R = R[:i] + R[i + 1:]                    # the import pages start at the first of them
-open(OUT + '/marks.txt', 'w').write('\n'.join(R) + '\n')
+open(OUT + '/marks.txt', 'w').write('\n'.join(R).replace('fold 0\nchip Change plane\n', 'chip Line\nfold 0\n', 1) + '\n')  # after Clay no sketch tool is open: Line opens the plane picker
 no = [p['no'] for p in S['pages'] if p['en'].startswith(('Front window', 'Rear hull seam'))]; print('pages', no, 'marks', sum(r.startswith('say') for r in R))
 subprocess.run(['pdfseparate', '-f', str(no[0]), '-l', str(no[1]), SET + '/spacecraft-import-1to1.pdf', T + '/p%03d.pdf'], check=True)
 subprocess.run(['pdfunite'] + sorted(T + '/' + f for f in os.listdir(T) if f.startswith('p')) + [OUT + '/pages.pdf'], check=True)

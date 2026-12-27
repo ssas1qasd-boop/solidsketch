@@ -274,7 +274,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         val l = live ?: return false
         val r = (if (l.connect) connected(l.base, v[0].toInt().coerceIn(1, 12), v[1], v[2]) else beveled(l.base, v[0], v[1])) ?: return false
         v.copyInto(l.v)
-        set(r.first); pick(r.second)
+        sel.clear(); set(r.first); pick(r.second)  // the old picks may not be there any more
         return true
     }
 
@@ -283,7 +283,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         val l = live ?: return
         live = null
         if (keep) { past.add(l.base); if (past.size > 200) past.removeAt(0); lastKey = "" }
-        else { set(l.base.cage); pick(l.base.sel) }
+        else { sel.clear(); set(l.base.cage); pick(l.base.sel) }
         host.redraw()
     }
 

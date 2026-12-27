@@ -10,7 +10,7 @@ static Box bounds(const std::vector<Tri> &t) { Box q; for (const auto &x : t) fo
 
 /** A ball, stretched to the part's length, width and height, then shaped station by station, then divided and refined. */
 static double env(const char *k, double d) { const char *v = std::getenv(k); return v ? std::stod(v) : d; }
-static void tight(Plan &p, int i) { if (!i) return; p.rounds = int(env("ROUNDS", 12)); p.even = env("EVEN", 0.005); p.push = env("PUSH", 0); p.hold = env("HOLD", 0.03); p.gap = env("GAP", p.gap); }
+static void tight(Plan &p, int i) { if (!i && env("FIRST", 0) == 0) return; p.rounds = int(env("ROUNDS", 25)); p.even = env("EVEN", 0.003); p.push = env("PUSH", 0.02); p.hold = env("HOLD", 0.05); p.gap = env("GAP", p.gap); }
 static Cage from_ball(Recipe &r, const std::string &name, const std::string &ar, const std::vector<Tri> &t, int parts, int divides, bool both, std::ofstream &log) {
     const Tree tgt(t);
     Box q = bounds(t);
@@ -94,18 +94,94 @@ static Grid arched(const Grid &R, int n, int k, int low) {
     return g;
 }
 /** A section of the intake: from its low outer corner (first) over the top to the inboard corner, back along the bed. */
-static std::vector<V3> crescent(const std::vector<V3> &s, int n, int tip, int foot) {
-    const int m = int(s.size()) * 4 / 7;  // 8 of its 14 taps
-    std::vector<V3> arch(s.begin(), s.begin() + m + 1), bed(s.begin() + m, s.end()); bed.push_back(s[0]);
-    std::reverse(arch.begin(), arch.end()); std::reverse(bed.begin(), bed.end());
-    const int up = (foot - tip + n) % n, back = n - up;
-    std::vector<V3> o(n);
-    for (int j = 0; j <= up; ++j) o[(tip + j) % n] = along(arch, double(j) / up);
-    for (int j = 1; j < back; ++j) o[(foot + j) % n] = along(bed, double(j) / back);
+/** Where to put [parts] sides between two corners of a section, as places in its list of points: the same for every section, so
+ *  that the sides run as the drawing's own Loft pairs them; closer together where the line bends. */
+static std::vector<double> places(const Grid &R, int from, int to, int parts, double bend = 6) {
+    const int m = int(R[0].size()); std::vector<double> at{0};
+    for (int i = from; i < to; ++i) {
+        double w = 0;
+        for (const auto &q : R) {
+            const V3 a = q[(i + 1) % m] - q[i % m]; double t = 0;
+            for (int e : {i, i + 1}) if (e > from && e < to) { const V3 u = q[e % m] - q[(e + m - 1) % m], v = q[(e + 1) % m] - q[e % m]; t += 0.5 * std::acos(std::clamp(dot(u, v) / std::max(1e-12, norm(u) * norm(v)), -1.0, 1.0)); }
+            w += (norm(a) + bend * t) / double(R.size());
+        }
+        at.push_back(at.back() + w);
+    }
+    std::vector<double> o; int i = 0;
+    for (int k = 0; k <= parts; ++k) { const double d = at.back() * k / parts; while (i + 2 < int(at.size()) && at[i + 1] < d) ++i; o.push_back(from + i + std::clamp((d - at[i]) / std::max(1e-12, at[i + 1] - at[i]), 0.0, 1.0)); }
     return o;
 }
-
-struct Tube { int low = 4; bool both = false; int divides = 1; double even = 0.02; int axis = 0; std::vector<int> lines; double deg = 35; };
+static V3 spot(const std::vector<V3> &q, double at) { const int m = int(q.size()), i = int(at); const double t = at - i; return q[i % m] * (1 - t) + q[(i + 1) % m] * t; }
+/** Hollow sections (an arch and a floor that meet in two corners) with n sides; the corners at sides [tip] and [foot]. */
+static Grid crescents(const Grid &R, int n, int tip, int foot) {
+    const int m = int(R[0].size()), c = m * 4 / 7, up = (foot - tip + n) % n, back = n - up;  // 8 of its 14 taps
+    const auto a = places(R, 0, c, up), b = places(R, c, m, back);
+    Grid g(R.size(), std::vector<V3>(n));
+    for (std::size_t k = 0; k < R.size(); ++k) { for (int j = 0; j <= up; ++j) g[k][(tip + j) % n] = spot(R[k], a[up - j]); for (int j = 1; j < back; ++j) g[k][(foot + j) % n] = spot(R[k], b[back - j]); }
+    return g;
+}
+/** A lofted part followed exactly: every cage point knows which section and which place along it it stands for, also after a
+ *  divide, and is put where the smooth body goes through that very spot. No nearest places: a thin wall's two sides never mix. */
+struct Loft {
+    Grid R; int n, k; std::vector<double> at, ring; bool both = false;  // the sections, sides, rings; side -> place in a section; ring -> which section; mirrored
+    std::vector<std::array<double, 2>> p;          // point -> ring (0..k), side (0..n); ring < 0: on an end, free
+    Loft(const Grid &R_, int n_, int k_, const std::vector<double> &a) : R(R_), n(n_), k(k_), at(a), p(std::size_t(n_) * (k_ + 1)) {
+        Grid t(R[0].size(), std::vector<V3>(R.size())); for (std::size_t i = 0; i < R.size(); ++i) for (std::size_t j = 0; j < t.size(); ++j) t[j][i] = R[i][j];
+        ring = places(t, 0, int(R.size()) - 1, k, 12);  // closer together where the part turns
+        for (int i = 0; i <= k; ++i) for (int j = 0; j < n; ++j) p[i * n + j] = {double(i), double(j)}; }
+    double axis = 0;  // mirrored: the side on the middle plane
+    V3 on(const std::array<double, 2> &q, bool twin = false) const {
+        const int r = std::min(int(q[0]), k - 1); const double w = ring[r] + (ring[r + 1] - ring[r]) * (q[0] - r), s = std::fmod(q[1] + n, n); const int i = std::min(int(w), int(R.size()) - 2), j = int(s);
+        const double a = at[j], m = double(R[0].size()); double b = at[(j + 1) % n]; if (b < a - 1e-9) b += m;
+        const double x = std::fmod(a + (b - a) * (s - j), m);
+        if (both && !twin) { std::array<double, 2> o{q[0], std::fmod(2 * axis - s + 2 * n, n)}; V3 t = on(o, true), u = on(q, true); t[1] = -t[1]; V3 z = (t + u) * 0.5; if (std::fabs(s - std::fmod(axis, n)) < 1e-9 || std::fabs(s - std::fmod(axis + n / 2.0, n)) < 1e-9) z[1] = 0; return z; }
+        return spot(R[i], x) * (1 - (w - i)) + spot(R[i + 1], x) * (w - i);
+    }
+    Grid grid() const { Grid g(k + 1, std::vector<V3>(n)); for (int i = 0; i <= k; ++i) for (int j = 0; j < n; ++j) g[i][j] = on(p[i * n + j]); return g; }
+    void divided(const Cage &c) {  // the same order as step(): points, edges, faces
+        const auto mean = [&](const std::vector<int> &f) -> std::array<double, 2> {
+            if (f.size() != 4) return {-1, 0};
+            double r = 0, s = 0; const double s0 = p[f[0]][1];
+            for (int v : f) { if (p[v][0] < 0) return {-1, 0}; double d = p[v][1] - s0; if (d > n / 2.0) d -= n; if (d < -n / 2.0) d += n; r += p[v][0]; s += s0 + d; }
+            return {r / 4, std::fmod(s / 4 + n, n)};
+        };
+        std::vector<std::array<double, 2>> e, f; std::set<Edge> have;
+        for (const auto &g : c.f) { for (std::size_t i = 0; i < g.size(); ++i) { const int a = g[i], b = g[(i + 1) % g.size()]; if (have.insert(clay::edge(a, b)).second) e.push_back(mean({a, b, a, b})); } f.push_back(mean(g)); }
+        p.insert(p.end(), e.begin(), e.end()); p.insert(p.end(), f.begin(), f.end());
+    }
+    Cage put(const Cage &c) const {
+        std::vector<int> ids; std::vector<V3> to;
+        for (std::size_t i = 0; i < p.size(); ++i) if (p[i][0] >= 0) { ids.push_back(int(i)); to.push_back(on(p[i])); }
+        return clay::fit(c, 2, ids, to);
+    }
+};
+/** Sides between corners: {point it starts at, point it ends at, how many}, the first on side [at]. */
+static Loft sided(const Grid &R, int n, int k, int at, const std::vector<std::array<int, 3>> &parts, double bend = 3) {
+    std::vector<double> p, o(n);
+    for (const auto &[f, t, c] : parts) { auto q = places(R, f, t, c, bend); q.pop_back(); p.insert(p.end(), q.begin(), q.end()); }
+    for (int j = 0; j < n; ++j) o[(at + j) % n] = std::fmod(p[j], double(R[0].size()));
+    return Loft(R, n, k, o);
+}
+struct Tube { int low = 4; bool both = false; int divides = 1; double even = 0.02; int axis = 0; std::vector<int> lines; double deg = 35; Loft *loft = nullptr; };
+/** A cylinder whose rings go on the drawing's sections, all of them sharp: straight from one section to the next, as its Loft. */
+static Shaping straight(Recipe &r, const std::string &name, const std::string &ar, const std::vector<Tri> &t, const Grid &R, int n, std::ofstream &log) {
+    const Tree tgt(t); const Box q = bounds(t); const int k = int(R.size()) - 1, tip = n - n / 8, foot = n / 2 + n / 8;
+    r.say(ar + ": أسطوانة بمقاس الجزء", name + ": a cylinder stretched to its length, width and height");
+    V3 size, mid; for (int d = 0; d < 3; ++d) { size[d] = q.b[3 + d] - q.b[d]; mid[d] = (q.b[d] + q.b[3 + d]) / 2; }
+    Shaping s(r, 0, n, k, size, mid);
+    log << name << "\n  cylinder: " << say(s.c, tgt) << "\n";
+    const Grid g = crescents(R, n, tip, foot); Cage x = s.c; std::vector<int> ids, sharp; std::vector<V3> to;
+    for (int i = 0; i <= k; ++i) { for (int j = 0; j < n; ++j) { x.v[i * n + j] = g[i][j]; ids.push_back(i * n + j); to.push_back(g[i][j]); sharp.push_back(i * n + j); sharp.push_back(i * n + (j + 1) % n); } }
+    for (int i = 0; i < k; ++i) for (int j : {tip, foot}) { sharp.push_back(i * n + j); sharp.push_back(i * n + n + j); }
+    x = clay::fit(set_crease(x, sharp, 10), 2, ids, to);
+    r.say(ar + ": كل قطاع على مكانه في الرسمة", name + ": every ring on its section");
+    put(r, s.c, x, k + 1, false);
+    r.say(ar + ": الحواف الحادة", name + ": its sharp edges");
+    s.crease(sharp);
+    r.line("clay smooth 3");
+    log << "  shaped: " << say(s.c, tgt) << "\n";
+    return s;
+}
 /** A cylinder stretched to the part, every ring put on the drawing's section, its sharp lines and its ends creased, then
  *  divided and refined: the canopy, the upper engines, the fin, the intake. */
 static Shaping tube(Recipe &r, const std::string &name, const std::string &ar, const std::vector<Tri> &t, const Grid &g, const Tube &o, std::ofstream &log) {
@@ -125,8 +201,9 @@ static Shaping tube(Recipe &r, const std::string &name, const std::string &ar, c
     x = set_crease(x, sharp, 10);
     if (o.both) { r.line("clay both y"); for (V3 &p : s.c.v) if (std::fabs(p[1]) < 1e-9) p[1] = 0; }
     log << "  drawn sections: " << say(x, tgt) << "\n";
-    Plan p; p.mirror = o.both; p.even0 = 2; p.even = o.even; p.rounds = 30; p.gap = 3; p.cos = 0.5; p.deg = o.deg;
-    onto(x, tgt, p);
+    Plan p; for (int e : {0, k}) { V3 m{0, 0, 0}, w{0, 0, 0}; for (const V3 &a : g[e]) m = m + a * (1.0 / n); for (int j = 0; j < n; ++j) w = w + cross(g[e][j] - m, g[e][(j + 1) % n] - m); w = unit(w); double off = 0; for (const V3 &a : g[e]) off = std::max(off, std::fabs(dot(a - m, w))); if (off < 1e-3) p.flat.push_back({m, w}); else log << "  end " << e << " is not flat: " << off << "\n"; }
+    p.mirror = o.both; p.even0 = 2; p.even = o.even; p.rounds = 30; p.gap = 3; p.cos = 0.5; p.deg = o.deg;
+    if (o.loft) x = o.loft->put(x); else onto(x, tgt, p);
     r.say(ar + ": كل قطاع على مكانه في الرسمة", name + ": every ring on its section");
     put(r, s.c, x, k + 1, o.both);
     r.say(ar + ": الحواف الحادة", name + ": its sharp edges");
@@ -136,9 +213,10 @@ static Shaping tube(Recipe &r, const std::string &name, const std::string &ar, c
     for (int i = 0; i < o.divides; ++i) {
         r.say(ar + ": نقسم الشبكة ونظبط أدق", name + ": divided, then finer");
         r.line("clay divide");
+        if (o.loft) o.loft->divided(s.c);
         s.c = divide_smooth(s.c); x = s.c;
         p.rounds = 12; p.even0 = 1; p.even = 0.005; p.level = 1; p.gap = i ? 0.8 : 1.5; tight(p, i);
-        onto(x, tgt, p);
+        if (o.loft) x = o.loft->put(x); else onto(x, tgt, p);
         put(r, s.c, x, 12, o.both);
         log << "  divided: " << say(s.c, tgt, 2) << "\n";
     }
@@ -147,12 +225,13 @@ static Shaping tube(Recipe &r, const std::string &name, const std::string &ar, c
 
 /** A hollow into the flat end where the cylinder began: Inset leaves the rim, then Extrude goes in, ring after ring. The
  *  rings are the drawing's sections (as the outside's sides run); [sharp]: which of them are edges. */
-static void hollow(Shaping &s, const std::string &name, const std::string &ar, const V3 &mouth, const Grid &rings, const std::vector<char> &sharp) {
+static void hollow(Shaping &s, const std::string &name, const std::string &ar, const V3 &mouth, const Grid &rings) {
     std::vector<std::vector<int>> at(s.c.v.size());
     for (int i = 0; i < int(s.c.f.size()); ++i) for (int p : s.c.f[i]) at[p].push_back(i);
     int mid = -1; double b = 1e300;  // the end's middle point: many faces meet there
     for (int i = 0; i < int(at.size()); ++i) if (at[i].size() > 8 && norm(s.c.v[i] - mouth) < b) { b = norm(s.c.v[i] - mouth); mid = i; }
-    const std::vector<int> cap = at[mid];
+    std::vector<int> cap; if (mid >= 0) cap = at[mid];
+    else for (int i = 0; i < int(s.c.f.size()); ++i) if (s.c.f[i].size() > 8 && std::find(s.c.f[i].begin(), s.c.f[i].end(), 0) != s.c.f[i].end()) cap = {i};  // not divided: the end is one face
     const auto border = [&](const Cage &c, int start) {  // the picked faces' border, the way the cylinder's sides run
         std::map<int, int> next; std::set<Edge> have;
         for (int f : cap) for (std::size_t k = 0; k < c.f[f].size(); ++k) have.insert({c.f[f][k], c.f[f][(k + 1) % c.f[f].size()]});
@@ -165,7 +244,7 @@ static void hollow(Shaping &s, const std::string &name, const std::string &ar, c
     // the sides that lie nearest to the hollow's two corners run to them, so that the rim's faces don't cross
     const auto nearest = [&](const V3 &p) { int o = 0; for (int j = 1; j < n; ++j) if (norm(s.c.v[outer[j]] - p) < norm(s.c.v[outer[o]] - p)) o = j; return o; };
     const int foot = nearest(rings[0][0]), tip = nearest(rings[0][rings[0].size() * 4 / 7]);
-    Grid g; for (const auto &q : rings) g.push_back(crescent(q, n, tip, foot));
+    const Grid g = crescents(rings, n, tip, foot);
     const auto centre = [](const std::vector<V3> &q) { V3 m{0, 0, 0}; for (const V3 &p : q) m = m + p * (1.0 / double(q.size())); return m; };
     // once without the recipe, to solve the cage so that the smooth body passes through the sections
     Cage c = s.c; std::vector<std::vector<int>> id; std::vector<int> mids, crease;
@@ -180,9 +259,9 @@ static void hollow(Shaping &s, const std::string &name, const std::string &ar, c
           std::map<int, int> up; for (std::size_t f = 0; f < c.f.size(); ++f) { const auto &q = c.f[f]; if (q.size() != 4 || std::find(cap.begin(), cap.end(), int(f)) != cap.end()) continue; for (int i = 0; i < 4; ++i) { const int a = q[i], z = q[(i + 1) % 4]; if (in.count(a) && !in.count(z)) up[z] = a; if (in.count(z) && !in.count(a)) up[a] = z; } }
           for (int p : was) next.push_back(up.at(p)); }
         for (int j = 0; j < n; ++j) c.v[next[j]] = g[k][j];
-        c.v[mid] = centre(g[k]);
+        if (mid >= 0) c.v[mid] = centre(g[k]);
         id.push_back(next);
-        if (sharp[k]) for (int j = 0; j < n; ++j) { crease.push_back(next[j]); crease.push_back(next[(j + 1) % n]); }
+        for (int j = 0; j < n; ++j) { crease.push_back(next[j]); crease.push_back(next[(j + 1) % n]); }
         if (k) for (int j : {tip, foot}) { crease.push_back(was[j]); crease.push_back(next[j]); }
     }
     c = set_crease(c, crease, 10);
@@ -196,7 +275,7 @@ static void hollow(Shaping &s, const std::string &name, const std::string &ar, c
         if (k) s.extrude(cap, -1); else s.inset(cap, 0.5);
         std::map<int, V3> m; std::vector<V3> q;
         for (int j = 0; j < n; ++j) { m[id[k][j]] = c.v[id[k][j]]; q.push_back(c.v[id[k][j]]); }
-        m[mid] = centre(q);
+        if (mid >= 0) m[mid] = centre(q);
         s.points(m);
     }
     s.crease(crease);
@@ -310,26 +389,31 @@ int main(int ac, char **av) {
     std::ofstream log(out + "/fit.txt");
     r.line("clear-all");
     const std::string only = ac > 4 ? av[4] : "";
-    if (only.empty() || only == "hull") { const Cage c = from_ball(r, "hull", "البدن", read(in + "/hull.txt"), 8, 2, true, log); Shaping::save(c, 2, "hull"); }
+    if (only.empty() || only == "hull" || only == "body") { const Cage c = from_ball(r, "hull", "البدن", read(in + "/hull.txt"), 8, 2, true, log); Shaping::save(c, 2, "hull"); }
     if (only == "hull") return 0;
-    { Shaping s = tube(r, "canopy", "الكابينة", read(in + "/canopy.txt"), arched(rings(in + "/canopy.rings"), 16, 10, 4), {4, true, 2, 0.02, 0, {10, 14}, 35}, log); s.done(2, "canopy"); }
-    if (only == "canopy") return 0;
+    if (only != "intake") {
+        const Grid C = rings(in + "/canopy.rings"); const int m = int(C[0].size());
+        Loft loft = sided(C, 24, 14, 15, {{0, 1, 6}, {1, m, 18}}); loft.both = true; loft.axis = 18;  // its corners: points 0 and 1
+        Shaping s = tube(r, "canopy", "الكابينة", read(in + "/canopy.txt"), loft.grid(), {4, true, 1, 0.02, 0, {15, 21}, 35, &loft}, log);
+        s.done(2, "canopy");
+    }
+    if (only == "canopy" || only == "body") return 0;
     const Grid duct = rings(in + "/duct.rings"), lining = rings(in + "/lining.rings");
-    const auto cr = [](const std::vector<V3> &q, int n) { return crescent(q, n, n - n / 8, n / 2 + n / 8); };
     {
-        Shaping s = tube(r, "nacelle", "المحرك العلوي", read(in + "/nacelle.txt"), arched(rings(in + "/nacelle.rings"), 16, 8, 4), {4, false, 1, 0.02, 0, {10, 14}, 35}, log);
-        const V3 m = rings(in + "/nacelle.rings")[0][18];
-        hollow(s, "nacelle", "المحرك العلوي", m, [&] { Grid g{duct[1]}; g.insert(g.end(), lining.begin(), lining.end()); return g; }(), {1, 1, 1, 0, 0, 0, 1});
+        const Grid N = rings(in + "/nacelle.rings"); const int m = int(N[0].size());
+        Loft loft = sided(N, 32, 16, 20, {{0, 1, 8}, {1, 2, 5}, {2, m, 19}});  // its corners: points 0, 1 and 2
+        Shaping s = tube(r, "nacelle", "المحرك العلوي", read(in + "/nacelle.txt"), loft.grid(), {4, false, 1, 0.02, 0, {20, 28, 1}, 35, &loft}, log);
+        hollow(s, "nacelle", "المحرك العلوي", N[0][18], [&] { Grid g{duct[1]}; g.insert(g.end(), lining.begin(), lining.end()); return g; }());
         s.done(2, "nacelle");
         const Tree out(read(in + "/nacelle.txt"));
         log << "  hollow: volume " << volume(surface(s.c, 2)) << ", closed\n";
     }
-    { Shaping s = tube(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), [&] { Grid g; for (const auto &q : duct) g.push_back(cr(q, 16)); return g; }(), {4, false, 1, 0.02, 0, {10, 14}, 35}, log); s.done(2, "duct"); }
+    { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, 48, log); s.done(2, "duct"); }
     {
-        Shaping s = tube(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), [&] { Grid g; for (const auto &q : lining) g.push_back(cr(q, 16)); return g; }(), {4, false, 1, 0.02, 0, {10, 14}, 35}, log);
+        Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, 48, log);
         std::vector<V3> first; double h = 0.4 / 2.0;  // where the lining's front plane cuts the hollow, between its second and third sections
         for (std::size_t i = 0; i < duct[1].size(); ++i) first.push_back(duct[1][i] * (1 - h) + duct[2][i] * h);
-        hollow(s, "lining", "بطانة المدخل", lining[0][16], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + 2, duct.end()); return g; }(), {1, 1, 0, 0, 0, 1});
+        hollow(s, "lining", "بطانة المدخل", lining[0][16], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + 2, duct.end()); return g; }());
         s.done(2, "lining");
         log << "  hollow: volume " << volume(surface(s.c, 2)) << "\n";
     }
