@@ -568,7 +568,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val STUDIO_BOTTOM = doubleArrayOf(0.80, 0.80, 0.80)
         const val STUDIO_LINE = 0.35  // dp
         const val STUDIO_THIN = 0.16  // dp added round a line body
-        const val STUDIO_DARK = 0.85f  // strength of a dark line body
+        const val STUDIO_DARK = 0.7f  // strength of a dark line body
         const val STUDIO_INK = 0x0c0d0f  // its lines on the bodies
         const val STUDIO_EDGE = 0.75f
         const val STUDIO_WIRE = 0.5f

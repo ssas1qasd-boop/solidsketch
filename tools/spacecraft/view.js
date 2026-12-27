@@ -39,7 +39,7 @@ for (const n of ['GLOW_LINE', 'GLOW_CORE', 'GLOW_LIGHT', 'GLOW_HALO', 'BLUE_LIGH
     g.enable(g.DEPTH_TEST); g.enable(g.CULL_FACE); g.enable(g.POLYGON_OFFSET_FILL); g.polygonOffset(1, 1)
     g.useProgram(M); g.uniformMatrix4fv(u(M, 'uViewProj'), false, VP); g.uniformMatrix4fv(u(M, 'uModel'), false, I); g.uniform3fv(u(M, 'uEye'), e); g.uniform1f(u(M, 'uStudio'), 1)
     const mesh = b => { g.bindBuffer(g.ARRAY_BUFFER, b.b); g.enableVertexAttribArray(0); g.enableVertexAttribArray(1); g.vertexAttribPointer(0, 3, g.FLOAT, false, 24, 0); g.vertexAttribPointer(1, 3, g.FLOAT, false, 24, 12); g.drawArrays(g.TRIANGLES, 0, b.t.length / 6); g.disableVertexAttribArray(1) }
-    const glow = b => b.color === 0x35e6ff, bare = b => glow(b) || [0x1f2328, 0x1f6f92, 0x5f9fb6].includes(b.color)
+    const glow = b => b.color === 0x35e6ff, bare = b => glow(b) || [0x1f2328, 0x1f6f92, 0x5f9fb6, 0x1b5468].includes(b.color)
     const per = 2 * Math.tan(sc.fov * Math.PI / 360) / (sc.dp || sc.h)
     g.uniform1f(u(M, 'uFar'), 1); g.uniform1f(u(M, 'uReach'), dist)
     // SceneRules.lightRadius and EditorRenderer.lightStrength

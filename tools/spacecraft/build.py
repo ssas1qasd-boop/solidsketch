@@ -8,9 +8,9 @@ import hand as H
 from fit_pods import frame
 from fit_nac import nac
 OUT='/tmp/w/b/'; os.makedirs(OUT,exist_ok=True)
-WHITE,STEEL,DARK,GLOW,GRAPH,BLUE,BAND,ICE=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff,0x5c6166,0x1f6f92,0xeef0f3,0x5f9fb6
+WHITE,STEEL,DARK,GLOW,GRAPH,BLUE,BAND,ICE,DEEP=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff,0x5c6166,0x1f6f92,0xeef0f3,0x5f9fb6,0x1b5468
 B={}                                    # name -> [mesh, colour, wire]
-KEY={WHITE:0,BAND:9,STEEL:1,DARK:3,GLOW:6,GRAPH:7,BLUE:8,ICE:10}
+KEY={WHITE:0,BAND:9,STEEL:1,DARK:3,GLOW:6,GRAPH:7,BLUE:8,ICE:10,DEEP:11}
 def add(n,m,c=WHITE,wire=True):
     B[n]=[m,c,wire]
     if K.key(m) not in K.NM: return
@@ -76,7 +76,7 @@ def ship():
     L=group(range(57,61),'الزعنفة','Fin profile'); H.say('الزعنفة: Loft مستقيم','Fin: straight Loft'); over(); add('fin',H.loft(L,False))
 def glass():
     """thin panes in the openings: a slice of the hull under the outline, lifted .3 mm off the opening's bottom"""
-    for name,k,c,ar,en in (('lens',25,STEEL,'زجاج العين الجانبية','Side eye pane'),('port',32,STEEL,'زجاج الفتحة العلوية','Upper oval pane'),('belly',28,GRAPH,'زجاج الفتحة الخلفية','Rear oval pane')):
+    for name,k,c,ar,en in (('lens',25,STEEL,'زجاج العين الجانبية','Side eye pane'),('port',32,STEEL,'زجاج الفتحة العلوية','Upper oval pane'),('belly',28,STEEL,'زجاج الفتحة الخلفية','Rear oval pane')):
         base=PR[k]['base']; p0=H.Plane(base,0); T=A(PR[k]['taps']); co=PR[k]['corner']; t=(H.cast(B['hull'][0],p0.at(H.curve(T,co)),p0.n)-p0.o)@p0.n; M=[]; u=T.mean(0)+(T-T.mean(0))*.985
         for z in (np.floor(t.min())-3,np.ceil(t.max())+2):
             pl=H.Plane(base,z); M.append(H.sketch(u,pl,f'{ar} على {where(pl)}',f'{en} on {where(pl)}',co))
@@ -89,7 +89,7 @@ def pods_():
         S=[(t,p['corner'],True)]+[(A(q),(0,1,2,3),True) for _,q in p['rings']]; H.page(pl,S,f'المحرك السفلي {ar}',f'{en} lower engine'); a0,b0=t[0],t[10]
         q=H.taps(*S[0][:2]); H.say('Revolve حوالين المحور 360°','Revolve 360° round the axis'); add('pod_'+n_,H.turned(q,pl,a0,b0),BAND if k<63 else STEEL)
         H.say('قاع الإضاءة والحلقات: Revolve لكل واحدة','Glow floor and rings: Revolve each one')
-        for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=BLUE,glow=ICE,dark=DARK)[c],False)
+        for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=BLUE,glow=ICE,dark=DEEP)[c],False)
         H.quiet(['drop']); H.ON[0]=None
 def unseen(got):
     """mesh lines for the far side and the back, from the traced ones on (unseen.py)"""
@@ -122,7 +122,7 @@ def skin():
                 run=[]
             if good: run.append(j)
     if os.environ.get('NOINK'): got={}
-    else: far=unseen(got)
+    else: far=unseen(got); far.pop('pod_2',None)
     for k,L in got.items():
         L.sort(key=lambda q:q[0][:,0].mean()); V={j:(lambda j=j,L=L:K.look(np.concatenate([q for q,_ in L[j:j+25]]))) for j in range(0,len(L),25)}
         add('ink_'+k,K.surface(B[k][0],[q for q,_ in L],[round(float(x),2) for _,x in L],V),DARK,False)
