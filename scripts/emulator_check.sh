@@ -1222,6 +1222,81 @@ elif [ "$PLAN" = craft ]; then  # the spacecraft of tools/spacecraft, built from
   quick "Studio view" studio 1
   for v in front side iso; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; sshot 03-$v; done
   { echo '```'; grep -o "SSPLAY.*" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
+elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, edges, faces), cage in the .ss file
+  STEP_FILES="clay.ss"
+  views() {  # name x0 y0 z0 (looked at) then four eyes round it
+    local n=$1 x=$2 y=$3 z=$4 r=$5 i=0
+    for e in "1 -1 0.7" "-1 -1 0.4" "0.2 1 0.8" "0.6 -0.7 -0.6"; do
+      set -- $e; i=$((i + 1))
+      cmd cam cam $(awk -v x=$x -v y=$y -v z=$z -v r=$r -v a=$1 -v b=$2 -v c=$3 'BEGIN{print x+a*r, y+b*r, z+c*r, x, y, z, 40}') > /dev/null
+      sleep 1; adb exec-out screencap -p > "$OUT/shots/clay-$n-$i.png"
+    done
+  }
+  quick "Native clay tests" native clay
+  quick "Clear all" clear-all
+  quick "Box 100x40x30" box 100 40 30
+  quick "Lattice on the box" part start last
+  quick "  only the part x 30-70 on top" part box 30 205 15 70 235 31 3 5
+  views part-lattice 50 220 15 95
+  quick "  its middle top point up 12" part pick 22
+  quick "  moved" part move 0 0 12
+  views part-bulge 50 220 15 95
+  quick "  Apply" part apply
+  quick "  volume outside unchanged" bounds last 0 200 0 100 240 42
+  views part-done 50 220 15 95
+  quick "Undo" undo
+  quick "  the box again" volume last 120000
+  quick "Redo" redo
+  quick "Clear all" clear-all
+  quick "Box 60x40x30" box 60 40 30
+  quick "Clay on the box, 3 parts a side" clay start last box 3 3 3
+  views clay-cage 30 220 15 60
+  quick "  Smooth 3" clay smooth 3
+  quick "  top points: the middle four" clay in 15 210 30 45 230 30
+  quick "  up 15" clay move 0 0 15
+  views clay-points 30 220 18 62
+  quick "  edges" clay edges
+  quick "  the ones along the front, wider" clay in 0 200 0 60 200 30
+  quick "  scaled" clay scale 1.2 1 1
+  views clay-edges 30 220 18 62
+  quick "  Undo step" clay undo
+  quick "  faces: the end" clay faces
+  quick "  picked" clay in 60 200 0 60 240 30
+  quick "  Inset 3 (the rim)" clay inset 3
+  quick "  Extrude -15 (a hollow)" clay extrude -15
+  views clay-hollow 40 220 18 62
+  quick "  Extrude out: the other end" clay in 0 200 0 0 240 30
+  quick "  out 12" clay extrude 12
+  quick "  narrower" clay scale 1 0.6 0.6
+  views clay-extrude 30 220 18 66
+  quick "  soft selection" clay points
+  quick "  one top point" clay in 19 212 40 21 214 50
+  quick "  soft 25" clay soft 25
+  views clay-soft 30 220 18 66
+  quick "  Apply" clay apply
+  views clay-done 30 220 18 66
+  quick "  volume" status
+  quick "Save" save clay.ss
+  quick "Clear all" clear-all
+  quick "Open it again" open clay.ss
+  quick "  Clay goes on where it was" clay start last kept
+  views clay-reopened 30 220 18 66
+  quick "  Cancel" clay cancel
+  quick "Clear all" clear-all
+  quick "Box 40x40x40" box 40 40 40
+  quick "Clay: a ball round it" clay start last ball 4
+  views ball-start 20 220 20 55
+  quick "  longer" clay all
+  quick "  2.2 times along x" clay scale 2.2 1 0.6
+  quick "  Apply" clay apply
+  quick "Lattice on a part of the ball" part start last
+  quick "  the front third" part box 40 195 0 66 245 40 3 6
+  quick "  its end points out" part pick 2 5 8 11 14 17 20 23 26
+  quick "  pulled" part move 14 0 0
+  views ball-part 30 220 20 70
+  quick "  Apply" part apply
+  quick "  still has its cage" clay start last kept
+  quick "  Cancel" clay cancel
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

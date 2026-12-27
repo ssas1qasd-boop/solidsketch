@@ -170,7 +170,7 @@ jobs:
   # run). A job of its own, so that only it may write; it runs no code from the build.
   save-shots:
     needs: emulator
-    if: ${{ always() && (inputs.plan == 'scene' || startsWith(inputs.plan, 'craft')) && needs.emulator.result != 'cancelled' }}
+    if: ${{ always() && (inputs.plan == 'scene' || startsWith(inputs.plan, 'craft') || startsWith(inputs.plan, 'clay')) && needs.emulator.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: write }
     steps:
@@ -179,7 +179,7 @@ jobs:
       - name: Commit to spacecraft-shots
         env: { GH_TOKEN: "${{ github.token }}", PLAN: "${{ inputs.plan }}" }
         run: |
-          B=spacecraft-shots; R="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          B=spacecraft-shots; case "$PLAN" in clay*) B=clay-shots;; esac; R="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git clone -q --depth 1 --branch "$B" "$R" shots 2>/dev/null || { git init -q -b "$B" shots; git -C shots remote add origin "$R"; }
           D="shots/$GITHUB_RUN_ID"; mkdir -p "$D"
           (cd out && find . -type f \( -name '*.png' -o -name '*.mp4' -o -name '*.md' -o -name '*.ss' -o -name 'jvm-tests.txt' \) -size -60M ! -path './jvm-report/*' -exec cp --parents {} "../$D/" \;)

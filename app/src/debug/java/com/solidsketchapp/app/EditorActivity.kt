@@ -691,6 +691,13 @@ class EditorActivity : ComponentActivity() {
                     poll()
                 }
                 "undo" -> { historyMove(true); done(true, "") }
+                "redo" -> { historyMove(false); done(true, "") }
+                "native" -> {  // the native test cases of one tool, by the first word of their names
+                    val ids = (0 until SsCore.testCount()).filter { SsCore.testName(it).let { n -> n.startsWith(args[0]) || n.contains(args.getOrNull(1) ?: "on a part") } }
+                    val bad = ArrayList<String>()
+                    Thread { for (i in ids) { val r = SsCore.runTest(i); android.util.Log.i("SSNATIVE", r); if (!r.startsWith("OK")) bad.add(r) }
+                        runOnUiThread { done(ids.isNotEmpty() && bad.isEmpty(), "${ids.size} cases ${bad.joinToString(" / ")}") } }.start()
+                }
                 "clear-all" -> { clearModel(); done(true, "") }  // owner 2026-12-01 bug 2: the menu's Clear all
                 // owner 2026-12-01 bug 1: the last frame's depth range against the scene: far / near at most 1e5 (24-bit
                 // depth), every shown body between near and far, a body around the eye drawn from inside
@@ -1107,6 +1114,11 @@ class EditorActivity : ComponentActivity() {
                     val (ok, why) = t.command(args)
                     testWaitIdle { done(ok && (args[0] != "apply" || extruder.bodies !== was), why) }
                 }
+                "bounds" -> {  // body x0 y0 z0 x1 y1 z1: its box, to 0.05 mm
+                    val b = sceneBody(args[0]) ?: return done(false, "no body")
+                    done((0..5).all { abs(b.bounds[it] - args[1 + it].toDouble()) < 0.05 }, b.bounds.joinToString { ClayRules.num(it) })
+                }
+                "volume" -> { val b = sceneBody(args[0]) ?: return done(false, "no body"); val v = abs(SsNative.volume(b.mesh)); done(abs(v - args[1].toDouble()) < 1e-3 * v, "$v") }
                 "part" -> {  // part start body · part box x0 y0 z0 x1 y1 z1 n soft · part move i j k dx dy dz ... · part scale k · part apply | cancel
                     fun n(i: Int) = args[i].toDouble()
                     val l = lat
