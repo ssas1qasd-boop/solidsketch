@@ -1316,7 +1316,7 @@ def png(name, w, h):
     open(f"{sys.argv[1]}/{name}.png", "wb").write(b"\x89PNG\r\n\x1a\n" + k(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 0, 0, 0, 0)) + k(b"IDAT", zlib.compress(raw)) + k(b"IEND", b""))
 png("v-plan", 100, 40); png("v-front", 100, 30); png("v-side", 40, 30)
 PY
-  for v in plan front side; do adb push "$OUT/v-$v.png" /data/local/tmp/v-$v.png > /dev/null; adb shell "run-as $PKG sh -c 'cat /data/local/tmp/v-$v.png > files/v-$v.png'"; done
+  for v in plan front side; do adb shell "run-as $PKG sh -c 'cat > files/v-$v.png'" < "$OUT/v-$v.png"; done
   quick "Clear all" clear-all
   quick "Box 100x40x30, its corner at 0,200,0" box 100 40 30
   quick "Plan drawing on Top" views add plan v-plan.png

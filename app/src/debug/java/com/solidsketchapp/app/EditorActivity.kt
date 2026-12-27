@@ -9227,8 +9227,9 @@ class EditorActivity : ComponentActivity() {
     private fun clearModel() {
         if (!fileReady()) return
         val skySketch = if (skyMade) sky.sketch?.sketch else null
-        if (extruder.bodies.isEmpty() && tools.segments().isEmpty() && tools.lineStart == null && skySketch?.snapshot() == null) return
+        if (extruder.bodies.isEmpty() && tools.segments().isEmpty() && tools.lineStart == null && skySketch?.snapshot() == null && views.isEmpty()) return
         step("Clear all")
+        if (views.isNotEmpty()) views = emptyList()
         skySketch?.restoreSnapshot(null)  // owner 2026-12-01 bug 2: in Sky too: the sketch, its sections, its rail go in the same step
         dropSessionItems()  // M9 (emulator m9 final): editable steps, profiles, paths and imprints belong to the model
         extruder.setBodies(emptyList())
