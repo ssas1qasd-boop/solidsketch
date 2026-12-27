@@ -1052,7 +1052,7 @@ class EditorActivity : ComponentActivity() {
                     check() }
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
-                "ui-close" -> { aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
+                "ui-close" -> { pj = null; scene = null; aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
                 "ui-body" -> { val b = extruder.bodies.firstOrNull { !it.hidden } ?: return done(false, "no body"); selectWholeBody(b); done(true, b.name) }
                 "ui-face" -> { selectTap(cam[SsView.WIDTH] / 2, cam[SsView.HEIGHT] / 2); done(selFace >= 0, "face $selFace") }
                 "ui-line" -> {  // Top plane, two lines of the Line tool: the sketch panel as while drawing
