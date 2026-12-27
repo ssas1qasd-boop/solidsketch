@@ -53,7 +53,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
 
     /** M9 item 8: a reference image on the sketch plane: its picture and its four corners (world, in strip order:
      *  bottom-left, bottom-right, top-left, top-right), drawn behind the bodies at [opacity] (web: refImgs, renderOrder -1). */
-    class RefImage(val bitmap: android.graphics.Bitmap, val corners: FloatArray, val opacity: Float)
+    class RefImage(val bitmap: android.graphics.Bitmap, val corners: FloatArray, val opacity: Float,
+                   val over: Boolean = false)  // over: its dark lines also show through the bodies (while drawing over it)
 
     @Volatile private var state = State(SsView.cameraDefault(1.0, 1.0), SsView.planeBasis(SsView.TOP), false)
 
@@ -331,6 +332,14 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glUseProgram(flatProgram)
         }
 
+        s.refImage?.takeIf { it.over && s.bodies.isNotEmpty() }?.let {
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST); GLES30.glDepthMask(false)
+            GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            drawImage(it, true)
+            GLES30.glDepthMask(true); GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glUseProgram(flatProgram)
+        }
+
         // plane picker: translucent 6 x 6 cards at the origin (web: pickerGroup, renderOrder 5)
         if (s.cards) {
             GLES30.glDepthMask(false)
@@ -445,7 +454,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         return ((px - 1.5) / 6.5).coerceIn(0.2, 1.0).toFloat()
     }
 
-    private fun drawImage(im: RefImage) {
+    private fun drawImage(im: RefImage, inkOnly: Boolean = false) {
         if (texOf !== im.bitmap) {
             if (tex == 0) { val t = IntArray(1); GLES30.glGenTextures(1, t, 0); tex = t[0] }
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
@@ -458,7 +467,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         }
         GLES30.glUseProgram(texProgram)
         uniformMatrix(texProgram, "uViewProj", viewProj)
-        GLES30.glUniform1f(loc(texProgram, "uOpacity"), im.opacity)
+        GLES30.glUniform1f(loc(texProgram, "uOpacity"), if (inkOnly) 1f else im.opacity)
+        GLES30.glUniform1f(loc(texProgram, "uInk"), if (inkOnly) 1f else 0f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
         GLES30.glUniform1i(loc(texProgram, "uTex"), 0)
@@ -583,9 +593,10 @@ void main() { vUv = aUv; gl_Position = uViewProj * vec4(aPos, 1.0); }
 precision mediump float;
 uniform sampler2D uTex;
 uniform float uOpacity;
+uniform float uInk;
 in vec2 vUv;
 out vec4 frag;
-void main() { vec4 c = texture(uTex, vUv); frag = vec4(c.rgb, c.a * uOpacity); }
+void main() { vec4 c = texture(uTex, vUv); frag = vec4(c.rgb, c.a * uOpacity * mix(1.0, 1.0 - dot(c.rgb, vec3(0.299, 0.587, 0.114)), uInk)); }
 """
         const val GRID_VS = """#version 300 es
 uniform mat4 uViewProj;

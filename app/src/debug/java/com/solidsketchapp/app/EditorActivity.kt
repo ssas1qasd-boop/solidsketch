@@ -591,6 +591,8 @@ class EditorActivity : ComponentActivity() {
         next(0)
     }
 
+    private fun dropProfiles() { profs.clear(); paths.clear(); swDeselect(); redraw() }
+
     /** The newest body gets the name a recorded build calls it by. */
     private fun nameBody(b: Extruder.Body, name: String) {
         val cur = extruder.bodies.firstOrNull { it.id == b.id } ?: return
@@ -1183,7 +1185,16 @@ class EditorActivity : ComponentActivity() {
                 "pdf" -> { playPdf = java.io.File(filesDir, args[0]); done(playPdf!!.length() > 0, args[0]) }
                 "wait" -> glView.postDelayed({ done(true, "") }, args[0].toLong())
                 "hide" -> { hand.hide(); done(true, "") }
-                "chip" -> { val l = args.joinToString(" "); hand.chip(l) { ok -> done(ok, l) } }
+                "chip" -> { val l = args.joinToString(" "); testWaitIdle { hand.chip(l) { ok -> testWaitIdle { done(ok, l) } } } }
+                "made" -> testWaitIdle {  // the body just made gets its name; the profiles it came from go
+                    val b = extruder.bodies.lastOrNull()
+                    if (b == null || !(b.name.startsWith("Loft") || b.name.startsWith("Revolve"))) done(false, "nothing was made") else { nameBody(b, args[0]); dropProfiles(); n0 = extruder.bodies.size; done(true, args[0]) }
+                }
+                "drop" -> { dropProfiles(); done(true, "") }
+                "gone" -> {
+                    val b = extruder.bodies.firstOrNull { it.name == args[0] } ?: return done(false, "no body")
+                    step("Delete"); extruder.setBodies(extruder.bodies.filter { it.id != b.id }); n0 = extruder.bodies.size; redraw(); done(true, args[0])
+                }
                 "type" -> { val l = args.joinToString(" "); hand.type(l.substringBeforeLast('='), l.substringAfterLast('=')) { ok -> done(ok, l) } }
                 "keys" -> hand.keys(args[0]) { ok -> done(ok, args[0]) }
                 "fold" -> hand.fold(args[0] == "0") { done(SsFold.open == (args[0] == "0"), "") }
@@ -1583,7 +1594,7 @@ class EditorActivity : ComponentActivity() {
             preview, color, previewThrough = color == Extruder.CUT_RED,
             selected = if (showSel && selFace < 0 && bend == null && fil == null && scene == null && clay == null && lat == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha,
-            refImage = refImg?.takeIf { !it.hidden }?.let { ri -> EditorRenderer.RefImage(ri.bitmap, imgCorners(ri), ri.opacity.toFloat()) },
+            refImage = refImg?.takeIf { !it.hidden }?.let { ri -> EditorRenderer.RefImage(ri.bitmap, imgCorners(ri), ri.opacity.toFloat(), sketching) },
             studio = studioOn, underlays = views))
         glView.requestRender()
         version++
@@ -7449,7 +7460,12 @@ class EditorActivity : ComponentActivity() {
     @Composable
     private fun ProjectRow(t: SceneTool) {
         val n = profs.size + paths.size
-        if (n > 0) PRow(PR.ACT) { SsChip("Project ${if (n == 1) "the profile" else "$n profiles"}", true, { projectProfiles(t) }) }
+        if (n > 0) PRow(PR.ACT) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Project ${if (n == 1) "the profile" else "$n profiles"}", true, { projectProfiles(t) })
+                SsChip("Both sides", t.both, { t.both = !t.both; redraw() })
+            }
+        }
     }
 
     private fun projectProfiles(t: SceneTool, then: (Boolean) -> Unit = {}) {
@@ -8370,7 +8386,7 @@ class EditorActivity : ComponentActivity() {
             } else if (tools.mode == SketchTools.MODE_CURVE) {
                 val wpp = SsView.worldPerPx(cam, null)
                 if (tools.curveFresh()) step("Curve")
-                toast(tools.curveTap(p, 14 * wpp, if (wpp < 0.2) 0.1 else 0.5))
+                toast(tools.curveTap(p, 14 * wpp, if (wpp < 1.0) 0.1 else 0.5))
             } else if (tools.mode == SketchTools.MODE_SYM) {  // M9 item 4
                 if (tools.symPicks.size == 2) step("Symmetry")
                 tools.symTap(p, 24 * SsView.worldPerPx(cam, null))?.let { toast(it) }
