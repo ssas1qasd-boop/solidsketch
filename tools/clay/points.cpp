@@ -1,5 +1,6 @@
 // The film's own lines (film.txt) replayed on the cage, for the steps PDF's pictures of the points (points.py):
 //   points replay film.txt <folder>  every state of every cage (sNNNN.cage), events.txt (step, op, state before, state after, picked), <body>.tri
+//   points cut jobs.txt              a line: cage level x point out: where the body passes for the point (3 doubles), then its section at x (y z y z, doubles)
 //   points draw jobs.txt             a line: cage level W H  right(3) up(3)  u0 v1 px/mm  cut  out: shaded picture and depth, W x H, flat view
 #include "recipe.hpp"
 #include <cstring>
@@ -88,8 +89,23 @@ static int draw(const char *jobs) {
     }
     return 0;
 }
+static int cuts(const char *jobs) {
+    std::ifstream in(jobs); std::string l;
+    while (std::getline(in, l)) {
+        std::istringstream s(l); std::string cage, out; int level, id; double x; s >> cage >> level >> x >> id >> out;
+        int own; const Cage c = read_cage(cage, own); const V3 at = on_surface(c, level)[id]; std::vector<double> o{at[0], at[1], at[2]}; const Triangles t = surface(c, level);
+        for (const auto &q : t.t) {
+            double h[4]; int n = 0;
+            for (int i = 0; i < 3 && n < 4; ++i) { const V3 &p = t.v[q[i]], &r = t.v[q[(i + 1) % 3]]; if ((p[0] < x) != (r[0] < x)) { const double k = (x - p[0]) / (r[0] - p[0]); h[n++] = p[1] + (r[1] - p[1]) * k; h[n++] = p[2] + (r[2] - p[2]) * k; } }
+            if (n == 4) o.insert(o.end(), h, h + 4);
+        }
+        std::ofstream f(out, std::ios::binary); f.write(reinterpret_cast<const char *>(o.data()), 8 * o.size());
+    }
+    return 0;
+}
 int main(int n, char **a) {
     if (n == 4 && !std::strcmp(a[1], "replay")) return replay(a[2], a[3]);
     if (n == 3 && !std::strcmp(a[1], "draw")) return draw(a[2]);
+    if (n == 3 && !std::strcmp(a[1], "cut")) return cuts(a[2]);
     std::cerr << "points replay film.txt folder | draw jobs.txt\n"; return 2;
 }

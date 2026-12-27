@@ -1,11 +1,11 @@
 """The steps as large pages: at most two pictures to a page, one above the other, readable on a phone. python3 book.py <step pictures: step-001.jpg...> <facts.json> <close_ups.py folders, comma apart> <out-%d-of-%d.pdf> [first steps of the parts, comma apart]
 Each part is an Impress file with everything placed by hand; LibreOffice turns the parts into PDF side by side."""
-import sys, os, re, json, glob, zipfile, subprocess, tempfile
+import sys, os, re, json, glob, shutil, zipfile, subprocess, tempfile
 from xml.sax.saxutils import escape as E
 from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__)); PICS, FACTS, PTS, OUT = sys.argv[1:5]; FROM = list(map(int, (sys.argv[5] if len(sys.argv) > 5 else '1').split(',')))
 S = json.load(open(PICS + '/steps.json' if os.path.exists(PICS + '/steps.json') else HERE + '/steps.json')); F = json.load(open(FACTS)); G = {}
-for d in PTS.split(','):
+for d in filter(None, PTS.split(',')):
     for n, pages in json.load(open(d + '/points.json')).items(): G[int(n)] = [[{**p, 'f': f'{d}/{p["f"]}'} for p in g] for g in pages]
 AR = str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩'); TT = [glob.glob(f'/usr/share/fonts/**/DejaVuSans{b}.ttf', recursive=True)[0] for b in ('', '-Bold')]; D = ImageDraw.Draw(Image.new('L', (8, 8))); FT = {}
 CM = lambda pt: pt * 2.54 / 72; LEAD = 1.32; W, H, M = 21, 29.7, .4; PW = W - 2 * M
@@ -94,13 +94,19 @@ def cover(p, i, n, a, b):
         x = W - M - .2
         for c, (t, q, z) in enumerate(zip(r, cw, k)): x -= q; p.text(x, y + .14, q, t, 14, '#ffffff' if j == 0 else '#1a1d24', 0 if c else 1, n=z); x -= .2
         y += h
-T = tempfile.mkdtemp(); run = []; ONLY = set(map(int, os.environ.get('ONLY', '').split(','))) if os.environ.get('ONLY') else None
-for i, a in enumerate(FROM):
-    b = FROM[i + 1] - 1 if i + 1 < len(FROM) else len(S); p = Part(); cover(p, i + 1, len(FROM), a, b)
-    for s in S:
-        if a <= s['n'] <= b and (not ONLY or s['n'] in ONLY): step(p, s)
-    f = f'{T}/part{i + 1}.odp'; p.save(f); run.append((i, f, len(p.pages)))
-from concurrent.futures import ThreadPoolExecutor
-def pdf(r):
-    i, f, n = r; subprocess.run(['soffice', f'-env:UserInstallation=file://{T}/u{i}', '--headless', '--convert-to', 'pdf:impress_pdf_Export:{"UseLosslessCompression":{"type":"boolean","value":"false"},"Quality":{"type":"long","value":"85"},"ReduceImageResolution":{"type":"boolean","value":"false"}}', '--outdir', T, f], check=True, capture_output=True); o = OUT.replace('%d', str(i + 1), 1).replace('%d', str(len(FROM)), 1); os.replace(f[:-3] + 'pdf', o); return f'{o}: {n} pages, {os.path.getsize(o) / 1e6:.1f} MB'
-with ThreadPoolExecutor(3) as ex: print(*ex.map(pdf, run), sep='\n')
+def write(parts, out):
+    """The parts as PDFs, three at a time; [out] takes the part's number and how many there are."""
+    from concurrent.futures import ThreadPoolExecutor
+    T = tempfile.mkdtemp(); opt = 'pdf:impress_pdf_Export:{"UseLosslessCompression":{"type":"boolean","value":"false"},"Quality":{"type":"long","value":"85"},"ReduceImageResolution":{"type":"boolean","value":"false"}}'
+    def pdf(r):
+        i, p = r; f = f'{T}/part{i}.odp'; p.save(f); subprocess.run(['soffice', f'-env:UserInstallation=file://{T}/u{i}', '--headless', '--convert-to', opt, '--outdir', T, f], check=True, capture_output=True)
+        o = out.replace('%d', str(i), 1).replace('%d', str(len(parts)), 1); shutil.move(f[:-3] + 'pdf', o); return f'{o}: {len(p.pages)} pages, {os.path.getsize(o) / 1e6:.1f} MB'
+    with ThreadPoolExecutor(3) as ex: print(*ex.map(pdf, enumerate(parts, 1)), sep='\n')
+def main():
+    P = []; only = set(map(int, os.environ['ONLY'].split(','))) if os.environ.get('ONLY') else None
+    for i, a in enumerate(FROM):
+        b = FROM[i + 1] - 1 if i + 1 < len(FROM) else len(S); p = Part(); cover(p, i + 1, len(FROM), a, b); P.append(p)
+        for s in S:
+            if a <= s['n'] <= b and (not only or s['n'] in only): step(p, s)
+    write(P, OUT)
+if __name__ == '__main__': main()

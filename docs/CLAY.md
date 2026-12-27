@@ -9,7 +9,7 @@ drawing set), `start.cpp` (box, ball or cylinder for the hull), `build.py` (the 
 app saved, for `measure`). Emulator plan `clay-ship` replays the whole ship.
 `film.py`: the same build as a film (`film.txt`, plan `clay-film`) and its steps (`steps.json`): every step numbered and explained, Clay steps touched on the
 panel itself (`ClayHand.kt`, replay line `byhand 1 pace`; picks by number and many points at once stay commands), `note` a line under the caption, `fly` the view over ms.
-`cut.py`: the film from that run (captions drawn again right to left, a pace per step, title cards, parts) and a picture of every step; `steps_pdf.py`: the steps as a PDF; `close_ups.py` + `book.py`: the same steps large, two pictures of the cage a page;
+`cut.py`: the film from that run (captions drawn again right to left, a pace per step, title cards, parts) and a picture of every step; `steps_pdf.py`: the steps as a PDF; `close_ups.py` + `book.py`: the same steps large, two pictures of the cage a page; `by_hand.py`: step 6 a point at a time, each arrow with its distance and the section before and after;
 `film-facts.json`: their words and measured numbers.
 
 | Tool | Where | What it does |
