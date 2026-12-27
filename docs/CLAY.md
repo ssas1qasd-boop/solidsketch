@@ -1,0 +1,26 @@
+# Clay: shaping a body by a control cage, a lattice on a part, drawings to shape on (2026-12-27)
+
+Owner, Dec 27: a second way to make the spacecraft, shaped like clay from a ball or a box, with tools in the spirit of 3ds Max
+and Blender. All code, names and icons are our own.
+Core: `sscore/src/clay_geom.hpp`, `clay.cpp`, `ss_clay.h` (native tests 1900-1904). App: `ClayTool.kt` (session), `ClayRules.kt`,
+`SnapRules.kt`, `Underlay.kt`, `SsClay.kt`, panels and hooks in `EditorActivity.kt`. Emulator plans: `clay`, `clay-views`.
+Host fitter: `tools/clay/`.
+
+| Tool | Where | What it does |
+|---|---|---|
+| Clay | body panel | a cage of points round the body; the smooth body follows it live. Points / Edges / Faces by tap or frame; gizmo to move, turn, slide; typed place and size; scale per axis; soft selection; both sides at once; loop, ring, grow |
+| Extrude, Inset | Clay, Faces | out for an engine, in for a hollow; Inset leaves the rim |
+| Bridge | Clay, Faces | two places with as many points round them joined: a hole through |
+| Add ring | Clay, Edges | a new ring across an edge at a typed place |
+| Round / Firm / Sharp | Clay, Edges | how sharp the smooth body stays there |
+| Divide all | Clay | four times the points; a smoothed body stays exactly as it was |
+| Relax | Clay | the lines even out along the surface, the shape stays |
+| Snap to Plan / Front / Side | Clay | the picked points move until the smooth body itself passes through the drawing's nearest line |
+| Lattice on a part | Lattice deform, or Lattice here in Clay | only the framed part follows the 3 x 3 x 3 box, softly at its border; nothing outside moves |
+| Views | sketch panel, Clay | up to 8 drawings (picture or PDF page) on Plan, Front, Side: scale 1 : n, a known length by two taps, origin by a tap, see-through ink over the bodies seen square on |
+
+Kept in the .ss file: a body's `clay` field (cage and smooth level; read only when the body still has that shape) and the
+document's `underlays`. One undo step per Apply; inside a session Undo takes its own steps back first.
+
+Replay lines (test commands `clay`, `part`, `views`): the word lists are beside each command in `EditorActivity.testCommand`
+and in `ClayTool.command`.
