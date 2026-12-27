@@ -102,6 +102,14 @@ class SketchOpsOffsetTest {
         assertEquals(10.0, open.last()[1], 1e-12)
         assertEquals(4 + 4 + 1 + 4, SketchOps.curve(sq4, setOf(2, 3), true).size)
     }
+    @Test fun insidePoint() {  // an L: the point lies in it whichever way round it is drawn, never in the notch
+        val l = listOf(0.0 to 0.0, 20.0 to 0.0, 20.0 to 4.0, 4.0 to 4.0, 4.0 to 20.0, 0.0 to 20.0).map { doubleArrayOf(it.first, it.second) }
+        for (c in listOf(l, l.reversed())) {
+            val p = SketchOps.inside(c)!!
+            assertTrue(p[0] > 0 && p[1] > 0 && p[0] < 20 && p[1] < 20 && (p[0] < 4 || p[1] < 4))
+        }
+        assertEquals(null, SketchOps.inside(l.take(2)))
+    }
     @Test fun paperSize() {
         assertEquals(420.0, RefImageRules.paperMm(1191), 0.0)
         assertEquals(297.0, RefImageRules.paperMm(842), 0.0)

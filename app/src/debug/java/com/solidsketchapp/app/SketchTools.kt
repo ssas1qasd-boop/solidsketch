@@ -230,7 +230,7 @@ class SketchTools(private val toast: (String) -> Unit) {
         val c = SketchOps.curve(curPts, curCorner, close)
         for (i in 0 until if (close) c.size else c.size - 1) { val a = c[i]; val b = c[(i + 1) % c.size]; curIds.add(SsSketch.addLine(sketch, a[0], a[1], b[0], b[1], 0)) }
         lastLine = 0
-        if (close) { curPts.clear(); curCorner.clear(); curIds.clear(); return "Curve closed · tap the next one, or Done" }
+        if (close) { SketchOps.inside(c)?.let { selectedAt = it }; curPts.clear(); curCorner.clear(); curIds.clear(); return "Curve closed · tap the next one, or Done" }
         return if (sharp) "Corner" else "${curPts.size} · tap the next point · the same point again = a corner · the first point = close"
     }
     fun startTrim() { mode = MODE_TRIM; arcPts.clear(); lineStart = null; toast("Tap the piece of a line to cut away") }

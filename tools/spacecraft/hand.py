@@ -77,7 +77,7 @@ def turned(q,pl,a,b):
     a,b=np.round(A([a,b]),1); d=(b-a)/np.linalg.norm(b-a); r=A([d[1],-d[0]]); q=K.region(np.round(q,6)); s=np.sign(((q-a)@r).mean()); r=r*s
     loop=np.stack([(q-a)@r,(q-a)@d],1); loop[np.abs(loop)<1e-9]=0; o,D,E=pl.at(a),d[0]*pl.u+d[1]*pl.v,r[0]*pl.u+r[1]*pl.v
     m=K.call(K.lib.ss_revolve,K._(K.num(loop)),len(loop),360.,0.,K._(K.num(o)),K._(K.num(E)),K._(K.num(np.cross(D,E))),K._(K.num(D)))
-    K.REC+=['fold 0','chip Revolve','tapplane %.2f,%.2f'%tuple(a+(b-a)*.4)]; K.born(m,'chip Done'); K.REC.append('made '+K.nm(m)); return m
+    lo,hi=np.r_[q,[a+(b-a)*.4]].min(0),np.r_[q,[a+(b-a)*.4]].max(0); m_=(hi-lo)*.1+3; K.REC+=['fold 0','frame %.1f %.1f %.1f %.1f'%(*(lo-m_),*(hi+m_)),'chip Revolve','tapplane %.2f,%.2f'%tuple(a+(b-a)*.4)]; K.born(m,'chip Done'); K.REC.append('made '+K.nm(m)); return m
 def cast(m,W,n,ask=False):
     """SceneRules.projected: the closed line W straight along the plane's normal n onto the body, both in the app's frame"""
     T=K.tris(m).reshape(-1,3,6)[:,:,:3]; bb=T.reshape(-1,3); step=np.linalg.norm(np.ptp(bb,axis=0))/400; Q=[]

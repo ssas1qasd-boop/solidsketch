@@ -90,7 +90,7 @@ def pods_():
         q=H.taps(*S[0][:2]); H.say('Revolve حوالين المحور 360°','Revolve 360° round the axis'); add('pod_'+n_,H.turned(q,pl,a0,b0),BAND if k<63 else STEEL)
         H.say('قاع الإضاءة والحلقات: Revolve لكل واحدة','Glow floor and rings: Revolve each one')
         for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=BLUE,glow=ICE,dark=DEEP)[c],False)
-        H.quiet(['drop']); H.ON[0]=None
+        H.quiet(['drop'])
 def unseen(got):
     """mesh lines for the far side and the back, from the traced ones on (unseen.py)"""
     from unseen import lines as net,tri
@@ -123,12 +123,14 @@ def skin():
             if good: run.append(j)
     if os.environ.get('NOINK'): got={}
     else: far=unseen(got); far.pop('pod_2',None)
+    from shots import Shots
+    S_=Shots({k:b[0] for k,b in B.items() if not k.startswith('line')},cam.C)
     for k,L in got.items():
-        L.sort(key=lambda q:q[0][:,0].mean()); V={j:(lambda j=j,L=L:K.look(np.concatenate([q for q,_ in L[j:j+25]]))) for j in range(0,len(L),25)}
-        add('ink_'+k,K.surface(B[k][0],[q for q,_ in L],[round(float(x),2) for _,x in L],V),DARK,False)
+        L.sort(key=lambda q:q[0][:,0].mean())
+        add('ink_'+k,K.surface(B[k][0],*S_.plan(k,[q for q,_ in L],[round(float(x),2) for _,x in L],True)),DARK,False)
         if k in far:   # the sides the picture does not show
             H.say('تكملة الخطوط على الجنب التاني والضهر','The same lines carried on over the far side and the back')
-            L=sorted(far[k],key=lambda q:q.mean(0)@[1,.2,.1]); V={j:(lambda q=L[j]:K.look(q)) for j in range(0,len(L),25)}; add('mesh_'+k,K.surface(B[k][0],L,[.1]*len(L),V),DARK,False)
+            L=sorted(far[k],key=lambda q:q.mean(0)@[1,.2,.1]); add('mesh_'+k,K.surface(B[k][0],*S_.plan(k,L,[.1]*len(L))),DARK,False)
             if k+'2' in B or k in('hull','canopy'): add('mesh_'+k+'2',K.xf(B['mesh_'+k][0],MIR),DARK,False)
         if k+'2' in B or k in('hull','canopy'): add('ink_'+k+'2',K.xf(B['ink_'+k][0],MIR),DARK,False)
     H.say('إخفاء خطوط الشبكة: Clean lines','Clean lines: hide the mesh lines'); over()

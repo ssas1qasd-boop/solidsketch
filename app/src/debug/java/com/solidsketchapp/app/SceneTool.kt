@@ -22,6 +22,8 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         fun holds(b: Extruder.Body): Boolean
         /** The nearest body under the finger and the point on it. */
         fun hit(x: Double, y: Double): Pair<Extruder.Body, DoubleArray>?
+        /** The same ray on [b] alone. */
+        fun hitOn(b: Extruder.Body, x: Double, y: Double): DoubleArray?
         fun line(segs: FloatArray, color: Int, px: Double): EditorRenderer.Batch
         fun ui(f: () -> Unit)
         fun redraw()
@@ -92,11 +94,19 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
 
     // ---- touches (dp) ----
 
+    /** What the finger touches. Surface lines: the lines already on the body don't stand in the way of new ones. */
+    private fun touch(x: Double, y: Double): Pair<Extruder.Body, DoubleArray>? {
+        val h = host.hit(x, y)
+        if (kind != LINES || h == null || h.first === body) return h
+        val p = host.hitOn(body, x, y) ?: return h
+        return if (Mover.len(DoubleArray(3) { p[it] - h.second[it] }) < max(8 * penWidth, 0.01 * host.cam[SsView.DIST])) body to p else h
+    }
+
     /** True: the finger is this tool's; false: the camera's. */
     fun down(x: Double, y: Double): Boolean {
         grab = false
         stroke.clear(); trace.clear()
-        val h = host.hit(x, y)
+        val h = touch(x, y)
         when (kind) {
             SMOOTH -> { if (h?.first !== body) return false; amount0 = amount; downX = x }
             LINE -> {
@@ -119,7 +129,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         when (kind) {
             SMOOTH -> { amount = (amount0 + (x - downX) / 200).coerceIn(0.0, 1.0); stroke.add(doubleArrayOf(x, y)); changed(); return }
             LINE -> { val (p, n) = draw ?: return; trace.add(SceneRules.onPlane(SsView.ray(host.cam, x, y), p, n) ?: return) }
-            GROOVE, OPENING, LINES -> { val h = host.hit(x, y); if (h != null && h.first === body) trace.add(h.second) else if (!around) return }
+            GROOVE, OPENING, LINES -> { val h = touch(x, y); if (h != null && h.first === body) trace.add(h.second) else if (!around) return }
             MOUNTAIN -> if (foot == null) trace.add(groundAt(x, y) ?: return)
         }
         stroke.add(doubleArrayOf(x, y))

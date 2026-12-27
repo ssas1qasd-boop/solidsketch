@@ -16,6 +16,23 @@ import kotlin.math.sqrt
 object SketchOps {
     const val CURVE_SEGS = 4  // straight pieces between two taps: the same for every curve, so profiles with as many taps loft
 
+    /** A point well inside the closed line [c]: the middle of its largest corner triangle that lies wholly inside. */
+    fun inside(c: List<DoubleArray>): DoubleArray? {
+        fun area(a: DoubleArray, b: DoubleArray, d: DoubleArray) = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])
+        val n = c.size
+        if (n < 3) return null
+        val way = if ((1 until n - 1).sumOf { area(c[0], c[it], c[it + 1]) } < 0) -1.0 else 1.0
+        var best: DoubleArray? = null; var most = 0.0
+        for (i in 0 until n) for (r in 1..n / 2) {
+            val a = c[(i + n - r) % n]; val b = c[i]; val d = c[(i + r) % n]
+            val s = area(a, b, d) * way
+            if (s <= most) continue
+            if (c.any { q -> q !== a && q !== b && q !== d && area(a, b, q) * way >= 0 && area(b, d, q) * way >= 0 && area(d, a, q) * way >= 0 }) continue
+            most = s; best = doubleArrayOf((a[0] + b[0] + d[0]) / 3, (a[1] + b[1] + d[1]) / 3)
+        }
+        return best
+    }
+
     /** The smooth curve through the tapped points [p] (Curve): a tap in [corner] stays sharp, [closed] goes back to the first.
      *  Centripetal Catmull-Rom tangents, cubic pieces, [CURVE_SEGS] lines each; two sharp taps in a row make one straight line.
      *  Returns the points of the line; a closed one does not repeat its first point. */

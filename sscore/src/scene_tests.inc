@@ -175,3 +175,14 @@
              expect(o, !none && err[0], "a plane off the body is refused");
              return o;
          }, false},
+        {"mirror of a moved body is exact: a box 1e17 away keeps its 5 mm sides", [] {
+             Outcome o = checks();
+             P box = own(ss_box(0, 0, 0, 5, 5, 5));
+             const double far[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1e17, 0, 1}, back[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1e17, 0, 1};
+             const double mir[16] = {1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+             P a = own(ss_mesh_transform(box.get(), far)), b = own(a ? ss_mesh_transform(a.get(), mir) : nullptr), c = own(b ? ss_mesh_transform(b.get(), back) : nullptr);
+             expect(o, a && b && c, "made");
+             if (!o.error.empty()) return o;
+             expect(o, ss_mesh_is_solid(c.get()) == 1 && std::fabs(ss_mesh_volume(c.get()) - ss_mesh_volume(box.get())) < 1e-9, "volume " + std::to_string(ss_mesh_volume(c.get())));
+             return o;
+         }, false},

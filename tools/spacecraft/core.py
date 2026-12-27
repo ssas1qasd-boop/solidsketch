@@ -70,14 +70,14 @@ def ring(m,n,dd,width):
     a=tris(m,40.).reshape(-1,6)[:,:3]*FLIP; a=a[np.abs(a[:,0]-dd)<6]; z=a[:,2]; P=np.c_[np.full(9,dd),np.full(9,a[:,1].max()),np.linspace(z.min()+.25*np.ptp(z),z.max()-.12*np.ptp(z),9)]
     look(P,dirn=[0,1,0],near=150); REC.append('scene Groove '+nm(m)); REC.append('scene-set around=1 width=%g'%width); stroke(P,False)
     return born(call(lib.ss_mesh_ring_groove,m,_(hold(n)),float(dd),float(width)),'scene-end done',nm(m))
-def surface(m,L,W,views=None):
-    """thin lines drawn on the body: one body of all of them; views: {line number: the view it and the next ones are drawn in}"""
+def surface(m,L,W,V):
+    """thin lines drawn on the body (app's frame, shots.py's order): one body of all of them; V: {line number: the eye and target it and the next ones are drawn from}"""
     REC.append('scene SurfaceLines '+nm(m)); w0=None
     for k,(q,w) in enumerate(zip(L,W)):
-        if views and k in views: views[k]()
+        if k in V: REC.append('cam '+f3(np.r_[V[k]])+' 45')
         if w!=w0: REC.append('scene-set width=%g'%w); w0=w
-        stroke(q,False); REC[-1]='stroke %d '%max(200,12*len(q))+REC[-1].split(' ',2)[2]
-    p=hold(np.concatenate(L)); n=(C.c_int*len(L))(*map(len,L)); return born(call(lib.ss_surface_lines,m,_(p),n,_(num(W)),len(L)),'scene-end apply @')
+        REC.append('stroke %d '%max(200,12*len(q))+f3(q))
+    p=num(np.concatenate(L)); n=(C.c_int*len(L))(*map(len,L)); return born(call(lib.ss_surface_lines,m,_(p),n,_(num(W)),len(L)),'scene-end apply @')
 def clean(m,angle=40.): return born(call(lib.ss_mesh_clean,m,float(angle)),'clean %s %g'%(nm(m),angle),nm(m))
 def line(P_,r,threads=0,spread=0.,side=None,arrows=(),start=None):
     """a field line; start: the body it is drawn from (the recipe draws it in the picture's own view)"""

@@ -1052,7 +1052,7 @@ class EditorActivity : ComponentActivity() {
                     check() }
                 "ai-cancel" -> { aiChat.agents.getOrNull(args[0].toInt() - 1)?.let { aiCancel(it); done(true, it.label) } ?: done(false, "no agent") }
                 "ai-box" -> { val r = aiCreateBox(args[0].toDouble(), args[1].toDouble(), args[2].toDouble()); done(r.startsWith("added"), r) }
-                "ui-close" -> { pj = null; scene = null; aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
+                "ui-close" -> { pj = null; closeScene(); aiOpen = false; menu = false; histOpen = false; clearSelection(); tools.clearRegion(); setTool(SketchTools.SELECT); redraw(); done(true, "") }
                 "ui-body" -> { val b = extruder.bodies.firstOrNull { !it.hidden } ?: return done(false, "no body"); selectWholeBody(b); done(true, b.name) }
                 "ui-face" -> { selectTap(cam[SsView.WIDTH] / 2, cam[SsView.HEIGHT] / 2); done(selFace >= 0, "face $selFace") }
                 "ui-line" -> {  // Top plane, two lines of the Line tool: the sketch panel as while drawing
@@ -1100,9 +1100,12 @@ class EditorActivity : ComponentActivity() {
                     redraw(); done(true, args.joinToString(" "))
                 }
                 "scene-end" -> { val n = extruder.bodies.size; if (args.getOrNull(0) == "apply") scene?.apply() else closeScene()
-                    args.getOrNull(1)?.let { if (extruder.bodies.size <= n0) return done(false, "nothing drawn"); nameBody(extruder.bodies.last(), it) }
-                    n0 = extruder.bodies.size
-                    done(scene == null, "$n bodies before") }
+                    testWaitIdle {  // the body is made beside the screen
+                        val made = extruder.bodies.size > n
+                        args.getOrNull(1)?.let { if (made) nameBody(extruder.bodies.last(), it) }
+                        n0 = extruder.bodies.size
+                        done(scene == null && (made || args.size < 2), if (made) "drawn" else "nothing drawn")
+                    } }
                 "play" -> play(java.io.File(filesDir, args[0]).readLines()) { bad -> done(bad == 0, "$bad steps failed, ${extruder.bodies.size} bodies") }
                 "say" -> { playSay = args.joinToString(" "); done(true, "") }
                 // ---- the build done by hand: the finger really touches the screen's buttons and the sketch plane ----
@@ -1162,26 +1165,47 @@ class EditorActivity : ComponentActivity() {
                 "tapplane" -> {  // u,v: one tap on the sketch plane
                     val p = plane ?: return done(false, "no plane")
                     val v = args[0].split(',')
-                    val s = SsView.project(cam, p.toWorld(v[0].toDouble(), v[1].toDouble())) ?: return done(false, "behind the camera")
-                    hand.tap(s[0], s[1]) { done(true, "") }
-                }
-                "tapprofiles" -> {  // every profile there is, in order
-                    val f = hand.free()
-                    val to = cam.copyOf()  // all of them between the bars and the panel first
-                    repeat(4) {
-                        val c = profs.flatMap { w -> (0 until w.size / 3).mapNotNull { k -> SsView.project(to, DoubleArray(3) { w[3 * k + it] }) } }
-                        if (c.isEmpty()) return@repeat
-                        val x0 = c.minOf { it[0] }; val x1 = c.maxOf { it[0] }; val y0 = c.minOf { it[1] }; val y1 = c.maxOf { it[1] }
-                        to[SsView.DIST] *= max((x1 - x0) / (f[2] - 66 - f[0]), (y1 - y0) / (f[3] - f[1])) * 1.04
-                        SsView.pan(to, (f[0] + f[2] - 66 - x0 - x1) / 2, (f[1] + f[3] - y0 - y1) / 2, null)
+                    val w = p.toWorld(v[0].toDouble(), v[1].toDouble())
+                    fun go(tries: Int) {
+                        val s = SsView.project(cam, w); val f = hand.free()
+                        if (s != null && s[0] in f[0]..f[2] && s[1] in f[1]..f[3] + 20 && !hand.covers(s[0], s[1])) { hand.tap(s[0], s[1]) { done(true, "") }; return }
+                        val e = playBox
+                        if (tries == 2 || e == null) { done(false, "the point is not in the open: ${s?.joinToString()}"); return }
+                        playFrame(p, e) { go(tries + 1) }
                     }
-                    animateCam(cam.copyOf(), to)
+                    go(0)
+                }
+                "tapprofiles" -> {  // every profile there is, in order; the view turns until each one has a spot of its own
+                    val f = hand.free()
+                    val was = cam.copyOf()
+                    fun fit(turn: DoubleArray): DoubleArray {  // all of them between the bars and the panel
+                        val to = was.copyOf()
+                        if (turn[0] != 0.0 || turn[1] != 0.0) SsView.orbit(to, turn[0], turn[1], null)
+                        repeat(4) {
+                            val c = profs.flatMap { w -> (0 until w.size / 3).mapNotNull { k -> SsView.project(to, DoubleArray(3) { w[3 * k + it] }) } }
+                            if (c.isEmpty()) return@repeat
+                            val x0 = c.minOf { it[0] }; val x1 = c.maxOf { it[0] }; val y0 = c.minOf { it[1] }; val y1 = c.maxOf { it[1] }
+                            to[SsView.DIST] *= max((x1 - x0) / (f[2] - 66 - f[0]), (y1 - y0) / (f[3] - f[1])) * 1.04
+                            SsView.pan(to, (f[0] + f[2] - 66 - x0 - x1) / 2, (f[1] + f[3] - y0 - y1) / 2, null)
+                        }
+                        return to
+                    }
+                    /** the best place to touch profile i: on its line, farthest from the others */
+                    fun spot(i: Int): DoubleArray? {
+                        val w = profs[i]; val n = w.size / 3; val m = max(1, 96 / n)
+                        return (0 until n * m).mapNotNull { j -> val a = j / m; val e = (a + 1) % n; val t = (j % m).toDouble() / m
+                            SsView.project(cam, DoubleArray(3) { w[3 * a + it] * (1 - t) + w[3 * e + it] * t }) }
+                            .filter { it[0] in f[0]..f[2] && it[1] in f[1]..f[3] && !hand.covers(it[0], it[1]) }
+                            .mapNotNull { q -> swAt(q[0], q[1])?.takeIf { it[0] == 1.0 && it[1].toInt() == i }?.let { doubleArrayOf(q[0], q[1], it[2]) } }.maxByOrNull { it[2] }
+                    }
+                    val views = listOf(0 to 0, 130 to 0, -130 to 0, 0 to 110, 0 to -110, 200 to 90, -200 to 90, 200 to -90, -200 to -90, 300 to 40, -300 to 40).map { fit(doubleArrayOf(it.first.toDouble(), it.second.toDouble())) }
+                    val room = views.map { v -> v.copyInto(cam); profs.indices.minOfOrNull { spot(it)?.get(2) ?: -1.0 } ?: -1.0 }
+                    val to = views[room.indexOfFirst { it > 6 }.takeIf { it >= 0 } ?: room.indices.maxByOrNull { room[it] }!!]
+                    was.copyInto(cam)
+                    animateCam(was, to)
                     fun next(i: Int) {
                         if (i == profs.size) { done(selProfs == profs.indices.toList(), "${selProfs.size} of ${profs.size}"); return }
-                        val w = profs[i]
-                        val s = (0 until w.size / 3).mapNotNull { k -> SsView.project(cam, DoubleArray(3) { w[3 * k + it] }) }
-                            .filter { it[0] in f[0]..f[2] && it[1] in f[1]..f[3] && !hand.covers(it[0], it[1]) }
-                            .mapNotNull { q -> swAt(q[0], q[1])?.takeIf { it[0] == 1.0 && it[1].toInt() == i }?.let { q to it[2] } }.maxByOrNull { it.second }?.first
+                        val s = spot(i)
                         if (s == null) { done(false, "profile ${i + 1} can't be reached"); return }
                         hand.tap(s[0], s[1]) { if (i in selProfs) next(i + 1) else done(false, "profile ${i + 1} was not picked") }
                     }
@@ -1197,7 +1221,7 @@ class EditorActivity : ComponentActivity() {
                         val x = pr.minOf { it[0] } + (pr.maxOf { it[0] } - pr.minOf { it[0] }) * a / 16; val y = pr.minOf { it[1] } + (pr.maxOf { it[1] } - pr.minOf { it[1] }) * c / 16
                         if (x < f[0] || x > f[2] || y < f[1] || y > f[3]) continue
                         val h = pickAt(x, y) ?: continue
-                        if (h.body.id == b.id && !hand.covers(x, y) && (ub != null || tapEdge(x, y, h) == null)) seen.add(doubleArrayOf(x, y))
+                        if (h.body.id == b.id && !hand.covers(x, y) && (ub != null || (tapEdge(x, y, h) == null && swAt(x, y) == null))) seen.add(doubleArrayOf(x, y))
                     }
                     if (seen.isEmpty()) return done(false, "${b.name} can't be seen")
                     val mx = seen.sumOf { it[0] } / seen.size; val my = seen.sumOf { it[1] } / seen.size
@@ -1295,7 +1319,7 @@ class EditorActivity : ComponentActivity() {
                     }, 250)
                 }
                 "name" -> { val b = sceneBody(args[0]) ?: return done(false, "no body"); nameBody(b, args[1]); done(true, "") }
-                "paint2" -> { val b = sceneBody(args[1]) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); done(true, "") }
+                "paint2" -> { val b = sceneBody(args[1]) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); matFor = null; done(true, "") }
                 "expect" -> {  // body, volume, [percent allowed]: how far the body is from the drawing's own
                     val b = sceneBody(args[0]) ?: return done(false, "no body")
                     val v = abs(SsNative.volume(b.mesh)); val w = args[1].toDouble()
@@ -1304,7 +1328,7 @@ class EditorActivity : ComponentActivity() {
                 "save" -> { val f = java.io.File(filesDir, args[0]); saveTo(Uri.fromFile(f)); testWaitIdle { done(f.length() > 0, "${f.length()} bytes") } }
                 "studio" -> { studioOn = args[0] == "1"; redraw(); done(true, args[0]) }
                 "lens" -> { setLens(args[0].toDouble()); done(true, args[0]) }
-                "paint" -> { val b = sceneBody(args.getOrNull(1)) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); done(true, b.name) }
+                "paint" -> { val b = sceneBody(args.getOrNull(1)) ?: return done(false, "no body"); setMaterial(b, args[0].toInt()); matFor = null; done(true, b.name) }
                 "cam" -> {  // eye x y z, looked-at x y z, [vertical field of view]
                     val v = args.map { it.toDouble() }
                     val d = DoubleArray(3) { v[it] - v[3 + it] }
@@ -1337,6 +1361,7 @@ class EditorActivity : ComponentActivity() {
                     val dn = resources.displayMetrics.density
                     val s = w.map { SsView.project(cam, it) ?: return done(false, "behind the camera") }
                     val p = SceneRules.resample(s, max(2, (ms / 16).toInt()))
+                    val lines = scene?.takeIf { it.kind == SceneTool.LINES }; val had = lines?.inks?.size ?: 0
                     val t = SystemClock.uptimeMillis()
                     fun send(i: Int, action: Int) {
                         if (playing) hand.draw(p[i][0], p[i][1], action != MotionEvent.ACTION_UP) else testDot = p[i]
@@ -1347,7 +1372,7 @@ class EditorActivity : ComponentActivity() {
                     fun go(i: Int) {
                         send(i, if (i == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE)
                         if (i + 1 < p.size) glView.postDelayed({ go(i + 1) }, 16)
-                        else glView.postDelayed({ send(i, MotionEvent.ACTION_UP); testDot = null; redraw(); done(true, "${p.size} points") }, 60)
+                        else glView.postDelayed({ send(i, MotionEvent.ACTION_UP); testDot = null; redraw(); done(lines == null || lines.inks.size > had, "${p.size} points") }, 60)
                     }
                     go(0)
                 }
@@ -6891,6 +6916,10 @@ class EditorActivity : ComponentActivity() {
         override fun hit(x: Double, y: Double) = pickAt(x, y)?.let { h ->
             val r = SsView.ray(cam, x, y)
             h.body to DoubleArray(3) { r[it] + r[3 + it] * h.dist }
+        }
+        override fun hitOn(b: Extruder.Body, x: Double, y: Double): DoubleArray? {
+            val r = SsView.ray(cam, x, y)
+            return SsFaces.pick(b.mesh, r)?.let { h -> DoubleArray(3) { r[it] + r[3 + it] * h[1] } }
         }
         override fun line(segs: FloatArray, color: Int, px: Double) = thick(segs, color, px)
         override fun ui(f: () -> Unit) = runOnUiThread(f)

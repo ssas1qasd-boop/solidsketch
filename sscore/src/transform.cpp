@@ -73,14 +73,22 @@ ss_mesh *ss_mesh_transform(const ss_mesh *m, const double M[16]) {
     try {
         double A[16];
         for (int i = 0; i < 16; ++i) A[i] = clean(M[i]);
-        const bool move = A[0] == 1 && A[5] == 1 && A[10] == 1 && A[1] == 0 && A[2] == 0 && A[4] == 0 && A[6] == 0 &&
-                          A[8] == 0 && A[9] == 0;
+        bool plain = true;  // moves, mirrors across an axis plane, quarter turns: only sums of coordinates
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 3; ++r) plain = plain && (A[4 * c + r] == 0 || std::fabs(A[4 * c + r]) == 1);
         auto *out = new ss_mesh{m->mesh};
         auto &mesh = out->mesh;
         for (auto v : mesh.vertices()) {
-            const auto &p = mesh.point(v);
-            if (move) {  // exact: a sum of exact numbers
-                mesh.point(v) = ss::Point(p.x() + M[12], p.y() + M[13], p.z() + M[14]);
+            const ss::Point p = mesh.point(v);
+            if (plain) {  // exact: a sum of exact numbers, so no sliver of the body can fold over
+                const auto at = [&](int r) {
+                    auto s = p.x() * 0 + A[12 + r];
+                    for (int c = 0; c < 3; ++c)
+                        if (A[4 * c + r] == 1) s = s + p[c];
+                        else if (A[4 * c + r] == -1) s = s - p[c];
+                    return s;
+                };
+                mesh.point(v) = ss::Point(at(0), at(1), at(2));
             } else {
                 const double q[3] = {CGAL::to_double(p.x()), CGAL::to_double(p.y()), CGAL::to_double(p.z())};
                 double r[3];
