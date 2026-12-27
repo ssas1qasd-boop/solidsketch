@@ -108,7 +108,7 @@ object SsDoc {
         head.put("savedAt", savedAt)
         head.put("doc", docJson(doc))
         val out = ByteArrayOutputStream()
-        GZIPOutputStream(out).use { it.write(head.toString().toByteArray(Charsets.UTF_8)) }
+        GZIPOutputStream(out).bufferedWriter(Charsets.UTF_8).use { JsonOut.write(head, it) }
         return out.toByteArray()
     }
 

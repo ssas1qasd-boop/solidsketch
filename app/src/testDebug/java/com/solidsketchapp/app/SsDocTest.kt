@@ -22,6 +22,15 @@ class SsDocTest {
     private val faceBasis = doubleArrayOf(1.5, -2.25, 3.0, 0.6, 0.8, 0.0, -0.48, 0.36, 0.8, 0.64, -0.48, 0.6)
     private val faceLoops = doubleArrayOf(1.0, 4.0, 0.0, 0.0, 4.0, 0.0, 4.0, 3.0, 0.0, 3.0)
 
+    /** Save writes the document piece by piece (JsonOut); it has to be the very text the document's own toString gives. */
+    @Test
+    fun writtenInPiecesIsTheSameText() {
+        val head = JSONObject().put("doc", SsDoc.docJson(model())).put("name", "a \"b\" \\ / </x> \n é مركبة").put("no", JSONObject.NULL).put("yes", true)
+            .put("n", JSONArray().put(1e-9).put(3.0).put(-7).put(12345678901L)).put("empty", JSONObject()).put("none", JSONArray())
+        val w = java.io.StringWriter(); JsonOut.write(head, w)
+        assertEquals(head.toString(), w.toString())
+    }
+
     private fun sketch(lines: DoubleArray, shapes: IntArray, circles: DoubleArray) = SsDoc.Sketch(lines, shapes, circles)
 
     private fun model(): SsDoc.Doc {

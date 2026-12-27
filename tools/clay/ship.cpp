@@ -357,7 +357,7 @@ static void engine(Recipe &r, const std::string &name, const std::string &ar, co
     }
     s.crease(e);
     place(s, q);
-    s.done(3, name);
+    s.done(int(env("PODS", 2)), name);
     log << name << "\n  " << say(s.c, Tree(read(in + "/" + name + ".txt"))) << "\n";
 }
 /** A ring of an engine: a disc, both flats inset, then Bridge opens it. */
@@ -391,7 +391,7 @@ static void ring(Recipe &r, const std::string &name, const std::string &ar, cons
     }
     s.crease(e);
     place(s, q);
-    s.done(3, name);
+    s.done(int(env("RINGS", 1)), name);
     log << name << "\n  " << say(s.c, Tree(read(in + "/" + name + ".txt"))) << "\n";
 }
 
@@ -407,8 +407,8 @@ int main(int ac, char **av) {
     if (only == "hull") return 0;
     if (only != "intake") {
         const Grid C = rings(in + "/canopy.rings"); const int m = int(C[0].size());
-        Loft loft = sided(C, 24, 14, 15, {{0, 1, 6}, {1, m, 18}}); loft.both = true; loft.axis = 18;  // its corners: points 0 and 1
-        Shaping s = tube(r, "canopy", "الكابينة", read(in + "/canopy.txt"), loft.grid(), {4, true, 1, 0.02, 0, {15, 21}, 35, &loft}, log);
+        const int n = int(env("CN", 32)), a = n * 3 / 4; Loft loft = sided(C, n, int(env("CK", 20)), a - 3, {{0, 1, 6}, {1, m, n - 6}}, env("CB", 3)); loft.both = true; loft.axis = a;  // its corners: points 0 and 1
+        Shaping s = tube(r, "canopy", "الكابينة", read(in + "/canopy.txt"), loft.grid(), {4, true, 1, 0.02, 0, {a - 3, a + 3}, 35, &loft}, log);
         s.done(2, "canopy");
     }
     if (only == "canopy" || only == "body") return 0;
@@ -416,17 +416,17 @@ int main(int ac, char **av) {
     const Grid duct = between(duct0, Tree(read(in + "/duct.txt"))), lining = between(lining0, Tree(read(in + "/intake.txt")));
     {
         const Grid N = rings(in + "/nacelle.rings"); const int m = int(N[0].size());
-        Loft loft = sided(N, 32, 16, 20, {{0, 1, 8}, {1, 2, 5}, {2, m, 19}});  // its corners: points 0, 1 and 2
-        Shaping s = tube(r, "nacelle", "المحرك العلوي", read(in + "/nacelle.txt"), loft.grid(), {4, false, 1, 0.02, 0, {20, 28, 1}, 35, &loft}, log);
+        const int n = int(env("NN", 32)), f = int(env("NF", 8)), g = int(env("NG", 5)); Loft loft = sided(N, n, int(env("NK", 16)), n - 12, {{0, 1, f}, {1, 2, g}, {2, m, n - f - g}}, env("NB", 3));  // its corners: points 0, 1 and 2
+        Shaping s = tube(r, "nacelle", "المحرك العلوي", read(in + "/nacelle.txt"), loft.grid(), {4, false, 1, 0.02, 0, {n - 12, n - 12 + f, (n - 12 + f + g) % n}, 35, &loft}, log);
         hollow(s, "nacelle", "المحرك العلوي", N[0][18], [&] { Grid g{duct[2]}; g.insert(g.end(), lining.begin(), lining.end()); return g; }());
         s.done(2, "nacelle");
         const Tree out(read(in + "/nacelle.txt"));
         log << "  hollow: volume " << volume(surface(s.c, 2)) << ", closed\n";
     }
-    { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, int(env("SIDES", 48)), log); s.done(2, "duct"); }
-    { std::ofstream no; Shaping s = straight(r, "bed", "مكان البطانة", read(in + "/intake.txt"), lining, int(env("SIDES", 48)), no); s.done(2, "bed"); }  // the lining before it is hollow: what it needs taken out of the hull
+    { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, int(env("SIDES", 64)), log); s.done(2, "duct"); }
+    { std::ofstream no; Shaping s = straight(r, "bed", "مكان البطانة", read(in + "/intake.txt"), lining, int(env("SIDES", 64)), no); s.done(2, "bed"); }  // the lining before it is hollow: what it needs taken out of the hull
     {
-        Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, int(env("SIDES", 48)), log);
+        Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, int(env("SIDES", 64)), log);
         std::vector<V3> first; double h = 0.4;  // where the lining's front plane cuts the hollow, between its second and third sections
         for (std::size_t i = 0; i < duct[2].size(); ++i) first.push_back(duct[2][i] * (1 - h) + duct[3][i] * h);
         hollow(s, "lining", "بطانة المدخل", lining[0][32], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + 3, duct.end()); return g; }());
