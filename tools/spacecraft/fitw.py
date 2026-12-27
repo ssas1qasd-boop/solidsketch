@@ -17,4 +17,4 @@ if __name__=='__main__':
         for k in range(len(d['n'])):
             X=d['X'][at[k]:at[k+1]]; a,b=np.percentile(st(R,X),60),np.percentile(st(F,X),60); r.append((a,b)); d['w'][k]=np.clip(d['w'][k]*np.clip((a+1)/max(b+1,1),.6,1.8)**.9,.03,.3)
         r=np.array(r); print(it,'err',np.abs(r[:,0]-r[:,1]).mean(),'bias',(r[:,1]-r[:,0]).mean(),'w',np.percentile(d['w'],[5,50,95])); np.savez(T+'traced.npz',**d)
-        subprocess.run('cd %s; python3 build.py ship pods skin >/tmp/w/l.txt && node view.js /tmp/w/b/scene.json /tmp/w/b/out.png >/dev/null 2>&1'%T,shell=True,check=True)
+        subprocess.run('cd %s; python3 build.py ship pods glass skin >/tmp/w/l.txt && node view.js /tmp/w/b/scene.json /tmp/w/b/out.png >/dev/null 2>&1'%T,shell=True,check=True)

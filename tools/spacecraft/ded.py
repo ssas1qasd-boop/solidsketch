@@ -2,7 +2,7 @@
 import sys,subprocess,numpy as np
 sys.path.insert(0,'/tmp/w'); import oridge as O, fitw
 T=fitw.T
-subprocess.run('cd %s; NOINK=1 python3 build.py ship pods skin >/tmp/w/l0.txt && node view.js /tmp/w/b/scene.json /tmp/w/b/out.png >/dev/null 2>&1'%T,shell=True,check=True)
+subprocess.run('cd %s; NOINK=1 python3 build.py ship pods glass skin >/tmp/w/l0.txt && node view.js /tmp/w/b/scene.json /tmp/w/b/out.png >/dev/null 2>&1'%T,shell=True,check=True)
 F=fitw.ours(); R=fitw.R
 def st(F,X,reach):
     x=(X[:,0]-O.X0+.5)*O.K-.5; y=(X[:,1]-O.Y0+.5)*O.K-.5; d=np.gradient(X,axis=0); a=np.arctan2(d[:,1],d[:,0]); i=np.round(a/np.pi*O.N).astype(int)%O.N; best=np.full(len(X),-99.)

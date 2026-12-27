@@ -1,6 +1,6 @@
 """The build drawn by hand: every profile is a page of the reference PDF on a plane at a typed distance, traced over with taps (Curve),
 then Make profile. sketch() writes the finger's steps and the page, and gives back the profile's points just as the app keeps them."""
-import numpy as np, core as K
+import json, os, numpy as np, core as K
 A=np.array
 BASE=dict(Top=A([[1,0,0],[0,1,0],[0,0,1.]]),Front=A([[1,0,0],[0,0,1],[0,-1,0.]]),Side=A([[0,1,0],[0,0,1],[1,0,0.]]))
 CHIP=dict(Top='Top (horizontal)',Front='Front (elevation)',Side='Side (elevation)'); AR=dict(Top='الأفقي',Front='الأمامي',Side='الجانبي')
@@ -60,9 +60,10 @@ def taps(T,corner=(),closed=True,frame=True):
     T=np.round(np.asarray(T,float),1); q=curve(T,corner,closed); R=K.REC; R+=['fold 0','chip Curve','fold 1']
     if frame: lo,hi=q.min(0),q.max(0); m=(hi-lo)*.06+2; R.append('frame %.1f %.1f %.1f %.1f'%(*(lo-m),*(hi+m)))
     R.append('taps '+' '.join('%g,%g%s'%(*p,',c' if i in corner else '') for i,p in enumerate(T))); return q
+FIT={int(k):v for k,v in json.load(open('fitted.json')).items() if int(k) in eval(os.environ.get('FIT','range(99)'))}   # taps moved until the outline lands on the picture's (the owner's drawing set), by page
 def sketch(T,pl,ar,en,corner=(),dims=(),caption=True):
     """one profile on its own page: T taps in the plane's u,v. -> its points, app's frame"""
-    T=np.round(np.asarray(T,float),1)
+    T=np.round(np.asarray(FIT.get(len(PAGES)+1,T),float),1)
     if caption: say(ar,en)
     go(pl); page(pl,[(T,tuple(corner),True)],ar,en,dims); q=taps(T,corner); K.REC+=['fold 0','chip Make profile']; return pl.at(K.region(np.round(q,6)))
 def quiet(L): K.REC+=L
