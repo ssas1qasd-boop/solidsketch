@@ -168,7 +168,7 @@ class UnderlayGl {
         }
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
-        GLES30.glEnable(GLES30.GL_CULL_FACE)
+        // culling stays off, as without a drawing: the cage's lines and the gizmo's arrows, drawn next, are bands seen from either side
     }
 
     private fun load(u: Underlay) {

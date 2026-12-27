@@ -116,8 +116,28 @@ chip Snap to Front
 keys 2
 wait 1500
 touch where 232 214 196 178 33 32 52 70 88 250 268 286 34 35 53 71 89
+mark one
+chip Deselect
+chip Frame
+wait 500
+touch point 286
+wait 900
+touch pull z -7 2000
+wait 900
+touch where 232 214 196 178 33 32 52 70 88 250 268 286 34 35 53 71 89
+mark two
+chip Deselect
+wait 300
+touch point 33
+wait 300
+touch point 32
+wait 900
+touch pull z 7 2000
+wait 900
+touch where 232 214 196 178 33 32 52 70 88 250 268 286 34 35 53 71 89
 mark views
 chip Deselect
+chip Frame
 touch frame 236.9 0 39 259.9 0 -24 900
 wait 300
 touch pinch 248 0 8 0.465 330 505

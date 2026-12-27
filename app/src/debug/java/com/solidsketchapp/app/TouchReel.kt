@@ -43,7 +43,7 @@ class TouchReel(private val hand: Hand, private val root: View, private val cam:
             "point" -> {
                 val c = clay() ?: return done(false, "no Clay session"); val i = a[1].toInt()
                 val p = SsView.project(cam, c.cage.at(i)) ?: return done(false, "behind the camera")
-                hand.tap(p[0], p[1]) { done(c.sel.toList() == listOf(i), "${c.sel} picked") }
+                hand.tap(p[0], p[1]) { done(i in c.sel, "${c.sel} picked") }
             }
             "pinch" -> { val p = at(1) ?: return done(false, "behind the camera"); pinch(p, n(4), doubleArrayOf(n(5), n(6))) { done(true, "%.3f mm per dp".format(Locale.US, SsView.worldPerPx(cam, null))) } }
             "where" -> {  // read only, for the measuring: the cage's points and where the smooth body passes for them

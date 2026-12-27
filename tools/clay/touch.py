@@ -26,7 +26,9 @@ out += ["clay points", "clay none", "fly -80.9 -302.2 179.9 150 0 -30 45 900", "
   "mark edge", OUT.format(0), *SEE_TOP, "wait 500", "touch frame 252 -87 5 263 -83.6 5 700", "wait 400", "touch pull y -4 1700", "wait 600",
   "mark snap", "chip Snap to Plan", "keys 2", "wait 1300", STATION,
   "mark snapfront", "chip Deselect", "touch tap 258.23 0 26.85", "wait 500", OUT.format(-55), *SEE_FRONT, "wait 300", "chip Snap to Front", "keys 2", "wait 1500", STATION,
-  "mark views", "chip Deselect", frame(-24, 39), "wait 300", OUT.format(0), "chip VIEW", "wait 450", "chip Isometric (default)", "wait 700", "touch pinch 248 -60 5 1.6 230 510", "wait 2200",
+  "mark one", "chip Deselect", "chip Frame", "wait 500", "touch point 286", "wait 900", "touch pull z -7 2000", "wait 900", STATION,
+  "mark two", "chip Deselect", "wait 300", "touch point 33", "wait 300", "touch point 32", "wait 900", "touch pull z 7 2000", "wait 900", STATION,
+  "mark views", "chip Deselect", "chip Frame", frame(-24, 39), "wait 300", OUT.format(0), "chip VIEW", "wait 450", "chip Isometric (default)", "wait 700", "touch pinch 248 -60 5 1.6 230 510", "wait 2200",
   "touch pinch 248 -60 5 0.33 330 560", "chip VIEW", "wait 450", "chip Top", "wait 2000", "chip VIEW", "wait 450", "chip Right (Side)", "wait 2000", "chip VIEW", "wait 450", "chip Isometric (default)", "wait 1500",
   "mark apply", "chip Frame", "chip Apply", "wait 2500", "touch off", "hide"]
 open(os.path.join(D, "touch.txt"), "w", encoding="utf-8").write("\n".join(out) + "\n")
