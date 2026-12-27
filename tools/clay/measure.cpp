@@ -54,6 +54,18 @@ static std::vector<V> samples(const Mesh &m, double step) {  // corners, and poi
     std::vector<V> o; for (const Tri &t : m) { const V a = t[1] - t[0], b = t[2] - t[0], c = t[2] - t[1]; const double l = std::sqrt(std::max({dot(a, a), dot(b, b), dot(c, c)})); const int n = std::max(1, std::min(40, int(l / step)));
         for (int i = 0; i <= n; ++i) for (int j = 0; i + j <= n; ++j) o.push_back(t[0] + a * (double(i) / n) + b * (double(j) / n)); } return o;
 }
+// the openings and seams (holes.txt, from rims.py): inside one, or within 0.3 of its outline as seen along its plane, there is no plain skin to compare
+struct Hole { std::string body; bool front, groove; std::vector<P2> c; };
+static std::vector<Hole> holes;
+static bool in_hole(const Hole &h, const V &p) {
+    if (!h.front && p[2] < 0) return false; const double x = p[0], y = h.front ? p[2] : std::fabs(p[1]), s = h.front || h.c[0][1] > 0 ? 1 : -1; bool in = false; double b = 1e18;
+    for (std::size_t i = 0, j = h.c.size() - 1; i < h.c.size(); j = i++) { const double ax = h.c[j][0], ay = h.c[j][1] * s, bx = h.c[i][0], by = h.c[i][1] * s, dx = bx - ax, dy = by - ay; if ((ay > y) != (by > y) && x < ax + dx * (y - ay) / dy) in = !in;
+        const double t = std::max(0., std::min(1., ((x - ax) * dx + (y - ay) * dy) / std::max(1e-18, dx * dx + dy * dy))); b = std::min(b, std::hypot(ax + dx * t - x, ay + dy * t - y)); }
+    return b < .3 || (in && !h.groove);
+}
+static std::map<std::string, Mesh> plain; static std::map<std::string, Tree> before;  // the app's own hull and canopy before the openings: a place that is not on it is a wall or floor of an opening
+static std::vector<V> skin(const std::string &n, const Mesh &m, double step, bool clay = false) { std::vector<V> p = samples(m, step), o; if (holes.empty()) return p; if (const auto f = before.find(n); clay && f != before.end()) { for (const V &x : p) if (f->second.dist(x) < .01) o.push_back(x); return o; }
+    for (const V &x : p) { bool no = false; for (auto &h : holes) if (h.body == n && in_hole(h, x)) { no = true; break; } if (!no) o.push_back(x); } return o; }
 static Stat far(const std::vector<V> &p, const std::vector<const Tree *> &t, const Tree *not_in = nullptr, const std::vector<const Tree *> &under = {}) {  // under: bodies that cover a place, so nobody sees it
     std::vector<double> d(p.size()); std::vector<std::thread> th; const int T = int(std::max(1u, std::thread::hardware_concurrency()));
     for (int k = 0; k < T; ++k) th.emplace_back([&, k] { for (std::size_t i = k; i < p.size(); i += T) { double b = 1e9; for (auto *q : t) b = std::min(b, q->dist(p[i])); bool no = b > 0.05 && not_in && not_in->inside(p[i]); if (b > 0.05 && !no) for (auto *q : under) if (q->dist(p[i]) > 0.01 && q->inside(p[i])) { no = true; break; } d[i] = no ? -1 : b; } });
@@ -84,9 +96,12 @@ int main(int c, char **v) {
     std::vector<std::string> all{"hull", "canopy", "nacelle", "lining", "fin"}; for (auto e : {"0", "1", "2", "0m", "1m"}) { all.push_back(std::string("pod_") + e); all.push_back(std::string("well_") + e); for (int i = 0; i < 6; ++i) all.push_back("ring" + std::to_string(i) + "_" + e); }
     std::map<std::string, Mesh> a, b; for (auto &n : all) { a[n] = load(A + "/" + n + ".txt"); b[n] = load(B + "/" + (n == "lining" ? "intake" : n) + ".txt"); if (a[n].empty() || b[n].empty()) { std::printf("missing %s\n", n.c_str()); a.erase(n); b.erase(n); } }
     std::vector<std::string> had; for (auto &n : all) if (a.count(n)) had.push_back(n); all = had;
-    const Mesh duct = load(B + "/duct.txt"); const Mesh lin = load(B + "/intake.txt"); const Tree dt(duct), lt(lin); std::map<std::string, Stat> small;
+    const Mesh duct = load(B + "/duct.txt"); const Mesh lin = load(B + "/intake.txt"); const Tree dt(duct), lt(lin); const Mesh duct2 = mirrored(duct); const Tree dt2(duct2); std::map<std::string, Stat> small;
+    { std::ifstream f(A + "/holes.txt"); std::string l; while (std::getline(f, l)) { std::istringstream q(l); Hole h; std::string ax, k; int n; q >> h.body >> ax >> k >> n; h.front = ax == "y"; h.groove = k == "groove"; h.c.resize(n); for (auto &x : h.c) q >> x[0] >> x[1]; holes.push_back(h); }
+        if (!holes.empty()) for (auto n : {"hull", "canopy"}) { plain[n] = load(A + "/plain/" + n + ".txt"); if (!plain[n].empty()) before.emplace(n, plain[n]); }
+        if (!holes.empty()) std::puts("(hull and canopy: the skin outside their openings and seams; those: rims.py. Outlines and cuts: before they were cut, plain/)"); }
     std::puts("== surface to surface, mm");
-    for (auto &n : all) { const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr);
+    for (auto &n : all) { const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(skin(n, a[n], .8, true), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}), r = far(skin(n, b[n], .8), {&ta}, hollow ? &dt : nullptr);
         const bool tiny = n.rfind("ring", 0) == 0; if (!tiny) { row(n, "clay to drawing", s, more); row(n, "drawing to clay", r, more); } else { auto &q = small["rings_" + n.substr(6)]; for (auto *x : {&s, &r}) for (std::size_t i = 0; i < x->e.size(); ++i) q.add(x->e[i], x->at[i]); } }
     for (auto &[n, s] : small) row(n, "both ways", s, more);
     std::puts("== the same, only what can be seen: places inside another body left out");
@@ -100,12 +115,14 @@ int main(int c, char **v) {
     std::map<std::string, Mesh> whole{{"hull", b["hull"]}, {"canopy", b["canopy"]}, {"fin", b["fin"]}, {"nacelle", b["nacelle"]}, {"nacelle2", mirrored(b["nacelle"])}}; std::map<std::string, Tree> wt; for (auto &[n, m] : whole) wt.emplace(n, m);
     for (std::string n : {"hull", "canopy", "nacelle", "lining", "fin", "pod_0", "pod_1", "pod_2"}) { if (!a.count(n)) continue; std::vector<const Tree *> u; for (auto &[k, t] : wt) if (k != n && !(n == "lining" && k == "nacelle")) u.push_back(&t);
         const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; 
-        std::vector<V> ps = samples(a[n], .8), qs = samples(b[n], .8), pj, qj;
+        std::vector<V> ps = skin(n, a[n], .8, true), qs = skin(n, b[n], .8), pj, qj;
         if (hollow) { split(ps, pj); split(qs, qj); }
-        Stat s = far(ps, hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}, nullptr, u), r = far(qs, {&ta}, hollow ? &dt : nullptr, u);
+        auto w = u; if (n == "hull" && !holes.empty()) { w.push_back(&dt); w.push_back(&dt2); }  // the set draws the hull whole: what of it lies in the intakes' hollows is cut away
+        Stat s = far(ps, hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}, nullptr, u), r = far(qs, {&ta}, hollow ? &dt : nullptr, w);
         if (hollow) { Stat j = far(pj, {&tb, &dt, &lt}, nullptr, u), h = far(qj, {&ta}, &dt, u); for (std::size_t i = 0; i < h.e.size(); ++i) j.add(h.e[i], h.at[i]); row(n, "hidden joint, engine on lining", j, more); }
         for (std::size_t i = 0; i < r.e.size(); ++i) s.add(r.e[i], r.at[i]); row(n, "seen, both ways", s, more); }
     for (auto n : {"nacelle", "lining"}) if (a.count(n)) { a[std::string(n) + "2"] = mirrored(a[n]); b[std::string(n) + "2"] = mirrored(b[n]); }
+    const auto cutaway = a; for (auto n : {"hull", "canopy"}) { Mesh m = load(A + "/plain/" + n + ".txt"); if (!m.empty()) a[n] = m; }
     std::vector<std::string> nm; for (auto &[n, m] : a) nm.push_back(n);
     std::puts("== outlines of the whole ship on the drawing's planes, mm");
     for (int ax : {2, 1, 0}) { const int i = ax == 0 ? 1 : 0, j = ax == 2 ? 1 : 2; std::vector<P2> E[2]; for (int s = 0; s < 2; ++s) { Raster r(-110, -110, 310, 110, 25); int k = 0; for (auto &n : nm) { for (auto &t : (s ? b : a)[n]) r.tri({t[0][i], t[0][j]}, {t[1][i], t[1][j]}, {t[2][i], t[2][j]}, 0, 0, 0, k); ++k; } E[s] = r.edge(-1); }
@@ -114,6 +131,7 @@ int main(int c, char **v) {
     const std::vector<std::pair<int, std::vector<double>>> cuts{{0, {1, 5, 13, 30, 54, 75, 97, 118, 138, 160, 175, 190, 205, 220, 235, 248, 265, 280, 292, 299}}, {1, {0, -20, -41.2, -50, -60, -70, -85}}, {2, {-25, -15, -5, 0, 5, 15, 25, 35, 45, 55, 65}}};
     std::map<std::string, Stat> per; for (auto &[ax, at] : cuts) for (double q : at) for (auto &n : nm) { const auto x = cut(a[n], ax, q), y = cut(b[n], ax, q); if (x.empty() || y.empty()) continue; const bool hollow = n.rfind("nacelle", 0) == 0 || n.rfind("lining", 0) == 0; if (hollow) continue; const auto px = along(x, ax, .1), py = along(y, ax, .1); const Near nx(px, .5), ny(py, .5); auto &s = per[(n.rfind("ring", 0) == 0 ? "rings" : n) + std::string(ax == 0 ? " x" : ax == 1 ? " y" : " z")]; for (auto &p : px) s.add(ny.dist(p), {p[0], p[1], q}); for (auto &p : py) s.add(nx.dist(p), {p[0], p[1], q}); }
     for (auto &[n, s] : per) row(n.substr(0, n.size() - 2), std::string("cuts across ") + n.back() + ", both ways", s, more);
+    a = cutaway;
     std::ifstream ci(B + "/cam.num"); if (!ci) return 0; double C[15]; for (double &x : C) ci >> x;
     std::puts("== the picture: points measured on it against the ship seen by its camera, mm at the place's own depth");
     std::vector<std::array<std::string, 2>> key; std::vector<P2> pt; std::vector<double> theirs, mm; { std::ifstream f(B + "/picture.num"); std::string w, k; double x, y, m, e; while (f >> w >> k >> x >> y >> m >> e) { key.push_back({w, k}); pt.push_back({x, y}); mm.push_back(m); theirs.push_back(e); } }

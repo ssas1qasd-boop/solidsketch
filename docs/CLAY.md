@@ -30,3 +30,6 @@ document's `underlays`. One undo step per Apply; inside a session Undo takes its
 
 Replay lines (test commands `clay`, `part`, `views`): the word lists are beside each command in `EditorActivity.testCommand`
 and in `ClayTool.command`.
+
+Measuring what the app saved: `fromss.py <file.ss> <folder>`; `rims.py <drawing set> <folder>` (edges of every opening and seam on its outline; writes
+holes.txt); the hull and canopy as they were before their openings go in `<folder>/plain/`; `measure <folder> <targets> more`. `tint` + `page.py`: the results page.
