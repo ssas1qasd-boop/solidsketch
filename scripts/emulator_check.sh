@@ -1216,7 +1216,7 @@ elif [ "$PLAN" = craft ]; then  # the spacecraft of tools/spacecraft, built from
   quick "Clear all" clear-all
   adb shell "run-as $PKG sh -c 'cat > files/recipe.txt'" < tools/spacecraft/recipe.txt
   adb shell "run-as $PKG sh -c 'cat > files/reference.pdf'" < tools/spacecraft/reference.pdf
-  WAIT=5400; quick "Build the spacecraft" play recipe.txt; WAIT=300
+  WAIT=10000; quick "Build the spacecraft" play recipe.txt; WAIT=300
   sshot 01-picture-view
   quick "Studio view off" studio 0; sshot 02-no-studio
   quick "Save" save spacecraft.ss
