@@ -81,14 +81,13 @@ class Hand(private val root: View) {
     /** The buttons' rectangles in px: a point on the model must not lie under one. */
     fun covers(x: Double, y: Double): Boolean = nodes().any { canTap(it) && it.size.width * 1L * it.size.height < root.width * 1L * root.height / 3 && it.boundsInRoot.contains(Offset((x * dn).toFloat(), (y * dn).toFloat())) }
 
-    /** The part of the screen (dp: left, top, right, bottom) between the bars and the panel, left of the round view buttons. */
+    /** The part of the screen (dp: left, top, right, bottom) between the bars and the panel. */
     fun free(): DoubleArray {
         val h = root.height
         val bs = nodes().filter { canTap(it) && it.size.height < h / 3 && it.size.width > 0 }.map { it.boundsInRoot }.filter { it.height > 0 }
         val low = bs.filter { it.center.y > 0.45f * h && it.left < 0.6f * root.width }.minOfOrNull { it.top } ?: (0.8f * h)
         val top = bs.filter { it.center.y < 0.2f * h }.maxOfOrNull { it.bottom } ?: 0f
-        val side = bs.filter { it.left > 0.7f * root.width && it.center.y > 0.2f * h && it.center.y < low }.minOfOrNull { it.left } ?: root.width.toFloat()
-        return doubleArrayOf(14.0, (top / dn).toDouble() + 92, (side / dn).toDouble() - 14, (low / dn).toDouble() - 26)
+        return doubleArrayOf(14.0, (top / dn).toDouble() + 92, (root.width / dn).toDouble() - 14, (low / dn).toDouble() - 26)
     }
 
     /** The finger moves to (x, y) px as a person's does: quicker over a longer way, slowing at the end. */
