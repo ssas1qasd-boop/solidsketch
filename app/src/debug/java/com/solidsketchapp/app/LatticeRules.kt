@@ -34,9 +34,8 @@ object LatticeRules {
         }
     }
 
-    /** A box lattice of nx x ny x nz points round [bounds] (min x, y, z, max x, y, z), 2 % of the diagonal outside. */
-    fun box(bounds: DoubleArray, nx: Int, ny: Int, nz: Int): Lattice {
-        val m = margin(bounds)
+    /** A box lattice of nx x ny x nz points round [bounds] (min x, y, z, max x, y, z), 2 % of the diagonal ([m]) outside. */
+    fun box(bounds: DoubleArray, nx: Int, ny: Int, nz: Int, m: Double = margin(bounds)): Lattice {
         val o = DoubleArray(3) { bounds[it] - m }
         val s = DoubleArray(3) { bounds[3 + it] - bounds[it] + 2 * m }
         val frame = doubleArrayOf(o[0], o[1], o[2], s[0], 0.0, 0.0, 0.0, s[1], 0.0, 0.0, 0.0, s[2])

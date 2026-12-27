@@ -34,7 +34,9 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
                                     *  base every normal command edits; empty = no Sky. */
                                    val sky: List<com.solidsketchapp.app.sky.SkyOp> = emptyList(),
                                    /** M10 K2 (MAPPING section 6): the Extrude direction it was made with, or null. */
-                                   val extrudeDir: DoubleArray? = null) {
+                                   val extrudeDir: DoubleArray? = null,
+                                   /** docs/CLAY.md: the control cage it was shaped with, or null. */
+                                   val clay: Clay? = null) {
         constructor(id: Int, name: String, color: Int, mesh: Long) : this(id, name, color, mesh, false, null)
         constructor(id: Int, name: String, color: Int, mesh: Long, sky: List<com.solidsketchapp.app.sky.SkyOp>, extrudeDir: DoubleArray?) :
             this(id, name, color, mesh, false, null, sky, extrudeDir)
@@ -65,9 +67,11 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         }
         /** The same body hidden or shown (web: { ...b, hidden }): a new record sharing the mesh, so an undo step taken
          *  before keeps the body as it was then. */
-        fun withHidden(h: Boolean) = Body(id, name, color, mesh, h, this, sky, extrudeDir)
+        fun withHidden(h: Boolean) = Body(id, name, color, mesh, h, this, sky, extrudeDir, clay)
+        /** The same body with the cage [c] (null: none). */
+        fun withClay(c: Clay?) = if (c == null && clay == null) this else Body(id, name, color, mesh, hidden, this, sky, extrudeDir, c)
         /** Owner 6.6h: the same body drawn in another colour (the Bend tool's red refusal), sharing everything. */
-        fun withColor(c: Int) = Body(id, name, c, mesh, hidden, this, sky, extrudeDir)
+        fun withColor(c: Int) = Body(id, name, c, mesh, hidden, this, sky, extrudeDir, clay)
         /** M10 K2: the same base with other Sky ops (a Sky step). */
         fun withSky(ops: List<com.solidsketchapp.app.sky.SkyOp>) = Body(id, name, color, mesh, hidden, null, ops, extrudeDir)
         /** M10 K2: a normal edit's new base, with this body's Sky ops (evaluated again on it) and Extrude direction. */

@@ -590,7 +590,7 @@ class EditorActivity : ComponentActivity() {
     /** The newest body gets the name a recorded build calls it by. */
     private fun nameBody(b: Extruder.Body, name: String) {
         val cur = extruder.bodies.firstOrNull { it.id == b.id } ?: return
-        replaceBody(cur, Extruder.Body(cur.id, name, cur.color, SsNative.retain(cur.mesh)))
+        replaceBody(cur, Extruder.Body(cur.id, name, cur.color, SsNative.retain(cur.mesh)).withClay(cur.clay))
     }
 
     /** The lines of a closed shape on the plane [v] (origin, u, v, normal, then its points) appear as if drawn. */
@@ -1092,6 +1092,40 @@ class EditorActivity : ComponentActivity() {
                     if (t.kind == SceneTool.SMOOTH || t.kind == SceneTool.MOUNTAIN) t.changed()
                     redraw(); done(true, args.joinToString(" "))
                 }
+                "clay" -> {  // clay start body [own|box|ball|round [parts...]] · clay apply | cancel | (ClayTool.command)
+                    if (args[0] == "start") {
+                        val b = sceneBody(args[1]) ?: return done(false, "no body")
+                        clearSelection(); selBody = b
+                        val kind = listOf("kept", "own", "box", "ball", "round").indexOf(args.getOrNull(2) ?: "").takeIf { it >= 0 } ?: ClayTool.guess(b)
+                        val p = args.drop(3).map { it.toInt() }
+                        startClay(b, kind, IntArray(3) { p.getOrNull(it) ?: p.firstOrNull() ?: 2 }) { testWaitIdle { done(clay != null, "${clay?.cage?.nv} points") } }
+                        return
+                    }
+                    if (args[0] == "cancel") { closeClay(); return done(true, "") }
+                    val t = clay ?: return done(false, "no Clay session")
+                    val was = extruder.bodies
+                    val (ok, why) = t.command(args)
+                    testWaitIdle { done(ok && (args[0] != "apply" || extruder.bodies !== was), why) }
+                }
+                "part" -> {  // part start body · part box x0 y0 z0 x1 y1 z1 n soft · part move i j k dx dy dz ... · part scale k · part apply | cancel
+                    fun n(i: Int) = args[i].toDouble()
+                    val l = lat
+                    when (args[0]) {
+                        "start" -> { val b = sceneBody(args[1]) ?: return done(false, "no body"); clearSelection(); selBody = b; startLattice(b); return testWaitIdle { done(lat != null, "") } }
+                        "cancel" -> { latDrop(); redraw(); return done(true, "") }
+                    }
+                    if (l == null) return done(false, "no lattice")
+                    when (args[0]) {
+                        "box" -> { latPartSet(l, DoubleArray(6) { n(1 + it) }, args[7].toInt(), args.getOrNull(8)?.toDouble()); return testWaitIdle { done(l.part != null, "${SsNative.triangleCount(l.base)} triangles") } }
+                        "pick" -> { l.sel.clear(); l.sel.addAll(args.drop(1).map { it.toInt() }); l.rev++; redraw() }
+                        "all" -> { l.sel.clear(); l.sel.addAll(0 until l.lat.count); l.rev++; redraw() }
+                        "move" -> { l.moved = LatticeRules.transform(l.moved, l.eff(), SsMove.translation(doubleArrayOf(n(1), n(2), n(3)))); latChanged(l) }
+                        "scale" -> { l.moved = LatticeRules.scaleAxes(l.moved, l.eff(), n(1), n(2), n(3)); latChanged(l) }
+                        "apply" -> return testWaitIdle { latApply(); testWaitIdle { done(lat == null, "") } }
+                        else -> return done(false, "unknown")
+                    }
+                    testWaitIdle { done(true, "") }
+                }
                 "scene-end" -> { val n = extruder.bodies.size; if (args.getOrNull(0) == "apply") scene?.apply() else closeScene()
                     args.getOrNull(1)?.let { if (extruder.bodies.size <= n0) return done(false, "nothing drawn"); nameBody(extruder.bodies.last(), it) }
                     n0 = extruder.bodies.size
@@ -1374,7 +1408,7 @@ class EditorActivity : ComponentActivity() {
 
     /** Runs [then] once no worker is busy (extrude, move / fillet / shell, file), checking every 200 ms. */
     private fun testWaitIdle(then: () -> Unit) {
-        if (extruder.busy || moveBusy || fileBusy || faceWorking || extruder.session != null || (sh?.let { it.working } == true) || scene?.working == true || sw?.working == true || rv?.working == true) glView.postDelayed({ testWaitIdle(then) }, if (playing) 40 else 200)
+        if (extruder.busy || moveBusy || fileBusy || faceWorking || extruder.session != null || (sh?.let { it.working } == true) || scene?.working == true || clay?.working == true || lat?.working == true || sw?.working == true || rv?.working == true) glView.postDelayed({ testWaitIdle(then) }, if (playing) 40 else 200)
         else glView.postDelayed(then, if (playing) 50 else 300)
     }
 
@@ -1398,6 +1432,7 @@ class EditorActivity : ComponentActivity() {
         val overlay = mutableListOf<EditorRenderer.Batch>()
         offset?.let { overlay.addAll(it.batches()) }
         lat?.let { overlay.addAll(latBatches(it)) }
+        clay?.let { overlay.addAll(it.batches()) }
         if (profs.isNotEmpty() || paths.isNotEmpty()) overlay.addAll(swBatches())  // M9 items 9-10
         oe?.let { o -> oeBatch(o)?.let { overlay.add(it) } }  // M9 item 7
         if (pj != null || imps.isNotEmpty()) overlay.addAll(pjBatches())  // M9 item 18
@@ -1485,7 +1520,8 @@ class EditorActivity : ComponentActivity() {
         }
         updateStatus()
         val drawn =
-            scene?.let { t -> extruder.shown.map { if (it === t.body) t.preview ?: it else it } }
+            clay?.let { t -> extruder.shown.map { if (it === t.body) t.preview ?: it else it } }
+                ?: scene?.let { t -> extruder.shown.map { if (it === t.body) t.preview ?: it else it } }
                 ?: bend?.let { bd -> extruder.shown.map { if (it === bd.body) bd.preview ?: it else it } }
                 ?: lat?.let { l -> extruder.shown.map { if (it === l.body) l.preview ?: it else it } }
                 ?: fil?.let { f -> extruder.shown.map { if (it === f.body) f.preview ?: f.tinted else it } }
@@ -1498,7 +1534,7 @@ class EditorActivity : ComponentActivity() {
         if (studioOn) drawn.forEach { it.wires }
         renderer.setState(EditorRenderer.State(cam.copyOf(), grid, sketching && p == null, overlay, ratio, drawn,
             preview, color, previewThrough = color == Extruder.CUT_RED,
-            selected = if (showSel && selFace < 0 && bend == null && fil == null && scene == null) sb else null, shaded = shaded,
+            selected = if (showSel && selFace < 0 && bend == null && fil == null && scene == null && clay == null && lat == null) sb else null, shaded = shaded,
             moving = moving, movingMatrix = movingMatrix, ghost = ghost, ghostColor = ghostColor, ghostAlpha = ghostAlpha,
             refImage = refImg?.takeIf { !it.hidden }?.let { ri -> EditorRenderer.RefImage(ri.bitmap, imgCorners(ri), ri.opacity.toFloat()) },
             studio = studioOn))
@@ -1539,6 +1575,8 @@ class EditorActivity : ComponentActivity() {
         anim?.cancel()
         closeBend()
         closeScene()
+        clay?.let { if (back && it.undo()) { toast("Undo · Clay"); return }; closeClay() }  // the session's own steps first
+        latDrop()
         val name = if (back) history.undo() else history.redo()
         autosaveForce = true  // step 7.3: web restore() saves after every Undo / Redo
         toast(when {
@@ -1594,6 +1632,7 @@ class EditorActivity : ComponentActivity() {
         rvDrop()
         pg = null
         latDrop()
+        closeClay()
         tools.endModes()  // M9: a tool change ends Arc / Trim (web setTool: endModes)
         swDrop()
         xfDrop()
@@ -2407,7 +2446,7 @@ class EditorActivity : ComponentActivity() {
                 s.copy -> extruder.copyBody(mesh, like)
                 // M10 K7 (agent D): a Sky body's op axes and Extrude direction turn with it (MAPPING section 2)
                 host.sky.isNotEmpty() || host.extrudeDir != null -> com.solidsketchapp.app.sky.SkyRigid.moved(host, mesh, m)
-                else -> Extruder.Body(host.id, host.name, host.color, mesh)
+                else -> Extruder.Body(host.id, host.name, host.color, mesh).withClay(host.clay?.moved(m))
             }
             runOnUiThread { moveDone(s, body) }
         }.start()
@@ -2481,7 +2520,7 @@ class EditorActivity : ComponentActivity() {
         redraw()
         Thread {
             val mesh = SsMove.transform(host.mesh, m)
-            val body = if (mesh == 0L) null else make?.invoke(mesh) ?: Extruder.Body(host.id, host.name, host.color, mesh)
+            val body = if (mesh == 0L) null else make?.invoke(mesh) ?: Extruder.Body(host.id, host.name, host.color, mesh).withClay(host.clay?.moved(m))
             runOnUiThread {
                 moveBusy = false
                 done(body)
@@ -3219,7 +3258,7 @@ class EditorActivity : ComponentActivity() {
         val b = selBody
         val f = face
         if (b == null || selFace < 0 || f == null || f.bodyId != b.id || tools.tool != SketchTools.SELECT || sketching || fil != null ||
-            bend != null || scene != null || mir != null || tr != null || ub != null || offset != null || sh != null) { stDrop(); return }
+            bend != null || scene != null || clay != null || mir != null || tr != null || ub != null || offset != null || sh != null) { stDrop(); return }
         val s = st
         if (s != null && s.cur === b && s.curFace == selFace) return
         stDrop()
@@ -4185,7 +4224,7 @@ class EditorActivity : ComponentActivity() {
         if (c == cur.color) return
         val pre = extruder.bodies.toList()
         step("Material")
-        val nb = Extruder.Body(cur.id, cur.name, c, SsNative.retain(cur.mesh))
+        val nb = Extruder.Body(cur.id, cur.name, c, SsNative.retain(cur.mesh)).withClay(cur.clay)
         replaceBody(cur, nb)
         matFor = nb
         pushFeat("Material", b.id, FeatP.Mat(key, base), pre)
@@ -6599,7 +6638,7 @@ class EditorActivity : ComponentActivity() {
 
     // ---- owner 2026-11-18: Lattice deform (3ds Max FFD): control points round the body, the body follows smoothly ----
 
-    private class Lat(val body: Extruder.Body, val base: Long, var lat: LatticeRules.Lattice, val capped: Boolean) {
+    private class Lat(val body: Extruder.Body, var base: Long, var lat: LatticeRules.Lattice, val capped: Boolean) {
         var moved: DoubleArray = lat.rest.copyOf()
         val sel = LinkedHashSet<Int>()
         var preview: Extruder.Body? = null
@@ -6618,6 +6657,20 @@ class EditorActivity : ComponentActivity() {
         var allVertices by mutableStateOf(false)
         var tension by mutableStateOf(0.0)
         var continuity by mutableStateOf(0.0)
+        // docs/CLAY.md: the lattice on a part of the body: its box (null: the whole body), the soft border inside it
+        var part: DoubleArray? = null
+        var soft = 0.0
+        var framing by mutableStateOf(false)   // the next frame picks the part
+        var front by mutableStateOf(false)     // only the side that faces the eye
+        fun box(nx: Int, ny: Int, nz: Int) = part?.let { LatticeRules.box(it, nx, ny, nz, 0.0) } ?: LatticeRules.box(body.bounds, nx, ny, nz)
+        fun open() = part?.let { ClayRules.openSides(it, body.bounds) } ?: 63
+        /** The box the points inside follow in. */
+        fun region() = part ?: lat.frame.let { f -> doubleArrayOf(f[0], f[1], f[2], f[0] + f[3], f[1] + f[7], f[2] + f[11]) }
+        /** A body with a control cage: the lattice moves the cage's points, when enough of them are inside. */
+        fun cage(): Clay? = body.clay?.takeIf { c ->
+            val r = region()
+            lat.kind == LatticeRules.BOX && (part == null || (0 until c.cage[0].toInt()).count { p -> (0..2).all { c.cage[3 + 3 * p + it] > r[it] && c.cage[3 + 3 * p + it] < r[3 + it] } } >= 4)
+        }
         /** The points the gizmo and Scale work on: all of them in Lattice mode, else the picked ones. */
         fun eff(): Collection<Int> = if (whole) (0 until lat.count).toList() else sel
     }
@@ -6627,7 +6680,7 @@ class EditorActivity : ComponentActivity() {
 
     /** Lattice deform on [b]: the body refined (edges up to 1/60 of its size, at most 150,000 triangles) on a worker,
      *  then a 4x4x4 box lattice round it. */
-    private fun startLattice(b: Extruder.Body) {
+    private fun startLattice(b: Extruder.Body, part: DoubleArray? = null) {
         if (bodyBusy()) return
         endMove()
         moveBusy = true
@@ -6646,6 +6699,7 @@ class EditorActivity : ComponentActivity() {
                 lat = Lat(b, r, LatticeRules.box(bb, 4, 4, 4), capped)
                 toast(if (capped) "The body is big · refined only up to 150,000 triangles, the bend may show facets"
                       else "Lattice deform · tap control points, then drag the gizmo")
+                if (part != null) latPartSet(lat!!, part, 3, null)
                 redraw()
             }
         }.start()
@@ -6668,6 +6722,43 @@ class EditorActivity : ComponentActivity() {
         redraw()
     }
 
+    /** The part inside the frame [r] (dp); framed again from another side, only what both frames hold. */
+    private fun latPart(l: Lat, r: DoubleArray) {
+        if (moveBusy) return
+        moveBusy = true
+        val c = cam.copyOf(); val eye = SsView.position(c); val tris = l.body.tris; val front = l.front; val was = l.part
+        Thread {
+            val b = ClayRules.partBox(tris, { SsView.project(c, it) }, { SceneRules.sub(eye, it) }, r, front, was)
+            runOnUiThread {
+                moveBusy = false
+                if (lat !== l) return@runOnUiThread
+                if (b == null) { toast("Nothing of the body in the frame"); redraw() } else latPartSet(l, b, l.lat.n[0].coerceAtMost(3), null)
+            }
+        }.start()
+    }
+
+    /** The lattice on the part of the body inside [box] (null: the whole body again): that part cut finer on a worker. */
+    private fun latPartSet(l: Lat, box: DoubleArray?, n: Int, soft: Double?) {
+        if (moveBusy) return
+        moveBusy = true
+        val src = l.body.mesh.let { SsNative.retain(it) }
+        val on = box ?: l.body.bounds
+        val diag = sqrt((0..2).sumOf { (on[3 + it] - on[it]).let { d -> d * d } })
+        Thread {
+            val r = if (box == null) SsMove.latticeRefine(src, max(diag / 60, 1e-4), LatticeRules.MAX_TRIS) else SsClay.refinePart(src, box, max(diag / 50, 1e-4), LatticeRules.MAX_TRIS)
+            SsNative.free(src)
+            runOnUiThread {
+                moveBusy = false
+                if (r == 0L || lat !== l) { if (r != 0L) SsNative.free(r); redraw(); return@runOnUiThread }
+                SsNative.free(l.base); l.base = r
+                l.part = box
+                l.soft = soft ?: ((0..2).minOf { on[3 + it] - on[it] } / 3)
+                l.whole = false; l.allVertices = false; l.framing = false
+                latSet(l, l.box(n, n, n), "$n×$n×$n")
+            }
+        }.start()
+    }
+
     /** The deformed body for the points as they are, made on a worker (changes meanwhile are taken up when it is done). */
     private fun latChanged(l: Lat) {
         l.rev++
@@ -6676,11 +6767,18 @@ class EditorActivity : ComponentActivity() {
         val ll = l.lat; val mv = l.moved.copyOf()
         val flags = if (l.allVertices) 1 else 0; val ten = l.tension / 100; val con = l.continuity / 100
         val m = SsNative.retain(l.base)
+        val cage = l.cage(); val part = l.part != null; val region = l.region(); val soft = if (part) l.soft else 0.0; val open = l.open()
         Thread {
             val t0 = System.nanoTime()
-            val r = SsMove.lattice(m, ll.kind, ll.n, ll.frame, ll.rest, mv, flags, ten, con)
-            val nb = if (r != 0L) Extruder.Body(l.body.id, l.body.name, l.body.color, r) else null
-            val err = if (r == 0L) SsMove.latticeError() else null
+            var made: Clay? = null
+            var err: String? = null
+            val r = if (cage != null) {
+                val p = SsClay.latticePoints(cage.cage.copyOfRange(3, 3 + 3 * cage.cage[0].toInt()), ll.n, ll.frame, ll.rest, mv, region, soft, open, ten, con)
+                made = p?.let { Clay(cage.cage.copyOf().also { c -> p.copyInto(c, 3) }, cage.level) }
+                (made?.let { SsClay.mesh(it.cage, it.level) } ?: 0L).also { if (it == 0L) err = SsClay.error() }
+            } else if (part) SsClay.latticePart(m, ll.n, ll.frame, ll.rest, mv, region, soft, open, ten, con).also { if (it == 0L) err = SsClay.error() }
+            else SsMove.lattice(m, ll.kind, ll.n, ll.frame, ll.rest, mv, flags, ten, con).also { if (it == 0L) err = SsMove.latticeError() }
+            val nb = if (r != 0L) Extruder.Body(l.body.id, l.body.name, l.body.color, r).withClay(made) else null
             if (BuildConfig.DEBUG) android.util.Log.d("SsLattice", "${SsNative.triangleCount(m)} triangles, ${(System.nanoTime() - t0) / 1e6} ms")
             SsNative.free(m)
             runOnUiThread {
@@ -6698,8 +6796,8 @@ class EditorActivity : ComponentActivity() {
         val p = l.preview
         if (p == null) { toast("Nothing applied · move control points first"); return }
         if (l.body !in extruder.bodies) { latDrop(); redraw(); return }
-        step("Lattice deform")
-        val nb = Extruder.Body(l.body.id, l.body.name, l.body.color, SsNative.retain(p.mesh))
+        step(if (l.part != null) "Lattice on a part" else "Lattice deform")
+        val nb = Extruder.Body(l.body.id, l.body.name, l.body.color, SsNative.retain(p.mesh)).withClay(p.clay)
         replaceBody(l.body, nb)
         latDrop()
         toast("Lattice deform applied · Undo takes it back")
@@ -6756,7 +6854,7 @@ class EditorActivity : ComponentActivity() {
 
     @Composable
     private fun LatRect() {
-        val r = lat?.rect ?: return
+        val r = lat?.rect ?: clay?.rect ?: return
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
             val d = density
             val tl = androidx.compose.ui.geometry.Offset((minOf(r[0], r[2]) * d).toFloat(), (minOf(r[1], r[3]) * d).toFloat())
@@ -6773,17 +6871,38 @@ class EditorActivity : ComponentActivity() {
         l.rev
         SsFoldHandle(panelHint())
         val bb = l.body.bounds
+        PRow(PR.FIRST) {  // docs/CLAY.md: the whole body, or the part inside a frame
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SsChip("Whole body", l.part == null && !l.framing, { if (l.part != null) latPartSet(l, null, 4, null) else { l.framing = false; redraw() } })
+                SsChip(if (l.part == null) "Frame a part" else "Frame again", l.framing, { l.framing = !l.framing; l.boxSelect = false; redraw() })
+                if (l.framing || l.part != null) SsChip("Front side only", l.front, { l.front = !l.front; redraw() })
+                l.part?.let { p ->
+                    for (d in 0..2) SsChip("${"XYZ"[d]} ${ClayRules.num(p[d])} … ${ClayRules.num(p[3 + d])}", false, {
+                        keypad = Keypad("${"XYZ"[d]} FROM", p[d], null) { t ->
+                            val a = t.toDoubleOrNull() ?: return@Keypad "Type a number"
+                            glView.post { keypad = Keypad("${"XYZ"[d]} TO", p[3 + d], null) { u ->
+                                val b = u.toDoubleOrNull() ?: return@Keypad "Type a number"
+                                if (b - a < 1e-3) return@Keypad "Type more than ${ClayRules.num(a)}"
+                                latPartSet(l, p.copyOf().also { q -> q[d] = a; q[3 + d] = b }, l.lat.n[0], null); null
+                            }; redraw() }
+                            null
+                        }
+                    })
+                }
+            }
+        }
+        l.part?.let { p -> PRow { FilSlider("Soft border", l.soft, 0.0, (0..2).maxOf { p[3 + it] - p[it] } / 2, 0.1, "%.1f") { v -> l.soft = max(0.0, v); latChanged(l); redraw() } } }
         PRow(PR.FIRST) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((name, k) in listOf("2×2×2" to 2, "3×3×3" to 3, "4×4×4" to 4))
-                    SsChip(name, l.typeName == name, { latSet(l, LatticeRules.box(bb, k, k, k), name) })
+                    SsChip(name, l.typeName == name, { latSet(l, l.box(k, k, k), name) })
                 SsChip(if (l.typeName.startsWith("Custom")) l.typeName else "Custom", l.typeName.startsWith("Custom"), {
                     keypad = Keypad("POINTS A SIDE", 5.0, null, unit = "") { t ->
                         val n = LatticeRules.parseSize(t) ?: return@Keypad "Type 2 to 8 points a side, for example 5"
-                        latSet(l, LatticeRules.box(bb, n[0], n[1], n[2]), "Custom ${n[0]}×${n[1]}×${n[2]}"); null
+                        latSet(l, l.box(n[0], n[1], n[2]), "Custom ${n[0]}×${n[1]}×${n[2]}"); null
                     }
                 })
-                SsChip("Cylinder", l.typeName == "Cylinder", { latSet(l, LatticeRules.cylinder(bb), "Cylinder") })
+                if (l.part == null) SsChip("Cylinder", l.typeName == "Cylinder", { latSet(l, LatticeRules.cylinder(bb), "Cylinder") })
             }
         }
         PRow {
@@ -6792,7 +6911,7 @@ class EditorActivity : ComponentActivity() {
                 SsChip("Lattice", l.whole, { l.whole = true; l.boxSelect = false; l.rev++; redraw() })
                 if (!l.whole) {
                     SsChip("Select all", false, { l.sel.clear(); l.sel.addAll(0 until l.lat.count); l.rev++; redraw() })
-                    SsChip("Frame select", l.boxSelect, { l.boxSelect = !l.boxSelect; redraw() })
+                    SsChip("Frame select", l.boxSelect, { l.boxSelect = !l.boxSelect; l.framing = false; redraw() })
                     if (l.sel.isNotEmpty()) SsChip("Deselect", false, { l.sel.clear(); l.rev++; redraw() })
                 }
                 SsChip("Reset", false, { latSet(l, l.lat.let { LatticeRules.Lattice(it.kind, it.n, it.frame, it.rest) }, l.typeName) })
@@ -6818,7 +6937,7 @@ class EditorActivity : ComponentActivity() {
                 }
             }
         }
-        PRow {
+        if (l.part == null) PRow {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 SsChip("Only In Volume", !l.allVertices, { l.allVertices = false; latChanged(l); redraw() })
                 SsChip("All Vertices", l.allVertices, { l.allVertices = true; latChanged(l); redraw() })
@@ -6877,6 +6996,149 @@ class EditorActivity : ComponentActivity() {
                 }
             }.start()
         }
+    }
+
+    // ---- Clay (docs/CLAY.md; the tool itself is in ClayTool.kt) ----
+
+    private var clay by mutableStateOf<ClayTool?>(null)
+    private val clayHost = object : ClayTool.Host {
+        override val cam get() = this@EditorActivity.cam
+        override fun ui(f: () -> Unit) = runOnUiThread(f)
+        override fun redraw() = this@EditorActivity.redraw()
+        override fun toast(text: String) = this@EditorActivity.toast(text)
+        override fun isOpen(t: ClayTool) = clay === t
+        override fun line(segs: FloatArray, color: Int, px: Double) = thick(segs, color, px)
+        override fun seen(p: DoubleArray): Boolean {
+            val s = SsView.project(cam, p) ?: return false
+            val b = clay?.preview ?: clay?.body ?: return true
+            val r = SsView.ray(cam, s[0], s[1])
+            val h = SsFaces.pick(b.mesh, r) ?: return true
+            return SceneRules.dot(SceneRules.sub(p, r.copyOf(3)), r.copyOfRange(3, 6)) < h[1] + 0.02 * (clay?.cage?.size ?: 0.0)
+        }
+        override fun apply(t: ClayTool, made: Extruder.Body, clay: Clay) {
+            if (t.body !in extruder.bodies) { closeClay(); return }
+            step("Clay")
+            replaceBody(t.body, Extruder.Body(t.body.id, t.body.name, t.body.color, SsNative.retain(made.mesh)).withClay(clay))
+            closeClay()
+            toast("Clay applied · Undo takes it back · open Clay again to go on")
+        }
+    }
+
+    /** Clay on [b]: its kept cage, or the start that suits it ([ClayTool.guess]). */
+    private fun startClay(b: Extruder.Body, kind: Int = ClayTool.guess(b), parts: IntArray = intArrayOf(2, 2, 2), then: () -> Unit = {}) {
+        if (bodyBusy()) return
+        endMove()
+        tr = null
+        mir = null
+        press = null
+        if (b.sky.isNotEmpty()) { toast("Apply this before the Sky steps of the body"); return }
+        moveBusy = true
+        Thread {
+            var k = kind
+            var c = ClayTool.start(b, k, parts)
+            if (c == null && k == ClayTool.OWN) { k = ClayTool.BOX; c = ClayTool.start(b, k, parts) }
+            val why = if (c == null) SsClay.error() else ""
+            runOnUiThread {
+                moveBusy = false
+                if (c == null || b !in extruder.bodies) toast(why.ifEmpty { "This body cannot be shaped" })
+                else {
+                    clearSelection()
+                    selBody = b
+                    clay = ClayTool(b, c, k, clayHost).also { if (k != ClayTool.KEPT && k != ClayTool.OWN) it.restart(c.cage, c.level, k) }
+                }
+                redraw()
+                then()
+            }
+        }.start()
+    }
+
+    private fun closeClay() {
+        val t = clay ?: return
+        clay = null
+        t.cancel()
+        t.drop()
+        redraw()
+    }
+
+    @Composable
+    private fun ClayRows(t: ClayTool) {
+        version
+        SsFoldHandle(panelHint())
+        @Composable fun chips(content: @Composable () -> Unit) =
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
+        fun ask(title: String, start: Double, unit: String = " mm", ok: (Double) -> Boolean) {
+            keypad = Keypad(title, start, null, unit = unit) { s ->
+                val v = s.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() } ?: return@Keypad "Type a number"
+                ok(v); redraw(); null
+            }
+        }
+        val step = Math.round(t.cage.size * 2) / 100.0
+        PRow(PR.FIRST) { chips {
+            for ((m, n) in listOf(ClayRules.POINTS to "Points", ClayRules.EDGES to "Edges", ClayRules.FACES to "Faces")) SsChip(n, t.mode == m, { t.mode(m) })
+            SsChip("Frame", t.frame, { t.frame = !t.frame; redraw() })
+            SsChip("All", false, { t.all() })
+            if (t.sel.isNotEmpty()) {
+                if (t.mode == ClayRules.EDGES) { SsChip("Loop", false, { t.loops() }); SsChip("Ring", false, { t.rings() }) }
+                SsChip("Grow", false, { t.grow() })
+                SsChip("Deselect", false, { t.pick(emptyList()) })
+            }
+        } }
+        if (t.sel.isNotEmpty()) {
+            val c = ClayRules.centre(t.cage, t.picked())
+            PRow(PR.FIRST) { chips { for (a in 0..2) SsChip("${"XYZ"[a]} ${ClayRules.num(c[a])}", false, { ask("PLACE ${"XYZ"[a]}", c[a]) { v -> t.placeAt(a, v); true } }) } }
+            PRow { chips {
+                for (a in 0..2) t.span(a).let { s -> if (s > 1e-6) SsChip("Size ${"XYZ"[a]} ${ClayRules.num(s)}", false, { ask("SIZE ${"XYZ"[a]}", s) { v -> t.sizeTo(a, v) } }) }
+                SsChip("Uniform", t.uniform, { t.uniform = !t.uniform; redraw() })
+            } }
+            if (t.uniform) PRow { FilSlider("Scale %", t.scalePct, 10.0, 300.0, 1.0, "%.0f") { v -> val k = max(1.0, v) / t.scalePct; t.scalePct = max(1.0, v); t.scaleBy(doubleArrayOf(k, k, k), "scale") } }
+            else for (a in 0..2) PRow { FilSlider("Scale ${"XYZ"[a]} %", t.axisPct[a], 10.0, 300.0, 1.0, "%.0f") { v -> val k = max(1.0, v) / t.axisPct[a]; t.axisPct[a] = max(1.0, v); t.scaleBy(DoubleArray(3) { if (it == a) k else 1.0 }, "scale$a") } }
+        }
+        PRow(PR.FIRST) { chips {
+            when (t.mode) {
+                ClayRules.FACES -> if (t.sel.isNotEmpty()) {
+                    SsChip("Extrude", false, { ask("EXTRUDE (below 0: a hollow)", step) { v -> t.edit(SsClay.EXTRUDE, v) } })
+                    SsChip("Inset", false, { ask("INSET", step) { v -> t.edit(SsClay.INSET, v) } })
+                }
+                ClayRules.EDGES -> {
+                    if (t.sel.size == 1) SsChip("Add ring", false, { ask("PLACE ALONG THE EDGE", 50.0, " %") { v -> t.edit(SsClay.RING, v / 100) } })
+                    if (t.sel.isNotEmpty()) for ((k, n) in listOf(0.0 to "Round", 1.5 to "Firm", ClayRules.SHARP to "Sharp")) SsChip(n, false, { t.edit(SsClay.CREASE, k) })
+                }
+                else -> {}
+            }
+            SsChip(if (t.mode == ClayRules.FACES && t.sel.isNotEmpty()) "Divide faces" else "Divide all", false, { t.edit(SsClay.DIVIDE, 0.0) })
+            if (t.sel.isNotEmpty()) SsChip("Lattice here", false, { clayLattice(t) })
+        } }
+        PRow { chips { for (k in 0..4) SsChip(if (k == 0) "Smooth 0" else "$k", t.level == k, { t.smooth(k) }) } }
+        PRow { chips {
+            for (a in 0..2) SsChip(if (a == t.axis) "Both sides ${"XYZ"[a]}" else "${"XYZ"[a]}", t.both && t.axis == a, { t.setBoth(a) })
+            SsChip("Far side too", t.farSide, { t.farSide = !t.farSide; redraw() })
+        } }
+        PRow { FilSlider("Soft selection", t.soft, 0.0, t.cage.size / 2, 0.1, "%.1f") { v -> t.soft = max(0.0, v); redraw() } }
+        PRow { chips {  // what the cage is made from
+            for ((k, n) in listOf(ClayTool.OWN to "Own faces", ClayTool.BOX to "Box", ClayTool.BALL to "Ball", ClayTool.ROUND to "Cylinder")) SsChip(n, t.shape == k, {
+                fun go(p: IntArray) = Thread { val c = ClayTool.start(t.body, k, p); val why = if (c == null) SsClay.error() else ""; runOnUiThread { if (clay === t) { if (c == null) toast(why) else t.restart(c.cage, c.level, k); redraw() } } }.start()
+                when (k) {
+                    ClayTool.OWN -> go(intArrayOf(1, 1, 1))
+                    ClayTool.BOX -> keypad = Keypad("PARTS A SIDE", 3.0, null, unit = "") { s -> val n3 = LatticeRules.parseSize(s) ?: return@Keypad "Type 2 to 8 parts a side"; go(n3); null }
+                    else -> ask(if (k == ClayTool.BALL) "PARTS A SIDE" else "SIDES ROUND IT", if (k == ClayTool.BALL) 4.0 else 12.0, "") { v -> go(intArrayOf(v.roundToInt().coerceIn(2, 60), 3, 3)); true }
+                }
+            })
+        } }
+        PRow(PR.ACT) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SsChip("Apply", true, { t.apply() })
+            if (t.canUndo) SsChip("Undo step", false, { t.undo() })
+            SsChip("Cancel", false, { closeClay() })
+        } }
+    }
+
+    /** Lattice here: what is picked becomes the part a 3 x 3 x 3 lattice shapes; Clay's own changes are kept first. */
+    private fun clayLattice(t: ClayTool) {
+        if (t.working) { toast("Still working · wait a moment"); return }
+        val b = t.cage.boundsOf(t.picked())
+        val pad = t.cage.size * 0.05
+        val id = t.body.id
+        if (t.changed) t.apply() else closeClay()
+        extruder.bodies.firstOrNull { it.id == id }?.let { startLattice(it, DoubleArray(6) { k -> b[k] + if (k < 3) -pad else pad }) }
     }
 
     private fun startScene(kind: Int, b: Extruder.Body, on: SketchPlane? = null) {
@@ -7838,6 +8100,7 @@ class EditorActivity : ComponentActivity() {
         if (sh != null) return  // Shell: Apply or Cancel in the panel
         if (viewsOpen || gridOpen) { viewsOpen = false; gridOpen = false; return }  // a tap outside the menus closes them
         lat?.let { latTap(it, x, y); return }
+        clay?.let { it.tap(x, y); return }
         pg?.let { pgTap(it, x, y); return }
         rv?.let { r -> if (r.axis == null) lineAt(x, y)?.uv?.let { rvAxis(r, it) }; return }
         ub?.let { ubTap(it, x, y); return }
@@ -8007,9 +8270,10 @@ class EditorActivity : ComponentActivity() {
                     if (handle != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     lat?.takeIf { !moveBusy }?.let { l ->  // owner 2026-11-18: the lattice gizmo, or a frame
                         latGrab = latTarget(l)?.let { t -> latMover.hit(latMover.live(t), downX, downY) }
-                        if (latGrab == null && l.boxSelect) l.rect = doubleArrayOf(downX, downY, downX, downY)
+                        if (latGrab == null && (l.boxSelect || l.framing)) l.rect = doubleArrayOf(downX, downY, downX, downY)
                         if (latGrab != null || l.rect != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     }
+                    if (clay?.down(downX, downY) == true) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     mirGrab = mir?.takeIf { extruder.session == null && !moveBusy }?.let { mirHit(it, downX, downY) }
                     if (mirGrab != null) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
                     if (scene?.down(downX, downY) == true) { endPress(); onArrow = null; reshape = null; drawCandidate = false; return true }
@@ -8050,6 +8314,7 @@ class EditorActivity : ComponentActivity() {
                     mirGrab = null  // the mirror plane stays where it was moved to
                     bend?.grab = 0
                     scene?.cancelStroke()
+                    clay?.cancel()
                     if (tools.drawing != null) { tools.cancelDraw(); redraw() }  // a second finger cancels the stroke
                     if (tools.reshaping) { tools.cancelReshape(); redraw() }    // and a reshape (back to before)
                     reshape = null
@@ -8089,6 +8354,7 @@ class EditorActivity : ComponentActivity() {
                                 return true
                             }
                         }
+                        clay?.takeIf { it.busy }?.let { it.move(x, y, downX, downY); return true }
                         st?.takeIf { it.drag != 0 }?.let { s ->
                             if (!s.active) {
                                 if (hypot(x - downX, y - downY) <= 3.0) return true
@@ -8198,9 +8464,11 @@ class EditorActivity : ComponentActivity() {
                 }
                 MotionEvent.ACTION_UP -> {
                     endPress()
+                    clay?.takeIf { it.busy }?.let { mode = 0; it.up(downX, downY); return true }
                     lat?.let { l ->
                         l.rect?.let { r ->
                             l.rect = null
+                            if (l.framing) { if (hypot(r[2] - r[0], r[3] - r[1]) > 6) latPart(l, r); mode = 0; redraw(); return true }
                             if (hypot(r[2] - r[0], r[3] - r[1]) > 6) { l.sel.addAll(LatticeRules.inRect(latScreen(l), r[0], r[1], r[2], r[3])); l.rev++ }
                             else latTap(l, r[0], r[1])
                             mode = 0; redraw(); return true
@@ -8324,7 +8592,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||
-                    tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null || lat != null || scene != null) {
+                    tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null || lat != null || scene != null || clay != null) {
                     if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(panelHint()) }  // web #hint: above the panel unless folded into the handle
                     Panel()
                 } else Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) {
@@ -8691,7 +8959,7 @@ class EditorActivity : ComponentActivity() {
                 val shown = com.solidsketchapp.app.sky.SkySs.shownArrays(b)
                 SsDoc.Body(b.id, b.name, b.color, b.hidden, shown?.first ?: SsFile.points(b.mesh) ?: error("A body could not be written"),
                     shown?.second ?: SsFile.triangles(b.mesh) ?: error("A body could not be written"),
-                    com.solidsketchapp.app.sky.SkySs.extra(st?.bodyExtra?.get(b.id), b))
+                    Clay.extra(com.solidsketchapp.app.sky.SkySs.extra(st?.bodyExtra?.get(b.id), b), b))
             }
             // L5: "skySketch" at the top level (the web build keeps unknown fields and opens the bodies as meshes)
             val rest = org.json.JSONObject(st?.rest ?: "{}").apply { if (skyState != null) put("skySketch", org.json.JSONObject(skyState)) else remove("skySketch") }.toString()
@@ -8978,7 +9246,7 @@ class EditorActivity : ComponentActivity() {
         for (b in doc.bodies) {
             val mesh = if (b.vp.isNotEmpty() && b.tv.isNotEmpty()) SsFile.body(b.vp, b.tv) else 0L
             if (mesh == 0L) { skipped++; continue }  // a body this app cannot rebuild (web: skipped and counted)
-            val body = com.solidsketchapp.app.sky.SkySs.read(b.extra, b.id, b.name, b.color, mesh)  // M10 K2: a Sky body from its "sky" field
+            val body = Clay.read(b.extra, com.solidsketchapp.app.sky.SkySs.read(b.extra, b.id, b.name, b.color, mesh))  // M10 K2: a Sky body from its "sky" field
             list.add(if (b.hidden) body.withHidden(true) else body)
         }
         return list to skipped
@@ -9602,6 +9870,7 @@ class EditorActivity : ComponentActivity() {
                 val fl = fil
                 val shs = sh
                 if (scene != null) SceneRows(scene!!)
+                else if (clay != null) ClayRows(clay!!)
                 else if (fl != null) FilRows(fl)
                 else if (shs != null) ShRows(shs)
                 else if (bd != null) BendRows(bd)
@@ -9687,6 +9956,7 @@ class EditorActivity : ComponentActivity() {
                             SsChip("Scale", false, { startScale(b, -1) })  // M9 item 13
                             SsChip("Bend", false, { startBend(b) })  // owner 6.6h
                             SsChip("Lattice deform", false, { startLattice(b) })  // owner 2026-11-18 (FFD)
+                            SsChip("Clay", false, { startClay(b) })  // docs/CLAY.md
                             SsChip("Smooth", false, { startScene(SceneTool.SMOOTH, b) })  // docs/SCENE-TOOLS.md
                             SsChip("Field line", false, { startScene(SceneTool.LINE, b) })
                             SsChip("Groove", false, { startScene(SceneTool.GROOVE, b) })
@@ -9781,10 +10051,12 @@ class EditorActivity : ComponentActivity() {
     /** web hint(): the line above the panel (and in its handle while it is folded) for what is on now. */
     private fun panelHint(): String {
         scene?.let { return it.hint() }
+        clay?.let { return it.hint() }
         fil?.let { return filHint(it) }
         sh?.let { return "${it.body.name} selected · tap a face to push/pull · drag to move" }  // web: the body stays selected while shelling
         offset?.let { return "Offset plane · a new sketch plane parallel to the face or plane — set the distance, then Sketch" }
         if (tools.tool == SketchTools.MOVE) selBody?.let { return moveHint(it) }
+        lat?.takeIf { it.framing }?.let { return if (it.part == null) "Lattice on a part · drag a frame round the part of the body to shape" else "Frame it again from another side to narrow it · or go on with the points" }
         lat?.let { return LatticeRules.hint(it.sel.size, it.lat.count, it.boxSelect, it.whole) }
         pg?.let { return PolygonRules.hint(it.c != null, it.ids.isNotEmpty(), it.n) }
         rv?.let { return RevolveRules.hint(it.axis != null) }
