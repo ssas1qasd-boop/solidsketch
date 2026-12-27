@@ -422,6 +422,7 @@ int main(int ac, char **av) {
         log << "  hollow: volume " << volume(surface(s.c, 2)) << ", closed\n";
     }
     { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, int(env("SIDES", 48)), log); s.done(2, "duct"); }
+    { std::ofstream no; Shaping s = straight(r, "bed", "مكان البطانة", read(in + "/intake.txt"), lining, int(env("SIDES", 48)), no); s.done(2, "bed"); }  // the lining before it is hollow: what it needs taken out of the hull
     {
         Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, int(env("SIDES", 48)), log);
         std::vector<V3> first; double h = 0.4;  // where the lining's front plane cuts the hollow, between its second and third sections
