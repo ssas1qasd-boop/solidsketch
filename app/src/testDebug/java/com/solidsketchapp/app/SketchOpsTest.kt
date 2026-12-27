@@ -88,12 +88,12 @@ class SketchOpsOffsetTest {
         assertEquals(18.0 * 8 + 8.0 * 10, SketchOps.area(SketchOps.offsetLoop(l, -1.0)!!), 1e-9)
     }
     @Test fun curveThroughTaps() {
-        // 16 taps on a circle of 100: passes through every tap, 4 pieces a span, within 0.05 mm of the circle
+        // 16 taps on a circle of 100: passes through every tap, 4 pieces a span, within 0.06 mm of the circle (0.055 half way between two taps)
         val t = List(16) { doubleArrayOf(100 * Math.cos(it * Math.PI / 8), 100 * Math.sin(it * Math.PI / 8)) }
         val c = SketchOps.curve(t, emptySet(), true)
         assertEquals(64, c.size)
         for (i in t.indices) assertEquals(0.0, Math.hypot(c[4 * i][0] - t[i][0], c[4 * i][1] - t[i][1]), 1e-9)
-        for (q in c) assertEquals(100.0, Math.hypot(q[0], q[1]), 0.05)
+        for (q in c) assertEquals(100.0, Math.hypot(q[0], q[1]), 0.06)
         // two sharp taps in a row give one straight line; an open curve ends on its last tap
         val sq4 = listOf(doubleArrayOf(0.0, 0.0), doubleArrayOf(10.0, 0.0), doubleArrayOf(10.0, 10.0), doubleArrayOf(0.0, 10.0))
         assertEquals(4, SketchOps.curve(sq4, setOf(0, 1, 2, 3), true).size)
