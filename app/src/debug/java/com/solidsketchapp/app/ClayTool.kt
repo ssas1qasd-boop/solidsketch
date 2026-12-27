@@ -377,7 +377,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
 
     // ---- touches (dp) ----
 
-    private fun target(): Mover.Target? {
+    fun target(): Mover.Target? {
         val p = picked()
         if (p.isEmpty()) return null
         val d = cage.size

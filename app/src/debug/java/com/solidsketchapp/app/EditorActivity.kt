@@ -1256,6 +1256,8 @@ class EditorActivity : ComponentActivity() {
                 "pdf" -> { playPdf = java.io.File(filesDir, args[0]); done(playPdf!!.length() > 0, args[0]) }
                 "wait" -> glView.postDelayed({ done(true, "") }, args[0].toLong())
                 "hide" -> { hand.hide(); done(true, "") }
+                "mark" -> done(true, args[0])  // only a line in the log: where a part of the clip begins
+                "touch" -> TouchReel(hand, window.decorView, cam) { clay }.run(args) { ok, why -> testWaitIdle { done(ok, why) } }
                 "chip" -> {
                     val l = args.joinToString(" ")
                     fun tap() = hand.chip(l) { ok -> testWaitIdle { done(ok, if (ok) l else "$l is not among ${hand.names()}") } }

@@ -30,9 +30,12 @@ import kotlin.math.max
  * the real screen and really touches it: buttons, the number pad, points on the sketch plane. Debug builds only.
  */
 class Hand(private val root: View) {
-    private var dot by mutableStateOf<Offset?>(null)
-    private var down by mutableStateOf(false)
-    private val dn get() = root.resources.displayMetrics.density
+    internal var dot by mutableStateOf<Offset?>(null)
+    internal var dot2 by mutableStateOf<Offset?>(null)  // a second finger (TouchReel.pinch)
+    internal var down by mutableStateOf(false)
+    /** The dot shows only while the finger is on the glass (the replay word "touch on"). */
+    var onlyDown = false
+    internal val dn get() = root.resources.displayMetrics.density
     /** How much quicker than a person: 1 as a person, 2 twice as quick. */
     var pace = 1f
     private fun ms(t: Int) = (t / pace).toLong()
@@ -40,8 +43,8 @@ class Hand(private val root: View) {
     /** The red dot, over everything. */
     @Composable
     fun Dot() {
-        val p = dot ?: return
-        Canvas(Modifier.fillMaxSize()) {
+        if (onlyDown && !down) return
+        for (p in listOfNotNull(dot, dot2)) Canvas(Modifier.fillMaxSize()) {
             val r = (if (down) 11f else 15f) * density
             drawCircle(Color(0xFFE5322D).copy(alpha = if (down) 0.85f else 0.55f), r, p)
             drawCircle(Color.White.copy(alpha = 0.9f), r, p, style = Stroke(1.6f * density))
@@ -94,7 +97,7 @@ class Hand(private val root: View) {
     }
 
     /** The finger moves to (x, y) px as a person's does: quicker over a longer way, slowing at the end. */
-    private fun go(x: Float, y: Float, then: () -> Unit) {
+    internal fun go(x: Float, y: Float, then: () -> Unit) {
         val a = dot ?: Offset(root.width * 0.8f, root.height * 0.75f)
         val ms = ((170 + 260 * hypot(x - a.x, y - a.y) / root.height) / pace).toLong()
         val t0 = SystemClock.uptimeMillis()
@@ -122,7 +125,7 @@ class Hand(private val root: View) {
                 send(MotionEvent.ACTION_UP, t, x, y)
                 down = false
                 root.postDelayed({ if (k + 1 < n) once(k + 1) else then() }, if (k + 1 < n) 120 else ms(150))
-            }, 70)
+            }, if (onlyDown) 160 else 70)
         }
         once(0)
     }

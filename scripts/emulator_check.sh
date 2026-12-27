@@ -1381,6 +1381,15 @@ elif [ "$PLAN" = clay-close ]; then  # the film's result pictures: the ship file
   quick "Open the ship" open clay-ship.ss; sleep 3
   quick "Hide the drawings" views hide 0; quick "  2" views hide 1; quick "  3" views hide 2
   while read -r n c <&9; do quick "Close to step $n" cam $c; sleep 2; adb exec-out screencap -p > "$OUT/shots/close-$n.png"; done 9< tools/clay/close.txt
+elif [ "$PLAN" = clay-touch ]; then  # one station of the hull shaped by a finger alone (tools/clay/touch.py)
+  STEP_FILES="clay-touch.ss"; adb shell wm density 330; sleep 5
+  for f in touch.txt set/plan.png set/front.png set/side.png set/pages.pdf; do adb shell "run-as $PKG sh -c 'cat > files/$(basename $f)'" < tools/clay/$f; done
+  ( n=0; while sleep 6; do n=$((n+1)); adb exec-out screencap -p > "$OUT/shots/touch-$(printf %03d $n).png" 2>/dev/null; done ) & SNAP=$!
+  WAIT=900; quick "Shape a station by touch" play touch.txt; WAIT=300
+  kill $SNAP
+  quick "Save" save clay-touch.ss
+  { echo '```'; grep "SSPLAY" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
+  cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"
   python3 - "$OUT" <<'PY'

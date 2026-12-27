@@ -37,3 +37,6 @@ and in `ClayTool.command`.
 
 Measuring what the app saved: `fromss.py <file.ss> <folder>`; `rims.py <drawing set> <folder>` (edges of every opening and seam on its outline; writes
 holes.txt); the hull and canopy as they were before their openings go in `<folder>/plain/`; `measure <folder> <targets> more`. `tint` + `page.py`: the results page.
+
+By touch: `touch.py` writes `touch.txt` (plan `clay-touch`): one station near the tail shaped by a finger. The start is replayed; from `touch on` the words in
+`TouchReel.kt` only send touches at the window's root (frame, arrow pull, tap, two-finger zoom), and the dot shows only while a finger is down. `touch where` logs the points.
