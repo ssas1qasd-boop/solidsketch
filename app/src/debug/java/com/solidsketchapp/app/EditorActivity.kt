@@ -586,7 +586,11 @@ class EditorActivity : ComponentActivity() {
             val a = lines[i].split(' ').filter { it.isNotEmpty() }
             if (a.isEmpty()) { next(i + 1); return }
             val t0 = SystemClock.uptimeMillis()
+            var answered = false
+            glView.postDelayed({ if (!answered) { answered = true; bad++; lost = true; android.util.Log.i("SSPLAY", "${i + 1}/${lines.size} ${lines[i].take(60)} FAIL no answer in 120 s | toast=${toastText ?: ""}"); next(i + 1) } }, 120_000)
             testCommand(a[0], a.drop(1)) { ok, detail ->
+                if (answered) return@testCommand
+                answered = true
                 if (!ok) { bad++; lost = true }
                 if (bad > 400) { playing = false; autoTurn = turn; done(bad); return@testCommand }  // something is broken: the rest would only fail too
                 android.util.Log.i("SSPLAY", "${i + 1}/${lines.size} ${lines[i].take(60)} ${if (ok) "ok" else "FAIL"} ${SystemClock.uptimeMillis() - t0} $detail | toast=${toastText ?: ""}")
