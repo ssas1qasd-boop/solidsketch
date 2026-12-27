@@ -1296,6 +1296,15 @@ class EditorActivity : ComponentActivity() {
                         glView.postDelayed({ anim?.cancel(); to.copyInto(cam); redraw(); done(true, "") }, 480)
                     } else { redraw(); done(true, "") }
                 }
+                "orbit" -> {  // degrees, seconds: the view turns round the model at one steady speed
+                    val from = cam[4]; val by = Math.toRadians(args[0].toDouble()); val ms = args[1].toDouble() * 1000; val t0 = android.os.SystemClock.uptimeMillis()
+                    fun turn() {
+                        val k = ((android.os.SystemClock.uptimeMillis() - t0) / ms).coerceIn(0.0, 1.0)
+                        cam[4] = from + by * k; redraw()
+                        if (k < 1.0) glView.postDelayed({ turn() }, 16) else { cam[4] = from; redraw(); done(true, args.joinToString(" ")) }
+                    }
+                    turn()
+                }
                 "stroke" -> {  // ms, then x y z per point
                     val ms = args[0].toLong()
                     val w = args.drop(1).map { it.toDouble() }.chunked(3) { it.toDoubleArray() }

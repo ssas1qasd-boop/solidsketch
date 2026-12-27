@@ -91,6 +91,19 @@ def pods_():
         H.say('قاع الإضاءة والحلقات: Revolve لكل واحدة','Glow floor and rings: Revolve each one')
         for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=BLUE,glow=ICE,dark=DARK)[c],False)
         H.quiet(['drop']); H.ON[0]=None
+def unseen(got):
+    """mesh lines for the far side and the back, from the traced ones on (unseen.py)"""
+    from unseen import lines as net,tri
+    T={k:K.tris(b[0]).reshape(-1,6)[:,:3]*K.FLIP for k,b in B.items() if b[1] in(WHITE,STEEL,BAND) and k[:4] not in('lens','port','bell')}; sg=float(np.sign(cam.C[1])); out={}
+    E3=np.eye(3)
+    for k,M,st,al,half,sq in (('hull',E3,np.r_[2.5,6,11,17,np.arange(25,300,8.5),300],26,sg,1),('canopy',E3,np.arange(38,231,8.5),14,sg,1),('nacelle',E3,np.arange(169,247,7.5),22,0,1),('fin',E3[[2,0,1]],np.arange(41,69,5.),14,0,1)):
+        P=np.concatenate([q for q,_ in got.get(k,[])] or [np.zeros((1,3))-999]); P=np.r_[P,P*[1,-1,1]] if half else P
+        out[k]=net(T[k],M,st,al,P,P,[tri(t) for n,t in T.items() if n!=k],half,5.,sq)
+    for n_,k in zip(('0','1','2','0m','1m'),range(61,66)):
+        t=A(PR[k]['taps']); ax=t[0]-t[10]; pl=pl_(k); o,a=pl.at(np.array([t[10],t[0]]))*K.FLIP; a=a-o; h=np.linalg.norm(a); a/=h; u=np.cross(a,[0,1.,0]); u/=np.linalg.norm(u); M=np.array([a,u,np.cross(a,u)])
+        z=(pl.at(t)*K.FLIP)@a; zs=np.sort([z[3]+(z[7]-z[3])*q for q in (.12,.55,.95)]); name='pod_'+n_; P=np.concatenate([q for q,_ in got.get(name,[])] or [np.zeros((1,3))-999])
+        out[name]=net(T[name],M,zs,30,P,P,[tri(t) for n,t in T.items() if n!=name],0,3.,1)
+    return {k:v for k,v in out.items() if v}
 def skin():
     """the picture's own line work, drawn on the bodies it lies on (Surface lines), and their mesh lines hidden (Clean lines)"""
     H.say('خطوط السطح: ارسم كل خط بصباعك','Surface lines: draw each line with a finger')
@@ -109,9 +122,14 @@ def skin():
                 run=[]
             if good: run.append(j)
     if os.environ.get('NOINK'): got={}
+    else: far=unseen(got)
     for k,L in got.items():
         L.sort(key=lambda q:q[0][:,0].mean()); V={j:(lambda j=j,L=L:K.look(np.concatenate([q for q,_ in L[j:j+25]]))) for j in range(0,len(L),25)}
         add('ink_'+k,K.surface(B[k][0],[q for q,_ in L],[round(float(x),2) for _,x in L],V),DARK,False)
+        if k in far:   # the sides the picture does not show
+            H.say('تكملة الخطوط على الجنب التاني والضهر','The same lines carried on over the far side and the back')
+            L=sorted(far[k],key=lambda q:q.mean(0)@[1,.2,.1]); V={j:(lambda q=L[j]:K.look(q)) for j in range(0,len(L),25)}; add('mesh_'+k,K.surface(B[k][0],L,[.1]*len(L),V),DARK,False)
+            if k+'2' in B or k in('hull','canopy'): add('mesh_'+k+'2',K.xf(B['mesh_'+k][0],MIR),DARK,False)
         if k+'2' in B or k in('hull','canopy'): add('ink_'+k+'2',K.xf(B['ink_'+k][0],MIR),DARK,False)
     H.say('إخفاء خطوط الشبكة: Clean lines','Clean lines: hide the mesh lines'); over()
     for k,b in B.items():
@@ -188,6 +206,6 @@ if __name__=='__main__':
         if w and c!=GLOW: K.wires(m).astype(np.float32).tofile(OUT+n+'.w.bin'); bodies[-1]['wires']=OUT+n+'.w.bin'
     print(len(B),'bodies',N,'triangles')
     # a field line's depth comes from the finger's own plane in the app: same picture, a little longer or shorter
-    H.finish(); K.REC.insert(0,'pdf reference.pdf'); K.REC.append('ui-close'); picture(); K.REC+=['studio 1','say ']+[f'expect {n} {K.volume(m):.6g}'+' 20'*(n[:4]=='line') for n,(m,c,w) in B.items()]
+    H.finish(); K.REC.insert(0,'pdf reference.pdf'); K.REC.append('ui-close'); picture(); K.REC+=['studio 1','say المركبة كاملة|The finished ship','cam -190 -560 190 150 0 8 45','orbit 360 24','cam -150 -520 -70 150 0 5 45','orbit 360 24']; picture(); K.REC+=['say ']+[f'expect {n} {K.volume(m):.6g}'+' 20'*(n[:4]=='line') for n,(m,c,w) in B.items()]
     open(OUT+'recipe.txt','w').write('\n'.join(K.REC)+'\n'); print(len(K.REC),'recipe lines')
     json.dump(dict(w=1182,h=1820,dp=648,eye=list(cam.C*K.FLIP),target=list((cam.C+cam.f*300)*K.FLIP),fov=float(np.degrees(2*np.arctan(576/F))),bodies=bodies),open(OUT+'scene.json','w'))
