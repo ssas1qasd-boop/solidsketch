@@ -1,0 +1,60 @@
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiLoopTest.kt:159:54 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiLoopTest.kt:159:54 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiLoopTest.kt:159:87 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:67:53 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:67:53 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:67:92 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:67:121 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:126:125 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:132:29 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:132:29 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:132:57 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:160:33 Condition is always 'false'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:235:151 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:258:29 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:258:29 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+w: file:///home/runner/work/solidsketch/solidsketch/app/src/testDebug/java/com/solidsketchapp/app/ai/AiMistakeFactoryTest.kt:258:57 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'java.io.File?'.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+
+AiRecipeChoiceTest > eachFamilyLoadsItsRecipe FAILED
+    java.lang.AssertionError at AiRecipeChoiceTest.kt:30
+
+492 tests completed, 1 failed, 51 skipped
+
+> Task :app:testDebugUnitTest FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/solidsketch/solidsketch/app/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 24s
+24 actionable tasks: 6 executed, 18 up-to-date
