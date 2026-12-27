@@ -46,10 +46,11 @@ def onto(q,pl):
 PR={int(k):v for k,v in json.load(open('profiles.json')).items()}   # the 65 measured profiles: plane, taps (the plane's own mm), corners
 def pl_(k): p=PR[k]; return H.Plane(p['base'],p['d'],p['tilt'],p['turn'])
 def P_(k,ar,en): return H.sketch(PR[k]['taps'],pl_(k),ar,en,PR[k]['corner'])
-def group(r,ar,en): return [P_(k,f'{ar}: بروفايل {i+1} على {where(pl_(k))} مم',f'{en} {i+1} of {len(r)} on plane {where(pl_(k))} mm') for i,k in enumerate(r)]
+_mm=lambda w,u:' · '.join([w.split(' · ')[0]+' '+u]+w.split(' · ')[1:])
+def group(r,ar,en): return [P_(k,f'{ar}: بروفايل {i+1} على {_mm(where(pl_(k)),"مم")}',f'{en} {i+1} of {len(r)} on plane {_mm(where(pl_(k)),"mm")}') for i,k in enumerate(r)]
 def proj(k,body,kind,ar,en,**o):
     """one outline drawn on its page, then projected on the body, both sides"""
-    q=P_(k,f'{ar} على {where(pl_(k))}',f'{en} on plane {where(pl_(k))} mm'); n=o.get('width') if kind=='Groove' else o['depth']
+    q=P_(k,f'{ar} على {where(pl_(k))}',f'{en} on plane {_mm(where(pl_(k)),"mm")}'); n=o.get('width') if kind=='Groove' else o['depth']
     H.say(f'Project على الجسم: {kind} {n} مم',f'Project it onto the body: {kind} {n} mm'); over(0,300,.8 if PR[k]['base']=='Top' else .1); B[body][0]=H.project(B[body][0],[q],pl_(k),kind,**o)
 def ship():
     over(); L=group(range(1,14),'البدن','Hull profile')

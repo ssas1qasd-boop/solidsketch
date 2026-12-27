@@ -191,13 +191,16 @@ class Hand(private val root: View) {
         /** "3" → "٣". */
         fun arabic(s: String) = s.map { if (it in '0'..'9') '٠' + (it - '0') else it }.joinToString("")
 
+        /** The plane's "x = 12 مم" reads left to right inside the Arabic line. */
+        private fun rtl(s: String) = s.replace(Regex("[xyz] = .*")) { "\u2066" + it.value.replace("مم", "مم\u200e") + "\u2069" }
+
         /** A caption "3/10|عربي|English" as its two lines (the site's videos: "٠٣/١٠ · …" and "3/10 · …"); else as it is. */
         fun caption(s: String): List<String> {
             val p = s.split('|')
             if (p.size < 3) return listOf(s)
             val n = p[0].split('/')
             val w = n.getOrElse(1) { "" }.length
-            return listOf(arabic(max(1, w).let { n[0].padStart(it, '0') } + (if (n.size > 1) "/" + n[1] else "")) + " · " + p[1], p[0] + " · " + p[2])
+            return listOf("\u2067" + arabic(max(1, w).let { n[0].padStart(it, '0') } + (if (n.size > 1) "/" + n[1] else "")) + " · " + rtl(p[1]) + "\u2069", p[0] + " · " + p[2])
         }
     }
 }

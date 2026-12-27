@@ -753,7 +753,7 @@ chip Both sides
 chip Project*
 chip Done
 drop
-say 54/118|المحرك العلوي: بروفايل 1 على x = 187.5 · 5.5° / -17.5° مم|Upper engine profile 1 of 7 on plane x = 187.5 · 5.5° / -17.5° mm
+say 54/118|المحرك العلوي: بروفايل 1 على x = 187.5 مم · 5.5° / -17.5°|Upper engine profile 1 of 7 on plane x = 187.5 mm · 5.5° / -17.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -774,7 +774,7 @@ frame -85.8 6.9 -17.2 43.1
 taps -76.2,17.6,c -80.3,24.3 -74,30.1 -66,33.2 -57.5,35 -48.8,36.3 -40.1,37.4 -31.4,38.4 -22.7,39.4,c -22.7,10.6,c -76.2,10.6,c
 fold 0
 chip Make profile
-say 55/118|المحرك العلوي: بروفايل 2 على x = 158.5 · 26° / 14° مم|Upper engine profile 2 of 7 on plane x = 158.5 · 26° / 14° mm
+say 55/118|المحرك العلوي: بروفايل 2 على x = 158.5 مم · 26° / 14°|Upper engine profile 2 of 7 on plane x = 158.5 mm · 26° / 14°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -795,7 +795,7 @@ frame -80.1 20.2 -39.1 49.7
 taps -76.1,31.9,c -72.2,37.3 -69.7,41.8 -66.9,44.9 -62.9,46.3 -57.6,45.5 -52.4,43.3 -47.6,40.4 -43.1,37.9,c -43.1,23.6,c -76.1,23.6,c
 fold 0
 chip Make profile
-say 56/118|المحرك العلوي: بروفايل 3 على x = 184.5 · 19° / 10.5° مم|Upper engine profile 3 of 7 on plane x = 184.5 · 19° / 10.5° mm
+say 56/118|المحرك العلوي: بروفايل 3 على x = 184.5 مم · 19° / 10.5°|Upper engine profile 3 of 7 on plane x = 184.5 mm · 19° / 10.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -816,7 +816,7 @@ frame -79.4 14.8 -39.8 40.2
 taps -75.5,25.8,c -73.6,30.2 -71.3,33.8 -67.6,36 -62.9,37 -57.9,36.5 -53,35.1 -48.1,33.5 -43.7,32.7,c -43.7,17.9,c -75.5,17.9,c
 fold 0
 chip Make profile
-say 57/118|المحرك العلوي: بروفايل 4 على x = 208 · 12.5° / 6.5° مم|Upper engine profile 4 of 7 on plane x = 208 · 12.5° / 6.5° mm
+say 57/118|المحرك العلوي: بروفايل 4 على x = 208 مم · 12.5° / 6.5°|Upper engine profile 4 of 7 on plane x = 208 mm · 12.5° / 6.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -836,7 +836,7 @@ frame -75.6 11.0 -42.4 33.4
 taps -72,20,c -71.3,23.7 -69.4,26.9 -66.2,29.1 -62.2,30.1 -57.9,30.4 -53.8,29.8 -49.7,29.3 -46,29.4,c -46,14,c -72,14,c
 fold 0
 chip Make profile
-say 58/118|المحرك العلوي: بروفايل 5 على x = 227 · 6.5° / 3.5° مم|Upper engine profile 5 of 7 on plane x = 227 · 6.5° / 3.5° mm
+say 58/118|المحرك العلوي: بروفايل 5 على x = 227 مم · 6.5° / 3.5°|Upper engine profile 5 of 7 on plane x = 227 mm · 6.5° / 3.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -856,7 +856,7 @@ frame -71.9 8.9 -45.9 28.6
 taps -68.7,16.9,c -68.2,19.8 -66.6,22.3 -64.1,24 -61.1,25.2 -58,25.6 -54.8,25.5 -51.8,25.3 -49.1,25.8,c -49.1,11.7,c -68.7,11.7,c
 fold 0
 chip Make profile
-say 59/118|المحرك العلوي: بروفايل 6 على x = 239 · 3° / 1.5° مم|Upper engine profile 6 of 7 on plane x = 239 · 3° / 1.5° mm
+say 59/118|المحرك العلوي: بروفايل 6 على x = 239 مم · 3° / 1.5°|Upper engine profile 6 of 7 on plane x = 239 mm · 3° / 1.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -876,7 +876,7 @@ frame -67.2 8.2 -49.2 24.8
 taps -64.5,16.3,c -64.1,18.2 -63.1,19.6 -61.4,20.6 -59.6,21.1 -57.6,21.4 -55.7,21.5 -53.7,21.6 -52,22.1,c -52,10.9,c -64.5,10.9,c
 fold 0
 chip Make profile
-say 60/118|المحرك العلوي: بروفايل 7 على x = 246 · 0.5° / 0.5° مم|Upper engine profile 7 of 7 on plane x = 246 · 0.5° / 0.5° mm
+say 60/118|المحرك العلوي: بروفايل 7 على x = 246 مم · 0.5° / 0.5°|Upper engine profile 7 of 7 on plane x = 246 mm · 0.5° / 0.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -906,7 +906,7 @@ chip Apply
 made b3
 name b3 nacelle
 paint2 0 nacelle
-say 62/118|مجرى السحب: بروفايل 1 على x = 183.5 · 5.5° / -17.5° مم|Intake duct section 1 of 7 on plane x = 183.5 · 5.5° / -17.5° mm
+say 62/118|مجرى السحب: بروفايل 1 على x = 183.5 مم · 5.5° / -17.5°|Intake duct section 1 of 7 on plane x = 183.5 mm · 5.5° / -17.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -927,7 +927,7 @@ frame -81.4 14.4 -20.0 42.0
 taps -73.8,17.7,c -76.3,24.2 -70.3,28.9 -63.2,32.1 -55.8,34.2 -48.2,35.8 -40.5,37 -32.8,38.1 -25.1,38.7,c -32.7,35.2 -41.1,32.1 -49.4,28.8 -57.6,25.3 -65.8,21.6
 fold 0
 chip Make profile
-say 63/118|مجرى السحب: بروفايل 2 على x = 187.5 · 5.5° / -17.5° مم|Intake duct section 2 of 7 on plane x = 187.5 · 5.5° / -17.5° mm
+say 63/118|مجرى السحب: بروفايل 2 على x = 187.5 مم · 5.5° / -17.5°|Intake duct section 2 of 7 on plane x = 187.5 mm · 5.5° / -17.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -948,7 +948,7 @@ frame -81.7 13.5 -20.0 41.6
 taps -73.8,16.8,c -76.6,23.4 -70.9,28.6 -63.8,31.9 -56.3,34.1 -48.5,35.5 -40.7,36.5 -32.9,37.4 -25.1,38.3,c -32.1,34.3 -40.6,31.2 -49.1,27.9 -57.4,24.4 -65.6,20.7
 fold 0
 chip Make profile
-say 64/118|مجرى السحب: بروفايل 3 على x = 189.5 · 5.5° / -17.5° مم|Intake duct section 3 of 7 on plane x = 189.5 · 5.5° / -17.5° mm
+say 64/118|مجرى السحب: بروفايل 3 على x = 189.5 مم · 5.5° / -17.5°|Intake duct section 3 of 7 on plane x = 189.5 mm · 5.5° / -17.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -969,7 +969,7 @@ frame -81.8 13.2 -30.2 37.7
 taps -74.2,16.3,c -77.2,22.1 -74.1,27.4 -68.1,30.4 -61.6,32.2 -54.9,33.3 -48.2,34.2 -41.5,34.6 -34.7,34.2,c -40.8,30.9 -47.6,28.3 -54.3,25.5 -61,22.6 -67.7,19.5
 fold 0
 chip Make profile
-say 65/118|مجرى السحب: بروفايل 4 على x = 175 · 16° / -2° مم|Intake duct section 4 of 7 on plane x = 175 · 16° / -2° mm
+say 65/118|مجرى السحب: بروفايل 4 على x = 175 مم · 16° / -2°|Intake duct section 4 of 7 on plane x = 175 mm · 16° / -2°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -990,7 +990,7 @@ frame -74.4 15.7 -42.0 37.0
 taps -70,18.6,c -70.9,23.3 -69.9,27.7 -66.3,30.8 -62,32.9 -57.3,34 -52.6,33.9 -47.9,32.8 -45.5,29.9,c -49.6,28.2 -53.8,26.4 -57.9,24.5 -61.9,22.6 -66,20.7
 fold 0
 chip Make profile
-say 66/118|مجرى السحب: بروفايل 5 على x = 158.5 · 26° / 14° مم|Intake duct section 5 of 7 on plane x = 158.5 · 26° / 14° mm
+say 66/118|مجرى السحب: بروفايل 5 على x = 158.5 مم · 26° / 14°|Intake duct section 5 of 7 on plane x = 158.5 mm · 26° / 14°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1011,7 +1011,7 @@ frame -75.6 26.4 -47.6 45.9
 taps -72.3,29.2,c -72.2,33.3 -71.2,37.2 -69,40.6 -65.6,42.9 -61.7,42.6 -58,40.9 -54.4,38.9 -50.9,36.8,c -54.5,35.7 -58.1,34.5 -61.7,33.2 -65.3,32 -68.8,30.6
 fold 0
 chip Make profile
-say 67/118|مجرى السحب: بروفايل 6 على x = 184.5 · 19° / 10.5° مم|Intake duct section 6 of 7 on plane x = 184.5 · 19° / 10.5° mm
+say 67/118|مجرى السحب: بروفايل 6 على x = 184.5 مم · 19° / 10.5°|Intake duct section 6 of 7 on plane x = 184.5 mm · 19° / 10.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1032,7 +1032,7 @@ frame -75.0 20.5 -47.4 36.8
 taps -71.7,23.2,c -71.6,26.8 -70.5,30.2 -68,32.7 -64.6,34 -61.1,34.1 -57.5,33.5 -54.1,32.5 -50.7,31.4,c -54.2,30.1 -57.8,28.8 -61.3,27.5 -64.8,26.1 -68.2,24.7
 fold 0
 chip Make profile
-say 68/118|مجرى السحب: بروفايل 7 على x = 208 · 12.5° / 6.5° مم|Intake duct section 7 of 7 on plane x = 208 · 12.5° / 6.5° mm
+say 68/118|مجرى السحب: بروفايل 7 على x = 208 مم · 12.5° / 6.5°|Intake duct section 7 of 7 on plane x = 208 mm · 12.5° / 6.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1060,7 +1060,7 @@ chip Straight
 chip Apply
 made b4
 name b4 cutter
-say 70/118|بطانة المجرى: بروفايل 1 على x = 187.9 · 5.5° / -17.5° مم|Duct lining section 1 of 6 on plane x = 187.9 · 5.5° / -17.5° mm
+say 70/118|بطانة المجرى: بروفايل 1 على x = 187.9 مم · 5.5° / -17.5°|Duct lining section 1 of 6 on plane x = 187.9 mm · 5.5° / -17.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1081,7 +1081,7 @@ frame -82.3 12.9 -21.2 41.0
 taps -74.1,16.2,c -77.2,23.2 -71.8,28.7 -64.8,32 -57.5,34.1 -49.8,35.5 -42.2,36.4 -34.7,37.2 -26.3,37.7,c -33.7,33.3 -41.9,30.2 -50,27 -58,23.7 -65.9,20.1
 fold 0
 chip Make profile
-say 71/118|بطانة المجرى: بروفايل 2 على x = 189.5 · 5.5° / -17.5° مم|Duct lining section 2 of 6 on plane x = 189.5 · 5.5° / -17.5° mm
+say 71/118|بطانة المجرى: بروفايل 2 على x = 189.5 مم · 5.5° / -17.5°|Duct lining section 2 of 6 on plane x = 189.5 mm · 5.5° / -17.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1102,7 +1102,7 @@ frame -82.4 12.5 -28.0 38.8
 taps -74.4,15.7,c -77.7,22.1 -74.4,27.7 -68.3,30.8 -61.7,32.6 -55,33.7 -48.1,34.9 -41.2,35.6 -32.7,34.4,c -40.6,30.1 -47.4,27.4 -54.1,24.6 -60.8,21.7 -67.5,18.6
 fold 0
 chip Make profile
-say 72/118|بطانة المجرى: بروفايل 3 على x = 175 · 16° / -2° مم|Duct lining section 3 of 6 on plane x = 175 · 16° / -2° mm
+say 72/118|بطانة المجرى: بروفايل 3 على x = 175 مم · 16° / -2°|Duct lining section 3 of 6 on plane x = 175 mm · 16° / -2°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1123,7 +1123,7 @@ frame -75.4 14.3 -39.4 38.1
 taps -70.6,17.4,c -71.7,23.3 -70.6,28.1 -66.7,31.5 -62.3,33.7 -57.4,34.8 -52.3,35 -47.1,34.1 -43.1,29.6,c -49.3,27.1 -53.5,25.2 -57.6,23.3 -61.6,21.4 -65.6,19.5
 fold 0
 chip Make profile
-say 73/118|بطانة المجرى: بروفايل 4 على x = 158.5 · 26° / 14° مم|Duct lining section 4 of 6 on plane x = 158.5 · 26° / 14° mm
+say 73/118|بطانة المجرى: بروفايل 4 على x = 158.5 مم · 26° / 14°|Duct lining section 4 of 6 on plane x = 158.5 mm · 26° / 14°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1144,7 +1144,7 @@ frame -76.6 25.0 -45.9 46.8
 taps -73.1,28,c -73,33.4 -71.9,37.5 -69.6,41.2 -65.8,43.7 -61.5,43.4 -57.6,41.6 -54,39.6 -49.3,36.6,c -54.3,34.9 -57.8,33.7 -61.4,32.4 -65,31.2 -68.5,29.9
 fold 0
 chip Make profile
-say 74/118|بطانة المجرى: بروفايل 5 على x = 184.5 · 19° / 10.5° مم|Duct lining section 5 of 6 on plane x = 184.5 · 19° / 10.5° mm
+say 74/118|بطانة المجرى: بروفايل 5 على x = 184.5 مم · 19° / 10.5°|Duct lining section 5 of 6 on plane x = 184.5 mm · 19° / 10.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1165,7 +1165,7 @@ frame -76.0 19.2 -45.7 37.8
 taps -72.5,22,c -72.4,26.9 -71.2,30.6 -68.4,33.4 -64.8,34.8 -61,34.9 -57.3,34.3 -53.9,33.3 -49.1,31.4,c -53.9,29.3 -57.5,28 -61,26.8 -64.5,25.4 -67.9,24
 fold 0
 chip Make profile
-say 75/118|بطانة المجرى: بروفايل 6 على x = 209.5 · 12.5° / 6.5° مم|Duct lining section 6 of 6 on plane x = 209.5 · 12.5° / 6.5° mm
+say 75/118|بطانة المجرى: بروفايل 6 على x = 209.5 مم · 12.5° / 6.5°|Duct lining section 6 of 6 on plane x = 209.5 mm · 12.5° / 6.5°
 fold 0
 chip Change plane
 chip Side (elevation)
@@ -1265,7 +1265,7 @@ frame 178.8 -3.8 222.8 3.8
 taps 182.9,0,c 187.2,-0.9 195.5,-1.5 206.2,-1.5 214.4,-0.9 218.7,0,c 214.4,0.9 206.2,1.5 195.5,1.5 187.2,0.9
 fold 0
 chip Make profile
-say 82/118|الزعنفة: بروفايل 4 على z = 85.2 · 0° / 4.7° مم|Fin profile 4 of 4 on plane z = 85.2 · 0° / 4.7° mm
+say 82/118|الزعنفة: بروفايل 4 على z = 85.2 مم · 0° / 4.7°|Fin profile 4 of 4 on plane z = 85.2 mm · 0° / 4.7°
 fold 0
 chip Change plane
 chip Top (horizontal)
