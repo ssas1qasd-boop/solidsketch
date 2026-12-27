@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 import core as K, build as M, hand as H
 A=np.array; plt.rcParams.update({'font.family':'DejaVu Sans','font.size':7}); RD,BL,GY='#b3261e','#0a4fa3','#777777'; mm=2.8346
-M.ship(); NS=len(K.REC); M.pods_(); M.skin(); M.lines(); H.finish()
+M.ship(); NS=len(K.REC); M.pods_(); M.glass(); M.skin(); M.lines(); H.finish()
 P=H.PAGES; F0=H.FRONT; B={k:v[0] for k,v in M.B.items()}; SAY=[l[4:].split('|') for l in K.REC if l.startswith('say ') and '|' in l]
 g=lambda x:('%.1f'%(x+0.)).replace('-0.0','0.0')
 T={k:K.tris(m).reshape(-1,3,6)[:,:,:3]*K.FLIP for k,m in B.items() if k[:4]!='line' and k!='skin'}
@@ -50,7 +50,7 @@ def props(p):
     S=[H.curve(*s) for s in p['shapes']][:1][0]; x,y=S.T; return np.ptp(x),np.ptp(y),abs(x@np.roll(y,-1)-y@np.roll(x,-1))/2,np.linalg.norm(S-np.roll(S,-1,0),axis=1).sum()
 def part(p): return p['en'].split(' on ')[0].split(',')[0].split(' of ')[0]
 DATA=[P[i:i+6] for i in range(0,len(P),6)]; ink=np.load('traced.npz'); LN=[l.split()[1:] for l in K.REC if l.startswith('scene-set thickness=')]
-ROWS=130; SK=np.split(np.arange(len(ink['n'])),range(ROWS,len(ink['n']),ROWS)); TOTAL=F0+len(P)+len(DATA)+len(SK)
+ROWS=130; SK=np.split(np.arange(len(ink['n'])),range(ROWS,len(ink['n']),ROWS)); TOTAL=F0+len(P)+len(DATA)+len(SK)+5
 SOLID=[k for k in T if k.split('_')[0] in('hull','canopy','nacelle','nacelle2','fin','pod')]; cl=dict(c=GY,lw=.4,ls=(0,(12,3,2,3)))
 def marks(a,base,axis,where,step):
     """the numbered planes of one base as lines with the page number in a balloon"""
@@ -67,7 +67,7 @@ for p in P:
     if p['plane'].base=='Front' and p['plane'].d==120:
         for s in p['shapes']: q=H.curve(*s); a.plot(*np.r_[q,q[:1]].T,c=BL,lw=.6)
 marks(a,'Side',0,(-40,-46),7); a.plot([-10,310],[0,0],**cl); h=T['hull'].reshape(-1,3); c=T['canopy'].reshape(-1,3)
-dim(a,(h[:,0].min(),0),(h[:,0].max(),0),90); dim(a,(c[:,0].min(),10),(c[:,0].max(),10),80); allz=np.concatenate([T[k].reshape(-1,3) for k in SOLID]); dim(a,(150,allz[:,2].min()),(150,allz[:,2].max()),316,v=True); dim(a,(150,0),(150,h[:,2].max()),-8,v=True); dim(a,(100,0),(100,h[:,2].min()),-14,v=True)
+dim(a,(h[:,0].min(),0),(h[:,0].max(),0),90); dim(a,(c[:,0].min(),10),(c[:,0].max(),10),80); allz=np.concatenate([T[k].reshape(-1,3) for k in SOLID]); [a.plot([p_,q_],[z_,z_],c=RD,lw=.25) for p_,q_,z_ in((-14,140,h[:,2].max()),(-14,140,h[:,2].min()),(210,316,allz[:,2].max()),(255,316,allz[:,2].min()))]; dim(a,(-14,0),(-14,h[:,2].max()),-14,v=True); dim(a,(-14,0),(-14,h[:,2].min()),-14,v=True); dim(a,(316,allz[:,2].min()),(316,allz[:,2].max()),316,v=True)
 a=view(f,(22,42,.5),(-20,325),(-112,112),'Top view · المسقط الأفقي')
 for k in SOLID:
     if k[-1]=='m' or k[:4]=='pod_' : 
@@ -103,15 +103,15 @@ for i,(x,y) in enumerate(zip(dd,dd[1:])): a.text((x+y)/2,(-1.5 if i%2 else 2),g(
 a.plot([0,300],[6,6],**cl); pdf.savefig(f); plt.close(f)
 # 3 ---- sections
 f=sheet('3 Sections','القطاعات الطولية والعرضية','Cut through the finished model: hull, canopy, upper engines, fin, lower engines.')
-a=view(f,(22,196,.74),(-20,325),(-52,80),'Longitudinal section y = 0 · قطاع طولي')
+a=view(f,(22,182,.7),(-20,325),(-52,80),'Longitudinal section y = 0 · قطاع طولي')
 COL=dict(hull='k',canopy=BL,nacelle='#00796b',nacelle2='#00796b',fin='#6a1b9a',pod=RD)
 for k in SOLID: segs(a,cut(k,1,0.),0,2,c=COL[k.split('_')[0]],lw=.9)
 for x in(35,97,140,195,245):
     z=[q[:,:,2] for q in (cut('hull',0,x),cut('canopy',0,x) if 38<x<232 else np.zeros((0,2,3)))]; a.plot([x,x],[-46,72],c=GY,lw=.4,ls=(0,(8,2,2,2))); a.text(x,74,f'x = {x}',fontsize=6,ha='center',color=GY); hi=max(q.max() for q in z if q.size); lo=z[0].min(); a.text(x+1,lo-4,g(lo),fontsize=5.5,color=RD); a.text(x+1,hi+1.5,g(hi),fontsize=5.5,color=RD)
-a=view(f,(282,196,.56),(0,225),(-52,80),'Section y = 39.7, through the front engine')
+a=view(f,(278,190,.41),(-5,305),(-52,80),'Section y = 39.7, through the front engine')
 for k in SOLID: segs(a,cut(k,1,39.7),0,2,c=COL[k.split('_')[0]],lw=.8)
 for i,x in enumerate((35,97,140,189,245)):
-    a=view(f,(14+133*(i%3),114-78*(i//3),.58),(-112,112),(-52,80),f'Cross-section x = {x}'); a.plot([-105,105],[0,0],**cl); a.plot([0,0],[-46,72],**cl); w=0
+    a=view(f,(14+133*(i%3),106-72*(i//3),.5),(-112,112),(-52,80),f'Cross-section x = {x}'); a.plot([-105,105],[0,0],**cl); a.plot([0,0],[-46,72],**cl); w=0
     for k in SOLID:
         S=cut(k,0,x); segs(a,S,1,2,c=COL[k.split('_')[0]],lw=.8)
         if k=='hull': w=S[:,:,1].max(); lo,hi=S[:,:,2].min(),S[:,:,2].max(); q=S.reshape(-1,3)[S[:,:,1].argmax()]
@@ -136,7 +136,7 @@ f.bg.text(14,104,'Light and rings inside the mouth · الإضاءة والحل�
 for i in range(3): table(f,14+133*i,101,[15,22,16,16,17,17,22],['Engine','Ring','Ø inside','Ø outside','Depth from','Depth to','Material'],rows[7*i:7*i+7],h=5.4)
 (n0,c0),(n1,c1),(n2,c2)=C; f.bg.text(14,48,f'Between centres: front to rear {g(c1[0]-c0[0])} along x · rear to tail {g(c2[0]-c1[0])} along x · front pair {g(2*c0[1])} apart · rear pair {g(2*c1[1])} apart',fontsize=8,color=RD); pdf.savefig(f); plt.close(f)
 # 5 ---- openings and values
-f=sheet('5 Openings, grooves and tool values','الفتحات والقيم اللي بتتكتب في الأوامر','Project: the outline goes straight along its plane\'s normal onto the body. Wall slope: how far the wall leans in, in % of the depth.'); rows=[]; k=0; pg=0; last=[]; REC=K.REC
+f=sheet('5 Openings and values','الفتحات وقيم الأوامر','Project: the outline goes straight along its plane\'s normal onto the body. Wall slope: how far the wall leans in, in % of the depth.'); rows=[]; k=0; pg=0; last=[]; REC=K.REC
 for i,l in enumerate(REC[:NS]):
     if l.startswith('chip Page ›'): pg+=1
     if l in('chip Make profile',): last.append(max(pg-F0+1,1))
@@ -191,4 +191,51 @@ for S_ in SK:
         W=M.surf(XY[i]); W=W[~np.isnan(W[:,0])] if len(W) else W; rows.append([i+1]+([g(v) for v in (*W[0],*W[-1])]+[g(np.linalg.norm(np.diff(W,axis=0),axis=1).sum())] if len(W)>1 else ['–']*7)+[f"{ink['w'][i]:.2f}"])
     for c in range(3): table(f,12+133*c,284,[10,16,14,14,16,14,14,14,14],['Line','x start','y','z','x end','y','z','Length','Thick'],rows[c*46:c*46+46] if c<2 else rows[92:],h=5.3,fs=5.)
     pdf.savefig(f); plt.close(f)
+# ---- detail sheets
+import os; VW='/tmp/w/b/v_%s.png'
+f=sheet('Finished model','المجسم النهائي من 6 جهات','Rendered from the same model the steps build.')
+for i,(n,t) in enumerate((('near','Near side, from the front'),('rear','Near side, from behind'),('under','From below'),('side','Side'),('top','Top'),('front','Front'))):
+    a=f.add_axes([(12+132*(i%3))/420,(158-126*(i//3))/297,130/420,118/297]); a.axis('off')
+    if os.path.exists(VW%n): a.imshow(plt.imread(VW%n)); a.set_title(t,fontsize=8,weight='bold',pad=3)
+pdf.savefig(f); plt.close(f)
+def stations(m,xs):
+    R=[]
+    for x in xs:
+        S=cut(m,0,x)
+        if not len(S): continue
+        q=S.reshape(-1,3); j=q[:,1].argmax(); y,z=S[:,:,1],S[:,:,2]; o=np.sign((y[:,0]-y.mean())*(z[:,1]-z[:,0])-(z[:,0]-z.mean())*(y[:,1]-y[:,0])); ar=abs(((y[:,0]-y.mean())*(z[:,1]-z.mean())-(y[:,1]-y.mean())*(z[:,0]-z.mean()))*o).sum()/2
+        R.append((x,np.ptp(q[:,1]),np.ptp(q[:,2]),q[:,2].max(),q[:,2].min(),q[j,2],ar))
+    return R
+def stationsheet(en,ar,m,xs,title,xl,yl,k,top):
+    f=sheet(en,ar,'Measured on the finished body. Use it to check a loft: cut the body at x and compare.'); R=stations(m,xs); a=view(f,(22,top,k),xl,yl,title); 
+    for c in outline(m,0,2): a.plot(*c.T,c='k',lw=.9)
+    for x,w,h,hi,lo,zw,_ in R: a.plot([x,x],[lo,hi],c=BL,lw=.3); a.text(x,yl[1]-3,g(x)[:-2] if x==int(x) else g(x),fontsize=4.6,ha='center',color=BL)
+    a.plot([r[0] for r in R],[r[5] for r in R],c=RD,lw=.6,ls='--'); f.bg.text(265,top+20,'Red dashes: height of the widest line\nBlue: the stations of the table',fontsize=7)
+    n=int(np.ceil(len(R)/2)); H_=['x','Width','Height','Top z','Bottom z','Widest at z','Area mm²']
+    for c in(0,1): table(f,14+198*c,top-6,[22,26,26,26,26,30,32],H_,[[g(v) for v in r] for r in R[c*n:c*n+n]],h=min(6.6,(top-40)/(n+1)))
+    pdf.savefig(f); plt.close(f)
+stationsheet('Hull stations','مقاسات البدن كل 10 مم','hull',[1,3,5]+list(range(10,300,10))+[295,299],'Hull, side view',(-6,310),(-36,56),.72,205)
+stationsheet('Canopy stations','مقاسات الكابينة كل 8 مم','canopy',list(range(40,232,8))+[230],'Canopy, side view',(30,240),(10,72),1.05,205)
+# the upper engine and the hollow of its intake
+f=sheet('Upper engine and intake','المحرك العلوي وتجويف المدخل','The hollow: loft the cutter through both mouth outlines, subtract it from the engine and the hull, then subtract the floor.')
+n=T['nacelle'].reshape(-1,3); lo,hi=n.min(0),n.max(0); near='nacelle' if n[:,1].mean()>0 else 'nacelle2'; n=T[near].reshape(-1,3); lo,hi=n.min(0),n.max(0)
+a=view(f,(20,176,1.35),(lo[0]-16,hi[0]+14),(lo[2]-10,hi[2]+12),'Side view · المسقط الجانبي'); [a.plot(*c.T,c='k',lw=.9) for c in outline(near,0,2)]
+dim(a,(lo[0],hi[2]),(hi[0],hi[2]),hi[2]+7); dim(a,(lo[0],lo[2]),(lo[0],hi[2]),lo[0]-8,v=True)
+a=view(f,(20,42,1.35),(lo[0]-16,hi[0]+14),(lo[1]-14,hi[1]+10),'Top view · المسقط الأفقي'); [a.plot(*c.T,c='k',lw=.9) for c in outline(near,0,1)]
+dim(a,(lo[0],lo[1]),(lo[0],hi[1]),lo[0]-8,v=True); dim(a,(lo[0],lo[1]),(hi[0],lo[1]),lo[1]-8)
+ys=np.linspace(lo[1]+.22*(hi[1]-lo[1]),lo[1]+.8*(hi[1]-lo[1]),4)
+for i,y in enumerate(ys):
+    a=view(f,(168+122*(i%2),196-72*(i//2),.98),(lo[0]-6,hi[0]+6),(-8,hi[2]+8),f'Section y = {y:.1f}'); 
+    for k in('hull',near): segs(a,cut(k,1,y),0,2,c='k' if k=='hull' else '#00796b',lw=.8)
+Q=[p for p in P if p['no']+F0 in range(39,50)]; table(f,168,112,[13,42,17,15,15,20,20,24],['Page','Profile','Distance','Tilt °','Turn °','Width','Height','Area mm²'],[[p['no']+F0,part(p)[:24],g(p['plane'].d),g(p['plane'].tilt),g(p['plane'].turn)]+[g(v) for v in props(p)[:3]] for p in Q],h=5.6)
+f.bg.text(345,104,'Hull: black\nUpper engine: green\nWhite between them:\nthe hollow',fontsize=7); pdf.savefig(f); plt.close(f)
+# where every opening sits
+f=sheet('Openings map','خريطة أماكن الفتحات','Distances from the nose (x) and from z = 0 or the centre plane (y) to the middle of every outline.')
+for box,base,yl,ax,t in(((24,176,1.),'Front',(-36,72),2,'Seen from the side: drawn on Front planes'),((24,46,.98),'Top',(-104,6),1,'Seen from above: drawn on Top planes')):
+    a=view(f,box,(-10,312),yl,t); a.plot([-8,310],[0,0],**cl); [a.plot(*(c*([1,1])).T,c='k',lw=.7) for k in SOLID if not(k[-1] in 'm2') and k[:3]!='pod' for c in outline(k,0,ax)]
+    for p in P:
+        if p['plane'].base!=base or not 28-F0<=p['no']<=38-F0: continue
+        q=H.curve(*p['shapes'][0]); m=(q.min(0)+q.max(0))/2; a.plot(*np.r_[q,q[:1]].T,c=BL,lw=.8); a.plot(*m,'+',c=RD,ms=5); a.annotate(f"{p['no']+F0}: {g(m[0])}, {g(m[1])}",m,xytext=(6,7+5*(p['no']%2)),textcoords='offset points',fontsize=5,color=RD)
+rows=[[p['no']+F0,part(p)]+[g(v) for v in (lambda q:[*(q.min(0)+q.max(0))/2,q.min(0)[0],q.max(0)[0]])(H.curve(*p['shapes'][0]))]+[g(v) for v in props(p)[:2]] for p in P if 28-F0<=p['no']<=38-F0]
+table(f,343,280,[8,24,9,9,9,9],['Page','Outline','Mid','Up','From','To'],[r[:6] for r in rows],h=6.4,fs=4.6); pdf.savefig(f); plt.close(f)
 pdf.close(); print(NP[0],TOTAL,'pages',OUT); assert NP[0]==TOTAL

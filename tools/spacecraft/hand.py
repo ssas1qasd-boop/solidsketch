@@ -60,10 +60,9 @@ def taps(T,corner=(),closed=True,frame=True):
     T=np.round(np.asarray(T,float),1); q=curve(T,corner,closed); R=K.REC; R+=['fold 0','chip Curve','fold 1']
     if frame: lo,hi=q.min(0),q.max(0); m=(hi-lo)*.06+2; R.append('frame %.1f %.1f %.1f %.1f'%(*(lo-m),*(hi+m)))
     R.append('taps '+' '.join('%g,%g%s'%(*p,',c' if i in corner else '') for i,p in enumerate(T))); return q
-FIT={int(k):v for k,v in json.load(open('fitted.json')).items() if int(k) in eval(os.environ.get('FIT','range(99)'))}   # taps moved until the outline lands on the picture's (the owner's drawing set), by page
 def sketch(T,pl,ar,en,corner=(),dims=(),caption=True):
     """one profile on its own page: T taps in the plane's u,v. -> its points, app's frame"""
-    T=np.round(np.asarray(FIT.get(len(PAGES)+1,T),float),1)
+    T=np.round(np.asarray(T,float),1)
     if caption: say(ar,en)
     go(pl); page(pl,[(T,tuple(corner),True)],ar,en,dims); q=taps(T,corner); K.REC+=['fold 0','chip Make profile']; return pl.at(K.region(np.round(q,6)))
 def quiet(L): K.REC+=L
