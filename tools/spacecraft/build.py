@@ -3,13 +3,14 @@ then node view.js /tmp/w/b/scene.json out.png draws it as the app does. Parts: s
 import json,sys,os,time
 import core as K
 from scene import *
-from sections import sect
+from sections import sect,props
+import hand as H
 from fit_pods import frame
 from fit_nac import nac
 OUT='/tmp/w/b/'; os.makedirs(OUT,exist_ok=True)
-WHITE,STEEL,DARK,GLOW,GRAPH,BLUE=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff,0x5c6166,0x1f6f92
+WHITE,STEEL,DARK,GLOW,GRAPH,BLUE,BAND=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff,0x5c6166,0x1f6f92,0xeef0f3
 B={}                                    # name -> [mesh, colour, wire]
-KEY={WHITE:0,STEEL:1,DARK:3,GLOW:6,GRAPH:7,BLUE:8}
+KEY={WHITE:0,BAND:9,STEEL:1,DARK:3,GLOW:6,GRAPH:7,BLUE:8}
 def add(n,m,c=WHITE,wire=True):
     B[n]=[m,c,wire]
     if K.key(m) not in K.NM: return
@@ -36,78 +37,92 @@ def pointed(P,i,j,n=14):
         t=np.r_[0,np.cumsum(np.linalg.norm(np.diff(q,axis=0),axis=1))]; out.append(CubicSpline(t,q)(np.linspace(0,t[-1],n,endpoint=False)))
     return np.concatenate(out)
 def sink(n,P,deep,slope=.1): B[n][0]=K.opening(B[n][0],P,deep,slope)
+mm_=lambda x:('%.1f'%x).rstrip('0').rstrip('.')
+def on(P,pl,ar,en,corner=(),dims=(),m=None): q=pl.uv(A(P)*K.FLIP); return H.sketch(q if m is None else H.inside(B[m][0],q,pl,corner),pl,ar,en,corner,dims)   # P in the measuring frame
+def where(pl): return ('x = %s' if pl.base=='Side' else 'z = %s' if pl.base=='Top' else 'y = %s')%mm_(pl.d)+(' · %s° / %s°'%(mm_(pl.tilt),mm_(pl.turn)) if pl.tilt or pl.turn else '')
+def onto(q,pl):
+    """picture points on a plane of the app, along the picture's own rays"""
+    R=ray(q)*K.FLIP; o=cam.C*K.FLIP; return (o+R*(((pl.o-o)@pl.n)/(R@pl.n))[:,None])*K.FLIP
+HULLX=[1,3,8,18,35,60,97,140,195,245,275,291,298]
+RIM=A([(808,695),(828,665),(848,610),(858,550),(852,495),(825,445),(775,412),(710,400),(640,411),(560,434),(480,463),(398,497)],float)/10+[440,380]
+MOUTH=A([(803,680),(825,625),(838,570),(838,515),(815,470),(770,435),(710,420),(640,428),(560,445),(480,470),(413,500),(460,545),(530,585),(610,625),(690,655),(760,672)],float)/10+[440,380]
 def ship():
-    say('1 · بدن المركبة: مقاطع مرسومة ثم Loft'); over()
-    v=np.load(os.path.dirname(os.path.abspath(__file__))+'/sections.npy')[2:-2]; add('hull',K.loft([sect(q,48,np.pi/4) for q in v],True,True))
-    say('2 · خطوط حول البدن: Groove · Around')
+    over(); L=[]
+    for k,x in enumerate(HULLX):
+        pl=H.Plane('Side',x); L.append(on(sect(np.r_[x,props(np.r_[x])[0]],20,0),pl,f'البدن: بروفايل {k+1} على مستوى x = {x} مم',f'Hull profile {k+1} of {len(HULLX)} on plane x = {x} mm',(0,10)))
+    H.say('البدن: Loft ناعم يعدّي على كل البروفايلات','Hull: smooth Loft through all the profiles'); over(); add('hull',H.loft(L,True,True))
+    H.say('خطين حوالين البدن عند x = 108.4 و 165.5','Two grooves round the hull at x = 108.4 and 165.5')
     for x,w in ((108.4,.2),(165.5,.2)): B['hull'][0]=K.ring(B['hull'][0],[1,0,0],x,w)
-    T=np.linspace(0,np.pi,21); L=[]
-    for u in (.004,.06,.2,.4,.62,.82,.94,.985):
-        q=s.canopy(A([u]),T)[0]; w=abs(q[0,1]); b=q[0,2]-5-0*T[1:-1]; L.append(np.r_[q,np.c_[q[1:-1,0],q[1:-1,1][::-1],b][::4]])
-    say('3 · قبة الكابينة: Loft'); over(0,500); add('canopy',K.loft(L))
-    say('4 · الشبابيك: Groove بالإصبع')
-    W=surf(FE['win1'],True); W=cornered(W,80,2)
-    for P in (W,closed(surf(FE['win2'],True),60)):   # each window: a bold line and a thin one round it
-        B['canopy'][0]=K.groove(B['canopy'][0],P,.2,True)
-    say('5 · العين الجانبية: Groove ثم Subtract')
-    lo,li=pointed(surf(FE['lensO']),0,6),pointed(surf(FE['lensI']),0,5)
-    for P,w in((lo,.2),): B['hull'][0]=K.groove(B['hull'][0],P,w,True)
-    c=li.mean(0); n=np.linalg.svd(li-c)[2][2]; n*=np.sign(n@(cam.C-c)); U,V=li[:15],np.r_[li[14:],li[:1]][::-1]; t=np.linspace(0,1,7)[:,None]    # the eye: quads across it
-    ix=np.r_[.3,1:14,13.7]; U,V=[np.stack([np.interp(ix,np.arange(15),q[:,j]) for j in range(3)],1) for q in (U,V)]
-    e=[np.r_[[u+n*3],u+(v-u)*t-n*(2.4*np.sin(np.pi*np.clip(i/14,.06,.94))**.5*(1-t)+.15),[v+n*3]] for i,(u,v) in enumerate(zip(U,V))]; cut('hull',K.loft(e,False))
-    say('6 · الفتحات: Opening')
-    for k,dp in(('slotN',.7),('slotR',.9),('slotT',.9),('oval',.8),('oval2',1.5)): sink('hull',closed(surf(FE[k]),24) if 'oval' in k else cornered(surf(FE[k]),24,1),dp,.15)
-    B['hull'][0]=K.groove(B['hull'][0],surf(FE['slotL']),.9,False)
-    px=lambda L:surf(A(L,float)); v=cornered(px([(417,504.6),(476,506.6),(536,509.8),(520,517),(502.5,522.6),(465,521.2),(428,518.6),(419,512)]),48,2)
-    vi=px([(421,505.3),(520,509.4),(506,518.4),(429,515.6)]); c=v.mean(0); n=np.linalg.svd(v-c)[2][2]; n*=np.sign(n@(cam.C-c)); sink('hull',v,.6,.02); vi=cornered(vi,40,2); sink('hull',vi,.9,0); add('vent',K.loft([scale(vi,.995)-n*1.45,scale(vi,.995)-n*2.2],False),STEEL,False)
-    B['hull'][0]=K.groove(B['hull'][0],scale(v,1.03),.15,True)
-    say('7 · شرائح التهوية: Loft')
-    for i,x in enumerate(np.linspace(442,513,15)):
-        y=506.1+(x-441)*.045; r=min(1,(521.5-x)/9.) if x>512 else 1; p,q=px([(x,y),(x-10*r,y+10*r)]); e=px([(x+.45,y)])[0]-p; add(f'slat{i}',K.loft([A([p-e,p+e,q+e,q-e])-n*.9,A([p-e,p+e,q+e,q-e])-n*1.45],False),DARK,False)
-    say('8 · المحرك: Loft ثم Subtract و Mirror'); over(-25,560)
-    # engine nacelle: rings along it, closed below the deck, the open intake hollowed
-    v=np.load('nac.npy'); U=A([0,.07,.18,.31,.44,.57,.7,.82,.92,.985]); TT=np.linspace(0,np.pi,13); N=nac(v,U,TT)
-    def low(r,z=6): return np.r_[r,(r[1:-1][::-1]-[0,0,0])*[1,1,0]+[0,0,r[:,2].min()-z]]
-    m=K.loft([low(r) for r in N],False)
-    M=nac(v,A([0,.05,.2,.38]),TT); M[0]-=[3,0,0]; k=[.95,.93,.76,.4]; m=K.boolean(m,K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),1)
-    M[0]=nac(v,A([.012]),TT)[0]
-    c=K.loft([low(scale(r,q-.07),1) for r,q in zip(M,k)]); T=np.eye(4); T[2,3]=1.; h=K.boolean(K.loft([low(scale(r,q),1) for r,q in zip(M,k)]),c,1,True); d=K.xf(K.boolean(c,B['hull'][0],2,True),T)
-    for n_,b,c_ in(('intake',h,WHITE),('deck',d,GRAPH)): add(n_,b,c_); add(n_+'2',K.xf(b,MIR),c_)
-    add('nacelle',m); add('nacelle2',K.xf(m,MIR))
-    # the ramp into the intake: its edge as in the picture, 6 px over the deck
-    q=lambda L:A(L,float)/7+[480,390]
-    t=q([(-70,296),(-30,288),(10,277),(55,298),(100,320),(150,343),(200,365),(243,384),(285,402),(345,425)]); e=A([.4,2.6,5,6,6.4,6.4,6.2,5.8,5,2.])
-    lo=px(q([(-66,306),(-12,322),(38,350),(82,378),(128,400),(180,420),(232,436),(280,449),(330,458),(385,460)])); hi=px(t+e[:,None]*[0,1])
-    up=e*np.linalg.norm(hi-cam.C,axis=1)/F/.94
-    mi=px((cam(lo)+cam(hi))/2); a=K.loft([A([b-[0,0,.5],m+[0,0,.3+z*.45],h+[0,0,z],h-[0,0,1.5]]) for b,m,h,z in list(zip(lo,mi,hi,up))[::3]],False); add('ramp',a); add('ramp2',K.xf(a,MIR))
-    # the dark slot below it, on the picture's own rays just over the ramp
-    a=px([(488,442.6),(495,442.4),(503,443.8),(511,446),(518,448.4)]); a=a+(cam.C-a)*(20/np.linalg.norm(cam.C-a,axis=1))[:,None]; w=A([.1,.55,.55,.35,.1]); a=K.loft([A([p+cam.u*s-cam.f*.1,p-cam.u*s-cam.f*.1,p-cam.u*s+cam.f*.2,p+cam.u*s+cam.f*.2]) for p,s in zip(a,w)],False); add('slot',a,DARK,False); add('slot2',K.xf(a,MIR),DARK,False)
-    say('9 · الزعنفة: Loft'); over()
+    T=np.linspace(0,np.pi,9); L=[]
+    for k,u in enumerate((.004,.06,.2,.4,.62,.82,.94,.985)):
+        q=s.canopy(A([u]),T)[0]; q[:,0]=q[0,0]; w=abs(q[0,1]); b=q[0,2]-5; pl=H.Plane('Side',q[0,0]); L.append(on(np.r_[q,[[q[0,0],-w*np.sign(q[0,1]),b],[q[0,0],w*np.sign(q[0,1]),b]]],pl,f'الكابينة: بروفايل {k+1} على {where(pl)} مم',f'Canopy profile {k+1} of 8 on plane {where(pl)} mm',(0,8,9,10)))
+    H.say('الكابينة: Loft','Canopy: Loft'); over(0,500); add('canopy',H.loft(L))
+    F_=H.Plane('Front',120); T_=H.Plane('Top',80)
+    W=[on(surf(FE[k],True),F_,a,e,m='canopy') for k,a,e in (('win1','الشباك الأمامي على مستوى قدام المركبة y = 120','Front window, plane y = 120 mm'),('win2','الشباك الجانبي على نفس المستوى','Side window, same plane'))]
+    H.say('إسقاط الشبابيك على الكابينة: Groove ثم Project','Project the windows onto the canopy: Groove 0.2 mm'); over(0,300); B['canopy'][0]=H.project(B['canopy'][0],W,F_,'Groove',width=.2)
+    lo=on(surf(FE['lensO']),F_,'العين الجانبية: الحد الخارجي','Side eye: outer outline',(0,6),m='hull')
+    H.say('Project للحد الخارجي: Groove','Project the outer outline: Groove 0.2 mm'); over(0,300,.1); B['hull'][0]=H.project(B['hull'][0],[lo],F_,'Groove',width=.2)
+    li=on(surf(FE['lensI']),F_,'العين الجانبية: الحد الداخلي','Side eye: inner outline',(0,5),m='hull')
+    H.say('Project للحد الداخلي: Opening عمق 1','Project the inner outline: Opening 1 mm deep'); over(0,300,.1); B['hull'][0]=H.project(B['hull'][0],[li],F_,'Opening',depth=1.,slope=.25)
+    px=lambda L:surf(A(L,float)); v=px([(417,504.6),(476,506.6),(536,509.8),(520,517),(502.5,522.6),(465,521.2),(428,518.6),(419,512)]); vi=px([(421,505.3),(520,509.4),(506,518.4),(429,515.6)])
+    for P,co,dp,a,e in ((v,(2,),.6,'فتحة التهوية: الحد الخارجي','Vent: outer outline'),(vi,(0,1,2,3),.9,'فتحة التهوية: الحد الداخلي','Vent: inner outline'),(surf(FE['oval2']),(),1.5,'الفتحة البيضاوية الخلفية','Rear oval opening')):
+        q=on(P,F_,a,e,co,m='hull'); H.say(f'Project: Opening عمق {dp}',f'Project it: Opening {dp} mm deep'); over(0,300,.1); B['hull'][0]=H.project(B['hull'][0],[q],F_,'Opening',depth=dp,slope=.05)
+    for k,dp,co,a,e in (('slotN',.7,range(5),'الشق الأمامي','Front slot'),('slotR',.9,range(4),'الشق الخلفي','Rear slot'),('slotT',.9,range(4),'شق الذيل','Tail slot'),('oval',.8,(),'الفتحة البيضاوية العلوية','Upper oval opening')):
+        q=on(surf(FE[k]),T_,a+' على مستوى z = 80',e+' on plane z = 80 mm',co,m='hull'); H.say(f'Project: Opening عمق {dp}',f'Project it: Opening {dp} mm deep'); over(0,300,.8); B['hull'][0]=H.project(B['hull'][0],[q],T_,'Opening',depth=dp,slope=.15)
+    # engine nacelle: the rim of its intake as in the picture, then its sections; the mouth is one outline at two distances
+    v=np.load('nac.npy'); TT=np.linspace(0,np.pi,61); N=nac(v,A([0.,.3,.5,.68,.83,.93,.985]),TT)
+    bs=surf(RIM[:1])[0]; tp=surf(RIM[-1:],True)[0]; R_=ray(RIM[7:8])[0]; top=cam.C+R_*((N[0][30,1]-cam.C[1])/R_[1]); P0=A([bs,tp,top]); n0=np.cross(P0[1]-P0[0],P0[2]-P0[0]); n0*=np.sign(n0[0])/np.linalg.norm(n0); P0=np.r_[P0,P0-n0*0]
+    fp=H.plane_of(P0*K.FLIP,'Side'); L=[]
+    for k,r in enumerate(N):
+        pl=fp if k==0 else H.plane_of(r*K.FLIP,'Side'); q=onto(RIM,pl) if k==0 else r; a=H.spread(pl.uv(q*K.FLIP),9,False); z=a[:,1].min()-6; a=np.r_[a,[[a[-1,0],z],[a[0,0],z]]]
+        L.append(H.sketch(a,pl,f'جسم المحرك العلوي: بروفايل {k+1} على {where(pl)}',f'Upper engine profile {k+1} of {len(N)} on {where(pl)}',(0,8,9,10)))
+    H.say('جسم المحرك العلوي: Loft','Upper engine: Loft'); over(-25,560); add('nacelle',H.loft(L))
+    M=[]
+    for k,(d_,a) in enumerate(((8,'قدام'),(-4,'ورا'))):
+        pl=H.Plane('Side',fp.d+d_,fp.tilt,fp.turn); M.append(H.sketch(pl.uv(onto(MOUTH,pl)*K.FLIP),pl,f'فتحة السحب {a} الحافة على {where(pl)}',f'Intake mouth {k+1} of 2 on {where(pl)}',(0,10)))
+    print('mouth',fp.key())
+    H.say('Loft يعمل قالب القطع','Loft makes the cutter'); c=H.loft(M); K.NM[K.key(c)]='cutter'; K.REC.append('name %s cutter'%('b%d'%K._n[0]))
+    M=[M[1]]; pl=H.Plane('Side',fp.d-6,fp.tilt,fp.turn); M.append(H.sketch(pl.uv(onto(MOUTH,pl)*K.FLIP),pl,f'قاع الفتحة على {where(pl)}',f'Bottom of the mouth on {where(pl)}',(0,10)))
+    q=H.Plane('Side',fp.d-4,fp.tilt,fp.turn); M=[H.sketch(q.uv(onto(MOUTH,q)*K.FLIP),q,f'وش القاع على {where(q)}',f'Face of the bottom on {where(q)}',(0,10)),M[1]]
+    H.say('Loft للقاع','Loft the bottom'); add('intake',H.loft(M),GRAPH)
+    H.say('Subtract: تفريغ فتحة السحب','Subtract: hollow the intake'); m=K.boolean(B['nacelle'][0],c,1,True); m=K.boolean(m,B['intake'][0],1,True); B['nacelle'][0]=m
+    H.say('Mirror للناحية التانية','Mirror to the other side')
+    for k in('cutter',): pass
+    h=B['hull'][0]; h=K.boolean(h,c,1,True); cm=K.xf(c,MIR); B['hull'][0]=K.boolean(h,cm,1); K.REC.append('gone cutter')
+    for k in('nacelle','intake'): add(k+'2',K.xf(B[k][0],MIR),B[k][1])
     F0=plane(FIN,[0,1,0],0); lo=np.r_[F0[:1]-[4,0,14],F0[:3]]; hi=np.r_[F0[-1:]+[2,0,-14],F0[::-1][:2]]; L=[]
-    for z in np.linspace(F0[0,2]-10,F0[3,2]+.8,6):
-        a=np.interp(z,lo[:,2],lo[:,0]); b=np.interp(z,hi[:,2],hi[:,0]); t=np.linspace(0,1,6); w=1.6*np.sin(np.pi*t)**.6
-        L.append(np.r_[np.c_[a+(b-a)*t,w,0*t+z],np.c_[a+(b-a)*t,-w,0*t+z][1:-1][::-1]])
-    add('fin',K.loft(L,False))
+    for k,z in enumerate(np.linspace(np.round(F0[0,2]-10),np.round(F0[3,2]+.8,1),4)):
+        z=round(z,1); a=np.interp(z,lo[:,2],lo[:,0]); b=np.interp(z,hi[:,2],hi[:,0]); t=A([0,.12,.35,.65,.88,1]); w=1.6*np.sin(np.pi*t)**.6
+        pl=H.Plane('Top',z); L.append(on(np.r_[np.c_[a+(b-a)*t,w,0*t+z],np.c_[a+(b-a)*t,-w,0*t+z][1:-1][::-1]],pl,f'الزعنفة: بروفايل {k+1} على {where(pl)}',f'Fin profile {k+1} of 4 on {where(pl)}',(0,5)))
+    H.say('الزعنفة: Loft','Fin: Loft'); over(); add('fin',H.loft(L,False))
 def pods_():
-    say('10 · المحركات السفلية: Loft و Revolve و Mirror'); over(0,900,.05)
-    fit=np.load('pods3.npy')
+    fit=np.load('pods3.npy'); names=('الأمامي','الخلفي','الذيل'); en=('Front','Rear','Tail')
     for i,(v,far) in enumerate([(pods[0],1),(pods[1],1),(pods[2],0)]):
         if far: x,y,z,ax,ay,R,R1,h1,R2,h2,r,h=fit[i]
         else: x,y,z,ax,ay,R,r,h=v; R1,h1,R2,h2,h=R*.98,1.2,R*.88,h*1.1,h*1.35
-        n,e,f=frame(ax,ay)
-        q=np.linspace(0,2*np.pi,48,endpoint=False); at=lambda rr,hh:A([x,y,z])+rr*(np.cos(q)[:,None]*e+np.sin(q)[:,None]*f)+hh*n
-        d=h; rings=[(R*.95,-14),(R*.985,-.8),(R,0),(R1,h1),((R1+R2)/2+.25,(h1+h2)/2+.1),(R2,h2),((R2+r)/2+.5,h2+(d-h2)*.72),(r*1.05,d+.05),(r*1.0,d)]
-        m=[('pod',K.boolean(K.loft([at(*v_) for v_ in rings],False),K.loft([at(r*.99,d-1.1),at(r*1.01,d*1.5)],False),1),WHITE)]
-        w=[(0,d-1.6),(r*.99,d-1.6),(r*.99,d-1.),(0,d-1.)]; m.append(('well',K.revolve(w,[x,y,z],e,f,n),BLUE))
-        for j,(p,q_) in enumerate([(.985,.82),(.71,.695),(.61,.585),(.56,.55)]):
-            w=[(r*q_,d-1.2),(r*p,d-1.2),(r*p,d-.4),(r*q_,d-.4)]; m.append((f'ring{j}',K.revolve(w,[x,y,z],e,f,n),GLOW if j in (0,2) else DARK))
-        for k,b,c in m:
-            add(f'{k}_{i}',b,c,k=='pod')
-            if far: add(f'{k}_{i}m',K.xf(b,MIR),c,k=='pod')
+        n,_e,_f=frame(ax,ay); n=n*K.FLIP; o=A([x,y,z])*K.FLIP; d=h
+        # an upright plane that holds the engine's axis: only tilted
+        _,fv,fn=map(A,H.BASE['Front']); tilt=np.degrees(np.arctan((n@fn)/(n@fv))); pl=H.Plane('Front',0,round(2*tilt)/2); pl=H.Plane('Front',round(((o-pl.o)@pl.n)/(pl.n@H.BASE['Front'][2]),1),pl.tilt)
+        c=pl.uv(o); ax_=A([n@pl.u,n@pl.v]); ax_/=np.linalg.norm(ax_); out=A([-ax_[1],ax_[0]]); out*=np.sign(out[0]); at=lambda L:c+A(L)[:,:1]*out+A(L)[:,1:]*ax_
+        prof=[(0,d-1.1),(r*.99,d-1.1),(r,d),((R2+r)/2+.5,h2+(d-h2)*.72),(R2,h2),((R1+R2)/2+.25,(h1+h2)/2+.1),(R1,h1),(R,0),(R*.965,-.5),(R*.9,-14),(0,-14)]
+        H.say(f'المحرك السفلي {names[i]}: المركز x = {x:.1f} ، y = {y:.1f} ، z = {z:.1f}',f'{en[i]} engine: centre x = {x:.1f}, y = {y:.1f}, z = {z:.1f}'); H.go(pl)
+        rings=[('well',(.25/r,.98),d-1.0,d-.7,BLUE)]+[(f'ring{j}',(q_,p),d-.6,d-.2,GLOW if j in(0,3) else DARK) for j,(p,q_) in enumerate([(.975,.80),(.755,.735),(.63,.61),(.585,.555),(.47,.455),(.30,.285)])]
+        S=[(at(prof),(0,1,2,4,6,7,9,10),True)]+[(at([(a*r,lo),(b*r,lo),(b*r,hi),(a*r,hi)]),(0,1,2,3),True) for _k,(a,b),lo,hi,_c in rings]
+        S=[(np.round(q,1),k,c_) for q,k,c_ in S]; H.page(pl,S,f'المحرك {names[i]}',f'{en[i]} engine'); a0,b0=S[0][0][0],S[0][0][-1]
+        q=H.taps(S[0][0],S[0][1]); H.say('Revolve حوالين المحور 360°','Revolve 360° round the axis'); add(f'pod_{i}',H.turned(q,pl,a0,b0),BAND if far else STEEL)
+        H.say('قاع الإضاءة والحلقات: Revolve لكل واحدة','Glow floor and rings: Revolve each one')
+        for (k,_,_,_,c_),t in zip(rings,S[1:]): q=H.taps(t[0],t[1]); add(f'{k}_{i}',H.turned(q,pl,a0,b0),c_,False)
+        H.quiet(['drop']); H.ON[0]=None
+        if far:
+            H.say('Mirror للناحية التانية','Mirror to the other side'); over(0,900,.05)
+            for k in ['pod']+[q[0] for q in rings]: add(f'{k}_{i}m',K.xf(B[f'{k}_{i}'][0],MIR),STEEL if k=='pod' else B[f'{k}_{i}'][1],k=='pod')
 def skin():
     """the picture's own line work, drawn on the bodies it lies on (Surface lines), and their mesh lines hidden (Clean lines)"""
     say('11 · خطوط السطح: Surface lines بالإصبع')
-    d=np.load('traced.npz'); X,n,w=d['X'],d['n'],d['w']; on={k:b[0] for k,b in B.items() if b[1] in(WHITE,STEEL,GRAPH) and not k.endswith('2') and not (k.startswith('pod') and k.endswith('m')) and k!='vent'}; seen={k:b[0] for k,b in B.items() if not k.startswith('line')}
+    d=np.load('traced.npz'); X,n,w=d['X'],d['n'],np.minimum(d['w'],.13)
+    # the slats of the vent, from its lower edge up to its upper one
+    S=[np.linspace((431+80*t,515.4+2.5*t),(425+97*t,505.9+3.6*t),5) for t in np.linspace(0,1,17)]; X=np.concatenate([X]+S); n=np.r_[n,[5]*17]; w=np.r_[w,[.13]*17]
+    on={k:b[0] for k,b in B.items() if b[1] in(WHITE,STEEL,GRAPH,BAND) and not k.endswith('2') and not (k.startswith('pod') and k.endswith('m')) and k!='vent'}; seen={k:b[0] for k,b in B.items() if not k.startswith('line')}
     who,P,face=K.rays(seen,cam.C,X,px=cam); names=list(seen); at=np.r_[0,np.cumsum(n)]; got={}
     for i in range(len(n)):
         r=range(at[i],at[i+1]); run=[]
@@ -118,13 +133,14 @@ def skin():
                 if len(q)>1 and np.linalg.norm(np.diff(q,axis=0),axis=1).sum()>.9: got.setdefault(names[who[run[0]]],[]).append((q,w[i]))
                 run=[]
             if good: run.append(j)
+    if os.environ.get('NOINK'): got={}
     for k,L in got.items():
         L.sort(key=lambda q:q[0][:,0].mean()); V={j:(lambda j=j,L=L:K.look(np.concatenate([q for q,_ in L[j:j+25]]))) for j in range(0,len(L),25)}
         add('ink_'+k,K.surface(B[k][0],[q for q,_ in L],[round(float(x),2) for _,x in L],V),DARK,False)
         if k+'2' in B or k+'m' in B: add('ink_'+k+'2',K.xf(B['ink_'+k][0],MIR),DARK,False)
     say('12 · إخفاء خطوط الشبكة: Clean lines'); over()
     for k,b in B.items():
-        if b[1] in(WHITE,STEEL,GRAPH): b[0]=K.clean(b[0])
+        if b[1] in(WHITE,STEEL,GRAPH,BAND): b[0]=K.clean(b[0])
 def view(name,eye,target,fov=45,ms=0): K.REC.append('cam '+K.f3(np.r_[A(eye,float)*K.FLIP,A(target,float)*K.FLIP])+' %g'%fov)
 def over(turn=0,far=800.,up=.32):
     """the whole ship, from the picture's side turned by [turn] degrees"""

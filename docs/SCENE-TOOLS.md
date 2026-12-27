@@ -17,7 +17,7 @@ panels and hooks in `EditorActivity.kt`, drawing in `EditorRenderer.kt`. Emulato
 
 Glow is a colour (0x35e6ff), so a .ss file keeps it and the web build shows it as a plain cyan body.
 
-Also in Material: Graphite and Blue glass. In Studio view a Groove draws as one clean dark line.
+Also in Material: Graphite, Blue glass and Bright white (its shaded side stays light). In Studio view a Groove draws as one clean dark line.
 
 ## Replaying a build (debug builds)
 `tools/spacecraft/build.py ship pods lines` builds the ship on the host with the app's own core and writes every step to

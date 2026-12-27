@@ -64,11 +64,49 @@ def sketch(T,pl,ar,en,corner=(),dims=(),caption=True):
     T=np.round(np.asarray(T,float),1)
     if caption: say(ar,en)
     go(pl); page(pl,[(T,tuple(corner),True)],ar,en,dims); q=taps(T,corner); K.REC+=['fold 0','chip Make profile']; return pl.at(K.region(np.round(q,6)))
-def pick(): K.REC+=['fold 0','tapprofiles']
+def quiet(L): K.REC+=L
 def loft(L,smooth=True,ends=False):
-    pick(); R=K.REC; R.append('chip Loft'); R.append('chip '+('Smooth' if smooth else 'Straight'))
+    """Loft through the profiles there are, then they go"""
+    R=K.REC; R+=['fold 0','tapprofiles','chip Loft','chip '+('Smooth' if smooth else 'Straight')]
     if ends: R.append('chip Round ends')
     p=np.concatenate(L).ravel(); n=(K.C.c_int*len(L))(*map(len,L)); m=K.call(K.lib.ss_loft,K._(p),n,len(L),int(smooth)+2*ends)
-    K.born(m,'chip Apply'); R.append('made '+K.nm(m)); R+=['tapprofiles','chip Delete']; ON[0]=ON[0]; return m
+    K.born(m,'chip Apply'); R.append('made '+K.nm(m)); return m
+def turned(q,pl,a,b):
+    """Revolve of the closed taps q round the line a-b of the same page (both already drawn on it)"""
+    a,b=np.round(A([a,b]),1); d=(b-a)/np.linalg.norm(b-a); r=A([d[1],-d[0]]); q=K.region(np.round(q,6)); s=np.sign(((q-a)@r).mean()); r=r*s
+    loop=np.stack([(q-a)@r,(q-a)@d],1); loop[np.abs(loop)<1e-9]=0; o,D,E=pl.at(a),d[0]*pl.u+d[1]*pl.v,r[0]*pl.u+r[1]*pl.v
+    m=K.call(K.lib.ss_revolve,K._(K.num(loop)),len(loop),360.,0.,K._(K.num(o)),K._(K.num(E)),K._(K.num(np.cross(D,E))),K._(K.num(D)))
+    K.REC+=['fold 0','chip Revolve','tapplane %.2f,%.2f'%tuple(a+(b-a)*.4)]; K.born(m,'chip Done'); K.REC.append('made '+K.nm(m)); return m
+def cast(m,W,n,ask=False):
+    """SceneRules.projected: the closed line W straight along the plane's normal n onto the body, both in the app's frame"""
+    T=K.tris(m).reshape(-1,3,6)[:,:,:3]; bb=T.reshape(-1,3); step=np.linalg.norm(np.ptp(bb,axis=0))/400; Q=[]
+    for a,b in zip(W,np.roll(W,-1,0)): k=max(1,int(np.ceil(np.linalg.norm(b-a)/step))); Q+=[a+(b-a)*j/k for j in range(k)]
+    e,f=T[:,1]-T[:,0],T[:,2]-T[:,0]; d=-n; h=np.cross(d,f); D=(e*h).sum(1); D[np.abs(D)<1e-12]=1e-12; out=[]
+    for q in Q:
+        w=q+1e4*n-T[:,0]; u=(w*h).sum(1)/D; c=np.cross(w,e); v=(c@d)/D; t=(f*c).sum(1)/D; k=(u>=-1e-9)&(v>=-1e-9)&(u+v<=1+1e-9)
+        if ask: out.append(k.any()); continue
+        if not k.any(): raise RuntimeError('the outline does not lie over the body')
+        out.append(q+1e4*n+d*t[k].min())
+    return (A(Q),A(out)) if ask else A(out)
+def inside(m,P,pl,corner=()):
+    """taps whose curve lies wholly over the body, seen along the plane's normal: the ones over the edge come in a little"""
+    P=np.round(P,1); n=pl.n if pl.d>=0 else -pl.n; c=P.mean(0)
+    for _ in range(40):
+        W=pl.at(curve(P,corner,True)); Q,k=cast(m,W,n,True); k=k.astype(bool)
+        if k.all(): return P
+        B=pl.uv(Q[~k])
+        for i in {int(np.argmin(np.linalg.norm(P-b,axis=1))) for b in B}: P[i]=np.round(P[i]+(c-P[i])*min(.3/np.linalg.norm(c-P[i]),1),1)
+    raise RuntimeError('the outline does not come inside')
+def project(m,L,pl,kind,both=True,width=.2,depth=1.,slope=.1):
+    """Project the profiles L (drawn on pl) as a Groove or an Opening, on both sides of the ship"""
+    R=K.REC; name=K.nm(m); R+=['fold 0','tapbody %s 2'%name,'chip '+kind]
+    if kind=='Groove': R.append('type Width=%g'%width)
+    else: R+=['type Depth=%g'%depth,'type Wall slope %%=%g'%(100*slope)]
+    if both: R.append('chip Both sides')
+    n=pl.n if (pl.d>=0) else -pl.n
+    for W in [cast(m,w,n) for w in L]:
+        for q in (W,W*[1,-1,1]) if both else (W,):
+            p=K.num(q); m=K.call(K.lib.ss_mesh_groove,m,K._(p),len(q),1,float(width)) if kind=='Groove' else K.call(K.lib.ss_mesh_opening,m,K._(p),len(q),float(depth),float(slope))
+    K.born(m,'chip Project*',name); R+=['chip Done','drop']; return m
 def finish():
     for i,l in enumerate(K.REC): K.REC[i]=l.replace('/#|','/%d|'%STEP[0],1)

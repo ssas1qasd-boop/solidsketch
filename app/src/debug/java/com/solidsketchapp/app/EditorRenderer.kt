@@ -239,7 +239,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (inside) GLES30.glDisable(GLES30.GL_CULL_FACE)
                 val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
-                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) (if (lineBody) GLOW_CORE else GLOW_LIGHT) else if (c == MatRules.BLUE) BLUE_LIGHT else 0
+                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) (if (lineBody) GLOW_CORE else GLOW_LIGHT) else if (c == MatRules.BLUE) BLUE_LIGHT else if (c == MatRules.BRIGHT) BRIGHT_LIGHT else 0
                 val shown = if (lineBody && c == MatRules.GLOW) GLOW_LINE else c
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(shown), g(shown), b(shown), if (!lineBody) 1f else if (c == MatRules.DARK) STUDIO_DARK else lightStrength(body, cam))
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
@@ -530,6 +530,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val GLOW_LINE = 0x78daf0   // Studio: the pale light of a line and what its thickest part adds
         const val GLOW_CORE = 0x501c0c
         const val BLUE_LIGHT = 0x104054
+        const val BRIGHT_LIGHT = 0x0c0d0f
         const val GLOW_HALO = 0x7ccff6
         val HALO = listOf(0.6 to 0.40f, 1.5 to 0.22f, 3.5 to 0.11f, 7.0 to 0.08f, 14.0 to 0.06f)  // dp out, strength
         const val LIGHT_FULL = 0.45
