@@ -1278,7 +1278,7 @@ class EditorActivity : ComponentActivity() {
                         val x = pr.minOf { it[0] } + (pr.maxOf { it[0] } - pr.minOf { it[0] }) * a / 16; val y = pr.minOf { it[1] } + (pr.maxOf { it[1] } - pr.minOf { it[1] }) * c / 16
                         if (x < f[0] || x > f[2] || y < f[1] || y > f[3]) continue
                         val h = pickAt(x, y) ?: continue
-                        if (h.body.id == b.id && !hand.covers(x, y) && (ub != null || tapEdge(x, y, h) == null)) seen.add(doubleArrayOf(x, y))
+                        if (h.body.id == b.id && !hand.covers(x, y) && (ub != null || (tapEdge(x, y, h) == null && swAt(x, y) == null))) seen.add(doubleArrayOf(x, y))
                     }
                     if (seen.isEmpty()) return done(false, "${b.name} can't be seen")
                     val mx = seen.sumOf { it[0] } / seen.size; val my = seen.sumOf { it[1] } / seen.size
@@ -2147,6 +2147,7 @@ class EditorActivity : ComponentActivity() {
     /** A double tap on a body (web: Shapr3D's double tap): the whole body is selected. */
     private fun selectWholeBody(b: Extruder.Body) {
         tools.clearRegion()
+        swDeselect()  // the first of the two taps may have picked a profile that floats before the body: its panel would hide the body's
         selEdge = null
         selBody = b
         selFace = -1
