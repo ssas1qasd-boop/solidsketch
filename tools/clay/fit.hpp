@@ -184,3 +184,86 @@ inline std::vector<V3> spread(const std::vector<Tri> &t, double gap) {
     return o;
 }
 } // namespace fit
+
+namespace fit {
+struct Plan { int rounds = 40, level = 2; double even = 0.02, even0 = 50, gap = 6; bool mirror = true; double cos = 0.2; };
+
+/** The cage's points moved until its smooth body lies on the target: every place of the body to the nearest place of the
+ *  target and the other way round, with the lines kept even (strongly at first, then less and less). */
+inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
+    const Smooth S(c, o.level);
+    const int nv = int(c.v.size());
+    std::vector<int> twin(nv, -1);
+    if (o.mirror) {
+        std::map<std::array<long long, 3>, int> at;
+        const auto k = [](const V3 &p, double s) { return std::array<long long, 3>{std::llround(p[0] * 1e4), std::llround(s * p[1] * 1e4) + 0, std::llround(p[2] * 1e4)}; };
+        for (int i = 0; i < nv; ++i) at[k(c.v[i], 1)] = i;
+        for (int i = 0; i < nv; ++i) { const auto it = at.find(k(c.v[i], -1)); if (it != at.end()) twin[i] = it->second; }
+        if (std::count(twin.begin(), twin.end(), -1)) std::cerr << "not the same on both sides\n";
+    }
+    std::vector<std::vector<int>> nb(nv);
+    for (const auto &f : c.f) for (std::size_t k = 0; k < f.size(); ++k) nb[f[k]].push_back(f[(k + 1) % f.size()]);
+    std::vector<char> sharp(nv, 0);
+    for (const auto &[e, s] : c.crease) if (s > 0) sharp[e.first] = sharp[e.second] = 1;
+    std::vector<std::vector<int>> along(nv);
+    for (const auto &[e, s] : c.crease) if (s > 0) { along[e.first].push_back(e.second); along[e.second].push_back(e.first); }
+    const std::vector<V3> samples = spread(tgt.t, o.gap);
+    std::vector<int> corner;
+    for (const auto &q : S.f) for (std::size_t k = 1; k + 1 < q.size(); ++k) { corner.push_back(q[0]); corner.push_back(q[k]); corner.push_back(q[k + 1]); }
+    std::vector<V3> x = c.v;
+    for (int r = 0; r < o.rounds; ++r) {
+        const std::vector<V3> s = S.at(x), n = S.normals(s);
+        std::vector<Wish> w(s.size());
+        const double cs = r < o.rounds / 5 ? -0.2 : o.cos;
+        parallel(int(s.size()), [&](int i) {
+            auto h = tgt.near(s[i], n[i], cs);
+            if (h.tri < 0) h = tgt.near(s[i]);
+            w[i] = {S.row[i], h.d > 2 ? unit(s[i] - h.p) : h.n, h.p, 1, true};
+        });
+        std::vector<Tri> mt; std::vector<int> cn;
+        for (std::size_t i = 0; i < corner.size(); i += 3) { const Tri t{s[corner[i]], s[corner[i + 1]], s[corner[i + 2]]}; if (norm(cross(t[1] - t[0], t[2] - t[0])) > 1e-12) { mt.push_back(t); cn.insert(cn.end(), {corner[i], corner[i + 1], corner[i + 2]}); } }
+        const Tree me(std::move(mt));
+        std::vector<Wish> back(samples.size());
+        parallel(int(samples.size()), [&](int i) {
+            const auto h = me.near(samples[i]);
+            const Tri &t = me.t[h.tri]; const V3 N = cross(t[1] - t[0], t[2] - t[0]); const double A = dot(N, N);
+            double l[3] = {dot(cross(t[2] - t[1], h.p - t[1]), N) / A, dot(cross(t[0] - t[2], h.p - t[2]), N) / A, 0}; l[2] = 1 - l[0] - l[1];
+            std::map<int, double> m;
+            for (int k = 0; k < 3; ++k) for (const auto &[p, q] : S.row[cn[3 * h.tri + k]]) m[p] += q * l[k];
+            back[i] = {{m.begin(), m.end()}, h.d > 1e-9 ? unit(samples[i] - h.p) : h.n, samples[i], 0.5 * double(s.size()) / double(samples.size()), true};
+        });
+        w.insert(w.end(), back.begin(), back.end());
+        const double k = o.even * std::max(1.0, o.even0 * std::pow(0.8, r)) * double(s.size()) / nv;
+        for (int i = 0; i < nv; ++i) {
+            const std::vector<int> &near = along[i].size() == 2 ? along[i] : nb[i];
+            Wish q{{{i, 1.0}}, {0, 0, 0}, {0, 0, 0}, along[i].size() > 2 || along[i].size() == 1 ? 0.0 : k, false};
+            for (int j : near) q.w.push_back({j, -1.0 / double(near.size())});
+            w.push_back(std::move(q));
+        }
+        solve(x, w, 60);
+        for (int i = 0; i < nv; ++i) if (twin[i] >= i) {
+            V3 b = x[twin[i]]; b[1] = -b[1];
+            V3 m = (x[i] + b) * 0.5; if (twin[i] == i) m[1] = 0;
+            x[i] = m; m[1] = -m[1]; x[twin[i]] = m;
+        }
+    }
+    c.v = x;
+}
+
+inline std::string say(const Cage &c, const Tree &tgt, int level = 3) {
+    const clay::Triangles T = clay::surface(c, level);
+    std::vector<Tri> t; for (const auto &q : T.t) t.push_back({T.v[q[0]], T.v[q[1]], T.v[q[2]]});
+    const Tree body(t);
+    const Report a = far(T.v, tgt), b = far(spread(tgt.t, 2), body);
+    double skew = 0, ratio = 0; int n = 0;
+    for (const auto &f : c.f) if (f.size() == 4) {
+        double lo = 1e300, hi = 0;
+        for (int k = 0; k < 4; ++k) { const V3 p = c.v[f[(k + 1) % 4]] - c.v[f[k]], q = c.v[f[(k + 3) % 4]] - c.v[f[k]]; skew += std::fabs(std::acos(std::clamp(dot(unit(p), unit(q)), -1.0, 1.0)) * 57.29578 - 90) / 4; lo = std::min(lo, norm(p)); hi = std::max(hi, norm(p)); }
+        ratio += hi / std::max(lo, 1e-9); ++n;
+    }
+    char s[400];
+    std::snprintf(s, sizeof s, "%zu points %zu faces | body to target mean %.3f p95 %.3f worst %.3f (%.0f %.0f %.0f) | target to body mean %.3f p95 %.3f worst %.3f (%.0f %.0f %.0f) | off square %.1f, long/short %.2f",
+                  c.v.size(), c.f.size(), a.mean, a.p95, a.worst, a.where[0], a.where[1], a.where[2], b.mean, b.p95, b.worst, b.where[0], b.where[1], b.where[2], skew / n, ratio / n);
+    return s;
+}
+} // namespace fit

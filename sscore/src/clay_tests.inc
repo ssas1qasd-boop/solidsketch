@@ -120,6 +120,10 @@
              double far = s ? 0 : 99;
              if (s) for (int i = 0; i < j; ++i) far = std::max(far, std::fabs(s[i] - to[i]));
              expect(o, far < 1e-3, "on the ball to 0.001: " + std::to_string(far) + " " + err);
-             for (double *x : {c, h, f, s}) if (x) ss_free(x);
+             double *dv = f ? ss_clay_edit(f, k, SS_CLAY_DIVIDE, nullptr, 0, 1, &j, err, sizeof err) : nullptr;
+             P b4 = f ? own(ss_clay_mesh(f, k, 3, err, sizeof err)) : nullptr, d3 = dv ? own(ss_clay_mesh(dv, j, 2, err, sizeof err)) : nullptr;
+             expect(o, b4 && d3 && ss_mesh_triangle_count(b4.get()) == ss_mesh_triangle_count(d3.get()) && std::fabs(ss_mesh_volume(b4.get()) - ss_mesh_volume(d3.get())) < 1e-6,
+                    std::string("divided: the same body smoothed once less ") + err);
+             for (double *x : {c, h, f, s, dv}) if (x) ss_free(x);
              return o;
          }, false},

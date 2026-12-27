@@ -226,13 +226,20 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
                 if (mode != ClayRules.EDGES || s.isEmpty()) { host.toast("Pick edges first"); return false }
                 out = run(cage.data, s.flatMap { cage.edges[it].asList() }.toIntArray()) ?: return false
             }
-            SsClay.DIVIDE -> out = run(cage.data, (if (mode == ClayRules.FACES) s else emptyList()).toIntArray()) ?: return false
+            SsClay.DIVIDE -> {
+                val some = (if (mode == ClayRules.FACES) s else emptyList()).toIntArray()
+                val keep = some.isEmpty() && level > 0  // a smoothed body stays as it is and is smoothed once less
+                out = SsClay.edit(cage.data, op, some, if (keep) 1.0 else 0.0) ?: run { host.toast(SsClay.error()); return false }
+                remember(); if (keep) level--
+                set(ClayRules.Cage(out)); pick(emptyList())
+                return true
+            }
             else -> {
                 if (mode != ClayRules.FACES || s.isEmpty()) { host.toast("Pick faces first"); return false }
                 out = run(cage.data, s.toIntArray()) ?: return false
             }
         }
-        val keep = if (op == SsClay.DIVIDE || op == SsClay.BRIDGE) emptyList() else sel.toList()  // Extrude and Inset keep the picked faces' numbers
+        val keep = if (op == SsClay.BRIDGE) emptyList() else sel.toList()  // Extrude and Inset keep the picked faces' numbers
         remember(); set(ClayRules.Cage(out))
         if (op != SsClay.CREASE) pick(keep)
         return true

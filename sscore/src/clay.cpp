@@ -101,7 +101,7 @@ extern "C" double *ss_clay_edit(const double *cage, int n, int op, const int *id
             case SS_CLAY_EXTRUDE: return out(clay::extrude(std::move(c), pick, v), count);
             case SS_CLAY_INSET: return out(clay::inset(std::move(c), pick, v), count);
             case SS_CLAY_RING: if (ni != 2) clay::refuse("Pick one edge first"); return out(clay::cut_ring(std::move(c), pick[0], pick[1], v), count);
-            case SS_CLAY_DIVIDE: return out(clay::divide(std::move(c), pick), count);
+            case SS_CLAY_DIVIDE: return out(v > 0 && pick.empty() ? clay::divide_smooth(c) : clay::divide(std::move(c), pick), count);
             case SS_CLAY_CREASE: return out(clay::set_crease(std::move(c), pick, v), count);
             case SS_CLAY_BRIDGE: return out(clay::bridge(std::move(c), pick), count);
             default: clay::refuse("Bad edit");

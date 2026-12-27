@@ -599,6 +599,21 @@ inline Cage fit(Cage c, int level, const std::vector<int> &ids, const std::vecto
     return c;
 }
 
+/** The whole cage cut four ways with every point already smoothed: the smooth body stays exactly as it was, with four
+ *  times the points to shape it by. */
+inline Cage divide_smooth(const Cage &c) {
+    Surface s;
+    s.v = c.v; s.f = c.f;
+    for (const auto &[e, k] : c.crease) s.crease[key(e.first, e.second)] = k;
+    s = step(s);
+    if (int(s.v.size()) > kMaxCage) refuse("Too many control points");
+    Cage o;
+    o.v = std::move(s.v); o.f = std::move(s.f);
+    for (const auto &[k, x] : s.crease) o.crease[edge(int(k >> 32), int(k & 0xffffffffu))] = x;
+    check(o);
+    return o;
+}
+
 struct Triangles { std::vector<V3> v; std::vector<std::array<int, 3>> t; };
 
 inline double volume(const Triangles &m) {
