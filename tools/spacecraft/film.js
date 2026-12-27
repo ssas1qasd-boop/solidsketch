@@ -11,12 +11,12 @@ const sheets=[[1,'مقاسات كل جزء','The size of every part'],[2,'جدو
 (async()=>{
   const b=await chromium.launch(),p=await b.newPage({viewport:{width:W,height:H}}),list=[];
   const card=async(name,html,sec)=>{await p.setContent(css+html);await p.waitForTimeout(150);await p.screenshot({path:`${T}/${name}.png`});
-    run('ffmpeg',['-v','error','-y','-loop','1','-t',sec,'-i',`${T}/${name}.png`,'-vf',`fade=in:0:9,fade=out:st=${sec-.3}:d=0.3,format=yuv420p`,'-r','30','-c:v','libx264','-crf',crf,`${T}/${name}.mp4`]);list.push(`${T}/${name}.mp4`)};
+    run('ffmpeg',['-v','error','-y','-loop','1','-t',sec,'-i',`${T}/${name}.png`,'-vf',`fade=in:0:9,fade=out:st=${sec-.3}:d=0.3,format=yuv420p`,'-r','30','-c:v','libx264','-preset','veryfast','-crf',crf,`${T}/${name}.mp4`]);list.push(`${T}/${name}.mp4`)};
   await card('a',`<img src="${uri(ship)}"><h1 dir="rtl">رسم المركبة الطائرة<br>خطوة بخطوة</h1><p>Drawing the hovering spacecraft, step by step<br>SolidSketch · Android</p>`,5);
   for(const [n,ar,en] of sheets){const f=`${T}/p${n}`;run('pdftoppm',['-r','110','-f',n,'-l',n,'-png','-singlefile',`${here}/reference.pdf`,f]);
     await card('s'+n,`<div class="c"><p dir="rtl">${ar}</p><p>${en}</p></div><img class="s" src="${uri(f+'.png')}"><p>reference.pdf · ${n} / 97</p>`,6)}
   const recs=fs.readdirSync(dir).filter(f=>/^ss-rec-.*mp4$/.test(f)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
-  for(const r of recs){const o=`${T}/${r}`;run('ffmpeg',['-v','error','-y','-i',path.join(dir,r),'-vf',`fps=30,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:-1:-1,format=yuv420p`,'-an','-c:v','libx264','-preset','medium','-crf',crf,o]);list.push(o)}
+  for(const r of recs){const o=`${T}/${r}`;run('ffmpeg',['-v','error','-y','-i',path.join(dir,r),'-vf',`fps=30,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:-1:-1,format=yuv420p`,'-an','-c:v','libx264','-preset','veryfast','-preset','medium','-crf',crf,o]);list.push(o)}
   await card('z',`<img src="${uri(ship)}"><h1 dir="rtl">المركبة خلصت</h1><p>The ship is finished<br>Drawn over reference.pdf inside SolidSketch</p>`,5);
   fs.writeFileSync(`${T}/l.txt`,list.map(f=>`file '${f}'`).join('\n'));run('ffmpeg',['-v','error','-y','-f','concat','-safe','0','-i',`${T}/l.txt`,'-c','copy','-movflags','+faststart',out]);
   await b.close();fs.rmSync(T,{recursive:true})})();

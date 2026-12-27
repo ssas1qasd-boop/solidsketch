@@ -12,7 +12,7 @@ panels and hooks in `EditorActivity.kt`, drawing in `EditorRenderer.kt`. Emulato
 | Opening | body panel | outline drawn on the body = sunk (window, vent, hatch) or raised (pad); its floor follows the surface | Sunk / Raised, Depth, Wall slope, Done | inset + extrude of picked polygons |
 | Groove | body panel | stroke on the body = a groove along it; "Around the body" = a seam all round (snaps to a world axis within 3 degrees) | Width, Done | inset + inward extrude |
 | Glow | Material | tap | | Self-illumination |
-| Studio view | ⋮ | toggle: every mesh edge, dark graded background, no grid | | Edged Faces |
+| Studio view | ⋮ | toggle: every mesh edge, dark graded background, no grid; on a screen without multisampling it is drawn at twice the size and shrunk, so thin lines stay whole | | Edged Faces |
 | Lens | ⋮ | tap: normal 45, wide 85, very wide 105 degrees | | camera FOV |
 
 Glow is a colour (0x35e6ff), so a .ss file keeps it and the web build shows it as a plain cyan body.
