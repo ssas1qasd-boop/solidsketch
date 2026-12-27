@@ -9,6 +9,9 @@
 #include <cstring>
 
 namespace {
+using clay::operator+;  // the points are std::array, so the compiler doesn't look in clay by itself
+using clay::operator-;
+using clay::operator*;
 constexpr const char *kInvalid = "Operation failed because the resulting body wouldn't be valid";
 
 void say(char *err, int cap, const char *s) { if (err && cap > 0) std::snprintf(err, static_cast<std::size_t>(cap), "%s", s); }

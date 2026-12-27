@@ -129,8 +129,8 @@ object ClayRules {
         val p = pointsOf(c, mode, sel)
         return when (mode) {
             POINTS -> p + p.flatMap { q -> c.pointEdges[q].flatMap { c.edges[it].asList() } }
-            EDGES -> sel + p.flatMap { c.pointEdges[it].asList() }
-            else -> sel + c.faces.indices.filter { f -> c.faces[f].any { it in p } }
+            EDGES -> sel.toSet() + p.flatMap { c.pointEdges[it].asList() }
+            else -> sel.toSet() + c.faces.indices.filter { f -> c.faces[f].any { it in p } }
         }
     }
 

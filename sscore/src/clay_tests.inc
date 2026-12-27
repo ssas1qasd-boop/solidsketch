@@ -15,7 +15,7 @@
              std::vector<int> all;
              for (int f = 0; f < 6; ++f) for (int i = 0; i < 4; ++i) { const double *q = c + 3 + 3 * 8 + 5 * f + 1; all.push_back(int(q[i])); all.push_back(int(q[(i + 1) % 4])); }
              double *s = ss_clay_edit(c, n, SS_CLAY_CREASE, all.data(), int(all.size()), 10, &k, err, sizeof err);
-             P sharp = s ? own(ss_clay_mesh(s, k, 3, err, sizeof err)) : nullptr;
+             P sharp = own(s ? ss_clay_mesh(s, k, 3, err, sizeof err) : nullptr);
              expect(o, sharp && std::fabs(ss_mesh_volume(sharp.get()) - 1200) < 1e-6, std::string("creased: 1200 ") + err);
              ss_free(c); if (s) ss_free(s);
              return o;
@@ -38,7 +38,7 @@
              expect(o, top.size() == 12, "12 faces on top: " + std::to_string(top.size()));
              double *i1 = ss_clay_edit(c, n, SS_CLAY_INSET, top.data(), int(top.size()), 1, &k, err, sizeof err);
              double *h = i1 ? ss_clay_edit(i1, k, SS_CLAY_EXTRUDE, top.data(), int(top.size()), -3, &j, err, sizeof err) : nullptr;
-             P m = h ? own(ss_clay_mesh(h, j, 0, err, sizeof err)) : nullptr;
+             P m = own(h ? ss_clay_mesh(h, j, 0, err, sizeof err) : nullptr);
              expect(o, m && std::fabs(ss_mesh_volume(m.get()) - (1200 - 18 * 8 * 3)) < 1e-6 && ss_mesh_is_solid(m.get()) == 1, std::string("1200 - 432: ") + (m ? std::to_string(ss_mesh_volume(m.get())) : err));
              ss_free(c); if (i1) ss_free(i1); if (h) ss_free(h);
              return o;
@@ -49,7 +49,7 @@
              P b = box(0, 0, 0, 20, 10, 6);
              double *c = ss_clay_from_mesh(b.get(), &n, err, sizeof err);
              expect(o, c && int(c[1]) == 6, std::string("six faces: ") + (c ? std::to_string(int(c[1])) : err));
-             P m = c ? own(ss_clay_mesh(c, n, 0, err, sizeof err)) : nullptr;
+             P m = own(c ? ss_clay_mesh(c, n, 0, err, sizeof err) : nullptr);
              expect(o, m && std::fabs(ss_mesh_volume(m.get()) - 1200) < 1e-6, std::string("1200 ") + err);
              if (c) ss_free(c);
              return o;
@@ -104,7 +104,7 @@
              }
              expect(o, mid.size() == 2, "a face on top and one below");
              double *h = ss_clay_edit(c, n, SS_CLAY_BRIDGE, mid.data(), int(mid.size()), 0, &k, err, sizeof err);
-             P m = h ? own(ss_clay_mesh(h, k, 0, err, sizeof err)) : nullptr, r = h ? own(ss_clay_mesh(h, k, 3, err, sizeof err)) : nullptr;
+             P m = own(h ? ss_clay_mesh(h, k, 0, err, sizeof err) : nullptr), r = own(h ? ss_clay_mesh(h, k, 3, err, sizeof err) : nullptr);
              expect(o, m && std::fabs(ss_mesh_volume(m.get()) - 8000) < 1e-6 && ss_mesh_is_solid(m.get()) == 1, std::string("9000 - 1000: ") + (m ? std::to_string(ss_mesh_volume(m.get())) : err));
              expect(o, r && ss_mesh_is_solid(r.get()) == 1, "closed when smoothed");
              int one = mid[0], j = 0;
@@ -121,7 +121,7 @@
              if (s) for (int i = 0; i < j; ++i) far = std::max(far, std::fabs(s[i] - to[i]));
              expect(o, far < 1e-3, "on the ball to 0.001: " + std::to_string(far) + " " + err);
              double *dv = f ? ss_clay_edit(f, k, SS_CLAY_DIVIDE, nullptr, 0, 1, &j, err, sizeof err) : nullptr;
-             P b4 = f ? own(ss_clay_mesh(f, k, 3, err, sizeof err)) : nullptr, d3 = dv ? own(ss_clay_mesh(dv, j, 2, err, sizeof err)) : nullptr;
+             P b4 = own(f ? ss_clay_mesh(f, k, 3, err, sizeof err) : nullptr), d3 = own(dv ? ss_clay_mesh(dv, j, 2, err, sizeof err) : nullptr);
              expect(o, b4 && d3 && ss_mesh_triangle_count(b4.get()) == ss_mesh_triangle_count(d3.get()) && std::fabs(ss_mesh_volume(b4.get()) - ss_mesh_volume(d3.get())) < 1e-6,
                     std::string("divided: the same body smoothed once less ") + err);
              for (double *x : {c, h, f, s, dv}) if (x) ss_free(x);
