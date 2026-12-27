@@ -1169,7 +1169,7 @@ class EditorActivity : ComponentActivity() {
                     redraw(); done(true, args.joinToString(" "))
                 }
                 "clay" -> {  // clay start body [own|box|ball|round [parts...]] · clay apply | cancel | (ClayTool.command)
-                    if (clayByHand) { clayTouch(args, done); return }
+                    if (clayByHand) { clayTouch(args) { a, b -> done(a, b) }; return }
                     if (args[0] == "start") {
                         val b = sceneBody(args[1]) ?: return done(false, "no body")
                         clearSelection(); selBody = b
