@@ -25,6 +25,7 @@ Numbers between blocks are empty; both runners (host, in-app) skip them. A block
 | 1600-1699 | K8 push to cut, hinge, bridge, path, section | `sscore/src/sky_tests_k8.inc` |
 | 1700-1799 | Loft / faces step (owner 2026-12-01: sections, Loft, tilt, faces) | `sscore/src/sky_tests_lf.inc` |
 | 1800-1899 | Scene tools (owner 2026-12-26: hovering spacecraft, docs/SCENE-TOOLS.md) | `sscore/src/scene_tests.inc` |
+| 1900-1999 | Clay: control cage, lattice on a part (owner 2026-12-27, docs/CLAY.md) | `sscore/src/clay_tests.inc` |
 
 ## APK versions
 Every Sky APK has a versionCode above all earlier ones (Android refuses to install a lower code over a higher one).

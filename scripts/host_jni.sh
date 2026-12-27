@@ -14,7 +14,7 @@ INC=(-Isscore/include -Isscore/src -I$OUT/stub -I"$JH/include" -I"$JH/include/li
      -isystem third_party/clipper2/include -isystem third_party/boost -isystem third_party/manifold/include)
 SRC=(sscore/src/*.cpp third_party/manifold/src/*.cpp third_party/manifold/src/cross_section/cross_section.cpp third_party/clipper2/src/*.cpp
      app/src/main/cpp/sscore_jni.cpp app/src/main/cpp/sscore_view_jni.cpp app/src/main/cpp/sscore_sketch_jni.cpp
-     app/src/main/cpp/sscore_faces_jni.cpp app/src/main/cpp/sscore_file_jni.cpp app/src/main/cpp/sscore_sky_jni.cpp)
+     app/src/main/cpp/sscore_faces_jni.cpp app/src/main/cpp/sscore_file_jni.cpp app/src/main/cpp/sscore_sky_jni.cpp app/src/main/cpp/sscore_clay_jni.cpp)
 OBJS=()
 pids=()
 for s in "${SRC[@]}"; do
