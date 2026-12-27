@@ -6,9 +6,9 @@ sec = lambda t: sum(float(x) * k for x, k in zip(t.split(':'), (3600, 60, 1)))
 rec = {int(l.split()[0]): sec(l.split()[2]) for l in open(RUN + '/rec-start.md') if len(l.split()) > 2}
 LINES = [(sec(m[1]), m[2]) for m in (re.match(r'\d\d-\d\d (\S+) .*SSPLAY.*?: \d+/\d+ (.*)', l) for l in open(RUN + '/play.md')) if m]
 CAP = {  # mark: (title, line under it)
- 'start': ('البداية: الكرة الممدودة قبل خطوة 6', 'التجهيز ده بأوامر مسجلة. من هنا كل حاجة لمس.'),
+ 'start': ('الكرة الممدودة قبل خطوة 6، بشبكة نقطها', 'لحد هنا بأوامر مسجلة. من هنا كل حاجة لمس.'),
  'front': ('نبص من Front ونقرّب بصباعين', 'VIEW ثم Front، وبعدها تكبير بصباعين'),
- 'all': ('Frame: نختار القطاع كله', 'سحب إطار حوالين صف النقط: 32 نقطة'),
+ 'all': ('Frame: نختار القطاع كله', '32 نقطة بقوا بالأصفر، والباقي أبيض'),
  'width': ('Size Y: نكتب عرض القطاع', 'More ثم Size Y ثم 168'),
  'middle': ('كتابة Z لنقطتين خط النص', 'Frame حواليهم، وبعدها Z ثم 1'),
  'top': ('السهم الأزرق: ننزّل النص العلوي', 'سحب السهم لحد ما الحافة تيجي على خط الرسمة'),
@@ -17,7 +17,7 @@ CAP = {  # mark: (title, line under it)
  'edge': ('نبص من Top: السهم Y على الحافة', 'الناحية التانية بتتحرك معاها لوحدها'),
  'snap': ('Snap to Plan: الحافة على الخط بالظبط', 'نكتب 2 مم، والحافة تروح لأقرب خط'),
  'snapfront': ('Snap to Front: أعلى نقطة على الخط', 'لمسة على النقطة، وبعدها Snap to Front'),
- 'views': ('القطاع بعد التشكيل من كذا اتجاه', 'محطة واحدة بس. الباقي بنفس الطريقة'),
+ 'views': ('القطاع بعد التشكيل، نقطه بالأصفر', 'التموج حواليه لأن القطاعات اللي جنبه لسه مكانها'),
  'apply': ('Apply: التشكيل اتثبت على المجسم', '')}
 t0 = next(t for t, l in LINES if l.startswith('touch on')); marks = [(t0, 'start')] + [(t, l.split()[1]) for t, l in LINES if l.startswith('mark ')]
 end = next(t for t, l in LINES if l.startswith('touch off')) + 0.3
