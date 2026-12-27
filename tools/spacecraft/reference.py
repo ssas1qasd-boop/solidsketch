@@ -64,7 +64,7 @@ a=view(f,(22,170,.74),(-20,325),(-52,98),'Side view · المسقط الجانب
 for k in SOLID:
     for c in outline(k,0,2): a.plot(*c.T,c='k',lw=.8)
 for p in P:
-    if p['plane'].base=='Front' and p['plane'].d==120:
+    if p['plane'].base=='Front' and 22<=p['no']<=36:
         for s in p['shapes']: q=H.curve(*s); a.plot(*np.r_[q,q[:1]].T,c=BL,lw=.6)
 marks(a,'Side',0,(-40,-46),7); a.plot([-10,310],[0,0],**cl); h=T['hull'].reshape(-1,3); c=T['canopy'].reshape(-1,3)
 dim(a,(h[:,0].min(),0),(h[:,0].max(),0),90); dim(a,(c[:,0].min(),10),(c[:,0].max(),10),80); allz=np.concatenate([T[k].reshape(-1,3) for k in SOLID]); [a.plot([p_,q_],[z_,z_],c=RD,lw=.25) for p_,q_,z_ in((-14,140,h[:,2].max()),(-14,140,h[:,2].min()),(210,316,allz[:,2].max()),(255,316,allz[:,2].min()))]; dim(a,(-14,0),(-14,h[:,2].max()),-14,v=True); dim(a,(-14,0),(-14,h[:,2].min()),-14,v=True); dim(a,(316,allz[:,2].min()),(316,allz[:,2].max()),316,v=True)
@@ -75,28 +75,29 @@ for k in SOLID:
         continue
     for c in outline(k,0,1): a.plot(*c.T,c='k',lw=.8)
 for p in P:
-    if p['plane'].base=='Top' and p['plane'].d==80:
+    if p['plane'].base=='Top' and 22<=p['no']<=36:
         for s in p['shapes']:
             q=H.curve(*s)
             for sg in(1,-1): a.plot(*np.r_[q,q[:1]].T*A([[1],[sg]]),c=BL,lw=.6)
 a.plot([-10,310],[0,0],**cl); dim(a,(140,h[:,1].min()),(140,h[:,1].max()),318,v=True)
-C=[(n,A([l.split(' ')[0].strip(',') for l in [ar.split('x = ')[1],ar.split('y = ')[1],ar.split('z = ')[1]]],float)) for _,_,ar in SAY for n in [ar.split(' engine: ')[0]] if ' engine: centre' in ar]
-for i,(n,c) in enumerate(C): a.plot(c[0],-c[1],'+',c=RD,ms=6); a.plot(c[0],c[1],'+',c=RD,ms=6); dim(a,(0,0),(c[0],-c[1]),-88-9*i,f'{n} engine {g(c[0])}')
-for n,c in C[:2]: dim(a,(c[0],0),(c[0],c[1]),c[0]+(8 if n=='Rear' else -8),v=True)
+C=[(n,A([l.split(' ')[0].strip(',') for l in [ar.split('x = ')[1],ar.split('y = ')[1],ar.split('z = ')[1]]],float)*K.FLIP) for _,_,ar in SAY for n in [ar.split(' engine: ')[0]] if ' engine: centre' in ar]
+for i,(n,c) in enumerate(C): a.plot(c[0],c[1],'+',c=RD,ms=6); dim(a,(0,0),(c[0],c[1]),-78-8*i,f'{n} engine {g(c[0])}')
+for i,(n,c) in enumerate(C):
+    if abs(c[1])>1: dim(a,(c[0],0),(c[0],c[1]),c[0]+(9 if 'ear' in n[:4] and 'R' in n else -9),v=True)
 a=view(f,(222,42,.72),(-112,112),(-52,98),'Front view · المسقط الأمامي')
 for k in SOLID:
     for c in outline(k,1,2): a.plot(*c.T,c='k',lw=.8)
 a.plot([0,0],[-48,88],**cl); dim(a,(h[:,1].min(),0),(h[:,1].max(),0),-48)
 E_=lambda m:(T[m].reshape(-1,3).min(0),T[m].reshape(-1,3).max(0)); rows=[]
-for n,ks in (('Hull',['hull']),('Canopy',['canopy']),('Upper engine',['nacelle']),('Fin',['fin']),('Front engine',['pod_0']),('Rear engine',['pod_1']),('Tail engine',['pod_2'])): lo,hi=E_(ks[0]); v=abs(K.volume(B[ks[0]])); rows.append([n]+[g(x) for x in np.c_[lo,hi].ravel()]+[f'{v/1000:.1f}'])
+for n,ks in (('Hull',['hull']),('Canopy',['canopy']),('Upper engine',['nacelle']),('Fin',['fin']),('Front near engine',['pod_0']),('Rear near engine',['pod_1']),('Tail engine',['pod_2']),('Front far engine',['pod_0m']),('Rear far engine',['pod_1m'])): lo,hi=E_(ks[0]); v=abs(K.volume(B[ks[0]])); rows.append([n]+[g(x) for x in np.c_[lo,hi].ravel()]+[f'{v/1000:.1f}'])
 f.bg.text(286,281,'Size of every part · حدود كل جزء',fontsize=8,weight='bold'); table(f,286,278,[24]+[13]*6+[18],['Part','x from','x to','y from','y to','z from','z to','Volume cm³'],rows)
-f.bg.text(286,232,'How to use this file',fontsize=8,weight='bold')
-for i,t in enumerate(('1. Pick the plane written on the page (Side, Front or Top).','2. Offset plane: type Distance, then Tilt and Turn when given.','3. Image: open this PDF, go to the page (it lies at true size, 1:1).','4. Move across / Move up: type the paper centre when it is not 0, 0.','5. Curve: tap the points in order; tap twice at a square (corner).','6. Make profile, then the next page; Loft / Revolve / Project as in the steps sheet.')): f.bg.text(286,226-5*i,t,fontsize=6.8)
+f.bg.text(286,222,'How to use this file',fontsize=8,weight='bold')
+for i,t in enumerate(('1. Pick the plane written on the page (Side, Front or Top).','2. Offset plane: type Distance, then Tilt and Turn when given.','3. Image: open this PDF, go to the page (it lies at true size, 1:1).','4. Move across / Move up: type the paper centre when it is not 0, 0.','5. Curve: tap the points in order; tap twice at a square (corner).','6. Make profile, then the next page; Loft / Revolve / Project as in the steps sheet.')): f.bg.text(286,215-5*i,t,fontsize=6.8)
 pdf.savefig(f); plt.close(f)
 # 2 ---- planes
 f=sheet('2 Planes and profiles','جدول المستويات والبروفايلات','Distance is typed in Offset plane. Tilt turns the plane round its across line, Turn round its up line. Paper centre = Move across, Move up.')
 rows=[[p['no']+F0,part(p),p['plane'].base,g(p['plane'].d),g(p['plane'].tilt),g(p['plane'].turn),'%g, %g'%tuple(p['centre']+0.),'%g × %g'%tuple(p['size']),sum(len(s[0]) for s in p['shapes']),sum(len(s[1]) for s in p['shapes'])]+[g(x) for x in props(p)] for p in P]
-for i in(0,1): table(f,12+200*i,284,[9,42,11,14,10,12,18,19,11,12,12,12,15],['Page','Profile','Plane','Distance','Tilt °','Turn °','Paper cen.','Paper','Points','Corners','Width','Height','Area mm²'],[r[:-1] for r in rows[i*25:i*25+25]],h=8.4)
+for i in(0,1): table(f,12+200*i,284,[9,42,11,14,10,12,18,19,11,12,12,12,15],['Page','Profile','Plane','Distance','Tilt °','Turn °','Paper cen.','Paper','Points','Corners','Width','Height','Area mm²'],[r[:-1] for r in rows[i*36:i*36+36]],h=5.9)
 dd=[p['plane'].d for p in P[:13]]; f.bg.text(12,58,'Hull: spacing between planes · المسافات بين مستويات البدن',fontsize=7.5,weight='bold'); a=view(f,(20,32,.75),(-3,303),(-5,22),'')
 for i,d in enumerate(dd): a.plot([d,d],[0,10],c=BL,lw=.8); a.text(d,14 if i%2 else 11,g(d),fontsize=5,ha='center',color=BL)
 for i,(x,y) in enumerate(zip(dd,dd[1:])): a.text((x+y)/2,(-1.5 if i%2 else 2),g(y-x),fontsize=5,ha='center',color=RD)
@@ -118,23 +119,23 @@ for i,x in enumerate((35,97,140,189,245)):
     dim(a,(-w,q[2]),(w,q[2]),-49,fs=5.5); dim(a,(0,lo),(0,hi),-108,v=True,fs=5.5); a.text(w,q[2]+3,f'widest at z = {g(q[2])}',fontsize=5,color=RD,ha='center')
 f.bg.text(286,60,'Black: hull · Blue: canopy · Green: upper engines\nPurple: fin · Red: lower engines',fontsize=7); pdf.savefig(f); plt.close(f)
 # 4 ---- engines
-f=sheet('4 Lower engines','المحركات السفلية: الأماكن والميول والمقاسات','Every engine is one Revolve of 360° round its own axis on a tilted Front plane; the front and rear ones are mirrored to the far side.')
+f=sheet('4 Lower engines','المحركات السفلية: الأماكن والميول والمقاسات','Every engine is one Revolve of 360° round its own axis on a tilted Front plane; all five are drawn on their own planes.')
 E=[p for p in P if len(p['shapes'])>1]; rows=[]
 for i,(p,(n,c)) in enumerate(zip(E,C)):
-    s=p['shapes'][0][0]; ax=s[-1]-s[0]; ax/=np.linalg.norm(ax); o=A([-ax[1],ax[0]]); o*=np.sign((s[2]-s[0])@o); q=p['plane'].uv(c*K.FLIP); r=lambda k:(s[k]-q)@o; y=lambda k:(s[k]-q)@ax; a=view(f,(14+133*i,150,2.05),(q[0]-31,q[0]+31),(q[1]-24,q[1]+26),f'{n} engine · page {p["no"]+F0}')
+    s=p['shapes'][0][0]; ax=s[-1]-s[0]; ax/=np.linalg.norm(ax); o=A([-ax[1],ax[0]]); o*=np.sign((s[2]-s[0])@o); q=p['plane'].uv(c*K.FLIP); r=lambda k:(s[k]-q)@o; y=lambda k:(s[k]-q)@ax; a=view(f,(12+80*i,168,1.24),(q[0]-31,q[0]+31),(q[1]-24,q[1]+26),f'{n} engine · page {p["no"]+F0}')
     for (t,co,cc),col in zip(p['shapes'],['k','#1f6f92']+['#00a6c7' if j in(0,3) else '#1f2328' for j in range(6)]):
         for m in(1,-1): z=H.curve(t,co,cc)-q; z=q+np.outer(z@o*m,o)+np.outer(z@ax,ax); a.fill(*z.T,fc=col if col!='k' else '#dfe3e8',ec='k',lw=.5)
     a.plot(*A([q-ax*22,q+ax*22]).T,**cl); a.plot(*q,'+',c=RD,ms=8); a.text(q[0],q[1]+21,'axis · المحور',fontsize=6,color=GY,ha='center')
     for k,nm,off in((7,'R',-17),(4,'R2',-20.5),(2,'r',-24)): dim(a,q-o*r(k)+ax*y(k),q+o*r(k)+ax*y(k),q[1]+off,f'Ø{nm} = {g(2*r(k))}')
-    ang=np.degrees(np.arctan2(o[1],o[0])); rows.append([n,p['no']+F0]+[g(v) for v in c]+[g(p['plane'].d),g(p['plane'].tilt),f'{ang:.1f}']+[g(2*r(k)) for k in(7,6,4,2)]+[g(abs(y(k))) for k in(6,4,2,0)]+['yes' if i<2 else 'no'])
-f.bg.text(14,136,'Places and sizes · الأماكن والمقاسات',fontsize=8,weight='bold'); table(f,14,133,[17,11,15,15,15,21,17,22,21,21,21,21,20,20,20,20,16],['Engine','Page','Centre x','Centre y','Centre z','Plane distance','Plane tilt °','Slope in plane °','Ø at hull','Ø edge 1','Ø edge 2','Ø mouth','Depth edge 1','Depth edge 2','Depth mouth','Depth floor','Mirrored'],rows,h=6)
+    ang=np.degrees(np.arctan2(o[1],o[0])); rows.append([n,p['no']+F0]+[g(v) for v in c]+[g(p['plane'].d),g(p['plane'].tilt),f'{ang:.1f}']+[g(2*r(k)) for k in(7,6,4,2)]+[g(abs(y(k))) for k in(6,4,2,0)]+[p['plane'].base])
+f.bg.text(14,150,'Places and sizes · الأماكن والمقاسات',fontsize=8,weight='bold'); table(f,14,147,[17,11,15,15,15,21,17,22,21,21,21,21,20,20,20,20,16],['Engine','Page','Centre x','Centre y','Centre z','Plane distance','Plane tilt °','Slope in plane °','Ø at hull','Ø edge 1','Ø edge 2','Ø mouth','Depth edge 1','Depth edge 2','Depth mouth','Depth floor','Plane'],rows,h=6)
 rows=[]
 for p,(n,c) in zip(E,C):
     s=p['shapes'][0][0]; ax=s[-1]-s[0]; ax/=np.linalg.norm(ax); o=A([-ax[1],ax[0]]); o*=np.sign((s[2]-s[0])@o); q=p['plane'].uv(c*K.FLIP)
     for j,(t,_,_) in enumerate(p['shapes'][1:]): z=(t-q)@o; w=(t-q)@ax; rows.append([n if j==0 else '',('Floor','Glow ring 1','Dark ring 1','Dark ring 2','Glow ring 2','Dark ring 3','Dark ring 4')[j],g(2*max(z.min(),0)),g(2*z.max()),g(abs(w).min()),g(abs(w).max()),('Blue glass','Glow','Matte black','Matte black','Glow','Matte black','Matte black')[j]])
 f.bg.text(14,104,'Light and rings inside the mouth · الإضاءة والحلقات',fontsize=8,weight='bold')
-for i in range(3): table(f,14+133*i,101,[15,22,16,16,17,17,22],['Engine','Ring','Ø inside','Ø outside','Depth from','Depth to','Material'],rows[7*i:7*i+7],h=5.4)
-(n0,c0),(n1,c1),(n2,c2)=C; f.bg.text(14,48,f'Between centres: front to rear {g(c1[0]-c0[0])} along x · rear to tail {g(c2[0]-c1[0])} along x · front pair {g(2*c0[1])} apart · rear pair {g(2*c1[1])} apart',fontsize=8,color=RD); pdf.savefig(f); plt.close(f)
+for i in range(5): table(f,12+80*i,98,[14,15,9,9,9,9,14],['Engine','Ring','Ø in','Ø out','From','To','Material'],rows[7*i:7*i+7],h=5.4,fs=4.4)
+(n0,c0),(n1,c1),(n2,c2),(n3,c3),(n4,c4)=C; f.bg.text(14,48,f'Between centres: front to rear {g(c1[0]-c0[0])} along x · rear to tail {g(c2[0]-c1[0])} along x · front pair {g(abs(c0[1]-c3[1]))} apart · rear pair {g(abs(c1[1]-c4[1]))} apart',fontsize=8,color=RD); pdf.savefig(f); plt.close(f)
 # 5 ---- openings and values
 f=sheet('5 Openings and values','الفتحات وقيم الأوامر','Project: the outline goes straight along its plane\'s normal onto the body. Wall slope: how far the wall leans in, in % of the depth.'); rows=[]; k=0; pg=0; last=[]; REC=K.REC
 for i,l in enumerate(REC[:NS]):
@@ -147,9 +148,9 @@ for i,l in enumerate(REC[:NS]):
         last=[]
 table(f,14,280,[12,42,18,20,18,18,24,24]+[24]*4+[20,20,22,24],['Page','Outline','Body','Tool','Width','Depth','Wall slope %','Plane','across from','up from','across to','up to','Length','Height','Area mm²','Perimeter'],rows,h=6.4)
 y=280-6.4*(len(rows)+2)-8; f.bg.text(14,y,'Lofts, cuts and other tools · باقي الأوامر',fontsize=8,weight='bold'); q=[p['no']+F0 for p in P]; pr=lambda s:[p['no']+F0 for p in P if p['en'].startswith(s)]; R=lambda s:f'{pr(s)[0]}–{pr(s)[-1]}'
-rows=[['Hull','Loft','Smooth, Round ends',R('Hull')],['Hull','Groove round the body','Width 0.2 at x = 108.4 and x = 165.5','–'],['Canopy','Loft','Smooth',R('Canopy')],['Upper engine','Loft','Smooth',R('Upper engine')],['Intake cutter','Loft','Smooth, two outlines 12 mm apart',R('Intake mouth')],['Intake floor','Loft','Smooth, 2 mm thick',R('Bottom')+' '],['Upper engine','Subtract','cutter, then the floor','–'],['Hull','Subtract','cutter and its mirror','–'],['Fin','Loft','Straight',R('Fin')],['Lower engines','Revolve','360° round the axis',f'{E[0]["no"]+F0}–{E[-1]["no"]+F0}'],['All near-side parts','Mirror','across the centre plane y = 0','–'],['Surface lines','Surface lines',f'{len(ink["n"])} lines, thickness {ink["w"].min():.2f} to {ink["w"].max():.2f}',f'{TOTAL-len(SK)+1}–{TOTAL}'],['Field lines','Field line',f'{len(LN)} lines, thickness and threads in the steps','–']]
+rows=[['Hull','Loft','Smooth, Round ends',R('Hull profile')],['Canopy','Loft','Smooth',R('Canopy')],['Upper engine','Loft','Smooth',R('Upper engine')],['Intake duct (cutter)','Loft','Straight, 7 sections',R('Intake duct')],['Duct lining','Loft','Straight, 6 sections',R('Duct lining')],['Engine, lining, hull','Subtract','the duct','–'],['Engine, hull','Subtract','the lining','–'],['Fin','Loft','Straight',R('Fin')],['Lower engines','Revolve','360° round the axis',f'{E[0]["no"]+F0}–{E[-1]["no"]+F0}'],['All near-side parts','Mirror','across the centre plane y = 0','–'],['Surface lines','Surface lines',f'{len(ink["n"])} lines, thickness {ink["w"].min():.2f} to {ink["w"].max():.2f}',f'{TOTAL-len(SK)+1}–{TOTAL}'],['Field lines','Field line',f'{len(LN)} lines, thickness and threads in the steps','–']]
 table(f,14,y-3,[36,40,90,26],['Part','Tool','Values','Pages'],rows,h=5.8)
-f.bg.text(220,y,'Materials · الخامات',fontsize=8,weight='bold'); table(f,220,y-3,[60,50,40],['Parts','Material','Colour'],[['Hull, canopy, upper engines, fin','Chrome (white)','#e8ebef'],['Lower engines','Brushed steel','#c9ced4'],['Far engine rims','Bright white','#eef0f3'],['Engine floor','Blue glass','#1f6f92'],['Glow rings, field lines','Glow','#35e6ff'],['Dark rings, surface lines','Matte black','#1f2328'],['Intake floor','Graphite','#5c6166']],h=5.8)
+f.bg.text(220,y,'Materials · الخامات',fontsize=8,weight='bold'); table(f,220,y-3,[60,50,40],['Parts','Material','Colour'],[['Hull, canopy, upper engines, fin','Chrome (white)','#e8ebef'],['Lower engines','Engine white','#eef0f3'],['Engine floor','Blue glass','#1f6f92'],['Glow rings, field lines','Glow','#35e6ff'],['Dark rings, surface lines','Matte black','#1f2328'],['Duct lining, panes','Brushed steel','#c9ced4']],h=5.8)
 pdf.savefig(f); plt.close(f)
 # 6 ---- steps
 f=sheet('6 Build steps','خطوات البناء بنفس أرقام الفيديو','The number is the one in the video\'s caption.'); n=len(SAY); c=int(np.ceil(n/3))
@@ -189,7 +190,8 @@ for S_ in SK:
     f=sheet(f'Surface lines {S_[0]+1}–{S_[-1]+1}','خطوط السطح: بداية ونهاية وطول وسُمك','Start and end: on the model. The lines are drawn with Surface lines, then Mirror to the far side.'); rows=[]
     for i in S_:
         W=M.surf(XY[i]); W=W[~np.isnan(W[:,0])] if len(W) else W; rows.append([i+1]+([g(v) for v in (*W[0],*W[-1])]+[g(np.linalg.norm(np.diff(W,axis=0),axis=1).sum())] if len(W)>1 else ['–']*7)+[f"{ink['w'][i]:.2f}"])
-    for c in range(3): table(f,12+133*c,284,[10,16,14,14,16,14,14,14,14],['Line','x start','y','z','x end','y','z','Length','Thick'],rows[c*46:c*46+46] if c<2 else rows[92:],h=5.3,fs=5.)
+    rows=[r for r in rows if r[1]!='–']
+    for c in range(min(3,-(-len(rows)//46))): table(f,12+133*c,284,[10,16,14,14,16,14,14,14,14],['Line','x start','y','z','x end','y','z','Length','Thick'],rows[c*46:c*46+46] if c<2 else rows[92:],h=5.3,fs=5.)
     pdf.savefig(f); plt.close(f)
 # ---- detail sheets
 import os; VW='/tmp/w/b/v_%s.png'
@@ -217,7 +219,7 @@ def stationsheet(en,ar,m,xs,title,xl,yl,k,top):
 stationsheet('Hull stations','مقاسات البدن كل 10 مم','hull',[1,3,5]+list(range(10,300,10))+[295,299],'Hull, side view',(-6,310),(-36,56),.72,205)
 stationsheet('Canopy stations','مقاسات الكابينة كل 8 مم','canopy',list(range(40,232,8))+[230],'Canopy, side view',(30,240),(10,72),1.05,205)
 # the upper engine and the hollow of its intake
-f=sheet('Upper engine and intake','المحرك العلوي وتجويف المدخل','The hollow: loft the cutter through both mouth outlines, subtract it from the engine and the hull, then subtract the floor.')
+f=sheet('Upper engine and intake','المحرك العلوي وتجويف المدخل','The hollow: loft the duct through its 7 sections, subtract it from the engine, the lining and the hull, then subtract the lining from both.')
 n=T['nacelle'].reshape(-1,3); lo,hi=n.min(0),n.max(0); near='nacelle' if n[:,1].mean()>0 else 'nacelle2'; n=T[near].reshape(-1,3); lo,hi=n.min(0),n.max(0)
 a=view(f,(20,176,1.35),(lo[0]-16,hi[0]+14),(lo[2]-10,hi[2]+12),'Side view · المسقط الجانبي'); [a.plot(*c.T,c='k',lw=.9) for c in outline(near,0,2)]
 dim(a,(lo[0],hi[2]),(hi[0],hi[2]),hi[2]+7); dim(a,(lo[0],lo[2]),(lo[0],hi[2]),lo[0]-8,v=True)
@@ -227,15 +229,15 @@ ys=np.linspace(lo[1]+.22*(hi[1]-lo[1]),lo[1]+.8*(hi[1]-lo[1]),4)
 for i,y in enumerate(ys):
     a=view(f,(168+122*(i%2),196-72*(i//2),.98),(lo[0]-6,hi[0]+6),(-8,hi[2]+8),f'Section y = {y:.1f}'); 
     for k in('hull',near): segs(a,cut(k,1,y),0,2,c='k' if k=='hull' else '#00796b',lw=.8)
-Q=[p for p in P if p['no']+F0 in range(39,50)]; table(f,168,112,[13,42,17,15,15,20,20,24],['Page','Profile','Distance','Tilt °','Turn °','Width','Height','Area mm²'],[[p['no']+F0,part(p)[:24],g(p['plane'].d),g(p['plane'].tilt),g(p['plane'].turn)]+[g(v) for v in props(p)[:3]] for p in Q],h=5.6)
+Q=[p for p in P if p['no']+F0 in range(37+F0,57+F0)]; table(f,168,116,[13,42,17,15,15,20,20,24],['Page','Profile','Distance','Tilt °','Turn °','Width','Height','Area mm²'],[[p['no']+F0,part(p)[:24],g(p['plane'].d),g(p['plane'].tilt),g(p['plane'].turn)]+[g(v) for v in props(p)[:3]] for p in Q],h=4.0,fs=4.8)
 f.bg.text(345,104,'Hull: black\nUpper engine: green\nWhite between them:\nthe hollow',fontsize=7); pdf.savefig(f); plt.close(f)
 # where every opening sits
 f=sheet('Openings map','خريطة أماكن الفتحات','Distances from the nose (x) and from z = 0 or the centre plane (y) to the middle of every outline.')
 for box,base,yl,ax,t in(((24,176,1.),'Front',(-36,72),2,'Seen from the side: drawn on Front planes'),((24,46,.98),'Top',(-104,6),1,'Seen from above: drawn on Top planes')):
     a=view(f,box,(-10,312),yl,t); a.plot([-8,310],[0,0],**cl); [a.plot(*(c*([1,1])).T,c='k',lw=.7) for k in SOLID if not(k[-1] in 'm2') and k[:3]!='pod' for c in outline(k,0,ax)]
     for p in P:
-        if p['plane'].base!=base or not 28-F0<=p['no']<=38-F0: continue
+        if p['plane'].base!=base or not 22<=p['no']<=36: continue
         q=H.curve(*p['shapes'][0]); m=(q.min(0)+q.max(0))/2; a.plot(*np.r_[q,q[:1]].T,c=BL,lw=.8); a.plot(*m,'+',c=RD,ms=5); a.annotate(f"{p['no']+F0}: {g(m[0])}, {g(m[1])}",m,xytext=(6,7+5*(p['no']%2)),textcoords='offset points',fontsize=5,color=RD)
-rows=[[p['no']+F0,part(p)]+[g(v) for v in (lambda q:[*(q.min(0)+q.max(0))/2,q.min(0)[0],q.max(0)[0]])(H.curve(*p['shapes'][0]))]+[g(v) for v in props(p)[:2]] for p in P if 28-F0<=p['no']<=38-F0]
+rows=[[p['no']+F0,part(p)]+[g(v) for v in (lambda q:[*(q.min(0)+q.max(0))/2,q.min(0)[0],q.max(0)[0]])(H.curve(*p['shapes'][0]))]+[g(v) for v in props(p)[:2]] for p in P if 22<=p['no']<=36]
 table(f,343,280,[8,24,9,9,9,9],['Page','Outline','Mid','Up','From','To'],[r[:6] for r in rows],h=6.4,fs=4.6); pdf.savefig(f); plt.close(f)
 pdf.close(); print(NP[0],TOTAL,'pages',OUT); assert NP[0]==TOTAL
