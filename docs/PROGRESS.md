@@ -1,6 +1,9 @@
 # Progress
 
 ## Current milestone
+**Clay (2026-12-27, branch `claude/clay-track2`, docs/CLAY.md):** shaping by a cage, a lattice on a part, drawings on Plan / Front / Side.
+The spacecraft shaped from balls and cylinders (`tools/clay`, emulator plan `clay-ship`). Being tried on the emulator; not on a real phone.
+JVM test SketchOpsOffsetTest.curveThroughTaps fails too (same code on the base branch, not touched here).
 **Spacecraft (2026-12-26, branch `claude/project-thread-5ahu5h`): done, waiting for the owner's look.** The app built the whole ship
 on the emulator (run 51991143404: 911 steps, 0 failed, 128 bodies; results in branch `spacecraft-shots`). Beams, intake edge and far pods
 now follow the picture. Not tried on a real phone. JVM test AiRecipeChoiceTest.eachFamilyLoadsItsRecipe fails (AI part, not touched here). Tools: docs/SCENE-TOOLS.md.

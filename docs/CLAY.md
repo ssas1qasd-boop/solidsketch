@@ -4,7 +4,9 @@ Owner, Dec 27: a second way to make the spacecraft, shaped like clay from a ball
 and Blender. All code, names and icons are our own.
 Core: `sscore/src/clay_geom.hpp`, `clay.cpp`, `ss_clay.h` (native tests 1900-1904). App: `ClayTool.kt` (session), `ClayRules.kt`,
 `SnapRules.kt`, `Underlay.kt`, `SsClay.kt`, panels and hooks in `EditorActivity.kt`. Emulator plans: `clay`, `clay-views`.
-Host fitter: `tools/clay/`.
+Host fitter: `tools/clay/`: `ship.cpp` (shapes every part and writes the steps), `measure.cpp` (mm, part by part, against the
+drawing set), `start.cpp` (box, ball or cylinder for the hull), `build.py` (the replay `recipe.txt`), `fromss.py` (the bodies the
+app saved, for `measure`). Emulator plan `clay-ship` replays the whole ship.
 
 | Tool | Where | What it does |
 |---|---|---|
@@ -12,6 +14,10 @@ Host fitter: `tools/clay/`.
 | Extrude, Inset | Clay, Faces | out for an engine, in for a hollow; Inset leaves the rim |
 | Bridge | Clay, Faces | two places with as many points round them joined: a hole through |
 | Add ring | Clay, Edges | a new ring across an edge at a typed place |
+| Connect | Clay, Edges | new rings across the picked edges and all beside them: how many, pinched, slid; the numbers show live, OK or Back |
+| Bevel | Clay, Faces | out or in and smaller or larger in one step, live |
+| Outline | Clay, Faces | the picked faces' border larger or smaller in place |
+| Hide cage | Clay | the smooth body alone against the drawings |
 | Round / Firm / Sharp | Clay, Edges | how sharp the smooth body stays there |
 | Divide all | Clay | four times the points; a smoothed body stays exactly as it was |
 | Relax | Clay | the lines even out along the surface, the shape stays |

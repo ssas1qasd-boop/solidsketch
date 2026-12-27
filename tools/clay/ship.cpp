@@ -115,7 +115,7 @@ static V3 spot(const std::vector<V3> &q, double at) { const int m = int(q.size()
 /** Hollow sections (an arch and a floor that meet in two corners) with n sides; the corners at sides [tip] and [foot]. */
 static Grid crescents(const Grid &R, int n, int tip, int foot) {
     const int m = int(R[0].size()), c = m * 4 / 7, up = (foot - tip + n) % n, back = n - up;  // 8 of its 14 taps
-    const auto a = places(R, 0, c, up), b = places(R, c, m, back);
+    const auto a = places(R, 0, c, up, env("BEND", 6)), b = places(R, c, m, back, env("BEND", 6));
     Grid g(R.size(), std::vector<V3>(n));
     for (std::size_t k = 0; k < R.size(); ++k) { for (int j = 0; j <= up; ++j) g[k][(tip + j) % n] = spot(R[k], a[up - j]); for (int j = 1; j < back; ++j) g[k][(foot + j) % n] = spot(R[k], b[back - j]); }
     return g;
@@ -408,9 +408,9 @@ int main(int ac, char **av) {
         const Tree out(read(in + "/nacelle.txt"));
         log << "  hollow: volume " << volume(surface(s.c, 2)) << ", closed\n";
     }
-    { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, 48, log); s.done(2, "duct"); }
+    { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, int(env("SIDES", 48)), log); s.done(2, "duct"); }
     {
-        Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, 48, log);
+        Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, int(env("SIDES", 48)), log);
         std::vector<V3> first; double h = 0.4 / 2.0;  // where the lining's front plane cuts the hollow, between its second and third sections
         for (std::size_t i = 0; i < duct[1].size(); ++i) first.push_back(duct[1][i] * (1 - h) + duct[2][i] * h);
         hollow(s, "lining", "بطانة المدخل", lining[0][16], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + 2, duct.end()); return g; }());
