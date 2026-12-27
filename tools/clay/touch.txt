@@ -35,6 +35,8 @@ chip VIEW
 wait 450
 chip Front
 wait 700
+touch pinch 180 0 8 1 100 505
+wait 200
 touch pinch 248 0 8 2.15 215 505
 wait 600
 mark all
@@ -84,6 +86,8 @@ chip VIEW
 wait 450
 chip Top
 wait 700
+touch pinch 180 0 5 1 100 380
+wait 200
 touch pinch 252 -55 5 2.15 215 520
 wait 500
 touch frame 252 -87 5 263 -83.6 5 700
@@ -104,6 +108,8 @@ chip VIEW
 wait 450
 chip Front
 wait 700
+touch pinch 180 0 8 1 100 505
+wait 200
 touch pinch 248 0 8 2.15 215 505
 wait 300
 chip Snap to Front
@@ -121,7 +127,7 @@ chip Isometric (default)
 wait 700
 touch pinch 248 -60 5 1.6 230 510
 wait 2200
-touch pinch 248 -60 5 0.625 380 560
+touch pinch 248 -60 5 0.33 330 560
 chip VIEW
 wait 450
 chip Top

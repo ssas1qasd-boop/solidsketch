@@ -491,7 +491,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         val near = BooleanArray(c.nv) { facing(c.pointNormals[it], c.at(it), eye) }
         val (front, back) = c.edges.indices.partition { near[c.edges[it][0]] || near[c.edges[it][1]] }
         out.add(EditorRenderer.Batch(GLES30.GL_LINES, CAGE, seg(back), alpha = 0.25f))
-        out.add(host.line(seg(front), CAGE, 1.3))
+        out.add(host.line(seg(front), RIM, 1.6))  // dark: orange all but vanished on a coloured body
         val sharp = c.creases.keys
         if (sharp.isNotEmpty()) out.add(host.line(seg(sharp), CREASED, 2.0))
         val on = picked()
