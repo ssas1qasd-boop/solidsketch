@@ -1242,7 +1242,7 @@ elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, 
   quick "  moved" part move 0 0 12
   views part-bulge 50 220 15 95
   quick "  Apply" part apply
-  quick "  volume outside unchanged" bounds last 0 200 0 100 240 42
+  quick "  only its top rose; the rest is where it was" bounds last 0 200 0 100 240 32.637
   views part-done 50 220 15 95
   quick "Undo" undo
   quick "  the box again" volume last 120000

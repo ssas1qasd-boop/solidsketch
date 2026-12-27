@@ -83,9 +83,9 @@ int main(int c, char **v) {
     const std::string A = v[1], B = v[2]; const bool more = c > 3; std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::vector<std::string> all{"hull", "canopy", "nacelle", "lining", "fin"}; for (auto e : {"0", "1", "2", "0m", "1m"}) { all.push_back(std::string("pod_") + e); all.push_back(std::string("well_") + e); for (int i = 0; i < 6; ++i) all.push_back("ring" + std::to_string(i) + "_" + e); }
     std::map<std::string, Mesh> a, b; for (auto &n : all) { a[n] = load(A + "/" + n + ".txt"); b[n] = load(B + "/" + (n == "lining" ? "intake" : n) + ".txt"); if (a[n].empty() || b[n].empty()) { std::printf("missing %s\n", n.c_str()); return 1; } }
-    const Mesh duct = load(B + "/duct.txt"); const Tree dt(duct); std::map<std::string, Stat> small;
+    const Mesh duct = load(B + "/duct.txt"); const Mesh lin = load(B + "/intake.txt"); const Tree dt(duct), lt(lin); std::map<std::string, Stat> small;
     std::puts("== surface to surface, mm");
-    for (auto &n : all) { const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt} : std::vector<const Tree *>{&tb}), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr);
+    for (auto &n : all) { const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr);
         const bool tiny = n.rfind("ring", 0) == 0; if (!tiny) { row(n, "clay to drawing", s, more); row(n, "drawing to clay", r, more); } else { auto &q = small["rings_" + n.substr(6)]; for (auto *x : {&s, &r}) for (std::size_t i = 0; i < x->e.size(); ++i) q.add(x->e[i], x->at[i]); } }
     for (auto &[n, s] : small) row(n, "both ways", s, more);
     for (auto n : {"nacelle", "lining"}) { a[std::string(n) + "2"] = mirrored(a[n]); b[std::string(n) + "2"] = mirrored(b[n]); }

@@ -9,6 +9,8 @@ struct Box { double b[6] = {1e300, 1e300, 1e300, -1e300, -1e300, -1e300}; };
 static Box bounds(const std::vector<Tri> &t) { Box q; for (const auto &x : t) for (const auto &p : x) for (int d = 0; d < 3; ++d) { q.b[d] = std::min(q.b[d], p[d]); q.b[3 + d] = std::max(q.b[3 + d], p[d]); } return q; }
 
 /** A ball, stretched to the part's length, width and height, then shaped station by station, then divided and refined. */
+static double env(const char *k, double d) { const char *v = std::getenv(k); return v ? std::stod(v) : d; }
+static void tight(Plan &p, int i) { if (!i) return; p.rounds = int(env("ROUNDS", 12)); p.even = env("EVEN", 0.005); p.push = env("PUSH", 0); p.hold = env("HOLD", 0.03); p.gap = env("GAP", p.gap); }
 static Cage from_ball(Recipe &r, const std::string &name, const std::string &ar, const std::vector<Tri> &t, int parts, int divides, bool both, std::ofstream &log) {
     const Tree tgt(t);
     Box q = bounds(t);
@@ -31,6 +33,12 @@ static Cage from_ball(Recipe &r, const std::string &name, const std::string &ar,
     if (both) { r.line("clay both y"); for (V3 &p : c.v) if (std::fabs(p[1]) < 1e-9) p[1] = 0; }
     r.line("clay smooth 3");
     log << name << "\n  ball: " << say(c, tgt) << "\n";
+    std::vector<int> rim;  // the ball's middle line becomes the part's sharp edge
+    for (const auto &f : c.f) for (std::size_t k = 0; k < f.size(); ++k) { const int u = f[k], w = f[(k + 1) % f.size()]; const double m = (q.b[2] + q.b[5]) / 2; if (u < w && std::fabs(c.v[u][2] - m) < 1e-3 && std::fabs(c.v[w][2] - m) < 1e-3) { rim.push_back(u); rim.push_back(w); } }
+    std::string l = "clay edges"; for (int i : rim) l += " " + std::to_string(i);
+    r.say(ar + ": خط النص بقى حافة حادة", name + ": the middle line made a sharp edge");
+    r.line(l); r.line("clay crease 10");
+    c = set_crease(c, rim, 10);
     Cage x = c;
     Plan p; p.mirror = both;
     onto(x, tgt, p);
@@ -41,7 +49,7 @@ static Cage from_ball(Recipe &r, const std::string &name, const std::string &ar,
         r.say(ar + ": نقسم الشبكة ونظبط أدق", name + ": divided, then finer");
         r.line("clay divide");
         c = divide_smooth(c); x = c;
-        p.rounds = 12; p.even0 = 1; p.even = 0.005; p.level = 1; p.gap = 3;
+        p.rounds = 12; p.even0 = 1; p.even = 0.005; p.level = 1; p.gap = i ? 1.5 : 3; tight(p, i);
         onto(x, tgt, p);
         put(r, c, x, 16, both);
         log << "  divided: " << say(c, tgt, 2) << "\n";
@@ -129,7 +137,7 @@ static Shaping tube(Recipe &r, const std::string &name, const std::string &ar, c
         r.say(ar + ": نقسم الشبكة ونظبط أدق", name + ": divided, then finer");
         r.line("clay divide");
         s.c = divide_smooth(s.c); x = s.c;
-        p.rounds = 12; p.even0 = 1; p.even = 0.005; p.level = 1; p.gap = 1.5;
+        p.rounds = 12; p.even0 = 1; p.even = 0.005; p.level = 1; p.gap = i ? 0.8 : 1.5; tight(p, i);
         onto(x, tgt, p);
         put(r, s.c, x, 12, o.both);
         log << "  divided: " << say(s.c, tgt, 2) << "\n";
@@ -301,8 +309,11 @@ int main(int ac, char **av) {
     Shaping::keep() = ac > 3 ? av[3] : "";
     std::ofstream log(out + "/fit.txt");
     r.line("clear-all");
-    { const Cage c = from_ball(r, "hull", "البدن", read(in + "/hull.txt"), 8, 1, true, log); Shaping::save(c, 2, "hull"); }
-    { Shaping s = tube(r, "canopy", "الكابينة", read(in + "/canopy.txt"), arched(rings(in + "/canopy.rings"), 16, 10, 4), {4, true, 1, 0.02, 0, {10, 14}, 35}, log); s.done(2, "canopy"); }
+    const std::string only = ac > 4 ? av[4] : "";
+    if (only.empty() || only == "hull") { const Cage c = from_ball(r, "hull", "البدن", read(in + "/hull.txt"), 8, 2, true, log); Shaping::save(c, 2, "hull"); }
+    if (only == "hull") return 0;
+    { Shaping s = tube(r, "canopy", "الكابينة", read(in + "/canopy.txt"), arched(rings(in + "/canopy.rings"), 16, 10, 4), {4, true, 2, 0.02, 0, {10, 14}, 35}, log); s.done(2, "canopy"); }
+    if (only == "canopy") return 0;
     const Grid duct = rings(in + "/duct.rings"), lining = rings(in + "/lining.rings");
     const auto cr = [](const std::vector<V3> &q, int n) { return crescent(q, n, n - n / 8, n / 2 + n / 8); };
     {

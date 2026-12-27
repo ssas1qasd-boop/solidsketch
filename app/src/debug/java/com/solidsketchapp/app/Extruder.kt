@@ -76,7 +76,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         fun withSky(ops: List<com.solidsketchapp.app.sky.SkyOp>) = Body(id, name, color, mesh, hidden, null, ops, extrudeDir)
         /** M10 K2: a normal edit's new base, with this body's Sky ops (evaluated again on it) and Extrude direction. */
         fun carryTo(b: Body) = if (sky.isEmpty() && extrudeDir == null || b.sky.isNotEmpty()) b
-            else Body(b.id, b.name, b.color, b.mesh, b.hidden, null, sky, b.extrudeDir ?: extrudeDir)
+            else Body(b.id, b.name, b.color, b.mesh, b.hidden, null, sky, b.extrudeDir ?: extrudeDir, if (sky.isEmpty()) b.clay else null)
         /** The edges to pick (web: edgeChains): face a, face b, closed, length, then x, y, z per point. M10 K2: a Sky body's
          *  chains are the base's (ids for commands) with their points moved into the shown space (where they are seen). */
         val chains: List<DoubleArray> by lazy {

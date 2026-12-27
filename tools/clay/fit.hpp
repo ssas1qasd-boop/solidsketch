@@ -215,7 +215,7 @@ inline std::vector<int> twins(const std::vector<V3> &v) {
     for (std::size_t i = 0; i < v.size(); ++i) { double b = 1e-3; for (std::size_t j = 0; j < v.size(); ++j) { const double d = norm(v[j] - V3{v[i][0], -v[i][1], v[i][2]}); if (d < b) { b = d; t[i] = int(j); } } }
     return t;
 }
-struct Plan { int rounds = 40, level = 2; double even = 0.02, even0 = 50, gap = 6; bool mirror = true; double cos = 0.2; double edge = 4, reach = 3, hold = 0.03, deg = 35; };
+struct Plan { int rounds = 40, level = 2; double even = 0.02, even0 = 50, gap = 6; bool mirror = true; double cos = 0.2; double edge = 4, reach = 3, hold = 0.03, deg = 35, push = 0; };  // push: places more than this far off count for more, round after round
 
 /** The cage's points moved until its smooth body lies on the target: every place of the body to the nearest place of the
  *  target and the other way round, with the lines kept even (strongly at first, then less and less). */
@@ -238,6 +238,7 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
     std::vector<int> corner;
     for (const auto &q : S.f) for (std::size_t k = 1; k + 1 < q.size(); ++k) { corner.push_back(q[0]); corner.push_back(q[k]); corner.push_back(q[k + 1]); }
     std::vector<V3> x = c.v;
+    const auto heavy = [&](double d) { return o.push > 0 ? std::min(60.0, 1 + d * d / (o.push * o.push)) : 1.0; };
     for (int r = 0; r < o.rounds; ++r) {
         const std::vector<V3> s = S.at(x), n = S.normals(s);
         std::vector<Wish> w(s.size());
@@ -246,7 +247,7 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
             auto h = tgt.near(s[i], n[i], cs);
             const auto any = tgt.near(s[i]);
             if (h.tri < 0 || h.d > 2 * any.d + o.reach) h = any;
-            w[i] = {S.row[i], h.d > 2 ? unit(s[i] - h.p) : h.n, h.p, !edges.e.empty() && S.sharp[i] > 1 ? 0.0 : 1.0, true};
+            w[i] = {S.row[i], h.d > 2 ? unit(s[i] - h.p) : h.n, h.p, !edges.e.empty() && S.sharp[i] > 1 ? 0.0 : heavy(h.d), true};
         });
         std::vector<Tri> mt; std::vector<int> cn;
         for (std::size_t i = 0; i < corner.size(); i += 3) { const Tri t{s[corner[i]], s[corner[i + 1]], s[corner[i + 2]]}; if (norm(cross(t[1] - t[0], t[2] - t[0])) > 1e-12) { mt.push_back(t); cn.insert(cn.end(), {corner[i], corner[i + 1], corner[i + 2]}); } }
@@ -259,7 +260,7 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
             { double z = 0; for (double &q : l) { q = std::isfinite(q) ? std::clamp(q, 0.0, 1.0) : 0; z += q; } if (z < 0.5) { l[0] = l[1] = l[2] = 1.0 / 3; z = 1; } for (double &q : l) q /= z; }
             std::map<int, double> m;
             for (int k = 0; k < 3; ++k) for (const auto &[p, q] : S.row[cn[3 * h.tri + k]]) m[p] += q * l[k];
-            back[i] = {{m.begin(), m.end()}, h.d > 1e-9 ? unit(samples[i] - h.p) : h.n, samples[i], 0.5 * double(s.size()) / double(samples.size()), true};
+            back[i] = {{m.begin(), m.end()}, h.d > 1e-9 ? unit(samples[i] - h.p) : h.n, samples[i], 0.5 * heavy(h.d) * double(s.size()) / double(samples.size()), true};
         });
         w.insert(w.end(), back.begin(), back.end());
         const double k = o.even * std::max(1.0, o.even0 * std::pow(0.8, r)) * double(s.size()) / nv;

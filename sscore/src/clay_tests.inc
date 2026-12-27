@@ -95,7 +95,7 @@
              moved = rest;
              for (std::size_t i = 2; i < moved.size(); i += 3) moved[i] += 5;
              char err[256] = "";
-             P m = own(ss_mesh_lattice_part(r.get(), n, frame, rest.data(), moved.data(), part, 6, 0, 0, 0, err, sizeof err));
+             P m = own(ss_mesh_lattice_part(r.get(), n, frame, rest.data(), moved.data(), part, 6, 1 << 5, 0, 0, err, sizeof err));  // open on top: the body ends there
              expect(o, m != nullptr, err);
              if (!m) return o;
              expect(o, ss_mesh_is_solid(m.get()) == 1 && ss_mesh_volume(m.get()) > 40100, "a closed bulge: " + std::to_string(ss_mesh_volume(m.get())));
