@@ -210,9 +210,10 @@ if __name__=='__main__':
         if w and c!=GLOW: K.wires(m).astype(np.float32).tofile(OUT+n+'.w.bin'); bodies[-1]['wires']=OUT+n+'.w.bin'
     print(len(B),'bodies',N,'triangles')
     # a field line's depth comes from the finger's own plane in the app: same picture, a little longer or shorter
+    trim=lambda n:K.volume(K.ok(K.lib.ss_boolean(B[n][0],B['pod_'+n[6:]][0],1)))  # the lip's line crosses this ring's: the app takes the part outside the engine's body
     def vol(n):  # thin lines: the two sides' own volumes differ by the triangles they lie on, so a pair is held to its middle
         t=[K.volume(B[x][0]) for x in (n.rstrip('2'),n.rstrip('2')+'2') if x in B] if n[:4] in('ink_','mesh') and not n.startswith(('ink_pod','mesh_pod')) else []
-        return sum(t)/len(t) if len(t)==2 else K.volume(B[n][0])
+        return sum(t)/len(t) if len(t)==2 else trim(n) if n.startswith('ring5_') else K.volume(B[n][0])
     H.finish(); K.REC.insert(0,'pdf reference.pdf'); K.REC+=['ui-close','tidy','hide']; picture(); K.REC+=['studio 1','say المركبة كاملة|The finished ship','cam -190 -560 190 150 0 8 45','orbit 360 24','cam -150 -520 -70 150 0 5 45','orbit 360 24']; picture(); K.REC+=['say ']+[f'expect {n} {vol(n):.6g}'+(' 20' if n[:4]=='line' else ' 10' if n[:4] in('ink_','mesh') else '') for n,(m,c,w) in B.items()]
     open(OUT+'recipe.txt','w').write('\n'.join(K.REC)+'\n'); print(len(K.REC),'recipe lines')
     json.dump(dict(w=1182,h=1820,dp=648,eye=list(cam.C*K.FLIP),target=list((cam.C+cam.f*300)*K.FLIP),fov=float(np.degrees(2*np.arctan(576/F))),bodies=bodies),open(OUT+'scene.json','w'))

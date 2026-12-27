@@ -3552,7 +3552,7 @@ expect ring1_0 19.2307
 expect ring2_0 11.5633
 expect ring3_0 13.4035
 expect ring4_0 3.46271
-expect ring5_0 14.8779
+expect ring5_0 12.0306
 expect pod_1 15766.1
 expect well_1 262.973
 expect ring0_1 113.607
@@ -3560,7 +3560,7 @@ expect ring1_1 20.2278
 expect ring2_1 11.8892
 expect ring3_1 15.7101
 expect ring4_1 4.09964
-expect ring5_1 14.0171
+expect ring5_1 11.2737
 expect pod_2 18097.8
 expect well_2 200.638
 expect ring0_2 104.034
@@ -3575,7 +3575,7 @@ expect ring1_0m 16.5258
 expect ring2_0m 10.474
 expect ring3_0m 11.7434
 expect ring4_0m 3.46263
-expect ring5_0m 32.7767
+expect ring5_0m 32.7879
 expect pod_1m 16373.5
 expect well_1m 211.521
 expect ring0_1m 115.472
@@ -3583,7 +3583,7 @@ expect ring1_1m 19.2707
 expect ring2_1m 12.606
 expect ring3_1m 15.0947
 expect ring4_1m 3.94038
-expect ring5_1m 37.1686
+expect ring5_1m 15.9341
 expect lens 1336.43
 expect lens2 1336.43
 expect port 311.183

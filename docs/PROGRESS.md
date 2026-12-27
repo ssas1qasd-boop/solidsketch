@@ -1,7 +1,7 @@
 # Progress
 
 ## Current milestone
-**Spacecraft v3 (2026-12-27, branch `claude/project-thread-5ahu5h`, PR 3): in work.** v2 was refused (not 100 %). Now: 65 dimensioned profiles, `tools/spacecraft/reference.pdf` (97 pages)
+**Spacecraft v3 (2026-12-27, branch `claude/project-thread-5ahu5h`, PR 3): built, waiting for the owner's look.** 65 dimensioned profiles, `tools/spacecraft/reference.pdf` (97 pages) traced with a finger in the app: 147 bodies, run 52166743251 (3 ring volumes had a wrong expected number, corrected). Scan against the picture: lines found 91.7 %, close tone 75.6 %. Left: shading of engines and intake, glow on the hull. Not tried on a phone.
 imported and traced by a finger in the app (recipe.txt, 3654 steps). Scan against the picture: mean tone difference 12.4, 74.7 % of cells under 16. Trial 2 (run 52092282510) stopped at step 459
 (points closer than 14 dp closed the curve; fixed in 611f2e8e). Next: trial 3 = run 52096955295, then film.js, final scan, deliver. JVM test AiRecipeChoiceTest.eachFamilyLoadsItsRecipe fails (AI part, not touched here). Tools: docs/SCENE-TOOLS.md.
 **NOW (2026-12-04, later): Phase 10 + Zero-to-CAD prep on `ai-agents-skills`.**
