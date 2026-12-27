@@ -4,6 +4,7 @@ import numpy as np, core as K
 A=np.array
 BASE=dict(Top=A([[1,0,0],[0,1,0],[0,0,1.]]),Front=A([[1,0,0],[0,0,1],[0,-1,0.]]),Side=A([[0,1,0],[0,0,1],[1,0,0.]]))
 CHIP=dict(Top='Top (horizontal)',Front='Front (elevation)',Side='Side (elevation)'); AR=dict(Top='الأفقي',Front='الأمامي',Side='الجانبي')
+FRONT=6  # the PDF's sheets before the first profile
 PAGES=[]; STEP=[0]; ON=[None]
 class Plane:
     def __init__(s,base,d=0.,tilt=0.,turn=0.):
@@ -51,7 +52,7 @@ def page(pl,shapes,ar,en,dims=()):
     for k in(0,1):
         if (hi-lo)[k]/2+abs(((lo+hi)/2)[k])+26<=size[k]/2+8: c[k]=0
     PAGES.append(dict(no=len(PAGES)+1,plane=pl,shapes=shapes,ar=ar,en=en,size=size,centre=c,dims=dims)); R=K.REC; R.append('chip Image*')
-    if len(PAGES)>1: R.append('chip Page ›')
+    R+=['chip Page ›']*(1 if len(PAGES)>1 else FRONT)
     if c[0]: R.append('type Move across=%g'%c[0])
     if c[1]: R.append('type Move up=%g'%c[1])
     R.append('chip Done')

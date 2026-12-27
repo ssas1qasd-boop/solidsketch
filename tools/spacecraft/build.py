@@ -213,6 +213,6 @@ if __name__=='__main__':
         if w and c!=GLOW: K.wires(m).astype(np.float32).tofile(OUT+n+'.w.bin'); bodies[-1]['wires']=OUT+n+'.w.bin'
     print(len(B),'bodies',N,'triangles')
     # a field line's depth comes from the finger's own plane in the app: same picture, a little longer or shorter
-    K.REC.append('ui-close'); picture(); K.REC+=['studio 1','say ']+[f'expect {n} {K.volume(m):.6g}'+' 20'*(n[:4]=='line') for n,(m,c,w) in B.items()]
+    H.finish(); K.REC.insert(0,'pdf reference.pdf'); K.REC.append('ui-close'); picture(); K.REC+=['studio 1','say ']+[f'expect {n} {K.volume(m):.6g}'+' 20'*(n[:4]=='line') for n,(m,c,w) in B.items()]
     open(OUT+'recipe.txt','w').write('\n'.join(K.REC)+'\n'); print(len(K.REC),'recipe lines')
     json.dump(dict(w=1182,h=1820,dp=648,eye=list(cam.C*K.FLIP),target=list((cam.C+cam.f*300)*K.FLIP),fov=float(np.degrees(2*np.arctan(576/F))),bodies=bodies),open(OUT+'scene.json','w'))

@@ -47,6 +47,7 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
     // the panel's values
     var amount = if (kind == SMOOTH) 0.5 else 0.0
     var level = 2
+    var both = false  // Project: also mirrored across the Front plane
     var radius = round2(size * 0.004)
     var threads = 2
     var spread = round2(size * 0.03)
@@ -178,8 +179,9 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
 
     /** Project: the drawn outlines (world points, closed or not, the direction they are projected along) onto the body. */
     fun project(lines: List<Triple<List<DoubleArray>, Boolean, DoubleArray>>, then: (Boolean) -> Unit) {
-        val on = lines.map { (p, closed, n) -> SceneRules.projected(p, closed, n, size / 400) { r -> SsSketch.rayHit(body.mesh, r)?.get(1) } to closed }
-        if (on.isEmpty() || on.any { it.first == null }) { host.toast("The outline does not lie over the body all the way"); then(false); return }
+        val one = lines.map { (p, closed, n) -> SceneRules.projected(p, closed, n, size / 400) { r -> SsSketch.rayHit(body.mesh, r)?.get(1) } to closed }
+        if (one.isEmpty() || one.any { it.first == null }) { host.toast("The outline does not lie over the body all the way"); then(false); return }
+        val on = if (both) one.flatMap { (p, c) -> listOf(p to c, p!!.map { doubleArrayOf(it[0], -it[1], it[2]) } to c) } else one
         if (kind == LINES) { for ((p, c) in on) inks.add(Ink(p!!, c, penWidth)); host.redraw(); then(true); return }
         val b = body; val width = grooveWidth; val d = if (raised) -depth else depth; val k = slope; val cut = kind == OPENING
         if (cut && on.any { !it.second }) { host.toast("An opening needs a closed outline"); then(false); return }
