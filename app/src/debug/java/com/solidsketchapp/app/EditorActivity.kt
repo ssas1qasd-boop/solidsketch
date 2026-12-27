@@ -573,14 +573,16 @@ class EditorActivity : ComponentActivity() {
         autoTurn = false
         playing = true
         var bad = 0
+        var lost = false  // a step failed: the next part starts from a clean screen, so one failure is one failure
         fun next(i: Int) {
+            if (lost && i < lines.size && lines[i].startsWith("say ")) { lost = false; testCommand("ui-close", emptyList()) { _, _ -> testWaitIdle { next(i) } }; return }
             if (i == lines.size) { playing = false; autoTurn = turn; done(bad); return }
             val a = lines[i].split(' ').filter { it.isNotEmpty() }
             if (a.isEmpty()) { next(i + 1); return }
             val t0 = SystemClock.uptimeMillis()
             testCommand(a[0], a.drop(1)) { ok, detail ->
-                if (!ok) bad++
-                if (bad > 60) { playing = false; autoTurn = turn; done(bad); return@testCommand }  // something is broken: the rest would only fail too
+                if (!ok) { bad++; lost = true }
+                if (bad > 400) { playing = false; autoTurn = turn; done(bad); return@testCommand }  // something is broken: the rest would only fail too
                 android.util.Log.i("SSPLAY", "${i + 1}/${lines.size} ${lines[i].take(60)} ${if (ok) "ok" else "FAIL"} ${SystemClock.uptimeMillis() - t0} $detail | toast=${toastText ?: ""}")
                 next(i + 1)
             }
@@ -1200,7 +1202,13 @@ class EditorActivity : ComponentActivity() {
                     if (seen.isEmpty()) return done(false, "${b.name} can't be seen")
                     val mx = seen.sumOf { it[0] } / seen.size; val my = seen.sumOf { it[1] } / seen.size
                     val q = seen.minByOrNull { hypot(it[0] - mx, it[1] - my) }!!
-                    hand.tap(q[0], q[1], args.getOrNull(1)?.toInt() ?: 1) { done(true, "") }
+                    val n = args.getOrNull(1)?.toInt() ?: 1
+                    hand.tap(q[0], q[1], n) {
+                        fun whole() = selBody?.id == b.id && selFace < 0
+                        // a slow phone reads the double tap as two taps: a face is picked, and Whole body takes the rest
+                        if (n < 2) done(true, "")
+                        else glView.postDelayed({ if (whole()) done(true, "") else hand.chip("Whole body") { glView.postDelayed({ done(whole(), if (whole()) "Whole body" else "${b.name} was not picked") }, 200) } }, 200)
+                    }
                 }
                 "clean" -> {
                     val b = sceneBody(args[0]) ?: return done(false, "no body")
