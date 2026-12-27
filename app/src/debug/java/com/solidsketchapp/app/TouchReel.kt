@@ -16,7 +16,7 @@ import kotlin.math.max
 class TouchReel(private val hand: Hand, private val root: View, private val cam: DoubleArray, private val clay: () -> ClayTool?) {
     private val dn get() = hand.dn
 
-    /** on|off · frame x0 y0 z0 x1 y1 z1 ms · pull x|y|z mm ms · tap x y z · pinch x y z times toX toY (dp) · where id… */
+    /** on|off · frame x0 y0 z0 x1 y1 z1 ms · pull x|y|z mm ms · tap x y z · point id (a tap where that point shows) · pinch x y z times toX toY (dp) · where id… */
     fun run(a: List<String>, done: (Boolean, String) -> Unit) {
         fun n(i: Int) = a[i].toDouble()
         fun at(i: Int) = SsView.project(cam, doubleArrayOf(n(i), n(i + 1), n(i + 2)))
@@ -40,6 +40,11 @@ class TouchReel(private val hand: Hand, private val root: View, private val cam:
                 }
             }
             "tap" -> { val p = at(1) ?: return done(false, "behind the camera"); hand.tap(p[0], p[1]) { done((clay()?.sel?.size ?: 0) > 0, "${clay()?.sel} picked") } }
+            "point" -> {
+                val c = clay() ?: return done(false, "no Clay session"); val i = a[1].toInt()
+                val p = SsView.project(cam, c.cage.at(i)) ?: return done(false, "behind the camera")
+                hand.tap(p[0], p[1]) { done(c.sel.toList() == listOf(i), "${c.sel} picked") }
+            }
             "pinch" -> { val p = at(1) ?: return done(false, "behind the camera"); pinch(p, n(4), doubleArrayOf(n(5), n(6))) { done(true, "%.3f mm per dp".format(Locale.US, SsView.worldPerPx(cam, null))) } }
             "where" -> {  // read only, for the measuring: the cage's points and where the smooth body passes for them
                 val c = clay() ?: return done(false, "no Clay session")
