@@ -8376,7 +8376,7 @@ class EditorActivity : ComponentActivity() {
      *  nothing else changes: bodies, selection, sketch and its plane stay as they are, and the view stays free. */
     private fun changeView(which: Int) {
         viewsOpen = false
-        val list = extruder.shown
+        val list = extruder.shown.map { b -> clay?.takeIf { it.body.id == b.id }?.preview ?: b }  // while shaping: the shape on the screen
         val center = if (list.isNotEmpty()) {
             val lo = DoubleArray(3) { k -> list.minOf { it.bounds[k] } }
             val hi = DoubleArray(3) { k -> list.maxOf { it.bounds[3 + k] } }
@@ -10521,7 +10521,7 @@ class EditorActivity : ComponentActivity() {
     }
 
     private fun fitAll() {
-        val list = extruder.shown
+        val list = extruder.shown.map { b -> clay?.takeIf { it.body.id == b.id }?.preview ?: b }
         if (list.isEmpty()) return
         anim?.cancel()
         val lo = DoubleArray(3) { Double.MAX_VALUE }

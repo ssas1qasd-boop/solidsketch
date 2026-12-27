@@ -27,7 +27,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
      * face it covers (step 6.2: the face highlights, web: polygonOffset -2).
      */
     class Batch(val mode: Int, val color: Int, val verts: FloatArray, val alpha: Float = 1f, val size: Float = 1f,
-                val depth: Boolean = false)
+                val depth: Boolean = false, val round: Boolean = false)  // round: points as discs (the Clay cage)
 
     /**
      * What one frame shows. [gridPlane] is the plane the grid lies on (origin, u, v, n); [cards] shows the plane picker; [overlay] is the
@@ -358,6 +358,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         if (s.underlays.isNotEmpty()) for (front in listOf(false, true))
             underlayGl.draw(s.underlays, viewProj, DoubleArray(3) { cam[it] - camPos[it] }, front)
         if (s.overlay.isNotEmpty()) {
+            GLES30.glUseProgram(flatProgram)  // the drawings above use their own: without this no cage, point or gizmo shows while one is laid out
+            GLES30.glEnable(GLES30.GL_BLEND); GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glUniform1f(loc(flatProgram, "uScale"), 1f)
             for (batch in s.overlay) {
@@ -365,10 +367,12 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 val c = batch.color
                 GLES30.glUniform4f(loc(flatProgram, "uColor"), r(c), g(c), b(c), batch.alpha)
                 GLES30.glUniform1f(loc(flatProgram, "uPointSize"), batch.size * s.pxPerDp)
+                if (batch.round) GLES30.glUniform1f(loc(flatProgram, "uRound"), 1f)
                 val wide = batch.mode == GLES30.GL_LINES && batch.size > 1f  // owner 2026-11-18: thick lattice lines
                 if (wide) GLES30.glLineWidth(batch.size * s.pxPerDp)
                 draw(buffer(batch.verts), 3, batch.mode, batch.verts.size / 3)
                 if (wide) GLES30.glLineWidth(1f)
+                if (batch.round) GLES30.glUniform1f(loc(flatProgram, "uRound"), 0f)
             }
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         }
@@ -726,8 +730,9 @@ void main() {
         const val FLAT_FS = """#version 300 es
 precision mediump float;
 uniform vec4 uColor;
+uniform float uRound;
 in float vFade;
 out vec4 color;
-void main() { color = vec4(uColor.rgb, uColor.a * vFade); }"""
+void main() { if (uRound > 0.5 && distance(gl_PointCoord, vec2(0.5)) > 0.5) discard; color = vec4(uColor.rgb, uColor.a * vFade); }"""
     }
 }

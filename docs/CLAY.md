@@ -40,3 +40,5 @@ holes.txt); the hull and canopy as they were before their openings go in `<folde
 
 By touch: `touch.py` writes `touch.txt` (plan `clay-touch`): one station near the tail shaped by a finger. The start is replayed; from `touch on` the words in
 `TouchReel.kt` only send touches at the window's root (frame, arrow pull, tap, two-finger zoom), and the dot shows only while a finger is down. `touch where` logs the points.
+Drawing order: the drawings use their own GL program, so the overlay after them sets `flatProgram` again; without that no cage, point or gizmo showed
+while a drawing was laid out (found by the touch clip; the clay-film run was recorded that way).

@@ -483,11 +483,15 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         val c = cage
         fun seg(ids: Collection<Int>) = FloatArray(6 * ids.size).also { v -> for ((n, i) in ids.withIndex()) for (e in 0..1) for (d in 0..2) v[6 * n + 3 * e + d] = c.x(c.edges[i][e], d).toFloat() }
         fun pts(ids: List<Int>) = FloatArray(3 * ids.size) { c.x(ids[it / 3], it % 3).toFloat() }
+        fun disc(ids: List<Int>, color: Int, size: Float) {  // with a dark rim: clear on the body and on the drawing's lines
+            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, RIM, pts(ids), size = size + 3.5f, round = true))
+            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, color, pts(ids), size = size, round = true))
+        }
         val eye = SsView.position(host.cam)
         val near = BooleanArray(c.nv) { facing(c.pointNormals[it], c.at(it), eye) }
         val (front, back) = c.edges.indices.partition { near[c.edges[it][0]] || near[c.edges[it][1]] }
         out.add(EditorRenderer.Batch(GLES30.GL_LINES, CAGE, seg(back), alpha = 0.25f))
-        out.add(EditorRenderer.Batch(GLES30.GL_LINES, CAGE, seg(front), alpha = 0.9f))
+        out.add(host.line(seg(front), CAGE, 1.3))
         val sharp = c.creases.keys
         if (sharp.isNotEmpty()) out.add(host.line(seg(sharp), CREASED, 2.0))
         val on = picked()
@@ -500,16 +504,16 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         if (mode == ClayRules.POINTS) {
             val rest = (0 until c.nv).filter { it !in on }
             out.add(EditorRenderer.Batch(GLES30.GL_POINTS, CAGE, pts(rest.filter { !near[it] }), alpha = 0.3f, size = 7f))
-            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, CAGE, pts(rest.filter { near[it] }), size = 10f))
+            disc(rest.filter { near[it] }, POINT, 9f)
         }
         if (soft > 0 && on.isNotEmpty()) {  // soft selection's own colours, as 3ds Max: orange close, yellow, green, blue far
             val w = weights()
             for ((k, col) in SOFT.withIndex()) {
                 val ids = (0 until c.nv).filter { it !in on && w[it] > 0 && (w[it] * 4).toInt().coerceAtMost(3) == 3 - k }
-                if (ids.isNotEmpty()) out.add(EditorRenderer.Batch(GLES30.GL_POINTS, col, pts(ids), size = 11f))
+                if (ids.isNotEmpty()) disc(ids, col, 10f)
             }
         }
-        if (mode == ClayRules.POINTS && on.isNotEmpty()) out.add(EditorRenderer.Batch(GLES30.GL_POINTS, PICKED, pts(on.toList()), size = 13f))
+        if (mode == ClayRules.POINTS && on.isNotEmpty()) disc(on.toList(), PICKED_POINT, 13f)
         if (bare) out.clear()
         target()?.let { out.addAll(mover.batches(mover.live(it))) }
         return out.filter { it.verts.isNotEmpty() }
@@ -576,6 +580,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     companion object {
         const val KEPT = 0; const val OWN = 1; const val BOX = 2; const val BALL = 3; const val ROUND = 4
         const val CAGE = 0xff9a00; const val PICKED = 0xe5484d; const val CREASED = 0x2f6fed
+        const val POINT = 0xffffff; const val PICKED_POINT = 0xffd000; const val RIM = 0x101820
         private val SOFT = intArrayOf(0xff7a1a, 0xffd21a, 0x4cc38a, 0x3b82f6)
 
         /** The cage Clay starts from: the body's kept one, its own faces, or a box / ball round it with [parts] a side.
