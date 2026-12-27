@@ -1150,7 +1150,7 @@ class EditorActivity : ComponentActivity() {
                         val k = i % v.size
                         // closer than 14 dp to the last or the first point it would be a corner or close the curve: zoom in there first, like a finger does
                         val d = if (i == 0 || i == v.size) 1e9 else min(apart(i, i - 1), if (i > 2) apart(i, 0) else 1e9)
-                        val need = if (d < 0.5) d / 40 else d / 18  // a tiny shape: from so near that it does not snap to its neighbours
+                        val need = if (d < 0.5) d / 250 else d / 18  // a tiny shape: from so near that it does not snap to its neighbours
                         val s = SsView.project(cam, p.toWorld(q[k][0], q[k][1]))
                         val f = hand.free()
                         val open = s != null && s[0] in f[0]..f[2] && s[1] in f[1]..f[3] + 20 && !hand.covers(s[0], s[1])

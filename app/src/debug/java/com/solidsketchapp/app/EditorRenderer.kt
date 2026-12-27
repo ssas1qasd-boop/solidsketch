@@ -88,13 +88,47 @@ class EditorRenderer : GLSurfaceView.Renderer {
         meshProgram = link(MESH_VS, MESH_FS)
         texProgram = link(TEX_VS, TEX_FS)
         backProgram = link(BACK_VS, BACK_FS)
-        tex = 0; texOf = null
+        tex = 0; texOf = null; big.fill(0); fine = 0
         bodyBuffers.clear()
         wires.clear()
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES30.glViewport(0, 0, width, height)
+        wide = width; high = height; fine = 0
+        GLES30.glGetIntegerv(GLES30.GL_SAMPLES, samples, 0)
+    }
+
+    // Studio on a screen without multisampling: drawn at twice the size and shrunk, so thin lines do not break into dashes
+    private var wide = 0; private var high = 0
+    private var fine = 0  // the big picture's framebuffer; 0 = none yet, -1 = this device cannot
+    private val samples = IntArray(1)
+    private val big = IntArray(3)  // framebuffer, colour, depth
+
+    private fun drawFine() {
+        if (fine == 0) {
+            if (big[0] != 0) { GLES30.glDeleteFramebuffers(1, big, 0); GLES30.glDeleteRenderbuffers(2, big, 1) }  // of the old size
+            GLES30.glGenFramebuffers(1, big, 0); GLES30.glGenRenderbuffers(2, big, 1)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, big[0])
+            for ((k, f) in intArrayOf(GLES30.GL_RGBA8, GLES30.GL_DEPTH_COMPONENT24).withIndex()) {
+                GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, big[1 + k])
+                GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, f, wide * 2, high * 2)
+                GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, if (k == 0) GLES30.GL_COLOR_ATTACHMENT0 else GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, big[1 + k])
+            }
+            fine = if (GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE) big[0] else -1
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) { }
+        }
+        if (fine < 0) return drawFrame()
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fine)
+        GLES30.glViewport(0, 0, wide * 2, high * 2)
+        GLES30.glLineWidth(2f)
+        drawFrame()
+        GLES30.glLineWidth(1f)
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0)
+        GLES30.glBlitFramebuffer(0, 0, wide * 2, high * 2, 0, 0, wide, high, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_LINEAR)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, wide, high)
     }
 
     // M9-C (debug overlay): how long the last frame took to draw, and the time between frames
@@ -143,7 +177,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         val t0 = System.nanoTime()
         if (lastFrameNs != 0L) frameGapMs = (t0 - lastFrameNs) / 1e6
         lastFrameNs = t0
-        drawFrame()
+        if (state.studio && samples[0] < 2 && wide > 0) drawFine() else drawFrame()
         GLES30.glFinish()
         drawMs = (System.nanoTime() - t0) / 1e6
     }
