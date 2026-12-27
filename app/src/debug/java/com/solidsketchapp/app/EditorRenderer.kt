@@ -557,8 +557,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val GLOW_LIGHT = 0xa00a00
         const val GLOW_LINE = 0x78daf0   // Studio: the pale light of a line and what its thickest part adds
         const val GLOW_CORE = 0x501c0c
-        const val BLUE_LIGHT = 0x0c3444
-        const val ICE_LIGHT = 0x2a4650
+        const val BLUE_LIGHT = 0x395b62
+        const val ICE_LIGHT = 0x577878
         const val BRIGHT_LIGHT = 0x0c0d0f
         const val GLOW_HALO = 0x7ccff6
         val HALO = listOf(0.6 to 0.40f, 1.5 to 0.22f, 3.5 to 0.11f, 7.0 to 0.08f, 14.0 to 0.06f)  // dp out, strength

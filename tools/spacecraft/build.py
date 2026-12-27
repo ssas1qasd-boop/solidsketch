@@ -76,7 +76,7 @@ def ship():
     L=group(range(57,61),'الزعنفة','Fin profile'); H.say('الزعنفة: Loft مستقيم','Fin: straight Loft'); over(); add('fin',H.loft(L,False))
 def glass():
     """thin panes in the openings: a slice of the hull under the outline, lifted .3 mm off the opening's bottom"""
-    for name,k,c,ar,en in (('lens',25,STEEL,'زجاج العين الجانبية','Side eye pane'),('port',32,STEEL,'زجاج الفتحة العلوية','Upper oval pane'),('belly',28,STEEL,'زجاج الفتحة الخلفية','Rear oval pane')):
+    for name,k,c,ar,en in (('lens',25,STEEL,'زجاج العين الجانبية','Side eye pane'),('port',32,STEEL,'زجاج الفتحة العلوية','Upper oval pane'),('belly',28,GRAPH,'زجاج الفتحة الخلفية','Rear oval pane')):
         base=PR[k]['base']; p0=H.Plane(base,0); T=A(PR[k]['taps']); co=PR[k]['corner']; t=(H.cast(B['hull'][0],p0.at(H.curve(T,co)),p0.n)-p0.o)@p0.n; M=[]; u=T.mean(0)+(T-T.mean(0))*.985
         for z in (np.floor(t.min())-3,np.ceil(t.max())+2):
             pl=H.Plane(base,z); M.append(H.sketch(u,pl,f'{ar} على {where(pl)}',f'{en} on {where(pl)}',co))
@@ -89,14 +89,14 @@ def pods_():
         S=[(t,p['corner'],True)]+[(A(q),(0,1,2,3),True) for _,q in p['rings']]; H.page(pl,S,f'المحرك السفلي {ar}',f'{en} lower engine'); a0,b0=t[0],t[10]
         q=H.taps(*S[0][:2]); H.say('Revolve حوالين المحور 360°','Revolve 360° round the axis'); add('pod_'+n_,H.turned(q,pl,a0,b0),BAND if k<63 else STEEL)
         H.say('قاع الإضاءة والحلقات: Revolve لكل واحدة','Glow floor and rings: Revolve each one')
-        for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=ICE,glow=GLOW,dark=BLUE)[c],False)
+        for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=BLUE,glow=ICE,dark=DARK)[c],False)
         H.quiet(['drop']); H.ON[0]=None
 def skin():
     """the picture's own line work, drawn on the bodies it lies on (Surface lines), and their mesh lines hidden (Clean lines)"""
     H.say('خطوط السطح: ارسم كل خط بصباعك','Surface lines: draw each line with a finger')
     d=np.load('traced.npz'); X,n,w=d['X'],d['n'],np.minimum(d['w'],.3)
     # the slats of the vent, from its lower edge up to its upper one
-    S=[np.linspace((431+80*t,515.4+2.5*t),(425+97*t,505.9+3.6*t),5) for t in np.linspace(0,1,17)]; X=np.concatenate([X]+S); n=np.r_[n,[5]*17]; w=np.r_[w,[.13]*17]
+    S=[np.linspace((432.5+71*t,514.2+3*t),(441+78*t,505.6+3.6*t),5) for t in np.linspace(0,1,17)]; X=np.concatenate([X]+S); n=np.r_[n,[5]*17]; w=np.r_[w,[.24]*17]
     on={k:b[0] for k,b in B.items() if b[1] in(WHITE,STEEL,GRAPH,BAND) and (k=='pod_2' or not k.endswith('2'))}; seen={k:b[0] for k,b in B.items() if not k.startswith('line')}
     who,P,face=K.rays(seen,cam.C,X,px=cam); names=list(seen); at=np.r_[0,np.cumsum(n)]; got={}
     for i in range(len(n)):
