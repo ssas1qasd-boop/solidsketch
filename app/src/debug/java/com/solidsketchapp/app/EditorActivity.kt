@@ -1114,6 +1114,10 @@ class EditorActivity : ComponentActivity() {
                     }
                     if (args[0] == "cancel") { closeClay(); return done(true, "") }
                     val t = clay ?: return done(false, "no Clay session")
+                    if (args[0] == "snap") {  // the view's number, mm
+                        t.snap(views.getOrNull(args[1].toInt()) ?: return done(false, "no view"), args[2].toDouble()) { ok, why -> testWaitIdle { done(ok, why) } }
+                        return
+                    }
                     val was = extruder.bodies
                     val (ok, why) = t.command(args)
                     testWaitIdle { done(ok && (args[0] != "apply" || extruder.bodies !== was), why) }
@@ -7275,6 +7279,7 @@ class EditorActivity : ComponentActivity() {
                 ClayRules.FACES -> if (t.sel.isNotEmpty()) {
                     SsChip("Extrude", false, { ask("EXTRUDE (below 0: a hollow)", step) { v -> t.edit(SsClay.EXTRUDE, v) } })
                     SsChip("Inset", false, { ask("INSET", step) { v -> t.edit(SsClay.INSET, v) } })
+                    SsChip("Bridge", false, { t.edit(SsClay.BRIDGE, 0.0) })
                 }
                 ClayRules.EDGES -> {
                     if (t.sel.size == 1) SsChip("Add ring", false, { ask("PLACE ALONG THE EDGE", 50.0, " %") { v -> t.edit(SsClay.RING, v / 100) } })
@@ -7283,7 +7288,11 @@ class EditorActivity : ComponentActivity() {
                 else -> {}
             }
             SsChip(if (t.mode == ClayRules.FACES && t.sel.isNotEmpty()) "Divide faces" else "Divide all", false, { t.edit(SsClay.DIVIDE, 0.0) })
+            SsChip("Relax", false, { t.relax() })
             if (t.sel.isNotEmpty()) SsChip("Lattice here", false, { clayLattice(t) })
+            if (t.sel.isNotEmpty()) views.filter { !it.hidden && it.lines }.distinctBy { it.plane }.let { l ->
+                for (u in l) SsChip("Snap to ${Underlay.NAMES[u.plane]}", false, { ask("SNAP TO LINES WITHIN", max(1.0, Math.round(t.cage.size * 5) / 100.0)) { v -> if (v > 0) t.snap(u, v); true } })
+            }
         } }
         PRow { chips { for (k in 0..4) SsChip(if (k == 0) "Smooth 0" else "$k", t.level == k, { t.smooth(k) }) } }
         PRow { chips {

@@ -103,8 +103,30 @@ extern "C" double *ss_clay_edit(const double *cage, int n, int op, const int *id
             case SS_CLAY_RING: if (ni != 2) clay::refuse("Pick one edge first"); return out(clay::cut_ring(std::move(c), pick[0], pick[1], v), count);
             case SS_CLAY_DIVIDE: return out(clay::divide(std::move(c), pick), count);
             case SS_CLAY_CREASE: return out(clay::set_crease(std::move(c), pick, v), count);
+            case SS_CLAY_BRIDGE: return out(clay::bridge(std::move(c), pick), count);
             default: clay::refuse("Bad edit");
         }
+    });
+}
+
+extern "C" double *ss_clay_on_surface(const double *cage, int n, int level, int *count, char *err, int err_cap) {
+    return guard(err, err_cap, [&]() -> double * {
+        if (!count || n < 0 || level < 0 || level > 5) clay::refuse("Bad cage");
+        const std::vector<clay::V3> v = clay::on_surface(clay::unpack(cage, static_cast<std::size_t>(n)), level);
+        double *p = static_cast<double *>(std::malloc(v.size() * 3 * sizeof(double)));
+        if (!p) clay::refuse("Out of memory");
+        for (std::size_t i = 0; i < v.size(); ++i) for (int d = 0; d < 3; ++d) p[3 * i + d] = v[i][d];
+        *count = static_cast<int>(3 * v.size());
+        return p;
+    });
+}
+
+extern "C" double *ss_clay_fit(const double *cage, int n, int level, const int *ids, const double *to, int ni, int *count, char *err, int err_cap) {
+    return guard(err, err_cap, [&]() -> double * {
+        if (!count || n < 0 || ni < 1 || !ids || !to || level < 0 || level > 5) clay::refuse("Pick points first");
+        std::vector<clay::V3> t(static_cast<std::size_t>(ni));
+        for (int i = 0; i < 3 * ni; ++i) t[i / 3][i % 3] = to[i];
+        return out(clay::fit(clay::unpack(cage, static_cast<std::size_t>(n)), level, std::vector<int>(ids, ids + ni), t), count);
     });
 }
 

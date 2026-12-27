@@ -24,7 +24,16 @@ import kotlin.math.max
 class Underlay(val pic: Pic, val plane: Int, val size: Double, val du: Double = 0.0, val dv: Double = 0.0, val off: Double = 0.0,
                val opacity: Double = 0.85, val hidden: Boolean = false, val lines: Boolean = true) {
     /** The picture as its PNG / JPEG file; shared by every copy of an underlay. [paperMm]: a PDF page's width on paper, else 0. */
-    class Pic(val file: ByteArray, val w: Int, val h: Int, val paperMm: Double, val name: String)
+    class Pic(val file: ByteArray, val w: Int, val h: Int, val paperMm: Double, val name: String) {
+        private var ink: Ink? = null
+        /** Its lines, for Snap; on a worker the first time. */
+        @Synchronized fun ink(): Ink = ink ?: run {
+            val bm = BitmapFactory.decodeByteArray(file, 0, file.size) ?: error("The drawing could not be read")
+            val px = IntArray(bm.width * bm.height)
+            bm.getPixels(px, 0, bm.width, 0, 0, bm.width, bm.height)
+            Ink.of(px, bm.width, bm.height).also { bm.recycle(); ink = it }
+        }
+    }
 
     fun with(plane: Int = this.plane, size: Double = this.size, du: Double = this.du, dv: Double = this.dv, off: Double = this.off,
              opacity: Double = this.opacity, hidden: Boolean = this.hidden, lines: Boolean = this.lines) =

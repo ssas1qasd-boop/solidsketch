@@ -93,4 +93,38 @@ class ClayRulesTest {
         assertNull("from below", ClayRules.partBox(tris, top, { doubleArrayOf(0.0, 0.0, -1.0) }, doubleArrayOf(30.0, 20.0, 60.0, 50.0), true, null))
         assertEquals(0b000001, ClayRules.openSides(doubleArrayOf(0.0, 2.0, 2.0, 5.0, 5.0, 5.0), doubleArrayOf(0.0, 0.0, 0.0, 10.0, 10.0, 10.0)))
     }
+
+    /** A drawing of a square, 4 pixels thick lines, middle lines at 100 and 300 of 400 pixels. */
+    private fun square(): Ink {
+        val px = IntArray(400 * 400) { -1 }
+        for (y in 0 until 400) for (x in 0 until 400) {
+            val h = (y in 98..101 || y in 298..301) && x in 98..301
+            val v = (x in 98..101 || x in 298..301) && y in 98..301
+            if (h || v) px[y * 400 + x] = 0xff000000.toInt()
+        }
+        return Ink.of(px, 400, 400)
+    }
+
+    @Test fun snapFindsTheMiddleOfTheNearestLine() {
+        val ink = square()
+        // 40 mm wide, middle at (5, 0): 10 pixels a mm; the square runs -5..15 across, -10..10 up
+        val a = SnapRules.target(ink, 40.0, 5.0, 0.0, 17.0, 3.0, 5.0)!!
+        assertEquals(15.0, a[0], 0.06); assertEquals(3.0, a[1], 0.06)
+        val b = SnapRules.target(ink, 40.0, 5.0, 0.0, 2.0, -8.5, 5.0)!!
+        assertEquals(2.0, b[0], 0.06); assertEquals(-10.0, b[1], 0.06)
+        assertNull(SnapRules.target(ink, 40.0, 5.0, 0.0, 5.0, 0.0, 5.0))
+        val far = SnapRules.target(ink, 40.0, 5.0, 0.0, 0.0, 0.0, 6.0)!!
+        assertEquals(-5.0, far[0], 0.06)
+    }
+
+    @Test fun relaxEvensTheLinesAndKeepsTheFlat() {
+        val c = box()
+        val p = c.points(); val i = (0 until c.nv).first { q -> (0..2).count { c.x(q, it) == c.bounds[it] || c.x(q, it) == c.bounds[3 + it] } == 1 }
+        val out = (0..2).first { c.x(i, it) == c.bounds[it] || c.x(i, it) == c.bounds[3 + it] }
+        val along = (out + 1) % 3
+        p[3 * i + along] += 1.0
+        val r = SnapRules.relax(c.withPoints(p), listOf(i), 8)
+        assertEquals(c.x(i, along), r[3 * i + along], 0.01)
+        assertEquals(c.x(i, out), r[3 * i + out], 1e-9)
+    }
 }

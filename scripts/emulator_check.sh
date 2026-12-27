@@ -1283,6 +1283,15 @@ elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, 
   views clay-reopened 30 220 18 66
   quick "  Cancel" clay cancel
   quick "Clear all" clear-all
+  quick "Box 30x30x10" box 30 30 10
+  quick "Clay, 3 x 3 x 1" clay start last box 3 3 1
+  quick "  faces" clay faces
+  quick "  the middle one on top and below" clay in 10 210 0 20 220 10
+  quick "  Bridge: a hole through" clay bridge
+  quick "  Smooth 3" clay smooth 3
+  views clay-bridge 15 215 5 32
+  quick "  Apply" clay apply
+  quick "Clear all" clear-all
   quick "Box 40x40x40" box 40 40 40
   quick "Clay: a ball round it" clay start last ball 4
   views ball-start 20 220 20 55
@@ -1346,7 +1355,15 @@ PY
   quick "Clay on the box over the views" clay start last box 3 2 2
   quick "  smooth" clay smooth 3
   cmd view view top > /dev/null; cmd fit fit > /dev/null; sleep 2; shot "views-clay-top"
-  quick "  Cancel" clay cancel
+  quick "  every point near the plan's lines pulled onto them" clay all
+  quick "  Snap to Plan, within 8" clay snap 0 8
+  cmd view view top > /dev/null; cmd fit fit > /dev/null; sleep 2; shot "views-snap-top"
+  quick "  Snap to Front, within 8" clay snap 1 8
+  cmd view view front > /dev/null; cmd fit fit > /dev/null; sleep 2; shot "views-snap-front"
+  quick "  Relax" clay relax
+  quick "  Undo step" clay undo
+  quick "  Apply" clay apply
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null; sleep 2; shot "views-snap-iso"
 elif [ "$PLAN" = m9a ]; then  # M9-A
   STEP_FILES=""  # M9-A: the APK side of docs/M9-GAPS.md, one shot per panel (no geometry work)
   ui() { local name=$1; shift; for c in "$@"; do cmd "$name" $c > /dev/null; done; sleep 2; adb exec-out screencap -p > "$OUT/shots/apk-$name.png"; cmd ui-close ui-close > /dev/null; }

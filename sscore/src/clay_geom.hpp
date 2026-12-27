@@ -411,6 +411,68 @@ inline Cage divide(Cage c, const std::vector<int> &faces) {
 }
 
 // The edges' crease: 0 smooth, up to kSharp = a sharp edge.
+/** Two picked places (each one or more faces with one border) taken off and their borders joined: a hole through the body or
+ *  a bridge between two parts. More places are joined two by two, in the order they were picked. */
+inline Cage bridge(Cage c, const std::vector<int> &faces) {
+    const std::vector<char> in = pick_faces(c, faces);
+    std::map<Edge, int> owner;  // directed
+    for (std::size_t i = 0; i < c.f.size(); ++i) for (std::size_t k = 0; k < c.f[i].size(); ++k)
+        owner[{c.f[i][k], c.f[i][(k + 1) % c.f[i].size()]}] = int(i);
+    std::vector<int> group(c.f.size(), -1);
+    std::vector<std::vector<int>> rims;  // each border's points as the picked faces run
+    for (int first : faces) {
+        if (group[first] >= 0) continue;
+        const int g = int(rims.size());
+        std::vector<int> todo{first};
+        group[first] = g;
+        std::map<int, int> after;
+        while (!todo.empty()) {
+            const int i = todo.back(); todo.pop_back();
+            const auto &f = c.f[i];
+            for (std::size_t k = 0; k < f.size(); ++k) {
+                const int a = f[k], b = f[(k + 1) % f.size()], j = owner.at({b, a});
+                if (in[j]) { if (group[j] < 0) { group[j] = g; todo.push_back(j); } }
+                else { if (after.count(a)) refuse("The picked faces meet at one point only · pick their neighbours too"); after[a] = b; }
+            }
+        }
+        std::vector<int> rim;
+        if (!after.empty()) for (int p = after.begin()->first; rim.size() < after.size(); p = after.at(p)) { if (!rim.empty() && p == rim[0]) break; rim.push_back(p); }
+        if (rim.size() < 3 || rim.size() != after.size()) refuse("Pick places with one border each");
+        rims.push_back(std::move(rim));
+    }
+    if (rims.size() < 2 || rims.size() % 2) refuse("Pick two separate places · a face on each side of the hole");
+    for (std::size_t r = 0; r < rims.size(); r += 2) {
+        const std::vector<int> &a = rims[r], &b = rims[r + 1];
+        const int n = int(a.size());
+        if (int(b.size()) != n) refuse("The two places need as many points round them");
+        for (int p : a) if (std::find(b.begin(), b.end(), p) != b.end()) refuse("The two places touch · pick faces apart from each other");
+        int best = 0; double low = -1;  // a[i] goes to b[(best - i)]: the turn with the shortest sides
+        for (int k = 0; k < n; ++k) {
+            double d = 0;
+            for (int i = 0; i < n; ++i) { const V3 q = c.v[a[i]] - c.v[b[((k - i) % n + n) % n]]; d += dot(q, q); }
+            if (low < 0 || d < low * (1 - 1e-9)) { low = d; best = k; }
+        }
+        const auto to = [&](int i) { return b[((best - i) % n + n) % n]; };
+        for (int i = 0; i < n; ++i) c.f.push_back({a[i], a[(i + 1) % n], to(i + 1), to(i)});
+    }
+    std::vector<std::vector<int>> f;
+    for (std::size_t i = 0; i < c.f.size(); ++i) if (i >= in.size() || !in[i]) f.push_back(std::move(c.f[i]));
+    c.f = std::move(f);
+    std::vector<int> now(c.v.size(), -1);  // the points only the taken faces had go too
+    for (const auto &x : c.f) for (int p : x) now[p] = 0;
+    std::vector<V3> v;
+    for (std::size_t p = 0; p < now.size(); ++p) if (now[p] == 0) { now[p] = int(v.size()); v.push_back(c.v[p]); }
+    c.v = std::move(v);
+    for (auto &x : c.f) for (int &p : x) p = now[p];
+    std::map<Edge, double> cr;
+    std::map<Edge, bool> live;
+    for (const auto &x : c.f) for (std::size_t k = 0; k < x.size(); ++k) live[edge(x[k], x[(k + 1) % x.size()])] = true;
+    for (const auto &[e, s] : c.crease) if (now[e.first] >= 0 && now[e.second] >= 0 && live.count(edge(now[e.first], now[e.second]))) cr[edge(now[e.first], now[e.second])] = s;
+    c.crease = std::move(cr);
+    check(c);
+    return c;
+}
+
 inline Cage set_crease(Cage c, const std::vector<int> &pairs, double s) {
     if (pairs.empty() || pairs.size() % 2) refuse("Pick edges first");
     std::set<Edge> all;
@@ -500,6 +562,41 @@ inline void fit_ball(Cage &c, const double b[6]) {
             for (int d = 0; d < 3; ++d) c.v[p][d] += u[d] * (1 / l - 1) * (b[3 + d] - b[d]) / 2;
         }
     }
+}
+
+/** Where the smooth body passes for each point of the cage: the cage's own points after [level] steps. */
+inline std::vector<V3> on_surface(const Cage &c, int level) {
+    Surface s;
+    s.v = c.v; s.f = c.f;
+    for (const auto &[e, k] : c.crease) s.crease[key(e.first, e.second)] = k;
+    for (int i = 0; i < level; ++i) s = step(s);
+    s.v.resize(c.v.size());
+    return s.v;
+}
+
+/** The picked points moved until the smooth body itself passes through their targets (a coordinate that is not finite is
+ *  free and stays): what a cage point is pulled to is where the body goes, not where the cage goes. */
+inline Cage fit(Cage c, int level, const std::vector<int> &ids, const std::vector<V3> &to) {
+    for (int p : ids) if (p < 0 || p >= int(c.v.size())) refuse("Bad point");
+    const int quick = std::min(level, 2);
+    std::vector<V3> more(c.v.size(), V3{0, 0, 0});  // what the finer levels still move
+    for (int round = 0; round < (level > quick ? 4 : 1); ++round) {
+        if (level > quick) {
+            const std::vector<V3> a = on_surface(c, quick), b = on_surface(c, level);
+            for (std::size_t p = 0; p < a.size(); ++p) more[p] = b[p] - a[p];
+        }
+        for (int pass = 0; pass < 60; ++pass) {
+            const std::vector<V3> s = on_surface(c, quick);
+            double far = 0;
+            for (std::size_t i = 0; i < ids.size(); ++i) for (int d = 0; d < 3; ++d) if (std::isfinite(to[i][d])) {
+                const double e = to[i][d] - s[ids[i]][d] - more[ids[i]][d];
+                far = std::max(far, std::fabs(e));
+                c.v[ids[i]][d] += e;
+            }
+            if (far < 1e-7) break;
+        }
+    }
+    return c;
 }
 
 struct Triangles { std::vector<V3> v; std::vector<std::array<int, 3>> t; };

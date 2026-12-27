@@ -87,3 +87,39 @@
              expect(o, same && std::fabs(ss_mesh_volume(same.get()) - 40000) < 1e-6, "untouched lattice: no change");
              return o;
          }, false},
+        {"clay bridge: two opposite faces of a box joined make a square hole through it; fit: the smooth body passes through the points it is given", [] {
+             Outcome o = checks();
+             const double a[9] = {0, 0, 0, 30, 30, 10, 3, 3, 1};
+             char err[256] = ""; int n = 0, k = 0;
+             double *c = ss_clay_make(SS_CLAY_BOX, a, 9, &n, err, sizeof err);
+             expect(o, c != nullptr, err);
+             if (!c) return o;
+             std::vector<int> mid;
+             const double *q = c + 3 + 3 * int(c[0]);
+             for (int f = 0; f < int(c[1]); ++f) {
+                 double m[3] = {0, 0, 0};
+                 for (int i = 1; i <= int(q[0]); ++i) for (int d = 0; d < 3; ++d) m[d] += c[3 + 3 * int(q[i]) + d] / q[0];
+                 if (m[0] == 15 && m[1] == 15) mid.push_back(f);
+                 q += 1 + int(q[0]);
+             }
+             expect(o, mid.size() == 2, "a face on top and one below");
+             double *h = ss_clay_edit(c, n, SS_CLAY_BRIDGE, mid.data(), int(mid.size()), 0, &k, err, sizeof err);
+             P m = h ? own(ss_clay_mesh(h, k, 0, err, sizeof err)) : nullptr, r = h ? own(ss_clay_mesh(h, k, 3, err, sizeof err)) : nullptr;
+             expect(o, m && std::fabs(ss_mesh_volume(m.get()) - 8000) < 1e-6 && ss_mesh_is_solid(m.get()) == 1, std::string("9000 - 1000: ") + (m ? std::to_string(ss_mesh_volume(m.get())) : err));
+             expect(o, r && ss_mesh_is_solid(r.get()) == 1, "closed when smoothed");
+             int one = mid[0], j = 0;
+             expect(o, ss_clay_edit(c, n, SS_CLAY_BRIDGE, &one, 1, 0, &j, err, sizeof err) == nullptr, "one face: refused");
+             std::vector<int> ids; std::vector<double> to;  // all 32 points out to a ball of 20 round the middle
+             for (int p = 0; p < int(c[0]); ++p) {
+                 const double *x = c + 3 + 3 * p; double u[3] = {x[0] - 15, x[1] - 15, x[2] - 5};
+                 const double l = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+                 ids.push_back(p); for (int d = 0; d < 3; ++d) to.push_back((d == 2 ? 5 : 15) + 20 * u[d] / l);
+             }
+             double *f = ss_clay_fit(c, n, 4, ids.data(), to.data(), int(ids.size()), &k, err, sizeof err);
+             double *s = f ? ss_clay_on_surface(f, k, 4, &j, err, sizeof err) : nullptr;
+             double far = s ? 0 : 99;
+             if (s) for (int i = 0; i < j; ++i) far = std::max(far, std::fabs(s[i] - to[i]));
+             expect(o, far < 1e-3, "on the ball to 0.001: " + std::to_string(far) + " " + err);
+             for (double *x : {c, h, f, s}) if (x) ss_free(x);
+             return o;
+         }, false},

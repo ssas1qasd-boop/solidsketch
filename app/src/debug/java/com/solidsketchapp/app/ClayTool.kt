@@ -232,10 +232,63 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
                 out = run(cage.data, s.toIntArray()) ?: return false
             }
         }
-        val keep = if (op == SsClay.DIVIDE) emptyList() else sel.toList()  // Extrude and Inset keep the picked faces' numbers
+        val keep = if (op == SsClay.DIVIDE || op == SsClay.BRIDGE) emptyList() else sel.toList()  // Extrude and Inset keep the picked faces' numbers
         remember(); set(ClayRules.Cage(out))
         if (op != SsClay.CREASE) pick(keep)
         return true
+    }
+
+    /** Relax: the picked points' lines even out along the surface (all points when none is picked). */
+    fun relax(times: Int = 4) {
+        val t = twins()
+        val s = picked().ifEmpty { (0 until cage.nv).toSet() }
+        remember()
+        set(cage.withPoints(SnapRules.relax(cage, if (t != null) ClayRules.withTwins(cage, ClayRules.POINTS, s, t) else s, times)))
+    }
+
+    /** Snap: the picked points moved in the drawing's plane until the smooth body passes through the drawing's nearest
+     *  line, at most [reach] mm away; a point with no line near stays. On a worker; then says how it went. */
+    fun snap(u: Underlay, reach: Double, then: (Boolean, String) -> Unit = { ok, s -> host.toast(s) }) {
+        val ids = picked().toList()
+        if (ids.isEmpty()) return then(false, "Pick the points to pull onto the drawing first")
+        if (working) return then(false, "Still working · wait a moment")
+        working = true
+        val c = cage; val l = level; val t = twins(); val a = axis; val m = mid[axis]
+        Thread {
+            var why = ""
+            var out: DoubleArray? = null
+            var hit = 0; var far = 0.0
+            try {
+                val ink = u.pic.ink()
+                val b = SsView.planeBasis(u.plane)
+                val at = SsClay.onSurface(c.data, l) ?: error(SsClay.error())
+                val to = LinkedHashMap<Int, DoubleArray>()
+                for (i in ids) {
+                    val p = DoubleArray(3) { at[3 * i + it] }
+                    val x = DoubleArray(3) { p[it] - b[it] }
+                    val q = SnapRules.target(ink, u.size, u.du, u.dv, SceneRules.dot(x, b.copyOfRange(3, 6)), SceneRules.dot(x, b.copyOfRange(6, 9)), reach) ?: continue
+                    val w = SceneRules.dot(x, b.copyOfRange(9, 12))
+                    // the way along the view stays free: a drawing says nothing about it
+                    val g = DoubleArray(3) { d -> if (abs(b[9 + d]) > 0.5) Double.NaN else b[d] + b[3 + d] * q[0] + b[6 + d] * q[1] + b[9 + d] * w }
+                    hit++
+                    far = max(far, hypot(q[0] - SceneRules.dot(x, b.copyOfRange(3, 6)), q[1] - SceneRules.dot(x, b.copyOfRange(6, 9))))
+                    to[i] = g
+                    val k = t?.get(i) ?: -1
+                    if (k == i) g[a] = m else if (k >= 0 && k !in ids) to[k] = DoubleArray(3) { d -> if (d == a) 2 * m - g[d] else g[d] }
+                }
+                if (to.isEmpty()) why = "No line of the drawing within ${ClayRules.num(reach)} mm of the picked points"
+                else out = SsClay.fit(c.data, l, to.keys.toIntArray(), to.values.flatMap { it.asList() }.toDoubleArray()) ?: error(SsClay.error())
+            } catch (e: Exception) { why = e.message ?: "$e" }
+            host.ui {
+                working = false
+                if (!host.isOpen(this)) return@ui
+                val o = out
+                if (o == null) return@ui then(false, why)
+                val s = sel.toList()
+                remember(); set(ClayRules.Cage(o)); pick(s)
+                then(true, "$hit of ${ids.size} points on the drawing · moved by up to ${ClayRules.num(far)} mm")
+            }
+        }.start()
     }
 
     // ---- touches (dp) ----
@@ -416,6 +469,8 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             "cut" -> return ok(edit(SsClay.RING, n(1)))
             "divide" -> return ok(edit(SsClay.DIVIDE, 0.0))
             "crease" -> return ok(edit(SsClay.CREASE, n(1)))
+            "bridge" -> return ok(edit(SsClay.BRIDGE, 0.0))
+            "relax" -> relax(a.getOrNull(1)?.toInt() ?: 4)
             "smooth" -> smooth(a[1].toInt())
             "soft" -> { soft = n(1); host.redraw() }
             "both" -> { both = a[1] != "off"; "xyz".indexOf(a[1]).let { if (it >= 0) axis = it }; twin = null; host.redraw() }

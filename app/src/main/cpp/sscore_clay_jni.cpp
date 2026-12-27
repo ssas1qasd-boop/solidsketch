@@ -49,6 +49,16 @@ CLAY(jdoubleArray, edit)(JNIEnv *env, jclass, jdoubleArray c, jint op, jintArray
     char err[256] = ""; int n = 0;
     return cage(env, ss_clay_edit(C.data(), static_cast<int>(C.size()), op, I.data(), static_cast<int>(I.size()), v, &n, err, sizeof err), n, err);
 }
+CLAY(jdoubleArray, onSurface)(JNIEnv *env, jclass, jdoubleArray c, jint level) {
+    const auto C = doubles(env, c);
+    char err[256] = ""; int n = 0;
+    return cage(env, ss_clay_on_surface(C.data(), static_cast<int>(C.size()), level, &n, err, sizeof err), n, err);
+}
+CLAY(jdoubleArray, fit)(JNIEnv *env, jclass, jdoubleArray c, jint level, jintArray ids, jdoubleArray to) {
+    const auto C = doubles(env, c), T = doubles(env, to); const auto I = ints(env, ids);
+    char err[256] = ""; int n = 0;
+    return cage(env, T.size() == 3 * I.size() ? ss_clay_fit(C.data(), static_cast<int>(C.size()), level, I.data(), T.data(), static_cast<int>(I.size()), &n, err, sizeof err) : nullptr, n, err);
+}
 CLAY(jlong, mesh)(JNIEnv *env, jclass, jdoubleArray c, jint level) {
     const auto C = doubles(env, c);
     char err[256] = "";
