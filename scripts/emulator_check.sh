@@ -1374,6 +1374,13 @@ elif [ "$PLAN" = clay-ship ] || [ "$PLAN" = clay-film ]; then  # the spacecraft 
   far iso; cshot 07-reopened
   { echo '```'; grep "SSPLAY" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"  # with the phone's clock: when each step is in the video
   cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
+elif [ "$PLAN" = clay-close ]; then  # the film's result pictures: the ship file of a clay-film run, close to every opening (tools/clay/close.py)
+  STEP_FILES=""; adb shell wm density 330; sleep 5
+  curl -sfL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$(cat tools/clay/close-from.txt)/clay-ship.ss" -o /tmp/clay-ship.ss; ls -l /tmp/clay-ship.ss
+  adb shell "run-as $PKG sh -c 'cat > files/clay-ship.ss'" < /tmp/clay-ship.ss
+  quick "Open the ship" open clay-ship.ss; sleep 3
+  quick "Hide the drawings" views hide 0; quick "  2" views hide 1; quick "  3" views hide 2
+  while read -r n c <&9; do quick "Close to step $n" cam $c; sleep 2; adb exec-out screencap -p > "$OUT/shots/close-$n.png"; done 9< tools/clay/close.txt
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"
   python3 - "$OUT" <<'PY'

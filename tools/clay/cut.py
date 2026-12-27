@@ -65,7 +65,7 @@ def ass(i, a, b, v):
     t = lambda x: f'{int(x // 3600)}:{int(x // 60 % 60):02d}:{x % 60:05.2f}'; R = '\u200f'; s = S[i - 1]; o = []
     N = [n for n in NOTES if n[1] == i]; N = [(max(a, n[0]), n[2]) for n in N]
     for (x, w), y in zip(N, [n[0] for n in N[1:]] + [b]):
-        if y > x: o.append(f"Dialogue: 1,{t((x - a) / v)},{t((y - a) / v + .001)},T,,0,0,0,,{R}خطوة {i} من {len(S)} · {s['ar']}" + (f"\\N{{\\c&H7AD2FF&\\b0\\fs46}}{R}{w}" if w else '') + f"\\N{{\\c&HE6E2DF&\\b0\\fs35}}{R}{s['why']}\\N{{\\c&HB5AEA8&\\fs27}}{s['en']}" + (f"  ·  {v:g}x speed" if v > 1 else ''))
+        if y > x: o.append(f"Dialogue: 1,{t((x - a) / v)},{t((y - a) / v)},T,,0,0,0,,{{\\pos(540,{BAR[0] + 14})}}{R}خطوة {i} من {len(S)} · {s['ar']}" + (f"\\N{{\\c&H7AD2FF&\\b0\\fs46}}{R}{w}" if w else '') + f"\\N{{\\c&HE6E2DF&\\b0\\fs35}}{R}{s['why']}\\N{{\\c&HB5AEA8&\\fs27}}{s['en']}" + (f"  ·  {v:g}x speed" if v > 1 else ''))
     return """[Script Info]
 PlayResX: 1080
 PlayResY: 2400
