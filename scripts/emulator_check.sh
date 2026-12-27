@@ -1340,6 +1340,29 @@ elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, 
   quick "  Apply" part apply
   quick "  still has its cage" clay start last kept
   quick "  Cancel" clay cancel
+elif [ "$PLAN" = clay-ship ]; then  # the spacecraft shaped from balls and cylinders on the drawing's own views (tools/clay, docs/CLAY.md)
+  STEP_FILES="clay-ship.ss"
+  cshot() { sleep 2; adb exec-out screencap -p > "$OUT/shots/ship-$1.png"; }
+  for f in recipe.txt set/plan.png set/front.png set/side.png set/pages.pdf; do adb shell "run-as $PKG sh -c 'cat > files/$(basename $f)'" < tools/clay/$f; done
+  # pictures while it is being shaped, one every 40 s
+  ( n=0; while sleep 40; do n=$((n+1)); adb exec-out screencap -p > "$OUT/shots/build-$(printf %03d $n).png" 2>/dev/null; done ) & SNAP=$!
+  WAIT=5400; quick "Shape the spacecraft" play recipe.txt; WAIT=300
+  kill $SNAP
+  cshot 00-end
+  quick "Save" save clay-ship.ss
+  quick "Hide the drawings" views hide 0; quick "  2" views hide 1; quick "  3" views hide 2
+  quick "The picture's own place" cam -70.429 -340.249 -58.375 150 26 -31 45; cshot 01-picture
+  quick "Into the intake" cam 95 -95 62 180 -52 26 24; cshot 02-intake
+  quick "Both intakes from the front" cam -190 -130 62 170 -48 24 40; cshot 03-front-low
+  quick "From below" cam 60 -190 -420 150 0 0 45; cshot 04-below
+  for v in top front side back iso; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; cshot 05-$v; done
+  quick "The drawings again" views show 0; quick "  2" views show 1; quick "  3" views show 2
+  for v in top front side; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; cshot 06-on-drawing-$v; done
+  quick "Clear all" clear-all
+  quick "Open it again" open clay-ship.ss
+  quick "  the drawings too" views count 3
+  cmd view view iso > /dev/null; cmd fit fit > /dev/null; cshot 07-reopened
+  { echo '```'; grep -o "SSPLAY.*" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"
   python3 - "$OUT" <<'PY'

@@ -1,0 +1,12 @@
+// rast <list file: name r g b> <folder> <out.ppm> W H  eye(3) at(3) fov_v [cut x|y|z value side]
+#include <bits/stdc++.h>
+using V=std::array<double,3>; V operator-(V a,V b){return{a[0]-b[0],a[1]-b[1],a[2]-b[2]};} double dot(V a,V b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];} V cr(V a,V b){return{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};} V un(V a){double l=std::sqrt(dot(a,a));return{a[0]/l,a[1]/l,a[2]/l};}
+int main(int c,char**v){ int W=atoi(v[4]),H=atoi(v[5]); V e{atof(v[6]),atof(v[7]),atof(v[8])},t{atof(v[9]),atof(v[10]),atof(v[11])}; double f=H/2.0/std::tan(atof(v[12])/2/57.29578); V d=un(t-e),r=un(cr(d,{0,0,1})),u=cr(r,d); int ax=-1; double cv=0,cs=1; if(c>15){ax=v[13][0]-'x';cv=atof(v[14]);cs=atof(v[15]);}
+ std::vector<double> z(W*H,1e30); std::vector<std::array<unsigned char,3>> im(W*H,{255,255,255}); std::ifstream l(v[1]); std::string n; int R,G,B;
+ while(l>>n>>R>>G>>B){ std::ifstream q(std::string(v[2])+"/"+n+".txt"); V a[3]; while(q>>a[0][0]){ for(int i=1;i<9;++i) q>>a[i/3][i%3]; V N=cr(a[1]-a[0],a[2]-a[0]); double A=std::sqrt(dot(N,N)); if(A<1e-12) continue; N=un(N); double p[3][3]; bool ok=true; for(int i=0;i<3;++i){V w=a[i]-e; double k=dot(w,d); if(k<1)ok=false; p[i][0]=W/2.0+f*dot(w,r)/k; p[i][1]=H/2.0-f*dot(w,u)/k; p[i][2]=1/k;} if(!ok)continue;
+  double x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(auto&s:p){x0=std::min(x0,s[0]);x1=std::max(x1,s[0]);y0=std::min(y0,s[1]);y1=std::max(y1,s[1]);} double D=(p[1][0]-p[0][0])*(p[2][1]-p[0][1])-(p[2][0]-p[0][0])*(p[1][1]-p[0][1]); if(std::fabs(D)<1e-12)continue;
+  bool back=dot(N,a[0]-e)>0; V L=un({-.45,-.6,.8}); double sh=.35+.65*std::max(0.0,back?-dot(N,L):dot(N,L)); 
+  for(int y=std::max(0,(int)y0);y<=std::min(H-1,(int)y1);++y)for(int x=std::max(0,(int)x0);x<=std::min(W-1,(int)x1);++x){ double X=x+.5,Y=y+.5; double b=((X-p[0][0])*(p[2][1]-p[0][1])-(p[2][0]-p[0][0])*(Y-p[0][1]))/D, g=((p[1][0]-p[0][0])*(Y-p[0][1])-(X-p[0][0])*(p[1][1]-p[0][1]))/D; if(b<0||g<0||b+g>1)continue; double iz=p[0][2]*(1-b-g)+p[1][2]*b+p[2][2]*g, k=1/iz; if(k>=z[y*W+x])continue;
+   if(ax>=0){ V w{d[0]*1.0,0,0}; double sx=(X-W/2.0)/f, sy=(H/2.0-Y)/f; double P=e[ax]+k*(d[ax]+r[ax]*sx+u[ax]*sy); if((P-cv)*cs>0)continue; }
+   z[y*W+x]=k; double m=back?.45:1; im[y*W+x]=back?std::array<unsigned char,3>{(unsigned char)(230*sh),(unsigned char)(90*sh),(unsigned char)(90*sh)}:std::array<unsigned char,3>{(unsigned char)(R*sh*m),(unsigned char)(G*sh*m),(unsigned char)(B*sh*m)}; } } }
+ std::ofstream o(v[3],std::ios::binary); o<<"P6\n"<<W<<" "<<H<<"\n255\n"; o.write((char*)im.data(),W*H*3); }

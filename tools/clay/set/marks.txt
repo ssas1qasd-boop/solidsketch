@@ -1,0 +1,363 @@
+say 24/99|الشباك الأمامي على مستوى y = 120|Front window on plane y = 120 mm
+fold 0
+chip Change plane
+chip Front (elevation)
+chip Offset plane
+type Distance=120
+chip Sketch
+chip Image*
+type Move across=70
+type Move up=40
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 30.8 19.1 112.5 59.0
+taps 37,24.8,c 38.9,26.7 56.2,37.4 59.6,39.2 70.4,44.1 82.6,49 85,50 103.6,55.1 104.1,54.8 106.3,49.1 101.3,33.5 96.7,31.2 86.4,28.8 74.3,26.6 68.3,25.5 54.1,23.6 39.5,23.3
+fold 0
+chip Make profile
+say 25/99|Project على الكابينة: Groove عرض 0.2 مم، على الناحيتين|Project it onto the canopy: Groove 0.2 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody canopy 2
+chip Groove
+type Width=0.2
+chip Both sides
+chip Project*
+chip Done
+drop
+say 26/99|الشباك الجانبي على مستوى y = 120|Side window on plane y = 120 mm
+chip Image*
+chip Page ›
+type Move across=135
+type Move up=45
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 104.2 30.3 168.8 58.1
+taps 112,46.7 109.5,35.6 111.4,33.8 118.9,34.2 131,35.7 138.6,36.8 145.7,38.1 156.2,42.5 163.6,51.4 159.3,54.3 148.6,54.1 145.9,54.8 131.2,52.6 127.3,51.8 114.9,49.9
+fold 0
+chip Make profile
+say 27/99|Project على الكابينة: Groove عرض 0.2 مم، على الناحيتين|Project it onto the canopy: Groove 0.2 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody canopy 2
+chip Groove
+type Width=0.2
+chip Both sides
+chip Project*
+chip Done
+drop
+say 28/99|العين الجانبية: الحد الخارجي على مستوى y = 120|Side eye: outer outline on plane y = 120 mm
+chip Image*
+chip Page ›
+type Move across=55
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 29.2 -9.2 79.3 9.2
+taps 33.7,-0.9,c 38.6,2.5 45.7,5.1 51.6,6 60.5,6.3 70.9,4.1 74.8,0.2,c 71.5,-3.6 59.5,-6.2 53.1,-6.3 51.6,-6.4 38.4,-4.3
+fold 0
+chip Make profile
+say 29/99|Project على البدن: Groove عرض 0.2 مم، على الناحيتين|Project it onto the hull: Groove 0.2 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Groove
+type Width=0.2
+chip Both sides
+chip Project*
+chip Done
+drop
+say 30/99|العين الجانبية: الحد الداخلي على مستوى y = 120|Side eye: inner outline on plane y = 120 mm
+chip Image*
+chip Page ›
+type Move across=55
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 36.2 -5.4 73.1 4.8
+taps 40,-0.7,c 43.3,0.7 50.3,2.1 57.9,2.5 65.8,1.6 69.3,0.1,c 65.8,-1.8 56.8,-3 54.4,-3 43.1,-2.3
+fold 0
+chip Make profile
+say 31/99|Project على البدن: Opening عمق 1.0 مم، على الناحيتين|Project it onto the hull: Opening 1.0 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=1
+type Wall slope %=25
+chip Both sides
+chip Project*
+chip Done
+drop
+say 32/99|فتحة التهوية: الحد الخارجي على مستوى y = 120|Vent: outer outline on plane y = 120 mm
+chip Image*
+chip Page ›
+type Move across=135
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 103.0 -17.0 170.8 -6.4
+taps 108.4,-10.4,c 123.2,-10.1 144.1,-9.8 165.4,-8.8,c 163.5,-11.3 159.1,-13.8,c 146.4,-14.2 132.2,-14.5 116.4,-14.1
+fold 0
+chip Make profile
+say 33/99|Project على البدن: Opening عمق 0.6 مم، على الناحيتين|Project it onto the hull: Opening 0.6 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.6
+type Wall slope %=5
+chip Both sides
+chip Project*
+chip Done
+drop
+say 34/99|فتحة التهوية: الحد الداخلي على مستوى y = 120|Vent: inner outline on plane y = 120 mm
+chip Image*
+chip Page ›
+type Move across=130
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 105.2 -15.3 159.0 -7.3
+taps 109.9,-10.6,c 124.6,-10.3 139.5,-10.1 154.3,-9.5,c 152.1,-12.4,c 140.6,-12.8 129.1,-13.1 117.5,-13.1,c
+fold 0
+chip Make profile
+say 35/99|Project على البدن: Opening عمق 0.9 مم، على الناحيتين|Project it onto the hull: Opening 0.9 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.9
+type Wall slope %=5
+chip Both sides
+chip Project*
+chip Done
+drop
+say 36/99|الفتحة البيضاوية الخلفية على مستوى y = 120|Rear oval opening on plane y = 120 mm
+chip Image*
+chip Page ›
+type Move across=240
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 221.1 -15.7 260.2 -4.1
+taps 227.1,-13.3,c 225,-10.9 229,-8.1 233.7,-7.3 238.1,-6.9 242.7,-6.7 247.2,-6.6 251.8,-6.6 256.3,-6.5,c 249.3,-9.1 241.8,-11.4 234.9,-12.7
+fold 0
+chip Make profile
+say 37/99|Project على البدن: Opening عمق 1.5 مم، على الناحيتين|Project it onto the hull: Opening 1.5 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=1.5
+type Wall slope %=5
+chip Both sides
+chip Project*
+chip Done
+drop
+say 38/99|الشق الأمامي على مستوى z = 80|Front slot on plane z = 80 mm
+fold 0
+chip Change plane
+chip Top (horizontal)
+chip Offset plane
+type Distance=80
+chip Sketch
+chip Image*
+chip Page ›
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 14.4 -29.9 22.0 -23.2
+taps 16.6,-25.3,c 17.1,-25.4,c 19.8,-27.2,c 19.5,-27.8,c 18.3,-27.5,c 16.6,-26.2,c
+fold 0
+chip Make profile
+say 39/99|Project على البدن: Opening عمق 0.7 مم، على الناحيتين|Project it onto the hull: Opening 0.7 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.7
+type Wall slope %=15
+chip Both sides
+chip Project*
+chip Done
+drop
+say 40/99|الشق الخلفي على مستوى z = 80|Rear slot on plane z = 80 mm
+chip Image*
+chip Page ›
+type Move across=115
+type Move up=-65
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 109.0 -78.1 119.1 -52.1
+taps 111.8,-56.4,c 116.8,-55.3,c 114,-74.9,c 112.5,-74.5,c 111.3,-59.7,c
+fold 0
+chip Make profile
+say 41/99|Project على البدن: Opening عمق 0.9 مم، على الناحيتين|Project it onto the hull: Opening 0.9 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.9
+type Wall slope %=15
+chip Both sides
+chip Project*
+chip Done
+drop
+say 42/99|شق الذيل على مستوى z = 80|Tail slot on plane z = 80 mm
+chip Image*
+chip Page ›
+type Move across=160
+type Move up=-80
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 154.4 -87.0 163.5 -71.2
+taps 156.7,-73.8,c 161.2,-74.8,c 160.6,-83.5,c 156.8,-84.4,c
+fold 0
+chip Make profile
+say 43/99|Project على البدن: Opening عمق 0.9 مم، على الناحيتين|Project it onto the hull: Opening 0.9 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.9
+type Wall slope %=15
+chip Both sides
+chip Project*
+chip Done
+drop
+say 44/99|الفتحة البيضاوية العلوية على مستوى z = 80|Upper oval opening on plane z = 80 mm
+chip Image*
+chip Page ›
+type Move across=95
+type Move up=-60
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 86.1 -67.0 104.1 -52.6
+taps 89,-56.3 90.2,-55.2 96.1,-56.7 98.2,-57.3 101,-60.1 101,-63.9 99.1,-64.4 94.4,-63 91.6,-61.7 88.9,-57.6
+fold 0
+chip Make profile
+say 45/99|Project على البدن: Opening عمق 0.8 مم، على الناحيتين|Project it onto the hull: Opening 0.8 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.8
+type Wall slope %=15
+chip Both sides
+chip Project*
+chip Done
+drop
+say 46/99|الشق الطويل تحت الكابينة على مستوى z = 80|Long slit under the canopy on plane z = 80 mm
+chip Image*
+chip Page ›
+type Move across=80
+type Move up=-45
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 65.4 -51.2 94.9 -39.1
+taps 69.3,-41.5,c 76.6,-44 84,-46.1 91.5,-47.3,c 90.6,-48.8,c 83.2,-47.7 75.9,-45.5 68.8,-42.8,c
+fold 0
+chip Make profile
+say 47/99|Project على البدن: Opening عمق 0.5 مم، على الناحيتين|Project it onto the hull: Opening 0.5 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.5
+type Wall slope %=5
+chip Both sides
+chip Project*
+chip Done
+drop
+say 48/99|الشق تحت فتحة السحب على مستوى z = 80|Slit under the intake on plane z = 80 mm
+chip Image*
+chip Page ›
+type Move across=160
+type Move up=-60
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 151.4 -66.5 170.1 -55.8
+taps 154.2,-64.1,c 159.7,-59.5 165.5,-58.4 167.3,-63.3,c 163.8,-63.4 161,-63.6 157.3,-63.7
+fold 0
+chip Make profile
+say 49/99|Project على البدن: Opening عمق 0.5 مم، على الناحيتين|Project it onto the hull: Opening 0.5 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Opening
+type Depth=0.5
+type Wall slope %=5
+chip Both sides
+chip Project*
+chip Done
+drop
+say 50/99|خط الفاصل الأمامي على البدن على مستوى y = 120|Front hull seam on plane y = 120 mm
+fold 0
+chip Change plane
+chip Front (elevation)
+chip Offset plane
+type Distance=120
+chip Sketch
+chip Image*
+chip Page ›
+type Move across=110
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 105.1 -14.7 112.4 27.8
+taps 108.7,23.7,c 108.4,22 109.5,14.5 109.9,12.2 110.2,6.1 110,2.2 109,-1 109.1,-3.3 107.6,-10.6,c 107.3,-10.5,c 108.7,-3.2 108.6,-0.9 109.6,2.3 109.8,6.1 109.5,12.1 109.1,14.5 108,22 108.3,23.7,c
+fold 0
+chip Make profile
+say 51/99|Project على البدن: Groove عرض 0.2 مم، على الناحيتين|Project it onto the hull: Groove 0.2 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Groove
+type Width=0.2
+chip Both sides
+chip Project*
+chip Done
+drop
+say 52/99|خط الفاصل الخلفي على البدن على مستوى y = 120|Rear hull seam on plane y = 120 mm
+chip Image*
+chip Page ›
+type Move across=165
+chip Done
+fold 0
+chip Curve
+fold 1
+frame 159.0 -21.0 170.9 18.9
+taps 163.9,15,c 166.5,14.5 166.9,13.2 168.5,6.1 167.9,5.3 165.8,1.3 164.1,-0.7 165.2,-2.4 164.9,-7.3 164.3,-9.1 165.1,-9.7 163.4,-14.1 161.8,-17.1,c 161.4,-16.9,c 163.1,-13.9 164.7,-9.6 163.9,-9.1 164.5,-7.3 164.8,-2.5 163.7,-0.6 165.4,1.5 167.6,5.5 168.1,6.1 166.5,13.1 166.3,14.2 163.9,14.6,c
+fold 0
+chip Make profile
+say 53/99|Project على البدن: Groove عرض 0.2 مم، على الناحيتين|Project it onto the hull: Groove 0.2 mm, both sides
+cam -5.355 -239.802 96.433 150 -0 5 45
+fold 0
+tapbody hull 2
+chip Groove
+type Width=0.2
+chip Both sides
+chip Project*
+chip Done
+drop

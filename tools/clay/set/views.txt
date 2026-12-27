@@ -1,0 +1,6 @@
+views add plan plan.png
+views set 0 327.999 156.034 0.000
+views add front front.png
+views set 1 316.992 150.531 17.442
+views add side side.png
+views set 2 209.973 -1.016 17.527
