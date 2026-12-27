@@ -525,7 +525,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
                 mode(listOf("points", "edges", "faces").indexOf(a[0]))
                 val v = a.drop(1).map { it.toInt() }
                 val s = if (mode == ClayRules.EDGES) v.chunked(2) { cage.edge(it[0], it[1]) ?: -1 } else v
-                if (s.any { it < 0 || it >= count() }) return false to "no such ${a[0]}"
+                if (s.any { it < 0 || it >= count() }) return false to "no such ${a[0]}: ${s.indexOfFirst { it < 0 || it >= count() }.let { i -> if (mode == ClayRules.EDGES) v.drop(2 * i).take(2) else v.drop(i).take(1) }} of ${count()}, ${v.size} numbers"
                 if (a.size > 1) pick(s)
                 return ok(true)
             }

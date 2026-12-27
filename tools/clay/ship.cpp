@@ -54,7 +54,7 @@ static Cage from_ball(Recipe &r, const std::string &name, const std::string &ar,
         put(r, c, x, 16, both);
         log << "  divided: " << say(c, tgt, 2) << "\n";
     }
-    r.line("clay smooth " + std::string(divides ? "2" : "3"));
+    r.line("clay smooth " + std::to_string(3 - divides));  // the same fineness, however often it was divided
     r.line("clay apply");
     r.line("name last " + name);
     return c;
@@ -112,6 +112,18 @@ static std::vector<double> places(const Grid &R, int from, int to, int parts, do
     return o;
 }
 static V3 spot(const std::vector<V3> &q, double at) { const int m = int(q.size()), i = int(at); const double t = at - i; return q[i % m] * (1 - t) + q[(i + 1) % m] * t; }
+/** Sections of a drawing whose Loft has long twisted strips: twice the points, and a section halfway between each two, taken on the
+ *  drawing's own triangles (each strip folds along one of its two diagonals; [t] tells which). */
+static Grid between(const Grid &R, const Tree &t) {
+    const int m = int(R[0].size()); Grid g;
+    const auto mid = [](const V3 &a, const V3 &b) { return (a + b) * 0.5; };
+    for (std::size_t k = 0; k < R.size(); ++k) {
+        std::vector<V3> q; for (int i = 0; i < m; ++i) { q.push_back(R[k][i]); q.push_back(mid(R[k][i], R[k][(i + 1) % m])); } g.push_back(q);
+        if (k + 1 == R.size()) break;
+        std::vector<V3> h; for (int i = 0; i < m; ++i) { const int j = (i + 1) % m; h.push_back(mid(R[k][i], R[k + 1][i])); const V3 a = mid(R[k][i], R[k + 1][j]), b = mid(R[k][j], R[k + 1][i]); h.push_back(t.near(a).d < t.near(b).d ? a : b); } g.push_back(h);
+    }
+    return g;
+}
 /** Hollow sections (an arch and a floor that meet in two corners) with n sides; the corners at sides [tip] and [foot]. */
 static Grid crescents(const Grid &R, int n, int tip, int foot) {
     const int m = int(R[0].size()), c = m * 4 / 7, up = (foot - tip + n) % n, back = n - up;  // 8 of its 14 taps
@@ -389,7 +401,7 @@ int main(int ac, char **av) {
     std::ofstream log(out + "/fit.txt");
     r.line("clear-all");
     const std::string only = ac > 4 ? av[4] : "";
-    if (only.empty() || only == "hull" || only == "body") { const Cage c = from_ball(r, "hull", "البدن", read(in + "/hull.txt"), 8, 2, true, log); Shaping::save(c, 2, "hull"); }
+    if (only.empty() || only == "hull" || only == "body") { const Cage c = from_ball(r, "hull", "البدن", read(in + "/hull.txt"), 8, 2, true, log); Shaping::save(c, 1, "hull"); }
     if (only == "hull") return 0;
     if (only != "intake") {
         const Grid C = rings(in + "/canopy.rings"); const int m = int(C[0].size());
@@ -398,12 +410,13 @@ int main(int ac, char **av) {
         s.done(2, "canopy");
     }
     if (only == "canopy" || only == "body") return 0;
-    const Grid duct = rings(in + "/duct.rings"), lining = rings(in + "/lining.rings");
+    const Grid duct0 = rings(in + "/duct.rings"), lining0 = rings(in + "/lining.rings");
+    const Grid duct = between(duct0, Tree(read(in + "/duct.txt"))), lining = between(lining0, Tree(read(in + "/intake.txt")));
     {
         const Grid N = rings(in + "/nacelle.rings"); const int m = int(N[0].size());
         Loft loft = sided(N, 32, 16, 20, {{0, 1, 8}, {1, 2, 5}, {2, m, 19}});  // its corners: points 0, 1 and 2
         Shaping s = tube(r, "nacelle", "المحرك العلوي", read(in + "/nacelle.txt"), loft.grid(), {4, false, 1, 0.02, 0, {20, 28, 1}, 35, &loft}, log);
-        hollow(s, "nacelle", "المحرك العلوي", N[0][18], [&] { Grid g{duct[1]}; g.insert(g.end(), lining.begin(), lining.end()); return g; }());
+        hollow(s, "nacelle", "المحرك العلوي", N[0][18], [&] { Grid g{duct[2]}; g.insert(g.end(), lining.begin(), lining.end()); return g; }());
         s.done(2, "nacelle");
         const Tree out(read(in + "/nacelle.txt"));
         log << "  hollow: volume " << volume(surface(s.c, 2)) << ", closed\n";
@@ -411,9 +424,9 @@ int main(int ac, char **av) {
     { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, int(env("SIDES", 48)), log); s.done(2, "duct"); }
     {
         Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, int(env("SIDES", 48)), log);
-        std::vector<V3> first; double h = 0.4 / 2.0;  // where the lining's front plane cuts the hollow, between its second and third sections
-        for (std::size_t i = 0; i < duct[1].size(); ++i) first.push_back(duct[1][i] * (1 - h) + duct[2][i] * h);
-        hollow(s, "lining", "بطانة المدخل", lining[0][16], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + 2, duct.end()); return g; }());
+        std::vector<V3> first; double h = 0.4;  // where the lining's front plane cuts the hollow, between its second and third sections
+        for (std::size_t i = 0; i < duct[2].size(); ++i) first.push_back(duct[2][i] * (1 - h) + duct[3][i] * h);
+        hollow(s, "lining", "بطانة المدخل", lining[0][32], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + 3, duct.end()); return g; }());
         s.done(2, "lining");
         log << "  hollow: volume " << volume(surface(s.c, 2)) << "\n";
     }

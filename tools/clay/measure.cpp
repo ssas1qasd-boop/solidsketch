@@ -82,7 +82,8 @@ static std::vector<P2> along(const std::vector<std::array<V, 2>> &s, int ax, dou
 int main(int c, char **v) {
     const std::string A = v[1], B = v[2]; const bool more = c > 3; std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::vector<std::string> all{"hull", "canopy", "nacelle", "lining", "fin"}; for (auto e : {"0", "1", "2", "0m", "1m"}) { all.push_back(std::string("pod_") + e); all.push_back(std::string("well_") + e); for (int i = 0; i < 6; ++i) all.push_back("ring" + std::to_string(i) + "_" + e); }
-    std::map<std::string, Mesh> a, b; for (auto &n : all) { a[n] = load(A + "/" + n + ".txt"); b[n] = load(B + "/" + (n == "lining" ? "intake" : n) + ".txt"); if (a[n].empty() || b[n].empty()) { std::printf("missing %s\n", n.c_str()); return 1; } }
+    std::map<std::string, Mesh> a, b; for (auto &n : all) { a[n] = load(A + "/" + n + ".txt"); b[n] = load(B + "/" + (n == "lining" ? "intake" : n) + ".txt"); if (a[n].empty() || b[n].empty()) { std::printf("missing %s\n", n.c_str()); a.erase(n); b.erase(n); } }
+    std::vector<std::string> had; for (auto &n : all) if (a.count(n)) had.push_back(n); all = had;
     const Mesh duct = load(B + "/duct.txt"); const Mesh lin = load(B + "/intake.txt"); const Tree dt(duct), lt(lin); std::map<std::string, Stat> small;
     std::puts("== surface to surface, mm");
     for (auto &n : all) { const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr);
@@ -90,10 +91,10 @@ int main(int c, char **v) {
     for (auto &[n, s] : small) row(n, "both ways", s, more);
     std::puts("== the same, only what can be seen: places inside another body left out");
     std::map<std::string, Mesh> whole{{"hull", b["hull"]}, {"canopy", b["canopy"]}, {"fin", b["fin"]}, {"nacelle", b["nacelle"]}, {"nacelle2", mirrored(b["nacelle"])}}; std::map<std::string, Tree> wt; for (auto &[n, m] : whole) wt.emplace(n, m);
-    for (std::string n : {"hull", "canopy", "nacelle", "lining", "fin", "pod_0", "pod_1", "pod_2"}) { std::vector<const Tree *> u; for (auto &[k, t] : wt) if (k != n && !(n == "lining" && k == "nacelle")) u.push_back(&t);
+    for (std::string n : {"hull", "canopy", "nacelle", "lining", "fin", "pod_0", "pod_1", "pod_2"}) { if (!a.count(n)) continue; std::vector<const Tree *> u; for (auto &[k, t] : wt) if (k != n && !(n == "lining" && k == "nacelle")) u.push_back(&t);
         const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}, nullptr, u), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr, u);
         for (std::size_t i = 0; i < r.e.size(); ++i) s.add(r.e[i], r.at[i]); row(n, "seen, both ways", s, more); }
-    for (auto n : {"nacelle", "lining"}) { a[std::string(n) + "2"] = mirrored(a[n]); b[std::string(n) + "2"] = mirrored(b[n]); }
+    for (auto n : {"nacelle", "lining"}) if (a.count(n)) { a[std::string(n) + "2"] = mirrored(a[n]); b[std::string(n) + "2"] = mirrored(b[n]); }
     std::vector<std::string> nm; for (auto &[n, m] : a) nm.push_back(n);
     std::puts("== outlines of the whole ship on the drawing's planes, mm");
     for (int ax : {2, 1, 0}) { const int i = ax == 0 ? 1 : 0, j = ax == 2 ? 1 : 2; std::vector<P2> E[2]; for (int s = 0; s < 2; ++s) { Raster r(-110, -110, 310, 110, 25); int k = 0; for (auto &n : nm) { for (auto &t : (s ? b : a)[n]) r.tri({t[0][i], t[0][j]}, {t[1][i], t[1][j]}, {t[2][i], t[2][j]}, 0, 0, 0, k); ++k; } E[s] = r.edge(-1); }
