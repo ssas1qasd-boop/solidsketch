@@ -57,6 +57,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         /** The radius of a light body's thickest part (its normals are as long as its width there): the middle one of its
          *  triangles' tightest bends. */
         val lightRadius: Double by lazy { SceneRules.lightRadius(tris) }
+        val lightTop: DoubleArray by lazy { SceneRules.lightTop(tris) }
         /** Total length of [edges] (owner 2026-11-17: the renderer fades crowded edge lines). */
         val edgeLength: Double by lazy {
             var l = 0.0

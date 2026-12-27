@@ -149,6 +149,31 @@ object SceneRules {
         return c.toTypedArray()
     }
 
+    /** Where a light body starts, its highest corner: light hangs down from what it is fixed to. */
+    fun lightTop(tris: FloatArray): DoubleArray {
+        var k = 0
+        for (i in tris.indices step 6) if (tris[i + 2] > tris[k + 2]) k = i
+        return DoubleArray(3) { tris[k + it].toDouble() }
+    }
+
+    /** Studio: the light that glowing bodies throw on what is next to them. The starts of the lights ([tops]) are gathered into at
+     *  most [LAMPS] lamps, the fullest first: x, y, z and reach of each. [size] is the diagonal of all the lights together. */
+    fun lamps(tops: List<DoubleArray>, size: Double): FloatArray {
+        val reach = LAMP_REACH * size
+        fun near(a: DoubleArray, b: DoubleArray) = (0..2).sumOf { (a[it] - b[it]) * (a[it] - b[it]) } < reach * reach
+        val left = tops.toMutableList(); val out = ArrayList<Float>()
+        while (left.isNotEmpty() && out.size < 4 * LAMPS) {
+            val best = left.maxByOrNull { a -> left.count { near(a, it) } }!!
+            val group = left.filter { near(best, it) }
+            for (j in 0..2) out.add((group.sumOf { it[j] } / group.size - if (j == 2) LAMP_DROP * reach else 0.0).toFloat())
+            out.add(reach.toFloat()); left.removeAll(group)
+        }
+        return out.toFloatArray()
+    }
+    const val LAMPS = 8
+    const val LAMP_REACH = 0.07
+    const val LAMP_DROP = 0.8  // the middle of the light is a little below its start
+
     /** The radius of the thickest part of a light body ([tris]: x, y, z, normal per corner; a normal is as long as the body's
      *  width there against its thickest part): the median over its triangles' tightest bends. A flat body: no limit. */
     fun lightRadius(tris: FloatArray): Double {

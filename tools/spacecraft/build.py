@@ -8,9 +8,9 @@ import hand as H
 from fit_pods import frame
 from fit_nac import nac
 OUT='/tmp/w/b/'; os.makedirs(OUT,exist_ok=True)
-WHITE,STEEL,DARK,GLOW,GRAPH,BLUE,BAND=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff,0x5c6166,0x1f6f92,0xeef0f3
+WHITE,STEEL,DARK,GLOW,GRAPH,BLUE,BAND,ICE=0xe8ebef,0xc9ced4,0x1f2328,0x35e6ff,0x5c6166,0x1f6f92,0xeef0f3,0x5f9fb6
 B={}                                    # name -> [mesh, colour, wire]
-KEY={WHITE:0,BAND:9,STEEL:1,DARK:3,GLOW:6,GRAPH:7,BLUE:8}
+KEY={WHITE:0,BAND:9,STEEL:1,DARK:3,GLOW:6,GRAPH:7,BLUE:8,ICE:10}
 def add(n,m,c=WHITE,wire=True):
     B[n]=[m,c,wire]
     if K.key(m) not in K.NM: return
@@ -89,7 +89,7 @@ def pods_():
         S=[(t,p['corner'],True)]+[(A(q),(0,1,2,3),True) for _,q in p['rings']]; H.page(pl,S,f'المحرك السفلي {ar}',f'{en} lower engine'); a0,b0=t[0],t[10]
         q=H.taps(*S[0][:2]); H.say('Revolve حوالين المحور 360°','Revolve 360° round the axis'); add('pod_'+n_,H.turned(q,pl,a0,b0),BAND if k<63 else STEEL)
         H.say('قاع الإضاءة والحلقات: Revolve لكل واحدة','Glow floor and rings: Revolve each one')
-        for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=BLUE,glow=GLOW,dark=DARK)[c],False)
+        for j,(s_,(c,_)) in enumerate(zip(S[1:],p['rings'])): q=H.taps(*s_[:2]); add(('ring%d_'%(j-1) if j else 'well_')+n_,H.turned(q,pl,a0,b0),dict(blue=ICE,glow=GLOW,dark=BLUE)[c],False)
         H.quiet(['drop']); H.ON[0]=None
 def skin():
     """the picture's own line work, drawn on the bodies it lies on (Surface lines), and their mesh lines hidden (Clean lines)"""

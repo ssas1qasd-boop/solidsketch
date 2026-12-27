@@ -225,6 +225,9 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glEnable(GLES30.GL_CULL_FACE)
             GLES30.glCullFace(GLES30.GL_BACK)
             GLES30.glFrontFace(GLES30.GL_CCW)
+            val lamps = if (s.studio) lamps(s.bodies) else NO_LAMPS
+            GLES30.glUniform1i(loc(meshProgram, "uLamps"), lamps.size / 4)
+            if (lamps.isNotEmpty()) GLES30.glUniform4fv(loc(meshProgram, "uLamp"), lamps.size / 4, lamps, 0)
             val moved = s.movingMatrix?.takeIf { s.moving != null }
             for (lines in 0..1) { if (lines == 1) {  // Studio: the see-through lines after everything solid and the light round them
                 if (s.studio) drawOutline(s, cam, moved)
@@ -240,7 +243,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
                 if (inside) GLES30.glDisable(GLES30.GL_CULL_FACE)
                 val sel = body === s.selected && !(s.ghost && body === s.moving)  // a Copy drag shows the original as it is
                 val c = if (sel) SELECTED else body.color
-                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) (if (lineBody) GLOW_CORE else GLOW_LIGHT) else if (c == MatRules.BLUE) BLUE_LIGHT else if (c == MatRules.BRIGHT) BRIGHT_LIGHT else 0
+                val e = if (sel) SELECTED_GLOW else if (c == MatRules.GLOW) (if (lineBody) GLOW_CORE else GLOW_LIGHT) else if (c == MatRules.BLUE) BLUE_LIGHT else if (c == MatRules.ICE) ICE_LIGHT else if (c == MatRules.BRIGHT) BRIGHT_LIGHT else 0
                 val shown = if (lineBody && c == MatRules.GLOW) GLOW_LINE else c
                 GLES30.glUniform4f(loc(meshProgram, "uColor"), r(shown), g(shown), b(shown), if (!lineBody) 1f else if (c == MatRules.DARK) STUDIO_DARK else lightStrength(body, cam))
                 GLES30.glUniform3f(loc(meshProgram, "uEmissive"), r(e), g(e), b(e))
@@ -294,7 +297,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             for (body in s.bodies) {
                 if (s.studio) {
-                    if (body.color == MatRules.GLOW || body.color == MatRules.DARK || moved != null && body === s.moving) continue  // light and lines have no wires
+                    if (MatRules.bare(body.color) || moved != null && body === s.moving) continue  // light, glass and lines have no wires
                     val w = wires.getOrPut(body) { buffer(body.wires) }
                     GLES30.glUniform4f(loc(flatProgram, "uColor"), r(STUDIO_INK), g(STUDIO_INK), b(STUDIO_INK), STUDIO_WIRE)
                     if (w.capacity() > 0) draw(w, 3, GLES30.GL_LINES, w.capacity() / 3)
@@ -385,6 +388,21 @@ class EditorRenderer : GLSurfaceView.Renderer {
     }
 
     /** A thin line of light is fainter than a thick one: 1 from [LIGHT_FULL] dp of radius on the screen, down to [LIGHT_LEAST]. */
+    private val NO_LAMPS = FloatArray(0)
+    private var lampsOf: List<Extruder.Body> = emptyList()
+    private var lampsAre = NO_LAMPS
+
+    /** The lamps of the glowing bodies (SceneRules.lamps), worked out again only when those change. */
+    private fun lamps(bodies: List<Extruder.Body>): FloatArray {
+        val on = bodies.filter { it.color == MatRules.GLOW }
+        if (on != lampsOf) {
+            lampsOf = on
+            val size = if (on.isEmpty()) 0.0 else kotlin.math.sqrt((0..2).sumOf { j -> val x = on.maxOf { it.bounds[3 + j] } - on.minOf { it.bounds[j] }; (x * x).toDouble() })
+            lampsAre = SceneRules.lamps(on.filter { it.tris.isNotEmpty() }.map { it.lightTop }, size)
+        }
+        return lampsAre
+    }
+
     private fun lightStrength(body: Extruder.Body, cam: DoubleArray): Float {
         val b = body.bounds; val e = SsView.position(cam)
         val d = if (cam[SsView.ORTHO] > 0.5) 1.0 else kotlin.math.sqrt((0..2).sumOf { val x = (b[it] + b[3 + it]) / 2 - e[it]; x * x })
@@ -399,7 +417,7 @@ class EditorRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1f(loc(meshProgram, "uInflate"), (STUDIO_LINE * perDp(cam)).toFloat())
         GLES30.glUniform4f(loc(meshProgram, "uColor"), 0.07f, 0.08f, 0.09f, 1f)
         for (body in s.bodies) {
-            if (body.color == MatRules.GLOW || body.color == MatRules.DARK || (moved != null && body === s.moving)) continue
+            if (MatRules.bare(body.color) || (moved != null && body === s.moving)) continue
             drawMesh(bodyBuffers[body]?.first ?: continue, body.tris.size / 6)
         }
         GLES30.glUniform1f(loc(meshProgram, "uInflate"), 0f)
@@ -539,7 +557,8 @@ class EditorRenderer : GLSurfaceView.Renderer {
         const val GLOW_LIGHT = 0xa00a00
         const val GLOW_LINE = 0x78daf0   // Studio: the pale light of a line and what its thickest part adds
         const val GLOW_CORE = 0x501c0c
-        const val BLUE_LIGHT = 0x104054
+        const val BLUE_LIGHT = 0x0c3444
+        const val ICE_LIGHT = 0x2a4650
         const val BRIGHT_LIGHT = 0x0c0d0f
         const val GLOW_HALO = 0x7ccff6
         val HALO = listOf(0.6 to 0.40f, 1.5 to 0.22f, 3.5 to 0.11f, 7.0 to 0.08f, 14.0 to 0.06f)  // dp out, strength
@@ -653,6 +672,7 @@ uniform highp float uHalo;
 uniform float uFar;
 centroid out vec3 vNor;  // centroid: a line thinner than a pixel must not read its width outside its own triangle
 out vec3 vToEye;
+out highp vec3 vAt;
 uniform float uReach;  // Studio: see FLAT_VS
 out float vFade;
 void main() {
@@ -661,6 +681,7 @@ void main() {
     // owner 2026-11-17: the direction to the eye is worked out here, at full precision: in the orthographic views the
     // eye is 1000 x the distance away, and uEye - position overflowed the fragment shader's mediump (white bodies)
     vToEye = normalize(uEye - w.xyz);
+    vAt = w.xyz;
     if (uInflate > 0.0) w.xyz += (uHalo > 1.5 ? normalize(vNor) : vNor) * uInflate * (uFar > 0.5 ? distance(uEye, w.xyz) : 1.0);
     gl_Position = uViewProj * w;
     vFade = uReach > 0.0 ? 1.0 - 0.6 * smoothstep(1.9, 4.0, gl_Position.w / uReach) : 1.0;
@@ -674,7 +695,10 @@ uniform highp float uHalo;
 uniform float uStudio;
 centroid in vec3 vNor;
 in vec3 vToEye;
+in highp vec3 vAt;
 in float vFade;
+uniform int uLamps;          // Studio: lamps, x y z and reach (SceneRules.lamps)
+uniform highp vec4 uLamp[8];
 out vec4 color;
 void main() {
     vec3 n = normalize(vNor);
@@ -687,7 +711,14 @@ void main() {
     // Studio view: light from the sky, so tops are bright and undersides dark (docs/SCENE-TOOLS.md)
     if (uStudio > 0.5) light = 0.493 + 0.423 * smoothstep(-0.841, 0.107, n.z) - 0.063 * max(0.0, n.z - 0.2) - 0.259 * max(0.0, dot(n.xy, vec2(-0.869, 0.495)));  // and one side a little darker
     vec3 warm = uStudio > 0.5 ? vec3(1.015, 1.0, 0.985) : vec3(1.0);  // Studio's lamp is a little warm: steel reads grey, not blue
-    color = vec4(uColor.rgb * light * warm + uEmissive, uColor.a);
+    vec3 lit = uColor.rgb * light * warm;
+    float near = 0.0;
+    for (int i = 0; i < uLamps; i++) {              // the light of glowing bodies on what is next to them
+        highp vec3 d = (uLamp[i].xyz - vAt) / uLamp[i].w;
+        near += exp(-dot(d, d)) * smoothstep(0.0, 0.5, dot(n, normalize(d)));
+    }
+    lit = mix(lit, lit * vec3(0.72, 1.12, 1.22) + vec3(0.03, 0.09, 0.11), min(near, 1.0) * 0.6);
+    color = vec4(lit + uEmissive, uColor.a);
 }"""
 
         const val BACK_VS = """#version 300 es

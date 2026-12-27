@@ -80,4 +80,15 @@ class SceneRulesTest {
         for (p in q) assertEquals(p[0] / 2, p[2], 1e-6)
         assertNull(SceneRules.projected(square.map { v(it[0] + 3, it[1], it[2]) }, true, v(0.0, 0.0, 1.0), 1.0, hit))
     }
+
+    @Test fun lightsThatStartTogetherAreOneLamp() {
+        // reach is 0.07 of 100 = 7: two starts near each other, one far away
+        val l = SceneRules.lamps(listOf(v(50.0, 0.0, 0.0), v(0.0, 0.0, 10.0), v(2.0, 0.0, 10.0)), 100.0)
+        assertEquals(8, l.size)
+        assertEquals(1f, l[0], 1e-5f); assertEquals(50f, l[4], 1e-5f)
+        assertEquals((SceneRules.LAMP_REACH * 100).toFloat(), l[3], 1e-5f)
+        assertEquals((10 - SceneRules.LAMP_DROP * SceneRules.LAMP_REACH * 100).toFloat(), l[2], 1e-4f)
+        assertEquals(4 * SceneRules.LAMPS, SceneRules.lamps(List(20) { v(it * 50.0, 0.0, 0.0) }, 100.0).size)
+        assertEquals(0, SceneRules.lamps(emptyList(), 0.0).size)
+    }
 }
