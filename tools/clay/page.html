@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>المركبة زي الصلصال</title>
+<meta name="claude:search" content="A 3D results page in Arabic for a spacecraft shaped like clay in a CAD app. A person turns the model, colours it by its distance in millimetres from the drawing set, lays the plan, front and side drawings over it, and reads the measured match part by part. Dark hangar look with a blue and white ship.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a1420);--ink:light-dark(#0b1a2b,#eaf3fb);--soft:light-dark(#45586c,#9db3c8);--line:light-dark(#cfd9e3,#243a50);--blue:light-dark(#0873c4,#35a8f5);--red:light-dark(#c8321f,#ff7a5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Alexandria,Tahoma,sans-serif;overflow-x:clip}
+header{background:#0b2a47;color:#fff;padding:26px max(16px,calc(50vw - 620px)) 18px}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.15;margin:0 0 8px;font-weight:800}header p{margin:0;max-width:62ch;color:#cfe4f7}
+#stage{position:relative;height:min(68vh,680px);background:linear-gradient(#0b2a47,#123e63 60%,#0a1f33);touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:#cfe4f7}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:12px max(16px,calc(50vw - 620px));background:#0a1f33}
+button{font:600 15px Alexandria,Tahoma,sans-serif;min-height:44px;padding:0 16px;border:1px solid #3d6283;border-radius:8px;background:transparent;color:#e3f0fb;cursor:pointer}
+button[aria-pressed=true]{background:#35a8f5;color:#04182a;border-color:#35a8f5}button:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+#key{position:absolute;inset-inline:16px;bottom:12px;max-width:360px;color:#fff;font-size:13px}#key i{display:block;height:12px;border-radius:6px;direction:ltr;background:linear-gradient(90deg,#fff,#8fd3ff 25%,#ffd34d 55%,#ff3b1f)}#key span{display:flex;justify-content:space-between;direction:ltr}
+main section{padding:34px max(16px,calc(50vw - 620px));border-bottom:1px solid var(--line)}
+h2{font-size:clamp(23px,3vw,32px);line-height:1.3;margin:0 0 14px}p{max-width:70ch}
+table{width:100%;border-collapse:collapse}th,td{text-align:start;padding:10px 6px;border-bottom:1px solid var(--line)}th{color:var(--soft);font-weight:600;font-size:14px}td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px 28px}.big b{display:block;font-size:40px;line-height:1.1;color:var(--blue)}
+.rows div{display:grid;grid-template-columns:7em 1fr 6em;gap:12px;align-items:center;margin:10px 0}.rows i{display:block;height:22px;background:var(--blue);border-radius:4px}
+.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}figure{margin:0}img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:10px}figcaption{color:var(--soft);font-size:14px;margin-top:6px}
+li{margin:6px 0;max-width:72ch}
+</style></head><body>
+<header><h1>المركبة زي الصلصال</h1><p id="lead"></p></header>
+<div id="stage"><div id="wait">بحمّل المجسم…</div><div id="key" hidden><i></i><span><b>0</b><b>0.15</b><b>0.3 mm</b></span>البعد عن رسمة ال PDF</div></div>
+<div class="bar" id="look"><button id="b-tint" aria-pressed="false">لوّن الفرق</button><button id="b-ink" aria-pressed="false">الرسمة فوقه</button></div>
+<div class="bar" id="cams" style="padding-top:0"></div>
+<main>
+<section><h2 id="h-match"></h2><div class="big" id="big"></div></section>
+<section><h2>كل جزء لوحده، بالمللي</h2><table><thead><tr><th>الجزء</th><th>بدأ من</th><th>المتوسط</th><th>أبعد نقطة</th></tr></thead><tbody id="parts"></tbody></table><p id="note"></p></section>
+<section><h2>الكرة أقرب بداية للبدن</h2><p>نفس الأداة ونفس الإعدادات لكل بداية. ده متوسط البعد عن ال PDF بعد التشكيل.</p><div class="rows" id="start"></div></section>
+<section><h2>الأدوات الجديدة جوه البرنامج</h2><ul id="tools"></ul></section>
+<section><h2>من جوه البرنامج</h2><div class="pics" id="pics"></div></section>
+<section style="border:0"><h2>اللي لسه مش مطابق</h2><ul id="open"></ul></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>{
+const N=/*NUM*/0, VIEWS=/*VIEWS*/0, INKS=/*INKS*/0, PICS=/*PICS*/0, $=i=>document.getElementById(i), f=x=>x.toFixed(x<.0995?3:2);
+$('lead').textContent=N.lead;$('h-match').textContent=N.match;$('note').textContent=N.note;
+$('big').innerHTML=N.big.map(([v,t])=>`<div><b dir="ltr">${v}</b>${t}</div>`).join('');
+$('parts').innerHTML=N.parts.map(p=>`<tr><td>${p[0]}</td><td>${p[1]}</td><td>${f(p[2])}</td><td>${f(p[3])}</td></tr>`).join('');
+const m=Math.max(...N.start.map(s=>s[1]));$('start').innerHTML=N.start.map(s=>`<div><span>${s[0]}</span><i style="width:${s[1]/m*100}%"></i><b dir="ltr">${f(s[1])}</b></div>`).join('');
+$('tools').innerHTML=N.tools.map(t=>`<li><b>${t[0]}:</b> ${t[1]}</li>`).join('');$('open').innerHTML=N.open.map(t=>`<li>${t}</li>`).join('');
+$('pics').innerHTML=N.pics.filter(p=>PICS[p[0]]).map(p=>`<figure><img alt="${p[1]}" src="data:image/jpeg;base64,${PICS[p[0]]}"><figcaption>${p[1]}</figcaption></figure>`).join('');
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), box=$('stage');
+const start=async()=>{
+ const T=THREE,r=new T.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,2));box.prepend(r.domElement);
+ const S=new T.Scene(),C=new T.PerspectiveCamera(32,1,5,6000);C.up.set(0,0,1);const O=new T.OrbitControls(C,r.domElement);O.target.set(150,0,12);
+ S.add(new T.HemisphereLight(0xffffff,0x5b7186,.75));const L=new T.DirectionalLight(0xffffff,.65);L.position.set(-300,-500,800);S.add(L);const K=new T.DirectionalLight(0xbfe0ff,.35);K.position.set(400,600,-200);S.add(K);
+ const raw=await new Response(new Blob([bytes(DATA)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),d=new DataView(raw);let o=0;const M=[];
+ while(o<raw.byteLength){const n=d.getUint32(o,true);const name=new TextDecoder().decode(new Uint8Array(raw,o+4,n));o+=4+n;const p=d.getUint32(o,true),t=d.getUint32(o+4,true);o+=8;
+  const pos=new Float32Array(p*3),tint=new Float32Array(p*3);for(let i=0;i<p;i++,o+=8){for(let k=0;k<3;k++)pos[i*3+k]=d.getInt16(o+k*2,true)/100;const e=Math.min(1,d.getUint16(o+6,true)/300),c=e<.25?[1-.44*e*4,1-.17*e*4,1]:e<.55?[.56+.44*(e-.25)/.3,.83,1-.7*(e-.25)/.3]:[1,.83-.6*(e-.55)/.45,.3-.18*(e-.55)/.45];tint.set(c,i*3)}
+  const ix=new Uint32Array(t*3);for(let i=0;i<t*3;i++,o+=4)ix[i]=d.getUint32(o,true);
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(ix,1));const flat=g.toNonIndexed();
+  const a=flat.attributes.position.array,nn=new Float32Array(a.length),by=new Map(),fn=[];for(let i=0;i<a.length;i+=9){const u=[a[i+3]-a[i],a[i+4]-a[i+1],a[i+5]-a[i+2]],v=[a[i+6]-a[i],a[i+7]-a[i+1],a[i+8]-a[i+2]];fn.push([u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]])}
+  for(let i=0;i<ix.length;i++){let q=by.get(ix[i]);if(!q)by.set(ix[i],q=[]);q.push((i/3)|0)}
+  for(let i=0;i<ix.length;i++){const w=fn[(i/3)|0],wl=Math.hypot(...w)||1;let x=0,y=0,z=0;for(const j of by.get(ix[i])){const e=fn[j],l=Math.hypot(...e)||1;if((e[0]*w[0]+e[1]*w[1]+e[2]*w[2])/(l*wl)>.8){x+=e[0];y+=e[1];z+=e[2]}}const l=Math.hypot(x,y,z)||1;nn[i*3]=x/l;nn[i*3+1]=y/l;nn[i*3+2]=z/l}
+  flat.setAttribute('normal',new T.BufferAttribute(nn,3));const tc=new Float32Array(ix.length*3);for(let i=0;i<ix.length;i++)for(let k=0;k<3;k++)tc[i*3+k]=tint[ix[i]*3+k];flat.setAttribute('color',new T.BufferAttribute(tc,3));
+  const col=name==='hull'?0x1595e8:/lining/.test(name)?0x3c4650:/well/.test(name)?0x20262c:/ring/.test(name)?0x9fb2c2:0xf4f6f8;
+  const plain=new T.MeshStandardMaterial({color:col,roughness:.45,metalness:.05,side:T.DoubleSide}),tinted=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide});const h=new T.Mesh(flat,plain);h.userData={plain,tinted};M.push(h);S.add(h)}
+ const inks=[];for(const k of ['plan','front','side']){const im=new Image();im.src='data:image/png;base64,'+INKS[k];const tx=new T.Texture(im);im.onload=()=>{tx.needsUpdate=true;draw()};const [w,h,u,v]=VIEWS[k],q=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tx,color:0xffd34d,transparent:true,side:T.DoubleSide,depthTest:false}));
+  const X=k==='side'?[0,1,0]:[1,0,0],Y=k==='plan'?[0,1,0]:[0,0,1],Z=k==='plan'?[0,0,1]:k==='front'?[0,-1,0]:[1,0,0];q.matrixAutoUpdate=false;q.matrix.makeBasis(new T.Vector3(...X),new T.Vector3(...Y),new T.Vector3(...Z));const at=k==='plan'?[u,v,0]:k==='front'?[u,0,v]:[0,u,v];q.matrix.setPosition(...at);q.visible=false;q.renderOrder=9;S.add(q);inks.push([k,q])}
+ let ink=false,dirty=true;const draw=()=>{dirty=true};
+ const size=()=>{const w=box.clientWidth,h=box.clientHeight;r.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix();draw()};
+ const cams={'من فوق':[[150,-.5,900],'plan'],'من الجنب':[[150,-900,12],'front'],'من قدام':[[-750,0,12],'side'],'زي الصورة':[[-70.4,-340.2,-58.4],null,[150,26,5]],'فتحة المحرك':[[60,-150,80],null,[190,-48,26]],'من تحت':[[60,-300,-800],null],'من ورا':[[900,-300,200],null]};let at='';
+ const go=(n,b)=>{const [p,k,t]=cams[n];at=k;const c=new T.Vector3(...(t||[150,0,12])),e=new T.Vector3(...p).sub(c),z=t?1:Math.max(1,1.25/C.aspect);C.position.copy(c).add(e.multiplyScalar(z));O.target.copy(c);O.update();[...$('cams').children].forEach(x=>x.setAttribute('aria-pressed',x===b));show()};
+ const show=()=>{for(const [k,q] of inks)q.visible=ink&&(at?k===at:true);draw()};
+ for(const n in cams){const b=document.createElement('button');b.textContent=n;b.onclick=()=>go(n,b);$('cams').append(b)}
+ $('b-tint').onclick=e=>{const on=e.target.getAttribute('aria-pressed')!=='true';e.target.setAttribute('aria-pressed',on);$('key').hidden=!on;M.forEach(h=>h.material=on?h.userData.tinted:h.userData.plain);draw()};
+ $('b-ink').onclick=e=>{ink=!ink;e.target.setAttribute('aria-pressed',ink);show()};
+ O.addEventListener('change',draw);new ResizeObserver(size).observe(box);size();const s=new T.Vector3(-330,-560,330);C.position.copy(O.target).add(s.multiplyScalar(Math.max(1,1.15/C.aspect)));O.update();$('wait').remove();
+ (function loop(){requestAnimationFrame(loop);O.update();if(dirty){dirty=false;r.render(S,C)}})();
+};
+const DATA=/*DATA*/0;
+start().catch(e=>{$('wait').textContent='المجسم ما فتحش هنا: '+e.message});
+}</script></body></html>

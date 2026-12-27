@@ -1225,11 +1225,11 @@ elif [ "$PLAN" = craft ]; then  # the spacecraft of tools/spacecraft, built from
 elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, edges, faces), cage in the .ss file
   STEP_FILES="clay.ss"
   views() {  # name x0 y0 z0 (looked at) then four eyes round it
-    local n=$1 x=$2 y=$3 z=$4 r=$5 i=0
+    local n=$1 x=$2 y=$3 z=$4 r=$5 eye=0 e  # cmd uses i
     for e in "1 -1 0.7" "-1 -1 0.4" "0.2 1 0.8" "0.6 -0.7 -0.6"; do
-      set -- $e; i=$((i + 1))
-      cmd cam cam $(awk -v x=$x -v y=$y -v z=$z -v r=$r -v a=$1 -v b=$2 -v c=$3 'BEGIN{r*=2.6; print x+a*r, y+b*r, z+c*r, x, y, z, 40}') > /dev/null
-      sleep 1; adb exec-out screencap -p > "$OUT/shots/clay-$n-$i.png"
+      set -- $e; eye=$((eye + 1))
+      cmd cam cam $(awk -v x=$x -v y=$y -v z=$z -v r=$r -v a=$1 -v b=$2 -v c=$3 'BEGIN{r*=3.8; print x+a*r, y+b*r, z+c*r, x, y, z, 40}') > /dev/null
+      sleep 1; adb exec-out screencap -p > "$OUT/shots/clay-$n-$eye.png"
     done
   }
   quick "Native clay tests" native clay
