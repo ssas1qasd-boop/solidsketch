@@ -213,6 +213,9 @@ class SketchTools(private val toast: (String) -> Unit) {
     fun startCurve() { endModes(); mode = MODE_CURVE; lineStart = null; toast("Curve · tap its first point") }
     /** Is the next tap the first of a new curve (its undo step)? Also after an Undo took the curve away. */
     fun curveFresh() = curPts.isEmpty() || curIds.any { SsSketch.line(sketch, it) == null }
+    /** Points tapped so far of the curve that is open. */
+    fun curvePoints() = if (curveFresh()) 0 else curPts.size
+
     /** A tap of Curve: [near] = how close (plane mm) counts as the same point, [grid] = the points' step. */
     fun curveTap(p: DoubleArray, near: Double, grid: Double): String {
         if (curveFresh()) { curPts.clear(); curCorner.clear(); curIds.clear() }
