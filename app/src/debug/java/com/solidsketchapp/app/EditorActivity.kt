@@ -1209,34 +1209,34 @@ class EditorActivity : ComponentActivity() {
                 "fold" -> hand.fold(args[0] == "0") { done(SsFold.open == (args[0] == "0") || !hand.folds(), "") }
                 "frame" -> {  // u0 v0 u1 v1: straight at the sketch plane, that part of it between the bars and the panel
                     val p = plane ?: return done(false, "no plane")
-                    val e = DoubleArray(4) { args[it].toDouble() }
-                    val f = hand.free()
-                    val to = SsView.lookAtPlane(cam, p.basis, e)
-                    fun box(): DoubleArray? {
-                        val c = listOf(e[0] to e[1], e[2] to e[1], e[2] to e[3], e[0] to e[3]).map { SsView.project(to, p.toWorld(it.first, it.second)) ?: return null }
-                        return doubleArrayOf(c.minOf { it[0] }, c.minOf { it[1] }, c.maxOf { it[0] }, c.maxOf { it[1] })
-                    }
-                    repeat(3) {
-                        val b = box() ?: return done(false, "behind the camera")
-                        to[SsView.DIST] *= max((b[2] - b[0]) / (f[2] - f[0]), (b[3] - b[1]) / (f[3] - f[1])) * 1.04
-                        val c = box() ?: return done(false, "behind the camera")
-                        val a = SsView.planeRayHit(p.basis, SsView.ray(to, (c[0] + c[2]) / 2, (c[1] + c[3]) / 2)); val q = SsView.planeRayHit(p.basis, SsView.ray(to, (f[0] + f[2]) / 2, (f[1] + f[3]) / 2))
-                        if (a != null && q != null) for (k in 0..2) to[k] += a[k] - q[k]
-                    }
-                    animateCam(cam.copyOf(), to)
-                    glView.postDelayed({ anim?.cancel(); to.copyInto(cam); redraw(); done(true, "%.3f mm per dp".format(java.util.Locale.US, SsView.worldPerPx(cam, null))) }, 520)
+                    playBox = DoubleArray(4) { args[it].toDouble() }
+                    playFrame(p, playBox!!) { ok -> done(ok, "%.3f mm per dp".format(java.util.Locale.US, SsView.worldPerPx(cam, null))) }
                 }
                 "taps" -> {  // u,v[,c] ...: the curve's points; c = tapped again (a corner); the first again closes it
                     val p = plane ?: return done(false, "no plane")
                     val v = args.map { it.split(',') }
-                    fun at(i: Int) = SsView.project(cam, p.toWorld(v[i][0].toDouble(), v[i][1].toDouble()))
-                    fun next(i: Int) {
+                    val q = v.map { doubleArrayOf(it[0].toDouble(), it[1].toDouble()) }
+                    fun apart(a: Int, b: Int) = kotlin.math.hypot(q[a][0] - q[b][0], q[a][1] - q[b][1])
+                    fun next(i: Int, tries: Int) {
                         val k = i % v.size
-                        val s = at(k)
-                        if (s == null || hand.covers(s[0], s[1])) { done(false, "point ${k + 1} is not in the open: ${s?.joinToString()}"); return }
-                        hand.tap(s[0], s[1], if (i < v.size && v[k].size > 2) 2 else 1) { if (i < v.size) next(i + 1) else done(tools.selectedRegion() >= 0, "${v.size} points, ${tools.regions().size} shapes") }
+                        // closer than 14 dp to the last or the first point it would be a corner or close the curve: zoom in there first, like a finger does
+                        val d = if (i == 0 || i == v.size) 1e9 else min(apart(i, i - 1), if (i > 2) apart(i, 0) else 1e9)
+                        val need = d / 18
+                        val s = SsView.project(cam, p.toWorld(q[k][0], q[k][1]))
+                        val f = hand.free()
+                        val open = s != null && s[0] in f[0]..f[2] && s[1] in f[1]..f[3] + 20 && !hand.covers(s[0], s[1])
+                        if (!open || SsView.worldPerPx(cam, null) > need) {
+                            if (tries == 2) { done(false, "point ${k + 1} is not in the open: ${s?.joinToString()}"); return }
+                            val mm = min(need * 0.9, playMm)
+                            val e = playBox
+                            if (tries == 0 && e != null && playMm <= need && SsView.worldPerPx(cam, null) < playMm * 0.8) playFrame(p, e) { next(i, 1) }
+                            else { val w = mm * (f[2] - f[0]) / 2.2; val h = mm * (f[3] - f[1]) / 2.2; playFrame(p, doubleArrayOf(q[k][0] - w, q[k][1] - h, q[k][0] + w, q[k][1] + h), true) { next(i, tries + 1) } }
+                            return
+                        }
+                        if (i == v.size && tools.curvePoints() != v.size) { done(false, "${tools.curvePoints()} points of ${v.size}"); return }
+                        hand.tap(s!![0], s[1], if (i < v.size && v[k].size > 2) 2 else 1) { if (i < v.size) next(i + 1, 0) else done(tools.curveFresh() && tools.selectedRegion() >= 0, "${v.size} points, ${tools.regions().size} shapes") }
                     }
-                    next(0)
+                    next(0, 0)
                 }
                 "tapplane" -> {  // u,v: one tap on the sketch plane
                     val p = plane ?: return done(false, "no plane")
@@ -1246,6 +1246,15 @@ class EditorActivity : ComponentActivity() {
                 }
                 "tapprofiles" -> {  // every profile there is, in order
                     val f = hand.free()
+                    val to = cam.copyOf()  // all of them between the bars and the panel first
+                    repeat(4) {
+                        val c = profs.flatMap { w -> (0 until w.size / 3).mapNotNull { k -> SsView.project(to, DoubleArray(3) { w[3 * k + it] }) } }
+                        if (c.isEmpty()) return@repeat
+                        val x0 = c.minOf { it[0] }; val x1 = c.maxOf { it[0] }; val y0 = c.minOf { it[1] }; val y1 = c.maxOf { it[1] }
+                        to[SsView.DIST] *= max((x1 - x0) / (f[2] - 66 - f[0]), (y1 - y0) / (f[3] - f[1])) * 1.04
+                        SsView.pan(to, (f[0] + f[2] - 66 - x0 - x1) / 2, (f[1] + f[3] - y0 - y1) / 2, null)
+                    }
+                    animateCam(cam.copyOf(), to)
                     fun next(i: Int) {
                         if (i == profs.size) { done(selProfs == profs.indices.toList(), "${selProfs.size} of ${profs.size}"); return }
                         val w = profs[i]
@@ -1255,7 +1264,7 @@ class EditorActivity : ComponentActivity() {
                         if (s == null) { done(false, "profile ${i + 1} can't be reached"); return }
                         hand.tap(s[0], s[1]) { if (i in selProfs) next(i + 1) else done(false, "profile ${i + 1} was not picked") }
                     }
-                    next(0)
+                    glView.postDelayed({ anim?.cancel(); to.copyInto(cam); redraw(); next(0) }, 520)
                 }
                 "tapbody" -> {  // name [2]: a tap (or double tap) on a part of the body that can be seen
                     val b = sceneBody(args[0]) ?: return done(false, "no body")
@@ -8236,6 +8245,31 @@ class EditorActivity : ComponentActivity() {
     }
 
     /** Eases the camera from [from] to [to] in 420 ms (web animateCamera: ease-out cubic; the turn by slerp). */
+    private var playBox: DoubleArray? = null; private var playMm = 1e9
+
+    /** The replay's "frame": the part [e] (u0 v0 u1 v1) of plane [p] seen straight, clear of the bars, the round buttons and the panel ([near] = only a closer look at one point). */
+    private fun playFrame(p: SketchPlane, e: DoubleArray, near: Boolean = false, then: (Boolean) -> Unit) {
+        val g = hand.free()
+        // the panel grows by a row (34) with the first line; beside the round buttons, or above them: where it is larger
+        val a = doubleArrayOf(g[0], g[1], g[2] - 66, g[3] - 34); val b = doubleArrayOf(g[0], g[1], g[2], g[3] - 34 - 196)
+        fun room(f: DoubleArray) = min((f[2] - f[0]) / (e[2] - e[0]), (f[3] - f[1]) / (e[3] - e[1]))
+        val f = if (near) g else if (room(b) > room(a)) b else a
+        val to = SsView.lookAtPlane(cam, p.basis, e)
+        fun box(): DoubleArray? {
+            val c = listOf(e[0] to e[1], e[2] to e[1], e[2] to e[3], e[0] to e[3]).map { SsView.project(to, p.toWorld(it.first, it.second)) ?: return null }
+            return doubleArrayOf(c.minOf { it[0] }, c.minOf { it[1] }, c.maxOf { it[0] }, c.maxOf { it[1] })
+        }
+        repeat(3) {
+            val c0 = box() ?: return then(false)
+            to[SsView.DIST] *= max((c0[2] - c0[0]) / (f[2] - f[0]), (c0[3] - c0[1]) / (f[3] - f[1])) * 1.04
+            val c = box() ?: return then(false)
+            val m = SsView.planeRayHit(p.basis, SsView.ray(to, (c[0] + c[2]) / 2, (c[1] + c[3]) / 2)); val q = SsView.planeRayHit(p.basis, SsView.ray(to, (f[0] + f[2]) / 2, (f[1] + f[3]) / 2))
+            if (m != null && q != null) for (k in 0..2) to[k] += m[k] - q[k]
+        }
+        animateCam(cam.copyOf(), to)
+        glView.postDelayed({ anim?.cancel(); to.copyInto(cam); redraw(); if (!near) playMm = SsView.worldPerPx(cam, null); then(true) }, 520)
+    }
+
     private fun animateCam(from: DoubleArray, to: DoubleArray) {
         anim?.cancel()
         anim = ValueAnimator.ofFloat(0f, 1f).apply {
