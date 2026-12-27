@@ -8,7 +8,7 @@ def volume(T): return abs(np.einsum('ij,ij->i', T[:, 0], np.cross(T[:, 1], T[:, 
 out = ['pdf pages.pdf'] ; now = None; k = 0
 def look(T, i, low):
     """Where the finger's work is seen from: over the shoulder, square on Plan, square on Front, in turn."""
-    lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); c = (lo + hi) / 2; r = np.linalg.norm(hi - lo) / 2; d = r * 3.1
+    lo, hi = T.reshape(-1, 3).min(0), T.reshape(-1, 3).max(0); c = (lo + hi) / 2; r = np.linalg.norm(hi - lo) / 2; d = r * 5.6
     e = [np.array([-.55, -.72, -.55 if low else .5]), np.array([0, -.02, -1 if low else 1.]), np.array([0, -1., 0.])][i % 3]; e = c + e / np.linalg.norm(e) * d
     return 'cam ' + ' '.join(f'{q:.3f}' for q in (*e, *c)) + ' 45'
 names = [l.split()[2] for l in shapes if l.startswith('name last ')]; at = iter(names); part = None
@@ -32,11 +32,11 @@ S = lambda ar, en: out.append(f'say {ar}|{en}')
 i = next(i for i, l in enumerate(out) if l == 'name last nacelle'); i = max(j for j in range(i) if out[j].startswith('say المحرك العلوي: أسطوانة') or 'nacelle: a cylinder' in out[j])
 # the openings and seams go on hull and canopy while nothing else stands in the finger's way
 out[i:i] = ['view iso'] + [f'views hide {n}' for n in range(3)] + open(SET + 'marks.txt').read().split('\n')[:-1] + [f'views show {n}' for n in range(3)]
-S('Mirror للناحية التانية: المحرك وبطانته وتجويفه', 'Mirror: the upper engine, its lining and its hollow'); out.append('cam -120 -300 190 150 0 10 45')
+S('Mirror للناحية التانية: المحرك وبطانته وتجويفه', 'Mirror: the upper engine, its lining and its hollow'); out.append('cam -290 -780 330 150 0 12 45')
 for n in ('nacelle', 'lining', 'duct'): out.append(f'mirror2 {n}2 {n}')
 out += ['paint2 0 nacelle2', 'paint2 7 lining2']
 S('Subtract: مكان المدخلين المجوفين في البدن', 'Subtract: room for both hollow intakes in the hull')
 out += ['bool subtract hull duct', 'bool subtract hull duct2', 'bool subtract hull lining keep', 'bool subtract hull lining2 keep']
 S('المركبة خلصت: كل النواحي', 'The finished ship, from every side')
-out += ['cam -264 -639 249 150 0 5 24', 'wait 1500', 'cam -70.429 -340.249 -58.375 150 26 -31 45', 'wait 1500', 'cam -190 -130 62 170 -48 24 40', 'wait 1500', 'cam 60 -190 -420 150 0 0 45', 'wait 1500']
+out += ['cam -290 -780 330 150 0 12 45', 'wait 1500', 'cam -70.429 -340.249 -58.375 150 26 5 70', 'wait 1500', 'cam -190 -130 62 170 -48 24 70', 'wait 1500', 'cam 60 -320 -800 150 0 0 45', 'wait 1500']
 open(HERE + '/recipe.txt', 'w').write('\n'.join(out) + '\n'); print(len(out), 'steps,', len(names), 'bodies')

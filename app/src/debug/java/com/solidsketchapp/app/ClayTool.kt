@@ -534,6 +534,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
                 pick(ClayRules.convert(cage, ClayRules.POINTS, p, mode)); return ok(sel.isNotEmpty())
             }
             "none" -> pick(emptyList())
+            "all" -> pick((0 until count()).toList())
             "loop" -> loops()
             "ring" -> rings()
             "grow" -> grow()

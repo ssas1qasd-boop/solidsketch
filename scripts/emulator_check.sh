@@ -1351,10 +1351,10 @@ elif [ "$PLAN" = clay-ship ]; then  # the spacecraft shaped from balls and cylin
   cshot 00-end
   quick "Save" save clay-ship.ss
   quick "Hide the drawings" views hide 0; quick "  2" views hide 1; quick "  3" views hide 2
-  quick "The picture's own place" cam -70.429 -340.249 -58.375 150 26 -31 45; cshot 01-picture
-  quick "Into the intake" cam 95 -95 62 180 -52 26 24; cshot 02-intake
-  quick "Both intakes from the front" cam -190 -130 62 170 -48 24 40; cshot 03-front-low
-  quick "From below" cam 60 -190 -420 150 0 0 45; cshot 04-below
+  quick "The picture's own place" cam -70.429 -340.249 -58.375 150 26 5 70; cshot 01-picture
+  quick "Into the intake" cam 95 -95 62 180 -52 26 50; cshot 02-intake
+  quick "Both intakes from the front" cam -190 -130 62 170 -48 24 70; cshot 03-front-low
+  quick "From below" cam 60 -320 -800 150 0 0 45; cshot 04-below
   for v in top front side back iso; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; cshot 05-$v; done
   quick "The drawings again" views show 0; quick "  2" views show 1; quick "  3" views show 2
   for v in top front side; do cmd view view $v > /dev/null; cmd fit fit > /dev/null; cshot 06-on-drawing-$v; done
