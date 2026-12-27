@@ -1,6 +1,7 @@
 // Host fitter for docs/CLAY.md: where a cage's points go so that its smooth body lies on a target. Nothing but the
 // standard library and the app's own cage code (sscore/src/clay_geom.hpp), so what is solved here is what the app builds.
 #pragma once
+#include <functional>
 #include "../../sscore/src/clay_geom.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -168,15 +169,26 @@ inline void solve(std::vector<V3> &x, const std::vector<Wish> &ws, int steps) {
 
 /** The target's own sharp edges and corners. */
 struct Sharp {
-    std::vector<std::pair<V3, V3>> e; std::vector<V3> corner;
-    explicit Sharp(const std::vector<Tri> &t, double deg = 35) {
+    std::vector<std::pair<V3, V3>> e; std::vector<V3> corner, end;  // end: where a sharp edge fades out into the round
+    explicit Sharp(const std::vector<Tri> &t, double deg = 35, double least = 0) {  // least: a run of sharp edges shorter than this is only a wrinkle
         using K = std::array<long long, 3>;
         const auto k = [](const V3 &p) { return K{std::llround(p[0] * 1e4), std::llround(p[1] * 1e4), std::llround(p[2] * 1e4)}; };
         std::map<std::pair<K, K>, std::vector<std::pair<V3, std::pair<V3, V3>>>> at;
         for (const Tri &x : t) { const V3 n = unit(cross(x[1] - x[0], x[2] - x[0])); if (norm(n) < .5) continue; for (int i = 0; i < 3; ++i) { K a = k(x[i]), b = k(x[(i + 1) % 3]); if (a != b) at[a < b ? std::pair{a, b} : std::pair{b, a}].push_back({n, {x[i], x[(i + 1) % 3]}}); } }
         std::map<K, std::pair<int, V3>> ends; const double c = std::cos(deg / 57.29578);
-        for (const auto &[q, l] : at) if (l.size() == 2 && dot(l[0].first, l[1].first) < c) { e.push_back(l[0].second); for (const V3 &p : {l[0].second.first, l[0].second.second}) { auto &z = ends[k(p)]; ++z.first; z.second = p; } }
-        for (const auto &[q, z] : ends) if (z.first > 2) corner.push_back(z.second);
+        std::map<K, K> up; const auto root = [&](K a) { while (up.count(a) && up[a] != a) a = up[a]; return a; };
+        const auto is = [&](const auto &l) { return l.size() == 2 && dot(l[0].first, l[1].first) < c; };
+        for (const auto &[q, l] : at) if (is(l)) { const K a = root(q.first), b = root(q.second); if (a != b) up[a] = b; }
+        std::map<K, double> run; for (const auto &[q, l] : at) if (is(l)) run[root(q.first)] += norm(l[0].second.first - l[0].second.second);
+        for (const auto &[q, l] : at) if (is(l) && run[root(q.first)] >= least) { e.push_back(l[0].second); for (const V3 &p : {l[0].second.first, l[0].second.second}) { auto &z = ends[k(p)]; ++z.first; z.second = p; } }
+        for (const auto &[q, z] : ends) { if (z.first > 2) corner.push_back(z.second); if (z.first == 1) end.push_back(z.second); }
+    }
+    /** The place on a sharp edge for [p], or false: none within [reach], or past the end of one (it must not gather there). */
+    bool place(const V3 &p, bool at_corner, double reach, V3 &q) const {
+        if (at_corner && !corner.empty()) { q = near(p, true); if (norm(q - p) < reach) return true; }
+        q = near(p, false); if (norm(q - p) >= reach) return false;
+        for (const V3 &x : end) if (norm(x - q) < 1e-6) return false;
+        return true;
     }
     V3 near(const V3 &p, bool at_corner) const {
         double b = 1e300; V3 o = p;
@@ -215,7 +227,7 @@ inline std::vector<int> twins(const std::vector<V3> &v) {
     for (std::size_t i = 0; i < v.size(); ++i) { double b = 1e-3; for (std::size_t j = 0; j < v.size(); ++j) { const double d = norm(v[j] - V3{v[i][0], -v[i][1], v[i][2]}); if (d < b) { b = d; t[i] = int(j); } } }
     return t;
 }
-struct Plan { int rounds = 40, level = 2; double even = 0.02, even0 = 50, gap = 6; bool mirror = true; double cos = 0.2; double edge = 4, reach = 3, hold = 0.03, deg = 35, push = 0; std::vector<std::pair<V3, V3>> flat; };  // push: places more than this far off count for more, round after round; flat: planes (point, normal), what lies on one stays on it
+struct Plan { int rounds = 40, level = 2; double even = 0.02, even0 = 50, gap = 6; bool mirror = true; double cos = 0.2; double least = 0, edge = 4, reach = 3, hold = 0.03, deg = 35, push = 0; std::vector<std::pair<V3, V3>> flat; std::function<double(const V3 &)> size; };  // push: places more than this far off count for more, round after round; flat: planes (point, normal), what lies on one stays on it; size: how far apart the points should stand there, next to elsewhere (none: the same everywhere)
 
 /** The cage's points moved until its smooth body lies on the target: every place of the body to the nearest place of the
  *  target and the other way round, with the lines kept even (strongly at first, then less and less). */
@@ -234,7 +246,7 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
     std::vector<std::vector<int>> along(nv);
     for (const auto &[e, s] : c.crease) if (s > 0) { along[e.first].push_back(e.second); along[e.second].push_back(e.first); }
     const std::vector<V3> samples = spread(tgt.t, o.gap);
-    const Sharp edges(c.crease.empty() ? std::vector<Tri>{} : tgt.t, o.deg);
+    const Sharp edges(c.crease.empty() ? std::vector<Tri>{} : tgt.t, o.deg, o.least);
     std::vector<int> corner;
     for (const auto &q : S.f) for (std::size_t k = 1; k + 1 < q.size(); ++k) { corner.push_back(q[0]); corner.push_back(q[k]); corner.push_back(q[k + 1]); }
     std::vector<V3> x = c.v;
@@ -244,12 +256,14 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
     for (int r = 0; r < o.rounds; ++r) {
         const std::vector<V3> s = S.at(x), n = S.normals(s);
         std::vector<Wish> w(s.size());
+        std::vector<std::pair<bool, V3>> rim(s.size(), {false, {}});  // sharp in both: edge to edge; sharp here, round there: like any other place
+        if (!edges.e.empty()) parallel(int(s.size()), [&](int i) { if (S.sharp[i] > 1) rim[i].first = edges.place(s[i], S.sharp[i] > 2, o.reach, rim[i].second); });
         const double cs = r < o.rounds / 5 ? -0.2 : o.cos;
         parallel(int(s.size()), [&](int i) {
             auto h = tgt.near(s[i], n[i], cs);
             const auto any = tgt.near(s[i]);
             if (h.tri < 0 || h.d > 2 * any.d + o.reach) h = any;
-            w[i] = {S.row[i], h.d > 2 ? unit(s[i] - h.p) : h.n, h.p, !edges.e.empty() && S.sharp[i] > 1 ? 0.0 : heavy(h.d), true};
+            w[i] = {S.row[i], h.d > 2 ? unit(s[i] - h.p) : h.n, h.p, rim[i].first ? 0.0 : heavy(h.d), true};
         });
         std::vector<Tri> mt; std::vector<int> cn;
         for (std::size_t i = 0; i < corner.size(); i += 3) { const Tri t{s[corner[i]], s[corner[i + 1]], s[corner[i + 2]]}; if (norm(cross(t[1] - t[0], t[2] - t[0])) > 1e-12) { mt.push_back(t); cn.insert(cn.end(), {corner[i], corner[i + 1], corner[i + 2]}); } }
@@ -269,18 +283,14 @@ inline void onto(Cage &c, const Tree &tgt, const Plan &o) {
         for (int i = 0; i < nv; ++i) {
             const std::vector<int> &near = along[i].size() == 2 ? along[i] : nb[i];
             Wish q{{{i, 1.0}}, {0, 0, 0}, {0, 0, 0}, along[i].size() > 2 || along[i].size() == 1 ? 0.0 : k, false};
-            for (int j : near) q.w.push_back({j, -1.0 / double(near.size())});
+            std::vector<double> g; double all = 0;
+            for (int j : near) { g.push_back(o.size ? 1 / o.size((x[i] + x[j]) * 0.5) : 1); all += g.back(); }
+            for (std::size_t j = 0; j < near.size(); ++j) q.w.push_back({near[j], -g[j] / all});
             w.push_back(std::move(q));
         }
         const double hold = o.hold * double(s.size()) / nv;  // no point slides far in one round
         for (int i = 0; i < nv; ++i) w.push_back({{{i, 1.0}}, {0, 0, 0}, x[i], hold, false});
-        if (!edges.e.empty()) for (std::size_t i = 0; i < s.size(); ++i) if (S.sharp[i] > 1) {
-            V3 q = s[i]; bool ok = false;
-            if (S.sharp[i] > 2 && !edges.corner.empty()) { q = edges.near(s[i], true); ok = norm(q - s[i]) < o.reach; }
-            if (!ok) { q = edges.near(s[i], false); ok = norm(q - s[i]) < o.reach; }
-            if (!ok) continue;
-            w.push_back({S.row[i], {0, 0, 0}, q, o.edge, false});
-        }
+        for (std::size_t i = 0; i < s.size(); ++i) if (rim[i].first) w.push_back({S.row[i], {0, 0, 0}, rim[i].second, o.edge, false});
         solve(x, w, 60);
         for (int i = 0; i < nv; ++i) if (on[i] >= 0) { const auto &[p, n] = o.flat[on[i]]; x[i] = x[i] - n * dot(x[i] - p, n); }
         for (int i = 0; i < nv; ++i) if (twin[i] >= i) {

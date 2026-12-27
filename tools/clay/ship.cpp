@@ -41,6 +41,8 @@ static Cage from_ball(Recipe &r, const std::string &name, const std::string &ar,
     c = set_crease(c, rim, 10);
     Cage x = c;
     Plan p; p.mirror = both;
+    if (const double a = env("NOSE", 0); a > 0) p.size = [=, x0 = q.b[0], L = env("NOSEL", 40)](const V3 &v) { return 1 - a * std::exp(-(v[0] - x0) / L); };  // closer together at the nose, where it bends most
+    p.deg = env("DEG", 27); p.least = env("LEAST", 30);
     onto(x, tgt, p);
     r.say(ar + ": نشكل محطة ورا محطة من المقدمة للديل", name + ": shaped station by station, nose to tail");
     put(r, c, x, 10, both);
