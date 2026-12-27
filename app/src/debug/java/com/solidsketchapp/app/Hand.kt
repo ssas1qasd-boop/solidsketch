@@ -33,6 +33,9 @@ class Hand(private val root: View) {
     private var dot by mutableStateOf<Offset?>(null)
     private var down by mutableStateOf(false)
     private val dn get() = root.resources.displayMetrics.density
+    /** How much quicker than a person: 1 as a person, 2 twice as quick. */
+    var pace = 1f
+    private fun ms(t: Int) = (t / pace).toLong()
 
     /** The red dot, over everything. */
     @Composable
@@ -93,7 +96,7 @@ class Hand(private val root: View) {
     /** The finger moves to (x, y) px as a person's does: quicker over a longer way, slowing at the end. */
     private fun go(x: Float, y: Float, then: () -> Unit) {
         val a = dot ?: Offset(root.width * 0.8f, root.height * 0.75f)
-        val ms = (170 + 260 * hypot(x - a.x, y - a.y) / root.height).toLong()
+        val ms = ((170 + 260 * hypot(x - a.x, y - a.y) / root.height) / pace).toLong()
         val t0 = SystemClock.uptimeMillis()
         fun step() {
             val s = ((SystemClock.uptimeMillis() - t0).toFloat() / ms).coerceIn(0f, 1f)
@@ -118,7 +121,7 @@ class Hand(private val root: View) {
             root.postDelayed({
                 send(MotionEvent.ACTION_UP, t, x, y)
                 down = false
-                root.postDelayed({ if (k + 1 < n) once(k + 1) else then() }, if (k + 1 < n) 120 else 150)
+                root.postDelayed({ if (k + 1 < n) once(k + 1) else then() }, if (k + 1 < n) 120 else ms(150))
             }, 70)
         }
         once(0)
@@ -181,7 +184,7 @@ class Hand(private val root: View) {
             if (i == ks.size) { then(true); return }
             press({ button(ks[i]) }, 2) { ok -> if (ok) next(i + 1) else then(false) }
         }
-        root.postDelayed({ next(0) }, 180)
+        root.postDelayed({ next(0) }, ms(180))
     }
 
     /** Taps the number of the slider [label], types [value], ✓. */

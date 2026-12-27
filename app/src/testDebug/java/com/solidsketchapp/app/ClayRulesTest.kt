@@ -139,4 +139,10 @@ class ClayRulesTest {
         assertEquals(0.95, up, 1e-12)
         for (p in listOf(-99.0, 0.0, 99.0)) for (s in listOf(-99.0, 0.0, 99.0)) ClayRules.rungs(5, p, s).let { r -> assertTrue(r.all { it > 0 && it < 1 }); assertTrue((1 until 5).all { r[it] > r[it - 1] }) }
     }
+
+    @Test fun aCylinderIsTypedAsSidesAndRings() {
+        assertArrayEquals(intArrayOf(24, 3), ClayRules.sidesRings("24"))
+        assertArrayEquals(intArrayOf(96, 20), ClayRules.sidesRings("96 x 20"))
+        assertNull(ClayRules.sidesRings("2")); assertNull(ClayRules.sidesRings("24 x ")); assertNull(ClayRules.sidesRings("a"))
+    }
 }

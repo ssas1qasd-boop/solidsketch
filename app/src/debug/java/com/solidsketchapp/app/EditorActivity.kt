@@ -571,6 +571,8 @@ class EditorActivity : ComponentActivity() {
     private val hand by lazy { Hand(window.decorView) }  // the finger of a build recorded by hand
     private var playPdf: java.io.File? = null  // the drawing the check's Image button opens (the phone's file list is not ours to tap)
     private var playSay by mutableStateOf("")  // the step's caption, shown in the check's video
+    private var playNote by mutableStateOf("")  // what the finger does right now, under the caption
+    private var clayByHand = false              // recorded Clay steps are touched on the panel (ClayHand)
 
     private fun play(lines: List<String>, done: (Int) -> Unit) {
         val turn = autoTurn
@@ -592,6 +594,62 @@ class EditorActivity : ComponentActivity() {
             }
         }
         next(0)
+    }
+
+    /** A recorded Clay step touched on the panel; what is no single touch is done by [ClayTool.command] with the panel folded, in sight. */
+    private fun clayTouch(args: List<String>, done: (Boolean, String) -> Unit) {
+        val before = clay; val cage0 = clay?.cage
+        fun plain(then: (Boolean, String) -> Unit) { clayByHand = false; testCommand("clay", args) { ok, why -> clayByHand = true; then(ok, why) } }
+        fun run(l: List<String>, i: Int, then: () -> Unit) {
+            if (i == l.size) return then()
+            testCommand(l[i].substringBefore(' '), l[i].split(' ').drop(1)) { ok, why ->
+                if (ok) testWaitIdle { run(l, i + 1, then) }
+                else if (clay === before && clay?.cage === cage0) { keypad = null; plain { ok2, why2 -> done(ok2, "$why2 UNTOUCHED ${l[i]}: $why") } }  // nothing happened yet: the step itself, the log says so
+                else done(false, "${l[i]}: $why")
+            }
+        }
+        fun seen(ok: Boolean, why: String) = run(if (SsFold.open && args[0] !in ClayHand.TYPED) listOf("fold 1") else emptyList(), 0) { glView.postDelayed({ done(ok, why) }, (260 / hand.pace).toLong()) }
+        if (args[0] == "start") {
+            val l = ClayHand.start(args)
+            if (l.isEmpty()) return plain(done)
+            val b = sceneBody(args[1]) ?: return done(false, "no body")
+            clearSelection(); selBody = b; redraw()
+            return testWaitIdle { run(l, 0) { val c = clay; seen(c != null && c.shape == (if (args[2] == "ball") ClayTool.BALL else ClayTool.ROUND), "${c?.cage?.nv} points") } }
+        }
+        val t = clay ?: return done(false, "no Clay session")
+        val l = ClayHand.touches(t, args)
+        val was = t.cage; val had = extruder.bodies
+        run(l, 0) {
+            when {
+                l.isEmpty() || args[0] in setOf("points", "edges", "faces") -> run(if (SsFold.open && args[0] !in ClayHand.TYPED) listOf("fold 1") else emptyList(), 0) { plain(::seen) }
+                args[0] == "apply" -> seen(clay == null && extruder.bodies !== had, "")
+                else -> seen(args[0] !in ClayHand.CHANGES || t.cage !== was, "${t.cage.nv} points, ${t.sel.size} picked")
+            }
+        }
+    }
+
+    /** The view glides to the eye and the looked-at place in [v] (as the cam line), in the last number's ms. */
+    private fun playFly(v: List<Double>, then: () -> Unit) {
+        val a = cam.copyOf()
+        val d = DoubleArray(3) { v[it] - v[3 + it] }
+        val l = Mover.len(d)
+        val b = cam.copyOf()
+        for (k in 0..2) b[k] = v[3 + k]
+        b[SsView.DIST] = l; b[4] = kotlin.math.atan2(d[1], d[0]); b[5] = kotlin.math.asin(d[2] / l); b[6] = v[6]
+        while (b[4] - a[4] > Math.PI) b[4] -= 2 * Math.PI
+        while (b[4] - a[4] < -Math.PI) b[4] += 2 * Math.PI
+        for (k in 9..12) cam[k] = 0.0
+        cam[SsView.ORTHO] = 0.0
+        val t0 = SystemClock.uptimeMillis()
+        fun step() {
+            val s = ((SystemClock.uptimeMillis() - t0) / v[7]).coerceIn(0.0, 1.0)
+            val k = if (v.size > 8) s else s * s * (3 - 2 * s)  // one more number: an even speed, for a turn made of several
+            for (i in listOf(0, 1, 2, 4, 5, 6)) cam[i] = a[i] + (b[i] - a[i]) * k
+            cam[SsView.DIST] = a[SsView.DIST] * Math.pow(b[SsView.DIST] / a[SsView.DIST], k)
+            redraw()
+            if (s < 1.0) glView.postDelayed({ step() }, 16) else testWaitIdle(then)
+        }
+        step()
     }
 
     private val SKETCH_CHIPS = setOf("Top (horizontal)", "Front (elevation)", "Side (elevation)", "Change plane", "Image*", "Curve", "Revolve")
@@ -1111,6 +1169,7 @@ class EditorActivity : ComponentActivity() {
                     redraw(); done(true, args.joinToString(" "))
                 }
                 "clay" -> {  // clay start body [own|box|ball|round [parts...]] · clay apply | cancel | (ClayTool.command)
+                    if (clayByHand) { clayTouch(args, done); return }
                     if (args[0] == "start") {
                         val b = sceneBody(args[1]) ?: return done(false, "no body")
                         clearSelection(); selBody = b
@@ -1185,7 +1244,10 @@ class EditorActivity : ComponentActivity() {
                     n0 = extruder.bodies.size
                     done(scene == null, "$n bodies before") }
                 "play" -> play(java.io.File(filesDir, args[0]).readLines()) { bad -> done(bad == 0, "$bad steps failed, ${extruder.bodies.size} bodies") }
-                "say" -> { playSay = args.joinToString(" "); done(true, "") }
+                "say" -> { playSay = args.joinToString(" "); playNote = ""; done(true, "") }
+                "note" -> { playNote = args.joinToString(" "); done(true, "") }
+                "byhand" -> { clayByHand = args[0] != "0"; hand.pace = args.getOrNull(1)?.toFloat() ?: 1f; done(true, "") }  // on|off as 1|0, how much quicker
+                "fly" -> playFly(args.map { it.toDouble() }) { done(true, "") }  // as cam, over ms (the last number)
                 // ---- the build done by hand: the finger really touches the screen's buttons and the sketch plane ----
                 "pdf" -> { playPdf = java.io.File(filesDir, args[0]); done(playPdf!!.length() > 0, args[0]) }
                 "wait" -> glView.postDelayed({ done(true, "") }, args[0].toLong())
@@ -7326,6 +7388,7 @@ class EditorActivity : ComponentActivity() {
             PRow { chips {
                 for (a in 0..2) t.span(a).let { s -> if (s > 1e-6) SsChip("Size ${"XYZ"[a]} ${ClayRules.num(s)}", false, { ask("SIZE ${"XYZ"[a]}", s) { v -> t.sizeTo(a, v) } }) }
                 SsChip("Uniform", t.uniform, { t.uniform = !t.uniform; redraw() })
+                for (a in 0..2) SsChip("Turn ${"XYZ"[a]}", false, { ask("TURN ROUND ${"XYZ"[a]}", 90.0, "°") { v -> t.turn(a, v); true } })
             } }
             if (t.uniform) PRow { FilSlider("Scale %", t.scalePct, 10.0, 300.0, 1.0, "%.0f") { v -> val k = max(1.0, v) / t.scalePct; t.scalePct = max(1.0, v); t.scaleBy(doubleArrayOf(k, k, k), "scale") } }
             else for (a in 0..2) PRow { FilSlider("Scale ${"XYZ"[a]} %", t.axisPct[a], 10.0, 300.0, 1.0, "%.0f") { v -> val k = max(1.0, v) / t.axisPct[a]; t.axisPct[a] = max(1.0, v); t.scaleBy(DoubleArray(3) { if (it == a) k else 1.0 }, "scale$a") } }
@@ -7369,7 +7432,11 @@ class EditorActivity : ComponentActivity() {
                 when (k) {
                     ClayTool.OWN -> go(intArrayOf(1, 1, 1))
                     ClayTool.BOX -> keypad = Keypad("PARTS A SIDE", 3.0, null, unit = "") { s -> val n3 = LatticeRules.parseSize(s) ?: return@Keypad "Type 2 to 8 parts a side"; go(n3); null }
-                    else -> ask(if (k == ClayTool.BALL) "PARTS A SIDE" else "SIDES ROUND IT", if (k == ClayTool.BALL) 4.0 else 12.0, "") { v -> go(intArrayOf(v.roundToInt().coerceIn(2, 60), 3, 3)); true }
+                    ClayTool.BALL -> ask("PARTS A SIDE", 4.0, "") { v -> go(intArrayOf(v.roundToInt().coerceIn(2, 60), 3, 3)); true }
+                    else -> keypad = Keypad("SIDES x RINGS", 12.0, null, "x", "") { s ->  // "24", or "24 x 16" with the rings along it
+                        val v = ClayRules.sidesRings(s) ?: return@Keypad "Type the sides round it, or sides x rings: 24 x 16"
+                        go(intArrayOf(v[0], v[1], v[1])); null
+                    }
                 }
             })
         } }
@@ -8865,6 +8932,7 @@ class EditorActivity : ComponentActivity() {
                             for ((k, t) in Hand.caption(playSay).withIndex())
                                 Text(t, color = if (k == 0) Color.White else Color(0xFFC9CED4), fontSize = if (k == 0) 15.sp else 12.5.sp,
                                     fontWeight = if (k == 0) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center)
+                            if (playNote.isNotEmpty()) Text(playNote, color = Color(0xFFFFD27A), fontSize = 14.sp, textAlign = TextAlign.Center)
                         }
                     }
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))

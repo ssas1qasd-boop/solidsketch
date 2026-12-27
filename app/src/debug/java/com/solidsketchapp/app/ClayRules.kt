@@ -15,6 +15,13 @@ object ClayRules {
     const val POINTS = 0; const val EDGES = 1; const val FACES = 2
     const val SHARP = 10.0
 
+    /** A cylinder's cage as typed: "24" (three rings) or "24 x 16"; null when it is neither. */
+    fun sidesRings(s: String): IntArray? {
+        val v = s.split('x').map { it.trim().toIntOrNull() ?: return null }
+        if (v.size > 2 || v[0] !in 3..200 || v.getOrElse(1) { 3 } !in 1..200) return null
+        return intArrayOf(v[0], v.getOrElse(1) { 3 })
+    }
+
     class Cage(val data: DoubleArray) {
         val nv = data[0].toInt()
         val nf = data[1].toInt()

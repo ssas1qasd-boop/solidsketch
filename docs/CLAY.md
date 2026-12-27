@@ -7,6 +7,8 @@ Core: `sscore/src/clay_geom.hpp`, `clay.cpp`, `ss_clay.h` (native tests 1900-190
 Host fitter: `tools/clay/`: `ship.cpp` (shapes every part and writes the steps), `measure.cpp` (mm, part by part, against the
 drawing set), `start.cpp` (box, ball or cylinder for the hull), `build.py` (the replay `recipe.txt`), `fromss.py` (the bodies the
 app saved, for `measure`). Emulator plan `clay-ship` replays the whole ship.
+`film.py`: the same build as a film (`film.txt`, plan `clay-film`) and its steps (`steps.json`): every step numbered and explained, Clay steps touched on the
+panel itself (`ClayHand.kt`, replay line `byhand 1 pace`; picks by number and many points at once stay commands), `note` a line under the caption, `fly` the view over ms.
 
 | Tool | Where | What it does |
 |---|---|---|

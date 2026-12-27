@@ -1344,13 +1344,16 @@ elif [ "$PLAN" = clay ]; then  # docs/CLAY.md: Lattice on a part, Clay (points, 
   quick "  Apply" part apply
   quick "  still has its cage" clay start last kept
   quick "  Cancel" clay cancel
-elif [ "$PLAN" = clay-ship ]; then  # the spacecraft shaped from balls and cylinders on the drawing's own views (tools/clay, docs/CLAY.md)
-  STEP_FILES="clay-ship.ss"
+elif [ "$PLAN" = clay-ship ] || [ "$PLAN" = clay-film ]; then  # the spacecraft shaped from balls and cylinders on the drawing's own views (tools/clay, docs/CLAY.md)
+  STEP_FILES="clay-ship.ss"; R=recipe.txt
+  if [ "$PLAN" = clay-film ]; then  # the same build as a film: tools/clay/film.py; smaller panels leave the work in sight
+    R=film.txt; adb shell wm density 330; sleep 5
+  fi
   cshot() { sleep 2; adb exec-out screencap -p > "$OUT/shots/ship-$1.png"; }
-  for f in recipe.txt set/plan.png set/front.png set/side.png set/pages.pdf; do adb shell "run-as $PKG sh -c 'cat > files/$(basename $f)'" < tools/clay/$f; done
+  for f in $R set/plan.png set/front.png set/side.png set/pages.pdf; do adb shell "run-as $PKG sh -c 'cat > files/$(basename $f)'" < tools/clay/$f; done
   # pictures while it is being shaped, one every 40 s
   ( n=0; while sleep 40; do n=$((n+1)); adb exec-out screencap -p > "$OUT/shots/build-$(printf %03d $n).png" 2>/dev/null; done ) & SNAP=$!
-  WAIT=5400; quick "Shape the spacecraft" play recipe.txt; WAIT=300
+  WAIT=9000; quick "Shape the spacecraft" play $R; WAIT=300
   kill $SNAP
   cshot 00-end
   quick "Save" save clay-ship.ss
