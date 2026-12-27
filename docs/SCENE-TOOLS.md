@@ -24,7 +24,7 @@ Also in Material: Graphite, Blue glass and Bright white (its shaded side stays l
 `recipe.txt`, one line each. The app runs that file with its own tools: test command `play <file in filesDir>`
 (`EditorActivity.play`; each step is logged with the tag SSPLAY, a failed step is counted and the rest goes on).
 Lines: `pdf` reference file · `tapplane` / `taps` / `tapprofiles` sections traced by finger over the PDF page · `chip` / `type` / `fold` panel taps ·
-`frame` view for the next trace · `made` body from the last tool · `scene` / `scene-set` / `stroke` / `scene-end` · `mirror2` · `shift` · `drop` · `clean` ·
+`frame` view for the next trace · `made` body from the last tool · `scene` / `scene-set` / `stroke` / `scene-end` · `mirror2` · `shift` · `drop` · `tidy` (hide the sketches and the PDF page) · `clean` ·
 `bool union|subtract|intersect A B [keep]` · `cam` · `orbit <degrees> <seconds>` · `gone` · `name` · `paint2` · `studio` · `say` caption ·
 `expect body volume` (within 3 % of the host's body). Emulator plan `craft` plays it on camera, saves `spacecraft.ss` and writes
 `play.md`; pictures and video go to the branch `spacecraft-shots`.

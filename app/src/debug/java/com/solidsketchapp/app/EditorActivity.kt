@@ -1099,7 +1099,8 @@ class EditorActivity : ComponentActivity() {
                     if (t.kind == SceneTool.SMOOTH || t.kind == SceneTool.MOUNTAIN) t.changed()
                     redraw(); done(true, args.joinToString(" "))
                 }
-                "scene-end" -> { val n = extruder.bodies.size; if (args.getOrNull(0) == "apply") scene?.apply() else closeScene()
+                "scene-end" -> { val n = if (args.getOrNull(0) == "apply") extruder.bodies.size else n0  // a field line is made when the finger lifts
+                    if (args.getOrNull(0) == "apply") scene?.apply() else closeScene()
                     testWaitIdle {  // the body is made beside the screen
                         val made = extruder.bodies.size > n
                         args.getOrNull(1)?.let { if (made) nameBody(extruder.bodies.last(), it) }
@@ -1124,6 +1125,10 @@ class EditorActivity : ComponentActivity() {
                     if (b == null || !(b.name.startsWith("Loft") || b.name.startsWith("Revolve"))) done(false, "nothing was made") else { nameBody(b, args[0]); dropProfiles(); n0 = extruder.bodies.size; done(true, args[0]) }
                 }
                 "drop" -> { dropProfiles(); done(true, "") }
+                "tidy" -> {  // the sketches and the PDF page are hidden, as with their eyes in the Items list
+                    dropProfiles(); archiveSketch(); kept = kept.map { it.withHidden(true) }
+                    refImg?.hidden = true; clearSelection(); redraw(); done(true, "${kept.size} sketches hidden")
+                }
                 "gone" -> {
                     val b = extruder.bodies.firstOrNull { it.name == args[0] } ?: return done(false, "no body")
                     step("Delete"); extruder.setBodies(extruder.bodies.filter { it.id != b.id }); n0 = extruder.bodies.size; redraw(); done(true, args[0])
@@ -1145,7 +1150,7 @@ class EditorActivity : ComponentActivity() {
                         val k = i % v.size
                         // closer than 14 dp to the last or the first point it would be a corner or close the curve: zoom in there first, like a finger does
                         val d = if (i == 0 || i == v.size) 1e9 else min(apart(i, i - 1), if (i > 2) apart(i, 0) else 1e9)
-                        val need = d / 18
+                        val need = if (d < 0.5) d / 40 else d / 18  // a tiny shape: from so near that it does not snap to its neighbours
                         val s = SsView.project(cam, p.toWorld(q[k][0], q[k][1]))
                         val f = hand.free()
                         val open = s != null && s[0] in f[0]..f[2] && s[1] in f[1]..f[3] + 20 && !hand.covers(s[0], s[1])
@@ -1360,8 +1365,11 @@ class EditorActivity : ComponentActivity() {
                     val w = args.drop(1).map { it.toDouble() }.chunked(3) { it.toDoubleArray() }
                     val dn = resources.displayMetrics.density
                     val s = w.map { SsView.project(cam, it) ?: return done(false, "behind the camera") }
-                    val p = SceneRules.resample(s, max(2, (ms / 16).toInt()))
                     val lines = scene?.takeIf { it.kind == SceneTool.LINES }; val had = lines?.inks?.size ?: 0
+                    // a line that begins on the body's very edge: the finger comes down just inside it
+                    val on = if (lines == null || lines.touches(s[0][0], s[0][1])) s
+                             else SceneRules.resample(s, 60).dropWhile { !lines.touches(it[0], it[1]) }.takeIf { it.size > 30 } ?: s
+                    val p = SceneRules.resample(on, max(2, (ms / 16).toInt()))
                     val t = SystemClock.uptimeMillis()
                     fun send(i: Int, action: Int) {
                         if (playing) hand.draw(p[i][0], p[i][1], action != MotionEvent.ACTION_UP) else testDot = p[i]

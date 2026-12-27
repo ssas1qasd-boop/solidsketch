@@ -102,6 +102,8 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         return if (Mover.len(DoubleArray(3) { p[it] - h.second[it] }) < max(8 * penWidth, 0.01 * host.cam[SsView.DIST])) body to p else h
     }
 
+    fun touches(x: Double, y: Double) = touch(x, y)?.first === body
+
     /** True: the finger is this tool's; false: the camera's. */
     fun down(x: Double, y: Double): Boolean {
         grab = false
@@ -185,7 +187,10 @@ class SceneTool(val kind: Int, var body: Extruder.Body, private val host: Host) 
         host.commit("Groove", b, make) { nb -> if (nb != null) body = nb }
     }
 
-    private fun loops(s: List<DoubleArray>) = s.size > 8 && hypot(s.last()[0] - s[0][0], s.last()[1] - s[0][1]) < 14
+    private fun loops(s: List<DoubleArray>): Boolean {  // it comes back to where it began (a short line's ends are near each other too)
+        val gap = hypot(s.last()[0] - s[0][0], s.last()[1] - s[0][1])
+        return s.size > 8 && gap < 14 && SceneRules.length2(s) > max(40.0, 4 * gap)
+    }
 
     /** Project: the drawn outlines (world points, closed or not, the direction they are projected along) onto the body. */
     fun project(lines: List<Triple<List<DoubleArray>, Boolean, DoubleArray>>, then: (Boolean) -> Unit) {

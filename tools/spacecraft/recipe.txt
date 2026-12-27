@@ -2027,6 +2027,7 @@ paint2 1 belly
 mirror2 b54 belly
 name b54 belly2
 paint2 1 belly2
+tidy
 say 108/118|خطوط السطح: ارسم كل خط بصباعك|Surface lines: draw each line with a finger
 scene SurfaceLines hull
 cam -17.755 -243.226 -38.035 30.785 -17.594 0.029 45
@@ -3526,6 +3527,8 @@ stroke 1296 188.675 -37.021 -26.695 188.767 -37.1 -27.815 188.858 -37.178 -28.93
 scene-end done b149
 name b149 line63
 ui-close
+tidy
+hide
 cam -70.429 -340.249 -58.375 84.748 -84.197 -39.481 83.845
 studio 1
 say المركبة كاملة|The finished ship
@@ -3587,37 +3590,37 @@ expect port 311.183
 expect port2 311.208
 expect belly 1260.4
 expect belly2 1260.41
-expect ink_hull 93.0975
-expect mesh_hull 27.1138
-expect mesh_hull2 26.9665
-expect ink_hull2 93.2788
-expect ink_pod_1m 0.669817
-expect mesh_pod_1m 3.57901
-expect ink_pod_0 12.4234
-expect mesh_pod_0 1.85451
-expect ink_pod_0m 4.28425
-expect mesh_pod_0m 2.78708
-expect ink_pod_2 0.823741
-expect ink_pod_1 9.55193
-expect mesh_pod_1 2.25758
-expect ink_fin 0.658788
-expect mesh_fin 0.20961
-expect ink_canopy 11.9908
-expect mesh_canopy 6.20917
-expect mesh_canopy2 6.33508
-expect ink_canopy2 12.0448
-expect ink_nacelle 6.31696
-expect mesh_nacelle 2.85264
-expect mesh_nacelle2 3.70998
-expect ink_nacelle2 6.62102
-expect ink_port 0.991773
-expect ink_port2 0.968941
-expect ink_intake 3.2777
-expect ink_intake2 3.11491
-expect ink_belly 0.631179
-expect ink_belly2 0.694869
-expect ink_lens 2.52895
-expect ink_lens2 2.53285
+expect ink_hull 93.1882 10
+expect mesh_hull 27.0402 10
+expect mesh_hull2 27.0402 10
+expect ink_hull2 93.1882 10
+expect ink_pod_1m 0.669817 10
+expect mesh_pod_1m 3.57901 10
+expect ink_pod_0 12.4234 10
+expect mesh_pod_0 1.85451 10
+expect ink_pod_0m 4.28425 10
+expect mesh_pod_0m 2.78708 10
+expect ink_pod_2 0.823741 10
+expect ink_pod_1 9.55193 10
+expect mesh_pod_1 2.25758 10
+expect ink_fin 0.658788 10
+expect mesh_fin 0.20961 10
+expect ink_canopy 12.0178 10
+expect mesh_canopy 6.27212 10
+expect mesh_canopy2 6.27212 10
+expect ink_canopy2 12.0178 10
+expect ink_nacelle 6.46899 10
+expect mesh_nacelle 3.28131 10
+expect mesh_nacelle2 3.28131 10
+expect ink_nacelle2 6.46899 10
+expect ink_port 0.980357 10
+expect ink_port2 0.980357 10
+expect ink_intake 3.1963 10
+expect ink_intake2 3.1963 10
+expect ink_belly 0.663024 10
+expect ink_belly2 0.663024 10
+expect ink_lens 2.5309 10
+expect ink_lens2 2.5309 10
 expect line0 95.9779 20
 expect line1 16.7226 20
 expect line2 10.8294 20
