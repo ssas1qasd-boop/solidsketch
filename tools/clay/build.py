@@ -27,7 +27,7 @@ for l in shapes:
         out += [l, look(now, k, part[:3] in ('pod', 'wel', 'rin'))]; k += 1; continue
     out.append(l)
     if l.startswith('name last '):
-        out += [f'expect {part} {volume(now):.3f} 0.2', f'paint2 {colour(part)} {part}'] if part not in ('duct', 'bed') else [f'expect {part} {volume(now):.3f} 0.2']; k = -1
+        out += [f'expect {part} {volume(now):.3f} 0.02', f'paint2 {colour(part)} {part}'] if part not in ('duct', 'bed') else [f'expect {part} {volume(now):.3f} 0.02']; k = -1
 S = lambda ar, en: out.append(f'say {ar}|{en}')
 i = next(i for i, l in enumerate(out) if l == 'name last nacelle'); i = max(j for j in range(i) if out[j].startswith('say المحرك العلوي: أسطوانة') or 'nacelle: a cylinder' in out[j])
 # the openings and seams go on hull and canopy while nothing else stands in the finger's way

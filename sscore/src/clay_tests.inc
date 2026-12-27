@@ -20,6 +20,22 @@
              ss_free(c); if (s) ss_free(s);
              return o;
          }, false},
+        {"clay cage: the points of a box and a ball are numbered in one order, whatever the compiler (a recorded build names them)", [] {
+             Outcome o = checks();
+             const double a[9] = {0, 0, 0, 20, 10, 6, 2, 2, 2}, b[7] = {-20, -20, 0, 20, 20, 40, 8};
+             for (int ball = 0; ball < 2; ++ball) {
+                 char err[256] = ""; int n = 0;
+                 double *c = ss_clay_make(ball ? SS_CLAY_BALL : SS_CLAY_BOX, ball ? b : a, ball ? 7 : 9, &n, err, sizeof err);
+                 expect(o, c != nullptr, std::string("cage: ") + err);
+                 if (!c) return o;
+                 int next = 0; bool order = true;  // walking the faces, a point not seen before has the next number
+                 const double *q = c + 3 + 3 * int(c[0]);
+                 for (int f = 0; f < int(c[1]); ++f) { const int m = int(*q++); for (int i = 0; i < m; ++i) { const int p = int(*q++); if (p > next) order = false; if (p == next) ++next; } }
+                 expect(o, order && next == int(c[0]), std::string(ball ? "ball" : "box") + ": in order, " + std::to_string(next) + " points");
+                 ss_free(c);
+             }
+             return o;
+         }, false},
         {"clay hollow: the top of a box inset by 1 and pushed 3 in leaves an open pocket of the right size", [] {
              Outcome o = checks();
              const double a[9] = {0, 0, 0, 20, 10, 6, 4, 3, 2};

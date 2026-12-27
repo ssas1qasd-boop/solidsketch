@@ -108,18 +108,18 @@ template <class Put> Cage grid(int nx, int ny, int nz, Put put) {
         if (fresh) c.v.push_back(put(i, j, k));
         return it->second;
     };
-    const auto quad = [&](int a, int b, int d, int e) { c.f.push_back({a, b, d, e}); };
+    // written in braces: points are numbered in the order they are written, whatever the compiler (arguments of a call have no order)
     for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
-        quad(at(i, j, 0), at(i, j + 1, 0), at(i + 1, j + 1, 0), at(i + 1, j, 0));
-        quad(at(i, j, nz), at(i + 1, j, nz), at(i + 1, j + 1, nz), at(i, j + 1, nz));
+        c.f.push_back({at(i, j, 0), at(i, j + 1, 0), at(i + 1, j + 1, 0), at(i + 1, j, 0)});
+        c.f.push_back({at(i, j, nz), at(i + 1, j, nz), at(i + 1, j + 1, nz), at(i, j + 1, nz)});
     }
     for (int k = 0; k < nz; ++k) for (int i = 0; i < nx; ++i) {
-        quad(at(i, 0, k), at(i + 1, 0, k), at(i + 1, 0, k + 1), at(i, 0, k + 1));
-        quad(at(i, ny, k), at(i, ny, k + 1), at(i + 1, ny, k + 1), at(i + 1, ny, k));
+        c.f.push_back({at(i, 0, k), at(i + 1, 0, k), at(i + 1, 0, k + 1), at(i, 0, k + 1)});
+        c.f.push_back({at(i, ny, k), at(i, ny, k + 1), at(i + 1, ny, k + 1), at(i + 1, ny, k)});
     }
     for (int k = 0; k < nz; ++k) for (int j = 0; j < ny; ++j) {
-        quad(at(0, j, k), at(0, j, k + 1), at(0, j + 1, k + 1), at(0, j + 1, k));
-        quad(at(nx, j, k), at(nx, j + 1, k), at(nx, j + 1, k + 1), at(nx, j, k + 1));
+        c.f.push_back({at(0, j, k), at(0, j, k + 1), at(0, j + 1, k + 1), at(0, j + 1, k)});
+        c.f.push_back({at(nx, j, k), at(nx, j + 1, k), at(nx, j + 1, k + 1), at(nx, j, k + 1)});
     }
     if (int(c.v.size()) > kMaxCage) refuse("Too many control points");
     return c;
