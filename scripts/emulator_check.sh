@@ -43,7 +43,7 @@ adb shell settings put global hide_error_dialogs 0 || true
 # the marker must exist before the loop starts, or the loop ends at once (run 4 had no video for that reason)
 touch "$OUT/.recording"
 # the next piece starts 5 s before the last one ends, so that nothing is missing between them
-( n=1; while [ -f "$OUT/.recording" ]; do echo "$n $(date +%T.%3N)" >> "$OUT/rec-start.txt"; adb shell screenrecord --bit-rate 4000000 --time-limit 170 /sdcard/ss-rec-$(printf %02d $n).mp4 < /dev/null >> "$OUT/screenrecord.txt" 2>&1 & p=$!; for _ in $(seq 165); do sleep 1; kill -0 $p 2>/dev/null || break; done; n=$((n+1)); done; wait ) &
+( n=1; while [ -f "$OUT/.recording" ]; do echo "$n $(date +%T.%3N) $(adb shell date +%T.%3N | tr -d '\r')" >> "$OUT/rec-start.txt"; adb shell screenrecord --bit-rate 4000000 --time-limit 170 /sdcard/ss-rec-$(printf %02d $n).mp4 < /dev/null >> "$OUT/screenrecord.txt" 2>&1 & p=$!; for _ in $(seq 165); do sleep 1; kill -0 $p 2>/dev/null || break; done; n=$((n+1)); done; wait ) &
 
 adb shell am start -W -n $PKG/.EditorActivity > "$OUT/start.txt" 2>&1
 sleep 8
@@ -1372,7 +1372,8 @@ elif [ "$PLAN" = clay-ship ] || [ "$PLAN" = clay-film ]; then  # the spacecraft 
   quick "Open it again" open clay-ship.ss
   quick "  the drawings too" views count 3
   far iso; cshot 07-reopened
-  { echo '```'; grep -o "SSPLAY.*" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
+  { echo '```'; grep "SSPLAY" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"  # with the phone's clock: when each step is in the video
+  cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"
   python3 - "$OUT" <<'PY'
