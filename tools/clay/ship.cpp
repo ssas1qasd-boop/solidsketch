@@ -114,15 +114,18 @@ static std::vector<double> places(const Grid &R, int from, int to, int parts, do
     return o;
 }
 static V3 spot(const std::vector<V3> &q, double at) { const int m = int(q.size()), i = int(at); const double t = at - i; return q[i % m] * (1 - t) + q[(i + 1) % m] * t; }
-/** Sections of a drawing whose Loft has long twisted strips: twice the points, and a section halfway between each two, taken on the
+/** Sections of a drawing whose Loft has long twisted strips: twice the points, and [cuts] - 1 sections between each two, taken on the
  *  drawing's own triangles (each strip folds along one of its two diagonals; [t] tells which). */
-static Grid between(const Grid &R, const Tree &t) {
+static Grid between(const Grid &R, const Tree &t, int cuts) {
     const int m = int(R[0].size()); Grid g;
     const auto mid = [](const V3 &a, const V3 &b) { return (a + b) * 0.5; };
     for (std::size_t k = 0; k < R.size(); ++k) {
         std::vector<V3> q; for (int i = 0; i < m; ++i) { q.push_back(R[k][i]); q.push_back(mid(R[k][i], R[k][(i + 1) % m])); } g.push_back(q);
         if (k + 1 == R.size()) break;
-        std::vector<V3> h; for (int i = 0; i < m; ++i) { const int j = (i + 1) % m; h.push_back(mid(R[k][i], R[k + 1][i])); const V3 a = mid(R[k][i], R[k + 1][j]), b = mid(R[k][j], R[k + 1][i]); h.push_back(t.near(a).d < t.near(b).d ? a : b); } g.push_back(h);
+        for (int c = 1; c < cuts; ++c) {
+            const double w = double(c) / cuts; const auto on = [&](const V3 &a, const V3 &b) { return a * (1 - w) + b * w; };
+            std::vector<V3> h; for (int i = 0; i < m; ++i) { const int j = (i + 1) % m; const V3 &a = R[k][i], &b = R[k + 1][j], &d = R[k][j], &e = R[k + 1][i]; h.push_back(on(a, e)); h.push_back(t.near(mid(a, b)).d < t.near(mid(d, e)).d ? on(a, b) : on(d, e)); } g.push_back(h);
+        }
     }
     return g;
 }
@@ -413,24 +416,24 @@ int main(int ac, char **av) {
     }
     if (only == "canopy" || only == "body") return 0;
     const Grid duct0 = rings(in + "/duct.rings"), lining0 = rings(in + "/lining.rings");
-    const Grid duct = between(duct0, Tree(read(in + "/duct.txt"))), lining = between(lining0, Tree(read(in + "/intake.txt")));
+    const int cuts = int(env("CUTS", 4)); const Grid duct = between(duct0, Tree(read(in + "/duct.txt")), cuts), lining = between(lining0, Tree(read(in + "/intake.txt")), cuts);
+    const auto &r1 = duct[cuts]; std::vector<V3> first; const double at = 0.2;  // where the lining's front plane cuts the hollow, between its second and third sections: up to there it is the engine's own skin
+    { const auto &q = duct[cuts + 1]; for (std::size_t i = 0; i < r1.size(); ++i) first.push_back(r1[i] * (1 - at * cuts) + q[i] * (at * cuts)); }
     {
         const Grid N = rings(in + "/nacelle.rings"); const int m = int(N[0].size());
         const int n = int(env("NN", 32)), f = int(env("NF", 8)), g = int(env("NG", 5)); Loft loft = sided(N, n, int(env("NK", 16)), n - 12, {{0, 1, f}, {1, 2, g}, {2, m, n - f - g}}, env("NB", 3));  // its corners: points 0, 1 and 2
         Shaping s = tube(r, "nacelle", "المحرك العلوي", read(in + "/nacelle.txt"), loft.grid(), {4, false, 1, 0.02, 0, {n - 12, n - 12 + f, (n - 12 + f + g) % n}, 35, &loft}, log);
-        hollow(s, "nacelle", "المحرك العلوي", N[0][18], [&] { Grid g{duct[2]}; g.insert(g.end(), lining.begin(), lining.end()); return g; }());
+        hollow(s, "nacelle", "المحرك العلوي", N[0][18], [&] { Grid g{duct[cuts], first}; g.insert(g.end(), lining.begin(), lining.end()); return g; }());
         s.done(2, "nacelle");
         const Tree out(read(in + "/nacelle.txt"));
         log << "  hollow: volume " << volume(surface(s.c, 2)) << ", closed\n";
     }
-    { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, int(env("SIDES", 64)), log); s.done(2, "duct"); }
-    { std::ofstream no; Shaping s = straight(r, "bed", "مكان البطانة", read(in + "/intake.txt"), lining, int(env("SIDES", 64)), no); s.done(2, "bed"); }  // the lining before it is hollow: what it needs taken out of the hull
+    { Shaping s = straight(r, "duct", "تجويف المدخل", read(in + "/duct.txt"), duct, int(env("SIDES", 96)), log); s.done(int(env("IN", 1)), "duct"); }
+    { std::ofstream no; Shaping s = straight(r, "bed", "مكان البطانة", read(in + "/intake.txt"), lining, int(env("SIDES", 96)), no); s.done(int(env("IN", 1)), "bed"); }  // the lining before it is hollow: what it needs taken out of the hull
     {
-        Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, int(env("SIDES", 64)), log);
-        std::vector<V3> first; double h = 0.4;  // where the lining's front plane cuts the hollow, between its second and third sections
-        for (std::size_t i = 0; i < duct[2].size(); ++i) first.push_back(duct[2][i] * (1 - h) + duct[3][i] * h);
-        hollow(s, "lining", "بطانة المدخل", lining[0][32], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + 3, duct.end()); return g; }());
-        s.done(2, "lining");
+        Shaping s = straight(r, "lining", "بطانة المدخل", read(in + "/intake.txt"), lining, int(env("SIDES", 96)), log);
+        hollow(s, "lining", "بطانة المدخل", lining[0][32], [&] { Grid g{first}; g.insert(g.end(), duct.begin() + cuts + 1 + (cuts > 3), duct.end()); return g; }());
+        s.done(int(env("IN", 1)), "lining");
         log << "  hollow: volume " << volume(surface(s.c, 2)) << "\n";
     }
     {

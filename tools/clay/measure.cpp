@@ -90,9 +90,20 @@ int main(int c, char **v) {
         const bool tiny = n.rfind("ring", 0) == 0; if (!tiny) { row(n, "clay to drawing", s, more); row(n, "drawing to clay", r, more); } else { auto &q = small["rings_" + n.substr(6)]; for (auto *x : {&s, &r}) for (std::size_t i = 0; i < x->e.size(); ++i) q.add(x->e[i], x->at[i]); } }
     for (auto &[n, s] : small) row(n, "both ways", s, more);
     std::puts("== the same, only what can be seen: places inside another body left out");
+    // the engine's hollow and the lining's outside lie on each other all round, behind the lining's front plane: a joint nobody sees
+    V fo{}, fn{}; { std::ifstream f(B + "/lining.rings"); std::string l; std::getline(f, l); std::istringstream q(l); std::vector<V> r; V p; while (q >> p[0] >> p[1] >> p[2]) r.push_back(p);
+        fo = r[0]; for (std::size_t i = 1; i + 1 < r.size(); ++i) { const V u{r[i][0] - fo[0], r[i][1] - fo[1], r[i][2] - fo[2]}, w{r[i + 1][0] - fo[0], r[i + 1][1] - fo[1], r[i + 1][2] - fo[2]}; fn[0] += u[1] * w[2] - u[2] * w[1]; fn[1] += u[2] * w[0] - u[0] * w[2]; fn[2] += u[0] * w[1] - u[1] * w[0]; }
+        const double k = std::sqrt(fn[0] * fn[0] + fn[1] * fn[1] + fn[2] * fn[2]); for (double &x : fn) x /= k; }
+    const auto split = [&](std::vector<V> &p, std::vector<V> &joint) {
+        std::vector<V> o; for (const V &x : p) { const double h = std::fabs((x[0] - fo[0]) * fn[0] + (x[1] - fo[1]) * fn[1] + (x[2] - fo[2]) * fn[2]);
+            (h > .05 && lt.dist(x) < .3 && dt.dist(x) > .3 ? joint : o).push_back(x); } p.swap(o); };
     std::map<std::string, Mesh> whole{{"hull", b["hull"]}, {"canopy", b["canopy"]}, {"fin", b["fin"]}, {"nacelle", b["nacelle"]}, {"nacelle2", mirrored(b["nacelle"])}}; std::map<std::string, Tree> wt; for (auto &[n, m] : whole) wt.emplace(n, m);
     for (std::string n : {"hull", "canopy", "nacelle", "lining", "fin", "pod_0", "pod_1", "pod_2"}) { if (!a.count(n)) continue; std::vector<const Tree *> u; for (auto &[k, t] : wt) if (k != n && !(n == "lining" && k == "nacelle")) u.push_back(&t);
-        const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; Stat s = far(samples(a[n], .8), hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}, nullptr, u), r = far(samples(b[n], .8), {&ta}, hollow ? &dt : nullptr, u);
+        const Tree ta(a[n]), tb(b[n]); const bool hollow = n == "nacelle" || n == "lining"; 
+        std::vector<V> ps = samples(a[n], .8), qs = samples(b[n], .8), pj, qj;
+        if (hollow) { split(ps, pj); split(qs, qj); }
+        Stat s = far(ps, hollow ? std::vector<const Tree *>{&tb, &dt, &lt} : std::vector<const Tree *>{&tb}, nullptr, u), r = far(qs, {&ta}, hollow ? &dt : nullptr, u);
+        if (hollow) { Stat j = far(pj, {&tb, &dt, &lt}, nullptr, u), h = far(qj, {&ta}, &dt, u); for (std::size_t i = 0; i < h.e.size(); ++i) j.add(h.e[i], h.at[i]); row(n, "hidden joint, engine on lining", j, more); }
         for (std::size_t i = 0; i < r.e.size(); ++i) s.add(r.e[i], r.at[i]); row(n, "seen, both ways", s, more); }
     for (auto n : {"nacelle", "lining"}) if (a.count(n)) { a[std::string(n) + "2"] = mirrored(a[n]); b[std::string(n) + "2"] = mirrored(b[n]); }
     std::vector<std::string> nm; for (auto &[n, m] : a) nm.push_back(n);
