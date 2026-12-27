@@ -63,6 +63,12 @@ class Hand(private val root: View) {
         canTap(n) && text(n).let { if (label.endsWith("*")) it.startsWith(label.dropLast(1)) else it == label }
     }
 
+    /** What there is to tap, for the log. */
+    fun names() = nodes().filter { canTap(it) }.map { text(it) }.filter { it.isNotEmpty() }.joinToString(" · ").take(300)
+
+    /** Is there a panel that folds? */
+    fun folds() = nodes().any { canTap(it) && text(it).let { t -> t.endsWith("More ▾") || t.endsWith("Less ▴") } }
+
     /** The value button at the right of the slider named [label]. */
     private fun valueOf(label: String): SemanticsNode? {
         val all = nodes()
@@ -155,7 +161,7 @@ class Hand(private val root: View) {
         tapPx(b.center.x, b.center.y, 1) { then(true) }
     }
 
-    fun chip(label: String, then: (Boolean) -> Unit) = press({ button(label) }, 4, then)
+    fun chip(label: String, then: (Boolean) -> Unit) = press({ button(label) }, 12, then)
 
     /** Folds the panel to its short form, or opens it. */
     fun fold(open: Boolean, then: () -> Unit) {
@@ -179,7 +185,7 @@ class Hand(private val root: View) {
     }
 
     /** Taps the number of the slider [label], types [value], ✓. */
-    fun type(label: String, value: String, then: (Boolean) -> Unit) = press({ valueOf(label) }, 4) { ok -> if (ok) keys(value, then) else then(false) }
+    fun type(label: String, value: String, then: (Boolean) -> Unit) = press({ valueOf(label) }, 10) { ok -> if (ok) keys(value, then) else then(false) }
 
     companion object {
         /** "3" → "٣". */

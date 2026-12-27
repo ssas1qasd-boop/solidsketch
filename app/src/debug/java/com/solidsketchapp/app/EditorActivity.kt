@@ -580,12 +580,15 @@ class EditorActivity : ComponentActivity() {
             val t0 = SystemClock.uptimeMillis()
             testCommand(a[0], a.drop(1)) { ok, detail ->
                 if (!ok) bad++
+                if (bad > 60) { playing = false; autoTurn = turn; done(bad); return@testCommand }  // something is broken: the rest would only fail too
                 android.util.Log.i("SSPLAY", "${i + 1}/${lines.size} ${lines[i].take(60)} ${if (ok) "ok" else "FAIL"} ${SystemClock.uptimeMillis() - t0} $detail | toast=${toastText ?: ""}")
                 next(i + 1)
             }
         }
         next(0)
     }
+
+    private val SKETCH_CHIPS = setOf("Top (horizontal)", "Front (elevation)", "Side (elevation)", "Change plane", "Image*", "Curve", "Revolve")
 
     private fun dropProfiles() { profs.clear(); paths.clear(); swDeselect(); redraw() }
 
@@ -1104,7 +1107,13 @@ class EditorActivity : ComponentActivity() {
                 "pdf" -> { playPdf = java.io.File(filesDir, args[0]); done(playPdf!!.length() > 0, args[0]) }
                 "wait" -> glView.postDelayed({ done(true, "") }, args[0].toLong())
                 "hide" -> { hand.hide(); done(true, "") }
-                "chip" -> { val l = args.joinToString(" "); testWaitIdle { hand.chip(l) { ok -> testWaitIdle { done(ok, l) } } } }
+                "chip" -> {
+                    val l = args.joinToString(" ")
+                    fun tap() = hand.chip(l) { ok -> testWaitIdle { done(ok, if (ok) l else "$l is not among ${hand.names()}") } }
+                    testWaitIdle {  // the sketch's chips come with the Line tool
+                        if (l in SKETCH_CHIPS && tools.tool == SketchTools.SELECT && hand.button(l) == null) hand.chip("Line") { testWaitIdle { tap() } } else tap()
+                    }
+                }
                 "made" -> testWaitIdle {  // the body just made gets its name; the profiles it came from go
                     val b = extruder.bodies.lastOrNull()
                     if (b == null || !(b.name.startsWith("Loft") || b.name.startsWith("Revolve"))) done(false, "nothing was made") else { nameBody(b, args[0]); dropProfiles(); n0 = extruder.bodies.size; done(true, args[0]) }
@@ -1116,7 +1125,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 "type" -> { val l = args.joinToString(" "); hand.type(l.substringBeforeLast('='), l.substringAfterLast('=')) { ok -> done(ok, l) } }
                 "keys" -> hand.keys(args[0]) { ok -> done(ok, args[0]) }
-                "fold" -> hand.fold(args[0] == "0") { done(SsFold.open == (args[0] == "0"), "") }
+                "fold" -> hand.fold(args[0] == "0") { done(SsFold.open == (args[0] == "0") || !hand.folds(), "") }
                 "frame" -> {  // u0 v0 u1 v1: straight at the sketch plane, that part of it between the bars and the panel
                     val p = plane ?: return done(false, "no plane")
                     val e = DoubleArray(4) { args[it].toDouble() }
@@ -8349,7 +8358,8 @@ class EditorActivity : ComponentActivity() {
                 }
                 if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||
-                    tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null || lat != null || scene != null) {
+                    tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null || lat != null || scene != null ||
+                    selProfs.isNotEmpty() || selPath >= 0 || sw != null || pj != null) {
                     if (SsFold.open) Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) { SsHint(panelHint()) }  // web #hint: above the panel unless folded into the handle
                     Panel()
                 } else Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 8.dp), Alignment.Center) {
