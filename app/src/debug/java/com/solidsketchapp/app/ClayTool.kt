@@ -95,16 +95,18 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     val changed get() = past.isNotEmpty()
     val canUndo get() = past.isNotEmpty()
 
+    /** The middle the two sides are mirrored across: the cage's own middle now. */
+    private fun middle() { val b = cage.bounds; mid = DoubleArray(3) { ((b[it] + b[3 + it]) / 2).let { m -> if (abs(m) < 1e-6 * cage.size) 0.0 else m } } }
+
     init {
-        val b = cage.bounds
-        mid = DoubleArray(3) { ((b[it] + b[3 + it]) / 2).let { m -> if (abs(m) < 1e-6 * cage.size) 0.0 else m } }
+        middle()
         both = ClayRules.twins(cage, axis, mid[axis]).all { it >= 0 }
     }
 
     /** Both sides on across axis [a]; the same axis again: off. */
     fun setBoth(a: Int) {
         if (both && axis == a) both = false
-        else { axis = a; both = true; if (ClayRules.twins(cage, a, mid[a]).any { it < 0 }) host.toast("The cage is not the same on both sides · only the points that match move together") }
+        else { axis = a; both = true; middle(); if (ClayRules.twins(cage, a, mid[a]).any { it < 0 }) host.toast("The cage is not the same on both sides · only the points that match move together") }
         twin = null
         host.redraw()
     }
@@ -170,7 +172,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     /** Another cage to start from (before anything was shaped, or as one more undoable change). */
     fun restart(c: DoubleArray, l: Int, kind: Int) {
         remember(); sel.clear(); shape = kind; level = l
-        both = false; set(ClayRules.Cage(c)); both = ClayRules.twins(cage, axis, mid[axis]).all { it >= 0 }
+        both = false; set(ClayRules.Cage(c)); middle(); both = ClayRules.twins(cage, axis, mid[axis]).all { it >= 0 }
     }
 
     fun smooth(l: Int) { if (l == level) return; remember("level"); level = l; make() }
@@ -480,7 +482,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             "relax" -> relax(a.getOrNull(1)?.toInt() ?: 4)
             "smooth" -> smooth(a[1].toInt())
             "soft" -> { soft = n(1); host.redraw() }
-            "both" -> { both = a[1] != "off"; "xyz".indexOf(a[1]).let { if (it >= 0) axis = it }; twin = null; host.redraw() }
+            "both" -> { both = a[1] != "off"; "xyz".indexOf(a[1]).let { if (it >= 0) axis = it }; if (both) middle(); twin = null; host.redraw() }
             "undo" -> return ok(undo())
             "apply" -> apply()
             else -> return false to "unknown"
