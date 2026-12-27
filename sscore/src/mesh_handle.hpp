@@ -30,3 +30,6 @@ struct ss_mesh {
     // axis and the total angle, so the same face turned again or pulled is twisted again from the untwisted body
     std::shared_ptr<const ss::TwistState> twist;
 };
+
+extern "C" ss_mesh *ss_mesh_decode_ids(const double *vp, int nv, const int *tv, int nt, const int *id);  // encode.cpp
+extern "C" ss_mesh *ss_mesh_decode_cells(const double *vp, int nv, const int *tv, int nt, int cells);  // encode.cpp

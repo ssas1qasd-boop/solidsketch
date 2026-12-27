@@ -1,6 +1,7 @@
 # Progress
 
 ## Current milestone
+**Spacecraft v3 (2026-12-27, branch `claude/project-thread-5ahu5h`, PR 3): built, waiting for the owner's look.** 65 dimensioned profiles, `tools/spacecraft/reference.pdf` (97 pages) traced with a finger in the app: 147 bodies, run 52166743251 (3 ring volumes had a wrong expected number, corrected). Scan against the picture: lines found 91.7 %, close tone 75.6 %. Left: shading of engines and intake, glow on the hull. Not tried on a phone.
 **NOW (2026-12-04, later): Phase 10 + Zero-to-CAD prep on `ai-agents-skills`.**
 - Context: every map line and task runs in a fresh conversation, under 80 % of 4096 tokens (test everyMapLineAndTaskFitsThePhoneContext).
 - Gates on this code: data gate 1607/1607; check gate 0 holes (211 accepted map_done, all caught by the final check).

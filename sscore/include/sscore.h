@@ -93,6 +93,8 @@ void ss_free(void *p);
 /* Edges for drawing: both ends x,y,z (6 floats per edge) where faces meet at more than crease_deg, and open edges.
    Release with ss_free. */
 float *ss_mesh_edge_data(const ss_mesh *m, double crease_deg, int *count);
+/* Studio view's wires, the same way: the mesh's four-sided cells without their diagonals, also after a cut. */
+float *ss_mesh_wire_data(const ss_mesh *m, int *count);
 
 /* Why the last call on this thread failed. Valid until the next sscore call on the same thread. */
 const char *ss_last_error(void);
@@ -547,7 +549,8 @@ int ss_mesh_encode(const ss_mesh *m, double **vp, int *nv, int **tv, int *nt);
 ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt);
 /* M9 items 9-10 (sweep.cpp). Sweep: the closed planar profile (n points x, y, z) carried along the path (m points) with
    mitred corners, or each corner first replaced by an arc of radius round_r (> 0: web "Round"). Loft: k closed profiles one
-   after the other in pts (counts[i] points each), in the loft's order; smooth 1 = a Catmull-Rom skin through them, 0 = ruled.
+   after the other in pts (counts[i] points each), in the loft's order; smooth 1 = a Catmull-Rom skin through them, 0 = ruled; + 2 = Round ends (each
+   end closes past its profile, along the skin's own slope, on an even net of cells instead of a flat cap).
    Both capped; NULL with err (the web's words) when refused. */
 ss_mesh *ss_sweep(const double *profile, int n, const double *path, int m, double round_r, char *err, int err_cap);
 ss_mesh *ss_loft(const double *pts, const int *counts, int k, int smooth, char *err, int err_cap);
@@ -569,6 +572,35 @@ unsigned char *ss_stl_binary(const ss_mesh *const *m, int n, const char *header,
    "v x y z" lines (shortest exact numbers) and "f a b c" lines (1-based, numbered across the bodies). Returns a
    malloc'ed NUL-terminated text (ss_free) and its length in *size, or NULL. */
 char *ss_obj_text(const ss_mesh *const *m, int n, const char *app, int *size);
+
+/* Scene tools (docs/SCENE-TOOLS.md, owner 2026-12-26). All return a new closed body, or NULL with a message in err. */
+/* The body rounded like a subdivision surface: every triangle split 2^level per side (level 1..4), then averaged with its
+   neighbours; amount 0..1 mixes between the sharp and the smooth body. */
+ss_mesh *ss_mesh_smooth(const ss_mesh *m, double amount, int level, char *err, int err_cap);
+/* A field line drawn by one stroke (n points, 3 numbers each): a round line of radius r that thins out to its end, with
+   `companions` finer threads fanning out up to `spread` at right angles to `side` (NULL: any), and an arrowhead at each
+   of `arrows` (0..1 along the line). */
+ss_mesh *ss_field_line(const double *pts, int n, double r, int companions, double spread, const double side[3],
+                       const double *arrows, int arrow_count, char *err, int err_cap);
+/* A ground patch (corner, two sides u and v, nu x nv cells, thick below) with a mountain under each of k ridge lines:
+   counts[i] points at their crest height, falling to the ground over slope[i]. rough 0..1 adds creases (the same for the
+   same seed); the crest lines themselves keep their height. */
+ss_mesh *ss_terrain(const double corner[3], const double u[3], const double v[3], int nu, int nv, double thick,
+                    const double *pts, const int *counts, const double *slope, int k, double rough, unsigned seed,
+                    char *err, int err_cap);
+/* A round groove (`width` across, half as deep) along a line laid on the body's surface; closed: 1 = a ring. */
+ss_mesh *ss_mesh_groove(const ss_mesh *m, const double *path, int n, int closed, double width, char *err, int err_cap);
+/* Surface lines: strokes laid on m as one body of thin lines, half sunk in its surface. counts[k]: the points of line k,
+ * negative for a closed one; width[k]: how thick it is. */
+ss_mesh *ss_surface_lines(const ss_mesh *m, const double *path, const int *counts, const double *width, int lines, char *err, int err_cap);
+/* Clean lines: the mesh lines go wherever the surface bends less than angle degrees (up to 60); its edges stay. */
+ss_mesh *ss_mesh_clean(const ss_mesh *m, double angle, char *err, int err_cap);
+/* The same groove all the way round where the plane n . x = d (n of length 1) cuts the body. */
+ss_mesh *ss_mesh_ring_groove(const ss_mesh *m, const double n[3], double d, double width, char *err, int err_cap);
+/* An opening: the closed outline laid on the body's surface, sunk by depth (> 0) or raised by it (< 0) along the
+   surface's mean normal; the floor follows the surface. slope: how far the wall leans in, 0..0.9 of the way to the
+   outline's middle. */
+ss_mesh *ss_mesh_opening(const ss_mesh *m, const double *path, int n, double depth, double slope, char *err, int err_cap);
 
 #ifdef __cplusplus
 }

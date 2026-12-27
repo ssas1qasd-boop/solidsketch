@@ -204,8 +204,37 @@ class SketchTools(private val toast: (String) -> Unit) {
     var mode = 0  // 0 none, MODE_ARC, MODE_TRIM
     val arcPts = mutableListOf<DoubleArray>()
     fun startArc() { mode = MODE_ARC; arcPts.clear(); lineStart = null; toast("Tap the arc start point") }
+
+    // Curve (scene tools): every tap is a point of one smooth curve; a second tap on the last point makes it a corner, a tap
+    // on the first point closes the curve. The curve is redrawn as straight pieces after every tap.
+    val curPts = mutableListOf<DoubleArray>()
+    private val curCorner = HashSet<Int>()
+    private val curIds = mutableListOf<Int>()
+    fun startCurve() { endModes(); mode = MODE_CURVE; lineStart = null; toast("Curve · tap its first point") }
+    /** Is the next tap the first of a new curve (its undo step)? Also after an Undo took the curve away. */
+    fun curveFresh() = curPts.isEmpty() || curIds.any { SsSketch.line(sketch, it) == null }
+    /** Points tapped so far of the curve that is open. */
+    fun curvePoints() = if (curveFresh()) 0 else curPts.size
+
+    /** A tap of Curve: [near] = how close (plane mm) counts as the same point, [grid] = the points' step. */
+    fun curveTap(p: DoubleArray, near: Double, grid: Double): String {
+        if (curveFresh()) { curPts.clear(); curCorner.clear(); curIds.clear() }
+        val q = DoubleArray(2) { Math.round(p[it] / grid) * grid }
+        fun at(i: Int) = hypot(p[0] - curPts[i][0], p[1] - curPts[i][1]) <= near
+        val close = curPts.size > 2 && at(0)
+        val last = curPts.size - 1
+        val sharp = !close && last >= 0 && at(last)
+        if (sharp) curCorner.add(last) else if (!close) curPts.add(q)
+        for (i in curIds) SsSketch.removeLine(sketch, i)
+        curIds.clear()
+        val c = SketchOps.curve(curPts, curCorner, close)
+        for (i in 0 until if (close) c.size else c.size - 1) { val a = c[i]; val b = c[(i + 1) % c.size]; curIds.add(SsSketch.addLine(sketch, a[0], a[1], b[0], b[1], 0)) }
+        lastLine = 0
+        if (close) { SketchOps.inside(c)?.let { selectedAt = it }; curPts.clear(); curCorner.clear(); curIds.clear(); return "Curve closed · tap the next one, or Done" }
+        return if (sharp) "Corner" else "${curPts.size} · tap the next point · the same point again = a corner · the first point = close"
+    }
     fun startTrim() { mode = MODE_TRIM; arcPts.clear(); lineStart = null; toast("Tap the piece of a line to cut away") }
-    fun endModes() { mode = 0; arcPts.clear(); symPicks.clear(); mirLines.clear(); mirAxis = null }
+    fun endModes() { mode = 0; arcPts.clear(); curPts.clear(); curCorner.clear(); curIds.clear(); symPicks.clear(); mirLines.clear(); mirAxis = null }
 
     // ---- M9 items 4-6: Symmetry, Lock (web SY, x24Lock), Mirror sketch lines (web: Mirror ① lines ② mirroring line) ----
     private val locked = HashSet<Pair<Long, Long>>()
@@ -1136,6 +1165,7 @@ class SketchTools(private val toast: (String) -> Unit) {
 
     /** The web build's status line for these tools (hint). */
     fun hint(fingerDraws: Boolean): String {
+        if (mode == MODE_CURVE) return "Curve · tap its points (${curPts.size}) · the same point again = a corner · the first point closes it"
         if (mode == MODE_ARC) return "Arc · tap the start, the end, then a point on the curve (${arcPts.size} of 3)"
         if (mode == MODE_TRIM) return "Trim · tap the piece of a line to cut away"
         if (mode == MODE_SYM) return listOf("Symmetry · tap the line to copy", "Symmetry · tap the line to make symmetric", "Symmetry · tap the symmetry line")[symPicks.size.coerceAtMost(2)]
@@ -1394,6 +1424,7 @@ class SketchTools(private val toast: (String) -> Unit) {
         const val MODE_TRIM = 2
         const val MODE_SYM = 3
         const val MODE_MIRROR = 4
+        const val MODE_CURVE = 5
         const val POLYLINE = 2
         const val RECT = 3
         const val CIRCLE = 4

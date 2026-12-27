@@ -41,12 +41,28 @@ object SsMove {
      *  corners (web Round). Loft through the profiles in order (all points one after the other, [counts] per profile);
      *  [smooth] a curve through them, else ruled. 0 if refused ([sweepError], the web's words). */
     @JvmStatic external fun sweep(profile: DoubleArray, path: DoubleArray, round: Double): Long
-    @JvmStatic external fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long
+    @JvmStatic fun loft(pts: DoubleArray, counts: IntArray, smooth: Boolean): Long = loftEnds(pts, counts, smooth, false)
+    /** round: each end closes past its profile, smoothly, instead of flat (Loft > Round ends) */
+    @JvmStatic external fun loftEnds(pts: DoubleArray, counts: IntArray, smooth: Boolean, round: Boolean): Long
     /** M10 Loft L3: [loft] with a guide rail (x, y, z points; empty = none). */
     @JvmStatic external fun loftRail(pts: DoubleArray, counts: IntArray, smooth: Boolean, rail: DoubleArray): Long
     /** L4: the loft with end directions (a body's face normal; empty = free) and their weights (0..3). */
     @JvmStatic external fun loftTangent(pts: DoubleArray, counts: IntArray, smooth: Boolean, rail: DoubleArray, t0: DoubleArray, w0: Double, t1: DoubleArray, w1: Double): Long
     @JvmStatic external fun sweepError(): String
+    /** Scene tools (docs/SCENE-TOOLS.md; sscore scene.cpp). 0 if refused ([sweepError], on the same thread). [side] and
+     *  [arrows] may be empty; [frame] = corner, side u, side v of the ground. */
+    @JvmStatic external fun smooth(mesh: Long, amount: Double, level: Int): Long
+    @JvmStatic external fun fieldLine(pts: DoubleArray, r: Double, companions: Int, spread: Double, side: DoubleArray, arrows: DoubleArray): Long
+    @JvmStatic external fun terrain(frame: DoubleArray, nu: Int, nv: Int, thick: Double, pts: DoubleArray, counts: IntArray,
+                                    slope: DoubleArray, rough: Double, seed: Int): Long
+    @JvmStatic external fun groove(mesh: Long, path: DoubleArray, closed: Boolean, width: Double): Long
+    /** An opening: the closed outline on the body, sunk by [depth] (below 0: raised), its wall leaning in by [slope] (0..0.9). */
+    @JvmStatic external fun opening(mesh: Long, path: DoubleArray, depth: Double, slope: Double): Long
+    /** Surface lines: the strokes [pts] ([counts] points each, below 0 = closed) laid on the body as one body of thin lines. */
+    @JvmStatic external fun surfaceLines(mesh: Long, pts: DoubleArray, counts: IntArray, widths: DoubleArray): Long
+    /** Clean lines: the mesh without the lines where its surface bends less than [angle] degrees. */
+    @JvmStatic external fun clean(mesh: Long, angle: Double): Long
+    @JvmStatic external fun ringGroove(mesh: Long, n: DoubleArray, d: Double, width: Double): Long
     /** M9 items 14-16: the body's box [min x, y, z, max x, y, z], or null. */
     @JvmStatic external fun bounds(mesh: Long): DoubleArray?
     /** Bolt task: Section View: the part of the body where n . x >= d (web trimByPlane). 0 on failure. */

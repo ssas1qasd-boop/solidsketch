@@ -43,7 +43,7 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         private val shownTris: FloatArray? = src?.shownTris
             ?: if (skyParent == null) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { SsNative.renderData(it.shown, CREASE) }
         /** What is drawn: the shown mesh (base + Sky ops) or the body itself. */
-        val tris: FloatArray = src?.tris ?: shownTris ?: SsNative.renderData(mesh, CREASE) ?: FloatArray(0)
+        val tris: FloatArray = src?.tris ?: shownTris ?: SsNative.renderData(mesh, if (color == MatRules.GLOW || color == MatRules.DARK) 180.0 else CREASE) ?: FloatArray(0)
         // step 6.2: the web build v27's faces (whole smooth surfaces) and edges, worked out here (on the worker for a
         // new result), so a tap finds them ready. M10 K2: faces and chains are the base's (commands edit the base)
         val faces: IntArray = src?.faces ?: SsFaces.triFaces(mesh)
@@ -52,6 +52,12 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
         val edges: FloatArray = src?.edges
             ?: (if (skyParent == null) null else com.solidsketchapp.app.sky.SkyCache.with(mesh, sky) { SsFaces.featureEdges(it.shown) })
             ?: SsFaces.featureEdges(mesh)
+        /** Studio view's wires, worked out when first shown (a Sky body's from its drawn triangles). */
+        val wires: FloatArray by lazy { (if (skyParent == null) SsSketch.wireData(mesh) else null) ?: SceneRules.meshEdges(tris) }
+        /** The radius of a light body's thickest part (its normals are as long as its width there): the middle one of its
+         *  triangles' tightest bends. */
+        val lightRadius: Double by lazy { SceneRules.lightRadius(tris) }
+        val lightTop: DoubleArray by lazy { SceneRules.lightTop(tris) }
         /** Total length of [edges] (owner 2026-11-17: the renderer fades crowded edge lines). */
         val edgeLength: Double by lazy {
             var l = 0.0
@@ -338,6 +344,12 @@ class Extruder(private val context: Context, private val toast: (String) -> Unit
     fun namedBody(mesh: Long, name: String): Body {
         val id = synchronized(this) { nextId++ }
         return Body(id, "$name $id", PALETTE[synchronized(this) { colorIdx++ } % PALETTE.size], mesh)
+    }
+
+    /** A new body in a given colour (Field line: Glow). Safe on a worker. */
+    fun colouredBody(mesh: Long, name: String, color: Int): Body {
+        val id = synchronized(this) { nextId++ }
+        return Body(id, "$name $id", color, mesh)
     }
 
     /** A copy made by Move/Rotate with Copy (web: "Copy N", the next colour); [like] keeps a copy this session made

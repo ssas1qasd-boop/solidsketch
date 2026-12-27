@@ -365,14 +365,14 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_sweep(JNIE
     return reinterpret_cast<jlong>(res);
 }
 // pts: every profile's points one after the other (x, y, z); counts: points per profile, in the loft's order.
-extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loft(JNIEnv *env, jclass, jdoubleArray pts, jintArray counts, jboolean smooth) {
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loftEnds(JNIEnv *env, jclass, jdoubleArray pts, jintArray counts, jboolean smooth, jboolean round) {
     const jsize n = env->GetArrayLength(pts), k = env->GetArrayLength(counts);
     std::vector<double> P(n);
     std::vector<int> C(k);
     env->GetDoubleArrayRegion(pts, 0, n, P.data());
     env->GetIntArrayRegion(counts, 0, k, C.data());
     char err[256] = "";
-    ss_mesh *res = ss_loft(P.data(), C.data(), static_cast<int>(k), smooth ? 1 : 0, err, sizeof err);
+    ss_mesh *res = ss_loft(P.data(), C.data(), static_cast<int>(k), (smooth ? 1 : 0) | (round ? 2 : 0), err, sizeof err);
     g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
     return reinterpret_cast<jlong>(res);
 }
@@ -406,6 +406,67 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_loftTangen
                                    h0 ? A.data() : nullptr, w0, h1 ? B.data() : nullptr, w1, err, sizeof err);
     g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
     return reinterpret_cast<jlong>(res);
+}
+// Scene tools (docs/SCENE-TOOLS.md): Smooth, Field line, Mountain, Groove (0 if refused: sweepError on the same thread).
+static jlong scene_result(ss_mesh *res, const char *err) {
+    g_sw_err = res ? "" : (err[0] ? err : "Operation produced invalid geometry");
+    return reinterpret_cast<jlong>(res);
+}
+static std::vector<double> doubles(JNIEnv *env, jdoubleArray a) {
+    std::vector<double> v(env->GetArrayLength(a));
+    env->GetDoubleArrayRegion(a, 0, static_cast<jsize>(v.size()), v.data());
+    return v;
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_smooth(JNIEnv *, jclass, jlong m, jdouble amount, jint level) {
+    char err[256] = "";
+    return scene_result(ss_mesh_smooth(mesh(m), amount, level, err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_fieldLine(JNIEnv *env, jclass, jdoubleArray pts, jdouble r, jint companions,
+                                                                                jdouble spread, jdoubleArray side, jdoubleArray arrows) {
+    const auto P = doubles(env, pts), S = doubles(env, side), A = doubles(env, arrows);
+    char err[256] = "";
+    return scene_result(ss_field_line(P.data(), static_cast<int>(P.size() / 3), r, companions, spread, S.size() == 3 ? S.data() : nullptr,
+                                      A.data(), static_cast<int>(A.size()), err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_terrain(JNIEnv *env, jclass, jdoubleArray frame, jint nu, jint nv, jdouble thick,
+                                                                              jdoubleArray pts, jintArray counts, jdoubleArray slope, jdouble rough, jint seed) {
+    const auto F = doubles(env, frame), P = doubles(env, pts), W = doubles(env, slope);
+    std::vector<jint> C(env->GetArrayLength(counts));
+    env->GetIntArrayRegion(counts, 0, static_cast<jsize>(C.size()), C.data());
+    char err[256] = "";
+    if (F.size() != 9 || W.size() != C.size()) return scene_result(nullptr, "Bad ground");
+    return scene_result(ss_terrain(F.data(), F.data() + 3, F.data() + 6, nu, nv, thick, P.data(), reinterpret_cast<const int *>(C.data()), W.data(),
+                                   static_cast<int>(C.size()), rough, static_cast<unsigned>(seed), err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_groove(JNIEnv *env, jclass, jlong m, jdoubleArray path, jboolean closed, jdouble width) {
+    const auto P = doubles(env, path);
+    char err[256] = "";
+    return scene_result(ss_mesh_groove(mesh(m), P.data(), static_cast<int>(P.size() / 3), closed ? 1 : 0, width, err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_opening(JNIEnv *env, jclass, jlong m, jdoubleArray path, jdouble depth, jdouble slope) {
+    const auto P = doubles(env, path);
+    char err[256] = "";
+    return scene_result(ss_mesh_opening(mesh(m), P.data(), static_cast<int>(P.size() / 3), depth, slope, err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_surfaceLines(JNIEnv *env, jclass, jlong m, jdoubleArray pts, jintArray counts, jdoubleArray widths) {
+    const auto P = doubles(env, pts), W = doubles(env, widths);
+    std::vector<jint> C(env->GetArrayLength(counts));
+    env->GetIntArrayRegion(counts, 0, static_cast<jsize>(C.size()), C.data());
+    char err[256] = "";
+    size_t n = 0;
+    for (jint c : C) n += static_cast<size_t>(c < 0 ? -c : c);
+    if (n * 3 != P.size() || W.size() != C.size() || C.empty()) return scene_result(nullptr, "No lines");
+    return scene_result(ss_surface_lines(mesh(m), P.data(), reinterpret_cast<const int *>(C.data()), W.data(), static_cast<int>(C.size()), err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_clean(JNIEnv *, jclass, jlong m, jdouble angle) {
+    char err[256] = "";
+    return scene_result(ss_mesh_clean(mesh(m), angle, err, sizeof err), err);
+}
+extern "C" JNIEXPORT jlong JNICALL Java_com_solidsketchapp_app_SsMove_ringGroove(JNIEnv *env, jclass, jlong m, jdoubleArray n, jdouble d, jdouble width) {
+    const auto N = doubles(env, n);
+    char err[256] = "";
+    if (N.size() != 3) return scene_result(nullptr, "Bad plane");
+    return scene_result(ss_mesh_ring_groove(mesh(m), N.data(), d, width, err, sizeof err), err);
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_solidsketchapp_app_SsMove_sweepError(JNIEnv *env, jclass) {
     return env->NewStringUTF(g_sw_err.c_str());

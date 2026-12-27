@@ -84,6 +84,8 @@ object SsSketch {
     @JvmStatic external fun overlapReach(body: Long, prism: Long, origin: DoubleArray, n: DoubleArray): DoubleArray
     /** A mesh's edge lines for drawing, 6 floats per edge, where faces meet at more than [crease] degrees. */
     @JvmStatic external fun edgeData(mesh: Long, crease: Double): FloatArray?
+    /** Studio view's wires: four-sided cells without their diagonals, clean also after a cut. */
+    @JvmStatic external fun wireData(mesh: Long): FloatArray?
 
     // ---- body faces (step 5.7; sscore.h ss_mesh_ray_hit, ss_mesh_flat_face, ss_sketch_set_face, ss_sketch_set_origin) ----
     /** The nearest triangle of a mesh hit by a ray (6 doubles): triangle, distance; or null. */

@@ -190,7 +190,17 @@ int ss_mesh_encode(const ss_mesh *m, double **vp, int *nv, int **tv, int *nt) {
     }
 }
 
-ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt) {
+ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt) { return ss_mesh_decode_cells(vp, nv, tv, nt, 0); }
+
+// ss_mesh_decode whose first 2 * cells triangles are, two by two, the four-sided cells of a skin (Studio's wires)
+ss_mesh *ss_mesh_decode_cells(const double *vp, int nv, const int *tv, int nt, int cells) {
+    std::vector<int> id;
+    if (cells > 0) for (int i = 0; i < nt; ++i) id.push_back(i < 2 * cells ? i / 2 : cells + (i - 2 * cells) % 2);
+    return ss_mesh_decode_ids(vp, nv, tv, nt, id.empty() ? nullptr : id.data());
+}
+
+// ss_mesh_decode with the number of the cell each triangle belongs to (Studio's wires run between the cells); null: none known
+ss_mesh *ss_mesh_decode_ids(const double *vp, int nv, const int *tv, int nt, const int *id) {
     if (!vp || !tv || nv < 3 || nt < 1) {
         ss::set_error(SS_ERR_ARGS, "ss_mesh_decode: bad arguments");
         return nullptr;
@@ -212,6 +222,8 @@ ss_mesh *ss_mesh_decode(const double *vp, int nv, const int *tv, int nt) {
             }
             g.triVerts[i] = static_cast<std::uint64_t>(tv[i]);
         }
+        if (id)
+            for (int i = 0; i < nt; ++i) g.faceID.push_back(ss::kCellId + static_cast<std::uint64_t>(id[i]));
         // web C.deserialize: Manifold.ofMesh (throws when the mesh is not a closed solid; the body is skipped)
         const manifold::Manifold in(g);
         if (in.Status() != manifold::Manifold::Error::NoError || !(in.Volume() > 1e-12)) {
