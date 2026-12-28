@@ -37,3 +37,5 @@ python3 tools/train/compare.py kaggle-out/solidsketch-lora/eval.json kaggle-out/
 # owner 2026-12-05: base -> after 2,800 factory rows -> after 2,800 Zero-to-CAD rows on top
 [ -f kaggle-out/solidsketch-lora-f/eval.json ] && SS_NAMES="stage 1,stage 2" python3 tools/train/compare.py kaggle-out/solidsketch-lora-f/eval.json $( [ -f kaggle-out/solidsketch-lora-z/eval.json ] && echo kaggle-out/solidsketch-lora-z/eval.json) | tee compare-stages.txt || true
 [ -f kaggle-out/solidsketch-lora-smoke/eval.json ] && SS_NAMES="smoke" python3 tools/train/compare.py kaggle-out/solidsketch-lora-smoke/eval.json | tee compare-smoke.txt || true
+echo "GENSTAT scene: $(kaggle kernels status "$U/solidsketch-gen-s6b-test" 2>&1 | tail -1)"
+rm -rf build/sc; mkdir -p build/sc; kaggle kernels output "$U/solidsketch-gen-s6b-test" -p build/sc -q > /dev/null 2>&1; grep -ahE "SCENE|\"GEN\"| GEN |Traceback|STOP" build/sc/*.log 2>/dev/null | cut -c1-900 | sed 's/^/SCENELOG /' | head -45
