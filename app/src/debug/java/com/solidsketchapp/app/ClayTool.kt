@@ -521,6 +521,24 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
 
     // ---- a recorded build (docs/CLAY.md, "Replaying"): each word does what the panel's buttons do ----
 
+    private fun placed(v: List<List<String>>): DoubleArray {  // the cage's points with those of [v] (point, x, y, z) and their twins at their places
+        val p = cage.points(); val t = twins()
+        for (q in v) { val i = q[0].toInt(); for (d in 0..2) p[3 * i + d] = q[1 + d].toDouble(); val m = t?.get(i) ?: -1; if (m >= 0 && m != i) for (d in 0..2) p[3 * m + d] = if (d == axis) 2 * mid[axis] - q[1 + d].toDouble() else q[1 + d].toDouble() }
+        return p
+    }
+
+    /** "put" for a filmed build (docs/CLAY.md): the points are seen going to their places in [ms]; one undo step, the same numbers at the end. */
+    fun glide(v: List<List<String>>, ms: Long, post: (() -> Unit) -> Unit, done: () -> Unit) {
+        val a = cage.points(); val b = placed(v); val t0 = android.os.SystemClock.uptimeMillis()
+        remember(); mode = ClayRules.POINTS; sel.clear(); sel.addAll(v.map { it[0].toInt() })
+        fun step() {
+            val s = ((android.os.SystemClock.uptimeMillis() - t0).toDouble() / ms).coerceIn(0.0, 1.0); val k = s * s * (3 - 2 * s)
+            set(cage.withPoints(if (s < 1.0) DoubleArray(a.size) { a[it] + (b[it] - a[it]) * k } else b))
+            if (s < 1.0) post { step() } else done()
+        }
+        step()
+    }
+
     fun command(a: List<String>): Pair<Boolean, String> {
         fun n(i: Int) = a[i].toDouble()
         fun ok(b: Boolean) = b to "${cage.nv} points, ${sel.size} picked"
@@ -549,8 +567,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             "size" -> return ok(sizeTo("xyz".indexOf(a[1]), n(2)))
             "put" -> {  // point x y z, again and again: every point typed to its place, as one step
                 val v = a.drop(1).chunked(4)
-                val p = cage.points(); val t = twins(); remember()
-                for (q in v) { val i = q[0].toInt(); for (d in 0..2) p[3 * i + d] = q[1 + d].toDouble(); val m = t?.get(i) ?: -1; if (m >= 0 && m != i) for (d in 0..2) p[3 * m + d] = if (d == axis) 2 * mid[axis] - q[1 + d].toDouble() else q[1 + d].toDouble() }
+                val p = placed(v); remember()
                 mode = ClayRules.POINTS; sel.clear(); sel.addAll(v.map { it[0].toInt() })
                 set(cage.withPoints(p))
             }

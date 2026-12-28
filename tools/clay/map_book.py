@@ -1,7 +1,7 @@
 """The whole build as a map: before each step the whole ship with the part to work on boxed, then that part, then its small squares one by one.
 python3 map_book.py <points binary> <folder of its replay> <work folder> <folder of step pictures with steps.json> <out.pdf> [steps, comma apart] [volume size, MB]
 Every step is made by its own process: once to count its pages, once for real; the parent joins them into one book and its volumes."""
-import sys, os, json, re, io, subprocess, collections, pickle, time
+import sys, os, json, re, io, subprocess, collections, pickle, time, zlib
 from multiprocessing import Pool
 BIN, ST, WORK, FILM, OUT = sys.argv[1:6]; ONLY = [int(x) for x in sys.argv[6].split(',')] if len(sys.argv) > 6 and sys.argv[6] else None; VOL = float(sys.argv[7]) if len(sys.argv) > 7 else 30
 os.environ['OMP_NUM_THREADS'] = '1'; sys.argv = ['close_ups.py', BIN, ST, WORK]
@@ -513,25 +513,26 @@ def bad(r):
     if q: print(q[0][0], q[0][1], '\nfailed steps:', [x[0] for x in q]); sys.exit(1)
 if __name__ == '__main__':
     os.makedirs(WORK, exist_ok=True); order = ONLY or sorted(S); todo = [0] + order; w = lambda n: -sum(len(e[4]) for e in C.EV.get(n, ()) if e[0] == 'put'); big = sorted(todo, key=w); t0 = time.time()
-    with Pool(4) as pool:
-        r = pool.map(make, [(n, None, 0) for n in big], 1); bad(r); cnt = {x[0]: x for x in r}; first, known, k = {}, {}, 0
-        for n in todo: first[n] = k; known.update({a: b + k for a, b in cnt[n][2].items()}); k += cnt[n][1]
-        rows = sum(len(v) for x in r for v in x[3].values()); said = set().union(*(x[5] for x in r)); street = sorted(t for t in said if re.search(T.STREET, t)); json.dump({str(a): b for x in r for a, b in x[3].items()}, open(f'{WORK}/rows.json', 'w')); open(f'{WORK}/said.txt', 'w').write('\n'.join(sorted(said)))
-        print(k, 'pages', rows, 'rows of points; lowest table', max((y for x in r for y in x[4]), default=0), 'of', H, 'cm; colloquial left:', street, round(time.time() - t0), 's', flush=True)
-        if os.environ.get('COUNT'): sys.exit()
-        if not os.path.exists(f'{WORK}/ship-under-49.npz'): list(pool.map(bases, list(BVIEW), 1))
-        r = []
-        for x in pool.imap_unordered(make, [(n, known, first[n]) for n in big], 1): r.append(x); print(*x[:3] if not isinstance(x[1], str) else x, round(time.time() - t0), 's', flush=True)
-        bad(r)
-    book = new_doc()
-    for n in todo: book.take(pickle.load(open(f'{WORK}/step{n}.pkl', 'rb')))
+    if not os.environ.get('JOIN'):
+     with Pool(4) as pool:   # JOIN=1: only put the finished steps together again
+         r = pool.map(make, [(n, None, 0) for n in big], 1); bad(r); cnt = {x[0]: x for x in r}; first, known, k = {}, {}, 0
+         for n in todo: first[n] = k; known.update({a: b + k for a, b in cnt[n][2].items()}); k += cnt[n][1]
+         rows = sum(len(v) for x in r for v in x[3].values()); said = set().union(*(x[5] for x in r)); street = sorted(t for t in said if re.search(T.STREET, t)); json.dump({str(a): b for x in r for a, b in x[3].items()}, open(f'{WORK}/rows.json', 'w')); open(f'{WORK}/said.txt', 'w').write('\n'.join(sorted(said)))
+         print(k, 'pages', rows, 'rows of points; lowest table', max((y for x in r for y in x[4]), default=0), 'of', H, 'cm; colloquial left:', street, round(time.time() - t0), 's', flush=True)
+         if os.environ.get('COUNT'): sys.exit()
+         if not os.path.exists(f'{WORK}/ship-under-49.npz'): list(pool.map(bases, list(BVIEW), 1))
+         r = []
+         for x in pool.imap_unordered(make, [(n, known, first[n]) for n in big], 1): r.append(x); print(*x[:3] if not isinstance(x[1], str) else x, round(time.time() - t0), 's', flush=True)
+         bad(r)
+    book = new_doc(); first = {}
+    for n in todo: first[n] = len(book.pages); book.take(pickle.load(open(f'{WORK}/step{n}.pkl', 'rb')))
     book.save(OUT); mb = lambda f: round(os.path.getsize(f) / 1e6, 1); print(OUT, len(book.pages), 'pages', mb(OUT), 'MB', round(time.time() - t0), 's', flush=True)
     if ONLY: sys.exit()
     # the same pages in volumes: cut before a step where one is near, else before a piece
-    big_ = {k: len(v[1]) for k, v in book.images.items()}; best = {}
+    big_ = {k: len(v[1]) for k, v in book.images.items()} | {'X' + k: len(zlib.compress(v[1].encode('latin-1'), 6)) for k, v in book.forms.items()}; best = {}
     for d, _, n in book.marks: best[n] = min(d, best.get(n, 9))
     lo = 0; vol = []; seen = set(); w = 0; at = []
-    for i, p in enumerate(book.pages): new = set(p.use[0]) - seen; seen |= new; w += len(p.packed) + sum(big_[k] for k in new); at.append(w / 1e6)
+    for i, p in enumerate(book.pages): new = (set(p.use[0]) | {'X' + x for x in p.use[1]}) - seen; seen |= new; w += len(p.packed) + 900 + sum(big_[k] for k in new); at.append(w / 1e6)
     while lo < len(book.pages):
         base_ = at[lo - 1] if lo else 0; hi = next((i for i in range(lo, len(at)) if at[i] - base_ > VOL), len(at))
         if hi < len(at): hi = next((n - 1 for d, m in ((0, .7), (1, .5)) for n in range(hi + 1, lo + 1, -1) if best.get(n, 9) <= d and at[n - 2] - base_ > m * VOL), hi)

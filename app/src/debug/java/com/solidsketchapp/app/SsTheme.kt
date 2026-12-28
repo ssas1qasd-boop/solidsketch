@@ -137,6 +137,7 @@ fun SsTopBar(count: String, modifier: Modifier = Modifier, actions: @Composable 
  *  action row (the last row with buttons); More ▾ opens everything. One setting for all panels, remembered (ss.panelOpen). */
 object SsFold {
     var open by androidx.compose.runtime.mutableStateOf(false)
+    var away by androidx.compose.runtime.mutableStateOf(false)  // a filmed build only ("ui-panel 0"): no panel while nothing is touched
     var save: (Boolean) -> Unit = {}
     fun toggle() { open = !open; save(open) }
 }

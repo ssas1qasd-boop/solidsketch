@@ -535,6 +535,7 @@ class EditorActivity : ComponentActivity() {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 SsTheme {  // web v27 tokens (docs/UI-TOKENS.md), light like the web build in the app
                     Screen()
+                    hand.Zone(cam)
                     hand.Dot()
                 }
             }
@@ -650,6 +651,7 @@ class EditorActivity : ComponentActivity() {
             val k = if (v.size > 8) s else s * s * (3 - 2 * s)  // one more number: an even speed, for a turn made of several
             for (i in listOf(0, 1, 2, 4, 5, 6)) cam[i] = a[i] + (b[i] - a[i]) * k
             cam[SsView.DIST] = a[SsView.DIST] * Math.pow(b[SsView.DIST] / a[SsView.DIST], k)
+            hand.seen++
             redraw()
             if (s < 1.0) glView.postDelayed({ step() }, 16) else testWaitIdle(then)
         }
@@ -749,6 +751,10 @@ class EditorActivity : ComponentActivity() {
                 // M9-A: open the panels the web comparison shows (docs/M9-GAPS.md), one screenshot each
                 "ui-menu" -> { menu = true; done(true, "") }
                 "ui-history" -> { histOpen = true; done(true, "") }
+                "ui-panel" -> { SsFold.away = args[0] == "0"; done(true, "") }
+                "zone" -> {  // x0 y0 z0 x1 y1 z1 words… · off: a box round the part to work on
+                    hand.zone = if (args[0] == "off") null else DoubleArray(6) { args[it].toDouble() }
+                    hand.zoneText = args.drop(6).joinToString(" "); done(true, "") }
                 "ui-fold" -> { SsFold.open = args.getOrNull(0) != "0"; done(true, "") }
                 // AI-0: the assistant panel, the service's state (waits while loading, 60 s), the createBox tool's undo step
                 "ui-ai" -> { aiOpen = true; aiAccess = aiFileAccess(); aiGenieAuto(); done(true, "") }
@@ -1173,6 +1179,10 @@ class EditorActivity : ComponentActivity() {
                     redraw(); done(true, args.joinToString(" "))
                 }
                 "clay" -> {  // clay start body [own|box|ball|round [parts...]] · clay apply | cancel | (ClayTool.command)
+                    if (args[0] == "glide") {  // ms, then as put: the points are seen going there (a filmed build)
+                        val t = clay ?: return done(false, "no Clay session")
+                        return t.glide(args.drop(2).chunked(4), args[1].toLong(), { glView.postDelayed(it, 16) }) { testWaitIdle { done(true, "${t.sel.size} moved") } }
+                    }
                     if (clayByHand) { clayTouch(args) { a, b -> done(a, b) }; return }
                     if (args[0] == "start") {
                         val b = sceneBody(args[1]) ?: return done(false, "no body")
@@ -8945,7 +8955,7 @@ class EditorActivity : ComponentActivity() {
                     if (plane != null && offset == null) TwoD(Modifier.align(Alignment.BottomEnd))
                     FloatButtons(Modifier.align(Alignment.BottomEnd), lifted = plane != null && offset == null)
                 }
-                if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
+                if (!SsFold.away) if (sketching || (plane != null && (tools.tool != SketchTools.SELECT || tools.selectedRegion() >= 0 || extruder.session != null)) ||
                     face != null || offset != null || selBody != null || selEdge != null || sh != null ||
                     tools.tool == SketchTools.MOVE || tr != null || mir != null || rv != null || ub != null || pg != null || lat != null || scene != null || clay != null || vwOpen ||
                     selProfs.isNotEmpty() || selPath >= 0 || sw != null || pj != null) {

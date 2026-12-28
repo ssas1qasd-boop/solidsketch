@@ -1390,6 +1390,15 @@ elif [ "$PLAN" = clay-touch ]; then  # one station of the hull shaped by a finge
   quick "Save" save clay-touch.ss
   { echo '```'; grep "SSPLAY" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
   cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
+elif [ "$PLAN" = clay-map ]; then  # a step of the new film, in the map book's order (tools/clay/map_film.py)
+  STEP_FILES="clay-map.ss"; adb shell wm density 330; sleep 5
+  for f in map-film.txt set/plan.png set/front.png set/side.png set/pages.pdf; do adb shell "run-as $PKG sh -c 'cat > files/$(basename $f)'" < tools/clay/$f; done
+  ( n=0; while sleep 6; do n=$((n+1)); adb exec-out screencap -p > "$OUT/shots/map-$(printf %03d $n).png" 2>/dev/null; done ) & SNAP=$!
+  WAIT=1500; quick "Film a step" play map-film.txt; WAIT=300
+  kill $SNAP
+  quick "Save" save clay-map.ss
+  { echo '```'; grep "SSPLAY" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
+  cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"
   python3 - "$OUT" <<'PY'

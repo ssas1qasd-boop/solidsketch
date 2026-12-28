@@ -5,7 +5,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +26,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -53,6 +60,26 @@ class Hand(private val root: View) {
     }
 
     fun hide() { dot = null }
+
+    /** A box round a part of the model with a few words, in a filmed build: x0 y0 z0 x1 y1 z1 as the view shows it. */
+    var zone by mutableStateOf<DoubleArray?>(null)
+    var zoneText by mutableStateOf("")
+    /** The view moved: the box follows. */
+    var seen by mutableStateOf(0)
+    @Composable
+    fun Zone(cam: DoubleArray) {
+        val z = zone ?: return
+        if (seen < 0) return
+        val p = (0..7).map { k -> SsView.project(cam, DoubleArray(3) { d -> z[d + if (k shr d and 1 == 1) 3 else 0] }) ?: return }
+        val w = root.width / dn.toDouble(); val x0 = (p.minOf { it[0] } - 8).coerceIn(4.0, w - 24); val x1 = (p.maxOf { it[0] } + 8).coerceIn(x0 + 20, w - 4)
+        val y0 = p.minOf { it[1] } - 8; val y1 = p.maxOf { it[1] } + 8
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Color(0xFF1446D7), Offset(x0.toFloat() * density, y0.toFloat() * density), androidx.compose.ui.geometry.Size(((x1 - x0) * density).toFloat(), ((y1 - y0) * density).toFloat()), style = Stroke(3.2f * density))
+        }
+        if (zoneText.isNotEmpty()) androidx.compose.foundation.layout.Box(Modifier.offset(x0.dp, (y0 - 30).dp).width((x1 - x0).dp), androidx.compose.ui.Alignment.Center) {
+            androidx.compose.material3.Text(zoneText, Modifier.wrapContentWidth(unbounded = true).background(Color(0xFF1446D7)).padding(horizontal = 9.dp, vertical = 3.dp), color = Color.White, fontSize = 15.sp, maxLines = 1, softWrap = false)
+        }
+    }
 
     private fun nodes(v: View = root): List<SemanticsNode> {
         val out = ArrayList<SemanticsNode>()
