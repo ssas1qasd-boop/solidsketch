@@ -469,6 +469,8 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
      *  seen before one behind; a tap on nothing unpicks all. */
     fun tap(x: Double, y: Double) { val best = under(x, y); if (best < 0) pick(emptyList()) else pick(if (best in sel) sel - best else sel + best) }
 
+    internal fun canSee(p: Int) = host.seen(cage.at(p))
+
     /** What a tap at (x, y) dp would take; -1: nothing. */
     fun under(x: Double, y: Double, s: DoubleArray = screen()): Int {
         var best = -1; var bd = Double.MAX_VALUE

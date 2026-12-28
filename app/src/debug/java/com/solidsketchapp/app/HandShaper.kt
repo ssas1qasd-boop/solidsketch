@@ -95,6 +95,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         val todo = all.filter { p -> lacks(p, if (p.touched) c.arrowSteps(p.scale) else 100.0).isNotEmpty() }
         if (todo.isEmpty() || round == ZOOM.size) return then()
         val base = if (want != null) ZOOM[round] / 2 else ZOOM[round]
+        if (want == null && round >= TURN) { Log.i("SSHAND", "turning with ${todo.size} in hand"); return turned(todo, base) { pass(all, round + 1, then) } }
         // each point to the views that show it from outside and hold the arrows it needs; the fewest views
         val by = LinkedHashMap<Look, ArrayList<Point>>()
         for (p in todo) {
@@ -111,6 +112,47 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         val list = by.entries.sortedBy { looks.indexOf(it.key) }
         fun next(i: Int) { if (i == list.size) pass(all, round + 1, then) else view(list[i].key, list[i].value, base) { next(i + 1) } }
         next(0)
+    }
+
+    /** The view [l] with [mid] in the middle of the free part, [s] dp a mm. */
+    private fun frame(l: Look, mid: DoubleArray, s: Double): DoubleArray? {
+        val f = free; val to = cam.copyOf()
+        for (k in 9..12) to[k] = 0.0
+        to[4] = l.yaw; to[5] = l.pitch; to[SsView.ORTHO] = 1.0
+        for (k in 0..2) to[k] = mid[k]
+        to[SsView.DIST] = to[SsView.DIST] / (SsView.worldPerPx(to, null) * s)  // s dp a mm
+        val a = SsView.project(to, mid) ?: return null
+        val ex = SsView.project(to, mid.copyOf().also { it[l.across] += 1.0 }) ?: return null; val ey = SsView.project(to, mid.copyOf().also { it[l.up] += 1.0 }) ?: return null
+        to[l.across] += (a[0] - (f[0] + f[2]) / 2) / (ex[0] - a[0]); to[l.up] += (a[1] - (f[1] + f[3]) / 2) / (ey[1] - a[1])
+        return to
+    }
+
+    /** Points that lie one behind the other in every view their arrows need: each is picked in a view that shows it alone, then the view turns with it in hand. */
+    private fun turned(pts: List<Point>, base: Double, then: () -> Unit) {
+        val p = pts.firstOrNull() ?: return then()
+        fun next() { root.post { turned(pts.drop(1), base, then) } }
+        val c = tool!!; val n = normal(p.id); val was = cam.copyOf(); var from: DoubleArray? = null
+        for (l in looks.sortedByDescending { SceneRules.dot(n, it.eye) }) for (z in listOf(base, base * 2.3)) if (from == null) {
+            val t = frame(l, spot(p.id), z) ?: continue
+            t.copyInto(cam); if (place(p) != null) from = t
+        }
+        was.copyInto(cam)
+        val first = from ?: return next()
+        fly(first) {
+            val at = place(p)
+            if (at == null) next() else { c.goal = p.to; say(p, ""); taps++; tap(at) {
+                if (c.sel != setOf(p.id)) { Log.w("SSHAND", "took ${c.sel} for ${p.id}"); return@tap letGo(p, 2) { next() } }
+                p.touched = true
+                fun turn(i: Int) {
+                    val need = lacks(p, if (i == 0) 100.0 else c.arrowSteps(p.scale))
+                    if (need.isEmpty() || i == 4) return letGo(p, 2) { next() }
+                    val l = looks.filter { it.across in need || it.up in need }.maxByOrNull { q -> (if (need.all { it == q.across || it == q.up }) 10.0 else 0.0) + SceneRules.dot(n, q.eye) }!!
+                    val s = scaleFor(p, l, base); val v = frame(l, DoubleArray(3) { (x(p.id, it) + p.to[it]) / 2 }, s) ?: return letGo(p, 2) { next() }
+                    p.scale = s; fly(v) { c.goal = p.to; say(p, ""); pulls(p, l) { turn(i + 1) } }
+                }
+                turn(0)
+            } }
+        }
     }
 
     /** All of [pts] in the view [l], window after window. */
@@ -133,16 +175,9 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
             left.removeAll(inside.toSet())
             // the middle of what is in it, in the middle of the free part
             val xs = inside.flatMap { p -> listOf(u(p, false, l.across), u(p, true, l.across)) }; val ys = inside.flatMap { p -> listOf(u(p, false, l.up), u(p, true, l.up)) }
-            val to = cam.copyOf()
-            for (k in 9..12) to[k] = 0.0
-            to[4] = l.yaw; to[5] = l.pitch; to[SsView.ORTHO] = 1.0
-            for (k in 0..2) to[k] = inside.sumOf { x(it.id, k) } / inside.size
-            to[l.across] = (xs.min() + xs.max()) / 2; to[l.up] = (ys.min() + ys.max()) / 2
-            val mid = to.copyOf(3)
-            to[SsView.DIST] = to[SsView.DIST] / (SsView.worldPerPx(to, null) * s)  // s dp a mm
-            val at = SsView.project(to, mid); val ex = SsView.project(to, mid.copyOf().also { it[l.across] += 1.0 }); val ey = SsView.project(to, mid.copyOf().also { it[l.up] += 1.0 })
-            if (at == null || ex == null || ey == null) { Log.w("SSHAND", "no view ${l.name}"); return step() }
-            to[l.across] += (at[0] - (f[0] + f[2]) / 2) / (ex[0] - at[0]); to[l.up] += (at[1] - (f[1] + f[3]) / 2) / (ey[1] - at[1])
+            val mid = DoubleArray(3) { k -> inside.sumOf { x(it.id, k) } / inside.size }
+            mid[l.across] = (xs.min() + xs.max()) / 2; mid[l.up] = (ys.min() + ys.max()) / 2
+            val to = frame(l, mid, s) ?: run { Log.w("SSHAND", "no view ${l.name}"); return step() }
             // could a finger take any of them there?
             val was = cam.copyOf(); to.copyInto(cam); val now = c.screen(); val can = inside.filter { place(it, now) != null }; was.copyInto(cam)
             for (p in inside) if (p !in can) p.tries++
@@ -164,6 +199,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     /** Where a tap takes [p] and no other point; null: nowhere. */
     private fun place(p: Point, s: DoubleArray = tool!!.screen()): DoubleArray? {
         val c = tool!!; val q = SsView.project(cam, spot(p.id)) ?: return null
+        if (c.mode == ClayRules.POINTS) for (j in 0 until c.cage.nv) if (j != p.id && abs(s[2 * j] - q[0]) < 3 && abs(s[2 * j + 1] - q[1]) < 3 && c.canSee(j) == c.canSee(p.id)) return null  // right behind one another: not a finger's to choose
         if (c.under(q[0], q[1], s) == p.id) return q
         for (r in listOf(5.0, 10.0, 16.0)) for (k in 0..7) { val x = q[0] + r * cos(k * PI / 4); val y = q[1] + r * sin(k * PI / 4); if (c.under(x, y, s) == p.id) return doubleArrayOf(x, y) }
         return null
@@ -190,22 +226,28 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         tap(at) {
             if (c.sel != setOf(p.id)) { Log.w("SSHAND", "took ${c.sel} for ${p.id}"); return@tap letGo(p, 0, then) }
             p.touched = true
-            val axes = listOf(l.across, l.up).sortedByDescending { abs(p.to[it] - c.cage.x(p.id, it)) }
-            fun pull(i: Int, again: Int) {
-                if (i == axes.size) return letGo(p, 0, then)
-                val k = axes[i]; val d = p.to[k] - c.cage.x(p.id, k); val t = c.target()!!
-                if (abs(d) <= 0.5 / c.arrowSteps(1 / SsView.worldPerPx(cam, t.center)) + 1e-6 || again == 3) return pull(i + 1, 0)
-                val g = GRIPS.firstNotNullOfOrNull { r ->
-                    val s0 = r * c.mover.gizmoWpp(t)
-                    val a = SsView.project(cam, t.center.copyOf().also { it[k] += s0 }); val b = SsView.project(cam, t.center.copyOf().also { it[k] += s0 + d })
-                    val m = a?.let { c.mover.hit(t, it[0], it[1]) }
-                    if (a != null && b != null && m != null && m.mode == Mover.AXIS && m.k == k && listOf(a, b).all { it[0] in 6.0..w - 6 && it[1] in 130.0..h - 120 }) Pair(a, b) else null
-                } ?: run { Log.w("SSHAND", "no grip ${p.id} ${"XYZ"[k]}"); return pull(i + 1, 0) }
-                val from = c.cage.x(p.id, k); drags++
-                drag(g.first, g.second, { say(p, "%s %+.2f mm".format(Locale.US, "XYZ"[k], c.cage.x(p.id, k) - from)) }) { pull(i, again + 1) }
-            }
-            pull(0, 0)
+            pulls(p, l) { letGo(p, 0, then) }
         }
+    }
+
+    /** The picked point pulled by the arrows that lie in the view [l]. */
+    private fun pulls(p: Point, l: Look, then: () -> Unit) {
+        val c = tool!!
+        val axes = listOf(l.across, l.up).sortedByDescending { abs(p.to[it] - c.cage.x(p.id, it)) }
+        fun pull(i: Int, again: Int) {
+            if (i == axes.size) return then()
+            val k = axes[i]; val d = p.to[k] - c.cage.x(p.id, k); val t = c.target()!!
+            if (abs(d) <= 0.5 / c.arrowSteps(1 / SsView.worldPerPx(cam, t.center)) + 1e-6 || again == 3) return pull(i + 1, 0)
+            val g = GRIPS.firstNotNullOfOrNull { r ->
+                val s0 = r * c.mover.gizmoWpp(t)
+                val a = SsView.project(cam, t.center.copyOf().also { it[k] += s0 }); val b = SsView.project(cam, t.center.copyOf().also { it[k] += s0 + d })
+                val m = a?.let { c.mover.hit(t, it[0], it[1]) }
+                if (a != null && b != null && m != null && m.mode == Mover.AXIS && m.k == k && listOf(a, b).all { it[0] in 6.0..w - 6 && it[1] in 130.0..h - 120 }) Pair(a, b) else null
+            } ?: run { Log.w("SSHAND", "no grip ${p.id} ${"XYZ"[k]}"); return pull(i + 1, 0) }
+            val from = c.cage.x(p.id, k); drags++
+            drag(g.first, g.second, { say(p, "%s %+.2f mm".format(Locale.US, "XYZ"[k], c.cage.x(p.id, k) - from)) }) { pull(i, again + 1) }
+        }
+        pull(0, 0)
     }
 
     /** The finger taps the picked point once more: it lets it go. */
@@ -268,7 +310,8 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     }
 
     private companion object {
-        val ZOOM = doubleArrayOf(21.0, 21.0, 45.0, 45.0, 95.0, 95.0, 220.0, 220.0, 500.0, 500.0)  // dp a mm, round by round
+        val ZOOM = doubleArrayOf(21.0, 21.0, 45.0, 45.0, 95.0, 95.0, 220.0, 220.0, 95.0, 300.0)  // dp a mm, round by round
+        const val TURN = 8  // from this round on a point is picked in one view and pulled in another
         val GRIPS = listOf(62.0, 54.0, 70.0, 46.0, 38.0)
     }
 }
