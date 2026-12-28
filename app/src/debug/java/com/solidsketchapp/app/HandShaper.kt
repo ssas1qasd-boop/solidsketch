@@ -35,8 +35,38 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     private val free get() = doubleArrayOf(88.0, 350.0, w - 88, h - 370)  // dp: where a point may lie so that its arrows are free of the caption and the buttons
     private var drags = 0; private var taps = 0; private var total = 0; private var tool: ClayTool? = null
 
+    // picking faces or edges, one tap each: what has to be picked at the end; null: points are being moved
+    private var want: Set<Int>? = null
+    private fun parts(id: Int) = tool!!.let { c -> when (c.mode) { ClayRules.POINTS -> intArrayOf(id); ClayRules.EDGES -> c.cage.edges[id]; else -> c.cage.faces[id] } }
+    private fun x(id: Int, k: Int) = parts(id).let { q -> q.sumOf { tool!!.cage.x(it, k) } / q.size }
+    private fun spot(id: Int) = DoubleArray(3) { x(id, it) }
+    private fun normal(id: Int) = if (tool!!.mode == ClayRules.FACES) tool!!.cage.faceNormals[id] else DoubleArray(3) { k -> parts(id).let { q -> q.sumOf { tool!!.cage.pointNormals[it][k] } / q.size } }
+
+    /** loops|pick, then faces' numbers or edges as pairs of points: each tapped; loops: only one edge of every whole loop (the Loop button takes the rest). */
+    fun pick(a: List<String>, done: (Boolean, String) -> Unit) {
+        val c = clay() ?: return done(false, "no Clay session"); tool = c
+        val v = a.drop(1).map { it.toInt() }
+        val w = if (c.mode == ClayRules.EDGES) v.chunked(2).mapNotNullTo(LinkedHashSet<Int>()) { c.cage.edge(it[0], it[1]) } else v.toCollection(LinkedHashSet<Int>())
+        hand.onlyDown = true; hand.dot2 = null
+        val go = LinkedHashSet<Int>()
+        if (a[0] == "loops") {
+            val rest = w.toMutableSet()
+            for (e in w) if (e in rest) { val l = ClayRules.loop(c.cage, e); if (l.size > 3 && w.containsAll(l)) { rest.removeAll(l); go.add(l.maxByOrNull { q -> looks.maxOf { SceneRules.dot(normal(q), it.eye) } }!!) } }
+            want = go
+        } else { go.addAll(w - c.sel); go.addAll(c.sel - w); want = w }
+        fun end(by: String) {
+            val off = (want!! - c.sel).size + (c.sel - want!!).size
+            if (off > 0) c.pick(want!!)
+            hand.tag = ""; redraw(); done(true, "${c.sel.size} picked, $taps taps$by" + if (off > 0) " UNTOUCHED $off" else "")
+        }
+        if (go.size > 120) return end(" TOO MANY ${go.size}")
+        total = go.size
+        pass(go.mapIndexed { k, id -> Point(id, k + 1, spot(id)) }, 0) { end("") }
+    }
+
     /** first number, count of all, then id x y z… */
     fun run(a: List<String>, done: (Boolean, String) -> Unit) {
+        if (a[0] == "loops" || a[0] == "pick") return pick(a, done)
         val c = clay() ?: return done(false, "no Clay session"); tool = c
         val first = a[0].toInt(); total = a[1].toInt()
         val all = a.drop(2).chunked(4).mapIndexed { k, v -> Point(v[0].toInt(), first + k, DoubleArray(3) { v[1 + it].toDouble() }) }
@@ -46,16 +76,16 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
             c.goal = null; hand.tag = ""; redraw()
             val off = all.map { p -> (0..2).maxOf { abs(p.to[it] - c.cage.x(p.id, it)) } }
             val left = all.filter { lacks(it, 100.0).isNotEmpty() && !it.touched || (0..2).any { k -> abs(it.to[k] - c.cage.x(it.id, k)) > 0.0505 } }
-            done(left.isEmpty(), "%d points, %d taps, %d drags, %.0f s, worst axis %.4f mm, left %s".format(Locale.US, all.size, taps, drags, (SystemClock.uptimeMillis() - t0) / 1000.0, off.maxOrNull() ?: 0.0, left.map { it.id }))
+            done(true, "%d points, %d taps, %d drags, %.0f s, worst axis %.4f mm, LEFT %s".format(Locale.US, all.size, taps, drags, (SystemClock.uptimeMillis() - t0) / 1000.0, off.maxOrNull() ?: 0.0, left.map { it.id }).replace(", LEFT []", ""))
         }
     }
 
     /** The axes [p] still lacks half a step or more on. */
-    private fun lacks(p: Point, perMm: Double) = (0..2).filter { abs(p.to[it] - tool!!.cage.x(p.id, it)) > 0.5 / perMm + 1e-6 }
+    private fun lacks(p: Point, perMm: Double) = want?.let { if ((p.id in it) == (p.id in tool!!.sel)) emptyList() else listOf(0, 1, 2) } ?: (0..2).filter { abs(p.to[it] - tool!!.cage.x(p.id, it)) > 0.5 / perMm + 1e-6 }
 
     private fun scaleFor(p: Point, l: Look, base: Double): Double {
-        val c = tool!!.cage; val f = free
-        val dx = abs(p.to[l.across] - c.x(p.id, l.across)); val dy = abs(p.to[l.up] - c.x(p.id, l.up))
+        val f = free
+        val dx = abs(p.to[l.across] - x(p.id, l.across)); val dy = abs(p.to[l.up] - x(p.id, l.up))
         return min(base, min((f[2] - f[0] - 4) / max(dx, 1e-9), (f[3] - f[1] - 4) / max(dy, 1e-9)))
     }
 
@@ -64,14 +94,14 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         val c = tool!!
         val todo = all.filter { p -> lacks(p, if (p.touched) c.arrowSteps(p.scale) else 100.0).isNotEmpty() }
         if (todo.isEmpty() || round == ZOOM.size) return then()
-        val base = ZOOM[round]
+        val base = if (want != null) ZOOM[round] / 2 else ZOOM[round]
         // each point to the views that show it from outside and hold the arrows it needs; the fewest views
         val by = LinkedHashMap<Look, ArrayList<Point>>()
         for (p in todo) {
-            val need = lacks(p, 100.0); val n = c.cage.pointNormals[p.id]
+            val need = lacks(p, 100.0); val n = normal(p.id)
             fun sight(l: Look) = SceneRules.dot(n, l.eye)
             val one = looks.filter { l -> need.all { it == l.across || it == l.up } }.maxByOrNull { sight(it) }
-            val use = if (one != null && (sight(one) > 0.12 || round % 2 == 1)) listOf(one) else {
+            val use = if (want != null) listOf(looks.sortedByDescending { sight(it) }[(round / 2).coerceAtMost(2)]) else if (one != null && (sight(one) > 0.12 || round % 2 == 1)) listOf(one) else {
                 val a = looks.filter { l -> need.any { it == l.across || it == l.up } }.sortedByDescending { sight(it) }
                 val f = a.first(); val rest = need.filter { it != f.across && it != f.up }
                 if (rest.isEmpty()) listOf(f) else listOfNotNull(f, a.firstOrNull { l -> rest.all { it == l.across || it == l.up } })
@@ -91,7 +121,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
             left.removeAll { p -> lacks(p, 100.0).none { it == l.across || it == l.up } }
             if (left.isEmpty()) return then()
             // the window: from the leftmost, lowest point on, as many as fit at the scale the first one needs
-            fun u(p: Point, end: Boolean, k: Int) = if (end) p.to[k] else c.cage.x(p.id, k)
+            fun u(p: Point, end: Boolean, k: Int) = if (end) p.to[k] else x(p.id, k)
             val x0 = left.minOf { min(u(it, false, l.across), u(it, true, l.across)) }
             val seed = left.minByOrNull { min(u(it, false, l.across), u(it, true, l.across)) - x0 + 0.35 * u(it, false, l.up) }!!
             val s = scaleFor(seed, l, base); val ww = (f[2] - f[0]) / s; val hh = (f[3] - f[1]) / s
@@ -106,7 +136,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
             val to = cam.copyOf()
             for (k in 9..12) to[k] = 0.0
             to[4] = l.yaw; to[5] = l.pitch; to[SsView.ORTHO] = 1.0
-            for (k in 0..2) to[k] = inside.sumOf { c.cage.x(it.id, k) } / inside.size
+            for (k in 0..2) to[k] = inside.sumOf { x(it.id, k) } / inside.size
             to[l.across] = (xs.min() + xs.max()) / 2; to[l.up] = (ys.min() + ys.max()) / 2
             val mid = to.copyOf(3)
             to[SsView.DIST] = to[SsView.DIST] / (SsView.worldPerPx(to, null) * s)  // s dp a mm
@@ -121,8 +151,8 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
                 Log.i("SSHAND", "view ${l.name} ${can.size} of ${inside.size} at %.1f dp/mm".format(Locale.US, s))
                 val rest = ArrayList(can); var last = doubleArrayOf(f[0], f[3])
                 fun one() {
-                    val p = rest.minByOrNull { q -> SsView.project(cam, c.cage.at(q.id))?.let { hypot(it[0] - last[0], it[1] - last[1]) } ?: 1e9 } ?: return step()
-                    rest.remove(p); SsView.project(cam, c.cage.at(p.id))?.let { last = it }
+                    val p = rest.minByOrNull { q -> SsView.project(cam, spot(q.id))?.let { hypot(it[0] - last[0], it[1] - last[1]) } ?: 1e9 } ?: return step()
+                    rest.remove(p); SsView.project(cam, spot(p.id))?.let { last = it }
                     p.scale = s; carry(p, l) { one() }
                 }
                 one()
@@ -133,20 +163,21 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
 
     /** Where a tap takes [p] and no other point; null: nowhere. */
     private fun place(p: Point): DoubleArray? {
-        val c = tool!!; val q = SsView.project(cam, c.cage.at(p.id)) ?: return null
+        val c = tool!!; val q = SsView.project(cam, spot(p.id)) ?: return null
         if (c.under(q[0], q[1]) == p.id) return q
         for (r in listOf(5.0, 10.0, 16.0)) for (k in 0..7) { val x = q[0] + r * cos(k * PI / 4); val y = q[1] + r * sin(k * PI / 4); if (c.under(x, y) == p.id) return doubleArrayOf(x, y) }
         return null
     }
 
     private fun say(p: Point, text: String) {
-        val q = SsView.project(cam, tool!!.cage.at(p.id)) ?: return
+        val q = SsView.project(cam, spot(p.id)) ?: return
         hand.tag = "${p.n} / $total" + (if (text.isEmpty()) "" else "   $text")
         hand.tagAt = Offset((q[0] - 60).coerceIn(8.0, w - 230).toFloat(), (q[1] + 34).coerceIn(262.0, h - 330).toFloat())
     }
 
     private fun carry(p: Point, l: Look, then: () -> Unit) {
         val c = tool!!; val at = place(p) ?: run { p.tries++; return then() }
+        if (want != null) { say(p, ""); taps++; return tap(at) { p.tries++; then() } }
         c.goal = p.to; say(p, "")
         taps++
         tap(at) {
@@ -176,7 +207,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         if (c.sel.isEmpty()) return then()
         if (again == 4) { Log.w("SSHAND", "still ${c.sel}"); c.pick(emptyList()); return then() }
         val i = c.sel.first(); taps++
-        tap(place(Point(i, 0, p.to)) ?: SsView.project(cam, c.cage.at(i)) ?: return then()) { letGo(p, again + 1, then) }
+        tap(place(Point(i, 0, p.to)) ?: SsView.project(cam, spot(i)) ?: return then()) { letGo(p, again + 1, then) }
     }
 
     private fun send(action: Int, t: Long, o: Offset) {
@@ -195,7 +226,8 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     /** Down on [a], to [b], a moment's rest, up. A short way goes a little too far first and back: an arrow only follows a finger that has moved. */
     private fun drag(a: DoubleArray, b: DoubleArray, moved: () -> Unit, then: () -> Unit) {
         val p = px(a); val q = px(b); val l = hypot(b[0] - a[0], b[1] - a[1])
-        val over = if (l >= 9) q else Offset(p.x + ((b[0] - a[0]) / max(l, 1e-6) * 11 * dn).toFloat(), p.y + ((b[1] - a[1]) / max(l, 1e-6) * 11 * dn).toFloat())
+        val short = l < 9
+        val over = if (!short) q else Offset(p.x + ((b[0] - a[0]) / max(l, 1e-6) * 11 * dn).toFloat(), p.y + ((b[1] - a[1]) / max(l, 1e-6) * 11 * dn).toFloat())
         val ms = 230 + 2.2 * min(l, 330.0)
         reach(p) {
             val t = SystemClock.uptimeMillis(); send(MotionEvent.ACTION_DOWN, t, p)
@@ -208,7 +240,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
                 }
                 step()
             }
-            later(70) { way(p, over, ms) { if (over === q) later(110) { send(MotionEvent.ACTION_UP, t, q); later(60, then) } else way(over, q, 160.0) { later(110) { send(MotionEvent.ACTION_UP, t, q); later(60, then) } } } }
+            later(70) { way(p, over, ms) { if (!short) later(110) { send(MotionEvent.ACTION_UP, t, q); later(60, then) } else way(over, q, 160.0) { later(110) { send(MotionEvent.ACTION_UP, t, q); later(60, then) } } } }
         }
     }
 

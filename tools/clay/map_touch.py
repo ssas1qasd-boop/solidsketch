@@ -1,39 +1,106 @@
-"""The film by hand: as map_film.py, but every point is picked and pulled by a finger (the app's "touch shape", HandShaper.kt).
-python3 map_touch.py <points binary> <folder of its replay> <work folder> <step>   writes hand/<step>.txt (emulator plan clay-hand-<step>) and hand/<step>.json (the captions by 'mark')."""
-import sys, os, json
-BIN, ST, WORK, N = sys.argv[1:4] + [int(sys.argv[4])]; HERE = os.path.dirname(os.path.abspath(__file__)); sys.argv = ['close_ups.py', BIN, ST, WORK]
+"""The film by hand, the whole build in the map book's order: before each step the whole ship with a box on the place to work on, then the work from near, all of it by touch.
+Every point is picked by a finger, pulled by its X, Y and Z arrows and let go (the app's "touch shape", HandShaper.kt); buttons, numbers, faces and edges are touched too.
+python3 map_touch.py <points binary> <folder of its replay> <work folder> [minutes a part]      cuts the build into parts of about so long: hand/<part>.txt (emulator plan clay-hand-<part>), hand/<part>.json (captions by 'mark'), hand/parts.json
+python3 map_touch.py <points binary> <folder of its replay> <work folder> step <n>             one step alone: hand/s<n>.txt"""
+import sys, os, json, re
+BIN, ST, WORK = sys.argv[1:4]; ARG = sys.argv[4:]; HERE = os.path.dirname(os.path.abspath(__file__)); sys.argv = ['close_ups.py', BIN, ST, WORK]
 import close_ups as C, fusha as T, numpy as np
-film = open(HERE + '/film.txt').read().split('\n'); S = {s['n']: s for s in json.load(open(HERE + '/steps.json'))}; at = next(i for i, l in enumerate(film) if l.startswith(f'say {N}/')); TITLE = T.step(N, S[N]['ar']); f = lambda v: ' '.join(f'{x:.2f}' for x in v)
-out = ['byhand 0'] + [l for l in film[:at] if l and l.split(' ')[0] not in ('say', 'note', 'byhand', 'fly', 'wait')]; cap = {}; unit = C.unit
-def mark(k, big, small=''): out.append(f'mark {k}'); cap[k] = [T.clean(big), T.clean(small)]; assert not __import__('re').search(T.STREET, big + ' ' + small), (big, small)
+SEC = dict(axis=.95, look=2.3, view=1.2)   # seconds: an arrow pulled, a point taken and let go once, a flight to the next place (measured on step 6)
+film = open(HERE + '/film.txt').read().split('\n'); S = {s['n']: s for s in json.load(open(HERE + '/steps.json'))}; TITLE = {n: T.step(n, s['ar']) for n, s in S.items()}; f = lambda v: ' '.join(f'{x:.2f}' for x in v); unit = C.unit
+UP, HULL = (-.5, -.72, .5), (150, -15, 8); R = lambda *a: np.array(a, float)
+STEP, cur = {}, None                                        # step -> (its lines in the film)
+for i, l in enumerate(film):
+    if l.startswith('say '): cur = int(l[4:].split('/')[0]); STEP[cur] = []
+    if cur and l: STEP[cur].append(l)
 def fly(c, d, w, ms):
     """Look at c from direction d with w mm across the screen, the work in the free space under the caption."""
-    d = unit(np.array(d, float)); D = w / .3727; u = np.array([0, 0, 1.]) - d[2] * d; u = unit(u); o = u * .0587 * D; c = np.array(c, float) + o; out.append(f'fly {f(c + d * D)} {f(c)} 45 {ms}')
-UP, DOWN = (-.5, -.72, .5), (-.42, -.72, -.5); HULL = (150, -15, 8)
-puts = [e for e in C.EV[N] if e[0] == 'put']; end = C.cage(puts[-1][2])['v']; first = C.cage(puts[0][1])
-xs = [(C.cage(e[2])['v'][[i for i in e[4] if i >= 0], 0]) for e in puts]; cut = [min(end[:, 0].min(), xs[0].min())] + [(a.max() + b.min()) / 2 for a, b in zip(xs, xs[1:])] + [max(end[:, 0].max(), xs[-1].max())]
-def slab(i, v): q = v[(v[:, 0] >= cut[i] - 1e-6) & (v[:, 0] <= cut[i + 1] + 1e-6)]; return [cut[i], q[:, 1].min(), q[:, 2].min(), cut[i + 1], q[:, 1].max(), q[:, 2].max()]
-out += ['clay points', 'clay none', 'ui-panel 0', 'ui-views 0', 'touch on', 'hide']; fly(HULL, UP, 345, 700); out += ['wait 900', f'say {N}/{len(S)}|{T.clean(TITLE[0])}|{S[N]["en"]}']
-mark('whole', f'الشكل العام قبل الخطوة', TITLE[1]); v = first['v']; out += [f'zone {f(v.min(0))} {f(v.max(0))} منطقة العمل: البدن', 'wait 2600', 'zone off']
-b = next((e for e in C.EV[N] if e[0] == 'divide'), None)
-if b:
-    n0, n1 = (len(C.cage(k)['v']) for k in b[1:3])
-    mark('divide', f'Divide all: من {n0:,} إلى {n1:,} نقطة', 'ينقسم كل مربع إلى 4، ويبقى الشكل كما هو.'); out += ['wait 900', 'ui-panel 1', 'wait 300', 'byhand 1 1', 'clay divide', 'byhand 0', 'hide', 'ui-panel 0', 'wait 1500']
-EDGE, BOTH = ('حافة البدن تتبع خط الرسم الأحمر، والضبط الأدق في الخطوتين 7 و8.', 'السطحان يتبعان خطي الرسم، والضبط الأدق في الخطوتين 7 و8.') if N == 6 else ('حافة البدن على خط الرسم الأحمر.', 'السطح العلوي والسفلي على خطي الرسم.')
-OVER = (np.loadtxt(ST + '/canopy.tri').reshape(-1, 3)[:, 0].min(), np.loadtxt(ST + '/fin.tri').reshape(-1, 3)[:, 0].max()); COVERED = 'يقع البدن على خط الرسم حيث لا تغطيه المقصورة أو الذيل أو المحركات.'  # above the hull there the Front's line is the canopy's or the tail's
-def square(i, v, go):
-    """The part on its two drawings, seen square on: its edge on the Plan's line, its top and bottom on the Front's."""
-    x0, x1 = v[go, 0].min(), v[go, 0].max(); q = v[(v[:, 0] >= x0 - 1) & (v[:, 0] <= x1 + 1)]; mx = (x0 + x1) / 2; out.append('clay points ' + ' '.join(map(str, go)))
-    w = max((x1 - x0) * 1.6, 30); y = q[:, 1].min(); fly((mx, y + w * .3, q[q[:, 1].argmin(), 2]), (0, -.004, 1), w, 900); out.append('flat top'); mark(f'p{i + 1}a', f'الجزء {i + 1} من {len(puts)} · على الرسم Plan', EDGE); out.append('wait 1700')
-    lo, hi = q[:, 2].min(), q[:, 2].max(); w = max((x1 - x0) * 1.6, (hi - lo) * 1.2 / 1.35, 30); fly((mx, 0, (lo + hi) / 2), (0, -1, .004), w, 900); out.append('flat front'); mark(f'p{i + 1}f', f'الجزء {i + 1} من {len(puts)} · على الرسم Front', BOTH if x1 < OVER[0] or x0 > OVER[1] else COVERED); out.append('wait 1700')
-tot = done = 0; ALL = sum(int((np.abs(C.cage(e[2])['v'][q] - C.cage(e[1])['v'][q]).max(1) >= .005).sum()) for e in puts for q in [[i for i in e[4] if i >= 0]])
-for i, e in enumerate(puts):
-    a, z = C.cage(e[1]), C.cage(e[2]); ids = np.array([q for q in e[4] if q >= 0]); big = np.abs(z['v'][ids] - a['v'][ids]).max(1) >= .005; go = ids; tot += big.sum(); big = set(ids[big].tolist()); top = a['n'][go][:, 2] >= -.12; sl = slab(i, a['v'])
-    mark(f'p{i + 1}', f'الجزء {i + 1} من {len(puts)}', f'المربع هو موضع العمل. تتحرك {T.points(len(big))} {"باللمس، نقطة بعد نقطة"}.'); out += [f'zone {f(sl)} الجزء {i + 1}', 'wait 2000', 'zone off', 'touch on']
-    move = [int(k) for k in ids if np.abs(z['v'][k] - a['v'][k]).max() >= .005]; far = np.abs(z['v'][move] - a['v'][move]).max()
-    mark(f'p{i + 1}t', f'الجزء {i + 1} من {len(puts)} · باللمس', 'نلمس النقطة، ونسحب سهمها إلى الدائرة الوردية، ثم نلمسها لنتركها.')
-    out.append(f'touch shape {done + 1} {ALL} ' + ' '.join(f'{k} {x:.4f} {y:.4f} {h:.4f}' for k, (x, y, h) in zip(move, z['v'][move]))); done += len(move); out += ['zone off', 'wait 500']
-    square(i, z['v'], go)
-    out.append('clay none'); fly(HULL, UP, 345, 900); out.append('wait 200')
-mark('end', 'الشكل بعد الخطوة', f'وصلت {T.points(tot)} إلى موضعها، ويتحرك الجانب الآخر معها.'); out += ['wait 1500']; fly((150, 0, 8), (0, -.004, 1), 345, 1200); out.append('flat top'); mark('plan', 'من الأعلى، على الرسم Plan', EDGE); out += ['wait 1800']; fly((150, 0, 8), (0, -1, .02), 345, 1200); out.append('flat front'); mark('front', 'من الجانب، على الرسم Front', COVERED); out += ['wait 2000']; fly(HULL, UP, 345, 1200); out += ['wait 900', 'mark stop', 'byhand 0', 'clay apply']
-os.makedirs(HERE + '/hand', exist_ok=True); open(HERE + f'/hand/{N}.txt', 'w').write('\n'.join(out) + '\n'); json.dump(dict(step=f'الخطوة {N} من {len(S)} · {T.clean(TITLE[0])}', cap=cap), open(HERE + f'/hand/{N}.json', 'w'), ensure_ascii=False, indent=0); print(len(out), 'lines', len(cap), 'captions', tot, 'points')
+    d = unit(np.array(d, float)); D = w / .3727; u = unit(R(0, 0, 1) - d[2] * d); o = u * .0587 * D; c = np.array(c, float) + o; return f'fly {f(c + d * D)} {f(c)} 45 {ms}'
+LASTSTEP = {4: 8, 9: 12, 43: 47, 48: 50, 51: 53, 54: 57, 58: 61, **{n: n for n in range(62, 102)}}
+def body_end(n): a = max(k for k in LASTSTEP if k <= n); return C.cage(C.EV[LASTSTEP[a]][-1][2])['v'], a
+FEAT = {}
+for n, ls in STEP.items():
+    for l in ls:
+        if l.startswith('taps '): q = R(*[[float(x) for x in t.split(',')[:2]] for t in l.split()[1:]]); m = re.search(r'([yz]) = (\d+)', S[n]['ar']); FEAT[n] = (m[1], float(m[2]), q.min(0), q.max(0))
+def area(n):
+    """The place step n works on, as boxes: [x0 y0 z0 x1 y1 z1]."""
+    if n in C.EV: v, a = body_end(n); return [*(v.min(0) - 2), *(v.max(0) + 2)]
+    q = max((k for k in FEAT if k <= n), default=None)
+    if 13 <= n <= 42 and q:
+        ax, _, lo, hi = FEAT[q]; return [lo[0] - 3, -103, lo[1] - 3, hi[0] + 3, 103, hi[1] + 3] if ax == 'y' else [lo[0] - 3, lo[1] - 3, -30, hi[0] + 3, hi[1] + 3, 74]
+    if n == 102: v = body_end(47)[0] * [1, -1, 1]; return [*(v.min(0) - 2), *(v.max(0) + 2)]
+    if n == 103: v = body_end(57)[0]; return [*(v.min(0) - 2), *(v.max(0) + 2)]
+    return None
+WHERE = lambda n: 'منطقة العمل' + (': البدن' if n < 9 else ': الكابينة' if n < 13 else '')
+EXACT = {7, 8}                                              # the hull on its lines, measured on the sample of step 7
+class Part:
+    def __init__(s): s.out, s.cap, s.t, s.n = [], {}, 0., 0
+    def add(s, *l): s.out += l
+    def mark(s, big, small=''):
+        big, small = T.clean(big), T.clean(small); assert not re.search(T.STREET, big + ' ' + small), (big, small); s.n += 1; s.cap[f'm{s.n}'] = [s.step, big, small]; s.add(f'mark m{s.n}')
+def moving(e): a, z = C.cage(e[1]), C.cage(e[2]); ids = [i for i in e[4] if i >= 0]; return a, z, ids, [i for i in ids if abs(z['v'][i] - a['v'][i]).max() >= .005]
+def cost(a, z, go): d = abs(z['v'][go] - a['v'][go]) >= .005; return float(d.sum() * SEC['axis'] + (1 + d[:, 2] * d[:, :2].any(1) * .6).sum() * SEC['look'] + len(go) / 6 * SEC['view']) if len(go) else 0.
+def pieces(n):
+    """Step n as a list of (seconds, how it is filmed, the film's own lines for a replay that starts after it)."""
+    P = []; title = TITLE[n]; sl = STEP[n][1:]; clay = n in C.EV; puts = [e for e in C.EV.get(n, []) if e[0] == 'put']; ALL = sum(len(moving(e)[3]) for e in puts); word = ('الحلقة', T.rings) if n in (10, 47, 57) else ('الجزء', T.parts); k = done = 0; buf = []; note = None; first = True
+    def intro(p):
+        p.step = f'الخطوة {n} من {len(S)} · {T.clean(title[0])}'; p.add(*(['clay points', 'clay none'] if clay and n not in LASTSTEP else []), 'ui-panel 0', 'ui-views 0', 'hide', 'zone off', fly(HULL, UP, 345, 900), 'wait 300', f'say {n}/{len(S)}|{T.clean(title[0])}|{S[n]["en"]}'); p.mark('الشكل العام قبل الخطوة', title[1]); b = area(n); p.add(*([f'zone {f(b)} {WHERE(n)}'] if b else []), 'wait 2400', 'zone off')
+    P.append((6., intro, []))
+    def chunk(lines, words):
+        """A run of the film's own lines, touched on the panel, under one caption."""
+        def go(p):
+            p.step = f'الخطوة {n} من {len(S)} · {T.clean(title[0])}'; p.add('ui-panel 1', 'ui-views ' + ('0' if clay or n in (102, 103, 106) else '1')); by = False
+            for w, l in lines:
+                if w: p.mark(w[0], w[1])
+                q = l.split(' ')
+                if l.startswith('byhand'): continue
+                if not by and q[0] not in ('fly', 'cam', 'wait'): p.add('touch off', 'byhand 1 1'); by = True
+                if q[0] == 'clay' and q[1] in ('faces', 'edges') and len(q) > 2:
+                    p.add('clay none', f'clay {q[1]}', 'ui-panel 0', *(['touch loops ' + ' '.join(q[2:]), 'ui-panel 1', 'touch off', 'chip Loop', 'ui-panel 0'] if q[1] == 'edges' and loops(n) else []), 'touch pick ' + ' '.join(q[2:]), 'ui-panel 1', 'touch off')
+                elif l == 'clay both y' and n == 4: p.add(l)
+                else: p.add(l)
+            p.add('byhand 0', 'hide', 'wait 500')
+        return go
+    def flush():
+        nonlocal buf
+        if any(l for _, l in buf): P.append((sum(6 if l.startswith('taps') else 15 if ' faces ' in l or ' edges ' in l else 2.5 for _, l in buf), chunk(buf, title), [l for _, l in buf if not re.match('byhand|fly|cam|wait', l)]))
+        buf = []
+    for l in sl:
+        if l.startswith('note '): note = T.cmd(l[5:]); continue
+        if not l.startswith('clay put'):
+            if l.startswith('expect') or l.startswith('byhand'): buf.append((None, l)) if l.startswith('expect') else None; continue
+            buf.append(((note, title[1]) if note else None, l)); note = None; continue
+        note = None; flush(); e = puts[k]; k += 1; a, z, ids, go = moving(e); i, d0 = k, done; done += len(go)
+        def shape(p, e=e, a=a, z=z, ids=ids, go=go, i=i, d0=d0):
+            p.step = f'الخطوة {n} من {len(S)} · {T.clean(title[0])}'; q = np.vstack([a['v'][ids], z['v'][ids]]); lo, hi = q.min(0), q.max(0); m = a['v']; near = (lo + hi) / 2; wide = max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]); w = min(345, max(1.9 * np.ptp(m[:, 0]), 40)); head = f'{word[0]} {i} من {len(puts)}' if len(puts) > 1 else 'النقاط'; pad = max(.6, wide * .03); two = len(ids) < len(e[4]) or any(j < 0 for j in e[4])
+            if two and a['v'][ids][:, 1].max() < 1: hi = R(hi[0], max(hi[1], -lo[1]), hi[2])
+            p.add('clay points', 'clay none', 'ui-panel 0', 'ui-views 0', fly((m.min(0) + m.max(0)) / 2, UP, w, 900)); p.mark(head, f'المربع هو موضع العمل. تتحرك {T.points(len(go))} باللمس، نقطة بعد نقطة.'); p.add(f'zone {f([*(lo - pad), *(hi + pad)])} {head}', 'wait 1500', 'zone off', 'touch on')
+            p.mark(f'{head} · باللمس', 'نلمس النقطة، ونسحب سهمها إلى الدائرة الوردية، ثم نلمسها لنتركها.')
+            if go: p.add(f'touch shape {d0 + 1} {ALL} ' + ' '.join(f'{j} {x:.4f} {y:.4f} {h:.4f}' for j, (x, y, h) in zip(go, z['v'][go])), 'wait 400')
+            if n in (6, 7, 8, 12):
+                v = z['v']; x0, x1 = v[ids, 0].min(), v[ids, 0].max(); q = v[(v[:, 0] >= x0 - 1) & (v[:, 0] <= x1 + 1)]; mx = (x0 + x1) / 2; w = max((x1 - x0) * 1.6, 30); y = q[:, 1].min(); l2, h2 = q[:, 2].min(), q[:, 2].max()
+                p.add('clay points ' + ' '.join(map(str, ids))); p.mark(f'{head} · على الرسم Plan', 'حافة البدن على خط الرسم الأحمر.' if n in EXACT else 'النقاط في مواضعها فوق الرسم.'); p.add(fly((mx, y + w * .3, q[q[:, 1].argmin(), 2]), (0, -.004, 1), w, 700), 'flat top', 'wait 1300'); p.mark(f'{head} · على الرسم Front', 'النقاط في مواضعها فوق الرسم.'); w = max((x1 - x0) * 1.6, (h2 - l2) * 1.2 / 1.35, 30); p.add(fly((mx, 0, (l2 + h2) / 2), (0, -1, .004), w, 700), 'flat front', 'wait 1300')
+            else: p.mark(head, f'وصلت {T.points(len(go))} إلى موضعها.'); w = min(345, max(1.7 * np.ptp(z['v'][:, 0]), 1.7 * np.ptp(z['v'][:, 1]), 30)); p.add(fly((z['v'].min(0) + z['v'].max(0)) / 2, UP, w, 800), 'wait 900')
+            p.add('clay none')
+        P.append((cost(a, z, go) + (9 if n in (6, 7, 8, 12) else 6), shape, [l]))
+    flush()
+    if n in (8, 12, 47, 50, 53, 57, 61) or n in range(62, 102): P.append((3., lambda p: (p.add('ui-panel 0', 'ui-views 0', fly(HULL, UP, 345, 900)), p.mark('الشكل العام بعد الخطوة', title[1]), p.add('wait 1500')), []))
+    return P
+LOOP = {}
+def loops(n): return n in LOOPS
+LOOPS = {n for n, ls in STEP.items() for l in ls if l.startswith('clay edges') and len(l.split()) > 2}
+def write(name, todo, setup):
+    """One part: what was built before it at once and off the film, then its pieces."""
+    p = Part(); p.step = ''; p.add('byhand 0', *setup)
+    for _, go, _ in todo: go(p)
+    p.add('mark stop', 'byhand 0', 'zone off', 'ui-panel 1'); os.makedirs(HERE + '/hand', exist_ok=True); open(HERE + f'/hand/{name}.txt', 'w').write('\n'.join(p.out) + '\n'); json.dump(dict(cap=p.cap), open(HERE + f'/hand/{name}.json', 'w'), ensure_ascii=False, indent=0); return len(p.out)
+FULL = {n: pieces(n) for n in S}; raw = lambda ps: [l for _, _, ls in ps for l in ls if not l.startswith(('expect',))]
+if ARG and ARG[0] == 'step':
+    n = int(ARG[1]); print(write(f's{n}', FULL[n], [l for k in range(1, n) for l in raw(FULL[k])]), 'lines', round(sum(t for t, _, _ in FULL[n]) / 60, 1), 'min')
+else:
+    most = float(ARG[0] if ARG else 120) * 60; seq = [(n, q) for n in S for q in FULL[n]]; parts, now, t = [], [], 0.
+    for x in seq:
+        if now and t + x[1][0] > most: parts.append(now); now, t = [], 0.
+        now.append(x); t += x[1][0]
+    parts.append(now); before = []; info = []
+    for i, q in enumerate(parts, 1): L = write(str(i), [x for _, x in q], before); before = before + raw([x for _, x in q]); info.append(dict(part=i, steps=[q[0][0], q[-1][0]], minutes=round(sum(x[0] for _, x in q) / 60, 1), lines=L)); print(info[-1])
+    json.dump(info, open(HERE + '/hand/parts.json', 'w')); print(round(sum(q['minutes'] for q in info) / 60, 1), 'hours')

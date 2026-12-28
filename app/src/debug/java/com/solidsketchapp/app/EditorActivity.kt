@@ -588,7 +588,7 @@ class EditorActivity : ComponentActivity() {
             if (a.isEmpty()) { next(i + 1); return }
             val t0 = SystemClock.uptimeMillis()
             var answered = false
-            glView.postDelayed({ if (!answered) { answered = true; bad++; lost = true; android.util.Log.i("SSPLAY", "${i + 1}/${lines.size} ${lines[i].take(60)} FAIL no answer in time | toast=${toastText ?: ""}"); next(i + 1) } }, if (lines[i].startsWith("touch shape ")) 3_600_000L else 120_000L)  // hundreds of points by hand take their time
+            glView.postDelayed({ if (!answered) { answered = true; bad++; lost = true; android.util.Log.i("SSPLAY", "${i + 1}/${lines.size} ${lines[i].take(60)} FAIL no answer in time | toast=${toastText ?: ""}"); next(i + 1) } }, if (lines[i].startsWith("touch ")) 3_600_000L else 120_000L)  // hundreds of points by hand take their time
             testCommand(a[0], a.drop(1)) { ok, detail ->
                 if (answered) return@testCommand
                 answered = true
@@ -1273,7 +1273,7 @@ class EditorActivity : ComponentActivity() {
                 "wait" -> glView.postDelayed({ done(true, "") }, args[0].toLong())
                 "hide" -> { hand.hide(); done(true, "") }
                 "mark" -> done(true, args[0])  // only a line in the log: where a part of the clip begins
-                "touch" -> if (args[0] == "shape") HandShaper(hand, window.decorView, cam, { hand.seen++; redraw() }) { clay }.run(args.drop(1)) { ok, why -> testWaitIdle { done(ok, why) } }
+                "touch" -> if (args[0] in setOf("shape", "loops", "pick")) HandShaper(hand, window.decorView, cam, { hand.seen++; redraw() }) { clay }.run(if (args[0] == "shape") args.drop(1) else args) { ok, why -> testWaitIdle { done(ok, why) } }
                     else TouchReel(hand, window.decorView, cam) { clay }.run(args) { ok, why -> testWaitIdle { done(ok, why) } }
                 "chip" -> {
                     val l = args.joinToString(" ")

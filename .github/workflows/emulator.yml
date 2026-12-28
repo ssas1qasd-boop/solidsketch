@@ -170,7 +170,7 @@ jobs:
   # run). A job of its own, so that only it may write; it runs no code from the build.
   save-shots:
     needs: emulator
-    if: ${{ always() && (inputs.plan == 'scene' || startsWith(inputs.plan, 'craft') || startsWith(inputs.plan, 'clay')) && needs.emulator.result != 'cancelled' }}
+    if: ${{ always() && !startsWith(inputs.plan, 'clay-hand') && (inputs.plan == 'scene' || startsWith(inputs.plan, 'craft') || startsWith(inputs.plan, 'clay')) && needs.emulator.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: write }
     steps:
@@ -179,10 +179,31 @@ jobs:
       - name: Commit to spacecraft-shots
         env: { GH_TOKEN: "${{ github.token }}", PLAN: "${{ inputs.plan }}" }
         run: |
-          B=spacecraft-shots; M=60; case "$PLAN" in clay-hand*) B=clay-film-$GITHUB_RUN_ID; M=95;; clay*) B=clay-shots;; esac; R="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          B=spacecraft-shots; case "$PLAN" in clay*) B=clay-shots;; esac; R="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git clone -q --depth 1 --branch "$B" "$R" shots 2>/dev/null || { git init -q -b "$B" shots; git -C shots remote add origin "$R"; }
           D="shots/$GITHUB_RUN_ID"; mkdir -p "$D"
-          (cd out && find . -type f \( -name '*.png' -o -name '*.mp4' -o -name '*.md' -o -name '*.ss' -o -name 'jvm-tests.txt' \) -size -${M}M ! -path './jvm-report/*' -exec cp --parents {} "../$D/" \;)
+          (cd out && find . -type f \( -name '*.png' -o -name '*.mp4' -o -name '*.md' -o -name '*.ss' -o -name 'jvm-tests.txt' \) -size -60M ! -path './jvm-report/*' -exec cp --parents {} "../$D/" \;)
           cd shots
           git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add -A; git commit -q -m "Emulator run $GITHUB_RUN_ID ($PLAN)"; for i in 1 2 3 4 5; do git push -q origin "$B" && exit 0; git pull -q --rebase origin "$B"; done; exit 1  # another run may have pushed meanwhile
+
+  # the film by hand (tools/clay/map_touch.py): cut and captioned here, then kept in a branch of its own for this run
+  cut-film:
+    needs: emulator
+    if: ${{ always() && startsWith(inputs.plan, 'clay-hand') && needs.emulator.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    permissions: { actions: read, contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q ffmpeg python3-pil libfribidi0 libraqm0 fonts-dejavu-core > /dev/null
+      - uses: actions/download-artifact@v4
+        with: { name: emulator-out, path: out }
+      - name: Cut and keep
+        env: { GH_TOKEN: "${{ github.token }}", PLAN: "${{ inputs.plan }}" }
+        run: |
+          P=${PLAN#clay-hand-}; mkdir -p film/shots
+          python3 tools/clay/map_touch_cut.py out "tools/clay/hand/$P.json" part.mp4 > film/cut.md 2>&1 || echo "PROBLEM: the cut failed" >> film/cut.md
+          cat film/cut.md; [ -s part.mp4 ] && split -b 90M -d part.mp4 film/part.mp4.
+          cp out/*.md out/*.ss film/ 2>/dev/null; cp out/shots/hand-*.png film/shots/ 2>/dev/null; ls -la film
+          cd film; git init -q -b "clay-film-$GITHUB_RUN_ID"; git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A; git commit -q -m "Film by hand, $PLAN, run $GITHUB_RUN_ID"; for i in 1 2 3 4 5; do git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:clay-film-$GITHUB_RUN_ID" && exit 0; sleep 20; done; exit 1

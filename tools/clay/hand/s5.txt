@@ -1,0 +1,60 @@
+byhand 0
+pdf pages.pdf
+clear-all
+views add plan plan.png
+views set 0 327.999 156.034 0.000
+views add front front.png
+views set 1 316.992 150.531 17.442
+views add side side.png
+views set 2 209.973 -1.016 17.527
+box 40 40 40
+clay start last ball 8
+clay both off
+clay all
+clay size x 305.0494
+clay at x 150.7038
+clay size y 203.675
+clay at y 0
+clay size z 72.634
+clay at z 7.2486
+clay both y
+clay smooth 3
+clay points
+clay none
+ui-panel 0
+ui-views 0
+hide
+zone off
+fly -293.28 -653.33 513.84 165.36 7.11 55.20 45 900
+wait 300
+say 5/106|البدن: خط المنتصف حافة حادة|Hull: the middle line made a sharp edge
+mark m1
+zone -2.14 -102.63 -30.66 303.58 102.63 45.20 منطقة العمل: البدن
+wait 2400
+zone off
+ui-panel 1
+ui-views 0
+fly 150.719 -98.255 1041.346 150.719 -77.573 7.249 45 900
+mark m2
+touch off
+byhand 1 1
+clay none
+clay edges
+ui-panel 0
+touch loops 216 217 218 219 219 221 221 223 223 225 225 227 227 229 229 231 231 233 216 220 220 222 222 224 224 226 226 228 228 230 230 232 217 330 330 332 332 334 334 336 336 338 338 340 340 342 233 343 232 331 331 333 333 335 335 337 337 339 339 341 341 343 218 342
+ui-panel 1
+touch off
+chip Loop
+ui-panel 0
+touch pick 216 217 218 219 219 221 221 223 223 225 225 227 227 229 229 231 231 233 216 220 220 222 222 224 224 226 226 228 228 230 230 232 217 330 330 332 332 334 334 336 336 338 338 340 340 342 233 343 232 331 331 333 333 335 335 337 337 339 339 341 341 343 218 342
+ui-panel 1
+touch off
+mark m3
+clay crease 10
+byhand 0
+hide
+wait 500
+mark stop
+byhand 0
+zone off
+ui-panel 1
