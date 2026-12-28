@@ -84,12 +84,13 @@ rows=[l for l in open(sys.argv[1]) if l.strip()]; old=[l for l in open(sys.argv[
 # on the new prompt) and half as many stage 4 replay rows
 SC={"smooth","fieldLine","groove","ringGroove","opening","mountain","material","studioView","lens"}
 r=random.Random(6); new=[l for l in rows if json.loads(l)["kind"] in SC]; rest=[l for l in rows if json.loads(l)["kind"] not in SC]
-rep=r.sample(rest, min(len(rest), len(new))) + r.sample(old, min(len(old), len(new)//2)); mix=new+rep; r.shuffle(mix)
+# owner 2026-12-28: the 4,500-row mix failed the gate (dev 263/300): replay everything, as the stage 6 run did
+rep=rest+old; mix=new+rep; r.shuffle(mix)
 open(sys.argv[3],"w").writelines(x if x.endswith("\n") else x+"\n" for x in mix)
 print("MIX new %d + replay %d (of %d) = %d rows" % (len(new), len(rep), len(old), len(mix)))
 PY2
 python3 tools/train/evalsets/leak_gate.py "$M/train.jsonl" || exit 1
-DS=solidsketch-ai-train-s6b; rm -rf "$M/in"   # a new dataset: the old stage 6 rows stay as they were
+DS=solidsketch-ai-train-s6c; rm -rf "$M/in"   # a new dataset: the old stage 6 rows stay as they were
 printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$S6_USER" "$DS" > "$M/dataset-metadata.json"
 if kaggle datasets status "$S6_USER/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$M" -m "stage 6 rows $(git -C "$R" rev-parse --short HEAD)" -q
 else kaggle datasets create -p "$M" -q; fi || { echo "PROBLEM: upload failed"; exit 1; }
