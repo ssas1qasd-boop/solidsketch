@@ -619,7 +619,11 @@ class EditorActivity : ComponentActivity() {
             if (l.isEmpty()) return plain(done)
             val b = sceneBody(args[1]) ?: return done(false, "no body")
             clearSelection(); selBody = b; redraw()
-            return testWaitIdle { run(l, 0) { val c = clay; seen(c != null && c.shape == (if (args[2] == "ball") ClayTool.BALL else ClayTool.ROUND), "${c?.cage?.nv} points") } }
+            fun made(tries: Int) {  // the cage of that size may come a moment after the last key
+                val c = clay; val ok = c != null && c.shape == (if (args[2] == "ball") ClayTool.BALL else ClayTool.ROUND)
+                if (ok || tries == 0) seen(ok, "${c?.cage?.nv} points") else glView.postDelayed({ made(tries - 1) }, 200)
+            }
+            return testWaitIdle { run(l, 0) { made(40) } }
         }
         val t = clay ?: return done(false, "no Clay session")
         val l = ClayHand.touches(t, args)
