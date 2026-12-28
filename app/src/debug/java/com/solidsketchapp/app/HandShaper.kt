@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -91,6 +93,14 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         return min(base, min((f[2] - f[0] - 4) / max(dx, 1e-9), (f[3] - f[1] - 4) / max(dy, 1e-9)))
     }
 
+    /** The view straight against [n]; null: the normals it stands for have no common side. */
+    private fun facing(n: DoubleArray): Look? {
+        val u = SceneRules.unit(n) ?: return null
+        if (SceneRules.dot(n, n) < 0.25) return null
+        val near = looks.maxByOrNull { SceneRules.dot(u, it.eye) }!!
+        return Look("facing", if (hypot(u[0], u[1]) < 1e-3) -PI / 2 else atan2(u[1], u[0]), asin(u[2].coerceIn(-1.0, 1.0)), near.across, near.up)
+    }
+
     /** One round over what is left: nearer each time for points that lie too close to others to be tapped. */
     private fun pass(all: List<Point>, round: Int, then: () -> Unit) {
         val c = tool!!
@@ -100,11 +110,12 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         if (want == null && round >= TURN) { Log.i("SSHAND", "turning with ${todo.size} in hand"); return turned(todo, base) { pass(all, round + 1, then) } }
         // each point to the views that show it from outside and hold the arrows it needs; the fewest views
         val by = LinkedHashMap<Look, ArrayList<Point>>()
+        val mean = if (want != null) facing(DoubleArray(3) { k -> todo.sumOf { normal(it.id)[k] } / todo.size }) else null  // along what is to be picked: into a pipe, to its end
         for (p in todo) {
             val need = lacks(p, 100.0); val n = normal(p.id)
             fun sight(l: Look) = SceneRules.dot(n, l.eye)
             val one = looks.filter { l -> need.all { it == l.across || it == l.up } }.maxByOrNull { sight(it) }
-            val use = if (want != null) listOf(looks.sortedByDescending { sight(it) }[(round / 2).coerceAtMost(2)]) else if (one != null && (sight(one) > 0.12 || round % 2 == 1)) listOf(one) else {
+            val use = if (want != null) listOf(looks.sortedByDescending { sight(it) }.let { q -> when (round / 2) { 0 -> q[0]; 1 -> mean ?: q[1]; 2 -> facing(n) ?: q[1]; 3 -> q[1]; else -> q[2] } }) else if (one != null && (sight(one) > 0.12 || round % 2 == 1)) listOf(one) else {
                 val a = looks.filter { l -> need.any { it == l.across || it == l.up } }.sortedByDescending { sight(it) }
                 val f = a.first(); val rest = need.filter { it != f.across && it != f.up }
                 if (rest.isEmpty()) listOf(f) else listOfNotNull(f, a.firstOrNull { l -> rest.all { it == l.across || it == l.up } })
