@@ -58,7 +58,12 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         /** One undo step: the preview takes the body's place, with its cage. */
         fun apply(t: ClayTool, made: Extruder.Body, clay: Clay)
     }
-    private class State(val cage: ClayRules.Cage, val level: Int, val mode: Int, val sel: Set<Int>)
+    private class State(cage: ClayRules.Cage, val level: Int, val mode: Int, val sel: Set<Int>) {
+        private val data = cage.data; private var built: ClayRules.Cage? = cage
+        val cage get() = built ?: ClayRules.Cage(data).also { built = it }
+        /** Only the numbers are kept, not the built cage: 200 cages of 2000 points filled the memory (600 MB). */
+        fun slim() = also { built = null }
+    }
 
     var cage = ClayRules.Cage(start.cage)
         private set
@@ -133,7 +138,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         if (live != null) endLive(true)
         if (key.isNotEmpty() && key == lastKey) return
         lastKey = key
-        past.add(State(cage, level, mode, sel.toSet()))
+        past.add(State(cage, level, mode, sel.toSet()).slim())
         if (past.size > 200) past.removeAt(0)
     }
 
@@ -282,7 +287,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     fun endLive(keep: Boolean) {
         val l = live ?: return
         live = null
-        if (keep) { past.add(l.base); if (past.size > 200) past.removeAt(0); lastKey = "" }
+        if (keep) { past.add(l.base.slim()); if (past.size > 200) past.removeAt(0); lastKey = "" }
         else { sel.clear(); set(l.base.cage); pick(l.base.sel) }
         host.redraw()
     }
