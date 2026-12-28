@@ -10,7 +10,7 @@ if _iu.find_spec("torchao") is not None: _sp.run([sys.executable, "-m", "pip", "
 
 csv.field_size_limit(10**9)
 OUT = "/kaggle/working"; ROLES = ("worker", "retry", "judge", "plan")
-# stage 6 (plan 6-a.3, owner 2026-12-17): the stage 6 model (solidsketch-lora-s6 best checkpoint merged) with BOTH role sets, the
+# stage 6 (plan 6-a.3, owner 2026-12-17): the stage 6 model (solidsketch-lora-s6b best checkpoint merged) with BOTH role sets, the
 # new stage 6 LoRAs (solidsketch-s6w-<role>) and the stage 5 ones (solidsketch-s5w-stage4-e2b-<role>); choice.json keeps a
 # new LoRA only when it beats its role's 1000-run number, else the stage 5 one. The push script sets STAGE = 6.
 STAGE = 5; BAR = {"worker": 238, "retry": 230, "judge": 228, "plan": 249}
@@ -55,7 +55,7 @@ def main():
     dm = set(str(v) for v in (getattr(model, "hf_device_map", None) or {}).values())
     if dm & {"cpu", "disk", "meta"}: raise SystemExit(f"STOP: part of the model is off the GPUs: {sorted(dm)}")
     if STAGE == 6:
-        b6 = adapter_dir("solidsketch-lora-s6", "adapter"); model = PeftModel.from_pretrained(model, b6).merge_and_unload(); print("merged stage 6", b6, flush=True)
+        b6 = adapter_dir("solidsketch-lora-s6b", "adapter"); model = PeftModel.from_pretrained(model, b6).merge_and_unload(); print("merged stage 6", b6, flush=True)
         sets = {"new": "solidsketch-s6w-{r}", "old": "solidsketch-s5w-stage4-e2b-{r}"}
     else:
         s4 = adapter_dir("solidsketch-lora-s4"); model = PeftModel.from_pretrained(model, s4).merge_and_unload(); print("merged stage 4", s4, flush=True)

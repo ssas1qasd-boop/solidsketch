@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stage 6 role LoRAs (owner 2026-12-17, plan section 5 and 6-a): worker, retry, judge, plan on the stage 6 model (the
-# solidsketch-lora-s6 best checkpoint merged), each going on from its stage 5 LoRA, on solidsketch-ai-train-s6-roles
+# solidsketch-lora-s6b best checkpoint merged), each going on from its stage 5 LoRA, on solidsketch-ai-train-s6-roles
 # (roles_data.sh), 5 scored checkpoints on the role's eval rows, the best kept. ONE Kaggle GPU kernel at a time, in order;
 # then the 1000 questions with both role sets (stage5_q1000.sh, Q_STAGE=6) and choice.json (the fallback rule).
 # Time guard ~5.4 h: dispatches itself again (plan=train-s6-roles). Usage: bash tools/train/stage6/roles_chain.sh <user>

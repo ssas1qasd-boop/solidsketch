@@ -415,6 +415,8 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
         lg = sorted(pts, key=lambda p: -len(json.dumps(p["prompt"], ensure_ascii=False)))[:4]
         pts = lg + [p for p in pts if not any(p is x for x in lg)][:28]
     say(f"gen: {len(pts)} of {n_all} trained turns left ({len(done)} done earlier), {K} samples each, temperature {TEMP}, top_p {TOP_P}")
+    GREEDY = MODE == "gen-test"   # owner 2026-12-28: score the held-out scene-tool questions, one greedy answer each
+    if GREEDY: K = 1; GEN_TIME_H = 0.8
     model.eval(); mine = []; t_g = time.time(); out = None
     with torch.no_grad():
         for p in shards(pts, WORLD)[RANK]:
@@ -423,7 +425,7 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
             ss = []; L = ids.shape[1]; CH = K if L < 2000 else 4 if L < 3000 else 2   # gen-smoke: 8 at once ran out of memory at 3,661 tokens; halved again on an out-of-memory
             while len(ss) < K:   # gen-smoke 2026-12-21: 8 sequences of the longest prompt (~3,900 tokens) asked 3.2 GiB more than a T4 has
                 try:
-                    out = model.generate(input_ids=ids, max_new_tokens=256, do_sample=True, temperature=TEMP, top_p=TOP_P, num_return_sequences=min(CH, K - len(ss)), use_cache=True)
+                    out = model.generate(input_ids=ids, max_new_tokens=256, **({"do_sample": False} if GREEDY else {"do_sample": True, "temperature": TEMP, "top_p": TOP_P}), num_return_sequences=min(CH, K - len(ss)), use_cache=True)
                     ss += [tok.decode(o[ids.shape[1]:], skip_special_tokens=True).strip() for o in out]
                 except torch.OutOfMemoryError:
                     if CH == 1: raise
@@ -445,6 +447,14 @@ if MODE.startswith("gen"):   # stage 6 plan A (owner 2026-12-17/21): K samples p
                 "full_estimate_h": round(n_all * secs / max(1, len(allr)) / 3600, 1),
                 "done_before": len(done), "left_after": n_all - len(done) - len(allr) if MODE == "gen" else None}
         json.dump(summ, open(f"{OUT}/gen_summary.json", "w"), indent=1); say("GEN", json.dumps(summ))
+        if GREEDY:   # per tool: the turns whose gold line is a tool call, then the closing answers
+            tt = {}
+            for x in allr:
+                col = "call" if x["gold"].startswith('{"tool"') else "other"; c = tt.setdefault(x["kind"], {}).setdefault(col, [0, 0])
+                c[0] += x["samples"][0]["ok"]; c[1] += 1
+            say("SCENE", json.dumps(tt))
+            for x in [x for x in allr if x["gold"].startswith('{"tool"') and not x["samples"][0]["ok"]][:30]:
+                say("SCENEMISS", x["kind"], "want", x["gold"][:200], "got", x["samples"][0]["t"][:200])
     if WORLD > 1: dist.barrier()
     sys.exit(0)
 DPO_BETA = 0.1
@@ -457,7 +467,7 @@ if MODE.startswith("dpo"):   # stage 6 plan B (owner 2026-12-17/21): DPO on the 
     # The reference is the starting adapter (INIT_DS, step 412): its log-probabilities are computed once before training, so
     # no second model is kept. Checkpoints and the gate as in the SFT run (push.sh sets the gate to the stage 6 result).
     pairs = []
-    for out_ds, q_ds in (("solidsketch-gen-s6-out", "solidsketch-gen-s6-q"), ("solidsketch-gen-s6-train-out", "solidsketch-ai-train-s6")):
+    for out_ds, q_ds in (("solidsketch-gen-s6b-out", "solidsketch-gen-s6b-q"), ("solidsketch-gen-s6b-train-out", "solidsketch-ai-train-s6c")):
         files = sorted(glob.glob(f"/kaggle/input/**/{out_ds}/**/*.jsonl", recursive=True))
         if not files: continue
         pts = gen_points([to_app(json.loads(l)) for l in open(f"{ds_dir(q_ds, 'train')}/train.jsonl", encoding="utf-8") if l.strip()]); seen = set()

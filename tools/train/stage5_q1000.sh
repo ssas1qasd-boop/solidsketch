@@ -39,7 +39,7 @@ while :; do
       K=build/kaggle/kernel-$KN; rm -rf "$K"; mkdir -p "$K"; cp tools/train/stage5/kernel_q1000.py "$K/"
       KS="\"$U/solidsketch-lora-s4\""; for R in worker retry judge plan; do KS="$KS,\"$U/solidsketch-s5w-stage4-e2b-$R\""; done
       if [ "${Q_STAGE:-5}" = 6 ]; then sed -i 's/^STAGE = 5; /STAGE = 6; /' "$K/kernel_q1000.py"; grep -q "^STAGE = 6; " "$K/kernel_q1000.py" || { echo "PROBLEM: STAGE not set"; exit 1; }
-        KS="\"$U/solidsketch-lora-s6\""; for R in worker retry judge plan; do KS="$KS,\"$U/solidsketch-s5w-stage4-e2b-$R\",\"$U/solidsketch-s6w-$R\""; done; fi
+        KS="\"$U/solidsketch-lora-s6b\""; for R in worker retry judge plan; do KS="$KS,\"$U/solidsketch-s5w-stage4-e2b-$R\",\"$U/solidsketch-s6w-$R\""; done; fi
       cat > "$K/kernel-metadata.json" <<JSON
 {"id":"$U/$KN","title":"$KN","code_file":"kernel_q1000.py","language":"python","kernel_type":"script",
  "is_private":true,"enable_gpu":true,"enable_internet":true,"machine_shape":"NvidiaTeslaT4",

@@ -14,7 +14,7 @@ case "$B" in
   gemma4-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4;;
   stage2-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4; INIT=/kaggle/input/solidsketch-lora-z; IK=solidsketch-lora-z;;   # OUR stage 2 model (owner 2026-12-07)
   stage4-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4; INIT=/kaggle/input/solidsketch-lora-s4; IK=solidsketch-lora-s4;;   # OUR stage 4 model (owner 2026-12-13: role LoRAs go with the stage 4 model)
-  stage6-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4; INIT=/kaggle/input/solidsketch-lora-s6; IK=solidsketch-lora-s6
+  stage6-e2b) MS=google/gemma-4/transformers/gemma-4-e2b-it/1; SPLIT=1; ACC=NvidiaTeslaT4; INIT=/kaggle/input/solidsketch-lora-s6b; IK=solidsketch-lora-s6b
     INIT_SUB=adapter; DS=solidsketch-ai-train-s6-roles; KN=solidsketch-s6w-$R; K=build/kaggle/kernel-$KN; CK=5
     START=/kaggle/input/solidsketch-s5w-stage4-e2b-$R; SK=solidsketch-s5w-stage4-e2b-$R;;   # stage 6 roles (owner 2026-12-17): the stage 6 model (best checkpoint), from each role's stage 5 LoRA
   *) echo "base must be gemma3-1b, gemma4-e2b, stage2-e2b, stage4-e2b or stage6-e2b"; exit 2;;

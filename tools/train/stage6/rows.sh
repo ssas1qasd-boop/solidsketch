@@ -24,6 +24,9 @@ import json,sys
 held={json.loads(l)["task"] for l in open(sys.argv[3])}; add=[l for l in open(sys.argv[2]) if json.loads(l)["task"] not in held]
 open(sys.argv[1],"a").writelines(add); print("scene specs added", len(add), "held out test questions", len(held))
 PY0
+# owner 2026-12-28: S6_GENQ sets: scenetest (the held-out scene questions, to score) or hard (new questions, to sample)
+GSET=${S6_GENQ_SET:-scenetest}
+[ -n "${S6_GENQ:-}" ] && [ "$GSET" = scenetest ] && cp "$O/scene_test.jsonl" "$O/specs.jsonl"
 git fetch -q origin "$REF:refs/remotes/origin/$REF" || exit 1
 rm -rf "$W"; git worktree prune; git worktree add -q --detach "$W" "origin/$REF" || exit 1
 echo "$REF at $(git -C "$W" rev-parse --short HEAD)"
@@ -65,7 +68,7 @@ python3 tools/train/evalsets/leak_gate.py "$O/rows.jsonl" || exit 1
 git worktree remove --force "$W" 2>/dev/null
 if [ -n "${S6_GENQ:-}" ]; then   # the 8-sample questions: the recorded rows alone, as train.jsonl of solidsketch-gen-s6-q (never a training set)
   [ -n "${S6_USER:-}" ] || { echo "no Kaggle user: not uploaded"; exit 0; }
-  Q=$O/genq; DS=solidsketch-gen-s6-q; rm -rf "$Q"; mkdir -p "$Q"; cp "$O/rows.jsonl" "$Q/train.jsonl"
+  Q=$O/genq; DS=solidsketch-gen-s6b-q; [ "$GSET" = scenetest ] && DS=solidsketch-gen-s6-scenetest; rm -rf "$Q"; mkdir -p "$Q"; cp "$O/rows.jsonl" "$Q/train.jsonl"
   printf '{"title":"%s","id":"%s/%s","licenses":[{"name":"other"}]}\n' "$DS" "$S6_USER" "$DS" > "$Q/dataset-metadata.json"
   if kaggle datasets status "$S6_USER/$DS" > /dev/null 2>&1; then kaggle datasets version -p "$Q" -m "gen questions" -q; else kaggle datasets create -p "$Q" -q; fi || { echo "PROBLEM: upload failed"; exit 1; }
   echo "UPLOADED $DS: $(kaggle datasets status "$S6_USER/$DS" 2>&1 | tail -1)"; exit 0

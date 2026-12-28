@@ -15,9 +15,9 @@ if [ "$MODE" = smoke ]; then DS=${S6_DS:-solidsketch-ai-train-s6}; KN=solidsketc
 elif [ "$MODE" = full ]; then DS=${S6_DS:-solidsketch-ai-train-s6c}; KN=solidsketch-lora-s6c; GD=269; GZ=76; LF=1
   # owner 2026-12-26 (scene tools): go on from the stage 6 adapter (kept kernel output, dev 272 / z2c 79)
   INIT=solidsketch-lora-s6; export KSRC_SET=solidsketch-lora-s6
-else DS=solidsketch-ai-train-s6c; KN=solidsketch-$MODE-s6; KN=${KN/dpo-smoke-s6/dpo-s6-smoke}; INIT=solidsketch-lora-s6c; LR=1e-5; LF=0
-  GD=272; GZ=79; [ "$MODE" = dpo-smoke ] && { GD=0; GZ=0; }; export KSRC_SET=solidsketch-lora-s6c EXTRA_DS_SET=""
-  for d in solidsketch-gen-s6-q solidsketch-gen-s6-out solidsketch-gen-s6-train-out; do kaggle datasets status "$U/$d" > /dev/null 2>&1 && EXTRA_DS_SET="$EXTRA_DS_SET $d"; done
+else DS=solidsketch-ai-train-s6c; KN=solidsketch-$MODE-s6; KN=${KN/dpo-smoke-s6/dpo-s6-smoke}; INIT=solidsketch-lora-s6b; LR=1e-5; LF=0
+  GD=272; GZ=79; [ "$MODE" = dpo-smoke ] && { GD=0; GZ=0; }; export KSRC_SET=solidsketch-lora-s6b EXTRA_DS_SET=""
+  for d in solidsketch-gen-s6b-q solidsketch-gen-s6b-out solidsketch-gen-s6b-train-out; do kaggle datasets status "$U/$d" > /dev/null 2>&1 && EXTRA_DS_SET="$EXTRA_DS_SET $d"; done
   echo "dpo inputs:$EXTRA_DS_SET"; fi
 FULLISH=0; { [ "$MODE" = full ] || [ "$MODE" = dpo ]; } && FULLISH=1
 T0=$(date +%s); LIM=$((54 * 360)); pushed=0
