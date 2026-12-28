@@ -17,11 +17,12 @@ out += ['clay points', 'clay none', 'ui-panel 0', 'ui-views 0', 'hide']; fly(HUL
 mark('whole', f'الشكل العام قبل الخطوة', TITLE[1]); v = first['v']; out += [f'zone {f(v.min(0))} {f(v.max(0))} منطقة العمل: البدن', 'wait 2600', 'zone off']
 b = next(e for e in C.EV[N] if e[0] == 'divide'); n0, n1 = (len(C.cage(k)['v']) for k in b[1:3])
 mark('divide', f'Divide all: من {n0:,} إلى {n1:,} نقطة', 'ينقسم كل مربع إلى 4، ويبقى الشكل كما هو.'); out += ['wait 900', 'ui-panel 1', 'wait 300', 'byhand 1 1', 'clay divide', 'byhand 0', 'hide', 'ui-panel 0', 'wait 1500']
+OVER = (np.loadtxt(ST + '/canopy.tri').reshape(-1, 3)[:, 0].min(), np.loadtxt(ST + '/fin.tri').reshape(-1, 3)[:, 0].max()); COVERED = 'يقع البدن على خط الرسم حيث لا تغطيه المقصورة أو الذيل أو المحركات.'  # above the hull there the Front's line is the canopy's or the tail's
 def square(i, v, go):
     """The part on its two drawings, seen square on: its edge on the Plan's line, its top and bottom on the Front's."""
     x0, x1 = v[go, 0].min(), v[go, 0].max(); q = v[(v[:, 0] >= x0 - 1) & (v[:, 0] <= x1 + 1)]; mx = (x0 + x1) / 2; out.append('clay points ' + ' '.join(map(str, go)))
     w = max((x1 - x0) * 1.6, 30); y = q[:, 1].min(); fly((mx, y + w * .3, q[q[:, 1].argmin(), 2]), (0, -.004, 1), w, 900); out.append('flat top'); mark(f'p{i + 1}a', f'الجزء {i + 1} من {len(puts)} · على الرسم Plan', 'حافة البدن على خط الرسم الأحمر.'); out.append('wait 1700')
-    lo, hi = q[:, 2].min(), q[:, 2].max(); w = max((x1 - x0) * 1.6, (hi - lo) * 1.2 / 1.35, 30); fly((mx, 0, (lo + hi) / 2), (0, -1, .004), w, 900); out.append('flat front'); mark(f'p{i + 1}f', f'الجزء {i + 1} من {len(puts)} · على الرسم Front', 'السطح العلوي والسفلي على خطي الرسم.'); out.append('wait 1700')
+    lo, hi = q[:, 2].min(), q[:, 2].max(); w = max((x1 - x0) * 1.6, (hi - lo) * 1.2 / 1.35, 30); fly((mx, 0, (lo + hi) / 2), (0, -1, .004), w, 900); out.append('flat front'); mark(f'p{i + 1}f', f'الجزء {i + 1} من {len(puts)} · على الرسم Front', 'السطح العلوي والسفلي على خطي الرسم.' if x1 < OVER[0] or x0 > OVER[1] else COVERED); out.append('wait 1700')
 tot = 0
 for i, e in enumerate(puts):
     a, z = C.cage(e[1]), C.cage(e[2]); ids = np.array([q for q in e[4] if q >= 0]); big = np.abs(z['v'][ids] - a['v'][ids]).max(1) >= .005; go = ids; tot += big.sum(); big = set(ids[big].tolist()); top = a['n'][go][:, 2] >= -.12; sl = slab(i, a['v'])
@@ -33,5 +34,5 @@ for i, e in enumerate(puts):
         out.append('clay points ' + ' '.join(map(str, part))); fly(c, d, w, 1000); out += ['zone off', 'wait 700', 'clay glide 1800 ' + ' '.join(f'{k} {x:.4f} {y:.4f} {h:.4f}' for k, (x, y, h) in zip(part, Z)), 'wait 1100']
     square(i, z['v'], go)
     out.append('clay none'); fly(HULL, UP, 345, 900); out.append('wait 200')
-mark('end', 'الشكل بعد الخطوة', f'وصلت {T.points(tot)} إلى موضعها، ويتحرك الجانب الآخر معها.'); out += ['wait 1500']; fly((150, 0, 8), (0, -.004, 1), 345, 1200); out.append('flat top'); mark('plan', 'من الأعلى، على الرسم Plan', 'حافة البدن على خط الرسم الأحمر.'); out += ['wait 1800']; fly((150, 0, 8), (0, -1, .02), 345, 1200); out.append('flat front'); mark('front', 'من الجانب، على الرسم Front', 'السطح العلوي والسفلي على خط الرسم.'); out += ['wait 2000']; fly(HULL, UP, 345, 1200); out += ['wait 900', 'mark stop', 'byhand 0', 'clay apply']
+mark('end', 'الشكل بعد الخطوة', f'وصلت {T.points(tot)} إلى موضعها، ويتحرك الجانب الآخر معها.'); out += ['wait 1500']; fly((150, 0, 8), (0, -.004, 1), 345, 1200); out.append('flat top'); mark('plan', 'من الأعلى، على الرسم Plan', 'حافة البدن على خط الرسم الأحمر.'); out += ['wait 1800']; fly((150, 0, 8), (0, -1, .02), 345, 1200); out.append('flat front'); mark('front', 'من الجانب، على الرسم Front', COVERED); out += ['wait 2000']; fly(HULL, UP, 345, 1200); out += ['wait 900', 'mark stop', 'byhand 0', 'clay apply']
 open(HERE + '/map-film.txt', 'w').write('\n'.join(out) + '\n'); json.dump(dict(step=f'الخطوة {N} من {len(S)} · {T.clean(TITLE[0])}', cap=cap), open(HERE + '/map-film.json', 'w'), ensure_ascii=False, indent=0); print(len(out), 'lines', len(cap), 'captions', tot, 'points')
