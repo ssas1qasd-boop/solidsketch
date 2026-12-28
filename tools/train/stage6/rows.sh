@@ -25,7 +25,7 @@ held={json.loads(l)["task"] for l in open(sys.argv[3])}; add=[l for l in open(sy
 open(sys.argv[1],"a").writelines(add); print("scene specs added", len(add), "held out test questions", len(held))
 PY0
 # owner 2026-12-28: S6_GENQ sets: scenetest (the held-out scene questions, to score) or hard (new questions, to sample)
-GSET=${S6_GENQ_SET:-scenetest}
+GSET=${S6_GENQ_SET:-hard}
 [ -n "${S6_GENQ:-}" ] && [ "$GSET" = scenetest ] && cp "$O/scene_test.jsonl" "$O/specs.jsonl"
 git fetch -q origin "$REF:refs/remotes/origin/$REF" || exit 1
 rm -rf "$W"; git worktree prune; git worktree add -q --detach "$W" "origin/$REF" || exit 1

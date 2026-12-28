@@ -5,7 +5,7 @@
 # smoke: 96 rows of the stage 6 mix, small eval, no gate, rows that do not fit are reported (checks the kernel code).
 # full:  the stage 6 mix (S6_DS, default solidsketch-ai-train-s6), any row longer than MAXLEN stops the run before training.
 # dpo-smoke / dpo (stage 6 plan B, owner 2026-12-21): DPO on the gen pairs from the kept stage 6 adapter (kernel output
-# solidsketch-lora-s6), lr 1e-5, beta 0.1; kept only if its best checkpoint reaches the stage 6 result (272 / 79).
+# solidsketch-lora-s6), lr 1e-5, beta 0.1; kept only if its best checkpoint reaches the stage 6 result (263 / 78, the s6b result the owner accepted 2026-12-28).
 # Usage: bash tools/train/stage6/lora.sh <user> [smoke|full|dpo-smoke|dpo]
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
@@ -16,7 +16,7 @@ elif [ "$MODE" = full ]; then DS=${S6_DS:-solidsketch-ai-train-s6c}; KN=solidske
   # owner 2026-12-26 (scene tools): go on from the stage 6 adapter (kept kernel output, dev 272 / z2c 79)
   INIT=solidsketch-lora-s6; export KSRC_SET=solidsketch-lora-s6
 else DS=solidsketch-ai-train-s6c; KN=solidsketch-$MODE-s6; KN=${KN/dpo-smoke-s6/dpo-s6-smoke}; INIT=solidsketch-lora-s6b; LR=1e-5; LF=0
-  GD=272; GZ=79; [ "$MODE" = dpo-smoke ] && { GD=0; GZ=0; }; export KSRC_SET=solidsketch-lora-s6b EXTRA_DS_SET=""
+  GD=263; GZ=78; [ "$MODE" = dpo-smoke ] && { GD=0; GZ=0; }; export KSRC_SET=solidsketch-lora-s6b EXTRA_DS_SET=""
   for d in solidsketch-gen-s6b-q solidsketch-gen-s6b-out solidsketch-gen-s6b-train-out; do kaggle datasets status "$U/$d" > /dev/null 2>&1 && EXTRA_DS_SET="$EXTRA_DS_SET $d"; done
   echo "dpo inputs:$EXTRA_DS_SET"; fi
 FULLISH=0; { [ "$MODE" = full ] || [ "$MODE" = dpo ]; } && FULLISH=1
