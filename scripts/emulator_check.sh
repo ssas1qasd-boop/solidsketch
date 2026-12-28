@@ -1406,7 +1406,7 @@ elif [[ "$PLAN" == clay-hand-* ]]; then  # a part of the film by hand (tools/cla
   # the emulator's disk is small: a finished piece of the recording goes to the runner at once
   ( while sleep 20; do for f in $(adb shell ls /sdcard/ < /dev/null | tr -d '\r' | grep '^ss-rec-.*\.mp4$' | sort -V | head -n -2); do adb pull /sdcard/$f "$OUT/$f" > /dev/null 2>&1 < /dev/null && adb shell rm /sdcard/$f < /dev/null; done; done ) & PULL=$!
   ( n=0; while sleep 45; do n=$((n+1)); adb exec-out screencap -p > "$OUT/shots/hand-$(printf %03d $n).png" 2>/dev/null < /dev/null; done ) & SNAP=$!
-  WAIT=11400; quick "Film by hand" play hand.txt; WAIT=300
+  WAIT=17000; quick "Film by hand" play hand.txt; WAIT=300
   kill $SNAP $PULL
   quick "Finish the shape" clay apply; quick "Save" save clay-hand.ss
   { echo '```'; grep -E "SSPLAY|SSHAND" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
