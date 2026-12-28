@@ -8273,22 +8273,24 @@ class EditorActivity : ComponentActivity() {
     private fun thick(segs: FloatArray, color: Int, px: Double = 3.2): EditorRenderer.Batch {
         val eye = SsView.position(cam)
         val out = FloatArray(segs.size * 3)
+        val m = DoubleArray(3); val s = DoubleArray(3)  // kept through the loop: a big cage has thousands of lines a frame
         var k = 0
         for (i in 0 until segs.size / 6) {
-            val a = DoubleArray(3) { segs[i * 6 + it].toDouble() }
-            val b = DoubleArray(3) { segs[i * 6 + 3 + it].toDouble() }
-            val m = DoubleArray(3) { (a[it] + b[it]) / 2 }
-            val d = DoubleArray(3) { b[it] - a[it] }
-            val v = DoubleArray(3) { m[it] - eye[it] }
-            val sx = d[1] * v[2] - d[2] * v[1]
-            val sy = d[2] * v[0] - d[0] * v[2]
-            val sz = d[0] * v[1] - d[1] * v[0]
+            val o = 6 * i
+            for (j in 0..2) m[j] = (segs[o + j].toDouble() + segs[o + 3 + j]) / 2
+            val dx = segs[o + 3].toDouble() - segs[o]; val dy = segs[o + 4].toDouble() - segs[o + 1]; val dz = segs[o + 5].toDouble() - segs[o + 2]
+            val vx = m[0] - eye[0]; val vy = m[1] - eye[1]; val vz = m[2] - eye[2]
+            val sx = dy * vz - dz * vy
+            val sy = dz * vx - dx * vz
+            val sz = dx * vy - dy * vx
             val l = sqrt(sx * sx + sy * sy + sz * sz)
             if (!(l > 0)) continue
             val w = SsView.worldPerPx(cam, m) * px / 2 / l
-            val s = doubleArrayOf(sx * w, sy * w, sz * w)
-            for ((p, sign) in listOf(a to -1, a to 1, b to 1, a to -1, b to 1, b to -1))
-                for (j in 0..2) out[k++] = (p[j] + sign * s[j]).toFloat()
+            s[0] = sx * w; s[1] = sy * w; s[2] = sz * w
+            for (c in 0..5) {  // a-, a+, b+, a-, b+, b-
+                val p = if (c == 2 || c >= 4) o + 3 else o; val sign = if (c == 1 || c == 2 || c == 4) 1 else -1
+                for (j in 0..2) out[k++] = (segs[p + j] + sign * s[j]).toFloat()
+            }
         }
         return EditorRenderer.Batch(GLES30.GL_TRIANGLES, color, out.copyOf(k), alpha = 0.98f)
     }

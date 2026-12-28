@@ -22,7 +22,8 @@ object ClayRules {
         return intArrayOf(v[0], v.getOrElse(1) { 3 })
     }
 
-    class Cage(val data: DoubleArray) {
+    /** [like]: a cage of the same faces, whose points only moved: its edges and stars are taken over, not built again. */
+    class Cage(val data: DoubleArray, like: Cage? = null) {
         val nv = data[0].toInt()
         val nf = data[1].toInt()
         fun x(p: Int, d: Int) = data[3 + 3 * p + d]
@@ -32,11 +33,12 @@ object ClayRules {
         val edges: List<IntArray>
         /** The two faces of each edge. */
         val edgeFaces: List<IntArray>
-        private val edgeId = HashMap<Long, Int>()
-        val creases = HashMap<Int, Double>()
+        private val edgeId: HashMap<Long, Int> = like?.edgeId ?: HashMap()
+        val creases: HashMap<Int, Double> = like?.creases ?: HashMap()
         val pointEdges: Array<IntArray>
 
         init {
+          if (like != null) { faces = like.faces; edges = like.edges; edgeFaces = like.edgeFaces; pointEdges = like.pointEdges } else {
             var k = 3 + 3 * nv
             faces = Array(nf) { val n = data[k++].toInt(); IntArray(n) { data[k++].toInt() } }
             val es = ArrayList<IntArray>(); val ef = ArrayList<IntArray>()
@@ -50,12 +52,13 @@ object ClayRules {
             val pe = Array(nv) { ArrayList<Int>(4) }
             for ((i, e) in es.withIndex()) { pe[e[0]].add(i); pe[e[1]].add(i) }
             pointEdges = Array(nv) { pe[it].toIntArray() }
+          }
         }
 
         private fun key(a: Int, b: Int) = min(a, b).toLong() shl 32 or max(a, b).toLong()
         fun edge(a: Int, b: Int): Int? = edgeId[key(a, b)]
         fun points() = data.copyOfRange(3, 3 + 3 * nv)
-        fun withPoints(p: DoubleArray) = Cage(data.copyOf().also { p.copyInto(it, 3) })
+        fun withPoints(p: DoubleArray) = Cage(data.copyOf().also { p.copyInto(it, 3) }, this)
         val bounds: DoubleArray by lazy { boundsOf((0 until nv).toList()) }
         fun boundsOf(ps: Collection<Int>): DoubleArray {
             val b = doubleArrayOf(1e300, 1e300, 1e300, -1e300, -1e300, -1e300)
