@@ -1410,6 +1410,7 @@ elif [[ "$PLAN" == clay-hand-* ]]; then  # a part of the film by hand (tools/cla
   kill $SNAP $PULL
   quick "Finish the shape" clay apply; quick "Save" save clay-hand.ss
   { echo '```'; grep -E "SSPLAY|SSHAND" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
+  grep -E "AndroidRuntime|Fatal signal|F/DEBUG|OutOfMemory" "$OUT/logcat.txt" | head -80 > "$OUT/crash.md" || true
   cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"
