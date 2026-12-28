@@ -1,6 +1,7 @@
 """A small PDF writer for long illustrated books: Arabic and Latin text (HarfBuzz + FriBidi), vector lines, shared pictures, links and bookmarks.
 Everything is in centimetres from the page's top left corner. Text and whole drawings may be functions, called when the file is written (page numbers are known then)."""
-import ctypes as ct, ctypes.util, zlib, re, unicodedata
+import ctypes as ct, ctypes.util, zlib, re, unicodedata, hashlib
+nick = lambda k: hashlib.md5(repr(k).encode()).hexdigest()[:12]   # pictures and drawings keep one name whichever process made them
 hb = ct.CDLL('libharfbuzz.so.0'); fb = ct.CDLL('libfribidi.so.0'); P = ct.c_void_p; U = ct.c_uint
 for f, r, a in (('hb_blob_create_from_file', P, [ct.c_char_p]), ('hb_face_create', P, [P, U]), ('hb_font_create', P, [P]), ('hb_face_get_upem', U, [P]), ('hb_buffer_create', P, []), ('hb_buffer_add_utf32', None, [P, P, ct.c_int, U, ct.c_int]),
                 ('hb_buffer_set_direction', None, [P, ct.c_int]), ('hb_buffer_guess_segment_properties', None, [P]), ('hb_shape', None, [P, P, P, U]), ('hb_buffer_get_glyph_infos', P, [P, P]), ('hb_buffer_get_glyph_positions', P, [P, P]), ('hb_buffer_destroy', None, [P])):
@@ -71,8 +72,8 @@ class Page:
         """Many round points at once: strokes of no length with round ends."""
         q = ' '.join(f'{x:.2f} {y:.2f} m {x:.2f} {y:.2f} l' for x, y in pts)
         if q: s.raw(f'1 J ' + (f'{rgb(line)} RG {2 * r + lw:.3f} w {q} S ' if lw else '') + f'{rgb(c)} RG {2 * r - lw:.3f} w {q} S')
-    def form(s, key): s.raw(f'/X{s.doc.forms[key][0]} Do')
-    def image(s, key, x, y, w, h): s.raw(f'q {w:.4f} 0 0 {-h:.4f} {x:.4f} {y + h:.4f} cm /I{s.doc.images[key][0]} Do Q')
+    def form(s, key): s.raw(f'/X{nick(key)} Do')
+    def image(s, key, x, y, w, h): s.raw(f'q {w:.4f} 0 0 {-h:.4f} {x:.4f} {y + h:.4f} cm /I{nick(key)} Do Q')
     def link(s, x, y, w, h, key): s.links.append((x, y, w, h, key))
 class Doc:
     W, H = 21, 29.7
@@ -82,8 +83,10 @@ class Doc:
         if key is not None: s.where.setdefault(key, n)
         if mark: s.marks.append((depth, mark, n))
         return p
-    def no(s, key): return s.where[key]
-    def alpha(s, a): return f'/G{s.al.setdefault(a, len(s.al))} gs '
+    known = None; first = 0                             # page numbers of the whole book, when this is a piece of it; how many pages come before it
+    def no(s, key): return (s.known or s.where).get(key, 0) if s.known is not None else s.where[key]
+    def number(s, p): return s.first + s.pages.index(p) + 1
+    def alpha(s, a): s.al[a] = f'{round(a * 100)}'; return f'/G{s.al[a]} gs '
     def width(s, t, z, b=0): return s.fonts[b].runs(t)[1] * pt(z)
     def wrap(s, t, z, w, b=0):
         out = []; cur = ''
@@ -92,17 +95,30 @@ class Doc:
             if cur and s.width(n, z, b) > w: out.append(cur); cur = q
             else: cur = n
         return out + [cur] if cur else out or ['']
-    def jpeg(s, key, data, w, h): s.images.setdefault(key, (len(s.images), data, w, h))
+    def jpeg(s, key, data, w, h): s.images.setdefault(nick(key), (nick(key), data, w, h))
     def form(s, key, make):
         """Lines used on many pages, kept once: make(page-like) draws them."""
-        if key not in s.forms: q = Page(s, None); make(q); s.forms[key] = len(s.forms), '\n'.join(q.ops)
+        if nick(key) not in s.forms: q = Page(s, None); make(q); s.forms[nick(key)] = nick(key), '\n'.join(q.ops)
         return key
-    def save(s, path):
-        for p in s.pages:
+    def settle(s, pages=None):
+        """Run what waited for the end, and pack the pages."""
+        for p in s.pages if pages is None else pages:
             i = 0
             while i < len(p.ops):
                 if callable(p.ops[i]): f = p.ops[i]; tail = p.ops[i + 1:]; p.ops = p.ops[:i]; f(p); p.ops += tail
                 else: i += 1
+            if p.ops: c = f'{CM:.5f} 0 0 {-CM:.5f} 0 {s.H * CM:.3f} cm\n' + '\n'.join(p.ops); p.use = sorted(set(re.findall(r'/I(\w+) Do', c))), sorted(set(re.findall(r'/X(\w+) Do', c))); p.packed = zlib.compress(c.encode('latin-1'), 9); p.ops = []
+    def pieces(s): return dict(pages=[(p.packed, p.use, p.links) for p in s.pages], images=s.images, forms=s.forms, marks=s.marks, where=s.where, al=s.al, used=[f.used for f in s.fonts])
+    def take(s, d):
+        """Add the pages of another process's book after these."""
+        n = len(s.pages); s.images.update(d['images']); s.forms.update(d['forms']); s.al.update(d['al']); s.marks += [(a, t, k + n) for a, t, k in d['marks']]; s.where.update({k: v + n for k, v in d['where'].items()})
+        for f, u in zip(s.fonts, d['used']):
+            for g, v in u.items():
+                if g not in f.used or not f.used[g][1]: f.used[g] = v
+        for c, u, l in d['pages']: p = Page(s, None); p.packed, p.use, p.links = c, u, l; s.pages.append(p)
+    def save(s, path, lo=0, hi=None):
+        """Write the book, or its pages lo to hi as a volume that keeps the whole book's page numbers."""
+        s.settle([p for p in s.pages if p.ops]); hi = len(s.pages) if hi is None else hi; P_ = s.pages[lo:hi]; ui = {x for p in P_ for x in p.use[0]}; ux = {x for p in P_ for x in p.use[1]}; marks = [(d, t, n - lo) for d, t, n in s.marks if lo < n <= hi]
         ob = []; add = lambda b: ob.append(b) or len(ob); st = lambda d, b: b'<< %s /Length %d >>\nstream\n' % (d.encode(), len(b)) + b + b'\nendstream'; z = lambda t: zlib.compress(t if isinstance(t, bytes) else t.encode('latin-1'), 9)
         cat = add(b''); tree = add(b''); F = []
         for f in s.fonts:
@@ -111,16 +127,16 @@ class Doc:
             wd = ' '.join(f'{g} [{a * 1000:.0f}]' for g, (a, _) in sorted(f.used.items())); cf = add(f'<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{f.name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {de} 0 R /DW 600 /W [{wd}] /CIDToGIDMap /Identity >>'.encode())
             m = [f'<{g:04x}> <{u.encode("utf-16-be").hex()}>' for g, (_, u) in sorted(f.used.items()) if u]; t = '/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <0000> <ffff> endcodespacerange\n' + ''.join(f'{len(m[i:i + 100])} beginbfchar\n' + '\n'.join(m[i:i + 100]) + '\nendbfchar\n' for i in range(0, len(m), 100)) + 'endcmap end end'
             F.append(add(f'<< /Type /Font /Subtype /Type0 /BaseFont /{f.name} /Encoding /Identity-H /DescendantFonts [{cf} 0 R] /ToUnicode {add(st("/Filter /FlateDecode", z(t)))} 0 R >>'.encode()))
-        im = {n: add(st(f'/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', d)) for n, d, w, h in s.images.values()}
-        fo = {n: add(st(f'/Type /XObject /Subtype /Form /BBox [0 0 {s.W} {s.H}] /Filter /FlateDecode', z(t))) for n, t in s.forms.values()}
-        res0 = f'/Font << {" ".join(f"/F{i} {o} 0 R" for i, o in enumerate(F))} >> /ExtGState << {" ".join(f"/G{n} << /ca {a} /CA {a} >>" for a, n in s.al.items())} >>'; first = len(ob) + 1; kids = []; refs = [first + 2 * i for i in range(len(s.pages))]
-        for p in s.pages:
-            c = f'{CM:.5f} 0 0 {-CM:.5f} 0 {s.H * CM:.3f} cm\n' + '\n'.join(p.ops); used = sorted({int(x) for x in re.findall(r'/I(\d+) Do', c)}); uf = sorted({int(x) for x in re.findall(r'/X(\d+) Do', c)}); me = len(ob) + 1; kids.append(me)
-            an = ' '.join(f'<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [{x * CM:.1f} {(s.H - y - h) * CM:.1f} {(x + w) * CM:.1f} {(s.H - y) * CM:.1f}] /Dest [{refs[s.where[k] - 1]} 0 R /Fit] >>' for x, y, w, h, k in p.links if k in s.where)
-            add(f'<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 {s.W * CM:.2f} {s.H * CM:.2f}] /Resources << {res0} /XObject << {" ".join([f"/I{i} {im[i]} 0 R" for i in used] + [f"/X{i} {fo[i]} 0 R" for i in uf])} >> >> /Contents {me + 1} 0 R' .encode() + (f' /Annots [{an}]' if an else '').encode() + b' >>'); add(st('/Filter /FlateDecode', z(c)))
+        im = {n: add(st(f'/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', d)) for n, d, w, h in s.images.values() if n in ui}
+        fo = {n: add(st(f'/Type /XObject /Subtype /Form /BBox [0 0 {s.W} {s.H}] /Filter /FlateDecode', z(t))) for n, t in s.forms.values() if n in ux}
+        res0 = f'/Font << {" ".join(f"/F{i} {o} 0 R" for i, o in enumerate(F))} >> /ExtGState << {" ".join(f"/G{n} << /ca {a} /CA {a} >>" for a, n in sorted(s.al.items()))} >>'; first = len(ob) + 1; kids = []; refs = [first + 2 * i for i in range(len(P_))]
+        for p in P_:
+            used, uf = p.use; me = len(ob) + 1; kids.append(me)
+            an = ' '.join(f'<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [{x * CM:.1f} {(s.H - y - h) * CM:.1f} {(x + w) * CM:.1f} {(s.H - y) * CM:.1f}] /Dest [{refs[s.where[k] - 1 - lo]} 0 R /Fit] >>' for x, y, w, h, k in p.links if lo < s.where.get(k, 0) <= hi)
+            add(f'<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 {s.W * CM:.2f} {s.H * CM:.2f}] /Resources << {res0} /XObject << {" ".join([f"/I{i} {im[i]} 0 R" for i in used] + [f"/X{i} {fo[i]} 0 R" for i in uf])} >> >> /Contents {me + 1} 0 R' .encode() + (f' /Annots [{an}]' if an else '').encode() + b' >>'); add(st('/Filter /FlateDecode', p.packed))
         ob[tree - 1] = f'<< /Type /Pages /Count {len(kids)} /Kids [{" ".join(f"{k} 0 R" for k in kids)}] >>'.encode(); out = ''
-        if s.marks:
-            root = len(ob) + 1; T = [dict(id=root + 1 + i, d=d, t=t, n=n, kids=[]) for i, (d, t, n) in enumerate(s.marks)]; top = []; way = []
+        if marks:
+            root = len(ob) + 1; T = [dict(id=root + 1 + i, d=d, t=t, n=n, kids=[]) for i, (d, t, n) in enumerate(marks)]; top = []; way = []
             for q in T:
                 while way and way[-1]['d'] >= q['d']: way.pop()
                 q['up'] = way[-1]['id'] if way else root; (way[-1]['kids'] if way else top).append(q); way.append(q)
@@ -129,6 +145,6 @@ class Doc:
                 for a, b in zip(g, g[1:]): sib.setdefault(a['id'], {})['Next'] = b['id']; sib.setdefault(b['id'], {})['Prev'] = a['id']
             for q in T: add((f'<< /Title <feff{q["t"].encode("utf-16-be").hex()}> /Parent {q["up"]} 0 R /Dest [{kids[q["n"] - 1]} 0 R /Fit] ' + ' '.join(f'/{k} {v} 0 R' for k, v in sib.get(q['id'], {}).items()) + (f' /First {q["kids"][0]["id"]} 0 R /Last {q["kids"][-1]["id"]} 0 R /Count {-len(q["kids"])}' if q['kids'] else '') + ' >>').encode())
             out = f' /Outlines {root} 0 R /PageMode /UseOutlines'
-        ob[cat - 1] = f'<< /Type /Catalog /Pages {tree} 0 R{out} >>'.encode(); at = []; b = bytearray(b'%PDF-1.5\n%\xe2\xe3\xcf\xd3\n')
+        ob[cat - 1] = f'<< /Type /Catalog /Pages {tree} 0 R{out} /PageLabels << /Nums [0 << /S /D /St {lo + 1} >>] >> >>'.encode(); at = []; b = bytearray(b'%PDF-1.5\n%\xe2\xe3\xcf\xd3\n')
         for i, x in enumerate(ob, 1): at.append(len(b)); b += b'%d 0 obj\n' % i + x + b'\nendobj\n'
         n = len(b); b += b'xref\n0 %d\n0000000000 65535 f \n' % (len(ob) + 1) + b''.join(b'%010d 00000 n \n' % a for a in at) + b'trailer << /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(ob) + 1, cat, n); open(path, 'wb').write(b)
