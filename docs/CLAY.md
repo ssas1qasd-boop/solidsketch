@@ -42,3 +42,6 @@ By touch: `touch.py` writes `touch.txt` (plan `clay-touch`): one station near th
 `TouchReel.kt` only send touches at the window's root (frame, arrow pull, tap, two-finger zoom), and the dot shows only while a finger is down. `touch where` logs the points.
 Drawing order: the drawings use their own GL program, so the overlay after them sets `flatProgram` again; without that no cage, point or gizmo showed
 while a drawing was laid out (found by the touch clip; the clay-film run was recorded that way).
+
+The new film: `map_film.py <points> <replay> <work> <step>` writes `map-film.txt` (plan `clay-map`) and the captions; `map_cut.py` cuts it. Its words: `clay glide ms p x y z ...` (as `put`, but the
+points are seen going there), `zone x0 y0 z0 x1 y1 z1 words` / `zone off` (a box round the part), `ui-panel 0|1` (no panel while nothing is touched). They are typed moves, and the captions say so.
