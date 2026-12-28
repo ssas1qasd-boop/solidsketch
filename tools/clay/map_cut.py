@@ -1,7 +1,7 @@
-"""A clip of the new film from a clay-map run: python3 map_cut.py <run folder> <out.mp4>. The captions of map-film.json by the 'mark' lines; played at its own speed, with a chapter for each part."""
+"""A clip of the new film from a clay-map run: python3 map_cut.py <run folder> <out.mp4> [captions.json]. The captions of map-film.json by the 'mark' lines; played at its own speed, with a chapter for each part."""
 import sys, os, re, json, subprocess as sp
 from PIL import Image, ImageDraw, ImageFont
-RUN, OUT = sys.argv[1:3]; W = OUT + '.work'; os.makedirs(W, exist_ok=True); J = json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/map-film.json'))
+RUN, OUT = sys.argv[1:3]; W = OUT + '.work'; os.makedirs(W, exist_ok=True); J = json.load(open(sys.argv[3] if len(sys.argv) > 3 else os.path.dirname(os.path.abspath(__file__)) + '/map-film.json'))
 sec = lambda t: sum(float(x) * k for x, k in zip(t.split(':'), (3600, 60, 1)))
 rec = {int(l.split()[0]): sec(l.split()[2]) for l in open(RUN + '/rec-start.md') if len(l.split()) > 2}
 LINES = [(sec(m[1]), m[2]) for m in (re.match(r'\d\d-\d\d (\S+) .*SSPLAY.*?: \d+/\d+ (.*)', l) for l in open(RUN + '/play.md')) if m]

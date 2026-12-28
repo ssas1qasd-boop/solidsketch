@@ -179,10 +179,10 @@ jobs:
       - name: Commit to spacecraft-shots
         env: { GH_TOKEN: "${{ github.token }}", PLAN: "${{ inputs.plan }}" }
         run: |
-          B=spacecraft-shots; case "$PLAN" in clay*) B=clay-shots;; esac; R="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          B=spacecraft-shots; M=60; case "$PLAN" in clay-hand*) B=clay-film-$GITHUB_RUN_ID; M=95;; clay*) B=clay-shots;; esac; R="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git clone -q --depth 1 --branch "$B" "$R" shots 2>/dev/null || { git init -q -b "$B" shots; git -C shots remote add origin "$R"; }
           D="shots/$GITHUB_RUN_ID"; mkdir -p "$D"
-          (cd out && find . -type f \( -name '*.png' -o -name '*.mp4' -o -name '*.md' -o -name '*.ss' -o -name 'jvm-tests.txt' \) -size -60M ! -path './jvm-report/*' -exec cp --parents {} "../$D/" \;)
+          (cd out && find . -type f \( -name '*.png' -o -name '*.mp4' -o -name '*.md' -o -name '*.ss' -o -name 'jvm-tests.txt' \) -size -${M}M ! -path './jvm-report/*' -exec cp --parents {} "../$D/" \;)
           cd shots
           git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add -A; git commit -q -m "Emulator run $GITHUB_RUN_ID ($PLAN)"; for i in 1 2 3 4 5; do git push -q origin "$B" && exit 0; git pull -q --rebase origin "$B"; done; exit 1  # another run may have pushed meanwhile

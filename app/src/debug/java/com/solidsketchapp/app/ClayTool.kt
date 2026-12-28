@@ -402,6 +402,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             remember()
             from = cage
             mover.session = s
+            mover.perMm = arrowSteps(1 / SsView.worldPerPx(host.cam, s.target.center))
             mover.begin(s, x0, y0)
         }
         val s = mover.session ?: return
@@ -429,6 +430,11 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         endDrag()
         if (!moved) tap(x0, y0) else host.redraw()
     }
+
+    /** The arrow's steps in a mm for a view of [dpPerMm]: 0.1 mm, 0.05 from 10 dp a mm on, 0.01 from 20 dp on (a step no finger could tell is never offered). */
+    fun arrowSteps(dpPerMm: Double) = if (dpPerMm >= 20) 100.0 else if (dpPerMm >= 10) 20.0 else 10.0
+    /** A filmed build by touch: where the point in hand has to go (a pink ring). */
+    var goal: DoubleArray? = null
 
     private var glideFrom: DoubleArray? = null  // the points before the last glide, until something else is picked
 
@@ -461,7 +467,10 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
 
     /** A tap: the nearest point (24 dp), edge (16 dp) or face under the finger is picked or unpicked, one that can be
      *  seen before one behind; a tap on nothing unpicks all. */
-    fun tap(x: Double, y: Double) {
+    fun tap(x: Double, y: Double) { val best = under(x, y); if (best < 0) pick(emptyList()) else pick(if (best in sel) sel - best else sel + best) }
+
+    /** What a tap at (x, y) dp would take; -1: nothing. */
+    fun under(x: Double, y: Double): Int {
         val s = screen()
         var best = -1; var bd = Double.MAX_VALUE
         fun offer(i: Int, d: Double, p: DoubleArray, tol: Double) {
@@ -484,7 +493,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
                 }
             }
         }
-        if (best < 0) pick(emptyList()) else pick(if (best in sel) sel - best else sel + best)
+        return best
     }
 
     // ---- drawing ----
@@ -526,6 +535,8 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             }
         }
         if (mode == ClayRules.POINTS && on.isNotEmpty()) disc(on.toList(), PICKED_POINT, 13f)
+        goal?.let { g -> val v = FloatArray(3) { g[it].toFloat() }
+            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, RIM, v, size = 10.5f, round = true)); out.add(EditorRenderer.Batch(GLES30.GL_POINTS, GOAL, v, size = 8f, round = true)) }
         glideFrom?.let { a ->  // where the gliding points were: a red spot and a red line from it to the point
             val ids = on.filter { hypot(hypot(c.x(it, 0) - a[3 * it], c.x(it, 1) - a[3 * it + 1]), c.x(it, 2) - a[3 * it + 2]) > 1e-3 }
             if (ids.isNotEmpty()) {
@@ -616,7 +627,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     companion object {
         const val KEPT = 0; const val OWN = 1; const val BOX = 2; const val BALL = 3; const val ROUND = 4
         const val CAGE = 0xff9a00; const val PICKED = 0xe5484d; const val CREASED = 0x2f6fed
-        const val POINT = 0xffffff; const val PICKED_POINT = 0xffd000; const val FROM = 0xd01818; const val RIM = 0x101820
+        const val POINT = 0xffffff; const val PICKED_POINT = 0xffd000; const val FROM = 0xd01818; const val GOAL = 0xff3fa4; const val RIM = 0x101820
         private val SOFT = intArrayOf(0xff7a1a, 0xffd21a, 0x4cc38a, 0x3b82f6)
 
         /** The cage Clay starts from: the body's kept one, its own faces, or a box / ball round it with [parts] a side.

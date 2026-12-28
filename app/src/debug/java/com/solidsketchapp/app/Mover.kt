@@ -76,6 +76,8 @@ class Mover(private val cam: DoubleArray) {
     var session: Session? = null
     var snapAt: DoubleArray? = null  // web: mvSnapAt, the orange dot where a move clicked on
     private var reloc: Reloc? = null
+    /** An arrow's steps in one mm: 10 (0.1 mm); Clay takes finer ones the nearer the view is. */
+    var perMm = 10.0
 
     private class Reloc(val bodyId: Int, val face: Int, val center: DoubleArray, val axes: Array<DoubleArray>, val t: Target,
                         val snaps: List<DoubleArray>, val circ: List<DoubleArray>, val q0: DoubleArray)
@@ -264,7 +266,7 @@ class Mover(private val cam: DoubleArray) {
         val t = s.target
         val ray = SsView.ray(cam, x, y)
         when (s.mode) {
-            AXIS -> s.value = snapDist(axisParam(ray, t.center, t.axes[s.k]) - s.p0)
+            AXIS -> s.value = Math.round((axisParam(ray, t.center, t.axes[s.k]) - s.p0) * perMm) / perMm
             PLANE -> {
                 val q = planePointAt(t, ray, s.pair) ?: return
                 s.du = snapDist(q[0] - s.q0[0])

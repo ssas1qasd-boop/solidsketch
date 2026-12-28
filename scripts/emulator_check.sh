@@ -1399,6 +1399,18 @@ elif [ "$PLAN" = clay-map ]; then  # a step of the new film, in the map book's o
   quick "Save" save clay-map.ss
   { echo '```'; grep "SSPLAY" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
   cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
+elif [[ "$PLAN" == clay-hand-* ]]; then  # a part of the film by hand (tools/clay/map_touch.py): every point picked and pulled by touch
+  STEP_FILES="clay-hand.ss"; adb shell wm density 330; sleep 5; J=tools/clay/hand/${PLAN#clay-hand-}.txt
+  adb shell "run-as $PKG sh -c 'cat > files/hand.txt'" < "$J"
+  for f in set/plan.png set/front.png set/side.png set/pages.pdf; do adb shell "run-as $PKG sh -c 'cat > files/$(basename $f)'" < tools/clay/$f; done
+  # the emulator's disk is small: a finished piece of the recording goes to the runner at once
+  ( while sleep 20; do for f in $(adb shell ls /sdcard/ < /dev/null | tr -d '\r' | grep '^ss-rec-.*\.mp4$' | sort -V | head -n -2); do adb pull /sdcard/$f "$OUT/$f" > /dev/null 2>&1 < /dev/null && adb shell rm /sdcard/$f < /dev/null; done; done ) & PULL=$!
+  ( n=0; while sleep 45; do n=$((n+1)); adb exec-out screencap -p > "$OUT/shots/hand-$(printf %03d $n).png" 2>/dev/null < /dev/null; done ) & SNAP=$!
+  WAIT=11400; quick "Film by hand" play hand.txt; WAIT=300
+  kill $SNAP $PULL
+  quick "Save" save clay-hand.ss
+  { echo '```'; grep -E "SSPLAY|SSHAND" "$OUT/logcat.txt"; echo '```'; } > "$OUT/play.md"
+  cp "$OUT/rec-start.txt" "$OUT/rec-start.md"
 elif [ "$PLAN" = clay-views ]; then  # docs/CLAY.md: drawings on Plan, Front and Side; scale, origin, undo, save and reopen
   STEP_FILES="views.ss"
   python3 - "$OUT" <<'PY'

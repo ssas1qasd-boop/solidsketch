@@ -81,6 +81,15 @@ class Hand(private val root: View) {
         }
     }
 
+    /** A small label beside the finger (HandShaper): the point's number and how far it has gone; at (x, y) dp. */
+    var tag by mutableStateOf("")
+    var tagAt by mutableStateOf(Offset.Zero)
+    @Composable
+    fun Tag() {
+        if (tag.isEmpty()) return
+        androidx.compose.material3.Text(tag, Modifier.offset(tagAt.x.dp, tagAt.y.dp).background(Color(0xF0181E2A), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 4.dp), color = Color.White, fontSize = 17.sp, maxLines = 1, softWrap = false)
+    }
+
     private fun nodes(v: View = root): List<SemanticsNode> {
         val out = ArrayList<SemanticsNode>()
         if (v is RootForTest) out.addAll(v.semanticsOwner.getAllSemanticsNodes(true))
