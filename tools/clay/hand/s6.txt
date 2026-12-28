@@ -34,12 +34,6 @@ mark m1
 zone -2.14 -102.63 -30.66 303.58 102.63 45.20 منطقة العمل: البدن
 wait 2400
 zone off
-ui-panel 1
-ui-views 0
-fly 150.719 -1034.304 -70.324 150.719 0.000 -70.324 45 900
-byhand 0
-hide
-wait 500
 clay points
 clay none
 ui-panel 0

@@ -46,3 +46,8 @@ while a drawing was laid out (found by the touch clip; the clay-film run was rec
 The new film: `map_film.py <points> <replay> <work> <step>` writes `map-film.txt` (plan `clay-map`) and the captions; `map_cut.py` cuts it. Its words: `clay glide ms p x y z ...` (as `put`, but the
 points are seen going there), `zone x0 y0 z0 x1 y1 z1 words` / `zone off` (a box round the part), `ui-panel 0|1` (no panel while nothing is touched), `ui-views 0|1` (0: a drawing shows only square on),
 `flat top|front|side` (square on, no perspective). After a glide a red spot and line show where each point was. Seen from far the cage's points shrink with its edges. They are typed moves, and the captions say so.
+
+## The film by hand
+Owner 2026-12-28: every point moved by touch, none by a recorded move. `tools/clay/map_touch.py <points> <replay> <work> 115` cuts the build into parts of about 115 minutes (`hand/<part>.txt`, `.json`), `... step 6` makes one step (`hand/s6.txt`). Plan `clay-hand-<part>` films one; the job `cut-film` captions it (`map_touch_cut.py`) and pushes it to the branch `clay-film-<run>`.
+Words (`HandShaper.kt`): `touch shape <first number> <of> p x y z ...` turns the view square on, taps each point, pulls its X, Y and Z arrows to the pink ring and taps it again to let go; `touch loops|pick ...` taps faces (numbers) or edges (pairs of points), `loops` one edge of each loop before the Loop button. The log says `worst axis`, `LEFT [...]` for points not placed and `UNTOUCHED n` for picks made by number.
+An arrow's step in Clay: 0.1 mm, 0.05 from 10 dp a mm on, 0.01 from 20 dp a mm on.

@@ -5,7 +5,7 @@ python3 map_touch.py <points binary> <folder of its replay> <work folder> step <
 import sys, os, json, re
 BIN, ST, WORK = sys.argv[1:4]; ARG = sys.argv[4:]; HERE = os.path.dirname(os.path.abspath(__file__)); sys.argv = ['close_ups.py', BIN, ST, WORK]
 import close_ups as C, fusha as T, numpy as np
-SEC = dict(axis=.95, look=2.3, view=1.2)   # seconds: an arrow pulled, a point taken and let go once, a flight to the next place (measured on step 6)
+SEC = dict(axis=.95, look=1.7, view=1.2)   # seconds: an arrow pulled, a point taken and let go once, a flight to the next place (measured on step 6)
 film = open(HERE + '/film.txt').read().split('\n'); S = {s['n']: s for s in json.load(open(HERE + '/steps.json'))}; TITLE = {n: T.step(n, s['ar']) for n, s in S.items()}; f = lambda v: ' '.join(f'{x:.2f}' for x in v); unit = C.unit
 UP, HULL = (-.5, -.72, .5), (150, -15, 8); R = lambda *a: np.array(a, float)
 STEP, cur = {}, None                                        # step -> (its lines in the film)
@@ -62,7 +62,7 @@ def pieces(n):
         return go
     def flush():
         nonlocal buf
-        if any(l for _, l in buf): P.append((sum(6 if l.startswith('taps') else 15 if ' faces ' in l or ' edges ' in l else 2.5 for _, l in buf), chunk(buf, title), [l for _, l in buf if not re.match('byhand|fly|cam|wait', l)]))
+        if any(not re.match('fly|cam|wait', l) for _, l in buf): P.append((sum(6 if l.startswith('taps') else 15 if ' faces ' in l or ' edges ' in l else 2.5 for _, l in buf), chunk(buf, title), [l for _, l in buf if not re.match('byhand|fly|cam|wait', l)]))
         buf = []
     for l in sl:
         if l.startswith('note '): note = T.cmd(l[5:]); continue
@@ -90,7 +90,7 @@ def loops(n): return n in LOOPS
 LOOPS = {n for n, ls in STEP.items() for l in ls if l.startswith('clay edges') and len(l.split()) > 2}
 def write(name, todo, setup):
     """One part: what was built before it at once and off the film, then its pieces."""
-    p = Part(); p.step = ''; p.add('byhand 0', *setup)
+    p = Part(); p.step = ''; p.add('byhand 0', *(setup or ['clear-all']))
     for _, go, _ in todo: go(p)
     p.add('mark stop', 'byhand 0', 'zone off', 'ui-panel 1'); os.makedirs(HERE + '/hand', exist_ok=True); open(HERE + f'/hand/{name}.txt', 'w').write('\n'.join(p.out) + '\n'); json.dump(dict(cap=p.cap), open(HERE + f'/hand/{name}.json', 'w'), ensure_ascii=False, indent=0); return len(p.out)
 FULL = {n: pieces(n) for n in S}; raw = lambda ps: [l for _, _, ls in ps for l in ls if not l.startswith(('expect',))]

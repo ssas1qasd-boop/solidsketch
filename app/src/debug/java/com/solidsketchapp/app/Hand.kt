@@ -86,8 +86,8 @@ class Hand(private val root: View) {
     var tagAt by mutableStateOf(Offset.Zero)
     @Composable
     fun Tag() {
-        if (tag.isEmpty()) return
-        androidx.compose.material3.Text(tag, Modifier.offset(tagAt.x.dp, tagAt.y.dp).background(Color(0xF0181E2A), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 4.dp), color = Color.White, fontSize = 17.sp, maxLines = 1, softWrap = false)
+        val away = tag.isEmpty()  // out of the window: a node taken out left its picture over the 3D view
+        androidx.compose.material3.Text(if (away) " " else tag, Modifier.offset(if (away) (-2000).dp else tagAt.x.dp, tagAt.y.dp).background(Color(0xF0181E2A), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 4.dp), color = Color.White, fontSize = 17.sp, maxLines = 1, softWrap = false)
     }
 
     private fun nodes(v: View = root): List<SemanticsNode> {

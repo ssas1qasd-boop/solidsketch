@@ -447,7 +447,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         return if (l.isEmpty()) 1f else (l[l.size / 2] / 22).coerceIn(0.3, 1.0).toFloat()
     }
 
-    private fun screen(): DoubleArray {
+    internal fun screen(): DoubleArray {
         val s = DoubleArray(2 * cage.nv)
         for (p in 0 until cage.nv) { val q = SsView.project(host.cam, cage.at(p)); s[2 * p] = q?.get(0) ?: Double.NaN; s[2 * p + 1] = q?.get(1) ?: Double.NaN }
         return s
@@ -470,8 +470,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     fun tap(x: Double, y: Double) { val best = under(x, y); if (best < 0) pick(emptyList()) else pick(if (best in sel) sel - best else sel + best) }
 
     /** What a tap at (x, y) dp would take; -1: nothing. */
-    fun under(x: Double, y: Double): Int {
-        val s = screen()
+    fun under(x: Double, y: Double, s: DoubleArray = screen()): Int {
         var best = -1; var bd = Double.MAX_VALUE
         fun offer(i: Int, d: Double, p: DoubleArray, tol: Double) {
             if (d.isNaN() || d > tol) return

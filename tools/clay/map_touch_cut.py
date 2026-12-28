@@ -3,7 +3,7 @@ Each piece of the recording is made by itself, several at once, then all are joi
 import sys, os, re, json, subprocess as sp
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFont
-RUN, CAPS, OUT = sys.argv[1:4]; CRF = sys.argv[4] if len(sys.argv) > 4 else '26'; W = OUT + '.work'; os.makedirs(W, exist_ok=True); CAP = json.load(open(CAPS))['cap']; Y, H = 250, 262
+RUN, CAPS, OUT = sys.argv[1:4]; CRF = sys.argv[4] if len(sys.argv) > 4 else '28'; W = OUT + '.work'; os.makedirs(W, exist_ok=True); CAP = json.load(open(CAPS))['cap']; Y, H = 250, 262
 sec = lambda t: sum(float(x) * k for x, k in zip(t.split(':'), (3600, 60, 1)))
 rec = {int(l.split()[0]): sec(l.split()[2]) for l in open(RUN + '/rec-start.md') if len(l.split()) > 2}
 marks = [(sec(m[1]), m[2]) for m in (re.match(r'\d\d-\d\d (\S+) .*SSPLAY.*?: \d+/\d+ mark (\S+)', l) for l in open(RUN + '/play.md', errors='replace')) if m]
@@ -12,7 +12,10 @@ rec = {k: day(t) if k > 1 else t for k, t in rec.items()}; marks = [(day(t), m) 
 f = lambda z, b: ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans%s.ttf' % ('-Bold' if b else ''), z)
 def cap(m):
     im = Image.new('RGB', (1080, H), (24, 30, 42)); d = ImageDraw.Draw(im)
-    for t, z, b, y, c in zip(CAP[m], (33, 50, 36), (False, True, False), (42, 116, 200), ('#b9c4d0', '#ffffff', '#ffc85a')):
+    a, t, u = CAP[m]; rows = [(a, 33, False, '#b9c4d0'), (t, 50, True, '#ffffff')]; q = u.split(' '); wide = d.textlength(u, font=f(36, False), direction='rtl') if u else 0
+    k = min(range(1, len(q)), key=lambda k: abs(d.textlength(' '.join(q[:k]), font=f(36, False), direction='rtl') - wide / 2)) if wide > 1030 else len(q)
+    rows += [(' '.join(p), 36, False, '#ffc85a') for p in (q[:k], q[k:]) if p]
+    for (t, z, b, c), y in zip(rows, (42, 116, 200) if len(rows) < 4 else (32, 92, 160, 216)):  # a long line goes on two
         while d.textlength(t, font=f(z, b), direction='rtl') > 1030: z -= 1
         if t: d.text((540, y), t, font=f(z, b), fill=c, anchor='mm', direction='rtl')
     im.save(f'{W}/{m}.png')

@@ -144,7 +144,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
             if (at == null || ex == null || ey == null) { Log.w("SSHAND", "no view ${l.name}"); return step() }
             to[l.across] += (at[0] - (f[0] + f[2]) / 2) / (ex[0] - at[0]); to[l.up] += (at[1] - (f[1] + f[3]) / 2) / (ey[1] - at[1])
             // could a finger take any of them there?
-            val was = cam.copyOf(); to.copyInto(cam); val can = inside.filter { place(it) != null }; was.copyInto(cam)
+            val was = cam.copyOf(); to.copyInto(cam); val now = c.screen(); val can = inside.filter { place(it, now) != null }; was.copyInto(cam)
             for (p in inside) if (p !in can) p.tries++
             if (can.isEmpty()) return step()
             fly(to) {
@@ -162,10 +162,17 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     }
 
     /** Where a tap takes [p] and no other point; null: nowhere. */
-    private fun place(p: Point): DoubleArray? {
+    private fun place(p: Point, s: DoubleArray = tool!!.screen()): DoubleArray? {
         val c = tool!!; val q = SsView.project(cam, spot(p.id)) ?: return null
-        if (c.under(q[0], q[1]) == p.id) return q
-        for (r in listOf(5.0, 10.0, 16.0)) for (k in 0..7) { val x = q[0] + r * cos(k * PI / 4); val y = q[1] + r * sin(k * PI / 4); if (c.under(x, y) == p.id) return doubleArrayOf(x, y) }
+        if (c.under(q[0], q[1], s) == p.id) return q
+        for (r in listOf(5.0, 10.0, 16.0)) for (k in 0..7) { val x = q[0] + r * cos(k * PI / 4); val y = q[1] + r * sin(k * PI / 4); if (c.under(x, y, s) == p.id) return doubleArrayOf(x, y) }
+        return null
+    }
+
+    /** A place in the free part where a tap takes nothing and no arrow is near; null: there is none. */
+    private fun empty(): DoubleArray? {
+        val c = tool!!; val s = c.screen(); val t = c.target() ?: return null
+        for (y in (free[1].toInt()..free[3].toInt() step 40)) for (x in (30..(w - 70).toInt() step 40)) if (c.under(x.toDouble(), y.toDouble(), s) < 0 && c.mover.hit(t, x.toDouble(), y.toDouble()) == null) return doubleArrayOf(x.toDouble(), y.toDouble())
         return null
     }
 
@@ -207,6 +214,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         if (c.sel.isEmpty()) return then()
         if (again == 4) { Log.w("SSHAND", "still ${c.sel}"); c.pick(emptyList()); return then() }
         val i = c.sel.first(); taps++
+        if (again >= 2) empty()?.let { q -> return tap(q) { letGo(p, again + 1, then) } }  // a tap on nothing lets go too
         tap(place(Point(i, 0, p.to)) ?: SsView.project(cam, spot(i)) ?: return then()) { letGo(p, again + 1, then) }
     }
 
@@ -260,7 +268,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     }
 
     private companion object {
-        val ZOOM = doubleArrayOf(21.0, 21.0, 45.0, 45.0, 95.0, 95.0)  // dp a mm, round by round
+        val ZOOM = doubleArrayOf(21.0, 21.0, 45.0, 45.0, 95.0, 95.0, 220.0, 220.0, 500.0, 500.0)  // dp a mm, round by round
         val GRIPS = listOf(62.0, 54.0, 70.0, 46.0, 38.0)
     }
 }
