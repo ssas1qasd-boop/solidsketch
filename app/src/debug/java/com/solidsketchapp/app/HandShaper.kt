@@ -29,6 +29,8 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     }
     private val looks = listOf(Look("top", -PI / 2, PI / 2, 0, 1), Look("bottom", -PI / 2, -PI / 2, 0, 1), Look("front", -PI / 2, 0.0, 0, 2),
         Look("back", PI / 2, 0.0, 0, 2), Look("right", 0.0, 0.0, 1, 2), Look("left", PI, 0.0, 1, 2))
+    /** Views from a corner, only to pick in: no two points of a round or mirrored part lie behind one another there. */
+    private val slants = listOf(0.6, -0.6, 1.1, -1.1).flatMap { t -> (0..7).map { k -> Look("corner", (20 + 45 * k) * PI / 180, t, 0, 1) } }
     private val dn get() = hand.dn
     private val w get() = root.width / dn.toDouble()
     private val h get() = root.height / dn.toDouble()
@@ -122,8 +124,11 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         for (k in 0..2) to[k] = mid[k]
         to[SsView.DIST] = to[SsView.DIST] / (SsView.worldPerPx(to, null) * s)  // s dp a mm
         val a = SsView.project(to, mid) ?: return null
-        val ex = SsView.project(to, mid.copyOf().also { it[l.across] += 1.0 }) ?: return null; val ey = SsView.project(to, mid.copyOf().also { it[l.up] += 1.0 }) ?: return null
-        to[l.across] += (a[0] - (f[0] + f[2]) / 2) / (ex[0] - a[0]); to[l.up] += (a[1] - (f[1] + f[3]) / 2) / (ey[1] - a[1])
+        val j = Array(3) { k -> SsView.project(to, mid.copyOf().also { it[k] += 1.0 })?.let { doubleArrayOf(it[0] - a[0], it[1] - a[1]) } ?: return null }  // dp for a mm along each axis
+        val u = a[0] - (f[0] + f[2]) / 2; val v = a[1] - (f[1] + f[3]) / 2
+        val xx = j.sumOf { it[0] * it[0] }; val yy = j.sumOf { it[1] * it[1] }; val xy = j.sumOf { it[0] * it[1] }; val det = xx * yy - xy * xy
+        if (det < 1e-12) return null
+        for (k in 0..2) to[k] += (j[k][0] * (yy * u - xy * v) + j[k][1] * (xx * v - xy * u)) / det
         return to
     }
 
@@ -132,12 +137,12 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
         val p = pts.firstOrNull() ?: return then()
         fun next() { root.post { turned(pts.drop(1), base, then) } }
         val c = tool!!; val n = normal(p.id); val was = cam.copyOf(); var from: DoubleArray? = null
-        for (l in looks.sortedByDescending { SceneRules.dot(n, it.eye) }) for (z in listOf(base, base * 2.3)) if (from == null) {
+        for (z in listOf(base, base * 3)) for (l in (looks + slants).sortedByDescending { SceneRules.dot(n, it.eye) }) if (from == null) {
             val t = frame(l, spot(p.id), z) ?: continue
             t.copyInto(cam); if (place(p) != null) from = t
         }
         was.copyInto(cam)
-        val first = from ?: return next()
+        val first = from ?: run { Log.w("SSHAND", "nowhere alone ${p.id}"); return next() }
         fly(first) {
             val at = place(p)
             if (at == null) next() else { c.goal = p.to; say(p, ""); taps++; tap(at) {
