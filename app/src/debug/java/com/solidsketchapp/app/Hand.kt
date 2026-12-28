@@ -173,12 +173,12 @@ class Hand(private val root: View) {
     fun draw(x: Double, y: Double, on: Boolean) { dot = Offset((x * dn).toFloat(), (y * dn).toFloat()); down = on }
 
     /** Brings the button into view (its row scrolls under the finger), then taps it. */
-    private fun press(find: () -> SemanticsNode?, tries: Int, then: (Boolean) -> Unit) {
+    private fun press(find: () -> SemanticsNode?, tries: Int, then: (Boolean) -> Unit, opened: Boolean = false) {
         val n = find() ?: run {
             // folded away: More ▾ opens the panel
-            val more = if (tries > 0) nodes().lastOrNull { canTap(it) && text(it).endsWith("More ▾") } else null
-            if (more != null) { val b = more.boundsInRoot; tapPx(b.right - 24 * dn, b.center.y, 1) { root.postDelayed({ press(find, 0, then) }, 250) } }
-            else if (tries > 0) root.postDelayed({ press(find, tries - 1, then) }, 200)
+            val more = if (tries > 0 && !opened) nodes().lastOrNull { canTap(it) && text(it).endsWith("More ▾") } else null
+            if (more != null) { val b = more.boundsInRoot; tapPx(b.right - 24 * dn, b.center.y, 1) { root.postDelayed({ press(find, 8, then, true) }, 250) } }
+            else if (tries > 0) root.postDelayed({ press(find, tries - 1, then, opened) }, 200)
             else then(false)
             return
         }
