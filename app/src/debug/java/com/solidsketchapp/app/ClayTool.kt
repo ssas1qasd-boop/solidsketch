@@ -188,7 +188,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     fun smooth(l: Int) { if (l == level) return; if (live == null) remember("level"); level = l; make() }
 
     fun mode(m: Int) { val s = ClayRules.convert(cage, mode, sel, m); mode = m; pick(s) }
-    fun pick(s: Collection<Int>) { val t = s.toList(); sel.clear(); sel.addAll(t); lastKey = ""; resetScale(); host.redraw() }
+    fun pick(s: Collection<Int>) { val t = s.toList(); from = null; sel.clear(); sel.addAll(t); lastKey = ""; resetScale(); host.redraw() }
     fun all() = pick((0 until count()).toList())
     fun count() = when (mode) { ClayRules.POINTS -> cage.nv; ClayRules.EDGES -> cage.edges.size; else -> cage.nf }
     fun loops() = pick(sel.flatMapTo(LinkedHashSet()) { ClayRules.loop(cage, it) })
@@ -430,6 +430,17 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         if (!moved) tap(x0, y0) else host.redraw()
     }
 
+    private var from: DoubleArray? = null  // the points before the last glide, until something else is picked
+
+    /** Seen from far the points would run into one white mass: they shrink with the cage's edges on the screen. */
+    private fun fit(): Float {
+        val n = cage.edges.size; if (n == 0) return 1f
+        val l = (0 until n step max(1, n / 150)).mapNotNull { i ->
+            val e = cage.edges[i]; val p = SsView.project(host.cam, cage.at(e[0])); val q = SsView.project(host.cam, cage.at(e[1]))
+            if (p == null || q == null) null else hypot(p[0] - q[0], p[1] - q[1]) }.sorted()
+        return if (l.isEmpty()) 1f else (l[l.size / 2] / 22).coerceIn(0.3, 1.0).toFloat()
+    }
+
     private fun screen(): DoubleArray {
         val s = DoubleArray(2 * cage.nv)
         for (p in 0 until cage.nv) { val q = SsView.project(host.cam, cage.at(p)); s[2 * p] = q?.get(0) ?: Double.NaN; s[2 * p + 1] = q?.get(1) ?: Double.NaN }
@@ -483,9 +494,10 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
         val c = cage
         fun seg(ids: Collection<Int>) = FloatArray(6 * ids.size).also { v -> for ((n, i) in ids.withIndex()) for (e in 0..1) for (d in 0..2) v[6 * n + 3 * e + d] = c.x(c.edges[i][e], d).toFloat() }
         fun pts(ids: List<Int>) = FloatArray(3 * ids.size) { c.x(ids[it / 3], it % 3).toFloat() }
+        val fit = fit()
         fun disc(ids: List<Int>, color: Int, size: Float) {  // with a dark rim: clear on the body and on the drawing's lines
-            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, RIM, pts(ids), size = size + 3.5f, round = true))
-            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, color, pts(ids), size = size, round = true))
+            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, RIM, pts(ids), size = (size + 3.5f) * fit, round = true))
+            out.add(EditorRenderer.Batch(GLES30.GL_POINTS, color, pts(ids), size = size * fit, round = true))
         }
         val eye = SsView.position(host.cam)
         val near = BooleanArray(c.nv) { facing(c.pointNormals[it], c.at(it), eye) }
@@ -514,6 +526,13 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
             }
         }
         if (mode == ClayRules.POINTS && on.isNotEmpty()) disc(on.toList(), PICKED_POINT, 13f)
+        from?.let { a ->  // where the gliding points were: a red spot and a red line from it to the point
+            val ids = on.filter { hypot(hypot(c.x(it, 0) - a[3 * it], c.x(it, 1) - a[3 * it + 1]), c.x(it, 2) - a[3 * it + 2]) > 1e-3 }
+            if (ids.isNotEmpty()) {
+                out.add(host.line(FloatArray(6 * ids.size) { q -> val i = ids[q / 6]; (if (q % 6 < 3) a[3 * i + q % 3] else c.x(i, q % 3)).toFloat() }, FROM, 2.5))
+                out.add(EditorRenderer.Batch(GLES30.GL_POINTS, FROM, FloatArray(3 * ids.size) { q -> a[3 * ids[q / 3] + q % 3].toFloat() }, size = 6f * fit, round = true))
+            }
+        }
         if (bare) out.clear()
         target()?.let { out.addAll(mover.batches(mover.live(it))) }
         return out.filter { it.verts.isNotEmpty() }
@@ -530,7 +549,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     /** "put" for a filmed build (docs/CLAY.md): the points are seen going to their places in [ms]; one undo step, the same numbers at the end. */
     fun glide(v: List<List<String>>, ms: Long, post: (() -> Unit) -> Unit, done: () -> Unit) {
         val a = cage.points(); val b = placed(v); val t0 = android.os.SystemClock.uptimeMillis()
-        remember(); mode = ClayRules.POINTS; sel.clear(); sel.addAll(v.map { it[0].toInt() })
+        remember(); mode = ClayRules.POINTS; sel.clear(); sel.addAll(v.map { it[0].toInt() }); from = a
         fun step() {
             val s = ((android.os.SystemClock.uptimeMillis() - t0).toDouble() / ms).coerceIn(0.0, 1.0); val k = s * s * (3 - 2 * s)
             set(cage.withPoints(if (s < 1.0) DoubleArray(a.size) { a[it] + (b[it] - a[it]) * k } else b))
@@ -597,7 +616,7 @@ class ClayTool(val body: Extruder.Body, start: Clay, val startShape: Int, privat
     companion object {
         const val KEPT = 0; const val OWN = 1; const val BOX = 2; const val BALL = 3; const val ROUND = 4
         const val CAGE = 0xff9a00; const val PICKED = 0xe5484d; const val CREASED = 0x2f6fed
-        const val POINT = 0xffffff; const val PICKED_POINT = 0xffd000; const val RIM = 0x101820
+        const val POINT = 0xffffff; const val PICKED_POINT = 0xffd000; const val FROM = 0xd01818; const val RIM = 0x101820
         private val SOFT = intArrayOf(0xff7a1a, 0xffd21a, 0x4cc38a, 0x3b82f6)
 
         /** The cage Clay starts from: the body's kept one, its own faces, or a box / ball round it with [parts] a side.

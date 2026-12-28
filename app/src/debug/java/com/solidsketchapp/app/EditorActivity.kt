@@ -751,6 +751,12 @@ class EditorActivity : ComponentActivity() {
                 // M9-A: open the panels the web comparison shows (docs/M9-GAPS.md), one screenshot each
                 "ui-menu" -> { menu = true; done(true, "") }
                 "ui-history" -> { histOpen = true; done(true, "") }
+                "ui-views" -> { SsFold.onlyFacing = args[0] == "0"; redraw(); done(true, "") }  // 0: a drawing only while it is seen square on
+                "flat" -> {  // top · front · side: exactly square on, without perspective, at the same place and size
+                    val k = listOf("top", "front", "side").indexOf(args[0]); if (k < 0) return done(false, "unknown")
+                    for (q in 9..12) cam[q] = 0.0
+                    cam[4] = if (k == 2) 0.0 else -Math.PI / 2; cam[5] = if (k == 0) Math.PI / 2 else 0.0; cam[SsView.ORTHO] = 1.0
+                    redraw(); testWaitIdle { done(true, "") } }
                 "ui-panel" -> { SsFold.away = args[0] == "0"; done(true, "") }
                 "zone" -> {  // x0 y0 z0 x1 y1 z1 words… · off: a box round the part to work on
                     hand.zone = if (args[0] == "off") null else DoubleArray(6) { args[it].toDouble() }

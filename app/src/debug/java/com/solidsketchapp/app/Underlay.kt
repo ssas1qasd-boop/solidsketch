@@ -139,7 +139,7 @@ class UnderlayGl {
     fun draw(list: List<Underlay>, viewProj: FloatArray, dir: DoubleArray, front: Boolean) {
         val used = list.map { it.pic }.toSet()
         for (p in tex.keys.filter { it !in used }) { GLES30.glDeleteTextures(1, intArrayOf(tex.remove(p)!!), 0); inkOf.remove(p) }
-        val now = list.filter { u -> !u.hidden && (u.lines && facing(u.plane, dir)) == front }
+        val now = list.filter { u -> !u.hidden && (front || !SsFold.onlyFacing) && (u.lines && facing(u.plane, dir)) == front }
         if (now.isEmpty()) return
         GLES30.glUseProgram(program)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uViewProj"), 1, false, viewProj, 0)

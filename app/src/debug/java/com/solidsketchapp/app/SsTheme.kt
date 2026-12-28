@@ -138,6 +138,7 @@ fun SsTopBar(count: String, modifier: Modifier = Modifier, actions: @Composable 
 object SsFold {
     var open by androidx.compose.runtime.mutableStateOf(false)
     var away by androidx.compose.runtime.mutableStateOf(false)  // a filmed build only ("ui-panel 0"): no panel while nothing is touched
+    @Volatile var onlyFacing = false  // a filmed build only ("ui-views 0"): a drawing shows only while it is seen square on
     var save: (Boolean) -> Unit = {}
     fun toggle() { open = !open; save(open) }
 }
