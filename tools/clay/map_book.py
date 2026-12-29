@@ -506,7 +506,8 @@ def make(a):
     """One step's pages. Counting: how many and where the names are; else the packed pages."""
     global DOC, COUNTING
     n, known, first = a; COUNTING = known is None; DOC = new_doc(); DOC.known, DOC.first = known, first; BOOK.clear(); LOW.clear(); SAID.clear(); JOBS.clear(); SEEN.clear(); RAW.clear(); t = time.time()
-    try: front(ONLY or sorted(S)) if n == 0 else step(n); flush(True)
+    USE and USE.told.clear()
+    try: front(ONLY or sorted(S)) if n == 0 else step(n); n and USE and USE.has(n) and USE.commands(n, True); flush(True)
     except Exception as e: import traceback; return n, traceback.format_exc()
     C.MEM.clear()
     if COUNTING: return n, len(DOC.pages), DOC.where, dict(BOOK), list(LOW), set(SAID)

@@ -889,6 +889,7 @@ wait 500
 mark m20
 clay size x 58.6
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -897,6 +898,7 @@ wait 200
 mark m21
 clay at x 194.6
 wait 500
+fly 25.00 -24.23 223.54 200.48 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -905,6 +907,7 @@ wait 200
 mark m22
 clay size y 3.1829
 wait 500
+fly 25.00 -24.23 223.54 200.48 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -913,15 +916,16 @@ wait 200
 mark m23
 clay at y 0
 wait 500
+fly 25.00 -244.23 223.54 200.48 8.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly 99.811 -124.087 132.116 190.833 -4.932 49.369 45 900
 mark m24
 clay size z 17.2302
 wait 500
+fly 28.95 -238.53 219.02 200.34 8.26 47.64 45 350
 hide
 ui-panel 0
 wait 900
@@ -930,6 +934,7 @@ wait 200
 mark m25
 clay at z 60.6151
 wait 500
+fly 99.811 -124.087 132.116 190.833 -4.932 49.369 45 900
 hide
 ui-panel 0
 wait 900
@@ -1398,6 +1403,7 @@ wait 500
 mark m91
 clay size x 25.7247
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1406,6 +1412,7 @@ wait 200
 mark m92
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1414,6 +1421,7 @@ wait 200
 mark m93
 clay size y 25.7247
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1422,15 +1430,16 @@ wait 200
 mark m94
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -115.533 -139.968 51.063 -62.797 -64.028 -14.329 45 900
 mark m95
 clay size z 13.4236
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -1439,6 +1448,7 @@ wait 200
 mark m96
 clay at z -7.3951
 wait 500
+fly -115.533 -139.968 51.063 -62.797 -64.028 -14.329 45 900
 hide
 ui-panel 0
 wait 900
@@ -1650,6 +1660,7 @@ wait 500
 mark m136
 clay size x 33.0761
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1658,6 +1669,7 @@ wait 200
 mark m137
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1666,6 +1678,7 @@ wait 200
 mark m138
 clay size y 33.0761
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1674,15 +1687,16 @@ wait 200
 mark m139
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -131.403 -162.820 79.509 -63.597 -65.180 -4.571 45 900
 mark m140
 clay size z 0.2994
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -1691,6 +1705,7 @@ wait 200
 mark m141
 clay at z 4.3448
 wait 500
+fly -131.403 -162.820 79.509 -63.597 -65.180 -4.571 45 900
 hide
 ui-panel 0
 wait 900
@@ -1878,6 +1893,7 @@ wait 500
 mark m166
 clay size x 32.9408
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1886,6 +1902,7 @@ wait 200
 mark m167
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1894,6 +1911,7 @@ wait 200
 mark m168
 clay size y 32.9408
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -1902,15 +1920,16 @@ wait 200
 mark m169
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -131.111 -162.400 79.657 -63.582 -65.158 -4.079 45 900
 mark m170
 clay size z 0.3991
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -1919,6 +1938,7 @@ wait 200
 mark m171
 clay at z 4.8004
 wait 500
+fly -131.111 -162.400 79.657 -63.582 -65.158 -4.079 45 900
 hide
 ui-panel 0
 wait 900
@@ -2106,6 +2126,7 @@ wait 500
 mark m196
 clay size x 25.6472
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2114,6 +2135,7 @@ wait 200
 mark m197
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2122,6 +2144,7 @@ wait 200
 mark m198
 clay size y 25.6472
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2130,15 +2153,16 @@ wait 200
 mark m199
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -115.366 -139.727 63.120 -62.789 -64.016 -2.075 45 900
 mark m200
 clay size z 0.3991
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -2147,6 +2171,7 @@ wait 200
 mark m201
 clay at z 4.8377
 wait 500
+fly -115.366 -139.727 63.120 -62.789 -64.016 -2.075 45 900
 hide
 ui-panel 0
 wait 900
@@ -2334,6 +2359,7 @@ wait 500
 mark m226
 clay size x 21.3949
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2342,6 +2368,7 @@ wait 200
 mark m227
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2350,6 +2377,7 @@ wait 200
 mark m228
 clay size y 21.3949
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2358,15 +2386,16 @@ wait 200
 mark m229
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -106.186 -126.508 53.495 -62.327 -63.350 -0.891 45 900
 mark m230
 clay size z 0.3991
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -2375,6 +2404,7 @@ wait 200
 mark m231
 clay at z 4.8761
 wait 500
+fly -106.186 -126.508 53.495 -62.327 -63.350 -0.891 45 900
 hide
 ui-panel 0
 wait 900
@@ -2562,6 +2592,7 @@ wait 500
 mark m256
 clay size x 19.7667
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2570,6 +2601,7 @@ wait 200
 mark m257
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2578,6 +2610,7 @@ wait 200
 mark m258
 clay size y 19.7667
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2586,15 +2619,16 @@ wait 200
 mark m259
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -102.671 -121.447 49.748 -62.150 -63.095 -0.499 45 900
 mark m260
 clay size z 0.3991
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -2603,6 +2637,7 @@ wait 200
 mark m261
 clay at z 4.8289
 wait 500
+fly -102.671 -121.447 49.748 -62.150 -63.095 -0.499 45 900
 hide
 ui-panel 0
 wait 900
@@ -2790,6 +2825,7 @@ wait 500
 mark m286
 clay size x 15.9181
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2798,6 +2834,7 @@ wait 200
 mark m287
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2806,6 +2843,7 @@ wait 200
 mark m288
 clay size y 15.9181
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -2814,15 +2852,16 @@ wait 200
 mark m289
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -94.363 -109.483 41.027 -61.731 -62.493 0.563 45 900
 mark m290
 clay size z 0.3991
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -2831,6 +2870,7 @@ wait 200
 mark m291
 clay at z 4.8542
 wait 500
+fly -94.363 -109.483 41.027 -61.731 -62.493 0.563 45 900
 hide
 ui-panel 0
 wait 900
@@ -3018,6 +3058,7 @@ wait 500
 mark m316
 clay size x 10.2527
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3026,6 +3067,7 @@ wait 200
 mark m317
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3034,6 +3076,7 @@ wait 200
 mark m318
 clay size y 10.2527
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3042,15 +3085,16 @@ wait 200
 mark m319
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -82.133 -91.871 28.237 -61.115 -61.606 2.175 45 900
 mark m320
 clay size z 0.3991
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -3059,6 +3103,7 @@ wait 200
 mark m321
 clay at z 4.9386
 wait 500
+fly -82.133 -91.871 28.237 -61.115 -61.606 2.175 45 900
 hide
 ui-panel 0
 wait 900
@@ -3246,6 +3291,7 @@ wait 500
 mark m346
 clay size x 26.515
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3254,6 +3300,7 @@ wait 200
 mark m347
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3262,6 +3309,7 @@ wait 200
 mark m348
 clay size y 26.515
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3270,15 +3318,16 @@ wait 200
 mark m349
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -117.239 -142.424 52.888 -62.883 -64.152 -14.513 45 900
 mark m350
 clay size z 13.4091
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -3287,6 +3336,7 @@ wait 200
 mark m351
 clay at z -7.3663
 wait 500
+fly -117.239 -142.424 52.888 -62.883 -64.152 -14.513 45 900
 hide
 ui-panel 0
 wait 900
@@ -3498,6 +3548,7 @@ wait 500
 mark m391
 clay size x 33.7793
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3506,6 +3557,7 @@ wait 200
 mark m392
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3514,6 +3566,7 @@ wait 200
 mark m393
 clay size y 33.7793
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3522,15 +3575,16 @@ wait 200
 mark m394
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -132.921 -165.006 81.664 -63.673 -65.290 -4.203 45 900
 mark m395
 clay size z 0.3031
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -3539,6 +3593,7 @@ wait 200
 mark m396
 clay at z 4.9025
 wait 500
+fly -132.921 -165.006 81.664 -63.673 -65.290 -4.203 45 900
 hide
 ui-panel 0
 wait 900
@@ -3726,6 +3781,7 @@ wait 500
 mark m421
 clay size x 33.5706
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3734,6 +3790,7 @@ wait 200
 mark m422
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3742,6 +3799,7 @@ wait 200
 mark m423
 clay size y 33.5706
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3750,15 +3808,16 @@ wait 200
 mark m424
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -132.470 -164.357 81.638 -63.651 -65.257 -3.698 45 900
 mark m425
 clay size z 0.3998
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -3767,6 +3826,7 @@ wait 200
 mark m426
 clay at z 5.3507
 wait 500
+fly -132.470 -164.357 81.638 -63.651 -65.257 -3.698 45 900
 hide
 ui-panel 0
 wait 900
@@ -3954,6 +4014,7 @@ wait 500
 mark m451
 clay size x 26.0505
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3962,6 +4023,7 @@ wait 200
 mark m452
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3970,6 +4032,7 @@ wait 200
 mark m453
 clay size y 26.0505
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -3978,15 +4041,16 @@ wait 200
 mark m454
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -116.236 -140.980 64.629 -62.833 -64.079 -1.592 45 900
 mark m455
 clay size z 0.403
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -3995,6 +4059,7 @@ wait 200
 mark m456
 clay at z 5.4303
 wait 500
+fly -116.236 -140.980 64.629 -62.833 -64.079 -1.592 45 900
 hide
 ui-panel 0
 wait 900
@@ -4182,6 +4247,7 @@ wait 500
 mark m481
 clay size x 21.6282
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4190,6 +4256,7 @@ wait 200
 mark m482
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4198,6 +4265,7 @@ wait 200
 mark m483
 clay size y 21.6282
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4206,15 +4274,16 @@ wait 200
 mark m484
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -106.690 -127.233 54.510 -62.352 -63.387 -0.468 45 900
 mark m485
 clay size z 0.3998
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -4223,6 +4292,7 @@ wait 200
 mark m486
 clay at z 5.3614
 wait 500
+fly -106.690 -127.233 54.510 -62.352 -63.387 -0.468 45 900
 hide
 ui-panel 0
 wait 900
@@ -4410,6 +4480,7 @@ wait 500
 mark m511
 clay size x 20.2129
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4418,6 +4489,7 @@ wait 200
 mark m512
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4426,6 +4498,7 @@ wait 200
 mark m513
 clay size y 20.2129
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4434,15 +4507,16 @@ wait 200
 mark m514
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -103.635 -122.834 51.272 -62.198 -63.165 -0.109 45 900
 mark m515
 clay size z 0.3998
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -4451,6 +4525,7 @@ wait 200
 mark m516
 clay at z 5.3389
 wait 500
+fly -103.635 -122.834 51.272 -62.198 -63.165 -0.109 45 900
 hide
 ui-panel 0
 wait 900
@@ -4638,6 +4713,7 @@ wait 500
 mark m541
 clay size x 16.1625
 wait 500
+fly -149.60 -24.23 223.54 25.88 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4646,6 +4722,7 @@ wait 200
 mark m542
 clay at x -60
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4654,6 +4731,7 @@ wait 200
 mark m543
 clay size y 16.1625
 wait 500
+fly -229.60 -24.23 223.54 -54.12 228.46 48.06 45 350
 hide
 ui-panel 0
 wait 900
@@ -4662,15 +4740,16 @@ wait 200
 mark m544
 clay at y -60
 wait 500
+fly -229.60 -304.23 223.54 -54.12 -51.54 48.06 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -94.891 -110.243 42.103 -61.758 -62.531 1.018 45 900
 mark m545
 clay size z 0.3998
 wait 500
+fly -175.64 -226.52 161.96 -55.99 -54.23 42.31 45 350
 hide
 ui-panel 0
 wait 900
@@ -4679,6 +4758,7 @@ wait 200
 mark m546
 clay at z 5.3748
 wait 500
+fly -94.891 -110.243 42.103 -61.758 -62.531 1.018 45 900
 hide
 ui-panel 0
 wait 900

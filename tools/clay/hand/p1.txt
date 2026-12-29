@@ -206,6 +206,7 @@ wait 500
 mark m15
 clay size x 305.0494
 wait 500
+fly -842.29 -1021.70 1003.98 49.87 263.02 111.81 45 350
 hide
 ui-panel 0
 wait 900
@@ -214,6 +215,7 @@ wait 200
 mark m16
 clay at x 150.7038
 wait 500
+fly -711.59 -1021.70 1003.98 180.58 263.02 111.81 45 350
 hide
 ui-panel 0
 wait 900
@@ -222,6 +224,7 @@ wait 200
 mark m17
 clay size y 203.675
 wait 500
+fly -711.59 -1021.70 1003.98 180.58 263.02 111.81 45 350
 hide
 ui-panel 0
 wait 900
@@ -230,15 +233,16 @@ wait 200
 mark m18
 clay at y 0
 wait 500
+fly -711.59 -1241.70 1003.98 180.58 43.02 111.81 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly -421.746 -749.410 439.071 127.967 -29.785 -60.668 45 900
 mark m19
 clay size z 72.634
 wait 500
+fly -711.59 -1241.70 1003.98 180.58 43.02 111.81 45 350
 hide
 ui-panel 0
 wait 900
@@ -247,6 +251,7 @@ wait 200
 mark m20
 clay at z 7.2486
 wait 500
+fly -421.746 -749.410 439.071 127.967 -29.785 -60.668 45 900
 hide
 ui-panel 0
 wait 900

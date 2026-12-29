@@ -190,6 +190,9 @@ wait 500
 name last canopy
 expect canopy 237594.835 0.02
 mark m15
+hide
+fly -292.51 -638.33 513.12 166.13 22.11 54.48 45 700
+wait 1000
 tapbody canopy 2 else
 wait 500
 chip Material
@@ -1479,6 +1482,7 @@ wait 500
 mark m282
 clay size x 80.976
 wait 500
+fly -198.90 -109.61 281.20 37.93 231.42 44.37 45 350
 hide
 ui-panel 0
 wait 900
@@ -1487,6 +1491,7 @@ wait 200
 mark m283
 clay at x 206.1932
 wait 500
+fly -22.70 -109.61 281.20 214.12 231.42 44.37 45 350
 hide
 ui-panel 0
 wait 900
@@ -1495,6 +1500,7 @@ wait 200
 mark m284
 clay size y 54.9341
 wait 500
+fly -22.70 -109.61 281.20 214.12 231.42 44.37 45 350
 hide
 ui-panel 0
 wait 900
@@ -1503,15 +1509,16 @@ wait 200
 mark m285
 clay at y -49.1164
 wait 500
+fly -22.70 -378.73 281.20 214.12 -37.70 44.37 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly 48.011 -256.185 144.654 199.907 -57.339 6.566 45 900
 mark m286
 clay size z 29.0764
 wait 500
+fly -22.70 -378.73 281.20 214.12 -37.70 44.37 45 350
 hide
 ui-panel 0
 wait 900
@@ -1520,6 +1527,7 @@ wait 200
 mark m287
 clay at z 25.3346
 wait 500
+fly 48.011 -256.185 144.654 199.907 -57.339 6.566 45 900
 hide
 ui-panel 0
 wait 900

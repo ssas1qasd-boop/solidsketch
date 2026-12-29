@@ -6,13 +6,13 @@ import os, json
 from PIL import Image
 CROP = (0, 512, 1080, 2300)          # the part of the screen that is shown
 class Use:
-    def __init__(s, folder, book): s.d, s.b = folder, book
+    def __init__(s, folder, book): s.d, s.b, s.told = folder, book, {}   # told: how many of the step's commands are in the book
     about = 'صور الشاشة في هذا الملف مأخوذة من SolidSketch أثناء العمل. الدائرة الحمراء هي موضع الإصبع، والمربع الأزرق حول الزر المطلوب. قبل النقاط صور كل أمر وقائمته، وبعد كل مربع صفحة فيها صورة لكل نقطة وسهمها يُسحب.'
     def at(s, n):
         f = f'{s.d}/film.json'; q = json.load(open(f)).get(str(n)) if os.path.exists(f) else None
         if not q: return ''
         t = int(q[1]); return f'في فيديو اللمس: الجزء {q[0]}، عند ' + (f'{t // 3600}:' if t >= 3600 else '') + f'{t // 60 % 60:02d}:{t % 60:02d}'
-    def has(s, n): return os.path.exists(f'{s.d}/{n}/pts.json')
+    def has(s, n): return os.path.exists(f'{s.d}/{n}/shots.json')
     def pic(s, f): return Image.open(f).size, open(f, 'rb').read()
     def put(s, p, f, x, y, w):
         (a, c), data = s.pic(f); h = w * c / a; s.b.DOC.jpeg(f, data, a, c); p.image(f, x, y, w, h); p.rect(x, y, w, h, line='#6b7280', lw=.03); return h
@@ -30,18 +30,20 @@ class Use:
                     g, zx, zy, zw, zh = z[0]; y += h + .2; s.put(p, g, x, y, w); q = w / zw; m = 6
                     if not box: continue
                     X0, Y0, X1, Y1 = max(box[0] - m, zx + 3), max(box[1] - m, zy + 3), min(box[2] + m, zx + zw - 3), min(box[3] + m, zy + zh - 3); p.rect(x + (X0 - zx) * q, y + (Y0 - zy) * q, (X1 - X0) * q, (Y1 - Y0) * q, line=b.BOX, lw=.12)
-    def commands(s, n, after):
-        S = json.load(open(f'{s.d}/{n}/shots.json')); cut = next(i for i, x in enumerate(S) if x[0] == 'points'); L = S[cut + 1:] if after else S[:cut]
-        for t, words, shots in L: s.pairs(n, t, words, shots, 0, 0)
+    def commands(s, n, rest):
+        """The step's commands up to the points; rest: all that are left."""
+        S = json.load(open(f'{s.d}/{n}/shots.json')); a = s.told.get(n, 0); b = len(S) if rest else next((i for i, x in enumerate(S) if x[0] == 'points'), len(S)); s.told[n] = b
+        for t, words, shots in S[a:b]:
+            if t != 'points': s.pairs(n, t, words, shots, 0, 0)
     def how(s, n):
-        s.pairs(n, f'الخطوة {n} · كيف تتحرك نقطة واحدة', 'اضغط على النقطة، ثم اسحب سهم كل محور بمسافته، ثم اتركها.', json.load(open(f'{s.d}/{n}/how.json')), 0, 0)
+        if os.path.exists(f'{s.d}/{n}/how.json'): s.pairs(n, f'الخطوة {n} · كيف تتحرك نقطة واحدة', 'اضغط على النقطة، ثم اسحب سهم كل محور بمسافته، ثم اتركها.', json.load(open(f'{s.d}/{n}/how.json')), 0, 0)
     def cell(s, n, tag, ci, ids, num, d, gi):
         """The points of one square, each as its arrow is pulled in the program."""
         b = s.b; J = json.load(open(f'{s.d}/{n}/pts.json')); first = J['start'][gi]; J = J['ids']; gap = .22; w = (b.PW - 2 * gap) / 3
         for i in range(0, len(ids), 12):
             p = b.new_page(('use', *tag, ci) if not i else None, f'المربع {ci + 1} في البرنامج' if not i else None); y0 = b.head(p, [(f'الخطوة {n} · المربع {ci + 1} في البرنامج', 20, '#ffffff', 1), ('صورة لكل نقطة وسهمها يُسحب، وتحتها رقمها في الجدول ومسافاتها بالمليمتر. أما الرقم المكتوب على الشاشة فهو ترتيب اللمس.', 13, b.YELT, 0)]) + .12
             for j, v in enumerate(ids[i:i + 12]):
-                v = int(v); k = J.index(v, first) + 1; x = b.W - b.M - w - j % 3 * (w + gap); y = y0 + j // 3 * (w * 425 / 520 + .98); h = s.put(p, f'{s.d}/{n}/p{k}.jpg', x, y, w)
+                v = int(v); k = J.index(v, first) + 1 if v in J[first:] else 0; assert k, (n, gi, v); x = b.W - b.M - w - j % 3 * (w + gap); y = y0 + j // 3 * (w * 425 / 520 + .98); h = s.put(p, f'{s.d}/{n}/p{k}.jpg', x, y, w)
                 p.rect(x, y + h, w, .78, '#eef2f7'); t = str(num[v]); a = b.DOC.width(t, 14, 1) + .3; p.rect(x + w - a, y + h, a, .78, b.NAVY); p.one(x + w - a / 2, y + h + .39, t, 14, '#ffffff', 1, 'center')
                 z_ = 11.5; m = [(c, b.D2(e), z) for c, e, z in zip('XYZ', d[j + i], ('#c81e28', '#1e8c3c', '#1e50d2')) if b.D2(e) != '0']; xx = x + .08
                 while sum(b.DOC.width(f'{c} {e}', z_, 1) + .13 for c, e, _ in m) > w - a - .1: z_ -= .25

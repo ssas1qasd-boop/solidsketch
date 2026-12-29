@@ -1139,6 +1139,9 @@ wait 500
 name last nacelle
 expect nacelle 23342.734 0.02
 mark m78
+hide
+fly -292.51 -638.33 513.12 166.13 22.11 54.48 45 700
+wait 1000
 tapbody nacelle 2 else
 wait 500
 chip Material
@@ -1205,6 +1208,7 @@ wait 500
 mark m85
 clay size x 58.1002
 wait 500
+fly -134.23 -16.50 207.41 35.69 228.19 37.49 45 350
 hide
 ui-panel 0
 wait 900
@@ -1213,6 +1217,7 @@ wait 200
 mark m86
 clay at x 191.8804
 wait 500
+fly 27.65 -16.50 207.41 197.57 228.19 37.49 45 350
 hide
 ui-panel 0
 wait 900
@@ -1221,6 +1226,7 @@ wait 200
 mark m87
 clay size y 49.6887
 wait 500
+fly 27.65 -16.50 207.41 197.57 228.19 37.49 45 350
 hide
 ui-panel 0
 wait 900
@@ -1229,15 +1235,16 @@ wait 200
 mark m88
 clay at y -48.7826
 wait 500
+fly 27.65 -285.28 207.41 197.57 -40.59 37.49 45 350
 hide
 ui-panel 0
 wait 900
 ui-panel 1
 wait 200
-fly 68.595 -210.174 121.242 186.981 -55.196 13.618 45 900
 mark m89
 clay size z 22.0006
 wait 500
+fly 27.65 -285.28 207.41 197.57 -40.59 37.49 45 350
 hide
 ui-panel 0
 wait 900
@@ -1246,6 +1253,7 @@ wait 200
 mark m90
 clay at z 28.2449
 wait 500
+fly 68.595 -210.174 121.242 186.981 -55.196 13.618 45 900
 hide
 ui-panel 0
 wait 900
