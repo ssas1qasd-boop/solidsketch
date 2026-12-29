@@ -287,7 +287,7 @@ class HandShaper(private val hand: Hand, private val root: View, private val cam
     /** The finger goes to [p] as a hand does: longer for a longer way. */
     private fun reach(p: Offset, then: () -> Unit) { val a = hand.dot ?: p; later((90 + 0.35 * hypot(p.x - a.x, p.y - a.y) / dn).toLong().coerceAtMost(320), then) }
 
-    private fun tap(at: DoubleArray, then: () -> Unit) { val p = px(at); reach(p) { val t = SystemClock.uptimeMillis(); send(MotionEvent.ACTION_DOWN, t, p); later(110) { send(MotionEvent.ACTION_UP, t, p); later(90, then) } } }
+    private fun tap(at: DoubleArray, then: () -> Unit) { val p = px(at); reach(p) { hand.touched(p.x, p.y); val t = SystemClock.uptimeMillis(); send(MotionEvent.ACTION_DOWN, t, p); later(110) { send(MotionEvent.ACTION_UP, t, p); later(90, then) } } }
 
     /** Down on [a], to [b], a moment's rest, up. A short way goes a little too far first and back: an arrow only follows a finger that has moved. */
     private fun drag(a: DoubleArray, b: DoubleArray, moved: () -> Unit, then: () -> Unit) {

@@ -48,6 +48,9 @@ class Hand(private val root: View) {
     private fun ms(t: Int) = (t / pace).toLong()
     /** For pictures of a tool in use (the replay word "still 1"): the finger rests on each button before it touches, and after; the log gets its name and place (SSTAP). */
     var still = false
+    private var typing = false
+    /** A quick touch on the model, for the log. */
+    fun touched(x: Float, y: Float) { if (still) note("pick", x, y, null) }
     private fun note(what: String, x: Float, y: Float, b: Rect?) = android.util.Log.i("SSTAP", "${x.toInt()} ${y.toInt()} ${b?.let { "${it.left.toInt()} ${it.top.toInt()} ${it.right.toInt()} ${it.bottom.toInt()}" } ?: "- - - -"} | $what")
 
     /** The red dot, over everything. */
@@ -156,7 +159,7 @@ class Hand(private val root: View) {
 
     /** Moves to (x, y) px and taps [n] times there. [what]: the button's words and [at] its place, for the log. */
     private fun tapPx(x: Float, y: Float, n: Int, what: String = "model", at: Rect? = null, then: () -> Unit) = go(x, y) {
-        val rest = still && !(what.length == 1 && what[0] in "0123456789.±x")  // a number is typed on, only its ✓ waits
+        val rest = still && !typing  // a number is typed on, only its ✓ waits
         fun once(k: Int) {
             down = true
             val t = SystemClock.uptimeMillis()
@@ -227,6 +230,7 @@ class Hand(private val root: View) {
         ks.add("✓")
         fun next(i: Int) {
             if (i == ks.size) { then(true); return }
+            typing = i < ks.size - 1
             press({ button(ks[i]) }, 2) { ok -> if (ok) next(i + 1) else then(false) }
         }
         root.postDelayed({ next(0) }, ms(180))
