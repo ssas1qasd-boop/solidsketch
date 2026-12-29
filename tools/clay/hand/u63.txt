@@ -872,22 +872,52 @@ wait 500
 mark m6
 clay size x 33.0761
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m7
 clay at x -60
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m8
 clay size y 33.0761
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m9
 clay at y -60
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 fly -131.403 -162.820 79.509 -63.597 -65.180 -4.571 45 900
 mark m10
 clay size z 0.2994
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m11
 clay at z 4.3448
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m12
 clay none
 clay faces
@@ -955,18 +985,43 @@ fly 33.632 -126.779 -102.531 101.159 -38.380 -35.004 45 900
 mark m22
 clay turn x 16.2637
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m23
 clay turn y -176.0702
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m24
 clay at x 98.0852
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m25
 clay at y -42.4051
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m26
 clay at z -26.6614
 wait 500
+hide
+ui-panel 0
+wait 900
+ui-panel 1
+wait 200
 mark m27
 clay smooth 1
 wait 500

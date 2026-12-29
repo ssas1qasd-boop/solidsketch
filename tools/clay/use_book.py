@@ -20,12 +20,14 @@ class Use:
         """Two big pictures of the screen a page."""
         b = s.b; gap = .3; w = (b.PW - gap) / 2
         for i in range(0, len(shots), 2):
-            p = b.new_page(None, title if not i else None); rows = [(title + (f' ({i // 2 + 1} من {-(-len(shots) // 2)})' if len(shots) > 2 else ''), 19, '#ffffff', 1), (words, 13, b.YELT, 0)]; y0 = b.head(p, rows) + .15
-            for j, (f, t, box) in enumerate(shots[i:i + 2]):
+            m = -(-len(shots) // 2); p = b.new_page(None, title if not i else None); y0 = b.head(p, [(title, 18, '#ffffff', 1), (words + (f' الصفحة {i // 2 + 1} من {m}.' if m > 1 else ''), 13, b.YELT, 0)]) + .15
+            for j, (f, t, box, *z) in enumerate(shots[i:i + 2]):
                 x = b.W - b.M - w - j * (w + gap); num = str(i + j + 1); t = b.say(t); hc = 0
                 hc = p.text(x + .1, y0 + .1, w - 1.2, t, 14.5, b.NAVY, 1); p.rect(x + w - .85, y0 + .05, .8, .8, b.NAVY); p.one(x + w - .45, y0 + .45, num, 15, '#ffffff', 1, 'center')
                 y = y0 + 1.75; h = s.put(p, f, x, y, w); q = w / (CROP[2] - CROP[0])
                 if box: m = 8; p.rect(x + (box[0] - m) * q, y + (box[1] - CROP[1] - m) * q, (box[2] - box[0] + 2 * m) * q, (box[3] - box[1] + 2 * m) * q, line=b.BOX, lw=.1)
+                if z and z[0]:   # the button close up
+                    g, zx, zy, zw, zh = z[0]; y += h + .2; s.put(p, g, x, y, w); q = w / zw; m = 6; X0, Y0, X1, Y1 = max(box[0] - m, zx + 3), max(box[1] - m, zy + 3), min(box[2] + m, zx + zw - 3), min(box[3] + m, zy + zh - 3); p.rect(x + (X0 - zx) * q, y + (Y0 - zy) * q, (X1 - X0) * q, (Y1 - Y0) * q, line=b.BOX, lw=.12)
     def commands(s, n, after):
         S = json.load(open(f'{s.d}/{n}/shots.json')); cut = next(i for i, x in enumerate(S) if x[0] == 'points'); L = S[cut + 1:] if after else S[:cut]
         for t, words, shots in L: s.pairs(n, t, words, shots, 0, 0)

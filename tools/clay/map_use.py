@@ -24,6 +24,7 @@ def use(n):
             out += [f'tapbody {q[2]} 2', 'wait 500', 'chip Material', f'chip {MAT[int(q[1])]}', 'wait 600', 'chip Done', 'still 0', l, 'still 1']; continue
         out.append(l)
         if q[0] == 'clay' and q[1] not in ('none',): out.append('wait 500')
+        if q[0] == 'clay' and q[1] in ('size', 'at', 'turn'): out += ['hide', 'ui-panel 0', 'wait 900', 'ui-panel 1', 'wait 200']   # the shape without the menu over it
         if made and l.startswith('clay at y'): out.append(made); made = None
     cap = json.load(open(f'{HAND}s{n}.json')); cap['plain'] = True; open(f'{HAND}u{n}.txt', 'w').write('\n'.join(out)); json.dump(cap, open(f'{HAND}u{n}.json', 'w'), ensure_ascii=False, indent=0); return len(out)
 if __name__ == '__main__':
