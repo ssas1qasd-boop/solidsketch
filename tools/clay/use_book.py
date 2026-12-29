@@ -37,13 +37,16 @@ class Use:
             if t != 'points': s.pairs(n, t, words, shots, 0, 0)
     def how(s, n):
         if os.path.exists(f'{s.d}/{n}/how.json'): s.pairs(n, f'الخطوة {n} · كيف تتحرك نقطة واحدة', 'اضغط على النقطة، ثم اسحب سهم كل محور بمسافته، ثم اتركها.', json.load(open(f'{s.d}/{n}/how.json')), 0, 0)
+    def still(s, p, x, y, w):
+        """A point that was in its place already: no arrow was pulled, so there is no picture."""
+        h = w * 383 / 468; p.rect(x, y, w, h, '#eef2f7'); p.text(x + .3, y + h / 2 - .7, w - .6, 'النقطة في موضعها، والفرق أقل من 0.02 مم، فلا حاجة إلى سحبها.', 13, s.b.NAVY, 1); return h
     def cell(s, n, tag, ci, ids, num, d, gi):
         """The points of one square, each as its arrow is pulled in the program."""
         b = s.b; J = json.load(open(f'{s.d}/{n}/pts.json')); first = J['start'][gi]; J = J['ids']; gap = .22; w = (b.PW - 2 * gap) / 3
         for i in range(0, len(ids), 12):
             p = b.new_page(('use', *tag, ci) if not i else None, f'المربع {ci + 1} في البرنامج' if not i else None); y0 = b.head(p, [(f'الخطوة {n} · المربع {ci + 1} في البرنامج', 20, '#ffffff', 1), ('صورة لكل نقطة وسهمها يُسحب، وتحتها رقمها في الجدول ومسافاتها بالمليمتر. أما الرقم المكتوب على الشاشة فهو ترتيب اللمس.', 13, b.YELT, 0)]) + .12
             for j, v in enumerate(ids[i:i + 12]):
-                v = int(v); k = J.index(v, first) + 1 if v in J[first:] else 0; assert k, (n, gi, v); x = b.W - b.M - w - j % 3 * (w + gap); y = y0 + j // 3 * (w * 425 / 520 + .98); h = s.put(p, f'{s.d}/{n}/p{k}.jpg', x, y, w)
+                v = int(v); k = J.index(v, first) + 1 if v in J[first:] else 0; assert k, (n, gi, v); x = b.W - b.M - w - j % 3 * (w + gap); y = y0 + j // 3 * (w * 425 / 520 + .98); h = s.put(p, f'{s.d}/{n}/p{k}.jpg', x, y, w) if os.path.exists(f'{s.d}/{n}/p{k}.jpg') else s.still(p, x, y, w)
                 p.rect(x, y + h, w, .78, '#eef2f7'); t = str(num[v]); a = b.DOC.width(t, 14, 1) + .3; p.rect(x + w - a, y + h, a, .78, b.NAVY); p.one(x + w - a / 2, y + h + .39, t, 14, '#ffffff', 1, 'center')
                 z_ = 11.5; m = [(c, b.D2(e), z) for c, e, z in zip('XYZ', d[j + i], ('#c81e28', '#1e8c3c', '#1e50d2')) if b.D2(e) != '0']; xx = x + .08
                 while sum(b.DOC.width(f'{c} {e}', z_, 1) + .13 for c, e, _ in m) > w - a - .1: z_ -= .25
