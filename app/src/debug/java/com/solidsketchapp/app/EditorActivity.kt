@@ -1270,6 +1270,7 @@ class EditorActivity : ComponentActivity() {
                 "play" -> play(java.io.File(filesDir, args[0]).readLines()) { bad -> done(bad == 0, "$bad steps failed, ${extruder.bodies.size} bodies") }
                 "say" -> { playSay = args.joinToString(" "); playNote = ""; done(true, "") }
                 "note" -> { playNote = args.joinToString(" "); done(true, "") }
+                "still" -> { hand.still = args[0] == "1"; done(true, "") }  // 1: the finger rests at each button, for pictures
                 "byhand" -> { clayByHand = args[0] != "0"; hand.pace = args.getOrNull(1)?.toFloat() ?: 1f; done(true, "") }  // on|off as 1|0, how much quicker
                 "fly" -> playFly(args.map { it.toDouble() }) { done(true, "") }  // as cam, over ms (the last number)
                 // ---- the build done by hand: the finger really touches the screen's buttons and the sketch plane ----

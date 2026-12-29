@@ -46,6 +46,9 @@ class Hand(private val root: View) {
     /** How much quicker than a person: 1 as a person, 2 twice as quick. */
     var pace = 1f
     private fun ms(t: Int) = (t / pace).toLong()
+    /** For pictures of a tool in use (the replay word "still 1"): the finger rests on each button before it touches, and after; the log gets its name and place (SSTAP). */
+    var still = false
+    private fun note(what: String, x: Float, y: Float, b: Rect?) = android.util.Log.i("SSTAP", "${x.toInt()} ${y.toInt()} ${b?.let { "${it.left.toInt()} ${it.top.toInt()} ${it.right.toInt()} ${it.bottom.toInt()}" } ?: "- - - -"} | $what")
 
     /** The red dot, over everything. */
     @Composable
@@ -151,8 +154,9 @@ class Hand(private val root: View) {
         try { root.dispatchTouchEvent(e) } finally { e.recycle() }
     }
 
-    /** Moves to (x, y) px and taps [n] times there. */
-    private fun tapPx(x: Float, y: Float, n: Int, then: () -> Unit) = go(x, y) {
+    /** Moves to (x, y) px and taps [n] times there. [what]: the button's words and [at] its place, for the log. */
+    private fun tapPx(x: Float, y: Float, n: Int, what: String = "model", at: Rect? = null, then: () -> Unit) = go(x, y) {
+        val rest = still && !(what.length == 1 && what[0] in "0123456789.±x")  // a number is typed on, only its ✓ waits
         fun once(k: Int) {
             down = true
             val t = SystemClock.uptimeMillis()
@@ -160,10 +164,10 @@ class Hand(private val root: View) {
             root.postDelayed({
                 send(MotionEvent.ACTION_UP, t, x, y)
                 down = false
-                root.postDelayed({ if (k + 1 < n) once(k + 1) else then() }, if (k + 1 < n) 120 else ms(150))
+                root.postDelayed({ if (k + 1 < n) once(k + 1) else then() }, if (k + 1 < n) 120 else if (rest) 600 else ms(150))
             }, if (onlyDown) 160 else 70)
         }
-        once(0)
+        if (rest) { down = true; root.postDelayed({ note(what, x, y, at); root.postDelayed({ once(0) }, 350) }, 150) } else once(0)
     }
 
     /** Taps the point (x, y) dp. */
@@ -179,7 +183,7 @@ class Hand(private val root: View) {
         val n = find() ?: run {
             // folded away: More ▾ opens the panel
             val more = if (tries > 0 && !opened) nodes().lastOrNull { canTap(it) && text(it).endsWith("More ▾") } else null
-            if (more != null) { val b = more.boundsInRoot; tapPx(b.right - 24 * dn, b.center.y, 1) { root.postDelayed({ press(find, 8, true, then) }, 250) } }
+            if (more != null) { val b = more.boundsInRoot; tapPx(b.right - 24 * dn, b.center.y, 1, "More", b) { root.postDelayed({ press(find, 8, true, then) }, 250) } }
             else if (tries > 0) root.postDelayed({ press(find, tries - 1, opened, then) }, 200)
             else then(false)
             return
@@ -202,7 +206,7 @@ class Hand(private val root: View) {
         }
         val b = n.boundsInRoot
         if (b.width <= 0 || b.height <= 0) { then(false); return }
-        tapPx(b.center.x, b.center.y, 1) { then(true) }
+        tapPx(b.center.x, b.center.y, 1, text(n), b) { then(true) }
     }
 
     fun chip(label: String, then: (Boolean) -> Unit) = press({ button(label) }, 12, then)
@@ -212,7 +216,7 @@ class Hand(private val root: View) {
         if (SsFold.open == open) { then(); return }
         val n = nodes().lastOrNull { canTap(it) && text(it).endsWith(if (open) "More ▾" else "Less ▴") } ?: run { then(); return }
         val b = n.boundsInRoot
-        tapPx(if (open) b.right - 24 * dn else b.center.x, b.center.y, 1) { root.postDelayed(then, 200) }
+        tapPx(if (open) b.right - 24 * dn else b.center.x, b.center.y, 1, if (open) "More" else "Less", b) { root.postDelayed(then, 200) }
     }
 
     /** Types [value] on the number pad that is open, then ✓. */
