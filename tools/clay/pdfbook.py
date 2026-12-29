@@ -13,6 +13,7 @@ class Font:
     def __init__(s, path, name): s.path, s.name, s.used, s.memo = path, name, {}, {}; s.face = hb.hb_face_create(hb.hb_blob_create_from_file(path.encode()), 0); s.font = hb.hb_font_create(s.face); s.em = hb.hb_face_get_upem(s.face)
     def runs(s, t):
         """[(gid, advance, x offset, y offset)] in the order they are drawn, and the width, in ems."""
+        t = re.sub(r'(?<![\w.\u200e])([-+])(?=\d)', '\u200e\\1', t)   # the sign of a number stays on its left inside Arabic
         if t in s.memo: return s.memo[t]
         n = len(t); A = (ct.c_uint32 * n)(*map(ord, t)); lev = (ct.c_int8 * n)(); d = ct.c_uint32(0x111)  # FRIBIDI_PAR_RTL
         if n: fb.fribidi_log2vis(A, n, ct.byref(d), None, None, None, lev)
