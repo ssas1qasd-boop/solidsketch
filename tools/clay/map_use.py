@@ -9,12 +9,12 @@ def fly(c, w, ms=700):
     D = w / .3727; u = np.array((0, 0, 1)) - UP[2] * UP; c = np.array(c, float) + u / np.linalg.norm(u) * .0587 * D; f = lambda v: ' '.join(f'{x:.2f}' for x in v); return f'fly {f(c + D * UP)} {f(c)} 45 {ms}'
 def use(n):
     L = open(f'{HAND}s{n}.txt').read().split('\n'); k = L.index('mark m1'); out = L[:k]; home = None; made = None
-    for l in L[k:]:
+    for pos, l in enumerate(L[k:], k):
         q = l.split(' ')
         if q[0] == 'zone' or q[0] == 'wait' and float(q[1]) > 1000: out.append('wait 600'); continue
         if q[0] == 'fly': home = l
         if l == 'byhand 1 1': out += [l, 'still 1']; continue
-        if l == 'byhand 0': out += ['still 0', l]; continue
+        if l == 'byhand 0': out += ['ui-panel 1', 'clay points', 'wait 500'] * ('clay points' in L[L.index(l, pos):][:5]) + ['still 0', l]; continue   # the points are next: Points by touch too
         if l.startswith('touch shape'): out.append('clay put ' + ' '.join(q[4:])); continue
         if q[0] in ('touch',) and q[1] in ('on', 'off'): out.append(l); continue
         if q[0] == 'box':

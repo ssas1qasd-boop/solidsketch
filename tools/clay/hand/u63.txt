@@ -932,6 +932,9 @@ wait 500
 mark m14
 clay bridge
 wait 500
+ui-panel 1
+clay points
+wait 500
 still 0
 byhand 0
 hide
