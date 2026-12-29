@@ -600,7 +600,7 @@ wait 600
 wait 600
 ui-panel 1
 ui-views 1
-cam 29.82 -344.35 80.85 134.66 -86.72 -27.00 45
+cam 52.24 -256.18 -238.61 142.06 -70.55 -23.04 45
 touch off
 byhand 1 1
 still 1
@@ -675,7 +675,7 @@ wait 600
 wait 600
 ui-panel 1
 ui-views 1
-cam 47.13 -290.02 62.14 130.33 -85.59 -23.44 45
+cam 64.92 -220.06 -191.36 136.20 -72.76 -20.30 45
 touch off
 byhand 1 1
 still 1
@@ -750,7 +750,7 @@ wait 600
 wait 600
 ui-panel 1
 ui-views 1
-cam 178.90 -199.15 43.47 239.36 -50.58 -18.72 45
+cam 191.83 -148.31 -140.76 243.63 -41.26 -16.44 45
 touch off
 byhand 1 1
 still 1
@@ -834,7 +834,7 @@ wait 600
 wait 600
 ui-panel 1
 ui-views 1
-cam -17.14 -82.08 72.61 16.07 -29.90 0.50 45
+cam -24.97 -94.39 87.84 15.60 -30.64 -0.25 45
 touch off
 byhand 1 1
 still 1
@@ -988,7 +988,7 @@ wait 600
 wait 600
 ui-panel 1
 ui-views 1
-cam 123.61 -134.63 82.60 156.82 -82.45 10.49 45
+cam 120.68 -139.25 88.32 156.64 -82.72 10.21 45
 touch off
 byhand 1 1
 still 1
@@ -1065,7 +1065,7 @@ wait 600
 wait 600
 ui-panel 1
 ui-views 1
-cam 59.76 -115.33 84.47 92.97 -63.15 12.36 45
+cam 57.74 -118.51 88.40 92.85 -63.34 12.17 45
 touch off
 byhand 1 1
 still 1

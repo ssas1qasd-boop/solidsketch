@@ -1368,7 +1368,8 @@ class EditorActivity : ComponentActivity() {
                     val seen = ArrayList<DoubleArray>()
                     val pr = (0..7).mapNotNull { k -> SsView.project(cam, DoubleArray(3) { bb[if (k shr it and 1 == 1) 3 + it else it] }) }
                     if (pr.isNotEmpty()) for (a in 1..15) for (c in 1..15) {
-                        val x = pr.minOf { it[0] } + (pr.maxOf { it[0] } - pr.minOf { it[0] }) * a / 16; val y = pr.minOf { it[1] } + (pr.maxOf { it[1] } - pr.minOf { it[1] }) * c / 16
+                        fun at(i: Int, k: Int): Double { val lo = maxOf(pr.minOf { it[i] }, f[i].toDouble()); return lo + (minOf(pr.maxOf { it[i] }, f[2 + i].toDouble()) - lo) * k / 16 }  // only where the screen is free: a big body seen close has few places on it
+                        val x = at(0, a); val y = at(1, c)
                         if (x < f[0] || x > f[2] || y < f[1] || y > f[3]) continue
                         val h = pickAt(x, y) ?: continue
                         if (h.body.id == b.id && !hand.covers(x, y) && (ub != null || (tapEdge(x, y, h) == null && swAt(x, y) == null))) seen.add(doubleArrayOf(x, y))

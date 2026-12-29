@@ -12,8 +12,9 @@ def onto(top, box, on, at={}):
     """The view for what is projected from the Front (or Top) plane: the place on the ship where [box] = u0 v0 u1 v1 lands, close, above the menu."""
     if on not in at: at[on] = np.loadtxt(f'{HAND}../set/{on}.pts')
     P = at[on]; u, v = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2; P = P[P[:, 2] > 0] if top else P[P[:, 1] < 0]; w = 1 if top else 2
-    q = P[np.argsort((P[:, 0] - u) ** 2 + (P[:, w] - v) ** 2)[:3]].mean(0); c = np.array((u, v, q[2]) if top else (u, q[1], v)); r = np.array((-.35, -.55, .76) if top else (-.35, -.86, .36)); r /= np.linalg.norm(r)
-    D = max(95, 4.4 * max(box[2] - box[0], 1.2 * (box[3] - box[1]))); up = np.array((0, 0, 1)) - r[2] * r; c = c - up / np.linalg.norm(up) * .055 * D; f = lambda v: ' '.join(f'{x:.2f}' for x in v); return f'cam {f(c + D * r)} {f(c)} 45'
+    q = P[np.argsort((P[:, 0] - u) ** 2 + (P[:, w] - v) ** 2)[:3]].mean(0); c = np.array((u, v, q[2]) if top else (u, q[1], v)); r = np.array((-.35, -.55, .76) if top else (-.3, -.62, -.72) if v < -5 and u > 60 else (-.35, -.86, .36)); r /= np.linalg.norm(r)   # the belly is seen from below
+    D = max(95, 4.4 * max(box[2] - box[0], 1.2 * (box[3] - box[1])), (92 - q[2]) / r[2] if top else 0);   # above the sketch plane (z = 80): Project goes onto the side that is seen
+    up = np.array((0, 0, 1)) - r[2] * r; c = c - up / np.linalg.norm(up) * .055 * D; f = lambda v: ' '.join(f'{x:.2f}' for x in v); return f'cam {f(c + D * r)} {f(c)} 45'
 STILL0, STILL1 = 'still 0', 'still 1'
 def use(name):
     """name: 'u63' <- s63 (one step), 'p5' <- 5 (a whole part)."""
