@@ -8,13 +8,23 @@ UP = np.array((-.5, -.72, .5)) / np.linalg.norm((-.5, -.72, .5))
 def fly(c, w, ms=700):
     D = w / .3727; u = np.array((0, 0, 1)) - UP[2] * UP; c = np.array(c, float) + u / np.linalg.norm(u) * .0587 * D; f = lambda v: ' '.join(f'{x:.2f}' for x in v); return f'fly {f(c + D * UP)} {f(c)} 45 {ms}'
 BIG = ('hull', 'canopy', 'nacelle', 'nacelle2'); SHIP = 'fly -292.51 -638.33 513.12 166.13 22.11 54.48 45 700'
+def onto(top, box, on, at={}):
+    """The view for what is projected from the Front (or Top) plane: the place on the ship where [box] = u0 v0 u1 v1 lands, close, above the menu."""
+    if on not in at: at[on] = np.loadtxt(f'{HAND}../set/{on}.pts')
+    P = at[on]; u, v = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2; P = P[P[:, 2] > 0] if top else P[P[:, 1] < 0]; w = 1 if top else 2
+    q = P[np.argsort((P[:, 0] - u) ** 2 + (P[:, w] - v) ** 2)[:3]].mean(0); c = np.array((u, v, q[2]) if top else (u, q[1], v)); r = np.array((-.35, -.55, .76) if top else (-.35, -.86, .36)); r /= np.linalg.norm(r)
+    D = max(95, 4.4 * max(box[2] - box[0], 1.2 * (box[3] - box[1]))); up = np.array((0, 0, 1)) - r[2] * r; c = c - up / np.linalg.norm(up) * .055 * D; f = lambda v: ' '.join(f'{x:.2f}' for x in v); return f'cam {f(c + D * r)} {f(c)} 45'
 STILL0, STILL1 = 'still 0', 'still 1'
 def use(name):
     """name: 'u63' <- s63 (one step), 'p5' <- 5 (a whole part)."""
     src = HAND + ('s' if name[0] == 'u' else '') + name[1:]
-    L = open(src + '.txt').read().split('\n'); k = L.index('mark m1'); out = L[:k]; home = made = late = None; c = sz = None
+    L = open(src + '.txt').read().split('\n'); k = L.index('mark m1'); out = L[:k]; home = made = late = box = None; top = False; c = sz = None
     for pos, l in enumerate(L[k:], k):
         q = l.split(' ')
+        if l.startswith('chip Front') or l.startswith('chip Top'): top = l.startswith('chip Top')
+        if q[0] == 'frame': box = [float(x) for x in q[1:5]]
+        if q[0] == 'cam' and any(x.startswith('chip Project') for x in L[pos:][:40]) and not any(x.startswith('say') for x in L[pos:][:next(i for i, x in enumerate(L[pos:]) if x.startswith('chip Project'))]):
+            out.append(onto(top, box, next(x.split()[1] for x in L[pos:] if x.startswith('tapbody')))); continue
         if q[0] == 'zone' or q[0] == 'wait' and float(q[1]) > 1000: out.append('wait 600'); continue
         if q[0] == 'flat' or q[:2] == ['clay', 'points'] and len(q) > 2: continue   # the section on the drawing: the film has it
         if q[0] == 'fly': home = l

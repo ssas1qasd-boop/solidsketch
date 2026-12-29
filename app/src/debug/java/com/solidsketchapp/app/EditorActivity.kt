@@ -7584,6 +7584,7 @@ class EditorActivity : ComponentActivity() {
     /** Project (scene tools): the kept profiles and paths go onto the body, each along its own plane's normal. */
     @Composable
     private fun ProjectRow(t: SceneTool) {
+        version  // Both sides turns blue when it is on
         val n = profs.size + paths.size
         if (n > 0) PRow(PR.ACT) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
