@@ -8,11 +8,12 @@ UP = np.array((-.5, -.72, .5)) / np.linalg.norm((-.5, -.72, .5))
 def fly(c, w, ms=700):
     D = w / .3727; u = np.array((0, 0, 1)) - UP[2] * UP; c = np.array(c, float) + u / np.linalg.norm(u) * .0587 * D; f = lambda v: ' '.join(f'{x:.2f}' for x in v); return f'fly {f(c + D * UP)} {f(c)} 45 {ms}'
 def use(n):
-    L = open(f'{HAND}s{n}.txt').read().split('\n'); k = L.index('mark m1'); out = L[:k]; home = None; made = None
+    L = open(f'{HAND}s{n}.txt').read().split('\n'); k = L.index('mark m1'); out = L[:k]; home = None; made = None; late = None
     for pos, l in enumerate(L[k:], k):
         q = l.split(' ')
         if q[0] == 'zone' or q[0] == 'wait' and float(q[1]) > 1000: out.append('wait 600'); continue
         if q[0] == 'fly': home = l
+        if q[0] == 'fly' and out[-1] == 'wait 500' and out[-2] == 'clay all': late = l; continue   # the turns are seen where the part is, the way there after X
         if l == 'byhand 1 1': out += [l, 'still 1']; continue
         if l == 'byhand 0': out += ['ui-panel 1', 'clay points', 'wait 500'] * ('clay points' in L[L.index(l, pos):][:5]) + ['still 0', l]; continue   # the points are next: Points by touch too
         if l.startswith('touch shape'): out.append('clay put ' + ' '.join(q[4:])); continue
@@ -24,6 +25,7 @@ def use(n):
             out += [f'tapbody {q[2]} 2', 'wait 500', 'chip Material', f'chip {MAT[int(q[1])]}', 'wait 600', 'chip Done', 'still 0', l, 'still 1']; continue
         out.append(l)
         if q[0] == 'clay' and q[1] not in ('none',): out.append('wait 500')
+        if late and l.startswith('clay at x'): out.append(late); late = None
         if q[0] == 'clay' and q[1] in ('size', 'at', 'turn'): out += ['hide', 'ui-panel 0', 'wait 900', 'ui-panel 1', 'wait 200']   # the shape without the menu over it
         if made and l.startswith('clay at y'): out.append(made); made = None
     cap = json.load(open(f'{HAND}s{n}.json')); cap['plain'] = True; open(f'{HAND}u{n}.txt', 'w').write('\n'.join(out)); json.dump(cap, open(f'{HAND}u{n}.json', 'w'), ensure_ascii=False, indent=0); return len(out)

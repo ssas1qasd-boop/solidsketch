@@ -27,7 +27,9 @@ class Use:
                 y = y0 + 1.75; h = s.put(p, f, x, y, w); q = w / (CROP[2] - CROP[0])
                 if box: m = 8; p.rect(x + (box[0] - m) * q, y + (box[1] - CROP[1] - m) * q, (box[2] - box[0] + 2 * m) * q, (box[3] - box[1] + 2 * m) * q, line=b.BOX, lw=.1)
                 if z and z[0]:   # the button close up
-                    g, zx, zy, zw, zh = z[0]; y += h + .2; s.put(p, g, x, y, w); q = w / zw; m = 6; X0, Y0, X1, Y1 = max(box[0] - m, zx + 3), max(box[1] - m, zy + 3), min(box[2] + m, zx + zw - 3), min(box[3] + m, zy + zh - 3); p.rect(x + (X0 - zx) * q, y + (Y0 - zy) * q, (X1 - X0) * q, (Y1 - Y0) * q, line=b.BOX, lw=.12)
+                    g, zx, zy, zw, zh = z[0]; y += h + .2; s.put(p, g, x, y, w); q = w / zw; m = 6
+                    if not box: continue
+                    X0, Y0, X1, Y1 = max(box[0] - m, zx + 3), max(box[1] - m, zy + 3), min(box[2] + m, zx + zw - 3), min(box[3] + m, zy + zh - 3); p.rect(x + (X0 - zx) * q, y + (Y0 - zy) * q, (X1 - X0) * q, (Y1 - Y0) * q, line=b.BOX, lw=.12)
     def commands(s, n, after):
         S = json.load(open(f'{s.d}/{n}/shots.json')); cut = next(i for i, x in enumerate(S) if x[0] == 'points'); L = S[cut + 1:] if after else S[:cut]
         for t, words, shots in L: s.pairs(n, t, words, shots, 0, 0)

@@ -984,7 +984,6 @@ wait 500
 mark m21
 clay all
 wait 500
-fly 33.632 -126.779 -102.531 101.159 -38.380 -35.004 45 900
 mark m22
 clay turn x 16.2637
 wait 500
@@ -1004,6 +1003,7 @@ wait 200
 mark m24
 clay at x 98.0852
 wait 500
+fly 33.632 -126.779 -102.531 101.159 -38.380 -35.004 45 900
 hide
 ui-panel 0
 wait 900
