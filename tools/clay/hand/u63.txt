@@ -858,7 +858,6 @@ chip Extrude*
 wait 700
 hide
 fly -172.73 -57.53 234.93 26.68 229.61 35.52 45 700
-chip Done
 chip Select
 wait 500
 mark m3
@@ -977,7 +976,8 @@ wait 500
 name last well_0
 expect well_0 251.897 0.02
 mark m29
-tapbody well_0
+tapbody well_0 2
+wait 500
 chip Material
 chip Blue glass
 wait 600

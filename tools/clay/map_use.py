@@ -19,9 +19,9 @@ def use(n):
         if q[0] in ('touch',) and q[1] in ('on', 'off'): out.append(l); continue
         if q[0] == 'box':
             w, d, h = q[1:4]; far = fly((20, 220, 15), 150)
-            out += ['chip Rectangle', 'fold 0', 'chip Change plane', 'chip Top (horizontal)', f'frame -10 190 {float(w) + 10:g} {210 + float(d):g}', 'tapplane 0,200', f'tapplane {w},{200 + float(d):g}', 'wait 500', 'fold 0', 'chip New body', 'chip Height *', f'keys {h}', 'chip Extrude*', 'wait 700', 'hide', far, 'chip Done', 'chip Select', 'wait 500']; made = home; continue
+            out += ['chip Rectangle', 'fold 0', 'chip Change plane', 'chip Top (horizontal)', f'frame -10 190 {float(w) + 10:g} {210 + float(d):g}', 'tapplane 0,200', f'tapplane {w},{200 + float(d):g}', 'wait 500', 'fold 0', 'chip New body', 'chip Height *', f'keys {h}', 'chip Extrude*', 'wait 700', 'hide', far, 'chip Select', 'wait 500']; made = home; continue
         if q[0] == 'paint2':
-            out += [f'tapbody {q[2]}', 'chip Material', f'chip {MAT[int(q[1])]}', 'wait 600', 'chip Done', 'still 0', l, 'still 1']; continue
+            out += [f'tapbody {q[2]} 2', 'wait 500', 'chip Material', f'chip {MAT[int(q[1])]}', 'wait 600', 'chip Done', 'still 0', l, 'still 1']; continue
         out.append(l)
         if q[0] == 'clay' and q[1] not in ('none',): out.append('wait 500')
         if made and l.startswith('clay at y'): out.append(made); made = None

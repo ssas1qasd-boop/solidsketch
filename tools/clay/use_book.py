@@ -7,6 +7,11 @@ from PIL import Image
 CROP = (0, 512, 1080, 2300)          # the part of the screen that is shown
 class Use:
     def __init__(s, folder, book): s.d, s.b = folder, book
+    about = 'صور الشاشة في هذا الملف مأخوذة من SolidSketch أثناء العمل. الدائرة الحمراء هي موضع الإصبع، والمربع الأزرق حول الزر المطلوب. قبل النقاط صور كل أمر وقائمته، وبعد كل مربع صفحة فيها صورة لكل نقطة وسهمها يُسحب.'
+    def at(s, n):
+        f = f'{s.d}/film.json'; q = json.load(open(f)).get(str(n)) if os.path.exists(f) else None
+        if not q: return ''
+        t = int(q[1]); return f'في فيديو اللمس: الجزء {q[0]}، عند ' + (f'{t // 3600}:' if t >= 3600 else '') + f'{t // 60 % 60:02d}:{t % 60:02d}'
     def has(s, n): return os.path.exists(f'{s.d}/{n}/pts.json')
     def pic(s, f): return Image.open(f).size, open(f, 'rb').read()
     def put(s, p, f, x, y, w):
