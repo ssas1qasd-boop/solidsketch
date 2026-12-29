@@ -3,7 +3,7 @@ Each piece of the recording is made by itself, several at once, then all are joi
 import sys, os, re, json, subprocess as sp
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFont
-RUN, CAPS, OUT = sys.argv[1:4]; CRF = sys.argv[4] if len(sys.argv) > 4 else '28'; W = OUT + '.work'; os.makedirs(W, exist_ok=True); CAP = json.load(open(CAPS)); PLAIN = CAP.get('plain'); CAP = CAP['cap']; CRF = '17' if PLAIN else CRF; Y, H = 250, 262
+RUN, CAPS, OUT = sys.argv[1:4]; CRF = sys.argv[4] if len(sys.argv) > 4 else '28'; W = OUT + '.work'; os.makedirs(W, exist_ok=True); CAP = json.load(open(CAPS)); PLAIN = CAP.get('plain'); CAP = CAP['cap']; CRF = '17' if PLAIN and len(sys.argv) < 5 else CRF; Y, H = 250, 262
 sec = lambda t: sum(float(x) * k for x, k in zip(t.split(':'), (3600, 60, 1)))
 rec = {int(l.split()[0]): sec(l.split()[2]) for l in open(RUN + '/rec-start.md') if len(l.split()) > 2}
 marks = [(sec(m[1]), m[2]) for m in (re.match(r'\d\d-\d\d (\S+) .*SSPLAY.*?: \d+/\d+ mark (\S+)', l) for l in open(RUN + '/play.md', errors='replace')) if m]

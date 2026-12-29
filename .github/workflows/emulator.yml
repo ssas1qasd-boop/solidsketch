@@ -48,7 +48,7 @@ jobs:
     uses: ./.github/workflows/z2c-turns.yml
 
   emulator:
-    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' }}
+    if: ${{ !startsWith(inputs.plan, 'train-') && !startsWith(inputs.plan, 'apk-model-') && !startsWith(inputs.plan, 'zip64-probe') && !startsWith(inputs.plan, 'apk-splits-check-') && inputs.plan != 'z2c-convert' && inputs.plan != 'z2c-turns' && !startsWith(inputs.plan, 'clay-cut') }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: read }   # the model artifact of an export run (spot-chat with model=)
     timeout-minutes: 350
@@ -170,7 +170,7 @@ jobs:
   # run). A job of its own, so that only it may write; it runs no code from the build.
   save-shots:
     needs: emulator
-    if: ${{ always() && !startsWith(inputs.plan, 'clay-hand') && (inputs.plan == 'scene' || startsWith(inputs.plan, 'craft') || startsWith(inputs.plan, 'clay')) && needs.emulator.result != 'cancelled' }}
+    if: ${{ always() && !startsWith(inputs.plan, 'clay-cut') && !startsWith(inputs.plan, 'clay-hand') && (inputs.plan == 'scene' || startsWith(inputs.plan, 'craft') || startsWith(inputs.plan, 'clay')) && needs.emulator.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: write }
     steps:
@@ -190,7 +190,8 @@ jobs:
   # the film by hand (tools/clay/map_touch.py): cut and captioned here, then kept in a branch of its own for this run
   cut-film:
     needs: emulator
-    if: ${{ always() && startsWith(inputs.plan, 'clay-hand') && needs.emulator.result != 'cancelled' }}
+    # plan=clay-cut-<part> with z2c_run=<run id>: only cut and keep the film of a run that is already done
+    if: ${{ always() && (startsWith(inputs.plan, 'clay-hand') || startsWith(inputs.plan, 'clay-cut')) && needs.emulator.result != 'cancelled' }}
     runs-on: ubuntu-latest
     permissions: { actions: read, contents: write }
     steps:
@@ -199,13 +200,15 @@ jobs:
         timeout-minutes: 10
       - run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q ffmpeg python3-pil libfribidi0 libraqm0 fonts-dejavu-core > /dev/null
       - uses: actions/download-artifact@v4
-        with: { name: emulator-out, path: out }
+        with: { name: emulator-out, path: out, run-id: "${{ startsWith(inputs.plan, 'clay-cut') && inputs.z2c_run || github.run_id }}", github-token: "${{ github.token }}" }
       - name: Cut and keep
         env: { GH_TOKEN: "${{ github.token }}", PLAN: "${{ inputs.plan }}" }
         run: |
-          P=${PLAN#clay-hand-}; mkdir -p film/shots
-          python3 tools/clay/map_touch_cut.py out "tools/clay/hand/$P.json" part.mp4 > film/cut.md 2>&1 || echo "PROBLEM: the cut failed" >> film/cut.md
+          P=${PLAN#clay-hand-}; P=${P#clay-cut-}; mkdir -p film/shots
+          python3 tools/clay/map_touch_cut.py out "tools/clay/hand/$P.json" part.mp4 23 > film/cut.md 2>&1 || echo "PROBLEM: the cut failed" >> film/cut.md
           cat film/cut.md; [ -s part.mp4 ] && split -b 90M -d part.mp4 film/part.mp4.
           cp out/*.md out/*.ss film/ 2>/dev/null || true; cp out/shots/hand-*.png film/shots/ 2>/dev/null || true; ls -la film
           cd film; git init -q -b "clay-film-$GITHUB_RUN_ID"; git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add -A; git commit -q -m "Film by hand, $PLAN, run $GITHUB_RUN_ID"; for i in 1 2 3 4 5; do git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:clay-film-$GITHUB_RUN_ID" && exit 0; sleep 20; done; exit 1
+          # GitHub takes at most 2 GB in one push: the film goes up ten pieces at a time
+          keep() { git commit -q -m "Film by hand, $PLAN, run $GITHUB_RUN_ID: $1" || return 0; for i in 1 2 3 4 5; do git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:clay-film-$GITHUB_RUN_ID" && return 0; sleep 20; done; exit 1; }
+          for d in 0 1 2 3 4 5 6 7 8 9; do git add part.mp4.$d? 2>/dev/null || true; keep "pieces $d"; done; git add -A; keep "the rest"
