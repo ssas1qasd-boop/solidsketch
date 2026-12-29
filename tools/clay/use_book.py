@@ -1,0 +1,39 @@
+"""The pictures of the program in use for the map book: map_book.py with USE=<folder of pictures>.
+<folder>/<step>/shots.json  [[title, words, [[file, caption, box or null], ...]], ...]  the commands, 'points' marks where the points are moved
+<folder>/<step>/how.json    [[file, caption, null], ...]   one point from the touch to the end
+<folder>/<step>/p<k>.jpg, pts.json   the k-th point of the step (order of the touches) while its arrow is pulled"""
+import os, json
+from PIL import Image
+CROP = (0, 512, 1080, 2300)          # the part of the screen that is shown
+class Use:
+    def __init__(s, folder, book): s.d, s.b = folder, book
+    def has(s, n): return os.path.exists(f'{s.d}/{n}/pts.json')
+    def pic(s, f): return Image.open(f).size, open(f, 'rb').read()
+    def put(s, p, f, x, y, w):
+        (a, c), data = s.pic(f); h = w * c / a; s.b.DOC.jpeg(f, data, a, c); p.image(f, x, y, w, h); p.rect(x, y, w, h, line='#6b7280', lw=.03); return h
+    def pairs(s, n, title, words, shots, k, of):
+        """Two big pictures of the screen a page."""
+        b = s.b; gap = .3; w = (b.PW - gap) / 2
+        for i in range(0, len(shots), 2):
+            p = b.new_page(None, title if not i else None); rows = [(title + (f' ({i // 2 + 1} من {-(-len(shots) // 2)})' if len(shots) > 2 else ''), 19, '#ffffff', 1), (words, 13, b.YELT, 0)]; y0 = b.head(p, rows) + .15
+            for j, (f, t, box) in enumerate(shots[i:i + 2]):
+                x = b.W - b.M - w - j * (w + gap); num = str(i + j + 1); t = b.say(t); hc = 0
+                hc = p.text(x + .1, y0 + .1, w - 1.2, t, 14.5, b.NAVY, 1); p.rect(x + w - .85, y0 + .05, .8, .8, b.NAVY); p.one(x + w - .45, y0 + .45, num, 15, '#ffffff', 1, 'center')
+                y = y0 + 1.75; h = s.put(p, f, x, y, w); q = w / (CROP[2] - CROP[0])
+                if box: m = 8; p.rect(x + (box[0] - m) * q, y + (box[1] - CROP[1] - m) * q, (box[2] - box[0] + 2 * m) * q, (box[3] - box[1] + 2 * m) * q, line=b.BOX, lw=.1)
+    def commands(s, n, after):
+        S = json.load(open(f'{s.d}/{n}/shots.json')); cut = next(i for i, x in enumerate(S) if x[0] == 'points'); L = S[cut + 1:] if after else S[:cut]
+        for t, words, shots in L: s.pairs(n, t, words, shots, 0, 0)
+    def how(s, n):
+        s.pairs(n, f'الخطوة {n} · كيف تتحرك نقطة واحدة', 'اضغط على النقطة، ثم اسحب سهم كل محور بمسافته، ثم اتركها.', json.load(open(f'{s.d}/{n}/how.json')), 0, 0)
+    def cell(s, n, tag, ci, ids, num, d, gi):
+        """The points of one square, each as its arrow is pulled in the program."""
+        b = s.b; J = json.load(open(f'{s.d}/{n}/pts.json')); first = J['start'][gi]; J = J['ids']; gap = .22; w = (b.PW - 2 * gap) / 3
+        for i in range(0, len(ids), 12):
+            p = b.new_page(('use', *tag, ci) if not i else None, f'المربع {ci + 1} في البرنامج' if not i else None); y0 = b.head(p, [(f'الخطوة {n} · المربع {ci + 1} في البرنامج', 20, '#ffffff', 1), ('صورة لكل نقطة وسهمها يُسحب، وتحتها رقمها في الجدول ومسافاتها بالمليمتر. أما الرقم المكتوب على الشاشة فهو ترتيب اللمس.', 13, b.YELT, 0)]) + .12
+            for j, v in enumerate(ids[i:i + 12]):
+                v = int(v); k = J.index(v, first) + 1; x = b.W - b.M - w - j % 3 * (w + gap); y = y0 + j // 3 * (w * 425 / 520 + .98); h = s.put(p, f'{s.d}/{n}/p{k}.jpg', x, y, w)
+                p.rect(x, y + h, w, .78, '#eef2f7'); t = str(num[v]); a = b.DOC.width(t, 14, 1) + .3; p.rect(x + w - a, y + h, a, .78, b.NAVY); p.one(x + w - a / 2, y + h + .39, t, 14, '#ffffff', 1, 'center')
+                z_ = 11.5; m = [(c, b.D2(e), z) for c, e, z in zip('XYZ', d[j + i], ('#c81e28', '#1e8c3c', '#1e50d2')) if b.D2(e) != '0']; xx = x + .08
+                while sum(b.DOC.width(f'{c} {e}', z_, 1) + .13 for c, e, _ in m) > w - a - .1: z_ -= .25
+                for c, e, z in m: t = f'{c} {e}'; p.one(xx, y + h + .39, t, z_, z, 1); xx += b.DOC.width(t, z_, 1) + .13

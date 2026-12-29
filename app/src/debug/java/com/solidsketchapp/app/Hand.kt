@@ -171,7 +171,7 @@ class Hand(private val root: View) {
     }
 
     /** Taps the point (x, y) dp. */
-    fun tap(x: Double, y: Double, n: Int = 1, then: () -> Unit) = tapPx((x * dn).toFloat(), (y * dn).toFloat(), n, then)
+    fun tap(x: Double, y: Double, n: Int = 1, then: () -> Unit) = tapPx((x * dn).toFloat(), (y * dn).toFloat(), n, then = then)
 
     /** The dot goes with a finger that is drawing a line at (x, y) dp; null when it lifts. */
     fun draw(x: Double, y: Double, on: Boolean) { dot = Offset((x * dn).toFloat(), (y * dn).toFloat()); down = on }

@@ -19,6 +19,8 @@ FRONT, TOP, UNDER = C.FRONT, C.TOP, C.UNDER; BACK = (R(-1, 0, 0), R(0, 0, 1), 'b
 NAME = {'front': 'من الجانب', 'back': 'من الجانب الآخر', 'plan': 'من الأعلى', 'under': 'من الأسفل', 'nose': 'من الأمام', 'side': 'من الخلف', '': 'من جهة الفتحة'}; SHEET = {'front': 'الرسم Front', 'back': 'الرسم Front معكوسًا', 'plan': 'الرسم Plan', 'under': 'الرسم Plan معكوسًا', 'nose': 'الرسم Side', 'side': 'الرسم Side'}
 RINGS = {10}; FAR = {44, 49, 52, 55}; HOLLOW = {47, 57}; OPEN = {n for n in S if 'قرص مفتوح' in S[n]['ar']}; BEVEL = {n for n in S if 'Bevel' in S[n]['ar']}
 unit = C.unit; nof = lambda v: np.cross(v[0], v[1]); PX = 50; COUNTING = False
+from use_book import Use
+USE = Use(os.environ['USE'], sys.modules[__name__]) if os.environ.get('USE') else None   # with pictures of the program in use
 # ---------------------------------------------------------------- the pictures: only the soft shading is a raster
 JOBS, SEEN, RAW, TEMP = [], {}, {}, []
 def job(f, lv, px, py, view, win, cut):
@@ -219,7 +221,7 @@ def cover(n, boxes, cage=None, views=('front', 'plan'), text='الشكل الع�
     """The step's first page: the whole ship as it stands, the part to work on boxed, and the commands. boxes: {view: [(corners in the drawing, words)]}"""
     a, b = TITLE[n]; p = new_page(('step', n), f'الخطوة {n}: {a}', 0); y = head(p, [(f'الخطوة {n} من {len(S)}: {a}', 20, '#ffffff', 1), (b, 13, YELT, 0)]) + .1
     for v in views: y = bar(p, y, f'{text}، {NAME[v]}، على {SHEET[v]}'); q = Ship(p, n, v, M, y, PW, cage).show(boxes.get(v, ()), extra and extra(v)); y += q.h + .12
-    list_commands(p, y, n); return p
+    list_commands(p, y, n); USE and USE.has(n) and USE.commands(n, False); return p
 def corners(V, name, half=False): Q = C.flat(np.atleast_2d(V), BVIEW[name]); return np.array([Q.min(0), Q.max(0)])
 HERE_ = 'منطقة العمل'
 def tags(num, X, taken=(), z=14):
@@ -365,7 +367,7 @@ def pieces(n, puts, mode):
                     side = [(x_, y_ - .28, x_, y_ + .28) for x_ in (b_[2] + w + .08, b_[0] - w - .08) for y_ in (my, b_[1] + .6, b_[3] - .6)]; c = min([(mx + w, y_, mx - w, y_) for y_ in (b_[1] - .32, b_[3] + .32)] + side + [(mx, b_[1] - .32, mx, b_[3] + .28)], key=lambda c: cost(c)[0]); used_ += cost(c)[1]
                     flag(p, c[0], c[1], t1, BOX, 13); flag(p, c[2], c[3], t2, '#181e2a', 11); p.link(b_[0], b_[1] - .3, b_[2] - b_[0], b_[3] - b_[1] + .6, ('cell', *tag, ci))
             fresh = [j for j in range(len(V)) if j not in used]; q.show(dots=[(sorted(used), GRN, .1), (fresh, WHT, .08), ([int(i) for _, h in l for i in h], YEL, .15)], extra=cellsof, force=list(num), sheet=sh)
-        now = a; past = []
+        now = a; past = []; USE and USE.has(n) and not gi and USE.how(n)
         for ci, (view, ids) in enumerate(cells):
             pair = [int(i) for i in ids] + ([q for q in twins(V, ids) if q in g['every']] if g['two'] else []); nxt = moved(now, b, pair, f's{n}k{puts[0][1]}g{gi}c{ci}'); u, v = C.flat(now['v'][ids], view), C.flat(nxt['v'][ids], view); win, win2 = frames(view, u, v, least); away = win is not win2; d = np.linalg.norm(v - u, axis=1) * PW / win[2]; m = np.percentile(d, 97); sc = max([1] + [t for t in (2, 5, 10, 20, 50) if m * t <= 1.8]); lo, hi = num[int(ids[0])], num[int(ids[-1])]
             p = new_page(('cell', *tag, ci), f'المربع {ci + 1}، {NAME[view[2]]}: ' + (f'النقاط من {lo} إلى {hi}' if hi > lo else f'النقطة {lo}')); y = head(p, [(f'الخطوة {n} · {where.split(" من ")[0]} · المربع {ci + 1} من {len(cells)}', 20, '#ffffff', 1)]) + .1; bb = np.array([[win[0], win[1]], [win[0] + win[2], win[1] - win[3]]])
@@ -391,8 +393,9 @@ def pieces(n, puts, mode):
                 p.dots([X[i] for i in ids], .17, YEL, lw=.03); tags(mn, X, K)(p, (q.x, q.y, q.x + q.w, q.y + q.h))
             q.show(dots=base, force=list(map(int, ids)), extra=arrows, lw=.035, sheet=sh); y += q.h + .1; y = bar(p, y, 'بعد: النقاط في موضعها الجديد، والصورة منقولة إليه' if away else 'بعد: وصلت كل نقطة إلى موضعها'); q = Pic(p, nxt, view, win2, M, y, PW, **cutof(nxt, view), **lvl)
             q.show(dots=base, force=list(map(int, ids)), lw=.035, sheet=sh, extra=lambda p, X, q=q, mn=mn, ink=ink: [ink(q)(p), p.dots([X[i] for i in mn], .2, YEL, lw=.03), p.dots([X[i] for i in mn], .12, GRN, lw=0), tags(mn, X)(p, (q.x, q.y, q.x + q.w, q.y + q.h))]); y += q.h + .12
-            r = [(str(num[int(i)]), *(D2(e) for e in b['v'][i] - a['v'][i])) for i in ids]; rows_ += len(r); BOOK.setdefault(n, []).extend((int(puts[gi][1]), int(i), *(float(e) for e in b['v'][i] - a['v'][i])) for i in ids); y = table(p, y, *(XYZ[0], r, XYZ[1], XYZ[2]), sides=1 if len(ids) == 1 else 2); low = max(low, y); now = nxt; past += pair
+            r = [(str(num[int(i)]), *(D2(e) for e in b['v'][i] - a['v'][i])) for i in ids]; rows_ += len(r); BOOK.setdefault(n, []).extend((int(puts[gi][1]), int(i), *(float(e) for e in b['v'][i] - a['v'][i])) for i in ids); y = table(p, y, *(XYZ[0], r, XYZ[1], XYZ[2]), sides=1 if len(ids) == 1 else 2); low = max(low, y); USE and USE.has(n) and USE.cell(n, tag, ci, ids, num, b['v'][ids] - a['v'][ids], gi); now = nxt; past += pair
         used |= set(g['every']); far = abs(now['v'][g['ids']] - b['v'][g['ids']]).max(); assert far < 1e-9, (n, gi, far)
+    USE and USE.has(n) and USE.commands(n, True)
     assert rows_ == go, (n, rows_, go); LOW.append((low, n)); return start, last, go
 BOOK, LOW = {}, []
 IN = lambda t: re.sub(r'ان$', 'ين', t)   # after a word like 'in'
