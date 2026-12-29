@@ -1792,7 +1792,7 @@ byhand 1 1
 still 1
 chip Rectangle
 fold 0
-chip Change plane
+maybe Change plane
 chip Top (horizontal)
 frame -10 190 50 250
 tapplane 0,200
@@ -2019,7 +2019,7 @@ byhand 1 1
 still 1
 chip Rectangle
 fold 0
-chip Change plane
+maybe Change plane
 chip Top (horizontal)
 frame -10 190 50 250
 tapplane 0,200
@@ -2247,7 +2247,7 @@ byhand 1 1
 still 1
 chip Rectangle
 fold 0
-chip Change plane
+maybe Change plane
 chip Top (horizontal)
 frame -10 190 50 250
 tapplane 0,200
@@ -2475,7 +2475,7 @@ byhand 1 1
 still 1
 chip Rectangle
 fold 0
-chip Change plane
+maybe Change plane
 chip Top (horizontal)
 frame -10 190 50 250
 tapplane 0,200
@@ -2703,7 +2703,7 @@ byhand 1 1
 still 1
 chip Rectangle
 fold 0
-chip Change plane
+maybe Change plane
 chip Top (horizontal)
 frame -10 190 50 250
 tapplane 0,200
@@ -2931,7 +2931,7 @@ byhand 1 1
 still 1
 chip Rectangle
 fold 0
-chip Change plane
+maybe Change plane
 chip Top (horizontal)
 frame -10 190 50 250
 tapplane 0,200
@@ -3372,6 +3372,9 @@ touch off
 byhand 1 1
 still 1
 chip Line
+fold 0
+maybe Change plane
+chip Top (horizontal)
 fold 0
 chip Views*
 wait 500

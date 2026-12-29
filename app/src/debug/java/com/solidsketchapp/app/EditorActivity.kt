@@ -1297,6 +1297,7 @@ class EditorActivity : ComponentActivity() {
                     step("Delete"); extruder.setBodies(extruder.bodies.filter { it.id != b.id }); n0 = extruder.bodies.size; redraw(); done(true, args[0])
                 }
                 "type" -> { val l = args.joinToString(" "); hand.type(l.substringBeforeLast('='), l.substringAfterLast('=')) { ok -> done(ok, l) } }
+                "maybe" -> { val l = args.joinToString(" "); testWaitIdle { if (hand.button(l) == null) done(true, "$l is not there") else hand.chip(l) { ok -> testWaitIdle { done(ok, l) } } } }  // a chip only some states have
                 "hover" -> hand.hover(args.joinToString(" ")) { ok -> done(ok, "") }  // the finger rests on the button, which is not pressed: it opens another app's window
                 "keys" -> hand.keys(args[0]) { ok -> done(ok, args[0]) }
                 "fold" -> hand.fold(args[0] == "0") { done(SsFold.open == (args[0] == "0") || !hand.folds(), "") }

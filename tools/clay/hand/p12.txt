@@ -867,7 +867,7 @@ byhand 1 1
 still 1
 chip Rectangle
 fold 0
-chip Change plane
+maybe Change plane
 chip Top (horizontal)
 frame -10 190 70 250
 tapplane 0,200
