@@ -212,6 +212,12 @@ class Hand(private val root: View) {
         tapPx(b.center.x, b.center.y, 1, text(n), b) { then(true) }
     }
 
+    /** The finger rests on the button and slides off: nothing is pressed (the button opens a window of the system, as the file picker). */
+    fun hover(label: String, then: (Boolean) -> Unit) {
+        val b = button(label)?.boundsInRoot ?: return then(false)
+        go(b.center.x, b.center.y) { down = true; root.postDelayed({ if (still) note(label, b.center.x, b.center.y, b); root.postDelayed({ down = false; then(true) }, 600) }, 150) }
+    }
+
     fun chip(label: String, then: (Boolean) -> Unit) = press({ button(label) }, 12, then)
 
     /** Folds the panel to its short form, or opens it. */

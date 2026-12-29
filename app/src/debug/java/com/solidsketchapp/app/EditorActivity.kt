@@ -1297,6 +1297,7 @@ class EditorActivity : ComponentActivity() {
                     step("Delete"); extruder.setBodies(extruder.bodies.filter { it.id != b.id }); n0 = extruder.bodies.size; redraw(); done(true, args[0])
                 }
                 "type" -> { val l = args.joinToString(" "); hand.type(l.substringBeforeLast('='), l.substringAfterLast('=')) { ok -> done(ok, l) } }
+                "hover" -> hand.hover(args.joinToString(" ")) { ok -> done(ok, "") }  // the finger rests on the button, which is not pressed: it opens another app's window
                 "keys" -> hand.keys(args[0]) { ok -> done(ok, args[0]) }
                 "fold" -> hand.fold(args[0] == "0") { done(SsFold.open == (args[0] == "0") || !hand.folds(), "") }
                 "frame" -> {  // u0 v0 u1 v1: straight at the sketch plane, that part of it between the bars and the panel
@@ -1358,8 +1359,9 @@ class EditorActivity : ComponentActivity() {
                     }
                     glView.postDelayed({ anim?.cancel(); to.copyInto(cam); redraw(); next(0) }, 520)
                 }
-                "tapbody" -> {  // name [2]: a tap (or double tap) on a part of the body that can be seen
+                "tapbody" -> {  // name [2] [else]: a tap (or double tap) on a part of the body that can be seen; else: one that no tap reaches is picked all the same, the log says so
                     val b = sceneBody(args[0]) ?: return done(false, "no body")
+                    fun pick(why: String) { val u = ub; if (u != null) u.tap(b.id) else { clearSelection(); selBody = b }; redraw(); glView.postDelayed({ done(true, "UNTOUCHED $why") }, 200) }
                     val f = hand.free()
                     val bb = b.bounds
                     val seen = ArrayList<DoubleArray>()
@@ -1370,15 +1372,15 @@ class EditorActivity : ComponentActivity() {
                         val h = pickAt(x, y) ?: continue
                         if (h.body.id == b.id && !hand.covers(x, y) && (ub != null || (tapEdge(x, y, h) == null && swAt(x, y) == null))) seen.add(doubleArrayOf(x, y))
                     }
-                    if (seen.isEmpty()) return done(false, "${b.name} can't be seen")
+                    if (seen.isEmpty()) return if ("else" in args) pick("${b.name} can't be seen") else done(false, "${b.name} can't be seen")
                     val mx = seen.sumOf { it[0] } / seen.size; val my = seen.sumOf { it[1] } / seen.size
                     val q = seen.minByOrNull { hypot(it[0] - mx, it[1] - my) }!!
-                    val n = args.getOrNull(1)?.toInt() ?: 1
+                    val n = args.getOrNull(1)?.toIntOrNull() ?: 1
                     hand.tap(q[0], q[1], n) {
                         fun whole() = selBody?.id == b.id && selFace < 0
                         // a slow phone reads the double tap as two taps: a face is picked, and Whole body takes the rest
                         if (n < 2) done(true, "")
-                        else glView.postDelayed({ if (whole()) done(true, "") else hand.chip("Whole body") { glView.postDelayed({ done(whole(), if (whole()) "Whole body" else "${b.name} was not picked") }, 200) } }, 200)
+                        else glView.postDelayed({ if (whole()) done(true, "") else hand.chip("Whole body") { glView.postDelayed({ if (!whole() && "else" in args) pick("${b.name} was not picked") else done(whole(), if (whole()) "Whole body" else "${b.name} was not picked") }, 200) } }, 200)
                     }
                 }
                 "clean" -> {

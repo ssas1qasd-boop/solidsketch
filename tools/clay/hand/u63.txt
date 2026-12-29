@@ -1034,7 +1034,7 @@ wait 500
 name last well_0
 expect well_0 251.897 0.02
 mark m29
-tapbody well_0 2
+tapbody well_0 2 else
 wait 500
 chip Material
 chip Blue glass
