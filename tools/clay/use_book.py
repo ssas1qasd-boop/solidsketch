@@ -3,6 +3,7 @@
 <folder>/<step>/how.json    [[file, caption, null], ...]   one point from the touch to the end
 <folder>/<step>/p<k>.jpg, pts.json   the k-th point of the step (order of the touches) while its arrow is pulled"""
 import os, json
+PT = 2.54 / 72 * 1.32   # the height of a line of one point, cm
 from PIL import Image
 CROP = (0, 512, 1080, 2300)          # the part of the screen that is shown
 class Use:
@@ -22,8 +23,8 @@ class Use:
         for i in range(0, len(shots), 2):
             m = -(-len(shots) // 2); p = b.new_page(None, title if not i else None); y0 = b.head(p, [(title, 18, '#ffffff', 1), (words + (f' الصفحة {i // 2 + 1} من {m}.' if m > 1 else ''), 13, b.YELT, 0)]) + .15
             for j, (f, t, box, *z) in enumerate(shots[i:i + 2]):
-                x = b.W - b.M - w - j * (w + gap); num = str(i + j + 1); t = b.say(t); hc = 0
-                hc = p.text(x + .1, y0 + .1, w - 1.2, t, 14.5, b.NAVY, 1); p.rect(x + w - .85, y0 + .05, .8, .8, b.NAVY); p.one(x + w - .45, y0 + .45, num, 15, '#ffffff', 1, 'center')
+                x = b.W - b.M - w - j * (w + gap); num = str(i + j + 1); t = b.say(t)
+                cz = next((z / 2 for z in range(29, 17, -1) if len(p.doc.wrap(t, z / 2, w - 1.2, 1)) * z / 2 * PT <= 1.62), 9); p.text(x + .1, y0 + .1, w - 1.2, t, cz, b.NAVY, 1); p.rect(x + w - .85, y0 + .05, .8, .8, b.NAVY); p.one(x + w - .45, y0 + .45, num, 15, '#ffffff', 1, 'center')
                 y = y0 + 1.75; h = s.put(p, f, x, y, w); q = w / (CROP[2] - CROP[0])
                 if box: m = 8; p.rect(x + (box[0] - m) * q, y + (box[1] - CROP[1] - m) * q, (box[2] - box[0] + 2 * m) * q, (box[3] - box[1] + 2 * m) * q, line=b.BOX, lw=.1)
                 if z and z[0]:   # the button close up
