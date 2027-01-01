@@ -1,0 +1,9 @@
+cadquery==2.8.0
+cadquery-ocp==7.9.3.1.1
+cantera==3.2.0
+CoolProp==8.2.0
+matplotlib==3.11.2
+numpy==2.5.3
+pillow==13.0.0.post1
+scipy==1.18.1
+vtk==9.6.2

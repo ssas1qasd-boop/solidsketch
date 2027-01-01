@@ -1,0 +1,69 @@
+﻿Part no,Name,Qty,New in v2,Material (proposed),Volume mm3 (model 1:40),"Mass each kg, full size",Note
+NT-101,"Docking cradle, fits around the tail",1,no,Titanium honeycomb panel,9619.974,301.682,
+NT-102,"Docking latch, electric",4,no,Steel 17-4PH / 316L,31.63,15.891,
+NT-103,Front struts and equipment ring,1,no,"Carbon-fibre tubes, hollow, drawn solid",4643.778,163.461,
+NT-201,"Liquid hydrogen tank, 4.6 m diameter",1,no,Aluminium-lithium 2195,6574.134,1136.01,
+NT-202,"Insulation blanket, front dome",1,no,Multi-layer insulation and foam,4954.686,15.855,
+NT-203,"Insulation blanket, rear dome",1,no,Multi-layer insulation and foam,4954.686,15.855,
+NT-204,"Insulation and meteoroid blanket, barrel",1,no,Multi-layer insulation and foam,69337.488,221.88,
+NT-205,"Skirt, front",1,no,Carbon-fibre composite,1674.551,171.474,
+NT-206,"Skirt, rear",1,no,Carbon-fibre composite,1724.122,176.55,
+NT-207,Anti-slosh ring,2,no,Aluminium-lithium 2195,169.406,29.273,
+NT-208,Zero-g liquid collector,1,no,Aluminium-lithium 2195,451.622,78.04,
+NT-301,"Rear truss, keeps the reactor away from the crew",1,no,"Carbon-fibre tubes, hollow, drawn solid",9539.916,335.805,
+NT-302,"Thrust plate, line holes moved in front of the pumps",1,yes,Titanium Ti-6Al-4V,426.552,120.936,
+NT-303,"Gimbal yoke, stage side",1,no,Titanium Ti-6Al-4V,5.291,1.5,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-304,Gimbal cross,1,no,Steel 17-4PH / 316L,3.309,1.662,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-305,"Gimbal yoke, engine side",1,no,Titanium Ti-6Al-4V,5.291,1.5,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-306,"Engine thrust frame, four struts",1,no,Titanium Ti-6Al-4V,368.795,104.561,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-307,"Gimbal actuator, electric",2,no,Steel 17-4PH / 316L,58.962,29.622,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-402,Main hydrogen feed line,1,no,Aluminium-lithium 2195,152.975,26.434,
+NT-403,Feed line splitter,1,yes,Aluminium-lithium 2195,8.407,1.453,
+NT-404,"Pump discharge line, hollow",2,yes,Steel 17-4PH / 316L,78.246,39.311,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-405,"Turbine drive line, hollow",2,yes,Nickel superalloy,23.306,12.231,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-406,"Turbine exhaust line to the core inlet, hollow",2,yes,Nickel superalloy,20.058,10.527,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-407,Pump feed line,2,yes,Aluminium-lithium 2195,18.68,3.228,
+NT-408,Flexible bellows at the gimbal plane,2,yes,Steel 17-4PH / 316L,3.613,1.815,
+NT-409,Pump inlet pipe,2,yes,Aluminium-lithium 2195,3.181,0.55,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-411,Pump casing with volute,2,yes,Aluminium-lithium 2195,43.559,7.527,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-412,"Inducer, three blades",2,yes,Titanium Ti-6Al-4V,0.406,0.115,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-413,"Pump impeller, seven blades",4,yes,Titanium Ti-6Al-4V,2.696,0.764,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-414,Interstage with return vanes,2,yes,Aluminium-lithium 2195,8.5,1.469,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-415,Back plate and bearing carrier,2,yes,Steel 17-4PH / 316L,40.238,20.216,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-416,Pump shaft,2,yes,Steel 17-4PH / 316L,3.955,1.987,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-417,Bearing outer ring,4,yes,Steel 17-4PH / 316L,0.141,0.071,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-418,Bearing inner ring,4,yes,Steel 17-4PH / 316L,0.09,0.045,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-419,Bearing ball,36,yes,Steel 17-4PH / 316L,0.002,0.001,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-420,Bearing spacer,2,yes,Steel 17-4PH / 316L,0.557,0.28,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-421,Turbine casing with inlet and exhaust rings,2,yes,Nickel superalloy,48.881,25.653,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-422,"Turbine nozzle ring, 23 vanes",4,yes,Nickel superalloy,1.377,0.722,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-423,"Turbine rotor, 31 blades",4,yes,Nickel superalloy,1.509,0.792,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-424,Shaft nut,4,yes,Steel 17-4PH / 316L,0.073,0.037,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-425,Shaft spacer,2,yes,Steel 17-4PH / 316L,0.516,0.259,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-426,Casing bolt,48,yes,Steel 17-4PH / 316L,0.029,0.014,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-501,"Gamma shield plate, tungsten",1,no,Tungsten,639.383,789.766,
+NT-502,"Neutron shield block, lithium hydride",1,no,Lithium hydride in can,10789.592,538.616,
+NT-503,"Shield can, carries thrust",1,no,Titanium Ti-6Al-4V,1576.31,446.915,
+NT-601,Reactor support skirt,1,no,Titanium Ti-6Al-4V,727.568,206.28,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-602,"Reactor vessel, upper head, drilled for the gas lines",1,yes,Nickel superalloy,287.396,150.826,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-603,"Reactor vessel, body, drilled for bolts and coolant",1,yes,Nickel superalloy,1126.079,590.966,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-604,Internal shield disc,1,no,Internal shield material,1347.05,,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-605,Core support plate,1,no,Nickel superalloy,331.924,174.194,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-606,"Reactor core, plain envelope block (89 cm long)",1,no,Reactor core envelope (concept),3827.748,,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-607,Neutron reflector ring,1,no,Beryllium reflector,2411.39,285.509,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-608,Control drum,12,no,Beryllium reflector,85.969,10.179,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-609,Absorber strip of a control drum,12,no,Neutron absorber,12.854,,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-610,Control drum motor,12,no,Steel 17-4PH / 316L,8.626,4.334,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-611,Head flow divider,1,yes,Nickel superalloy,51.755,27.161,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-612,Vessel flange bolt,36,yes,Steel 17-4PH / 316L,0.081,0.04,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-701,Nozzle inner wall with 60 coolant channels,1,yes,Copper alloy GRCop-42,139.206,78.312,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-702,"Nozzle coolant inlet manifold, hollow",1,yes,Nickel superalloy,51.555,27.056,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-703,Nozzle extension with stiffening hoops,1,yes,Carbon-carbon composite,509.602,55.445,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-704,Nozzle outer jacket,1,yes,Nickel superalloy,209.226,109.802,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-705,Nozzle throat-side flange bolt,24,yes,Steel 17-4PH / 316L,0.143,0.072,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-706,Extension flange bolt,36,yes,Steel 17-4PH / 316L,0.076,0.038,"engine mass is taken from the published total 1786 kg, this is only volume x density"
+NT-801,"Cryocooler, keeps the hydrogen cold",2,no,Aluminium-lithium 2195,643.255,111.154,
+NT-802,Cryocooler radiator panel,2,no,Aluminium-lithium 2195,203.348,35.139,
+NT-803,"Solar wing, 5 m",2,no,Solar cells on composite panel,2044.4,7.458,
+NT-804,Solar wing mast and drive,2,no,Titanium Ti-6Al-4V,99.268,28.145,
+NT-805,Stage control and reactor monitoring unit,1,no,Aluminium-lithium 2195,204.0,35.251,
