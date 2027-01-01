@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>محركات المركبة 3D</title>
+<meta name="claude:search" content="Interactive 3D viewer in Arabic for the enlarged 30 m crewed spacecraft concept with every engine inside the hull: six lift jets, two upper jets, a conceptual fusion engine for the climb to orbit, a nuclear thermal engine for manoeuvring in space and 16 steering thrusters. Choose an engine to see its job, place, size, mass and exhaust opening. Explode, section, transparent hull, parts tree.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+<style>
+/* Built on the viewer of the earlier 12 m craft; the engine list, engine colours and instanced drawing are new. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101214);--ink:light-dark(#14181c,#f1f3f4);--soft:light-dark(#56606a,#aab3bb);--line:light-dark(#d6dbe0,#31373d);--fill:light-dark(#eef1f4,#1e2328);--hot:light-dark(#b3152a,#ff6b7c);--warn:light-dark(#fff1e0,#3a2814)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;height:100vh;height:100dvh;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);background:var(--bg);color:var(--ink);font:16px/1.5 'IBM Plex Sans Arabic',system-ui,sans-serif;overflow:hidden}
+header{padding:8px 16px;display:flex;gap:2px 16px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+h1{font-size:20px;line-height:1.3;margin:0;font-weight:700}
+header p{margin:0;color:var(--soft);font-size:14px}
+main{position:relative;overflow:hidden;grid-row:2}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline-offset:-3px}
+button,select{font:inherit;color:inherit;background:var(--fill);border:0;border-radius:6px;min-height:44px;padding:0 14px;cursor:pointer;white-space:nowrap}
+select{font-size:16px;padding:0 10px;max-width:220px}
+button[aria-pressed=true],button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#load{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;gap:8px}
+#card{position:absolute;inset-inline:10px;bottom:10px;max-width:440px;max-height:62%;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 14px 12px}
+#card h2{margin:0 0 4px;font-size:17px;line-height:1.35}
+#card p{margin:0 0 6px;font-size:14px}
+#card .w{background:var(--warn);border-radius:6px;padding:6px 10px}
+#card dl{margin:4px 0 10px;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-size:14px}
+#card dt{color:var(--soft)}#card dd{margin:0;font-variant-numeric:tabular-nums}
+.tag{position:absolute;left:0;top:0;width:26px;height:26px;min-height:0;padding:0;border-radius:50%;color:#fff;font-size:14px;font-weight:700;line-height:26px;text-align:center}
+.tag::after{content:'';position:absolute;inset:-9px}
+.tag.s{width:22px;height:22px;line-height:22px;font-size:12px}
+#panel,#card,#load{z-index:2}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+footer{grid-row:3;border-top:1px solid var(--line);padding:8px 16px;display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center}
+.k{display:flex;gap:8px;align-items:center;font-size:14px;white-space:nowrap}
+label.s{display:flex;gap:12px;align-items:center;flex:1 1 220px;min-height:44px}
+input[type=range]{flex:1;accent-color:var(--hot);height:44px;margin:0}
+#panel{position:absolute;inset-block:0;inset-inline-start:0;width:min(400px,100%);background:var(--bg);border-inline-end:1px solid var(--line);overflow-y:auto;padding:10px 14px 24px}
+#panel .row{position:sticky;top:-10px;background:var(--bg);padding:10px 0;z-index:1}#panel .row button{flex:1}
+#eng button{display:grid;grid-template-columns:34px 1fr;gap:0 12px;align-items:center;width:100%;text-align:start;white-space:normal;background:none;padding:8px 6px;border-radius:0;border-top:1px solid var(--line)}
+#eng button i{font-style:normal;font-weight:700;width:34px;height:34px;line-height:34px;border-radius:50%;color:#fff;text-align:center;grid-row:span 2}
+#eng button b{font-weight:700;line-height:1.35}#eng button span{font-size:14px;line-height:1.45;color:var(--soft)}
+#eng button[aria-pressed=true]{background:var(--fill);color:var(--ink)}
+#tree summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;border-top:1px solid var(--line)}
+#tree summary span{flex:1}
+#tree .p{display:flex;gap:6px;align-items:stretch;margin-bottom:4px}
+#tree .p button:first-child{flex:1;text-align:left;direction:ltr;white-space:normal;padding:6px 10px;font-size:14px;line-height:1.35;background:none}
+#tree .p button:first-child.on{background:var(--hot);color:light-dark(#fff,#111)}
+#tree .e{font-size:14px;min-width:62px;padding:0 8px}
+#tree .off{opacity:.5}
+@media(max-width:899px){footer{padding:6px 10px;gap:6px}footer>.row{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:4px}footer>.row>*{flex:none}#card{max-height:46%}header p{display:none}header{padding:6px 12px}label.s{flex-basis:100%}}
+@media(min-width:900px){#panel{display:block!important}.m{display:none}main canvas,#load{inset-inline-start:400px;width:calc(100% - 400px)}#card{inset-inline-start:412px;inset-inline-end:auto;width:440px}}
+</style>
+</head>
+<body>
+<header><h1>محركات المركبة: النسخة المكبّرة</h1><p>الطول 30 متر. كل المحركات جوّا الهيكل، و1,434 قطعة بالحجم الحقيقي</p></header>
+<main id="main">
+<canvas id="c" tabindex="0" aria-label="موديل المركبة ثلاثي الأبعاد. لف بالسحب أو بالأسهم، وقرّب بصباعين أو بعلامتي زائد وناقص"></canvas>
+<div id="load"><strong id="lt">بحمّل الموديل…</strong><span id="lp"></span></div>
+<section id="card" hidden aria-live="polite"></section>
+<nav id="panel" hidden aria-label="المحركات والأجزاء">
+<div class="row" role="tablist"><button id="te" role="tab" aria-selected="true" aria-controls="eng">المحركات</button><button id="tp" role="tab" aria-selected="false" aria-controls="tree">كل الأجزاء</button></div>
+<div id="eng"></div><div id="tree" hidden></div>
+</nav>
+</main>
+<footer>
+<label class="s" for="ex">تفكيك<input id="ex" type="range" min="0" max="100" value="0"></label>
+<div class="row">
+<button id="be" class="m" aria-pressed="false">المحركات</button>
+<button id="bt" class="m" aria-pressed="false">الأجزاء</button>
+<button id="bs" aria-pressed="false">قطاع</button>
+<button id="bh" aria-pressed="true">هيكل شفاف</button>
+<button id="bn" aria-pressed="true">أرقام المخارج</button>
+<button id="bc" aria-pressed="true">ألوان المحركات</button>
+<label class="k">المنظر<select id="vw"><option value="near">من الجنب</option><option value="top">من فوق</option><option value="bot">من تحت</option><option value="tail">من ورا</option><option value="front">من قدام</option></select></label>
+<label class="k">العادم<select id="mv"><option value="">واقف</option><option value="lift">الرفع: 1 لـ 4 و8 و9</option><option value="upper">الطيران في الهوا: 5 و6</option><option value="fusion">الصعود للمدار: 10</option><option value="thermal">التوجيه في الفضاء: 11</option><option value="rcs">فوهات التوجيه: 16</option></select></label>
+<button id="b0">إظهار الكل</button>
+</div>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),mkel=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const SIZE=6880377;                       // bytes of data/model.json, for the progress line
+const GROUPS=[['HU','الهيكل والكابينة'],['L1','محرك الرفع 1'],['L2','محرك الرفع 2'],['L3','محرك الرفع 3'],['L4','محرك الرفع 4'],['L8','محرك الرفع 8 (جديد)'],['L9','محرك الرفع 9 (جديد)'],['U5','المحرك العلوي 5'],['U6','المحرك العلوي 6'],['FE','محرك الاندماج 10'],['NT','المحرك الحراري 11'],['RC','فوهات التوجيه'],['TK','خزانات الهيدروجين والمواسير'],['ST','إطارات تثبيت المحركات']];
+// Nose at x = 0, tail towards +x, near side is -y, z is up. One unit is 100 mm.
+let JETS=[],ENG=[];
+const canvas=$('c'),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(32,1,.5,6000);
+let gl;
+try{gl=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true})}catch(e){$('lt').textContent='المتصفح ده مش مشغّل WebGL، فالموديل مش هيظهر هنا.'}
+const plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),CUT=[plane],NOCUT=[];
+const geo={},parts=[],st={ex:0,cut:false,glass:true,nums:true,tint:true,view:'near',mv:'',sel:null,eng:null};
+const view={t:new THREE.Vector3(),az:-1.95,el:.35,d:600};
+let dirty=true,moved3=true;const need=()=>{dirty=true},redo=()=>{dirty=moved3=true};
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a8a8a,.75));
+const key=new THREE.DirectionalLight(0xffffff,.75),fillL=new THREE.DirectionalLight(0xffffff,.3);scene.add(key,fillL,key.target,fillL.target);
+const bytes=(s,T)=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new T(u.buffer)};
+const HOT=new THREE.Color(0xe4002b);
+function addGeo(d){
+  const q=bytes(d.v,Uint16Array),v=new Float32Array(q.length);
+  for(let i=0;i<q.length;i++)v[i]=q[i]*d.s+d.o[i%3];
+  const pos=new THREE.BufferAttribute(v,3),g=new THREE.BufferGeometry(),l=new THREE.BufferGeometry();
+  g.setAttribute('position',pos);g.setIndex(new THREE.BufferAttribute(bytes(d.t,Uint16Array),1));g.computeVertexNormals();g.computeBoundingBox();
+  l.setAttribute('position',pos);l.setIndex(new THREE.BufferAttribute(bytes(d.e,Uint16Array),1));
+  geo[d.k]={g,l};
+}
+const darkBack=s=>{s.fragmentShader=s.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\nif(!gl_FrontFacing)gl_FragColor.rgb*=.66;')};
+function addPart(d){
+  const {g,l}=geo[d.k],n=d.m.length,p={...d,show:true,hull:d.no==='HU-101',glass:d.no==='HU-201'};
+  p.mat3=new THREE.MeshStandardMaterial({color:0xffffff,metalness:.25,roughness:.55,side:THREE.DoubleSide});p.mat3.onBeforeCompile=darkBack;
+  p.edge=new THREE.LineBasicMaterial({color:0x111111,transparent:true,opacity:.45});
+  p.tintM=new THREE.Color(...d.col);p.tintE=p.tintM;
+  p.mesh=new THREE.InstancedMesh(g,p.mat3,n);p.mesh.userData.p=p;
+  // LineSegments drawn once per instance: three.js reads isInstancedMesh, instanceMatrix and count.
+  p.line=new THREE.LineSegments(l,p.edge);Object.assign(p.line,{isInstancedMesh:true,instanceMatrix:p.mesh.instanceMatrix,instanceColor:null,count:n});
+  p.mesh.frustumCulled=p.line.frustumCulled=false;scene.add(p.mesh,p.line);
+  p.base=d.m.map(m=>new THREE.Matrix4().set(m[0],m[3],m[6],m[9],m[1],m[4],m[7],m[10],m[2],m[5],m[8],m[11],0,0,0,1));
+  parts.push(p);
+}
+// Exhaust shapes: only a picture of where the gas goes, not a flow simulation.
+function plume(o,d,r0,r1,len,col,op){
+  const g=new THREE.CylinderGeometry(r1,r0,len,24,1,true);g.translate(0,len/2,0);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:op,depthWrite:false,side:THREE.DoubleSide}));
+  m.position.set(...o);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(...d));m.visible=false;scene.add(m);return m;
+}
+let jets=[];const tags=[];
+const engOf=g=>ENG.find(e=>e.g.includes(g));
+function makeJets(){
+  const K={lift:[1.6,70,0xff9a3c,.38],upper:[2.1,110,0xff9a3c,.38],fusion:[2.4,150,0xb07cff,.36],thermal:[2.6,110,0x7db6ff,.34],rcs:[4.5,30,0xff7a2c,.5]};
+  jets=JETS.map(j=>({k:j.k,m:plume(j.p,j.d,j.r,j.r*K[j.k][0],K[j.k][1],K[j.k][2],K[j.k][3])}));
+  for(const j of JETS){const e=engOf(j.g),i=mkel('button','tag'+(j.k==='rcs'?' s':''),j.k==='rcs'?j.n.slice(1):j.n);i.style.background=e.c;i.setAttribute('aria-label','مخرج عادم '+(j.k==='rcs'?'فوهة التوجيه '+j.n.slice(1):'المحرك '+j.n));i.onclick=()=>pickEng(e);$('main').insertBefore(i,$('load'));
+    tags.push({i,k:j.k,d:new THREE.Vector3(...j.d),p:new THREE.Vector3(...j.p)});}
+}
+const M=new THREE.Matrix4();
+function place(){
+  const k=st.ex*st.ex*(3-2*st.ex);
+  jets.forEach(j=>j.m.visible=!k&&j.k===st.mv);
+  for(const p of parts){
+    const inE=!st.eng||st.eng.g.includes(p.g),ghost=!inE&&!p.hull,clear=p.glass||(p.hull&&(st.glass||st.eng));
+    p.mesh.visible=p.show;p.line.visible=p.show&&!ghost;
+    if(moved3){p.base.forEach((b,i)=>{const o=p.off[i];M.makeTranslation(o[0]*k,o[1]*k,o[2]*k).multiply(b);p.mesh.setMatrixAt(i,M)});p.mesh.instanceMatrix.needsUpdate=true}
+    const op=ghost?.05:clear?(st.eng?.12:.2):1,m=p.mat3;
+    if(m.opacity!==op){m.opacity=op;m.transparent=op<1;m.depthWrite=op===1;m.needsUpdate=true}
+    p.edge.opacity=clear?.22:.45;p.mesh.renderOrder=op<1?2:0;p.line.renderOrder=1;
+    m.color.copy(st.sel===p?HOT:st.tint?p.tintE:p.tintM);
+    m.clippingPlanes=p.edge.clippingPlanes=st.cut?CUT:NOCUT;
+  }
+  moved3=false;
+}
+// On a phone the card covers the lower part, so the picture is centred in what is left above it.
+const covered=()=>innerWidth<900&&!$('card').hidden?$('card').offsetHeight+10:0;
+const v3=new THREE.Vector3(),tray=new THREE.Raycaster();
+function frame(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+  const pr=Math.min(devicePixelRatio||1,2);
+  if(canvas.width!==Math.floor(w*pr)||canvas.height!==Math.floor(h*pr)){gl.setPixelRatio(pr);gl.setSize(w,h,false)}
+  cam.aspect=w/h;const c=Math.cos(view.el);
+  cam.near=view.d/60;cam.far=view.d*8;cam.up.set(0,0,1);cam.position.set(Math.cos(view.az)*c,Math.sin(view.az)*c,Math.sin(view.el)).multiplyScalar(view.d).add(view.t);cam.lookAt(view.t);const cv=covered();if(cv)cam.setViewOffset(w,h,0,cv/2,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  key.target.position.copy(view.t);key.position.copy(cam.position).add(new THREE.Vector3(0,0,view.d*.7));
+  fillL.target.position.copy(view.t);fillL.position.copy(view.t).add(new THREE.Vector3(view.d,view.d,0));
+  place();gl.render(scene,cam);
+  const ox=canvas.offsetLeft,hull=parts.find(p=>p.hull);
+  for(const t of tags){
+    v3.copy(t.p).project(cam);const x=(v3.x+1)/2*w+ox,y=(1-v3.y)/2*h,rcs=t.k==='rcs';
+    let on=st.nums&&!st.ex&&Math.abs(v3.x)<1&&Math.abs(v3.y)<1;
+    if(st.eng)on=on&&st.eng.k===t.k&&(rcs||st.eng.id===t.i.textContent);else if(st.mv)on=on&&st.mv===t.k;else if(rcs)on=false;
+    if(st.cut&&plane.distanceToPoint(t.p)<-1)on=false;
+    let far=t.d.dot(v3.subVectors(cam.position,t.p).normalize())<-.12;
+    if(on&&!far&&!st.glass&&!st.eng&&!st.cut&&hull.show){const L=t.p.distanceTo(cam.position);tray.set(cam.position,v3.negate());tray.far=L-6;if(tray.intersectObject(hull.mesh,false).length)far=true}
+    t.i.hidden=!on||(far&&!st.glass&&!st.eng);t.i.style.opacity=far?.6:1;const s=rcs?11:13;if(on)t.i.style.transform=`translate(${x-s}px,${y-s}px)`;
+  }
+}
+// Fit the visible parts (or the chosen engine) in the frame, for any screen shape.
+function fit(){
+  const b=new THREE.Box3(),t=new THREE.Box3();place();
+  for(const p of parts)if(p.show&&(!st.eng||st.eng.g.includes(p.g)))for(let i=0;i<p.base.length;i++){if(st.eng?.minx&&p.base[i].elements[12]<st.eng.minx)continue;p.mesh.getMatrixAt(i,M);b.union(t.copy(geo[p.k].g.boundingBox).applyMatrix4(M))}
+  if(b.isEmpty())return;
+  b.getCenter(view.t);const H=canvas.clientHeight,hh=Math.max(120,H-covered()),a=canvas.clientWidth/hh||1,tv=Math.tan(16*Math.PI/180)*hh/H;
+  const c=Math.cos(view.el),f=new THREE.Vector3(-Math.cos(view.az)*c,-Math.sin(view.az)*c,-Math.sin(view.el)),r=f.clone().cross(new THREE.Vector3(0,0,1)).normalize(),u=r.clone().cross(f);
+  let d=5;const v=new THREE.Vector3();
+  for(let i=0;i<8;i++){v.set(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).sub(view.t);const q=-v.dot(f);d=Math.max(d,q+Math.abs(v.dot(r))/(tv*a),q+Math.abs(v.dot(u))/tv)}
+  view.d=d*(st.eng?1.25:.9);need();
+}
+function tick(){if(dirty&&parts.length){dirty=false;frame()}requestAnimationFrame(tick)}
+const pts=new Map();let moved=0;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);moved=pts.size===1?0:99});
+canvas.addEventListener('pointermove',e=>{
+  const p=pts.get(e.pointerId);if(!p)return;const dx=e.clientX-p[0],dy=e.clientY-p[1];
+  if(pts.size===1&&!(e.buttons&2)&&!e.shiftKey){moved+=Math.abs(dx)+Math.abs(dy);view.az-=dx*.007;view.el=Math.max(-1.5,Math.min(1.5,view.el+dy*.007))}
+  else{
+    moved=99;const n=pts.size,q=[...pts].find(a=>a[0]!==e.pointerId)?.[1];
+    if(q){const a=Math.hypot(p[0]-q[0],p[1]-q[1]),b=Math.hypot(e.clientX-q[0],e.clientY-q[1]);if(a>5&&b>5)zoom(a/b)}
+    const k=2*view.d*Math.tan(16*Math.PI/180)/canvas.clientHeight/n,m=cam.matrixWorld.elements;
+    view.t.x-=(m[0]*dx-m[4]*dy)*k;view.t.y-=(m[1]*dx-m[5]*dy)*k;view.t.z-=(m[2]*dx-m[6]*dy)*k;
+  }
+  p[0]=e.clientX;p[1]=e.clientY;need();
+});
+const up=e=>{if(!pts.delete(e.pointerId))return;if(e.type==='pointerup'&&moved<8)pick(e)};
+canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+const zoom=k=>{view.d=Math.max(8,Math.min(3500,view.d*k));need()};
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.0012))},{passive:false});
+canvas.addEventListener('keydown',e=>{const k={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key];if(k){view.az+=k[0];view.el=Math.max(-1.5,Math.min(1.5,view.el+k[1]));need();e.preventDefault()}else if(e.key==='+'||e.key==='=')zoom(.9);else if(e.key==='-')zoom(1.1)});
+const ray=new THREE.Raycaster();
+function pick(e){
+  const r=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+  const list=parts.filter(p=>p.show&&!p.glass&&!(p.hull&&(st.glass||st.eng))&&(!st.eng||st.eng.g.includes(p.g))).map(p=>p.mesh);
+  const hit=ray.intersectObjects(list,false).find(h=>!st.cut||plane.distanceToPoint(h.point)>=0);
+  select(hit?hit.object.userData.p:null);
+}
+const btn=(t,f)=>{const b=mkel('button','',t);b.onclick=f;return b};
+function card(){
+  const c=$('card'),p=st.sel,e=st.eng;c.replaceChildren();c.hidden=!p&&!e;c.scrollTop=0;if(c.hidden)return;
+  const w=mkel('div','row');
+  if(p){
+    const h=mkel('h2','',p.no+' '+p.name);h.dir='ltr';h.style.textAlign='left';c.append(h,mkel('p','',GROUPS.find(g=>g[0]===p.g)[1]+'. العدد هنا: '+p.m.length+(p.new?'. قطعة جديدة في النسخة دي':'')),mkel('p','','الخامة المقترحة: '+p.mat));
+    const pe=engOf(p.g);if(pe&&!e)w.append(btn('شرح المحرك',()=>pickEng(pe)));
+    w.append(btn('إخفاء',()=>{p.show=false;select(null);marks()}),btn('لوحده',()=>{st.iso=true;st.eng=null;parts.forEach(q=>q.show=q===p);marks();cutAt();fit();card()}),btn('إغلاق',()=>select(null)));
+  }else{
+    c.append(mkel('h2','',(e.id==='T'?'':e.id+'. ')+e.t),mkel('p','',e.role),mkel('p','','متى يعمل: '+e.when));if(e.warn)c.append(mkel('p','w',e.warn));
+    const d=mkel('dl');for(const [a,b] of e.rows)d.append(mkel('dt','',a),mkel('dd','',b));c.append(d);
+    const j=btn('العادم',()=>{st.mv=st.mv===e.k?'':e.k;$('mv').value=st.mv;j.setAttribute('aria-pressed',!!st.mv);if(st.mv)unex();need()});j.setAttribute('aria-pressed',st.mv===e.k);
+    w.append(j,btn('لوحده',()=>{st.iso=true;parts.forEach(q=>q.show=e.g.includes(q.g));marks();fit()}),btn('إغلاق',()=>pickEng(null)));
+  }
+  c.append(w);
+}
+const unex=()=>{if(st.ex){st.ex=0;$('ex').value=0;redo()}};
+function cutAt(){let y=0;if(st.eng&&/^[1-9]$/.test(st.eng.id))y=JETS.find(j=>j.n===st.eng.id).p[1];plane.constant=-y}
+function select(p){st.sel=p;card();marks();need()}
+function pickEng(e){
+  if(innerWidth<900)panel(null);st.sel=null;st.eng=e;if(e){parts.forEach(p=>{if(st.iso||e.g.includes(p.g))p.show=true});st.iso=false;if(st.mv&&st.mv!==e.k){st.mv='';$('mv').value=''}}
+  else{st.iso=false;parts.forEach(p=>p.show=true)}
+  for(const x of ENG)x.b.setAttribute('aria-pressed',x===e);cutAt();card();marks();fit();
+}
+function marks(){
+  for(const p of parts)if(p.row){p.row.firstChild.classList.toggle('on',p===st.sel);p.row.classList.toggle('off',!p.show);p.row.lastChild.textContent=p.show?'إخفاء':'إظهار'}
+  for(const g of GROUPS)if(g.btn)g.btn.textContent=parts.some(p=>p.g===g[0]&&p.show)?'إخفاء':'إظهار';
+}
+function lists(){
+  for(const e of [...ENG].sort((a,b)=>(+a.id||99)-(+b.id||99))){const b=mkel('button'),i=mkel('i','',e.id==='T'?'16':e.id);i.style.background=e.c;b.append(i,mkel('b','',e.t),mkel('span','',e.role));b.setAttribute('aria-pressed',false);b.onclick=()=>pickEng(st.eng===e?null:e);e.b=b;$('eng').append(b);
+    const c=new THREE.Color(e.c);for(const p of parts)if(e.g.includes(p.g))p.tintE=c.clone().lerp(p.tintM,.12);}
+  for(const g of GROUPS){
+    const d=mkel('details'),s=mkel('summary'),b=mkel('button','e');g.btn=b;s.append(mkel('span','',g[1]),b);d.append(s);
+    b.onclick=e=>{e.preventDefault();const a=parts.filter(p=>p.g===g[0]),v=!a.some(p=>p.show);a.forEach(p=>p.show=v);if(!v&&st.sel&&!st.sel.show)select(null);marks();need()};
+    for(const p of parts.filter(p=>p.g===g[0])){
+      const r=mkel('div','p'),a=mkel('button','',p.no+' '+p.name+(p.m.length>1?' ×'+p.m.length:'')),h=mkel('button','e');
+      a.onclick=()=>{p.show=true;if(st.eng&&!st.eng.g.includes(p.g)){st.eng=null;for(const x of ENG)x.b.setAttribute('aria-pressed',false);cutAt()}select(p);if(innerWidth<900)panel(null)};h.onclick=()=>{p.show=!p.show;if(!p.show&&st.sel===p)select(null);marks();need()};
+      r.append(a,h);p.row=r;d.append(r);
+    }
+    $('tree').append(d);
+  }
+  marks();
+}
+const press=(b,v)=>$(b).setAttribute('aria-pressed',v);
+function panel(v){ // 'eng', 'tree' or null
+  $('panel').hidden=!v;press('be',v==='eng');press('bt',v==='tree');
+  if(v){$('eng').hidden=v!=='eng';$('tree').hidden=v!=='tree';$('te').setAttribute('aria-selected',v==='eng');$('tp').setAttribute('aria-selected',v==='tree');$('panel').scrollTop=0}
+}
+$('te').onclick=()=>panel('eng');$('tp').onclick=()=>panel('tree');
+$('be').onclick=()=>panel($('panel').hidden||$('eng').hidden?'eng':null);$('bt').onclick=()=>panel($('panel').hidden||$('tree').hidden?'tree':null);
+$('bs').onclick=()=>{st.cut=!st.cut;press('bs',st.cut);need()};
+const setView=v=>{st.view=v;$('vw').value=v;[view.az,view.el]={near:[-1.95,.35],top:[-1.5708,1.45],bot:[-1.95,-.75],tail:[-.5,.3],front:[-2.7,.25]}[v];fit()};
+$('bh').onclick=()=>{st.glass=!st.glass;press('bh',st.glass);need()};
+$('bn').onclick=()=>{st.nums=!st.nums;press('bn',st.nums);need()};
+$('bc').onclick=()=>{st.tint=!st.tint;press('bc',st.tint);need()};
+$('vw').onchange=e=>setView(e.target.value);
+$('mv').onchange=e=>{st.mv=e.target.value;if(st.mv)unex();if(st.eng&&st.mv&&st.eng.k!==st.mv)pickEng(null);if(st.mv)setView({lift:'bot',upper:'tail',fusion:'tail',thermal:'tail',rcs:'near'}[st.mv]);else need();card()};
+$('b0').onclick=()=>{st.sel=null;pickEng(null)};
+$('ex').oninput=e=>{const a=st.ex;st.ex=e.target.value/100;if(a!==st.ex){if(st.ex&&st.mv){st.mv='';$('mv').value='';card()}moved3=true;fit()}};
+new ResizeObserver(()=>{if(parts.length)fit()}).observe(canvas);
+const mq=matchMedia('(prefers-color-scheme:dark)');
+const theme=()=>{const t=document.documentElement.dataset.theme,d=t?t==='dark':mq.matches;for(const p of parts)p.edge.color.set(d?0x000000:0x1a1a1a);need()};
+new MutationObserver(theme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});mq.addEventListener('change',theme);
+async function start(){
+  const r=await fetch('data/model.json');if(!r.ok)throw Error(r.status);
+  const rd=r.body.getReader(),dec=new TextDecoder();let s='',n=0;
+  for(;;){const{done,value}=await rd.read();if(done)break;n+=value.length;s+=dec.decode(value,{stream:true});$('lp').textContent=(n/1e6).toFixed(1)+' ميجا من '+(SIZE/1e6).toFixed(1)}
+  s+=dec.decode();
+  gl.localClippingEnabled=true;gl.outputEncoding=THREE.sRGBEncoding;
+  for(const d of JSON.parse(s))d.jets?JETS=d.jets:d.engines?ENG=d.engines:d.v?addGeo(d):addPart(d);
+  lists();makeJets();panel(innerWidth>=900?'eng':null);$('load').hidden=true;theme();setView('near');requestAnimationFrame(tick);
+}
+if(gl)start().catch(e=>{console.error(e);$('load').hidden=false;$('lt').textContent='الموديل ماتحمّلش. اقفل الصفحة وافتحها تاني.';$('lp').textContent=''});
+}
+</script>
+</body>
+</html>

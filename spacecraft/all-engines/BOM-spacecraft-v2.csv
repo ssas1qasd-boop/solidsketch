@@ -1,0 +1,265 @@
+﻿Part no,Name,Qty,New in this version,Scale against the old 1:40 model,Groups,Material (proposed),"Volume cm3, full size","Volume x density kg each, full size"
+FE-101,"Plasma envelope, plain shape (concept)",1,yes,new,Fusion engine 10,"Plasma envelope (concept, no material)",235516.4,
+FE-102,First wall liner,1,yes,new,Fusion engine 10,Carbon-carbon composite,23531.0,40.0
+FE-103,Wall coolant tube,48,yes,new,Fusion engine 10,Nickel superalloy,194.9,1.6
+FE-104,"Coolant ring, front",1,yes,new,Fusion engine 10,Nickel superalloy,1326.1,10.87
+FE-105,Rotating-field antenna loop,4,yes,new,Fusion engine 10,Copper alloy GRCop-42,2014.1,17.7
+FE-106,Vacuum vessel,1,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,35997.4,159.47
+FE-107,Neutron shield sleeve,1,yes,new,Fusion engine 10,Lithium hydride in can,302552.7,235.99
+FE-108,"Coolant ring, rear, with jets into the exhaust",1,yes,new,Fusion engine 10,Nickel superalloy,1327.2,10.88
+FE-201,Superconducting coil winding,7,yes,new,Fusion engine 10,Superconducting tape pack,18287.4,91.44
+FE-202,Coil case,7,yes,new,Fusion engine 10,Carbon-fibre composite,8553.8,13.69
+FE-203,Coil tie rod,12,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,1040.6,4.61
+FE-204,Cryostat shell,1,yes,new,Fusion engine 10,Aluminium-lithium 2195,40879.9,110.38
+FE-301,Front end plate,1,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,24072.2,106.64
+FE-302,Hydrogen ring to the exhaust,1,yes,new,Fusion engine 10,Nickel superalloy,1778.2,14.58
+FE-303,Heating port,3,yes,new,Fusion engine 10,Nickel superalloy,119.5,0.98
+FE-401,Nozzle guide wall,1,yes,new,Fusion engine 10,Carbon-carbon composite,13660.3,23.22
+FE-402,Throat coil winding,1,yes,new,Fusion engine 10,Superconducting tape pack,19633.7,98.17
+FE-403,Throat coil case,1,yes,new,Fusion engine 10,Carbon-fibre composite,7362.6,11.78
+FE-404,Nozzle coil 1 winding,1,yes,new,Fusion engine 10,Superconducting tape pack,12124.0,60.62
+FE-405,Nozzle coil 1 case,1,yes,new,Fusion engine 10,Carbon-fibre composite,6304.5,10.09
+FE-406,Nozzle coil 2 winding,1,yes,new,Fusion engine 10,Superconducting tape pack,15079.6,75.4
+FE-407,Nozzle coil 2 case,1,yes,new,Fusion engine 10,Carbon-fibre composite,7841.4,12.55
+FE-408,"Nozzle strut, upper",8,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,103.4,0.46
+FE-409,Exhaust guard ring,1,yes,new,Fusion engine 10,Carbon-carbon composite,5243.2,8.91
+FE-410,"Nozzle strut, middle",8,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,82.8,0.37
+FE-411,"Nozzle strut, lower",8,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,146.3,0.65
+FE-501,"Shadow shield block, lithium hydride",1,yes,new,Fusion engine 10,Lithium hydride in can,429323.8,334.87
+FE-502,"Shadow shield plate, tungsten",1,yes,new,Fusion engine 10,Tungsten,10043.5,193.84
+FE-503,Shadow shield can,1,yes,new,Fusion engine 10,Aluminium-lithium 2195,20012.0,54.03
+FE-601,Thrust rod,8,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,232.1,1.03
+FE-602,Thrust ring,1,yes,new,Fusion engine 10,Titanium Ti-6Al-4V,15086.7,66.83
+FE-701,Power converter cabinet,2,yes,new,Fusion engine 10,Equipment envelope,137779.9,
+FE-702,Start battery,2,yes,new,Fusion engine 10,Equipment envelope,81986.1,
+FE-703,Cryocooler,2,yes,new,Fusion engine 10,Equipment envelope,9354.1,
+FE-704,"Hydrogen pump, envelope",1,yes,new,Fusion engine 10,Equipment envelope,13530.3,
+HU-101,"Hull skin, new openings for engines 8 and 9",1,yes,new,Hull,Titanium honeycomb panel,39084334.7,19151.32
+HU-111,"Exhaust trough liner, near upper engine",1,no,100.0,Hull,Nickel superalloy,7355.9,60.32
+HU-112,"Exhaust trough liner, far upper engine",1,no,100.0,Hull,Nickel superalloy,7356.0,60.32
+HU-121,"Air inlet frame, lift engine front near",1,no,100.0,Hull,Titanium Ti-6Al-4V,8716.5,38.61
+HU-122,"Air inlet frame, lift engine rear near",1,no,100.0,Hull,Titanium Ti-6Al-4V,7702.4,34.12
+HU-123,"Air inlet frame, lift engine front far",1,no,100.0,Hull,Titanium Ti-6Al-4V,8752.3,38.77
+HU-124,"Air inlet frame, lift engine rear far",1,no,100.0,Hull,Titanium Ti-6Al-4V,7698.8,34.11
+HU-128,"Air inlet frame, engine 8",1,yes,new,Lift engine 8 (new),Titanium Ti-6Al-4V,109406.3,484.67
+HU-129,"Air inlet frame, engine 9",1,yes,new,Lift engine 9 (new),Titanium Ti-6Al-4V,109512.5,485.14
+HU-201,"Canopy, 12 mm transparent shell",1,no,100.0,Hull,Polycarbonate,4881482.2,5857.78
+HU-202,"Tail fin, honeycomb core",1,no,100.0,Hull,Carbon-fibre honeycomb panel,1763024.7,264.45
+HU-301,"Methane tank for flight in air, insulated",3,no,75,Hull,Aluminium-lithium 2195,66878.9,180.57
+HU-401,Cabin floor,1,no,100.0,Hull,Carbon-fibre honeycomb panel,2385139.8,357.77
+HU-402,Crew seat,4,no,40,Hull,"Seat, foam on composite shell",62054.5,9.93
+HU-403,Pilot console,1,no,40,Hull,Carbon-fibre honeycomb panel,142080.0,21.31
+LE-101,"Mouth plate, formed heat shield with stiffening beads",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,43161.5,353.92
+LE-102,"Pod mounting ring, welded box section",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,34622.2,153.38
+LE-103,Mounting bolt,72,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,128.7,1.01
+LE-104,Pod can with hoop stiffeners and firewall,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,54588.2,241.83
+LE-105,Heat shield between jet and air bottles,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,18819.8,154.32
+LE-106,"Top plate, welded box section",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,13296.8,58.9
+LE-107,Lower bottle bracket and jet steady ring,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,9521.4,42.18
+LE-108,Upper bottle bracket,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,7868.6,34.86
+LE-111,"Mouth bezel, front near",2,no,100,Lift engine 1 / Lift engine 8 (new),Titanium honeycomb panel,494035.4,242.08
+LE-112,"Mouth bezel, rear near",1,no,100.0,Lift engine 2,Titanium honeycomb panel,556662.6,272.76
+LE-113,"Mouth bezel, front far",2,no,100,Lift engine 3 / Lift engine 9 (new),Titanium honeycomb panel,450273.4,220.63
+LE-114,"Mouth bezel, rear far",1,no,100.0,Lift engine 4,Titanium honeycomb panel,579724.7,284.07
+LE-201,"Air bottle, 690 bar composite",84,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Carbon-fibre composite,53752.2,86.0
+LE-203,High-pressure manifold,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,8446.0,66.3
+LE-204,"Pressure regulator, 690 to 50 bar",12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,4664.1,36.61
+LE-205,Low-pressure ring main,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,8684.1,68.17
+LE-206,Fast poppet valve,72,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,981.1,7.7
+LE-207,Cold-air nozzle,72,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Copper alloy GRCop-42,255.5,2.25
+LE-208,Jet start air line,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,460.8,3.62
+LE-209,"Jet start ring, air onto the turbine",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,4657.6,36.56
+LE-210,Air fill line from the upper engine,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,1987.7,15.6
+LE-301,Compressor case,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,30869.3,136.75
+LE-302,Front frame with bearing hub,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,23403.9,103.68
+LE-303,Nose cone,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Carbon-fibre composite,1951.5,3.12
+LE-304,Intake bellmouth,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Carbon-fibre composite,10631.9,17.01
+LE-311,"Compressor blisk, stage 1",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,14235.2,63.06
+LE-312,"Compressor blisk, stage 2",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,14837.0,65.73
+LE-313,"Compressor blisk, stage 3",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,16247.4,71.98
+LE-314,"Compressor blisk, stage 4",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,17547.6,77.74
+LE-315,"Compressor blisk, stage 5",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,18737.5,83.01
+LE-316,"Compressor blisk, stage 6",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,19817.2,87.79
+LE-321,"Compressor stator, stage 1",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,8353.9,37.01
+LE-322,"Compressor stator, stage 2",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,8653.2,38.33
+LE-323,"Compressor stator, stage 3",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,8835.6,39.14
+LE-324,"Compressor stator, stage 4",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,8900.9,39.43
+LE-325,"Compressor stator, stage 5",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,8849.3,39.2
+LE-326,"Compressor stator, stage 6",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,9757.4,43.23
+LE-331,Main shaft,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,18466.7,144.96
+LE-332,Shaft spacer tube,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,8040.5,63.12
+LE-333A,"Main bearing, inner ring",12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,901.7,7.08
+LE-333B,"Main bearing, outer ring",12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,1400.7,11.0
+LE-333C,"Main bearing, balls and cage",12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,440.5,3.46
+LE-401,Combustor outer case,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,19552.5,160.33
+LE-402,Annular combustor liner,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,12712.3,104.24
+LE-403,Methane injector,72,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,164.0,1.29
+LE-404,Combustor inner case,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,11008.7,90.27
+LE-405,Methane ring,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,2685.4,21.08
+LE-406,Methane feed line,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,920.6,7.23
+LE-501,Turbine nozzle guide vanes 1,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,13057.0,107.07
+LE-502,Turbine nozzle guide vanes 2,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,17027.5,139.63
+LE-511,"Turbine blisk, stage 1",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,28488.1,233.6
+LE-512,"Turbine blisk, stage 2",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,26515.0,217.42
+LE-521,Turbine case,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,13750.8,112.76
+LE-541,Rear frame with bearing hub and tail cone,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,24117.5,197.76
+LE-601,Exhaust nozzle,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,14077.8,115.44
+LE-602,"Thrust vane, centre",6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,1449.7,11.89
+LE-603,"Thrust vane, side",12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Nickel superalloy,1298.6,10.65
+LE-604,Vane actuator unit,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Steel 17-4PH / 316L,6797.5,53.36
+LE-701,Intake louvre frame,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Titanium Ti-6Al-4V,11459.1,50.76
+LE-711,Louvre slat 1,6,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Carbon-fibre composite,6043.6,9.67
+LE-712,Louvre slat 2,12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Carbon-fibre composite,5775.6,9.24
+LE-713,Louvre slat 3,12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Carbon-fibre composite,4976.1,7.96
+LE-714,Louvre slat 4,12,no,100,Lift engine 1 / Lift engine 2 / Lift engine 3 / Lift engine 4 / Lift engine 8 (new) / Lift engine 9 (new),Carbon-fibre composite,3273.4,5.24
+LE-721,"Intake duct, front near",1,no,100.0,Lift engine 1,Carbon-fibre composite,58798.2,94.08
+LE-722,"Intake duct, rear near",1,no,100.0,Lift engine 2,Carbon-fibre composite,95349.0,152.56
+LE-723,"Intake duct, front far",1,no,100.0,Lift engine 3,Carbon-fibre composite,57123.5,91.4
+LE-724,"Intake duct, rear far",1,no,100.0,Lift engine 4,Carbon-fibre composite,85967.5,137.55
+LE-728,"Intake duct, engine 8",1,yes,new,Lift engine 8 (new),Carbon-fibre composite,34973.0,55.96
+LE-729,"Intake duct, engine 9",1,yes,new,Lift engine 9 (new),Carbon-fibre composite,32903.3,52.65
+NT-302,"Thrust plate, line holes moved in front of the pumps",1,no,40,Thermal engine 11,Titanium Ti-6Al-4V,27299.3,120.94
+NT-303,"Gimbal yoke, stage side",1,no,40,Thermal engine 11,Titanium Ti-6Al-4V,338.6,1.5
+NT-304,Gimbal cross,1,no,40,Thermal engine 11,Steel 17-4PH / 316L,211.8,1.66
+NT-305,"Gimbal yoke, engine side",1,no,40,Thermal engine 11,Titanium Ti-6Al-4V,338.6,1.5
+NT-306,"Engine thrust frame, four struts",1,no,40,Thermal engine 11,Titanium Ti-6Al-4V,23602.9,104.56
+NT-307,"Gimbal actuator, electric",2,no,40,Thermal engine 11,Steel 17-4PH / 316L,3773.6,29.62
+NT-403,Feed line splitter,1,no,40,Thermal engine 11,Aluminium-lithium 2195,538.0,1.45
+NT-404,"Pump discharge line, hollow",2,no,40,Thermal engine 11,Steel 17-4PH / 316L,5007.7,39.31
+NT-405,"Turbine drive line, hollow",2,no,40,Thermal engine 11,Nickel superalloy,1491.6,12.23
+NT-406,"Turbine exhaust line to the core inlet, hollow",2,no,40,Thermal engine 11,Nickel superalloy,1283.7,10.53
+NT-407,Pump feed line,2,no,40,Thermal engine 11,Aluminium-lithium 2195,1195.5,3.23
+NT-408,Flexible bellows at the gimbal plane,2,no,40,Thermal engine 11,Steel 17-4PH / 316L,231.2,1.82
+NT-409,Pump inlet pipe,2,no,40,Thermal engine 11,Aluminium-lithium 2195,203.6,0.55
+NT-411,Pump casing with volute,2,no,40,Thermal engine 11,Aluminium-lithium 2195,2787.8,7.53
+NT-412,"Inducer, three blades",2,no,40,Thermal engine 11,Titanium Ti-6Al-4V,26.0,0.11
+NT-413,"Pump impeller, seven blades",4,no,40,Thermal engine 11,Titanium Ti-6Al-4V,172.5,0.76
+NT-414,Interstage with return vanes,2,no,40,Thermal engine 11,Aluminium-lithium 2195,544.0,1.47
+NT-415,Back plate and bearing carrier,2,no,40,Thermal engine 11,Steel 17-4PH / 316L,2575.2,20.22
+NT-416,Pump shaft,2,no,40,Thermal engine 11,Steel 17-4PH / 316L,253.1,1.99
+NT-417,Bearing outer ring,4,no,40,Thermal engine 11,Steel 17-4PH / 316L,9.0,0.07
+NT-418,Bearing inner ring,4,no,40,Thermal engine 11,Steel 17-4PH / 316L,5.8,0.05
+NT-419,Bearing ball,36,no,40,Thermal engine 11,Steel 17-4PH / 316L,0.1,0.0
+NT-420,Bearing spacer,2,no,40,Thermal engine 11,Steel 17-4PH / 316L,35.7,0.28
+NT-421,Turbine casing with inlet and exhaust rings,2,no,40,Thermal engine 11,Nickel superalloy,3128.4,25.65
+NT-422,"Turbine nozzle ring, 23 vanes",4,no,40,Thermal engine 11,Nickel superalloy,88.1,0.72
+NT-423,"Turbine rotor, 31 blades",4,no,40,Thermal engine 11,Nickel superalloy,96.6,0.79
+NT-424,Shaft nut,4,no,40,Thermal engine 11,Steel 17-4PH / 316L,4.7,0.04
+NT-425,Shaft spacer,2,no,40,Thermal engine 11,Steel 17-4PH / 316L,33.0,0.26
+NT-426,Casing bolt,48,no,40,Thermal engine 11,Steel 17-4PH / 316L,1.8,0.01
+NT-501,"Gamma shield plate, tungsten",1,no,40,Thermal engine 11,Tungsten,40920.5,789.77
+NT-502,"Neutron shield block, lithium hydride",1,no,40,Thermal engine 11,Lithium hydride in can,690533.9,538.62
+NT-503,"Shield can, carries thrust",1,no,40,Thermal engine 11,Titanium Ti-6Al-4V,100883.8,446.92
+NT-601,Reactor support skirt,1,no,40,Thermal engine 11,Titanium Ti-6Al-4V,46564.4,206.28
+NT-602,"Reactor vessel, upper head, drilled for the gas lines",1,no,40,Thermal engine 11,Nickel superalloy,18393.4,150.83
+NT-603,"Reactor vessel, body, drilled for bolts and coolant",1,no,40,Thermal engine 11,Nickel superalloy,72069.0,590.97
+NT-604,Internal shield disc,1,no,40,Thermal engine 11,Internal shield material,86211.2,
+NT-605,Core support plate,1,no,40,Thermal engine 11,Nickel superalloy,21243.2,174.19
+NT-606,"Reactor core, plain envelope block (89 cm long)",1,no,40,Thermal engine 11,Reactor core envelope (concept),244975.9,
+NT-607,Neutron reflector ring,1,no,40,Thermal engine 11,Beryllium reflector,154329.0,285.51
+NT-608,Control drum,12,no,40,Thermal engine 11,Beryllium reflector,5502.0,10.18
+NT-609,Absorber strip of a control drum,12,no,40,Thermal engine 11,Neutron absorber,822.7,
+NT-610,Control drum motor,12,no,40,Thermal engine 11,Steel 17-4PH / 316L,552.1,4.33
+NT-611,Head flow divider,1,no,40,Thermal engine 11,Nickel superalloy,3312.3,27.16
+NT-612,Vessel flange bolt,36,no,40,Thermal engine 11,Steel 17-4PH / 316L,5.2,0.04
+NT-701,Nozzle inner wall with 60 coolant channels,1,no,40,Thermal engine 11,Copper alloy GRCop-42,8909.2,78.31
+NT-702,"Nozzle coolant inlet manifold, hollow",1,no,40,Thermal engine 11,Nickel superalloy,3299.6,27.06
+NT-704,Nozzle outer jacket,1,no,40,Thermal engine 11,Nickel superalloy,13390.4,109.8
+NT-705,Nozzle throat-side flange bolt,24,no,40,Thermal engine 11,Steel 17-4PH / 316L,9.2,0.07
+SE-351,Thruster control unit with gyros,1,no,100.0,Steering thrusters,Aluminium-lithium 2195,14716.0,39.73
+SE-401,"Pod skin panel, front near",1,no,100.0,Steering thrusters,Titanium honeycomb panel,299289.8,146.65
+SE-402,"Pod skin panel, front far",1,no,100.0,Steering thrusters,Titanium honeycomb panel,299361.6,146.69
+SE-403,"Pod skin panel, rear near",1,no,100.0,Steering thrusters,Titanium honeycomb panel,295550.6,144.82
+SE-404,"Pod skin panel, rear far",1,no,100.0,Steering thrusters,Titanium honeycomb panel,295573.4,144.83
+SE-405,"Pod bracket, front near",1,no,100.0,Steering thrusters,Aluminium-lithium 2195,38974.3,105.23
+SE-406,"Pod bracket, front far",1,no,100.0,Steering thrusters,Aluminium-lithium 2195,38970.2,105.22
+SE-407,"Pod bracket, rear near",1,no,100.0,Steering thrusters,Aluminium-lithium 2195,25700.8,69.39
+SE-408,"Pod bracket, rear far",1,no,100.0,Steering thrusters,Aluminium-lithium 2195,25603.8,69.13
+SE-411,"Thruster chamber and nozzle, 440 N",16,no,100.0,Steering thrusters,Nickel superalloy,1289.6,10.57
+SE-412,Thruster injector,16,no,100.0,Steering thrusters,Steel 17-4PH / 316L,655.7,5.15
+SE-413,"Thruster twin valve, LOX and methane",16,no,100.0,Steering thrusters,Steel 17-4PH / 316L,541.6,4.25
+SE-414,Thruster spark igniter,16,no,100.0,Steering thrusters,Steel 17-4PH / 316L,20.5,0.16
+SE-433,"LOX tubes, pod rear near",1,no,100.0,Steering thrusters,Steel 17-4PH / 316L,706.2,5.54
+SE-434,"LOX tubes, pod rear far",1,no,100.0,Steering thrusters,Steel 17-4PH / 316L,1000.4,7.85
+SE-443,"Methane tubes, pod rear near",1,no,100.0,Steering thrusters,Steel 17-4PH / 316L,877.0,6.88
+SE-444,"Methane tubes, pod rear far",1,no,100.0,Steering thrusters,Steel 17-4PH / 316L,416.2,3.27
+ST-101,Thermal engine mount frame,1,yes,new,Engine mounts and ports,Carbon-fibre honeycomb panel,516714.1,77.51
+ST-102,Fusion engine mount frame,1,yes,new,Engine mounts and ports,Carbon-fibre honeycomb panel,1534175.2,230.13
+ST-103,Keel tube between the two mounts,2,yes,new,Engine mounts and ports,Titanium Ti-6Al-4V,4245.9,18.81
+ST-209,Tail outlet collar,1,yes,new,Engine mounts and ports,Titanium Ti-6Al-4V,22643.2,100.31
+ST-210,"Port of the fifth opening, cut for the thermal exhaust",1,yes,new,Engine mounts and ports,Titanium honeycomb panel,211550.8,103.66
+ST-902,Exhaust guard trough behind the port,1,yes,new,Engine mounts and ports,Carbon-carbon composite,114760.3,195.09
+TK-101,Hydrogen tank for the fusion engine,1,yes,new,Hydrogen tanks and lines,Aluminium-lithium 2195,146431.1,395.36
+TK-102,Hydrogen tank for the thermal engine,1,yes,new,Hydrogen tanks and lines,Aluminium-lithium 2195,167456.8,452.13
+TK-103,"Tank insulation, upper",1,yes,new,Hydrogen tanks and lines,Multi-layer insulation and foam,2918112.2,145.91
+TK-104,"Tank insulation, lower",1,yes,new,Hydrogen tanks and lines,Multi-layer insulation and foam,3350014.2,167.5
+TK-105,Tank band,4,yes,new,Hydrogen tanks and lines,Carbon-fibre composite,11787.0,18.86
+TK-201,"Steering propellant tank, liquid oxygen or methane",2,yes,new,Hydrogen tanks and lines,Aluminium-lithium 2195,11759.2,31.75
+TK-202,Oxygen feed tube to the front pods,1,yes,new,Hydrogen tanks and lines,Steel 17-4PH / 316L,1187.3,9.32
+TK-203,Methane feed tube to the front pods,1,yes,new,Hydrogen tanks and lines,Steel 17-4PH / 316L,1187.3,9.32
+TK-301,"Hydrogen line, tank to fusion pump",1,yes,new,Hydrogen tanks and lines,Aluminium-lithium 2195,7502.8,20.26
+TK-302,"Hydrogen line, pump to fusion engine",1,yes,new,Hydrogen tanks and lines,Aluminium-lithium 2195,2143.0,5.79
+TK-303,"Hydrogen line, tank to thermal engine",1,yes,new,Hydrogen tanks and lines,Aluminium-lithium 2195,4702.9,12.7
+UE-101,"Lower cradle (nacelle skin, lower half)",1,no,100.0,Upper engine 5,Titanium honeycomb panel,2866341.9,1404.51
+UE-101M,"Lower cradle (nacelle skin, lower half), far side",1,no,100.0,Upper engine 6,Titanium honeycomb panel,2866338.9,1404.51
+UE-102,"Upper cowl (nacelle skin, upper half)",1,no,100.0,Upper engine 5,Titanium honeycomb panel,2163312.5,1060.02
+UE-102M,"Upper cowl (nacelle skin, upper half), far side",1,no,100.0,Upper engine 6,Titanium honeycomb panel,2163255.1,1059.99
+UE-103,"Intake duct lining, D-mouth to round throat",1,no,100.0,Upper engine 5,Carbon-fibre composite,88933.2,142.29
+UE-103M,"Intake duct lining, D-mouth to round throat, far side",1,no,100.0,Upper engine 6,Carbon-fibre composite,88938.6,142.3
+UE-104,Front nacelle frame,1,no,100.0,Upper engine 5,Titanium Ti-6Al-4V,36107.3,159.96
+UE-104M,"Front nacelle frame, far side",1,no,100.0,Upper engine 6,Titanium Ti-6Al-4V,36082.5,159.85
+UE-105,Rear nacelle frame,1,no,100.0,Upper engine 5,Titanium Ti-6Al-4V,21178.8,93.82
+UE-105M,"Rear nacelle frame, far side",1,no,100.0,Upper engine 6,Titanium Ti-6Al-4V,21179.0,93.82
+UE-106,"Cowl screw, countersunk",8,no,100.0,Upper engine 5,Steel 17-4PH / 316L,453.4,3.56
+UE-106M,"Cowl screw, countersunk, far side",8,no,100.0,Upper engine 6,Steel 17-4PH / 316L,453.4,3.56
+UE-201,Translating centrebody (intake shutter),2,no,100.0,Upper engine 5 / Upper engine 6,Carbon-fibre composite,18520.8,29.63
+UE-202,Shutter ball screw and drive,2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,3943.4,30.96
+UE-203,Inlet case with 5 service struts,2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,58932.2,261.07
+UE-204,"Starter-generator stator, 250 kW, liquid cooled",2,no,100.0,Upper engine 5 / Upper engine 6,Copper alloy GRCop-42,32524.8,285.89
+UE-205,Starter-generator rotor (magnets in retaining sleeve),2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,8703.0,68.32
+UE-206A,"Bearing 1, inner race",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,1343.2,10.54
+UE-206B,"Bearing 1, outer race",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,2180.6,17.12
+UE-206C,"Bearing 1, balls and cage",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,914.2,7.18
+UE-207A,"Bearing 2, inner race",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,1286.1,10.1
+UE-207B,"Bearing 2, outer race",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,2057.8,16.15
+UE-207C,"Bearing 2, balls and cage",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,849.2,6.67
+UE-208A,"Bearing 3, inner race",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,1343.2,10.54
+UE-208B,"Bearing 3, outer race",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,2180.6,17.12
+UE-208C,"Bearing 3, balls and cage",2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,914.2,7.18
+UE-209,Front bearing carrier,2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,4162.0,18.44
+UE-210,"Phase cable, starter-generator to ship bus",6,no,100.0,Upper engine 5 / Upper engine 6,Copper alloy GRCop-42,180.2,1.58
+UE-301,Main shaft,2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,40698.2,319.48
+UE-302,Shaft nut,2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,1160.4,9.11
+UE-303,"Compressor case with stator vanes, upper half",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,10326.2,45.74
+UE-304,"Compressor case with stator vanes, lower half",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,10296.6,45.61
+UE-305,Case split-line bolt,12,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,44.3,0.35
+UE-311,"Compressor blisk, stage 1",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,5175.8,22.93
+UE-312,"Compressor blisk, stage 2",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,5552.8,24.6
+UE-313,"Compressor blisk, stage 3",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,5913.9,26.2
+UE-314,"Compressor blisk, stage 4",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,6259.3,27.73
+UE-315,"Compressor blisk, stage 5",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,6588.9,29.19
+UE-316,"Compressor blisk, stage 6",2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,5822.8,25.79
+UE-321,Centrifugal impeller,2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,56502.1,250.3
+UE-322,Impeller shroud and radial diffuser,2,no,100.0,Upper engine 5 / Upper engine 6,Titanium Ti-6Al-4V,13592.2,60.21
+UE-401,Combustor outer case,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,23263.4,190.76
+UE-402,Annular combustor liner,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,14204.4,116.48
+UE-403,Methane injector,24,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,251.9,1.98
+UE-404,Combustor inner case and shaft tunnel,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,6802.0,55.78
+UE-405,Methane manifold ring,2,no,100.0,Upper engine 5 / Upper engine 6,Steel 17-4PH / 316L,2654.1,20.83
+UE-501,Turbine nozzle guide vane ring 1,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,5814.1,47.68
+UE-502,Turbine nozzle guide vane ring 2,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,7685.6,63.02
+UE-503,Turbine nozzle guide vane ring 3,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,7761.6,63.64
+UE-504,Turbine nozzle guide vane ring 4,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,7910.5,64.87
+UE-511,"Turbine blisk, stage 1",2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,13634.4,111.8
+UE-512,"Turbine blisk, stage 2",2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,13077.5,107.24
+UE-513,"Turbine blisk, stage 3",2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,12503.8,102.53
+UE-514,"Turbine blisk, stage 4",2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,10949.9,89.79
+UE-521,Turbine case,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,15384.2,126.15
+UE-531,Blade track ring 1,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,3115.7,25.55
+UE-532,Blade track ring 2,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,2810.7,23.05
+UE-533,Blade track ring 3,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,2499.9,20.5
+UE-534,Blade track ring 4,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,2183.6,17.91
+UE-541,Rear frame with bearing hub and joint seat,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,15202.6,124.66
+UE-542,Joint retaining ring,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,3007.0,24.66
+UE-601,Swivel jet pipe with spherical collar,2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,23660.7,194.02
+UE-606,"Exhaust plug, hollow tail cone",2,no,100.0,Upper engine 5 / Upper engine 6,Nickel superalloy,7911.9,64.88
